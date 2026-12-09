@@ -2059,6 +2059,14 @@ therefore produce ten four-byte entries each. The helper then calls `CS:5D46`
 for those ten entries. `CS:5D46` calls `CS:6239` to decode component data and
 writes derived values at offsets including `+0x28`, `+0x2A`, `+0x2B`, `+0x50`,
 `+0x52`, and `+0x53`; those fields still lack verified user-facing labels.
+The decoder reads the slot's first encoded byte into `AL`. Values 1–10 become
+`AL=1` with `CL=0–9`; values 11–20 become `AL=2` with `CL=0–9`. For higher
+values it subtracts `0x12`; three resulting codes are treated as empty and
+return zeroed registers. Other higher values take `CL` from the low nibble of
+the following byte and `CH` from that byte rotated left three bits and masked
+to three bits. When the decoded `AL` is at most 6 and `CL` is zero, `CH` is
+also cleared. These are decoder outputs only; they do not yet identify a
+body part, inventory slot, material name, or active-state field.
 `CS:4B42` also writes fixed bytes at `+0x36..+0x38`. The later `CS:4B83`
 initializer calls `CS:4C1F`, which visits 24 four-byte entries beginning at
 `+0x36` in each record. Correctly mapped Unicorn execution

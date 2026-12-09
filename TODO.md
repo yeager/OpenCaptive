@@ -103,9 +103,11 @@
       matching the two ten-entry, zero-terminated source lists consumed by
       `CS:4C42`. `CS:4B42` converts each source word into a four-byte slot as
       `[0, reversed source bytes, 0xFF]` before `CS:5D46` derives component
-      values. The name table at `DS:91FF` and each record's registration byte
-      at `+0x93` are still empty. This recovers authentic starting record
-      structure and the slot encoding, but not the field mapping,
+      values. `CS:6239` decodes raw group/index/variant values, but those do
+      not yet map to native body parts, inventory, materials, or status. The
+      name table at `DS:91FF` and each record's registration byte at `+0x93`
+      are still empty. This recovers authentic starting record structure and
+      the slot encoding, but not the field mapping,
       inactive/active transition, body, inventory, health, energy, or post-LAND
       checkpoint; native initialization still skips the source-backed roster
       and chip/name flow.
