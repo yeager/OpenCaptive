@@ -4,6 +4,7 @@
 #include "captive_dos_map.h"
 #include "captive_dos_map_load.h"
 #include "combat.h"
+#include "inventory.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -88,6 +89,8 @@ static void test_round_trip(void) {
     assert(loaded.party_x == 11 && loaded.party_y == 7);
     assert(loaded.party_dir == DIR_EAST && loaded.selected_droid == 2);
     assert(loaded.tick == 12345 && loaded.droids[2].hp == 37);
+    for (int i = 0; i < 4; ++i)
+        assert(loaded.droids[i].items[0] == ITEM_ID_DROID_CHIP);
     assert(loaded.droids[0].shield == 58 && loaded.droids[0].shield_hp == 123);
     assert(loaded.droids[0].status == (STATUS_POISON | STATUS_STUN));
     assert(loaded.droids[0].poison_timer == 7 && loaded.droids[0].stun_timer == 3);
