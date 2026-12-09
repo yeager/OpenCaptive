@@ -1874,3 +1874,8 @@ they are left explicit rather than half-invented.
       but still carried `CX=0x8881`, `DX=0x0164`; `DS:92CE` and the selected
       event stayed zero. The requested position therefore remains unproven at
       CAPPO's hit test; normal-mode mouse input is still needed.
+      Repeating with a temporary DOSBox-X profile set to `mouse emulation=
+      unlocked` did not close the gap: the post-scan `CS:8196` breakpoint saw
+      `CX=0x8881`, `DX=0x0164` after both attempted button-downs, and the event
+      state remained zero. The integration's relative mouse deltas therefore
+      also fail to authenticate coordinates at CAPPO's hit test.

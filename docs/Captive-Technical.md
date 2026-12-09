@@ -3601,3 +3601,12 @@ zero. This establishes that the probe placed and clicked the DOS mouse after
 the panel was selected; because the route still used debugger-mode `VRT`, it
 does not establish that CAPPO received a physical mouse event. The original
 data was mounted read-only and the memory dump stayed under `/tmp`.
+
+A temporary DOSBox-X profile with `mouse emulation=unlocked` also failed to
+authenticate the click path. After the post-scan breakpoint at `CS:8196` was
+armed, both attempted button-downs reached it with `CX=0x8881`, `DX=0x0164`;
+the selected event remained zero. Relative mouse deltas in this debugger
+session therefore did not deliver the requested panel coordinates to the
+observed CAPPO hit test. This remains a tooling limitation, not evidence that
+the component or activation path is absent. The temporary profile and runtime
+dump stayed under `/tmp`; original game data remained read-only.
