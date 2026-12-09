@@ -14,6 +14,11 @@
       targets; all pass. `--captive-route-check` also passes the authenticated
       route, LAND, first-base checkpoint and first native movement check using
       local `/Users/bosse/.opencaptive` data.
+- [x] Run all 72 existing CTest targets under AddressSanitizer and
+      UndefinedBehaviorSanitizer. This exposed a zero-count 16-bit rotate with
+      undefined shifts in the GM generator and two overlapping/undersized
+      buffers in legacy-format test fixtures; fix them and rerun the full suite
+      cleanly under sanitizers.
 - [x] Isolate SDL saves with `OPEN_CAPTIVE_SAVE_DIR` and verify the full native
       menu-to-LAND-to-iris-to-movement flow across two processes. The fresh
       process restored `(22,21)` with the iris open through Continue. A prior

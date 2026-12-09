@@ -227,10 +227,16 @@ uint16_t captive_gm_rng_pos(CaptiveGmWork *w) {
 
 /* ror/rol of a 16-bit value (rotation result depends only on count mod 16). */
 static uint16_t gm_ror16(uint16_t v, unsigned n) {
-    n &= 15u; return (uint16_t)((v >> n) | (v << (16 - n)));
+    n &= 15u;
+    if (n == 0u) return v;
+    uint32_t wide = v;
+    return (uint16_t)((wide >> n) | (wide << (16u - n)));
 }
 static uint16_t gm_rol16(uint16_t v, unsigned n) {
-    n &= 15u; return (uint16_t)((v << n) | (v >> (16 - n)));
+    n &= 15u;
+    if (n == 0u) return v;
+    uint32_t wide = v;
+    return (uint16_t)((wide << n) | (wide >> (16u - n)));
 }
 
 /* GM 0x641: read the room-grid cell at index (cl+ch); returns its value.

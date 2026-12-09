@@ -354,7 +354,7 @@ static long compact_v12_character_values_to_v11(unsigned char *bytes,
     for (size_t i = 0; i < droid_count; ++i) {
         size_t src = header_size + i * current_droid_size;
         size_t dst = header_size + i * previous_droid_size;
-        memcpy(bytes + dst, bytes + src, previous_droid_size);
+        memmove(bytes + dst, bytes + src, previous_droid_size);
     }
     memmove(bytes + previous_payload, bytes + current_payload,
             (size_t)length - current_payload);

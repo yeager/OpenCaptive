@@ -138,7 +138,9 @@ static void test_case_switch(void) {
 
 static void test_nested_options_are_bounded(void) {
     const size_t depth = 256;
-    const size_t size = 3U + depth * 4U + 1U + depth;
+    /* Include the final outer ']' as well as one close for each nested
+     * option; the test appends a NUL after all of those bytes. */
+    const size_t size = 3U + depth * 4U + 1U + depth + 1U;
     char *input = malloc(size + 1U);
     assert(input != NULL);
 
