@@ -2052,14 +2052,16 @@ expanded-module data mapping is `0xE3F0 + DS_offset`: the ten-word zero-terminat
 templates at `DS:9AF6` and `DS:9B0C` match byte-for-byte against a fresh,
 read-only CAPPO start dump at live `DS=0x1663`, as do independent tables at
 `DS:0x9A43`, `0xA1A4`, `0xA16E`, and `0x7DE`. The `CS:4B42` copy loop is
-zero-terminated and has no separate fixed count; these authenticated templates
-therefore produce ten four-byte entries at record offset `+0x96`. The helper
-then calls `CS:5D46` for those ten entries. `CS:5D46` calls `CS:6239` to decode
-component data and writes derived values at offsets including `+0x28`, `+0x2A`,
-`+0x2B`, `+0x50`, `+0x52`, and `+0x53`; those fields still lack verified
-user-facing labels. `CS:4B42` also writes fixed bytes at `+0x36..+0x38`. The
-later `CS:4B83` initializer calls `CS:4C1F`, which visits 24 four-byte entries
-beginning at `+0x36` in each record. Correctly mapped Unicorn execution
+zero-terminated and has no separate fixed count. For each nonzero source word,
+it writes a four-byte record at `+0x96`: a leading zero byte, the source word's
+two bytes in reversed order, and a trailing `0xFF`. The authenticated lists
+therefore produce ten four-byte entries each. The helper then calls `CS:5D46`
+for those ten entries. `CS:5D46` calls `CS:6239` to decode component data and
+writes derived values at offsets including `+0x28`, `+0x2A`, `+0x2B`, `+0x50`,
+`+0x52`, and `+0x53`; those fields still lack verified user-facing labels.
+`CS:4B42` also writes fixed bytes at `+0x36..+0x38`. The later `CS:4B83`
+initializer calls `CS:4C1F`, which visits 24 four-byte entries beginning at
+`+0x36` in each record. Correctly mapped Unicorn execution
 reproduces two exact `0x10E`-byte record pairs (1/3 and 2/4), matching the
 constructor's alternating templates. This authenticates deterministic record
 construction, but not a named/active droid, the meaning of every field, or a

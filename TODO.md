@@ -101,11 +101,14 @@
       finds four initialized runtime records in `DS=0x1663`, arranged as two
       byte-identical pairs. Each record has ten component slots at `+0x96`,
       matching the two ten-entry, zero-terminated source lists consumed by
-      `CS:4C42`. The name table at `DS:91FF` and each record's registration
-      byte at `+0x93` are still empty. This recovers authentic starting record
-      structure, but not the field mapping, inactive/active transition, body,
-      inventory, health, energy, or post-LAND checkpoint; native initialization
-      still skips the source-backed roster and chip/name flow.
+      `CS:4C42`. `CS:4B42` converts each source word into a four-byte slot as
+      `[0, reversed source bytes, 0xFF]` before `CS:5D46` derives component
+      values. The name table at `DS:91FF` and each record's registration byte
+      at `+0x93` are still empty. This recovers authentic starting record
+      structure and the slot encoding, but not the field mapping,
+      inactive/active transition, body, inventory, health, energy, or post-LAND
+      checkpoint; native initialization still skips the source-backed roster
+      and chip/name flow.
 - [x] Verify the native first-base iris through the real SDL input path. The
       flow check clicks TL, BL, TR, BR, opens the iris, moves through the cell,
       saves while standing in it, moves away, reloads it, and confirms the open
