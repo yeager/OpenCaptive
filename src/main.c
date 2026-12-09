@@ -4180,9 +4180,9 @@ int main(int argc, char *argv[]) {
                 SDL_Keycode keys[13];
                 size_t count = 0;
                 keys[count++] = SDLK_KP_3;
-                keys[count++] = SDLK_KP_4;
+                keys[count++] = SDLK_A;
                 for (unsigned i = 0; i < 9u; ++i)
-                    keys[count++] = SDLK_KP_8;
+                    keys[count++] = SDLK_W;
                 keys[count++] = SDLK_KP_7;
                 pushed = captive_flow_push_keys(keys, count);
                 if (pushed) {
@@ -4197,9 +4197,9 @@ int main(int argc, char *argv[]) {
                 for (unsigned i = 0; i < 7u; ++i)
                     keys[count++] = SDLK_KP_3;
                 for (unsigned i = 0; i < 2u; ++i)
-                    keys[count++] = SDLK_KP_4;
+                    keys[count++] = SDLK_A;
                 for (unsigned i = 0; i < 5u; ++i)
-                    keys[count++] = SDLK_KP_8;
+                    keys[count++] = SDLK_W;
                 keys[count++] = SDLK_KP_9;
                 pushed = captive_flow_push_keys(keys, count);
                 if (pushed) {
@@ -5198,6 +5198,7 @@ int main(int argc, char *argv[]) {
                     } else if (event.type == SDL_EVENT_KEY_DOWN) {
                         switch (event.key.key) {
                             case SDLK_UP:
+                            case SDLK_W:
                             case SDLK_KP_8:
                                 if (captive_live_session_active) {
                                     if (event.key.key == SDLK_KP_8)
@@ -5209,6 +5210,7 @@ int main(int argc, char *argv[]) {
                                         &captive_holamap, CAPTIVE_NAV_ACTION_UP);
                                 break;
                             case SDLK_DOWN:
+                            case SDLK_S:
                             case SDLK_KP_2:
                                 if (captive_live_session_active)
                                     (void)captive_live_send_scan(
@@ -5218,6 +5220,7 @@ int main(int argc, char *argv[]) {
                                         &captive_holamap, CAPTIVE_NAV_ACTION_DOWN);
                                 break;
                             case SDLK_LEFT:
+                            case SDLK_A:
                             case SDLK_KP_4:
                                 if (captive_live_session_active)
                                     (void)captive_live_send_scan(
@@ -5227,6 +5230,7 @@ int main(int argc, char *argv[]) {
                                         &captive_holamap, CAPTIVE_NAV_ACTION_LEFT);
                                 break;
                             case SDLK_RIGHT:
+                            case SDLK_D:
                             case SDLK_KP_6:
                                 if (captive_live_session_active)
                                     (void)captive_live_send_scan(
@@ -5256,12 +5260,6 @@ int main(int argc, char *argv[]) {
                             case SDLK_KP_ENTER:
                                 /* Pyramid is a control-bank click; Enter is
                                  * not an authenticated CAPPO alias. */
-                                break;
-                            case SDLK_S:
-                                /* CAPPO opens shops from a landed base, not
-                                 * from the holomap.  The old shortcut opened
-                                 * the modern synthetic shop here; ignore it
-                                 * until the real CAPPO shop state is decoded. */
                                 break;
                             case SDLK_ESCAPE:
                                 if (captive_live_session_active) {

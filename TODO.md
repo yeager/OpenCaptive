@@ -20,6 +20,11 @@
       test attempt exposed that
       SDL's macOS `SDL_GetPrefPath()` ignores `HOME`; its pre-existing profile
       save at `(0,1)` was not modified.
+- [x] Add WASD pan aliases to the native holomap so a laptop keyboard can
+      navigate the holomap using the same recovered pan actions as arrows and
+      the numeric keypad. The SDL menu-to-LAND flow check now uses
+      `A`/`W` for its holomap pans and still reaches the authenticated point-1
+      landing and saveable first-base dungeon.
 - [x] Record the callback writer probe accurately: DOSBox-X acknowledged a
       `BPM` watch on live `DS:1663:8D5B`, while observations changed from
       `CD70` before LAND to `44CE` at action state 3. The trace produced no

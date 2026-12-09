@@ -231,8 +231,9 @@ Place your game data files (ZIP archives, loose files, ADF disk images) in the d
 
 The native Captive flow opens at the holomap, follows the recovered Mission
 0001 flight model to orbit, and accepts keypad-9 landing only when the
-authenticated scale-0 point-1 projection is under the cursor. That route enters
-the GM.EXE-generated Mission 0001 dungeon using the captured `0/0/2/0`
+authenticated scale-0 point-1 projection is under the cursor. Holomap panning
+accepts arrow keys, WASD, and the numeric keypad; keypad 1/3 control zoom. The
+route enters the GM.EXE-generated Mission 0001 dungeon using the captured `0/0/2/0`
 parameters. The native first-person map supports numeric-keypad movement (2/4/6/8 to move,
 7/9 to turn), interactions, and F5/F9 save/load. The CAPPO player checkpoint
 is authenticated, while its initial droid roster and chip/name activation are
