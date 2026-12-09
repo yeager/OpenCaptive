@@ -48,6 +48,8 @@ set(OPENCAPTIVE_SOURCES
     src/engine/map_gen.c
     src/engine/captive_view_window.c
     src/engine/captive_navigation.c
+    src/engine/captive_navigation_points.c
+    src/engine/captive_iris.c
     src/engine/captive_space_nav.c
     src/engine/start_menu.c
     src/engine/combat.c
@@ -72,6 +74,7 @@ set(OPENCAPTIVE_SOURCES
     src/data/amiga_planar.c
     src/data/captive_amiga_data.c
     src/data/captive_scene_assets.c
+    src/data/captive_cappo_navigation_data.c
     src/data/liberation_anim.c
     src/data/mid_loader.c
     src/data/data_vfs.c
@@ -150,7 +153,11 @@ set(OPENCAPTIVE_SOURCES
     src/custom/cross_save.c
 )
 
-list(APPEND OPENCAPTIVE_SOURCES src/platform/captive_emulator.c)
+list(APPEND OPENCAPTIVE_SOURCES
+    src/platform/captive_emulator.c
+    src/platform/captive_data_path.c
+    src/platform/save_paths.c
+)
 
 if(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
     list(APPEND OPENCAPTIVE_SOURCES src/platform/macos_menu.m)
@@ -273,6 +280,7 @@ add_test(NAME captive_compositor COMMAND test_captive_compositor)
 add_executable(test_viewport
     tests/test_viewport.c
     src/render/viewport.c
+    src/engine/captive_iris.c
     src/data/captive_cappo_descriptors.c
     src/engine/captive_view_window.c
     src/engine/creature_stats.c
@@ -482,16 +490,16 @@ add_executable(test_custom_features tests/test_custom_features.c
 target_include_directories(test_custom_features PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME custom_features COMMAND test_custom_features)
 
-add_executable(test_start_menu tests/test_start_menu.c src/engine/start_menu.c src/engine/save_thumbnail.c src/data/i18n.c src/data/stb_image_impl.c src/data/data_vfs.c src/data/sha256.c src/data/amiga_ofs.c src/data/captive_amiga_data.c src/data/captive_scene_assets.c src/data/amiga_hunk.c src/data/amiga_planar.c src/data/liberation_data.c src/data/liberation_cte.c src/data/liberation_text_table.c src/data/liberation_fnt.c src/data/liberation_string_tables.c src/data/rnc_decoder.c src/data/iso9660_reader.c src/data/liberation_anim.c)
+add_executable(test_start_menu tests/test_start_menu.c src/engine/start_menu.c src/engine/save_load.c src/engine/save_thumbnail.c src/platform/save_paths.c src/engine/engine.c src/engine/captive_iris.c src/engine/map_gen.c src/engine/combat.c src/engine/puzzle.c src/engine/captive_data.c src/engine/droid_damage.c src/engine/xp_level.c src/engine/inventory.c src/engine/mapgen_ca.c src/engine/spawn.c src/engine/creature_stats.c src/data/i18n.c src/data/captive_gm_generator.c src/data/captive_gm_translate.c src/data/captive_dos_map_load.c src/data/captive_dos_map.c src/data/stb_image_impl.c src/data/data_vfs.c src/data/sha256.c src/data/amiga_ofs.c src/data/captive_amiga_data.c src/data/captive_scene_assets.c src/data/amiga_hunk.c src/data/amiga_planar.c src/data/liberation_data.c src/data/liberation_cte.c src/data/liberation_text_table.c src/data/liberation_fnt.c src/data/liberation_string_tables.c src/data/rnc_decoder.c src/data/iso9660_reader.c src/data/liberation_anim.c)
 target_include_directories(test_start_menu PRIVATE ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(test_start_menu PRIVATE SDL3::SDL3 ${SDL3_TTF_TARGET} ${MATH_LIBRARY} ZLIB::ZLIB)
 add_test(NAME start_menu COMMAND test_start_menu)
 
 add_executable(test_game_state tests/test_game_state.c
-    src/engine/engine.c src/engine/map_gen.c src/engine/combat.c
+    src/engine/engine.c src/engine/captive_iris.c src/engine/map_gen.c src/engine/combat.c
     src/engine/captive_data.c src/engine/xp_level.c src/engine/inventory.c
     src/engine/mapgen_ca.c src/engine/spawn.c src/engine/creature_stats.c
-    src/engine/puzzle.c src/engine/droid_damage.c src/data/i18n.c src/data/captive_gm_generator.c src/data/captive_gm_translate.c src/data/captive_dos_map_load.c)
+    src/engine/puzzle.c src/engine/droid_damage.c src/data/i18n.c src/data/captive_gm_generator.c src/data/captive_gm_translate.c src/data/captive_dos_map_load.c src/data/captive_dos_map.c)
 target_include_directories(test_game_state PRIVATE ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(test_game_state PRIVATE SDL3::SDL3)
 add_test(NAME game_state COMMAND test_game_state)
@@ -501,23 +509,39 @@ target_include_directories(test_ctv_decoder PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME ctv_decoder COMMAND test_ctv_decoder)
 
 add_executable(test_save_load tests/test_save_load.c
-    src/engine/save_load.c src/engine/save_thumbnail.c src/engine/engine.c src/engine/map_gen.c
+    src/engine/save_load.c src/engine/save_thumbnail.c src/engine/engine.c src/engine/captive_iris.c src/engine/map_gen.c
     src/engine/combat.c src/engine/puzzle.c src/engine/captive_data.c
     src/engine/droid_damage.c src/engine/xp_level.c src/engine/inventory.c
     src/engine/mapgen_ca.c src/engine/spawn.c src/engine/creature_stats.c
-    src/data/i18n.c src/data/captive_gm_generator.c src/data/captive_gm_translate.c src/data/captive_dos_map_load.c)
+    src/data/i18n.c src/data/captive_gm_generator.c src/data/captive_gm_translate.c src/data/captive_dos_map_load.c src/data/captive_dos_map.c)
 target_include_directories(test_save_load PRIVATE ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(test_save_load PRIVATE SDL3::SDL3)
 add_test(NAME save_load COMMAND test_save_load)
 
 add_executable(test_holamap tests/test_holamap.c
-    src/render/holamap.c src/engine/captive_data.c)
+    src/render/holamap.c src/engine/captive_data.c
+    src/data/captive_dos_map.c src/data/dos_vga_reference.c
+    src/data/pl5_decoder.c)
 target_include_directories(test_holamap PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME holamap COMMAND test_holamap)
 
+# Compare the native scale-8 pan against two same-session CAPPO memory dumps.
+# This reads the local executable and original VGA captures without writing
+# unpacked game data into the repository.
+add_executable(captive_holamap_pan_check
+    tools/captive_holamap_pan_check.c
+    src/render/holamap.c src/engine/captive_data.c
+    src/engine/captive_navigation_points.c
+    src/data/captive_cappo_navigation_data.c src/data/captive_dos_map.c
+    src/data/dos_vga_reference.c src/data/pl5_decoder.c src/data/sha256.c
+    src/data/stb_image_impl.c)
+target_include_directories(captive_holamap_pan_check PRIVATE
+    ${CMAKE_SOURCE_DIR}/include)
+
 add_executable(test_space_nav tests/test_space_nav.c
     src/engine/captive_space_nav.c src/engine/captive_data.c
-    src/render/holamap.c)
+    src/render/holamap.c src/data/captive_dos_map.c
+    src/data/dos_vga_reference.c src/data/pl5_decoder.c)
 target_include_directories(test_space_nav PRIVATE ${CMAKE_SOURCE_DIR}/include)
 if(NOT WIN32)
   target_link_libraries(test_space_nav PRIVATE m)
@@ -526,9 +550,19 @@ add_test(NAME space_nav COMMAND test_space_nav)
 
 add_executable(test_captive_navigation
     tests/test_captive_navigation.c
-    src/engine/captive_navigation.c)
+    src/engine/captive_navigation.c
+    src/engine/captive_navigation_points.c)
 target_include_directories(test_captive_navigation PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME captive_navigation COMMAND test_captive_navigation)
+
+if(NOT WIN32)
+    add_executable(test_captive_data_path
+        tests/test_captive_data_path.c
+        src/platform/captive_data_path.c
+    )
+    target_include_directories(test_captive_data_path PRIVATE ${CMAKE_SOURCE_DIR}/include)
+    add_test(NAME captive_data_path COMMAND test_captive_data_path)
+endif()
 
 add_executable(test_creature_sprite tests/test_creature_sprite.c
     src/render/creature_sprite.c)
@@ -851,12 +885,50 @@ add_executable(captive_map_dump tools/captive_map_dump.c
     src/data/captive_dos_map.c src/data/captive_dos_descriptor.c)
 target_include_directories(captive_map_dump PRIVATE ${CMAKE_SOURCE_DIR}/include)
 
+# Compare CAPPO's generated mission navigation point sets against one local
+# memory dump. The checker reads the displacement table from that dump and
+# does not copy point or table data into the repository.
+add_executable(captive_navigation_points_check
+    tools/captive_navigation_points_check.c
+    src/engine/captive_navigation_points.c)
+target_include_directories(captive_navigation_points_check PRIVATE
+    ${CMAKE_SOURCE_DIR}/include)
+
+# Compare navigation data unpacked in memory from the player's original local
+# CAPPO.EXE with point sets in a local DOSBox-X memory dump. Neither input is
+# copied into the repository or written by this tool. --transit-tables validates
+# in-memory threshold decoding while withholding all original table values.
+add_executable(captive_navigation_exe_check
+    tools/captive_navigation_exe_check.c
+    src/engine/captive_navigation.c
+    src/data/captive_cappo_navigation_data.c src/data/captive_dos_map.c
+    src/data/sha256.c
+    src/engine/captive_navigation_points.c)
+target_include_directories(captive_navigation_exe_check PRIVATE
+    ${CMAKE_SOURCE_DIR}/include)
+
+# Explicit local reverse-engineering aid. Output must be directed outside the
+# source tree; normal gameplay continues to unpack only in memory.
+add_executable(captive_cappo_unpack tools/captive_cappo_unpack.c
+    src/data/captive_cappo_navigation_data.c src/data/sha256.c
+    src/data/captive_dos_map.c src/engine/captive_navigation_points.c)
+target_include_directories(captive_cappo_unpack PRIVATE
+    ${CMAKE_SOURCE_DIR}/include)
+
 add_executable(captive_runtime_render tools/captive_runtime_render.c
     src/render/captive_dos_runtime.c
     src/data/captive_dos_map.c src/data/captive_dos_descriptor.c
     src/render/captive_compositor.c src/data/dos_vga_reference.c
     src/data/pl5_decoder.c)
 target_include_directories(captive_runtime_render PRIVATE ${CMAKE_SOURCE_DIR}/include)
+
+# Compare one complete caller-supplied DOSBox-X VGA frame with an authenticated
+# 320x200 PNG checkpoint (orbit/landing). This is a local verification tool;
+# it does not persist or package the dump or reference image.
+add_executable(captive_dos_frame_check tools/captive_dos_frame_check.c
+    src/data/dos_vga_reference.c src/data/pl5_decoder.c
+    src/data/stb_image_impl.c)
+target_include_directories(captive_dos_frame_check PRIVATE ${CMAKE_SOURCE_DIR}/include)
 
 add_executable(dump_pge tools/dump_pge.c
     src/data/liberation_data.c src/data/liberation_cte.c src/data/liberation_text_table.c src/data/liberation_fnt.c src/data/liberation_string_tables.c

@@ -1,5 +1,33 @@
 # OpenCaptive Release Notes
 
+## Unreleased
+
+### Fixed
+
+- **(Captive)** Removed the holomap **L** shortcut into the dungeon and the
+  local cursor-to-checkpoint transition. These bypassed the missing native
+  flight/orbit/landing flow; `--captive-dungeon` remains a developer/verifier
+  entry point while that flow is unfinished.
+- **(Captive)** Native dungeon input now uses the shared gameplay handler, so the
+  original relative keypad controls, interactions, and F5/F9 save/load work
+  after entering the GM.EXE-generated level.
+- **(Captive)** Native GM.EXE-backed dungeons now place the party at the
+  generator-selected entrance, facing into the level. The special entrance
+  marker is treated as walkable only for that authenticated generated tile.
+- **(Captive)** Native one-level dungeons now round-trip through save/load by
+  rebuilding with the GM.EXE-compatible generator before restoring saved state.
+- **(Captive)** Version-7 saves preserve the three non-planet GM.EXE generation
+  parameters when the caller has them. Loading older v3-v5 saves keeps the
+  unresolved parameters at zero instead of inferring them from the map.
+- **(Captive)** Version-7 saves also preserve GM.EXE's translated map and
+  auxiliary byte for every cell; native dungeon state no longer discards that
+  original generation data during save/load.
+- **(Captive)** Added an explicit native mission entry API for all four
+  CAPPO-to-GM.EXE words, so an authenticated landing handoff can build and save
+  its matching dungeon without routing through the mission-only defaults.
+- **(Captive)** Removed the remaining local landing timer that started a dungeon
+  without CAPPO confirming arrival or supplying the original GM parameters.
+
 ## v1.1.185 (2026-08-20)
 
 ### Added

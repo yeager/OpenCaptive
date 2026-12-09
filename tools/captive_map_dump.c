@@ -5,8 +5,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 static bool read_file(const char *path, uint8_t *buffer, size_t size) {
+    struct stat st;
+    if (stat(path, &st) != 0 || st.st_size != (off_t)size) return false;
     FILE *file = fopen(path, "rb");
     if (!file) return false;
     bool ok = fread(buffer, 1, size, file) == size;
@@ -15,23 +18,32 @@ static bool read_file(const char *path, uint8_t *buffer, size_t size) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 2 || argc > 4) {
+    bool raw_window = argc == 4 &&
+        strcmp(argv[1], "--raw-window") == 0;
+    bool dungeon_handoff = argc == 3 &&
+        strcmp(argv[1], "--dungeon-handoff") == 0;
+    if ((!dungeon_handoff && !raw_window && (argc < 2 || argc > 4)) ||
+        (dungeon_handoff && argc != 3)) {
         fprintf(stderr, "usage: %s MEMDUMP.BIN [DS-segment-hex] "
-                "[source-bank-segment-hex]\n", argv[0]);
+                "[source-bank-segment-hex]\n"
+                "       %s --raw-window MEMDUMP.BIN DS-segment-hex\n"
+                "       %s --dungeon-handoff MEMDUMP.BIN\n",
+                argv[0], argv[0], argv[0]);
         return 2;
     }
     uint16_t ds = 0x0E3F;
-    if (argc >= 3) {
+    if (raw_window || (!dungeon_handoff && argc >= 3)) {
         char *end = NULL;
-        unsigned long value = strtoul(argv[2], &end, 16);
+        const char *segment = raw_window ? argv[3] : argv[2];
+        unsigned long value = strtoul(segment, &end, 16);
         if (!end || *end || value > 0xFFFFUL) {
-            fprintf(stderr, "invalid DS segment: %s\n", argv[2]);
+            fprintf(stderr, "invalid DS segment: %s\n", segment);
             return 2;
         }
         ds = (uint16_t)value;
     }
     uint16_t source_bank_segment = 0x0824;
-    if (argc >= 4) {
+    if (!dungeon_handoff && !raw_window && argc >= 4) {
         char *end = NULL;
         unsigned long value = strtoul(argv[3], &end, 16);
         if (!end || *end || value > 0xFFFFUL) {
@@ -46,24 +58,67 @@ int main(int argc, char **argv) {
         fprintf(stderr, "out of memory\n");
         return 1;
     }
-    if (!read_file(argv[1], memory, 0x100000u)) {
+    const char *dump_path = dungeon_handoff || raw_window ? argv[2] : argv[1];
+    if (!read_file(dump_path, memory, 0x100000u)) {
         fprintf(stderr, "could not read complete 1 MiB dump %s: %s\n",
-                argv[1], errno ? strerror(errno) : "short file");
+                dump_path, errno ? strerror(errno) : "short file");
         free(memory);
         return 1;
     }
 
     CaptiveDosMapState state;
-    if (!captive_dos_map_decode(memory, 0x100000u, ds, &state)) {
-        fprintf(stderr, "dump does not contain a valid CAPPO map at DS:%04X\n",
-                ds);
+    CaptiveDosGmParams params;
+    bool map_valid = dungeon_handoff
+        ? captive_dos_dungeon_handoff_decode(memory, 0x100000u,
+                                              &state, &params)
+        : captive_dos_map_decode(memory, 0x100000u, ds, &state);
+    if (!map_valid) {
+        if (dungeon_handoff)
+            fputs("dump does not contain an authenticated dungeon handoff "
+                  "at DGROUP:0E3F\n", stderr);
+        else
+            fprintf(stderr, "dump does not contain a valid CAPPO map at DS:%04X\n",
+                    ds);
         free(memory);
         return 1;
+    }
+    if (raw_window) {
+        if (state.player_x >= CAPTIVE_DOS_MAP_WIDTH ||
+            state.player_y >= CAPTIVE_DOS_MAP_HEIGHT) {
+            fprintf(stderr, "CAPPO coordinates are outside the 64x32 map\n");
+            free(memory);
+            return 1;
+        }
+        printf("DS:%04X player=(%u,%u) facing=%u\n", state.ds_segment,
+               state.player_x, state.player_y, state.facing);
+        for (int dy = -2; dy <= 2; ++dy) {
+            for (int dx = -2; dx <= 2; ++dx) {
+                int x = (int)state.player_x + dx;
+                int y = (int)state.player_y + dy;
+                if (x < 0 || x >= CAPTIVE_DOS_MAP_WIDTH ||
+                    y < 0 || y >= CAPTIVE_DOS_MAP_HEIGHT) {
+                    fputs("..", stdout);
+                } else {
+                    printf("%02X", state.cells[y * CAPTIVE_DOS_MAP_WIDTH + x]);
+                }
+                if (dx != 2) putchar(' ');
+            }
+            putchar('\n');
+        }
+        free(memory);
+        return 0;
     }
     uint8_t current = state.cells[state.player_y * CAPTIVE_DOS_MAP_WIDTH +
                                    state.player_x];
     printf("DS:%04X player=(%u,%u) facing=%u raw=%02X\n", state.ds_segment,
            state.player_x, state.player_y, state.facing, current);
+    if (dungeon_handoff)
+        printf("GM handoff ax=%u bx=%u cx=%u dx=%u entry=0xA0\n",
+               params.ax, params.bx, params.cx, params.dx);
+    if (dungeon_handoff) {
+        free(memory);
+        return 0;
+    }
     CaptiveDosViewWindow window;
     if (captive_dos_view_window_build(&state, &window)) {
         puts("CAPPO raw 5x5 window:");

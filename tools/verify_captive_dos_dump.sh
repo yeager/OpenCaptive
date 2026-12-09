@@ -4,6 +4,8 @@ set -eu
 dump=${1:?usage: $0 MEMDUMP.BIN DATA_DIR [build_dir]}
 data_dir=${2:?usage: $0 MEMDUMP.BIN DATA_DIR [build_dir]}
 build_dir=${3:-build}
+ds_segment=${4:-0E3F}
+source_bank=${5:-0824}
 
 if [ ! -f "$dump" ]; then
     echo "missing DOSBox-X dump: $dump" >&2
@@ -21,13 +23,15 @@ SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
     "$build_dir/opencaptive" \
     --data-dir "$data_dir" \
     --captive-dos-dump "$dump" \
+    --captive-dos-ds "$ds_segment" \
+    --captive-dos-source-bank "$source_bank" \
     --capture-frame "$tmp_dir/application.ppm"
 
 "$build_dir/opencaptive" \
     --extract-dos-vga "$dump" "$tmp_dir/vga.ppm"
 
 "$build_dir/captive_runtime_render" \
-    "$dump" "$tmp_dir/runtime.ppm"
+    "$dump" "$tmp_dir/runtime.ppm" "$ds_segment" "$source_bank"
 
 cmp "$tmp_dir/application.ppm" "$tmp_dir/vga.ppm"
 cmp "$tmp_dir/application.ppm" "$tmp_dir/runtime.ppm"

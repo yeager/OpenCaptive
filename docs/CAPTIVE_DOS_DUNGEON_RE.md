@@ -4,19 +4,197 @@ Goal: render Captive-1's first-person dungeon natively, reading data directly
 from the archive (no DOSBox, no unpacking at runtime). DOSBox previously supplied
 the live dungeon state; the native engine must generate/hold it itself.
 
-## Status: milestone 1 started (2026-08-14)
-Existing scaffolding (already in the tree): `captive_view_window.c` (the 19
-visible-cell first-person projection + occlusion), `captive_dos_map.c` (decodes
-the 64x32 map from a memory image at DS:7CB3), `captive_compositor.c` (panel/
-index blitter). What is MISSING is the native source of the dungeon map + game
-state (previously a DOSBox memory dump).
+## Current status (2026-12-09)
+
+`src/data/captive_gm_generator.c` reproduces the authenticated GM output for
+Mission 0001 parameters `0/0/2/0`; all 2,048 cells were matched against original
+runtime output. Native Captive follows the recovered holomap route through
+orbit, accepts the projected `LAND-LEV0` point, and enters the first-base
+pre-entrance checkpoint `(23,18)` facing south. The end-to-end native check
+also verifies movement to `(23,19)` and F5/F9 save/load across process restart.
+The native flow check now enters the base through its iris: it clicks the four
+native corners, walks through `(22,21)`, and verifies an open-door save after a
+fresh-process Continue. Droid chip/name initialization must still be reproduced
+before the first encounter.
+
+The official first-mission walkthrough gives the iris code as top-left,
+bottom-left, top-right, bottom-right. The native renderer now draws the iris
+from local `DOORS1.PL5`, exposes four corner hit regions, and accepts that
+sequence. This is a native implementation based on the documented code, not a
+recovered port of CAPPO's hitboxes or transition: local DOSBox-X probes delivered
+candidate corner clicks but did not observe the original door opening. The
+native SDL flow verifier now proves the native route through the entrance, not
+original-runtime parity. The original emulator path separately reaches CAPPO's
+post-LAND active map callback `CS:44CE`; it still does not pass the strict
+`DS=0x0E3F` GM handoff decoder. Keep that live DOSBox transition separate from
+the verified native GM-generated entry. Other mission entry states and CAPPO
+save-file compatibility also remain open.
+
+The native GM map loader still classifies raw `0x44` as blocked; the verified
+Mission 0001 LAND path promotes only the landmark-authenticated first-base cell
+to a distinct iris state. Both native render paths draw the local iris art and
+the SDL mouse path tests corner regions against that rendered cell. The state
+stores partial sequence progress and survives native save/load. These controls
+are native geometry: the component-dispatch trace and original DOSBox-X
+attempts did not authenticate CAPPO's hitboxes or opening transition. The
+end-to-end native flow check now covers the four clicks, opening, movement
+through the cell, and save/load after a process restart. A successful original
+runtime transition is still needed before claiming CAPPO parity. Do not equate
+the native state-machine behavior with the original interaction.
+
+The native dungeon input throttle advances on a 60 Hz host clock; the retired
+compatibility world tick remains disabled for Captive. See [the GM port plan](CAPTIVE_GM_PORT_PLAN.md)
+for generator coverage and runtime handoff details.
+
+The historical investigation below records how the generator and map format
+were recovered. Older “NEXT” and “still missing” statements are contemporaneous
+notes and are superseded by the dated corrections and current status above.
+
+## Runtime collision audit (2026-12-08)
+
+`CS:6284` is a shared cell-step helper, not an entity-only routine. Its six
+direct near callers in the locally unpacked CAPPO code are `CS:456F`, `69AE`,
+`749F`, `7DB5`, `9617` and `9B3E`. The player path is now identified: the
+`CS:7DB5` call is inside `CS:7D96`, which reads the party coordinates from
+`DS:5E80/5E82` and the facing/direction at `DS:5E84`; `CS:7DB9` rejects a
+negative helper result, and the success path writes the new party coordinates
+back at `CS:7E26`/`7E2A`. Other callers include the record movement loops at
+`CS:454A` and `CS:696E`.
+
+The helper looks up a direction-adjusted neighboring map cell and returns
+state codes, rather than a single blocked bit. In the `DS:8CFD==3` dungeon
+branch, masked values `0x20` and `0x60` return clear; `0x1E` returns status 1;
+`0x2E`, `0x2A` and `0x2C` return `0xFF`; `0x26` returns `0xFE`; and `0x30`,
+`0x1C` and `0x3C` return `0xFB`, `0xFD` and `0xFA`. Codes in `0x40..0x4F` return
+`0xFC`; `0x50..0x5F` and `0x1B` consult position/object records. Unhandled
+values at or below `0x1A` fall through to a blocked result, while many values
+above that threshold are admitted unless an explicit special case applies.
+These are helper return statuses, not a complete cell-type table:
+`CS:7DB9` uses the sign bit to reject steps, then the success path still checks
+marker bits and other movement state. Native GM-output classification now also
+blocks `0x40..0x4F` (including the observed runtime iris cell `0x44`) instead of
+letting these above-threshold bytes through as floor. The direct state-3 results
+are covered in `test_captive_dos_map_load`; this does not implement the four
+corner iris combination or authenticate the post-LAND viewport as a GM map.
+
+The decoded GM-output predicate therefore cannot be claimed as equivalent to
+this richer runtime rule. The original player path is now statically traced,
+but runtime movement parity still requires an authentic GM handoff and a
+mapping of the relevant feature/object state. The generic `DS=0x1663`
+active-map snapshot does not provide that evidence.
+
+## Door interaction orientation (2026-12-08)
+
+The CAPPO cell-interaction dispatcher at `CS:6F53` sends unmarked GM door
+codes `0x10..0x13` through the direction-sensitive branch at `CS:6FD1` /
+`CS:7024`. It compares the low two bits of the door code with the player's
+facing; a mismatch leaves the door unchanged. The native `combat_interact()`
+path applies that condition only to Captive cells that preserve one of those
+four raw GM codes. `test_game_state` now checks a generated, reachable door
+from both a wrong facing and its matching facing, then verifies movement after
+opening. This ports the recovered door gate, not the rest of CAPPO's cell
+interaction dispatcher or a live landed-runtime trace.
+
+The post-LAND CAPPO viewport at active-map position `(22,20)` visually shows
+an iris door with four corner buttons, and the adjacent cell in the inspected
+view was `0x44`. Earlier scans appeared to leave the player at that position,
+but a later per-scan-acknowledged route continued moving; see the corrected
+position sequence below. Do not treat the earlier apparent stop as proof that
+the iris blocked all movement or as evidence that the native GM dungeon had
+started.
+
+A follow-up sent raw extended-keyboard make/break bytes through DOSBox-X's AT
+controller after the same accepted LAND action. `E0 4D E0 CD` moved the active
+CAPPO position from `(23,18)` to `(22,18)`; keypad-8 make/break bytes advanced
+to `(22,20)`, and further forward input stayed blocked by cell `0x44`. This
+confirms the blocker using the original hardware-input path. It still reads
+CAPPO's map at `DS:1663` and does not establish a GM `DS:0E3F` handoff.
+
+A later CAPPO route probe used fresh per-scan acknowledgements, decoded the
+active coordinates from `DS:5E80/5E82`, and printed the raw map window after
+each scan. With the point-1 LAND action at state 3, `4D,48,48` moved from
+`(23,18)` to `(22,18)`, `(22,19)`, and `(22,20)`. At `(22,20)`, the 5×5 window
+shows raw `0x44` at `(22,21)` and raw `0x20` at `(22,22)`; another `0x48` left
+the player at `(22,20)`. A subsequent `4D` moved to `(21,20)`, while `48`
+remained there. `position_5E95` also changes during these steps, but is not the
+coordinate source used by the frame setup or map decoder and must not be read
+as x/y. This confirms a real blocker in CAPPO's active post-LAND map; it does
+not authenticate that map as GM output or prove a dungeon handoff. The strict
+`DS=0E3F` GM map/player check still fails.
+
+A DOS-resident mouse probe then set the original INT 33h pointer to `(49,76)`,
+`(49,150)`, `(161,76)`, and `(161,150)` in sequence and delivered four button
+down/up pairs through the DOSBox-X integration device. Its final dump
+authenticated all four scheduled steps (`iris_sequence_steps=6`) and the final
+pointer `(160,150)`. The active CAPPO map still contained its single `0x44`
+cell, action state remained 3, and the view still showed the closed wall. Thus
+the absolute input path ran, but this candidate sequence did not open the door
+or produce a GM handoff. The exact door hitboxes or sequence context remain
+unresolved.
+
+A later screen inspection placed the four visible iris corner panels at
+approximately `(70,80)`, `(70,145)`, `(136,80)`, and `(136,145)` in the
+320×200 DOS viewport. A fresh run used the DDEF-projected point-1 landing,
+waited until CAPPO's active map reached `(22,20)` with raw `0x44` ahead, then
+delivered all four clicks through INT 33h and the DOSBox-X mouse integration
+device. The TSR recorded all six edges after the first click, final pointer
+`(136,145)`, and `buttons=0`; the release check passed. CAPPO remained in its
+active `CS:44CE` post-LAND callback with action state 3, and the strict
+`DS=0x0E3F` GM handoff check still failed. This verifies complete delivery and
+button release for the candidate sequence, but does not prove that the visual
+panel centers match CAPPO's hitboxes or that this sequence is the correct code
+for this screen. The iris-to-dungeon transition remains unresolved.
+
+The [official first-mission walkthrough](https://captive.atari.org/Main/StartGame/StartGame.php)
+gives the entrance sequence as top-left, bottom-left, top-right, bottom-right;
+the [door reference](https://captive.atari.org/Environment/Doors/Doors.php)
+confirms that iris doors require one of 24 corner sequences. The candidate
+sequence and absolute DOS coordinates above were tested through the original
+mouse driver, but the map cell did not change. This does not authenticate the
+rendered button hitboxes or prove the candidate sequence applies to this
+unverified CAPPO screen. The observed map remains active CAPPO state, not a
+native GM dungeon handoff.
+
+A read-only host-window follow-up invoked four desktop clicks at the same
+nominal 320×200 coordinates. The helper found the DOSBox-X window geometry
+and reported its click attempts, but the post-LAND event word, map cursor and
+landing fields did not change. A fresh breakpoint at the orbit mouse
+dispatcher `CS:DC42` was armed before a one-click repeat and was not hit.
+Since the active post-LAND callback is `CS:44CE`, this does not establish that
+the clicks reached an iris control or that the tested coordinates match the
+rendered buttons. A later normal-mode startup capture showed the macOS login
+screen in the foreground, so the helper's success message is not proof that
+its desktop events reached DOSBox-X; treat this host-window result as
+inconclusive until a normal runtime input is observed.
+
+A separate read-only guest-timer rerun placed the four absolute INT 33h
+clicks at timer ticks 1990, 1995, 2000 and 2005, with corresponding releases
+five ticks later. The final dump recorded `timer_ticks=2051`, `sent_mask=0x0F`
+and pointer `(136,145)`. After the post-LAND scan sequence, the active map
+still showed player `(22,20)`, the forward iris cell `0x44`, and action state
+3; `DS=0x0E3F` still failed the GM handoff check. The click events were sent
+through the local DOSBox-X integration device, but no per-click game hitbox
+or door-state transition was captured. This remains diagnostic evidence only.
+dispatcher remains unresolved.
+
+A follow-up instrumented the post-LAND component dispatcher `CS:84C1` and
+captured CAPPO's live component table after the same four guest clicks. The
+table contains ten rectangles (types 1–6, with two repeated groups), but its
+selected component and event-record base remain zero; no event exchange at
+`CS:84C1` was observed. The active 5×5 map window still has raw `0x44` directly
+ahead of the player at `(22,20)`, and the GM handoff gate still fails. The
+coordinates therefore remain unverified as actionable iris hitboxes, and no
+iris opening or dungeon handoff has been demonstrated. The verifier now emits
+the raw map window and component state for future comparisons.
 
 ## CAPPO analysis setup
-- CAPPO.EXE is LZEXE-91 packed; unpack with `~/bin/unlzexe` -> CAPPO_UNP.EX
-  (144556 bytes). Extract for ANALYSIS ONLY (never at runtime).
-- Imported into Ghidra as Old-style DOS MZ, x86:LE:16:Real Mode
-  (project /Volumes/Extern-disk/opencaptive-re/ghidraproj, program CAPPO_UNP.EX).
-  Scripts in /Volumes/Extern-disk/opencaptive-re/cappo_scripts/*.java.
+- Use only the user's local installation under
+  `/Users/bosse/.opencaptive/captivedebug/captive` for original Captive data.
+  The analysis helper `tools/captive_cappo_unpack` accepts the verified local
+  CAPPO.EXE and writes any unpacked analysis image only to a caller-selected
+  temporary path; never commit or distribute that image or any original media.
+- CAPPO is a 16-bit real-mode DOS executable. Any Ghidra project or temporary
+  disassembly is analysis output, not a game-data source or runtime dependency.
 
 ## Map (DS:7CB3) findings
 The 64x32 dungeon map lives at offset 0x7cb3 in CAPPO's data segment. Ghidra
@@ -27,15 +205,17 @@ resolved its access sites:
   (DAT_5e80=x, DAT_5e82=y, facing DAT_5e84&3) from the map into the render
   buffer at 0x12f1 — the source the first-person projection consumes.
 - Other refs at 0x6624, 0xbaf5, 0xbdea read cells.
-NEXT: find the routine that FILLS 0x7cb3 (Captive's procedural level generator,
-seeded per level) — it writes 2048 bytes, likely via ES:DI=map + a fill loop.
-Then reimplement it natively in C so the map has a real, archive-derived source.
+The map format is documented here; the subsequent investigation found that
+GM.EXE, rather than CAPPO's own loop, generates the dungeon. See the resolved
+GM.EXE analysis below and the current status above.
 
 ## Milestones (multi-session)
-1. [in progress] Locate + RE the native map source (generator vs data file).
-2. Reimplement the map generation/state natively (C), archive-driven.
-3. Wire native map -> captive_view_window projection -> compositor.
-4. Movement, doors, monsters, combat, items.
+1. [x] Locate and reimplement the GM.EXE map generator; see the byte-exact
+   generator status below and `CAPTIVE_GM_PORT_PLAN.md`.
+2. [x] Connect generated levels to native Captive state and preserve them in
+   save/load.
+3. [ ] Complete authentic CAPPO landing/GM parameter handoff, then verify the
+   whole navigation-to-dungeon flow and refine feature interactions.
 This is a from-scratch dungeon-engine reimplementation comparable in scope to
 the Liberation engine; it is genuinely multi-session work.
 
@@ -85,18 +265,14 @@ stored. Consequence for the native engine:
 This is the concrete multi-session path; milestone 1's static analysis is done
 (map format, cells, access, render, post-process, and generation-is-procedural).
 
-## Dynamic-tracing environment ready (for the generator pass)
-DOSBox-X 2026.07.02 (at /opt/homebrew/bin/dosbox-x) has the heavy debugger
-(`-break-start` breaks into the interactive debugger at startup). This is an RE
-TOOL only — never shipped inside OpenCaptive. Captive DOS files extracted for RE
-at /Volumes/Extern-disk/opencaptive-re/captive_run/ (CAPPO.EXE + CAPICS/*.PL5).
-Generator-trace recipe (next pass): launch CAPPO under dosbox-x -break-start,
-set a memory-write breakpoint on the map at DS:7CB3 (BPM), continue, drive CAPPO
-past character creation into the first dungeon so a level generates, and when the
-breakpoint fires read the code address writing the map -> the procedural
-generator; backtrace to the level-init/seed. Then reimplement in C from the
-recovered algorithm. This is an interactive, multi-turn RE pass; environment and
-recipe are set up so it can be driven directly.
+## Dynamic-tracing environment ready (historical note)
+DOSBox-X is an optional local reverse-engineering tool only; it is never shipped
+inside OpenCaptive. Original Captive data for any such local probe must come
+from `/Users/bosse/.opencaptive` and must remain there or in temporary local
+analysis storage.
+The breakpoint procedure described in the original notes was superseded when
+the later investigation identified GM.EXE as the level generator and ported it
+to C. It is retained below only as historical context, not as the next task.
 
 ## Dynamic-trace attempt blocked (2026-08-14)
 Attempted the generator trace: launched CAPPO under DOSBox-X (RE tool, via a
@@ -579,9 +755,12 @@ Chain (CAPPO_CODE.bin offsets, CS=0; DGROUP para 0x0E3F):
 - mode init `0x4284` (dispatched with the per-tick handler `0x44CE` from ~0x0E88)
   sets game state = 1 and runs the setup chain;
 - per-state setup `0xC9D9` -> `call 0x10DBC` (near-wrap = `0x0DBC`) = LEVEL SETUP;
-- `0x0DBC` builds a DOS EXEC parameter block at `0000:04F0` (mission params ax/cx/
-  bx/dx at +4/+6/+8/+A, DGROUP at +2) and INT 21 AH=4Bh on the program name at
-  `DGROUP:0x08` = **"GM.EXE"** (bytes 47 4D 2E 45 58 45 00);
+- `0x0DBC` writes a custom low-memory argument record at `0000:04F0` (four GM
+  input words at +4/+6/+8/+A, DGROUP at +2), then calls INT 21 AH=4Bh on the
+  program name at `DGROUP:0x08` = **"GM.EXE"** (bytes 47 4D 2E 45 58 45 00).
+  The DOS `ES:BX` EXEC parameter block is separate; in the captured route it is
+  zeroed. GM.EXE's entry code itself reads its four AX/BX/CX/DX inputs from
+  physical `0000:04F4..04FA`;
 - the state-1->3 transition `0x4520` (fires when party==cursor and phase!=4) is
   verified reached; it only "sticks" once GM.EXE has laid down a real level.
 
@@ -609,8 +788,42 @@ Verified end-to-end in the Unicorn harness (opencaptive-re/, real game files onl
 
 Output cell codes (GM display format, from the `0x129` translator): 0x00 = empty/
 outside, 0x20 = floor/default, 0xA0 = wall (translation of source 0x20), plus door/
-feature tiles.  The wall test on the copied-back map is CAPPO's holomap semantic
-`(code & 0x7F) > 0x1A`.
+feature tiles. CAPPO's holomap renderer uses `(code & 0x7F) > 0x1A` to decide
+which map cells to draw; that threshold is not a dungeon movement classifier.
+OpenCaptive keeps the generic captured-map converter separate and uses
+`captive_gm_output_map_to_level` for GM output and validated dungeon handoffs.
+Its movement gate follows the directly decoded CAPPO state-3 step outcomes:
+`0x20`, `0x60`, and the nonnegative `0x1E` status are admitted; marked cells and
+explicit negative-status values are blocked; position-list-dependent codes stay
+blocked until their records are decoded. Native party movement applies this
+conservative predicate to known GM cells and then preserves two interaction
+states represented separately in the native map: an ordinary GM door whose
+source type is `0x22` and raw code is `0x10..0x13` becomes traversable only
+after its `CellType` changes to floor, and marked `0x1E`/`0x20`/`0x60` floor
+cells remain traversable after their native cell state is updated. The gameplay
+loop checks live creature occupancy independently, so a marked enemy cell
+cannot be entered while its creature is alive; a test kills a creature and
+confirms its now-empty floor cell can be entered. A generated-door test also
+confirms unrelated blocked raw code `0x44` remains impassable. The
+generator-selected `0xA0` entry is opened separately. These narrow native
+state exceptions do not establish parity for CAPPO's remaining cell events or
+position-list-dependent records. Missions 1–3 contain 1,469, 1,433 and
+1,473 output-0x00 cells respectively; their generator source-type word is 0
+throughout, confirming these are empty cells rather than default floor.
+
+The translated byte is not a one-to-one feature identifier. The byte-exact
+`captive_gm_translate_cell()` compare chain maps several source codes to the
+same output, and some branches also depend on the parallel auxiliary byte or
+the `ax` parameter. For example, output `0x20` is returned for source
+codes `0x1F`, `0x11`, `0x7F`, `0x0F`, `0x10`, `0x0C`, and for the default branch;
+output `0x36` is returned for source `0x25` and for `0x1A..0x1D`. Source
+`0x22` derives output `0x10..0x13` from auxiliary bits, while `0x2C` copies
+the auxiliary byte and `0x15` adds `0x40` to it. Native GM generation now keeps
+each source-type word and selector beside the translated byte. A copied-back
+CAPPO checkpoint reconstructs those inputs only when its authenticated GM
+parameters reproduce the entire captured output map; otherwise the fields stay
+explicitly unknown. A texture or gameplay classifier must not treat a
+translated output as a unique feature ID.
 
 ### Transcribed to the codebase
 `0x129` (the per-cell code translator) is transcribed byte-for-byte into

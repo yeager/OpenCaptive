@@ -15,9 +15,20 @@ Save file: `CAPTIVE1.SAV`
 
 ## Droid system
 
-### Droid struct (68 bytes)
+### Proposed droid save record (unverified)
 
-Each droid is stored as a 68-byte struct:
+The field layout below is a provisional reverse-engineering hypothesis, not a
+verified parser specification for `CAPTIVE1.SAV` or CAPPO's live roster. Its
+listed fields span offsets `0x00` through `0x4B` inclusive (76 bytes), which
+contradicts the often-repeated 68-byte record size. The source of that size
+claim and the actual save-file record boundaries have not been established.
+Do not decode or write roster data from this table until a local original save
+or a same-session runtime capture verifies the record boundaries and fields.
+Offsets reported for CAPPO's live combat/XP structures may describe a different
+runtime layout; they must not be joined to this proposed save layout without a
+verified mapping.
+
+The currently proposed offsets are:
 
 | Offset | Size | Field |
 | --- | --- | --- |
@@ -493,7 +504,7 @@ The initial cellular automaton operates on a 10x56 intermediate grid. This is th
 
 ## Name generation
 
-The original generates droid names from 48 syllables stored in 4-char slots:
+The CAPPO data inventory identifies 48 syllables stored in 4-character slots:
 
 ```
  0: VI     1: RUP    2: YUL    3: SCO    4: PHY    5: RAT
@@ -506,8 +517,15 @@ The original generates droid names from 48 syllables stored in 4-char slots:
 42: FAR   43: HAM   44: KAL   45: APE   46: BEE   47: INK
 ```
 
-Names are 2-3 concatenated syllables. The PRNG at code offset 0x44a0 uses:
-`multiply by 0x5e5, add 0x29, rotate right 4, XOR 0x0800`.
+This syllable table serves the separate random droid-name generator. Do not
+confuse that generator with the player-entered droid-name routine at `CS:B60B`,
+which hashes the entered name into three character values. The name-record
+helpers copy a selected entry to and from one runtime droid record, but the
+random generator's role in the initial roster and the first-base chip
+activation path remain unverified. The earlier reference to a name PRNG at
+code offset `0x44A0` is incorrect: the authenticated load module disassembles
+there as a `rep movsw` graphics-copy loop. Do not use that address as evidence
+for either name routine.
 
 ## Planet name generation
 
@@ -530,6 +548,11 @@ CO-OD 150N-150W
 
 Location types: PLANET, MOON, SPACE-STATION
 Surface types: LAND-MISS, LAND-LEV0, LAND
+
+The Planet Probe is a mission item recovered from a base computer. Its
+documented use is to drop it onto the space Holamap; CAPPO then reveals the
+next base. The original inventory interaction selects an item with the left
+mouse button and places it with a second click. See the [item reference](https://captive.atari.org/Tools/Items/Items.php), [inventory controls](https://captive.atari.org/Droids/Inventory.php), and [Holamap reference](https://captive.atari.org/Technical/Holamap/Holamap.php). The native OpenCaptive dungeon inventory currently has no held-item cursor or cross-screen drop operation, so listing item id 48 alone does not implement this campaign transition.
 
 ## Game messages
 
@@ -614,21 +637,40 @@ NUMPAD 8 — Move forwards
 NUMPAD 9 — Turn right
 ```
 
-Original CAPPO holomap controls (also supported by OpenCaptive):
+Original CAPPO holomap controls (reference behavior; native navigation is
+partial):
 
 ```
 NUMPAD 2/4/6/8 — Move the holomap cursor down/left/right/up
 NUMPAD 1/3     — Zoom out/in while in space
-NUMPAD 7       — Orbit / fly to the selected green target
+NUMPAD 7       — Fly to the selected green target; orbit is a later runtime state
 NUMPAD 9       — Land at the selected white landing point
-ENTER          — Center the cursor on The Swan while in space
+Pyramid control-bank button — Center the cursor on The Swan while in space
 ```
 
-OpenCaptive also exposes the same six movement actions through the graphical
-control-bank arrows, including Pyramid for the same The Swan-centering action.
-These controls only select positions from the real CAPPO mission view; they
-never create a map, landing point, dungeon, or placeholder text. The control
-semantics are cross-checked against the [Captive player's reference card]
+Pyramid is presented as a control-bank button in the original manual, not as
+an Enter-key binding. A live orbit probe found that injecting Enter (`0x1C`)
+moved the cursor by one map step and did not center it. OpenCaptive therefore
+does not send Enter as Pyramid to CAPPO; original mouse-button handling remains
+to be implemented and verified.
+
+Static analysis of the hash-verified local `CAPPO.EXE` identifies the Pyramid
+recenter routine at unpacked offset `0xDC85`. It reads the ship's signed world
+coordinates at `DS:98C6/98CA`, negates each word, arithmetic-shifts by the
+current map scale, and adds the fixed map cursor `(72,56)` to produce
+`DS:92DC/92DE`. CAPPO initializes both ship coordinates to zero at
+`0xD7DE/0xD7EA`. Native Pyramid now applies that same transform and preserves
+the zoom; the native ship coordinates currently remain at their initialized
+position because native flight movement is not implemented yet. This is
+static parity evidence, not a live interaction verification of the Pyramid
+button.
+
+The ordinary native OpenCaptive launch can update local cursor and zoom state,
+but it still displays a static CAPPO reference frame and does not render that
+state into a navigable map or select a destination. A separate diagnostic
+live-session path can deliver verified keypad input to the original CAPPO
+runtime; the Pyramid control-bank input is not yet verified. The semantics
+above are documented for the original game and cross-checked against the [Captive player's reference card]
 (https://www.lemonamiga.com/doc/captive/286) and the [original keyboard help]
 (https://www.scribd.com/document/221560796/AMIGA-Captive-Help).
 

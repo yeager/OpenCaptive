@@ -2,8 +2,12 @@
 #define GAME_STATE_H
 
 #include "opencaptive.h"
+#include <stddef.h>
+#include <stdint.h>
 
 #define LIBERATION_MISSION_BITMAP_BYTES 32
+#define DROID_NAME_MAX_LENGTH 19
+#define DROID_NAME_CAPACITY (DROID_NAME_MAX_LENGTH + 1)
 
 // Map dimensions
 #define MAP_WIDTH   64
@@ -25,6 +29,13 @@ typedef enum {
     CELL_ELEVATOR,
     CELL_PRESSURE_PLATE,
     CELL_PIT,
+    /* Native Mission 0001 first-base iris. Values encode the documented
+     * four-button progress so partial input survives ordinary save/load. */
+    CELL_IRIS_LOCKED_0,
+    CELL_IRIS_LOCKED_1,
+    CELL_IRIS_LOCKED_2,
+    CELL_IRIS_LOCKED_3,
+    CELL_IRIS_OPEN,
 } CellType;
 
 // Facing directions
@@ -56,6 +67,17 @@ typedef struct {
     uint8_t  item_id;        // item on floor (0 = none)
     uint8_t  creature_id;    // creature in cell (0 = none)
     uint8_t  flags;          // misc flags
+    /* Original Captive DOS map bytes. For GM-generated dungeons these are
+     * the 0xEE display code and expanded auxiliary byte; zero on maps that
+     * do not originate from CAPPO/GM. Keep them raw until each code's runtime
+     * semantics are verified. */
+    uint8_t  captive_code;
+    uint8_t  captive_aux;
+    /* GM's translator inputs, retained when the native generator can prove
+     * them. A copied CAPPO map has no source map, so both fields are UINT16_MAX
+     * unless they can be reconstructed from its authenticated GM parameters. */
+    uint16_t gm_source_type;
+    uint16_t gm_selector;
     uint8_t  ca_segments;    // 5-bit CA wall segments from original 5-byte cell:
                              // bit 0: right wall (byte 0 & 0x10)
                              // bit 1: right-center (byte 1 & 0x10)
@@ -66,14 +88,20 @@ typedef struct {
 } MapCell;
 
 typedef struct {
+    uint64_t last_update_ms;
+    uint32_t remainder_ms;
+} GameMoveCooldownClock;
+
+typedef struct {
     MapCell cells[MAP_HEIGHT][MAP_WIDTH];
     int     level;
     uint32_t seed;
 } DungeonLevel;
 
 // Droid stats
-typedef struct {
-    char    name[16];
+typedef struct Droid {
+    char    name[DROID_NAME_CAPACITY];
+    uint8_t character_values[3]; // CAPPO name record bytes +9..+0B; third is Wisdom
     int16_t hp;
     int16_t hp_max;
     int16_t energy;
@@ -132,6 +160,12 @@ typedef struct {
     Direction   party_dir;
     int         current_level;
     int         mission;
+    /* Four words passed by CAPPO to GM.EXE when a dungeon is generated.
+     * Mission-only native entries set ax=mission and bx/cx/dx=0. */
+    uint16_t    captive_gm_ax;
+    uint16_t    captive_gm_bx;
+    uint16_t    captive_gm_cx;
+    uint16_t    captive_gm_dx;
 
     // Dungeon
     DungeonLevel levels[MAX_LEVELS];
@@ -203,6 +237,38 @@ bool game_state_new_mission(GameState *gs, int mission);
 bool game_state_new_mission_seeded(GameState *gs, int mission, uint32_t seed);
 /* Native Captive dungeon entry using the byte-exact GM.EXE generator (no DOSBox). */
 bool game_state_new_captive_mission(GameState *gs, int planet);
+bool game_state_new_captive_mission_with_params(GameState *gs, int planet,
+                                                 uint16_t bx, uint16_t cx,
+                                                 uint16_t dx);
+/* Keep the campaign mission identifier separate from CAPPO's GM.EXE ax word.
+ * This permits an authenticated generator handoff to retain values such as
+ * ax=0x15 without treating that word as a campaign mission number. */
+bool game_state_new_captive_mission_with_gm_params(
+    GameState *gs, int mission, uint16_t ax, uint16_t bx, uint16_t cx,
+    uint16_t dx);
+/* Move one cardinal cell when the destination is inside the current level
+ * and is not a wall or closed door. The game loop handles creature and puzzle
+ * effects around this shared movement gate. */
+bool game_state_move_party(GameState *gs, int dx, int dy);
+/* Advance the native input throttle by one game tick. */
+void game_state_tick_move_cooldown(GameState *gs);
+/* Advance the native Captive input throttle using elapsed host milliseconds. */
+void game_state_update_native_move_cooldown(GameState *gs,
+                                            GameMoveCooldownClock *clock,
+                                            uint64_t now_ms);
+/* Import a complete CAPPO dungeon handoff from a caller-owned DOS memory
+ * image. The decoder validates the original entry marker and GM parameters;
+ * failure leaves the active game state unchanged. */
+bool game_state_new_captive_dos_handoff(GameState *gs,
+                                        const uint8_t *memory,
+                                        size_t memory_size);
+/* Import an already-generated live CAPPO dungeon map from a caller-owned
+ * runtime image. The active DS is explicit; unresolved GM inputs remain zero
+ * and the current campaign mission is retained. */
+bool game_state_new_captive_dos_snapshot(GameState *gs,
+                                         const uint8_t *memory,
+                                         size_t memory_size,
+                                         uint16_t ds_segment);
 bool game_state_change_floor(GameState *gs, int direction);
 bool game_state_complete_mission(GameState *gs);
 

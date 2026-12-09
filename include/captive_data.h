@@ -1,7 +1,10 @@
 #ifndef CAPTIVE_DATA_H
 #define CAPTIVE_DATA_H
 
+#include <stdbool.h>
 #include <stdint.h>
+
+struct Droid;
 
 /* Data recovered from the verified DOS executable CAPPO.EXE v1.06 (Oct 7 1992).
  * Unpacked SHA-256: fa7d5ca76d26f614476ed41f27cf737084942e9216b20b4605734df9ede9aee4
@@ -29,6 +32,17 @@ extern const char *const captive_bodypart_names[CAPTIVE_BODYPART_COUNT];
 /* Name generation syllable table: 48 syllables in 4-char slots. */
 #define CAPTIVE_SYLLABLE_COUNT 48
 extern const char *const captive_name_syllables[CAPTIVE_SYLLABLE_COUNT];
+
+/* Calculate the three name-derived character values written by PC CAPPO's
+ * name initializer at CS:B60B. Input must be 1..19 bytes, matching the game's
+ * name limit. The original loop includes the terminating NUL in its hash.
+ * Output is in CAPPO name-record order (+9..+0B); the third value is Wisdom. */
+bool captive_name_stats(const char *name, uint8_t stats[3]);
+
+/* Apply PC CAPPO's name-commit fields to a droid: name-record character values
+ * and Robotics/Brawling grade 1. This does not assign HP, equipment, body
+ * state, or mark the droid active. */
+bool captive_droid_initialize_character(struct Droid *droid, const char *name);
 
 /* Main PRNG recovered from 0x8A8E: multiply by 0x5E5, add 0x29, ror 3, xor 0x0800. */
 uint32_t captive_prng(uint32_t *state);

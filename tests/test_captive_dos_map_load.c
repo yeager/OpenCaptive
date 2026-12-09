@@ -1,7 +1,9 @@
 #include "captive_dos_map_load.h"
+#include "captive_gm_generator.h"
 
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* Verifies the captured-map -> DungeonLevel converter (the piece that renders a
@@ -18,6 +20,36 @@ static void test_wall_predicate(void) {
     assert(captive_dos_cell_is_wall(0x1E)); /* digger stamp */
     assert(captive_dos_cell_is_wall(0x80 | 0x40)); /* marker bit masked off */
     assert(!captive_dos_cell_is_wall(0x80 | 0x00));
+    assert(captive_dos_cell_is_wall(0x20));
+    assert(!captive_gm_output_cell_is_blocked(0x20));
+    assert(captive_gm_output_cell_is_blocked(0x00));
+    assert(captive_gm_output_cell_is_blocked(0x80));
+    assert(captive_gm_output_cell_is_blocked(0xA0));
+    assert(!captive_gm_output_cell_is_blocked(0x1E));
+    assert(captive_gm_output_cell_is_blocked(0x10));
+    assert(!captive_gm_output_cell_is_blocked(0x28));
+    assert(captive_gm_output_cell_is_blocked(0x44)); /* CAPPO iris blocker */
+    assert(captive_gm_output_cell_is_blocked(0x4F));
+}
+
+static void test_gm_output_conversion(void) {
+    uint8_t raw[CAPTIVE_DOS_RAW_MAP_SIZE] = {0};
+    raw[0] = 0x20;
+    raw[1] = 0xA0;
+    raw[2] = 0x28;
+    raw[3] = 0x10;
+    raw[4] = 0x44;
+    DungeonLevel level;
+    captive_gm_output_map_to_level(&level, raw);
+    assert(level.cells[0][0].type == CELL_FLOOR);
+    assert(level.cells[0][1].type == CELL_WALL);
+    assert(level.cells[0][2].type == CELL_FLOOR);
+    assert(level.cells[0][3].type == CELL_DOOR);
+    assert(level.cells[0][4].type == CELL_WALL);
+    assert(level.cells[0][4].captive_code == 0x44);
+    assert(level.cells[0][0].captive_code == 0x20);
+    assert(level.cells[0][0].gm_source_type == UINT16_MAX);
+    assert(level.cells[0][0].gm_selector == UINT16_MAX);
 }
 
 static void test_convert(void) {
@@ -61,30 +93,59 @@ static void test_null_safe(void) {
 
 static void test_build_level_from_generator(void) {
     /* End-to-end: the native GM.EXE generator feeds the DungeonLevel converter.  The
-     * result must be a plausible dungeon (a mix of walls and floors) and deterministic
-     * per mission.  The floor counts are those of the byte-exact GM output map for
-     * missions 1/2/3 (2048 - non-wall cells of the finished level). */
-    struct { uint16_t m; int walls; } cases[] = { {1u, 437}, {2u, 464}, {3u, 428} };
-    for (size_t c = 0; c < sizeof(cases)/sizeof(cases[0]); ++c) {
+     * result must retain its blocked/open/door structure and stay deterministic
+     * per mission. The recorded GM entrance is classified as walkable even
+     * though its raw translated value otherwise looks solid. */
+    const uint16_t missions[] = {1u, 2u, 3u};
+    for (size_t c = 0; c < sizeof(missions)/sizeof(missions[0]); ++c) {
         DungeonLevel level;
-        assert(captive_gm_build_level(&level, cases[c].m) == 0);
-        int walls = 0, floors = 0;
+        assert(captive_gm_build_level(&level, missions[c]) == 0);
+        int walls = 0, floors = 0, doors = 0;
         for (int y = 0; y < MAP_HEIGHT; ++y)
             for (int x = 0; x < MAP_WIDTH; ++x) {
-                if (level.cells[y][x].type == CELL_WALL) ++walls; else ++floors;
+                if (level.cells[y][x].type == CELL_WALL) ++walls;
+                else if (level.cells[y][x].type == CELL_DOOR) ++doors;
+                else ++floors;
             }
-        assert(walls == cases[c].walls);
-        assert(floors == MAP_WIDTH * MAP_HEIGHT - cases[c].walls);
-        assert(walls > 0 && floors > 0);              /* a real dungeon, not all-solid */
+        assert(walls > 0 && floors > 0); /* a real dungeon, not all-solid */
+        assert(doors > 0);
         /* Determinism: a second run must match byte-for-byte. */
         DungeonLevel again;
-        assert(captive_gm_build_level(&again, cases[c].m) == 0);
+        assert(captive_gm_build_level(&again, missions[c]) == 0);
         assert(memcmp(&level, &again, sizeof(level)) == 0);
     }
+
+    /* A GM four-word set (ax 0x15, bx=0, cx=dx=1) must use
+     * the same full-parameter orchestrator path verified against GM.EXE. */
+    CaptiveDosGmParams params = {0x15u, 0u, 1u, 1u};
+    DungeonLevel level;
+    int entry_x = -1, entry_y = -1;
+    assert(captive_gm_build_level_with_params(&level, &params,
+                                              &entry_x, &entry_y) == 0);
+    assert(entry_x >= 0 && entry_x < MAP_WIDTH && entry_y == 0);
+    assert(level.cells[entry_y][entry_x].type == CELL_FLOOR);
+
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    assert(work != NULL);
+    captive_gm_generate(work, params.ax, params.bx, params.cx, params.dx);
+    assert(level.cells[entry_y][entry_x].captive_code ==
+           work->b[CAPTIVE_GM_OUTPUT_MAP + entry_x]);
+
+    for (int i = 0; i < CAPTIVE_DOS_RAW_MAP_SIZE; ++i) {
+        const MapCell *cell = &level.cells[i / MAP_WIDTH][i % MAP_WIDTH];
+        assert(cell->captive_code == work->b[CAPTIVE_GM_OUTPUT_MAP + i]);
+        assert(cell->captive_aux == work->b[CAPTIVE_GM_SECOND_MAP + i]);
+        assert(cell->gm_source_type == captive_gm_wget(
+            work, (uint16_t)(0x1048u + (uint16_t)(i * 2))));
+        assert(cell->gm_selector == captive_gm_wget(
+            work, (uint16_t)(0x0038u + (uint16_t)(i * 2))));
+    }
+    free(work);
 }
 
 int main(void) {
     test_wall_predicate();
+    test_gm_output_conversion();
     test_convert();
     test_null_safe();
     test_build_level_from_generator();

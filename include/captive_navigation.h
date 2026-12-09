@@ -1,9 +1,69 @@
 #ifndef CAPTIVE_NAVIGATION_H
 #define CAPTIVE_NAVIGATION_H
 
-/* Native GAME SCRN coordinates for Captive's on-screen navigation controls.
- * These are the original 320x200 control-bank hit areas verified against the
- * DOSBox-X CAPPO runtime; callers perform window-to-canvas scaling separately.
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "captive_navigation_points.h"
+
+#define CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT 16u
+#define CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT 64u
+#define CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT 26u
+#define CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT 150u
+
+typedef struct {
+    /* Raw signed 16.16 deltas as used by CAPPO's transit loop. */
+    uint32_t x;
+    uint32_t y;
+    uint16_t magnitude;
+} CaptiveNavigationFixedVector;
+
+typedef struct {
+    /* CAPPO E036's remaining dominant-axis distance and adaptive update
+     * cadence. `step_count` starts at 10 and can reach 26; `step_delay` starts
+     * at 1. */
+    uint16_t remaining;
+    uint16_t step_count;
+    uint16_t step_delay;
+} CaptiveNavigationTransitSchedule;
+
+/* CAPPO's linked-leg route state. This model is isolated from rendering and
+ * only advances when called with the authenticated tables from the local EXE. */
+typedef struct {
+    bool active;
+    bool orbit_leg_active;
+    uint16_t phase;
+    uint16_t route_index;
+    uint16_t orbit_angle;
+    uint16_t heading;
+    uint16_t target_heading;
+    int16_t point_x;
+    int16_t point_y;
+    int16_t target_x;
+    int16_t target_y;
+    uint32_t ship_x_16_16;
+    uint32_t ship_y_16_16;
+    CaptiveNavigationFixedVector vector;
+    CaptiveNavigationTransitSchedule schedule;
+} CaptiveNavigationFlight;
+
+bool captive_navigation_flight_start(
+    CaptiveNavigationFlight *flight, uint16_t route_index,
+    const CaptiveNavigationPointSets *points,
+    const uint16_t direction_thresholds[
+        CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT]);
+bool captive_navigation_flight_update(
+    CaptiveNavigationFlight *flight,
+    const uint16_t direction_thresholds[
+        CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT],
+    const uint16_t step_thresholds[
+        CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT],
+    const uint16_t orbit_table[CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT]);
+
+/* Native GAME SCRN coordinates for the visible navigation button regions in
+ * the original 320x200 frame. These rectangles provide native UI hit targets;
+ * they do not establish CAPPO's DOS mouse hitboxes or input mapping. Callers
+ * perform window-to-canvas scaling separately.
  */
 typedef enum {
     CAPTIVE_NAV_ACTION_NONE = 0,
@@ -28,6 +88,36 @@ typedef enum {
 
 CaptiveNavigationDirection captive_navigation_direction_at(int x, int y);
 CaptiveNavigationAction captive_navigation_action_at(int x, int y);
+/* Return the original XT make scan consumed by CAPPO for this control. */
+uint8_t captive_navigation_scan_for_action(CaptiveNavigationAction action);
+
+/* Apply CAPPO's 32-bit fixed-point position update primitive. Its transit
+ * loop subtracts a signed 16.16 delta from the raw coordinate words using
+ * 16-bit SUB/SBB arithmetic, which is modulo 2^32. */
+void captive_navigation_subtract_fixed_delta(uint32_t *position,
+                                             uint32_t delta);
+/* Apply one CAPPO E036 transit update using the 26-word table decoded from
+ * the player's local CAPPO.EXE. Returns false for invalid state/table inputs;
+ * `arrived` is set when the original movement budget underflows. */
+bool captive_navigation_transit_advance(
+    CaptiveNavigationTransitSchedule *schedule,
+    uint32_t *position_x_16_16, uint32_t *position_y_16_16,
+    uint32_t vector_x_16_16, uint32_t vector_y_16_16,
+    const uint16_t thresholds[CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT],
+    bool *arrived);
+/* Port CAPPO's DB A0 direction quantizer. The original threshold words are
+ * supplied by the authenticated local CAPPO image rather than embedded here. */
+uint16_t captive_navigation_direction_code(
+    int16_t current_x, int16_t current_y, int16_t target_x, int16_t target_y,
+    const uint16_t thresholds[CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT]);
+/* Apply one CAPPO DFE3 two-unit heading update. `aligned` corresponds to the
+ * original low-byte equality branch that advances the route phase. */
+bool captive_navigation_angle_advance(uint16_t *current, uint16_t target,
+                                      bool *aligned);
+/* Port CAPPO's DDEF signed 16.16 normalized-vector calculation. */
+void captive_navigation_vector_16_16(int16_t current_x, int16_t current_y,
+                                    int16_t target_x, int16_t target_y,
+                                    CaptiveNavigationFixedVector *vector);
 
 /* Convert relative host motion into CAPPO's discrete pointer actions. The
  * remainder is caller-owned so sub-step motion is preserved between SDL

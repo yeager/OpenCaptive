@@ -4,6 +4,7 @@
 #include "captive_view_window.h"
 #include "texture_atlas.h"
 #include <stdint.h>
+#include <stdbool.h>
 
 /* Render the first-person dungeon viewport into the framebuffer.
  * Uses the 19-cell view window and hash-verified PL5 panel sheets.
@@ -28,6 +29,11 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
  * panel sheet. Bank 4 is the ROOFS sheet in CAPPO's descriptor table. */
 int viewport_descriptor_source_sheet(const TextureAtlas *atlas,
                                      uint8_t source_bank);
+
+/* Test native iris-button hit regions in the same projection used to render
+ * the first-base controls. Coordinates are in the 320x200 game canvas. */
+bool viewport_iris_button_at(const GameState *gs, int canvas_x, int canvas_y,
+                             int *map_x, int *map_y, unsigned *corner);
 
 #include "combat.h"
 

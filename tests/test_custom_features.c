@@ -323,9 +323,12 @@ static void test_cross_save(void) {
     gs.tick = 9999;
     for (int level = 0; level < gs.num_levels; level++)
         gs.levels[level].level = level;
-    strcpy(gs.droids[0].name, "Alpha");
+    strcpy(gs.droids[0].name, "CAPTIVE-DROID-01234");
     gs.droids[0].hp = 100;
     gs.droids[0].hp_max = 200;
+    gs.droids[0].character_values[0] = 21;
+    gs.droids[0].character_values[1] = 34;
+    gs.droids[0].character_values[2] = 55;
     gs.droids[0].body_part_hp[0] = 37;
     gs.droids[0].shield = 58;
     gs.droids[0].shield_hp = 11;
@@ -344,7 +347,7 @@ static void test_cross_save(void) {
     assert(fclose(header) == 0);
     assert(header_bytes[0] == 0x56 && header_bytes[1] == 0x53 &&
            header_bytes[2] == 0x43 && header_bytes[3] == 0x4F);
-    assert(header_bytes[4] == 4 && header_bytes[5] == 0 &&
+    assert(header_bytes[4] == 7 && header_bytes[5] == 0 &&
            header_bytes[6] == 0 && header_bytes[7] == 0);
 
     GameState gs2;
@@ -366,9 +369,12 @@ static void test_cross_save(void) {
     assert(gs2.gold == 1234);
     assert(gs2.mission_seed == 0xCAFEBABE);
     assert(gs2.tick == 9999);
-    assert(strcmp(gs2.droids[0].name, "Alpha") == 0);
+    assert(strcmp(gs2.droids[0].name, "CAPTIVE-DROID-01234") == 0);
     assert(gs2.droids[0].hp == 100);
     assert(gs2.droids[0].hp_max == 200);
+    assert(memcmp(gs2.droids[0].character_values,
+                  gs.droids[0].character_values,
+                  sizeof(gs.droids[0].character_values)) == 0);
     assert(gs2.droids[0].body_part_hp[0] == 37);
     assert(gs2.droids[0].shield == 58);
     assert(gs2.droids[0].shield_hp == 11);
@@ -379,25 +385,86 @@ static void test_cross_save(void) {
     assert(gs2.config.brightness == 81);
     assert(gs2.config.data_path == data_path);
 
+    /* Version 6 stored the droid record without the three name-derived
+       character values. Strip those bytes and check that they default to 0. */
+    {
+        FILE *v7_file = fopen(path, "rb");
+        assert(v7_file && fseek(v7_file, 0, SEEK_END) == 0);
+        long v7_size = ftell(v7_file);
+        assert(v7_size > 0 && fseek(v7_file, 0, SEEK_SET) == 0);
+        uint8_t *v7_bytes = malloc((size_t)v7_size);
+        assert(v7_bytes);
+        assert(fread(v7_bytes, 1, (size_t)v7_size, v7_file) == (size_t)v7_size);
+        assert(fclose(v7_file) == 0);
+        const size_t header_size = 57U, v7_stride = 74U, v6_stride = 71U;
+        const size_t droid_count = 4U;
+        size_t v7_payload = header_size + droid_count * v7_stride;
+        size_t v6_payload = header_size + droid_count * v6_stride;
+        size_t v6_size = (size_t)v7_size - (v7_payload - v6_payload);
+        uint8_t *v6_bytes = malloc(v6_size);
+        assert(v6_bytes);
+        memcpy(v6_bytes, v7_bytes, header_size);
+        for (size_t i = 0; i < droid_count; ++i)
+            memcpy(v6_bytes + header_size + i * v6_stride,
+                   v7_bytes + header_size + i * v7_stride, v6_stride);
+        memcpy(v6_bytes + v6_payload, v7_bytes + v7_payload,
+               (size_t)v7_size - v7_payload);
+        v6_bytes[4] = 6;
+        const char *v6_path = "test_opencaptive_cross_v6.ocsv";
+        FILE *v6_file = fopen(v6_path, "wb");
+        assert(v6_file);
+        assert(fwrite(v6_bytes, 1, v6_size, v6_file) == v6_size);
+        assert(fclose(v6_file) == 0);
+        GameState v6_loaded = {0};
+        assert(cross_save_import(&v6_loaded, v6_path));
+        assert(v6_loaded.droids[0].character_values[0] == 0 &&
+               v6_loaded.droids[0].character_values[1] == 0 &&
+               v6_loaded.droids[0].character_values[2] == 0);
+        remove(v6_path);
+        free(v6_bytes);
+        free(v7_bytes);
+    }
+
     {
     /* Version 2 already contained body-part condition bytes but predates
        the shield extension.  Build that shape from the current export and
        verify that its import keeps the old fields while defaulting shield
        state to empty. */
     const char *v2_path = "test_opencaptive_cross_v2.ocsv";
-    FILE *v3_file = fopen(path, "rb");
-    assert(v3_file);
-    assert(fseek(v3_file, 0, SEEK_END) == 0);
-    long v3_size = ftell(v3_file);
-    assert(v3_size > 0 && fseek(v3_file, 0, SEEK_SET) == 0);
-    uint8_t *v3_bytes = malloc((size_t)v3_size);
-    assert(v3_bytes);
-    assert(fread(v3_bytes, 1, (size_t)v3_size, v3_file) == (size_t)v3_size);
-    assert(fclose(v3_file) == 0);
+    FILE *v5_file = fopen(path, "rb");
+    assert(v5_file);
+    assert(fseek(v5_file, 0, SEEK_END) == 0);
+    long v5_size = ftell(v5_file);
+    assert(v5_size > 0 && fseek(v5_file, 0, SEEK_SET) == 0);
+    uint8_t *v5_bytes = malloc((size_t)v5_size);
+    assert(v5_bytes);
+    assert(fread(v5_bytes, 1, (size_t)v5_size, v5_file) == (size_t)v5_size);
+    assert(fclose(v5_file) == 0);
     const size_t cross_header_size = 57U;
     const size_t v3_droid_size = 67U;
     const size_t v2_droid_size = 64U;
     const size_t droid_count = 4U;
+    const size_t v5_droid_size = 71U;
+    const size_t current_droid_stride = 74U;
+    const size_t v4_size = (size_t)v5_size -
+                           (current_droid_stride - v3_droid_size) * droid_count;
+    uint8_t *v3_bytes = malloc(v4_size);
+    assert(v3_bytes);
+    memcpy(v3_bytes, v5_bytes, cross_header_size);
+    for (size_t droid = 0; droid < droid_count; ++droid) {
+        size_t src = cross_header_size + droid * current_droid_stride;
+        size_t dst = cross_header_size + droid * v3_droid_size;
+        memcpy(v3_bytes + dst, v5_bytes + src, 16U);
+        memcpy(v3_bytes + dst + 16U, v5_bytes + src + 20U,
+               v5_droid_size - 20U);
+    }
+    size_t v5_level_offset = cross_header_size + droid_count * current_droid_stride;
+    size_t v3_level_offset = cross_header_size + droid_count * v3_droid_size;
+    memcpy(v3_bytes + v3_level_offset, v5_bytes + v5_level_offset,
+           (size_t)v5_size - v5_level_offset);
+    v3_bytes[4] = 4;
+    free(v5_bytes);
+    long v3_size = (long)v4_size;
     const size_t v2_size = (size_t)v3_size -
                            (v3_droid_size - v2_droid_size) * droid_count -
                            1U;
@@ -434,7 +501,7 @@ static void test_cross_save(void) {
     assert(cross_save_export(&gs, path));
     FILE *bad_damage = fopen(path, "r+b");
     assert(bad_damage);
-    assert(fseek(bad_damage, 57L + 62L, SEEK_SET) == 0);
+    assert(fseek(bad_damage, 57L + 66L, SEEK_SET) == 0);
     assert(fputc(0xFF, bad_damage) != EOF && fputc(0xFF, bad_damage) != EOF);
     assert(fclose(bad_damage) == 0);
     assert(cross_save_import(&gs2, path));
@@ -462,8 +529,8 @@ static void test_cross_save(void) {
     assert(cross_save_export(&gs, path));
     FILE *bad_item = fopen(path, "r+b");
     assert(bad_item);
-    /* Header (57) + droid name/stats/body parts/body condition/weapons (38). */
-    assert(fseek(bad_item, 57L + 38L, SEEK_SET) == 0);
+    /* Header (57) + v5 droid name/stats/body parts/body condition/weapons (42). */
+    assert(fseek(bad_item, 57L + 42L, SEEK_SET) == 0);
     assert(fputc(UINT8_MAX, bad_item) != EOF);
     assert(fclose(bad_item) == 0);
     assert(!cross_save_import(&gs2, path));
@@ -474,16 +541,15 @@ static void test_cross_save(void) {
     assert(cross_save_export(&gs, path));
     FILE *bad_level = fopen(path, "r+b");
     assert(bad_level);
-    assert(fseek(bad_level, 57L + 4L * 67L, SEEK_SET) == 0);
+    assert(fseek(bad_level, 57L + 4L * 74L, SEEK_SET) == 0);
     uint8_t wrong_level[4] = {1, 0, 0, 0};
     assert(fwrite(wrong_level, 1, sizeof(wrong_level), bad_level) == sizeof(wrong_level));
     assert(fclose(bad_level) == 0);
     assert(!cross_save_import(&gs2, path));
     assert(cross_save_export(&gs, path));
 
-    /* Build a v1 fixture from the v3 export by removing the six-byte armor
-       condition field and three-byte shield extension that the old format
-       did not contain. */
+    /* Build a v1 fixture from v5 by removing the extra droid-name capacity,
+       armor condition bytes, shield fields, and trailing difficulty byte. */
     const char *legacy_path = "test_opencaptive_cross_v1.ocsv";
     FILE *v2_file = fopen(path, "rb");
     assert(v2_file);
@@ -495,22 +561,23 @@ static void test_cross_save(void) {
     assert(fread(v2_bytes, 1, (size_t)v2_size, v2_file) == (size_t)v2_size);
     assert(fclose(v2_file) == 0);
     const size_t cross_header_size = 57U;
-    const size_t v3_droid_size = 67U;
+    const size_t current_droid_stride = 74U;
     const size_t v1_droid_size = 58U;
     const size_t droid_count = 4U;
-    const size_t removed_size = (v3_droid_size - v1_droid_size) * droid_count;
+    const size_t removed_size = (current_droid_stride - v1_droid_size) * droid_count;
     assert((size_t)v2_size > cross_header_size + removed_size);
     size_t v1_size = (size_t)v2_size - removed_size - 1U;
     uint8_t *v1_bytes = malloc(v1_size);
     assert(v1_bytes);
     memcpy(v1_bytes, v2_bytes, cross_header_size);
     for (size_t droid = 0; droid < droid_count; ++droid) {
-        size_t v2_offset = cross_header_size + droid * v3_droid_size;
+        size_t v2_offset = cross_header_size + droid * current_droid_stride;
         size_t v1_offset = cross_header_size + droid * v1_droid_size;
-        memcpy(v1_bytes + v1_offset, v2_bytes + v2_offset, 30U);
-        memcpy(v1_bytes + v1_offset + 30U, v2_bytes + v2_offset + 36U, 28U);
+        memcpy(v1_bytes + v1_offset, v2_bytes + v2_offset, 16U);
+        memcpy(v1_bytes + v1_offset + 16U, v2_bytes + v2_offset + 20U, 14U);
+        memcpy(v1_bytes + v1_offset + 30U, v2_bytes + v2_offset + 40U, 28U);
     }
-    size_t v2_level_offset = cross_header_size + droid_count * v3_droid_size;
+    size_t v2_level_offset = cross_header_size + droid_count * current_droid_stride;
     size_t v1_level_offset = cross_header_size + droid_count * v1_droid_size;
     memcpy(v1_bytes + v1_level_offset, v2_bytes + v2_level_offset,
            (size_t)v2_size - v2_level_offset - 1U);
@@ -566,8 +633,8 @@ static void test_cross_save(void) {
     assert(cross_save_export(&gs, path));
     mutated = fopen(path, "r+b");
     assert(mutated);
-    /* Header (57 bytes) + four 67-byte v3 droid records. */
-    assert(fseek(mutated, 57 + 4 * 67, SEEK_SET) == 0);
+    /* Header (57 bytes) + four 71-byte v5 droid records. */
+    assert(fseek(mutated, 57 + 4 * 74, SEEK_SET) == 0);
     assert(fwrite(invalid, 1, sizeof(invalid), mutated) == sizeof(invalid));
     assert(fclose(mutated) == 0);
     assert(!cross_save_import(&preserved, path));

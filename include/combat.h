@@ -79,6 +79,9 @@ typedef struct {
 } CreatureList;
 
 void combat_init(CreatureList *cl);
+/* Import GM.EXE's verified entity groups for the current byte-exact native
+ * Captive level. Unknown/multi-instance records fail without partial changes. */
+bool combat_import_captive_gm_entities(GameState *gs, CreatureList *cl);
 void combat_spawn_for_level(CreatureList *cl, const DungeonLevel *lvl,
                             int level_num, uint32_t seed);
 /* Spawn a level's encounters without placing an active creature on the

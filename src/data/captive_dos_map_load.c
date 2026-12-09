@@ -4,7 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-void captive_dos_map_to_level(DungeonLevel *out, const uint8_t *bytes) {
+static void captive_map_to_level(DungeonLevel *out, const uint8_t *bytes,
+                                 bool gm_output) {
     if (!out || !bytes)
         return;
 
@@ -15,7 +16,16 @@ void captive_dos_map_to_level(DungeonLevel *out, const uint8_t *bytes) {
             uint8_t cell = bytes[y * MAP_WIDTH + x];
             MapCell *mc = &out->cells[y][x];
             /* Confirmed holomap semantic: (cell & 0x7F) > 0x1A == drawn/solid. */
-            mc->type = captive_dos_cell_is_wall(cell) ? CELL_WALL : CELL_FLOOR;
+            bool blocked = gm_output ? captive_gm_output_cell_is_blocked(cell)
+                                     : captive_dos_cell_is_wall(cell);
+            uint8_t feature = (uint8_t)(cell & 0x7Eu);
+            bool gm_door = gm_output && (cell & 0x80u) == 0u &&
+                           (feature == 0x10u || feature == 0x12u);
+            mc->type = gm_door ? CELL_DOOR
+                               : (blocked ? CELL_WALL : CELL_FLOOR);
+            mc->captive_code = cell;
+            mc->gm_source_type = UINT16_MAX;
+            mc->gm_selector = UINT16_MAX;
             /* Preserve the raw byte's marker bit in flags so later, finer
              * cell-typing RE can refine the mapping without re-capturing. */
             mc->flags = (uint8_t)(cell & 0x80u);
@@ -23,14 +33,61 @@ void captive_dos_map_to_level(DungeonLevel *out, const uint8_t *bytes) {
     }
 }
 
+void captive_dos_map_to_level(DungeonLevel *out, const uint8_t *bytes) {
+    captive_map_to_level(out, bytes, false);
+}
+
+void captive_gm_output_map_to_level(DungeonLevel *out,
+                                    const uint8_t *bytes) {
+    captive_map_to_level(out, bytes, true);
+}
+
 int captive_gm_build_level(DungeonLevel *out, uint16_t mission) {
-    if (!out)
+    return captive_gm_build_level_with_entry(out, mission, NULL, NULL);
+}
+
+int captive_gm_build_level_with_entry(DungeonLevel *out, uint16_t mission,
+                                      int *entry_x, int *entry_y) {
+    CaptiveDosGmParams params = {mission, 0u, 0u, 0u};
+    return captive_gm_build_level_with_params(out, &params, entry_x, entry_y);
+}
+
+int captive_gm_build_level_with_params(DungeonLevel *out,
+                                       const CaptiveDosGmParams *params,
+                                       int *entry_x, int *entry_y) {
+    if (!out || !params)
         return -1;
     CaptiveGmWork *w = (CaptiveGmWork *)malloc(sizeof(*w));
     if (!w)
         return -1;
-    captive_gm_run(w, mission);
-    captive_dos_map_to_level(out, &w->b[CAPTIVE_GM_OUTPUT_MAP]);
+    captive_gm_generate(w, params->ax, params->bx, params->cx, params->dx);
+    captive_gm_output_map_to_level(out, &w->b[CAPTIVE_GM_OUTPUT_MAP]);
+    /* GM 0xEE writes a parallel auxiliary map at 0x6288. Preserve its
+     * original expanded byte alongside the translated display code; its
+     * gameplay meaning is still being decoded. */
+    for (int i = 0; i < CAPTIVE_DOS_RAW_MAP_SIZE; ++i)
+        out->cells[i / MAP_WIDTH][i % MAP_WIDTH].captive_aux =
+            w->b[CAPTIVE_GM_SECOND_MAP + (uint16_t)i];
+    /* Keep all inputs to GM's non-injective translator. The source type is a
+     * word (low byte=cell code, high byte=translator auxiliary); the selector
+     * is the original word at 0x0038+2*i. */
+    for (int i = 0; i < CAPTIVE_DOS_RAW_MAP_SIZE; ++i) {
+        MapCell *cell = &out->cells[i / MAP_WIDTH][i % MAP_WIDTH];
+        cell->gm_source_type = captive_gm_wget(
+            w, (uint16_t)(0x1048u + (uint16_t)(i * 2)));
+        cell->gm_selector = captive_gm_wget(
+            w, (uint16_t)(0x0038u + (uint16_t)(i * 2)));
+    }
+    /* Pass 0x526 stores the selected boundary column in word[0x20]. Pass
+     * 0xD12 starts there at row zero and the later passes preserve that
+     * entry marker into the byte-exact output map. */
+    int x = captive_gm_wget(w, 0x0020u);
+    /* GM's entry marker is 0xA0 (the translation of source type 0x20). It is
+     * a wall code elsewhere, so open only the position selected by pass 0x526. */
+    if (x >= 0 && x < MAP_WIDTH)
+        out->cells[0][x].type = CELL_FLOOR;
+    if (entry_x) *entry_x = x;
+    if (entry_y) *entry_y = 0;
     free(w);
     return 0;
 }

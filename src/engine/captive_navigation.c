@@ -1,7 +1,392 @@
 #include "captive_navigation.h"
 
+#include <stddef.h>
+#include <string.h>
+
+static CaptiveNavigationPoint route_point_at(
+    const CaptiveNavigationPointSets *points, uint16_t route_index) {
+    if (route_index <= CAPTIVE_NAVIGATION_POINT_A_COUNT)
+        return points->set_a[route_index - 1u];
+    return points->set_b[route_index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u];
+}
+
+static void flight_set_heading(CaptiveNavigationFlight *flight,
+                               const uint16_t *thresholds) {
+    int16_t x = (int16_t)(flight->ship_x_16_16 >> 16u);
+    int16_t y = (int16_t)(flight->ship_y_16_16 >> 16u);
+    flight->target_heading = captive_navigation_direction_code(
+        x, y, flight->target_x, flight->target_y, thresholds);
+}
+
+static void flight_prepare_transit(CaptiveNavigationFlight *flight) {
+    int16_t x = (int16_t)(flight->ship_x_16_16 >> 16u);
+    int16_t y = (int16_t)(flight->ship_y_16_16 >> 16u);
+    captive_navigation_vector_16_16(x, y, flight->target_x,
+                                    flight->target_y, &flight->vector);
+    flight->schedule.remaining = flight->vector.magnitude;
+    flight->schedule.step_count = 10u;
+    flight->schedule.step_delay = 1u;
+}
+
+static int16_t navigation_signed_word(uint16_t value) {
+    return value < 0x8000u ? (int16_t)value
+                           : (int16_t)((int32_t)value - 0x10000);
+}
+
+static int16_t flight_orbit_component(
+    const uint16_t orbit_table[CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT],
+    uint16_t angle, uint16_t radius) {
+    uint16_t table_index = (uint16_t)(angle & 0x007Eu);
+    uint32_t product = (uint32_t)orbit_table[table_index / 2u] * radius;
+    product <<= 2u;
+    if ((angle & 0x0080u) != 0u)
+        product = 0u - product;
+    return navigation_signed_word((uint16_t)(product >> 16u));
+}
+
+static void flight_begin_orbit_leg(
+    CaptiveNavigationFlight *flight,
+    const uint16_t orbit_table[CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT]) {
+    uint8_t low_angle = (uint8_t)flight->orbit_angle;
+    low_angle = (uint8_t)(low_angle + 2u);
+    flight->orbit_angle = (uint16_t)((flight->orbit_angle & 0xFF00u) |
+                                     low_angle);
+
+    uint16_t heading = (uint16_t)((flight->orbit_angle & 0xFF00u) |
+        (uint8_t)((uint8_t)flight->orbit_angle + 0x40u));
+    flight->heading = heading;
+    flight->target_heading = heading;
+
+    uint16_t radius = flight->route_index >= 1u &&
+                      flight->route_index <= 50u ? 0x50u : 0x20u;
+    int16_t offset_x = flight_orbit_component(
+        orbit_table, flight->orbit_angle, radius);
+    uint16_t angle_y = (uint16_t)(flight->orbit_angle + 0x0040u);
+    int16_t offset_y = flight_orbit_component(orbit_table, angle_y, radius);
+    flight->target_x = navigation_signed_word(
+        (uint16_t)((uint16_t)flight->point_x - (uint16_t)offset_x));
+    flight->target_y = navigation_signed_word(
+        (uint16_t)((uint16_t)flight->point_y - (uint16_t)offset_y));
+    flight->phase = 6u;
+    flight->orbit_leg_active = true;
+    flight_prepare_transit(flight);
+}
+
+bool captive_navigation_flight_start(
+    CaptiveNavigationFlight *flight, uint16_t route_index,
+    const CaptiveNavigationPointSets *points,
+    const uint16_t direction_thresholds[
+        CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT]) {
+    if (!flight || !points || !direction_thresholds || route_index == 0u ||
+        route_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT)
+        return false;
+
+    memset(flight, 0, sizeof(*flight));
+    flight->active = true;
+    flight->phase = 1u;
+    flight->route_index = route_index;
+    CaptiveNavigationPoint point = route_point_at(points, route_index);
+    flight->point_x = point.x;
+    flight->point_y = point.y;
+    flight->target_x = point.x;
+    flight->target_y = point.y;
+    flight->ship_x_16_16 = 0x00008000u;
+    flight->ship_y_16_16 = 0x00008000u;
+    flight->heading = 0x0040u;
+    flight_set_heading(flight, direction_thresholds);
+    return true;
+}
+
+bool captive_navigation_flight_update(
+    CaptiveNavigationFlight *flight,
+    const uint16_t direction_thresholds[
+        CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT],
+    const uint16_t step_thresholds[
+        CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT],
+    const uint16_t orbit_table[CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT]) {
+    if (!flight || !flight->active || !direction_thresholds ||
+        !step_thresholds || !orbit_table)
+        return false;
+
+    bool aligned = false;
+    bool arrived = false;
+    switch (flight->phase) {
+        case 1u:
+            if (!captive_navigation_angle_advance(
+                    &flight->heading, flight->target_heading, &aligned))
+                return false;
+            if (aligned) {
+                flight->phase = 2u;
+                flight_prepare_transit(flight);
+            }
+            break;
+        case 2u:
+        case 4u:
+            if (!captive_navigation_transit_advance(
+                    &flight->schedule, &flight->ship_x_16_16,
+                    &flight->ship_y_16_16, flight->vector.x,
+                    flight->vector.y, step_thresholds, &arrived))
+                return false;
+            if (arrived && flight->phase == 2u) {
+                flight->target_x = flight->point_x;
+                flight->target_y = (int16_t)(flight->point_y -
+                    (flight->route_index <= 50u ? 0x50 : 0x20));
+                flight->phase = 3u;
+                flight_set_heading(flight, direction_thresholds);
+            } else if (arrived && flight->phase == 4u) {
+                flight->phase = 5u;
+                flight->target_heading = 0x0040u;
+                flight->orbit_angle = 0u;
+            }
+            break;
+        case 3u:
+            if (!captive_navigation_angle_advance(
+                    &flight->heading, flight->target_heading, &aligned))
+                return false;
+            if (aligned) {
+                flight->phase = 4u;
+                flight_prepare_transit(flight);
+            }
+            break;
+        case 5u:
+            if (!captive_navigation_angle_advance(
+                    &flight->heading, flight->target_heading, &aligned))
+                return false;
+            if (aligned) {
+                flight->phase = 6u;
+            }
+            break;
+        case 6u:
+            /* E0AD's phase-6 branch runs E108, resets the transit vector and
+             * returns to E036 in the same game update. */
+            for (unsigned chained_leg = 0u; chained_leg < 64u;
+                 ++chained_leg) {
+                if (!flight->orbit_leg_active)
+                    flight_begin_orbit_leg(flight, orbit_table);
+                if (!captive_navigation_transit_advance(
+                        &flight->schedule, &flight->ship_x_16_16,
+                        &flight->ship_y_16_16, flight->vector.x,
+                        flight->vector.y, step_thresholds, &arrived))
+                    return false;
+                if (!arrived) break;
+                flight->orbit_leg_active = false;
+            }
+            if (arrived) return false;
+            break;
+        default:
+            return false;
+    }
+    return true;
+}
+
+uint16_t captive_navigation_direction_code(
+    int16_t current_x, int16_t current_y, int16_t target_x, int16_t target_y,
+    const uint16_t thresholds[CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT]) {
+    if (!thresholds) return 0u;
+
+    uint16_t signs = 0u;
+    uint16_t dx = (uint16_t)((uint16_t)current_x - (uint16_t)target_x);
+    if ((dx & 0x8000u) != 0u) {
+        signs++;
+        dx = (uint16_t)(0u - dx);
+    }
+    uint16_t dy = (uint16_t)((uint16_t)current_y - (uint16_t)target_y);
+    if ((dy & 0x8000u) != 0u) {
+        signs = (uint16_t)(signs + 2u);
+        dy = (uint16_t)(0u - dy);
+    }
+
+    uint16_t angle;
+    if (dx == dy) {
+        angle = 0x0020u;
+    } else {
+        if (dx < dy) {
+            signs = (uint16_t)(signs + 4u);
+            uint16_t swap = dx;
+            dx = dy;
+            dy = swap;
+        }
+        if (dx == 0u || dy == 0u) {
+            angle = 0u;
+        } else {
+            uint16_t ratio = (uint16_t)(((uint32_t)dy << 16u) / dx);
+            ratio >>= 2u;
+            angle = 0xFFFCu;
+            for (size_t i = 0;; ++i) {
+                angle = (uint16_t)(angle + 2u);
+                if (angle == 0x001Eu || ratio <= thresholds[i]) break;
+            }
+        }
+    }
+
+    uint8_t low = (uint8_t)angle;
+    if ((signs & 2u) == 0u) {
+        signs ^= 1u;
+        low = (uint8_t)(low + 0x80u);
+    }
+    if ((signs & 1u) == 0u) {
+        signs ^= 4u;
+        low = (uint8_t)(low + 0x40u);
+    }
+    if ((signs & 4u) != 0u) {
+        low ^= 0x3Eu;
+        low = (uint8_t)(low + 2u);
+    }
+    low = (uint8_t)(low + 0x80u);
+    return (uint16_t)(((angle & 0xFF00u) | low) & 0xFFFEu);
+}
+
+bool captive_navigation_angle_advance(uint16_t *current, uint16_t target,
+                                      bool *aligned) {
+    if (!current || !aligned) return false;
+
+    /* DFE3 subtracts the target's low byte from AL. Equality completes the
+     * turn; otherwise the sign chooses CX=+2 or -2, which is subtracted from
+     * the full word before bit zero is cleared. Keep the 16-bit wrap because
+     * CAPPO can briefly represent a wrapped low-byte angle above 0x00FF. */
+    uint8_t difference = (uint8_t)((uint8_t)*current - (uint8_t)target);
+    if (difference == 0u) {
+        *aligned = true;
+        return true;
+    }
+
+    *aligned = false;
+    if ((difference & 0x80u) != 0u)
+        *current = (uint16_t)(*current + 2u);
+    else
+        *current = (uint16_t)(*current - 2u);
+    *current &= 0xFFFEu;
+    return true;
+}
+
+void captive_navigation_vector_16_16(int16_t current_x, int16_t current_y,
+                                    int16_t target_x, int16_t target_y,
+                                    CaptiveNavigationFixedVector *vector) {
+    if (!vector) return;
+
+    uint16_t signs = 0u;
+    uint16_t dx = (uint16_t)((uint16_t)current_x - (uint16_t)target_x);
+    if ((dx & 0x8000u) != 0u) {
+        signs++;
+        dx = (uint16_t)(0u - dx);
+    }
+    uint16_t dy = (uint16_t)((uint16_t)current_y - (uint16_t)target_y);
+    if ((dy & 0x8000u) != 0u) {
+        signs = (uint16_t)(signs + 2u);
+        dy = (uint16_t)(0u - dy);
+    }
+
+    uint32_t x = 0u;
+    uint32_t y = 0u;
+    uint16_t magnitude = 0u;
+    if (dx == dy) {
+        magnitude = dx;
+        x = 0x00010000u;
+        y = 0x00010000u;
+    } else if (dx > dy) {
+        magnitude = dx;
+        /* CAPPO stores only the fractional low word for the minor axis; its
+         * sign is applied to the full 32-bit 16.16 value afterward. */
+        uint16_t y_fraction = dx == 0u
+            ? 0u : (uint16_t)(((uint32_t)dy << 16u) / dx);
+        x = 0x00010000u;
+        y = y_fraction;
+    } else {
+        magnitude = dy;
+        uint16_t x_fraction = dy == 0u
+            ? 0u : (uint16_t)(((uint32_t)dx << 16u) / dy);
+        x = x_fraction;
+        y = 0x00010000u;
+    }
+
+    if ((signs & 1u) != 0u) x = 0u - x;
+    if ((signs & 2u) != 0u) y = 0u - y;
+    vector->x = x;
+    vector->y = y;
+    vector->magnitude = magnitude;
+}
+
+void captive_navigation_subtract_fixed_delta(uint32_t *position,
+                                             uint32_t delta) {
+    if (position) *position -= delta;
+}
+
+bool captive_navigation_transit_advance(
+    CaptiveNavigationTransitSchedule *schedule,
+    uint32_t *position_x_16_16, uint32_t *position_y_16_16,
+    uint32_t vector_x_16_16, uint32_t vector_y_16_16,
+    const uint16_t thresholds[CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT],
+    bool *arrived) {
+    if (!schedule || !position_x_16_16 || !position_y_16_16 || !thresholds ||
+        !arrived || schedule->step_count == 0u ||
+        schedule->step_count > CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT)
+        return false;
+
+    *arrived = false;
+    bool grow_step_count = schedule->remaining > 0x1388u;
+    if (schedule->remaining <= 0x1388u) {
+        size_t table_index = 0u;
+        while (table_index < CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT &&
+               schedule->remaining > thresholds[table_index])
+            ++table_index;
+        /* CAPPO's authored table covers the complete 0..5000 range. Fail
+         * closed if caller-supplied data does not have that property. */
+        if (table_index == CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT)
+            return false;
+        uint16_t table_steps = (uint16_t)(table_index + 1u);
+        if (table_steps <= schedule->step_count) {
+            schedule->step_count = table_steps;
+        } else {
+            grow_step_count = true;
+        }
+    }
+    /* E05A is shared by the over-5000 branch and a table index above the
+     * current step count. A signed countdown underflow holds the count;
+     * otherwise it raises the count by one (up to 25) and resets to ten. */
+    if (grow_step_count) {
+        schedule->step_delay = (uint16_t)(schedule->step_delay - 1u);
+        if ((schedule->step_delay & 0x8000u) == 0u) {
+            if (schedule->step_count <= 25u)
+                ++schedule->step_count;
+            schedule->step_delay = 10u;
+        }
+    }
+
+    for (uint16_t step = 0u; step < schedule->step_count; ++step) {
+        /* E075 decrements the remaining budget once per scheduled movement.
+         * If it underflows, E0AD handles the phase immediately and no final
+         * position delta is applied. */
+        schedule->remaining = (uint16_t)(schedule->remaining - 1u);
+        if ((schedule->remaining & 0x8000u) != 0u) {
+            *arrived = true;
+            return true;
+        }
+        /* E08D..E0A5 uses SUB/SBB, so the signed 16.16 words wrap modulo 2^32. */
+        *position_x_16_16 -= vector_x_16_16;
+        *position_y_16_16 -= vector_y_16_16;
+    }
+    return true;
+}
+
+uint8_t captive_navigation_scan_for_action(CaptiveNavigationAction action) {
+    switch (action) {
+        case CAPTIVE_NAV_ACTION_UP: return 0x48;       /* keypad 8 */
+        case CAPTIVE_NAV_ACTION_DOWN: return 0x50;     /* keypad 2 */
+        case CAPTIVE_NAV_ACTION_LEFT: return 0x4B;     /* keypad 4 */
+        case CAPTIVE_NAV_ACTION_RIGHT: return 0x4D;    /* keypad 6 */
+        case CAPTIVE_NAV_ACTION_ORBIT: return 0x47;    /* keypad 7 */
+        case CAPTIVE_NAV_ACTION_LAND: return 0x49;     /* keypad 9 */
+        case CAPTIVE_NAV_ACTION_ZOOM_OUT: return 0x4F; /* keypad 1 */
+        case CAPTIVE_NAV_ACTION_ZOOM_IN: return 0x51;  /* keypad 3 */
+        /* Pyramid is a control-bank button, not an authenticated key scan. */
+        case CAPTIVE_NAV_ACTION_PYRAMID: return 0;
+        default: return 0;
+    }
+}
+
 CaptiveNavigationAction captive_navigation_action_at(int x, int y) {
-    /* CAPPO's 18x18 control hitboxes in the native GAME SCRN bank. */
+    /* Native hit targets aligned with the visible 18x18 GAME SCRN buttons.
+     * CAPPO's DOS mouse hitboxes remain unverified. */
     if (x >= 193 && x < 211 && y >= 65 && y < 83)
         return CAPTIVE_NAV_ACTION_ORBIT;
     if (x >= 242 && x < 260 && y >= 65 && y < 83)

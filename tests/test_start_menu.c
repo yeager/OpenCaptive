@@ -1,7 +1,13 @@
 #include "start_menu.h"
+#include "save_load.h"
 #include <assert.h>
+#include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
 
 static SDL_Event key_event(SDL_Keycode key) {
     SDL_Event event;
@@ -18,7 +24,7 @@ int main(void) {
     start_menu_render(NULL, NULL, 0, 0);
     start_menu_init(&menu);
     assert(menu.music_enabled && menu.sfx_enabled);
-    assert(menu.num_items == 8);
+    assert(menu.num_items == 9);
 
     /* Re-entry preserves the user's path and remains valid for a menu that
      * has already initialized its resources. */
@@ -44,6 +50,22 @@ int main(void) {
     start_menu_handle_mouse_motion(&menu, 200.0f, 200.0f);
     assert(menu.selected_item == 4);
     menu.show_setup_popup = false;
+    int menu_logo_h = 45;
+    if (menu.logo_img && menu.logo_img_w > 0 && menu.logo_img_h > 0) {
+        float scale = 920.0f / menu.logo_img_w;
+        if (menu.logo_img_h * scale > 60.0f)
+            scale = 60.0f / menu.logo_img_h;
+        menu_logo_h = 6 + (int)(menu.logo_img_h * scale);
+    }
+    assert(start_menu_handle_click(&menu, 480.0f, (float)(menu_logo_h + 456)) ==
+           MENU_RESULT_START_CAPTIVE_EMULATOR);
+    menu.selected_item = 6;
+    SDL_Event event = key_event(SDLK_DOWN);
+    assert(start_menu_handle_event(&menu, &event) == MENU_RESULT_NONE);
+    assert(menu.selected_item == 8);
+    event = key_event(SDLK_RETURN);
+    assert(start_menu_handle_event(&menu, &event) ==
+           MENU_RESULT_START_CAPTIVE_EMULATOR);
     menu.show_setup_popup = true;
     menu.show_setup_popup = false;
     menu.show_version_popup = true;
@@ -84,7 +106,7 @@ int main(void) {
 
     menu.in_settings = true;
     menu.settings_cursor = 15; /* SFX */
-    SDL_Event event = key_event(SDLK_RETURN);
+    event = key_event(SDLK_RETURN);
     assert(start_menu_handle_event(&menu, &event) == MENU_RESULT_NONE);
     assert(!menu.sfx_enabled);
     assert(menu.music_enabled);
@@ -259,6 +281,66 @@ int main(void) {
     assert(start_menu_handle_event(&menu, &event) == MENU_RESULT_NONE);
     menu.captive_save_exists = true;
     assert(start_menu_handle_event(&menu, &event) == MENU_RESULT_CONTINUE_CAPTIVE);
+
+    /* A file with the right name but no valid dungeon header must not make
+       Continue available. */
+    char cwd[1024];
+    assert(getcwd(cwd, sizeof(cwd)));
+    char temp_dir[] = "/tmp/opencaptive-menu-save-XXXXXX";
+    assert(mkdtemp(temp_dir));
+    assert(chdir(temp_dir) == 0);
+    FILE *invalid_save = fopen("opencaptive.sav", "wb");
+    assert(invalid_save);
+    assert(fputs("not an OpenCaptive save", invalid_save) >= 0);
+    assert(fclose(invalid_save) == 0);
+    start_menu_check_saves(&menu);
+    assert(!menu.captive_save_exists);
+    GameState saved_game;
+    CreatureList saved_creatures = {0};
+    PuzzleList saved_puzzles = {0};
+    game_state_init(&saved_game, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission(&saved_game, 1));
+    assert(save_game(&saved_game, &saved_creatures, &saved_puzzles,
+                     "opencaptive.sav"));
+
+    /* Continue must select the newest valid numbered Captive dungeon save.
+       A newer file with a save-slot name but invalid contents is ignored. */
+    assert(save_game(&saved_game, &saved_creatures, &saved_puzzles,
+                     "opencaptive_slot2.sav"));
+    assert(save_game(&saved_game, &saved_creatures, &saved_puzzles,
+                     "opencaptive_slot5.sav"));
+    const struct timespec slot2_times[2] = {
+        {.tv_sec = 100, .tv_nsec = 0}, {.tv_sec = 100, .tv_nsec = 0}
+    };
+    const struct timespec slot5_times[2] = {
+        {.tv_sec = 200, .tv_nsec = 0}, {.tv_sec = 200, .tv_nsec = 0}
+    };
+    const struct timespec invalid_slot_times[2] = {
+        {.tv_sec = 300, .tv_nsec = 0}, {.tv_sec = 300, .tv_nsec = 0}
+    };
+    assert(utimensat(AT_FDCWD, "opencaptive_slot2.sav", slot2_times, 0) == 0);
+    assert(utimensat(AT_FDCWD, "opencaptive_slot5.sav", slot5_times, 0) == 0);
+    FILE *invalid_slot = fopen("opencaptive_slot9.sav", "wb");
+    assert(invalid_slot);
+    assert(fputs("not an OpenCaptive save", invalid_slot) >= 0);
+    assert(fclose(invalid_slot) == 0);
+    assert(utimensat(AT_FDCWD, "opencaptive_slot9.sav",
+                     invalid_slot_times, 0) == 0);
+    start_menu_check_saves(&menu);
+    assert(menu.captive_save_exists);
+    assert(menu.captive_save_slot == 5);
+    assert(chdir(cwd) == 0);
+    const char *test_saves[] = {
+        "opencaptive.sav", "opencaptive_slot2.sav",
+        "opencaptive_slot5.sav", "opencaptive_slot9.sav"
+    };
+    for (size_t i = 0; i < sizeof(test_saves) / sizeof(test_saves[0]); ++i) {
+        char save_path[1200];
+        assert(snprintf(save_path, sizeof(save_path), "%s/%s", temp_dir,
+                        test_saves[i]) > 0);
+        assert(unlink(save_path) == 0);
+    }
+    assert(rmdir(temp_dir) == 0);
 
     puts("All start menu tests passed");
     return 0;

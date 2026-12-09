@@ -16,13 +16,14 @@ typedef enum {
     MENU_RESULT_START_LIBERATION,
     MENU_RESULT_CONTINUE_CAPTIVE,
     MENU_RESULT_CONTINUE_LIBERATION,
+    MENU_RESULT_START_CAPTIVE_EMULATOR,
     MENU_RESULT_QUIT,
 } MenuResult;
 
 typedef struct TTF_Font TTF_Font;
 
 typedef struct {
-    int selected_item;    // 0=Captive, 1=Liberation, 2=Settings, 3=Quit
+    int selected_item;    // Main menu action index
     int num_items;
     bool enhanced_mode;
     bool music_enabled;
@@ -47,6 +48,7 @@ typedef struct {
     int settings_cursor;
     int settings_scroll;
     char data_path[512];
+    char save_directory[1024];
     bool data_path_editing;
     int data_path_cursor;
     int lang_index;

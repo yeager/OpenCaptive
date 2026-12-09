@@ -44,13 +44,13 @@ uint16_t xp_threshold(int skill_index, int level) {
     return ax;
 }
 
-uint32_t xp_award(int xp_value, int difficulty, int skill_level) {
-    if (xp_value < 0 || skill_level < 0) return 0;
+uint32_t xp_award(int xp_value, int difficulty, int wisdom) {
+    if (xp_value < 0 || wisdom < 0) return 0;
     if (difficulty > 100) difficulty = 100;
     if (difficulty < 0) difficulty = 0;
 
     uint64_t dx = (uint64_t)(uint32_t)xp_value + 3u + (uint32_t)difficulty;
-    uint64_t multiplier = (uint64_t)(uint32_t)skill_level * dx;
+    uint64_t multiplier = (uint64_t)(uint32_t)wisdom * dx;
     uint64_t award = multiplier * 12u;
     return award > UINT32_MAX ? UINT32_MAX : (uint32_t)award;
 }

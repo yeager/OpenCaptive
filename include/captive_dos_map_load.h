@@ -3,6 +3,8 @@
 
 #include <stdint.h>
 
+#include "captive_dos_map.h"
+#include "captive_gm_translate.h"
 #include "game_state.h"
 
 /*
@@ -26,6 +28,13 @@
 
 void captive_dos_map_to_level(DungeonLevel *out, const uint8_t *bytes);
 
+/* Convert GM.EXE's translated output map using the common state-3 movement
+ * outcomes recovered from CAPPO CS:6284. The generic holomap draw threshold
+ * is not a movement classifier. Position-list-dependent feature cells remain
+ * blocked until the runtime lists are available to the native engine. */
+void captive_gm_output_map_to_level(DungeonLevel *out,
+                                    const uint8_t *bytes);
+
 /*
  * Generate the dungeon for `mission` with the native GM.EXE port and convert its output
  * map into `out`.  This is the real, byte-exact game generator feeding the engine's
@@ -33,9 +42,28 @@ void captive_dos_map_to_level(DungeonLevel *out, const uint8_t *bytes);
  */
 int captive_gm_build_level(DungeonLevel *out, uint16_t mission);
 
+/* As above, also return GM.EXE's generated entry position.  The entry is
+ * selected by pass 0x526 and stamped by the generator; callers should not
+ * substitute an arbitrary first floor cell.  Either coordinate may be NULL. */
+int captive_gm_build_level_with_entry(DungeonLevel *out, uint16_t mission,
+                                      int *entry_x, int *entry_y);
+
+/* Build from all four words CAPPO passes to GM.EXE.  This is the data-backed
+ * path for a caller that has decoded an authenticated CAPPO generation
+ * handoff; the convenience mission-only APIs above use zero for bx/cx/dx. */
+int captive_gm_build_level_with_params(DungeonLevel *out,
+                                       const CaptiveDosGmParams *params,
+                                       int *entry_x, int *entry_y);
+
 /* True when a captured cell byte is a solid/drawn wall: (byte & 0x7F) > 0x1A. */
 static inline int captive_dos_cell_is_wall(uint8_t cell) {
     return (uint8_t)(cell & 0x7Fu) > 0x1Au;
+}
+
+/* CAPPO's state-3 cell-step result, conservatively resolving list-dependent
+ * values as blocked. */
+static inline int captive_gm_output_cell_is_blocked(uint8_t cell) {
+    return captive_gm_cell_is_blocked(cell);
 }
 
 #endif /* CAPTIVE_DOS_MAP_LOAD_H */

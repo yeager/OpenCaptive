@@ -5,6 +5,8 @@
 #include "spawn.h"
 #include "xp_level.h"
 #include "inventory.h"
+#include "captive_gm_generator.h"
+#include "captive_gm_translate.h"
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,6 +55,97 @@ bool combat_change_floor_if_clear(GameState *gs, CreatureList *cl,
 void combat_init(CreatureList *cl) {
     if (!cl) return;
     memset(cl, 0, sizeof(*cl));
+}
+
+bool combat_import_captive_gm_entities(GameState *gs, CreatureList *cl) {
+    if (!gs || !cl || gs->game_type != GAME_CAPTIVE ||
+        gs->num_levels != 1 || gs->current_level != 0 ||
+        cl->num_creatures != 0)
+        return false;
+
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    if (!work) return false;
+    captive_gm_generate(work, gs->captive_gm_ax, gs->captive_gm_bx,
+                        gs->captive_gm_cx, gs->captive_gm_dx);
+
+    /* A live creature import must describe this exact GM map. This keeps the
+     * raw entity coordinates from being attached to a different mission/map. */
+    for (int y = 0; y < MAP_HEIGHT; ++y) {
+        for (int x = 0; x < MAP_WIDTH; ++x) {
+            uint8_t expected = work->b[CAPTIVE_GM_OUTPUT_MAP + y * MAP_WIDTH + x];
+            if (gs->levels[0].cells[y][x].captive_code != expected) {
+                free(work);
+                return false;
+            }
+        }
+    }
+
+    CaptiveGmSpawnGroup groups[512];
+    size_t group_count = 0;
+    if (!captive_gm_spawn_groups_decode(work, groups, 512u, &group_count) ||
+        group_count > MAX_CREATURES) {
+        free(work);
+        return false;
+    }
+
+    CreatureList imported = {0};
+    int open_x[MAX_CREATURES];
+    int open_y[MAX_CREATURES];
+    for (size_t i = 0; i < group_count; ++i) {
+        CaptiveGmSpawnGroup *group = &groups[i];
+        CaptiveGmSpawnInstance entity;
+        if (group->instance_count != 1u ||
+            !captive_gm_spawn_instance_decode(work, group, 0u, &entity) ||
+            entity.species_code < 1u ||
+            entity.species_code > CREATURE_TYPE_COUNT ||
+            entity.hit_points == 0u || entity.hit_points > INT16_MAX) {
+            free(work);
+            return false;
+        }
+
+        int x = group->packed_position & 0x3Fu;
+        int y = group->packed_position >> 8u;
+        MapCell *cell = &gs->levels[0].cells[y][x];
+        uint8_t base_code = (uint8_t)(cell->captive_code & 0x7Fu);
+        if ((cell->captive_code & 0x80u) == 0u ||
+            captive_gm_cell_is_blocked(base_code) ||
+            (x == gs->party_x && y == gs->party_y) ||
+            combat_cell_occupied(&imported, gs->current_level, x, y)) {
+            free(work);
+            return false;
+        }
+
+        Creature *creature = &imported.creatures[imported.num_creatures++];
+        memset(creature, 0, sizeof(*creature));
+        creature->type = (CreatureType)entity.species_code;
+        creature->hp = (int16_t)entity.hit_points;
+        creature->hp_max = (int16_t)entity.hit_points;
+        creature->speed = creature_types[entity.species_code - 1u].speed;
+        creature->x = x;
+        creature->y = y;
+        creature->level = gs->current_level;
+        creature->active = true;
+
+        /* Enemy attack details remain the existing documented approximation;
+         * GM's raw HP and type are imported without recomputation. */
+        int category = creature_types[entity.species_code - 1u].category;
+        int base = 2 + category + gs->current_level;
+        if (base > 20) base = 20;
+        int low = (base >> 1) | 1;
+        creature->damage_min = (int16_t)(low * base);
+        creature->damage_max = (int16_t)(low * base + base);
+        creature->defense = (int16_t)(category * 2 + gs->current_level);
+        creature->range = (uint8_t)((category >= 4) ? 4 + category - 4
+                                                      : 1 + category / 3);
+        open_x[i] = x;
+        open_y[i] = y;
+    }
+
+    free(work);
+    *cl = imported;
+    for (size_t i = 0; i < group_count; ++i)
+        gs->levels[0].cells[open_y[i]][open_x[i]].type = CELL_FLOOR;
+    return true;
 }
 
 static void combat_spawn_for_level_internal(CreatureList *cl,
@@ -272,7 +365,7 @@ static void combat_award_kill_xp(GameState *gs, CreatureList *cl,
 
         uint32_t old_xp = recipient->xp;
         uint32_t xp_reward = xp_award((int)target->speed, target->level,
-                                      recipient->skill_levels[XP_SKILL_COUNT - 1]);
+                                      recipient->character_values[2]);
         recipient->xp = xp_add(old_xp, xp_reward);
 
         uint16_t old_level = xp_to_display_level(old_xp);
@@ -846,6 +939,14 @@ void combat_interact(GameState *gs, const void *item_db_ptr) {
 
     switch (cell->type) {
         case CELL_DOOR:
+            /* GM's 0x22 door translator stores its four orientations as
+             * unmarked output codes 0x10..0x13. CAPPO's cell dispatcher only
+             * accepts the interaction when (cell_code - facing) & 3 == 0. */
+            if (gs->game_type == GAME_CAPTIVE &&
+                cell->captive_code >= 0x10u &&
+                cell->captive_code <= 0x13u &&
+                gs->party_dir != (Direction)(cell->captive_code & 0x03u))
+                break;
             cell->type = CELL_FLOOR;
             break;
         case CELL_DOOR_LOCKED:

@@ -71,10 +71,31 @@ static void test_marker_bit(void) {
 }
 
 static void test_wall_predicate(void) {
-    assert(captive_gm_cell_is_wall(0xA0u));   /* wall (from source 0x20) */
-    assert(!captive_gm_cell_is_wall(0x18u));  /* open */
-    assert(!captive_gm_cell_is_wall(0x00u));  /* empty */
-    assert(captive_gm_cell_is_wall(0x80u | 0x60u)); /* marker masked off first */
+    assert(!captive_gm_cell_is_blocked(0x20u));  /* documented default floor */
+    assert(captive_gm_cell_is_blocked(0xA0u));   /* translated wall */
+    assert(captive_gm_cell_is_blocked(0x00u));   /* empty/outside */
+    assert(captive_gm_cell_is_blocked(0x80u));   /* marked empty/outside */
+    assert(captive_gm_cell_is_blocked(0x80u | 0x60u)); /* unknown high marker */
+
+    /* CAPPO CS:6284, state 3 (dungeon) movement outcomes. */
+    assert(!captive_gm_cell_is_blocked(0x1Eu)); /* returns nonnegative status 1 */
+    assert(!captive_gm_cell_is_blocked(0x21u)); /* feature mask 0x20 */
+    assert(!captive_gm_cell_is_blocked(0x60u)); /* direct clear cell */
+    assert(!captive_gm_cell_is_blocked(0x28u)); /* passes the state-3 gate */
+    assert(!captive_gm_cell_is_blocked(0x31u)); /* 0x30 special is exact */
+
+    assert(captive_gm_cell_is_blocked(0x10u)); /* low feature/default-block */
+    assert(captive_gm_cell_is_blocked(0x18u));
+    assert(captive_gm_cell_is_blocked(0x1Bu)); /* position-list dependent */
+    assert(captive_gm_cell_is_blocked(0x1Cu)); /* returns negative status */
+    assert(captive_gm_cell_is_blocked(0x26u)); /* returns negative status */
+    assert(captive_gm_cell_is_blocked(0x2Au));
+    assert(captive_gm_cell_is_blocked(0x2Cu));
+    assert(captive_gm_cell_is_blocked(0x2Eu));
+    assert(captive_gm_cell_is_blocked(0x30u)); /* returns negative status */
+    assert(captive_gm_cell_is_blocked(0x3Cu)); /* returns negative status */
+    assert(captive_gm_cell_is_blocked(0x40u)); /* returns negative status */
+    assert(captive_gm_cell_is_blocked(0x50u)); /* object-list dependent */
 }
 
 int main(void) {

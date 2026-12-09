@@ -1,12 +1,39 @@
 build/
 gamedata/
+# Keep local original Captive installs and extracted runtime assets out of git.
+.opencaptive/
+# Runtime progress and cross-save exports are local user data, not source assets.
+opencaptive.sav
+opencaptive_slot*.sav
+opencaptive.ocsv
+opencaptive_slot*.ocsv
+liberation.sav
+*.BAT
 *.DAT
+*.BIN
 *.EXE
 *.exe
+*.PL5
+*.PL4
+*.ANM
 *.st
 *.adf
 *.dsk
 *.zip
+*.7z
+*.lha
+*.lzh
+*.dms
+*.MID
+*.mid
+*.CTV
+*.ctv
+*.SAV
+*.sav
+*.SAVE
+*.save
+*.IMG
+*.img
 .DS_Store
 wiki/
 

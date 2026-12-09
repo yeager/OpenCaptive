@@ -17,6 +17,13 @@ static uint16_t w(const CaptiveGmWork *ws, uint16_t off) {
     return captive_gm_wget(ws, off);
 }
 
+static uint64_t fnv1a64(const uint8_t *bytes, size_t count) {
+    uint64_t hash = UINT64_C(1469598103934665603);
+    for (size_t i = 0; i < count; ++i)
+        hash = (hash ^ bytes[i]) * UINT64_C(1099511628211);
+    return hash;
+}
+
 static void test_entry_pointer_table(void) {
     CaptiveGmWork ws;
     captive_gm_init(&ws);
@@ -892,6 +899,140 @@ static void test_planet21_through_1314(void) {
     assert(captive_gm_wget(&ws, 0x352Eu) == 0x001Fu);
 }
 
+static void test_alt_walk_planet0_cx2(void) {
+    /* GM 0x684's 0x8D8 walk, captured immediately at the 0x6BD return
+     * checkpoint by the local GM.EXE/Unicorn oracle. The source executable and
+     * its captured work buffer remain outside the repository. */
+    CaptiveGmWork ws;
+    captive_gm_init(&ws);
+    captive_gm_entry_setup(&ws, 0u, 0u, 2u, 0u);
+    assert(captive_gm_seed(&ws) == 1);
+    captive_gm_rng_next(&ws);
+    captive_gm_rng_next(&ws);
+    uint16_t start = captive_gm_rng_pos(&ws);
+    assert(start == 0x0029u);
+    captive_gm_wset(&ws, 0x6DE2u, 10u);
+    captive_gm_pass_alt_walk(&ws, (uint8_t)start, (uint8_t)(start >> 8), 0u);
+
+    assert(fnv1a64(&ws.b[0x1048u], 0x1000u) == UINT64_C(0x8667811aeeb969ca));
+    assert(fnv1a64(&ws.b[0x0038u], 0x1000u) == UINT64_C(0x7102a76816dc0ef3));
+    assert(w(&ws, 0x3074u) == 0xCD97u);
+    assert(w(&ws, 0x6DE2u) == 0x00D6u);
+}
+
+static void test_alt_entry_planet0_cx2(void) {
+    /* GM 0x74A/0x787 through the 0x6D2 return checkpoint, including the
+     * entry landmark's native entity records. */
+    CaptiveGmWork ws;
+    captive_gm_init(&ws);
+    captive_gm_entry_setup(&ws, 0u, 0u, 2u, 0u);
+    assert(captive_gm_seed(&ws) == 1);
+    captive_gm_rng_next(&ws);
+    captive_gm_rng_next(&ws);
+    uint16_t start = captive_gm_rng_pos(&ws);
+    captive_gm_wset(&ws, 0x6DE2u, 10u);
+    captive_gm_pass_alt_walk(&ws, (uint8_t)start, (uint8_t)(start >> 8), 0u);
+    captive_gm_pass_alt_entry(&ws);
+
+    assert(fnv1a64(&ws.b[0x1048u], 0x1000u) == UINT64_C(0x27ccb1446465226e));
+    assert(fnv1a64(&ws.b[0x0038u], 0x1000u) == UINT64_C(0x4a85a24d52b4e805));
+    assert(fnv1a64(&ws.b[0x2058u], 0x1000u) == UINT64_C(0xb43a063055adc383));
+    assert(fnv1a64(&ws.b[0x3DE2u], 0x6288u - 0x3DE2u) ==
+           UINT64_C(0xaff6ba108c60b1de));
+    assert(w(&ws, 0x3074u) == 0xCD97u);
+    assert(w(&ws, 0x6DE2u) == 0x00D6u);
+    assert(w(&ws, 0x3068u) == 0x0016u && w(&ws, 0x306Au) == 0x0016u);
+}
+
+static void test_alt_finish_map_planet0_cx2(void) {
+    /* GM 0x74A/0x759/0x6DF through the 0x6DB checkpoint. */
+    CaptiveGmWork ws;
+    captive_gm_init(&ws);
+    captive_gm_entry_setup(&ws, 0u, 0u, 2u, 0u);
+    assert(captive_gm_seed(&ws) == 1);
+    captive_gm_rng_next(&ws);
+    captive_gm_rng_next(&ws);
+    uint16_t start = captive_gm_rng_pos(&ws);
+    captive_gm_wset(&ws, 0x6DE2u, 10u);
+    captive_gm_pass_alt_walk(&ws, (uint8_t)start, (uint8_t)(start >> 8), 0u);
+    captive_gm_pass_alt_entry(&ws);
+    captive_gm_pass_alt_finish_map(&ws);
+
+    assert(fnv1a64(&ws.b[0x1048u], 0x1000u) == UINT64_C(0xfe2e5ad62f3ebaba));
+    assert(fnv1a64(&ws.b[0x0038u], 0x1000u) == UINT64_C(0x861fa8de42f46113));
+    assert(fnv1a64(&ws.b[0x2058u], 0x1000u) == UINT64_C(0xb43a063055adc383));
+    assert(fnv1a64(&ws.b[0x3DE2u], 0x6288u - 0x3DE2u) ==
+           UINT64_C(0xaff6ba108c60b1de));
+    assert(w(&ws, 0x3074u) == 0x4959u);
+    assert(w(&ws, 0x6DE2u) == 0x00D6u);
+    assert(w(&ws, 0x306Cu) == 0x0017u && w(&ws, 0x306Eu) == 0x0012u);
+}
+
+static void test_full_pipeline_alt_0_0_2_0(void) {
+    /* Full GM 0x684 alternate path, including 0xEEE spawns and 0xEE
+     * translation. Byte-for-byte compared with authentic GM.EXE at 0x128. */
+    CaptiveGmWork ws;
+    captive_gm_generate(&ws, 0u, 0u, 2u, 0u);
+    assert(fnv1a64(&ws.b[CAPTIVE_GM_OUTPUT_MAP], 0x800u) ==
+           UINT64_C(0x843e327eccd75828));
+    assert(fnv1a64(&ws.b[CAPTIVE_GM_SECOND_MAP], 0x778u) ==
+           UINT64_C(0x09873fb8da4a5b23));
+}
+
+static void test_decode_spawn_groups_alt_0_0_2_0(void) {
+    static CaptiveGmWork ws;
+    CaptiveGmSpawnGroup groups[32];
+    size_t group_count = 0u;
+    captive_gm_generate(&ws, 0u, 0u, 2u, 0u);
+    assert(captive_gm_spawn_groups_decode(&ws, groups, 32u, &group_count));
+    assert(group_count == 16u);
+    static const uint16_t positions[16] = {
+        0x161Cu, 0x0B04u, 0x1F2Au, 0x0B00u,
+        0x1E1Au, 0x1E01u, 0x1202u, 0x143Fu,
+        0x123Bu, 0x1D31u, 0x1B11u, 0x0B01u,
+        0x1D16u, 0x073Eu, 0x1838u, 0x0D2Bu,
+    };
+    for (size_t i = 0; i < group_count; ++i) {
+        assert(groups[i].packed_position == positions[i]);
+        assert(groups[i].encoded_size == 16u);
+        assert(groups[i].instance_count == 1u);
+        assert(groups[i].record_offset == 0x3FE4u + i * 16u);
+        uint16_t pos = groups[i].packed_position;
+        uint16_t map_index = (uint16_t)(((pos >> 8u) * 64u) +
+                                        (pos & 0x3Fu));
+        /* GM marks every decoded spawn-group coordinate in the translated
+         * map as 0x9E for this oracle-matched parameter set. Keep the raw
+         * marker assertion separate from claims about its runtime meaning. */
+        assert(ws.b[CAPTIVE_GM_OUTPUT_MAP + map_index] == 0x9Eu);
+    }
+    CaptiveGmSpawnInstance first;
+    assert(captive_gm_spawn_instance_decode(&ws, &groups[0], 0u, &first));
+    assert(first.candidate_index == 0x25u);
+    assert(first.species_code == 0x14u);
+    assert(first.hit_points == 0x0055u);
+    assert(first.stat_a == 0x31u && first.stat_b == 0x35u);
+    assert(first.trailing_word == 0u);
+    assert(!captive_gm_spawn_instance_decode(&ws, &groups[0], 1u, &first));
+
+    size_t rejected_count = 123u;
+    assert(!captive_gm_spawn_groups_decode(&ws, groups, 15u,
+                                           &rejected_count));
+    assert(rejected_count == 0u);
+    uint16_t sentinel = w(&ws, 0x40E6u);
+    captive_gm_wset(&ws, 0x40E6u, 0u);
+    assert(!captive_gm_spawn_groups_decode(&ws, groups, 32u,
+                                           &rejected_count));
+    assert(rejected_count == 0u);
+    captive_gm_wset(&ws, 0x40E6u, sentinel);
+
+    uint16_t first_trailing = w(&ws, 0x3FF2u);
+    captive_gm_wset(&ws, 0x3FF2u, 1u);
+    assert(!captive_gm_spawn_groups_decode(&ws, groups, 32u,
+                                           &rejected_count));
+    assert(rejected_count == 0u);
+    captive_gm_wset(&ws, 0x3FF2u, first_trailing);
+}
+
 static void test_planet21_full_output(void) {
     /* The complete generator for the real planet-0x15 param set, run through the 0xEE
      * translate.  The output level map + second map are byte-identical to the real
@@ -936,6 +1077,11 @@ int main(void) {
     test_full_pipeline_output();
     test_planet21_through_1314();
     test_planet21_full_output();
+    test_alt_walk_planet0_cx2();
+    test_alt_entry_planet0_cx2();
+    test_alt_finish_map_planet0_cx2();
+    test_full_pipeline_alt_0_0_2_0();
+    test_decode_spawn_groups_alt_0_0_2_0();
     printf("captive_gm_generator: all tests passed\n");
     return 0;
 }

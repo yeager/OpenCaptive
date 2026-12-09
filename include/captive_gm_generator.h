@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <stdbool.h>
 
 /*
  * Native transcription of GM.EXE, Captive DOS's dungeon level generator (the
@@ -12,10 +13,11 @@
  * GM.EXE operates on a single ~0x6AAC-byte work segment (the relocated `0x2CF`
  * data segment).  We model it as a flat byte buffer with the SAME offsets as the
  * original so every transcribed routine reads/writes exactly where GM does; this
- * lets each pass be verified byte-for-byte against the real GM.EXE via the oracle
- * (opencaptive-re/gm_oracle.py).  Generation is deterministic per mission
- * parameter, so the transcription is exact, not approximate.  Nothing here is
- * synthetic: it reproduces the game's own generator.
+ * lets each pass be verified byte-for-byte against the real GM.EXE. The normal
+ * chain and the CX-bit-1 alternate chain for 0/0/2/0 are verified end-to-end.
+ * Other four-word combinations still need oracle coverage before claiming
+ * universal parity. Nothing here is synthetic: implemented routines reproduce
+ * the game's own generator.
  *
  * Build-out is incremental (see the port plan).  Implemented so far:
  *   - captive_gm_entry_setup : entry pointer-table + mission-param storage (0x08)
@@ -34,6 +36,38 @@
 typedef struct {
     uint8_t b[CAPTIVE_GM_WORK_SIZE];
 } CaptiveGmWork;
+
+/* One validated group in GM's sentinel-terminated spawn buffer. These names
+ * describe the encoded fields only; category/subtype and instance bytes are
+ * preserved raw until CAPPO runtime semantics are mapped. */
+typedef struct {
+    uint16_t record_offset;
+    uint16_t packed_position; /* low byte x, high byte y, as passed to GM */
+    uint16_t encoded_size;    /* includes 8-byte group header and instances */
+    uint16_t instance_count;  /* encoded_size / 8 - 1 */
+    uint8_t header_bytes[4];  /* raw bytes at record_offset + 4 */
+} CaptiveGmSpawnGroup;
+
+typedef struct {
+    uint8_t candidate_index;
+    uint8_t species_code;
+    uint16_t hit_points;
+    uint8_t stat_a;
+    uint8_t stat_b;
+    uint16_t trailing_word;
+} CaptiveGmSpawnInstance;
+
+/* Strictly decode every group emitted into the GM 0x3588 buffer. The output
+ * array may be NULL only when capacity is zero; on failure, *group_count is
+ * zero and no partial result is promised. */
+bool captive_gm_spawn_groups_decode(const CaptiveGmWork *w,
+                                   CaptiveGmSpawnGroup *groups,
+                                   size_t capacity, size_t *group_count);
+/* Decode one raw per-instance record from a previously validated group. */
+bool captive_gm_spawn_instance_decode(const CaptiveGmWork *w,
+                                     const CaptiveGmSpawnGroup *group,
+                                     uint16_t instance_index,
+                                     CaptiveGmSpawnInstance *instance);
 
 /*
  * Initialise the work segment to GM's post-load, post-clear state: zero the
@@ -67,10 +101,25 @@ void captive_gm_entry_setup(CaptiveGmWork *w, uint16_t ax, uint16_t bx,
  * word[0x3560] from the mission param, clears the working buffers the pointer
  * table addresses, and writes the fixed generation seeds (0x1000/0x0FF8/0x8882/
  * 0x8881 etc.).  Must be called after captive_gm_entry_setup.
- * Returns 0 for the normal path, 1 if GM would branch to its 0x684 alt-path
- * (word[0x33DC] bit 1 set) — recorded so later passes can honour it.
+ * Returns 0 for the normal path, 1 if GM branches to its separate alternate
+ * map generator at 0x684 (word[0x33DC] bit 1 set). The caller must dispatch that
+ * generator; continuing the normal pass chain is not equivalent.
  */
 int captive_gm_seed(CaptiveGmWork *w);
+
+/* GM 0x8D8 alternate randomized map walker. Call after seed and the alternate
+ * path's two RNG draws plus random-position draw, set word[0x6DE2] to 10, and
+ * pass that position split into x/y plus the incoming DH byte. This pass is
+ * byte-exact against GM.EXE's 0x6BD checkpoint for 0/0/2/0. */
+void captive_gm_pass_alt_walk(CaptiveGmWork *w, uint8_t cl, uint8_t ch, uint8_t dh);
+
+/* GM 0x74A/0x787: select a positive-selector cell and build the alternate
+ * path's entry corridor, landmark markers, and associated entity records. Call
+ * after the alternate random walk; this helper preserves GM's main RNG state. */
+void captive_gm_pass_alt_entry(CaptiveGmWork *w);
+
+/* GM 0x759/0x6DF: place the alternate landing marker and fill isolated cells. */
+void captive_gm_pass_alt_finish_map(CaptiveGmWork *w);
 
 /*
  * GM.EXE's generation RNG, transcribed from GM_UNP.EXE 0x1C6E.  The 16-bit state
@@ -223,10 +272,10 @@ void captive_gm_generate_output(CaptiveGmWork *w);
 void captive_gm_run(CaptiveGmWork *w, uint16_t mission);
 
 /*
- * As captive_gm_run, but with the full four-word mission-param set (as CAPPO's DOS EXEC
- * block passes them to GM.EXE: ax=planet at 0x04F4, then the words at 0x04F6/0x04F8/
- * 0x04FA).  captive_gm_run is captive_gm_generate(w, mission, 0, 0, 0).  Faithfully
- * follows GM.EXE's orchestrator conditionals so it is correct for any param set.
+ * As captive_gm_run, but with GM's four words read from physical 0000:04F4..04FA.
+ * captive_gm_run is captive_gm_generate(w, mission, 0, 0, 0). The normal chain and
+ * the CX-bit-1 alternate chain for 0/0/2/0 are byte-exact against GM.EXE; other
+ * parameter combinations are not yet exhaustively covered.
  */
 void captive_gm_generate(CaptiveGmWork *w, uint16_t ax, uint16_t bx,
                          uint16_t cx, uint16_t dx);

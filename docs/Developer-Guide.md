@@ -60,7 +60,8 @@ tools/        - hash_find, hash_extract, and other utilities
 
 ## Start Menu Architecture
 
-The start menu presents an 8-item navigation grid (2 columns x 4 rows):
+The start menu presents eight grid actions plus a full-width original-game
+emulator action:
 
 | Column 0 | Column 1 |
 | --- | --- |
@@ -69,7 +70,14 @@ The start menu presents an 8-item navigation grid (2 columns x 4 rows):
 | Settings | About |
 | Controls | Quit |
 
-- **Continue** items are only shown when saves exist for that game.
+The full-width **Play Original in DOSBox-X** action launches `CAPTIVE.BAT 1`
+from the configured data directory through the local DOSBox-X profile. The
+configured path must be the specific directory containing `CAPTIVE.BAT`; a
+parent containing several game copies is ambiguous. Game files are read in
+place.
+
+- **Continue** for Captive is shown only when a save header identifies a
+  loadable dungeon state; stale files and navigation-only states do not qualify.
 - **Data status indicators**: each game card shows a SHA-256 verification indicator (checkmark when all required data is present, cross when missing).
 - **Data Scanner** (press D): scans the VFS for all required content hashes and reports results per game.
 - **Settings panel**: 24 configurable options with scrolling.
@@ -93,7 +101,9 @@ Content-addressed asset loading via SHA-256. Supports directories, ZIP archives,
 
 ### StartMenu
 
-8-item grid with settings, about, controls, and scanner overlays. Renders game card backgrounds, data status indicators, and navigation highlighting.
+8-item grid plus the original-game DOSBox-X launch action; settings, about,
+controls, and scanner overlays. Renders game card backgrounds, data status
+indicators, and navigation highlighting.
 
 ### Audio
 

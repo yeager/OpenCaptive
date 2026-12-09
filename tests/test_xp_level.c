@@ -84,7 +84,7 @@ static void test_xp_add_minimum_one(void) {
 static void test_invalid_xp_inputs_are_safe(void) {
     ASSERT(xp_threshold(0, -1) == 0xFFFF, "negative threshold level rejected");
     ASSERT(xp_award(-1, 10, 1) == 0, "negative XP value rejected");
-    ASSERT(xp_award(10, 10, -1) == 0, "negative skill level rejected");
+    ASSERT(xp_award(10, 10, -1) == 0, "negative Wisdom rejected");
     ASSERT(xp_award(INT_MAX, 100, INT_MAX) == UINT32_MAX,
            "XP award saturates instead of overflowing");
 }

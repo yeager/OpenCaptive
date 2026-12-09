@@ -1,6 +1,8 @@
 #include "save_load.h"
 #include "save_thumbnail.h"
 #include "inventory.h"
+#include "captive_gm_translate.h"
+#include "captive_iris.h"
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -10,11 +12,34 @@
 #include <string.h>
 
 #define SAVE_MAGIC 0x4F435356  // "OCSV" - OpenCaptive Save
-#define SAVE_VERSION 5
+#define SAVE_VERSION 12
+#define SAVE_VERSION_PREVIOUS_IRIS 11
+#define SAVE_VERSION_IRIS 11
+#define SAVE_VERSION_DROID_CHARACTER 12
+#define SAVE_VERSION_DROID_NAME_20 10
+#define SAVE_VERSION_PREVIOUS_NAME_16 9
+#define SAVE_VERSION_GM_SOURCE 9
+#define SAVE_VERSION_CELLS_RAW 7
+#define SAVE_VERSION_GM_AX 8
+#define SAVE_VERSION_GM_PARAMS 6
+#define SAVE_VERSION_PREVIOUS 5
 #define SAVE_VERSION_RAW 4
 #define SAVE_VERSION_LEGACY 3
 
-/* Optional trailer appended after the v3/4/5 payload: a small preview of
+/* Version 3/4 saves wrote this C struct directly. Keep its 16-byte name
+ * layout separate from the current 20-byte runtime Droid. */
+typedef struct {
+    char name[16];
+    int16_t hp, hp_max, energy, energy_max;
+    uint8_t body_parts[6], body_part_hp[6], weapons[2], shield;
+    int16_t shield_hp;
+    uint8_t status, poison_timer, stun_timer;
+    uint8_t items[10], skill_levels[10];
+    uint32_t xp;
+    uint16_t weapon_damage;
+} LegacyDroidV4;
+
+/* Optional trailer appended after the v3-v10 payload: a small preview of
  * the screen at the moment of saving, shown next to a save slot in menu
  * UI. It is intentionally NOT a member of SaveHeader -- that struct is
  * `fread` directly into for legacy version 3/4 files
@@ -56,6 +81,10 @@ typedef struct {
     int32_t  num_puzzles;
     uint32_t tick;
     int32_t  selected_droid;
+    uint32_t captive_gm_ax;
+    uint32_t captive_gm_bx;
+    uint32_t captive_gm_cx;
+    uint32_t captive_gm_dx;
 } SaveHeader;
 
 static bool write_u16_le(FILE *f, uint16_t value) {
@@ -202,7 +231,7 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
     return true;
 }
 
-static bool write_header_v5(FILE *f, const SaveHeader *hdr) {
+static bool write_header_current(FILE *f, const SaveHeader *hdr) {
     const uint32_t fields[] = {
         hdr->magic, hdr->version, hdr->game_type, hdr->mission,
         hdr->mission_seed, hdr->base_id, (uint32_t)hdr->party_x,
@@ -214,15 +243,25 @@ static bool write_header_v5(FILE *f, const SaveHeader *hdr) {
     };
     for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); ++i)
         if (!write_u32_le(f, fields[i])) return false;
-    return true;
+    return write_u32_le(f, hdr->captive_gm_ax) &&
+           write_u32_le(f, hdr->captive_gm_bx) &&
+           write_u32_le(f, hdr->captive_gm_cx) &&
+           write_u32_le(f, hdr->captive_gm_dx);
 }
 
 static bool read_header(FILE *f, SaveHeader *hdr) {
     uint32_t first[2];
+    if (!hdr) return false;
+    memset(hdr, 0, sizeof(*hdr));
     if (!read_u32_le(f, &first[0]) || !read_u32_le(f, &first[1])) return false;
     hdr->magic = first[0];
     hdr->version = first[1];
-    if (hdr->version == SAVE_VERSION) {
+    if (hdr->version == SAVE_VERSION ||
+        hdr->version == SAVE_VERSION_PREVIOUS_IRIS ||
+        hdr->version == SAVE_VERSION_PREVIOUS_NAME_16 || hdr->version == 8u ||
+        hdr->version == SAVE_VERSION_CELLS_RAW ||
+        hdr->version == SAVE_VERSION_GM_PARAMS ||
+        hdr->version == SAVE_VERSION_PREVIOUS) {
         uint32_t fields[16];
         for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); ++i)
             if (!read_u32_le(f, &fields[i])) return false;
@@ -242,17 +281,32 @@ static bool read_header(FILE *f, SaveHeader *hdr) {
         hdr->num_puzzles = (int32_t)fields[13];
         hdr->tick = fields[14];
         hdr->selected_droid = (int32_t)fields[15];
+        hdr->captive_gm_ax = hdr->mission;
+        if (hdr->version >= SAVE_VERSION_GM_PARAMS) {
+            if (hdr->version >= SAVE_VERSION_GM_AX &&
+                (!read_u32_le(f, &hdr->captive_gm_ax) ||
+                 hdr->captive_gm_ax > UINT16_MAX)) return false;
+            if (!read_u32_le(f, &hdr->captive_gm_bx) ||
+                !read_u32_le(f, &hdr->captive_gm_cx) ||
+                !read_u32_le(f, &hdr->captive_gm_dx) ||
+                hdr->captive_gm_bx > UINT16_MAX ||
+                hdr->captive_gm_cx > UINT16_MAX ||
+                hdr->captive_gm_dx > UINT16_MAX) return false;
+        }
         return true;
     }
     /* Version 3/4 used the native SaveHeader layout.  Keep this compatibility
      * path for existing saves; new files never use it. */
-    return fread((uint8_t *)hdr + sizeof(uint32_t) * 2,
-                 1, sizeof(*hdr) - sizeof(uint32_t) * 2, f) ==
-           sizeof(*hdr) - sizeof(uint32_t) * 2;
+    memset((uint8_t *)hdr + sizeof(uint32_t) * 2, 0,
+           sizeof(*hdr) - sizeof(uint32_t) * 2);
+    return fread((uint8_t *)hdr + sizeof(uint32_t) * 2, 1, 16u * 4u, f) ==
+           16u * 4u;
 }
 
 static bool write_droid_v5(FILE *f, const Droid *d) {
-    return fwrite(d->name, 1, sizeof(d->name), f) == sizeof(d->name) &&
+    char legacy_name[16] = {0};
+    snprintf(legacy_name, sizeof(legacy_name), "%s", d->name);
+    return fwrite(legacy_name, 1, sizeof(legacy_name), f) == sizeof(legacy_name) &&
            write_i16_le(f, d->hp) && write_i16_le(f, d->hp_max) &&
            write_i16_le(f, d->energy) && write_i16_le(f, d->energy_max) &&
            fwrite(d->body_parts, 1, sizeof(d->body_parts), f) == sizeof(d->body_parts) &&
@@ -264,6 +318,34 @@ static bool write_droid_v5(FILE *f, const Droid *d) {
 }
 
 static bool read_droid_v5(FILE *f, Droid *d) {
+    char legacy_name[16];
+    if (fread(legacy_name, 1, sizeof(legacy_name), f) != sizeof(legacy_name))
+        return false;
+    memcpy(d->name, legacy_name, sizeof(legacy_name));
+    d->name[sizeof(d->name) - 1] = '\0';
+    return read_i16_le(f, &d->hp) && read_i16_le(f, &d->hp_max) &&
+           read_i16_le(f, &d->energy) && read_i16_le(f, &d->energy_max) &&
+           fread(d->body_parts, 1, sizeof(d->body_parts), f) == sizeof(d->body_parts) &&
+           fread(d->body_part_hp, 1, sizeof(d->body_part_hp), f) == sizeof(d->body_part_hp) &&
+           fread(d->weapons, 1, sizeof(d->weapons), f) == sizeof(d->weapons) &&
+           fread(d->items, 1, sizeof(d->items), f) == sizeof(d->items) &&
+           fread(d->skill_levels, 1, sizeof(d->skill_levels), f) == sizeof(d->skill_levels) &&
+           read_u32_le(f, &d->xp) && read_u16_le(f, &d->weapon_damage);
+}
+
+static bool write_droid_v6(FILE *f, const Droid *d) {
+    return fwrite(d->name, 1, sizeof(d->name), f) == sizeof(d->name) &&
+           write_i16_le(f, d->hp) && write_i16_le(f, d->hp_max) &&
+           write_i16_le(f, d->energy) && write_i16_le(f, d->energy_max) &&
+           fwrite(d->body_parts, 1, sizeof(d->body_parts), f) == sizeof(d->body_parts) &&
+           fwrite(d->body_part_hp, 1, sizeof(d->body_part_hp), f) == sizeof(d->body_part_hp) &&
+           fwrite(d->weapons, 1, sizeof(d->weapons), f) == sizeof(d->weapons) &&
+           fwrite(d->items, 1, sizeof(d->items), f) == sizeof(d->items) &&
+           fwrite(d->skill_levels, 1, sizeof(d->skill_levels), f) == sizeof(d->skill_levels) &&
+           write_u32_le(f, d->xp) && write_u16_le(f, d->weapon_damage);
+}
+
+static bool read_droid_v6(FILE *f, Droid *d) {
     return fread(d->name, 1, sizeof(d->name), f) == sizeof(d->name) &&
            read_i16_le(f, &d->hp) && read_i16_le(f, &d->hp_max) &&
            read_i16_le(f, &d->energy) && read_i16_le(f, &d->energy_max) &&
@@ -273,6 +355,18 @@ static bool read_droid_v5(FILE *f, Droid *d) {
            fread(d->items, 1, sizeof(d->items), f) == sizeof(d->items) &&
            fread(d->skill_levels, 1, sizeof(d->skill_levels), f) == sizeof(d->skill_levels) &&
            read_u32_le(f, &d->xp) && read_u16_le(f, &d->weapon_damage);
+}
+
+static bool write_droid_v7(FILE *f, const Droid *d) {
+    return write_droid_v6(f, d) &&
+           fwrite(d->character_values, 1, sizeof(d->character_values), f) ==
+               sizeof(d->character_values);
+}
+
+static bool read_droid_v7(FILE *f, Droid *d) {
+    return read_droid_v6(f, d) &&
+           fread(d->character_values, 1, sizeof(d->character_values), f) ==
+               sizeof(d->character_values);
 }
 
 static bool write_creature_v5(FILE *f, const Creature *c) {
@@ -302,6 +396,37 @@ static bool read_creature_v5(FILE *f, Creature *c) {
     c->active = active != 0;
     c->alerted = alerted != 0;
     return true;
+}
+
+bool save_game_is_captive_dungeon(const char *path) {
+    if (!path) return false;
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    SaveHeader hdr;
+    bool valid = read_header(f, &hdr) && hdr.magic == SAVE_MAGIC &&
+        (hdr.version == SAVE_VERSION ||
+         hdr.version == SAVE_VERSION_PREVIOUS_IRIS ||
+         hdr.version == SAVE_VERSION_PREVIOUS_NAME_16 || hdr.version == 8u ||
+         hdr.version == SAVE_VERSION_CELLS_RAW ||
+         hdr.version == SAVE_VERSION_GM_PARAMS ||
+         hdr.version == SAVE_VERSION_PREVIOUS ||
+         hdr.version == SAVE_VERSION_RAW ||
+         hdr.version == SAVE_VERSION_LEGACY) &&
+        hdr.game_type == GAME_CAPTIVE && hdr.mission > 0 &&
+        hdr.mission <= INT_MAX && hdr.base_id <= INT_MAX &&
+        hdr.party_x >= 0 && hdr.party_x < MAP_WIDTH &&
+        hdr.party_y >= 0 && hdr.party_y < MAP_HEIGHT &&
+        hdr.party_dir <= DIR_WEST && hdr.current_level >= 0 &&
+        hdr.current_level < MAX_LEVELS &&
+        hdr.current_level < hdr.num_levels && hdr.num_levels >= 1 &&
+        hdr.num_levels <= MAX_LEVELS && hdr.generators_total >= 0 &&
+        hdr.generators_destroyed >= 0 &&
+        hdr.generators_destroyed <= hdr.generators_total && hdr.gold >= 0 &&
+        hdr.num_creatures >= 0 && hdr.num_creatures <= MAX_CREATURES &&
+        hdr.num_puzzles >= 0 && hdr.num_puzzles <= MAX_PUZZLES &&
+        hdr.selected_droid >= 0 && hdr.selected_droid < 4;
+    if (fclose(f) != 0) valid = false;
+    return valid;
 }
 
 static bool write_puzzle_v5(FILE *f, const Puzzle *p) {
@@ -368,7 +493,7 @@ static bool valid_runtime_position(const GameState *gs, int level,
         return false;
     CellType type = gs->levels[level].cells[y][x].type;
     return type != CELL_WALL && type != CELL_DOOR &&
-           type != CELL_DOOR_LOCKED;
+           type != CELL_DOOR_LOCKED && !captive_iris_is_locked(type);
 }
 
 static bool valid_creature_runtime_state(const Creature *c) {
@@ -458,6 +583,15 @@ static bool replace_save_file(const char *temporary_path, const char *path) {
 #endif
 }
 
+static bool valid_gm_source_metadata(const MapCell *cell) {
+    if (!cell) return false;
+    if (cell->gm_source_type == UINT16_MAX)
+        return cell->gm_selector == UINT16_MAX;
+    return captive_gm_translate_cell((uint8_t)cell->gm_source_type,
+                                     (uint8_t)(cell->gm_source_type >> 8),
+                                     cell->gm_selector) == cell->captive_code;
+}
+
 bool save_game(const GameState *gs, const CreatureList *creatures,
                const PuzzleList *puzzles, const char *path) {
     if (!gs || !creatures || !puzzles || !path || gs->game_type != GAME_CAPTIVE ||
@@ -511,8 +645,10 @@ bool save_game(const GameState *gs, const CreatureList *creatures,
         for (int y = 0; y < MAP_HEIGHT; y++) {
             for (int x = 0; x < MAP_WIDTH; x++) {
                 CellType type = gs->levels[level].cells[y][x].type;
-                if (type < CELL_WALL || type > CELL_PIT) return false;
+                if (type < CELL_WALL || type > CELL_IRIS_OPEN) return false;
                 if (!valid_item_id(&item_db, gs->levels[level].cells[y][x].item_id))
+                    return false;
+                if (!valid_gm_source_metadata(&gs->levels[level].cells[y][x]))
                     return false;
             }
         }
@@ -551,22 +687,33 @@ bool save_game(const GameState *gs, const CreatureList *creatures,
         .num_puzzles = puzzles->num_puzzles,
         .tick = gs->tick,
         .selected_droid = gs->selected_droid,
+        .captive_gm_ax = gs->captive_gm_ax,
+        .captive_gm_bx = gs->captive_gm_bx,
+        .captive_gm_cx = gs->captive_gm_cx,
+        .captive_gm_dx = gs->captive_gm_dx,
     };
 
-    bool ok = write_header_v5(f, &hdr);
+    bool ok = write_header_current(f, &hdr);
     for (size_t i = 0; ok && i < sizeof(gs->droids) / sizeof(gs->droids[0]); ++i)
-        ok = write_droid_v5(f, &gs->droids[i]);
+        ok = write_droid_v7(f, &gs->droids[i]);
 
     // Save dungeon state (doors opened, generators destroyed, etc.)
     for (int i = 0; i < gs->num_levels; i++) {
         for (int y = 0; y < MAP_HEIGHT; y++) {
             for (int x = 0; x < MAP_WIDTH; x++) {
-                uint8_t cell_state[2] = {
+                uint8_t cell_state[4] = {
                     (uint8_t)gs->levels[i].cells[y][x].type,
-                    gs->levels[i].cells[y][x].item_id
+                    gs->levels[i].cells[y][x].item_id,
+                    gs->levels[i].cells[y][x].captive_code,
+                    gs->levels[i].cells[y][x].captive_aux
                 };
                 if (fwrite(cell_state, 1, sizeof(cell_state), f) != sizeof(cell_state))
                     ok = false;
+                if (ok)
+                    ok = write_u16_le(f,
+                        gs->levels[i].cells[y][x].gm_source_type) &&
+                        write_u16_le(f,
+                        gs->levels[i].cells[y][x].gm_selector);
             }
         }
     }
@@ -602,7 +749,13 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     SaveHeader hdr;
     if (!read_header(f, &hdr)) { fclose(f); return false; }
     if (hdr.magic != SAVE_MAGIC ||
-        (hdr.version != SAVE_VERSION && hdr.version != SAVE_VERSION_RAW &&
+        (hdr.version != SAVE_VERSION &&
+         hdr.version != SAVE_VERSION_PREVIOUS_IRIS &&
+         hdr.version != SAVE_VERSION_PREVIOUS_NAME_16 && hdr.version != 8u &&
+         hdr.version != SAVE_VERSION_CELLS_RAW &&
+         hdr.version != SAVE_VERSION_GM_PARAMS &&
+         hdr.version != SAVE_VERSION_PREVIOUS &&
+         hdr.version != SAVE_VERSION_RAW &&
          hdr.version != SAVE_VERSION_LEGACY) ||
         hdr.game_type != GAME_CAPTIVE || hdr.mission == 0 ||
         hdr.mission > INT_MAX || hdr.base_id > INT_MAX ||
@@ -636,12 +789,23 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
 #define LOAD_FAIL() do { fclose(f); free(restored); return false; } while (0)
     game_state_init(restored, GAME_CAPTIVE, (int)hdr.mission);
     restored->base_id = (int)hdr.base_id;
-    /* The save stores the authoritative mission seed.  Rebuilding through
-     * game_state_new_mission() would derive a different seed for missions
-     * created with game_state_new_mission_seeded(), making valid saves fail
-     * validation before their level state can be restored. */
-    if (!game_state_new_mission_seeded(restored, (int)hdr.mission,
-                                       hdr.mission_seed)) LOAD_FAIL();
+    /* A one-level Captive save is the native GM.EXE-backed mission path.
+     * Rebuild with the same generator before restoring mutable cell state;
+     * the ordinary campaign constructor creates an exterior plus base floors
+     * and cannot load this save shape. */
+    if (hdr.num_levels == 1 && hdr.current_level == 0) {
+        if (!game_state_new_captive_mission_with_gm_params(
+                restored, (int)hdr.mission, (uint16_t)hdr.captive_gm_ax,
+                (uint16_t)hdr.captive_gm_bx, (uint16_t)hdr.captive_gm_cx,
+                (uint16_t)hdr.captive_gm_dx))
+            LOAD_FAIL();
+        restored->mission_seed = hdr.mission_seed;
+    } else if (!game_state_new_mission_seeded(restored, (int)hdr.mission,
+                                              hdr.mission_seed)) {
+        LOAD_FAIL();
+    }
+    /* The save stores the authoritative seed for the regular deterministic
+     * campaign.  Native GM levels are keyed by mission instead. */
     if (restored->mission_seed != hdr.mission_seed ||
         restored->num_levels != hdr.num_levels ||
         hdr.current_level >= restored->num_levels)
@@ -657,11 +821,43 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     restored->tick = hdr.tick;
     restored->selected_droid = hdr.selected_droid;
 
-    if (hdr.version == SAVE_VERSION) {
-        for (size_t i = 0; i < sizeof(restored->droids) / sizeof(restored->droids[0]); ++i)
-            if (!read_droid_v5(f, &restored->droids[i])) LOAD_FAIL();
-    } else if (fread(restored->droids, sizeof(restored->droids), 1, f) != 1) {
-        LOAD_FAIL();
+    if (hdr.version >= SAVE_VERSION_PREVIOUS) {
+        for (size_t i = 0; i < sizeof(restored->droids) / sizeof(restored->droids[0]); ++i) {
+            bool read_ok = hdr.version >= SAVE_VERSION_DROID_CHARACTER
+                ? read_droid_v7(f, &restored->droids[i])
+                : (hdr.version >= SAVE_VERSION_DROID_NAME_20
+                    ? read_droid_v6(f, &restored->droids[i])
+                    : read_droid_v5(f, &restored->droids[i]));
+            if (!read_ok) LOAD_FAIL();
+        }
+    } else {
+        LegacyDroidV4 legacy_droids[4];
+        if (fread(legacy_droids, sizeof(legacy_droids), 1, f) != 1)
+            LOAD_FAIL();
+        for (size_t i = 0; i < 4; ++i) {
+            Droid *d = &restored->droids[i];
+            const LegacyDroidV4 *legacy = &legacy_droids[i];
+            memcpy(d->name, legacy->name, sizeof(legacy->name));
+            d->name[sizeof(legacy->name)] = '\0';
+            d->hp = legacy->hp;
+            d->hp_max = legacy->hp_max;
+            d->energy = legacy->energy;
+            d->energy_max = legacy->energy_max;
+            memcpy(d->body_parts, legacy->body_parts, sizeof(d->body_parts));
+            memcpy(d->body_part_hp, legacy->body_part_hp,
+                   sizeof(d->body_part_hp));
+            memcpy(d->weapons, legacy->weapons, sizeof(d->weapons));
+            d->shield = legacy->shield;
+            d->shield_hp = legacy->shield_hp;
+            d->status = legacy->status;
+            d->poison_timer = legacy->poison_timer;
+            d->stun_timer = legacy->stun_timer;
+            memcpy(d->items, legacy->items, sizeof(d->items));
+            memcpy(d->skill_levels, legacy->skill_levels,
+                   sizeof(d->skill_levels));
+            d->xp = legacy->xp;
+            d->weapon_damage = legacy->weapon_damage;
+        }
     }
     for (size_t i = 0; i < sizeof(restored->droids) / sizeof(restored->droids[0]); ++i) {
         restored->droids[i].name[sizeof(restored->droids[i].name) - 1] = '\0';
@@ -683,7 +879,9 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         for (int y = 0; y < MAP_HEIGHT; y++) {
             for (int x = 0; x < MAP_WIDTH; x++) {
                 uint8_t type;
-                if (fread(&type, 1, 1, f) != 1 || type > CELL_PIT)
+                uint8_t max_cell_type = hdr.version >= SAVE_VERSION_IRIS
+                    ? CELL_IRIS_OPEN : CELL_PIT;
+                if (fread(&type, 1, 1, f) != 1 || type > max_cell_type)
                     LOAD_FAIL();
                 restored->levels[i].cells[y][x].type = (CellType)type;
                 if (hdr.version >= SAVE_VERSION_RAW) {
@@ -693,6 +891,24 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                                        restored->levels[i].cells[y][x].item_id))
                         LOAD_FAIL();
                 }
+                if (hdr.version >= SAVE_VERSION_CELLS_RAW) {
+                    if (fread(&restored->levels[i].cells[y][x].captive_code, 1, 1, f) != 1 ||
+                        fread(&restored->levels[i].cells[y][x].captive_aux, 1, 1, f) != 1)
+                        LOAD_FAIL();
+                }
+                if (hdr.version >= SAVE_VERSION_GM_SOURCE) {
+                    if (!read_u16_le(f,
+                            &restored->levels[i].cells[y][x].gm_source_type) ||
+                        !read_u16_le(f,
+                            &restored->levels[i].cells[y][x].gm_selector))
+                        LOAD_FAIL();
+                } else {
+                    restored->levels[i].cells[y][x].gm_source_type = UINT16_MAX;
+                    restored->levels[i].cells[y][x].gm_selector = UINT16_MAX;
+                }
+                if (!valid_gm_source_metadata(
+                        &restored->levels[i].cells[y][x]))
+                    LOAD_FAIL();
             }
         }
     }
@@ -703,7 +919,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
 
     restored_creatures.num_creatures = hdr.num_creatures;
     restored_puzzles.num_puzzles = hdr.num_puzzles;
-    if (hdr.version == SAVE_VERSION) {
+    if (hdr.version >= SAVE_VERSION_PREVIOUS) {
         for (int i = 0; i < restored_creatures.num_creatures; ++i)
             if (!read_creature_v5(f, &restored_creatures.creatures[i])) LOAD_FAIL();
         for (int i = 0; i < restored_puzzles.num_puzzles; ++i)

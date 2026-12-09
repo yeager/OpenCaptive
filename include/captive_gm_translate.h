@@ -35,15 +35,37 @@
  */
 uint8_t captive_gm_translate_cell(uint8_t src, uint8_t aux, uint16_t ax);
 
-/*
- * Wall test for GM.EXE *output* (display) codes, matching CAPPO's holomap
- * semantics on the copied-back map: a cell is solid/drawn when (code & 0x7F)
- * > 0x1A.  0xA0 (the translation of source 0x20) is thus a wall; 0x18/0x00 are
- * open.  Provided so callers can classify a GM-translated map without repeating
- * the mask.
- */
-static inline int captive_gm_cell_is_wall(uint8_t code) {
-    return (uint8_t)(code & 0x7Fu) > 0x1Au;
+/* Conservative Captive dungeon-step classifier for GM output.
+ *
+ * This follows the state-3 branch of CAPPO CS:6284 used by the party step path
+ * at CS:7DB5. It is not the holomap draw threshold. A high marker bit is
+ * rejected by the caller at CS:7DC0; 0x20 and 0x60 are direct clear cells, and
+ * 0x1E returns a nonnegative special status. Explicit negative statuses and
+ * position-list-dependent codes are kept blocked. The latter remains
+ * conservative until its runtime list semantics are ported. */
+static inline int captive_gm_cell_is_blocked(uint8_t code) {
+    uint8_t feature = (uint8_t)(code & 0x7Eu);
+    uint8_t value = (uint8_t)(code & 0x7Fu);
+    if ((code & 0x80u) != 0u)
+        return 1;
+
+    if (feature == 0x20u || feature == 0x60u || feature == 0x1Eu)
+        return 0;
+
+    if (value >= 0x40u && value <= 0x5Fu)
+        return 1;
+
+    /* The observed post-LAND iris blocker is raw 0x44. CAPPO's state-3
+     * movement branch returns a negative status throughout 0x40..0x4F. */
+    if (value >= 0x40u && value <= 0x4Fu)
+        return 1;
+
+    if (feature == 0x2Au || feature == 0x2Cu || feature == 0x2Eu ||
+        feature == 0x26u || feature == 0x1Cu || feature == 0x3Cu ||
+        value == 0x30u || value <= 0x1Bu)
+        return 1;
+
+    return 0;
 }
 
 #endif /* CAPTIVE_GM_TRANSLATE_H */

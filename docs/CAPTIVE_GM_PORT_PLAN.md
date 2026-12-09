@@ -98,26 +98,213 @@ output map is at `work[CAPTIVE_GM_OUTPUT_MAP]` (0x5A68).  `captive_gm_build_leve
 converts it into a `DungeonLevel`.  Tests: `test_pass_*`, `test_pass_group_242e`,
 `test_pass_group_1460`, `test_full_pipeline_output`, `test_build_level_from_generator`.
 
+## Native engine entry placement
+
+Pass 0x526's selected boundary column (`word[0x20]`) is the actual GM entry
+coordinate; pass 0xD12 starts its placement walk at `(word[0x20], 0)`. The
+translator emits byte `0x20` for that entry cell. The generic captured-map
+wall heuristic treats that value as solid, so the GM-backed level adapter
+explicitly opens this generator-authenticated entry tile. GM output conversion
+also follows the common state-3 cell-step outcomes decoded from CAPPO at
+`CS:6284`, preserves the unmarked `0x10..13` output door codes as native doors,
+and keeps position-list-dependent codes blocked until their records are
+available. The native engine places the party on the entry tile facing south
+and preserves its position through save/load; accessibility of the next cell
+still depends on the unresolved runtime parameters and feature records. The
+three non-planet mission parameters passed by CAPPO remain unresolved and are
+separate runtime-parity work.
+
+## GM spawn-group buffer (selected runtime mapping integrated)
+
+The pointer table entry `word[0x3588]` starts at work offset `0x3FE0`. Seed
+initialization writes `0x1000` at that base, `0x0FF8` at `+2`, and the
+`0x8882/0x8881` sentinel pair at `+4/+6`. GM's `0xFE2` spawn writer computes
+`size = (count + 1) * 8`, subtracts that value from the remaining-capacity word,
+then `0x11E1` scans aligned four-byte positions for a negative word at `+2` to
+find where to append. It writes the input position word and computed size,
+emits category-dependent and per-instance data, and terminates the current
+append area with `0x8882/0x8881`. The writer therefore creates a packed,
+sentinel-terminated structure, not a flat array of fixed eight-byte records.
+
+A local byte-exact generator run for GM inputs `0/0/2/0` left the remaining
+capacity as `0x0EF8` and the sentinel at `0x40E4`. Its 16 groups begin at
+`0x3FE4` and advance by `0x10`; each has a packed `(x,y)` word at `+0`, an
+encoded byte size at `+2`, four bytes at `+4..+7`, and one eight-byte instance
+at `+8`. For this run each size is `0x10`, so the size rule is
+`(instance_count + 1) * 8`. The verified packed positions, in emitted order,
+are `161C, 0B04, 1F2A, 0B00, 1E1A, 1E01, 1202, 143F, 123B, 1D31, 1B11,
+0B01, 1D16, 073E, 1838, 0D2B` (hex words, low byte x). The generator output's
+candidate byte, species byte, hit-point word, two stat bytes and trailing word
+are exposed as raw fields by `captive_gm_spawn_instance_decode`; only their
+byte positions and this run's values are established. Their meanings, the
+four group header bytes, and translation into CAPPO runtime entities remain
+open beyond the supported case below. The bounded decoder validates the
+capacity, sentinel, group sizes and map coordinates before returning records.
+The native level adapter still exports the two translated map planes and
+translator provenance; the combat importer independently regenerates and
+validates the entity list against the level.
+
+For all 16 decoded positions in this oracle-matched run, the translated map
+contains raw code `0x9E` (`0x1E` with its high marker bit set). The regression
+test checks the coordinate-to-map relation directly. This establishes that
+spawn-group coordinates coincide with marked map cells for this parameter set;
+it does not establish that every high-bit marker in other maps is a creature,
+or that the marker can be cleared to permit party movement.
+
+Native combat now imports this verified case only when the complete generated
+map matches and every group contains exactly one recognized creature type with
+positive representable GM HP. It retains the raw map byte, changes the
+recognized entity cell's movement surface to floor, and relies on the active
+creature list to block entry until the entity is removed. Import stages all
+creatures before changing game state and rejects unsupported groups without a
+partial import. The regression and save/load tests verify all 16 type-20
+entities, their GM HP/coordinates, marker preservation, reachability through
+the connected map topology, an enemy combat tick that damages a droid, a
+successful counterattack/kill followed by entry into the cleared cell,
+occupancy, and round-trip persistence. The native main renderer now layers
+those creature sprites after either the descriptor compositor or enhanced
+viewport, so the imported list reaches the actual frame. Other parameter
+sets, multi-instance groups, item groups, and the remaining stat/header
+meanings still require decoding; they are not interpreted as creatures.
+
+The normal native Mission 1 generator run (`1/0/0/0`) emits 63 groups and 251
+instances; 46 groups contain multiple instances, and the emitted species byte
+includes raw value `0` alongside creature IDs. The higher-mission run
+(`0x15/0/1/1`) emits 171 groups and 330 instances. These are not safe to flatten
+into `CreatureList` until GM's per-instance placement fields and non-creature
+records are decoded. A regression confirms the current importer rejects the
+normal Mission 1 level atomically, retaining both its map and empty actor list.
+
 (One scratch byte `work[0x351C]` is left non-zero by the last spawn and cleared by GM
 later; it is outside every map/entity region and does not affect the level.)
 
-## Next: real per-level GM params from CAPPO (for full in-game wiring)
+## Full per-level GM params and native handoff
 
-The generator takes four params (ax/bx/cx/dx via `captive_gm_entry_setup`).  The
-verification and `captive_gm_build_level` use **ax=mission, bx=cx=dx=0** — correct
-against the oracle, but the REAL game passes non-zero bx/cx/dx.  Traced CAPPO's exec
-path (CAPPO_CODE.bin, CS=0): per-state setup `0xC9D9` sets, right before
-`call 0x0DBC` (the DOS EXEC param-block builder that writes 0x0000:04F4/6/8/A):
+The generator takes four params (ax/bx/cx/dx via `captive_gm_entry_setup`). The
+low-level oracle and `captive_gm_build_level` use **ax=mission, bx=cx=dx=0**.
+CAPPO's `0x0DBC` wrapper does not pass its low-memory argument record as the DOS
+EXEC parameter block: it writes words at physical `0000:04F0..04FA`, then calls
+INT 21h/AH=4Bh with `ES:BX` pointing to a separate, zeroed block in DGROUP. The
+unpacked child GM.EXE entry explicitly loads its four inputs from physical
+`0000:04F4..04FA` into AX/BX/CX/DX. Traced CAPPO's exec path (CAPPO_CODE.bin,
+CS=0): per-state setup `0xC9D9` sets, right before `call 0x0DBC`:
   - `ax = word[DG:0x5E86]`  (planet / mission number)
   - `bx = word[DG:0x9320]`  (from the phase var word[DG:0x8CFD]: 2->6, 0->0xE, 3->1,
                              else 2; forced 1 when word[DG:0x92E4]!=0)
   - `cx = word[DG:0x92EC]`
   - `dx = word[DG:0x92E0]`
-`0x0DBC` then does `INT 21 AH=4Bh` on "GM.EXE".  So full in-game wiring needs those four
-DGROUP values at level-gen time — obtain them by tracing CAPPO to the 0xC9D9 setup for a
-real mission start (opencaptive-re emu harness), then call `captive_gm_run` with them and
-replace the synthetic `map_generate_base` (engine.c `game_state_new_mission_seeded`,
-main.c ~2138).
+`0x0DBC` then does `INT 21 AH=4Bh` on "GM.EXE". At the direct post-LAND
+breakpoint immediately before that interrupt (`CS:0824:0E14`), the live record
+at `0000:04F0` was `1204,1663,0000,0000,0002,0000` (little-endian words).
+Thus GM reads **AX=0, BX=0, CX=2, DX=0** on this route. Its seed setup masks
+CX into word `0x33DC`; bit 1 selects GM's alternate generator at `0x684` instead
+of the normal generation chain. The alternate routine seeds a map, places
+special cells and entities, then returns to GM's output translator. It is not an
+error/exit branch. `captive_gm_generate()` now dispatches this branch and the full
+`0/0/2/0` result matches authentic GM.EXE byte-for-byte through translation at
+`0x128` (`test_full_pipeline_alt_0_0_2_0`). Its output map has 1,979 nonzero
+cells and byte sum 64,061. The parameter set is now faithfully generated, but
+the live CAPPO route still has no authenticated player-on-entry checkpoint, so
+this does not yet prove that Mission 0001 reaches a playable campaign dungeon.
+
+GM `0x8D8` (randomized map walk) is ported as `captive_gm_pass_alt_walk`; the
+following `0x74A/0x787` selection and entry-placement sub-chain is
+`captive_gm_pass_alt_entry`; and the `0x74A/0x759/0x6DF` landing marker and
+isolated-cell fill are `captive_gm_pass_alt_finish_map`. Local instruction-level
+runs of authentic GM.EXE with `0/0/2/0` were stopped at `0x6BD`, `0x6D2`, and
+`0x6DB`. Native type, selector, aux, and entity buffers match byte-for-byte at
+all three checkpoints, along with the RNG word and selector counter. Regression
+hashes are in `test_alt_walk_planet0_cx2`, `test_alt_entry_planet0_cx2`, and
+`test_alt_finish_map_planet0_cx2`. GM `0xEEE` now uses the existing byte-exact
+`0xFE2` spawn engine and is covered by the final-output oracle comparison. Other
+parameter combinations through alternate sub-branches still need oracle coverage;
+the observed `0/0/2/0` generator result is now suitable for native map creation.
+
+The four words are confirmed as GM inputs by disassembly of GM.EXE's entry,
+not by DOS EXEC parameter passing. CAPPO writes them to physical
+`0000:04F4..04FA`, and GM reads that fixed record. The raw
+`captive_dos_gm_params_decode()` accessor now reads those four low-memory words
+instead of the unrelated `DS:5E86/9320/92EC/92E0` state that earlier code
+misidentified as GM parameters. The player-flow boundary,
+`captive_dos_dungeon_handoff_decode()`, combines the record with the documented
+dungeon DGROUP (`0x0E3F`) and requires the player to be on the north boundary;
+the exact entry column and raw code depend on GM's parameter-selected passes.
+The native importer authenticates both by regenerating and comparing the full
+map. It treats AX as an independent generator word
+(the observed Mission 0001 alternate branch uses `0/0/2/0`) and keeps the
+campaign mission from native game state. The native handoff regenerates and
+compares the complete captured output map before accepting the checkpoint.
+`captive_gm_build_level_with_params()` passes the recovered words through the
+byte-exact generator.
+The mission-only convenience functions still use zero for bx/cx/dx.
+The player-facing `game_state_new_captive_mission_with_params()` accepts only
+planet/mission values 1 through 10; broader values remain useful only in the
+generator's direct oracle tests and cannot create an invalid campaign mission.
+
+The opening Mission 0001 navigation state does execute GM.EXE after the projected
+LAND action. A read-only post-EXEC trace returned with CF clear and showed GM's
+translated special map at the runtime CAPPO segment `0x1663:0x7CB3`; the map
+contains the alternate-path cell family. CAPPO still displayed `LANDING
+SUCCESSFUL`, remained in phase 6/action state 3, and did not expose a player-on-
+entry checkpoint or campaign mission number. An Enter scan also left that
+dispatcher state unchanged. This establishes that the child ran and wrote a map,
+not that the requested native flow has reached a playable dungeon.
+
+The real DOS load layout uses runtime DGROUP `0x1663` in this DOSBox-X session;
+the fixed `0x0E3F` segment is a separate verified analysis layout and is not a
+valid universal runtime segment. The handoff decoder's hardcoded segment and
+the dynamic low-memory pointer written by CAPPO's EXEC wrapper need reconciliation
+before it can authenticate runtime captures.
+
+A fresh local Mission 0001 point-1 route reached navigation phase 6. Reading the
+presumed parameter slots from `0x0E3F` in that orbit dump gives
+`word[0x8CFD]=0`, `word[0x9320]=2`, `word[0x92EC]=0x0400`, and
+`word[0x92E0]=0xFFC0`. The recovered `0xC9D9` rule requires `word[0x9320]=0xE`
+when `word[0x8CFD]=0`; the observed pair contradicts that invariant. The
+official `captive_dos_dungeon_handoff_decode()` also rejects the dump because
+there is no initialized GM `0x20` entry/player checkpoint. These words are
+therefore stale or unrelated data in the navigation phase and must not be fed
+to the native GM generator. Capture parameters only at the actual EXEC/GM
+handoff after CAPPO has initialized its dungeon DGROUP.
+
+A fresh 2160-tick point-1 orbit dump also reads `DS=0x0E3F:0x5E86=0xB10A` and
+`DS=0x1663:0x5E86=0`, so neither live segment supplies an authenticated
+`planet=0x15` value at this phase. The real CAPPO parameter set
+`(0x15,0,1,1)` covered by the GM oracle is therefore not yet identified as
+Mission 0001's Butre handoff. Do not select it for the player flow based only
+on the mission's planet name or the test's `planet 0x15` label.
+
+The native Captive state keeps campaign mission separate from GM's `ax/bx/cx/dx`
+words. Version-8 saves preserve all four words, and load rebuilds a one-level GM
+dungeon with those exact values before restoring mutable cell state. Older saves
+derive `ax` from their mission field. A mission-only entry explicitly stores zero
+for unresolved words; it does not pretend those defaults came from CAPPO.
+The same native cell state retains GM's translated map byte and parallel expanded
+auxiliary byte per cell; the v7+ save format preserves both without assigning them
+unverified gameplay meanings.
+The original player-on-entry checkpoint and CAPPO droid roster are still not
+authenticated. Runtime GM inputs are accepted only from low memory when the
+complete translated map reproduces from those words; values are not inferred
+from the map image or substituted from another test mission.
+
+## Live runtime-map handoff (2026-12-08)
+
+A later CAPPO route run confirms that LAND executes the child generator and
+leaves a dungeon map and player state in the relocated runtime segment. The
+strict `0x0E3F` handoff decoder still rejects that snapshot because its exact
+GM entry/player checkpoint is absent. The four GM inputs are captured from
+their separate physical low-memory record and accepted only after regeneration
+matches the complete map. The
+managed emulator resolves the runtime segment by matching the full authentic
+navigation point and callback tables, then offers F11 to import a unique
+structurally valid dungeon snapshot into native play. A local round trip
+verified movement plus save/load for that imported snapshot. A paired runtime
+capture recovered GM inputs `0/0/2/0`; all 2,048 low-seven-bit map codes match
+the native generator byte-for-byte. The importer now keeps those inputs and GM
+source/selector/auxiliary provenance only when that complete comparison passes.
+CAPPO had changed the high status bit on 29 cells. The active entity roster and
+per-entity identity/health remain unresolved and are not imported, so combat
+parity is still incomplete.
 
 ## 0xD12 — the core placement machine (LANDED, byte-exact 2026-08-20)
 

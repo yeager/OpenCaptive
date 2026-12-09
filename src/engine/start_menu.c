@@ -1,10 +1,12 @@
 #include "start_menu.h"
+#include "save_paths.h"
 #include "opencaptive.h"
 #include "data_vfs.h"
 #include "sha256.h"
 #include "liberation_data.h"
 #include "captive_scene_assets.h"
 #include "save_thumbnail.h"
+#include "save_load.h"
 #include "i18n.h"
 #include <stdlib.h>
 #include <string.h>
@@ -414,6 +416,7 @@ static int start_menu_logo_height(const StartMenu *menu, int width) {
 
 static void start_menu_reset(StartMenu *menu, bool preserve_resources) {
     char saved_path[512] = {0};
+    char saved_save_directory[SAVE_DIRECTORY_MAX] = {0};
     int saved_cursor = 0;
     uint32_t *logo_img = NULL, *cap_img = NULL, *lib_img = NULL;
     int logo_w = 0, logo_h = 0, cap_w = 0, cap_h = 0, lib_w = 0, lib_h = 0;
@@ -429,6 +432,8 @@ static void start_menu_reset(StartMenu *menu, bool preserve_resources) {
          * is lost by memset and the scan's archive state leaks. */
         stop_data_scanner(menu);
         memcpy(saved_path, menu->data_path, sizeof(saved_path));
+        memcpy(saved_save_directory, menu->save_directory,
+               sizeof(saved_save_directory));
         saved_cursor = menu->data_path_cursor;
         logo_img = menu->logo_img;
         logo_w = menu->logo_img_w; logo_h = menu->logo_img_h;
@@ -442,11 +447,12 @@ static void start_menu_reset(StartMenu *menu, bool preserve_resources) {
 
     memset(menu, 0, sizeof(*menu));
     memcpy(menu->data_path, saved_path, sizeof(menu->data_path));
+    memcpy(menu->save_directory, saved_save_directory,
+           sizeof(menu->save_directory));
     menu->data_path_cursor = saved_cursor ? saved_cursor : (int)strlen(menu->data_path);
-    /* Two game cards, two continue entries, settings, about, controls and
-     * quit are all selectable from the main menu (indices 0..7).  Keep the
-     * public count in sync with hit-testing and keyboard navigation. */
-    menu->num_items = 8;
+    /* Two game cards, two continue entries, settings, about, controls, quit,
+     * and the original DOSBox-X launch entry are selectable (indices 0..8). */
+    menu->num_items = 9;
     menu->platform = CAPTIVE_PLATFORM_DOS;
     menu->music_enabled = true;
     menu->sfx_enabled = true;
@@ -651,10 +657,15 @@ void start_menu_check_saves(StartMenu *menu) {
     menu->captive_save_slot = -1;
     time_t newest_time = 0;
     for (int slot = 0; slot < 10; ++slot) {
-        char path[64];
+        char path[SAVE_DIRECTORY_MAX + 64];
         struct stat st;
-        snprintf(path, sizeof(path), "opencaptive_slot%d.sav", slot);
+        char leaf[64];
+        snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", slot);
+        if (!save_path_for_read(menu->save_directory, leaf, path,
+                                sizeof(path))) continue;
         if (stat(path, &st) == 0 && S_ISREG(st.st_mode)) {
+            if (!save_game_is_captive_dungeon(path))
+                continue;
             if (!menu->captive_save_exists || st.st_mtime > newest_time) {
                 menu->captive_save_slot = slot;
                 newest_time = st.st_mtime;
@@ -662,13 +673,19 @@ void start_menu_check_saves(StartMenu *menu) {
             menu->captive_save_exists = true;
         }
     }
-    FILE *f = fopen("opencaptive.sav", "rb");
+    char path[SAVE_DIRECTORY_MAX + 64];
+    save_path_for_read(menu->save_directory, "opencaptive.sav", path,
+                       sizeof(path));
+    FILE *f = fopen(path, "rb");
     if (f) {
-        menu->captive_save_exists = true;
-        /* Keep numbered saves preferred when both formats are present. */
         fclose(f);
+        if (save_game_is_captive_dungeon(path))
+            menu->captive_save_exists = true;
+        /* Keep numbered saves preferred when both formats are present. */
     }
-    f = fopen("liberation.sav", "rb");
+    save_path_for_read(menu->save_directory, "liberation.sav", path,
+                       sizeof(path));
+    f = fopen(path, "rb");
     menu->liberation_save_exists = (f != NULL);
     if (f) fclose(f);
 }
@@ -794,6 +811,7 @@ static int hit_test_main_menu(const StartMenu *menu, float x, float y) {
      * actions.  Settings/About intentionally move down with the cards. */
     int bottom_y = continue_y + 34;
     int bottom2_y = bottom_y + 28;
+    int emulator_y = bottom2_y + 28;
 
     if (y >= card_y && y < card_y + card_h) {
         if (x >= cx0 && x < cx0 + card_w) return 0;
@@ -807,6 +825,9 @@ static int hit_test_main_menu(const StartMenu *menu, float x, float y) {
     } else if (y >= bottom2_y && y < bottom2_y + 26) {
         if (x >= cx0 && x < cx0 + card_w) return 6;
         if (x >= cx1 && x < cx1 + card_w) return 7;
+    } else if (y >= emulator_y && y < emulator_y + 26 &&
+               x >= cx0 && x < cx1 + card_w) {
+        return 8;
     }
     return -1;
 }
@@ -903,6 +924,7 @@ MenuResult start_menu_handle_click(StartMenu *menu, float x, float y) {
         case 5: menu->in_about = true; break;
         case 6: menu->in_controls = true; break;
         case 7: return MENU_RESULT_QUIT;
+        case 8: return MENU_RESULT_START_CAPTIVE_EMULATOR;
     }
     return MENU_RESULT_NONE;
 }
@@ -1134,10 +1156,22 @@ MenuResult start_menu_handle_event(StartMenu *menu, const SDL_Event *event) {
     }
 
     switch (event->key.key) {
-        case SDLK_UP: if (menu->selected_item >= 2) menu->selected_item -= 2; break;
-        case SDLK_DOWN: if (menu->selected_item < 6) menu->selected_item += 2; break;
-        case SDLK_LEFT: if (menu->selected_item % 2 == 1) menu->selected_item--; break;
-        case SDLK_RIGHT: if (menu->selected_item % 2 == 0) menu->selected_item++; break;
+        case SDLK_UP:
+            if (menu->selected_item == 8) menu->selected_item = 6;
+            else if (menu->selected_item >= 2) menu->selected_item -= 2;
+            break;
+        case SDLK_DOWN:
+            if (menu->selected_item == 6) menu->selected_item = 8;
+            else if (menu->selected_item < 6) menu->selected_item += 2;
+            break;
+        case SDLK_LEFT:
+            if (menu->selected_item < 8 && menu->selected_item % 2 == 1)
+                menu->selected_item--;
+            break;
+        case SDLK_RIGHT:
+            if (menu->selected_item < 8 && menu->selected_item % 2 == 0)
+                menu->selected_item++;
+            break;
         case SDLK_RETURN: case SDLK_KP_ENTER:
             switch (menu->selected_item) {
                 case 0: return request_game_start(menu, GAME_CAPTIVE);
@@ -1148,6 +1182,7 @@ MenuResult start_menu_handle_event(StartMenu *menu, const SDL_Event *event) {
                 case 5: menu->in_about = true; break;
                 case 6: menu->in_controls = true; break;
                 case 7: return MENU_RESULT_QUIT;
+                case 8: return MENU_RESULT_START_CAPTIVE_EMULATOR;
             }
             break;
         case SDLK_F1: menu->in_controls = true; break;
@@ -1163,6 +1198,10 @@ static void render_settings(StartMenu *menu, uint32_t *pixels, int width, int he
     TTF_Font *title = menu->font_title;
     TTF_Font *body = menu->font_body;
     TTF_Font *small = menu->font_small;
+
+    int card_w = 410, gap = 20;
+    int total_w = card_w * 2 + gap;
+    int cx0 = (width - total_w) / 2;
 
     ttf_text_centered(pixels, width, height, 15, _("OPENCAPTIVE"), title, 0xFFFF8800);
     ttf_text_centered(pixels, width, height, 55, _("SETTINGS"), body, 0xFF888888);
@@ -1633,12 +1672,15 @@ void start_menu_render(StartMenu *menu, uint32_t *pixels, int width, int height)
             static int cached_thumb_slot = -2;
             if (menu->captive_save_slot != cached_thumb_slot) {
                 cached_thumb_slot = menu->captive_save_slot;
-                char thumb_path[64];
+                char thumb_path[SAVE_DIRECTORY_MAX + 64];
+                char thumb_leaf[64];
                 if (cached_thumb_slot >= 0)
-                    snprintf(thumb_path, sizeof(thumb_path),
+                    snprintf(thumb_leaf, sizeof(thumb_leaf),
                              "opencaptive_slot%d.sav", cached_thumb_slot);
                 else
-                    snprintf(thumb_path, sizeof(thumb_path), "opencaptive.sav");
+                    snprintf(thumb_leaf, sizeof(thumb_leaf), "opencaptive.sav");
+                save_path_for_read(menu->save_directory, thumb_leaf, thumb_path,
+                                   sizeof(thumb_path));
                 cached_thumb_ok = save_read_thumbnail(thumb_path, cached_thumb);
             }
             if (cached_thumb_ok) {
@@ -1694,6 +1736,20 @@ void start_menu_render(StartMenu *menu, uint32_t *pixels, int width, int height)
             if (body) TTF_GetStringSize(body, btns2[i], 0, &btw, NULL);
             ttf_text(pixels, width, height, bx + (card_w - btw) / 2, bottom2_y, btns2[i], body, col);
         }
+    }
+
+    // Full-width entry for launching the original DOS game in DOSBox-X.
+    int emulator_y = bottom2_y + 28;
+    {
+        const char *label = _("PLAY ORIGINAL IN DOSBOX-X");
+        bool selected = menu->selected_item == 8;
+        if (selected)
+            draw_rect(pixels, width, height, cx0, emulator_y - 2,
+                      total_w, 26, 0xFF333366);
+        int text_w = 0;
+        if (body) TTF_GetStringSize(body, label, 0, &text_w, NULL);
+        ttf_text(pixels, width, height, (width - text_w) / 2, emulator_y,
+                 label, body, selected ? 0xFFFFFFFF : 0xFFAAAAAA);
     }
 
     ttf_text_centered(pixels, width, height, height - 25,

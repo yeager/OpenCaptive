@@ -59,6 +59,11 @@ void minimap_render(uint32_t *fb, int fb_w, int fb_h,
                         case CELL_FLOOR:       color = 0xFF808080; break;
                         case CELL_DOOR:        color = 0xFF8B4513; break;
                         case CELL_DOOR_LOCKED: color = 0xFFFF4500; break;
+                        case CELL_IRIS_LOCKED_0:
+                        case CELL_IRIS_LOCKED_1:
+                        case CELL_IRIS_LOCKED_2:
+                        case CELL_IRIS_LOCKED_3: color = 0xFF146B55; break;
+                        case CELL_IRIS_OPEN:     color = 0xFF00CC88; break;
                         case CELL_STAIRS_UP:   color = 0xFF00FF00; break;
                         case CELL_STAIRS_DOWN: color = 0xFF00CC00; break;
                         case CELL_SHOP:        color = 0xFFFFD700; break;

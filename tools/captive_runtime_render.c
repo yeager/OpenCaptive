@@ -3,6 +3,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <limits.h>
 
 static bool read_dump(const char *path, uint8_t *memory) {
     FILE *file = fopen(path, "rb");
@@ -26,17 +27,27 @@ static bool write_ppm(const char *path, const uint32_t *pixels) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 3) {
-        fprintf(stderr, "usage: %s MEMDUMP.BIN output.ppm\n", argv[0]);
+    if (argc != 3 && argc != 5) {
+        fprintf(stderr, "usage: %s MEMDUMP.BIN output.ppm [DS-hex SOURCE-BANK-hex]\n", argv[0]);
         return 2;
     }
+    char *end = NULL;
+    unsigned long ds = argc == 5 ? strtoul(argv[3], &end, 16) : 0x0E3Ful;
+    if ((argc == 5 && (!end || *end != '\0')) || ds > USHRT_MAX) return 2;
+    end = NULL;
+    unsigned long source_bank = argc == 5
+        ? strtoul(argv[4], &end, 16) : 0x0824ul;
+    if ((argc == 5 && (!end || *end != '\0')) ||
+        source_bank > USHRT_MAX) return 2;
     uint8_t *memory = (uint8_t *)malloc(DOS_VGA_MEMORY_SIZE);
     uint32_t *frame = (uint32_t *)malloc(DOS_VGA_FRAME_SIZE * sizeof(*frame));
     if (!memory || !frame || !read_dump(argv[1], memory)) {
         free(memory); free(frame); return 1;
     }
     bool ok = captive_dos_runtime_render(memory, DOS_VGA_MEMORY_SIZE,
-                                         0x0E3F, 0x0824, frame, 320, 200) &&
+                                         (uint16_t)ds,
+                                         (uint16_t)source_bank,
+                                         frame, 320, 200) &&
               write_ppm(argv[2], frame);
     free(memory); free(frame);
     return ok ? 0 : 1;

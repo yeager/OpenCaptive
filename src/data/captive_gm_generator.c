@@ -824,6 +824,276 @@ static uint16_t gm_26ae(CaptiveGmWork *w, uint8_t cl, uint8_t ch) {  /* GM 0x26A
     return bp;
 }
 
+static uint16_t gm_1f00(CaptiveGmWork *w, uint8_t *pcl, uint8_t *pch,
+                        uint8_t *pdh, uint16_t ax);
+static int gm_b00(CaptiveGmWork *w, uint8_t al, uint16_t cx, uint16_t bp_rng);
+static void gm_1226(CaptiveGmWork *w, uint16_t cx, uint8_t al, uint8_t dh, uint8_t dl);
+static uint16_t gm_fe2(CaptiveGmWork *w, uint16_t cx, uint16_t bx, uint16_t dx);
+
+/* GM 0x8D8.  Walk a bounded number of random cells, using the same directional
+ * cursor and selector counter as the original. `cl/ch/dh` are the registers left
+ * by the preceding 0x1C97 random-position call. */
+void captive_gm_pass_alt_walk(CaptiveGmWork *w, uint8_t cl, uint8_t ch, uint8_t dh) {
+    uint16_t outer = captive_gm_wget(w, 0x3078u);
+    outer >>= 2;
+    if (outer > 9u) outer = 9u;
+    for (int group = (int)outer; group >= 0; --group) {
+        int32_t remaining = 0xFF;
+        while (remaining >= 0) {
+            uint16_t r = captive_gm_rng_next(w);
+            uint8_t al = (uint8_t)r;
+            al = (uint8_t)((al << 2) | (al >> 6)); /* ROL AL,1 twice */
+            gm_1f00(w, &cl, &ch, &dh, al);
+            for (;;) {
+                if (cl < 0x40u && ch < 0x20u) {
+                    uint16_t bp = captive_gm_map_index(cl, ch);
+                    uint16_t sel = captive_gm_wget(w, (uint16_t)(GM_MAP_SEL + bp));
+                    if (sel <= 0xFFFCu) {
+                        if (sel == 0u) {
+                            bp = gm_26ae(w, cl, ch);
+                            uint8_t dir = (uint8_t)remaining;
+                            uint8_t type;
+                            if (dir <= 0x80u) type = 0x23u;
+                            else if (dir <= 0xA0u) type = 0x07u;
+                            else if (dir <= 0xE0u)
+                                type = (w->b[0x3075u] & 0x10u) ? 0x09u : 0x23u;
+                            else type = 0x12u;
+                            captive_gm_wset(w, (uint16_t)(GM_MAP_TYPE + bp), type);
+                        }
+                        /* Both empty and occupied ordinary cells reach 0x958;
+                         * sentinel/out-of-range cells alone take the retry path. */
+                        --remaining;
+                        break;
+                    }
+                }
+                /* GM 0x946 restores the saved cursor, draws a direction, then
+                 * consumes one retry from the 0xff word counter. */
+                gm_25a8(w, &cl, &ch, &dh);
+                r = captive_gm_rng_next(w);
+                al = (uint8_t)r;
+                al = (uint8_t)((al << 2) | (al >> 6));
+                al &= 3u;
+                --remaining;
+                if (remaining < 0) break;
+                gm_1f00(w, &cl, &ch, &dh, al);
+            }
+        }
+        captive_gm_wset(w, 0x3074u,
+                        (uint16_t)(captive_gm_wget(w, 0x3074u) +
+                                   captive_gm_wget(w, 0x3078u)));
+    }
+}
+
+/* GM 0x74A: choose a random cell that already has a positive selector. */
+static uint16_t gm_alt_find_selected(CaptiveGmWork *w) {
+    for (;;) {
+        uint16_t cx = captive_gm_rng_pos(w);
+        uint16_t bp = captive_gm_map_index((uint8_t)cx, (uint8_t)(cx >> 8));
+        if ((int16_t)captive_gm_wget(w, (uint16_t)(GM_MAP_SEL + bp)) > 0)
+            return cx;
+    }
+}
+
+/* GM 0x8C4: step in one of four directions using the game’s byte-offset tables. */
+static void gm_alt_step(CaptiveGmWork *w, uint8_t *cl, uint8_t *ch,
+                        uint16_t *bp, uint16_t ax, uint16_t bx) {
+    uint16_t i = (uint16_t)((ax + bx) & 6u);
+    *bp = (uint16_t)(*bp + captive_gm_wget(w, (uint16_t)(0x6AB2u + i)));
+    *cl = (uint8_t)(*cl + w->b[(uint16_t)(0x6ABAu + i)]);
+    *ch = (uint8_t)(*ch + w->b[(uint16_t)(0x6AC2u + i)]);
+}
+
+/* GM 0x879: add the item marker at the current cell, or mark it as blocked. */
+static void gm_alt_block_cell(CaptiveGmWork *w, uint16_t bp) {
+    captive_gm_wset(w, (uint16_t)(GM_MAP_SEL + bp), 0xFFFFu);
+    captive_gm_wset(w, (uint16_t)(GM_MAP_TYPE + bp), 0x80u);
+}
+
+/* GM 0x884: mark an item, then place type-0x12 cells at the eight table offsets. */
+static void gm_alt_mark_group(CaptiveGmWork *w, uint8_t *cl, uint8_t *ch,
+                              uint16_t *bp, uint16_t ax, uint16_t bx) {
+    gm_alt_step(w, cl, ch, bp, ax, bx);
+    gm_alt_block_cell(w, *bp);
+    uint8_t saved_cl = *cl, saved_ch = *ch;
+    uint16_t saved_bp = *bp;
+    uint8_t mark_cl = *cl, mark_ch = *ch;
+    uint16_t mark_bp = *bp;
+    for (unsigned i = 0; i < 8u; ++i) {
+        uint16_t step = captive_gm_wget(w, (uint16_t)(0x6ACAu + i * 2u));
+        gm_alt_step(w, &mark_cl, &mark_ch, &mark_bp, 0u, step);
+        if (mark_cl >= 0x40u || mark_ch >= 0x20u) continue;
+        if (captive_gm_wget(w, (uint16_t)(GM_MAP_SEL + mark_bp)) != 0u) continue;
+        captive_gm_wset(w, (uint16_t)(GM_MAP_SEL + mark_bp), 0x000Au);
+        captive_gm_wset(w, (uint16_t)(GM_MAP_TYPE + mark_bp), 0x0012u);
+    }
+    *cl = saved_cl; *ch = saved_ch; *bp = saved_bp;
+}
+
+/* GM 0x787: build the entry cell, its adjoining start corridor, and its
+ * associated landmark/item records. */
+static void gm_alt_entry_layout(CaptiveGmWork *w) {
+    captive_gm_wset(w, 0x3074u,
+        (uint16_t)(captive_gm_wget(w, 0x3074u) + captive_gm_wget(w, 0x33DEu)));
+    uint16_t ax = captive_gm_rng_next(w);
+    uint8_t cl, ch;
+    uint16_t bp;
+    if (captive_gm_wget(w, 0x3078u) == 0u &&
+        !(captive_gm_wget(w, 0x33DCu) & 0x0Cu)) {
+        cl = 0x16u; ch = 0x14u; ax = 4u;
+    } else {
+        for (;;) {
+            uint16_t cx = captive_gm_rng_pos(w);
+            cl = (uint8_t)cx; ch = (uint8_t)(cx >> 8);
+            if (cl <= 2u || ch <= 2u || cl > 0x3Cu || ch > 0x1Cu) continue;
+            bp = captive_gm_map_index(cl, ch);
+            if (captive_gm_wget(w, (uint16_t)(GM_MAP_SEL + bp)) == 0u) continue;
+            break;
+        }
+        ax = w->b[0x3075u] & 6u;
+    }
+    bp = captive_gm_map_index(cl, ch);
+    gm_alt_step(w, &cl, &ch, &bp, ax, 2u);
+    uint8_t saved_cl = cl, saved_ch = ch;
+    captive_gm_wset(w, (uint16_t)(GM_MAP_TYPE + bp), 8u);
+    captive_gm_wset(w, (uint16_t)(GM_MAP_SEL + bp), 1u);
+
+    gm_alt_mark_group(w, &cl, &ch, &bp, ax, 0u);
+    gm_alt_mark_group(w, &cl, &ch, &bp, ax, 2u);
+    gm_alt_mark_group(w, &cl, &ch, &bp, ax, 2u);
+    gm_alt_mark_group(w, &cl, &ch, &bp, ax, 4u);
+    gm_alt_mark_group(w, &cl, &ch, &bp, ax, 4u);
+    gm_alt_mark_group(w, &cl, &ch, &bp, ax, 6u);
+    gm_alt_mark_group(w, &cl, &ch, &bp, ax, 6u);
+
+    gm_alt_step(w, &cl, &ch, &bp, ax, 2u);
+    gm_alt_step(w, &cl, &ch, &bp, ax, 0u);
+    captive_gm_wset(w, (uint16_t)(GM_MAP_TYPE + bp), 7u);
+    captive_gm_wset(w, (uint16_t)(GM_MAP_SEL + bp), 1u);
+    captive_gm_wset(w, 0x3068u, cl);
+    captive_gm_wset(w, 0x306Au, ch);
+
+    if (!(captive_gm_wget(w, 0x33DCu) & 0x0Cu) &&
+        captive_gm_wget(w, 0x3078u) == 0u) {
+        gm_alt_step(w, &cl, &ch, &bp, ax, 6u);
+        gm_alt_step(w, &cl, &ch, &bp, ax, 6u);
+        gm_alt_step(w, &cl, &ch, &bp, ax, 0u);
+        captive_gm_wset(w, (uint16_t)(GM_MAP_TYPE + bp), 0x0Du);
+        captive_gm_wset(w, 0x356Eu, 0u);
+        gm_1226(w, (uint16_t)(((uint16_t)ch << 8) | cl), 0x66u, 0u, 1u);
+    }
+
+    cl = saved_cl; ch = saved_ch;
+    bp = captive_gm_map_index(cl, ch);
+    if (captive_gm_wget(w, 0x33DCu) & 4u) {
+        captive_gm_wset(w, (uint16_t)(GM_MAP_SEL + bp), 0xFFFFu);
+        captive_gm_wset(w, (uint16_t)(GM_MAP_TYPE + bp), 0x80u);
+    } else {
+        uint8_t code = (uint8_t)((((ax & 2u) << 2) + 4u) & 0xFFu);
+        gm_b00(w, code, (uint16_t)(((uint16_t)ch << 8) | cl),
+               captive_gm_wget(w, 0x3074u));
+    }
+}
+
+/* Complete GM 0x74A/0x787 entry-selection sub-chain. The caller preserves the
+ * main RNG around it, as GM 0x6C4..0x6CE does. */
+void captive_gm_pass_alt_entry(CaptiveGmWork *w) {
+    uint16_t rng = captive_gm_wget(w, 0x3074u);
+    (void)gm_alt_find_selected(w);
+    gm_alt_entry_layout(w);
+    captive_gm_wset(w, 0x3074u, rng);
+}
+
+/* GM 0x759/0x6DF: choose the alternate landing marker, then fill every
+ * otherwise isolated cell with a type-0x14 selector. */
+static void gm_alt_set_landing_marker(CaptiveGmWork *w, uint8_t cl, uint8_t ch) {
+    if (captive_gm_wget(w, 0x3078u) == 0u &&
+        !(captive_gm_wget(w, 0x33DCu) & 0x0Cu)) {
+        cl = 0x17u; ch = 0x12u;
+    }
+    uint16_t bp = captive_gm_map_index(cl, ch);
+    captive_gm_wset(w, (uint16_t)(GM_MAP_SEL + bp), 1u);
+    captive_gm_wset(w, (uint16_t)(GM_MAP_TYPE + bp), 0x13u);
+    captive_gm_wset(w, 0x306Cu, cl);
+    captive_gm_wset(w, 0x306Eu, ch);
+}
+
+static void gm_alt_fill_isolated(CaptiveGmWork *w) {
+    uint16_t bp = 0x38u, si = 0x1048u;
+    for (unsigned y = 0; y < 32u; ++y) {
+        for (unsigned x = 0; x < 64u; ++x, bp = (uint16_t)(bp + 2u),
+                                                  si = (uint16_t)(si + 2u)) {
+            if (captive_gm_wget(w, si) != 0u || captive_gm_wget(w, bp) != 0u)
+                continue;
+            unsigned neighbours = 0;
+            if (y < 31u && captive_gm_wget(w, (uint16_t)(bp + 0x80u)) > 1u) ++neighbours;
+            if (x < 63u && captive_gm_wget(w, (uint16_t)(bp + 2u)) > 1u) ++neighbours;
+            if (y > 0u && captive_gm_wget(w, (uint16_t)(bp - 0x80u)) > 1u) ++neighbours;
+            if (x > 0u && captive_gm_wget(w, (uint16_t)(bp - 2u)) > 1u) ++neighbours;
+            if (neighbours <= 1u) {
+                captive_gm_wset(w, si, 0x14u);
+                captive_gm_wset(w, bp, 1u);
+            }
+        }
+    }
+}
+
+void captive_gm_pass_alt_finish_map(CaptiveGmWork *w) {
+    uint16_t cx = gm_alt_find_selected(w);
+    gm_alt_set_landing_marker(w, (uint8_t)cx, (uint8_t)(cx >> 8));
+    gm_alt_fill_isolated(w);
+}
+
+/* GM 0xEEE: distribute a bounded number of entities on the alternate map. */
+static void gm_alt_spawn_entities(CaptiveGmWork *w) {
+    uint16_t mission = captive_gm_wget(w, 0x3078u);
+    if (mission > 0x0C1Cu) mission = 0x0C1Bu;
+    uint32_t product = (uint32_t)(mission + 0x12u) * captive_gm_wget(w, 0x3074u);
+    uint16_t random_scale = (uint16_t)(((product >> 16) >> 4) + 0x10u);
+    uint16_t count = random_scale;
+    if (count > 0x40u) count = 0x3Fu;
+
+    for (int attempt = (int)count; attempt >= 0; --attempt) {
+        uint16_t cx = captive_gm_rng_pos(w);
+        uint16_t bp = captive_gm_map_index((uint8_t)cx, (uint8_t)(cx >> 8));
+        uint8_t type = w->b[(uint16_t)(GM_MAP_TYPE + bp)];
+        if (type == 0u) continue;
+        uint16_t category;
+        if (type == 0x14u) category = 0x40u;
+        else if (type == 0x07u || type == 0x09u || type == 0x23u) category = 0u;
+        else continue;
+
+        captive_gm_wset(w, 0x36u, 0u);
+        w->b[0x3564u] &= 0xEFu;
+        captive_gm_wset(w, 0x3566u, 0u);
+        uint16_t dx = (uint16_t)((random_scale & 0xFF00u) | type);
+        if (gm_fe2(w, cx, category, dx) == 0xFFFFu) return;
+        w->b[(uint16_t)(GM_MAP_TYPE + bp)] |= 0x80u;
+    }
+}
+
+/* GM 0x684: complete alternate generator for CX bit 1. */
+static void gm_alt_684(CaptiveGmWork *w, uint16_t input_dx) {
+    captive_gm_wset(w, 0x3074u, captive_gm_wget(w, 0x33E0u));
+    captive_gm_wset(w, 0x359Au, 0x30u);
+    captive_gm_rng_next(w);
+    captive_gm_rng_next(w);
+    uint16_t start = captive_gm_rng_pos(w);
+
+    if (captive_gm_wget(w, 0x33E0u) == 0xFFFFu) {
+        gm_alt_set_landing_marker(w, 0x20u, 0x10u);
+        gm_alt_fill_isolated(w);
+        return;
+    }
+
+    captive_gm_wset(w, 0x6DE2u, 10u);
+    captive_gm_pass_alt_walk(w, (uint8_t)start, (uint8_t)(start >> 8),
+                             (uint8_t)(input_dx >> 8));
+    if (!(captive_gm_wget(w, 0x33DCu) & 8u))
+        captive_gm_pass_alt_entry(w);
+    captive_gm_pass_alt_finish_map(w);
+    gm_alt_spawn_entities(w);
+}
+
 /* Forward decls (defined further down). */
 static uint16_t gm_25b5(CaptiveGmWork *w, uint8_t *cl, uint8_t *ch, uint8_t *dh,
                         uint16_t entry_bp);
@@ -2780,7 +3050,11 @@ void captive_gm_generate(CaptiveGmWork *w, uint16_t ax, uint16_t bx,
      * not just the (bx=cx=dx=0) case the oracle tests exercise. */
     captive_gm_init(w);
     captive_gm_entry_setup(w, ax, bx, cx, dx);
-    captive_gm_seed(w);
+    if (captive_gm_seed(w)) {
+        gm_alt_684(w, dx);
+        captive_gm_generate_output(w);
+        return;
+    }
     captive_gm_pass_14c9(w); captive_gm_pass_45f(w);
     captive_gm_pass_526(w); captive_gm_pass_5d4(w);
     captive_gm_wset(w, 0x3070u, 1u);                                   /* 0x3BD */
@@ -2870,4 +3144,112 @@ void captive_gm_pass_14c9(CaptiveGmWork *w) {
         }
     }
     captive_gm_wset(w, 0x359Au, result);
+}
+
+enum {
+    GM_SPAWN_BUFFER_BASE = 0x3FE0,
+    GM_SPAWN_BUFFER_CAPACITY = 0x1000,
+    GM_SPAWN_INITIAL_REMAINING = 0x0FF8,
+    GM_SPAWN_HEADER_OFFSET = 4,
+    GM_SPAWN_SENTINEL_A = 0x8882,
+    GM_SPAWN_SENTINEL_B = 0x8881,
+};
+
+static bool gm_spawn_buffer_bounds(const CaptiveGmWork *w,
+                                   uint16_t *first, uint16_t *end) {
+    if (!w || !first || !end ||
+        captive_gm_wget(w, GM_SPAWN_BUFFER_BASE) !=
+            GM_SPAWN_BUFFER_CAPACITY)
+        return false;
+    uint16_t remaining = captive_gm_wget(
+        w, (uint16_t)(GM_SPAWN_BUFFER_BASE + 2));
+    if (remaining > GM_SPAWN_INITIAL_REMAINING) return false;
+    uint16_t used = (uint16_t)(GM_SPAWN_INITIAL_REMAINING - remaining);
+    if ((used & 7u) != 0u) return false;
+    uint32_t first_offset = GM_SPAWN_BUFFER_BASE + GM_SPAWN_HEADER_OFFSET;
+    uint32_t end_offset = first_offset + used;
+    if (end_offset + 4u > sizeof(w->b)) return false;
+    if (captive_gm_wget(w, (uint16_t)end_offset) != GM_SPAWN_SENTINEL_A ||
+        captive_gm_wget(w, (uint16_t)(end_offset + 2u)) !=
+            GM_SPAWN_SENTINEL_B)
+        return false;
+    *first = (uint16_t)first_offset;
+    *end = (uint16_t)end_offset;
+    return true;
+}
+
+bool captive_gm_spawn_groups_decode(const CaptiveGmWork *w,
+                                   CaptiveGmSpawnGroup *groups,
+                                   size_t capacity, size_t *group_count) {
+    if (!group_count || (!groups && capacity != 0u)) return false;
+    *group_count = 0u;
+    uint16_t cursor, end;
+    if (!gm_spawn_buffer_bounds(w, &cursor, &end)) return false;
+
+    size_t count = 0u;
+    while (cursor < end) {
+        if ((uint32_t)cursor + 8u > end) return false;
+        uint16_t position = captive_gm_wget(w, cursor);
+        uint16_t encoded_size = captive_gm_wget(w, (uint16_t)(cursor + 2u));
+        uint8_t x = (uint8_t)position;
+        uint8_t y = (uint8_t)(position >> 8u);
+        if (x >= 64u || y >= 32u || encoded_size < 16u ||
+            (encoded_size & 7u) != 0u ||
+            (uint32_t)cursor + encoded_size > end)
+            return false;
+        uint16_t instance_count = (uint16_t)(encoded_size / 8u - 1u);
+        /* Each 8-byte instance ends with a zero word in the generator's
+         * emitted structure. Keep the value raw, but reject truncation. */
+        for (uint16_t i = 0u; i < instance_count; ++i) {
+            uint16_t instance_offset = (uint16_t)(cursor + 8u + i * 8u);
+            if ((uint32_t)instance_offset + 8u >
+                    (uint32_t)cursor + encoded_size ||
+                captive_gm_wget(w, (uint16_t)(instance_offset + 6u)) != 0u)
+                return false;
+        }
+        if (count == SIZE_MAX) return false;
+        ++count;
+        cursor = (uint16_t)(cursor + encoded_size);
+    }
+    if (cursor != end || count > capacity || (count != 0u && !groups))
+        return false;
+
+    cursor = (uint16_t)(GM_SPAWN_BUFFER_BASE + GM_SPAWN_HEADER_OFFSET);
+    for (size_t i = 0u; i < count; ++i) {
+        uint16_t position = captive_gm_wget(w, cursor);
+        uint16_t encoded_size = captive_gm_wget(w, (uint16_t)(cursor + 2u));
+        groups[i].record_offset = cursor;
+        groups[i].packed_position = position;
+        groups[i].encoded_size = encoded_size;
+        groups[i].instance_count = (uint16_t)(encoded_size / 8u - 1u);
+        memcpy(groups[i].header_bytes, &w->b[cursor + 4u],
+               sizeof(groups[i].header_bytes));
+        cursor = (uint16_t)(cursor + encoded_size);
+    }
+    *group_count = count;
+    return true;
+}
+
+bool captive_gm_spawn_instance_decode(const CaptiveGmWork *w,
+                                     const CaptiveGmSpawnGroup *group,
+                                     uint16_t instance_index,
+                                     CaptiveGmSpawnInstance *instance) {
+    if (!w || !group || !instance || group->encoded_size < 16u ||
+        (group->encoded_size & 7u) != 0u ||
+        group->instance_count != group->encoded_size / 8u - 1u ||
+        instance_index >= group->instance_count ||
+        group->record_offset < GM_SPAWN_BUFFER_BASE +
+                                   GM_SPAWN_HEADER_OFFSET ||
+        (uint32_t)group->record_offset + group->encoded_size >
+            sizeof(w->b))
+        return false;
+    uint16_t offset = (uint16_t)(group->record_offset + 8u +
+                                 instance_index * 8u);
+    instance->candidate_index = w->b[offset];
+    instance->species_code = w->b[(uint16_t)(offset + 1u)];
+    instance->hit_points = captive_gm_wget(w, (uint16_t)(offset + 2u));
+    instance->stat_a = w->b[(uint16_t)(offset + 4u)];
+    instance->stat_b = w->b[(uint16_t)(offset + 5u)];
+    instance->trailing_word = captive_gm_wget(w, (uint16_t)(offset + 6u));
+    return true;
 }

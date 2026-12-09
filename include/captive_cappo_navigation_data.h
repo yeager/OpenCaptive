@@ -1,0 +1,71 @@
+#ifndef CAPTIVE_CAPPO_NAVIGATION_DATA_H
+#define CAPTIVE_CAPPO_NAVIGATION_DATA_H
+
+#include "captive_dos_map.h"
+#include "captive_navigation.h"
+#include "captive_navigation_points.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define CAPTIVE_CAPPO_NAV_GLYPH_COUNT 37u
+#define CAPTIVE_CAPPO_TRANSIT_STEP_THRESHOLD_COUNT \
+    CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT
+
+typedef struct {
+    uint16_t direction_thresholds[
+        CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT];
+    /* CAPPO indexes this 64-word sine table in the phase-6 orbit handler.
+     * The direction quantizer uses its initial threshold subset. */
+    uint16_t orbit_table[CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT];
+    uint16_t step_thresholds[CAPTIVE_CAPPO_TRANSIT_STEP_THRESHOLD_COUNT];
+} CaptiveCappoTransitTables;
+
+typedef struct {
+    char glyph;
+    bool valid;
+    size_t point_count;
+    CaptiveDosNavigationPoint points[CAPTIVE_DOS_NAV_GLYPH_POINT_MAX];
+} CaptiveCappoNavigationGlyph;
+
+/* Read the authentic navigation seed and B-point displacement vectors from
+ * the player's local CAPPO.EXE v1.06. The executable is unpacked in memory;
+ * no executable or extracted data is written to disk. */
+bool captive_cappo_navigation_data_from_exe(
+    const uint8_t *packed_exe, size_t packed_size, uint16_t *seed,
+    CaptiveNavigationPoint b_displacements[
+        CAPTIVE_NAVIGATION_POINT_B_VARIANT_COUNT]);
+
+/* Copy the authenticated LZEXE load module into caller-owned memory. This is
+ * intended for read-only analysis tools; gameplay decoders keep using the
+ * in-memory accessors above and do not write extracted game data to disk. */
+bool captive_cappo_load_module_from_exe(const uint8_t *packed_exe,
+                                        size_t packed_size,
+                                        uint8_t **module,
+                                        size_t *module_size);
+
+/* Permanent CAPPO holomap drawing parameters from the same authenticated
+ * load module. These are static inputs; live marker metadata and view state
+ * still come from the mission runtime. */
+bool captive_cappo_navigation_render_data_from_exe(
+    const uint8_t *packed_exe, size_t packed_size,
+    CaptiveDosNavigationCallbacks *set_a_callbacks,
+    CaptiveDosNavigationCallbacks *set_b_callbacks,
+    uint8_t pixel_masks[8],
+    CaptiveDosNavigationRelativePoint eight_point_pattern[8]);
+
+/* Read CAPPO's direction and movement thresholds from the authenticated local
+ * EXE in memory. The original words are not persisted or copied into source. */
+bool captive_cappo_navigation_transit_tables_from_exe(
+    const uint8_t *packed_exe, size_t packed_size,
+    CaptiveCappoTransitTables *tables);
+
+/* Decode CAPPO's original vector alphabet directly from the authenticated
+ * local EXE in memory. style_offset is the runtime DS:C446 selector captured
+ * from CAPPO; no extracted vectors or executable bytes are written to disk. */
+bool captive_cappo_navigation_glyphs_from_exe(
+    const uint8_t *packed_exe, size_t packed_size, uint16_t style_offset,
+    CaptiveCappoNavigationGlyph glyphs[CAPTIVE_CAPPO_NAV_GLYPH_COUNT]);
+
+#endif

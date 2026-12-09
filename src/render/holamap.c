@@ -1,10 +1,27 @@
 #include "holamap.h"
+#include "dos_vga_reference.h"
+#include "pl5_decoder.h"
 
 #include <string.h>
-#include <stdlib.h>
 
-#define HOLOMAP_MIN_ZOOM 0
-#define HOLOMAP_MAX_ZOOM 2
+#define CAPPO_NAVIGATION_CURSOR_X 72u
+#define CAPPO_NAVIGATION_CURSOR_Y 56u
+#define CAPPO_NAVIGATION_WORK_LEFT 3
+#define CAPPO_NAVIGATION_WORK_TOP 35
+#define CAPPO_NAVIGATION_WORK_WIDTH 144u
+#define CAPPO_NAVIGATION_WORK_HEIGHT 112u
+
+static int32_t holamap_arithmetic_shift(int32_t signed_value,
+                                       uint16_t shift) {
+    if (signed_value >= 0) return signed_value >> shift;
+    int32_t divisor = (int32_t)1 << shift;
+    return -((-signed_value + divisor - 1) / divisor);
+}
+
+static int32_t holamap_fixed_high_word(uint32_t value) {
+    uint16_t high = (uint16_t)(value >> 16);
+    return (high & 0x8000u) ? (int32_t)high - 0x10000 : (int32_t)high;
+}
 
 void holamap_init(Holamap *hm, uint32_t mission_seed) {
     if (!hm) return;
@@ -12,17 +29,259 @@ void holamap_init(Holamap *hm, uint32_t mission_seed) {
     hm->seed = mission_seed;
     hm->cursor_x = HOLAMAP_WIDTH / 2;
     hm->cursor_y = HOLAMAP_HEIGHT / 2;
-    /* 1 is CAPPO's opening scale; 0 and 2 are the authenticated ladder
-     * zoom-out/zoom-in checkpoints. */
-    hm->zoom_level = 1;
+    hm->flight_target_index = UINT16_MAX;
+    hm->navigation_symbol_mode = 0u;
+    hm->navigation_symbol_limit = 0x95u;
+    /* CAPPO initializes each 16.16 ship coordinate to 0x00008000. */
+    hm->ship_world_x_16_16 = 0x00008000u;
+    hm->ship_world_y_16_16 = 0x00008000u;
+    /* No reference-frame selector: screenshots are not map zoom states. */
+    hm->navigation = (CaptiveDosNavigationState){
+        .scale = 8,
+        .x = 0x48,
+        .y = 0x38,
+    };
+}
+
+void holamap_set_navigation_points(
+    Holamap *hm, const CaptiveNavigationPointSets *points) {
+    if (!hm || !points) return;
+    hm->navigation_points = *points;
+    hm->navigation_points_valid = true;
+    hm->flight_target_index = UINT16_MAX;
+}
+
+void holamap_set_eight_point_pattern(
+    Holamap *hm, const CaptiveDosNavigationRelativePoint pattern[8]) {
+    if (!hm || !pattern) return;
+    memcpy(hm->eight_point_pattern, pattern,
+           sizeof(hm->eight_point_pattern));
+    hm->eight_point_pattern_valid = true;
+}
+
+bool holamap_route_point_under_cursor(const Holamap *hm,
+                                      uint16_t *point_index) {
+    if (!hm || !point_index || !hm->navigation_points_valid ||
+        hm->navigation.scale > 8u)
+        return false;
+
+    CaptiveDosNavigationMapPoint points[
+        CAPTIVE_NAVIGATION_POINT_A_COUNT + CAPTIVE_NAVIGATION_POINT_B_COUNT];
+    CaptiveDosNavigationScreenPoint projected[
+        CAPTIVE_NAVIGATION_POINT_A_COUNT + CAPTIVE_NAVIGATION_POINT_B_COUNT];
+    size_t count = 0;
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
+        points[count++] = (CaptiveDosNavigationMapPoint){
+            .world_x = hm->navigation_points.set_a[i].x,
+            .world_y = hm->navigation_points.set_a[i].y,
+            .marker_type = 0,
+        };
+    }
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i) {
+        points[count++] = (CaptiveDosNavigationMapPoint){
+            .world_x = hm->navigation_points.set_b[i].x,
+            .world_y = hm->navigation_points.set_b[i].y,
+            .marker_type = 0,
+        };
+    }
+
+    if (!captive_dos_navigation_points_project(
+            points, count, &hm->navigation, projected, count))
+        return false;
+
+    /* CAPPO's D933 route lookup compares the projected point list to the
+     * fixed map cursor. The 72,56 work-window location is authenticated by
+     * Mission 0001 A[0]: at scale 7 and offsets (76,92), the original live
+     * runtime resolves that point as table index 1. */
+    for (size_t i = 0; i < count; ++i) {
+        if (projected[i].x == CAPPO_NAVIGATION_CURSOR_X &&
+            projected[i].y == CAPPO_NAVIGATION_CURSOR_Y) {
+            *point_index = (uint16_t)(i + 1u);
+            return true;
+        }
+    }
+    return false;
+}
+
+static int32_t holamap_signed_word(uint16_t value) {
+    return value < 0x8000u ? (int32_t)value : (int32_t)value - 0x10000;
+}
+
+static int16_t holamap_cappo_point_coordinate(uint16_t cursor,
+                                             uint16_t center,
+                                             uint16_t scale) {
+    int32_t world = (holamap_signed_word(cursor) - (int32_t)center) *
+                    ((int32_t)1 << scale);
+    if (world < -0x2800) world = -0x2800;
+    if (world > 0x2800) world = 0x2800;
+
+    uint16_t value = (uint16_t)(world - 0x100);
+    value = (uint16_t)(0u - value);
+    uint16_t base = (uint16_t)(value & 0xFE00u);
+    uint16_t remainder = (uint16_t)(value - base);
+    if (remainder <= 0x50u ||
+        (remainder > 0x70u && remainder <= 0xC0u) ||
+        (remainder > 0x140u && remainder <= 0x190u) ||
+        remainder > 0x1B0u)
+        return (int16_t)-0x8000;
+    if (remainder <= 0x70u)
+        base = (uint16_t)(base - 0xA0u);
+    else if (remainder > 0x190u)
+        base = (uint16_t)(base + 0xA0u);
+    return (int16_t)holamap_signed_word(base);
+}
+
+bool holamap_landing_point_under_cursor(const Holamap *hm,
+                                        uint16_t point_index) {
+    if (!hm || !hm->navigation_points_valid || point_index == 0u ||
+        point_index > CAPTIVE_NAVIGATION_POINT_A_COUNT +
+                      CAPTIVE_NAVIGATION_POINT_B_COUNT ||
+        hm->navigation.scale > 8u)
+        return false;
+
+    CaptiveNavigationPoint point;
+    CaptiveNavigationPointMetadata metadata;
+    size_t index = (size_t)point_index - 1u;
+    if (index < CAPTIVE_NAVIGATION_POINT_A_COUNT) {
+        point = hm->navigation_points.set_a[index];
+        metadata = hm->navigation_points.metadata_a[index];
+    } else {
+        point = hm->navigation_points.set_b[
+            index - CAPTIVE_NAVIGATION_POINT_A_COUNT];
+        metadata = hm->navigation_points.metadata_b[
+            index - CAPTIVE_NAVIGATION_POINT_A_COUNT];
+    }
+    if (metadata.type == 0u)
+        return false;
+
+    int16_t selected_x = holamap_cappo_point_coordinate(
+        hm->navigation.x, CAPPO_NAVIGATION_CURSOR_X, hm->navigation.scale);
+    int16_t selected_y = holamap_cappo_point_coordinate(
+        hm->navigation.y, CAPPO_NAVIGATION_CURSOR_Y, hm->navigation.scale);
+    if (selected_x != point.x || selected_y != point.y)
+        return false;
+    uint16_t resolved_index = 0u;
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
+        if (hm->navigation_points.set_a[i].x == selected_x &&
+            hm->navigation_points.set_a[i].y == selected_y) {
+            resolved_index = (uint16_t)(i + 1u);
+            break;
+        }
+    }
+    if (resolved_index == 0u) {
+        for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i) {
+            if (hm->navigation_points.set_b[i].x == selected_x &&
+                hm->navigation_points.set_b[i].y == selected_y) {
+                resolved_index = (uint16_t)(i +
+                    CAPTIVE_NAVIGATION_POINT_A_COUNT + 1u);
+                break;
+            }
+        }
+    }
+    if (resolved_index != point_index)
+        return false;
+
+    int32_t cursor_world_x = (holamap_signed_word(hm->navigation.x) -
+                              CAPPO_NAVIGATION_CURSOR_X) *
+                             ((int32_t)1 << hm->navigation.scale);
+    int32_t cursor_world_y = (holamap_signed_word(hm->navigation.y) -
+                              CAPPO_NAVIGATION_CURSOR_Y) *
+                             ((int32_t)1 << hm->navigation.scale);
+    if (cursor_world_x < -0x2800) cursor_world_x = -0x2800;
+    if (cursor_world_x > 0x2800) cursor_world_x = 0x2800;
+    if (cursor_world_y < -0x2800) cursor_world_y = -0x2800;
+    if (cursor_world_y > 0x2800) cursor_world_y = 0x2800;
+
+    /* DDEF's residual is an unsigned 16-bit value. Its small <=8 comparison
+     * deliberately rejects negative-side wraparound instead of treating it
+     * as a close Euclidean distance. */
+    int32_t marker_x = (int32_t)metadata.marker_x - 0x0F;
+    int32_t marker_y = (int32_t)metadata.marker_y - 0x0F;
+    if (point_index <= 0x32u) {
+        marker_x *= 2;
+        marker_y *= 2;
+    }
+    uint16_t residual_x = (uint16_t)((int32_t)point.x + marker_x +
+                                     cursor_world_x + 4);
+    uint16_t residual_y = (uint16_t)((int32_t)point.y + marker_y +
+                                     cursor_world_y + 4);
+    return residual_x <= 8u && residual_y <= 8u;
+}
+
+bool holamap_set_flight_target(Holamap *hm) {
+    if (!hm) return false;
+    /* A rejected Orbit action must not leave a previously selected route
+     * active after the player has panned the cursor away from its point. */
+    hm->flight_target_index = UINT16_MAX;
+    uint16_t point_index;
+    if (!holamap_route_point_under_cursor(hm, &point_index)) return false;
+    hm->flight_target_index = point_index;
+    return true;
+}
+
+static uint16_t captive_sar_word(uint16_t value, unsigned shift) {
+    while (shift-- > 0) {
+        value = (uint16_t)((value >> 1) | (value & 0x8000U));
+    }
+    return value;
+}
+
+static uint16_t captive_zoom_about(uint16_t value, uint16_t center,
+                                   bool zoom_in) {
+    uint16_t relative = (uint16_t)(value - center);
+    if (zoom_in) {
+        /* CAPPO shifts the map point spread left as the scale decreases. */
+        relative = (uint16_t)(relative << 1);
+    } else {
+        /* The original 16-bit routine adds one before arithmetic SAR 1. */
+        relative = (uint16_t)(relative + 1U);
+        relative = captive_sar_word(relative, 1);
+    }
+    return (uint16_t)(relative + center);
+}
+
+void holamap_apply_navigation_action(Holamap *hm,
+                                     CaptiveNavigationAction action) {
+    if (!hm) return;
+    CaptiveDosNavigationState *view = &hm->navigation;
+    switch (action) {
+        /* CAPPO keeps its screen cursor fixed and pans the world transform in
+         * the inverse direction. Same-session probes measured these signs. */
+        case CAPTIVE_NAV_ACTION_LEFT:
+            view->x = (uint16_t)(view->x + 4U);
+            return;
+        case CAPTIVE_NAV_ACTION_RIGHT:
+            view->x = (uint16_t)(view->x - 4U);
+            return;
+        case CAPTIVE_NAV_ACTION_UP:
+            view->y = (uint16_t)(view->y + 4U);
+            return;
+        case CAPTIVE_NAV_ACTION_DOWN:
+            view->y = (uint16_t)(view->y - 4U);
+            return;
+        case CAPTIVE_NAV_ACTION_ZOOM_IN:
+            if (view->scale == 0U || view->scale > 8U) return;
+            view->scale--;
+            view->x = captive_zoom_about(view->x, 0x48U, true);
+            view->y = captive_zoom_about(view->y, 0x38U, true);
+            return;
+        case CAPTIVE_NAV_ACTION_ZOOM_OUT:
+            if (view->scale >= 8U) return;
+            view->scale++;
+            view->x = captive_zoom_about(view->x, 0x48U, false);
+            view->y = captive_zoom_about(view->y, 0x38U, false);
+            return;
+        default:
+            return;
+    }
 }
 
 void holamap_zoom_in(Holamap *hm) {
-    if (hm && hm->zoom_level < HOLOMAP_MAX_ZOOM) hm->zoom_level++;
+    holamap_apply_navigation_action(hm, CAPTIVE_NAV_ACTION_ZOOM_IN);
 }
 
 void holamap_zoom_out(Holamap *hm) {
-    if (hm && hm->zoom_level > HOLOMAP_MIN_ZOOM) hm->zoom_level--;
+    holamap_apply_navigation_action(hm, CAPTIVE_NAV_ACTION_ZOOM_OUT);
 }
 
 void holamap_set_reference_frame(Holamap *hm, const uint8_t *rgba,
@@ -31,32 +290,6 @@ void holamap_set_reference_frame(Holamap *hm, const uint8_t *rgba,
     hm->reference_rgba = rgba;
     hm->reference_width = width;
     hm->reference_height = height;
-}
-
-void holamap_set_zoom_reference_frames(Holamap *hm,
-                                       const uint8_t *zoom_out_rgba,
-                                       int zoom_out_width, int zoom_out_height,
-                                       const uint8_t *zoom_in_rgba,
-                                       int zoom_in_width, int zoom_in_height) {
-    if (!hm) return;
-    hm->zoom_out_reference = zoom_out_rgba;
-    hm->zoom_out_reference_width = zoom_out_width;
-    hm->zoom_out_reference_height = zoom_out_height;
-    hm->zoom_in_reference = zoom_in_rgba;
-    hm->zoom_in_reference_width = zoom_in_width;
-    hm->zoom_in_reference_height = zoom_in_height;
-}
-
-void holamap_set_target_reference(Holamap *hm, const uint8_t *rgba,
-                                  int width, int height,
-                                  int cursor_x, int cursor_y) {
-    if (!hm) return;
-    hm->target_reference = rgba;
-    hm->target_reference_width = width;
-    hm->target_reference_height = height;
-    hm->target_cursor_x = cursor_x;
-    hm->target_cursor_y = cursor_y;
-    hm->target_cursor_valid = rgba && width > 0 && height > 0;
 }
 
 void holamap_render_reference_frame(const uint8_t *rgba, int reference_width,
@@ -117,16 +350,209 @@ bool holamap_set_cursor_from_frame(Holamap *hm, int frame_x, int frame_y) {
 
 void holamap_center_cursor(Holamap *hm) {
     if (!hm) return;
-    /* CAPPO's Pyramid command returns the cursor to The Swan.  This only
-     * changes the selection state; no marker or map pixels are fabricated. */
-    hm->cursor_x = HOLAMAP_WIDTH / 2;
-    hm->cursor_y = HOLAMAP_HEIGHT / 2;
+    /* CAPPO DC85 negates the ship coordinates, arithmetic-shifts by the
+     * current scale, then adds its fixed cursor position (72,56). */
+    int32_t ship_x = holamap_fixed_high_word(hm->ship_world_x_16_16);
+    int32_t ship_y = holamap_fixed_high_word(hm->ship_world_y_16_16);
+    uint16_t neg_x_bits = (uint16_t)(0u - (uint16_t)ship_x);
+    uint16_t neg_y_bits = (uint16_t)(0u - (uint16_t)ship_y);
+    int32_t neg_x = (neg_x_bits & 0x8000u)
+        ? (int32_t)neg_x_bits - 0x10000 : (int32_t)neg_x_bits;
+    int32_t neg_y = (neg_y_bits & 0x8000u)
+        ? (int32_t)neg_y_bits - 0x10000 : (int32_t)neg_y_bits;
+    uint16_t shift = hm->navigation.scale;
+    if (shift > 8u) return;
+    uint16_t projected_x = (uint16_t)(holamap_arithmetic_shift(
+        neg_x, shift) + (int32_t)CAPPO_NAVIGATION_CURSOR_X);
+    uint16_t projected_y = (uint16_t)(holamap_arithmetic_shift(
+        neg_y, shift) + (int32_t)CAPPO_NAVIGATION_CURSOR_Y);
+    hm->navigation.x = projected_x;
+    hm->navigation.y = projected_y;
+    hm->flight_target_index = UINT16_MAX;
 }
 
 void holamap_reveal_base(Holamap *hm, int base_idx) {
     if (hm && base_idx >= 0 && base_idx < hm->num_bases &&
         base_idx < HOLAMAP_MAX_BASES)
         hm->bases[base_idx].revealed = true;
+}
+
+static uint32_t holamap_reference_pixel(const Holamap *hm, int x, int y) {
+    const uint8_t *pixel = hm->reference_rgba +
+        ((size_t)y * (size_t)hm->reference_width + (size_t)x) * 4U;
+    return ((uint32_t)pixel[3] << 24) | ((uint32_t)pixel[0] << 16) |
+           ((uint32_t)pixel[1] << 8) | pixel[2];
+}
+
+static bool holamap_projected_pixel(const CaptiveDosNavigationScreenPoint *p,
+                                    int *x, int *y) {
+    if (!p || !x || !y || !p->visible ||
+        p->x >= CAPPO_NAVIGATION_WORK_WIDTH ||
+        p->y >= CAPPO_NAVIGATION_WORK_HEIGHT)
+        return false;
+    *x = CAPPO_NAVIGATION_WORK_LEFT + (int)p->x;
+    *y = CAPPO_NAVIGATION_WORK_TOP + (int)p->y;
+    return true;
+}
+
+static void holamap_draw_work_point(uint32_t *framebuffer, int fb_width,
+                                    int fb_height, uint16_t x, uint16_t y,
+                                    uint32_t color) {
+    if (x >= CAPPO_NAVIGATION_WORK_WIDTH ||
+        y >= CAPPO_NAVIGATION_WORK_HEIGHT)
+        return;
+    int frame_x = CAPPO_NAVIGATION_WORK_LEFT + (int)x;
+    int frame_y = CAPPO_NAVIGATION_WORK_TOP + (int)y;
+    if (frame_x < 0 || frame_x >= fb_width ||
+        frame_y < 0 || frame_y >= fb_height)
+        return;
+    framebuffer[(size_t)frame_y * (size_t)fb_width +
+                (size_t)frame_x] = color;
+}
+
+static bool holamap_render_scale6_8_points(const Holamap *hm,
+                                          uint32_t *framebuffer,
+                                          int fb_width, int fb_height) {
+    if (!hm || !framebuffer || !hm->navigation_points_valid ||
+        (hm->navigation.scale < 5u || hm->navigation.scale > 8u) ||
+        (hm->navigation.scale == 5u &&
+         (!hm->eight_point_pattern_valid ||
+          hm->navigation_symbol_mode != 0u ||
+          hm->navigation_symbol_limit > 0x95u)) ||
+        hm->reference_width != DOS_VGA_FRAME_WIDTH ||
+        hm->reference_height != DOS_VGA_FRAME_HEIGHT ||
+        fb_width != DOS_VGA_FRAME_WIDTH || fb_height != DOS_VGA_FRAME_HEIGHT ||
+        (hm->navigation.scale == 8u && hm->navigation.x == 0x48u &&
+         hm->navigation.y == 0x38u))
+        return false;
+
+    CaptiveDosNavigationMapPoint points[CAPTIVE_NAVIGATION_POINT_A_COUNT];
+    CaptiveDosNavigationScreenPoint opening[CAPTIVE_NAVIGATION_POINT_A_COUNT];
+    CaptiveDosNavigationScreenPoint current[CAPTIVE_NAVIGATION_POINT_A_COUNT];
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
+        points[i] = (CaptiveDosNavigationMapPoint){
+            .world_x = hm->navigation_points.set_a[i].x,
+            .world_y = hm->navigation_points.set_a[i].y,
+            .marker_type = 0,
+        };
+    }
+    const CaptiveDosNavigationState opening_view = {
+        .scale = 8u, .x = 0x48u, .y = 0x38u,
+    };
+    if (!captive_dos_navigation_points_project(
+            points, CAPTIVE_NAVIGATION_POINT_A_COUNT, &opening_view,
+            opening, CAPTIVE_NAVIGATION_POINT_A_COUNT) ||
+        !captive_dos_navigation_points_project(
+            points, CAPTIVE_NAVIGATION_POINT_A_COUNT, &hm->navigation,
+            current, CAPTIVE_NAVIGATION_POINT_A_COUNT))
+        return false;
+
+    /* Mission 0001's scale-8 and scale-7 callbacks plot set A as one pixel
+     * and set B as a verified no-op. At scale 6, set A uses the 3-pixel
+     * wrapper while set B uses the one-pixel callback. At scale 5, set A
+     * uses the C556 eight-point pattern and set B uses the one-pixel callback.
+     * The verified D710 path returns without labels when C442=0 and
+     * C444<=0x95. The reference frame supplies CAPPO's point color. */
+    uint32_t point_colors[CAPTIVE_NAVIGATION_POINT_A_COUNT];
+    bool source_visible[CAPTIVE_NAVIGATION_POINT_A_COUNT];
+    uint32_t fallback_color = 0;
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
+        int x, y;
+        source_visible[i] = holamap_projected_pixel(&opening[i], &x, &y);
+        point_colors[i] = 0;
+        if (!source_visible[i]) continue;
+        uint32_t color = holamap_reference_pixel(hm, x, y);
+        if ((color & 0x00FFFFFFu) != 0) {
+            point_colors[i] = color;
+            if (!fallback_color) fallback_color = color;
+        }
+    }
+    if (!fallback_color) return false;
+
+    holamap_render_reference_frame(hm->reference_rgba, hm->reference_width,
+                                   hm->reference_height, framebuffer,
+                                   fb_width, fb_height);
+
+    /* Remove only isolated pixels at known opening-point coordinates. This
+     * leaves labels and UI details in the reference layer intact when an
+     * original point happens to overlap them. */
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
+        if (!source_visible[i] || !point_colors[i]) continue;
+        int x, y;
+        if (!holamap_projected_pixel(&opening[i], &x, &y)) continue;
+        bool isolated = true;
+        for (int dy = -1; dy <= 1 && isolated; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                if (dx == 0 && dy == 0) continue;
+                int nx = x + dx, ny = y + dy;
+                if (nx < 0 || nx >= fb_width || ny < 0 || ny >= fb_height)
+                    continue;
+                if ((framebuffer[(size_t)ny * (size_t)fb_width +
+                                 (size_t)nx] & 0x00FFFFFFu) != 0) {
+                    isolated = false;
+                    break;
+                }
+            }
+        }
+        if (isolated)
+            framebuffer[(size_t)y * (size_t)fb_width + (size_t)x] =
+                0xFF000000u;
+    }
+
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
+        uint32_t color = point_colors[i] ? point_colors[i] : fallback_color;
+        if (hm->navigation.scale == 5u) {
+            int16_t origin_x = (int16_t)current[i].x;
+            int16_t origin_y = (int16_t)current[i].y;
+            if (origin_x < -16 || origin_x > 159 ||
+                origin_y < -16 || origin_y > 127)
+                continue;
+            for (size_t vector = 0; vector < 8u; ++vector) {
+                holamap_draw_work_point(
+                    framebuffer, fb_width, fb_height,
+                    (uint16_t)(current[i].x +
+                               hm->eight_point_pattern[vector].dx),
+                    (uint16_t)(current[i].y +
+                               hm->eight_point_pattern[vector].dy), color);
+            }
+            continue;
+        }
+        int x, y;
+        if (!holamap_projected_pixel(&current[i], &x, &y)) continue;
+        holamap_draw_work_point(framebuffer, fb_width, fb_height,
+                                current[i].x, current[i].y, color);
+        if (hm->navigation.scale == 6u) {
+            holamap_draw_work_point(framebuffer, fb_width, fb_height,
+                                    (uint16_t)(current[i].x - 1u),
+                                    current[i].y, color);
+            holamap_draw_work_point(framebuffer, fb_width, fb_height,
+                                    (uint16_t)(current[i].x - 1u),
+                                    (uint16_t)(current[i].y - 1u), color);
+        }
+    }
+    if (hm->navigation.scale == 5u || hm->navigation.scale == 6u) {
+        CaptiveDosNavigationMapPoint set_b[CAPTIVE_NAVIGATION_POINT_B_COUNT];
+        CaptiveDosNavigationScreenPoint projected_b[
+            CAPTIVE_NAVIGATION_POINT_B_COUNT];
+        for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i) {
+            set_b[i] = (CaptiveDosNavigationMapPoint){
+                .world_x = hm->navigation_points.set_b[i].x,
+                .world_y = hm->navigation_points.set_b[i].y,
+                .marker_type = 0,
+            };
+        }
+        if (!captive_dos_navigation_points_project(
+                set_b, CAPTIVE_NAVIGATION_POINT_B_COUNT, &hm->navigation,
+                projected_b, CAPTIVE_NAVIGATION_POINT_B_COUNT))
+            return false;
+        for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i) {
+            if (projected_b[i].visible)
+                holamap_draw_work_point(framebuffer, fb_width, fb_height,
+                                        projected_b[i].x, projected_b[i].y,
+                                        fallback_color);
+        }
+    }
+    return true;
 }
 
 void holamap_render(const Holamap *hm, uint32_t *framebuffer,
@@ -136,30 +562,82 @@ void holamap_render(const Holamap *hm, uint32_t *framebuffer,
         fb_width <= 0 || fb_height <= 0)
         return;
 
-    /* CAPPO switches the complete map composition for the ladder commands.
-     * Select only frames captured from the original runtime; never invent
-     * map geometry by scaling the opening screenshot. */
-    const uint8_t *rgba = hm->reference_rgba;
-    int width = hm->reference_width;
-    int height = hm->reference_height;
-    if (hm->zoom_level == 1 && hm->target_cursor_valid &&
-        hm->target_reference &&
-        abs(hm->cursor_x - hm->target_cursor_x) <= 8 &&
-        abs(hm->cursor_y - hm->target_cursor_y) <= 8) {
-        /* This is the only visible cursor transition available from the
-         * captured source set. Keep it as a whole authentic CAPPO frame. */
-        rgba = hm->target_reference;
-        width = hm->target_reference_width;
-        height = hm->target_reference_height;
-    } else if (hm->zoom_level == 0 && hm->zoom_out_reference) {
-        rgba = hm->zoom_out_reference;
-        width = hm->zoom_out_reference_width;
-        height = hm->zoom_out_reference_height;
-    } else if (hm->zoom_level > 1 && hm->zoom_in_reference) {
-        rgba = hm->zoom_in_reference;
-        width = hm->zoom_in_reference_width;
-        height = hm->zoom_in_reference_height;
-    }
-    holamap_render_reference_frame(rgba, width, height,
+    /* The point layer is native at scales 5 through 8. Other zoom callbacks,
+     * symbols and marker metadata remain in the exact reference frame until
+     * their CAPPO draw chains are ported. */
+    if (holamap_render_scale6_8_points(hm, framebuffer, fb_width, fb_height))
+        return;
+    holamap_render_reference_frame(hm->reference_rgba,
+                                   hm->reference_width,
+                                   hm->reference_height,
                                    framebuffer, fb_width, fb_height);
+}
+
+bool holamap_render_cappo_points(const uint8_t *memory, size_t memory_size,
+                                 uint16_t ds_segment, uint16_t cs_segment,
+                                 uint32_t *framebuffer, int fb_width,
+                                 int fb_height) {
+    if (!memory || !framebuffer || memory_size != DOS_VGA_MEMORY_SIZE ||
+        fb_width != DOS_VGA_FRAME_WIDTH || fb_height != DOS_VGA_FRAME_HEIGHT)
+        return false;
+
+    CaptiveDosNavigationState state;
+    CaptiveDosNavigationCallbacks set_a_callbacks, set_b_callbacks;
+    if (!captive_dos_navigation_decode(memory, memory_size, ds_segment, &state) ||
+        !captive_dos_navigation_callbacks_decode(
+            memory, memory_size, ds_segment, CAPTIVE_DOS_NAV_POINTS_A,
+            &set_a_callbacks) ||
+        !captive_dos_navigation_callbacks_decode(
+            memory, memory_size, ds_segment, CAPTIVE_DOS_NAV_POINTS_B,
+            &set_b_callbacks))
+        return false;
+
+    uint16_t callback_a = set_a_callbacks.code_offsets[state.scale];
+    uint16_t callback_b = set_b_callbacks.code_offsets[state.scale];
+    /* Only combinations recovered from CAPPO are composited. Unknown zoom
+     * callbacks fail closed rather than displaying a partial or guessed map. */
+    if (!((callback_a == CAPTIVE_DOS_NAV_CHUNKY_POINT_CALLBACK ||
+           callback_a == CAPTIVE_DOS_NAV_THREE_PIXEL_CALLBACK ||
+           callback_a == CAPTIVE_DOS_NAV_EIGHT_POINT_CALLBACK) &&
+          (callback_b == CAPTIVE_DOS_NAV_CHUNKY_POINT_CALLBACK ||
+           callback_b == CAPTIVE_DOS_NAV_NOOP_POINT_CALLBACK)))
+        return false;
+
+    uint8_t work[CAPTIVE_DOS_NAV_WORK_WIDTH * CAPTIVE_DOS_NAV_WORK_HEIGHT] = {0};
+    if (!captive_dos_navigation_point_set_plot(
+            memory, memory_size, ds_segment, cs_segment, &state,
+            CAPTIVE_DOS_NAV_POINTS_A, work, sizeof(work)) ||
+        !captive_dos_navigation_point_set_plot(
+            memory, memory_size, ds_segment, cs_segment, &state,
+            CAPTIVE_DOS_NAV_POINTS_B, work, sizeof(work)))
+        return false;
+
+    /* The recovered CAPPO work window is 144x112 inside a 160-byte row.
+     * The original blit starts at VGA frame coordinate (3,35); this is
+     * distinct from the larger mouse hit-test rectangle around the map. */
+    uint32_t original[DOS_VGA_FRAME_SIZE];
+    if (!dos_vga_reference_decode(memory, memory_size, original,
+                                  DOS_VGA_FRAME_SIZE))
+        return false;
+    memcpy(framebuffer, original, sizeof(original));
+    const int left = 3, top = 35;
+    for (int y = 0; y < (int)CAPTIVE_DOS_NAV_WORK_HEIGHT; ++y) {
+        for (int x = 0; x < (int)CAPTIVE_DOS_NAV_VISIBLE_WIDTH; ++x) {
+            uint8_t color = work[(size_t)y * CAPTIVE_DOS_NAV_WORK_WIDTH + x];
+            if (color == 0) continue;
+            uint32_t *pixel = &framebuffer[(size_t)(top + y) * fb_width + left + x];
+            /* CAPPO stores color indices in the work buffer. Resolve through
+             * the original DAC palette when writing the native framebuffer. */
+            uint8_t vga_index = 0x1FU;
+            if (color != 0x1FU) {
+                size_t color_map = (size_t)cs_segment * 16U + 0x10ADU + color;
+                if (color_map >= memory_size) return false;
+                /* CAPPO's five-plane color byte stores the VGA index in
+                 * bits 2..6 (verified: source color 0x14 maps to index 0x10). */
+                vga_index = (uint8_t)((memory[color_map] >> 2) & 0x1FU);
+            }
+            *pixel = pl5_default_palette[vga_index];
+        }
+    }
+    return true;
 }

@@ -1,24 +1,221 @@
 # Captive technical notes
 
-> Documentation baseline: v1.1.126. Runtime parity claims remain scoped to the verified boundaries described below.
+> Documentation baseline: v1.1.185. Runtime parity claims remain scoped to the verified boundaries described below.
 
-For the repeatable daily emulator procedure, see
+For the repeatable original-runtime reference procedure, see
 [Captive DOSBox-X startup](Captive-DOSBox-X-Startup.md). It records the
-normal launch command, the required VGA/focus step, mouse capture handling,
-and the authentic ORBIT-to-LAND rule.
+separate DOSBox-X launch command, the required VGA/focus step, mouse capture
+handling, and the authentic ORBIT-to-LAND rule.
 
 ## Runtime model
 
-Captive's recovered presentation currently consists of the original 320×200
-HUD shell, the documented visibility rules, and a source-backed compatibility
-viewport. Legacy `DungeonLevel` and gameplay structures remain in the source
-tree as reverse-engineering notes; they are not decoded original map or save
-state.
+OpenCaptive starts Captive in its native holomap shell. The ordinary OpenCaptive
+path does not start DOSBox-X. Mission 0001 has a native route through the
+recovered flight model into orbit; after zooming to scale 0, keypad 9 can pass
+CAPPO point-table index 1 through the decoded DDEF eight-unit projection gate.
+LAND on that verified route generates the byte-exact GM map with captured
+parameters `0/0/2/0`, checks the observed first-base map landmarks, and enters
+at `(23,18)` facing south with CAPPO's player marker retained separately from
+GM's original cell byte. The native first-base iris sequence, passage into the
+dungeon, movement, save, and fresh-process Continue are verified through the
+real SDL event loop. This is a source-backed native campaign route, but it does
+not reproduce CAPPO's unresolved post-LAND/base-entry transition or its initial
+droid chip/name activation. Other mission entry states are not guessed. The
+developer/verifier option `--captive-dungeon` remains a direct one-level
+generator entry for isolated engine checks.
+
+The standalone `--captive-dungeon` option remains a developer/verifier slice:
+it invokes the byte-exact GM port with mission-only parameters and tests a
+native level in isolation. It is separate from the verified Mission 0001
+menu-to-LAND route above. The native route enters only the captured first-base
+state; CAPPO's own callback, droid roster, and chip/name setup are not yet
+recreated.
+
+CAPPO movement analysis also found that the old holomap draw threshold was too
+broad for party movement. GM output now uses the decoded state-3 `CS:6284` step
+outcomes, preserves unmarked `0x10..13` door cells as native doors, and blocks
+position-list-dependent codes until their records are available. This remains
+a partial cell-step port, not a verified imported-runtime movement match.
+
+A local Mission 0001 runtime snapshot now has a second, explicitly weaker import
+path. CAPPO's generic active-map region and player-position bytes were in the
+active segment `0x1663`, while the statically documented GM DGROUP
+entry/parameter checkpoint at `0x0E3F` was absent from that same post-movement
+image. Those `0x1663` bytes alone are not proof of an authentic dungeon map. The
+snapshot decoder admits the 64×32 map only when its byte distribution matches
+the observed dungeon signature; it rejects the mostly `0x1E` navigation
+placeholder. A paired Mission 0001 capture then recovered GM inputs
+`0/0/2/0`; all 2,048 runtime cell codes match the authentic native generator
+after masking the mutable high bit. The importer retains those inputs and
+source/selector/auxiliary provenance only after that complete comparison. The
+snapshot bridge now uses the recovered CAPPO
+state-3 party-step results rather than the holomap wall threshold: `0x20`,
+`0x60` and the nonnegative `0x1E` result are walkable; high-bit markers and
+explicit negative statuses remain blocked; position-list-dependent values
+stay blocked until their records are imported. Codes `0x40..0x4F` are also
+blocked, including the observed `0x44` iris cell; its four-corner opening
+sequence remains unimplemented. Unit coverage checks the live `0x20` step, a
+blocked high-bit cell and a walkable `0x1E`, while preserving raw bytes. This is
+still only a
+local snapshot bridge, not a DOSBox-free campaign transition. A frame capture
+from that imported state still does not match the landed reference: the native
+viewport's map/material path needs further decoding before this can count as a
+fully playable dungeon. The import
+is opt-in through `--captive-import-runtime-map`; a plain `--captive-dos-dump`
+continues to render the original CAPPO frame for parity diagnostics. From the
+same local CAPPO snapshot, `captive_runtime_render` and DOS VGA extraction produced
+byte-identical full 320×200 PPMs. The optional `--enhanced` renderer exposes
+more of the map with authentic PL5 textures, but its projection remains a
+compatibility view rather than CAPPO pixel parity.
+
+Native party movement now shares `game_state_move_party()` between the game
+loop and save/load verification. The helper accepts only one cardinal step,
+checks map bounds and blocks walls and closed doors; the game loop retains
+creature occupancy, cooldown, energy, puzzle and teleporter effects. The
+parameterized GM save/load test moves to an actually open entry neighbor, saves
+and reloads that position, and confirms diagonal, zero-length and out-of-bounds
+requests leave the party in place. This verifies the native movement gate and
+position persistence, not movement parity with CAPPO's landed runtime.
+
+A second regression uses an actual generated GM door and its preserved
+`0x10..13` code. The native F/Enter path leaves it closed when the player faces
+the wrong way, opens it when the facing matches the code's low two bits, and
+then permits the step. This ports CAPPO's statically recovered door-orientation
+gate; it does not establish parity for the rest of the interaction dispatcher
+or a live landed-runtime path.
+
+`game_state_new_captive_dos_handoff()` accepts a caller-owned DOS memory
+image only when the existing CAPPO decoder structurally validates a dungeon
+entry marker, player position and GM parameter set. It imports the original
+64×32 cell bytes through the GM-output converter (`0x20` floor, `0xA0` wall,
+unmarked door codes `0x10..13` as doors), preserves the GM words and player
+facing, and activates the native dungeon mode. A native save/load round trip
+preserves the imported raw cell codes, route parameters and moved player
+position. Its save header also passes the start menu's Captive Continue check.
+Failed validation leaves the current state unchanged. This bridge supports a
+validated memory handoff when available; it does not make the native holomap
+produce that handoff. Cell rendering and interaction semantics beyond the
+recovered step statuses and door codes remain incomplete.
+The import function leaves droid records untouched. The current native path has
+no active, initialized droids and does not model Captive's initial inactive
+droids or their chip/name activation flow yet.
+
+Native Mission 0001 navigation resolves a flight target from the generated
+original CAPPO point sets using the verified signed projection and fixed map
+cursor `(72,56)`. The route model preserves CAPPO's one-based 151-entry table
+indices: set A maps to 1–50 and set B to 51–150. ORBIT starts the native flight
+model only when a point projects exactly onto that cursor. The verified point
+A[0] resolves to index 1 at scale 7 and offsets `(76,92)`. The holomap uses its
+static opening frame, and the transit presentation shows the original
+`FLIGHT PATH SET` message without a moving-ship animation or intermediate
+CAPPO frames.
+
+Static analysis of the hash-verified CAPPO image now maps the transit position
+representation and its main update path. `DS:98C6/98C8` and `DS:98CA/98CC` are
+two 32-bit signed fixed-point coordinates: the `C8/CC` words are the low words
+and `C6/CA` are the high words, as shown by the original `SUB`/`SBB` updates at
+`CS:E08D`–`E0A5`. Initialization at `CS:D7DE`–`D7F0` sets the whole-coordinate
+words to zero and the fractional words to `0x8000`. The Pyramid handler at
+`CS:DC85` uses the high words and current zoom to recenter the map.
+
+Route setup at `CS:DB53`–`DB9C` stores the selected point index, derives the
+target from `DS:93F4`, and initializes phase 1. `CS:DBA0` computes a table-
+based direction from the current and target coordinates. It reads sixteen
+16-bit direction-ratio thresholds from `DS:C672`. `CS:DDEF` derives signed
+16.16 vector components. The `CS:DFE3`/`E004`/`E036` path schedules and
+applies movement steps using the twenty-six-entry step-threshold table at
+`DS:C7D4`. Both tables are in the original `0x0E3F` DGROUP, not at the matching
+offsets in the code segment. They must be read from the authenticated local
+CAPPO image in memory; their values are not embedded in OpenCaptive. The
+update loop carries across the fractional and whole words, so replacing it
+with constant-speed line interpolation would change CAPPO's movement. Native
+code now extracts both threshold tables in memory from the authenticated local
+EXE and ports the `DBA0` direction quantizer and `DDEF` normalized signed
+16.16 vector calculation as isolated primitives. Unit tests cover quadrant,
+threshold-boundary, sign, and wrap behavior. A local extraction check decoded
+all 16 direction and 26 movement thresholds and confirmed they are monotonic
+without printing or persisting their values. The native game now runs this
+model as part of the Mission 0001 route; the isolated primitive checks and the
+checkpoint replay provide different levels of evidence.
+
+The E036 movement scheduler is now also represented by the isolated
+`captive_navigation_transit_advance()` primitive. It applies the 26 local table
+thresholds, the adaptive 10-to-26 step count and countdown, then the original
+modulo-32-bit fixed-point position updates. The disassembly at `CS:E075` shows
+that each scheduled substep decrements the remaining-distance word, checks
+underflow, and only then applies one vector delta. The earlier native primitive
+decremented the distance once per call while applying several deltas; that
+ordering has been corrected. Its test exercises both sides of the 5000
+threshold, table-driven step reduction and the cap of 26 with synthetic
+monotonic thresholds, wraparound movement, per-substep arrival, and
+incomplete-table rejection. The original threshold values remain decoded from
+local CAPPO.EXE at runtime and are not embedded in that test or source.
+Reproduce the local route comparison with
+`build/captive_navigation_exe_check --flight-route /path/to/CAPPO.EXE`. The
+checker authenticates and decodes that executable in memory, generates
+Mission 0001 points, and verifies native state against original 240-, 1920-,
+and 2160-tick checkpoints, including a phase-6 orbit state.
+
+CAPPO's `DFE3` two-unit direction stepper is now ported as a separate native
+primitive. It preserves the original low-byte equality test and full-word
+16-bit wrap, including wrapped headings above `0x00FF`. The
+`CaptiveNavigationFlight` model wires route selection, initial fixed-point
+position/heading, phase 1 alignment, phase 2 transit, the recovered linked-leg
+transitions, and phase-6 orbit target updates. CAPPO's `E108` orbit handler
+uses the local 64-word sine table; its first orbit leg is included in the
+local EXE diagnostic. The native ORBIT action now resolves the selected
+Mission 0001 point, starts this model, and advances it on a measured 74 ms host
+cadence. A fresh live route advanced 2,160 CAPPO VRT ticks in 31,472 ms and
+entered phase 6 at native model update 424, yielding 74.2 ms per update. The
+individual intervals varied from 3,445 to 3,572 ms per 240 VRT ticks, so this
+average is a calibrated cadence, not continuous timing parity. At phase 6 it enters the original
+orbit reference state. During transit the native app keeps the original
+holomap surface visible and shows CAPPO's verified `FLIGHT PATH SET` message;
+it does not fabricate intermediate VGA frames. The original points and transit
+tables are decoded in memory from the local authenticated CAPPO executable and
+are neither embedded in the repository nor written to disk. The native route
+still has no source-matched moving-ship renderer or continuous timing parity.
+The native point-1 DDEF gate is decoded, but ordinary play does not enter a GM
+test dungeon through it. CAPPO's original post-LAND state, droid roster and
+full runtime parity remain unresolved. The unit test covers
+route 1 initialization, transit substeps, linked phase transitions, and
+phase-6 entry using synthetic monotonic scheduler thresholds; this is
+transition wiring coverage, not proof of original per-tick parity. Against the
+local, hash-authenticated CAPPO.EXE tables and Mission 0001 point data, the
+route checker matches three original-runtime checkpoints. The 240-tick phase-2 snapshot
+matches after native update 49 or 50, depending on when the dump is taken:
+remaining 3550 or 3525, step count 25, delay 10, position
+`(0xFF8AF4FE,0xFBDE8000)` or `(0xFF882DF5,0xFBC58000)`, heading `0x3C`, target
+`(-512,-4608)`, and vector `(0x00001C71,0x00010000)`. At native update 377,
+the 1920-tick phase-4 state matches with remaining 4, step count/delay 1/1,
+position `(0xFE008E00,0xEDB48000)`, heading `0x40`, and target `(-512,-4688)`.
+At update 424, the 2160-tick orbit state matches with angle `0x16`, position
+`(0xFDD78E00,0xEDBB7FFB)`, heading `0x56`, target `(-553,-4677)`, vector
+`(0x00010000,0xFFFF5556)`, and scheduler `(remaining 0, steps 1, delay 1)`.
+These are interval checkpoints, not continuous per-tick parity. The native
+model advances once per route-dispatch call; the verifier's `WAIT` value counts
+original timer ticks. The app schedules route-dispatch calls every 74 ms from
+the measured average; intermediate movement frames and exact state at each
+timer tick remain unverified. CAPPO's live
+fields are also reported by the phase probe: direction (`98CE/98D0`), route
+target (`98D2/98D4`), vector (`98E2`–`98E8`), orbit angle (`98D8`), and E036
+scheduler (`98EA`–`98EE`). Native cursor selection and route progression now
+reach the verified phase-6 orbit state. Native orbit rendering still uses a
+reference frame; source-matched movement visuals, marker reveal feedback, and
+the original CAPPO player/roster handoff remain outstanding.
+
+The native model stores ship positions as raw signed 16.16 words and implements
+CAPPO's individual modulo-`2^32` subtract-with-borrow update primitive in
+`captive_navigation_subtract_fixed_delta()`. The original initialization value
+`0x00008000` is retained for each coordinate. These verified arithmetic
+primitives are used by the linked-leg and orbit model above. Additional orbit
+checkpoints and continuous player-facing timing parity remain outstanding.
 
 ### CAPPO keyboard path recovered from disassembly
 
-For an authentic runtime capture, run the real `CAPPO.EXE` in DOSBox-X and
-open its debugger with `Alt+Pause`. At the debugger prompt, use
+For an original-runtime reference capture, run the real `CAPTIVE.BAT 1` chain
+in DOSBox-X using the local-only helper below, then open its debugger with
+`Alt+Pause`. At the debugger prompt, use
 `MEMDUMPBIN 0 0 100000` and copy the resulting `MEMDUMP.BIN` without changing
 its contents. This is the emulator-memory capture consumed by the OpenCaptive
 runtime bridge; it must be captured after the desired real keypad action, not
@@ -40,33 +237,19 @@ silently being used. The helper rejects direct `CAPPO.EXE` launches because
 they skip the original video-mode initialization and are not valid parity
 runs.
 
-The built OpenCaptive binary exposes the same source-faithful path directly:
+The OpenCaptive start menu and `--game captive` both use the native runtime.
+To launch the supplied original game separately, use
+`--captive-emulator --data-dir DATA_DIR`; `--captive-authentic` is an alias.
+The equivalent helper is `tools/run_captive_dosbox_x.sh DATA_DIR`. Both routes
+are local-only and require the directory containing `CAPTIVE.BAT`. The native
+runtime reads supported archives through the VFS and does not extract original
+game files. `DOSBOX_X_BIN` selects the DOSBox-X executable for either route.
 
-```sh
-./build/opencaptive --data-dir DATA_DIR --captive-authentic
-```
-
-This starts the original `CAPTIVE.BAT 1` through DOSBox-X. CAPPO keeps control
-of input, rendering, timer, audio, landing and dungeon state; OpenCaptive does
-not manufacture a replacement map or roster. The graphical OpenCaptive start
-menu launches this normal DOSBox-X process and exits its launcher process so
-there is no debugger-backed or native gameplay surface competing for input.
-The isolated profile is copied beside development binaries and inside the
-macOS app bundle's Resources;
-`DOSBOX_X_BIN` can select another verified DOSBox-X executable.
-
-The same handoff occurs automatically when a new DOS Captive game is selected
-from the graphical start menu and `CAPTIVE.BAT` is present. If the original
-DOS runtime is unavailable, the launch is rejected with the existing localized
-missing-data error; it never falls back to the native compatibility shell or
-invented gameplay state.
-
-The direct command-line path follows the same rule: `--game captive` hands off
-to the authentic DOSBox-X runtime whenever no explicit `--captive-dos-dump` or
-`--capture-frame` analysis operation was requested. Those two flags remain
-intentionally headless/native because they consume a caller-supplied real
-checkpoint; an ordinary launch must never silently open the incomplete native
-compatibility shell or a generated dungeon.
+When a player changes the data directory in the menu, a new or resumed Captive
+session reloads Mission 0001 navigation seed/displacement data from that
+session's VFS. The decoder authenticates the local `CAPPO.EXE` hash and unpacks
+it only in memory. A missing or mismatched executable clears the cached
+navigation points rather than leaving values from the previous directory.
 
 The startup harness can reproduce the original INTRO selections without
 inventing input files:
@@ -88,12 +271,13 @@ This is an emulator/disassembly probe only, and it never synthesizes a map,
 save, droid roster or dungeon state. Direct `SM` writes to guessed CAPPO input
 slots are not input proof and are not used by the live sequence.
 
-The normal OpenCaptive game path hands control to the original CAPPO window.
-The original timer, VGA surface, keyboard, mouse and audio remain authoritative;
-no target, planet, landing point or dungeon state is synthesized by
-OpenCaptive.
+In a diagnostic run, DOSBox-X remains the owner of CAPPO's timer, VGA surface,
+keyboard, mouse and audio. OpenCaptive can inspect a caller-supplied memory
+dump, but it does not start or control the original runtime during normal play.
+No target, planet, landing point or original dungeon state is synthesized from
+that diagnostic surface.
 
-The optional FIFO bridge consumes the documented `DEL` continuation and
+The diagnostic FIFO harness consumes the documented `DEL` continuation and
 exposes complete original dumps while CAPPO remains the state owner. It is a
 debugger-backed observation tool only; it is not the interactive game path and
 does not claim mouse, audio, orbit or landing parity by itself.
@@ -136,11 +320,109 @@ decoded VGA surface is not a complete original frame is rejected by the normal
 `tools/verify_captive_dos_dump.sh` byte-exact comparison. Message strings are
 diagnostic only and are never used to enter Orbit, landing, or dungeon state.
 
-The real-data-only `tools/verify_captive_target_route.sh` gate drives the
-original Mission 0001 controls (`4D` ten times, `48` ten times, then `47`),
-verifies the green target in the resulting VGA dump, and stops at the
-authentic `FLIGHT PATH SET` boundary. It does not claim that boundary is
-Orbit or LAND; those transitions still require an original-runtime proof.
+The real-data-only `tools/verify_captive_target_route.sh` gate begins from the
+authentic Mission 0001 holomap, verifies its initial green target image, then
+uses the original zoom/pan controls and inspects CAPPO's destination index.
+At scale 7, the live point `A[0]=(-512,-4608)` projects to cursor offset
+`(-4,-36)`; one keypad-4 pan and nine keypad-8 pans place it under CAPPO's
+fixed cursor. Keypad 7 then resolves `DS:1663:98DE=1` in the exact 151-entry
+table and starts CAPPO flight state 1. This is the first verified destination
+selection. A preserved live dump after 10,080 original timer ticks still has
+destination index 1 and has advanced to internal phase 6, the orbital animation
+handler at unpacked CAPPO offset `0xE508`. Its original VGA frame visibly
+reports `SWAN NOW IN ORBIT`; it is a planet-specific grid and does not
+byte-match the separate checked-in generic orbit screenshot. Orbit is therefore
+authenticated from the live state and message, while arrival and LAND remain
+separate transitions.
+
+For movement analysis, `CAPPO_TRACE_TRANSIT_POSITIONS=1` makes the route
+verifier print the four live ship-coordinate words as two raw 16.16 values at
+each existing 240-tick checkpoint. The checker reads `DS:98C6/98C8` and
+`DS:98CA/98CC` from the local DOSBox-X dump; it does not write or retain those
+positions. A 10,000-tick probe with this option observed phase 2 during initial
+flight, phase 4 near arrival, and phase 6 by 2,160 ticks. The coordinates
+continued to change after phase 6, consistent with the separate orbit motion
+path. At 10,000 ticks, the discovery mask was still `1`, the reveal remained
+inactive, and landing data remained `FFFF/FFFF`; keypad 9 was withheld.
+
+The older documented sequence (`4D` ten times, `48` ten times, then `47`) was
+also replayed, but it ended at scale 8 and left `98DE=0xFFFF`; that result
+applies only to that sequence, not to all CAPPO point selection.
+
+The route phase transition has now been narrowed further in the original
+`E0AD` scheduler. When the current leg's remaining-distance word underflows,
+phases other than 4 and 6 resolve the selected table point and make a corrected
+first leg: its Y target is offset by `0x50` for indices 1–50 or `0x20` for
+indices 51–150, then phase 3 is scheduled. Phase 4 switches to phase 5 and
+sets the direction word to `0x40`. Phase 6 advances its orbit angle by two,
+selects the same index-specific Y offset, derives another vector and resumes
+the phase-6 timer path. This confirms that orbit movement continues after the
+initial arrival and is distinct from selecting a landing point. The landing
+request and planet surface lookup are handled by separate code paths; the
+current native route still lacks those verified inputs and cannot safely turn
+phase completion into a playable landing.
+
+A local disassembly of the same authenticated CAPPO image maps the direct
+per-tick route dispatcher at `CS:DF98` and its caller at `CS:CD70`. Unless
+landing action state `DS:98BA=4` holds, phase 1 calls the angle stepper at
+`CS:DFE3`; phases 2, 4 and 6 call the E036 movement scheduler; phase 3 calls
+the angle stepper and advances to phase 4 when it reports alignment; phase 5
+similarly advances to phase 6 and emits CAPPO's original orbit message. When
+phase 4's remaining-distance word underflows, `CS:E0AD` changes it to phase 5.
+The earlier note that phase 4 returned without calling E036 was an
+instruction-counting error: `CS:DF98` dispatches phase 4 directly to E036. The
+per-frame caller at `CS:CD70` runs `CS:E1ED`, then `CS:DF98`, then the reveal
+animation update at `CS:E386`; it does not add a separate E036 call.
+
+A foreground, debugger-free DOSBox-X session was also inspected through the
+normal game window. The local DOS manual identifies Turn Left as flying to the
+current holomap cursor and Turn Right as starting landing at the logged
+position. Clicking the visible Orbit control first changed the status line to
+cursor coordinates; sending the actual keypad-7 key then produced CAPPO's
+`FLIGHT PATH SET` message. After roughly two minutes with DOSBox-X still
+running, the captured screen showed no visible ship movement or orbit/landing
+transition. This screenshot observation does not expose CAPPO's internal
+phase or prove whether the route was accepted, so it is not used as transit or
+arrival parity evidence. It does establish a normal-window input path and
+reinforces that the next useful capture must include the live runtime state,
+not only the displayed message.
+
+A follow-up used the actual DOSBox-X window rather than guest integration
+commands. Clicking the visible Pyramid control at frame coordinate `(226,95)`
+changed CAPPO's status line from `FLIGHT PATH SET` to `00-00 160E-160N`,
+consistent with the manual's instruction to move the map cursor to The Swan.
+Keypad 9 then displayed `SWAN NOT YET IN ORBIT`. Keypad 7 restored
+`FLIGHT PATH SET`; after 30 seconds with the emulator running, keypad 9 still
+returned `SWAN NOT YET IN ORBIT` and the screen showed no visible transit or
+orbit change. This confirms normal-window input reaches CAPPO, but the
+screenshots expose neither the internal phase nor whether the Pyramid action
+cleared the selected route. They do not authenticate a landing point or a
+landing transition.
+
+A later foreground-window check again started from the visible `SWAN NOT YET
+IN ORBIT` state and sent keypad 7 through DOSBox-X's normal window input. CAPPO
+changed its status line to `FLIGHT PATH SET`. After 30 seconds the visible VGA
+surface was unchanged; no arrival or orbit message appeared. Because this
+observation contains no memory dump or internal phase, it cannot distinguish a
+route accepted without a resolved destination from a transit that did not
+advance. The user's existing DOSBox-X session was left open, and no game save
+or data file was changed.
+
+A separate GUI probe used a uniquely identified temporary DOSBox-X app wrapper
+and a private copy of the user's local game directory, so Computer Use could
+target the probe without touching the pre-existing dungeon window. The
+authentic `CAPTIVE.BAT 1` chain completed its video, sound, and FILEPLAY stages;
+the FILEPLAY space-bar input opened CAPPO's Mission 0001 map. A real keypad-6
+press moved the map and changed the status from `FLIGHT PATH SET` to the
+original coordinate readout `00-00 016E-000N`; keypad 7 restored
+`FLIGHT PATH SET`, and keypad 9 produced `SWAN NOT YET IN ORBIT`. Further
+observation (about one minute after the route command) still showed the mission
+map, not an orbit frame. This authenticates the normal-window intro and keypad
+path, but not arrival, orbit, or landing: unlike the route verifier, the GUI
+probe had no paired memory dump or phase counter. Mouse clicks moved the host
+pointer visibly, but none produced a proven CAPPO control action. The private
+emulator and data copy were closed and removed; the existing DOSBox-X process
+was left untouched.
 Earlier diagnostic notes treated `CS:IP=0824:CF87` after scan `47` as a
 semantic CAPPO dispatch boundary. Exact byte matching against the unpacked
 original shows that address corresponds to source offset `0xD387`, a rendering
@@ -157,10 +439,15 @@ strings: `FLIGHT PATH SET`, `ARRIVED AT DESTINATION`, and `LANDING SUCCESSFUL`
 all resolve with relocation base `0x7E40` in the current DOSBox-X dump. Thus
 the CAPPO dispatcher at file offset `0x6A33` is reached at `07E4:6A33`;
 the original game loop explicitly
-restores `DS=0x0E3F` at CAPPO.EXE offset `0xC252` before processing game state;
-that disassembly evidence outranks transient debugger register values sampled
-inside another routine. `0x1663` is not used as the live game-state segment.
-The source bank is passed separately to descriptor decoding.
+restores `DS=0x0E3F` at CAPPO.EXE offset `0xC252` before processing dungeon
+game state. The live Mission 0001 holomap transform is a separate state area:
+a same-session probe confirmed keypad 4 changes `x=0x48` to `0x4C`, keypad 6
+restores it, keypad 8 changes `y=0x38` to `0x3C`, and keypad 2 restores it at
+`DS=0x1663:92DA..92E0`, while the same offsets at `0x0E3F`
+contain unrelated values. Thus segment selection is phase-specific; the
+navigation-state decoder must be given `0x1663` for this observed holomap
+state, while dungeon map decoding continues to use `0x0E3F`. The source bank is
+passed separately to descriptor decoding.
 The handler reads raw XT/AT
 scan bytes from the emulated AT controller at port `60h`. The relocated IRQ1
 handler at CAPPO file offset `0x065c` reads the controller byte, translates it
@@ -170,10 +457,12 @@ or a direct write to a guessed CAPPO memory slot, cannot verify keypad
 navigation.
 
 The verified keypad mapping is therefore raw scan code `0x47` for keypad 7
-(ORBIT) and `0x49` for keypad 9 (LAND), with the original `0x01` escape code.
-These findings are a disassembly reference for the live emulator bridge; no
-input state is fabricated in the game runtime. A live post-landing dump is
-still required before claiming full viewport parity.
+(Turn Left / send the ship toward the holomap cursor) and `0x49` for keypad 9
+(Turn Right / request LAND), with the original `0x01` escape code. Orbit is a
+later CAPPO runtime state; sending keypad 7 again after that state starts
+another route command. These findings are a disassembly reference for the live
+emulator bridge; no input state is fabricated in the game runtime. A live
+post-landing dump is still required before claiming full viewport parity.
 
 The authentic startup handoff has also been verified in DOSBox-X. `INTRO.EXE`
 asks the four original choices (`1`, `4`, `3`, `3`) and transfers to
@@ -222,10 +511,10 @@ coordinate is displayed. Arrival and landing remain gated on a later live
 CAPPO handoff. The gate is intentionally local-only because original game
 media is player-supplied and is never committed or synthesized.
 
-The normal Captive start-menu action starts the original `CAPTIVE.BAT 1`
-runtime in a standalone DOSBox-X window and closes the launcher. CAPPO remains
-authoritative for timer, VGA, keyboard, mouse, audio, orbit, landing, and
-dungeon state; the debugger-backed live bridge is reserved for diagnostics.
+The OpenCaptive start menu runs the native runtime. To inspect the original
+`CAPTIVE.BAT 1` path, launch it separately with the helper in
+`docs/Captive-DOSBox-X-Startup.md`. DOSBox-X remains an analysis/verification
+tool and is not part of the native game path.
 
 For a longer local replay that verifies each accepted command, including
 repeated commands, use:
@@ -249,12 +538,15 @@ keyboard scan. It is useful for separating CAPPO's `FLIGHT PATH SET` phase
 from `ARRIVED AT DESTINATION`; a changed coordinate or VGA surface alone is
 not an arrival proof.
 
-When `CAPPO_TRACE_DISPATCH=1` is set for the diagnostic harness, DOSBox-X also
-records one complete `CS IP DS AX SI DI` snapshot at the real CAPPO dispatcher
-after each live scan. This proves that the original input reached CAPPO's
-dispatcher. It does not prove that the selected scan reached its indirect
-handler, that transit completed, or that the ship is in orbit; those states
-still require an authentic original-runtime frame or state transition.
+When `CAPPO_TRACE_DISPATCH=1` is set for the diagnostic harness, DOSBox-X
+records a complete `CS IP DS AX BX CX DX SI DI` snapshot after each live scan.
+Set it to a scan byte, such as `CAPPO_TRACE_DISPATCH=2E`, to trace only that
+scan. The harness verifies that the dispatcher breakpoint was installed; the
+snapshot reports the current IP so dispatcher entry is not inferred from a
+memory change. This proves input reached the main dispatcher only. It does not
+prove that a scan-specific branch or indirect handler ran, that transit
+completed, or that the ship is in orbit; those states still require an
+authentic original-runtime frame or state transition.
 
 Direct debugger queue injection is not used as parity evidence: it is not
 equivalent to a real keyboard event. The verified path stops before proving
@@ -267,6 +559,12 @@ resulting DOSBox-X VGA dump. If DOSBox-X, `expect`, the FIFO session, or a compl
 unavailable, the Captive session fails closed; it does not switch to the old
 procedural dungeon or invent a replacement frame.
 
+A separate debugger-free launch on 2026-12-08 used the normal-mode TSR with its
+600-tick initial delay and reached CAPPO's Mission 0001 screen without manual
+input. The delay can be set with `CAPPO_INTRO_DELAY_TICKS`. The game directory
+was mounted read-only; this verifies unattended startup only and provides no
+navigation-state dump or evidence of landing, dungeon handoff, or saving.
+
 The same check is reproducible with
 `tools/verify_captive_dos_dump.sh MEMDUMP.BIN DATA_DIR [BUILD_DIR]`. The script
 rejects any dump that is not exactly 1 MiB or lacks CAPPO's own runtime-state
@@ -274,37 +572,804 @@ strings before it compares decoded frames; this prevents an early boot/debugger
 buffer from being mistaken for gameplay evidence. It never creates or modifies
 game data.
 
-The Mission 0001 reference target is measured from the verified marker in
-`holamap-target.png`: the green component is at frame pixels
-`(103,110)`, `(104,110)`, `(103,111)`, and `(104,111)`, directly beneath
-CAPPO's six-pixel magenta cursor. This is a selection reference only. Live
-CAPPO testing shows that its displayed flight coordinate can change while the
-status remains `FLIGHT PATH SET`; coordinate equality is therefore not an
-Orbit/arrival proof.
+The CAPPO marker coordinates are frame-specific. The live Mission 0001 route
+checkpoint verified by `check_captive_target_frame.py` places the green point
+at `(103,110)` through `(104,111)`, beneath CAPPO's magenta cursor. The
+separate checked-in `holamap-target.png` Butre-route frame places its green
+point at `(63,150)` through `(64,151)`. These are different map compositions;
+neither image coordinate is the `(x,y)` pair searched by CAPPO's point-table
+lookup. The verified native hardware-input sequence selects table entry 1
+from the actual point coordinate `A[0]=(-512,-4608)` at scale 7 and pan
+`(76,92)`. The separate `MOUSE_DX/DY` debugger integration probe still left
+`CS:001C/001E` at `(160,100)` and the holomap transform unchanged, so it does
+not establish a working mouse-selection path.
 
-The live DOSBox-X check starts from the authentic Mission 0001 frame with the
-cursor already over the green marker, then sends keypad 7. CAPPO responds with
-its own `FLIGHT PATH SET` message. In the currently verified session, keypad 9 still reports
-`SWAN NOT YET IN ORBIT`; no post-landing surface is accepted until the original
-runtime proves arrival. `ORBIT` therefore starts transit only: `LAND` remains
-disabled until CAPPO returns the authenticated in-orbit VGA frame. A subsequent keypad-8 Forward command is likewise
-kept behind that authentic handoff.
+The live DOSBox-X check uses the valid point-table entry 1 route. A preserved
+10,080-tick dump has `DS:1663:98DE=1` and `DS:1663:98E0=6`; disassembly shows
+phase 6 runs the orbital animation handler. The full VGA surface matches
+neither the checked-in generic orbit screenshot nor the landing checkpoint,
+but it visibly displays CAPPO's original `SWAN NOW IN ORBIT` message. In
+space, keypad 7 is Turn Left/fly-to-current cursor, while 8/2/4/6 move the map
+cursor. A repeated keypad 7 is another route command, not arrival evidence.
+A fresh verifier run using the local CAPPO.EXE reached phase 6 after 10,000
+original timer ticks, then sampled the live orbit for another 5,000 ticks in
+16-tick intervals. The observed 8-bit orbit angle wrapped during that sweep,
+and every sample kept `DS:92E6/92E8=0xFFFF`; no landing point was selected and
+keypad 9 remained withheld. This confirms that the selected route and passive
+orbit animation do not reveal a landable marker by themselves. The reveal input
+is still unidentified; the local sweep does not establish that no other route
+or control can reveal it.
+After phase 6, a live keypad-9 scan changed `DS:1663:98BA` from 0 to 1 while
+`98E0` remained 6. The dump immediately before the key had
+`DS:92E6/92E8=0xFFFF`, so CAPPO had no selected landing point. The landing
+The pre-input point result was `0xFFFF/0xFFFF`, so this does not demonstrate a
+valid landing attempt. The earlier attribution of the rejection to unpacked
+offset `0xE640` was incorrect: in the local disassembly, `CS:E640` is not a
+landing lookup. The original `D933`/`DE31` code converts the live cursor and searches
+151 coordinate pairs beginning at `DS:93F4`. A live run enumerated every
+reachable cursor/table match at all nine scales: 39 at scale 7, 11 at 8, 8 at
+6, 2 at 5, and none at scales 4 through 0. It also checked the four cursor
+positions adjacent to the scale-8 center. Every probe left `DS:92E6/92E8=0xFFFF`;
+the lookup index changed to each matching table entry, but no point metadata
+was selected, so the verifier withheld keypad 9. This scale-7 sweep did not
+verify the white landing point or the original LAND/dungeon handoff. A later
+paired scale-0 capture resolves the first landable point as point-table index
+1 and displays `LAND-LEV0`; only the dungeon handoff remains unresolved.
+
+A pixel comparison of the two checked-in Butre reference frames shows that
+screen position alone is not a stable landing coordinate: the white ring's
+center is approximately `(56,122)` in `orbit-reference.png` and `(56,133)` in
+`landing-transition-reference.png`. The landing frame also contains a green
+pixel at `(52,133)` that is black in the orbit frame. These PNGs have no paired
+CAPPO memory dumps, so their static image pixels cannot be mapped to
+`DS:92E6/92E8` or the 151-entry lookup table. A later live pre-LAND frame and
+memory snapshot from the same instant associate point-table index 1 with the
+`LAND-LEV0` status, without claiming pixel-coordinate parity with either
+reference PNG.
+
+A fresh phase-6 Mission 0001 dump confirms that the hidden reveal target is
+present in the original runtime data. With discovery mask `1`, the reveal loop
+at `CS:E2E4` selects the first type whose `DS:1456` mask does not intersect
+that discovery mask: type 2 (`mask=0x0002`). Its parallel metadata record is
+point index 128 with marker type 2. Thus this route has a concrete point for
+the reveal routine to expose; the missing piece is the original input event
+that starts the reveal. `tools/check_captive_landing_candidates.py
+MEMDUMP.BIN --inventory` now lists all eleven marker masks and their typed
+point indices, and identifies the next type selected by that routine. It also
+prints each typed point's authentic coordinates and marker offset; for point
+128 these are `(6144,3936)` and `(20,9)`. The ordinary cursor projection
+finds only type-1 point 1 and type-3 point 43 at scales 7 and 8, and no tagged
+point at scales 0 through 6. Point 128 is therefore present in reveal data but
+not selectable in the pre-reveal map state. Its presence alone does not prove
+that it is the white landing target or that CAPPO will accept LAND at its
+projected position after reveal.
+
+Do not treat this probe-reveal branch as a prerequisite for the first Butre
+landing. The [official start guide](https://captive.atari.org/Main/StartGame/StartGame.php)
+describes choosing the planet's white landing point and landing at level 0,
+then entering the base. The [item reference](https://captive.atari.org/Tools/Items/Items.php)
+describes the Planet Probe as indicating the *next* base when dropped on the
+Holamap. The type-2 reveal routine is therefore a later campaign step unless a
+paired runtime capture proves a separate first-landing dependency. A live
+scale-0 pre-LAND capture now identifies the first landing: after seven
+original keypad-3 scans and the recorded pan sequence, CAPPO resolves point 1
+with marker `(1,0)` at cursor `(596,4684)`, and its panel reads `008W-072N`,
+`PLANET BUTRE`, `LAND-LEV0`. The probe event is not needed for this first
+landing. The unresolved step begins after that accepted LAND request, before
+CAPPO initializes its GM.EXE dungeon handoff.
+
+Static analysis of the unpacked local CAPPO image explains why a coordinate
+table hit is insufficient. The cursor handler at `0xD533` clears
+`DS:92E4/92E6/92E8`, resolves a point through `0xDA31`, then enters the
+metadata path at `0xD5E2`. Before writing the point type to `DS:92E6`, that
+path uses `0xD9EF` to choose the metadata table for point indices 1–50 versus
+51–150, then calls `0xDDEF` to check the marker's projected position. It also
+requires a nonzero marker type at `[SI+0x25B]`. It writes that type to
+`DS:92E6` before the later flag and type-mask checks, so those later checks
+must not be treated as proof of landability. The reference for the parallel
+metadata records says the `DS:1456` type mask controls marker/name display
+when the marker-enable bit is set. Thus the exhaustive cursor/table scan proves
+lookup coverage only; it does not prove that the white marker passed the
+projected-position check. In a preserved orbit dump at scale 7, point 1 had
+marker bytes `0A 04 00 01` and point 43 had `08 13 00 03` at their parallel
+metadata records, with `[SI+0x25A]=0` for both. In that dump `DS:92F2=1`; the
+type-1 mask word at `DS:1456` was `1`, while the type-3 mask word at `DS:145A`
+was `4`. This means type 1 is enabled by the observed display mask and type 3
+is not; it does not establish whether either point is landable in this scale-7
+state. Later, an original zoom-and-pan sequence at scale 0 selected point 1,
+and the paired pre-LAND status panel identified it as `LAND-LEV0`. The scale-7
+metadata alone still does not identify that landing cursor.
+
+The landing continuation also reads metadata byte `+2` after it has resolved a
+typed point: CAPPO tests bit `0x02` there and sets `DS:92EA` to 2 when present,
+otherwise 1. This is separate from the marker-type write to `DS:92E6` and the
+earlier projected-position gate. The type-2 candidate at point 128 has raw
+metadata bytes `14 09 00 02` in the preserved Mission 0001 dump, so its flag
+byte is zero. The inventory diagnostic now prints this raw byte for every
+typed point; no surface meaning is assigned until a live accepted LAND record
+correlates it. This still does not determine whether point 128 is the white
+landing target.
+
+The new `--projection [SCALE]` mode in
+`tools/check_captive_landing_candidates.py` mirrors `0xDDEF`'s 16-bit
+arithmetic for every screen cell that resolves to a tagged point. Scanning all
+144×112 cursor cells at each scale 0 through 8 in the preserved orbit dump
+found no tagged lookup at scales 0 through 6. At scales 7 and 8, point 1
+produces unsigned residuals `(65530,65518)` and point 43 `(65526,12)`. The
+routine accepts only values at most 8 on both axes, so both fail before CAPPO
+writes their type to `DS:92E6`. This rules out a missed pixel-level cursor
+position in that scale-7 state. It is not a global result: the later live
+scale-0 route resolves point 1 at `(596,4684)` with residual `(6,2)`, and the
+same pre-LAND frame reports `LAND-LEV0`. Zooming and panning select the first
+landable point; a separate probe reveal is not its prerequisite.
+
+The native navigation generator now ports the runtime marker construction as
+well as the point coordinates. After reproducing the `D98D`/`D947` point
+stream, it follows `D85E`'s zero-seed first-marker branch and `D892`'s A/B
+offset generation. `captive_navigation_points_check` compares the generated
+metadata bytes with both live metadata tables; the fresh local Mission 0001
+runtime dump matched 150/150 coordinates in each set and 150/150 metadata
+records. `holamap_landing_point_under_cursor()` now converts the current
+logical cursor through CAPPO's `DE58` coordinate path, resolves the exact
+point-table index, and applies `DDEF`'s unsigned residual test using that
+entry's generated marker offsets and nonzero type. Native unit cases accept
+the captured point-1 cursor cells and reject the adjacent cell whose residual
+exceeds the original gate.
+
+A second live route ruled out a point-1-only issue. Starting from the original
+Mission 0001 map, keypad pans placed the cursor at `(48,24)` and CAPPO selected
+the authentic table entry 43 (`DS:98DE=43`). A repeatable route-43 verifier now
+uses six keypad-6 scans and eight keypad-2 scans at scale 7. A fresh DOSBox-X
+run reached phase 6 after 2,400 original timer ticks with the point index still
+43, discovery mask `1`, reveal inactive, and `DS:92E6/92E8=0xFFFF`. The
+read-only projection checker then evaluated every cursor cell at all nine map
+scales from that same local memory image: no tagged lookup exists at scales
+0–6; the only candidates at scales 7–8 are points 1 and 43, and both fail
+CAPPO's unsigned per-axis `<=8` test. Point 43's residual is `(65526,12)` at
+scale 7 and `(65526,12)` at scale 8; point 1's is `(65530,65518)` at scale 7
+and `(65530,65518)` at scale 8. This route also has no selectable tagged
+landing marker in its captured orbit state. LAND was not sent, and the
+temporary runtime dump was deleted after analysis.
+
+A fresh run of `tools/verify_captive_target_route.sh` repeated the original
+Mission 0001 startup and selected point 1 through CAPPO's live IRQ1 path. The
+initial framebuffer matched the DOS VGA dump and the native runtime frame
+byte-for-byte. After 10,000 original transit timer ticks, neither the checked
+orbit nor landing frame matched. CAPPO nevertheless reached orbit phase 6.
+Sampling another 5,000 timer ticks (reported every 256 ticks) left
+`DS:92E6/92E8=0xFFFF`, `DS:98B6/98B8=(0,0)`, `DS:92F2=1`, and
+`DS:98F0=0` throughout the observed checkpoints; the verifier withheld keypad
+9. This reproduces the passive-orbit gap for point 1. It does not rule out a
+separate control or mission event that reveals the landing marker. The original
+game data and temporary runtime dumps remained local.
+
+The local original English manual describes the space control cluster as
+sending the ship toward the current holomap cursor with Turn Left, and starting
+landing at the logged position with Turn Right. This supports keeping route
+selection and landing as separate actions. It does not specify how the valid
+landing position is exposed in orbit, so CAPPO's live point metadata remains
+the authority for whether LAND can proceed.
+
+The original DOS manual defines Pyramid as moving the cursor to The Swan and
+Turn Right as starting landing at the logged position. Pyramid is a recenter
+action, not the marker-reveal action. The manual gives no PC key binding for
+Pyramid. A live phase-6 run delivered Enter scan `0x1C`; CAPPO moved the cursor
+from `(76,92)` to `(76,91)` and cleared the lookup index, without changing
+`DS:92E6/92E8`, `DS:98B6/98B8`, or the discovery mask. A separate test moved the
+cursor to `(80,92)` with scan `0x4B`, then delivered keypad-5 scan `0x4C`; the
+cursor remained `(80,92)` and reveal/landing state stayed unchanged. Neither
+scan is an authenticated Pyramid alias. The native Pyramid button centers the
+local holomap cursor, while the live CAPPO path does not send an unverified
+substitute. The point-table cursor sweep is restricted to an explicit
+diagnostic run.
+
+A fresh private DOSBox-X route to Mission 0001 point 1 reached phase 6 after
+2,160 original CAPPO timer ticks. Keypad-5 scan `0x4C` at the unmodified orbit
+cursor `(76,92)` left the runtime in phase 6, with marker metadata still
+`FFFF/FFFF` and no reveal state. The verifier withheld keypad 9. This confirms
+that the center-key probe does not expose Butre's landing point from the
+authenticated opening orbit state.
+
+Static follow-up of the actual `CS:DC42` bytes confirms that keypad 3 first
+clears the cursor result, then tests `DS:92CF == 0x5B`; only that branch calls
+the marker reveal routine at `CS:E2E4`. The reveal routine searches the
+currently enabled type-mask words at `DS:1456` against the discovery mask
+`DS:92F2`, selects a matching typed point record, centers the map, and sets its
+discovery bit. Its start path loads `SI=DS:C90E` and displays CAPPO's original
+`PROBE LAUNCHED` message; completion loads `SI=DS:C8F6` and displays
+`PROBE REVEALS A BASE`. Both strings and their addresses are present in the
+preserved Mission 0001 orbit dump. That same dump contains the original
+instruction `PUT PLANET-PROBE IN HOLAMAP.` at `DS:AE1D`. Together these establish
+that the `0x5B` reveal gate belongs to CAPPO's planet-probe/base-discovery flow,
+not ordinary cursor movement or passive orbit. For this Mission 0001 state,
+the next undiscovered type is 2 and its point is index 128; this makes index 128
+a concrete base-reveal candidate, but it does not yet identify the white LAND
+target or its accepted cursor position. The input/action that installs or
+launches the probe and supplies `0x5B` to `DS:92CE` remains unidentified; no
+reveal or landing transition has been synthesized.
+
+Static inspection of the authenticated unpacked CAPPO module adds a second
+`0x5B` event path. At `CS:90C8`, CAPPO reads the event byte at `[SI+1]`; for
+`0x5B`, it proceeds only while `DS:92C5 == 1`, clears the selected record's
+coordinates, points `DS:AE5E` at `DS:AD9D`, then ORs the first enabled,
+undiscovered type mask from `DS:1456` into `DS:92F2`. This is distinct from the
+orbit click dispatcher at `CS:DC42`, which tests `DS:92CF` and calls the
+animated reveal routine at `CS:E2E4`. The new path explains how a selected
+`0x5B` record can update discovery, but does not identify which input creates
+that record or prove that it is the dropped planet probe. A fresh point-1 run
+reached phase 6 with `DS:92C4/92C5=1/1`, while `DS:92CE=0`, `DS:92CF=0`,
+discovery mask `1`, and no landing metadata. Thus the `92C5` gate was enabled,
+but no matching event had been selected; the missing input is still upstream
+of this handler. Neither path may be emulated as a native landing until its
+live producer and resulting base/landing records are observed. The live phase
+report now includes raw `DS:92C4/92C5` bytes so future captures can correlate
+these gates without assigning them a meaning prematurely.
+
+A fresh private phase-6 run also inspected CAPPO's component dispatch data
+after the authentic point-1 route. The live UI reported
+`selected_component=0` and `component_base=0`, so no component event records
+were allocated. All four fixed component-group templates contained 24 state
+records each, but none contained a `0x5B` event; their selector event bytes
+were both zero. The visible rectangle table was initialized, but this
+checkpoint did not associate any rectangle with a selected event or landing
+marker. This rules out an already-populated fixed component event list as the
+source of the missing orbit reveal at this checkpoint; it does not rule out a
+later component setup or another input path.
+
+This remains a CAPPO-only observation. The native item database assigns
+`PLANET PROBE` inventory id 48 (`ITEM_PROBE`), but a source search finds no
+native interaction that consumes or installs that item in the holomap. The
+original probe is recovered from a base computer, selected in the droid
+inventory, then dropped onto the space Holamap; it reveals the next base.
+OpenCaptive currently has neither a held-item cursor nor a cross-screen drop
+operation in its native dungeon inventory, and its normal native flow cannot
+reach a base computer from the space map. The phase-6 Mission 0001 dump used
+above is therefore too early in the campaign to verify the probe action. The
+missing evidence needs a coherent landing/dungeon path, retrieval of the
+original item, and a paired CAPPO memory observation during the drop. The
+existing user DOSBox-X session was left untouched.
+
+The live route verifier accepts an optional fourth argument for an orbit
+sweep (`tools/verify_captive_target_route.sh DATA_DIR BUILD_DIR TRANSIT_TICKS
+ORBIT_SWEEP_TICKS`). A local run observed 10,000 original transit ticks and
+reached phase 6 with `DS:92CF=0` and `DS:92E6/92E8=0xFFFF`. It then sampled
+5,000 orbit ticks every 16 ticks; `DS:98D8` advanced through multiple wraps
+while the route cursor stayed at `(76,92)`. A separate Enter input moved that
+cursor to `(76,91)`, cleared the lookup index, and produced no landing metadata.
+The original Pyramid control-bank input has not been tested. Before the later
+verifier correction, it swept the original IRQ1 cursor through 39 reachable
+point-table matches at scale 7, 11 at scale
+8, 8 at scale 6, and 2 at scale 5; none resolved `DS:92E6/92E8`, and scales 4
+through 0 had no reachable table matches. The verifier now leaves that sweep
+disabled unless explicitly requested, and withholds keypad 9 without selected
+landing metadata. These observations rule out passive orbit time and the
+tested table coordinates as the missing trigger; the white marker, its trigger,
+and the LAND/dungeon handoff remain unresolved. All original game data and
+runtime dumps stayed local and were removed with the temporary run directory.
+
+The resident CAPPO code in that same local dump narrows the handoff dependency.
+The phase-6 action-start routine at `CS:DAF1` checks `DS:98E0=6` and
+`DS:98BA=0`, then copies the selected point from `DS:92E6/92E8` into the saved
+landing request at `DS:98B6/98B8` before advancing the land-action state. This
+routine's keypad caller is indirect: the scan dispatcher compares `AL=0x49`
+(keypad 9) at `CS:66D9`, then jumps through the handler pointer at `DS:8D4F`.
+The phase probe reports that pointer as `land_dispatch`. A fresh 10,000-tick
+run on an automatically removed local copy of the user's CAPPO data reached
+phase 6 and reported `DS:8D4F=0xDAF1`, confirming the runtime target. The
+In that earlier run the verifier withheld keypad 9 because
+`DS:92E6/92E8` remained `FFFF/FFFF`; no landing command or dungeon handoff
+occurred. This identifies the action dispatch but not the landing-point
+selection available to the later projected probe or the full landing-to-dungeon
+path. The earlier claim that
+`CS:E640` reads the saved words was incorrect: the corresponding bytes in the
+local unpacked image are not that handler. In the final captured orbit state
+the point result remained `(0xFFFF,0xFFFF)` and the saved request remained
+`(0,0)`. `DS:5E8C` was
+`0x123D` in that snapshot, and point 1's type-1 mask was enabled. The raw
+`DS:5E8C` value changed during subsequent cursor probes (including values with
+bit 0 clear), so only its bit test in the marker draw routine is established;
+its broader navigation meaning remains unknown. The phase probe reports this
+word as `state_5e8c` and also reports `landing_request`.
+
+A later read-only probe used CAPPO's original zoom and cursor inputs to reach
+the scale-0 projection for point 1. CAPPO resolved marker `(1,0)`, and keypad 9
+entered LAND action state 1 before advancing to state 3. After 2,400 additional
+original timer ticks, the action was still active and the memory image still
+failed the documented GM `DS=0x0E3F` handoff gate. The configured GM-start
+breakpoint was not reached. A separate map decoder could interpret unrelated
+`DS=0x1663` memory as a small map, but the raw component table showed that it
+was not an initialized dungeon state; it must not be used as evidence of a
+handoff. The verifier now reports this pending state without referencing an
+unset mouse-command variable. The landing point is identified, but the
+landing-to-dungeon transition and the player roster are still unresolved.
+
+A fresh bounded run now stops its transit observation as soon as the original
+runtime reaches phase 6, then starts any requested orbit sweep from that same
+checkpoint. On the local Mission 0001 copy, point 1 remained in phase 2 at
+1,200 ticks and first reached phase 6 at 2,160 ticks. A subsequent 5,000-tick
+orbit sweep kept `DS:92E6/92E8=0xFFFF`, `DS:98BA=0`, and the saved landing
+request `(0,0)` throughout; the verifier withheld keypad 9. This confirms the
+valid route and orbit transition while leaving marker reveal, landing, and the
+GM.EXE dungeon handoff unresolved. The temporary data copy and runtime dumps
+were removed after the run.
+
+Static control flow further narrows the landing sequence, without proving a
+successful landing. `CS:DAF1` starts action state 1 and saves the selected
+point. In the per-frame routine at `CS:CD70`, completion of that leg changes
+state 1 to 2; state 2 advances to 3 and calls `CS:E240`, which restores the
+saved point into `DS:92E6/92E8` and derives the surface coordinate. A later
+state-3 branch advances to 4, computes a final vector, and restarts the motion
+interpolator. The route dispatcher at `CS:DF98` returns early while the
+action state is 4. This makes state 4 a concrete landing-handoff checkpoint to
+capture, but the only live keypad-9 attempt so far began with no selected point
+and did not verify that checkpoint or any dungeon entry.
+
+An opt-in `CAPPO_PROBE_ORBIT_LAND_TICKS` diagnostic now sends keypad 9 despite
+missing marker metadata, then observes CAPPO's original timer and VGA state.
+On a fresh point-1 orbit, it recorded `DS:98BA=0→1→3`; at state 3 the phase
+still read 6, the saved request and selected marker remained `FFFF/FFFF`, and
+the point candidates were `FFFF/FFFF`. CAPPO's entry, zoom, and LAND dispatch
+words had changed to the dungeon screen handlers, but the full VGA frame
+matched neither the authenticated landing-transition frame nor the landed-
+dungeon frame. A longer run left the action at state 3 through 10,000 additional
+original timer ticks. This shows that an unselected Turn Right can enter a
+partial action path and switch dispatch tables; it is not evidence of a valid
+landing or playable dungeon. The probe runs only in the temporary data copy
+and does not relax the normal gate that requires CAPPO-resolved marker
+metadata before keypad 9.
+
+An opt-in `CAPPO_PROBE_ORBIT_LAND_SCANS` extension tests original make scans
+after that unselected action. In a separate run, keypad 8/2 and 4/6 changed the
+`DS:1663` map decoder's position between `(32,16)`, `(32,17)`, and `(33,16)`;
+the corresponding raw cell changed between `0xAE` and `0x9E`. However, the
+entire 64×32 region at `DS:1663:7CB3` contained 2,047 bytes of `0x1E` and only
+the current-position byte `0xAE`. That is an open default map, not a generated
+Captive dungeon. `captive_map_dump --dungeon-handoff` still rejected the dump
+because the required map/GM parameters were absent from dungeon DGROUP
+`DS=0x0E3F`. Thus the screen accepts direction input and updates coordinates,
+but it does not establish a playable or authentic landed state; the ordinary
+renderer also showed an empty void instead of the landed reference. The probe
+prints both segment decodes so these placeholder coordinates cannot be
+mistaken for the missing GM handoff.
+
+Disassembly also narrows what “selected point” means in these fields. Before
+the saved request is created, `CS:D5E2` writes the resolved marker type from
+`[SI+0x25B]` to `DS:92E6` and checks its discovery mask; it is not writing the
+screen cursor coordinates there. `DS:92E8` is a separate marker flag. `CS:E240`
+restores that type/flag pair, then combines the route index and marker type to
+derive a surface coordinate. Thus a cursor cell that resolves to a coordinate
+table entry is not enough: CAPPO must resolve an enabled marker record first.
+
+For a targeted local trace, prefix the route verifier with
+`CAPPO_TRACE_92CF=1`. After the original startup continuation, the harness
+reads the active `CS:DS:IP` and installs DOSBox-X's memory-change breakpoint at
+that run's `DS:92CF`; this avoids assuming a relocated data segment from a
+different runtime layout. A normal-timing local run reported
+`CS:0824 DS:1663 IP:05C2` and installed the watch at `1663:92CF`. It logs the
+byte transition and stopped `CS:IP` if it changes. This is a read-only watch;
+it does not set the game byte. A run with 10,000 original transit ticks
+reached phase 6 without a changed-byte event. A separate local start-and-route
+run selected original point 1 and also produced no changed-byte event during
+keypad 3, the verified pan sequence, or keypad 7.
+
+Static analysis places `0xDC42` in CAPPO's zoom-in handler (the manual's
+Climb Down / keypad 3 action; the earlier `0xE042` reference was an offset
+error). When the handler's low event flag is set and `DS:92CF` equals `0x5B`,
+it jumps to the conditional marker-reveal routine `0xE2E4`; otherwise it
+recomputes the cursor and zooms normally. Direct
+address references in the unpacked image contain reads of `DS:92CF` but no
+byte-sized store to that address. This is not a complete write audit:
+`DS:92CF` is the high byte of the word at `DS:92CE`, and the image also contains
+word operations at `DS:92CE` (including stores, exchanges, and a stack restore)
+that can change it. The only direct byte-sized store found in the unpacked
+image is at `0x85E1`: its routine first switches `DS` to the dungeon DGROUP
+`0x0E3F`, then writes `0x73`. That dungeon-local byte store does not explain the
+navigation value. The navigation segment's `0x5B` condition and its
+relationship to marker reveal remain unknown. Routine `0xE2E4` selects the
+first marker type whose discovery bit is absent from `DS:92F2` and enabled in
+the type-mask table at `DS:1456`; it finds a matching typed entry in the point
+records beginning
+at `DS:93F4`, centers it by animating map offsets through `0xE768`/`0xE786`,
+and finally sets the discovery bit. The animation draws the marker at
+`0xE0D6`. The live phase probe reports the full `DS:92CE` event word,
+`DS:92CF`, raw `DS:92D6/92D8`,
+`DS:92F2`, and the `DS:98F0/98F2` reveal-animation state alongside the
+landing-point lookup. Cross-references show that `92D6/92D8` are shared event
+scratch, not a stable pair of map coordinates. `0x4E36` copies fields from a
+selected record at `[SI+2]`/`[SI+4]`; `0x7410` copies a matched event record;
+`0x8419` reads event fields after a dungeon map-cell lookup; and `0x6D62`
+copies the active event word at `92CF` and `92D1` into those slots. The helper
+at `0x8F03` also constructs the same scratch pair from its caller's event
+arguments. `0x6DBC` consumes the low byte of `92D6` as the high byte of event
+word `92CE`, and the dispatcher at `0x84C1` exchanges that word with a
+selected event record. The literal `0x005B` is stored into `92D6` by the
+`0x7840` branch of the dungeon cell-interaction path. This narrows the known
+producers to event/component machinery, but it does not identify which player
+control supplies the reveal event in the holomap. A fresh read-only scan of
+the authenticated 143,532-byte unpacked module finds `0x7846` as its only
+immediate `mov ax,0x005B` assignment and no immediate byte store of `0x5B` to
+`DS:92CF`. This is a static immediate search, not proof against an indirect or
+data-driven event write, because word copies and exchanges can still populate
+`92CF` through `92CE`.
+
+In a new 10,000-tick live route through point 1,
+CAPPO reached orbit and the verifier searched every matching cursor position
+at scales 7, 8, 6, and 5, then checked scales 4 through 0. Normal zoom-in and
+cursor movement left `DS:92CF=0`, `DS:92D6/92D8=0`, `DS:92F2=1`, and
+`DS:98F0=0`; no landing metadata appeared and keypad 9 was withheld. Thus the
+`0x5B` branch was not reached by keypad 3 during this ordinary orbit/zoom path,
+and the revealed marker type is still unknown. The live route verifier
+continues to require CAPPO-resolved landing metadata before sending keypad 9.
+
+The holomap probe above uses only keyboard scan codes, so it did not exercise
+CAPPO's separate mouse dispatcher. Static analysis of `CS:81DC`–`CS:84C1`
+shows that this dispatcher checks clicks against ten rectangles in the original
+UI table, but the sampled holomap DGROUP has a zero component base at orbit
+phase 6. The unpacked
+local EXE's two direct writes to `DS:8DC1` occur at `CS:6A59` and `CS:A27A`,
+after those routines switch to dungeon DGROUP `0x0E3F`; the watched navigation
+segment did not acquire a component base during the tested route. Therefore
+the rectangle table alone does not identify a holomap control. A nonzero
+component base is derived from the selected-component index in the sampled
+dungeon paths; its zero value in the holomap DGROUP does not establish whether
+another segment has corresponding records. When a live component base exists,
+a matching entry selects one of its event slots, and the dispatcher exchanges
+that slot's two-byte event value with `DS:92CE`.
+The call graph narrows this further: `CS:6A05` explicitly loads `DS=0x0E3F`
+before `CS:6A59` derives the component base, then reaches the shared handler at
+`CS:808E`. The `CS:6D38` route jumps to that handler only when the selected
+component word `DS:8DB7` is nonzero; otherwise it checks `DS:8D03` and can
+continue through the screen's indirect action target at `DS:8D57`. Orbit phase
+6 reports that target as `CS:DC42` and keeps `DS:8DB7/8DC1` zero. So the
+idle orbit snapshot starts with no selected component or component base. The
+keyboard dispatcher at `CS:67EF` maps scans `0x3B`–`0x3E` (F1–F4) to component
+indices 1–4 and calls the selector at `CS:564B`. A focused live F1 probe then
+reported `DS:8DB7=1` and `DS:8DC1=0x8DC7`. Its active record contained the
+initialized event word `0x6300` in slot 0 and zero in the remaining nine
+slots; `DS:92CF` stayed zero, discovery stayed `1`, reveal stayed inactive,
+and landing data stayed `FFFF/FFFF`. Thus F1 makes the component path reachable
+from orbit, but the observed default event does not satisfy the `0x5B` reveal
+gate.
+That F1 result is now compared with live F2–F4 probes in the same point-1
+orbit. Scans `0x3B`–`0x3E` selected component groups 1–4 at record bases
+`0x8DC7`, `0x8ED5`, `0x8FE3`, and `0x90F1`. Each group had the same initialized
+event word `0x6300` in slot 0, zeros in the other nine clickable slots, and
+zeros in state slots 10–23; none of the ten event lists contained `0x5B`.
+After every selection, the event word and upstream event scratch remained
+zero, discovery stayed at `1`, reveal stayed inactive, and landing data stayed
+`FFFF/FFFF`. This rules out the four default orbit component groups as the
+source of the missing `0x5B` event in this Mission 0001 route. The control or
+mission event that reveals the landing marker remains unidentified.
+The rectangles' final bytes select event-slot indices, not direct navigation
+marker types. No live click has yet been shown to put `0x5B` in `DS:92CF`.
+An additional timer-scheduled guest click placed the DOS mouse-driver pointer
+at the nominal Pyramid control center `(226,94)` during phase 6. The diagnostic
+armed breaks at both the indirect zoom target `CS:DC42` and the component event
+exchange `CS:84C1`, but neither handler was reached before the probe timed out.
+This does not authenticate that the requested position became CAPPO's physical
+mouse position, so it is inconclusive about Pyramid behavior and marker reveal;
+it shows only that this guest-mouse probe cannot currently establish that click
+path. No keypad-9 command was sent.
+The phase-6 `DS:9B76` rectangle table itself contains ten coordinate ranges:
+`(63,65)..(79,81)`, `(63,83)..(79,107)`, `(81,83)..(95,100)`,
+`(79,103)..(95,114)`, `(71,113)..(87,133)`, `(71,136)..(87,148)`,
+`(47,83)..(61,100)`, `(47,103)..(63,114)`, `(56,113)..(72,133)`, and
+`(56,136)..(72,148)`; their final-byte types are `1,2,3,6,4,5,3,6,4,5`.
+Because the sampled component base is zero, these rectangle bytes do not
+provide the corresponding event words until a component group is selected.
+The `--components` dump mode still prints the rectangle geometry when the
+event-record pointer is absent.
+The route verifier supports `CAPPO_TRACE_COMPONENT_DS=0E3F` to watch the
+component pointer in the DGROUP used by the static writers, rather than only
+at the live holomap `DS`. A fresh point-1 run through 10,000 original timer
+ticks installed memory-change watches on both bytes `0E3F:8DC1` and
+`0E3F:8DC2`. Neither byte changed from CAPPO handoff through phase 6. This
+rules out a nonzero component-pointer transition at those two bytes during
+that tested route; it does not identify a holomap event source or prove what
+other component records contain.
+The remaining probe must identify the navigation-specific event source and
+correlate it with a resulting change in `DS:92F2`/landing metadata before
+assigning any control marker-reveal meaning. The local expect harness supports
+relative mouse motion and button events, but prior guest-I/O clicks changed
+the map action without revealing a marker.
+
+A fresh 2,400-original-tick point-1 run reached authentic orbit phase 6 and
+preserved a local memory dump for static record inspection. The initializer at
+`CS:D7CC` walks 24 four-byte event slots in each of the three records beginning
+at `DS:8DC7`, `DS:8ED5`, and `DS:8FE3`; its helper at `CS:D84E` clears a slot only
+when its event word's high byte is `0x5B`. In the live `DS=0x1663` orbit dump,
+only slot 0 of each record was nonzero (`0x6300`); none contained `0x5Bxx`, and
+the selected-component and component-record pointers remained zero. Thus this
+resettable object-event array is not the reveal source in the observed orbit
+checkpoint. The global rectangle table still has no live component base, and
+the input that delivers `0x5B` to the zoom-in reveal branch remains unknown.
+The probe used only the user's local CAPPO.EXE; the dump stayed in a temporary
+local directory and was not added to the repository.
+
+A separate orbit-stage DOS mouse probe distinguishes pointer delivery from
+CAPPO's hit test. Its first INT 33h request `(454,188)` was outside the
+profile's configured 320×200 range and is not hitbox evidence. A corrected
+request `(227,94)` read back as `(226,94)` with button mask `1`. Both
+timer-scheduled clicks ran during phase 6 and left CAPPO's map cursor at
+`(20,103)`; `DS:92E6/92E8` remained `FFFF/FFFF`, `DS:92CE` had no observed
+write, and the landing request remained `(0,0)`. The corrected click reached
+the map cursor path but did not identify a Pyramid hitbox or reveal a landing
+point. It does not authorize keypad 9. The TSR and runtime dumps stayed in
+temporary local directories. A read-only watch on the upstream event scratch
+`DS:92D6` also observed no write during the corrected click.
+
+The earlier debugger-only `MOUSE_DX/DY` run left candidate `CS:001C/001E` at
+`(160,100)` and produced no `DS:92CE` write; those paused writes were not
+interactive mouse evidence. The revised `tools/verify_captive_live_mouse.sh`
+uses a temporary guest TSR to emit the same integration-device events during
+unpaused CAPPO execution. Four checkpoint dumps show the navigation transform
+unchanged after relative X/Y motion, then changed from `(8,72,56)` to
+`(8,32,67)` on button-down and unchanged on button-up. The candidate
+`CS:001C/001E` words remained `(160,100)`, and `DS:92CE` stayed zero. This
+proves that the guest integration-device sequence reaches a CAPPO map action,
+but it does not establish physical host-mouse parity or identify a `0x5B`
+marker-reveal click. The active holomap click rectangles still need to be
+correlated with discovery and landing state.
+
+A local scan of the active CAPPO code segment (`CS=0x0824`) refined the
+word-level `DS:92CE` writers. Runtime instructions at `CS:6D9F`, `7157`,
+`7751`, and `8600` clear the word; `CS:6DBC` constructs it from the low byte
+of `DS:92D6` in `AH`, so that source byte becomes `DS:92CF`; `CS:84C1`
+exchanges the whole word with `BX`; and `CS:B48B` restores a word previously
+saved on the stack by the surrounding routine. This explains why a byte-only
+store search misses possible changes to `92CF`, but does not yet identify which
+path supplies `0x5B`. The local expect harness supports read-only memory-change
+watches on `DS:92CF`, the whole `DS:92CE` word (`CAPPO_TRACE_92CE=1`), and the
+upstream event scratch word `DS:92D6` (`CAPPO_TRACE_92D6=1`) so writer IPs can be
+correlated with original inputs. `92D6` is useful when a handler updates the
+event source before a later dispatcher copies it into `92CE`. The word-level
+watch still
+was active during a 10,000-tick point-1 transit to phase 6 and the exhaustive
+reachable cursor/table sweep at scales 7, 8, 6, 5, and 4 through 0. The phase
+probe recorded `92CF=0`, `92D6/92D8=0`, discovery mask `1`, reveal inactive,
+and point data `FFFF/FFFF` at the tested candidates. No changed word or
+writer-IP event occurred. This rules out the tested route,
+orbit wait, zoom, and reachable table positions as triggers for the `0x5B`
+condition, but not other in-game controls or mission events.
+
+A fresh point-1 transit enabled `CAPPO_TRACE_92D6=1`; the expect log confirmed
+the watch was installed on the active `DS=0x1663`. It reported no value change
+during 10,000 original timer ticks, orbit scans `0x39` (Space), `0x0F` (Tab),
+or `0x52` (keypad 0), and relative mouse X/Y plus button down/up. At the final
+checkpoint `DS:92D6/92D8` remained zero, `DS:92CF` remained zero, the reveal
+stayed inactive, and landing data remained `FFFF/FFFF`. The tested mouse
+button still moved the map cursor to `(20,103)`. Follow-up relative moves aimed
+at the gold center control (`dx=3, dy=-46` and `dx=131, dy=-96`, split into
+supported deltas) left the live map cursor at `(76,92)`; button down then
+selected `(20,103)` in both runs. These route probes send the integration writes
+while the DOSBox-X debugger has paused guest execution, a mode in which its
+mouse-motion handler ignores movement. They do not establish where a normal
+unpaused CAPPO pointer would land and cannot count as Pyramid-click tests. The
+separate guest-timer probe does run unpaused: its candidate pointer words stayed
+at `(160,100)` after `dx=40, dy=20`, while button-down changed CAPPO's map
+transform from `(8,72,56)` to `(8,32,67)`. This confirms that the guest-I/O
+button reaches CAPPO, but does not identify a physical mouse position or the
+Pyramid event. Landing metadata remained absent in both probe types.
+
+The guest TSR can request a mouse position through INT 33h function 4 and read
+it back with function 3. An earlier probe requested `(454,188)`, which exceeds
+the configured 320×200 range. A later in-range request `(227,94)` read back
+as `(226,94)`.
+CAPPO's candidate `CS:001C/001E` words nevertheless remained `(160,100)`. The
+button-down checkpoint changed the navigation transform to `(8,32,67)`, while
+`DS:92CE` stayed zero, discovery stayed `1`, and landing data became
+`FFFF/FFFF`. This proves that DOS accepted the requested pointer position, but
+does not prove CAPPO used it for the Pyramid hit test; the marker-reveal event
+is still unidentified. The probe is opt-in via
+`CAPPO_MOUSE_POINTER_X`/`CAPPO_MOUSE_POINTER_Y` on
+`tools/verify_captive_live_mouse.sh` and is not part of gameplay.
+
+The sequence harness accepts `CAPPO_DOSBOX_PROFILE` as a diagnostic-only
+override for controlled input experiments; the repository profile remains the
+default. Repeating the guest-timer probe with DOSBox-X's documented
+`mouse emulation=always` setting produced the same result: all four TSR events
+were sent, candidate pointer words stayed at `(160,100)`, and the map
+transform changed only on button-down. That configuration change therefore
+does not authenticate a Pyramid click or supply physical host-mouse input.
+
+The phase report includes CAPPO's indirect Enter target at `DS:8D55`, the
+keypad-3 dispatch target at `DS:8D57`, and the active component pointers. At
+orbit phase 6, `DS:8D55=0xDC85` and `DS:8D57=0xDC42`, confirming the active
+keypad-3 branch is CAPPO's zoom-in handler. Sending scan `0x51` at the selected
+Mission 0001 orbit target reduced map scale from 7 to 6 and moved the cursor
+from `(76,92)` to `(80,128)`, while `DS:92CE`, `DS:92D6/92D8`, discovery,
+landing request, and point data remained unchanged. This confirms the handler
+was dispatched but does not explain the missing `DS:92CF=0x5B` marker trigger.
+
+A fresh private-copy run continued that same authentic Mission 0001 route and
+sent eight consecutive keypad-3 scans through the normal live keyboard FIFO.
+CAPPO stepped through map scales 7, 6, 5, 4, 3, 2, 1, and 0; the map cursor
+expanded from `(76,92)` to `(584,4664)`. At every step, marker data remained
+`FFFF/FFFF`, `DS:92CF` stayed zero, and no landing request or reveal state was
+set. At scale 0, the route verifier again withheld keypad 9. This rules out
+ordinary zooming through the complete scale range as the missing marker-reveal
+event; it does not identify the Pyramid input or complete landing.
+
+A second valid Mission 0001 point-table route (entry 43) also reached authentic
+phase 6 after 2,400 original timer ticks. Its cursor and target differed from
+entry 1, but `DS:92E6/92E8` still read `FFFF/FFFF`, `DS:92CF` stayed zero, and
+the verifier withheld keypad 9. Extending the observation to 10,000 requested
+ticks did not change this: CAPPO had already reached phase 6 at tick 2,400 and
+remained without a selected landing point. Thus the missing marker is not
+specific to the point-1 route. Both probes used fresh private copies and the
+user's local CAPPO.EXE; no game data or dumps were added to the repository.
+
+The route verifier now accepts CAPPO point-table indices 1 through 150. It
+searches the live point table at map scales 7 through 0, derives a reachable
+cursor cell from that same dump, and sends the corresponding original keypad
+pan scans. Re-running point 1 resolved index 1 and reached authentic phase 6
+after 2,160 ticks. Candidate index 128, the statically identified next base
+reveal point, had no reachable cursor cell at any tested scale and was rejected
+before ORBIT. This does not identify a landing marker or replace the separate
+marker-discovery action.
+
+The adjacent Enter target was
+`DS:8D55=0xDC85`, while
+`DS:8DB7=DS:8DC1=0`. Scan `0x1C` left that target unchanged and moved the map
+cursor from `(76,92)` to `(76,91)`; it did not center on the Swan. A separate
+debugger-backed mouse sequence (`dx=67, dy=-6`, button down/up) moved the cursor
+to `(20,103)`, without changing `92D6`, discovery, component state, or landing
+data. DOSBox-X ignores the relative movement while this debugger is paused, so
+the input does not establish a pointer position at the Pyramid button. The
+actual PC Pyramid control event remains unidentified.
+
+A later unpaused guest-timer probe aimed at the visible LAND label in the
+checked-in authentic orbit frame. It requested INT 33h position `(245,73)` and
+the DOS mouse driver reported `(244,73)` immediately before the integration
+button-down/up event. CAPPO remained in phase 6 with `DS:92CF=0`, `DS:92CE=0`,
+no reveal, no landing request, and point data `FFFF/FFFF`; its map cursor moved
+to `(20,103)`. Thus that visible label coordinate is accepted by DOS but does
+not trigger CAPPO's landing action. The prior paused breakpoint captured
+`CX=160`, `DX=0x0164` at `CS:DC42`; disassembly shows `CX`/`DL` are pointer X/Y
+and `DH&1` is the button state, so that event was a center-screen click
+`(160,100)`, not an out-of-range Y coordinate. In both paths, with
+`DS:92CF=0`, the dispatcher takes `CS:D539` rather than the landing handler at
+`CS:E2E4`. The required reveal event or exact active LAND hitbox remains
+unresolved. A second unpaused probe clicked `(245,80)`, in the center of the
+green control immediately below the label; DOS reported `(244,80)`, and CAPPO
+ended with the same phase, event, discovery, reveal, and landing state. Neither
+the label nor the apparent button center alone supplies the required event.
+However, a code breakpoint at `CS:DC42` during an unpaused guest-timer click
+requested at `(234,80)` captured `CX=160`, `DX=0x0164` (pointer `(160,100)` and
+button-down). Repeating with relative integration motion `(74,-20)` before the
+click produced the same registers. DOS INT 33h readback had accepted `(234,80)`
+in the positioned probe, but CAPPO's dispatcher still saw the center. Thus
+these guest I/O probes verify button delivery only; their screen-coordinate
+requests are not valid control hitbox tests. Use actual DOSBox window mouse
+events or another coordinate-bearing path before drawing conclusions about the
+LAND hit target.
+
+The installed DOSBox-X is v2026.07.02. Its matching source confirms that the
+integration-device X/Y commands call `Mouse_CursorMoved`, while button input is
+injected separately. `Mouse_CursorMoved` returns immediately when the
+DOSBox-X debugger is active, so relative movement injected at a debugger prompt
+cannot position CAPPO's pointer. This explains why paused `MOUSE_DX/DY` probes
+must not be treated as hit tests. It does not explain the separate observation
+that an INT 33h function-4 position read back correctly but the subsequent
+CAPPO callback still received center coordinates; that remains unaccounted for.
+See the [matching integration-device implementation](https://github.com/joncampbell123/dosbox-x/blob/dosbox-x-v2026.07.02/src/ints/bios.cpp#L1144-L1149)
+and [mouse-motion debugger guard](https://github.com/joncampbell123/dosbox-x/blob/dosbox-x-v2026.07.02/src/ints/mouse.cpp#L872-L876).
+
+**Clarification:** the guest-timer TSR probes described above and below were
+driven by `captive_dosbox_sequence.expect`, which starts DOSBox-X with
+`-break-start -set debuggerrun=debugger` and advances frames using debugger
+`VRT` commands. The guest CPU executes between stops, but the debugger remains
+active during that execution. Those probes therefore do not demonstrate
+relative mouse movement in normal, debugger-disabled runtime. Their observed
+button-down map-transform change remains valid evidence that the guest-injected
+button reached a CAPPO map action. INT 33h position readback is still not
+evidence that CAPPO's hit-test callback received that position.
+
+A follow-up run of `verify_captive_target_route.sh` against the user's local
+`/Users/bosse/.opencaptive/captivedebug/captive` installation requested 10,000
+transit ticks and a 5,000-tick orbit sweep. A normal CAPPO DOSBox-X window was
+already running, so the harness opened a second debugger-controlled instance.
+That instance did not emit its first `CAPPO live timer advanced` acknowledgement;
+its session log continued showing debugger IRQ activity without a completed
+checkpoint. The diagnostic was stopped before it could report a phase or
+landing state. This is a harness/startup-or-runtime issue, not evidence about
+CAPPO's route or landing behavior. No game files were changed, and no dump from
+this attempt was retained in the repository. Retry this harness only after
+resolving the competing DOSBox-X session or improving its startup/checkpoint
+handshake.
+
+A follow-up orbit probe requested the original reference ring center `(56,122)`
+through INT 33h; the TSR read back `(56,122)` with button 1. The armed
+`CS:DC42` breakpoint nevertheless captured `CX=160`, `DX=0x0164` (CAPPO's
+center pointer `(160,100)`, button-down). The click therefore did not reach
+the white ring in CAPPO's dispatcher. It left `DS:92CF=0`, `DS:92CE=0`,
+discovery mask `1`, reveal inactive, and landing data invalid. This confirms
+that positioning the DOS mouse-driver cursor is insufficient for a hitbox
+probe in the current DOSBox-X integration path; it says nothing about whether
+the visible ring is landable.
+
+For reproducible capture, `CAPPO_TRACE_MOUSE_DISPATCH=1` now arms the active
+`CS:DC42` breakpoint before transit when a local `CAPPO_MOUSE_PROBE_TSR` is
+supplied. A phase-6 run with the TSR positioned at `(234,80)` and a separate
+run using relative integration motion `(74,-20)` both reached the breakpoint
+on button-down with `CX=160`, `DX=0x0164`. The DOS pointer-position API and
+relative integration events therefore do not carry pointer coordinates into
+this CAPPO dispatcher. The script prints only when the armed breakpoint is
+actually reached, plus the register snapshot. This instrumentation is
+diagnostic-only and writes no CAPPO memory.
+
+The read-only `captive_cappo_unpack` analysis helper authenticates the local
+CAPPO.EXE against its known digest and writes the expanded image only to an
+explicit caller-selected path. It is intended for local reverse engineering;
+normal gameplay still expands the image in memory. Running it against
+`/Users/bosse/.opencaptive/captivedebug/captive/CAPPO.EXE` produced 143,532
+bytes. Disassembly of that image confirms that dungeon routine `CS:6F53`
+dispatches on the cell code returned in `CH`; it is not the keyboard scan
+dispatcher. The earlier label “main dispatcher” and scan-specific breakpoint
+at runtime `0824:6BB1` were based on that mistaken interpretation and have
+been removed from the live harness.
+
+A local LZEXE disassembly identified one path that loads `0x005B`: dungeon
+cell dispatch at `CS:6FB1` compares returned map-cell code `CH` with `0x2E`
+and branches to `CS:7811`; `CS:7840` then stores `0x005B` in `DS:92D6` and
+continues through `CS:71A1`. Before storing the value, the dungeon interaction
+requires `DS:931E<=1`, the position at `DS:5E95` must match one of two entries
+at `DS:601D`, and `CS:B444` must return zero. `CS:2AAD` supplies the cell code
+from the map at `DS:7CB3` using `DS:5E80/5E82`. These are dungeon-DGROUP fields
+(`DS=0x0E3F`), not the identically numbered offsets in the measured holomap
+segment (`DS=0x1663`). The previous live probes sent keyboard scan `0x2E` and
+therefore did not exercise this cell-code branch. Those probes only establish
+that the key itself left orbit event and landing state unchanged. This static
+dungeon path does not explain the holomap's `DS:92CF=0x5B` marker trigger; that
+trigger remains unresolved, and the cell-code match must not be used to
+fabricate a landing marker or transition.
+
+An earlier `CAPPO_TRACE_DISPATCH=2E` run confirmed only that the live scan
+reached the IRQ/input dispatcher at `CS:0824 IP:6633`; its `CX=0` snapshot was
+not evidence of entry into `CS:6F53`. The attempted breakpoint at `0824:6BB1`
+did not fire. Since the cell-code branch at `CS:6FB1` is part of dungeon
+interaction, that non-hit in orbit is expected and says nothing about
+`CS:B444`. The orbit scan left event and landing fields unchanged, but the
+holomap marker event source remains unidentified.
+
+Static follow-up on the nearby dispatcher clarified one potentially misleading
+cross-reference. `CS:2AAD` loads `CL/BL` from `DS:5E80/5E82`, calls the
+coordinate helper at `CS:2A8B`, then reads `CH` from `DS:7CB3 + y*64 + x`.
+This is a map-cell lookup. Although `CS:6F53` compares that returned `CH`
+against event-like values, this path is not a keyboard scan decoder. The
+addresses are relative to the active data segment. `DS:7CB3` is established
+as the dungeon map in the dungeon DGROUP (`DS=0x0E3F`); the measured holomap
+uses `DS=0x1663`, so the same offset cannot be assumed to name the same map.
+One phase-6 dump had `DS:5E80/5E82=0/0` and zeroed candidate position words;
+the byte at `DS:1663:7CB3` was `0x00`. That observation does not identify the
+holomap's map base or prove that this lookup ran on those operands. Recover
+the live code/data segment and lookup operands before assigning semantics to
+the holomap cell value. This earlier phase-6 probe did not resolve landing;
+the later live DDEF-projection route and dungeon-map movement check are recorded
+in [Fresh live Mission 0001 point selection and active-map response](#fresh-live-mission-0001-point-selection-and-active-map-response).
+The separate orbit marker-reveal event source remains unidentified.
+
+Timer-driven route polling now waits for the harness's explicit
+`CAPPO live timer advanced: N` acknowledgement and a complete 1 MiB dump. It
+does not require an unrelated byte elsewhere in the whole memory image to
+change during every timer interval. Input probes still require a changed dump
+before their state is interpreted.
 
 The native compatibility path does not convert the landing transition into
 `STATE_GAME` after a fixed delay. The production live path changes mode only
 after a real DOSBox-X/CAPPO VGA handoff; a captured dungeon frame is accepted
 as runtime evidence only when the original dump passes the authenticity gate.
 
-In native reference mode, the space-navigation cluster is no longer a dead
-end: keypad 8/2/4/6 and the corresponding on-screen arrows emit CAPPO's
-matching original scans and move the logged
-cursor, and keypad 7 records the original `FLIGHT PATH SET` action when that
-cursor is on the real green target. A second explicit `ORBIT` command is not
-treated as arrival without a live CAPPO handoff; keypad 9 before that point
-remains the original `SWAN NOT YET IN ORBIT` condition. This is an input-driven
-reference state, not a timer, procedural arrival, or generated planet/dungeon.
-The separate DOSBox-X dump loader still requires an exact VGA match before it
-accepts a live runtime handoff.
+Native holomap input does not yet have an authenticated map projection or
+route model. OpenCaptive therefore no longer changes to the separate Butre
+checkpoint based on proximity between a local cursor and a marker's image
+coordinates. A local keypad-7 action now records a route only when the cursor
+projects exactly onto a decoded Mission 0001 point and advances the recovered
+native flight model to its verified phase-6 orbit checkpoint. This does not
+authenticate any landing marker or GM dungeon handoff. A live CAPPO checkpoint
+remains useful for diagnostics, but it does not supply those missing native
+landing and dungeon transitions.
+
 
 ## PL5 graphics
 
@@ -505,11 +1570,12 @@ status text, procedural planets, generated rosters, or a compatibility map.
 The native fallback holds the verified CAPPO flight and landing transitions
 and never advances them on a timer. A complete live handoff still requires a
 DOSBox-X dump recorded after the real orbit or landing action, with the
-original CAPPO VGA surface populated at `A000:0000`. When that dump is
-reloaded, OpenCaptive compares the complete 320×200 VGA surface against the
-corresponding real checkpoint. Only an exact orbit match enters orbit, and
-only an exact landed match enters the landed view; any other dump remains in
-the current transition.
+original CAPPO VGA surface populated at `A000:0000`. The current native
+reference adapter compares the complete 320×200 VGA surface against checked-in
+fixtures. This rejects a planet-specific orbit frame even when the live dump's
+`DS:98E0=6` and original `SWAN NOW IN ORBIT` message authenticate orbit. The
+adapter still needs semantic decoding for dynamic orbit frames; only the
+landed view remains gated on a real landed checkpoint.
 
 The original-mode runtime now executes the recovered descriptor bands through
 the same 160-byte work-row layout used by CAPPO. The compositor is wired after
@@ -654,6 +1720,12 @@ The default segment is `0x0E3F`, matching CAPPO's original game-loop DS reset.
 No dump bytes are bundled and the tool is never used as runtime
 game data.
 
+For live routes where CAPPO's active segment differs from GM's fixed DGROUP,
+`captive_map_dump --raw-window MEMDUMP.BIN DS-segment-hex` prints the player's
+coordinates and the surrounding 5×5 raw cells without requiring the stricter
+GM handoff signature. This is diagnostic only: a valid CAPPO map in another
+segment does not become an authenticated dungeon handoff by being decoded.
+
 The same boundary now reproduces CAPPO's 5×5 copied neighbourhood from
 `DS:7CB3` using the four orientation branches at `0x1818`. Outside-map cells
 are reported separately instead of being replaced with a guessed wall or
@@ -776,6 +1848,205 @@ Captive game frame is therefore accepted only from a real DOSBox-X memory dump
 or from a hash-verified original reference frame. Missing runtime bytes leave
 the unsupported portion empty; they are never replaced by a generated map,
 landing point, dungeon, roster or story sequence.
+
+## Original droid character setup
+
+The hash-verified local CAPPO image contains the prompts `NAME YOUR CHARACTER:`,
+`DEXTERITY`, `VITALITY`, and `WISDOM` (unpacked image offsets `0x1A24D`,
+`0x1A492`, `0x1A4A4`, and `0x1A4B6`; the latter two offsets point at the
+preceding encoded display marker). Part Three of the local English manual
+explicitly scopes this flow to new droids connected through BodyLink: naming
+one initializes its Vitality, Dexterity, and Wisdom, and it starts with
+Robotics and Brawling at grade 1. This is evidence for adding a connected
+droid, not for the initial Mission 0001 roster or for the four runtime records'
+field layout. Nearby strings mention assigning and initiating a DROID CHIP,
+but those strings alone do not identify the Mission 0001 flow. The statically
+traced object/name handler below is a candidate chip path; its first-base
+invocation and runtime-record effects remain open.
+
+The initial Mission 0001 onboarding is now separately documented by the
+Captive Atari start guide and its linked game screenshots: the player reaches
+Butre, lands, enters the first base, and initializes the initially inactive
+droids by placing each droid's chip on the brain socket on the left side of its
+head, then entering a name. The guide specifies names of up to 19 characters;
+the screenshots describe all four droids being named. The game's item
+reference says a droid chip holds that droid's name and skills. These sources
+establish the user-visible onboarding sequence, but do not identify which
+CAPPO routine activates the four initial droids or map each inactive droid's
+saved body parts, inventory and health. OpenCaptive must model the
+inactive droids and this chip/name transition before the native dungeon is a
+playable Captive campaign; it must not activate them with generated names or
+invented starting statistics.
+
+Static disassembly of the hash-verified PC CAPPO image confirms the name
+calculation in the routine at `CS:B60B`. The selected record address is
+`DS:91FF + (word[DS:AE54] - 1) * 0x22`; the routine copies the NUL-terminated
+name to offset `+0x0C` in this record and writes `0x0101` at its start. It folds
+each name byte and the terminating NUL into a 16-bit state using
+`state = state * 0x5E5 + 0x29` with 16-bit wrap, then advances the state once
+for each of three consecutive result bytes. For each result it multiplies the
+low 16-bit state by 13 and stores bits 16–23 of that 32-bit product plus 3,
+with byte wrap. The routine writes the three values at record offsets
+`+9..+0B`; the surrounding name/stat text identifies these as the name-derived
+character values. The third value at `+0B` is Wisdom: the documented
+characteristic order ends with Wisdom, and the XP-award routine uses this byte
+as its multiplier. The first two values remain in raw record order in the
+native model. The linked MaxSkills utility uses a 32-bit accumulator, but its
+low 16 bits follow the same recurrence and are what this CAPPO routine uses.
+
+This `0x22`-byte name record table starts at `DS:91FF`, exactly after the four
+`0x10E`-byte runtime records ending at that address. The helpers at `CS:842D`
+and `CS:8451` copy the first 17 words between this table and the currently
+selected runtime record at `DS:[8DC1]`. This authenticates name-record
+serialization and a selected-droid read/write path, but not which table slot
+corresponds to each inactive droid, how the records are activated, or whether
+first-base chip placement uses this routine.
+
+A nearby input handler provides a possible droid-name edit path. At `CS:81F9`
+it calls `CS:842D`; the helper checks byte `+0x93` of the selected runtime
+record for `0x63` and copies 17 words between that record and its `0x22`-byte
+name record. In the adjacent event dispatcher at `CS:880C`, global event
+`DS:92CF == 0x63` selects the name-record rendering path and uses
+`DS:92D1` as its slot. This identifies `0x63` as a name-event value in these
+paths, not as the DROID CHIP's item ID. If the selected record has no
+registered slot, the handler calls the text-entry helper at `CS:B444` with
+the next one-based slot. On success it increments `DS:9287`, records the slot
+in `DS:92D1`, then calls `CS:8451` to copy the name record back to the selected
+runtime record. The name commit at `CS:B60B`
+writes `0x0101` in the record's first word; this matches the manual's starting
+Robotics and Brawling grades of 1. This is a plausible droid-name editor, but
+no evidence yet connects it to placing a physical droid chip in an inactive
+droid's brain socket or identifies the slot-to-four-record activation path.
+
+OpenCaptive exposes this bounded calculation as `captive_name_stats()` and
+`captive_droid_initialize_character()`. A direct 16-bit Unicorn run of the
+authenticated local CAPPO routine found that its loop hashes the terminating
+NUL as one final input byte; the native port now does the same. CAPPO and
+native results match for one-, five-, and 19-byte inputs. The character helper
+copies the name-record values and sets Robotics/Brawling to grade 1, but leaves
+HP, equipment, body state, and active status untouched. It is not yet called
+from the untraced first-base chip path.
+
+The static call chain into the selected-droid name editor is now traced, but
+the first-base invocation has not been observed in a live CAPPO session. Do not
+equate this result with full droid activation: the four initial records' names,
+active/inactive state, body parts, inventory, health and mapping still need
+source-backed recovery. A controlled CAPPO chip/name interaction and memory
+comparison would confirm the first-base relationship and runtime writes.
+
+A read-only post-LAND probe on 2026-12-09 sent raw scan `0x3B` (F1) after
+CAPPO's active map reached `(22,20)` facing the first-base iris. In the live
+navigation segment `DS=0x1663`, this selected component 1 and set the component
+record pointer to `0x8DC7`; the player position and action state stayed
+unchanged. Rendering that same 1 MiB snapshot showed the original droid-body
+and inventory panel. Its selected component exposes the first rectangle
+`(63,65)..(79,81)` with event word `0x6300`; the other nine event slots were
+zero. This links F1 and the visible panel to the component/name-event system,
+but it does not prove that the rectangle is the brain socket, that `0x63`
+activates a droid, or that the selected CAPPO record maps to the initial
+roster. Earlier relative-motion probes did not establish an absolute pointer,
+and a debugger-driven `INT 33h` call returned the wrong coordinates; both are
+discarded as hit-test evidence. A guest-timer TSR called DOS INT 33h function 4
+with `(71,73)`; function 3 then reported `(70,73)` while the left button was
+held. This proves the DOS mouse driver accepted that position. It does not
+prove CAPPO received it: the route harness runs DOSBox-X with the debugger
+active and advances the guest with `VRT`, and the matching DOSBox-X source
+shows that mouse cursor motion is ignored while its debugger is active. The
+earlier debugger caveat above applies here too. CAPPO reached `CS:0897:84C1`
+with `AX=BX=CX=DX=0`, `SI=5EA7`, and `DI=8E29`; the event word and selected
+slot were zero, but the snapshot contains no coordinates proving this was a
+hit on the registered rectangle.
+
+A follow-up waited 64 DOSBox-X VRT frames so the TSR could emit the scheduled
+button-up after five guest `INT 1Ch` ticks. The final DOS mouse report was
+`(70,73)` with buttons `0`, and `sent_mask=0x0C` confirms both button edges.
+`DS:92CE` and the selected event word remained zero in the observed snapshots.
+This verifies delivery to the DOS mouse API only; it does not authenticate a
+CAPPO hit, delivery of event `0x6300`, the rectangle's identity as the brain
+socket, or droid activation. The original executable was mounted read-only and
+the runtime snapshot stayed under `/tmp`.
+
+A read-only Mission 0001 point-1 run on 2026-12-09 reached the active CAPPO map
+at `DS=0x1663`, player `(23,18)`, callback `CS:44CE`, with LAND action state 3.
+The paired 1 MiB dump was also inspected at both this active segment and the
+candidate dungeon DGROUP `0x0E3F`. At `0x1663`, all four name records were zero;
+runtime regions at the proposed droid-record offsets did not reproduce the
+constructor's known 1/3 and 2/4 byte-identical pairs. At `0x0E3F`, the four
+name records contained nonzero bytes but none matched the known `CS:B60B`
+signature (`0x0101` plus a 1–19 character NUL-terminated ASCII name); its
+four proposed runtime records also did not match either constructor pair, and
+the selected-record pointer did not point to one of them. These two segment
+views therefore provide no authenticated droid roster or activation state.
+The original data drive was mounted read-only. The memory image stayed in
+`/tmp` and its contents were not added to the repository.
+
+References: [Captive start guide](https://captive.atari.org/Main/StartGame/StartGame.php),
+[Captive droid inventory](https://captive.atari.org/Droids/Inventory.php),
+[Captive item reference](https://captive.atari.org/Tools/Items/Items.php),
+[Captive Tools / MaxSkills](https://captive.atari.org/Miscellaneous/Tools/Tools.php), and
+[MobyGames Captive screenshots](https://www.mobygames.com/game/5330/captive/screenshots/).
+
+Static call-site tracing gives a separate, source-backed view of CAPPO's
+runtime records. The setup at `CS:4260` switches to `DS=0x0E3F`, calls the
+save-buffer/droid-record constructor `CS:49C8` at `CS:4284`, then calls
+`CS:4B83` at `CS:42A4`. The constructor clears `0x3AF2` bytes from `DS:5E6A`
+and initializes records at `DS:8DC7`, `8ED5`, `8FE3`, and `90F1` from two
+alternating templates addressed through `DS:9AF6` and `DS:9B0C`. These are
+DGROUP-relative pointers passed in `SI` to `CS:4B42`; they are not `CS` offsets.
+Consequently, bytes at flat unpacked-image file offsets `0x9AF6` and `0x9B0C`
+are not evidence for the template contents: that file view is the code-segment
+image, while the runtime reads the data segment. Applying the authenticated
+load-module mapping (`DGROUP × 16 + offset`) resolves both pointers to separate
+ten-word, zero-terminated lists. Their raw contents are not copied into this
+repository; the slot and value semantics still need tracing. Executing the
+authenticated local module's `CS:49C8` constructor and `CS:4B83` initializer in
+a 16-bit Unicorn harness with `CS=0` and `DS=0x0E3F` returns normally. The four
+resulting `0x10E`-byte records form two exact pairs: records 1 and 3 match, as
+do records 2 and 4; the two pair types differ. This is repeatable constructor
+output, not evidence that either pair corresponds to a named or player-active
+droid. The helper
+`CS:4B42` copies each template's terminated list into ten four-byte entries at
+record offset `+0x96`, then calls `CS:5D46` for each entry. That helper reads
+component data and writes derived values into record offsets including
+`+0x28`, `+0x2A`, `+0x2B`, `+0x50`, `+0x52`, and `+0x53`; those fields still
+lack verified user-facing labels. `CS:4B42` also writes fixed bytes at
+`+0x36..+0x38`. The later `CS:4B83` initializer calls `CS:4C1F`, which visits
+24 four-byte entries beginning at `+0x36` in each record. This proves that
+CAPPO initializes four records with template-driven component data, but it does
+not identify the player-controlled roster, map all record fields, or prove a
+complete player-on-entry checkpoint. The native Mission 0001 route still has
+no active, initialized Captive droids and is not a finished campaign. The
+initialization flow is now known to require the droid-chip/name interaction;
+the exact stats and starting droid equipment still need source-backed import.
+
+One runtime statistic is now identified without applying the proposed save-file
+layout: current energy is the unsigned 32-bit value at `+0x2A/+0x2C`, and
+maximum energy is at `+0x2E/+0x30`. These values use 8.8 fixed point. The
+evidence is independent of their names: `CS:4F2C` reads and subtracts an energy
+cost from the current value; `CS:8325` adds energy and clamps it to the maximum;
+`CS:C96F` applies a recharge amount and clamps to the same limit. The energy
+bar calculation at `CS:A302` uses the high 24 bits of both values to calculate
+its fraction, confirming the 8.8 scale. Running the local constructor followed
+by `CS:4B83` reproduces two exact current/max-energy record pairs across the
+four initialized records. The original template values are intentionally not
+copied into this repository. This field mapping alone does not establish HP,
+name, skill or equipment semantics and is not enough to activate the native
+party.
+
+Do not treat `+0x26` or `+0x28` as HP based only on their adjacency to the
+energy fields. CAPPO's `CS:A4DC` and `CS:A526` populate these words through
+separate item/component calculations, and `CS:A529`/`CS:A534` display them as
+two distinct scores. Their user-facing labels and health semantics are still
+unresolved; keep them separate from native HP until a live name/status screen
+or a controlled runtime change identifies them.
+
+`game_state_init(..., GAME_CAPTIVE, ...)` leaves all four droid records zeroed
+because the native path has not implemented Captive's initial inactive droids
+and chip/name activation. This avoids invented active names and statistics,
+but it is not itself a faithful representation of the original starting state.
+Unit tests that exercise droid combat or saves install an explicit test-only
+party fixture; Liberation's existing compatibility initialization is
+unchanged.
 
 ## SFX system
 
@@ -986,9 +2257,30 @@ All operate on 16-bit values.
 
 ## Combat system
 
-Combat is processed at 0x8D66 in the unpacked CAPPO.EXE. The system iterates
-over 4 droid slots (struct size 0x10E bytes, base 0x8DC7) from the droid array
-at 0x5E38:
+Combat is processed at 0x8D66 in the unpacked CAPPO.EXE. The recovered path
+uses four selectable component groups and a four-byte slot mapping at
+`DS:5E38`; `CS:5626` fills that mapping from the orientation-selected row at
+`DS:5E28` and the four values at `DS:8DBD..8DC0`. These bytes are indices, not
+record pointers. The XP award path at `CS:8E5D` iterates four runtime records
+starting at `DS:8DC7`, advancing by `0x10E` each time. This directly identifies
+those records as the four droids: for each record it reads the byte at `+0x0B`,
+checks the word at `+0x32`, and, when that word is zero, adds awarded XP to the
+32-bit value at `+0x22/+0x24`. Elsewhere, routines at `CS:80B5` and `CS:80C8`
+also consume `+0x0B` in XP adjustments; the disassembly establishes its use in
+skill-based calculations, but not a display label. The zero-word guard is
+preserved without assigning it an unverified status meaning. A fresh check of
+the hash-verified module corrects the earlier `CS:64E0` initialization claim:
+that offset is inside the `CS:643B` per-frame route routine. The confirmed
+record-state transition is `CS:8356`, which writes `2` at `+0x32` and clears
+`+0x26/+0x28` and `+0x2A/+0x2C`; its caller and meaning of those fields remain
+unresolved. The XP loop's check of `+0x32` establishes that it is runtime state,
+but not a user-facing status, active flag, or hit-point field. The regions are
+part of CAPPO's raw save buffer described below. This verified runtime layout
+is distinct from the proposed 68-byte save record in [Captive Game Data](Captive-Game-Data.md),
+whose listed fields span 76 bytes. Names, HP, body state, and the exact mapping
+of equipment/inventory fields to these records remain unresolved. Do not use
+`DS:5E38` as a roster pointer table or apply the proposed 68-byte layout to
+these runtime droid records.
 
 1. **Hit check** (0x97D9): Looks up attacker's target list in a creature table
    indexed by CH. Walks the list comparing each entry to AL (target ID).
@@ -1012,12 +2304,17 @@ at 0x5E38:
 XP is a 32-bit accumulator at droid struct offset 0x22 (low word) and 0x24
 (high word), capped at 0xF8FFFFFF.
 
-**XP award** (0x9621): on creature kill, each living droid receives:
+**XP award** (`CS:8E5D`): the post-kill path computes
+`creature_xp_value + 3 + min(difficulty, 100)`, then walks the four
+`0x10E`-byte droid records. For each record with a zero word at `+0x32`, it
+multiplies that base by the Wisdom byte at `+0x0B`, scales the product by 12,
+and adds it to the 32-bit XP value at `+0x22/+0x24`:
 ```
 xp_base = creature_xp_value + 3 + min(difficulty, 100)
-xp_gain = droid_skill_byte * xp_base * 12
+xp_gain = droid_wisdom * xp_base * 12
 ```
-where `droid_skill_byte` is `[di+0x0B]` in the droid struct.
+where `droid_wisdom` is `[di+0x0B]`, populated by the name-record commit. The raw zero-word
+guard is preserved here without assigning it an unverified status label.
 
 **Display level** (0xB142): `level = xp >> 10`. So 1024 XP = level 1.
 
@@ -1162,12 +2459,18 @@ viewport fills exactly 144×112 pixels.
 
 ## Current runtime boundary
 
-Captive's source-backed path currently accepts navigation-screen selection and
-renders only authenticated CAPPO media or a caller-supplied DOSBox-X memory
-image. It does not forward dungeon keys into the provisional `GameState`,
-because doing so would change synthetic state behind an unchanged original
-VGA frame. A live CAPPO input transport is therefore still required for
-movement, rotation, interaction, inventory, terminal and save parity.
+The managed Captive route starts the user's local CAPTIVE.BAT under DOSBox-X,
+shows CAPPO's live VGA frame, and forwards keyboard, mouse, and guest-timer
+input to that original runtime. It does not mirror those inputs into native
+`GameState`. After a unique structurally valid runtime map appears following a
+LAND request, F11 stops DOSBox-X and imports the current map and player position
+into native play. When the complete low-seven-bit map matches GM regeneration,
+the import also retains GM parameters and cell provenance. It still lacks an
+authenticated player-on-entry checkpoint and live entity roster; importing the
+map therefore does not establish combat parity with an original campaign.
+CAPPO's save/load controls are forwarded while the emulator session is active,
+but an original ten-slot restore round trip remains unverified. Native saves
+apply after the explicit import.
 
 The F10 menu is not evidence of original-game parity. Its compatibility cheats
 remain available only to isolated non-Captive/test paths; the source-backed
@@ -1501,3 +2804,686 @@ The template index is derived from the meta-cell's direction bitmask value.
 | 0x294C | 238 bytes | BLOC structure (tile/building data) |
 | 0x2958 | 208 bytes | 13 tile templates (4×4 bytes each) |
 | 0x2478 | 18 bytes | PRNG subroutine |
+
+## Fresh live Mission 0001 point selection and active-map response
+
+On 2026-12-07, a live DOSBox-X session started from the local
+`/Users/bosse/.opencaptive` data root through the original `CAPTIVE.BAT 1`
+chain. CAPPO selected point-table entry 1 and reached navigation phase 6 at
+2160 original timer ticks. The opt-in `CAPPO_PROBE_ORBIT_PROJECTED=1` verifier
+then sent seven original keypad-3 scans to move from scale 7 to 0 and inverted
+the existing point data and DDEF equations. It selected logical cursor
+`(592,4684)`, whose point-table coordinates are `(-512,-4608)`, marker offsets
+are `(10,4)`, and DDEF residuals are `(2,2)`. The paired live memory dump showed
+`marker_type=1`, `marker_flags=0`; no game memory was synthesized.
+
+Keypad 9 changed the original LAND request from inactive to active. After
+original timer advancement, CAPPO's dispatch fields changed from its holomap
+handlers (`DC85/DC42/DAF1`) to another set of active-map handlers
+(`7D34/6D4A/7D04`). The generic map decoder reported
+`DS:1663 player=(23,18) facing=2`, and keypad 8/2 changed that position to
+`(23,19)` and back. This establishes an active CAPPO map/input response only.
+A later strict audit found that the same point-1 route does not pass
+`captive_map_dump --dungeon-handoff`: the documented GM DGROUP `DS:0E3F` has no
+valid GM map/player checkpoint, and its candidate handoff words remain stale.
+The active map at `DS:1663` is not proof of GM execution, an authentic landing,
+or dungeon movement. The campaign dungeon handoff remains pending.
+
+A follow-up checked whether the point-1 result was an artifact of choosing that
+route. A fresh route to point-table index 2 reached phase 6, but the DDEF
+inversion found no valid logical cursor cell for that point after zooming to
+scale 0, so LAND was withheld. A separate scale-7 sweep sent ordinary CAPPO
+cursor scans to 39 reachable point-table entries; each left marker metadata at
+`FFFF/FFFF`. Neither probe found an alternate landable marker or reached GM.
+The type-2 record at point 128 described below remains a reveal candidate, not
+an authenticated landing target.
+
+A read-only `--inventory` pass over a fresh phase-6 Mission 0001 dump at map
+scale 7 found one static marker record for each of types 1–10: indices
+`1,128,43,124,60,136,68,140,108,88`; type 11 has no record. Only type 1's
+discovery mask (`0x0001`) matched the live discovery mask. The map's reachable
+tagged cursor cells at this scale were points 1 and 43, with DDEF residuals
+`(65530,65518)` and `(65526,12)` respectively, so neither passed the original
+landing projection. This separates marker records stored in the mission data
+from markers CAPPO currently exposes as landable. It does not show that the
+other typed records are reachable before the original probe/discovery event.
+A later global logical-coordinate inversion found mathematical DDEF positions
+for stored points 68 and 88 at scales 2 and 3, but fresh route checks could not
+select either point from the Mission 0001 start map at any scale. Those
+inversions therefore do not identify a usable destination or bypass the normal
+point-table lookup. The next useful evidence remains the original probe reveal
+input and its resulting live marker state.
+
+To distinguish a missed CAPPO code address from a real EXEC, the verifier now
+can arm DOSBox-X's `BPINT 21 4B` interrupt breakpoint immediately before the
+projected LAND request (`CAPPO_TRACE_EXEC_INT=1`). At the interrupt boundary it
+records the registers and a memory snapshot; the snapshot is preserved only
+when the breakpoint actually fires. A fresh point-1 run accepted marker
+`(1,0)`, advanced the LAND action through states 1 and 3, then spent 1,920
+additional original timer ticks without a reported hit from the `BPINT`
+diagnostic. The generic `DS:1663` map appeared, while the strict `DS:0E3F`
+handoff gate still failed. The debugger's negative result did not establish
+whether the instruction ran; a later direct code breakpoint at the EXEC
+wrapper confirmed that it did.
+
+A longer repeat with `CAPPO_POST_LAND_TICKS=10000` kept the same authenticated
+point-1 projection and original keypad-9 input. CAPPO entered action state 3,
+then remained there for all 10,000 additional original timer ticks. The
+`BPINT 21 4B` diagnostic reported no hit, and the final memory image still
+failed the GM `DS:0E3F` handoff gate while the active map remained at `DS:1663`. The
+route's post-LAND observation window is now configurable from 0 to 30,000 ticks
+with `CAPPO_POST_LAND_TICKS` (default 1,920). This rules out a merely slow
+transition for this point-1 request; it does not rule out a different marker
+or event path.
+
+Static disassembly of CAPPO's per-frame routine `0x643B` shows it switches to
+GM DGROUP `DS=0x0E3F`, checks `DS:9320`, and only enters the `0x6500` map setup
+when that word is zero. When `DS:9320` is nonzero, it instead checks and
+advances the separate `DS:92F4` path. The phase diagnostic now reports these
+DGROUP words alongside the active navigation segment. In a fresh point-1
+orbit-to-LAND run, DGROUP `DS:9320` remained `0x0002` and `DS:92F4` remained
+`0x7FD0` from orbit through all 1,920 post-LAND ticks; active `DS:1663` entered
+action state 3, but the DGROUP setup gate did not change. At the time this was
+interpreted as no DOS EXEC, based on the `BPINT` diagnostic; the later direct
+code breakpoint disproved that inference. The meaning and legitimate
+producer of `DS:9320` are still unresolved.
+
+A read-only static pass over the locally authenticated CAPPO image found that
+`CS:CA27` is the writer of `DS:9320`; it is reached from level setup at
+`CS:C9D9`. That setup chooses `DS:9320=0` only when `DS:8CFD=3` and
+`DS:92E4!=0`. The other per-frame entry at `CS:6500` calls the same setup only
+after `DS:9320` is already zero, so it cannot produce the first transition
+from the observed value 2. The post-LAND continuation `CS:E240` sets event
+type 1 or 2 for an enabled selected marker, while its fallback `CS:E2D1`
+sets event type 3; `CS:6524` maps those event types to the setup modes. To test
+that fallback, a fresh read-only point-1 run armed the original code breakpoint
+at `CS:E2D1` immediately after keypad 9. It was not reached during 960
+original timer ticks. The action remained 3, `DS:9320` remained 2, and the
+strict GM handoff gate failed. This rejects the `E2D1` fallback as the missing
+transition for this point-1 route; the event that legitimately selects setup
+mode 3 remains unknown. No game files were changed, and the temporary unpacked
+analysis image was removed.
+
+To check whether CAPPO expects a physical confirmation after the LAND request,
+the route verifier now accepts opt-in `CAPPO_PROBE_POST_LAND_SCANS` scan bytes.
+A fresh projected point-1 run sent Enter (`1C`), Space (`39`), keypad 9 (`49`),
+then Enter and Space again after the 1,920-tick observation window. The active
+phase remained 6 and action state remained 3; no authenticated handoff followed,
+and the `BPINT` diagnostic did not report an EXEC hit. This rules out those
+tested confirmations for this point-1 request,
+not other controls or a different revealed landing marker. The probe sends
+only original keyboard scans and still requires the strict GM handoff decoder
+before it reports a dungeon.
+
+For reproducible controls that need keyboard/mouse interleaving, the route
+verifier also accepts `CAPPO_PROBE_POST_LAND_STEPS`, a semicolon-separated
+sequence of `SCAN:HH` and `MOUSE:COMMAND` actions. It runs only after the strict
+GM dungeon-handoff decoder accepts the current runtime map. A private-copy
+probe reached orbit and began a projected LAND action, but stayed at
+phase 6/action 1 with no valid handoff; the save/restore sequence was therefore
+not a valid gameplay test and produced no save file. The ordered probe is now
+gated so an orbit or incomplete LAND state cannot be mistaken for a dungeon
+save/load result.
+
+A follow-up instrumented the metadata transition fields `92EA/92EC/92E0`,
+`931E`, and the mode/GM gate fields `8CFD/9320/92F4` with DOSBox-X memory
+write breakpoints. Separate fresh Mission 0001 point-1 runs watched both the
+documented GM DGROUP (`DS=0x0E3F`) and CAPPO's active navigation segment
+(`DS=0x1663`). Neither segment reported a write to those fields from orbit
+through the projected LAND action and 1,920 further original timer ticks. This
+confirms that the tested point-1 request does not enter the metadata-to-GM
+transition in either observed segment; it does not identify the missing
+reveal/arrival event or rule out another CAPPO segment or destination.
+`tools/check_captive_navigation_phase.py` now reports these metadata fields
+from both the selected navigation segment and GM DGROUP in each checkpoint.
+
+The official starting instructions describe arriving at a mission planet and
+then explicitly entering orbit before selecting a `Land-*` marker. A diagnostic
+initially treated another keypad-7 scan after phase 6 as that orbit action. That
+interpretation was incorrect: the verified control mapping identifies keypad 7
+as Turn Left/fly to cursor, and a repeated command is another route command.
+The opt-in verifier switch is therefore named
+`CAPPO_PROBE_REPEAT_ROUTE_AFTER_PHASE6=1`. In a fresh local Mission 0001
+point-1 run, the repeated scan changed the navigation state from phase 6/action
+3 to phase 1/action 0. Zooming to the same DDEF-projected point then entered
+phase 2 and resolved metadata `(1,0)`, but keypad-9 LAND did not enter the GM
+handoff; the `BPINT` diagnostic did not report an EXEC hit in this run. This
+experiment is not evidence of entering orbit or of a valid landing. An Enter
+scan after the repeated route command
+changed direction from `0x005C` to `0x0062` while phase/action remained 1/0;
+the subsequent DDEF-projected LAND attempt also failed the GM handoff gate.
+The original zoom-and-pan path now selects a valid `LAND-LEV0` marker at
+Butre; see the paired pre-LAND checkpoint below. The unresolved transition is
+after keypad-9 LAND, where CAPPO has not yet initialized the GM.EXE handoff.
+
+Limits: the action word remained 3 during the sampled active-map view, and the
+exact full-frame comparator did not match the checked-in landed screenshot.
+
+Static analysis of the hash-verified CAPPO image resolves the outer save
+container: the save handler creates `CAPTIVE<n>.SAV` and writes exactly
+`0x3AF2` (15,090) bytes from `DS:5E6A`; the restore handler reads the same
+length back to that address. Four initialized `0x10E`-byte regions at
+`DS:8DC7`, `8ED5`, `8FE3`, and `90F1` therefore fall within the saved buffer at
+file offsets `0x2F5D`, `0x306B`, `0x3179`, and `0x3287`. These are authenticated
+buffer and stride facts, not a droid-roster mapping: the fields, name storage,
+and link from these runtime regions to CAPPO's droid slots remain unresolved.
+The proposed 68-byte droid layout in [Captive Game Data](Captive-Game-Data.md)
+must not be applied to these regions.
+
+The constructor at `CS:49C8` clears that same save buffer, then initializes
+four records at `DS:8DC7`, `8ED5`, `8FE3`, and `90F1`. Its helper at `CS:4B42`
+alternates between two DGROUP-relative template pointers (`DS:9AF6` and
+`DS:9B0C`) and initializes ten four-byte
+entries beginning at record offset `+0x96`; each entry is passed through the
+same slot helper. It also writes fixed values at `+0x36..+0x38`. This confirms
+that the records contain initialized per-droid state before a save exists, but
+does not identify the ten entries as a particular equipment format or assign
+meaning to the nearby fields. The template contents remain local and are not
+copied into this repository. A native roster adapter still needs a verified
+mapping for names, HP, energy, skills, body state, and inventory.
+
+CAPPO's record-state transition at `CS:8356` writes `2` to `+0x32` and clears
+both word pairs `+0x26/+0x28` and `+0x2A/+0x2C`. Separate routines update the
+`+0x2A/+0x2C` pair, but the available trace does not connect either pair to a
+user-facing stat label. Keep these as raw field relationships until a live
+status display or a matched runtime change identifies their meaning.
+
+F7 opened the original ten-slot save screen. After moving the guest pointer to
+a slot and clicking, a second isolated local copy of the game directory gained
+`CAPTIVE6.SAV` (15,090 bytes). A follow-up moved the droid to `(23,19)` and
+sent F6 plus the slot click, but the live map stayed at `(23,19)`; restore was
+not verified. The game files in the user's data directory were not modified or
+sent elsewhere. The native DOSBox-free campaign path remains incomplete.
+
+A fresh private-copy probe used the original CAPTIVE.BAT startup and delivered
+F7 (`XT scan 0x41`) through CAPPO's IRQ1 path. The ten-slot save menu appeared
+in the resulting VGA dump. Relative DOSBox integration motion left the live
+pointer words at `CS:001C/001E=(160,100)`; a host click at slot-1 coordinates
+`(70,74)` followed by eight guest timer ticks and an Enter scan did not select
+a slot or create a save file. This reproduces the menu-open step, but the
+private-copy input path still does not verify slot writing. The temporary copy,
+dump, and rendered screenshot were removed; the supplied game directory was
+not mounted or changed in this probe.
+
+The route verifier has an opt-in `CAPPO_TRACE_GM_EXEC=1` diagnostic. It arms
+a breakpoint at the verified EXEC caller, defaulting to relocated
+`CS:0824:CA36`. Set `CAPPO_GM_EXEC_OFFSET` to change the offset and
+`CAPPO_GM_EXEC_CS` to set the segment; the latter accepts comma-separated
+segments for one multi-address probe. The diagnostic also supports the earlier
+candidate wrapper entry `CS:0824:09BC`. The older candidate caller
+`CS:0824:C636` and wrapper entry
+did not fire in earlier point-1 runs, including runs where `DS:1663` decoded
+as a populated map. Those negative results initially led to
+the incorrect conclusion that GM.EXE was not executed. A separate direct
+breakpoint at `CS:0824:0E16` subsequently proved the DOS `INT 21h/AH=4B00`
+instruction at `CS:0824:0E14` did run and returned with CF clear. Static
+disassembly identifies the active setup as `CS:C9D9` and the wrapper call as
+`CS:CA36`; these reached the DOS EXEC wrapper with `DS:DX=1663:0008` naming
+`GM.EXE`. The `DS:1663` runtime map still does not pass the strict
+`DS:0E3F` handoff gate. Earlier candidate routines at `0x6507` and `0x656C`,
+through helper `0x54FD`, remain separate paths whose relation to this EXEC
+route is unknown. The child generation parameters and resulting mission state
+have not yet been authenticated. The default `CA36` breakpoint was exercised
+in a fresh read-only route after this correction. It fired with
+`CS:IP=0824:CA36`, `DS=1663`, and caller values `AX=0000`, `BX=0002`,
+`CX=0000`, `DX=0000`; the route then completed its observation window and
+still failed the strict dungeon handoff check. Treat those register values as
+the observed wrapper inputs, not as decoded GM generation parameters.
+The local GM.EXE MZ header has entry `CS:IP=027B:000E` and requires at
+least `0x773` extra paragraphs. Based on the free MCBs visible at `CA36`, a
+read-only follow-up armed entry breakpoints for all candidate starts
+`44C0,4E85,584A,620F,6BD4,7599,7F5E,8923:000E`. None fired, despite the
+successful EXEC return. The predicted allocation segments therefore do not
+identify the child's actual entry address; DOS's child-load placement and
+startup path remain unresolved.
+To retain a hit snapshot for local analysis, set
+`CAPPO_PRESERVE_GM_EXEC_SNAPSHOT` to an absolute path outside the repository.
+
+For paired segment checks, `CAPPO_PRESERVE_ORBIT_DUMP` preserves the first
+phase-6 checkpoint, `CAPPO_PRESERVE_SELECTED_MARKER_DUMP` preserves the live
+pre-LAND marker/status frame, and `CAPPO_PRESERVE_RUNTIME_DUMP` preserves the
+final dump; all require absolute destinations outside the repository. A fresh pair showed
+that `DS:1663:7CB3` changed from all zeroes at orbit to a populated 64×32 map
+after the projected point-1 LAND action, with player `(23,18)`. The documented
+GM DGROUP `DS:0E3F` failed the structural map check in both snapshots. Its
+candidate words `8CFD/9320/5E86/92EC/92E0` were unchanged (`0/2/B10A/0400/FFC0`),
+so this apparent map-screen transition still does not authenticate GM.EXE or
+its parameters. The paired dumps were kept under `/tmp` for this comparison
+and removed afterward.
+
+A fresh local route to point-table entry 43 also reached original navigation
+phase 6, after 2,400 timer ticks. Its final state kept marker metadata
+`FFFF/FFFF`, discovery mask `1`, and no landing request, so this alternate
+route does not currently provide a landing or GM handoff. During that run the
+verifier's first 10,000-tick attempt exceeded its own 60-second `WAIT`
+acknowledgement deadline even though the DOSBox-X Expect session was still
+advancing VRT frames. The shell deadline now exceeds Expect's 120-second
+per-observation timeout and reports if the harness exits first. A retry
+completed and authenticated phase 6 at tick 2,400; it still withheld keypad 9
+because CAPPO had not selected a landing marker. All local original data and
+runtime dumps remained outside the repository.
+
+A fresh Mission 0001 point-1 run zoomed the original orbit view through seven
+CAPPO keypad-3 scans to map scale 0. The captured framebuffer visibly contains
+the white point inside the orbit ring, while CAPPO's status panel still reads
+`SWAN NOW IN ORBIT`. Its live state remains phase 6 with action 0,
+`point_metadata=(0xFFFF,0xFFFF)`, `landing_request=(0,0)`, and no reveal. At
+that earlier checkpoint CAPPO had not yet selected the visible point, so the
+verifier correctly withheld keypad 9. A follow-up mouse-movement probe stopped
+after the fourth zoom scan without a changed complete runtime dump, so it
+provides no evidence about mouse selection. A subsequent original pan sequence
+selects point 1 and confirms `LAND-LEV0` below. The private memory capture and
+rendered image were kept under `/tmp`; the original game data remained local.
+
+A later live probe used `CAPPO_PROBE_ORBIT_SCANS_BATCH=1` to batch original
+keyboard input and avoid waiting on an unchanged dump after each zoom key.
+After seven keypad-3 scans reached scale 0,
+four `(0x4B,0x48)` pan pairs and a final `(0x4D,0x48)` pair put CAPPO's map
+cursor at `(596,4684)`. The runtime resolved point 1 with
+`point_metadata=(1,0)` and `landing_request=(0,0)`. Its point-table record is
+`(-512,-4608)` with marker offset `(10,4)`; the local DDEF projection checker
+reports residual `(6,2)` at that cursor. Neighboring coordinates
+`(592,4684)`, `(592,4688)`, and `(596,4688)` also pass DDEF. This confirms a
+selectable Mission 0001 marker through CAPPO's original input path; the earlier
+unzoomed-orbit sweep only described its starting cursor.
+
+The verifier then sent the original keypad-9 LAND input. CAPPO saved request
+`(1,0)`, entered action state 3, and switched its active handlers to
+`7D34/6D4A/7D04`. Its framebuffer showed a first-person interior view, but did
+not exactly match the captured landed reference. The active `DS:1663` map had
+player `(23,18)` facing 2; `captive_map_dump --dungeon-handoff` still rejected
+the checkpoint because `DGROUP:0E3F` lacked an initialized GM map/player
+handoff. After 1,920 original timer ticks and four direction scans, action
+state remained 3 and the strict GM gate still failed. The capture therefore
+proves marker selection and a visible CAPPO LAND response, not a finished
+dungeon handoff or playable native level. All memory snapshots, rendered
+frames, and the temporary unpacked module stayed under `/tmp` and were removed;
+the original game data remained local.
+
+A fresh repeat used a private copy of `/Users/bosse/.opencaptive/captivedebug/captive`
+and the new `CAPPO_PRESERVE_SELECTED_MARKER_DUMP` checkpoint. At the same live
+pre-LAND state, CAPPO reported `point_metadata=(1,0)` and the rendered VGA panel
+read `008W-072N`, `PLANET BUTRE`, `LAND-LEV0`. This is direct evidence that the
+scale-0 point-1 selection is the original level-0 landing target. The original
+keypad-9 input then changed `landing_request` from `(0,0)` to `(1,0)` and action
+state from 0 to 1; this run deliberately sampled immediately, with no extra
+timer ticks, so it does not claim that the landing completed. Earlier 1,920- and
+10,000-tick captures still ended at action state 3 without a valid `DS:0E3F`
+handoff. A later direct breakpoint established a successful GM.EXE execution
+return; see the corrected EXEC trace below. The source copy, memory dumps and rendered frames were
+removed after analysis.
+
+The first attempt at this repeat exited at a stale 30-second per-scan dump
+deadline while its DOSBox-X Expect session was still processing original input.
+`wait_for_changed_dump` now allows 150 seconds, exceeding Expect's 120-second
+VRT observation timeout. The repeat then completed the original route, phase-6
+orbit, scale-0 zoom/pan, and pre-LAND checkpoint; its result was verified from
+the captured CAPPO state rather than from the timeout attempt.
+
+A follow-up on a fresh private copy traced the accepted LAND action at the
+original `CS:0824:E240` continuation. With CAPPO point-table index 1 selected
+at scale 0, the live state resolved marker `(1,0)` at cursor `(592,4684)` with
+DDEF residual `(2,2)`; the pre-LAND status remained `PLANET BUTRE`,
+`LAND-LEV0`. Keypad 9 changed the saved request to `(1,0)` and action state
+`0→1→3`. The `E240` breakpoint was reached with `DS=1663`, confirming the
+landing routine restores the active navigation segment and selected point.
+After 1,920 original timer ticks, action state was still 3, its dispatch words
+had moved to the first-person handlers, and the active `DS:1663` map was
+present, but GM's `DS:0E3F` map/player handoff gate still failed. This narrows
+the gap to the continuation after `E240`; it does not prove a completed
+landing, a GM.EXE launch, or native dungeon parity. The opt-in
+`CAPPO_TRACE_LANDING_TRANSITION` / `CAPPO_LANDING_TRANSITION_OFFSET` probe can
+preserve the breakpoint snapshot outside the repository. The trace used only
+the temporary local game-data copy; no original media or data was added to git
+or sent externally.
+
+A repeat on 2026-12-08 captured the paused register set immediately at
+`CS:0824:E240`: `DS=1663`, `SS:SP=2B2F:01FC`, `BP=2`, `AX=2`, `BX=0`,
+`CX=FFFF`, `DX=00B0`, `SI=C7D6`, `DI=91FF`, and `EFLAGS=7246`. The word at
+the stack top was `0x42E8`, matching the previously mapped return path through
+`CS:42E5`.
+The route still ended in action state 3 with no authenticated `DS:0E3F`
+handoff. This records the live call context at the E240 breakpoint, without
+establishing that CAPPO completed its later state-4 transition.
+
+A targeted repeat moved the breakpoint to `CS:0824:E2A7`, the `RET` on
+E240's valid-marker branch. After the same live scale-0 point-1 selection,
+CAPPO reached E2A7 with `DS=1663`; the register log at the return site was
+`BP=0, AX=0, BX=0, CX=0, DX=0, SI=C7D6, DI=91FF`. The marker request remained
+`(1,0)`, and action state was still 3 after 480 further original timer ticks;
+the GM handoff gate still failed. This proves E240's valid branch returns, so
+the remaining transition lies in the caller's continuation or later event
+handling, rather than a failure to execute E240's return path.
+
+A repeat on 2026-12-08 preserved the exact 1 MiB E2A7 breakpoint memory image
+outside the repository. Although the code breakpoint was reached, inspecting
+that image with the normal DOS linear-memory decoder produced an empty
+`DS=1663` map and zero player coordinates; the low-memory GM words were also
+`0080,0000,0000,0000`, not a validated EXEC record. The saved breakpoint image
+is therefore not a usable post-LAND dungeon checkpoint. The verifier resumed
+the guest after recording the hit, so its later ordinary runtime dump and the
+paused breakpoint image must be treated as different observations. This
+repeat confirms only that E2A7 was reached; it does not add evidence for a GM
+handoff or for the state after E240 returns. The dump remains local at
+`/tmp/opencaptive-land-hit.bin` and was never added to the repository.
+
+A paired control-flow probe initially armed `CD70` before keypad 9. Its
+preserved snapshot shows action state 0 and `landing_request=(0,0)`, so it
+captured an ordinary callback before the landing input; that breakpoint was
+consumed before the action began. Its stack return word is `0x42E8`, matching
+the call from `CS:42E5` into `CS:44C4`. The unpacked module's static immediate
+at `44C4` names `DS=0E3F`, but a fresh post-LAND breakpoint at `CS:0824:44CC`
+showed `DS=1663` and `AX=CD70` after the dispatcher loaded the live indirect
+target. The paired 1 MiB runtime snapshot contains the patched instruction
+`mov ax,0x1663` at `CS:44C4`, and `DS:1663:8D5B=CD70`; the `DS:0E3F:8D5B=7FFE`
+word is not the active target. A breakpoint at `CS:0824:7FFE` was armed during
+the same route and was not reached. This corrects the earlier inference that
+the dispatcher used the GM DGROUP callback. The `CD70` breakpoint captured
+before keypad 9 still cannot be used to claim that the post-LAND action runs
+through that callback.
+The route verifier now arms the selected continuation only after keypad 9 is
+confirmed in CAPPO's live state. In a fresh post-acceptance run, a breakpoint
+at `CD70` was reached during the LAND observation; in a separate matched run,
+a breakpoint at `CD90` was not reached during 480 original timer ticks. Both
+runs ended with action state 3, first-person handler words installed, and no
+valid GM map at `DS:0E3F`. Static `CD70` code still shows its state-2 branch
+entering `E240` and its later state-3 branch at `CD90` setting state 4. The
+live evidence narrows the path to the interval after the post-LAND `CD70`
+callback but does not authenticate the next landing step or GM handoff.
+
+A read-only follow-up on 2026-12-09 stopped at `CS:0824:42E8` after the outer
+callback dispatch returned, with action state 3, `AX=1`, and carry set. The next
+caller instruction is a call to `CS:53C9`; no conditional branch in the caller
+uses the callback's return flags at that point. This confirms return to the
+outer update loop but does not explain the missing transition to state 4. In
+later post-LAND checkpoints, the live callback word at `DS:1663:8D5B` is
+`44CE`, while action state remains 3. The next runtime trace must locate the
+write that changes the active callback from `CD70` to `44CE` and determine why
+state 4 is skipped. All snapshots were kept outside the repository and removed
+after local analysis.
+
+A follow-up installed DOSBox-X's `BPM` memory watch on `DS:1663:8D5B` before the
+read-only orbit/LAND route. The watch setup was acknowledged, and periodic
+observations showed the callback as `CD70` before LAND and `44CE` after the
+action advanced to 3, but the verifier emitted no memory-breakpoint or writer
+register record. Therefore this probe confirms the callback transition but
+does not identify the instruction that wrote it; either the watch did not
+observe that write or the transition occurred outside its observed interval.
+The writer and the reason state 4 is skipped remain unresolved.
+
+A read-only repeat with the DDEF projection enabled now reproduced the watched
+transition on the actual point-1 route: the original CAPPO run selected
+point-table index 1 at scale 0, accepted keypad 9, and changed the action
+`0→1→3` while the sampled callback changed `CD70→44CE`. DOSBox-X acknowledged
+the `1663:8D5B` watch, but the complete 1,920-tick post-LAND observation still
+contained no memory-breakpoint or writer-register record. The original data
+directory was mounted read-only. This confirms the transition under the
+intended route and leaves the writer unknown; the prior sweep without DDEF
+projection did not reach LAND and is not writer evidence.
+
+Static disassembly of authenticated `CAPPO.EXE` clarifies the control-flow
+boundary: the indirect dispatcher at `CS:44C4` jumps straight to the live word
+at `DS:8D5B`, and the unpacked entry at `CS:44CE` begins a separate handler
+(`CALL 478C`, then first-person status/render updates). `CS:CD70` is a distinct
+per-frame route callback; it calls `E1ED`, `DF98`, and `E386` before checking
+LAND states 2 and 3. Thus, once the live callback is `44CE`, `CD70` and its
+`CD90` state-4 branch are not on the active indirect-dispatch path. The probes
+establish that this handler switch coincides with action state 3, but do not
+establish what performs the switch or how the original game returns from this
+first-person view into a valid GM dungeon handoff.
+
+The authenticated body of `CS:478C` shows that `44CE` is an active map/gameplay
+handler, not just a renderer: it clears `DS:92C2`, reads the current coordinates
+from `DS:5E80/5E82`, resolves the current cell through `CS:2ABA` against
+`DS:7CB3`, and dispatches on the cell's low seven bits. The branches include
+cell codes `0x30`, `0x2E`, `0x2F`, `0x32`, `0x33`, and `0x35`, with associated
+interaction and animation routines. The later per-frame calls from `44CE`
+advance local timers and redraw/status work. This means CAPPO has populated an
+active playable map state in its relocated `DS=1663` image after LAND, even
+though that image does not satisfy the separate GM.EXE `DS=0E3F` handoff
+signature. The map is still not proven byte-equivalent to a GM-generated level,
+and the correct route from this CAPPO first-person state into the native
+campaign, including roster and save data, remains open.
+
+The inspected `478C` dispatch has no dedicated `0x44` iris branch; the raw
+`0x44` code is instead known from the separate state-3 movement helper to be a
+blocked step. Therefore the four corner controls shown in the first-person
+frame are not yet mapped to this cell dispatcher. Their input handling must be
+traced elsewhere before native clicks can be assigned hitboxes.
+
+On 2026-12-08, a fresh read-only run repeated the authentic point-1 route. The
+native CAPPO image and original VGA frame compared byte-identically; the route
+reached phase 6 after 2,160 ticks, matched 42 DDEF marker projections at scale
+0, and CAPPO accepted point-table index 1 at cursor `(592,4684)` with marker
+`(1,0)`. Keypad 9 changed the original runtime dump and action state from 0 to
+1, then 3. The post-LAND scans `4D,48,48` moved the active `DS=1663` map
+position from `(23,18)` to `(22,18)`, `(22,19)`, then `(22,20)`; this confirms
+only active-map input. The strict `DS=0E3F` GM handoff decoder still rejected
+the dump. No dungeon movement was attempted under this gate. Every DOSBox run
+mounted `/Users/bosse/.opencaptive/captivedebug/captive` read-only, and no game
+data or media was added to git or sent externally.
+
+A follow-up used the local DOS mouse TSR to test the official candidate iris
+sequence after moving to the wall. Because the resident TSR changes DOS memory
+allocation, CAPPO relocated to `CS=0x089D`, `DS=0x16DC` (the latter still
+equals `CS+0x0E3F`); the active map was decoded with that runtime DS. The TSR
+waited until the player reached `(23,20)` and a further forward scan remained
+blocked, then delivered absolute INT 33h positions `(49,76)`, `(49,150)`,
+`(161,76)`, `(161,150)` with a down/up pair at each. The final dump records
+`timer_ticks=1802`, `sent_mask=0x0F`, `iris_sequence_steps=6`, and pointer
+`(160,150)`. After the clicks, the active map still had one raw `0x44` cell,
+the player remained `(23,20)`, and active `DS:9320` remained 2. The screenshot
+still showed the closed wall. This proves the coordinate-bearing input
+sequence ran after reaching the blocked view; it does not prove the button
+hitboxes or sequence context were correct, and it did not open the door or
+produce a GM handoff. The fixed `DS=0x0E3F` GM decoder is not applicable to this
+TSR-relocated run; no conclusion here relies on that fixed-segment check. The
+temporary dump, render and TSR binary were removed after local inspection.
+
+The keyboard scan values in the earlier probes map to Captive's numeric keypad:
+`4` and `6` sidestep, `8` moves forward, `2` moves backward, and `7`/`9` turn.
+The post-LAND verifier now allows a separate `CAPPO_POST_LAND_SCAN_TICKS`
+interval, so the 8-tick pacing needed by the orbit route is retained while
+movement scans can be given longer to finish. A fresh route with 240 ticks per
+post-LAND key edge reached the same callback state and confirmed `4D` moved
+`(23,18)` to `(22,18)`, forward scans advanced to `(22,20)`, and further forward
+movement was blocked. A second `4D` sidestepped to `(21,20)`, but the tested
+forward scans did not reach `(21,22)`; `4B` returned to `(22,20)`. No scan
+reached the target `(22,22)`, and the GM DGROUP handoff remained invalid. This
+supports an obstacle or additional interaction in the path despite the longer
+key cadence. The verifier's temporary output filesystem ran out of space
+during this run, so no complete final memory snapshot was preserved. The
+temporary data and dumps were local and were not committed or transmitted.
+
+A corrected repeat on 2026-12-08 used the documented 2,400-tick transit and
+the DDEF projection probe. CAPPO reached phase 6 after 2,160 ticks, selected
+original point-table index 1 at logical cursor `(592,4684)`, and resolved
+marker `(1,0)`. After keypad 9 and 960 additional original ticks, the action
+remained at state 3. The active CAPPO map decoded at `DS:1663` with player
+`(23,18)`, facing 2; its forward window included raw cell `0x44`. The strict
+GM decoder still rejected `DS:0E3F`, whose handoff fields remained
+uninitialized. Relative post-LAND mouse events were delivered at the live
+dispatcher checkpoints but did not change the decoded position or handoff;
+the test did not authenticate the absolute pointer position or a door hitbox.
+An uninstrumented click aimed at approximately `(45,85)` in the captured
+320×200 view also left action state 3 and the handoff unchanged. CAPPO had not
+entered GM, so this is not a dungeon-door hitbox test.
+
+An absolute-pointer TSR experiment is unsuitable as a parity confirmation in
+its current form. Its scheduled click changed the holomap cursor during phase
+6 before the projected point was selected, and loading the TSR relocated
+CAPPO from the uninstrumented `DS:1663` / source bank `0824` layout to
+`DS:16D0` / source bank `0891`. Do not interpret that altered route as normal
+post-LAND behavior. The verifier's direct post-LAND mouse mode therefore
+reports only delivered input and authenticated state changes; it does not arm
+a breakpoint that would pause CAPPO before the state dump. The dungeon
+handoff, movement through the door, and save/load path remain unresolved.
+
+A read-only repeat on 2026-12-08 confirmed the selected-point route through
+CAPPO orbit: the verifier mounted `/Users/bosse/.opencaptive/captivedebug/captive`
+with DOSBox-X `mount -ro`, reached phase 6 after 2,160 original timer ticks,
+and accepted the DDEF-projected marker `(1,0)` for point-table index 1 at
+cursor `(592,4684)`. A host click at DOS mouse `(160,100)` was delivered to the
+640x432 DOSBox-X window, but CAPPO's map cursor remained `(76,92)`; this center
+click does not establish a working holomap hit target. Keypad 9 changed the
+original action state `0→1→3`. After 1,920 additional original timer ticks,
+state 3 persisted. The active `DS=0x1663` frame callback had changed to `44CE`
+and its map setup held player `(23,18)` versus target `(22,22)`, while the
+strict GM `DS=0x0E3F` handoff check still failed. This reproduces the blocked
+post-LAND continuation with the original data drive mounted read-only; it does
+not authenticate a completed landing or dungeon entry. A separate read-only
+startup probe confirmed that DOSBox-X accepts the route harness's `BPM`
+memory-watch command, so the earlier cursor-watch startup failure was not a
+general lack of debugger support.
+
+A follow-up input-path probe scheduled four absolute INT 33h pointer clicks at
+the four visible iris-door corner controls after the LAND action reached state
+3. The TSR recorded all four down/up pairs (`iris_sequence_steps=6`, final
+pointer `(160,150)`, buttons released), but the rendered 320×200 frame remained
+at the same wall and the runtime layout was changed by the diagnostic TSR, so
+the strict GM handoff decoder could not be used in that run. This confirms
+delivery to the DOS mouse API, not a successful game door interaction. The
+walkthrough's first-door code is top-left, bottom-left, top-right, bottom-right;
+the official door reference describes iris doors as four-corner combinations.
+Neither the documented code nor this diagnostic sequence has yet produced an
+authenticated door opening.
+
+A read-only repeat after the managed emulator bridge began forcing
+`CAPPO_DOSBOX_READ_ONLY=1` reached phase 6, projected the authentic
+point-table[1] marker `(1,0)` through DDEF, and sent the original keypad-9 LAND
+input. CAPPO entered action state 1 then 3; after 1,920 original timer ticks
+the active map remained at player `(23,18)` versus target `(22,22)`, callback
+`44CE`, with the strict `DS=0x0E3F` handoff fields still uninitialized. This
+confirms the managed session's read-only route reproduces the unresolved
+landing boundary without writing to the local game install; it does not
+authenticate a dungeon entry.
+
+A fresh read-only trace on 2026-12-08 repeated the same route and armed the
+relocated CAPPO GM-call breakpoint at `CS:0824:C636` plus the DOS
+`BPINT 21 4B` diagnostic before LAND. The DDEF-projected point-table entry 1
+at cursor `(592,4684)` resolved to `(1,0)`, and keypad 9 changed the active
+navigation action from 0 to 1 to 3. After the action settled, CAPPO's active
+`DS=0x1663` frame callback was `0x44CE`, and its runtime position fields
+changed as dungeon ticks ran. The strict GM decoder still rejected
+`DS=0x0E3F`: `DS:9320` remained 2, the documented `0x20` entry/player
+checkpoint was absent, and the post-LAND keypad-9 scan did not change those
+fields. Neither `CS:C636` nor the interrupt-breakpoint diagnostic reported a
+hit. At that point this was incorrectly taken to mean that GM had not been
+executed.
+
+A direct code-breakpoint repeat corrected that conclusion. At
+`CS:0824:0E14`, CAPPO executes `INT 21h` with `AX=4B00`, `DS=1663`, `DX=0008`
+(the NUL-terminated string `GM.EXE`), and `ES:BX=1663:0000`. The breakpoint at
+`CS:0824:0E16` is the instruction immediately after the interrupt. At that
+return point DOSBox-X reported `EFLAGS=7202`, whose carry bit is clear, so DOS
+reported a successful load-and-execute call. The `BPINT 21 4B` diagnostic did
+not report the interrupt even though the direct code breakpoint proves it
+ran; do not use that diagnostic's negative result as evidence that EXEC did
+not occur. The `DS:1663:0000` DOS EXEC parameter block was zeroed in the captured
+state. Separately, CAPPO wrote a custom record at physical `0000:04F0`; GM.EXE's
+unpacked entry code directly reads the four words at `0000:04F4..04FA` into
+AX/BX/CX/DX, independently of DOS parameter passing. The captured words were
+`0000,0000,0002,0000`. GM masks CX into its mode word and tests bit 1, so this
+input selects GM's alternate map generator at offset `0x684`; it seeds and places
+special cells before returning to the output translator. A read-only DOSBox-X
+post-EXEC capture confirmed the child returned successfully and copied the
+translated map to runtime segment `0x1663:0x7CB3`. Its cell counts were 1,736
+`0x1E`, 109 `0x26`, 41 `0x2C`, 40 `0x28`, 27 `0x20`, and 95 other/nonzero or
+empty cells. CAPPO remained at phase 6/action 3 with `LANDING SUCCESSFUL`; a
+post-LAND Enter scan did not leave that state. This proves map output, not a
+playable campaign handoff. Native `captive_gm_generate()` now dispatches the
+alternate path. For the captured `0/0/2/0` input its work buffers and translated
+map have been compared byte-for-byte with authentic GM.EXE at the alternate-path
+checkpoints and after translation. The runtime DGROUP was `0x1663`, so the
+separately verified fixed `0x0E3F` analysis segment cannot be assumed for DOSBox-X
+captures. The
+DOS success return establishes that GM.EXE was accepted and executed, but
+the captured parent state still does not pass the strict
+`DS=0x0E3F` handoff gate or authenticate playable dungeon entry. The EXEC call
+uses the zeroed parameter block at `ES:BX=1663:0000`; GM independently reads
+the custom values at physical `0000:04F4..04FA`. All emulator runs mounted
+`/Users/bosse/.opencaptive/captivedebug/captive` read-only.
+Diagnostic memory dumps were kept under `/tmp` for this analysis and then
+removed; no game data was added to the repository or transmitted.
+
+A separate read-only repeat armed a breakpoint at the statically identified
+`CS:CD90` continuation, which changes CAPPO's LAND action from 3 to 4 and
+computes the next vector. After a valid DDEF-projected marker `(1,0)`, keypad 9
+again advanced the action `0→1→3`; the original timer then ran for 10,000
+additional ticks. The `CD90` breakpoint was armed but never reached, action 3
+and callback `44CE` persisted, and `DS:9320` remained 2. This rules out a
+merely slow transition through that branch for the tested Mission 0001 route.
+It narrows the missing dungeon handoff state to an earlier post-LAND path or
+one of its required events; it does not authenticate a playable GM dungeon.
+
+An additional read-only guest-timer probe scheduled the four absolute INT 33h
+corner clicks at timer ticks 1990, 1995, 2000 and 2005, with releases five
+ticks later. The final dump reported `timer_ticks=2051`, `sent_mask=0x0F` and
+pointer `(136,145)`. After the acknowledged post-LAND scans, the active map
+still showed player `(22,20)` with raw `0x44` directly ahead, action state 3,
+and no authenticated GM handoff. This confirms the TSR emitted its scheduled
+events, not that CAPPO accepted them as clicks on the door controls. A separate
+desktop-click attempt is inconclusive: a subsequent normal-mode capture showed
+the macOS login screen in front of the DOSBox-X window, so the helper's
+successful return does not prove that the window received the clicks.
+
+
+A read-only repeat on 2026-12-08 exercised the post-LAND keypad probe after
+point-table[1] was selected through its DDEF projection. This exposed that the
+probe had sent post-LAND hex values through the debugger FIFO as text rather
+than through the AT keyboard controller. It now uses the same raw scan
+make/break command as the verified movement route, waits for the harness's
+explicit scan-batch acknowledgement, and only then compares complete memory
+dumps. The earlier post-LAND scan results are not evidence of keypad input.
+The corrected read-only repeat reached phase 6 and accepted LAND (action
+`0→1→3`, callback `44CE`, player `(23,18)`). After 960 original timer ticks,
+the action remained at 3. The probe then delivered each post-LAND make/break
+through the AT keyboard controller, required a fresh per-scan batch
+acknowledgement, and compared the resulting complete memory dump. Scans
+`4D,48,48` moved CAPPO's active `DS=1663` player, decoded from `DS:5E80/5E82`,
+through `(23,18)→(22,18)→(22,19)→(22,20)`. A fresh per-scan raw-map window
+showed `0x44` at `(22,21)` directly ahead and `0x20` at `(22,22)` beyond it;
+the next `0x48` left the player at `(22,20)`. A `4D` sidestep moved to
+`(21,20)`, and another `48` left that position unchanged. The concurrently
+reported `position_5E95` word changes, but is not the player x/y field and
+cannot support the previously recorded `(23,20)`/`(21,21)` coordinates; those
+claims are withdrawn. This confirms a blocker in CAPPO's active post-LAND map,
+but it does not authenticate the map as GM output or prove a dungeon handoff.
+The target `(22,22)` was not reached, and the GM handoff gate at `DS=0E3F`
+still failed. The local Captive data drive was mounted read-only and the
+verifier removed its temporary artifacts.
+
+A separate read-only point-1 capture after 960 original post-LAND timer ticks
+again reached action state 3 with player `(23,18)` in active `DS=0x1663` and GM
+inputs `0/0/2/0`. The eight six-byte records at `DS:0x5EB7..0x5EE6` each
+contained `0xFFFF` words; the following six-byte slot was zeroed. The active
+map contained sixteen `0x9E` markers, but no authenticated runtime structure
+connected those cells to GM's spawn instances. The native code therefore does
+not attach the spawn instances' distinct HP values to those coordinates. This
+capture still failed the strict `DS=0x0E3F` handoff gate; it does not prove that
+no other CAPPO actor table exists.
+
+A read-only follow-up rendered the original CAPPO frame after acknowledged
+scans `4D,48,48`, which moved the active-map player to `(22,20)` facing the
+first-base iris door. The screenshot shows four corner controls on the door;
+the official start guide gives the combination as top-left, bottom-left,
+top-right, bottom-right. Host clicks at the visually estimated button centers
+were sent in that order, but the final frame and active map did not change.
+With `CAPPO_TRACE_MOUSE_DISPATCH=1`, the verifier armed the `CS:DC42`
+breakpoint but recorded no guest-dispatch hit. The displayed coordinates are
+therefore only candidates, and this run does not establish that CAPPO received
+the clicks or that the combination was rejected. The host-click diagnostic now
+distinguishes issuing a desktop click from observing it in CAPPO's dispatcher.
+
+A follow-up corrected the host-click helper: it now activates DOSBox-X through
+AppKit and checks that its process is the foreground application before
+clicking. On the first repeat, macOS did not make DOSBox-X frontmost, so the
+helper stopped before issuing even the first corner click. The run is not
+evidence about CAPPO's iris controls; repeat it only when the game window can
+own the desktop input. This avoids treating coordinates sent to an unrelated
+front window as game input.
+The saved runtime dump and rendered frame stayed under `/private/tmp`; neither
+was added to the repository.
+
+
+A corrected read-only F1-panel probe selected component 1 at `DS:8DC7`. A guest-timer TSR requested DOS INT 33h position `(71,73)`; function 3 read back `(70,73)` with button 1 held. This is DOS mouse-driver state only. The probe runs with DOSBox-X's debugger active and advances frames through `VRT`; the matching DOSBox-X source says mouse cursor motion is ignored in that mode, so these coordinates do not prove CAPPO's hit test received the position. A breakpoint at `CS:0897:84C1` captured `AX=BX=CX=DX=0`, `SI=5EA7`, `DI=8E29`, with `DS:92CE` and `DS:8E29` zero. A follow-up advanced 64 VRT frames and confirmed both TSR button edges (`sent_mask=0x0C`, buttons `0`); the event words remained zero in the observed snapshots. This confirms delivery to the DOS mouse API, not a hit on the component rectangle, the brain socket, or droid activation. The earlier debugger-driven pointer attempt, which returned the wrong coordinates, is discarded. The source data remained mounted read-only and the diagnostic dump stayed under `/tmp`.

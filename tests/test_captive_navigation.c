@@ -1,21 +1,10 @@
 #include "captive_navigation.h"
+#include "captive_navigation_points.h"
 
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
-
-static uint8_t scan_for_visual_action(CaptiveNavigationAction action) {
-    switch (action) {
-        case CAPTIVE_NAV_ACTION_UP: return 0x48;
-        case CAPTIVE_NAV_ACTION_DOWN: return 0x50;
-        case CAPTIVE_NAV_ACTION_LEFT: return 0x4B;
-        case CAPTIVE_NAV_ACTION_RIGHT: return 0x4D;
-        case CAPTIVE_NAV_ACTION_ORBIT: return 0x47;
-        case CAPTIVE_NAV_ACTION_LAND: return 0x49;
-        case CAPTIVE_NAV_ACTION_PYRAMID: return 0x1C;
-        default: return 0;
-    }
-}
+#include <string.h>
 
 static void test_arrow_centres(void) {
     assert(captive_navigation_direction_at(226, 74) == CAPTIVE_NAV_UP);
@@ -73,14 +62,17 @@ static void test_control_bank_boundaries(void) {
 static void test_original_visual_scans(void) {
     /* CAPPO's original IRQ1 dispatcher: the screen arrows use the same
      * direction as their visual labels, while keypad 7/9 remain Orbit/Land. */
-    assert(scan_for_visual_action(CAPTIVE_NAV_ACTION_UP) == 0x48);
-    assert(scan_for_visual_action(CAPTIVE_NAV_ACTION_DOWN) == 0x50);
-    assert(scan_for_visual_action(CAPTIVE_NAV_ACTION_LEFT) == 0x4B);
-    assert(scan_for_visual_action(CAPTIVE_NAV_ACTION_RIGHT) == 0x4D);
-    assert(scan_for_visual_action(CAPTIVE_NAV_ACTION_ORBIT) == 0x47);
-    assert(scan_for_visual_action(CAPTIVE_NAV_ACTION_LAND) == 0x49);
-    /* CAPPO HELP: ENTER/Pyramid moves the cursor to the ship in space. */
-    assert(scan_for_visual_action(CAPTIVE_NAV_ACTION_PYRAMID) == 0x1C);
+    assert(captive_navigation_scan_for_action(CAPTIVE_NAV_ACTION_UP) == 0x48);
+    assert(captive_navigation_scan_for_action(CAPTIVE_NAV_ACTION_DOWN) == 0x50);
+    assert(captive_navigation_scan_for_action(CAPTIVE_NAV_ACTION_LEFT) == 0x4B);
+    assert(captive_navigation_scan_for_action(CAPTIVE_NAV_ACTION_RIGHT) == 0x4D);
+    assert(captive_navigation_scan_for_action(CAPTIVE_NAV_ACTION_ORBIT) == 0x47);
+    assert(captive_navigation_scan_for_action(CAPTIVE_NAV_ACTION_LAND) == 0x49);
+    assert(captive_navigation_scan_for_action(CAPTIVE_NAV_ACTION_ZOOM_OUT) == 0x4F);
+    assert(captive_navigation_scan_for_action(CAPTIVE_NAV_ACTION_ZOOM_IN) == 0x51);
+    /* Pyramid is a control-bank button; no authentic keyboard scan is known. */
+    assert(captive_navigation_scan_for_action(CAPTIVE_NAV_ACTION_PYRAMID) == 0);
+    assert(captive_navigation_scan_for_action(CAPTIVE_NAV_ACTION_NONE) == 0);
 }
 
 static void test_mouse_motion_quantization(void) {
@@ -102,6 +94,233 @@ static void test_mouse_motion_quantization(void) {
     assert(remainder == -1.0f);
 }
 
+static void test_fixed_point_delta_uses_32_bit_wrap_and_borrow(void) {
+    uint32_t coordinate = 0x00008000u;
+    captive_navigation_subtract_fixed_delta(&coordinate, 0x00010000u);
+    assert(coordinate == 0xFFFF8000u);
+    captive_navigation_subtract_fixed_delta(&coordinate, 0xFFFF0000u);
+    assert(coordinate == 0x00008000u);
+    captive_navigation_subtract_fixed_delta(NULL, 1u);
+}
+
+static void test_authentic_transit_step_scheduler(void) {
+    uint16_t thresholds[CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT];
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT; ++i)
+        thresholds[i] = (uint16_t)((i + 1u) * 200u);
+
+    CaptiveNavigationTransitSchedule schedule = {
+        .remaining = 5001u,
+        .step_count = 10u,
+        .step_delay = 1u,
+    };
+    uint32_t x = 0x00008000u;
+    uint32_t y = 0x00008000u;
+    bool arrived = true;
+    /* Above the original 5000 threshold, E05A raises the step count once
+     * when its countdown reaches zero, then starts the ten-update delay. */
+    assert(captive_navigation_transit_advance(
+        &schedule, &x, &y, 0x00010000u, 0xFFFF0000u, thresholds,
+        &arrived));
+    assert(!arrived && schedule.remaining == 4990u);
+    assert(schedule.step_count == 11u && schedule.step_delay == 10u);
+    assert(x == 0xFFF58000u && y == 0x000B8000u);
+
+    schedule.remaining = 6000u;
+    schedule.step_count = 25u;
+    schedule.step_delay = 1u;
+    x = y = 0x00008000u;
+    assert(captive_navigation_transit_advance(
+        &schedule, &x, &y, 0x00010000u, 0u, thresholds, &arrived));
+    assert(!arrived && schedule.remaining == 5974u &&
+           schedule.step_count == 26u);
+    assert(x == 0xFFE68000u && y == 0x00008000u);
+
+    /* At/below 5000, the first matching authenticated-table bucket controls
+     * the number of fixed-point subtractions; it can reduce the step count. */
+    schedule.remaining = 200u;
+    schedule.step_count = 11u;
+    schedule.step_delay = 4u;
+    x = y = 0x00008000u;
+    assert(captive_navigation_transit_advance(
+        &schedule, &x, &y, 0x00010000u, 0u, thresholds, &arrived));
+    assert(!arrived && schedule.remaining == 199u);
+    assert(schedule.step_count == 1u && schedule.step_delay == 4u);
+    assert(x == 0xFFFF8000u && y == 0x00008000u);
+
+    /* E036 checks underflow inside its substep loop and applies no position
+     * delta for the substep that crosses the signed boundary. */
+    schedule.remaining = 0u;
+    x = 0x12345678u;
+    y = 0x87654321u;
+    assert(captive_navigation_transit_advance(
+        &schedule, &x, &y, 0x00010000u, 0x00010000u, thresholds,
+        &arrived));
+    assert(arrived && schedule.remaining == 0xFFFFu);
+    assert(x == 0x12345678u && y == 0x87654321u);
+
+    uint16_t incomplete[CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT] = {0};
+    schedule.remaining = 1u;
+    schedule.step_count = 10u;
+    assert(!captive_navigation_transit_advance(
+        &schedule, &x, &y, 0u, 0u, incomplete, &arrived));
+    assert(schedule.remaining == 1u);
+    assert(!captive_navigation_transit_advance(
+        NULL, &x, &y, 0u, 0u, thresholds, &arrived));
+}
+
+static void test_authentic_direction_quantizer_shape(void) {
+    uint16_t thresholds[CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT];
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT; ++i)
+        thresholds[i] = 0xFFFFu;
+    assert(captive_navigation_direction_code(0, 0, 1, 0, thresholds) == 0x0080u);
+    assert(captive_navigation_direction_code(0, 0, -1, 0, thresholds) == 0x0000u);
+    assert(captive_navigation_direction_code(0, 0, 0, 1, thresholds) == 0x00C0u);
+    assert(captive_navigation_direction_code(0, 0, 0, -1, thresholds) == 0x0040u);
+    assert(captive_navigation_direction_code(0, 0, 1, 1, thresholds) == 0x00A0u);
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT; ++i)
+        thresholds[i] = 0u;
+    thresholds[1] = 0x2000u;
+    /* DB A0 tests ratio <= threshold, so equality stays in this bucket. */
+    assert(captive_navigation_direction_code(0, 0, 4, 2, thresholds) == 0x0080u);
+    assert(captive_navigation_direction_code(0, 0, 0, 0, thresholds) == 0x0020u);
+    assert(captive_navigation_direction_code(0, 0, 1, 0, NULL) == 0u);
+}
+
+static void test_authentic_angle_stepper(void) {
+    uint16_t angle = 0u;
+    bool aligned = true;
+    assert(captive_navigation_angle_advance(&angle, 4u, &aligned));
+    assert(!aligned && angle == 2u);
+    assert(captive_navigation_angle_advance(&angle, 4u, &aligned));
+    assert(!aligned && angle == 4u);
+    assert(captive_navigation_angle_advance(&angle, 4u, &aligned));
+    assert(aligned && angle == 4u);
+
+    angle = 4u;
+    assert(captive_navigation_angle_advance(&angle, 0u, &aligned));
+    assert(!aligned && angle == 2u);
+    assert(captive_navigation_angle_advance(&angle, 0u, &aligned));
+    assert(!aligned && angle == 0u);
+    assert(captive_navigation_angle_advance(&angle, 0u, &aligned));
+    assert(aligned && angle == 0u);
+
+    /* The original tests only AL for equality and updates the complete word.
+     * Preserve both wrap cases instead of normalizing into a guessed circle. */
+    angle = 0x00FEu;
+    assert(captive_navigation_angle_advance(&angle, 0u, &aligned));
+    assert(!aligned && angle == 0x0100u);
+    assert(captive_navigation_angle_advance(&angle, 0u, &aligned));
+    assert(aligned && angle == 0x0100u);
+    angle = 0u;
+    assert(captive_navigation_angle_advance(&angle, 0x00FEu, &aligned));
+    assert(!aligned && angle == 0xFFFEu);
+    assert(captive_navigation_angle_advance(&angle, 0x00FEu, &aligned));
+    assert(aligned && angle == 0xFFFEu);
+
+    assert(!captive_navigation_angle_advance(NULL, 0u, &aligned));
+    assert(!captive_navigation_angle_advance(&angle, 0u, NULL));
+}
+
+static void test_authentic_fixed_vector_shape(void) {
+    CaptiveNavigationFixedVector vector;
+    captive_navigation_vector_16_16(0, 0, 4, 2, &vector);
+    assert(vector.x == 0xFFFF0000u);
+    assert(vector.y == 0xFFFF8000u);
+    assert(vector.magnitude == 4u);
+
+    captive_navigation_vector_16_16(0, 0, -4, 2, &vector);
+    assert(vector.x == 0x00010000u);
+    assert(vector.y == 0xFFFF8000u);
+    assert(vector.magnitude == 4u);
+
+    captive_navigation_vector_16_16(0, 0, 2, -4, &vector);
+    assert(vector.x == 0xFFFF8000u);
+    assert(vector.y == 0x00010000u);
+    assert(vector.magnitude == 4u);
+
+    captive_navigation_vector_16_16(10, -5, 10, -5, &vector);
+    assert(vector.x == 0x00010000u);
+    assert(vector.y == 0x00010000u);
+    assert(vector.magnitude == 0u);
+    captive_navigation_vector_16_16(0, 0, 0x8000, 0, &vector);
+    assert(vector.x == 0xFFFF0000u);
+    assert(vector.y == 0u);
+    assert(vector.magnitude == 0x8000u);
+    captive_navigation_vector_16_16(0, 0, 1, 1, NULL);
+}
+
+static void test_generated_point_sets(void) {
+    CaptiveNavigationPoint displacements[
+        CAPTIVE_NAVIGATION_POINT_B_VARIANT_COUNT] = {{0}};
+    CaptiveNavigationPointSets first, repeated, other_seed;
+    assert(captive_navigation_points_generate(0, displacements, &first));
+    assert(captive_navigation_points_generate(0, displacements, &repeated));
+    assert(captive_navigation_points_generate(1, displacements, &other_seed));
+    assert(memcmp(&first, &repeated, sizeof(first)) == 0);
+    assert(memcmp(&first, &other_seed, sizeof(first)) != 0);
+    assert(first.set_a[0].x == -512 && first.set_a[0].y == -4608);
+    assert(first.metadata_a[0].marker_x == 10);
+    assert(first.metadata_a[0].marker_y == 4);
+    assert(first.metadata_a[0].flags == 0);
+    assert(first.metadata_a[0].type == 1);
+    assert(!captive_navigation_points_generate(0, NULL, &repeated));
+    assert(!captive_navigation_points_generate(0, displacements, NULL));
+}
+
+static void test_authentic_linked_flight_route(void) {
+    uint16_t direction_thresholds[CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT];
+    uint16_t step_thresholds[CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT];
+    uint16_t orbit_table[CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT] = {0};
+    /* A monotonic synthetic table exercises transition wiring only. Real
+     * table parity is checked by the local EXE diagnostic, not this unit test. */
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT; ++i)
+        direction_thresholds[i] = (uint16_t)((i + 1u) * 4096u);
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT; ++i)
+        step_thresholds[i] = (uint16_t)((i + 1u) * 200u);
+
+    CaptiveNavigationPointSets points = {0};
+    points.set_a[0] = (CaptiveNavigationPoint){-512, -4608};
+    CaptiveNavigationFlight flight;
+    assert(captive_navigation_flight_start(&flight, 1u, &points,
+                                          direction_thresholds));
+    assert(flight.phase == 1u && flight.heading == 0x40u);
+    assert(flight.target_x == -512 && flight.target_y == -4608);
+    assert(!captive_navigation_flight_start(&flight, 0u, &points,
+                                            direction_thresholds));
+
+    /* Reach the source-backed phase 2 checkpoint after aligning the initial
+     * heading. Keep time advancement explicit and fail on unexpected phases. */
+    for (unsigned tick = 0; tick < 2000u && flight.phase == 1u; ++tick)
+        assert(captive_navigation_flight_update(&flight, direction_thresholds,
+                                               step_thresholds, orbit_table));
+    assert(flight.phase == 2u);
+    assert(flight.schedule.remaining == 4608u);
+    assert(flight.schedule.step_count == 10u);
+    assert(flight.vector.magnitude == 4608u);
+    assert(captive_navigation_flight_update(&flight, direction_thresholds,
+                                            step_thresholds, orbit_table));
+    assert(flight.schedule.remaining == 4597u);
+
+    for (unsigned update = 0; update < 10000u && flight.phase != 6u;
+         ++update)
+        assert(captive_navigation_flight_update(&flight, direction_thresholds,
+                                                step_thresholds, orbit_table));
+    assert(flight.phase == 6u);
+    assert(flight.target_x == -512 && flight.target_y == -4688);
+    assert(flight.heading == 0x0040u);
+    /* A zeroed sine table keeps this a state-machine test; the real EXE table
+     * is authenticated by the standalone local parity checker. */
+    assert(captive_navigation_flight_update(&flight, direction_thresholds,
+                                           step_thresholds, orbit_table));
+    assert(flight.orbit_leg_active && flight.orbit_angle == 2u);
+    assert(flight.heading == 0x0042u && flight.target_heading == 0x0042u);
+    assert(flight.target_x == flight.point_x &&
+           flight.target_y == flight.point_y);
+    assert(captive_navigation_flight_update(&flight, direction_thresholds,
+                                           step_thresholds, orbit_table));
+    assert(flight.orbit_angle == 2u);
+}
+
 int main(void) {
     test_arrow_centres();
     test_original_action_centres();
@@ -109,6 +328,13 @@ int main(void) {
     test_control_bank_boundaries();
     test_original_visual_scans();
     test_mouse_motion_quantization();
+    test_fixed_point_delta_uses_32_bit_wrap_and_borrow();
+    test_authentic_transit_step_scheduler();
+    test_authentic_direction_quantizer_shape();
+    test_authentic_angle_stepper();
+    test_authentic_fixed_vector_shape();
+    test_generated_point_sets();
+    test_authentic_linked_flight_route();
     puts("All Captive navigation tests passed.");
     return 0;
 }

@@ -1,15 +1,38 @@
 # User Guide
 
-> Updated for v1.1.126. The launcher caches unchanged data-scan results and asks which verified version to launch when several versions are present.
+> Updated for v1.1.185. The launcher caches unchanged data-scan results and asks which verified version to launch when several versions are present.
 
-> Captive runtime verification uses the original DOS files through DOSBox-X.
-> The real intro and holomap route-selection boundary are verified; the
-> original runtime still owns arrival, landing and dungeon transitions.
+> The native Captive path opens the verified holomap, follows Mission 0001 to
+> orbit, and lands at the authenticated `LAND-LEV0` first-base point. The
+> resulting map uses GM parameters `0/0/2/0`, matched cell-for-cell against the
+> original runtime, and starts at CAPPO's captured pre-entrance checkpoint
+> `(23,18)` facing south. Native SDL input opens the first-base iris, moves
+> through it to `(22,21)`, and F5/F9 save/Continue preserves that open-door
+> checkpoint across a process restart. The iris controls implement the
+> documented sequence but have not been authenticated against CAPPO's own
+> hitboxes. Droid chip/name activation, other mission entry states and CAPPO
+> save compatibility remain incomplete.
+> The start menu also offers **PLAY ORIGINAL IN DOSBOX-X**, which runs the local
+> CAPPO runtime through a managed live session and displays its real VGA
+> output in OpenCaptive. A live Mission 0001 test reached CAPPO's phase-6 orbit
+> state, resolved a DDEF-projected marker, and changed CAPPO's LAND action and
+> generic active-map decoder after keypad 9. GM.EXE did launch and returned
+> successfully with its alternate-map parameters, but CAPPO stayed at
+> `LANDING SUCCESSFUL` in phase 6/action 3; an Enter scan did not advance it.
+> The runtime map output is not yet authenticated as a playable campaign dungeon,
+> and the VGA frame did not match the landed reference. F7 opens the game's ten-slot
+> save screen, and selecting a slot wrote `CAPTIVE6.SAV` in an isolated local
+> copy. Loading that save back did not restore the moved position, so a complete
+> save/load round trip remains unverified. F12 returns to the launcher.
+> This requires DOSBox-X and Expect on macOS/Linux. The developer/verifier
+> option `--captive-dungeon` starts the recovered Mission 0001 GM-generated
+> one-level dungeon directly, including its validated supported creatures.
 
-Do not treat a static frame, guessed coordinate, generated route, or debugger
-register snapshot as a completed Captive transition. Continue only when the
-original CAPPO runtime visibly reaches destination orbit and produces the real
-landing and dungeon frames.
+For original-runtime parity, do not treat a static frame, guessed coordinate,
+generated route, or debugger register snapshot as a completed Captive
+transition. The live route uses original CAPPO state changes, the decoded map
+and actual input response as evidence; the current landing VGA comparison is
+not an exact match to the checked-in reference.
 
 ## System requirements
 
@@ -112,7 +135,7 @@ opencaptive --data /path/to/your/media --lang sv
 
 ## Start Menu
 
-The start menu uses an 8-item card layout:
+The start menu uses a 9-item card layout:
 
 ### Top row: game cards
 
@@ -124,12 +147,22 @@ The start menu uses an 8-item card layout:
 
 Appears only when save files exist (`opencaptive.sav` or `liberation.sav`). Resumes from the most recent save.
 
+New saves are stored in the operating system's per-user OpenCaptive data
+directory. Existing saves in the launch working directory remain available and
+are used when no per-user save with the same name exists.
+
 ### Lower rows
 
 - **Settings** — opens the 24-item settings panel
 - **About** — version, credits, and license information
 - **Controls** — input reference
 - **Quit** — exit the application
+- **Play Original in DOSBox-X** — launch `CAPTIVE.BAT 1` from the configured
+  local data directory in the bundled DOSBox-X profile. For this action, set
+  the data path to the specific folder that contains `CAPTIVE.BAT`; a parent
+  data folder with several game copies is ambiguous. DOSBox-X must be
+  installed; the game files are read in place and are not copied. DOSBox-X
+  runs independently, so it remains open if OpenCaptive's launcher exits.
 
 ### Keyboard shortcuts in the start menu
 
@@ -180,6 +213,9 @@ The settings panel contains 24 configurable items with vertical scrolling:
 | S / Down | Move backward |
 | A / Left | Turn left |
 | D / Right | Turn right |
+| Keypad 2 / 8 | Move backward / forward |
+| Keypad 4 / 6 | Strafe left / right |
+| Keypad 7 / 9 | Turn left / right |
 
 ### Combat
 
@@ -287,6 +323,34 @@ opencaptive --data /path/to/media --verify-data liberation
 
 ## Diagnostics
 
+Run the native Mission 0001 route check with local game data:
+
+```sh
+SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \\
+  ./build/opencaptive --data ~/.opencaptive --captive-route-check
+```
+
+This replays the recovered map zoom/pan actions, resolves route point 1 from
+local `CAPPO.EXE` tables, advances the native flight model, checks the
+`LAND-LEV0` DDEF gate, then loads the authenticated GM map and CAPPO first-base
+checkpoint. It also checks the first native movement step. Droid chip/name
+activation, the first-base iris, other mission entry states, CAPPO save
+compatibility and DOS pixel parity remain open.
+
+For a full headless integration check, including the start menu and the
+native dungeon's movement and F5/F9 save round-trip, set `OPEN_CAPTIVE_SAVE_DIR`
+so SDL's platform preference path cannot select a real user save. The route
+takes about half a minute:
+
+```sh
+game_data="$HOME/.opencaptive"
+test_home="$(mktemp -d)"
+trap 'rm -rf "$test_home"' EXIT
+HOME="$test_home" OPEN_CAPTIVE_SAVE_DIR="$test_home" \
+SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+  ./build/opencaptive --data "$game_data" --captive-flow-check
+```
+
 Headless smoke test (Unix):
 
 ```sh
@@ -298,16 +362,39 @@ The expected result is a timeout exit after the game loop starts, with log lines
 
 ### Captive DOSBox-X verification
 
+This procedure launches the original DOS runtime. It is separate from the
+native OpenCaptive path. The start menu's **Play Original in DOSBox-X** entry
+and the command-line option below both use the configured local data folder.
+
 Use the original data directory and the repository helper:
 
     tools/run_captive_dosbox_x.sh /path/to/original/captive
 
 Select VGA, click the game viewport, wait for the intro, and use the original
-keypad controls. Keypad 7 begins transit; wait for the original in-orbit state
-before keypad 9. A route that only reaches FLIGHT PATH SET is not evidence of
-arrival. See Captive DOSBox-X Startup for the complete checklist.
+keypad controls. In space, 8/2/4/6 move the map cursor and keypad 7 sends the
+Swan to that cursor position. Wait for the original in-orbit state before
+keypad 9. `FLIGHT PATH SET` confirms the target was accepted, not that the
+Swan arrived. See Captive DOSBox-X Startup for the complete checklist.
 
-When Captive is started from the OpenCaptive menu, the original `CAPTIVE.BAT 1`
-chain runs in a normal DOSBox-X window. DOSBox-X owns the original intro,
-timer, audio, keyboard and mouse. Debugger/FIFO sessions are for diagnostics
-only and are not the normal play route.
+The helper starts the original `CAPTIVE.BAT 1` chain in a normal DOSBox-X
+window. DOSBox-X owns the original intro, timer, audio, keyboard and mouse.
+Debugger/FIFO sessions are for diagnostics only.
+
+OpenCaptive also has an explicit emulator launch mode for the original game:
+
+```sh
+./build/opencaptive --captive-emulator \
+  --data-dir /path/to/original/captive-data
+```
+
+The menu entry and command-line mode use the same local game directory and
+original batch file. They do not copy game data into the repository or send it
+elsewhere. The native start menu remains available as the reimplementation
+path.
+
+In **Play Original in DOSBox-X**, press keypad 9 to start the original landing
+action. When CAPPO has produced its dungeon map, press **F11** to continue in
+the native game. OpenCaptive accepts only one uniquely identified live map
+whose position and map contents pass its structural checks, then stops DOSBox-X
+and enables native movement and saving. The exact GM parameter record and
+entity roster are not yet decoded, so they are not imported as if verified.

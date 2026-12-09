@@ -20,12 +20,50 @@ set post_intro_ticks [expr {$argc > 2 ? [lindex $argv 2] : 240}]
 set output_dir [expr {$argc > 3 ? [file normalize [lindex $argv 3]] : [pwd]}]
 set post_scan_ticks [expr {$argc > 4 ? [lindex $argv 4] : 8}]
 set fifo_path [expr {$argc > 5 ? [file normalize [lindex $argv 5]] : ""}]
-set trace_status [expr {[info exists ::env(CAPPO_TRACE_STATUS)] && $::env(CAPPO_TRACE_STATUS) ne ""}]
 set trace_dispatch [expr {[info exists ::env(CAPPO_TRACE_DISPATCH)] && $::env(CAPPO_TRACE_DISPATCH) ne ""}]
-set trace_status_runtime [expr {[info exists ::env(CAPPO_TRACE_STATUS_RUNTIME)] && $::env(CAPPO_TRACE_STATUS_RUNTIME) ne ""}]
+set trace_dispatch_scan ""
+if {$trace_dispatch && ![string equal -nocase $::env(CAPPO_TRACE_DISPATCH) "1"] &&
+    ![string equal -nocase $::env(CAPPO_TRACE_DISPATCH) "true"]} {
+    set trace_dispatch_scan [string toupper $::env(CAPPO_TRACE_DISPATCH)]
+}
+set trace_mouse [expr {[info exists ::env(CAPPO_TRACE_MOUSE)] && $::env(CAPPO_TRACE_MOUSE) ne ""}]
+set trace_92cf [expr {[info exists ::env(CAPPO_TRACE_92CF)] && $::env(CAPPO_TRACE_92CF) ne ""}]
+set trace_92ce [expr {[info exists ::env(CAPPO_TRACE_92CE)] && $::env(CAPPO_TRACE_92CE) ne ""}]
+set trace_92d6 [expr {[info exists ::env(CAPPO_TRACE_92D6)] && $::env(CAPPO_TRACE_92D6) ne ""}]
+set trace_component [expr {[info exists ::env(CAPPO_TRACE_COMPONENT)] && $::env(CAPPO_TRACE_COMPONENT) ne ""}]
+set trace_dgroup [expr {[info exists ::env(CAPPO_TRACE_DGROUP)] && $::env(CAPPO_TRACE_DGROUP) ne ""}]
+set trace_dgroup_offsets {}
+if {$trace_dgroup} {
+    foreach offset [split [string toupper $::env(CAPPO_TRACE_DGROUP)] ,] {
+        if {![regexp {^[0-9A-F]{4}$} $offset]} {
+            puts stderr "CAPPO_TRACE_DGROUP must be comma-separated four-digit hexadecimal offsets"
+            exit 2
+        }
+        lappend trace_dgroup_offsets $offset
+    }
+}
+set trace_registers [expr {[info exists ::env(CAPPO_TRACE_REGISTERS)] && $::env(CAPPO_TRACE_REGISTERS) ne ""}]
+set mouse_probe_tsr [expr {[info exists ::env(CAPPO_MOUSE_PROBE_TSR)] ? [file normalize $::env(CAPPO_MOUSE_PROBE_TSR)] : ""}]
+set data_read_only [expr {[info exists ::env(CAPPO_DOSBOX_READ_ONLY)] ? $::env(CAPPO_DOSBOX_READ_ONLY) : "0"}]
+if {$data_read_only ne "0" && $data_read_only ne "1"} {
+    puts stderr "CAPPO_DOSBOX_READ_ONLY must be 0 or 1"
+    exit 2
+}
 set orbit_input_consumed 0
+set trace_ds ""
+set trace_hit_test_cs ""
+set trace_hit_test_cs_list {}
+set trace_hit_test_offset ""
+set trace_hit_test_active 0
+set trace_hit_kind mouse
+set trace_exec_int_active 0
+set trace_dispatch_command 0
+set mouse_wait_serial 0
 set script_dir [file dirname [file normalize $argv0]]
-set profile [file join $script_dir dosbox-x-captive.conf]
+set profile [expr {[info exists ::env(CAPPO_DOSBOX_PROFILE)] &&
+                   $::env(CAPPO_DOSBOX_PROFILE) ne ""
+                   ? [file normalize $::env(CAPPO_DOSBOX_PROFILE)]
+                   : [file join $script_dir dosbox-x-captive.conf]}]
 if {![file isdirectory $data_dir] || ![file exists $profile]} {
     puts stderr "missing Captive data directory or DOSBox-X profile"
     exit 2
@@ -60,15 +98,11 @@ cd $output_dir
 
 proc resume_emulation {} { send "\033\[15~" }
 set timer_breakpoint_installed 0
-if {$trace_status_runtime} {
-    send "BP 0824:43B0\r"
-}
 set cappo_dispatch_hit 0
 proc wait_for_timer_break {} {
     global cappo_dispatch_hit
     expect {
         -re {07E4:6A33|0824:6633} { set cappo_dispatch_hit 1; exp_continue }
-        -re {0824:43B0} { puts stderr "CAPPO status-message helper reached at 0824:43B0"; exp_continue }
         -re {I->} {}
         timeout { puts stderr "DOSBox-X did not reach the timer breakpoint"; exit 1 }
         eof { exit 1 }
@@ -76,11 +110,14 @@ proc wait_for_timer_break {} {
 }
 proc advance_timer_ticks {count} {
     global timer_breakpoint_installed
-    if {!$timer_breakpoint_installed} {
-        send "BPINT 08\r"
-        set timer_breakpoint_installed 1
-    }
     for {set i 0} {$i < $count} {incr i} {
+        # A diagnostic code breakpoint clears every DOSBox-X breakpoint.
+        # Re-arm INT 08 after each hit so the rest of the observation remains
+        # bounded by original timer interrupts.
+        if {!$timer_breakpoint_installed} {
+            send "BPINT 08\r"
+            set timer_breakpoint_installed 1
+        }
         resume_emulation
         wait_for_timer_break
     }
@@ -122,9 +159,22 @@ proc inject_mouse_dy {delta} {
         integration_write32 0x00804200 $encoded
     }
 }
-proc inject_mouse_button {pressed} {
-    set value [expr {$pressed ? 0x880 : 0x800}]
+proc inject_mouse_button {button pressed} {
+    set value [expr {0x800 | ($pressed ? 0x80 : 0) | $button}]
     integration_write32 0x00804200 $value
+}
+proc trace_mouse_registers {description} {
+    # Keep the CPU input registers with the screen/dataset context. Mouse
+    # coordinates are passed through CX/DX in CAPPO's hit-test dispatcher;
+    # CS:IP alone cannot show whether a click reached the expected rectangle.
+    send "EV CS IP DS AX BX CX DX SI DI\r"
+    expect {
+        -re {LOG: EV of 'CS IP DS AX BX CX DX SI DI' is:\s*\r?\n([^\r\n]+)} {
+            puts stderr "CAPPO mouse observation ($description): $expect_out(1,string)"
+        }
+        timeout { puts stderr "DOSBox-X did not return mouse-observation registers"; exit 1 }
+        eof { exit 1 }
+    }
 }
 
 proc inject_keyboard_scan {scan} {
@@ -135,8 +185,24 @@ proc inject_keyboard_scan {scan} {
     send [format "OUTB 60 %02X\r" $scan]
 }
 
-spawn env TERM=xterm-256color dosbox-x -break-start -conf $profile -set debuggerrun=debugger \
-    -c "mount c $data_dir" -c "c:" -c "CAPTIVE.BAT 1"
+set mount_command "mount c $data_dir"
+if {$data_read_only eq "1"} {
+    set mount_command "mount -ro c $data_dir"
+}
+set launch_args [list env TERM=xterm-256color dosbox-x -break-start \
+    -conf $profile -set debuggerrun=debugger -c $mount_command]
+if {$mouse_probe_tsr ne ""} {
+    if {![file isfile $mouse_probe_tsr]} {
+        puts stderr "CAPPO_MOUSE_PROBE_TSR does not exist: $mouse_probe_tsr"
+        exit 2
+    }
+    lappend launch_args -c "mount d [file dirname $mouse_probe_tsr]" \
+        -c "d:" -c [file tail $mouse_probe_tsr] -c "c:"
+}
+lappend launch_args -c "c:" -c "CAPTIVE.BAT 1"
+eval spawn $launch_args
+set dosbox_pid [exp_pid]
+puts stderr "CAPPO DOSBox-X process: $dosbox_pid"
 expect {
     -re {I->} {}
     timeout { puts stderr "DOSBox-X debugger did not start"; exit 1 }
@@ -147,19 +213,6 @@ expect {
 # 07E4. This breakpoint is the handoff proof; a FILEPLAY-only session must
 # fail closed even if its memory contains CAPPO message strings.
 send "BP 0824:6633\r"
-
-# CAPPO's unpacked status-message helper is 0x47B0; the active 0824 runtime
-# bank is relocated by -0x400, so its live address is 0824:43B0. This is an
-# opt-in disassembly probe only and is never installed in normal verification.
-if {$trace_status} {
-    send "BP 0824:43B0\r"
-}
-if {$trace_status_runtime} {
-    # CAPPO's unpacked status-message helper (0x47B0) is relocated to the
-    # active Mission 0001 bank at 0824:43B0. Keep it as a runtime observation
-    # only; the probe never writes the status or advances a phase locally.
-    send "BP 0824:43B0\r"
-}
 
 # Original INTRO choices: 1, 4, 3, 3. Deliver them through the emulated
 # AT keyboard and IRQ1 handler; do not write BIOS keyboard memory.
@@ -211,6 +264,72 @@ expect {
     eof { exit 1 }
 }
 set timer_breakpoint_installed 0
+set trace_offset ""
+set trace_offsets {}
+if {$trace_92d6} {
+    set trace_offset "92D6"
+} elseif {$trace_dgroup} {
+    set trace_offsets $trace_dgroup_offsets
+    set trace_offset [lindex $trace_offsets 0]
+} elseif {$trace_component} {
+    set trace_offset "8DC1"
+} elseif {$trace_92cf} {
+    set trace_offset "92CF"
+} elseif {$trace_92ce} {
+    set trace_offset "92CE"
+}
+if {$trace_offset ne ""} {
+    if {!$trace_dgroup} {
+        set trace_offsets [list $trace_offset]
+    }
+    # DS is relocation/runtime-layout dependent. Read it after CAPPO consumed
+    # the original startup continuation, then watch the state byte in that
+    # active data segment instead of assuming another session's segment.
+    send "EV CS DS IP\r"
+    expect {
+        -re {LOG: EV of 'CS DS IP' is:\s*\r?\nLOG: ([0-9A-Fa-f]+) ([0-9A-Fa-f]+) ([0-9A-Fa-f]+)} {
+            set cs_value $expect_out(1,string)
+            set ds_value $expect_out(2,string)
+            set ip_value $expect_out(3,string)
+            scan $ds_value %x ds_numeric
+            set trace_ds [format "%04X" $ds_numeric]
+            if {$trace_component && [info exists ::env(CAPPO_TRACE_COMPONENT_DS)] &&
+                $::env(CAPPO_TRACE_COMPONENT_DS) ne ""} {
+                if {![regexp {^[0-9A-Fa-f]{1,4}$} $::env(CAPPO_TRACE_COMPONENT_DS)]} {
+                    puts stderr "CAPPO_TRACE_COMPONENT_DS must be a 1-4 digit hexadecimal segment"
+                    exit 2
+                }
+                scan $::env(CAPPO_TRACE_COMPONENT_DS) %x trace_ds_numeric
+                set trace_ds [format "%04X" $trace_ds_numeric]
+                set trace_offsets [list 8DC1 8DC2]
+            }
+            if {$trace_dgroup} {
+                set trace_dgroup_ds 0x0E3F
+                if {[info exists ::env(CAPPO_TRACE_DGROUP_DS)] &&
+                    $::env(CAPPO_TRACE_DGROUP_DS) ne ""} {
+                    if {![regexp {^[0-9A-Fa-f]{1,4}$} $::env(CAPPO_TRACE_DGROUP_DS)]} {
+                        puts stderr "CAPPO_TRACE_DGROUP_DS must be a 1-4 digit hexadecimal segment"
+                        exit 2
+                    }
+                    scan $::env(CAPPO_TRACE_DGROUP_DS) %x trace_dgroup_ds
+                }
+                set trace_ds [format "%04X" $trace_dgroup_ds]
+            }
+            puts stderr "CAPPO trace start CS:$cs_value DS:$ds_value IP:$ip_value; watch=$trace_ds:[join $trace_offsets ,]"
+        }
+        timeout { puts stderr "DOSBox-X did not return CAPPO trace registers"; exit 1 }
+        eof { exit 1 }
+    }
+    foreach trace_watch_offset $trace_offsets {
+        send "BPM $trace_ds:$trace_watch_offset\r"
+        expect {
+            -re [format {DEBUG: Set memory breakpoint at %s:%s} $trace_ds $trace_watch_offset] {}
+            timeout { puts stderr "DOSBox-X did not install the DS:$trace_watch_offset memory breakpoint"; exit 1 }
+            eof { exit 1 }
+        }
+        puts stderr "CAPPO DS:$trace_ds:$trace_watch_offset memory-change watch enabled"
+    }
+}
 
 # After handoff, run complete emulator frames.  BPINT 08 stops at the entry
 # to the timer ISR, before CAPPO can execute its flight/arrival update. VRT
@@ -218,9 +337,150 @@ set timer_breakpoint_installed 0
 # and then returns to the debugger for an observation; no game state is
 # written by this helper.
 proc advance_runtime_ticks {count} {
+    global trace_offset trace_offsets trace_ds trace_hit_test_cs trace_hit_test_cs_list trace_hit_test_offset trace_hit_test_active trace_hit_kind trace_exec_int_active output_dir
     for {set i 0} {$i < $count} {incr i} {
         send "VRT\r"
         expect {
+            -re {I->} {
+                if {$trace_exec_int_active} {
+                    send "EV CS IP DS AX BX CX DX\r"
+                    expect {
+                        -re {LOG: EV of 'CS IP DS AX BX CX DX' is:\s*\r?\nLOG: ([^\r\n]+)} {
+                            set exec_registers $expect_out(1,string)
+                            set exec_words [regexp -all -inline {[0-9A-Fa-f]{4}} $exec_registers]
+                            if {[llength $exec_words] == 7} {
+                                scan [lindex $exec_words 3] %x exec_ax
+                                if {($exec_ax & 0xFF00) == 0x4B00} {
+                                    puts stderr "CAPPO DOS EXEC INT 21h/AH=4Bh breakpoint registers (CS IP DS AX BX CX DX): $exec_registers"
+                                    set hit_dump [dump_cappo_memory $output_dir]
+                                    set hit_snapshot [file join $output_dir CAPPO_DOS_EXEC_INT_HIT.BIN]
+                                    file rename -force $hit_dump $hit_snapshot
+                                    puts stderr "CAPPO DOS EXEC INT 21h/AH=4Bh hit snapshot: $hit_snapshot"
+                                    send "BPDEL *\r"
+                                    expect {
+                                        -re {Breakpoints deleted\.|Breakpoint deletion success|No breakpoints} {}
+                                        timeout { puts stderr "DOSBox-X did not clear the DOS EXEC interrupt breakpoint"; exit 1 }
+                                        eof { exit 1 }
+                                    }
+                                    set timer_breakpoint_installed 0
+                                    set trace_exec_int_active 0
+                                }
+                            }
+                        }
+                        timeout { puts stderr "DOSBox-X did not return registers while tracing DOS EXEC"; exit 1 }
+                        eof { exit 1 }
+                    }
+                }
+                if {$trace_hit_test_active} {
+                    send "EV CS IP\r"
+                    expect {
+                        -re {LOG: EV of 'CS IP' is:\s*\r?\nLOG: ([0-9A-Fa-f]+) ([0-9A-Fa-f]+)} {
+                            scan $expect_out(1,string) %x observed_cs
+                            scan $expect_out(2,string) %x observed_ip
+                            scan $trace_hit_test_cs %x expected_cs
+                            scan $trace_hit_test_offset %x expected_ip
+                            set pc_matches [expr {$observed_cs == $expected_cs &&
+                                ($observed_ip == $expected_ip ||
+                                 $observed_ip == $expected_ip + 1)}]
+                            if {$trace_hit_kind eq "gm-exec"} {
+                                set observed_linear [expr {(($observed_cs << 4) + $observed_ip) & 0xFFFFF}]
+                                set pc_matches 0
+                                foreach candidate_cs $trace_hit_test_cs_list {
+                                    scan $candidate_cs %x expected_cs_value
+                                    set expected_linear [expr {(($expected_cs_value << 4) + $expected_ip) & 0xFFFFF}]
+                                    if {$observed_linear == $expected_linear ||
+                                        $observed_linear == (($expected_linear + 1) & 0xFFFFF)} {
+                                        set pc_matches 1
+                                        break
+                                    }
+                                }
+                            }
+                            if {$pc_matches} {
+                                if {$trace_hit_kind eq "gm-exec"} {
+                                    puts stderr "CAPPO GM EXEC breakpoint reached: [format %04X $observed_cs]:[format %04X $observed_ip]"
+                                } elseif {$trace_hit_kind eq "land-transition"} {
+                                    puts stderr "CAPPO landing-state breakpoint reached: [format %04X $observed_cs]:[format %04X $observed_ip]"
+                                } else {
+                                    puts stderr "CAPPO mouse-dispatch breakpoint reached: [format %04X $observed_cs]:[format %04X $observed_ip]"
+                                }
+                                send "EV CS IP DS ES SS SP BP AX BX CX DX SI DI\r"
+                                expect {
+                                    -re {LOG: EV of 'CS IP DS ES SS SP BP AX BX CX DX SI DI' is:\s*\r?\n([^\r\n]+)} {
+                                        if {$trace_hit_kind eq "gm-exec"} {
+                                            puts stderr "CAPPO GM EXEC registers (CS IP DS ES SS SP BP AX BX CX DX SI DI): $expect_out(1,string)"
+                                        } elseif {$trace_hit_kind eq "land-transition"} {
+                                            puts stderr "CAPPO landing-state registers at $trace_hit_test_cs:$trace_hit_test_offset (CS IP DS ES SS SP BP AX BX CX DX SI DI): $expect_out(1,string)"
+                                        } else {
+                                            puts stderr "CAPPO mouse-dispatch registers at $trace_hit_test_cs:$trace_hit_test_offset (CS IP DS ES SS SP BP AX BX CX DX SI DI): $expect_out(1,string)"
+                                        }
+                                    }
+                                    timeout { puts stderr "DOSBox-X did not return CAPPO breakpoint registers"; exit 1 }
+                                    eof { exit 1 }
+                                }
+                                send "EV EFLAGS\r"
+                                expect {
+                                    -re {LOG: EV of 'EFLAGS' is:\s*\r?\nLOG: ([0-9A-Fa-f]+)} {
+                                        scan $expect_out(1,string) %x observed_eflags
+                                        puts stderr "CAPPO EFLAGS at [format %04X $observed_cs]:[format %04X $observed_ip]: $expect_out(1,string)"
+                                        if {($observed_eflags & 1) != 0} {
+                                            set carry_state set
+                                        } else {
+                                            set carry_state clear
+                                        }
+                                        puts stderr "CAPPO carry flag at [format %04X $observed_cs]:[format %04X $observed_ip]: $carry_state"
+                                    }
+                                    timeout { puts stderr "DOSBox-X did not return CAPPO EFLAGS"; exit 1 }
+                                    eof { exit 1 }
+                                }
+                                # Preserve this exact paused breakpoint state
+                                # before deleting the breakpoint or advancing
+                                # the guest. The later dump can lose registers.
+                                set hit_dump [dump_cappo_memory $output_dir]
+                                set hit_name [expr {$trace_hit_kind eq "gm-exec" ? "CAPPO_GM_EXEC_HIT.BIN" : \
+                                    ($trace_hit_kind eq "land-transition" ? "CAPPO_LAND_TRANSITION_HIT.BIN" : "CAPPO_MOUSE_HIT.BIN")}]
+                                set hit_snapshot [file join $output_dir $hit_name]
+                                file rename -force $hit_dump $hit_snapshot
+                                if {$trace_hit_kind eq "gm-exec"} {
+                                    puts stderr "CAPPO GM EXEC hit snapshot: $hit_snapshot"
+                                } elseif {$trace_hit_kind eq "land-transition"} {
+                                    puts stderr "CAPPO landing-state hit snapshot: $hit_snapshot"
+                                } else {
+                                    puts stderr "CAPPO mouse-dispatch hit snapshot: $hit_snapshot"
+                                }
+                                send "BPDEL *\r"
+                                expect {
+                                    -re {Breakpoints deleted\.|Breakpoint deletion success|No breakpoints} {}
+                                    timeout { puts stderr "DOSBox-X did not clear the CAPPO code breakpoint"; exit 1 }
+                                    eof { exit 1 }
+                                }
+                                set timer_breakpoint_installed 0
+                                set trace_hit_test_active 0
+                            }
+                        }
+                        timeout { puts stderr "DOSBox-X did not return CAPPO hit-test PC"; exit 1 }
+                        eof { exit 1 }
+                    }
+                }
+            }
+            -re [format {DEBUG: Memory breakpoint %s:(%s) - ([0-9A-Fa-f]{2}) -> ([0-9A-Fa-f]{2})} $trace_ds [join $trace_offsets |]] {
+                set changed_offset $expect_out(1,string)
+                set before $expect_out(2,string)
+                set after $expect_out(3,string)
+                puts stderr "CAPPO DS:$trace_ds:$changed_offset changed 0x$before -> 0x$after"
+                expect {
+                    -re {I->} {}
+                    timeout { puts stderr "DOSBox-X did not stop after the DS:$trace_offset memory breakpoint"; exit 1 }
+                    eof { exit 1 }
+                }
+                send "EV CS IP DS AX BX CX DX SI DI\r"
+                expect {
+                    -re {LOG: EV of 'CS IP DS AX BX CX DX SI DI' is:\s*\r?\n([^\r\n]+)} {
+                        puts stderr "CAPPO DS:$trace_ds:$changed_offset writer registers: $expect_out(1,string)"
+                    }
+                    timeout { puts stderr "DOSBox-X did not return DS:$changed_offset writer registers"; exit 1 }
+                    eof { exit 1 }
+                }
+            }
             -re {I->} {}
             timeout { puts stderr "DOSBox-X did not reach the next vertical retrace"; exit 1 }
             eof { exit 1 }
@@ -228,14 +488,19 @@ proc advance_runtime_ticks {count} {
     }
 }
 
-proc trace_dispatch_state {} {
+proc trace_dispatch_state {scan} {
     # DOSBox-X accepts a register list in one EV command.  Capturing the
     # complete state at the dispatcher prompt avoids the misleading sequence
     # of unrelated single-register prompts that the old probe produced.
-    send "EV CS IP DS AX SI DI\r"
+    send "EV CS IP DS AX BX CX DX SI DI\r"
     expect {
-        -re {LOG: EV of 'CS IP DS AX SI DI' is:\s*\r?\n([^\r\n]+)} {
-            puts stderr "CAPPO dispatcher registers: $expect_out(1,string)"
+        -re {LOG: EV of 'CS IP DS AX BX CX DX SI DI' is:\s*\r?\n([^\r\n]+)} {
+            puts stderr "CAPPO dispatcher after live scan $scan: $expect_out(1,string)"
+            if {[regexp {^LOG:\s*[0-9A-Fa-f]+\s+([0-9A-Fa-f]+)} \
+                    $expect_out(1,string) -> ip_value] &&
+                ![string equal -nocase $ip_value "6633"]} {
+                puts stderr "CAPPO verified dispatcher breakpoint 0824:6633 was not the captured IP"
+            }
         }
         timeout { puts stderr "DOSBox-X did not return the dispatcher registers"; exit 1 }
         eof { exit 1 }
@@ -258,8 +523,7 @@ foreach scan $sequence {
 
 proc dump_cappo_memory {output_dir} {
     # MEMDUMPBIN reuses the same host path. Remove the previous dump first so
-    # callers cannot mistake a still-complete old 1 MiB file for the frame
-    # produced by the command that immediately preceded this request.
+    # callers cannot mistake a still-complete old 1 MiB file for this capture.
     set dump_path [file join $output_dir MEMDUMP.BIN]
     if {[file exists $dump_path]} {
         file delete -force $dump_path
@@ -282,6 +546,24 @@ if {!$cappo_dispatch_hit} {
     puts stderr "CAPPO dispatcher 07E4:6A33 was never reached; refusing FILEPLAY-only dump"
     exit 1
 }
+if {$trace_registers} {
+    # Segment values are installation/runtime-layout dependent. Read the
+    # current register set after the startup handoff rather than assuming a
+    # segment recovered from another DOSBox-X session.
+    send "EV CS DS IP\r"
+    expect {
+        -re {LOG: EV of 'CS DS IP' is:\s*\r?\n([^\r\n]+)} {
+            if {[regexp {([0-9A-Fa-f]+)\s+([0-9A-Fa-f]+)\s+([0-9A-Fa-f]+)} \
+                    $expect_out(1,string) -> cs_value ds_value ip_value]} {
+                puts stderr "CAPPO startup handoff registers: CS=$cs_value DS=$ds_value IP=$ip_value"
+            } else {
+                puts stderr "CAPPO startup handoff registers: $expect_out(1,string)"
+            }
+        }
+        timeout { puts stderr "DOSBox-X did not return startup registers"; exit 1 }
+        eof { exit 1 }
+    }
+}
 if {$fifo_path ne ""} {
     # A FIFO command is a raw XT make scan, not a symbolic game action. The
     # emulated AT controller and CAPPO IRQ1 handler still own the input state.
@@ -290,7 +572,112 @@ if {$fifo_path ne ""} {
     puts stderr "CAPPO live FIFO ready: $fifo_path"
     while {[gets $fifo command] >= 0} {
         set command [string trim $command]
-    if {$command eq "quit"} { break }
+        if {$command eq "quit"} { break }
+        if {[regexp {^TSRDS:([0-9A-Fa-f]{1,4})$} $command -> requested_ds]} {
+            if {$mouse_probe_tsr eq ""} {
+                puts stderr "TSRDS requires a loaded CAPPO mouse probe TSR"
+                exit 2
+            }
+            set dump_file [open [file join $output_dir MEMDUMP.BIN] rb]
+            fconfigure $dump_file -translation binary -encoding binary
+            set memory_image [read $dump_file]
+            close $dump_file
+            set marker_pos [string first "OCMOUSE1" $memory_image]
+            if {$marker_pos < 0 || [string first "OCMOUSE1" $memory_image [expr {$marker_pos + 1}]] >= 0} {
+                puts stderr "cannot locate one unique mouse TSR state block for DS setup"
+                exit 1
+            }
+            # nav_ds_override follows the 8-byte magic and the existing 11-byte
+            # probe state, so this debugger write targets TSR-private data only.
+            set linear_addr [expr {$marker_pos + 19}]
+            set memory_seg [expr {$linear_addr >> 4}]
+            set memory_off [expr {$linear_addr & 0x0F}]
+            scan $requested_ds %x ds_value
+            set low_byte [expr {$ds_value & 0xFF}]
+            set high_byte [expr {($ds_value >> 8) & 0xFF}]
+            send [format "SM %04X %04X %02X %02X\r" $memory_seg $memory_off $low_byte $high_byte]
+            expect {
+                -re {DEBUG: Memory changed \(2 bytes\)} {}
+                timeout { puts stderr "DOSBox-X did not accept the TSR-private navigation-segment update"; exit 1 }
+                eof { exit 1 }
+            }
+            set dump_path [dump_cappo_memory $output_dir]
+            set check_file [open $dump_path rb]
+            fconfigure $check_file -translation binary -encoding binary
+            set checked_image [read $check_file]
+            close $check_file
+            binary scan [string range $checked_image $linear_addr [expr {$linear_addr + 1}]] H4 readback_hex
+            set expected_hex [format "%02x%02x" $low_byte $high_byte]
+            if {$readback_hex ne $expected_hex} {
+                puts stderr "TSR navigation-segment write failed readback: got $readback_hex, expected $expected_hex"
+                exit 1
+            }
+            puts stderr "CAPPO guest mouse TSR navigation DS configured from this session: [format %04X $ds_value]"
+            continue
+        }
+        if {[regexp {^WATCH:([0-9A-Fa-f]{1,4}):([0-9A-Fa-f]{4})$} $command -> watch_ds watch_offset]} {
+            set trace_ds [string toupper $watch_ds]
+            set trace_offset [string toupper $watch_offset]
+            send "BPM $trace_ds:$trace_offset\r"
+            expect {
+                -re [format {DEBUG: Set memory breakpoint at %s:%s} $trace_ds $trace_offset] {}
+                timeout { puts stderr "DOSBox-X did not install DS:$trace_offset memory watch"; exit 1 }
+                eof { exit 1 }
+            }
+            puts stderr "CAPPO DS:$trace_ds:$trace_offset memory-change watch enabled"
+            continue
+        }
+        if {[regexp {^(BREAK|GMEXEC|GMEXECS|LANDTRACE):([0-9A-Fa-f,]+):([0-9A-Fa-f]{4})$} $command -> hit_kind hit_test_cs_values hit_test_offset]} {
+            set trace_hit_test_cs_list {}
+            foreach hit_test_cs [split $hit_test_cs_values ,] {
+                if {![regexp {^[0-9A-Fa-f]{4}$} $hit_test_cs]} {
+                    puts stderr "invalid CAPPO code-breakpoint segment: $hit_test_cs"
+                    exit 2
+                }
+                lappend trace_hit_test_cs_list [string toupper $hit_test_cs]
+            }
+            set trace_hit_test_cs [lindex $trace_hit_test_cs_list 0]
+            set trace_hit_test_offset [string toupper $hit_test_offset]
+            set trace_hit_kind [expr {$hit_kind in {GMEXEC GMEXECS} ? "gm-exec" : \
+                ($hit_kind eq "LANDTRACE" ? "land-transition" : "mouse")}]
+            foreach breakpoint_cs $trace_hit_test_cs_list {
+                send "BP $breakpoint_cs:$trace_hit_test_offset\r"
+                expect {
+                    -re [format {DEBUG: Set breakpoint at %s:%s} $breakpoint_cs $trace_hit_test_offset] {}
+                    timeout { puts stderr "DOSBox-X did not install CAPPO code breakpoint at $breakpoint_cs:$trace_hit_test_offset"; exit 1 }
+                    eof { exit 1 }
+                }
+                if {$trace_hit_kind eq "gm-exec"} {
+                    puts stderr "CAPPO GM EXEC breakpoint armed at $breakpoint_cs:$trace_hit_test_offset"
+                } elseif {$trace_hit_kind eq "land-transition"} {
+                    puts stderr "CAPPO landing-state breakpoint armed at $breakpoint_cs:$trace_hit_test_offset"
+                } else {
+                    puts stderr "CAPPO mouse-dispatch breakpoint armed at $breakpoint_cs:$trace_hit_test_offset"
+                }
+            }
+            set trace_hit_test_active 1
+            continue
+        }
+        if {$command eq "EXECINT:21:4B"} {
+            send "BPINT 21 4B\r"
+            expect {
+                -re {DEBUG: Set interrupt breakpoint at INT 21 AH=4B} {}
+                timeout { puts stderr "DOSBox-X did not arm the INT 21h/AH=4Bh breakpoint"; exit 1 }
+                eof { exit 1 }
+            }
+            set trace_exec_int_active 1
+            puts stderr "CAPPO DOS EXEC INT breakpoint armed at INT 21h/AH=4Bh"
+            continue
+        }
+        if {[regexp {^TICKS:([0-9]+)$} $command -> new_post_scan_ticks]} {
+            if {$new_post_scan_ticks < 1 || $new_post_scan_ticks > 2000} {
+                puts stderr "TICKS count must be between 1 and 2000"
+                continue
+            }
+            set post_scan_ticks $new_post_scan_ticks
+            puts stderr "CAPPO post-scan pacing set to $post_scan_ticks ticks per key edge"
+            continue
+        }
         if {[regexp {^WAIT:([0-9]+)$} $command -> wait_ticks]} {
             if {$wait_ticks < 1 || $wait_ticks > 2000} {
                 puts stderr "WAIT tick count must be between 1 and 2000"
@@ -299,14 +686,22 @@ if {$fifo_path ne ""} {
             # Diagnostic pacing only: let the original CAPPO timer run without
             # injecting a keyboard event. This is essential for distinguishing
             # FLIGHT PATH SET from CAPPO's later ARRIVED AT DESTINATION state.
+            set wait_started_ms [clock milliseconds]
             advance_runtime_ticks $wait_ticks
+            set wait_elapsed_ms [expr {[clock milliseconds] - $wait_started_ms}]
+            if {$trace_mouse} {
+                incr mouse_wait_serial
+                trace_mouse_registers $command
+                puts stderr "CAPPO mouse wait checkpoint $mouse_wait_serial"
+            }
             set dump_path [dump_cappo_memory $output_dir]
-            puts stderr "CAPPO live timer advanced: $wait_ticks"
+            puts stderr "CAPPO live timer advanced: $wait_ticks elapsed_ms=$wait_elapsed_ms"
             continue
         }
         if {[regexp {^MOUSE_DX:([-+]?[0-9]+)$} $command -> delta]} {
             inject_mouse_dx $delta
             advance_runtime_ticks $post_scan_ticks
+            if {$trace_mouse} { trace_mouse_registers $command }
             set dump_path [dump_cappo_memory $output_dir]
             puts stderr "CAPPO live mouse dx delivered: $delta"
             continue
@@ -314,15 +709,25 @@ if {$fifo_path ne ""} {
         if {[regexp {^MOUSE_DY:([-+]?[0-9]+)$} $command -> delta]} {
             inject_mouse_dy $delta
             advance_runtime_ticks $post_scan_ticks
+            if {$trace_mouse} { trace_mouse_registers $command }
             set dump_path [dump_cappo_memory $output_dir]
             puts stderr "CAPPO live mouse dy delivered: $delta"
             continue
         }
         if {$command eq "MOUSE_DOWN" || $command eq "MOUSE_UP"} {
-            inject_mouse_button [expr {$command eq "MOUSE_DOWN"}]
+            inject_mouse_button 0 [expr {$command eq "MOUSE_DOWN"}]
             advance_runtime_ticks $post_scan_ticks
+            if {$trace_mouse} { trace_mouse_registers $command }
             set dump_path [dump_cappo_memory $output_dir]
             puts stderr "CAPPO live mouse button delivered: $command"
+            continue
+        }
+        if {[regexp {^MOUSE_BUTTON:([0-2]):(DOWN|UP)$} $command -> button edge]} {
+            inject_mouse_button $button [expr {$edge eq "DOWN"}]
+            advance_runtime_ticks $post_scan_ticks
+            if {$trace_mouse} { trace_mouse_registers $command }
+            set dump_path [dump_cappo_memory $output_dir]
+            puts stderr "CAPPO live mouse button delivered: button=$button edge=$edge"
             continue
         }
         if {[regexp {^HWSCAN:([0-9A-Fa-f]{2})$} $command -> hwscan]} {
@@ -333,18 +738,42 @@ if {$fifo_path ne ""} {
             puts stderr "CAPPO hardware keyboard scan delivered: $hwscan"
             continue
         }
+        if {[regexp {^SCANS:([0-9A-Fa-f,]+)$} $command -> scan_list]} {
+            foreach hwscan [split $scan_list ","] {
+                if {![regexp {^[0-9A-Fa-f]{2}$} $hwscan]} {
+                    puts stderr "invalid scan in live CAPPO batch: $hwscan"
+                    continue
+                }
+                scan $hwscan %x hw_value
+                inject_keyboard_scan $hw_value
+                advance_runtime_ticks $post_scan_ticks
+                inject_keyboard_scan [expr {0x80 | $hw_value}]
+                advance_runtime_ticks $post_scan_ticks
+            }
+            set dump_path [dump_cappo_memory $output_dir]
+            puts stderr "CAPPO live scan batch delivered: $scan_list"
+            continue
+        }
         if {![regexp {^[0-9A-Fa-f]{2}$} $command]} {
             puts stderr "invalid live CAPPO scan byte: $command"
             continue
         }
-        if {$trace_dispatch} {
+        set trace_dispatch_command [expr {$trace_dispatch &&
+            ($trace_dispatch_scan eq "" ||
+             [string equal -nocase $trace_dispatch_scan $command])}]
+        if {$trace_dispatch_command} {
             send "BP 0824:6633\r"
+            expect {
+                -re {DEBUG: Set breakpoint at 0824:6633} {}
+                timeout { puts stderr "DOSBox-X did not confirm dispatcher breakpoint 0824:6633"; exit 1 }
+                eof { exit 1 }
+            }
         }
         scan $command %x command_value
         inject_keyboard_scan $command_value
         advance_runtime_ticks $post_scan_ticks
-        if {$trace_dispatch} {
-            trace_dispatch_state
+        if {$trace_dispatch_command} {
+            trace_dispatch_state $command
             send "BPDEL *\r"
             expect {
                 -re {Breakpoints deleted\.|Breakpoint deletion success|No breakpoints} {}

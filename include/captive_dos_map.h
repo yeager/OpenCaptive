@@ -16,6 +16,46 @@
 #define CAPTIVE_DOS_POSITION_X_OFFSET 0x5E80u
 #define CAPTIVE_DOS_POSITION_Y_OFFSET 0x5E82u
 #define CAPTIVE_DOS_FACING_OFFSET 0x5E84u
+#define CAPTIVE_DOS_DGROUP_SEGMENT 0x0E3Fu
+/* CAPPO's EXEC wrapper writes GM's four words to this fixed low-memory record;
+ * GM.EXE reads AX/BX/CX/DX at physical 0000:04F4..04FA. */
+#define CAPTIVE_DOS_GM_AX_PHYSICAL_OFFSET 0x04F4u
+#define CAPTIVE_DOS_GM_BX_PHYSICAL_OFFSET 0x04F6u
+#define CAPTIVE_DOS_GM_CX_PHYSICAL_OFFSET 0x04F8u
+#define CAPTIVE_DOS_GM_DX_PHYSICAL_OFFSET 0x04FAu
+#define CAPTIVE_DOS_POINTER_X_CS_OFFSET 0x001Cu
+#define CAPTIVE_DOS_POINTER_Y_CS_OFFSET 0x001Eu
+#define CAPTIVE_DOS_NAV_SCALE_OFFSET 0x92DAu
+#define CAPTIVE_DOS_NAV_X_OFFSET 0x92DCu
+#define CAPTIVE_DOS_NAV_Y_OFFSET 0x92DEu
+#define CAPTIVE_DOS_NAV_TRACKING_OFFSET 0x92E0u
+#define CAPTIVE_DOS_FLIGHT_WORD_98CE_OFFSET 0x98CEu
+#define CAPTIVE_DOS_FLIGHT_WORD_98D0_OFFSET 0x98D0u
+#define CAPTIVE_DOS_FLIGHT_WORD_98D6_OFFSET 0x98D6u
+#define CAPTIVE_DOS_FLIGHT_WORD_98DE_OFFSET 0x98DEu
+#define CAPTIVE_DOS_FLIGHT_WORD_98E0_OFFSET 0x98E0u
+#define CAPTIVE_DOS_FLIGHT_ROUTE_COUNT 150u
+#define CAPTIVE_DOS_NAV_SYMBOL_TABLE_OFFSET 0xCAD8u
+#define CAPTIVE_DOS_NAV_VECTOR_POINTERS_OFFSET 0xCD50u
+#define CAPTIVE_DOS_NAV_VECTOR_STYLE_OFFSET 0xC446u
+#define CAPTIVE_DOS_NAV_POINT_SET_A_CALLBACKS_OFFSET 0xC474u
+#define CAPTIVE_DOS_NAV_POINT_SET_B_CALLBACKS_OFFSET 0xC488u
+#define CAPTIVE_DOS_NAV_CALLBACK_SCALE_COUNT 9u
+#define CAPTIVE_DOS_NAV_POINT_COLOR_OFFSET 0xC440u
+#define CAPTIVE_DOS_NAV_CHUNKY_POINT_CALLBACK 0xD34Cu
+#define CAPTIVE_DOS_NAV_NOOP_POINT_CALLBACK 0xD532u
+#define CAPTIVE_DOS_NAV_THREE_PIXEL_CALLBACK 0xD338u
+#define CAPTIVE_DOS_NAV_EIGHT_POINT_CALLBACK 0xD3C7u
+#define CAPTIVE_DOS_NAV_EIGHT_POINT_PATTERN_OFFSET 0xC556u
+#define CAPTIVE_DOS_NAV_POINT_SET_A_OFFSET 0x93F8u
+#define CAPTIVE_DOS_NAV_POINT_SET_A_COUNT 50u
+#define CAPTIVE_DOS_NAV_POINT_SET_A_METADATA_OFFSET 0x9650u
+#define CAPTIVE_DOS_NAV_POINT_SET_B_OFFSET 0x94C0u
+#define CAPTIVE_DOS_NAV_POINT_SET_B_COUNT 100u
+#define CAPTIVE_DOS_NAV_POINT_SET_B_METADATA_OFFSET 0x9718u
+#define CAPTIVE_DOS_NAV_MARKER_MASK_OFFSET 0x92F2u
+#define CAPTIVE_DOS_NAV_MARKER_ENABLED_OFFSET 0x5E8Cu
+#define CAPTIVE_DOS_NAV_MARKER_TYPES_OFFSET 0x1456u
 #define CAPTIVE_DOS_DISPATCH_RECORD_OFFSET 0x5B82u
 #define CAPTIVE_DOS_DISPATCH_RECORD_END 0x5CB2u
 #define CAPTIVE_DOS_DISPATCH_RECORD_SIZE 8u
@@ -30,6 +70,82 @@ typedef struct {
     uint8_t player_y;
     uint8_t facing;
 } CaptiveDosMapState;
+
+/* CAPPO's DOS EXEC block for GM.EXE, reconstructed from its live DGROUP only
+ * when a complete initialized dungeon map and player-on-entry checkpoint are
+ * present. Navigation-state buffers do not qualify as a dungeon handoff. */
+typedef struct {
+    uint16_t ax;
+    uint16_t bx;
+    uint16_t cx;
+    uint16_t dx;
+} CaptiveDosGmParams;
+
+typedef struct {
+    uint16_t x;
+    uint16_t y;
+} CaptiveDosPointerState;
+
+/* CAPPO's native holomap viewport state. These are world/map transform
+ * values, distinct from the hardware pointer coordinates above. */
+typedef struct {
+    uint16_t scale;
+    uint16_t x;
+    uint16_t y;
+    uint16_t tracking;
+    uint16_t marker_mask;
+    bool marker_enabled;
+} CaptiveDosNavigationState;
+
+/* CAPPO's selected route index (98DE) and navigation phase (98E0) are
+ * established; the neighbouring words remain raw observations. */
+typedef struct {
+    uint16_t word_98ce;
+    uint16_t word_98d0;
+    uint16_t word_98d6;
+    uint16_t word_98de;
+    uint16_t word_98e0;
+} CaptiveDosFlightWords;
+
+#define CAPTIVE_DOS_NAV_GLYPH_POINT_MAX 256u
+#define CAPTIVE_DOS_NAV_WORK_WIDTH 160u
+#define CAPTIVE_DOS_NAV_WORK_HEIGHT 112u
+#define CAPTIVE_DOS_NAV_VISIBLE_WIDTH 144u
+#define CAPTIVE_DOS_NAV_PLANE_BUFFER_SIZE 0x2300u
+
+typedef struct {
+    int16_t x;
+    int16_t y;
+    bool starts_group;
+} CaptiveDosNavigationPoint;
+
+typedef enum {
+    CAPTIVE_DOS_NAV_POINTS_A = 0,
+    CAPTIVE_DOS_NAV_POINTS_B,
+} CaptiveDosNavigationPointSet;
+
+typedef struct {
+    int16_t world_x;
+    int16_t world_y;
+    uint8_t marker_type;
+} CaptiveDosNavigationMapPoint;
+
+typedef struct {
+    /* Relocated same-segment offsets selected by CAPPO for scales 0 through 8.
+     * Keep these as raw offsets; their meaning depends on list and draw phase. */
+    uint16_t code_offsets[CAPTIVE_DOS_NAV_CALLBACK_SCALE_COUNT];
+} CaptiveDosNavigationCallbacks;
+
+typedef struct {
+    uint16_t x;
+    uint16_t y;
+    bool visible;
+} CaptiveDosNavigationScreenPoint;
+
+typedef struct {
+    uint16_t dx;
+    uint16_t dy;
+} CaptiveDosNavigationRelativePoint;
 
 /* CAPPO's copied neighbourhood at DS:12F1 contains five map bytes per row,
  * with three bytes of workspace padding between rows.  The raw window keeps
@@ -102,6 +218,110 @@ typedef enum {
 /* Decode only the proven CAPPO fields from one complete 1 MiB dump. */
 bool captive_dos_map_decode(const uint8_t *memory, size_t memory_size,
                             uint16_t ds_segment, CaptiveDosMapState *out);
+
+/* Read GM.EXE's four authenticated input words from CAPPO's fixed physical
+ * 0000:04F4..04FA record. Campaign mission is not part of this structure. */
+bool captive_dos_gm_params_decode(const uint8_t *memory, size_t memory_size,
+                                 CaptiveDosGmParams *out);
+
+/* Decode a candidate entry handoff from CAPPO's documented DGROUP, using the
+ * fixed low-memory GM arguments and a nonzero north-boundary player cell. Native
+ * import must regenerate and compare the complete output map to authenticate it. */
+bool captive_dos_dungeon_handoff_decode(const uint8_t *memory,
+                                        size_t memory_size,
+                                        CaptiveDosMapState *map,
+                                        CaptiveDosGmParams *params);
+
+/* Decode a live CAPPO dungeon snapshot from its observed active data segment.
+ * This accepts an already-generated runtime map without claiming its GM.EXE
+ * input words are recoverable. Navigation buffers and uninitialized maps are
+ * rejected by a conservative map signature check. */
+bool captive_dos_dungeon_snapshot_decode(const uint8_t *memory,
+                                         size_t memory_size,
+                                         uint16_t ds_segment,
+                                         CaptiveDosMapState *map);
+
+/* Decode CAPPO's clamped mouse/pointer position from the original code
+ * segment. Its input routine writes CS:001C/001E and clamps to 304x198. */
+bool captive_dos_pointer_decode(const uint8_t *memory, size_t memory_size,
+                                uint16_t cs_segment,
+                                CaptiveDosPointerState *out);
+
+/* Decode the live holomap transform at DS:92DA/92DC/92DE and the associated
+ * CAPPO tracking value at DS:92E0. The latter is also consumed by the map
+ * symbol/vector compositor, so it must be captured with the transform. */
+bool captive_dos_navigation_decode(const uint8_t *memory, size_t memory_size,
+                                   uint16_t ds_segment,
+                                   CaptiveDosNavigationState *out);
+
+/* Read five observed route/transit words without assigning phase semantics. */
+bool captive_dos_flight_words_decode(const uint8_t *memory,
+                                     size_t memory_size,
+                                     uint16_t ds_segment,
+                                     CaptiveDosFlightWords *out);
+/* A selected original route in phase 6 is CAPPO's arrived/orbit state. */
+bool captive_dos_flight_route_arrived(const CaptiveDosFlightWords *flight);
+
+/* Decode CAPPO's original vector points for one uppercase letter, digit or
+ * colon from the live holomap data segment. Points are relative to the symbol
+ * origin; starts_group marks each independent selector/vector list. */
+bool captive_dos_navigation_glyph_decode(
+    const uint8_t *memory, size_t memory_size, uint16_t ds_segment,
+    char glyph, CaptiveDosNavigationPoint *points, size_t point_capacity,
+    size_t *point_count);
+
+/* Apply CAPPO's single-pixel glyph plotting to its 160x112 byte work buffer.
+ * Coordinates outside its 144x112 visible bounds are clipped. */
+bool captive_dos_navigation_glyph_plot(
+    const uint8_t *memory, size_t memory_size, uint16_t ds_segment,
+    char glyph, uint16_t origin_x, uint16_t origin_y, uint8_t color,
+    uint8_t *work_buffer, size_t work_buffer_size);
+
+/* Reproduce CAPPO 0xD74C's color-indexed point plot. The draw-mode byte and
+ * color-to-plane table come from CS; the planar bit mask comes from DS:144E. */
+bool captive_dos_navigation_pixel_plot(
+    const uint8_t *memory, size_t memory_size, uint16_t ds_segment,
+    uint16_t cs_segment, uint16_t x, uint16_t y, uint8_t color,
+    uint8_t *work_buffer, size_t work_buffer_size);
+
+/* Reproduce CAPPO 0xD38A's gated white marker-pixel operation. */
+bool captive_dos_navigation_marker_plot(
+    const uint8_t *memory, size_t memory_size, uint16_t ds_segment,
+    uint16_t cs_segment, uint16_t x, uint16_t y,
+    uint8_t *work_buffer, size_t work_buffer_size);
+
+/* Decode either fixed raw coordinate list used by CAPPO's holomap renderer.
+ * These names intentionally do not assign star/planet semantics. */
+bool captive_dos_navigation_point_set_decode(
+    const uint8_t *memory, size_t memory_size, uint16_t ds_segment,
+    CaptiveDosNavigationPointSet set, CaptiveDosNavigationMapPoint *points,
+    size_t point_capacity, size_t *point_count);
+
+/* Decode the original scale-to-handler table for one point list. The returned
+ * words are relocated code offsets; no callback semantics are inferred. */
+bool captive_dos_navigation_callbacks_decode(
+    const uint8_t *memory, size_t memory_size, uint16_t ds_segment,
+    CaptiveDosNavigationPointSet set, CaptiveDosNavigationCallbacks *out);
+
+/* Compose one raw point list with a recovered plot callback or verified no-op.
+ * Unknown callback variants fail closed. */
+bool captive_dos_navigation_point_set_plot(
+    const uint8_t *memory, size_t memory_size, uint16_t ds_segment,
+    uint16_t cs_segment, const CaptiveDosNavigationState *state,
+    CaptiveDosNavigationPointSet set,
+    uint8_t *work_buffer, size_t work_buffer_size);
+
+/* Apply CAPPO's signed arithmetic scale shift and map offsets to raw points. */
+bool captive_dos_navigation_points_project(
+    const CaptiveDosNavigationMapPoint *points, size_t point_count,
+    const CaptiveDosNavigationState *state,
+    CaptiveDosNavigationScreenPoint *projected, size_t projected_capacity);
+
+/* Apply CAPPO's metadata, runtime-mask and 5E8C gate for marker overlays. */
+bool captive_dos_navigation_marker_active(
+    const uint8_t *memory, size_t memory_size, uint16_t ds_segment,
+    const CaptiveDosNavigationState *state, uint8_t marker_type,
+    bool *active);
 
 /* Return the original unmasked CAPPO cell byte. */
 bool captive_dos_map_cell(const CaptiveDosMapState *state, int x, int y,

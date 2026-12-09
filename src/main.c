@@ -11,6 +11,7 @@
 #include "combat.h"
 #include "map_gen.h"
 #include "save_load.h"
+#include "save_paths.h"
 #include "texture_atlas.h"
 #include "captive_data.h"
 #include "captive_navigation.h"
@@ -45,7 +46,9 @@
 #include "amos_sprite.h"
 #include "dos_vga_reference.h"
 #include "captive_space_nav.h"
+#include "captive_iris.h"
 #include "captive_dos_runtime.h"
+#include "captive_cappo_navigation_data.h"
 #include "captive_emulator.h"
 #include "viewport.h"
 #include "frame_compare.h"
@@ -54,12 +57,14 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <stdlib.h>
+#include <math.h>
 #include <sys/stat.h>
 #include <time.h>
 
 extern unsigned char *load_png_file(const char *path, int *w, int *h);
 
 static int quicksave_slot = 0;
+static char app_save_directory[SAVE_DIRECTORY_MAX];
 static int cmd_difficulty = 1;
 static int fade_alpha = 0;
 static int fade_direction = 0;
@@ -72,12 +77,20 @@ static GameStateMode post_story_mode = STATE_DROID_CONFIG;
  * previous mission after shopping from the Holomap. */
 static GameStateMode shop_return_mode = STATE_GAME;
 static Holamap captive_holamap;
+static CaptiveNavigationPointSets captive_navigation_points;
+static bool captive_navigation_points_valid;
+static CaptiveDosNavigationRelativePoint captive_navigation_eight_pattern[8];
+static bool captive_navigation_eight_pattern_valid;
+static CaptiveDosNavigationCallbacks captive_navigation_set_a_callbacks;
+static CaptiveDosNavigationCallbacks captive_navigation_set_b_callbacks;
+static CaptiveCappoTransitTables captive_transit_tables;
+static bool captive_transit_tables_valid;
+static CaptiveNavigationFlight captive_native_flight;
+static bool captive_native_flight_active;
+static uint32_t captive_native_flight_update_ms;
 static unsigned char *captive_holamap_reference;
 static int captive_holamap_reference_width;
 static int captive_holamap_reference_height;
-static unsigned char *captive_holamap_target_reference;
-static int captive_holamap_target_width;
-static int captive_holamap_target_height;
 static unsigned char *captive_orbit_reference;
 static int captive_orbit_reference_width;
 static int captive_orbit_reference_height;
@@ -87,12 +100,6 @@ static int captive_landing_reference_height;
 static unsigned char *captive_landed_dungeon_reference;
 static int captive_landed_dungeon_reference_width;
 static int captive_landed_dungeon_reference_height;
-static unsigned char *captive_zoom_out_reference;
-static int captive_zoom_out_reference_width;
-static int captive_zoom_out_reference_height;
-static unsigned char *captive_zoom_in_reference;
-static int captive_zoom_in_reference_width;
-static int captive_zoom_in_reference_height;
 static bool captive_landed_reference_active;
 static CaptiveEmulatorSession captive_live_session;
 static bool captive_live_session_active;
@@ -116,6 +123,9 @@ static bool captive_orbit_arrived;
 /* LAND is a request; CAPPO must publish the real transition frame before
  * OpenCaptive changes phase. */
 static bool captive_landing_requested;
+/* The native Captive dungeon deliberately skips the old compatibility game
+ * tick, but its movement throttle still needs a real 60 Hz clock. */
+static GameMoveCooldownClock captive_native_move_clock;
 /* Keep the original CAPPO timer moving after ORBIT has been requested.  The
  * timer belongs to DOSBox-X; this timestamp only throttles WAIT commands so
  * the host UI does not flood the live FIFO. */
@@ -128,18 +138,107 @@ static bool captive_dos_memory_active;
 static bool captive_dos_runtime_reported;
 
 static uint8_t *load_captive_dos_dump(const char *dump_path);
+static bool captive_find_navigation_runtime_segment(
+    const uint8_t *memory, size_t memory_size, uint16_t *ds_segment);
 
 static void msg_push(const char *text, uint32_t color);
 
-/* CAPPO's game-state DS is explicitly restored to 0x0E3F by its original
- * timer/game-loop routine (CAPPO.EXE 0xC252: MOV AX,0x0E3F; MOV DS,AX).
- * A transient debugger sample at another routine must not replace it. */
+/* Analysis dumps default to CAPPO's documented 0x0E3F layout. A managed live
+ * session replaces this only after its complete point and callback tables
+ * uniquely identify the relocated runtime data segment. */
 static uint16_t captive_dos_ds_segment = 0x0E3F;
 static uint16_t captive_dos_source_bank_segment = 0x0824;
 static uint64_t captive_dos_dump_mtime_ns;
-static bool captive_target_cursor_valid;
-static int captive_target_cursor_x;
-static int captive_target_cursor_y;
+
+static bool captive_native_land(GameState *gs, Automap *automap_state,
+                                CreatureList *creatures,
+                                PuzzleList *puzzles);
+static bool captive_native_route_check(GameState *gs,
+                                       Automap *automap_state,
+                                       CreatureList *creatures,
+                                       PuzzleList *puzzles);
+static bool captive_flow_push_keys(const SDL_Keycode *keys, size_t count) {
+    for (size_t i = 0; i < count; ++i) {
+        SDL_Event event = {0};
+        event.type = SDL_EVENT_KEY_DOWN;
+        event.key.key = keys[i];
+        if (!SDL_PushEvent(&event)) return false;
+    }
+    return true;
+}
+
+/* Find a pixel inside the requested native iris corner, then map its canvas
+ * center back through the same letterbox/HiDPI transform used for real mouse
+ * input.  The flow verifier therefore exercises the SDL event path rather
+ * than calling the iris state machine directly. */
+static bool captive_flow_push_iris_click(const OpenCaptiveRenderer *renderer,
+                                         const GameState *gs,
+                                         int target_x, int target_y,
+                                         unsigned target_corner) {
+    if (!renderer || !renderer->window || !renderer->renderer || !gs ||
+        target_corner >= 4u) return false;
+
+    float canvas_x = -1.0f, canvas_y = -1.0f;
+    bool found = false;
+    for (int y = 0; y < CAPTIVE_ORIGINAL_HEIGHT && !found; ++y) {
+        for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x) {
+            int map_x, map_y;
+            unsigned corner;
+            if (viewport_iris_button_at(gs, x, y, &map_x, &map_y, &corner) &&
+                map_x == target_x && map_y == target_y &&
+                corner == target_corner) {
+                canvas_x = (float)x + 0.5f;
+                canvas_y = (float)y + 0.5f;
+                found = true;
+                break;
+            }
+        }
+    }
+    if (!found) return false;
+
+    int window_w = 0, window_h = 0, output_w = 0, output_h = 0;
+    if (!SDL_GetWindowSize(renderer->window, &window_w, &window_h) ||
+        !SDL_GetRenderOutputSize(renderer->renderer, &output_w, &output_h) ||
+        window_w <= 0 || window_h <= 0 || output_w <= 0 || output_h <= 0 ||
+        renderer->texture_width <= 0 || renderer->texture_height <= 0 ||
+        renderer->canvas_width <= 0 || renderer->canvas_height <= 0)
+        return false;
+
+    float scale_x = (float)output_w / (float)renderer->texture_width;
+    float scale_y = (float)output_h / (float)renderer->texture_height;
+    float scale = scale_x < scale_y ? scale_x : scale_y;
+    if (renderer->integer_scaling && scale >= 1.0f &&
+        renderer->canvas_width <= 640 && renderer->canvas_height <= 400)
+        scale = (float)(int)scale;
+    if (!(scale > 0.0f)) return false;
+
+    float texture_scale = (float)renderer->texture_height /
+                          (float)renderer->canvas_height;
+    if (texture_scale >= 2.0f &&
+        fabsf(texture_scale - roundf(texture_scale)) < 0.001f)
+        texture_scale = roundf(texture_scale);
+    else
+        texture_scale = 1.0f;
+    float logical_texture_w = (float)renderer->texture_width / texture_scale;
+    float texture_x = (canvas_x +
+                       (logical_texture_w - renderer->canvas_width) / 2.0f) *
+                      texture_scale;
+    float texture_y = canvas_y * texture_scale;
+    float output_x = (output_w - renderer->texture_width * scale) / 2.0f +
+                     texture_x * scale;
+    float output_y = (output_h - renderer->texture_height * scale) / 2.0f +
+                     texture_y * scale;
+
+    SDL_Event event = {0};
+    event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    event.button.windowID = SDL_GetWindowID(renderer->window);
+    event.button.button = SDL_BUTTON_LEFT;
+    event.button.down = true;
+    event.button.clicks = 1;
+    event.button.x = output_x * (float)window_w / (float)output_w;
+    event.button.y = output_y * (float)window_h / (float)output_h;
+    return SDL_PushEvent(&event);
+}
 
 static uint64_t captive_dos_dump_stamp(const struct stat *st) {
     if (!st) return 0;
@@ -200,6 +299,13 @@ static bool captive_dos_memory_matches_landed_frame(const uint8_t *memory) {
         captive_landed_dungeon_reference_height);
 }
 
+static bool captive_dos_memory_has_arrived_route(const uint8_t *memory) {
+    CaptiveDosFlightWords flight;
+    return captive_dos_flight_words_decode(
+               memory, DOS_VGA_MEMORY_SIZE, captive_dos_ds_segment, &flight) &&
+           captive_dos_flight_route_arrived(&flight);
+}
+
 static void captive_holamap_reset(uint32_t mission_seed);
 
 static void captive_accept_live_frame(GameState *gs,
@@ -207,14 +313,19 @@ static void captive_accept_live_frame(GameState *gs,
     if (!gs || gs->game_type != GAME_CAPTIVE || !memory ||
         !captive_live_session_active)
         return;
+    bool orbit_frame_matches = captive_dos_memory_matches_orbit_frame(memory);
+    bool live_route_arrived = captive_flight_path_set &&
+        gs->mode == STATE_SPACE_FLIGHT &&
+        captive_dos_memory_has_arrived_route(memory);
     if ((gs->mode == STATE_GAME || gs->mode == STATE_SPACE_FLIGHT ||
          (gs->mode == STATE_HOLAMAP && captive_flight_path_set)) &&
-        captive_dos_memory_matches_orbit_frame(memory)) {
+        (orbit_frame_matches || live_route_arrived)) {
         captive_landed_reference_active = false;
         captive_orbit_arrived = true;
         captive_flight_path_set = false;
         gs->mode = STATE_ORBIT;
-        printf("CAPPO orbit state authenticated from DOSBox-X VGA\n");
+        printf("CAPPO orbit state authenticated from DOSBox-X %s\n",
+               live_route_arrived ? "route phase and destination" : "VGA");
     } else if (captive_landing_requested &&
                (gs->mode == STATE_ORBIT || gs->mode == STATE_LANDING) &&
                captive_dos_memory_matches_frame(
@@ -229,113 +340,199 @@ static void captive_accept_live_frame(GameState *gs,
                captive_dos_memory_matches_landed_frame(memory)) {
         captive_landed_reference_active = true;
         captive_orbit_arrived = false;
+        captive_landing_requested = false;
         if (gs->mode == STATE_LANDING) gs->mode = STATE_GAME;
         printf("CAPPO landed state authenticated from DOSBox-X VGA\n");
     }
 }
 
 static bool captive_start_live_session(const char *data_path, GameState *gs) {
-    /* DOSBox is never used inside OpenCaptive: Captive renders natively and
-     * reads its data directly from the archive.  This entry point is retained
-     * only so callers compile; it deliberately never starts an external
-     * runtime. */
-    (void)data_path;
-    (void)gs;
-    return false;
-}
+    if (!data_path || !gs || captive_live_session_active) return false;
 
-/* CAPPO's ORBIT command is a real transit phase: the green planet marker
- * identifies the destination selected by the original mission/map state.
- * Once there, the orbit frame supplies the white landing circle.  Both are
- * source-authenticated pixels; do not draw or infer either marker here. */
-static bool captive_holamap_target_selected(void) {
-    /* The target is measured from the real green marker in
-     * assets/captive/holamap-target.png at startup; never invent a planet
-     * coordinate or assume that the cursor starts on the destination. */
-    if (!captive_target_cursor_valid) return false;
-    const int cell_radius = 8;
-    return abs(captive_holamap.cursor_x - captive_target_cursor_x) <=
-               cell_radius &&
-           abs(captive_holamap.cursor_y - captive_target_cursor_y) <=
-               cell_radius;
-}
+    OpenCaptiveConfig saved_config = gs->config;
+    memset(&captive_live_session, 0, sizeof(captive_live_session));
+    captive_live_session.process_id = -1;
+    captive_live_session.command_fd = -1;
+    if (!captive_emulator_session_start(data_path, &captive_live_session))
+        return false;
+    captive_live_session_active = true;
 
-static void captive_locate_target_cursor(const uint8_t *rgba, int width,
-                                         int height) {
-    const int map_left = 28;
-    const int map_top = 65;
-    const int map_right = 180;
-    const int map_bottom = 165;
-    long sum_x = 0;
-    long sum_y = 0;
-    int count = 0;
-    if (!rgba || width <= 0 || height <= 0) return;
-    for (int y = map_top; y < map_bottom && y < height; ++y) {
-        for (int x = map_left; x < map_right && x < width; ++x) {
-            const uint8_t *p = rgba +
-                ((size_t)y * (size_t)width + (size_t)x) * 4U;
-            if (p[1] >= 180U && p[1] > p[0] * 1.7f &&
-                p[1] > p[2] * 1.25f) {
-                sum_x += x;
-                sum_y += y;
-                ++count;
-            }
+    /* The expect harness runs CAPTIVE.BAT and advances CAPPO to its genuine
+     * mission map before it publishes the first full DOS memory image. Give
+     * it up to 60 seconds; a failed/closed emulator is cleaned up below. */
+    uint32_t started = SDL_GetTicks();
+    while (!captive_emulator_session_dump_ready(&captive_live_session) &&
+           SDL_GetTicks() - started < 60000U) {
+        int status = 0;
+        pid_t child = waitpid((pid_t)captive_live_session.process_id,
+                              &status, WNOHANG);
+        if (child == (pid_t)captive_live_session.process_id) {
+            captive_live_session.process_id = -1;
+            break;
         }
+        SDL_Delay(50);
     }
-    if (count == 0) return;
-    const int frame_x = (int)(sum_x / count);
-    const int frame_y = (int)(sum_y / count);
-    captive_target_cursor_x = (frame_x - map_left) * HOLAMAP_WIDTH /
-                              (map_right - map_left);
-    captive_target_cursor_y = (frame_y - map_top) * HOLAMAP_HEIGHT /
-                              (map_bottom - map_top);
-    if (captive_target_cursor_x < 0 || captive_target_cursor_x >= HOLAMAP_WIDTH ||
-        captive_target_cursor_y < 0 || captive_target_cursor_y >= HOLAMAP_HEIGHT)
-        return;
-    captive_target_cursor_valid = true;
-    printf("CAPPO target marker: frame=(%d,%d) cursor=(%d,%d)\n",
-           frame_x, frame_y, captive_target_cursor_x, captive_target_cursor_y);
-}
+    uint8_t *memory = captive_emulator_session_dump_ready(
+                          &captive_live_session)
+                          ? load_captive_dos_dump(captive_live_session.dump_path)
+                          : NULL;
+    if (!memory) {
+        captive_emulator_session_stop(&captive_live_session);
+        captive_live_session_active = false;
+        return false;
+    }
 
-static void captive_begin_flight(GameState *gs) {
-    if (!gs || !captive_holamap_target_reference ||
-        !captive_holamap_target_selected()) return;
+    free(captive_dos_memory);
+    captive_dos_memory = memory;
+    captive_dos_memory_active = true;
+    captive_dos_runtime_reported = false;
+    captive_dos_ds_segment = CAPTIVE_DOS_DGROUP_SEGMENT;
+    uint16_t runtime_ds = 0;
+    if (captive_find_navigation_runtime_segment(
+            memory, DOS_VGA_MEMORY_SIZE, &runtime_ds)) {
+        captive_dos_ds_segment = runtime_ds;
+        printf("Resolved live CAPPO navigation segment from authenticated point and callback tables: DS:%04X\n",
+               runtime_ds);
+    } else {
+        printf("Could not uniquely resolve live CAPPO navigation segment; phase and dungeon import checks remain disabled\n");
+    }
+    struct stat dump_stat;
+    captive_dos_dump_mtime_ns =
+        stat(captive_live_session.dump_path, &dump_stat) == 0
+            ? captive_dos_dump_stamp(&dump_stat) : 0;
     captive_landed_reference_active = false;
     captive_orbit_arrived = false;
     captive_flight_path_set = false;
-    gs->mode = STATE_SPACE_FLIGHT;
-}
-
-static void captive_begin_landing(GameState *gs) {
-    if (!gs || !captive_landing_reference) return;
-    gs->landing_tick = 0;
-    captive_landed_reference_active = false;
-    gs->mode = STATE_LANDING;
+    captive_landing_requested = false;
+    game_state_init(gs, GAME_CAPTIVE, 1);
+    gs->config = saved_config;
+    gs->mode = STATE_HOLAMAP;
+    captive_holamap_reset(1);
+    captive_accept_live_frame(gs, memory);
+    printf("Started authentic Captive session in embedded DOSBox-X bridge\n");
+    return true;
 }
 
 static void captive_holamap_reset(uint32_t mission_seed) {
     captive_flight_path_set = false;
     captive_orbit_arrived = false;
     captive_landing_requested = false;
+    captive_native_flight_active = false;
+    memset(&captive_native_flight, 0, sizeof(captive_native_flight));
     holamap_init(&captive_holamap, mission_seed);
+    if (captive_navigation_points_valid && mission_seed == 1u)
+        holamap_set_navigation_points(&captive_holamap,
+                                     &captive_navigation_points);
+    if (captive_navigation_eight_pattern_valid && mission_seed == 1u)
+        holamap_set_eight_point_pattern(&captive_holamap,
+                                        captive_navigation_eight_pattern);
     if (captive_holamap_reference) {
         holamap_set_reference_frame(&captive_holamap,
                                     captive_holamap_reference,
                                     captive_holamap_reference_width,
                                     captive_holamap_reference_height);
     }
-    holamap_set_zoom_reference_frames(
-        &captive_holamap, captive_zoom_out_reference,
-        captive_zoom_out_reference_width, captive_zoom_out_reference_height,
-        captive_zoom_in_reference, captive_zoom_in_reference_width,
-        captive_zoom_in_reference_height);
-    if (captive_holamap_target_reference && captive_target_cursor_valid) {
-        holamap_set_target_reference(
-            &captive_holamap, captive_holamap_target_reference,
-            captive_holamap_target_width, captive_holamap_target_height,
-            captive_target_cursor_x, captive_target_cursor_y);
-    }
 }
+
+static void captive_load_navigation_points(const DataVFS *vfs) {
+    captive_navigation_points_valid = false;
+    captive_navigation_eight_pattern_valid = false;
+    captive_transit_tables_valid = false;
+    memset(&captive_navigation_set_a_callbacks, 0,
+           sizeof(captive_navigation_set_a_callbacks));
+    memset(&captive_navigation_set_b_callbacks, 0,
+           sizeof(captive_navigation_set_b_callbacks));
+    memset(&captive_navigation_points, 0, sizeof(captive_navigation_points));
+    memset(captive_navigation_eight_pattern, 0,
+           sizeof(captive_navigation_eight_pattern));
+    memset(&captive_transit_tables, 0, sizeof(captive_transit_tables));
+    size_t exe_size = 0;
+    uint8_t *exe = vfs_read_file(vfs, "CAPPO.EXE", &exe_size);
+    if (!exe) return;
+    uint16_t seed = 0;
+    CaptiveNavigationPoint displacements[
+        CAPTIVE_NAVIGATION_POINT_B_VARIANT_COUNT];
+    uint8_t pixel_masks[8];
+    if (captive_cappo_navigation_data_from_exe(
+            exe, exe_size, &seed, displacements) && seed == 0u &&
+        captive_navigation_points_generate(seed, displacements,
+                                            &captive_navigation_points) &&
+        captive_cappo_navigation_render_data_from_exe(
+            exe, exe_size, &captive_navigation_set_a_callbacks,
+            &captive_navigation_set_b_callbacks, pixel_masks,
+            captive_navigation_eight_pattern) &&
+        captive_cappo_navigation_transit_tables_from_exe(
+            exe, exe_size, &captive_transit_tables)) {
+        captive_navigation_points_valid = true;
+        captive_navigation_eight_pattern_valid = true;
+        captive_transit_tables_valid = true;
+        printf("Loaded Mission 0001 navigation points and transit tables "
+               "from local CAPPO.EXE\n");
+    }
+    free(exe);
+}
+
+static bool captive_navigation_runtime_matches(
+    const uint8_t *memory, size_t memory_size, uint16_t ds_segment) {
+    CaptiveDosNavigationState state;
+    CaptiveDosNavigationCallbacks set_a_callbacks, set_b_callbacks;
+    CaptiveDosNavigationMapPoint set_a[CAPTIVE_DOS_NAV_POINT_SET_A_COUNT];
+    CaptiveDosNavigationMapPoint set_b[CAPTIVE_DOS_NAV_POINT_SET_B_COUNT];
+    size_t set_a_count = 0, set_b_count = 0;
+    if (!captive_dos_navigation_decode(memory, memory_size, ds_segment,
+                                       &state) ||
+        state.scale >= CAPTIVE_DOS_NAV_CALLBACK_SCALE_COUNT ||
+        !captive_dos_navigation_callbacks_decode(
+            memory, memory_size, ds_segment, CAPTIVE_DOS_NAV_POINTS_A,
+            &set_a_callbacks) ||
+        !captive_dos_navigation_callbacks_decode(
+            memory, memory_size, ds_segment, CAPTIVE_DOS_NAV_POINTS_B,
+            &set_b_callbacks) ||
+        memcmp(&set_a_callbacks, &captive_navigation_set_a_callbacks,
+               sizeof(set_a_callbacks)) != 0 ||
+        memcmp(&set_b_callbacks, &captive_navigation_set_b_callbacks,
+               sizeof(set_b_callbacks)) != 0 ||
+        !captive_dos_navigation_point_set_decode(
+            memory, memory_size, ds_segment, CAPTIVE_DOS_NAV_POINTS_A,
+            set_a, CAPTIVE_DOS_NAV_POINT_SET_A_COUNT, &set_a_count) ||
+        !captive_dos_navigation_point_set_decode(
+            memory, memory_size, ds_segment, CAPTIVE_DOS_NAV_POINTS_B,
+            set_b, CAPTIVE_DOS_NAV_POINT_SET_B_COUNT, &set_b_count) ||
+        set_a_count != CAPTIVE_NAVIGATION_POINT_A_COUNT ||
+        set_b_count != CAPTIVE_NAVIGATION_POINT_B_COUNT)
+        return false;
+
+    for (size_t i = 0; i < set_a_count; ++i)
+        if (set_a[i].world_x != captive_navigation_points.set_a[i].x ||
+            set_a[i].world_y != captive_navigation_points.set_a[i].y)
+            return false;
+    for (size_t i = 0; i < set_b_count; ++i)
+        if (set_b[i].world_x != captive_navigation_points.set_b[i].x ||
+            set_b[i].world_y != captive_navigation_points.set_b[i].y)
+            return false;
+    return true;
+}
+
+static bool captive_find_navigation_runtime_segment(
+    const uint8_t *memory, size_t memory_size, uint16_t *ds_segment) {
+    if (!memory || !ds_segment || memory_size != DOS_VGA_MEMORY_SIZE ||
+        !captive_navigation_points_valid)
+        return false;
+
+    uint16_t candidate = 0;
+    unsigned matches = 0;
+    for (uint32_t segment = 0; segment <= UINT16_MAX; ++segment) {
+        if (captive_navigation_runtime_matches(
+                memory, memory_size, (uint16_t)segment)) {
+            candidate = (uint16_t)segment;
+            if (++matches > 1u) return false;
+        }
+    }
+    if (matches != 1u) return false;
+    *ds_segment = candidate;
+    return true;
+}
+
 #include <errno.h>
 #include <math.h>
 #include <sys/stat.h>
@@ -414,28 +611,6 @@ static bool captive_navigation_mouse_action(const OpenCaptiveRenderer *r,
     return *action != CAPTIVE_NAV_ACTION_NONE;
 }
 
-static uint8_t captive_scan_for_action(CaptiveNavigationAction action) {
-    switch (action) {
-        /* CAPPO HELP: the upper screen arrow is Forward (keypad 8 / 48),
-         * the lower arrow is Move Back (keypad 2 / 50).  These are distinct
-         * from keypad 1/3, which are the space-map zoom controls. */
-        case CAPTIVE_NAV_ACTION_UP:    return 0x48;
-        case CAPTIVE_NAV_ACTION_DOWN:  return 0x50;
-        /* CAPPO HELP: keypad 4 is Move Left (4B), keypad 6 is Move Right
-         * (4D).  Keep the graphical arrow direction aligned with that
-         * original mapping. */
-        case CAPTIVE_NAV_ACTION_LEFT:  return 0x4B;
-        case CAPTIVE_NAV_ACTION_RIGHT: return 0x4D;
-        case CAPTIVE_NAV_ACTION_ORBIT: return 0x47; /* keypad 7 */
-        case CAPTIVE_NAV_ACTION_LAND:  return 0x49; /* keypad 9 */
-        /* CAPPO help table: keypad 1 zooms out and keypad 3 zooms in while
-         * in space; their XT make scans are 4F and 4E respectively. */
-        case CAPTIVE_NAV_ACTION_ZOOM_OUT: return 0x4F; /* original keypad 1 */
-        case CAPTIVE_NAV_ACTION_ZOOM_IN:  return 0x4E; /* original keypad 3 */
-        default: return 0;
-    }
-}
-
 static bool captive_live_send_scan(uint8_t scan);
 
 /* CAPPO's own HELP screen documents DEL as the left mouse button.  In the
@@ -443,7 +618,7 @@ static bool captive_live_send_scan(uint8_t scan);
  * 53.  Keep the startup continuation on the real input path; do not replace
  * it with a locally authored navigation frame. */
 static bool captive_live_send_action(CaptiveNavigationAction action) {
-    uint8_t scan = captive_scan_for_action(action);
+    uint8_t scan = captive_navigation_scan_for_action(action);
     return captive_live_session_active && scan != 0 &&
            captive_emulator_session_send_scan(&captive_live_session, scan);
 }
@@ -472,6 +647,31 @@ static bool captive_live_send_key(SDL_Keycode key) {
     }
 }
 
+/* In a landed CAPPO game the keypad is movement, not the space-navigation
+ * command bank. Send XT scan codes directly so key meaning stays with the
+ * original game context. */
+static bool captive_live_send_game_key(SDL_Keycode key) {
+    uint8_t scan = 0;
+    switch (key) {
+        case SDLK_KP_1: scan = 0x4F; break;
+        case SDLK_KP_2: case SDLK_DOWN: scan = 0x50; break;
+        case SDLK_KP_3: scan = 0x51; break;
+        case SDLK_KP_4: case SDLK_LEFT: scan = 0x4B; break;
+        case SDLK_KP_6: case SDLK_RIGHT: scan = 0x4D; break;
+        case SDLK_KP_7: scan = 0x47; break;
+        case SDLK_KP_8: case SDLK_UP: scan = 0x48; break;
+        case SDLK_KP_9: scan = 0x49; break;
+        case SDLK_KP_5: scan = 0x4C; break;
+        case SDLK_KP_0: scan = 0x52; break;
+        case SDLK_SPACE: scan = 0x39; break;
+        case SDLK_RETURN: scan = 0x1C; break;
+        case SDLK_TAB: scan = 0x0F; break;
+        case SDLK_ESCAPE: scan = 0x01; break;
+        default: break;
+    }
+    return captive_live_send_scan(scan);
+}
+
 static void captive_live_send_mouse_motion(float dx, float dy) {
     if (!captive_live_session_active) return;
     /* DOSBox-X's debugger is paused while the live dump is taken. Its
@@ -495,16 +695,29 @@ static void captive_live_send_mouse_motion(float dx, float dy) {
         (void)captive_live_send_action(actions[i]);
 }
 
-/* CAPPO owns the navigation state.  The original Turn Left/ORBIT action can
- * report "FLIGHT PATH SET" while CAPPO is still in transit.  Do not advance
- * a local state machine here: only the original runtime may produce orbit,
- * landing, or dungeon frames. */
+/* In emulator mode CAPPO owns navigation and decides when transit arrives.
+ * Native mode uses the recovered point, movement and orbit tables below; it
+ * does not claim that its reference-frame rendering is original VGA output. */
 static bool captive_holamap_orbit(GameState *gs) {
     if (!gs) return false;
-    /* Captive navigation is owned by CAPPO.  Without a live original
-     * emulator there is no source-backed flight transition to display, so
-     * fail closed instead of entering the old procedural flight surface. */
-    if (!captive_live_session_active) return false;
+    /* Native flight starts only from a route point resolved against Mission
+     * 0001's authentic CAPPO tables. Its tick model is the separately
+     * verified port of the original heading, transit and orbit routines. */
+    if (!captive_live_session_active) {
+        if (!captive_transit_tables_valid ||
+            !holamap_set_flight_target(&captive_holamap) ||
+            !captive_navigation_flight_start(
+                &captive_native_flight,
+                captive_holamap.flight_target_index,
+                &captive_navigation_points,
+                captive_transit_tables.direction_thresholds))
+            return false;
+        captive_native_flight_active = true;
+        captive_native_flight_update_ms = SDL_GetTicks();
+        captive_orbit_arrived = false;
+        gs->mode = STATE_SPACE_FLIGHT;
+        return true;
+    }
     /* In the live path CAPPO decides whether the current mission cursor is
      * over a valid destination.  The local reference image is a verification
      * fixture, not an input gate; using it here rejected real CAPPO states
@@ -533,45 +746,28 @@ static bool captive_holamap_mouse_move(const OpenCaptiveRenderer *r,
         case CAPTIVE_NAV_ACTION_DOWN:
         case CAPTIVE_NAV_ACTION_LEFT:
         case CAPTIVE_NAV_ACTION_RIGHT:
-            if (captive_live_session_active && !captive_live_send_action(action))
-                return false;
-            if (!captive_live_session_active) {
-                if (action == CAPTIVE_NAV_ACTION_UP)
-                    holamap_move_cursor(holamap, 0, -1);
-                else if (action == CAPTIVE_NAV_ACTION_DOWN)
-                    holamap_move_cursor(holamap, 0, 1);
-                else if (action == CAPTIVE_NAV_ACTION_LEFT)
-                    holamap_move_cursor(holamap, -1, 0);
-                else
-                    holamap_move_cursor(holamap, 1, 0);
-            }
-            break;
+            if (captive_live_session_active)
+                return captive_live_send_action(action);
+            holamap_apply_navigation_action(holamap, action);
+            return true;
         case CAPTIVE_NAV_ACTION_ZOOM_IN:
-            if (captive_live_session_active &&
-                !captive_live_send_action(action)) return false;
-            if (!captive_live_session_active) holamap_zoom_in(holamap);
+            if (captive_live_session_active)
+                return captive_live_send_action(action);
+            holamap_apply_navigation_action(holamap, action);
             break;
         case CAPTIVE_NAV_ACTION_ZOOM_OUT:
-            if (captive_live_session_active &&
-                !captive_live_send_action(action)) return false;
-            if (!captive_live_session_active) holamap_zoom_out(holamap);
+            if (captive_live_session_active)
+                return captive_live_send_action(action);
+            holamap_apply_navigation_action(holamap, action);
             break;
         case CAPTIVE_NAV_ACTION_PYRAMID:
-            /* CAPPO HELP and the original dispatcher map Pyramid/ENTER to
-             * XT make scan 1C.  In a live session the original runtime must
-             * move its own cursor; the local holomap is only a fallback
-             * renderer when no original runtime is available. */
-            if (captive_live_session_active)
-                return captive_live_send_scan(0x1C);
+            if (captive_live_session_active) return false;
             holamap_center_cursor(holamap);
-            break;
+            return true;
         case CAPTIVE_NAV_ACTION_ORBIT:
-            /* This is the verified original map action.  CAPPO already has
-             * the planet destination in its mission records; the green point
-             * and the later white landing circle remain original media. */
-            if (!captive_live_session_active &&
-                (!captive_orbit_reference ||
-                 !captive_holamap_target_selected())) return false;
+            /* A flight command needs CAPPO's real destination and current
+             * route state. A local cursor near a marker in a separate
+             * checkpoint does not establish either. */
             return captive_holamap_orbit(gs);
         case CAPTIVE_NAV_ACTION_LAND:
         case CAPTIVE_NAV_ACTION_NONE:
@@ -582,27 +778,24 @@ static bool captive_holamap_mouse_move(const OpenCaptiveRenderer *r,
 
 static bool captive_orbit_mouse_move(const OpenCaptiveRenderer *r,
                                      const SDL_MouseButtonEvent *button,
-                                     GameState *gs) {
+                                     GameState *gs, Automap *automap_state,
+                                     CreatureList *creatures,
+                                     PuzzleList *puzzles) {
     CaptiveNavigationAction action;
     if (!gs || !captive_navigation_mouse_action(r, button, &action))
         return false;
     if (action == CAPTIVE_NAV_ACTION_LAND && captive_orbit_arrived &&
-        (captive_live_session_active || captive_landing_reference)) {
+        captive_live_session_active) {
         /* The white point is the original landing target.  CAPPO changes
          * phase only after LAND is pressed in this view. */
-            if (captive_live_session_active) {
-                if (!captive_orbit_arrived) return false;
-            /* A rejected CAPPO LAND command must leave the original
-             * holomap/orbit surface untouched.  The old code entered the
-             * local landing reference unconditionally, which fabricated a
-             * landing transition even when CAPPO reported an error. */
-            if (!captive_live_send_action(CAPTIVE_NAV_ACTION_LAND)) return false;
-            captive_landing_requested = true;
-            return true;
-        }
-        captive_begin_landing(gs);
+        /* A rejected CAPPO LAND command must leave the original
+         * holomap/orbit surface untouched. */
+        if (!captive_live_send_action(CAPTIVE_NAV_ACTION_LAND)) return false;
+        captive_landing_requested = true;
         return true;
     }
+    if (action == CAPTIVE_NAV_ACTION_LAND)
+        return captive_native_land(gs, automap_state, creatures, puzzles);
     return false;
 }
 
@@ -1107,6 +1300,8 @@ static void sync_menu_from_config(StartMenu *menu, const OpenCaptiveConfig *conf
      * during the first startup. */
     release_liberation_session_assets();
     start_menu_reinit(menu);
+    memcpy(menu->save_directory, app_save_directory,
+           sizeof(menu->save_directory));
     strncpy(menu->data_path, config->data_path, sizeof(menu->data_path) - 1);
     menu->data_path[sizeof(menu->data_path) - 1] = '\0';
     menu->data_path_cursor = (int)strlen(menu->data_path);
@@ -1237,6 +1432,220 @@ static bool skip_liberation_intro_requested;
 static void music_play_for_game(const GameState *gs, MusicTrack track) {
     if (gs && gs->game_type == GAME_CAPTIVE) return;
     music_play(&music_sys, track);
+}
+
+static bool captive_native_land(GameState *gs, Automap *automap_state,
+                                CreatureList *creatures,
+                                PuzzleList *puzzles) {
+    if (!gs || !automap_state || !creatures || !puzzles ||
+        captive_live_session_active || !captive_orbit_arrived ||
+        gs->mission != 1 || captive_native_flight.route_index != 1u ||
+        captive_holamap.navigation.scale != 0u ||
+        !holamap_landing_point_under_cursor(&captive_holamap, 1u))
+        return false;
+
+    /* Mission 0001 point-table index 1 is CAPPO's first-base LAND-LEV0
+     * destination. Its successful GM.EXE boundary authenticated parameters
+     * 0/0/2/0, and a paired runtime capture matched all 2,048 output cells.
+     * The same route captured CAPPO's first-person entry checkpoint at
+     * (23,18), facing south, with the player marker on raw cell 0x2E. Keep
+     * the DDEF gate shared by keyboard and mouse; only commit this verified
+     * Mission 0001 entry state after its map landmarks also match. */
+    GameState *candidate = malloc(sizeof(*candidate));
+    if (!candidate) return false;
+    *candidate = *gs;
+    CreatureList candidate_creatures;
+    combat_init(&candidate_creatures);
+    bool prepared = game_state_new_captive_mission_with_gm_params(
+                        candidate, 1, 0, 0, 2, 0) &&
+                    combat_import_captive_gm_entities(candidate,
+                                                      &candidate_creatures);
+    if (prepared) {
+        DungeonLevel *level = &candidate->levels[0];
+        MapCell *player_cell = &level->cells[18][23];
+        MapCell *iris = &level->cells[21][22];
+        prepared = player_cell->captive_code == 0x2Eu &&
+                   (iris->captive_code & 0x7Fu) == 0x44u;
+        if (prepared) {
+            prepared = captive_iris_mark_first_base(iris);
+        }
+        if (prepared) {
+            /* CAPPO marks the player cell after the GM map returns. Keep GM's
+             * translated cell code/provenance unchanged for save validation;
+             * store the independent live marker in the runtime flags field. */
+            player_cell->flags |= 0x80u;
+            candidate->party_x = 23;
+            candidate->party_y = 18;
+            candidate->party_dir = DIR_SOUTH;
+        }
+    }
+    if (!prepared) {
+        free(candidate);
+        return false;
+    }
+    *gs = *candidate;
+    *creatures = candidate_creatures;
+    free(candidate);
+
+    captive_native_flight_active = false;
+    captive_orbit_arrived = false;
+    automap_init(automap_state);
+    puzzle_init(puzzles);
+    music_play_for_game(gs, MUSIC_BASE);
+    msg_push(_("FIRST BASE: droid chips and names are not activated"),
+             0xFFFFFF44);
+    printf("Native LAND entered the authenticated Mission 0001 first-base map with GM parameters 0/0/2/0 at CAPPO entry (23,18), facing south; %d GM entities loaded, droid activation remains pending\n",
+           creatures->num_creatures);
+    return true;
+}
+
+/* End-to-end native Mission 0001 check. This diagnostic deliberately drives
+ * the same recovered transform, route resolver, flight update and LAND gate
+ * used by the interactive event loop. Every map move below is a normal
+ * CAPPO navigation action; destination eligibility is checked by the live
+ * point metadata and DDEF residual calculation before entering the GM map. */
+static bool captive_native_route_check(GameState *gs,
+                                       Automap *automap_state,
+                                       CreatureList *creatures,
+                                       PuzzleList *puzzles) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || gs->mission != 1u ||
+        gs->mode != STATE_HOLAMAP || !captive_navigation_points_valid ||
+        !captive_transit_tables_valid ||
+        captive_holamap.navigation.scale != 8u ||
+        captive_holamap.navigation.x != 72u ||
+        captive_holamap.navigation.y != 56u)
+        return false;
+
+    holamap_apply_navigation_action(&captive_holamap,
+                                    CAPTIVE_NAV_ACTION_ZOOM_IN);
+    holamap_apply_navigation_action(&captive_holamap,
+                                    CAPTIVE_NAV_ACTION_LEFT);
+    for (unsigned i = 0; i < 9u; ++i)
+        holamap_apply_navigation_action(&captive_holamap,
+                                        CAPTIVE_NAV_ACTION_UP);
+    uint16_t route_index = 0;
+    if (captive_holamap.navigation.scale != 7u ||
+        captive_holamap.navigation.x != 76u ||
+        captive_holamap.navigation.y != 92u ||
+        !holamap_route_point_under_cursor(&captive_holamap, &route_index) ||
+        route_index != 1u || !captive_holamap_orbit(gs) ||
+        gs->mode != STATE_SPACE_FLIGHT)
+        return false;
+
+    unsigned flight_updates = 0;
+    while (captive_native_flight.phase != 6u && flight_updates < 10000u) {
+        if (!captive_navigation_flight_update(
+                &captive_native_flight,
+                captive_transit_tables.direction_thresholds,
+                captive_transit_tables.step_thresholds,
+                captive_transit_tables.orbit_table))
+            return false;
+        ++flight_updates;
+    }
+    if (captive_native_flight.phase != 6u ||
+        captive_native_flight.route_index != 1u)
+        return false;
+
+    /* This is the same phase-6 transition made by the regular 74 ms update
+     * loop, with CAPPO's real Mission 0001 transit tables loaded from VFS. */
+    captive_native_flight_active = false;
+    captive_orbit_arrived = true;
+    gs->mode = STATE_ORBIT;
+
+    for (unsigned i = 0; i < 7u; ++i)
+        holamap_apply_navigation_action(&captive_holamap,
+                                        CAPTIVE_NAV_ACTION_ZOOM_IN);
+    for (unsigned i = 0; i < 2u; ++i)
+        holamap_apply_navigation_action(&captive_holamap,
+                                        CAPTIVE_NAV_ACTION_LEFT);
+    for (unsigned i = 0; i < 5u; ++i)
+        holamap_apply_navigation_action(&captive_holamap,
+                                        CAPTIVE_NAV_ACTION_UP);
+    if (captive_holamap.navigation.scale != 0u ||
+        captive_holamap.navigation.x != 592u ||
+        captive_holamap.navigation.y != 4684u ||
+        !holamap_landing_point_under_cursor(&captive_holamap, 1u))
+        return false;
+
+    /* Exercise the same authenticated native landing used by ordinary play. */
+    if (!captive_native_land(gs, automap_state, creatures, puzzles))
+        return false;
+
+    bool entered_mission = gs->mode == STATE_GAME && gs->mission == 1u &&
+                           gs->num_levels == 1 && gs->party_x == 23 &&
+                           gs->party_y == 18 && gs->party_dir == DIR_SOUTH &&
+                           gs->captive_gm_ax == 0u &&
+                           gs->captive_gm_bx == 0u &&
+                           gs->captive_gm_cx == 2u &&
+                           gs->captive_gm_dx == 0u &&
+                           creatures->num_creatures > 0;
+    if (entered_mission) {
+        bool moved = game_state_move_party(gs, 0, 1);
+        entered_mission = moved && gs->party_x == 23 && gs->party_y == 19;
+    }
+    if (entered_mission)
+        printf("Native route check passed: route %u, %u CAPPO flight updates, "
+               "LAND-LEV0 DDEF accepted, authenticated first-base map and "
+               "entry checkpoint loaded, first native move reached (23,19), "
+               "%d supported GM entities\n",
+               route_index, flight_updates, creatures->num_creatures);
+    return entered_mission;
+}
+
+/* CAPPO's DOS DGROUP is relocated at runtime.  A post-LAND dungeon snapshot
+ * can be imported only when its map, player cell and known cell families pass
+ * the strict decoder at exactly one paragraph-aligned segment. */
+static bool captive_import_live_dungeon_snapshot(GameState *gs,
+                                                  Automap *automap_state) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || !captive_live_session_active ||
+        !captive_dos_memory_active || !captive_dos_memory ||
+        !automap_state ||
+        (!captive_landing_requested && !captive_landed_reference_active) ||
+        (!captive_orbit_arrived && !captive_landed_reference_active))
+        return false;
+
+    uint16_t snapshot_segment = 0;
+    unsigned snapshot_count = 0;
+    for (uint32_t segment = 0; segment <= UINT16_MAX; ++segment) {
+        CaptiveDosMapState snapshot;
+        if (captive_dos_dungeon_snapshot_decode(
+                captive_dos_memory, DOS_VGA_MEMORY_SIZE,
+                (uint16_t)segment, &snapshot)) {
+            snapshot_segment = (uint16_t)segment;
+            if (++snapshot_count > 1u) return false;
+        }
+    }
+    if (snapshot_count != 1u ||
+        !game_state_new_captive_dos_snapshot(
+            gs, captive_dos_memory, DOS_VGA_MEMORY_SIZE, snapshot_segment))
+        return false;
+
+    captive_dos_ds_segment = snapshot_segment;
+    captive_landing_requested = false;
+    captive_landed_reference_active = false;
+    captive_orbit_arrived = false;
+    captive_flight_path_set = false;
+    captive_native_flight_active = false;
+    captive_native_flight_update_ms = 0;
+    memset(&captive_native_flight, 0, sizeof(captive_native_flight));
+    memset(&captive_native_move_clock, 0, sizeof(captive_native_move_clock));
+    captive_emulator_session_stop(&captive_live_session);
+    captive_live_session_active = false;
+    captive_live_mouse_dx = 0.0f;
+    captive_live_mouse_dy = 0.0f;
+    free(captive_dos_memory);
+    captive_dos_memory = NULL;
+    captive_dos_memory_active = false;
+    automap_init(automap_state);
+    combat_init(&creatures);
+    puzzle_init(&puzzles);
+    music_play_for_game(gs, MUSIC_BASE);
+    bool gm_provenance_verified =
+        gs->levels[0].cells[0][0].gm_source_type != UINT16_MAX;
+    printf("Imported validated CAPPO dungeon map from runtime DS:%04X into native play; GM map provenance %s, live entity roster unresolved\n",
+           snapshot_segment,
+           gm_provenance_verified ? "verified" : "unresolved");
+    return true;
 }
 
 static void open_captive_shop(GameState *gs, int level) {
@@ -1387,7 +1796,7 @@ static int pause_cursor;
 static int droid_config_cursor;
 static bool droid_config_renaming;
 static int droid_config_name_pos;
-static char droid_config_original_name[16];
+static char droid_config_original_name[DROID_NAME_CAPACITY];
 static int taxi_flash_ttl;
 
 static void release_liberation_session_assets(void) {
@@ -2419,13 +2828,22 @@ static void liberation_handle_input(GameState *gs, const SDL_Event *event) {
                          gs->lib_inventory[i].name);
                 save.shared_inventory[i].item_type = gs->lib_inventory[i].item_type;
             }
-            if (!lib_save_write(&save, "liberation.sav"))
-                fprintf(stderr, "Could not write Liberation save: liberation.sav\n");
+            {
+                char path[SAVE_DIRECTORY_MAX + 64] = {0};
+                if (!save_path_for_write(app_save_directory, "liberation.sav",
+                                         path, sizeof(path)) ||
+                    !lib_save_write(&save, path))
+                    fprintf(stderr, "Could not write Liberation save: %s\n",
+                            path[0] ? path : "liberation.sav");
+            }
             break;
         }
         case SDLK_F9: {
             LibSaveData save;
-            if (lib_save_read(&save, "liberation.sav")) {
+            char save_path[SAVE_DIRECTORY_MAX + 64] = {0};
+            if (save_path_for_read(app_save_directory, "liberation.sav",
+                                   save_path, sizeof(save_path)) &&
+                lib_save_read(&save, save_path)) {
                 /* The save contains the mission seed, while the generated
                  * city is intentionally derived at runtime.  Rebuild that
                  * deterministic world before restoring the saved navigator;
@@ -2443,7 +2861,8 @@ static void liberation_handle_input(GameState *gs, const SDL_Event *event) {
                 }
                 restore_liberation_save_state(gs, &save);
             } else {
-                fprintf(stderr, "Could not load Liberation save: liberation.sav\n");
+                fprintf(stderr, "Could not load Liberation save: %s\n",
+                        save_path[0] ? save_path : "liberation.sav");
             }
             break;
         }
@@ -2642,9 +3061,20 @@ static void game_handle_input(GameState *gs, const SDL_Event *event) {
             return;
         }
         case SDLK_F5:
+        {
+            char leaf[64];
+            char path[SAVE_DIRECTORY_MAX + 64];
             if (custom_feat_ptr && custom_feat_ptr->quicksave) {
-                char path[64];
-                snprintf(path, sizeof(path), "opencaptive_slot%d.sav", quicksave_slot);
+                snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
+            } else {
+                snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+            }
+            if (!save_path_for_write(app_save_directory, leaf, path,
+                                     sizeof(path))) {
+                fprintf(stderr, "Could not construct Captive save path\n");
+                return;
+            }
+            if (custom_feat_ptr && custom_feat_ptr->quicksave) {
                 if (!save_game(gs, &creatures, &puzzles, path))
                     fprintf(stderr, "Could not write Captive save: %s\n", path);
                 else
@@ -2652,40 +3082,57 @@ static void game_handle_input(GameState *gs, const SDL_Event *event) {
                                               CAPTIVE_ORIGINAL_WIDTH,
                                               CAPTIVE_ORIGINAL_HEIGHT);
                 if (custom_feat_ptr->cross_save) {
-                    char cross_path[64];
-                    snprintf(cross_path, sizeof(cross_path),
+                    char cross_leaf[64];
+                    char cross_path[SAVE_DIRECTORY_MAX + 64];
+                    snprintf(cross_leaf, sizeof(cross_leaf),
                              "opencaptive_slot%d.ocsv", quicksave_slot);
+                    if (!save_path_for_write(app_save_directory, cross_leaf,
+                                             cross_path, sizeof(cross_path)))
+                        return;
                     if (!cross_save_export(gs, cross_path))
                         fprintf(stderr, "Could not write cross-save: %s\n", cross_path);
                 }
             } else {
-                if (!save_game(gs, &creatures, &puzzles, "opencaptive.sav"))
-                    fprintf(stderr, "Could not write Captive save: opencaptive.sav\n");
+                if (!save_game(gs, &creatures, &puzzles, path))
+                    fprintf(stderr, "Could not write Captive save: %s\n", path);
                 else
-                    save_game_write_thumbnail("opencaptive.sav", framebuffer,
+                    save_game_write_thumbnail(path, framebuffer,
                                               CAPTIVE_ORIGINAL_WIDTH,
                                               CAPTIVE_ORIGINAL_HEIGHT);
                 if (custom_feat_ptr && custom_feat_ptr->cross_save)
-                    if (!cross_save_export(gs, "opencaptive.ocsv"))
-                        fprintf(stderr, "Could not write cross-save: opencaptive.ocsv\n");
+                {
+                    char cross_path[SAVE_DIRECTORY_MAX + 64];
+                    if (save_path_for_write(app_save_directory, "opencaptive.ocsv",
+                                            cross_path, sizeof(cross_path)) &&
+                        !cross_save_export(gs, cross_path))
+                        fprintf(stderr, "Could not write cross-save: %s\n", cross_path);
+                }
             }
             return;
+        }
         case SDLK_F6:
             if (custom_feat_ptr && custom_feat_ptr->quicksave) {
                 quicksave_slot = (quicksave_slot + 1) % 10;
             }
             return;
         case SDLK_F9:
+        {
+            char leaf[64];
+            char path[SAVE_DIRECTORY_MAX + 64];
             if (custom_feat_ptr && custom_feat_ptr->quicksave) {
-                char path[64];
-                snprintf(path, sizeof(path), "opencaptive_slot%d.sav", quicksave_slot);
+                snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
+            } else {
+                snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+            }
+            if (save_path_for_read(app_save_directory, leaf, path,
+                                   sizeof(path))) {
                 if (!load_game(gs, &creatures, &puzzles, path))
                     fprintf(stderr, "Could not load Captive save: %s\n", path);
             } else {
-                if (!load_game(gs, &creatures, &puzzles, "opencaptive.sav"))
-                    fprintf(stderr, "Could not load Captive save: opencaptive.sav\n");
+                fprintf(stderr, "Could not construct Captive save path\n");
             }
             return;
+        }
         case SDLK_F7:
             if (custom_feat_ptr) {
                 custom_feat_ptr->debug_hud = !custom_feat_ptr->debug_hud;
@@ -2752,12 +3199,10 @@ static void game_handle_input(GameState *gs, const SDL_Event *event) {
     int ny = gs->party_y + dy;
     if (nx >= 0 && nx < MAP_WIDTH && ny >= 0 && ny < MAP_HEIGHT) {
         CellType cell = lvl->cells[ny][nx].type;
-        if (cell != CELL_WALL && cell != CELL_DOOR && cell != CELL_DOOR_LOCKED &&
-            !combat_cell_occupied(&creatures, gs->current_level, nx, ny)) {
-            int pre_move_x = gs->party_x;
-            int pre_move_y = gs->party_y;
-            gs->party_x = nx;
-            gs->party_y = ny;
+        if (!combat_cell_occupied(&creatures, gs->current_level, nx, ny) &&
+            game_state_move_party(gs, dx, dy)) {
+            int pre_move_x = gs->party_x - dx;
+            int pre_move_y = gs->party_y - dy;
             {
                 int total_weight = 0;
                 int leg_damage = 0;
@@ -2833,31 +3278,6 @@ static void game_handle_input(GameState *gs, const SDL_Event *event) {
     }
 }
 
-/* Native Captive dungeon movement: turn or step the party through the
- * GM.EXE-generated level, honouring walls.  Directions match the viewport's
- * forward tables (N/E/S/W). */
-static void captive_dungeon_move(GameState *gs, SDL_Keycode key) {
-    if (!gs || gs->game_type != GAME_CAPTIVE || gs->num_levels <= 0 ||
-        gs->current_level < 0 || gs->current_level >= gs->num_levels)
-        return;
-    static const int fx[4] = {0, 1, 0, -1};
-    static const int fy[4] = {-1, 0, 1, 0};
-    const DungeonLevel *lvl = &gs->levels[gs->current_level];
-    int d = gs->party_dir & 3;
-    int nx = gs->party_x, ny = gs->party_y;
-    switch (key) {
-        case SDLK_LEFT:  case SDLK_A: gs->party_dir = (gs->party_dir + 3) & 3; return;
-        case SDLK_RIGHT: case SDLK_D: gs->party_dir = (gs->party_dir + 1) & 3; return;
-        case SDLK_UP:    case SDLK_W: nx += fx[d]; ny += fy[d]; break;
-        case SDLK_DOWN:  case SDLK_S: nx -= fx[d]; ny -= fy[d]; break;
-        default: return;
-    }
-    if (nx < 0 || nx >= MAP_WIDTH || ny < 0 || ny >= MAP_HEIGHT) return;
-    if (lvl->cells[ny][nx].type == CELL_WALL) return;
-    gs->party_x = nx;
-    gs->party_y = ny;
-}
-
 int main(int argc, char *argv[]) {
     static char default_data_path[512];
     get_default_data_path(default_data_path, sizeof(default_data_path));
@@ -2889,8 +3309,14 @@ int main(int argc, char *argv[]) {
     GameType requested_game = GAME_CAPTIVE;
     bool start_directly = false;
     bool show_liberation_mission_menu_requested = false;
-    bool captive_authentic_requested = false;
+    bool captive_emulator_requested = false;
     bool captive_dungeon_requested = false;
+    bool captive_native_route_check_requested = false;
+    bool captive_native_flow_check_requested = false;
+    bool captive_continue_check_requested = false;
+    bool captive_runtime_map_import_requested = false;
+    bool captive_native_handoff_imported = false;
+    bool captive_dos_ds_segment_explicit = false;
     const char *lang_override = NULL;
     const char *verify_data = NULL;
     const char *capture_frame_path = NULL;
@@ -2933,7 +3359,8 @@ int main(int argc, char *argv[]) {
                 "  --contrast <n>        Contrast 0-100 (default 50)\n"
                 "  --game <name>         Start game directly: captive, liberation\n"
                 "  --captive-dungeon    Enter a native Captive dungeon generated by the GM.EXE port\n"
-                "  --captive-authentic  Launch the original Captive runtime in DOSBox-X\n"
+                "  --captive-emulator   Launch the original Captive in DOSBox-X (use --data <CAPTIVE.BAT dir>)\n"
+                "  --captive-authentic  Alias for --captive-emulator\n"
                 "  --lang <code>         Language: en, sv, de, fr, es, it, etc.\n"
                 "  --scan-data           Scan and verify all supported game data\n"
                 "  --scan-game-data      Alias for --scan-data\n\n"
@@ -2959,10 +3386,14 @@ int main(int argc, char *argv[]) {
                 "  --features-config <f> Load features from config file\n\n"
                 "  --verify-data <name>  Verify data by SHA-256: captive, liberation, all\n\n"
                 "  --capture-frame <ppm> Save one unscaled native game frame, then exit\n\n"
+                "  --captive-route-check Verify native Mission 0001 navigation through LAND\n\n"
+                "  --captive-flow-check  Drive the real menu-to-dungeon input path and save/load\n\n"
+                "  --captive-continue-check  Verify Continue from a prior process save at (22,21)\n\n"
                 "  --extract-dos-vga <dump> <ppm>  Extract a 320x200 DOS VGA reference frame\n\n"
                 "  --captive-dos-dump <dump>  Decode/reload a real DOSBox-X CAPPO memory image\n"
                 "  --captive-dos-ds <hex>     CAPPO data segment for the dump (default 0E3F)\n"
-                "  --captive-dos-source-bank <hex>  CAPPO source-bank segment (default 0824)\n\n"
+                "  --captive-dos-source-bank <hex>  CAPPO source-bank segment (default 0824)\n"
+                "  --captive-import-runtime-map  Import a validated live dungeon map into native state\n\n"
                 "  --compare-frames <expected> <actual>  Compare two native PPM frames\n"
                 "  --compare-frames-rect <expected> <actual> <x> <y> <w> <h>\n"
                 "                         Compare one native frame rectangle exactly\n\n"
@@ -3143,10 +3574,21 @@ int main(int argc, char *argv[]) {
             requested_game = GAME_CAPTIVE;
             start_directly = true;
             captive_dungeon_requested = true;
-        } else if (strcmp(argv[i], "--captive-authentic") == 0) {
+        } else if (strcmp(argv[i], "--captive-route-check") == 0) {
             requested_game = GAME_CAPTIVE;
             start_directly = true;
-            captive_authentic_requested = true;
+            captive_native_route_check_requested = true;
+        } else if (strcmp(argv[i], "--captive-flow-check") == 0) {
+            requested_game = GAME_CAPTIVE;
+            captive_native_flow_check_requested = true;
+        } else if (strcmp(argv[i], "--captive-continue-check") == 0) {
+            requested_game = GAME_CAPTIVE;
+            captive_continue_check_requested = true;
+        } else if (strcmp(argv[i], "--captive-emulator") == 0 ||
+                   strcmp(argv[i], "--captive-authentic") == 0) {
+            requested_game = GAME_CAPTIVE;
+            start_directly = true;
+            captive_emulator_requested = true;
         } else if (strcmp(argv[i], "--scan-data") == 0 ||
                    strcmp(argv[i], "--scan-game-data") == 0) {
             verify_data = "all";
@@ -3167,6 +3609,8 @@ int main(int argc, char *argv[]) {
             captive_dos_dump_path = argv[++i];
             requested_game = GAME_CAPTIVE;
             start_directly = true;
+        } else if (strcmp(argv[i], "--captive-import-runtime-map") == 0) {
+            captive_runtime_map_import_requested = true;
         } else if (strcmp(argv[i], "--captive-dos-ds") == 0 && i + 1 < argc) {
             char *end = NULL;
             unsigned long value = strtoul(argv[++i], &end, 16);
@@ -3175,6 +3619,7 @@ int main(int argc, char *argv[]) {
                 return 2;
             }
             captive_dos_ds_segment = (uint16_t)value;
+            captive_dos_ds_segment_explicit = true;
         } else if (strcmp(argv[i], "--captive-dos-source-bank") == 0 && i + 1 < argc) {
             char *end = NULL;
             unsigned long value = strtoul(argv[++i], &end, 16);
@@ -3244,15 +3689,8 @@ int main(int argc, char *argv[]) {
                                   compare_rect_set ? compare_rect : NULL,
                                   compare_rect_set ? compare_actual_rect : NULL);
 
-    if (captive_authentic_requested) {
-        /* DOSBox is not used inside OpenCaptive.  Captive runs natively and
-         * reads its data directly from the archive, so this legacy opt-in no
-         * longer shells out to an external DOS runtime. */
-        fprintf(stderr,
-            "--captive-authentic is no longer supported: OpenCaptive runs "
-            "Captive natively and never launches DOSBox.\n");
-        return 1;
-    }
+    if (captive_emulator_requested)
+        return captive_emulator_launch(config.data_path) ? 0 : 1;
 
     if (captive_dos_dump_path) {
         captive_dos_memory = load_captive_dos_dump(captive_dos_dump_path);
@@ -3311,6 +3749,13 @@ int main(int argc, char *argv[]) {
         fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
         return 1;
     }
+    if (!save_paths_init(app_save_directory, sizeof(app_save_directory))) {
+        /* Saves remain usable from the working directory if the platform
+         * preference directory cannot be resolved. */
+        app_save_directory[0] = '\0';
+        fprintf(stderr, "Could not resolve OpenCaptive save directory: %s\n",
+                SDL_GetError());
+    }
 
     i18n_init(lang_override);
 
@@ -3342,11 +3787,6 @@ int main(int argc, char *argv[]) {
      * renderer has even started. */
     static GameState gs;
     game_state_init(&gs, GAME_CAPTIVE, 1);
-    /* CAPPO supplies the droid roster from its mission/save runtime.  The
-     * shared GameState test initializer has defaults for other callers, but
-     * those generated names/status values are not valid Captive data and must
-     * not be allowed into the original presentation path. */
-    memset(gs.droids, 0, sizeof(gs.droids));
     captive_holamap_reset(gs.mission);
     captive_holamap_reference = load_verified_captive_holamap(
         &captive_holamap_reference_width, &captive_holamap_reference_height);
@@ -3358,29 +3798,6 @@ int main(int argc, char *argv[]) {
         printf("Loaded verified original Captive holomap frame (%dx%d)\n",
                captive_holamap_reference_width,
                captive_holamap_reference_height);
-    }
-    captive_zoom_out_reference = load_verified_captive_frame(
-        "assets/captive/holamap-zoom-out.png", &captive_zoom_out_reference_width,
-        &captive_zoom_out_reference_height);
-    captive_zoom_in_reference = load_verified_captive_frame(
-        "assets/captive/holamap-zoom-in.png", &captive_zoom_in_reference_width,
-        &captive_zoom_in_reference_height);
-    holamap_set_zoom_reference_frames(
-        &captive_holamap, captive_zoom_out_reference,
-        captive_zoom_out_reference_width, captive_zoom_out_reference_height,
-        captive_zoom_in_reference, captive_zoom_in_reference_width,
-        captive_zoom_in_reference_height);
-    captive_holamap_target_reference = load_verified_captive_frame(
-        "assets/captive/holamap-target.png", &captive_holamap_target_width,
-        &captive_holamap_target_height);
-    captive_locate_target_cursor(captive_holamap_target_reference,
-                                 captive_holamap_target_width,
-                                 captive_holamap_target_height);
-    if (captive_holamap_target_reference && captive_target_cursor_valid) {
-        holamap_set_target_reference(
-            &captive_holamap, captive_holamap_target_reference,
-            captive_holamap_target_width, captive_holamap_target_height,
-            captive_target_cursor_x, captive_target_cursor_y);
     }
     /* Keep the verified target checkpoint available for the decoded mission
      * flow, but do not replace Mission 0001's opening frame with it.  The
@@ -3398,7 +3815,7 @@ int main(int argc, char *argv[]) {
         &captive_landed_dungeon_reference_height);
     printf("Loaded real Captive navigation references: map=%s orbit=%s "
            "landing=%s landed=%s\n",
-           captive_holamap_target_reference ? "yes" : "no",
+           captive_holamap_reference ? "yes" : "no",
            captive_orbit_reference ? "yes" : "no",
            captive_landing_reference ? "yes" : "no",
            captive_landed_dungeon_reference ? "yes" : "no");
@@ -3408,6 +3825,17 @@ int main(int argc, char *argv[]) {
     // Virtual filesystem
     DataVFS vfs;
     vfs_init(&vfs, config.data_path);
+    captive_load_navigation_points(&vfs);
+    if (captive_dos_memory_active && !captive_dos_ds_segment_explicit) {
+        uint16_t runtime_ds = 0;
+        if (captive_find_navigation_runtime_segment(
+                captive_dos_memory, DOS_VGA_MEMORY_SIZE, &runtime_ds)) {
+            captive_dos_ds_segment = runtime_ds;
+            printf("Resolved supplied CAPPO navigation segment from authenticated point and callback tables: DS:%04X\n",
+                   runtime_ds);
+        }
+    }
+    captive_holamap_reset(gs.mission);
 
     {
         struct stat st;
@@ -3457,12 +3885,10 @@ int main(int argc, char *argv[]) {
             show_missing_data_dialog_diag(config.data_path, vfs.num_zips);
             capture_failed = capture_frame_path != NULL;
         } else {
-            /* Interactive Captive renders natively, reading its assets straight
-             * from the archive via the VFS (zip/ADF/ISO) — no extraction to
-             * disk.  The original DOS runtime under DOSBox is only used when the
-             * caller explicitly opts in (--captive-authentic) and has provided
-             * loose DOS files, because DOSBox can only mount a real directory
-             * and OpenCaptive never unpacks game data. */
+            /* Interactive Captive renders natively, reading assets straight
+             * from the VFS (zip/ADF/ISO) without extracting them. The original
+             * DOS runtime is a separate manual/diagnostic launch and is never
+             * started by OpenCaptive. */
             gs.game_type = GAME_CAPTIVE;
             music_play_for_game(&gs, MUSIC_BASE);
             /* game_state_init() starts at the menu.  A direct command-line
@@ -3470,36 +3896,109 @@ int main(int argc, char *argv[]) {
              * Captive in the menu; without this the prepared mission was
              * hidden behind the start screen. */
             if (captive_dungeon_requested) {
-                /* Native dungeon entry: generate the level with the byte-exact
-                 * GM.EXE port and drop straight into the first-person viewport. */
-                if (!game_state_new_captive_mission(&gs, gs.mission)) {
-                    fprintf(stderr, "Captive dungeon generation failed\n");
+                /* Start at the same recovered Mission 0001 GM handoff used by
+                 * native LAND. Keep this headless verifier on the supported
+                 * game route instead of the unrelated mission-only defaults. */
+                if (!game_state_new_captive_mission_with_gm_params(
+                        &gs, 1, 0, 0, 2, 0)) {
+                    fprintf(stderr,
+                            "Captive Mission 0001 GM dungeon generation failed\n");
                     capture_failed = capture_frame_path != NULL;
                 } else {
                     combat_init(&creatures);
-                    puzzle_init(&puzzles);
-                    /* Optional scripted moves (WASD/arrows-as-letters) for
-                     * headless capture verification, e.g. CAPTIVE_MOVES=wwaw. */
-                    const char *moves = getenv("CAPTIVE_MOVES");
-                    if (moves) {
-                        for (; *moves; ++moves) {
-                            SDL_Keycode k = 0;
-                            switch (*moves) {
-                                case 'w': k = SDLK_W; break;
-                                case 's': k = SDLK_S; break;
-                                case 'a': k = SDLK_A; break;
-                                case 'd': k = SDLK_D; break;
-                                default: break;
+                    if (!combat_import_captive_gm_entities(&gs, &creatures)) {
+                        fprintf(stderr,
+                                "Captive Mission 0001 GM entity import failed\n");
+                        capture_failed = capture_frame_path != NULL;
+                        gs.mode = STATE_MENU;
+                    } else {
+                        puzzle_init(&puzzles);
+                        /* Optional scripted native dungeon keys for headless
+                         * verification; F5/F9 also exercise save-resume. */
+                        const char *moves = getenv("CAPTIVE_MOVES");
+                        if (moves) {
+                            for (; *moves; ++moves) {
+                                SDL_Keycode k = 0;
+                                switch (*moves) {
+                                    case 'w': k = SDLK_W; break;
+                                    case 's': k = SDLK_S; break;
+                                    case 'a': k = SDLK_A; break;
+                                    case 'd': k = SDLK_D; break;
+                                    case '2': k = SDLK_KP_2; break;
+                                    case '4': k = SDLK_KP_4; break;
+                                    case '6': k = SDLK_KP_6; break;
+                                    case '8': k = SDLK_KP_8; break;
+                                    case '7': k = SDLK_KP_7; break;
+                                    case '9': k = SDLK_KP_9; break;
+                                    case 'f': k = SDLK_F5; break;
+                                    case 'l': k = SDLK_F9; break;
+                                    default: break;
+                                }
+                                if (k) {
+                                    /* Scripted inputs represent separate
+                                     * player presses; let the native move
+                                     * cooldown elapse between them. */
+                                    while (gs.move_cooldown > 0)
+                                        game_state_tick_move_cooldown(&gs);
+                                    int previous_x = gs.party_x;
+                                    int previous_y = gs.party_y;
+                                    Direction previous_dir = gs.party_dir;
+                                    SDL_Event move_event = {0};
+                                    move_event.type = SDL_EVENT_KEY_DOWN;
+                                    move_event.key.key = k;
+                                    game_handle_input(&gs, &move_event);
+                                    printf("CAPTIVE_MOVES %c: party=(%d,%d)->(%d,%d), direction=%d->%d\n",
+                                           *moves, previous_x, previous_y,
+                                           gs.party_x, gs.party_y,
+                                           previous_dir, gs.party_dir);
+                                }
                             }
-                            if (k) captive_dungeon_move(&gs, k);
                         }
                     }
                 }
+            } else if (captive_dos_memory_active &&
+                       captive_runtime_map_import_requested) {
+                /* Prefer importing a complete, validated original dungeon
+                 * handoff into the native simulation. Navigation captures
+                 * still use the raw runtime renderer and cannot masquerade
+                 * as a dungeon. */
+                if (game_state_new_captive_dos_handoff(
+                        &gs, captive_dos_memory, DOS_VGA_MEMORY_SIZE)) {
+                    captive_dos_memory_active = false;
+                    captive_native_handoff_imported = true;
+                    captive_landed_reference_active = false;
+                    combat_init(&creatures);
+                    bool gm_entities_loaded =
+                        combat_import_captive_gm_entities(&gs, &creatures);
+                    puzzle_init(&puzzles);
+                    printf("Imported structurally validated CAPPO dungeon handoff into native state (%d GM creatures%s)\n",
+                           creatures.num_creatures,
+                           gm_entities_loaded ? " loaded" : " unavailable");
+                } else if (game_state_new_captive_dos_snapshot(
+                               &gs, captive_dos_memory, DOS_VGA_MEMORY_SIZE,
+                               captive_dos_ds_segment)) {
+                    captive_dos_memory_active = false;
+                    captive_native_handoff_imported = true;
+                    captive_landed_reference_active = false;
+                    combat_init(&creatures);
+                    bool gm_entities_loaded =
+                        combat_import_captive_gm_entities(&gs, &creatures);
+                    puzzle_init(&puzzles);
+                    bool gm_provenance_verified =
+                        gs.levels[0].cells[0][0].gm_source_type != UINT16_MAX;
+                    printf("Imported validated live CAPPO dungeon map into native state; GM map provenance %s, %d GM creatures%s\n",
+                           gm_provenance_verified ? "verified" : "unresolved",
+                           creatures.num_creatures,
+                           gm_entities_loaded ? " loaded" : " unavailable");
+                } else {
+                    config.render_mode = CAPTIVE_RENDER_ORIGINAL;
+                    captive_landed_reference_active = false;
+                    gs.mode = STATE_GAME;
+                }
             } else if (captive_dos_memory_active) {
-                /* A DOSBox-X dump is an already-running CAPPO state.  Start
-                 * at the native viewport so the supplied bytes are the only
-                 * source of dungeon content; do not advance through the
-                 * launcher or construct a mission from GameState. */
+                /* The plain --captive-dos-dump path is a pixel-parity
+                 * diagnostic. Keep its original CAPPO frame renderer active;
+                 * native map import is an explicit separate experiment. */
                 config.render_mode = CAPTIVE_RENDER_ORIGINAL;
                 captive_landed_reference_active = false;
                 gs.mode = STATE_GAME;
@@ -3521,7 +4020,15 @@ int main(int argc, char *argv[]) {
                 captive_holamap_reset(gs.mission);
                 gs.mode = STATE_HOLAMAP;
             }
-            printf("Starting Captive original presentation (source-faithful shell; dungeon compositor pending)\n");
+            if (captive_dungeon_requested) {
+                printf("Starting native Captive dungeon (GM.EXE-compatible generator)\n");
+            } else if (captive_native_handoff_imported) {
+                printf("Starting native Captive dungeon from validated CAPPO map\n");
+            } else if (captive_dos_memory_active) {
+                printf("Starting Captive from supplied CAPPO runtime snapshot\n");
+            } else {
+                printf("Starting Captive navigation view\n");
+            }
         }
     } else if (start_directly && requested_game == GAME_LIBERATION) {
         if (!liberation_data_open(&liberation_data, &vfs)) {
@@ -3570,10 +4077,260 @@ int main(int argc, char *argv[]) {
         running = false;
         exit_status = 1;
     }
+    if (captive_native_route_check_requested) {
+        bool route_ok = captive_native_route_check(
+            &gs, &automap_state, &creatures, &puzzles);
+        if (!route_ok)
+            fprintf(stderr, "Native Mission 0001 route check failed\n");
+        running = false;
+        exit_status = route_ok ? 0 : 1;
+    }
     SDL_Event event;
+    unsigned captive_flow_check_stage = 0;
+    uint64_t captive_flow_check_start_ms = SDL_GetTicks();
+    int captive_flow_check_saved_x = -1;
+    int captive_flow_check_saved_y = -1;
+    int captive_flow_check_entry_x = -1;
+    int captive_flow_check_entry_y = -1;
+    unsigned captive_flow_check_iris_index = 0;
 
     while (running) {
         uint64_t frame_started = SDL_GetTicks();
+        if (captive_native_flow_check_requested ||
+            captive_continue_check_requested) {
+            uint64_t elapsed = frame_started - captive_flow_check_start_ms;
+            if (elapsed > 120000u) {
+                fprintf(stderr, "Native Captive flow check timed out at stage %u\n",
+                        captive_flow_check_stage);
+                exit_status = 1;
+                running = false;
+                break;
+            }
+            bool pushed = true;
+            if (captive_continue_check_requested &&
+                captive_flow_check_stage == 0u && gs.mode == STATE_MENU) {
+                if (menu.show_setup_popup) {
+                    const SDL_Keycode keys[] = {SDLK_RETURN};
+                    pushed = captive_flow_push_keys(keys, 1u);
+                    if (pushed) captive_flow_check_stage = 10u;
+                } else {
+                    const SDL_Keycode keys[] = {
+                        SDLK_RIGHT, SDLK_DOWN, SDLK_LEFT, SDLK_RETURN
+                    };
+                    pushed = captive_flow_push_keys(keys, 4u);
+                    if (pushed) {
+                        captive_flow_check_stage = 1u;
+                        printf("Continue check: choosing Captive Continue from the menu\n");
+                    }
+                }
+            } else if (captive_continue_check_requested &&
+                       captive_flow_check_stage == 10u &&
+                       gs.mode == STATE_MENU && !menu.show_setup_popup) {
+                const SDL_Keycode keys[] = {
+                    SDLK_RIGHT, SDLK_DOWN, SDLK_LEFT, SDLK_RETURN
+                };
+                pushed = captive_flow_push_keys(keys, 4u);
+                if (pushed) {
+                    captive_flow_check_stage = 1u;
+                    printf("Continue check: choosing Captive Continue from the menu\n");
+                }
+            } else if (captive_continue_check_requested &&
+                       captive_flow_check_stage == 1u &&
+                       gs.mode == STATE_GAME && gs.game_type == GAME_CAPTIVE) {
+                if (gs.num_levels > 0 && gs.current_level == 0 &&
+                    gs.party_x == 22 && gs.party_y == 21 &&
+                    captive_iris_is_open(
+                        gs.levels[0].cells[21][22].type)) {
+                    printf("Captive Continue check passed after process restart: "
+                           "loaded open-iris dungeon position (%d,%d)\n",
+                           gs.party_x, gs.party_y);
+                    running = false;
+                    exit_status = 0;
+                    break;
+                }
+                fprintf(stderr,
+                        "Captive Continue loaded unexpected state: levels=%d "
+                        "level=%d position=(%d,%d) iris=%d\n",
+                        gs.num_levels, gs.current_level, gs.party_x, gs.party_y,
+                        gs.num_levels > 0 && gs.current_level >= 0 &&
+                        gs.current_level < gs.num_levels
+                            ? (int)gs.levels[gs.current_level].cells[21][22].type
+                            : -1);
+                running = false;
+                exit_status = 1;
+                break;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 0u) {
+                const SDL_Keycode keys[] = {SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) {
+                    captive_flow_check_stage = 1u;
+                    printf("Flow check: selecting Captive from the start menu\n");
+                }
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 1u &&
+                       gs.mode == STATE_MENU) {
+                /* The first Enter may dismiss the first-run data notice;
+                 * keep using the normal menu key path until Captive starts. */
+                const SDL_Keycode keys[] = {SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 1u);
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 1u &&
+                       gs.mode == STATE_HOLAMAP) {
+                SDL_Keycode keys[13];
+                size_t count = 0;
+                keys[count++] = SDLK_KP_3;
+                keys[count++] = SDLK_KP_4;
+                for (unsigned i = 0; i < 9u; ++i)
+                    keys[count++] = SDLK_KP_8;
+                keys[count++] = SDLK_KP_7;
+                pushed = captive_flow_push_keys(keys, count);
+                if (pushed) {
+                    captive_flow_check_stage = 2u;
+                    printf("Flow check: selecting the CAPPO route and requesting orbit\n");
+                }
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 2u &&
+                       gs.mode == STATE_ORBIT) {
+                SDL_Keycode keys[15];
+                size_t count = 0;
+                for (unsigned i = 0; i < 7u; ++i)
+                    keys[count++] = SDLK_KP_3;
+                for (unsigned i = 0; i < 2u; ++i)
+                    keys[count++] = SDLK_KP_4;
+                for (unsigned i = 0; i < 5u; ++i)
+                    keys[count++] = SDLK_KP_8;
+                keys[count++] = SDLK_KP_9;
+                pushed = captive_flow_push_keys(keys, count);
+                if (pushed) {
+                    captive_flow_check_stage = 3u;
+                    printf("Flow check: selecting the original LAND-LEV0 point\n");
+                }
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 3u &&
+                       gs.mode == STATE_GAME && gs.num_levels > 0) {
+                captive_flow_check_entry_x = gs.party_x;
+                captive_flow_check_entry_y = gs.party_y;
+                const SDL_Keycode keys[] = {SDLK_W};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) {
+                    captive_flow_check_stage = 4u;
+                    printf("Flow check: entering the native dungeon and moving\n");
+                }
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 4u &&
+                       (gs.party_x != captive_flow_check_entry_x ||
+                        gs.party_y != captive_flow_check_entry_y)) {
+                const SDL_Keycode keys[] = {SDLK_F5};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) {
+                    captive_flow_check_saved_x = gs.party_x;
+                    captive_flow_check_saved_y = gs.party_y;
+                    captive_flow_check_stage = 5u;
+                    printf("Flow check: saving dungeon position (%d,%d)\n",
+                           gs.party_x, gs.party_y);
+                }
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 5u &&
+                       gs.move_cooldown == 0u) {
+                const SDL_Keycode keys[] = {SDLK_KP_6};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 6u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 6u &&
+                       (gs.party_x != captive_flow_check_saved_x ||
+                        gs.party_y != captive_flow_check_saved_y)) {
+                const SDL_Keycode keys[] = {SDLK_F9};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 7u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 7u &&
+                       gs.mode == STATE_GAME &&
+                       gs.party_x == captive_flow_check_saved_x &&
+                       gs.party_y == captive_flow_check_saved_y) {
+                captive_flow_check_stage = 8u;
+                printf("Flow check: exercising first-base iris through SDL mouse input\n");
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 8u) {
+                static const unsigned iris_code[4] = {0u, 2u, 1u, 3u};
+                const MapCell *iris =
+                    &gs.levels[gs.current_level].cells[21][22];
+                if (captive_flow_check_iris_index < 4u) {
+                    pushed = captive_flow_push_iris_click(
+                        &renderer, &gs, 22, 21,
+                        iris_code[captive_flow_check_iris_index]);
+                    if (pushed) ++captive_flow_check_iris_index;
+                } else if (captive_iris_is_open(iris->type)) {
+                    captive_flow_check_stage = 9u;
+                    printf("Flow check: iris opened; attempting passage and save/load\n");
+                }
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 9u) {
+                const SDL_Keycode keys[] = {SDLK_KP_6};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 10u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 10u &&
+                       gs.party_x == 22 && gs.party_y == 19 &&
+                       gs.move_cooldown == 0u) {
+                const SDL_Keycode keys[] = {SDLK_KP_8};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 11u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 11u &&
+                       gs.party_x == 22 && gs.party_y == 20 &&
+                       gs.move_cooldown == 0u) {
+                const SDL_Keycode keys[] = {SDLK_KP_8};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 12u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 12u &&
+                       gs.party_x == 22 && gs.party_y == 21 &&
+                       captive_iris_is_open(
+                           gs.levels[gs.current_level].cells[21][22].type)) {
+                const SDL_Keycode keys[] = {SDLK_F5};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) {
+                    captive_flow_check_saved_x = gs.party_x;
+                    captive_flow_check_saved_y = gs.party_y;
+                    captive_flow_check_stage = 13u;
+                    printf("Flow check: saving inside the open first-base iris\n");
+                }
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 13u &&
+                       gs.move_cooldown == 0u) {
+                const SDL_Keycode keys[] = {SDLK_KP_2};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 14u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 14u &&
+                       (gs.party_x != captive_flow_check_saved_x ||
+                        gs.party_y != captive_flow_check_saved_y)) {
+                const SDL_Keycode keys[] = {SDLK_F9};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 15u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 15u &&
+                       gs.mode == STATE_GAME &&
+                       gs.party_x == captive_flow_check_saved_x &&
+                       gs.party_y == captive_flow_check_saved_y &&
+                       captive_iris_is_open(
+                           gs.levels[gs.current_level].cells[21][22].type)) {
+                printf("Native menu-to-dungeon flow check passed: route, orbit, "
+                       "LAND, iris clicks, passage and open-door save/load at (%d,%d)\n",
+                       gs.party_x, gs.party_y);
+                running = false;
+                exit_status = 0;
+                break;
+            }
+            if (!pushed) {
+                fprintf(stderr, "Could not queue the native flow-check input at stage %u\n",
+                        captive_flow_check_stage);
+                running = false;
+                exit_status = 1;
+                break;
+            }
+        }
         /* A DOSBox-X debugger session can overwrite MEMDUMP.BIN after each
          * real keypad/mouse action.  Reload only after the file is complete;
          * this keeps the application synchronized with original CAPPO state
@@ -3612,14 +4369,49 @@ int main(int argc, char *argv[]) {
                 }
             }
         }
-        if (captive_live_session_active && captive_flight_path_set &&
-            gs.mode == STATE_SPACE_FLIGHT) {
+        if (captive_live_session_active &&
+            ((captive_flight_path_set && gs.mode == STATE_SPACE_FLIGHT) ||
+             captive_landing_requested ||
+             (gs.mode == STATE_GAME && captive_landed_reference_active))) {
             uint32_t now = SDL_GetTicks();
             if (now - captive_last_transit_wait_ms >= 250U) {
-                /* Advance only CAPPO's own timer.  No local coordinates,
-                 * arrival threshold, or synthetic planet is introduced. */
+                /* Advance CAPPO's own timer during transit, a requested
+                 * landing animation, and the authenticated landed game. No
+                 * local coordinates, arrival threshold, or synthetic planet
+                 * is introduced. */
                 if (captive_emulator_session_wait(&captive_live_session, 8))
                     captive_last_transit_wait_ms = now;
+            }
+        }
+        /* In a live Mission 0001 run, 2,160 CAPPO VRT ticks took 31,472 ms
+         * and reached phase 6 at native model update 424. Use the measured
+         * 74 ms average cadence; intermediate timing/state parity is still
+         * unverified and can vary with DOSBox-X's frame pacing. */
+        if (captive_native_flight_active &&
+            gs.mode == STATE_SPACE_FLIGHT) {
+            uint32_t now = SDL_GetTicks();
+            while ((uint32_t)(now - captive_native_flight_update_ms) >= 74U) {
+                captive_native_flight_update_ms += 74U;
+                if (!captive_navigation_flight_update(
+                        &captive_native_flight,
+                        captive_transit_tables.direction_thresholds,
+                        captive_transit_tables.step_thresholds,
+                        captive_transit_tables.orbit_table)) {
+                    captive_native_flight_active = false;
+                    gs.mode = STATE_HOLAMAP;
+                    fprintf(stderr,
+                            "Native CAPPO flight model rejected its state\n");
+                    break;
+                }
+                if (captive_native_flight.phase == 6U) {
+                    captive_native_flight_active = false;
+                    captive_orbit_arrived = true;
+                    gs.mode = STATE_ORBIT;
+                    printf("Native CAPPO flight reached verified orbit phase "
+                           "for route %u\n",
+                           captive_native_flight.route_index);
+                    break;
+                }
             }
         }
         /* Captive's original holomap/orbit controls use an absolute mouse
@@ -3687,11 +4479,6 @@ int main(int argc, char *argv[]) {
                              * Continue uses load_game() below and therefore
                              * deliberately does not take this path. */
                             game_state_init(&gs, GAME_CAPTIVE, 1);
-                            /* The shared initializer is useful to tests and
-                             * Liberation, but CAPPO owns this roster.  Do
-                             * not carry generated names/status into a new
-                             * original Captive session. */
-                            memset(gs.droids, 0, sizeof(gs.droids));
                             captive_holamap_reset(gs.mission);
                             combat_init(&creatures);
                             puzzle_init(&puzzles);
@@ -3708,10 +4495,17 @@ int main(int argc, char *argv[]) {
                             apply_menu_audio(&menu);
                             vfs_free(&vfs);
                             vfs_init(&vfs, config.data_path);
+                            /* Bind navigation data to this VFS even when
+                             * validation fails; the loader clears any cached
+                             * values before attempting to read CAPPO.EXE. */
+                            captive_load_navigation_points(&vfs);
                             if (!validate_data_path(&vfs)) {
                                 show_missing_data_dialog(config.data_path);
                                 break;
                             }
+                            /* Starting from mission 1 resets the holomap
+                             * view after binding its decoded points. */
+                            captive_holamap_reset(gs.mission);
                             /* Captive renders natively, reading its assets
                              * directly from the archive (zip/ADF/ISO) via the
                              * VFS.  OpenCaptive never shells out to DOSBox and
@@ -3764,6 +4558,10 @@ int main(int argc, char *argv[]) {
                             apply_menu_audio(&menu);
                             vfs_free(&vfs);
                             vfs_init(&vfs, config.data_path);
+                            /* Keep fallback navigation data tied to the
+                             * selected directory, including failed saves or
+                             * a subsequently rejected data path. */
+                            captive_load_navigation_points(&vfs);
                             if (!validate_data_path(&vfs)) {
                                 show_missing_data_dialog_diag(config.data_path, vfs.num_zips);
                                 break;
@@ -3774,11 +4572,29 @@ int main(int argc, char *argv[]) {
                                 break;
                             }
                             {
-                                char spath[64];
+                                char spath[SAVE_DIRECTORY_MAX + 64];
+                                char leaf[64];
                                 bool loaded = false;
-                                snprintf(spath, sizeof(spath), "opencaptive_slot%d.sav", quicksave_slot);
-                                loaded = load_game(&gs, &creatures, &puzzles, spath);
-                                if (!loaded) loaded = load_game(&gs, &creatures, &puzzles, "opencaptive.sav");
+                                int continue_slot = menu.captive_save_slot;
+                                if (continue_slot >= 0 && continue_slot < 10) {
+                                    /* The menu advertises the newest valid
+                                     * numbered save. Continue must load that
+                                     * same slot, then keep F5/F9 on it. */
+                                    quicksave_slot = continue_slot;
+                                    snprintf(leaf, sizeof(leaf),
+                                             "opencaptive_slot%d.sav",
+                                             continue_slot);
+                                } else {
+                                    snprintf(leaf, sizeof(leaf),
+                                             "opencaptive.sav");
+                                }
+                                if (save_path_for_read(app_save_directory, leaf,
+                                                       spath, sizeof(spath)))
+                                    loaded = load_game(&gs, &creatures, &puzzles, spath);
+                                if (!loaded && continue_slot >= 0 &&
+                                    save_path_for_read(app_save_directory,
+                                        "opencaptive.sav", spath, sizeof(spath)))
+                                    loaded = load_game(&gs, &creatures, &puzzles, spath);
                                 if (loaded) {
                                     automap_init(&automap_state);
                                     music_play_for_game(&gs, MUSIC_BASE);
@@ -3790,7 +4606,6 @@ int main(int argc, char *argv[]) {
                                      * configuration continue with a stale
                                      * dungeon from the previous session. */
                                     game_state_init(&gs, GAME_CAPTIVE, 1);
-                                    memset(gs.droids, 0, sizeof(gs.droids));
                                     gs.config = config;
                                     combat_init(&creatures);
                                     puzzle_init(&puzzles);
@@ -3819,7 +4634,10 @@ int main(int argc, char *argv[]) {
                             load_liberation_mission_menu();
                             {
                                 LibSaveData save;
-                                if (lib_save_read(&save, "liberation.sav")) {
+                                char spath[SAVE_DIRECTORY_MAX + 64];
+                                if (save_path_for_read(app_save_directory,
+                                        "liberation.sav", spath, sizeof(spath)) &&
+                                    lib_save_read(&save, spath)) {
                                     gs.mission = (int)save.mission;
                                     gs.mission_seed =
                                         ((uint32_t)save.seed_hi << 16) |
@@ -3842,6 +4660,27 @@ int main(int argc, char *argv[]) {
                                 fade_target = gs.mode;
                                 gs.mode = STATE_LOADING;
                                 loading_frames = 0;
+                            }
+                            break;
+                        case MENU_RESULT_START_CAPTIVE_EMULATOR:
+                            apply_menu_config(&config, &menu, &custom);
+                            gs.config = config;
+                            vfs_free(&vfs);
+                            vfs_init(&vfs, config.data_path);
+                            captive_load_navigation_points(&vfs);
+                            if (!captive_start_live_session(config.data_path,
+                                                            &gs)) {
+                                SDL_ShowSimpleMessageBox(
+                                    SDL_MESSAGEBOX_ERROR,
+                                    "Unable to start Captive emulator session",
+                                    "Check that the configured local game "
+                                    "folder contains CAPTIVE.BAT and that "
+                                    "DOSBox-X and Expect are installed. The "
+                                    "original files are read in place.",
+                                    renderer.window);
+                            } else {
+                                /* The original emulator owns game audio. */
+                                music_stop(&music_sys);
                             }
                             break;
                         case MENU_RESULT_QUIT:
@@ -3877,7 +4716,9 @@ int main(int argc, char *argv[]) {
                                 droid_config_renaming = false;
                             } else if (k == SDLK_BACKSPACE && droid_config_name_pos > 0) {
                                 rd->name[--droid_config_name_pos] = '\0';
-                            } else if (droid_config_name_pos < 14) {
+                            } else if (droid_config_name_pos <
+                                       (gs.game_type == GAME_CAPTIVE
+                                            ? DROID_NAME_MAX_LENGTH : 14)) {
                                 char ch = 0;
                                 if (k >= SDLK_A && k <= SDLK_Z)
                                     ch = (char)('A' + (k - SDLK_A));
@@ -3932,7 +4773,16 @@ int main(int argc, char *argv[]) {
                     if (gs.game_type == GAME_CAPTIVE &&
                         captive_live_session_active &&
                         event.type == SDL_EVENT_KEY_DOWN &&
-                        event.key.key == SDLK_ESCAPE) {
+                        event.key.key == SDLK_F11 &&
+                        !captive_import_live_dungeon_snapshot(
+                            &gs, &automap_state)) {
+                        printf("No unique validated CAPPO dungeon snapshot is ready; wait until LAND completes, then press F11 again\n");
+                    } else if (gs.game_type == GAME_CAPTIVE &&
+                        captive_live_session_active &&
+                        event.type == SDL_EVENT_KEY_DOWN &&
+                        event.key.key == SDLK_F12) {
+                        /* F12 is the host-side escape hatch. The original
+                         * Escape key remains available to CAPPO below. */
                         captive_emulator_session_stop(&captive_live_session);
                         captive_live_session_active = false;
                         captive_live_mouse_dx = 0.0f;
@@ -3947,7 +4797,8 @@ int main(int argc, char *argv[]) {
                     } else if (event.type == SDL_EVENT_KEY_DOWN &&
                                event.key.key == SDLK_ESCAPE) {
                         if (gs.game_type == GAME_CAPTIVE &&
-                            captive_landed_reference_active) {
+                            captive_landed_reference_active &&
+                            !captive_live_session_active) {
                             /* The original landed frame is a real CAPPO
                              * checkpoint. Until live dungeon records are
                              * decoded, Escape is the safe state change from
@@ -3973,31 +4824,50 @@ int main(int argc, char *argv[]) {
                                                        event.motion.yrel);
                     } else if (gs.game_type == GAME_CAPTIVE &&
                                captive_live_session_active &&
-                               event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
-                               event.button.button == SDL_BUTTON_LEFT) {
-                        /* CAPPO's control bank is a documented keyboard
-                         * equivalent. Resolve the real window click to its
-                         * native control region and send that original scan;
-                         * paused DOSBox-X INT 33 injection cannot perform
-                         * reliable hit-testing during dump capture. */
-                        float cx, cy;
-                        if (window_to_canvas(&renderer, event.button.x,
-                                             event.button.y, &cx, &cy)) {
-                            CaptiveNavigationAction action =
-                                captive_navigation_action_at((int)cx,
-                                                             (int)cy);
-                            if (action != CAPTIVE_NAV_ACTION_NONE)
-                                (void)captive_live_send_action(action);
+                               (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                                event.type == SDL_EVENT_MOUSE_BUTTON_UP)) {
+                        uint8_t dos_button;
+                        switch (event.button.button) {
+                            case SDL_BUTTON_LEFT: dos_button = 0; break;
+                            case SDL_BUTTON_RIGHT: dos_button = 1; break;
+                            case SDL_BUTTON_MIDDLE: dos_button = 2; break;
+                            default: break;
                         }
+                        if (event.button.button == SDL_BUTTON_LEFT ||
+                            event.button.button == SDL_BUTTON_RIGHT ||
+                            event.button.button == SDL_BUTTON_MIDDLE)
+                            (void)captive_emulator_session_send_mouse_button(
+                                &captive_live_session, dos_button,
+                                event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
                     } else if (gs.game_type == GAME_CAPTIVE &&
                                captive_live_session_active &&
                                event.type == SDL_EVENT_KEY_DOWN) {
-                        (void)captive_live_send_key(event.key.key);
+                        (void)captive_live_send_game_key(event.key.key);
+                    } else if (gs.game_type == GAME_CAPTIVE &&
+                               gs.num_levels > 0 &&
+                               event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                               event.button.button == SDL_BUTTON_LEFT) {
+                        float canvas_x, canvas_y;
+                        int map_x, map_y;
+                        unsigned corner;
+                        if (window_to_canvas(&renderer, event.button.x,
+                                             event.button.y,
+                                             &canvas_x, &canvas_y) &&
+                            viewport_iris_button_at(
+                                &gs, (int)canvas_x, (int)canvas_y,
+                                &map_x, &map_y, &corner) &&
+                            map_x >= 0 && map_x < MAP_WIDTH &&
+                            map_y >= 0 && map_y < MAP_HEIGHT) {
+                            MapCell *iris =
+                                &gs.levels[gs.current_level].cells[map_y][map_x];
+                            (void)captive_iris_press(iris, corner);
+                        }
                     } else if (gs.game_type == GAME_CAPTIVE &&
                                gs.num_levels > 0 &&
                                event.type == SDL_EVENT_KEY_DOWN) {
-                        /* Native dungeon: walk the GM.EXE-generated level. */
-                        captive_dungeon_move(&gs, event.key.key);
+                        /* Native dungeon input shares Captive's regular
+                         * movement, interaction, save and load handlers. */
+                        game_handle_input(&gs, &event);
                     } else if (gs.game_type == GAME_LIBERATION) {
                         if (liberation_intro_active && event.type == SDL_EVENT_KEY_DOWN) {
                             liberation_intro_active = false;
@@ -4319,22 +5189,9 @@ int main(int argc, char *argv[]) {
                         if (captive_live_session_active) {
                             captive_live_send_mouse_motion(event.motion.xrel,
                                                            event.motion.yrel);
-                        } else {
-                            float cx, cy;
-                            if (window_to_canvas(&renderer, event.motion.x,
-                                                 event.motion.y, &cx, &cy))
-                                (void)holamap_set_cursor_from_frame(
-                                    &captive_holamap, (int)cx, (int)cy);
                         }
                     } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                                event.button.button == SDL_BUTTON_LEFT) {
-                        if (!captive_live_session_active) {
-                            float cx, cy;
-                            if (window_to_canvas(&renderer, event.button.x,
-                                                 event.button.y, &cx, &cy))
-                                (void)holamap_set_cursor_from_frame(
-                                    &captive_holamap, (int)cx, (int)cy);
-                        }
                         (void)captive_holamap_mouse_move(&renderer,
                                                          &event.button,
                                                          &captive_holamap, &gs);
@@ -4347,33 +5204,36 @@ int main(int argc, char *argv[]) {
                                         (void)captive_live_send_scan(0x48);
                                     else
                                         (void)captive_live_send_action(CAPTIVE_NAV_ACTION_UP);
-                                }
-                                if (!captive_live_session_active)
-                                    holamap_move_cursor(&captive_holamap, 0, -1);
+                                } else
+                                    holamap_apply_navigation_action(
+                                        &captive_holamap, CAPTIVE_NAV_ACTION_UP);
                                 break;
                             case SDLK_DOWN:
                             case SDLK_KP_2:
                                 if (captive_live_session_active)
                                     (void)captive_live_send_scan(
                                         0x50);
-                                if (!captive_live_session_active)
-                                    holamap_move_cursor(&captive_holamap, 0, 1);
+                                else
+                                    holamap_apply_navigation_action(
+                                        &captive_holamap, CAPTIVE_NAV_ACTION_DOWN);
                                 break;
                             case SDLK_LEFT:
                             case SDLK_KP_4:
                                 if (captive_live_session_active)
                                     (void)captive_live_send_scan(
                                         0x4B);
-                                if (!captive_live_session_active)
-                                    holamap_move_cursor(&captive_holamap, -1, 0);
+                                else
+                                    holamap_apply_navigation_action(
+                                        &captive_holamap, CAPTIVE_NAV_ACTION_LEFT);
                                 break;
                             case SDLK_RIGHT:
                             case SDLK_KP_6:
                                 if (captive_live_session_active)
                                     (void)captive_live_send_scan(
                                         0x4D);
-                                if (!captive_live_session_active)
-                                    holamap_move_cursor(&captive_holamap, 1, 0);
+                                else
+                                    holamap_apply_navigation_action(
+                                        &captive_holamap, CAPTIVE_NAV_ACTION_RIGHT);
                                 break;
                             case SDLK_KP_7:
                                 (void)captive_holamap_orbit(&gs);
@@ -4394,12 +5254,8 @@ int main(int argc, char *argv[]) {
                                 break;
                             case SDLK_RETURN:
                             case SDLK_KP_ENTER:
-                                /* CAPPO's keyboard mapping aliases ENTER
-                                 * with Pyramid while in space. */
-                                if (captive_live_session_active)
-                                    (void)captive_live_send_scan(0x1C);
-                                else
-                                    holamap_center_cursor(&captive_holamap);
+                                /* Pyramid is a control-bank click; Enter is
+                                 * not an authenticated CAPPO alias. */
                                 break;
                             case SDLK_S:
                                 /* CAPPO opens shops from a landed base, not
@@ -4407,20 +5263,15 @@ int main(int argc, char *argv[]) {
                                  * the modern synthetic shop here; ignore it
                                  * until the real CAPPO shop state is decoded. */
                                 break;
-                            case SDLK_L:
-                                /* Native dungeon entry: the DOSBox-gated
-                                 * space-nav flight/orbit path is unreachable
-                                 * without a live session, so land directly into
-                                 * the byte-exact GM.EXE-generated dungeon. */
-                                if (!captive_live_session_active &&
-                                    game_state_new_captive_mission(&gs, gs.mission)) {
-                                    combat_init(&creatures);
-                                    puzzle_init(&puzzles);
-                                    automap_init(&automap_state);
-                                    music_play_for_game(&gs, MUSIC_BASE);
-                                }
-                                break;
                             case SDLK_ESCAPE:
+                                if (captive_live_session_active) {
+                                    captive_emulator_session_stop(
+                                        &captive_live_session);
+                                    captive_live_session_active = false;
+                                    free(captive_dos_memory);
+                                    captive_dos_memory = NULL;
+                                    captive_dos_memory_active = false;
+                                }
                                 gs.mode = STATE_MENU;
                                 sync_menu_from_config(&menu, &config, &custom,
                                                       music_sys.enabled,
@@ -4432,32 +5283,97 @@ int main(int argc, char *argv[]) {
                     }
                     break;
                 case STATE_ORBIT:
-                    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                    if (event.type == SDL_EVENT_KEY_DOWN &&
+                        event.key.key == SDLK_F11) {
+                        if (!captive_import_live_dungeon_snapshot(
+                                &gs, &automap_state))
+                            printf("No unique validated CAPPO dungeon snapshot is ready; wait until LAND completes, then press F11 again\n");
+                    } else if (captive_live_session_active &&
+                        event.type == SDL_EVENT_MOUSE_MOTION) {
+                        /* Orbit is still CAPPO's live Holomap. Keep routing
+                         * host pointer motion through the same discrete
+                         * original cursor keys used before arrival; the
+                         * captured VGA frame has no native cursor overlay. */
+                        captive_live_send_mouse_motion(event.motion.xrel,
+                                                       event.motion.yrel);
+                    } else if (captive_live_session_active &&
+                               event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                               event.button.button == SDL_BUTTON_LEFT) {
+                        /* The visible CAPPO control bank remains clickable
+                         * after the orbit frame is authenticated. */
+                        (void)captive_orbit_mouse_move(&renderer,
+                            &event.button, &gs, &automap_state, &creatures,
+                            &puzzles);
+                    } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                         event.button.button == SDL_BUTTON_LEFT) {
                         (void)captive_orbit_mouse_move(&renderer,
-                                                       &event.button, &gs);
+                            &event.button, &gs, &automap_state, &creatures,
+                            &puzzles);
                     } else if (event.type == SDL_EVENT_KEY_DOWN) {
                         switch (event.key.key) {
-                            case SDLK_LEFT: case SDLK_A:
-                                /* The captured frame is a fixed verified
-                                 * orbit checkpoint; no synthetic orbit path
-                                 * is substituted while runtime records are
-                                 * being decoded. */
+                            case SDLK_LEFT: case SDLK_A: case SDLK_KP_4:
+                                if (captive_live_session_active)
+                                    (void)captive_live_send_action(
+                                        CAPTIVE_NAV_ACTION_LEFT);
+                                else
+                                    holamap_apply_navigation_action(
+                                        &captive_holamap,
+                                        CAPTIVE_NAV_ACTION_LEFT);
+                                break;
+                            case SDLK_RIGHT: case SDLK_D: case SDLK_KP_6:
+                                if (captive_live_session_active)
+                                    (void)captive_live_send_action(
+                                        CAPTIVE_NAV_ACTION_RIGHT);
+                                else
+                                    holamap_apply_navigation_action(
+                                        &captive_holamap,
+                                        CAPTIVE_NAV_ACTION_RIGHT);
+                                break;
+                            case SDLK_UP: case SDLK_W: case SDLK_KP_8:
+                                if (captive_live_session_active)
+                                    (void)captive_live_send_action(
+                                        CAPTIVE_NAV_ACTION_UP);
+                                else
+                                    holamap_apply_navigation_action(
+                                        &captive_holamap,
+                                        CAPTIVE_NAV_ACTION_UP);
+                                break;
+                            case SDLK_DOWN: case SDLK_S: case SDLK_KP_2:
+                                if (captive_live_session_active)
+                                    (void)captive_live_send_action(
+                                        CAPTIVE_NAV_ACTION_DOWN);
+                                else
+                                    holamap_apply_navigation_action(
+                                        &captive_holamap,
+                                        CAPTIVE_NAV_ACTION_DOWN);
+                                break;
+                            case SDLK_KP_1:
+                                if (captive_live_session_active)
+                                    (void)captive_live_send_action(
+                                        CAPTIVE_NAV_ACTION_ZOOM_OUT);
+                                else
+                                    holamap_zoom_out(&captive_holamap);
+                                break;
+                            case SDLK_KP_3:
+                                if (captive_live_session_active)
+                                    (void)captive_live_send_action(
+                                        CAPTIVE_NAV_ACTION_ZOOM_IN);
+                                else
+                                    holamap_zoom_in(&captive_holamap);
                                 break;
                             /* CAPPO help: keypad 9 is LAND in space.  ENTER
                              * is the ship/pyramid command, not a landing
                              * command, so it must not bypass the white
                              * landing-point control. */
                             case SDLK_KP_9:
-                                if (!captive_orbit_arrived) {
-                                    /* CAPPO owns the rejection message and
-                                     * remains on its current surface. */
-                                } else if (captive_live_session_active) {
+                                if (captive_live_session_active) {
+                                    if (!captive_orbit_arrived) break;
                                     if (captive_live_send_action(CAPTIVE_NAV_ACTION_LAND))
                                         captive_landing_requested = true;
-                                } else {
-                                    captive_begin_landing(&gs);
-                                }
+                                } else
+                                    (void)captive_native_land(
+                                        &gs, &automap_state, &creatures,
+                                        &puzzles);
                                 break;
                             case SDLK_ESCAPE:
                                 gs.mode = STATE_HOLAMAP;
@@ -4471,6 +5387,11 @@ int main(int argc, char *argv[]) {
                      * decoded CAPPO dungeon/runtime handoff is still gated;
                      * never replace it with map_gen output. */
                     if (event.type == SDL_EVENT_KEY_DOWN &&
+                        event.key.key == SDLK_F11) {
+                        if (!captive_import_live_dungeon_snapshot(
+                                &gs, &automap_state))
+                            printf("No unique validated CAPPO dungeon snapshot is ready; wait until LAND completes, then press F11 again\n");
+                    } else if (event.type == SDL_EVENT_KEY_DOWN &&
                         event.key.key == SDLK_ESCAPE) {
                         captive_landed_reference_active = false;
                         captive_orbit_arrived = false;
@@ -4495,11 +5416,10 @@ int main(int argc, char *argv[]) {
                     }
                     if (event.type == SDL_EVENT_KEY_DOWN) {
                         if (gs.game_type == GAME_CAPTIVE) {
-                            /* Captive's DOS flight phase is driven by CAPPO's
-                             * navigation state, not by Liberation's modern
-                             * thrust model.  Do not mutate fuel/velocity or
-                             * expose synthetic controls while the verified
-                             * CAPPO transit frame is on screen. */
+                            /* Captive flight uses CAPPO's live state when an
+                             * emulator is active, or the recovered native
+                             * route model otherwise. Neither path uses
+                             * Liberation's modern thrust controls. */
                             /* CAPPO help: Turn Right (keypad 9) commences
                              * landing at the logged position. Arrival itself
                              * is a DOS runtime state, not a wall-clock timer. */
@@ -4508,6 +5428,7 @@ int main(int argc, char *argv[]) {
                                  * state changes only when its authentic VGA
                                  * frame is observed by the handoff below. */
                             } else if (event.key.key == SDLK_ESCAPE) {
+                                captive_native_flight_active = false;
                                 gs.mode = STATE_HOLAMAP;
                             } else if (event.key.key == SDLK_KP_7) {
                                 /* No emulator session: fail closed rather
@@ -4693,6 +5614,9 @@ int main(int argc, char *argv[]) {
             gs.mode = STATE_HOLAMAP;
         }
 
+        game_state_update_native_move_cooldown(
+            &gs, &captive_native_move_clock, SDL_GetTicks());
+
         /* Liberation is a PAL CD32 presentation and therefore uses a taller
          * canvas than Captive's 320x200 shell.  Switch at the game boundary,
          * not by stretching one game's framebuffer into the other. */
@@ -4777,23 +5701,6 @@ int main(int argc, char *argv[]) {
                 }
             }
         }
-        /* Captive landing: the byte-exact GM.EXE port owns the post-landing
-         * dungeon, so the landing resolves natively (no DOSBox handoff, which
-         * the project forbids at runtime).  Generate the level and enter the
-         * first-person view. */
-        if (gs.mode == STATE_LANDING && gs.game_type == GAME_CAPTIVE) {
-            gs.landing_tick++;
-            if (gs.landing_tick >= LANDING_TICKS) {
-                gs.landing_tick = 0;
-                if (game_state_new_captive_mission(&gs, gs.mission)) {
-                    combat_init(&creatures);
-                    puzzle_init(&puzzles);
-                    automap_init(&automap_state);
-                    music_play_for_game(&gs, MUSIC_BASE);
-                }
-            }
-        }
-
         switch (gs.mode) {
             case STATE_MENU:
                 menu_idle_ticks++;
@@ -4895,6 +5802,9 @@ int main(int argc, char *argv[]) {
                         viewport_render(&vw, &atlas, framebuffer,
                                         CAPTIVE_ORIGINAL_WIDTH,
                                         CAPTIVE_ORIGINAL_HEIGHT);
+                    viewport_render_creatures(
+                        &gs, &creatures, &atlas, framebuffer,
+                        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                 } else if (gs.game_type == GAME_LIBERATION && !lib_in_dungeon) {
                     memset(framebuffer, 0, sizeof(framebuffer));
                     if (liberation_intro_active) {
@@ -5123,13 +6033,11 @@ int main(int argc, char *argv[]) {
                                       0xFFCCDDEE, 1);
                     }
                 } else {
-                    /* Captive has no native OpenCaptive simulation here.
-                     * CAPPO's real tick, combat, energy, messages and
-                     * viewport are owned by the DOS runtime dump.  Running
-                     * the shared compatibility tick would mutate generated
-                     * GameState values and could also trigger synthetic SFX.
-                     * Keep this branch limited to the authenticated landed
-                     * frame until live CAPPO input/state transport exists. */
+                    /* CAPPO owns the live Captive tick and viewport. Keep
+                     * this compatibility loop limited to Liberation; the
+                     * native GM dungeon has its own explicit renderer above,
+                     * while the authenticated landing checkpoint remains a
+                     * source-backed still frame. */
                     if (gs.game_type == GAME_CAPTIVE) {
                         if (captive_landed_reference_active &&
                             captive_landed_dungeon_reference) {
@@ -5147,8 +6055,6 @@ int main(int argc, char *argv[]) {
                         break;
                     }
 
-                    /* Liberation compatibility tick: energy regen every
-                     * ~5 seconds. */
                     if (custom.replay_playback && gs.game_type == GAME_CAPTIVE &&
                         gs.mode == STATE_GAME) {
                         const ReplayInput *input;
@@ -5163,12 +6069,11 @@ int main(int argc, char *argv[]) {
                         }
                     }
                     gs.tick++;
-                    if (gs.move_cooldown > 0) gs.move_cooldown--;
+                    game_state_tick_move_cooldown(&gs);
                     /* Do not synthesize a Captive ambient loop.  The three
                      * ambient enum values are compatibility aliases, not
-                     * authenticated CAPPO sequences; triggering one here
-                     * produced the continuous high-pitched tone reported on
-                     * macOS.  Verified event SFX remain edge-triggered below. */
+                     * authenticated CAPPO sequences; verified event SFX
+                     * remain edge-triggered below. */
                     if (gs.tick % 300 == 0) {
                         for (int di = 0; di < 4; di++) {
                             if (gs.droids[di].hp > 0) {
@@ -5232,9 +6137,9 @@ int main(int argc, char *argv[]) {
                     }
                     for (int mi = 0; mi < MSG_LOG_SIZE; mi++)
                         if (msg_log[mi].ttl > 0) msg_log[mi].ttl--;
-                    /* Captive's landed checkpoint is a real captured dungeon
-                     * frame. Keep it intact until the CAPPO dungeon records
-                     * are decoded; never replace it with generated geometry. */
+                    /* Captive's live gameplay pixels come from the runtime
+                     * dump, not the compatibility GameState. Keep the
+                     * authenticated landing checkpoint intact. */
                     if (gs.game_type == GAME_CAPTIVE &&
                         captive_landed_reference_active &&
                         captive_landed_dungeon_reference) {
@@ -5244,20 +6149,20 @@ int main(int argc, char *argv[]) {
                             captive_landed_dungeon_reference_height,
                             framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                             CAPTIVE_ORIGINAL_HEIGHT);
-                    } else {
-                        /* Captive: the verified original GAME SCRN shell. */
+                    } else if (gs.game_type == GAME_CAPTIVE) {
+                        /* Native navigation has no dungeon records to render. */
                         if (hud_bg) {
                             memcpy(framebuffer, hud_bg,
-                                   CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT * sizeof(uint32_t));
+                                   CAPTIVE_ORIGINAL_WIDTH *
+                                   CAPTIVE_ORIGINAL_HEIGHT * sizeof(uint32_t));
                         }
-                        /* Do not render the compatibility viewport here.  Its
-                         * input is OpenCaptive's native GameState, while the
-                         * original CAPPO renderer consumes raw DS:7CB3 cell
-                         * codes and runtime descriptor state.  Until that
-                         * mapping and draw order are recovered from real DOS
-                         * data, drawing it would present synthetic geometry as
-                         * Captive content.  The authenticated landed frame
-                         * above remains the only active dungeon image. */
+                    } else {
+                        /* Liberation compatibility viewport. */
+                        if (hud_bg) {
+                            memcpy(framebuffer, hud_bg,
+                                   CAPTIVE_ORIGINAL_WIDTH *
+                                   CAPTIVE_ORIGINAL_HEIGHT * sizeof(uint32_t));
+                        }
                     }
                     if (gs.game_type != GAME_CAPTIVE && msg_scroll_offset > 0) {
                         int start = msg_history_count - MSG_LOG_SIZE - msg_scroll_offset;
@@ -5435,9 +6340,9 @@ int main(int argc, char *argv[]) {
                 break;
 
             case STATE_HOLAMAP: {
-                /* Holamap is rendered only from the captured CAPPO surface.
-                 * If that original asset is unavailable, fail closed rather
-                 * than hiding the missing data behind a generated canvas. */
+                /* The native holomap is still a static CAPPO reference frame.
+                 * Do not draw a local cursor or generated map in place of the
+                 * missing native projection and navigation state. */
                 memset(framebuffer, 0, sizeof(framebuffer));
                 if (captive_live_session_active && captive_dos_memory_active)
                     (void)captive_dos_runtime_render(
@@ -5448,10 +6353,8 @@ int main(int argc, char *argv[]) {
                 else if (captive_holamap_reference)
                     holamap_render(&captive_holamap, framebuffer,
                                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
-                /* Do not add launcher text here. The original holomap
-                 * controls, planet surface, cursor and mission labels must
-                 * all come from verified Captive media; placeholders are
-                 * synthetic data and are forbidden in the active path. */
+                /* Do not add launcher text or a locally simulated cursor;
+                 * those are part of the decoded CAPPO navigation surface. */
                 break;
             }
 
@@ -5463,12 +6366,18 @@ int main(int argc, char *argv[]) {
                             captive_dos_ds_segment, captive_dos_source_bank_segment,
                             framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                             CAPTIVE_ORIGINAL_HEIGHT);
-                    else
-                        holamap_render_reference_frame(
-                            captive_holamap_target_reference,
-                            captive_holamap_target_width,
-                            captive_holamap_target_height, framebuffer,
-                            CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                    else if (captive_native_flight_active) {
+                        /* CAPPO holds the Holomap surface while the route is
+                         * in transit. Keep that real reference visible and
+                         * publish its original route-accepted message; do not
+                         * invent a moving ship or intermediate VGA frames. */
+                        holamap_render(&captive_holamap, framebuffer,
+                                       CAPTIVE_ORIGINAL_WIDTH,
+                                       CAPTIVE_ORIGINAL_HEIGHT);
+                        draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                                         CAPTIVE_ORIGINAL_HEIGHT, 64, 179,
+                                         "FLIGHT PATH SET", 0xFF00FF00, 1);
+                    }
                 } else {
                     space_flight_render(&gs, &starfield, framebuffer,
                                         CAPTIVE_ORIGINAL_WIDTH,
@@ -5484,10 +6393,16 @@ int main(int argc, char *argv[]) {
                         framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                         CAPTIVE_ORIGINAL_HEIGHT);
                 else
-                    holamap_render_reference_frame(
-                        captive_orbit_reference, captive_orbit_reference_width,
-                        captive_orbit_reference_height, framebuffer,
-                        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                {
+                    Holamap orbit_view = captive_holamap;
+                    holamap_set_reference_frame(
+                        &orbit_view, captive_orbit_reference,
+                        captive_orbit_reference_width,
+                        captive_orbit_reference_height);
+                    holamap_render(&orbit_view, framebuffer,
+                                   CAPTIVE_ORIGINAL_WIDTH,
+                                   CAPTIVE_ORIGINAL_HEIGHT);
+                }
                 break;
 
             case STATE_LANDING:
@@ -5829,9 +6744,6 @@ int main(int argc, char *argv[]) {
     if (intro_loaded) anm_free(&intro_anim);
     if (textures_loaded) texture_atlas_free(&atlas);
     free(captive_holamap_reference);
-    free(captive_holamap_target_reference);
-    free(captive_zoom_out_reference);
-    free(captive_zoom_in_reference);
     free(captive_orbit_reference);
     free(captive_landing_reference);
     free(captive_landed_dungeon_reference);

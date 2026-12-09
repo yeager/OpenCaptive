@@ -17,9 +17,9 @@ uint16_t xp_threshold(int skill_index, int level);
 /* Compute XP to award per droid after a kill.
  * xp_value: creature's XP value (from creature_types[].speed or similar)
  * difficulty: current difficulty (0-100, capped at 100)
- * skill_level: the droid's skill byte [di+0x0B]
+ * wisdom: the droid's name-derived Wisdom byte [di+0x0B]
  * Returns 32-bit XP amount. From subroutine at 0x9621 in CAPPO.EXE. */
-uint32_t xp_award(int xp_value, int difficulty, int skill_level);
+uint32_t xp_award(int xp_value, int difficulty, int wisdom);
 
 /* Compute display level from 32-bit XP.
  * level = xp >> 10. From display code at 0xB142. */

@@ -1,7 +1,12 @@
 #include "save_load.h"
+#include "test_game_state_fixture.h"
 #include "puzzle.h"
+#include "captive_dos_map.h"
+#include "captive_dos_map_load.h"
+#include "combat.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static const char save_path[] = "opencaptive-test-save.bin";
@@ -10,7 +15,7 @@ static void test_round_trip(void) {
     static GameState saved, loaded;
     static CreatureList saved_creatures, loaded_creatures;
     static PuzzleList saved_puzzles, loaded_puzzles;
-    game_state_init(&saved, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
     saved.base_id = 3;
     game_state_new_mission(&saved, 17);
     saved.party_x = 11;
@@ -21,6 +26,9 @@ static void test_round_trip(void) {
     saved.tick = 12345;
     saved.gold = 777;
     saved.droids[2].hp = 37;
+    saved.droids[0].character_values[0] = 21;
+    saved.droids[0].character_values[1] = 34;
+    saved.droids[0].character_values[2] = 55;
     saved.droids[0].shield = 58; /* SHIELD MK1 from the project item table */
     saved.droids[0].shield_hp = 123;
     saved.droids[0].status = STATUS_POISON | STATUS_STUN;
@@ -30,7 +38,8 @@ static void test_round_trip(void) {
     saved.secondary_obj_type = 2;
     saved.secondary_obj_done = 1;
     saved.secondary_obj_param = 777;
-    memset(saved.droids[0].name, 'D', sizeof(saved.droids[0].name));
+    memcpy(saved.droids[0].name, "CAPTIVE-DROID-01234", 19);
+    saved.droids[0].name[19] = '\0';
     saved.levels[0].cells[7][11].type = CELL_FLOOR;
     saved.levels[0].cells[7][12].type = CELL_FLOOR;
     saved.levels[0].cells[7][12].item_id = 57;
@@ -51,7 +60,7 @@ static void test_round_trip(void) {
     saved.levels[0].cells[7][9].type = CELL_FLOOR;
 
     assert(save_game(&saved, &saved_creatures, &saved_puzzles, save_path));
-    /* Version 5 is a fixed little-endian stream, not a dump of C structs.
+    /* Version 12 is a fixed little-endian stream, not a dump of C structs.
      * Check the public header bytes so a future refactor cannot silently
      * reintroduce architecture-dependent saves. */
     FILE *encoded = fopen(save_path, "rb");
@@ -60,7 +69,7 @@ static void test_round_trip(void) {
     assert(fread(header_prefix, 1, sizeof(header_prefix), encoded) == sizeof(header_prefix));
     assert(header_prefix[0] == 'V' && header_prefix[1] == 'S' &&
            header_prefix[2] == 'C' && header_prefix[3] == 'O');
-    assert(header_prefix[4] == 5 && header_prefix[5] == 0 &&
+    assert(header_prefix[4] == 12 && header_prefix[5] == 0 &&
            header_prefix[6] == 0 && header_prefix[7] == 0);
     assert(header_prefix[12] == 17 && header_prefix[13] == 0 &&
            header_prefix[14] == 0 && header_prefix[15] == 0);
@@ -72,6 +81,9 @@ static void test_round_trip(void) {
     loaded.config.brightness = 73;
     loaded.config.data_path = data_path;
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(memcmp(loaded.droids[0].character_values,
+                  saved.droids[0].character_values,
+                  sizeof(saved.droids[0].character_values)) == 0);
     assert(loaded.mission == 17 && loaded.mission_seed == 179);
     assert(loaded.party_x == 11 && loaded.party_y == 7);
     assert(loaded.party_dir == DIR_EAST && loaded.selected_droid == 2);
@@ -83,6 +95,8 @@ static void test_round_trip(void) {
     assert(loaded.secondary_obj_type == 2 && loaded.secondary_obj_done);
     assert(loaded.secondary_obj_param == 777);
     assert(loaded.droids[0].name[sizeof(loaded.droids[0].name) - 1] == '\0');
+    assert(strlen(loaded.droids[0].name) == 19);
+    assert(strcmp(loaded.droids[0].name, "CAPTIVE-DROID-01234") == 0);
     assert(loaded.gold == 777);
     assert(loaded.levels[0].cells[7][12].type == CELL_FLOOR);
     assert(loaded.levels[0].cells[7][12].item_id == 57);
@@ -104,7 +118,7 @@ static void test_solved_lever_and_door_survive_round_trip(void) {
     GameState saved, loaded;
     CreatureList creatures = {0}, loaded_creatures = {0};
     PuzzleList puzzles = {0}, loaded_puzzles = {0};
-    game_state_init(&saved, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
     game_state_new_mission(&saved, 23);
     saved.current_level = 0;
     saved.party_x = 10;
@@ -135,11 +149,358 @@ static void test_solved_lever_and_door_survive_round_trip(void) {
     assert(loaded.levels[0].cells[10][11].ornament[DIR_EAST] == ORNAMENT_PANEL);
 }
 
+static void test_native_captive_moved_party_round_trip(void) {
+    GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    /* Exercise persistence of non-zero GM parameters. The (0,1,1) values are
+     * a generator fixture here, not an authenticated Mission 1 CAPPO handoff. */
+    assert(game_state_new_captive_mission_with_gm_params(&saved, 1, 0x15, 0, 1, 1));
+    assert(saved.captive_gm_ax == 0x15);
+    assert(saved.captive_gm_bx == 0 && saved.captive_gm_cx == 1 &&
+           saved.captive_gm_dx == 1);
+    int entry_x = saved.party_x;
+    int entry_y = saved.party_y;
+    Direction entry_dir = saved.party_dir;
+    /* GM does not guarantee that the cell south of the entry is open for every
+     * parameter set, so exercise its generated cardinal exits directly. */
+    bool moved = false;
+    const int move_dx[] = {0, 1, 0, -1};
+    const int move_dy[] = {-1, 0, 1, 0};
+    for (size_t i = 0; i < sizeof(move_dx) / sizeof(move_dx[0]); ++i) {
+        if (game_state_move_party(&saved, move_dx[i], move_dy[i])) {
+            moved = true;
+            break;
+        }
+    }
+    assert(moved);
+    assert(saved.party_x != entry_x || saved.party_y != entry_y);
+    int moved_x = saved.party_x;
+    int moved_y = saved.party_y;
+    assert(!game_state_move_party(&saved, 1, 1));
+    assert(!game_state_move_party(&saved, 0, 0));
+    assert(!game_state_move_party(&saved, 0, -1)); /* north edge */
+    assert(saved.party_x == moved_x && saved.party_y == moved_y);
+
+    /* Save at a known live position, then mutate every runtime component that
+     * should be restored before loading. This proves resume behavior rather
+     * than merely comparing a load to the still-unchanged source state. */
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    Direction saved_dir = saved.party_dir;
+    uint8_t saved_cell = saved.levels[0].cells[entry_y][entry_x].captive_code;
+    saved.party_dir = (Direction)((saved.party_dir + 1) % 4);
+    for (size_t i = 0; i < sizeof(move_dx) / sizeof(move_dx[0]); ++i)
+        (void)game_state_move_party(&saved, move_dx[i], move_dy[i]);
+    saved.levels[0].cells[entry_y][entry_x].captive_code ^= 0x01u;
+    assert(saved.party_x != moved_x || saved.party_y != moved_y ||
+           saved.party_dir != saved_dir ||
+           saved.levels[0].cells[entry_y][entry_x].captive_code != saved_cell);
+    test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.party_x == moved_x && loaded.party_y == moved_y);
+    assert(loaded.party_dir == saved_dir && loaded.party_dir == entry_dir);
+    assert(loaded.captive_gm_ax == 0x15);
+    assert(loaded.levels[0].cells[entry_y][entry_x].type == CELL_FLOOR);
+    assert(loaded.captive_gm_bx == 0 && loaded.captive_gm_cx == 1 &&
+           loaded.captive_gm_dx == 1);
+    assert(loaded.levels[0].cells[entry_y][entry_x].captive_code == saved_cell);
+    assert(loaded.levels[0].cells[entry_y][entry_x].captive_aux ==
+           saved.levels[0].cells[entry_y][entry_x].captive_aux);
+    assert(loaded.levels[0].cells[entry_y][entry_x].gm_source_type ==
+           saved.levels[0].cells[entry_y][entry_x].gm_source_type);
+    assert(loaded.levels[0].cells[entry_y][entry_x].gm_selector ==
+           saved.levels[0].cells[entry_y][entry_x].gm_selector);
+    assert(loaded.levels[0].cells[entry_y][entry_x].gm_source_type !=
+           UINT16_MAX);
+}
+
+static void test_imported_captive_handoff_round_trip(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    const size_t memory_size = 0x100000U;
+    uint8_t *memory = calloc(1, memory_size);
+    assert(memory);
+    CaptiveDosGmParams params = {0u, 0u, 2u, 0u};
+    DungeonLevel generated;
+    int entry_x = -1, entry_y = -1;
+    assert(captive_gm_build_level_with_params(&generated, &params,
+                                              &entry_x, &entry_y) == 0);
+    assert(entry_x >= 0 && entry_x < MAP_WIDTH && entry_y == 0);
+    const size_t base = (size_t)CAPTIVE_DOS_DGROUP_SEGMENT * 16U;
+    memory[base + CAPTIVE_DOS_POSITION_X_OFFSET] = (uint8_t)entry_x;
+    memory[base + CAPTIVE_DOS_POSITION_Y_OFFSET] = (uint8_t)entry_y;
+    memory[base + CAPTIVE_DOS_FACING_OFFSET] = DIR_EAST;
+    for (int y = 0; y < MAP_HEIGHT; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x)
+            memory[base + CAPTIVE_DOS_MAP_OFFSET + y * MAP_WIDTH + x] =
+                generated.cells[y][x].captive_code;
+    memory[CAPTIVE_DOS_GM_AX_PHYSICAL_OFFSET] = (uint8_t)params.ax;
+    memory[CAPTIVE_DOS_GM_AX_PHYSICAL_OFFSET + 1U] = (uint8_t)(params.ax >> 8);
+    memory[CAPTIVE_DOS_GM_BX_PHYSICAL_OFFSET] = (uint8_t)params.bx;
+    memory[CAPTIVE_DOS_GM_BX_PHYSICAL_OFFSET + 1U] = (uint8_t)(params.bx >> 8);
+    memory[CAPTIVE_DOS_GM_CX_PHYSICAL_OFFSET] = (uint8_t)params.cx;
+    memory[CAPTIVE_DOS_GM_CX_PHYSICAL_OFFSET + 1U] = (uint8_t)(params.cx >> 8);
+    memory[CAPTIVE_DOS_GM_DX_PHYSICAL_OFFSET] = (uint8_t)params.dx;
+    memory[CAPTIVE_DOS_GM_DX_PHYSICAL_OFFSET + 1U] = (uint8_t)(params.dx >> 8);
+
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_dos_handoff(&saved, memory, memory_size));
+    combat_init(&creatures);
+    assert(combat_import_captive_gm_entities(&saved, &creatures));
+    assert(creatures.num_creatures == 16);
+    int start_x = saved.party_x;
+    int start_y = saved.party_y;
+    const int move_dx[] = {0, 1, 0, -1};
+    const int move_dy[] = {-1, 0, 1, 0};
+    bool moved = false;
+    for (size_t i = 0; i < sizeof(move_dx) / sizeof(move_dx[0]); ++i) {
+        int next_x = saved.party_x + move_dx[i];
+        int next_y = saved.party_y + move_dy[i];
+        if (next_x < 0 || next_x >= MAP_WIDTH || next_y < 0 ||
+            next_y >= MAP_HEIGHT ||
+            combat_cell_occupied(&creatures, saved.current_level,
+                                 next_x, next_y))
+            continue;
+        if (game_state_move_party(&saved, move_dx[i], move_dy[i])) {
+            moved = true;
+            break;
+        }
+    }
+    assert(moved);
+    assert(saved.party_x != start_x || saved.party_y != start_y);
+    int saved_party_x = saved.party_x;
+    int saved_party_y = saved.party_y;
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_is_captive_dungeon(save_path));
+    test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.mission == 1 && loaded.party_x == saved_party_x &&
+           loaded.party_y == saved_party_y);
+    assert(loaded.party_dir == DIR_EAST && loaded.captive_gm_ax == 0 &&
+           loaded.captive_gm_bx == 0 && loaded.captive_gm_cx == 2 &&
+           loaded.captive_gm_dx == 0);
+    assert(loaded_creatures.num_creatures == 16);
+    for (int i = 0; i < loaded_creatures.num_creatures; ++i) {
+        const Creature *before = &creatures.creatures[i];
+        const Creature *after = &loaded_creatures.creatures[i];
+        assert(after->type == CREATURE_TYPE20 && after->active &&
+               after->hp == before->hp && after->hp_max == before->hp_max &&
+               after->x == before->x && after->y == before->y);
+        assert(loaded.levels[0].cells[after->y][after->x].type == CELL_FLOOR &&
+               loaded.levels[0].cells[after->y][after->x].captive_code == 0x9Eu);
+    }
+    assert(loaded.levels[0].cells[0][entry_x].type == CELL_FLOOR &&
+           loaded.levels[0].cells[0][entry_x].captive_code ==
+               generated.cells[0][entry_x].captive_code &&
+           loaded.levels[0].cells[0][entry_x].gm_source_type != UINT16_MAX &&
+           loaded.levels[0].cells[0][entry_x].gm_selector != UINT16_MAX);
+    free(memory);
+}
+
+static unsigned char *read_saved_bytes(long *length) {
+    FILE *file = fopen(save_path, "rb");
+    assert(file != NULL && fseek(file, 0, SEEK_END) == 0);
+    *length = ftell(file);
+    assert(*length > 88 && fseek(file, 0, SEEK_SET) == 0);
+    unsigned char *bytes = malloc((size_t)*length);
+    assert(bytes != NULL && fread(bytes, 1, (size_t)*length, file) == (size_t)*length);
+    assert(fclose(file) == 0);
+    return bytes;
+}
+
+static void write_saved_bytes(const unsigned char *bytes, long length) {
+    FILE *file = fopen(save_path, "wb");
+    assert(file != NULL);
+    assert(fwrite(bytes, 1, (size_t)length, file) == (size_t)length);
+    assert(fclose(file) == 0);
+}
+
+static long compact_v10_droid_names_to_v9(unsigned char *bytes, long length) {
+    const size_t header_size = 88u;
+    const size_t new_droid_size = 71u;
+    const size_t old_droid_size = 64u;
+    const size_t droid_count = 4u;
+    const size_t new_payload = header_size + droid_count * new_droid_size;
+    const size_t old_payload = header_size + droid_count * old_droid_size;
+    assert(length >= 0 && (size_t)length >= new_payload);
+    for (size_t i = 0; i < droid_count; ++i) {
+        size_t src = header_size + i * new_droid_size;
+        size_t dst = header_size + i * old_droid_size;
+        unsigned char record[71];
+        memcpy(record, bytes + src, sizeof(record));
+        memset(bytes + dst, 0, old_droid_size);
+        size_t name_length = strnlen((const char *)record, 15u);
+        memcpy(bytes + dst, record, name_length);
+        memcpy(bytes + dst + 16u, record + 20u, new_droid_size - 23u);
+    }
+    memmove(bytes + old_payload, bytes + new_payload,
+            (size_t)length - new_payload);
+    length -= (long)(new_payload - old_payload);
+    bytes[4] = 9; bytes[5] = 0; bytes[6] = 0; bytes[7] = 0;
+    return length;
+}
+
+static long compact_v12_character_values_to_v11(unsigned char *bytes,
+                                                long length) {
+    const size_t header_size = 88u;
+    const size_t current_droid_size = 71u;
+    const size_t previous_droid_size = 68u;
+    const size_t droid_count = 4u;
+    const size_t current_payload = header_size + droid_count * current_droid_size;
+    const size_t previous_payload = header_size + droid_count * previous_droid_size;
+    assert(length >= 0 && (size_t)length >= current_payload);
+    for (size_t i = 0; i < droid_count; ++i) {
+        size_t src = header_size + i * current_droid_size;
+        size_t dst = header_size + i * previous_droid_size;
+        memcpy(bytes + dst, bytes + src, previous_droid_size);
+    }
+    memmove(bytes + previous_payload, bytes + current_payload,
+            (size_t)length - current_payload);
+    length -= (long)(current_payload - previous_payload);
+    bytes[4] = 11; bytes[5] = 0; bytes[6] = 0; bytes[7] = 0;
+    return length;
+}
+
+static long compact_v9_cells_to_v8(unsigned char *bytes, long length,
+                                   int num_levels) {
+    const size_t cell_count = (size_t)num_levels * MAP_WIDTH * MAP_HEIGHT;
+    length = compact_v10_droid_names_to_v9(bytes, length);
+    size_t read_at = 88u + 4u * 64u;
+    size_t write_at = read_at;
+    assert(length >= 0 && (size_t)length >= read_at + cell_count * 8u);
+    for (size_t i = 0; i < cell_count; ++i) {
+        memmove(bytes + write_at, bytes + read_at, 4u);
+        read_at += 8u;
+        write_at += 4u;
+    }
+    memmove(bytes + write_at, bytes + read_at, (size_t)length - read_at);
+    length -= (long)(cell_count * 4u);
+    bytes[4] = 8; bytes[5] = 0; bytes[6] = 0; bytes[7] = 0;
+    return length;
+}
+
+static long compact_v7_cells_to_v6(unsigned char *bytes, long length,
+                                   int num_levels) {
+    const size_t cell_count = (size_t)num_levels * MAP_WIDTH * MAP_HEIGHT;
+    size_t read_at = 84u + 4u * 64u;
+    size_t write_at = read_at;
+    assert(length >= 0 && (size_t)length >= read_at + cell_count * 4u);
+    for (size_t i = 0; i < cell_count; ++i) {
+        memmove(bytes + write_at, bytes + read_at, 2u);
+        read_at += 4u;
+        write_at += 2u;
+    }
+    memmove(bytes + write_at, bytes + read_at, (size_t)length - read_at);
+    length -= (long)(cell_count * 2u);
+    bytes[4] = 6; bytes[5] = 0; bytes[6] = 0; bytes[7] = 0;
+    return length;
+}
+
+static long compact_v8_to_v7(unsigned char *bytes, long length) {
+    assert(length > 88);
+    memmove(bytes + 72u, bytes + 76u, (size_t)length - 76u);
+    length -= 4;
+    bytes[4] = 7; bytes[5] = 0; bytes[6] = 0; bytes[7] = 0;
+    return length;
+}
+
+static void test_v6_save_compatibility(void) {
+    GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_with_gm_params(&saved, 1, 0x15, 0, 1, 1));
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+
+    long length;
+    unsigned char *bytes = read_saved_bytes(&length);
+    length = compact_v9_cells_to_v8(bytes, length, saved.num_levels);
+    length = compact_v8_to_v7(bytes, length);
+    length = compact_v7_cells_to_v6(bytes, length, saved.num_levels);
+    write_saved_bytes(bytes, length);
+    free(bytes);
+
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.mission == 1);
+    assert(loaded.captive_gm_ax == 1); /* v6 predates the separate GM ax */
+    assert(loaded.captive_gm_bx == 0 && loaded.captive_gm_cx == 1 &&
+           loaded.captive_gm_dx == 1);
+}
+
+static void test_v9_droid_name_compatibility(void) {
+    static GameState saved, loaded;
+    static CreatureList creatures, loaded_creatures;
+    static PuzzleList puzzles, loaded_puzzles;
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_with_gm_params(
+        &saved, 1, 0x15, 0, 1, 1));
+    memcpy(saved.droids[0].name, "CAPTIVE-DROID-01234", 19);
+    saved.droids[0].name[19] = '\0';
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    long length;
+    unsigned char *bytes = read_saved_bytes(&length);
+    saved.levels[0].cells[0][0].type = CELL_IRIS_OPEN;
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    free(bytes);
+    bytes = read_saved_bytes(&length);
+    unsigned char *v11_bytes = malloc((size_t)length);
+    assert(v11_bytes);
+    memcpy(v11_bytes, bytes, (size_t)length);
+    long v11_length = compact_v12_character_values_to_v11(v11_bytes, length);
+    write_saved_bytes(v11_bytes, v11_length);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.levels[0].cells[0][0].type == CELL_IRIS_OPEN);
+    assert(loaded.droids[0].character_values[0] == 0 &&
+           loaded.droids[0].character_values[1] == 0 &&
+           loaded.droids[0].character_values[2] == 0);
+    free(v11_bytes);
+
+    /* Iris cells were introduced in v11. Build the v9 fixture from a valid
+     * pre-iris state so this compatibility check isolates the droid-name
+     * layout change. */
+    saved.levels[0].cells[0][0].type = CELL_FLOOR;
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    free(bytes);
+    bytes = read_saved_bytes(&length);
+    length = compact_v10_droid_names_to_v9(bytes, length);
+    write_saved_bytes(bytes, length);
+    free(bytes);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(strcmp(loaded.droids[0].name, "CAPTIVE-DROID-0") == 0);
+}
+
+static void test_v5_save_compatibility(void) {
+    GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_with_gm_params(&saved, 1, 0x15, 0, 1, 1));
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    long length;
+    unsigned char *bytes = read_saved_bytes(&length);
+    length = compact_v9_cells_to_v8(bytes, length, saved.num_levels);
+    length = compact_v8_to_v7(bytes, length);
+    length = compact_v7_cells_to_v6(bytes, length, saved.num_levels);
+    /* A v5 header has 18 u32 fields and predates GM parameter persistence. */
+    memmove(bytes + 72u, bytes + 84u, (size_t)length - 84u);
+    length -= 12;
+    bytes[4] = 5; bytes[5] = 0; bytes[6] = 0; bytes[7] = 0;
+    write_saved_bytes(bytes, length);
+    free(bytes);
+
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.mission == 1);
+    assert(loaded.captive_gm_bx == 0 && loaded.captive_gm_cx == 0 &&
+           loaded.captive_gm_dx == 0);
+}
+
 static void test_round_trip_preserves_inner_floor_transitions(void) {
     GameState saved, loaded;
     CreatureList creatures = {0}, loaded_creatures = {0};
     PuzzleList puzzles = {0}, loaded_puzzles = {0};
-    game_state_init(&saved, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
     assert(game_state_new_mission_seeded(&saved, 1, 17));
     assert(saved.num_levels > 2);
 
@@ -190,7 +551,7 @@ static void test_corrupt_save_preserves_state(void) {
     static GameState before, target;
     static CreatureList creatures, target_creatures;
     static PuzzleList puzzles, target_puzzles;
-    game_state_init(&before, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&before, GAME_CAPTIVE, 1);
     before.base_id = 3;
     game_state_new_mission(&before, 17);
     assert(save_game(&before, &creatures, &puzzles, save_path));
@@ -200,7 +561,7 @@ static void test_corrupt_save_preserves_state(void) {
     assert(fputc(0, file) != EOF);
     assert(fclose(file) == 0);
 
-    game_state_init(&target, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&target, GAME_CAPTIVE, 1);
     target.mission = 99;
     target.party_x = 55;
     assert(!load_game(&target, &target_creatures, &target_puzzles, save_path));
@@ -211,16 +572,16 @@ static void test_load_recomputes_derived_weapon_damage(void) {
     GameState saved, loaded;
     CreatureList creatures = {0}, loaded_creatures = {0};
     PuzzleList puzzles = {0}, loaded_puzzles = {0};
-    game_state_init(&saved, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
     game_state_new_mission(&saved, 1);
     saved.droids[0].weapons[0] = 13; /* KNUCKLE-DUSTER */
     assert(save_game(&saved, &creatures, &puzzles, save_path));
 
     FILE *file = fopen(save_path, "r+b");
     assert(file != NULL);
-    /* v5 header is 18 little-endian u32 fields; weapon_damage is the final
+    /* v9 header is 22 little-endian u32 fields; weapon_damage is the final
      * two bytes of the first 64-byte droid record. */
-    assert(fseek(file, 72 + 62, SEEK_SET) == 0);
+    assert(fseek(file, 88 + 62, SEEK_SET) == 0);
     assert(fputc(0xFF, file) != EOF && fputc(0xFF, file) != EOF);
     assert(fclose(file) == 0);
 
@@ -233,7 +594,7 @@ static void test_trailing_save_bytes_rejected(void) {
     GameState saved;
     CreatureList creatures = {0};
     PuzzleList puzzles = {0};
-    game_state_init(&saved, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
     game_state_new_mission(&saved, 1);
     assert(save_game(&saved, &creatures, &puzzles, save_path));
 
@@ -252,7 +613,7 @@ static void test_unknown_item_id_rejected(void) {
     GameState saved;
     CreatureList creatures = {0};
     PuzzleList puzzles = {0};
-    game_state_init(&saved, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
     game_state_new_mission(&saved, 1);
     saved.droids[0].items[0] = 255;
     assert(!save_game(&saved, &creatures, &puzzles, save_path));
@@ -266,7 +627,7 @@ static void test_droid_slots_use_matching_item_categories(void) {
     GameState gs;
     CreatureList creatures = {0};
     PuzzleList puzzles = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
 
     for (int i = 0; i < 6; i++)
@@ -287,7 +648,7 @@ static void test_save_rejects_state_load_would_reject(void) {
     GameState gs;
     CreatureList creatures = {0};
     PuzzleList puzzles = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.party_x = MAP_WIDTH;
     assert(!save_game(&gs, &creatures, &puzzles, save_path));
@@ -304,11 +665,33 @@ static void test_save_rejects_state_load_would_reject(void) {
     assert(!save_game(&gs, &creatures, &puzzles, save_path));
 }
 
+static void test_save_header_identifies_dungeon_continue(void) {
+    const char *path = "test_captive_continue_header.sav";
+    GameState gs;
+    CreatureList creatures = {0};
+    PuzzleList puzzles = {0};
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission(&gs, 1));
+    combat_init(&creatures);
+    puzzle_init(&puzzles);
+    assert(save_game(&gs, &creatures, &puzzles, path));
+    assert(save_game_is_captive_dungeon(path));
+
+    FILE *f = fopen(path, "r+b");
+    assert(f);
+    assert(fseek(f, 40L, SEEK_SET) == 0); /* num_levels */
+    uint8_t zero_levels[4] = {0, 0, 0, 0};
+    assert(fwrite(zero_levels, 1, sizeof(zero_levels), f) == sizeof(zero_levels));
+    assert(fclose(f) == 0);
+    assert(!save_game_is_captive_dungeon(path));
+    remove(path);
+}
+
 static void test_save_rejects_invalid_droid_runtime_state(void) {
     GameState gs;
     CreatureList creatures = {0};
     PuzzleList puzzles = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
 
     gs.droids[0].shield = 255;
@@ -325,7 +708,7 @@ static void test_save_rejects_creature_overlap(void) {
     GameState gs;
     CreatureList creatures = {0};
     PuzzleList puzzles = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     creatures.num_creatures = 2;
     creatures.creatures[0] = (Creature){
@@ -345,7 +728,7 @@ static void test_save_rejects_invalid_identifiers(void) {
     GameState gs;
     CreatureList creatures = {0};
     PuzzleList puzzles = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
 
     gs.mission = 0;
@@ -359,7 +742,7 @@ static void test_save_rejects_invalid_puzzle(void) {
     GameState gs;
     CreatureList creatures = {0};
     PuzzleList puzzles = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     puzzles.num_puzzles = 1;
     puzzles.puzzles[0] = (Puzzle){
@@ -385,7 +768,7 @@ static void test_save_rejects_invalid_creature_damage(void) {
     GameState gs;
     CreatureList creatures = {0};
     PuzzleList puzzles = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     creatures.num_creatures = 1;
     creatures.creatures[0].type = CREATURE_ALIEN1;
@@ -403,7 +786,7 @@ static void test_save_rejects_negative_creature_defense(void) {
     GameState gs;
     CreatureList creatures = {0};
     PuzzleList puzzles = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     creatures.num_creatures = 1;
     creatures.creatures[0] = (Creature){
@@ -417,7 +800,7 @@ static void test_save_rejects_invalid_creature_runtime_fields(void) {
     GameState gs;
     CreatureList creatures = {0};
     PuzzleList puzzles = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     creatures.num_creatures = 1;
     creatures.creatures[0] = (Creature){
@@ -451,7 +834,7 @@ static void test_save_rejects_blocked_runtime_positions(void) {
     GameState gs;
     CreatureList creatures = {0};
     PuzzleList puzzles = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
 
     gs.levels[gs.current_level].cells[gs.party_y][gs.party_x].type = CELL_WALL;
@@ -472,9 +855,9 @@ static void test_save_rejects_blocked_runtime_positions(void) {
     assert(save_game(&gs, &creatures, &puzzles, save_path));
     FILE *file = fopen(save_path, "r+b");
     assert(file != NULL);
-    long cell_offset = 72L + 4L * 64L +
+    long cell_offset = 88L + 4L * 71L +
         ((long)gs.current_level * MAP_HEIGHT * MAP_WIDTH +
-         (long)gs.party_y * MAP_WIDTH + gs.party_x) * 2L;
+         (long)gs.party_y * MAP_WIDTH + gs.party_x) * 8L;
     assert(fseek(file, cell_offset, SEEK_SET) == 0);
     assert(fputc(CELL_WALL, file) != EOF);
     assert(fclose(file) == 0);
@@ -484,11 +867,33 @@ static void test_save_rejects_blocked_runtime_positions(void) {
     assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
 }
 
+static void test_load_rejects_partial_gm_source_metadata(void) {
+    GameState gs, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission(&gs, 1));
+    assert(gs.levels[0].cells[0][0].gm_source_type != UINT16_MAX);
+    assert(save_game(&gs, &creatures, &puzzles, save_path));
+
+    /* A v9 cell stores type/item/output/aux, then the source-type and
+     * selector words. Mark the source unknown but leave a known selector. */
+    FILE *file = fopen(save_path, "r+b");
+    assert(file != NULL);
+    const long cell_zero = 88L + 4L * 71L;
+    assert(fseek(file, cell_zero + 4L, SEEK_SET) == 0);
+    assert(fputc(0xFF, file) != EOF && fputc(0xFF, file) != EOF);
+    assert(fseek(file, cell_zero + 6L, SEEK_SET) == 0);
+    assert(fputc(0, file) != EOF && fputc(0, file) != EOF);
+    assert(fclose(file) == 0);
+    assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+}
+
 static void test_load_rejects_noncanonical_creature_flag(void) {
     GameState gs;
     CreatureList creatures = {0};
     PuzzleList puzzles = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     creatures.num_creatures = 1;
     creatures.creatures[0] = (Creature){
@@ -498,11 +903,11 @@ static void test_load_rejects_noncanonical_creature_flag(void) {
     gs.levels[0].cells[1][1].type = CELL_FLOOR;
     assert(save_game(&gs, &creatures, &puzzles, save_path));
 
-    /* Header (72) + four 64-byte droids + all serialized dungeon levels. */
+    /* Header (88) + four 64-byte droids + all serialized dungeon levels. */
     FILE *file = fopen(save_path, "r+b");
     assert(file != NULL);
-    long creature_offset = 72L + 4L * 64L +
-                            (long)gs.num_levels * MAP_WIDTH * MAP_HEIGHT * 2L;
+    long creature_offset = 88L + 4L * 71L +
+                            (long)gs.num_levels * MAP_WIDTH * MAP_HEIGHT * 8L;
     /* Creature v5: type(4), hp fields(8), damage/defense(6), speed/range(2),
      * coordinates/level(12), cooldown(1), active(1). */
     assert(fseek(file, creature_offset + 29, SEEK_SET) == 0);
@@ -519,7 +924,7 @@ static void test_load_rejects_noncanonical_puzzle_flag(void) {
     GameState gs;
     CreatureList creatures = {0};
     PuzzleList puzzles = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     puzzles.num_puzzles = 1;
     puzzles.puzzles[0] = (Puzzle){
@@ -531,8 +936,8 @@ static void test_load_rejects_noncanonical_puzzle_flag(void) {
 
     FILE *file = fopen(save_path, "r+b");
     assert(file != NULL);
-    long puzzle_offset = 72L + 4L * 64L +
-        (long)gs.num_levels * MAP_WIDTH * MAP_HEIGHT * 2L;
+    long puzzle_offset = 88L + 4L * 71L +
+        (long)gs.num_levels * MAP_WIDTH * MAP_HEIGHT * 8L;
     /* Puzzle v5: solved is the final byte after type, four coordinates,
      * state, solution and two target coordinates. */
     assert(fseek(file, puzzle_offset + 30, SEEK_SET) == 0);
@@ -548,7 +953,7 @@ static void test_load_rejects_noncanonical_puzzle_flag(void) {
 static void test_puzzle_interact_rejects_invalid_state(void) {
     PuzzleList puzzles = {0};
     GameState gs;
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     assert(!puzzle_interact(NULL, &gs, 0, 0, 0));
     assert(!puzzle_interact(&puzzles, NULL, 0, 0, 0));
@@ -577,7 +982,7 @@ static void test_puzzle_interact_rejects_invalid_state(void) {
 static void test_power_socket_recharges_420_energy(void) {
     PuzzleList puzzles = {0};
     GameState gs;
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.selected_droid = 0;
     gs.droids[0].energy = 100;
@@ -602,7 +1007,7 @@ static void test_binary_lever_hint_uses_bit_zero(void) {
     PuzzleList puzzles = {0};
     GameState gs;
     char hint[64];
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     puzzles.num_puzzles = 1;
     puzzles.puzzles[0] = (Puzzle){
@@ -616,7 +1021,13 @@ static void test_binary_lever_hint_uses_bit_zero(void) {
 }
 
 int main(void) {
+    test_save_header_identifies_dungeon_continue();
     test_round_trip();
+    test_native_captive_moved_party_round_trip();
+    test_imported_captive_handoff_round_trip();
+    test_v9_droid_name_compatibility();
+    test_v6_save_compatibility();
+    test_v5_save_compatibility();
     test_solved_lever_and_door_survive_round_trip();
     test_round_trip_preserves_inner_floor_transitions();
     test_corrupt_save_preserves_state();
@@ -633,6 +1044,7 @@ int main(void) {
     test_save_rejects_negative_creature_defense();
     test_save_rejects_invalid_creature_runtime_fields();
     test_save_rejects_blocked_runtime_positions();
+    test_load_rejects_partial_gm_source_metadata();
     test_load_rejects_noncanonical_creature_flag();
     test_load_rejects_noncanonical_puzzle_flag();
     test_puzzle_interact_rejects_invalid_state();

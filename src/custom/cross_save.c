@@ -9,13 +9,21 @@
 #endif
 
 #define CROSS_SAVE_MAGIC 0x4F435356 /* "OCSV" */
-#define CROSS_SAVE_VERSION 4
+#define CROSS_SAVE_VERSION 7
+#define CROSS_SAVE_VERSION_PREVIOUS 6
+#define CROSS_SAVE_VERSION_IRIS 6
+#define CROSS_SAVE_VERSION_DROID_CHARACTER 7
+#define CROSS_SAVE_VERSION_DROID_20 5
+#define CROSS_SAVE_VERSION_V4 4
 #define CROSS_SAVE_VERSION_V3 3
 #define CROSS_SAVE_VERSION_V2 2
 #define CROSS_SAVE_VERSION_LEGACY 1
 #define CROSS_SAVE_DROID_V1_SIZE 58U
 #define CROSS_SAVE_DROID_V2_SIZE 64U
 #define CROSS_SAVE_DROID_V3_SIZE 67U
+#define CROSS_SAVE_DROID_V4_SIZE 67U
+#define CROSS_SAVE_DROID_V5_SIZE 71U
+#define CROSS_SAVE_DROID_V7_SIZE 74U
 
 static bool read_exact(FILE *fp, void *dst, size_t size, size_t count);
 static bool write_exact(FILE *fp, const void *src, size_t size, size_t count);
@@ -158,7 +166,7 @@ bool cross_save_export(const void *game_state_ptr, const char *path) {
         for (int y = 0; y < MAP_HEIGHT; y++) {
             for (int x = 0; x < MAP_WIDTH; x++) {
                 if (gs->levels[l].cells[y][x].type < CELL_WALL ||
-                    gs->levels[l].cells[y][x].type > CELL_PIT ||
+                    gs->levels[l].cells[y][x].type > CELL_IRIS_OPEN ||
                     !valid_item_id(&item_db, gs->levels[l].cells[y][x].item_id))
                     return false;
             }
@@ -218,7 +226,7 @@ bool cross_save_export(const void *game_state_ptr, const char *path) {
 
     for (int d = 0; d < 4; d++) {
         const Droid *dr = &gs->droids[d];
-        WRITE_OR_FAIL(dr->name, 16, 1);
+        WRITE_OR_FAIL(dr->name, sizeof(dr->name), 1);
         if (!write_le16(fp, (uint16_t)dr->hp) ||
             !write_le16(fp, (uint16_t)dr->hp_max) ||
             !write_le16(fp, (uint16_t)dr->energy) ||
@@ -242,6 +250,13 @@ bool cross_save_export(const void *game_state_ptr, const char *path) {
         }
         if (!write_exact(fp, &dr->shield, 1, 1) ||
             !write_le16(fp, (uint16_t)dr->shield_hp)) {
+            fclose(fp);
+            remove(temporary_path);
+            free(temporary_path);
+            return false;
+        }
+        if (!write_exact(fp, dr->character_values, 1,
+                         sizeof(dr->character_values))) {
             fclose(fp);
             remove(temporary_path);
             free(temporary_path);
@@ -315,7 +330,11 @@ bool cross_save_import(void *game_state_ptr, const char *path) {
         IMPORT_FAIL();
     }
     if (!read_le32(fp, &version) ||
-        (version != CROSS_SAVE_VERSION && version != CROSS_SAVE_VERSION_V3 &&
+        (version != CROSS_SAVE_VERSION &&
+         version != CROSS_SAVE_VERSION_PREVIOUS &&
+         version != CROSS_SAVE_VERSION_DROID_20 &&
+         version != CROSS_SAVE_VERSION_V4 &&
+         version != CROSS_SAVE_VERSION_V3 &&
          version != CROSS_SAVE_VERSION_V2 &&
          version != CROSS_SAVE_VERSION_LEGACY)) {
         IMPORT_FAIL();
@@ -368,11 +387,15 @@ bool cross_save_import(void *game_state_ptr, const char *path) {
     long file_end = ftell(fp);
     long long level_bytes = (long long)vals[5] *
                             (8LL + (long long)MAP_WIDTH * MAP_HEIGHT * 10);
-    uint32_t droid_record_size = version >= CROSS_SAVE_VERSION_V3
-        ? CROSS_SAVE_DROID_V3_SIZE
-        : (version == CROSS_SAVE_VERSION_V2 ? CROSS_SAVE_DROID_V2_SIZE
-                                            : CROSS_SAVE_DROID_V1_SIZE);
-    long long difficulty_size = version >= CROSS_SAVE_VERSION ? 1LL : 0LL;
+    uint32_t droid_record_size = version >= CROSS_SAVE_VERSION_DROID_CHARACTER
+        ? CROSS_SAVE_DROID_V7_SIZE
+        : (version >= CROSS_SAVE_VERSION_DROID_20
+        ? CROSS_SAVE_DROID_V5_SIZE
+        : (version >= CROSS_SAVE_VERSION_V4 ? CROSS_SAVE_DROID_V4_SIZE
+           : (version >= CROSS_SAVE_VERSION_V3 ? CROSS_SAVE_DROID_V3_SIZE
+           : (version == CROSS_SAVE_VERSION_V2 ? CROSS_SAVE_DROID_V2_SIZE
+                                               : CROSS_SAVE_DROID_V1_SIZE))));
+    long long difficulty_size = version >= CROSS_SAVE_VERSION_V4 ? 1LL : 0LL;
     long long required_end = (long long)payload_start +
                              4LL * droid_record_size + level_bytes +
                              difficulty_size;
@@ -384,7 +407,16 @@ bool cross_save_import(void *game_state_ptr, const char *path) {
     for (int d = 0; d < 4; d++) {
         Droid *dr = &gs->droids[d];
         uint16_t hp, hp_max, energy, energy_max, weapon_damage, shield_hp;
-        if (!read_exact(fp, dr->name, 16, 1) ||
+        char legacy_name[16];
+        memset(dr->name, 0, sizeof(dr->name));
+        bool name_ok;
+        if (version >= CROSS_SAVE_VERSION_DROID_20) {
+            name_ok = read_exact(fp, dr->name, sizeof(dr->name), 1);
+        } else {
+            name_ok = read_exact(fp, legacy_name, sizeof(legacy_name), 1);
+            if (name_ok) memcpy(dr->name, legacy_name, sizeof(legacy_name));
+        }
+        if (!name_ok ||
             !read_le16(fp, &hp) || !read_le16(fp, &hp_max) ||
             !read_le16(fp, &energy) || !read_le16(fp, &energy_max) ||
             !read_exact(fp, dr->body_parts, 6, 1) ||
@@ -399,6 +431,11 @@ bool cross_save_import(void *game_state_ptr, const char *path) {
         if (version >= CROSS_SAVE_VERSION_V3 &&
             (!read_exact(fp, &dr->shield, 1, 1) ||
              !read_le16(fp, &shield_hp))) {
+            IMPORT_FAIL();
+        }
+        if (version >= CROSS_SAVE_VERSION_DROID_CHARACTER &&
+            !read_exact(fp, dr->character_values, 1,
+                        sizeof(dr->character_values))) {
             IMPORT_FAIL();
         }
         if (version == CROSS_SAVE_VERSION_LEGACY)
@@ -436,7 +473,9 @@ bool cross_save_import(void *game_state_ptr, const char *path) {
             for (int x = 0; x < MAP_WIDTH; x++) {
                 MapCell *c = &lvl->cells[y][x];
                 uint8_t ct;
-                if (!read_exact(fp, &ct, 1, 1) || ct > CELL_PIT ||
+                uint8_t max_cell_type = version >= CROSS_SAVE_VERSION_IRIS
+                    ? CELL_IRIS_OPEN : CELL_PIT;
+                if (!read_exact(fp, &ct, 1, 1) || ct > max_cell_type ||
                     !read_exact(fp, c->wall_tex, 1, 4) ||
                     !read_exact(fp, &c->floor_tex, 1, 1) ||
                     !read_exact(fp, &c->ceil_tex, 1, 1) ||
@@ -448,11 +487,13 @@ bool cross_save_import(void *game_state_ptr, const char *path) {
                 if (!valid_item_id(&item_db, c->item_id))
                     IMPORT_FAIL();
                 c->type = (CellType)ct;
+                c->gm_source_type = UINT16_MAX;
+                c->gm_selector = UINT16_MAX;
             }
         }
     }
 
-    if (version >= CROSS_SAVE_VERSION) {
+    if (version >= CROSS_SAVE_VERSION_V4) {
         uint8_t diff;
         if (!read_exact(fp, &diff, 1, 1) || diff > 2)
             IMPORT_FAIL();

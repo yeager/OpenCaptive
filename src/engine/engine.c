@@ -2,13 +2,32 @@
 #include "captive_data.h"
 #include "map_gen.h"
 #include "captive_dos_map_load.h"
+#include "captive_dos_map.h"
+#include "captive_gm_translate.h"
+#include "captive_iris.h"
 #include <stdlib.h>
 #include <string.h>
+
+static void mark_gm_source_unknown(DungeonLevel *level) {
+    if (!level) return;
+    for (int y = 0; y < MAP_HEIGHT; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x) {
+            level->cells[y][x].gm_source_type = UINT16_MAX;
+            level->cells[y][x].gm_selector = UINT16_MAX;
+        }
+}
+
+static void mark_gm_source_unknown_levels(DungeonLevel *levels, int count) {
+    if (!levels || count < 0 || count > MAX_LEVELS) return;
+    for (int i = 0; i < count; ++i)
+        mark_gm_source_unknown(&levels[i]);
+}
 
 void game_state_init(GameState *gs, GameType type, int mission) {
     if (!gs) return;
     if (mission < 1) mission = 1;
     memset(gs, 0, sizeof(*gs));
+    mark_gm_source_unknown_levels(gs->levels, MAX_LEVELS);
     gs->game_type = type;
     gs->mode = STATE_MENU;
     gs->mission = mission;
@@ -17,24 +36,28 @@ void game_state_init(GameState *gs, GameType type, int mission) {
     gs->party_dir = DIR_NORTH;
     gs->gold = 100;
 
-    uint32_t name_seed = 0;
-    for (int i = 0; i < 4; i++) {
-        captive_generate_name(&name_seed, gs->droids[i].name,
-                              sizeof(gs->droids[i].name));
-        gs->droids[i].hp = 100;
-        gs->droids[i].hp_max = 100;
-        gs->droids[i].energy = 100;
-        gs->droids[i].energy_max = 100;
-        gs->droids[i].xp = 1024;
-        /* Every fresh droid starts with the basic KNUCKLE-DUSTER (item 13).
-         * Its CAPPO damage bytes are 04/21, stored low byte first.  Keeping
-         * the item ID and cached damage together makes the initial state
-         * valid for both Captive and Liberation combat. */
-        gs->droids[i].weapons[0] = 13;
-        gs->droids[i].weapon_damage = 0x2104;
-        for (int p = 0; p < 6; p++) {
-            gs->droids[i].body_parts[p] = (uint8_t)(p + 1);
-            gs->droids[i].body_part_hp[p] = 255;
+    /* Do not fabricate active Captive droids here. The original starts with
+     * inactive droids that need the droid-chip/name initialization flow; that
+     * flow and its source-backed starting parts/stats are not implemented yet.
+     * Zeroed records expose this missing state instead of claiming a playable
+     * four-droid party. */
+    if (type == GAME_LIBERATION) {
+        uint32_t name_seed = 0;
+        for (int i = 0; i < 4; i++) {
+            captive_generate_name(&name_seed, gs->droids[i].name,
+                                  sizeof(gs->droids[i].name));
+            gs->droids[i].hp = 100;
+            gs->droids[i].hp_max = 100;
+            gs->droids[i].energy = 100;
+            gs->droids[i].energy_max = 100;
+            gs->droids[i].xp = 1024;
+            /* Liberation keeps its existing app-side compatibility party. */
+            gs->droids[i].weapons[0] = 13;
+            gs->droids[i].weapon_damage = 0x2104;
+            for (int p = 0; p < 6; p++) {
+                gs->droids[i].body_parts[p] = (uint8_t)(p + 1);
+                gs->droids[i].body_part_hp[p] = 255;
+            }
         }
     }
 }
@@ -66,6 +89,7 @@ bool game_state_new_mission_seeded(GameState *gs, int mission, uint32_t seed) {
     DungeonLevel *base_buf = calloc(MAX_LEVELS, sizeof(*base_buf));
     if (!base_buf) return false;
     map_generate_base(base_buf, &base_levels, seed);
+    mark_gm_source_unknown_levels(base_buf, MAX_LEVELS);
 
     /* Do not partially replace the active mission before the temporary map
        storage exists.  If allocation fails, callers must retain a coherent
@@ -73,6 +97,10 @@ bool game_state_new_mission_seeded(GameState *gs, int mission, uint32_t seed) {
        dungeon. */
     gs->mission = mission;
     gs->mission_seed = seed;
+    gs->captive_gm_ax = 0;
+    gs->captive_gm_bx = 0;
+    gs->captive_gm_cx = 0;
+    gs->captive_gm_dx = 0;
     gs->current_level = 0;
 
     /* Find base entrance x on floor 0 row 0 */
@@ -86,6 +114,7 @@ bool game_state_new_mission_seeded(GameState *gs, int mission, uint32_t seed) {
 
     /* Exterior landing zone is level 0; base levels follow */
     map_generate_exterior(&gs->levels[0], entrance_x, gs->mission_seed);
+    mark_gm_source_unknown(&gs->levels[0]);
     for (int i = 0; i < base_levels && i + 1 < MAX_LEVELS; i++)
         gs->levels[i + 1] = base_buf[i];
     free(base_buf);
@@ -129,19 +158,42 @@ bool game_state_new_mission_seeded(GameState *gs, int mission, uint32_t seed) {
 }
 
 bool game_state_new_captive_mission(GameState *gs, int planet) {
+    return game_state_new_captive_mission_with_params(gs, planet, 0, 0, 0);
+}
+
+bool game_state_new_captive_mission_with_params(GameState *gs, int planet,
+                                                 uint16_t bx, uint16_t cx,
+                                                 uint16_t dx) {
+    if (planet < 1 || planet > 10) return false;
+    return game_state_new_captive_mission_with_gm_params(
+        gs, planet, (uint16_t)planet, bx, cx, dx);
+}
+
+bool game_state_new_captive_mission_with_gm_params(
+    GameState *gs, int mission, uint16_t ax, uint16_t bx, uint16_t cx,
+    uint16_t dx) {
     /* Native Captive dungeon entry: generate the level with the byte-exact GM.EXE
      * port (captive_gm_build_level) instead of running CAPPO/DOSBox.  The map is real
-     * GM.EXE output, deterministic per planet.  Level params beyond the planet number
-     * (word[0x4F6..0x4FA]) are not yet resolved from CAPPO's runtime state, so the
-     * base planet parameter is used; see docs/CAPTIVE_GM_PORT_PLAN.md. */
-    if (!gs) return false;
-    if (planet < 1) planet = 1;
+     * GM.EXE output. The campaign mission is distinct from GM's ax word; callers
+     * with an authenticated handoff preserve all four generator parameters. */
+    if (!gs || mission < 1 || mission > 10) return false;
 
-    if (captive_gm_build_level(&gs->levels[0], (uint16_t)planet) != 0)
+    int entry_x = -1, entry_y = -1;
+    CaptiveDosGmParams params = {ax, bx, cx, dx};
+    if (captive_gm_build_level_with_params(&gs->levels[0], &params,
+                                           &entry_x, &entry_y) != 0)
+        return false;
+    if (entry_x < 0 || entry_x >= MAP_WIDTH || entry_y < 0 ||
+        entry_y >= MAP_HEIGHT ||
+        gs->levels[0].cells[entry_y][entry_x].type != CELL_FLOOR)
         return false;
     gs->num_levels = 1;
     gs->current_level = 0;
-    gs->mission = planet;
+    gs->mission = mission;
+    gs->captive_gm_ax = ax;
+    gs->captive_gm_bx = bx;
+    gs->captive_gm_cx = cx;
+    gs->captive_gm_dx = dx;
 
     gs->generators_total = 0;
     for (int y = 0; y < MAP_HEIGHT; y++)
@@ -150,17 +202,228 @@ bool game_state_new_captive_mission(GameState *gs, int planet) {
                 gs->generators_total++;
     gs->generators_destroyed = 0;
 
-    gs->party_x = 1; gs->party_y = 1;
-    for (int y = 0; y < MAP_HEIGHT; y++) {
-        for (int x = 0; x < MAP_WIDTH; x++) {
-            if (gs->levels[0].cells[y][x].type == CELL_FLOOR) {
-                gs->party_x = x; gs->party_y = y;
-                goto cap_placed;
+    gs->party_x = entry_x;
+    gs->party_y = entry_y;
+    /* The generated entry is on the north boundary; face into the dungeon. */
+    gs->party_dir = DIR_SOUTH;
+    gs->mode = STATE_GAME;
+    return true;
+}
+
+bool game_state_move_party(GameState *gs, int dx, int dy) {
+    if (!gs || gs->current_level < 0 || gs->current_level >= gs->num_levels ||
+        gs->num_levels > MAX_LEVELS || gs->party_x < 0 ||
+        gs->party_x >= MAP_WIDTH || gs->party_y < 0 ||
+        gs->party_y >= MAP_HEIGHT ||
+        (dx == 0 && dy == 0) || dx < -1 || dx > 1 || dy < -1 || dy > 1 ||
+        (dx != 0 && dy != 0))
+        return false;
+
+    int x = gs->party_x + dx;
+    int y = gs->party_y + dy;
+    if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT)
+        return false;
+    const MapCell *destination_cell =
+        &gs->levels[gs->current_level].cells[y][x];
+    CellType destination = destination_cell->type;
+    if (destination == CELL_WALL || destination == CELL_DOOR ||
+        destination == CELL_DOOR_LOCKED || captive_iris_is_locked(destination))
+        return false;
+    if (destination_cell->gm_source_type != UINT16_MAX &&
+        captive_gm_cell_is_blocked(destination_cell->captive_code)) {
+        /* GM translates doors from source type 0x22 into raw 0x10..0x13.
+         * Their CellType changes to FLOOR after the native interaction; keep
+         * that interaction state authoritative. Marked 0x1E/0x20/0x60 cells
+         * are also traversable when their native CellType is FLOOR; active
+         * creature occupancy is checked by the gameplay loop separately. */
+        bool opened_gm_door = destination == CELL_FLOOR &&
+            (uint8_t)destination_cell->gm_source_type == 0x22u &&
+            destination_cell->captive_code >= 0x10u &&
+            destination_cell->captive_code <= 0x13u;
+        uint8_t raw_cell = destination_cell->captive_code;
+        uint8_t base_cell = (uint8_t)(raw_cell & 0x7Fu);
+        bool marked_passable_cell = destination == CELL_FLOOR &&
+            (raw_cell & 0x80u) != 0u &&
+            (base_cell == 0x1Eu || base_cell == 0x20u ||
+             base_cell == 0x60u);
+        if (!opened_gm_door && !marked_passable_cell &&
+            !captive_iris_is_open(destination)) return false;
+    }
+    gs->party_x = x;
+    gs->party_y = y;
+    return true;
+}
+
+void game_state_tick_move_cooldown(GameState *gs) {
+    if (gs && gs->move_cooldown > 0) gs->move_cooldown--;
+}
+
+void game_state_update_native_move_cooldown(GameState *gs,
+                                            GameMoveCooldownClock *clock,
+                                            uint64_t now_ms) {
+    if (!clock) return;
+    if (!gs || gs->game_type != GAME_CAPTIVE || gs->mode != STATE_GAME ||
+        gs->num_levels <= 0 || gs->move_cooldown == 0) {
+        clock->last_update_ms = now_ms;
+        clock->remainder_ms = 0;
+        return;
+    }
+
+    if (clock->last_update_ms == 0 || now_ms < clock->last_update_ms) {
+        clock->last_update_ms = now_ms;
+        return;
+    }
+
+    uint64_t elapsed = now_ms - clock->last_update_ms;
+    clock->last_update_ms = now_ms;
+    /* Advance at most one input tick per host frame, even after a stall. */
+    if (elapsed > 16u) elapsed = 16u;
+    clock->remainder_ms += (uint32_t)elapsed;
+    while (clock->remainder_ms >= 16u && gs->move_cooldown > 0) {
+        game_state_tick_move_cooldown(gs);
+        clock->remainder_ms -= 16u;
+    }
+    if (gs->move_cooldown == 0) clock->remainder_ms = 0;
+}
+
+bool game_state_new_captive_dos_handoff(GameState *gs,
+                                        const uint8_t *memory,
+                                        size_t memory_size) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || gs->mission < 1 ||
+        gs->mission > 10)
+        return false;
+
+    CaptiveDosMapState source;
+    CaptiveDosGmParams params;
+    if (!captive_dos_dungeon_handoff_decode(memory, memory_size,
+                                             &source, &params))
+        return false;
+
+    DungeonLevel imported;
+    captive_gm_output_map_to_level(&imported, source.cells);
+    /* A real entry handoff must be reproducible from GM's four EXEC words.
+     * The raw entry tile and player coordinate alone are not enough to label
+     * an arbitrary CAPPO map as authentic GM output. */
+    DungeonLevel generated;
+    int generated_entry_x = -1, generated_entry_y = -1;
+    if (captive_gm_build_level_with_params(&generated, &params,
+                                           &generated_entry_x,
+                                           &generated_entry_y) != 0 ||
+        generated_entry_x != source.player_x || generated_entry_y != 0)
+        return false;
+    for (int y = 0; y < MAP_HEIGHT; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x)
+            if (imported.cells[y][x].captive_code !=
+                generated.cells[y][x].captive_code)
+                return false;
+    for (int y = 0; y < MAP_HEIGHT; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x) {
+            imported.cells[y][x].gm_source_type =
+                generated.cells[y][x].gm_source_type;
+            imported.cells[y][x].gm_selector =
+                generated.cells[y][x].gm_selector;
+            imported.cells[y][x].captive_aux =
+                generated.cells[y][x].captive_aux;
+        }
+    /* GM's parameter-dependent boundary entry is authenticated by the exact
+     * generated-map comparison above. CAPPO's generic wall predicate may
+     * classify that raw generator marker as solid, so open the verified entry. */
+    imported.cells[source.player_y][source.player_x].type = CELL_FLOOR;
+
+    /* Commit only after the entire source handoff has passed validation. */
+    gs->levels[0] = imported;
+    gs->num_levels = 1;
+    gs->current_level = 0;
+    /* Preserve the campaign mission selected before importing the child
+     * generator's independent AX/BX/CX/DX words. */
+    gs->captive_gm_ax = params.ax;
+    gs->captive_gm_bx = params.bx;
+    gs->captive_gm_cx = params.cx;
+    gs->captive_gm_dx = params.dx;
+    gs->party_x = source.player_x;
+    gs->party_y = source.player_y;
+    gs->party_dir = (Direction)source.facing;
+    gs->generators_total = 0;
+    gs->generators_destroyed = 0;
+    gs->tick = 0;
+    gs->move_cooldown = 0;
+    gs->map_overlay = false;
+    gs->paused = false;
+    gs->mode = STATE_GAME;
+    return true;
+}
+
+bool game_state_new_captive_dos_snapshot(GameState *gs,
+                                         const uint8_t *memory,
+                                         size_t memory_size,
+                                         uint16_t ds_segment) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || gs->mission < 1 ||
+        gs->mission > 10)
+        return false;
+
+    CaptiveDosMapState source;
+    if (!captive_dos_dungeon_snapshot_decode(memory, memory_size,
+                                              ds_segment, &source))
+        return false;
+
+    DungeonLevel imported;
+    /* Live dungeon bytes use CAPPO's state-3 movement results, not the
+     * holomap stamp threshold. Keep position-list dependent features blocked
+     * until their runtime records are imported. */
+    captive_gm_output_map_to_level(&imported, source.cells);
+
+    /* A live CAPPO map can have changed marker/status bits since GM generated
+     * it. When the fixed low-memory words regenerate every cell's base code,
+     * retain GM's exact source/selector/auxiliary provenance and parameters.
+     * Compare only bit 7: it is mutable runtime state, while the low seven bits
+     * are the translated cell code. Never infer generator inputs from the
+     * visible layout alone. */
+    CaptiveDosGmParams params = {0u, 0u, 0u, 0u};
+    DungeonLevel generated;
+    bool gm_provenance_valid =
+        captive_dos_gm_params_decode(memory, memory_size, &params) &&
+        captive_gm_build_level_with_params(&generated, &params, NULL, NULL) == 0;
+    if (gm_provenance_valid) {
+        for (size_t i = 0; i < CAPTIVE_DOS_MAP_SIZE; ++i) {
+            uint8_t live_code = source.cells[i];
+            uint8_t generated_code =
+                generated.cells[i / MAP_WIDTH][i % MAP_WIDTH].captive_code;
+            if ((live_code & 0x7Fu) != (generated_code & 0x7Fu)) {
+                gm_provenance_valid = false;
+                break;
             }
         }
     }
-    cap_placed:
-    gs->party_dir = DIR_NORTH;
+    if (gm_provenance_valid) {
+        for (size_t i = 0; i < CAPTIVE_DOS_MAP_SIZE; ++i) {
+            MapCell *live = &imported.cells[i / MAP_WIDTH][i % MAP_WIDTH];
+            const MapCell *original =
+                &generated.cells[i / MAP_WIDTH][i % MAP_WIDTH];
+            live->gm_source_type = original->gm_source_type;
+            live->gm_selector = original->gm_selector;
+            live->captive_aux = original->captive_aux;
+        }
+    }
+    /* The original dungeon runtime may be several steps past GM's boundary
+     * marker. Keep the authenticated live player cell walkable regardless. */
+    imported.cells[source.player_y][source.player_x].type = CELL_FLOOR;
+
+    gs->levels[0] = imported;
+    gs->num_levels = 1;
+    gs->current_level = 0;
+    gs->party_x = source.player_x;
+    gs->party_y = source.player_y;
+    gs->party_dir = (Direction)source.facing;
+    gs->captive_gm_ax = gm_provenance_valid ? params.ax : 0u;
+    gs->captive_gm_bx = gm_provenance_valid ? params.bx : 0u;
+    gs->captive_gm_cx = gm_provenance_valid ? params.cx : 0u;
+    gs->captive_gm_dx = gm_provenance_valid ? params.dx : 0u;
+    gs->generators_total = 0;
+    gs->generators_destroyed = 0;
+    gs->tick = 0;
+    gs->move_cooldown = 0;
+    gs->map_overlay = false;
+    gs->paused = false;
     gs->mode = STATE_GAME;
     return true;
 }

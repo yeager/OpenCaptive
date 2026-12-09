@@ -1,7 +1,12 @@
 #include "game_state.h"
+#include "captive_data.h"
+#include "captive_dos_map.h"
+#include "captive_dos_map_load.h"
+#include "captive_iris.h"
 #include "combat.h"
 #include "puzzle.h"
 #include "xp_level.h"
+#include "test_game_state_fixture.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,6 +21,388 @@ static int generator_count(const GameState *gs) {
             for (int x = 0; x < MAP_WIDTH; x++)
                 count += gs->levels[level].cells[y][x].type == CELL_GENERATOR;
     return count;
+}
+
+static void test_captive_name_stats_match_cappo_initializer(void) {
+    uint8_t stats[3] = {0u, 0u, 0u};
+    static const uint8_t one_letter_expected[3] = {12u, 10u, 14u};
+    static const uint8_t name_expected[3] = {12u, 15u, 8u};
+    static const uint8_t max_length_expected[3] = {13u, 14u, 6u};
+
+    assert(captive_name_stats("A", stats));
+    assert(memcmp(stats, one_letter_expected, sizeof(stats)) == 0);
+    assert(captive_name_stats("BOSSE", stats));
+    assert(memcmp(stats, name_expected, sizeof(stats)) == 0);
+    assert(captive_name_stats("1234567890123456789", stats));
+    assert(memcmp(stats, max_length_expected, sizeof(stats)) == 0);
+
+    memset(stats, 0xA5, sizeof(stats));
+    assert(!captive_name_stats("", stats));
+    assert(!captive_name_stats("12345678901234567890", stats));
+    assert(!captive_name_stats(NULL, stats));
+    assert(!captive_name_stats("A", NULL));
+    for (size_t i = 0; i < sizeof(stats); ++i) assert(stats[i] == 0xA5u);
+}
+
+static void test_captive_character_commit_matches_cappo_fields(void) {
+    Droid droid = {.hp = 73, .hp_max = 91, .body_parts = {1, 2, 3, 4, 5, 6}};
+    assert(captive_droid_initialize_character(&droid, "BOSSE"));
+    assert(strcmp(droid.name, "BOSSE") == 0);
+    static const uint8_t expected_character_values[3] = {12, 15, 8};
+    assert(memcmp(droid.character_values, expected_character_values,
+                  sizeof(expected_character_values)) == 0);
+    assert(droid.skill_levels[0] == 1 && droid.skill_levels[1] == 1);
+    for (size_t i = 2; i < sizeof(droid.skill_levels); ++i)
+        assert(droid.skill_levels[i] == 0);
+    assert(droid.hp == 73 && droid.hp_max == 91);
+    static const uint8_t expected_parts[6] = {1, 2, 3, 4, 5, 6};
+    assert(memcmp(droid.body_parts, expected_parts, sizeof(expected_parts)) == 0);
+
+    Droid before = droid;
+    assert(!captive_droid_initialize_character(&droid, ""));
+    assert(memcmp(&droid, &before, sizeof(droid)) == 0);
+    assert(!captive_droid_initialize_character(&droid,
+                                               "12345678901234567890"));
+    assert(memcmp(&droid, &before, sizeof(droid)) == 0);
+    assert(!captive_droid_initialize_character(NULL, "BOSSE"));
+}
+
+static void test_captive_init_leaves_droids_uninitialized(void) {
+    GameState gs;
+    memset(&gs, 0xA5, sizeof(gs));
+    game_state_init(&gs, GAME_CAPTIVE, 1);
+    for (int i = 0; i < 4; ++i) {
+        assert(gs.droids[i].name[0] == '\0');
+        assert(gs.droids[i].character_values[0] == 0 &&
+               gs.droids[i].character_values[1] == 0 &&
+               gs.droids[i].character_values[2] == 0);
+        assert(gs.droids[i].hp == 0 && gs.droids[i].hp_max == 0);
+        assert(gs.droids[i].energy == 0 && gs.droids[i].energy_max == 0);
+        assert(gs.droids[i].xp == 0);
+        for (size_t j = 0; j < sizeof(gs.droids[i].body_parts); ++j)
+            assert(gs.droids[i].body_parts[j] == 0);
+        for (size_t j = 0; j < sizeof(gs.droids[i].items); ++j)
+            assert(gs.droids[i].items[j] == 0);
+    }
+}
+
+static void test_liberation_init_keeps_compatibility_roster(void) {
+    GameState gs;
+    game_state_init(&gs, GAME_LIBERATION, 1);
+    for (int i = 0; i < 4; ++i) {
+        assert(gs.droids[i].name[0] != '\0');
+        assert(gs.droids[i].hp == 100 && gs.droids[i].hp_max == 100);
+        assert(gs.droids[i].energy == 100 &&
+               gs.droids[i].energy_max == 100);
+        assert(gs.droids[i].weapons[0] == 13);
+    }
+}
+
+static void test_first_base_iris_native_sequence(void) {
+    MapCell cell = {
+        .type = CELL_WALL,
+        .captive_code = 0x44u,
+        .gm_source_type = 0u,
+        .gm_selector = 0u,
+    };
+    assert(captive_iris_mark_first_base(&cell));
+    assert(captive_iris_is_locked(cell.type));
+
+    /* A wrong initial corner leaves the iris locked; the manual's first
+     * mission order then advances through TL, BL, TR, BR. */
+    assert(!captive_iris_press(&cell, 1u));
+    assert(cell.type == CELL_IRIS_LOCKED_0);
+    assert(captive_iris_press(&cell, 0u));
+    assert(cell.type == CELL_IRIS_LOCKED_1);
+    assert(captive_iris_press(&cell, 2u));
+    assert(cell.type == CELL_IRIS_LOCKED_2);
+    assert(captive_iris_press(&cell, 1u));
+    assert(cell.type == CELL_IRIS_LOCKED_3);
+    assert(captive_iris_press(&cell, 3u));
+    assert(captive_iris_is_open(cell.type));
+
+    /* Captive iris doors can be closed again by pressing a corner. */
+    assert(captive_iris_press(&cell, 0u));
+    assert(captive_iris_is_locked(cell.type));
+}
+
+static void test_generated_gm_door_requires_its_facing(void) {
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(gs != NULL);
+    test_game_state_init_with_droids(gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission(gs, 1));
+
+    static const int dx[4] = {0, 1, 0, -1};
+    static const int dy[4] = {-1, 0, 1, 0};
+    bool exercised = false;
+    for (int y = 0; y < MAP_HEIGHT && !exercised; ++y) {
+        for (int x = 0; x < MAP_WIDTH && !exercised; ++x) {
+            const MapCell *door = &gs->levels[0].cells[y][x];
+            if (door->type != CELL_DOOR || door->captive_code < 0x10u ||
+                door->captive_code > 0x13u)
+                continue;
+            assert((uint8_t)door->gm_source_type == 0x22u);
+
+            int dir = door->captive_code & 0x03u;
+            int px = x - dx[dir];
+            int py = y - dy[dir];
+            if (px < 0 || px >= MAP_WIDTH || py < 0 || py >= MAP_HEIGHT ||
+                gs->levels[0].cells[py][px].type != CELL_FLOOR)
+                continue;
+
+            /* Pick a wrong facing whose forward cell has no interaction
+             * side-effects, so the assertion isolates this GM door. */
+            bool safe_wrong_facing = false;
+            for (int turn = 1; turn < 4; ++turn) {
+                int wrong_dir = (dir + turn) & 3;
+                int tx = px + dx[wrong_dir];
+                int ty = py + dy[wrong_dir];
+                if (tx < 0 || tx >= MAP_WIDTH || ty < 0 || ty >= MAP_HEIGHT)
+                    continue;
+                CellType target = gs->levels[0].cells[ty][tx].type;
+                if (target == CELL_DOOR || target == CELL_DOOR_LOCKED ||
+                    target == CELL_GENERATOR || target == CELL_TERMINAL)
+                    continue;
+                gs->party_x = px;
+                gs->party_y = py;
+                gs->party_dir = (Direction)wrong_dir;
+                combat_interact(gs, NULL);
+                assert(gs->levels[0].cells[y][x].type == CELL_DOOR);
+                safe_wrong_facing = true;
+                break;
+            }
+            if (!safe_wrong_facing) continue;
+
+            gs->party_dir = (Direction)dir;
+            assert(!game_state_move_party(gs, dx[dir], dy[dir]));
+            combat_interact(gs, NULL);
+            assert(gs->levels[0].cells[y][x].type == CELL_FLOOR);
+            assert(game_state_move_party(gs, dx[dir], dy[dir]));
+            assert(gs->party_x == x && gs->party_y == y);
+            exercised = true;
+        }
+    }
+    assert(exercised);
+
+    /* A coarse FLOOR display type must not make a raw GM blocker traversable. */
+    gs->party_x = 10;
+    gs->party_y = 10;
+    MapCell *blocked_floor = &gs->levels[0].cells[10][11];
+    blocked_floor->type = CELL_FLOOR;
+    blocked_floor->captive_code = 0x44;
+    blocked_floor->gm_source_type = 0;
+    blocked_floor->gm_selector = 0;
+    assert(!game_state_move_party(gs, 1, 0));
+    assert(gs->party_x == 10 && gs->party_y == 10);
+    free(gs);
+}
+
+static void test_import_validated_captive_handoff(void) {
+    const size_t memory_size = 0x100000U;
+    uint8_t *memory = calloc(1, memory_size);
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(memory && gs);
+    test_game_state_init_with_droids(gs, GAME_CAPTIVE, 1);
+
+    /* This is the live CAPPO EXEC word set observed on Mission 0001's
+     * accepted LAND route. AX is GM input, not the campaign mission. */
+    CaptiveDosGmParams params = {0u, 0u, 2u, 0u};
+    DungeonLevel generated;
+    int entry_x = -1, entry_y = -1;
+    assert(captive_gm_build_level_with_params(&generated, &params,
+                                              &entry_x, &entry_y) == 0);
+    assert(entry_x >= 0 && entry_x < MAP_WIDTH && entry_y == 0);
+
+    const size_t base = (size_t)CAPTIVE_DOS_DGROUP_SEGMENT * 16U;
+    memory[base + CAPTIVE_DOS_POSITION_X_OFFSET] = (uint8_t)entry_x;
+    memory[base + CAPTIVE_DOS_POSITION_Y_OFFSET] = (uint8_t)entry_y;
+    memory[base + CAPTIVE_DOS_FACING_OFFSET] = DIR_WEST;
+    for (int y = 0; y < MAP_HEIGHT; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x)
+            memory[base + CAPTIVE_DOS_MAP_OFFSET + y * MAP_WIDTH + x] =
+                generated.cells[y][x].captive_code;
+    memory[CAPTIVE_DOS_GM_AX_PHYSICAL_OFFSET] = (uint8_t)params.ax;
+    memory[CAPTIVE_DOS_GM_AX_PHYSICAL_OFFSET + 1U] = (uint8_t)(params.ax >> 8);
+    memory[CAPTIVE_DOS_GM_BX_PHYSICAL_OFFSET] = (uint8_t)params.bx;
+    memory[CAPTIVE_DOS_GM_BX_PHYSICAL_OFFSET + 1U] = (uint8_t)(params.bx >> 8);
+    memory[CAPTIVE_DOS_GM_CX_PHYSICAL_OFFSET] = (uint8_t)params.cx;
+    memory[CAPTIVE_DOS_GM_CX_PHYSICAL_OFFSET + 1U] = (uint8_t)(params.cx >> 8);
+    memory[CAPTIVE_DOS_GM_DX_PHYSICAL_OFFSET] = (uint8_t)params.dx;
+    memory[CAPTIVE_DOS_GM_DX_PHYSICAL_OFFSET + 1U] = (uint8_t)(params.dx >> 8);
+
+    CaptiveDosMapState decoded_map;
+    CaptiveDosGmParams decoded_params;
+    assert(captive_dos_map_decode(memory, memory_size,
+                                  CAPTIVE_DOS_DGROUP_SEGMENT,
+                                  &decoded_map));
+    assert(captive_dos_gm_params_decode(memory, memory_size,
+                                        &decoded_params));
+    assert(captive_dos_dungeon_handoff_decode(memory, memory_size,
+                                               &decoded_map,
+                                               &decoded_params));
+    assert(decoded_params.ax == params.ax && decoded_params.bx == params.bx &&
+           decoded_params.cx == params.cx && decoded_params.dx == params.dx);
+    assert(game_state_new_captive_dos_handoff(gs, memory, memory_size));
+    assert(gs->mode == STATE_GAME && gs->num_levels == 1 &&
+           gs->current_level == 0);
+    assert(gs->mission == 1 && gs->captive_gm_ax == 0 &&
+           gs->captive_gm_bx == 0 && gs->captive_gm_cx == 2 &&
+           gs->captive_gm_dx == 0);
+    assert(gs->party_x == entry_x && gs->party_y == 0 &&
+           gs->party_dir == DIR_WEST);
+    assert(gs->levels[0].cells[0][entry_x].type == CELL_FLOOR &&
+           gs->levels[0].cells[0][entry_x].captive_code ==
+               generated.cells[0][entry_x].captive_code);
+
+    /* A rejected, incomplete marker must not partially replace the live map. */
+    memory[base + CAPTIVE_DOS_MAP_OFFSET + entry_x] = 0x1f;
+    assert(!game_state_new_captive_dos_handoff(gs, memory, memory_size));
+    assert(gs->mission == 1 && gs->party_x == entry_x && gs->party_y == 0 &&
+           gs->levels[0].cells[0][entry_x].captive_code ==
+               generated.cells[0][entry_x].captive_code);
+
+    free(gs);
+    free(memory);
+}
+
+static void test_import_live_captive_dungeon_snapshot(void) {
+    const size_t memory_size = 0x100000U;
+    const uint16_t ds = 0x1663;
+    const size_t base = (size_t)ds * 16U;
+    uint8_t *memory = calloc(1, memory_size);
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(memory && gs);
+    test_game_state_init_with_droids(gs, GAME_CAPTIVE, 1);
+    memset(memory + base + CAPTIVE_DOS_MAP_OFFSET, 0x1E,
+           CAPTIVE_DOS_MAP_SIZE);
+    for (size_t y = 8; y < 24; ++y)
+        memory[base + CAPTIVE_DOS_MAP_OFFSET + y * MAP_WIDTH + 16] = 0x80;
+    for (size_t x = 16; x < 28; ++x) {
+        memory[base + CAPTIVE_DOS_MAP_OFFSET + 16 * MAP_WIDTH + x] = 0x2C;
+        memory[base + CAPTIVE_DOS_MAP_OFFSET + 17 * MAP_WIDTH + x] = 0x80;
+    }
+    memory[base + CAPTIVE_DOS_POSITION_X_OFFSET] = 20;
+    memory[base + CAPTIVE_DOS_POSITION_Y_OFFSET] = 16;
+    memory[base + CAPTIVE_DOS_FACING_OFFSET] = DIR_SOUTH;
+    memory[base + CAPTIVE_DOS_MAP_OFFSET + 16 * MAP_WIDTH + 20] = 0xAC;
+    /* Runtime state-3 results admit 0x20, mark 0x80 as blocked, and
+     * preserve 0x1E as a nonnegative special step result. */
+    memory[base + CAPTIVE_DOS_MAP_OFFSET + 16 * MAP_WIDTH + 21] = 0x20;
+
+    assert(game_state_new_captive_dos_snapshot(gs, memory, memory_size, ds));
+    assert(gs->mode == STATE_GAME && gs->mission == 1 && gs->num_levels == 1);
+    assert(gs->party_x == 20 && gs->party_y == 16 &&
+           gs->party_dir == DIR_SOUTH);
+    assert(gs->captive_gm_ax == 0 && gs->captive_gm_bx == 0 &&
+           gs->captive_gm_cx == 0 && gs->captive_gm_dx == 0);
+    assert(gs->levels[0].cells[16][20].type == CELL_FLOOR &&
+           gs->levels[0].cells[16][20].captive_code == 0xAC);
+    assert(gs->levels[0].cells[16][21].type == CELL_FLOOR);
+    assert(gs->levels[0].cells[17][21].type == CELL_WALL);
+    assert(gs->levels[0].cells[17][21].captive_code == 0x80);
+    assert(gs->levels[0].cells[18][21].type == CELL_FLOOR);
+    assert(gs->levels[0].cells[18][21].captive_code == 0x1E);
+    assert(game_state_move_party(gs, 1, 0));
+    assert(gs->party_x == 21 && gs->party_y == 16);
+    assert(!game_state_new_captive_dos_snapshot(gs, memory, memory_size, 0xFFFF));
+    assert(gs->party_x == 21 && gs->party_y == 16);
+
+    free(gs);
+    free(memory);
+}
+
+static void test_import_live_snapshot_recovers_verified_gm_provenance(void) {
+    const size_t memory_size = 0x100000U;
+    const uint16_t ds = 0x1663;
+    const size_t base = (size_t)ds * 16U;
+    uint8_t *memory = calloc(1, memory_size);
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(memory && gs);
+    test_game_state_init_with_droids(gs, GAME_CAPTIVE, 1);
+
+    CaptiveDosGmParams params = {0u, 0u, 2u, 0u};
+    DungeonLevel generated;
+    assert(captive_gm_build_level_with_params(&generated, &params,
+                                               NULL, NULL) == 0);
+    size_t player_index = 18u * MAP_WIDTH + 23u;
+    assert((generated.cells[18][23].captive_code & 0x7Fu) == 0x2Eu);
+    for (size_t i = 0; i < CAPTIVE_DOS_MAP_SIZE; ++i)
+        memory[base + CAPTIVE_DOS_MAP_OFFSET + i] =
+            generated.cells[i / MAP_WIDTH][i % MAP_WIDTH].captive_code;
+
+    /* CAPPO can change only the high status bit while retaining the exact GM
+     * cell codes. Exercise that live-state difference without changing terrain. */
+    size_t changed_markers = 0;
+    for (size_t i = 0; i < CAPTIVE_DOS_MAP_SIZE && changed_markers < 29u; ++i) {
+        uint8_t *cell = &memory[base + CAPTIVE_DOS_MAP_OFFSET + i];
+        if (i != player_index && (*cell & 0x7Fu) == 0x1Eu) {
+            *cell ^= 0x80u;
+            ++changed_markers;
+        }
+    }
+    assert(changed_markers == 29u);
+    memory[base + CAPTIVE_DOS_POSITION_X_OFFSET] = 23u;
+    memory[base + CAPTIVE_DOS_POSITION_Y_OFFSET] = 18u;
+    memory[base + CAPTIVE_DOS_FACING_OFFSET] = DIR_SOUTH;
+    memory[base + CAPTIVE_DOS_MAP_OFFSET + player_index] = 0xAEu;
+    memory[CAPTIVE_DOS_GM_AX_PHYSICAL_OFFSET + 4u] = 2u;
+
+    assert(game_state_new_captive_dos_snapshot(gs, memory, memory_size, ds));
+    assert(gs->captive_gm_ax == 0u && gs->captive_gm_bx == 0u &&
+           gs->captive_gm_cx == 2u && gs->captive_gm_dx == 0u);
+    const MapCell *runtime_cell = &gs->levels[0].cells[18][23];
+    const MapCell *generated_cell = &generated.cells[18][23];
+    assert(runtime_cell->captive_code == 0xAEu);
+    assert(runtime_cell->gm_source_type == generated_cell->gm_source_type);
+    assert(runtime_cell->gm_selector == generated_cell->gm_selector);
+    assert(runtime_cell->captive_aux == generated_cell->captive_aux);
+
+    free(gs);
+    free(memory);
+}
+
+static void test_move_cooldown_advances_by_game_tick(void) {
+    GameState gs;
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
+    gs.move_cooldown = 2;
+    game_state_tick_move_cooldown(&gs);
+    assert(gs.move_cooldown == 1);
+    game_state_tick_move_cooldown(&gs);
+    assert(gs.move_cooldown == 0);
+    game_state_tick_move_cooldown(&gs);
+    assert(gs.move_cooldown == 0);
+    game_state_tick_move_cooldown(NULL);
+}
+
+static void test_native_move_cooldown_uses_host_clock(void) {
+    GameState gs;
+    GameMoveCooldownClock clock = {0};
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission(&gs, 1));
+    gs.move_cooldown = 2;
+
+    game_state_update_native_move_cooldown(&gs, &clock, 1000);
+    assert(gs.move_cooldown == 2);
+    game_state_update_native_move_cooldown(&gs, &clock, 1015);
+    assert(gs.move_cooldown == 2);
+    game_state_update_native_move_cooldown(&gs, &clock, 1016);
+    assert(gs.move_cooldown == 1);
+    game_state_update_native_move_cooldown(&gs, &clock, 1047);
+    assert(gs.move_cooldown == 0);
+    game_state_update_native_move_cooldown(&gs, &clock, 1048);
+    assert(gs.move_cooldown == 0);
+
+    gs.move_cooldown = 3;
+    gs.mode = STATE_PAUSE;
+    game_state_update_native_move_cooldown(&gs, &clock, 1100);
+    assert(gs.move_cooldown == 3 && clock.remainder_ms == 0);
+    gs.mode = STATE_GAME;
+    game_state_update_native_move_cooldown(&gs, &clock, 1115);
+    assert(gs.move_cooldown == 3);
+    game_state_update_native_move_cooldown(&gs, &clock, 1131);
+    assert(gs.move_cooldown == 2);
+    game_state_update_native_move_cooldown(&gs, &clock, 1500);
+    assert(gs.move_cooldown == 1);
 }
 
 static void test_puzzle_rejects_invalid_level(void) {
@@ -41,7 +428,7 @@ static void test_generated_missions_link_puzzles_to_locked_doors(void) {
     for (uint32_t seed = 0; seed < 32; seed++) {
         GameState gs;
         PuzzleList puzzles;
-        game_state_init(&gs, GAME_CAPTIVE, 1);
+        test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
         assert(game_state_new_mission_seeded(&gs, 1, seed));
 
         /* Level zero is the exterior landing zone and intentionally has no
@@ -112,7 +499,7 @@ static void test_generated_mission_progression_reaches_generators(void) {
     for (uint32_t seed = 0; seed < 256; seed++) {
         GameState gs;
         PuzzleList puzzles;
-        game_state_init(&gs, GAME_CAPTIVE, 1);
+        test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
         assert(game_state_new_mission_seeded(&gs, 1, seed));
         puzzle_init(&puzzles);
         for (int level = 0; level < gs.num_levels; level++)
@@ -169,7 +556,7 @@ static void test_generated_mission_progression_reaches_generators(void) {
 static void test_button_combo_solution_is_reachable(void) {
     GameState gs;
     PuzzleList puzzles = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.current_level = 0;
 
@@ -192,7 +579,7 @@ static void test_button_combo_solution_is_reachable(void) {
 static void test_teleporter_never_enters_blocked_cell(void) {
     GameState gs;
     PuzzleList puzzles = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.current_level = 0;
     for (int y = 0; y < MAP_HEIGHT; y++)
@@ -220,7 +607,7 @@ static void test_teleporter_never_enters_blocked_cell(void) {
 static void test_generated_teleporters_target_floor(void) {
     GameState gs;
     PuzzleList puzzles = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 3);
     assert(gs.num_levels >= 2);
     int lvl = gs.num_levels - 1;
@@ -401,7 +788,7 @@ static void test_generated_puzzles_do_not_overlap(void) {
 static void test_lethal_puzzle_hazards_enter_game_over(void) {
     GameState gs;
     PuzzleList puzzles = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.selected_droid = 0;
     gs.droids[0].hp = 1;
@@ -439,7 +826,7 @@ static void test_lethal_puzzle_hazards_enter_game_over(void) {
 static void test_puzzle_hazards_respect_shields(void) {
     GameState gs;
     PuzzleList puzzles = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.selected_droid = 0;
     gs.droids[0].hp = 100;
@@ -497,7 +884,7 @@ static void test_generated_triple_levers_use_all_eight_states(void) {
 
 static void test_combat_spawn_never_overlaps_active_creatures(void) {
     GameState gs;
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     for (int y = 0; y < MAP_HEIGHT; y++)
         for (int x = 0; x < MAP_WIDTH; x++)
@@ -543,7 +930,7 @@ static void test_combat_spawn_density_advances_by_two_groups_per_level(void) {
 
 static void test_combat_spawn_avoids_party_cell(void) {
     GameState gs;
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     for (int y = 0; y < MAP_HEIGHT; y++)
         for (int x = 0; x < MAP_WIDTH; x++)
@@ -576,7 +963,7 @@ static void move_to_stair(GameState *gs, CellType stair) {
 static void test_combat_respects_closed_doors(void) {
     static GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     gs.base_id = 3;
     game_state_new_mission(&gs, 17);
     gs.current_level = 0;
@@ -612,7 +999,7 @@ static void test_combat_respects_closed_doors(void) {
 static void test_combat_line_of_sight_respects_blocked_corners(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.current_level = 0;
     gs.party_x = 1;
@@ -639,7 +1026,7 @@ static void test_combat_line_of_sight_respects_blocked_corners(void) {
 static void test_combat_creatures_cannot_enter_party_tile(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.current_level = 0;
     gs.party_x = 1;
@@ -663,7 +1050,7 @@ static void test_combat_creatures_cannot_enter_party_tile(void) {
 static void test_combat_creatures_move_cardinally(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.current_level = 0;
     gs.party_x = 1;
@@ -685,7 +1072,7 @@ static void test_combat_creatures_move_cardinally(void) {
 static void test_combat_creature_collision_ignores_other_levels(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.current_level = 0;
     gs.party_x = 1;
@@ -711,7 +1098,7 @@ static void test_combat_creature_collision_ignores_other_levels(void) {
 static void test_combat_respawn_timer_runs_on_other_levels(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.current_level = 0;
     gs.party_x = 1;
@@ -733,7 +1120,7 @@ static void test_combat_respawn_timer_runs_on_other_levels(void) {
 static void test_combat_respawn_waits_for_party_cell(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     assert(game_state_new_mission(&gs, 1));
     gs.current_level = 1;
     gs.party_x = 3;
@@ -761,7 +1148,7 @@ static void test_combat_respawn_waits_for_party_cell(void) {
 static void test_combat_gold_reward_saturates(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.current_level = 0;
     gs.party_x = 1;
@@ -787,7 +1174,7 @@ static void test_combat_gold_reward_saturates(void) {
 static void test_combat_saturated_weapon_damage_stays_positive(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     assert(game_state_new_mission(&gs, 1));
     gs.current_level = 0;
     gs.party_x = 1;
@@ -815,16 +1202,16 @@ static void test_combat_saturated_weapon_damage_stays_positive(void) {
 static void test_combat_level_up_uses_pre_attack_xp(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.current_level = 0;
     gs.party_x = 1;
     gs.party_y = 1;
     gs.party_dir = DIR_EAST;
     gs.droids[0].xp = 900;
-    gs.droids[0].skill_levels[XP_SKILL_COUNT - 1] = 1;
+    gs.droids[0].character_values[2] = 1;
     gs.droids[1].xp = 100;
-    gs.droids[1].skill_levels[XP_SKILL_COUNT - 1] = 2;
+    gs.droids[1].character_values[2] = 2;
     gs.droids[0].weapons[0] = 13;
     gs.droids[0].weapon_damage = 0xFFFF;
 
@@ -846,7 +1233,7 @@ static void test_combat_level_up_uses_pre_attack_xp(void) {
 static void test_combat_attack_events_are_per_attack(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     assert(game_state_new_mission(&gs, 1));
     gs.current_level = 0;
     gs.party_x = 1;
@@ -878,7 +1265,7 @@ static void test_combat_attack_events_are_per_attack(void) {
 static void test_combat_uses_ranged_hand_when_melee_is_first(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.current_level = 0;
     gs.party_x = 1;
@@ -905,7 +1292,7 @@ static void test_combat_uses_damage_of_weapon_that_reaches_target(void) {
     CreatureList creatures = {0};
     ItemDatabase db;
     item_db_init(&db);
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     assert(game_state_new_mission(&gs, 1));
     gs.current_level = 0;
     gs.party_x = 1;
@@ -934,7 +1321,7 @@ static void test_combat_does_not_spend_energy_for_invalid_item_database(void) {
     GameState gs;
     CreatureList creatures = {0};
     ItemDatabase db = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     assert(game_state_new_mission(&gs, 1));
     gs.current_level = 0;
     gs.party_x = 1;
@@ -961,7 +1348,7 @@ static void test_combat_rejects_weapon_id_with_wrong_item_category(void) {
     CreatureList creatures = {0};
     ItemDatabase db;
     item_db_init(&db);
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     assert(game_state_new_mission(&gs, 1));
     gs.current_level = 0;
     gs.party_x = 1;
@@ -992,7 +1379,7 @@ static void test_grenade_is_not_consumed_without_item_data(void) {
     GameState gs;
     CreatureList creatures = {0};
     ItemDatabase db = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     assert(game_state_new_mission(&gs, 1));
     gs.current_level = 0;
     gs.party_x = 1;
@@ -1019,7 +1406,7 @@ static void test_grenade_rejects_id_with_wrong_item_category(void) {
     CreatureList creatures = {0};
     ItemDatabase db;
     item_db_init(&db);
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     assert(game_state_new_mission(&gs, 1));
     gs.current_level = 0;
     gs.party_x = 1;
@@ -1048,7 +1435,7 @@ static void test_grenade_rejects_id_with_wrong_item_category(void) {
 static void test_combat_respects_spray_weapon_range(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     assert(game_state_new_mission(&gs, 1));
     gs.current_level = 0;
     gs.party_x = 1;
@@ -1075,7 +1462,7 @@ static void test_combat_respects_spray_weapon_range(void) {
 static void test_combat_uses_original_ranged_weapon_ranges(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     assert(game_state_new_mission(&gs, 1));
     gs.current_level = 0;
     gs.party_x = 1;
@@ -1099,7 +1486,7 @@ static void test_combat_uses_original_ranged_weapon_ranges(void) {
 static void test_combat_spray_splash_awards_kill_progression(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     assert(game_state_new_mission(&gs, 1));
     gs.current_level = 0;
     gs.party_x = 1;
@@ -1108,7 +1495,7 @@ static void test_combat_spray_splash_awards_kill_progression(void) {
     gs.droids[0].weapons[0] = 33; /* spray weapon */
     gs.droids[0].weapon_damage = 0x0505;
     for (int i = 0; i < 4; ++i)
-        gs.droids[i].skill_levels[XP_SKILL_COUNT - 1] = 1;
+        gs.droids[i].character_values[2] = 1;
     for (int y = 0; y < MAP_HEIGHT; y++)
         for (int x = 0; x < MAP_WIDTH; x++)
             gs.levels[0].cells[y][x].type = CELL_FLOOR;
@@ -1134,13 +1521,13 @@ static void test_combat_spray_splash_awards_kill_progression(void) {
 static void test_combat_alternate_kill_path_awards_progression(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     assert(game_state_new_mission(&gs, 1));
     gs.current_level = 0;
     gs.party_x = 1;
     gs.party_y = 1;
     for (int i = 0; i < 4; ++i)
-        gs.droids[i].skill_levels[XP_SKILL_COUNT - 1] = 1;
+        gs.droids[i].character_values[2] = 1;
 
     Creature *target = &creatures.creatures[0];
     *target = (Creature){
@@ -1172,7 +1559,7 @@ static void test_combat_dead_droid_cannot_throw_grenade(void) {
     CreatureList creatures = {0};
     ItemDatabase db;
     item_db_init(&db);
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     assert(game_state_new_mission(&gs, 1));
     gs.current_level = 0;
     gs.party_x = 1;
@@ -1195,7 +1582,7 @@ static void test_combat_dead_droid_cannot_throw_grenade(void) {
 static void test_combat_melee_rejects_diagonal_target(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     assert(game_state_new_mission(&gs, 1));
     gs.current_level = 0;
     gs.party_x = 1;
@@ -1221,7 +1608,7 @@ static void test_combat_melee_rejects_diagonal_target(void) {
 static void test_combat_does_not_treat_non_weapon_as_ranged(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.current_level = 0;
     gs.party_x = 1;
@@ -1248,7 +1635,7 @@ static void test_combat_does_not_treat_non_weapon_as_ranged(void) {
 static void test_combat_requires_equipped_weapon(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.current_level = 0;
     gs.party_x = 1;
@@ -1275,7 +1662,7 @@ static void test_combat_requires_equipped_weapon(void) {
 static void test_combat_skips_destroyed_droids(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.current_level = 0;
     gs.party_x = 1;
@@ -1304,7 +1691,7 @@ static void test_combat_skips_destroyed_droids(void) {
 static void test_combat_shield_absorbs_before_body_damage(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.current_level = 0;
     gs.party_x = 1;
@@ -1342,7 +1729,7 @@ static void test_combat_shield_absorbs_before_body_damage(void) {
 static void test_combat_tick_enters_game_over_on_last_droid(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.current_level = 0;
     gs.party_x = 1;
@@ -1369,7 +1756,7 @@ static void test_combat_tick_enters_game_over_on_last_droid(void) {
 static void test_combat_ignores_invalid_creature_health(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.current_level = 0;
     gs.party_x = 1;
@@ -1392,7 +1779,7 @@ static void test_combat_ignores_invalid_creature_health(void) {
 static void test_combat_extreme_damage_does_not_wrap_hp(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.current_level = 0;
     gs.party_x = 1;
@@ -1418,7 +1805,7 @@ static void test_combat_extreme_damage_does_not_wrap_hp(void) {
 static void test_combat_does_not_heal_from_invalid_damage(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.current_level = 0;
     gs.party_x = 1;
@@ -1436,7 +1823,7 @@ static void test_combat_does_not_heal_from_invalid_damage(void) {
 
 static void test_combat_spawn_extreme_level_seed_is_defined(void) {
     GameState gs;
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     CreatureList creatures;
     combat_init(&creatures);
@@ -1449,7 +1836,7 @@ static void test_combat_spawn_extreme_level_seed_is_defined(void) {
 
 static void test_combat_spawn_normalizes_negative_creature_count(void) {
     GameState gs;
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
 
     CreatureList creatures;
@@ -1463,7 +1850,7 @@ static void test_combat_spawn_normalizes_negative_creature_count(void) {
 
 static void test_generator_counter_does_not_overflow(void) {
     GameState gs;
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.current_level = 0;
     gs.party_x = 1;
@@ -1479,7 +1866,7 @@ static void test_generator_counter_does_not_overflow(void) {
 static void test_combat_rejects_invalid_position_state(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.party_dir = 99;
     combat_interact(&gs, NULL);
@@ -1493,7 +1880,7 @@ static void test_combat_rejects_invalid_position_state(void) {
 
 static void test_first_mission_uses_architect_seed_zero(void) {
     static GameState gs;
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     assert(gs.base_id == 0);
     game_state_new_mission(&gs, 1);
     assert(gs.mission_seed == 0);
@@ -1502,7 +1889,7 @@ static void test_first_mission_uses_architect_seed_zero(void) {
 
 static void test_completed_captive_mission_enters_holomap(void) {
     GameState gs;
-    game_state_init(&gs, GAME_CAPTIVE, 9);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 9);
     assert(game_state_new_mission(&gs, 9));
     gs.generators_destroyed = gs.generators_total;
     assert(game_state_complete_mission(&gs));
@@ -1511,7 +1898,7 @@ static void test_completed_captive_mission_enters_holomap(void) {
 
 static void test_extreme_mission_seed_is_defined(void) {
     GameState gs;
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     gs.base_id = 17;
     game_state_new_mission(&gs, INT_MAX);
     assert(gs.mission == INT_MAX);
@@ -1521,7 +1908,7 @@ static void test_extreme_mission_seed_is_defined(void) {
 
 static void test_campaign_progression(void) {
     static GameState gs;
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     gs.base_id = 3;
     game_state_new_mission(&gs, 9);
     assert(!game_state_complete_mission(&gs));
@@ -1537,7 +1924,7 @@ static void test_campaign_progression(void) {
 
 static void test_mission_completion_rejects_overshot_generator_count(void) {
     GameState gs;
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     gs.generators_total = 3;
     gs.generators_destroyed = 4;
     assert(!game_state_complete_mission(&gs));
@@ -1546,7 +1933,7 @@ static void test_mission_completion_rejects_overshot_generator_count(void) {
 
 static void test_floor_change_rejects_corrupt_level_count(void) {
     GameState gs;
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     gs.num_levels = MAX_LEVELS + 1;
     gs.current_level = 0;
     assert(!game_state_change_floor(&gs, 1));
@@ -1555,7 +1942,7 @@ static void test_floor_change_rejects_corrupt_level_count(void) {
 static void test_generated_floor_connections(void) {
     for (uint32_t seed = 0; seed < 64; seed++) {
         GameState gs;
-        game_state_init(&gs, GAME_CAPTIVE, 1);
+        test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
         game_state_new_mission_seeded(&gs, 1, seed);
         assert(gs.mission_seed == seed);
         for (int level = 0; level + 1 < gs.num_levels; level++) {
@@ -1585,7 +1972,7 @@ static void test_generated_floor_connections(void) {
 static void test_floor_arrival_rejects_active_creature(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission_seeded(&gs, 1, 17);
 
     int down_x = -1, down_y = -1;
@@ -1629,7 +2016,7 @@ static void test_floor_arrival_rejects_active_creature(void) {
 static void test_combat_los_rejects_corrupt_level_count(void) {
     GameState gs;
     CreatureList creatures = {0};
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     game_state_new_mission(&gs, 1);
     gs.num_levels = MAX_LEVELS + 1;
     gs.current_level = MAX_LEVELS;
@@ -1646,13 +2033,24 @@ static void test_combat_los_rejects_corrupt_level_count(void) {
 
 static void test_init_normalizes_invalid_mission(void) {
     GameState gs;
-    game_state_init(&gs, GAME_CAPTIVE, 0);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 0);
     assert(gs.mission == 1);
-    game_state_init(&gs, GAME_CAPTIVE, -7);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, -7);
     assert(gs.mission == 1);
 }
 
 int main(void) {
+    test_captive_name_stats_match_cappo_initializer();
+    test_captive_character_commit_matches_cappo_fields();
+    test_captive_init_leaves_droids_uninitialized();
+    test_liberation_init_keeps_compatibility_roster();
+    test_first_base_iris_native_sequence();
+    test_generated_gm_door_requires_its_facing();
+    test_import_validated_captive_handoff();
+    test_import_live_captive_dungeon_snapshot();
+    test_import_live_snapshot_recovers_verified_gm_provenance();
+    test_move_cooldown_advances_by_game_tick();
+    test_native_move_cooldown_uses_host_clock();
     test_new_mission_rejects_null_state();
     test_generated_missions_link_puzzles_to_locked_doors();
     test_generated_mission_progression_reaches_generators();
@@ -1717,7 +2115,7 @@ int main(void) {
     test_floor_arrival_rejects_active_creature();
     test_combat_los_rejects_corrupt_level_count();
     static GameState gs;
-    game_state_init(&gs, GAME_CAPTIVE, 1);
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     gs.base_id = 3;
     game_state_new_mission(&gs, 17);
 
@@ -1760,10 +2158,20 @@ int main(void) {
     {
         GameState *cg = calloc(1, sizeof(*cg));
         assert(cg != NULL);
-        game_state_init(cg, GAME_CAPTIVE, 1);
+        test_game_state_init_with_droids(cg, GAME_CAPTIVE, 1);
         assert(game_state_new_captive_mission(cg, 1));
+        assert(cg->captive_gm_bx == 0 && cg->captive_gm_cx == 0 &&
+               cg->captive_gm_dx == 0);
         assert(cg->num_levels == 1);
         assert(cg->mode == STATE_GAME);
+        assert(cg->party_y == 0);
+        assert(cg->party_dir == DIR_SOUTH);
+        assert(cg->levels[0].cells[cg->party_y][cg->party_x].type == CELL_FLOOR);
+        /* This mission-only fixture's south neighbor is blocked; its east
+         * neighbor is the first CAPPO-classified clear step from the entry. */
+        assert(cg->party_x + 1 < MAP_WIDTH);
+        assert(cg->levels[0].cells[cg->party_y][cg->party_x + 1].type == CELL_FLOOR);
+        assert(game_state_move_party(cg, 1, 0));
         /* Real GM.EXE geometry: a mix of walls and floors, party on a floor cell. */
         int walls = 0, floors = 0;
         for (int y = 0; y < MAP_HEIGHT; y++)
@@ -1775,9 +2183,142 @@ int main(void) {
         assert(cg->levels[0].cells[cg->party_y][cg->party_x].type == CELL_FLOOR);
         /* Determinism per planet. */
         GameState *cg2 = calloc(1, sizeof(*cg2));
-        game_state_init(cg2, GAME_CAPTIVE, 1);
+        test_game_state_init_with_droids(cg2, GAME_CAPTIVE, 1);
         assert(game_state_new_captive_mission(cg2, 1));
         assert(memcmp(&cg->levels[0], &cg2->levels[0], sizeof(cg->levels[0])) == 0);
+        {
+            GameState *gm = calloc(1, sizeof(*gm));
+            CreatureList *entities = calloc(1, sizeof(*entities));
+            assert(gm && entities);
+            test_game_state_init_with_droids(gm, GAME_CAPTIVE, 1);
+            assert(game_state_new_captive_mission_with_gm_params(
+                gm, 1, 0u, 0u, 2u, 0u));
+            combat_init(entities);
+            assert(combat_import_captive_gm_entities(gm, entities));
+            assert(entities->num_creatures == 16);
+            bool reachable[MAP_HEIGHT][MAP_WIDTH] = {{false}};
+            int queue_x[MAP_WIDTH * MAP_HEIGHT];
+            int queue_y[MAP_WIDTH * MAP_HEIGHT];
+            int head = 0, tail = 0;
+            queue_x[tail] = gm->party_x;
+            queue_y[tail++] = gm->party_y;
+            reachable[gm->party_y][gm->party_x] = true;
+            while (head < tail) {
+                static const int step_x[4] = {0, 1, 0, -1};
+                static const int step_y[4] = {-1, 0, 1, 0};
+                int x = queue_x[head], y = queue_y[head++];
+                for (int d = 0; d < 4; ++d) {
+                    int nx = x + step_x[d], ny = y + step_y[d];
+                    CellType next_type = nx >= 0 && nx < MAP_WIDTH &&
+                                         ny >= 0 && ny < MAP_HEIGHT
+                        ? gm->levels[0].cells[ny][nx].type : CELL_WALL;
+                    if (nx < 0 || nx >= MAP_WIDTH || ny < 0 || ny >= MAP_HEIGHT ||
+                        reachable[ny][nx] ||
+                        (next_type != CELL_FLOOR && next_type != CELL_DOOR))
+                        continue;
+                    reachable[ny][nx] = true;
+                    queue_x[tail] = nx;
+                    queue_y[tail++] = ny;
+                }
+            }
+            for (int i = 0; i < entities->num_creatures; ++i) {
+                const Creature *creature = &entities->creatures[i];
+                const MapCell *cell =
+                    &gm->levels[0].cells[creature->y][creature->x];
+                assert(creature->type == CREATURE_TYPE20);
+                assert(creature->hp > 0 && creature->hp <= 255);
+                assert(creature->active && creature->level == 0);
+                assert(cell->captive_code == 0x9Eu &&
+                       cell->type == CELL_FLOOR && cell->flags == 0x80u);
+                assert(combat_cell_occupied(entities, 0,
+                                            creature->x, creature->y));
+                /* Treat ordinary doors as openable; locked doors remain
+                 * barriers so no key requirement is silently assumed. */
+                assert(reachable[creature->y][creature->x]);
+            }
+            static const int attack_dx[4] = {0, 1, 0, -1};
+            static const int attack_dy[4] = {-1, 0, 1, 0};
+            bool exercised_kill_and_entry = false;
+            for (int ci = 0; ci < entities->num_creatures &&
+                             !exercised_kill_and_entry; ++ci) {
+                Creature *target = &entities->creatures[ci];
+                for (int d = 0; d < 4; ++d) {
+                    int px = target->x - attack_dx[d];
+                    int py = target->y - attack_dy[d];
+                    if (px < 0 || px >= MAP_WIDTH || py < 0 || py >= MAP_HEIGHT ||
+                        !reachable[py][px] ||
+                        gm->levels[0].cells[py][px].type != CELL_FLOOR ||
+                        combat_cell_occupied(entities, 0, px, py))
+                        continue;
+                    gm->party_x = px;
+                    gm->party_y = py;
+                    gm->party_dir = (Direction)d;
+                    int hp_before_tick = 0;
+                    for (int di = 0; di < 4; ++di)
+                        hp_before_tick += gm->droids[di].hp;
+                    combat_tick(entities, gm);
+                    int hp_after_tick = 0;
+                    for (int di = 0; di < 4; ++di)
+                        hp_after_tick += gm->droids[di].hp;
+                    assert(hp_after_tick < hp_before_tick);
+                    assert(target->active && target->hp > 0);
+                    assert(target->x >= 0 && target->x < MAP_WIDTH &&
+                           target->y >= 0 && target->y < MAP_HEIGHT);
+                    assert(combat_droid_attack(gm, entities, 0));
+                    assert(target->hp == 0 && !target->active);
+                    assert(!combat_cell_occupied(entities, 0,
+                                                 target->x, target->y));
+                    assert(game_state_move_party(gm, attack_dx[d],
+                                                 attack_dy[d]));
+                    assert(gm->party_x == target->x &&
+                           gm->party_y == target->y);
+                    exercised_kill_and_entry = true;
+                    break;
+                }
+            }
+            assert(exercised_kill_and_entry);
+
+            combat_init(entities);
+            CreatureList before = *entities;
+            gm->levels[0].cells[0][0].captive_code ^= 1u;
+            assert(!combat_import_captive_gm_entities(gm, entities));
+            assert(memcmp(entities, &before, sizeof(before)) == 0);
+            free(entities);
+            free(gm);
+        }
+        {
+            GameState *ordinary = calloc(1, sizeof(*ordinary));
+            CreatureList *ordinary_entities =
+                calloc(1, sizeof(*ordinary_entities));
+            assert(ordinary && ordinary_entities);
+            test_game_state_init_with_droids(ordinary, GAME_CAPTIVE, 1);
+            assert(game_state_new_captive_mission(ordinary, 1));
+            DungeonLevel before_level = ordinary->levels[0];
+            combat_init(ordinary_entities);
+            /* The oracle-backed normal pipeline emits mixed, multi-instance
+             * spawn groups. Until their subcell/type semantics are decoded,
+             * reject the entire import without changing map or actors. */
+            assert(!combat_import_captive_gm_entities(
+                ordinary, ordinary_entities));
+            assert(ordinary_entities->num_creatures == 0);
+            assert(memcmp(&ordinary->levels[0], &before_level,
+                          sizeof(before_level)) == 0);
+            free(ordinary_entities);
+            free(ordinary);
+        }
+        GameState *cg3 = calloc(1, sizeof(*cg3));
+        assert(cg3 != NULL);
+        test_game_state_init_with_droids(cg3, GAME_CAPTIVE, 1);
+        assert(game_state_new_captive_mission_with_params(cg3, 1, 0, 1, 1));
+        assert(cg3->mission == 1 && cg3->captive_gm_cx == 1 &&
+               cg3->captive_gm_dx == 1);
+        int original_party_x = cg3->party_x;
+        int original_party_y = cg3->party_y;
+        assert(!game_state_new_captive_mission_with_params(cg3, 0, 0, 1, 1));
+        assert(!game_state_new_captive_mission_with_params(cg3, 11, 0, 1, 1));
+        assert(cg3->mission == 1 && cg3->party_x == original_party_x &&
+               cg3->party_y == original_party_y);
+        free(cg3);
         free(cg); free(cg2);
     }
 

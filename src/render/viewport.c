@@ -6,6 +6,8 @@
 #include "creature_sprite.h"
 #include "captive_viewport_descriptors.h"
 #include "captive_cappo_descriptors.h"
+#include "captive_iris.h"
+#include <stddef.h>
 #include <string.h>
 
 /* Captive's original viewport is a panel-based compositor: pre-projected
@@ -130,6 +132,72 @@ static const RangeParams range_params[] = {
     { .left_x = 47, .right_x = 96, .top_y = 45, .bottom_y = 79,
       .wall_width = 10, .wall_height = 35 },
 };
+
+static bool projected_cell_bounds(int range, int lateral,
+                                  int *left, int *top,
+                                  int *width, int *height) {
+    if (range < 1 || range > 4 || lateral < -2 || lateral > 2 ||
+        !left || !top || !width || !height) return false;
+    const RangeParams *rp = &range_params[range];
+    int total_w = rp->right_x - rp->left_x + 1;
+    int cells_at_range = range >= 3 ? 5 : 3;
+    int cell_w = total_w / cells_at_range;
+    int cell_left = rp->left_x + (lateral + cells_at_range / 2) * cell_w;
+    int door_w = cell_w * 2 / 3;
+    int door_h = rp->wall_height * 3 / 4;
+    *left = cell_left + (cell_w - door_w) / 2;
+    *top = rp->top_y + rp->wall_height - door_h;
+    *width = door_w;
+    *height = door_h;
+    return door_w > 0 && door_h > 0;
+}
+
+static void draw_iris_sprite(const TextureAtlas *atlas, uint32_t *framebuffer,
+                             int fb_width, int fb_height,
+                             int x, int y, int width, int height,
+                             bool open) {
+    if (!atlas || !framebuffer || atlas->door_sheet < 0 ||
+        width <= 0 || height <= 0) return;
+    const Texture *tex = gfx_get(&atlas->gfx, atlas->door_sheet);
+    if (!tex || !tex->indices || tex->width < 320 || tex->height < 64) return;
+
+    /* DOORS1.PL5 contains the green iris states in its top row. Use its
+     * closed and open artwork directly; the alternate middle frame is kept
+     * for the original animation system, which is not yet ported. */
+    int source_x = open ? 256 : 128;
+    for (int dy = 0; dy < height; ++dy) {
+        int sy = dy * 64 / height;
+        int py = CAPTIVE_VIEWPORT_Y + y + dy;
+        if (py < 0 || py >= fb_height) continue;
+        for (int dx = 0; dx < width; ++dx) {
+            int sx = source_x + dx * 64 / width;
+            int px = CAPTIVE_VIEWPORT_X + x + dx;
+            if (px < 0 || px >= fb_width) continue;
+            size_t source = (size_t)sy * (size_t)tex->width + (size_t)sx;
+            if (tex->indices[source] == 0) continue;
+            framebuffer[(size_t)py * (size_t)fb_width + (size_t)px] =
+                tex->pixels[source];
+        }
+    }
+}
+
+static void render_iris_cells(const CaptiveViewWindow *window,
+                              const TextureAtlas *atlas,
+                              uint32_t *framebuffer,
+                              int fb_width, int fb_height) {
+    for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
+        if (window->hidden[i]) continue;
+        const MapCell *cell = &window->visible[i];
+        if (!captive_iris_is_locked(cell->type) &&
+            !captive_iris_is_open(cell->type)) continue;
+        int x, y, w, h;
+        if (!projected_cell_bounds(captive_visible_cell_positions[i].forward,
+                                   captive_visible_cell_positions[i].lateral,
+                                   &x, &y, &w, &h)) continue;
+        draw_iris_sprite(atlas, framebuffer, fb_width, fb_height,
+                         x, y, w, h, captive_iris_is_open(cell->type));
+    }
+}
 
 /* Draw a floor/ceiling strip for a cell at a given range.
  * Samples from the PL5 panel sheet to get authentic textures. */
@@ -272,6 +340,60 @@ static const MapCell *visible_cell_at(const CaptiveViewWindow *window,
     return NULL;
 }
 
+bool viewport_iris_button_at(const GameState *gs, int canvas_x, int canvas_y,
+                             int *map_x, int *map_y, unsigned *corner) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || gs->current_level < 0 ||
+        gs->current_level >= gs->num_levels || gs->current_level >= MAX_LEVELS ||
+        gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST ||
+        canvas_x < CAPTIVE_VIEWPORT_X ||
+        canvas_x >= CAPTIVE_VIEWPORT_X + CAPTIVE_VIEWPORT_WIDTH ||
+        canvas_y < CAPTIVE_VIEWPORT_Y ||
+        canvas_y >= CAPTIVE_VIEWPORT_Y + CAPTIVE_VIEWPORT_HEIGHT)
+        return false;
+
+    CaptiveViewWindow window;
+    captive_view_window_build(gs, &window);
+    static const int fwd_dx[4] = {0, 1, 0, -1};
+    static const int fwd_dy[4] = {-1, 0, 1, 0};
+    /* Match captive_view_window_build(): positive lateral points to the
+     * player's right, the forward vector rotated clockwise. */
+    static const int lat_dx[4] = {1, 0, -1, 0};
+    static const int lat_dy[4] = {0, 1, 0, -1};
+    int direction = (int)gs->party_dir;
+
+    for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
+        if (window.hidden[i]) continue;
+        CellType type = window.visible[i].type;
+        if (!captive_iris_is_locked(type) && !captive_iris_is_open(type)) continue;
+        int forward = captive_visible_cell_positions[i].forward;
+        int lateral = captive_visible_cell_positions[i].lateral;
+        int x, y, w, h;
+        if (!projected_cell_bounds(forward, lateral, &x, &y, &w, &h)) continue;
+        x += CAPTIVE_VIEWPORT_X;
+        y += CAPTIVE_VIEWPORT_Y;
+        int hot_w = w / 4;
+        int hot_h = h / 4;
+        if (hot_w < 4) hot_w = 4;
+        if (hot_h < 4) hot_h = 4;
+        int local_x = canvas_x - x;
+        int local_y = canvas_y - y;
+        unsigned selected;
+        if (local_x < hot_w && local_y < hot_h) selected = 0u;
+        else if (local_x >= w - hot_w && local_y < hot_h) selected = 1u;
+        else if (local_x < hot_w && local_y >= h - hot_h) selected = 2u;
+        else if (local_x >= w - hot_w && local_y >= h - hot_h) selected = 3u;
+        else continue;
+
+        if (map_x) *map_x = gs->party_x + fwd_dx[direction] * forward +
+                             lat_dx[direction] * lateral;
+        if (map_y) *map_y = gs->party_y + fwd_dy[direction] * forward +
+                             lat_dy[direction] * lateral;
+        if (corner) *corner = selected;
+        return true;
+    }
+    return false;
+}
+
 int viewport_descriptor_source_sheet(const TextureAtlas *atlas,
                                      uint8_t source_bank) {
     if (!atlas) return -1;
@@ -402,7 +524,8 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
                                 work, CAPTIVE_DOS_VIEW_STRIDE);
 
             if (cell->type == CELL_WALL || cell->type == CELL_DOOR ||
-                cell->type == CELL_DOOR_LOCKED) {
+                cell->type == CELL_DOOR_LOCKED ||
+                captive_iris_is_locked(cell->type)) {
                 int wall_id = original_wall_descriptor(range, lateral);
                 if (wall_id >= 0) {
                     int face = (window->facing + 2) & 3;
@@ -429,6 +552,7 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
                 work[(size_t)y * CAPTIVE_DOS_VIEW_STRIDE + (size_t)x];
         }
     }
+    render_iris_cells(window, atlas, framebuffer, fb_width, fb_height);
 }
 
 void viewport_render(const CaptiveViewWindow *window,
@@ -482,7 +606,7 @@ void viewport_render(const CaptiveViewWindow *window,
         int cell_left = rp->left_x + center_offset * cell_w;
         int cell_right = cell_left + cell_w - 1;
 
-        if (cell->type == CELL_WALL) {
+        if (cell->type == CELL_WALL || captive_iris_is_locked(cell->type)) {
             uint8_t seg = cell->ca_segments;
             if (seg == 0 || seg == 0x1F) {
                 /* Full wall or no segment data — draw solid */
@@ -750,6 +874,7 @@ void viewport_render(const CaptiveViewWindow *window,
             }
         }
     }
+    render_iris_cells(window, atlas, framebuffer, fb_width, fb_height);
 }
 
 void viewport_render_creatures(const GameState *gs, const CreatureList *cl,

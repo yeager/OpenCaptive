@@ -4,6 +4,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+static void put_word(uint8_t *memory, size_t offset, uint16_t value) {
+    memory[offset] = (uint8_t)value;
+    memory[offset + 1U] = (uint8_t)(value >> 8);
+}
+
 int main(void) {
     uint8_t *memory = calloc(1, 0x100000u);
     assert(memory);
@@ -18,10 +23,419 @@ int main(void) {
     assert(captive_dos_map_decode(memory, 0x100000u, ds, &state));
     assert(state.player_x == 4 && state.player_y == 5);
     assert(state.facing == 3);
+    put_word(memory, CAPTIVE_DOS_GM_AX_PHYSICAL_OFFSET, 0x0001);
+    put_word(memory, CAPTIVE_DOS_GM_BX_PHYSICAL_OFFSET, 0x0006);
+    put_word(memory, CAPTIVE_DOS_GM_CX_PHYSICAL_OFFSET, 0x0001);
+    put_word(memory, CAPTIVE_DOS_GM_DX_PHYSICAL_OFFSET, 0x0001);
+    CaptiveDosGmParams params;
+    assert(captive_dos_gm_params_decode(memory, 0x100000u, &params));
+    assert(params.ax == 1 && params.bx == 6 && params.cx == 1 && params.dx == 1);
+    /* A parameter record alone is not a dungeon handoff. */
+    CaptiveDosMapState handoff_map;
+    assert(!captive_dos_dungeon_handoff_decode(memory, 0x100000u,
+                                               &handoff_map, &params));
+    memory[base + CAPTIVE_DOS_POSITION_X_OFFSET] = 7;
+    memory[base + CAPTIVE_DOS_POSITION_Y_OFFSET] = 0;
+    memory[base + CAPTIVE_DOS_MAP_OFFSET + 7] = 0xA0;
+    /* The handoff decoder is bound to the documented fixed DGROUP, not this
+     * unrelated active segment. */
+    assert(!captive_dos_dungeon_handoff_decode(memory, 0x100000u,
+                                               &handoff_map, &params));
+    memory[base + CAPTIVE_DOS_POSITION_X_OFFSET] = 4;
+    memory[base + CAPTIVE_DOS_POSITION_Y_OFFSET] = 5;
+    memory[base + CAPTIVE_DOS_MAP_OFFSET + 7] = 0x1F;
+    memory[base + CAPTIVE_DOS_MAP_OFFSET + 7] = 0xA0;
+    put_word(memory, CAPTIVE_DOS_GM_AX_PHYSICAL_OFFSET, 0);
+    put_word(memory, CAPTIVE_DOS_GM_BX_PHYSICAL_OFFSET, 0);
+    put_word(memory, CAPTIVE_DOS_GM_CX_PHYSICAL_OFFSET, 2);
+    put_word(memory, CAPTIVE_DOS_GM_DX_PHYSICAL_OFFSET, 0);
+    assert(captive_dos_gm_params_decode(memory, 0x100000u, &params));
+    assert(params.ax == 0 && params.bx == 0 && params.cx == 2 &&
+           params.dx == 0);
+    assert(!captive_dos_gm_params_decode(memory, 0xFFFFu, &params));
+    /* A valid checkpoint is accepted only from the documented dungeon DGROUP. */
+    const size_t dungeon_base =
+        (size_t)CAPTIVE_DOS_DGROUP_SEGMENT * 16U;
+    memory[dungeon_base + CAPTIVE_DOS_POSITION_X_OFFSET] = 9;
+    memory[dungeon_base + CAPTIVE_DOS_POSITION_Y_OFFSET] = 0;
+    memory[dungeon_base + CAPTIVE_DOS_FACING_OFFSET] = 1;
+    memory[dungeon_base + CAPTIVE_DOS_MAP_OFFSET + 9] = 0x1E;
+    assert(captive_dos_dungeon_handoff_decode(memory, 0x100000u,
+                                              &handoff_map, &params));
+    assert(handoff_map.ds_segment == CAPTIVE_DOS_DGROUP_SEGMENT &&
+           handoff_map.player_x == 9 && handoff_map.player_y == 0 &&
+           params.ax == 0 && params.bx == 0 && params.cx == 2 &&
+           params.dx == 0);
+    memory[dungeon_base + CAPTIVE_DOS_POSITION_Y_OFFSET] = 1;
+    assert(!captive_dos_dungeon_handoff_decode(memory, 0x100000u,
+                                               &handoff_map, &params));
+
+    /* A real running dungeon can be several steps past GM's initial 0x20
+     * marker and live in CAPPO's active segment. Admit only its richer map
+     * signature; the all-0x1E navigation placeholder must remain rejected. */
+    const uint16_t runtime_ds = 0x1663;
+    const size_t runtime_base = (size_t)runtime_ds * 16U;
+    memset(memory + runtime_base + CAPTIVE_DOS_MAP_OFFSET, 0x1E,
+           CAPTIVE_DOS_MAP_SIZE);
+    for (size_t i = 0; i < 16; ++i)
+        memory[runtime_base + CAPTIVE_DOS_MAP_OFFSET + 64u * (8u + i) + 16u] = 0x80;
+    for (size_t i = 0; i < 12; ++i)
+        memory[runtime_base + CAPTIVE_DOS_MAP_OFFSET + 64u * 16u + 16u + i] = 0x2C;
+    for (size_t i = 0; i < 12; ++i)
+        memory[runtime_base + CAPTIVE_DOS_MAP_OFFSET + 64u * 17u + 16u + i] = 0x20;
+    memory[runtime_base + CAPTIVE_DOS_POSITION_X_OFFSET] = 20;
+    memory[runtime_base + CAPTIVE_DOS_POSITION_Y_OFFSET] = 16;
+    memory[runtime_base + CAPTIVE_DOS_FACING_OFFSET] = 2;
+    memory[runtime_base + CAPTIVE_DOS_MAP_OFFSET + 64u * 16u + 20u] = 0xAC;
+    assert(captive_dos_dungeon_snapshot_decode(memory, 0x100000u,
+                                                 runtime_ds, &handoff_map));
+    assert(handoff_map.ds_segment == runtime_ds && handoff_map.player_x == 20 &&
+           handoff_map.player_y == 16 &&
+           handoff_map.cells[16u * 64u + 20u] == 0xAC);
+    memset(memory + runtime_base + CAPTIVE_DOS_MAP_OFFSET, 0x1E,
+           CAPTIVE_DOS_MAP_SIZE);
+    assert(!captive_dos_dungeon_snapshot_decode(memory, 0x100000u,
+                                                  runtime_ds, &handoff_map));
+
+    const uint16_t cs = 0x0824;
+    const size_t code_base = (size_t)cs * 16U;
+    memory[code_base + CAPTIVE_DOS_POINTER_X_CS_OFFSET] = 0x30;
+    memory[code_base + CAPTIVE_DOS_POINTER_X_CS_OFFSET + 1] = 0x01;
+    memory[code_base + CAPTIVE_DOS_POINTER_Y_CS_OFFSET] = 0xC6;
+    memory[code_base + CAPTIVE_DOS_POINTER_Y_CS_OFFSET + 1] = 0x00;
+    CaptiveDosPointerState pointer;
+    assert(captive_dos_pointer_decode(memory, 0x100000u, cs, &pointer));
+    assert(pointer.x == 304 && pointer.y == 198);
+    memory[code_base + CAPTIVE_DOS_POINTER_X_CS_OFFSET] = 0x31;
+    assert(!captive_dos_pointer_decode(memory, 0x100000u, cs, &pointer));
+    memory[base + CAPTIVE_DOS_NAV_SCALE_OFFSET] = 8;
+    memory[base + CAPTIVE_DOS_NAV_X_OFFSET] = 0x48;
+    memory[base + CAPTIVE_DOS_NAV_Y_OFFSET] = 0x38;
+    memory[base + CAPTIVE_DOS_NAV_TRACKING_OFFSET] = 0x04;
+    memory[base + CAPTIVE_DOS_NAV_MARKER_MASK_OFFSET] = 0x03;
+    memory[base + CAPTIVE_DOS_NAV_MARKER_ENABLED_OFFSET] = 0x01;
+    CaptiveDosNavigationState nav;
+    assert(captive_dos_navigation_decode(memory, 0x100000u, ds, &nav));
+    assert(nav.scale == 8 && nav.x == 0x48 && nav.y == 0x38);
+    assert(nav.tracking == 4);
+    assert(nav.marker_mask == 3 && nav.marker_enabled);
+    memory[base + CAPTIVE_DOS_NAV_X_OFFSET] = 0x44;
+    assert(captive_dos_navigation_decode(memory, 0x100000u, ds, &nav));
+    assert(nav.x == 0x44); /* one original keypad-left step */
+    const uint16_t nav_ds = 0x1663;
+    const size_t nav_base = (size_t)nav_ds * 16U;
+    CaptiveDosFlightWords flight_words;
+    put_word(memory, nav_base + CAPTIVE_DOS_FLIGHT_WORD_98CE_OFFSET, 0x003A);
+    put_word(memory, nav_base + CAPTIVE_DOS_FLIGHT_WORD_98D0_OFFSET, 0x0020);
+    put_word(memory, nav_base + CAPTIVE_DOS_FLIGHT_WORD_98D6_OFFSET, 0xFFFF);
+    put_word(memory, nav_base + CAPTIVE_DOS_FLIGHT_WORD_98DE_OFFSET, 0xFFFF);
+    put_word(memory, nav_base + CAPTIVE_DOS_FLIGHT_WORD_98E0_OFFSET, 1);
+    assert(captive_dos_flight_words_decode(memory, 0x100000u, nav_ds,
+                                           &flight_words));
+    assert(flight_words.word_98ce == 0x003A &&
+           flight_words.word_98d0 == 0x0020 &&
+           flight_words.word_98d6 == 0xFFFF &&
+           flight_words.word_98de == 0xFFFF &&
+           flight_words.word_98e0 == 1);
+    assert(!captive_dos_flight_route_arrived(&flight_words));
+    flight_words.word_98de = 1;
+    flight_words.word_98e0 = 6;
+    assert(captive_dos_flight_route_arrived(&flight_words));
+    flight_words.word_98de = CAPTIVE_DOS_FLIGHT_ROUTE_COUNT + 1u;
+    assert(!captive_dos_flight_route_arrived(&flight_words));
+    assert(!captive_dos_flight_route_arrived(NULL));
+    put_word(memory, nav_base + CAPTIVE_DOS_FLIGHT_WORD_98CE_OFFSET, 0x0020);
+    put_word(memory, nav_base + CAPTIVE_DOS_FLIGHT_WORD_98E0_OFFSET, 0);
+    assert(captive_dos_flight_words_decode(memory, 0x100000u, nav_ds,
+                                           &flight_words));
+    assert(flight_words.word_98ce == flight_words.word_98d0 &&
+           flight_words.word_98e0 == 0 &&
+           flight_words.word_98d6 == 0xFFFF &&
+           flight_words.word_98de == 0xFFFF);
+    assert(!captive_dos_flight_words_decode(memory, 0xFFFFFu, nav_ds,
+                                            &flight_words));
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_SYMBOL_TABLE_OFFSET, 0xC100);
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_SYMBOL_TABLE_OFFSET + 52U,
+             0xC100); /* '0' is glyph index 26, after A..Z. */
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_SYMBOL_TABLE_OFFSET + 72U,
+             0xC100); /* ':' is glyph index 36. */
+    put_word(memory, nav_base + 0xC100, 0);
+    put_word(memory, nav_base + 0xC102, 6);
+    put_word(memory, nav_base + 0xC104, 0xFFFF);
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_VECTOR_STYLE_OFFSET, 4);
+    put_word(memory, nav_base + 0xCD54, 0xCE00);
+    put_word(memory, nav_base + 0xCD5A, 0xCE20);
+    put_word(memory, nav_base + 0xCE00, 1); /* CAPPO loop count minus one */
+    put_word(memory, nav_base + 0xCE02, 0xFFFD);
+    put_word(memory, nav_base + 0xCE04, 0xFFFE);
+    put_word(memory, nav_base + 0xCE06, 4);
+    put_word(memory, nav_base + 0xCE08, 5);
+    put_word(memory, nav_base + 0xCE20, 0);
+    put_word(memory, nav_base + 0xCE22, 0);
+    put_word(memory, nav_base + 0xCE24, 0);
+    CaptiveDosNavigationPoint glyph_points[4];
+    size_t glyph_point_count = 0;
+    assert(captive_dos_navigation_glyph_decode(
+        memory, 0x100000u, nav_ds, 'A', glyph_points, 4,
+        &glyph_point_count));
+    assert(glyph_point_count == 3);
+    assert(glyph_points[0].x == -3 && glyph_points[0].y == -2);
+    assert(glyph_points[0].starts_group);
+    assert(glyph_points[1].x == 4 && glyph_points[1].y == 5);
+    assert(!glyph_points[1].starts_group);
+    assert(glyph_points[2].x == 0 && glyph_points[2].y == 0);
+    assert(glyph_points[2].starts_group);
+    uint8_t nav_work[CAPTIVE_DOS_NAV_WORK_WIDTH *
+                     CAPTIVE_DOS_NAV_WORK_HEIGHT] = {0};
+    assert(captive_dos_navigation_glyph_plot(
+        memory, 0x100000u, nav_ds, 'A', 10, 10, 0x18,
+        nav_work, sizeof(nav_work)));
+    assert(nav_work[8U * CAPTIVE_DOS_NAV_WORK_WIDTH + 7U] == 0x18);
+    assert(nav_work[15U * CAPTIVE_DOS_NAV_WORK_WIDTH + 14U] == 0x18);
+    assert(nav_work[10U * CAPTIVE_DOS_NAV_WORK_WIDTH + 10U] == 0x18);
+    assert(nav_work[8U * CAPTIVE_DOS_NAV_WORK_WIDTH + 8U] == 0);
+    memset(nav_work, 0, sizeof(nav_work));
+    assert(captive_dos_navigation_glyph_plot(
+        memory, 0x100000u, nav_ds, 'A', 143, 111, 0x11,
+        nav_work, sizeof(nav_work)));
+    assert(nav_work[109U * CAPTIVE_DOS_NAV_WORK_WIDTH + 140U] == 0x11);
+    assert(nav_work[111U * CAPTIVE_DOS_NAV_WORK_WIDTH + 143U] == 0x11);
+    size_t clipped_visible_points = 0;
+    for (size_t i = 0; i < sizeof(nav_work); ++i)
+        clipped_visible_points += nav_work[i] != 0;
+    assert(clipped_visible_points == 2);
+
+    /* CAPPO 0xD38A marker pixels require DS:5E8C bit zero and use white. */
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_MARKER_ENABLED_OFFSET, 0);
+    memory[code_base + 0x000A] = 0;
+    uint8_t chunky[CAPTIVE_DOS_NAV_WORK_WIDTH *
+                   CAPTIVE_DOS_NAV_WORK_HEIGHT] = {0};
+    assert(captive_dos_navigation_marker_plot(
+        memory, 0x100000u, nav_ds, cs, 9, 2,
+        chunky, sizeof(chunky)));
+    assert(chunky[2U * CAPTIVE_DOS_NAV_WORK_WIDTH + 9U] == 0);
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_MARKER_ENABLED_OFFSET, 1);
+    assert(captive_dos_navigation_marker_plot(
+        memory, 0x100000u, nav_ds, cs, 9, 2,
+        chunky, sizeof(chunky)));
+    assert(chunky[2U * CAPTIVE_DOS_NAV_WORK_WIDTH + 9U] == 0x1F);
+
+    /* CAPPO 0xD74C's chunky branch writes the supplied color index. */
+    memset(chunky, 0, sizeof(chunky));
+    assert(captive_dos_navigation_pixel_plot(
+        memory, 0x100000u, nav_ds, cs, 9, 2, 0x18,
+        chunky, sizeof(chunky)));
+    assert(chunky[2U * CAPTIVE_DOS_NAV_WORK_WIDTH + 9U] == 0x18);
+
+    /* D74C gets the mask from DS and color plane pattern from CS. */
+    memory[code_base + 0x000A] = 1;
+    memory[nav_base + 0x144E + 6U] = 0x40;
+    memory[code_base + 0x10AD + 0x18] = 0xA0;
+    uint8_t planes[CAPTIVE_DOS_NAV_PLANE_BUFFER_SIZE];
+    memset(planes, 0xFF, sizeof(planes));
+    assert(captive_dos_navigation_pixel_plot(
+        memory, 0x100000u, nav_ds, cs, 9, 2, 0x18,
+        planes, sizeof(planes)));
+    size_t pixel_byte = (2U * CAPTIVE_DOS_NAV_WORK_WIDTH + 9U) >> 3;
+    assert(planes[0x1A40u + pixel_byte] == 0xFF);
+    assert(planes[0x1180u + pixel_byte] == 0xBF);
+    assert(planes[0x08C0u + pixel_byte] == 0xFF);
+    assert(planes[pixel_byte] == 0xBF);
+    planes[0x1A40u + pixel_byte] |= 0x80;
+    assert(captive_dos_navigation_pixel_plot(
+        memory, 0x100000u, nav_ds, cs, 9, 2, 0x18,
+        planes, sizeof(planes)));
+    assert(planes[0x1A40u + pixel_byte] == 0xFF);
+    assert(!captive_dos_navigation_pixel_plot(
+        memory, 0x100000u, nav_ds, cs, 9, 2, 0x18,
+        planes, sizeof(planes) - 1U));
+    assert(captive_dos_navigation_pixel_plot(
+        memory, 0x100000u, nav_ds, cs, 0x90, 2, 0x18,
+        planes, sizeof(planes)));
+
+    assert(!captive_dos_navigation_glyph_plot(
+        memory, 0x100000u, nav_ds, 'A', 10, 10, 0x18,
+        nav_work, sizeof(nav_work) - 1U));
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_POINT_SET_A_OFFSET,
+             0xFE00); /* -512 */
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_POINT_SET_A_OFFSET + 2U,
+             0xEE00); /* -4608 */
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_POINT_SET_A_OFFSET + 4U,
+             0x0100);
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_POINT_SET_A_OFFSET + 6U,
+             0xFEFF); /* -257 */
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_POINT_SET_A_OFFSET + 8U,
+             0x7FFF);
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_POINT_SET_A_OFFSET + 10U,
+             0x7FFF);
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_POINT_SET_A_METADATA_OFFSET + 3U,
+             1);
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_POINT_SET_A_METADATA_OFFSET + 7U,
+             2);
+    memory[nav_base + CAPTIVE_DOS_NAV_MARKER_TYPES_OFFSET] = 1;
+    memory[nav_base + CAPTIVE_DOS_NAV_MARKER_TYPES_OFFSET + 2U] = 2;
+    CaptiveDosNavigationMapPoint raw_nav_points[CAPTIVE_DOS_NAV_POINT_SET_B_COUNT];
+    size_t raw_nav_point_count = 0;
+    assert(captive_dos_navigation_point_set_decode(
+        memory, 0x100000u, nav_ds, CAPTIVE_DOS_NAV_POINTS_A,
+        raw_nav_points, CAPTIVE_DOS_NAV_POINT_SET_B_COUNT,
+        &raw_nav_point_count));
+    assert(raw_nav_point_count == CAPTIVE_DOS_NAV_POINT_SET_A_COUNT);
+    assert(raw_nav_points[0].world_x == -512 &&
+           raw_nav_points[0].world_y == -4608);
+    assert(raw_nav_points[0].marker_type == 1);
+    assert(raw_nav_points[1].marker_type == 2);
+    assert(raw_nav_points[2].marker_type == 0);
+    assert(!captive_dos_navigation_point_set_decode(
+        memory, 0x100000u, nav_ds, CAPTIVE_DOS_NAV_POINTS_A,
+        raw_nav_points, CAPTIVE_DOS_NAV_POINT_SET_A_COUNT - 1U,
+        &raw_nav_point_count));
+    assert(captive_dos_navigation_point_set_decode(
+        memory, 0x100000u, nav_ds, CAPTIVE_DOS_NAV_POINTS_B,
+        raw_nav_points, CAPTIVE_DOS_NAV_POINT_SET_B_COUNT,
+        &raw_nav_point_count));
+    assert(raw_nav_point_count == CAPTIVE_DOS_NAV_POINT_SET_B_COUNT);
+    assert(captive_dos_navigation_point_set_decode(
+        memory, 0x100000u, nav_ds, CAPTIVE_DOS_NAV_POINTS_A,
+        raw_nav_points, CAPTIVE_DOS_NAV_POINT_SET_B_COUNT,
+        &raw_nav_point_count));
+    static const uint16_t set_a_callbacks[CAPTIVE_DOS_NAV_CALLBACK_SCALE_COUNT] = {
+        0xD4BF, 0xD4A4, 0xD489, 0xD46E, 0xD456, 0xD3C7, 0xD338,
+        0xD34C, 0xD34C,
+    };
+    static const uint16_t set_b_callbacks[CAPTIVE_DOS_NAV_CALLBACK_SCALE_COUNT] = {
+        0xD489, 0xD46E, 0xD456, 0xD3C7, 0xD338, 0xD34C, 0xD34C,
+        0xD532, 0xD532,
+    };
+    for (size_t i = 0; i < CAPTIVE_DOS_NAV_CALLBACK_SCALE_COUNT; ++i) {
+        put_word(memory, nav_base + CAPTIVE_DOS_NAV_POINT_SET_A_CALLBACKS_OFFSET +
+                          i * 2U, set_a_callbacks[i]);
+        put_word(memory, nav_base + CAPTIVE_DOS_NAV_POINT_SET_B_CALLBACKS_OFFSET +
+                          i * 2U, set_b_callbacks[i]);
+    }
+    CaptiveDosNavigationCallbacks callbacks;
+    assert(captive_dos_navigation_callbacks_decode(
+        memory, 0x100000u, nav_ds, CAPTIVE_DOS_NAV_POINTS_A, &callbacks));
+    assert(callbacks.code_offsets[0] == 0xD4BF &&
+           callbacks.code_offsets[7] == 0xD34C &&
+           callbacks.code_offsets[8] == 0xD34C);
+    assert(captive_dos_navigation_callbacks_decode(
+        memory, 0x100000u, nav_ds, CAPTIVE_DOS_NAV_POINTS_B, &callbacks));
+    assert(callbacks.code_offsets[0] == 0xD489 &&
+           callbacks.code_offsets[6] == 0xD34C &&
+           callbacks.code_offsets[7] == 0xD532 &&
+           callbacks.code_offsets[8] == 0xD532);
+    assert(!captive_dos_navigation_callbacks_decode(
+        memory, 0x100000u, nav_ds, (CaptiveDosNavigationPointSet)99,
+        &callbacks));
+    CaptiveDosNavigationState projection_state = {
+        .scale = 8, .x = 0x48, .y = 0x38, .tracking = 0,
+        .marker_mask = 1, .marker_enabled = true,
+    };
+    CaptiveDosNavigationScreenPoint projected_nav_points[
+        CAPTIVE_DOS_NAV_POINT_SET_B_COUNT];
+    assert(captive_dos_navigation_points_project(
+        raw_nav_points, 3, &projection_state, projected_nav_points,
+        CAPTIVE_DOS_NAV_POINT_SET_B_COUNT));
+    assert(projected_nav_points[0].x == 70 &&
+           projected_nav_points[0].y == 38 &&
+           projected_nav_points[0].visible);
+    assert(projected_nav_points[1].x == 73 &&
+           projected_nav_points[1].y == 54 &&
+           projected_nav_points[1].visible);
+    assert(projected_nav_points[2].x == 199 &&
+           projected_nav_points[2].y == 183 &&
+           !projected_nav_points[2].visible);
+    bool marker_active = false;
+    assert(captive_dos_navigation_marker_active(
+        memory, 0x100000u, nav_ds, &projection_state, 1, &marker_active));
+    assert(marker_active);
+    assert(captive_dos_navigation_marker_active(
+        memory, 0x100000u, nav_ds, &projection_state, 2, &marker_active));
+    assert(!marker_active);
+    assert(captive_dos_navigation_marker_active(
+        memory, 0x100000u, nav_ds, &projection_state, 0, &marker_active));
+    assert(!marker_active);
+    projection_state.marker_mask = 2;
+    assert(captive_dos_navigation_marker_active(
+        memory, 0x100000u, nav_ds, &projection_state, 2, &marker_active));
+    assert(marker_active);
+    projection_state.marker_enabled = false;
+    assert(captive_dos_navigation_marker_active(
+        memory, 0x100000u, nav_ds, &projection_state, 2, &marker_active));
+    assert(!marker_active);
+
+    /* At scale 8, set A dispatches to relocated D34C (unpacked D74C), so
+     * the original projected color points can be composed. */
+    memory[nav_base + CAPTIVE_DOS_NAV_POINT_COLOR_OFFSET] = 0x18;
+    memory[code_base + 0x000A] = 0;
+    uint8_t composed[CAPTIVE_DOS_NAV_WORK_WIDTH *
+                      CAPTIVE_DOS_NAV_WORK_HEIGHT] = {0};
+    assert(captive_dos_navigation_point_set_plot(
+        memory, 0x100000u, nav_ds, cs, &projection_state,
+        CAPTIVE_DOS_NAV_POINTS_A, composed, sizeof(composed)));
+    assert(composed[38U * CAPTIVE_DOS_NAV_WORK_WIDTH + 70U] == 0x18);
+    assert(composed[54U * CAPTIVE_DOS_NAV_WORK_WIDTH + 73U] == 0x18);
+    assert(composed[100U * CAPTIVE_DOS_NAV_WORK_WIDTH + 90U] == 0);
+
+    /* Set B selects runtime D532 (unpacked D932), a verified RET no-op. */
+    memset(composed, 0x5A, sizeof(composed));
+    assert(captive_dos_navigation_point_set_plot(
+        memory, 0x100000u, nav_ds, cs, &projection_state,
+        CAPTIVE_DOS_NAV_POINTS_B, composed, sizeof(composed)));
+    assert(composed[0] == 0x5A);
+
+    /* At scale 6, set A selects runtime D338 (unpacked D738), which emits
+     * the center, left, and upper-left pixel through D74C. */
+    projection_state.scale = 6;
+    memset(composed, 0, sizeof(composed));
+    assert(captive_dos_navigation_point_set_plot(
+        memory, 0x100000u, nav_ds, cs, &projection_state,
+        CAPTIVE_DOS_NAV_POINTS_A, composed, sizeof(composed)));
+    assert(composed[56U * CAPTIVE_DOS_NAV_WORK_WIDTH + 72U] == 0x18);
+    assert(composed[56U * CAPTIVE_DOS_NAV_WORK_WIDTH + 71U] == 0x18);
+    assert(composed[55U * CAPTIVE_DOS_NAV_WORK_WIDTH + 71U] == 0x18);
+
+    /* Runtime D3C7 reads eight relative points from DS:C556. Its observed
+     * scale-5 path enters D710's no-metadata return when C442 is clear. */
+    projection_state.scale = 5;
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_POINT_SET_A_OFFSET, 0);
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_POINT_SET_A_OFFSET + 2U, 0);
+    put_word(memory, nav_base + 0xC444U, 0x95);
+    memory[nav_base + 0xC442U] = 0;
+    for (size_t i = 0; i < 8U; ++i) {
+        put_word(memory, nav_base + CAPTIVE_DOS_NAV_EIGHT_POINT_PATTERN_OFFSET +
+                 i * 4U, i == 0U ? 1U : 0U);
+        put_word(memory, nav_base + CAPTIVE_DOS_NAV_EIGHT_POINT_PATTERN_OFFSET +
+                 i * 4U + 2U, i == 0U ? 2U : 0U);
+    }
+    memset(composed, 0, sizeof(composed));
+    assert(captive_dos_navigation_point_set_plot(
+        memory, 0x100000u, nav_ds, cs, &projection_state,
+        CAPTIVE_DOS_NAV_POINTS_A, composed, sizeof(composed)));
+    assert(composed[58U * CAPTIVE_DOS_NAV_WORK_WIDTH + 73U] == 0x18);
+
+    assert(captive_dos_navigation_glyph_decode(
+        memory, 0x100000u, nav_ds, '0', glyph_points, 4,
+        &glyph_point_count));
+    assert(glyph_point_count == 3);
+    assert(captive_dos_navigation_glyph_decode(
+        memory, 0x100000u, nav_ds, ':', glyph_points, 4,
+        &glyph_point_count));
+    assert(glyph_point_count == 3);
+    assert(!captive_dos_navigation_glyph_decode(
+        memory, 0x100000u, nav_ds, 'A', glyph_points, 2,
+        &glyph_point_count));
+    assert(!captive_dos_navigation_glyph_decode(
+        memory, 0x100000u, nav_ds, 'a', glyph_points, 4,
+        &glyph_point_count));
     uint8_t raw = 0;
     assert(captive_dos_map_cell(&state, 4, 5, &raw));
     assert(raw == 0xB6);
     assert(!captive_dos_map_cell(&state, -1, 0, &raw));
+    memory[base + CAPTIVE_DOS_POSITION_X_OFFSET] = 4;
+    memory[base + CAPTIVE_DOS_POSITION_Y_OFFSET] = 5;
+    memory[base + CAPTIVE_DOS_FACING_OFFSET] = 0x07;
     for (int y = 0; y < CAPTIVE_DOS_MAP_HEIGHT; ++y)
         for (int x = 0; x < CAPTIVE_DOS_MAP_WIDTH; ++x)
             memory[base + CAPTIVE_DOS_MAP_OFFSET + y * 64 + x] =

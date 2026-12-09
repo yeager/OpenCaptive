@@ -124,6 +124,38 @@ int main(void) {
     for (int y = 0; y < MAP_HEIGHT; ++y)
         for (int x = 0; x < MAP_WIDTH; ++x)
             gs.levels[0].cells[y][x].type = CELL_FLOOR;
+    gs.game_type = GAME_CAPTIVE;
+    {
+        static const int forward_x[4] = {0, 1, 0, -1};
+        static const int forward_y[4] = {-1, 0, 1, 0};
+        static const int right_x[4] = {1, 0, -1, 0};
+        static const int right_y[4] = {0, 1, 0, -1};
+        for (int direction = 0; direction < 4; ++direction) {
+            gs.party_dir = (Direction)direction;
+            int target_x = gs.party_x + 2 * forward_x[direction] +
+                           right_x[direction];
+            int target_y = gs.party_y + 2 * forward_y[direction] +
+                           right_y[direction];
+            gs.levels[0].cells[target_y][target_x].type = CELL_IRIS_LOCKED_0;
+            bool hit_visible_iris = false;
+            for (int y = 0; y < CAPTIVE_ORIGINAL_HEIGHT && !hit_visible_iris;
+                 ++y) {
+                for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x) {
+                    int hit_x, hit_y;
+                    unsigned corner;
+                    if (viewport_iris_button_at(&gs, x, y, &hit_x, &hit_y,
+                                                &corner) &&
+                        hit_x == target_x && hit_y == target_y && corner < 4u) {
+                        hit_visible_iris = true;
+                        break;
+                    }
+                }
+            }
+            assert(hit_visible_iris);
+            gs.levels[0].cells[target_y][target_x].type = CELL_FLOOR;
+        }
+    }
+    gs.party_dir = DIR_NORTH;
     gs.levels[0].cells[9][10].type = CELL_WALL;
     gs.levels[0].cells[10][10].ornament[DIR_NORTH] = ORNAMENT_BUTTON;
 

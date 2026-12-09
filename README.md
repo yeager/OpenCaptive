@@ -1,24 +1,38 @@
 # OpenCaptive
 
-**Current release: v1.1.126**
+**Current release: v1.1.185**
 
 A modern C/SDL3 reimplementation of **Captive** (1990) and **Liberation: Captive 2** (1993) by Antony Crowther, published by Mindscape.
 
 OpenCaptive is an actively developed, source-faithful reimplementation. Captive
-has a playable DOS-based compatibility runtime with verified data, combat,
-audio, map-generation, save/load, and presentation slices. Liberation has
+now has a native Mission 0001 route from the holomap through orbit and the
+authenticated `LAND-LEV0` point to the first-base entrance. The generated map
+uses recovered GM parameters `0/0/2/0`, whose 2,048 cells match the original
+runtime output, and starts at CAPPO's captured pre-entrance checkpoint
+`(23,18)` facing south. Movement and native save/Continue work from that
+position. A native first-base iris control now renders local `DOORS1.PL5`
+artwork and accepts the documented corner sequence, but its hit regions and
+door transition have not been verified against CAPPO. The native SDL flow
+check now opens it, moves through the cell, and verifies the open-door save
+after a process restart. Droid chip/name activation, other mission entry
+states and CAPPO save-file compatibility also remain open.
+Zoom-level holomap rendering and landing-target feedback still need work.
+Liberation has
 verified CD32 data, presentation, format, and city-system slices, while its
 full campaign and original gameplay parity remain active work. The project
 does not claim pixel-perfect parity until the corresponding runtime evidence
 and original-output comparisons exist.
 
-Captive verification is deliberately based on the supplied original files and
-the original DOSBox-X runtime. The project does not fabricate planets, landing
-points, dungeons, status text, or fallback gameplay when authentic data or
-runtime evidence is missing. The current verified navigation boundary is the
-real Mission 0001 route selection; arrival, orbit, landing, and dungeon entry
-remain gated until changed original-runtime state and matching original VGA
-output are captured.
+Captive verification is based on the supplied original files and, where needed,
+the original DOSBox-X runtime as a local reference. Native Mission 0001 uses
+the captured `0/0/2/0` GM parameters and authenticated `(23,18)` checkpoint at
+the first-base entrance after the `LAND-LEV0` DDEF gate. The native iris
+sequence is implemented from the documented code, but its control geometry
+and transition are not authenticated against the original runtime. Droid
+chip/name activation, other mission entry states, native zoom callbacks,
+visible landing-target feedback and full runtime parity remain unfinished.
+The original emulator route remains available as a local reference; its
+save/load round trip still needs verification.
 
 ## Downloads
 
@@ -58,6 +72,7 @@ The sequel expands into a cyberpunk city setting with hundreds of interactive bu
 - Optional HQ MIDI output filter (`--hq-midi`)
 - 19 languages (English, Swedish, German, French, Spanish, Italian, and 13 more)
 - Save/load with multiple slots
+- Per-user save storage, independent of the launch working directory
 - Optional display enhancements: scanlines, CRT curvature, bilinear filtering, integer scaling
 - Optional xBRZ framebuffer upscaling at 2x, 3x or 4x (`--hd-upscale`)
 - Optional widescreen presentation (`--widescreen`), using a 16:9 output or
@@ -72,7 +87,9 @@ The sequel expands into a cyberpunk city setting with hundreds of interactive bu
 - 63 MIDI music tracks across 14 categories
 - 49 AdLib SFX sequences with bytecode interpreter (4 voices, 70 Hz)
 - Intro cutscene playback (ANM format)
-- Holamap planet selection between missions
+- Native Mission 0001 route through orbit, authenticated LAND, the first-base
+  iris and movement/save; droid activation, other mission entry states and
+  full original-runtime parity remain unfinished
 - Droid configuration, body part damage, energy system
 
 ### Liberation
@@ -120,7 +137,7 @@ ninja -C build
 ctest --test-dir build -j4 --output-on-failure
 ```
 
-64 tests covering format decoders, game logic, combat, save/load, map generation, audio, rendering, UI, localization catalogs, and release-version consistency.
+72 tests covering format decoders, game logic, combat, save/load, map generation, audio, rendering, UI, localization catalogs, and release-version consistency.
 
 ## Running
 
@@ -130,6 +147,22 @@ For the repeatable Captive DOSBox-X startup and troubleshooting procedure, see
 ```bash
 ./build/opencaptive --data ~/.opencaptive
 ```
+
+To play the original Captive runtime in DOSBox-X instead of the native
+reimplementation, pass the local directory containing `CAPTIVE.BAT`:
+
+```bash
+./build/opencaptive --captive-emulator \
+  --data-dir ~/.opencaptive/captivedebug/captive
+```
+
+The same **Play Original in DOSBox-X** action is available at the bottom of
+the start menu and uses the configured data directory.
+
+After the original landing action has produced a valid dungeon map, press
+**F11** to continue that captured map in native play. The emulator stops, and
+the native game uses the original runtime position for movement and saving;
+undecoded GM parameters and entities are not guessed.
 
 ### Default data paths
 
@@ -147,6 +180,10 @@ Place your game data files (ZIP archives, loose files, ADF disk images) in the d
 | `--data <path>` | Path to game data directory or one ZIP archive |
 | `--game captive\|liberation` | Start specific game directly |
 | `--platform dos` | Captive runtime platform (the current playable renderer) |
+| `--captive-route-check` | Headlessly exercise Mission 0001 navigation, CAPPO-table flight, authenticated LAND, and first-base movement |
+| `--captive-flow-check` | Drive the start menu through navigation, LAND, iris opening, passage, and save/load |
+| `--captive-continue-check` | Verify Continue after restart at `(22,21)` with the first-base iris open |
+| `--captive-dungeon` | Developer/verifier entry using the recovered Mission 0001 GM handoff |
 | `--scale <N>` | Window scale factor, 1-5 (default: `3`) |
 | `--lang <code>` | Language code (en, sv, de, fr, es, it, ja, ko, zh, ...) |
 | `--fullscreen` | Start in fullscreen mode |
@@ -191,6 +228,27 @@ Place your game data files (ZIP archives, loose files, ADF disk images) in the d
 | ESC | Pause menu |
 | F1 | Controls reference |
 | F10 | Runtime options popup: display effects, overlays, and cheats |
+
+The native Captive flow opens at the holomap, follows the recovered Mission
+0001 flight model to orbit, and accepts keypad-9 landing only when the
+authenticated scale-0 point-1 projection is under the cursor. That route enters
+the GM.EXE-generated Mission 0001 dungeon using the captured `0/0/2/0`
+parameters. The native first-person map supports numeric-keypad movement (2/4/6/8 to move,
+7/9 to turn), interactions, and F5/F9 save/load. The CAPPO player checkpoint
+is authenticated, while its initial droid roster and chip/name activation are
+not; the native iris route has not been authenticated against CAPPO. This
+slice does not yet provide a complete Captive campaign. `--captive-dungeon` remains a
+direct generator entry for engine verification.
+
+To verify save discovery and Continue across two separate processes using an
+isolated temporary home directory, run:
+
+```bash
+tools/verify_captive_continue.sh /Users/bosse/.opencaptive build
+```
+
+The script writes its test save only under the temporary home directory and
+removes that directory when it exits.
 
 ## Supported game data
 

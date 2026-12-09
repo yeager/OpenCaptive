@@ -1,5 +1,48 @@
 #include "captive_data.h"
+#include "game_state.h"
 #include <string.h>
+
+bool captive_name_stats(const char *name, uint8_t stats[3]) {
+    if (!name || !stats) return false;
+
+    size_t length = 0;
+    while (length <= 19u && name[length] != '\0') length++;
+    if (length == 0u || length > 19u) return false;
+
+    /* PC CAPPO's CS:B60B initializer performs 16-bit MUL/ADD operations. */
+    uint16_t state = 0u;
+    for (size_t i = 0; i < length; ++i) {
+        state = (uint16_t)(state + (uint8_t)name[i]);
+        state = (uint16_t)((uint32_t)state * 0x05E5u + 0x0029u);
+    }
+
+    /* CAPPO's copy/hash loop also folds the terminating NUL before it exits. */
+    state = (uint16_t)((uint32_t)state * 0x05E5u + 0x0029u);
+
+    uint8_t result[3];
+    for (size_t i = 0; i < 3u; ++i) {
+        state = (uint16_t)((uint32_t)state * 0x05E5u + 0x0029u);
+        uint32_t product = (uint32_t)state * 13u;
+        result[i] = (uint8_t)((product >> 16) + 3u);
+    }
+
+    memcpy(stats, result, sizeof(result));
+    return true;
+}
+
+bool captive_droid_initialize_character(Droid *droid, const char *name) {
+    if (!droid) return false;
+    uint8_t stats[3];
+    if (!captive_name_stats(name, stats)) return false;
+
+    size_t length = 0;
+    while (name[length] != '\0') length++;
+    memmove(droid->name, name, length + 1u);
+    memcpy(droid->character_values, stats, sizeof(stats));
+    droid->skill_levels[0] = 1u; /* ROBOTICS */
+    droid->skill_levels[1] = 1u; /* BRAWLING */
+    return true;
+}
 
 const char *const captive_material_names[CAPTIVE_MATERIAL_COUNT] = {
     "SHIT", "", "", "", "HUMAN",
