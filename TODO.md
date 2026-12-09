@@ -371,8 +371,11 @@
       for the observed D710 no-label state. Both callbacks' pattern data is
       decoded from the authenticated local CAPPO image in memory. Synthetic
       callback/render tests pass, and the local EXE/runtime checker confirms
-      the navigation tables and render-data inputs; same-run scale-3 VGA
-      pixel parity remains part of the open full-frame comparison below.
+      the navigation tables and render-data inputs. A read-only local DOSBox-X
+      scale-3 capture also matches exactly in the 144x112 map work window when
+      the native callbacks are composited over that same run's VGA frame. This
+      verifies the point pixels only; reconstructed native map background and
+      full holomap composition remain open below.
 - [x] Reproduce CAPPO's seeded 50-point A and 100-point B coordinate sets from
       its initialization routine; all 150 points match a local Mission 0001
       DOSBox-X dump, and the original displacement table remains caller supplied

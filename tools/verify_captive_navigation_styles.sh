@@ -14,6 +14,10 @@ build_dir=${2:-build}
     echo "missing captive_navigation_exe_check: $build_dir" >&2
     exit 2
 }
+[ -x "$build_dir/captive_holamap_pan_check" ] || {
+    echo "missing captive_holamap_pan_check: $build_dir" >&2
+    exit 2
+}
 command -v expect >/dev/null 2>&1 || { echo "expect is required" >&2; exit 2; }
 command -v dosbox-x >/dev/null 2>&1 || { echo "DOSBox-X is required" >&2; exit 2; }
 
@@ -92,6 +96,10 @@ check_scale() {
     echo "CAPPO glyph parity at scale $actual_scale"
     "$build_dir/captive_navigation_exe_check" "$data_dir/CAPPO.EXE" \
         "$tmp_dir/out/MEMDUMP.BIN"
+    if [ "$actual_scale" = 3 ]; then
+        "$build_dir/captive_holamap_pan_check" --scale3-frame \
+            "$data_dir/CAPPO.EXE" "$tmp_dir/out/MEMDUMP.BIN"
+    fi
 }
 
 send_zoom_scan() {

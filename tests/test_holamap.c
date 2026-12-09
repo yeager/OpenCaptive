@@ -533,6 +533,31 @@ static void test_cappo_point_layer_render(void) {
     assert(framebuffer[0] == pl5_default_palette[0]);
     assert(framebuffer[(35 + 56) * DOS_VGA_FRAME_WIDTH + 3 + 72] ==
            pl5_default_palette[0x10]);
+
+    /* Scale 3's authentic pair is D46E (six symmetric offsets) plus D3C7
+     * (eight relative vectors). D710 returns for the observed 0xFF/0x97
+     * continuation state, so the diagnostic frame contains both layers. */
+    memory[ds_base + CAPTIVE_DOS_NAV_SCALE_OFFSET] = 3;
+    memory[ds_base + CAPTIVE_DOS_NAV_X_OFFSET] = 0x48;
+    memory[ds_base + CAPTIVE_DOS_NAV_Y_OFFSET] = 0x38;
+    memory[ds_base + 0xC442U] = 0xFF;
+    put_word(memory, ds_base + 0xC444U, 0x97);
+    put_word(memory, ds_base + CAPTIVE_DOS_NAV_POINT_SET_A_CALLBACKS_OFFSET +
+             3U * 2U, CAPTIVE_DOS_NAV_SYMMETRIC_POINT_CALLBACK);
+    put_word(memory, ds_base + CAPTIVE_DOS_NAV_POINT_SET_B_CALLBACKS_OFFSET +
+             3U * 2U, CAPTIVE_DOS_NAV_EIGHT_POINT_CALLBACK);
+    put_word(memory, ds_base + CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_OFFSET, 2);
+    put_word(memory, ds_base + CAPTIVE_DOS_NAV_EIGHT_POINT_PATTERN_OFFSET, 1);
+    put_word(memory, ds_base + CAPTIVE_DOS_NAV_EIGHT_POINT_PATTERN_OFFSET + 2U,
+             2);
+    memset(framebuffer, 0, sizeof(framebuffer));
+    assert(holamap_render_cappo_points(
+        memory, DOS_VGA_MEMORY_SIZE, ds, cs, framebuffer,
+        DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT));
+    assert(framebuffer[(35 + 58) * DOS_VGA_FRAME_WIDTH + 3 + 72] ==
+           pl5_default_palette[0x10]);
+    assert(framebuffer[(35 + 58) * DOS_VGA_FRAME_WIDTH + 3 + 73] ==
+           pl5_default_palette[0x10]);
     assert(!holamap_render_cappo_points(
         memory, DOS_VGA_MEMORY_SIZE - 1U, ds, cs, framebuffer,
         DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT));

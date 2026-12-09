@@ -634,9 +634,9 @@ void holamap_render(const Holamap *hm, uint32_t *framebuffer,
         fb_width <= 0 || fb_height <= 0)
         return;
 
-    /* The point layer is native at scales 5 through 8. Other zoom callbacks,
-     * symbols and marker metadata remain in the exact reference frame until
-     * their CAPPO draw chains are ported. */
+    /* Native point layers cover scale 3 and scales 5 through 8. Other zoom
+     * callbacks, symbols and marker metadata remain in the exact reference
+     * frame until their CAPPO draw chains are ported. */
     if (holamap_render_scale3_8_points(hm, framebuffer, fb_width, fb_height))
         return;
     holamap_render_reference_frame(hm->reference_rgba,
@@ -668,7 +668,11 @@ bool holamap_render_cappo_points(const uint8_t *memory, size_t memory_size,
     uint16_t callback_b = set_b_callbacks.code_offsets[state.scale];
     /* Only combinations recovered from CAPPO are composited. Unknown zoom
      * callbacks fail closed rather than displaying a partial or guessed map. */
-    if (!((callback_a == CAPTIVE_DOS_NAV_CHUNKY_POINT_CALLBACK ||
+    bool scale3_symbols = state.scale == 3u &&
+        callback_a == CAPTIVE_DOS_NAV_SYMMETRIC_POINT_CALLBACK &&
+        callback_b == CAPTIVE_DOS_NAV_EIGHT_POINT_CALLBACK;
+    if (!scale3_symbols &&
+        !((callback_a == CAPTIVE_DOS_NAV_CHUNKY_POINT_CALLBACK ||
            callback_a == CAPTIVE_DOS_NAV_THREE_PIXEL_CALLBACK ||
            callback_a == CAPTIVE_DOS_NAV_EIGHT_POINT_CALLBACK) &&
           (callback_b == CAPTIVE_DOS_NAV_CHUNKY_POINT_CALLBACK ||

@@ -342,26 +342,33 @@ symbol patterns from CAPPO DGROUP tables beginning at `C616`, `C5E8`, `C5D2`,
 handlers then enter the shared `D710` continuation, which also reads live
 point metadata, map scale, and color state. The native port must reproduce
 that continuation and the table-driven patterns from the authenticated local
-EXE before the other scales can be rendered. The native decoder now handles
-the `D3C7` eight-point pattern at scales 3 and 5 when `C442=0`, scale is above
-2, and the `C444<=0x95` guard passes. Disassembly of `D710` confirms that this
-callback enters with `BX=10`; when `C442=0`, `D710` returns at its label-stage
-check for that value. Other `BX`, `C442`, or `C444` values continue through
-point-metadata, pattern, or label handling. The native decoder models only the
-verified eight-point/no-label case; other callbacks and `D710` paths remain
-unfinished. Unit coverage validates the eight-point offsets and clip bounds;
-this is not full-frame VGA parity. The local code dump was temporary; no
+EXE before the other scales can be rendered. The native decoder handles
+`D3C7`'s eight-point pattern at scales 3 and 5, and `D46E`'s six-word
+symmetric pattern at scale 3. At scale 3, the observed
+`C442!=0, C444=0x97` state makes `D710` return before labels for both callback
+layers. At scale 5, `C442=0, C444<=0x95` makes the `D3C7` callback return at
+its `BX=10` label-stage check. Other `BX`, `C442`, or `C444` values continue
+through point-metadata, pattern, or label handling. The native renderer and
+diagnostic frame adapter support the verified scale-3 pair and scale-5
+`D3C7` case; other callbacks and `D710` paths remain unfinished. Synthetic
+tests validate the scale-3 callback offsets and clip bounds. A fresh local,
+read-only scale-3 DOSBox-X capture also matched exactly across the 144x112 map
+work window after the callback layers were composited over that same capture's
+VGA frame. This verifies the callback pixels, not a native reconstruction of
+the underlying map background. The local code dump was temporary; no
 extracted game data is part of the repository.
 
 `holamap_render_cappo_points()` is a diagnostic framebuffer adapter for a
-caller-owned, complete DOSBox-X memory image. It accepts only the recovered
-Mission 0001 callback pair (set A uses the chunky or three-pixel plotter and
-set B is the verified no-op), composes those layers, and overlays their
-palette indices on that dump's original VGA frame. Unsupported callback pairs,
-scales, or framebuffer sizes fail closed. This makes the recovered pixel
-operations inspectable through the normal 320×200 framebuffer, but it does
-not provide native mission data, a reconstructed background, or a full
-player-facing map renderer; the native navigation view remains incomplete.
+caller-owned, complete DOSBox-X memory image. It accepts the recovered
+Mission 0001 callback pairs for scales 3, 5, and 6–8, composes the supported
+point layers, and overlays their palette indices on that dump's original VGA
+frame. `--scale3-frame` in the local pan-check tool compares its scale-3 map
+work window against the same dump. Unsupported callback pairs, scales, or
+framebuffer sizes fail closed.
+This makes the recovered pixel operations inspectable through the normal
+320×200 framebuffer, but it does not provide native mission data, a
+reconstructed background, or a full player-facing map renderer; the native
+navigation view remains incomplete.
 
 ## Seeded point-set generation
 

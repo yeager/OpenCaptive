@@ -41,9 +41,66 @@ static bool accepted_single_pan(const CaptiveDosNavigationState *before,
 }
 
 int main(int argc, char **argv) {
+    if (argc == 4 && strcmp(argv[1], "--scale3-frame") == 0) {
+        size_t exe_size = 0u, memory_size = 0u;
+        uint8_t *exe = read_file(argv[2], &exe_size);
+        uint8_t *memory = read_file(argv[3], &memory_size);
+        uint32_t expected[DOS_VGA_FRAME_SIZE];
+        uint32_t actual[DOS_VGA_FRAME_SIZE];
+        CaptiveDosNavigationState state;
+        CaptiveDosNavigationCallbacks callbacks_a, callbacks_b;
+        CaptiveDosNavigationRelativePoint vectors[8];
+        uint16_t symmetric[CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT];
+        uint8_t masks[8];
+        int result = 1;
+        if (!exe || !memory ||
+            !captive_cappo_navigation_render_data_from_exe(
+                exe, exe_size, &callbacks_a, &callbacks_b, masks, vectors,
+                symmetric) ||
+            memory_size != DOS_VGA_MEMORY_SIZE ||
+            !captive_dos_navigation_decode(memory, memory_size, 0x1663u,
+                                           &state) ||
+            state.scale != 3u ||
+            !dos_vga_reference_decode(memory, memory_size, expected,
+                                      DOS_VGA_FRAME_SIZE)) {
+            fprintf(stderr, "scale-3 CAPPO inputs or runtime state are invalid\n");
+            goto scale3_cleanup;
+        }
+        memcpy(actual, expected, sizeof(actual));
+        if (!holamap_render_cappo_points(
+                memory, memory_size, 0x1663u, 0x0824u, actual,
+                DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT)) {
+            fprintf(stderr, "native scale-3 callback compositor rejected the dump\n");
+            goto scale3_cleanup;
+        }
+        size_t differences = 0u;
+        int first_x = -1, first_y = -1;
+        for (int y = 35; y < 147; ++y) {
+            for (int x = 3; x < 147; ++x) {
+                size_t at = (size_t)y * DOS_VGA_FRAME_WIDTH + (size_t)x;
+                if (actual[at] == expected[at]) continue;
+                if (first_x < 0) { first_x = x; first_y = y; }
+                ++differences;
+            }
+        }
+        if (differences == 0u) {
+            puts("Native scale-3 point callbacks match the same-run CAPPO VGA map window");
+            result = 0;
+        } else {
+            fprintf(stderr,
+                    "native scale-3 point callbacks differ at %zu map-window pixels; first at (%d,%d)\n",
+                    differences, first_x, first_y);
+        }
+scale3_cleanup:
+        free(memory);
+        free(exe);
+        return result;
+    }
     if (argc != 6) {
         fprintf(stderr,
-                "usage: %s LOCAL_CAPPO.EXE OPENING_DUMP PAN_DUMP REFERENCE_PNG DS_HEX\n",
+                "usage: %s --scale3-frame LOCAL_CAPPO.EXE MEMDUMP.BIN\n"
+                "       %s LOCAL_CAPPO.EXE OPENING_DUMP PAN_DUMP REFERENCE_PNG DS_HEX\n",
+                argv[0],
                 argv[0]);
         return 2;
     }
