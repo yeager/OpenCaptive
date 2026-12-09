@@ -2101,6 +2101,16 @@ not establish either value's user-facing label or scale. Keep both separate
 from native HP until the label/render path or a controlled runtime change
 identifies their exact semantics.
 
+The two caches also read distinct record regions. `CS:A408` obtains `+0x28`
+from its scan of the ten template-derived entries at `+0x96`; the `+0x26`
+calculation separately walks 23 four-byte entries starting at `+0x36`. After
+`CS:49C8` and `CS:4B83`, only one of those 23 entries is nonzero in the local
+constructed record. Clearing that entry changes `+0x26` while leaving `+0x28`
+unchanged. Since this entry's purpose is not identified and `CS:4B42` writes a
+fixed value in this region, the result does not identify `+0x26` as chest HP.
+It does confirm that the apparent chest-health value comes from a distinct
+record path whose initialization and meaning still need tracing.
+
 The Captive Atari skills reference identifies the final two values on the
 droid skills screen as **Health** (the chest's health) and **Total health**
 (the sum of all part hit points). CAPPO computes `+0x28` and `+0x26` separately
