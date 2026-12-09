@@ -1859,3 +1859,11 @@ they are left explicit rather than half-invented.
       candidate rectangle and event `0x63` are not authenticated as a brain
       socket action. The probe waits on command acknowledgements and stable
       dumps rather than requiring arbitrary RAM changes.
+      Static instruction decoding then corrected the address interpretation:
+      `CS:8196` begins the coordinate comparisons; `CS:84C1` only exchanges an
+      already selected event word. A fresh read-only run armed `8196` after
+      post-LAND scans `4D,48,48,3B`, avoiding the earlier F1 scan hit, but the
+      positioned TSR's map/component predicate did not start its click
+      (`sent_mask=0`, INT 33h position `(0,0)`). The breakpoint remained armed
+      without a click-path hit. The helper now supports delaying a TSR click
+      and arming after the scan sequence; activation remains unauthenticated.

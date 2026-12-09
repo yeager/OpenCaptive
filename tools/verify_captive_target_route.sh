@@ -1718,7 +1718,8 @@ PY
                 post_land_tsr_break_armed=0
                 if [ -n "$mouse_probe_tsr" ] && \
                    [ "$trace_mouse_dispatch" = 1 ] && \
-                   [ "${CAPPO_TRACE_MOUSE_DISPATCH_POST_LAND:-0}" = 1 ]; then
+                   [ "${CAPPO_TRACE_MOUSE_DISPATCH_POST_LAND:-0}" = 1 ] && \
+                   [ "${CAPPO_TRACE_MOUSE_DISPATCH_AFTER_POST_LAND_SCANS:-0}" != 1 ]; then
                     echo "Arming CAPPO's mouse dispatcher before the post-LAND positioned-TSR scan trigger"
                     printf 'BREAK:%s:%s\n' "$source_bank" \
                         "$trace_mouse_dispatch_offset" >&3
@@ -1802,6 +1803,33 @@ PY
                         esac
                     fi
                 done
+                if [ -n "$mouse_probe_tsr" ] && \
+                   [ "$trace_mouse_dispatch" = 1 ] && \
+                   [ "${CAPPO_TRACE_MOUSE_DISPATCH_POST_LAND:-0}" = 1 ] && \
+                   [ "${CAPPO_TRACE_MOUSE_DISPATCH_AFTER_POST_LAND_SCANS:-0}" = 1 ]; then
+                    # The selected-component scan can itself enter the shared
+                    # input handler. Delay the synthetic click in the TSR and
+                    # arm after all scans so the first breakpoint records the
+                    # click path, not F1 selection's unrelated register state.
+                    echo "Arming CAPPO's mouse dispatcher after post-LAND scans"
+                    printf 'BREAK:%s:%s\n' "$source_bank" \
+                        "$trace_mouse_dispatch_offset" >&3
+                    for _ in $(seq 1 60); do
+                        rg -q 'CAPPO mouse-dispatch breakpoint armed at' \
+                            "$tmp_dir/session.log" 2>/dev/null && break
+                        kill -0 "$harness_pid" 2>/dev/null || {
+                            echo "CAPPO harness exited before the post-LAND mouse breakpoint was armed" >&2
+                            exit 1
+                        }
+                        sleep 0.1
+                    done
+                    rg -q 'CAPPO mouse-dispatch breakpoint armed at' \
+                        "$tmp_dir/session.log" 2>/dev/null || {
+                        echo "CAPPO did not arm its post-LAND mouse breakpoint" >&2
+                        exit 1
+                    }
+                    post_land_tsr_break_armed=1
+                fi
                 if [ "$post_land_tsr_break_armed" = 1 ]; then
                     if [ -f "$tmp_dir/out/CAPPO_MOUSE_HIT.BIN" ]; then
                         echo "CAPPO state at the post-LAND positioned-TSR mouse-dispatch hit:"

@@ -19,6 +19,9 @@ org 0x100
 %ifndef MOUSE_DY
 %define MOUSE_DY 20
 %endif
+%ifndef MOUSE_CLICK_DELAY_TICKS
+%define MOUSE_CLICK_DELAY_TICKS 0
+%endif
 %ifdef MOUSE_POINTER_X
 %ifndef MOUSE_POINTER_Y
 %error "MOUSE_POINTER_Y must be provided with MOUSE_POINTER_X"
@@ -48,6 +51,9 @@ org 0x100
 %endif
 %ifndef CAPPO_WAIT_FOR_FRONT_TILE
 %define CAPPO_WAIT_FOR_FRONT_TILE 0x44
+%endif
+%ifndef CAPPO_WAIT_FOR_CALLBACK
+%define CAPPO_WAIT_FOR_CALLBACK 1
 %endif
 %ifndef CAPPO_NAV_DS
 %error "CAPPO_NAV_DS must be provided with CAPPO_WAIT_FOR_MAP_X"
@@ -103,10 +109,14 @@ timer_handler:
     jne .not_iris_position
     cmp word [es:0x5E82], CAPPO_WAIT_FOR_MAP_Y
     jne .not_iris_position
+%if CAPPO_WAIT_FOR_CALLBACK
     cmp word [es:0x8D5B], 0x44CE
     jne .not_iris_position
+%endif
+%if CAPPO_WAIT_FOR_FRONT_TILE != 0
     cmp byte [es:(0x7CB3 + ((CAPPO_WAIT_FOR_MAP_Y + 1) * 64) + CAPPO_WAIT_FOR_MAP_X)], CAPPO_WAIT_FOR_FRONT_TILE
     jne .not_iris_position
+%endif
 %ifdef CAPPO_WAIT_FOR_COMPONENT
     cmp word [es:0x8DB7], CAPPO_WAIT_FOR_COMPONENT
     jne .not_iris_position
@@ -122,26 +132,26 @@ timer_handler:
 .iris_events:
     mov ax, [cs:nav_ticks]
     sub ax, [cs:iris_start_tick]
-    cmp ax, 0
+    cmp ax, MOUSE_CLICK_DELAY_TICKS
     je .button_down
-    cmp ax, 5
+    cmp ax, MOUSE_CLICK_DELAY_TICKS + 5
     je .button_up
 %ifdef MOUSE_POINTER_X2
-    cmp ax, 10
+    cmp ax, MOUSE_CLICK_DELAY_TICKS + 10
     je .button2_down
-    cmp ax, 15
+    cmp ax, MOUSE_CLICK_DELAY_TICKS + 15
     je .button2_up
 %endif
 %ifdef MOUSE_POINTER_X3
-    cmp ax, 20
+    cmp ax, MOUSE_CLICK_DELAY_TICKS + 20
     je .button3_down
-    cmp ax, 25
+    cmp ax, MOUSE_CLICK_DELAY_TICKS + 25
     je .button3_up
 %endif
 %ifdef MOUSE_POINTER_X4
-    cmp ax, 30
+    cmp ax, MOUSE_CLICK_DELAY_TICKS + 30
     je .button4_down
-    cmp ax, 35
+    cmp ax, MOUSE_CLICK_DELAY_TICKS + 35
     je .button4_up
 %endif
     jmp .done

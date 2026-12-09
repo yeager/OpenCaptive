@@ -1975,6 +1975,21 @@ CAPPO hit, delivery of event `0x6300`, the rectangle's identity as the brain
 socket, or droid activation. The original executable was mounted read-only and
 the runtime snapshot stayed under `/tmp`.
 
+Static instruction decoding clarifies that `CS:8196`, not `CS:84C1`, is the
+entry to the coordinate comparisons. `CS:84C1` only exchanges the already
+selected event word with `DS:92CE`. A corrected post-LAND probe arms `8196`
+after scans `4D,48,48,3B`, so the F1 selection itself cannot consume the
+one-shot breakpoint. The earlier capture at `8196` occurred before the
+positioned click and showed `CX=0x8881`, `DX=0x0164`; it is not evidence that
+the requested mouse position reached the hit test. In the corrected run, the
+TSR accepted a session-specific DS update and the route again reached the
+selected F1 panel at `(22,20)`, but its map/component wait predicate never
+started the click (`sent_mask=0`, INT 33h position `(0,0)`). The breakpoint
+therefore remained armed without a guest hit. The helper now supports delayed
+click timing and arming after the post-LAND scan sequence; a normal-mode
+coordinate-bearing click or a corrected, state-authenticated TSR trigger is
+still required before claiming CAPPO hit-test or chip/name activation parity.
+
 A later read-only point-1 run used CAPPO's DDEF projection to resolve Butre's
 original `(1,0)` marker, sent keypad 9, and reached LAND action state 3. After
 post-LAND scans `4D,48,48,3B`, CAPPO was at `(22,20)` with callback `44CE`;
