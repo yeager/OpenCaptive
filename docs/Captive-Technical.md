@@ -1993,31 +1993,26 @@ save-buffer/droid-record constructor `CS:49C8` at `CS:4284`, then calls
 and initializes records at `DS:8DC7`, `8ED5`, `8FE3`, and `90F1` from two
 alternating templates addressed through `DS:9AF6` and `DS:9B0C`. These are
 DGROUP-relative pointers passed in `SI` to `CS:4B42`; they are not `CS` offsets.
-Consequently, bytes at flat unpacked-image file offsets `0x9AF6` and `0x9B0C`
-are not evidence for the template contents: that file view is the code-segment
-image, while the runtime reads the data segment. Applying the authenticated
-load-module mapping (`DGROUP × 16 + offset`) resolves both pointers to separate
-ten-word, zero-terminated lists. Their raw contents are not copied into this
-repository; the slot and value semantics still need tracing. Executing the
-authenticated local module's `CS:49C8` constructor and `CS:4B83` initializer in
-a 16-bit Unicorn harness with `CS=0` and `DS=0x0E3F` returns normally. The four
-resulting `0x10E`-byte records form two exact pairs: records 1 and 3 match, as
-do records 2 and 4; the two pair types differ. This is repeatable constructor
-output, not evidence that either pair corresponds to a named or player-active
-droid. The helper
-`CS:4B42` copies each template's terminated list into ten four-byte entries at
-record offset `+0x96`, then calls `CS:5D46` for each entry. That helper reads
-component data and writes derived values into record offsets including
-`+0x28`, `+0x2A`, `+0x2B`, `+0x50`, `+0x52`, and `+0x53`; those fields still
-lack verified user-facing labels. `CS:4B42` also writes fixed bytes at
-`+0x36..+0x38`. The later `CS:4B83` initializer calls `CS:4C1F`, which visits
-24 four-byte entries beginning at `+0x36` in each record. This proves that
-CAPPO initializes four records with template-driven component data, but it does
-not identify the player-controlled roster, map all record fields, or prove a
+The earlier DGROUP-to-module file offset was wrong by `0x400`. The correct
+expanded-module data mapping is `0xE3F0 + DS_offset`: the ten-word zero-terminated
+templates at `DS:9AF6` and `DS:9B0C` match byte-for-byte against a fresh,
+read-only CAPPO start dump at live `DS=0x1663`, as do independent tables at
+`DS:0x9A43`, `0xA1A4`, `0xA16E`, and `0x7DE`. The `CS:4B42` copy loop is
+zero-terminated and has no separate fixed count; these authenticated templates
+therefore produce ten four-byte entries at record offset `+0x96`. The helper
+then calls `CS:5D46` for those ten entries. `CS:5D46` calls `CS:6239` to decode
+component data and writes derived values at offsets including `+0x28`, `+0x2A`,
+`+0x2B`, `+0x50`, `+0x52`, and `+0x53`; those fields still lack verified
+user-facing labels. `CS:4B42` also writes fixed bytes at `+0x36..+0x38`. The
+later `CS:4B83` initializer calls `CS:4C1F`, which visits 24 four-byte entries
+beginning at `+0x36` in each record. Correctly mapped Unicorn execution
+reproduces two exact `0x10E`-byte record pairs (1/3 and 2/4), matching the
+constructor's alternating templates. This authenticates deterministic record
+construction, but not a named/active droid, the meaning of every field, or a
 complete player-on-entry checkpoint. The native Mission 0001 route still has
 no active, initialized Captive droids and is not a finished campaign. The
-initialization flow is now known to require the droid-chip/name interaction;
-the exact stats and starting droid equipment still need source-backed import.
+initial chip/name interaction and the conversion of the constructed records
+to native droid state still need source-backed recovery.
 
 One runtime statistic is now identified without applying the proposed save-file
 layout: current energy is the unsigned 32-bit value at `+0x2A/+0x2C`, and
@@ -2366,7 +2361,8 @@ combat sequences more predictable than general game randomness.
 
 ## Creature stat tables
 
-Creature stats recovered from CAPPO.EXE DS:0xA1BF (file offset 0x189AF).
+Creature stats recovered from CAPPO.EXE DS:0xA1BF (expanded-module data offset
+`0x185AF`).
 Each creature type has a 4-byte entry: `min_hp` (word), `max_hp` (word).
 25 creature types total, grouped into 8 categories (3 types each, plus 1 extra).
 
@@ -2408,19 +2404,20 @@ from creature spawn data at [di+9].
 | 24 | 5000 | 7000 | 7 | 30 | 0x6E |
 | 25 | 1000 | 1100 | 0 | 30 | 0x60 |
 
-Category table at DS:0x9A43 (file 0x18233; the preceding byte at 0x18232 is
-not a creature entry): groups creature types into 8 categories (0-7), 3 types
+Category table at DS:0x9A43 (expanded-module data offset `0x17E33`; the
+preceding byte at `0x17E32` is not a creature entry): groups creature types into 8 categories (0-7), 3 types
 per category. Speed values at DS:0xA1A4 (file
-0x18994). Sprite assignments at DS:0xA16E (file 0x1895E): graphic_id maps
+`0x18594`). Sprite assignments at DS:0xA16E (file `0x1855E`): graphic_id maps
 to ALIEN PL5 sheets, and frame_index selects the animation variant in the
 10x5 32x40 frame grid. The active viewport uses both fields.
 
-DS segment base = 0x0E3F (file offset = 0xE7F0 + DS_offset).
+DGROUP data segment `0x0E3F` begins at expanded-module data offset `0xE3F0`;
+file/module lookups use `0xE3F0 + DS_offset`.
 
 ## VGA palette
 
 The 32-color VGA palette is set via INT handler at 0x9F2, loading from
-DS=0x0E3F:0x7DE (file offset 0xEFCE). Each entry is 3 bytes of 6-bit VGA
+DS=0x0E3F:0x7DE (expanded-module data offset `0xEBCE`). Each entry is 3 bytes of 6-bit VGA
 values (0-63). The palette has been verified to match the existing
 `pl5_default_palette` in the codebase. Notable entries:
 
@@ -2530,7 +2527,8 @@ at the viewport/compositor boundary.
 ### Creature-category mapping (DS:0x9A42)
 
 The verified CAPPO image contains a 25-byte mapping indexed by the runtime
-creature candidate. It starts at file offset `0x18232` (`DS:0x9A42`) and is
+creature candidate. It starts at expanded-module data offset `0x17E32`
+(`DS:0x9A42`) and is
 not an 8×3 category-to-creature table:
 
 `0D 00 00 00 01 01 01 02 02 02 03 03 03 04 04 04 05 05 05 06 06 06 07 07`

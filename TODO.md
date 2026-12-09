@@ -572,9 +572,11 @@
       records from two DGROUP-relative template pointers (`DS:9AF6` and
       `DS:9B0C`) via `CS:4B42`. Do not read those addresses as flat file offsets
       in the unpacked code image; their runtime source is `DS`, not `CS`. The
-      verified load-module mapping resolves each pointer to a separate
-      zero-terminated ten-word list. Their raw contents remain local and are
-      not copied into the repository. The XP loop at
+      corrected load-module mapping `0xE3F0 + DS_offset` resolves each pointer
+      to a zero-terminated ten-word list. Both lists match byte-for-byte with
+      the read-only live CAPPO start dump at `DS=0x1663`, as do independent
+      DGROUP tables. Their raw contents remain local and are not copied into
+      the repository. The XP loop at
       `CS:8E57` iterates the same four records. This confirms their setup and
       droid-facing use, but does not map their full fields to native HP,
       equipment, names, or party state. The local analysis image and
