@@ -345,9 +345,11 @@
 - [ ] Complete native holomap rendering from original scale-selected point
       sets, symbols and marker layers. Set A's one-pixel callbacks now follow
       the verified pan/zoom transform at scales 7 and 8, and scale 6 composes
-      its three-pixel set-A and one-pixel set-B callbacks; scale 5 uses the
-      authenticated C556 pattern in the verified D710 no-label path. Other
-      zoom callbacks, symbols, marker gates and full live-frame parity remain.
+      its three-pixel set-A and one-pixel set-B callbacks. Scale 5's C556
+      pattern is decoded, but a fresh read-only live dump has `C442=0xFF` and
+      `C444=0x0096`, which enters D710's label path; the native callback
+      compositor still fails closed there. Other zoom callbacks, symbols,
+      marker gates and full live-frame parity remain.
 - [ ] Verify native scale-8 point panning pixel-for-pixel against a same-run
       original CAPPO frame. The local-only
       `tools/verify_captive_holamap_pan.sh` now confirms the real scale-8 pan
@@ -366,8 +368,10 @@
       local EXE and compare all eight offset pairs with the live runtime
 - [ ] Finish scale 5's D710 continuation before native rendering. A new
       read-only zoom sweep matches the callback frame at scales 0, 1, 3 and 4,
-      but scale 5 differs at 18 map-window pixels even with its symmetric and
-      eight-point tables matching the local runtime.
+      but scale 5's `C442=0xFF, C444=0x0096` label continuation remains
+      unported. Its symmetric and eight-point tables match the local runtime;
+      bypassing the guard for diagnosis still leaves 18 map-window pixel
+      differences, so the partial output is not accepted as parity.
 - [x] Add native scale-3 D46E symmetric set-A plotting and D3C7 set-B plotting
       for the observed D710 no-label state. Both callbacks' pattern data is
       decoded from the authenticated local CAPPO image in memory. Synthetic

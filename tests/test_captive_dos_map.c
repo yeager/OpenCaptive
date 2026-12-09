@@ -438,6 +438,15 @@ int main(void) {
         CAPTIVE_DOS_NAV_POINTS_A, composed, sizeof(composed)));
     assert(composed[58U * CAPTIVE_DOS_NAV_WORK_WIDTH + 73U] == 0x18);
 
+    /* A live scale-5 dump with C442=FF/C444=96 enters D710's label path;
+     * keep it unsupported until that continuation is composed. */
+    memory[nav_base + 0xC442U] = 0xFFU;
+    put_word(memory, nav_base + 0xC444U, 0x96U);
+    assert(!captive_dos_navigation_point_set_plot(
+        memory, 0x100000u, nav_ds, cs, &projection_state,
+        CAPTIVE_DOS_NAV_POINTS_A, composed, sizeof(composed)));
+    memory[nav_base + 0xC442U] = 0U;
+
     /* At scale 3, D46E draws six C5C6 offsets through eight symmetric
      * D34C pixels, then D710 returns for C442!=0/C444=0x97. */
     projection_state.scale = 3;

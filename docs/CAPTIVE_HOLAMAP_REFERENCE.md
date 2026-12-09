@@ -353,12 +353,14 @@ symmetric pattern at scale 3. At scale 3, the observed
 `C442!=0, C444=0x97` state makes `D710` return before labels for both callback
 layers. At scale 5, `C442=0, C444<=0x95` makes the `D3C7` callback return at
 its `BX=10` label-stage check. Other `BX`, `C442`, or `C444` values continue
-through point-metadata, pattern, or label handling. The native renderer
-supports the verified scale-3 pair; it leaves scale 5 on the reference frame
-because a read-only live callback comparison at `C442=0xFF, C444=0x96` differs
-at 18 map-window pixels, consistent with unported D710 metadata output. Other
-callbacks and `D710` paths remain unfinished. Synthetic tests validate the
-scale-3 callback offsets and clip bounds. A fresh local,
+through point-metadata, pattern, or label handling. A synthetic alternate
+scale-5 state with `C442=0, C444<=0x95` exercises the `BX=10` early return;
+a fresh live scale-5 dump instead has `C442=0xFF, C444=0x96` and enters the
+label path. The native renderer keeps scale 5 on the reference frame because
+that continuation remains unported. Bypassing the guard for diagnosis still
+leaves 18 map-window pixel differences. Other callbacks and `D710` paths
+remain unfinished. Synthetic tests validate the scale-3 callback offsets and
+clip bounds. A fresh local,
 read-only scale-3 DOSBox-X capture also matched exactly across the 144x112 map
 work window after the callback layers were composited over that same capture's
 VGA frame. This verifies the callback pixels, not a native reconstruction of
