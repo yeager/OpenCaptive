@@ -2135,7 +2135,10 @@ found this compare but no direct store to record-relative `+0x93`; an indirect
 component-event writer remains possible. The shared `0x63` value and the
 entry-23 position make this a useful chip/name trace point, but do not by
 themselves identify entry 23 as the brain socket or prove that it activates a
-droid. There is also a separate component-removal path:
+droid. A generic component-removal path iterates only entries 0 through 22 from
+this block (`CS:8356`/`CS:83C4`) and leaves entry 23 outside that loop. This
+makes entry 23 a special record in the component model, but still does not
+identify its UI meaning. There is also a separate component-removal path:
 `CS:83C4/83EE` calls `CS:8419` for a nonempty `+0x36`-region slot; `CS:8419`
 copies that slot's word at `+1` into `DS:92D6` and dispatches through
 `CS:71A6`. That gives `0x63` a component/object event path as well as the
