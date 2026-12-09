@@ -2055,6 +2055,16 @@ no active, initialized Captive droids and is not a finished campaign. The
 initial chip/name interaction and the conversion of the constructed records
 to native droid state still need source-backed recovery.
 
+An additional local 16-bit Unicorn run of `CS:49C8` returned normally and
+inspected the four resulting records without retaining their bytes. It confirms
+that the constructor has populated template-derived component and energy state
+while the name-registration slot, XP accumulator, leading record words, and
+the word at `+0x32` remain zero. This rules out treating CAPPO's initial
+records as entirely empty native droids. It does not identify those raw words
+as an active flag or HP, and does not prove that the name-registration step is
+the chip-install transition. The authenticated module and runtime values
+stayed local; no template or record bytes were added to the repository.
+
 One runtime statistic is now identified without applying the proposed save-file
 layout: current energy is the unsigned 32-bit value at `+0x2A/+0x2C`, and
 maximum energy is at `+0x2E/+0x30`. These values use 8.8 fixed point. The
