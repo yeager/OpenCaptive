@@ -785,12 +785,15 @@ bool holamap_render_cappo_points(const uint8_t *memory, size_t memory_size,
         return false;
 
     uint8_t work[CAPTIVE_DOS_NAV_WORK_WIDTH * CAPTIVE_DOS_NAV_WORK_HEIGHT] = {0};
-    if (!captive_dos_navigation_point_set_plot(
+    uint8_t coverage[CAPTIVE_DOS_NAV_WORK_WIDTH * CAPTIVE_DOS_NAV_WORK_HEIGHT] = {0};
+    if (!captive_dos_navigation_point_set_plot_covered(
             memory, memory_size, ds_segment, cs_segment, &state,
-            CAPTIVE_DOS_NAV_POINTS_A, work, sizeof(work)) ||
-        !captive_dos_navigation_point_set_plot(
+            CAPTIVE_DOS_NAV_POINTS_A, work, sizeof(work),
+            coverage, sizeof(coverage)) ||
+        !captive_dos_navigation_point_set_plot_covered(
             memory, memory_size, ds_segment, cs_segment, &state,
-            CAPTIVE_DOS_NAV_POINTS_B, work, sizeof(work)))
+            CAPTIVE_DOS_NAV_POINTS_B, work, sizeof(work),
+            coverage, sizeof(coverage)))
         return false;
 
     /* The recovered CAPPO work window is 144x112 inside a 160-byte row.
@@ -802,22 +805,46 @@ bool holamap_render_cappo_points(const uint8_t *memory, size_t memory_size,
         return false;
     memcpy(framebuffer, original, sizeof(original));
     const int left = 3, top = 35;
+    const size_t code_base = (size_t)cs_segment * 16U;
+    if (code_base + 0x000AU >= memory_size) return false;
+    bool planar_mode = memory[code_base + 0x000AU] != 0U;
+    static const size_t plane_offsets[4] = {
+        0x1A40u, 0x1180u, 0x08C0u, 0x0000u,
+    };
     for (int y = 0; y < (int)CAPTIVE_DOS_NAV_WORK_HEIGHT; ++y) {
         for (int x = 0; x < (int)CAPTIVE_DOS_NAV_VISIBLE_WIDTH; ++x) {
-            uint8_t color = work[(size_t)y * CAPTIVE_DOS_NAV_WORK_WIDTH + x];
-            if (color == 0) continue;
-            uint32_t *pixel = &framebuffer[(size_t)(top + y) * fb_width + left + x];
-            /* CAPPO stores color indices in the work buffer. Resolve through
-             * the original DAC palette when writing the native framebuffer. */
-            uint8_t vga_index = 0x1FU;
-            if (color != 0x1FU) {
-                size_t color_map = (size_t)cs_segment * 16U + 0x10ADU + color;
-                if (color_map >= memory_size) return false;
-                /* CAPPO's five-plane color byte stores the VGA index in
-                 * bits 2..6 (verified: source color 0x14 maps to index 0x10). */
-                vga_index = (uint8_t)((memory[color_map] >> 2) & 0x1FU);
+            size_t pixel_index = (size_t)y * CAPTIVE_DOS_NAV_WORK_WIDTH +
+                                 (size_t)x;
+            if (!coverage[pixel_index]) continue;
+            uint32_t *frame_pixel =
+                &framebuffer[(size_t)(top + y) * fb_width + left + x];
+            uint8_t vga_index;
+            if (planar_mode) {
+                size_t byte_index =
+                    (size_t)y * (CAPTIVE_DOS_NAV_WORK_WIDTH / 8U) +
+                    ((size_t)x >> 3);
+                size_t mask_at = (size_t)ds_segment * 16U + 0x144Eu +
+                                 (size_t)((~x) & 7);
+                if (mask_at >= memory_size) return false;
+                uint8_t mask = memory[mask_at];
+                vga_index = 0U;
+                for (size_t plane = 0; plane < 4U; ++plane) {
+                    size_t at = plane_offsets[plane] + byte_index;
+                    if (at >= sizeof(work)) return false;
+                    if (work[at] & mask)
+                        vga_index |= (uint8_t)(1U << (3U - plane));
+                }
+            } else {
+                uint8_t color = work[pixel_index];
+                if (color == 0x1FU) {
+                    vga_index = 0x1FU;
+                } else {
+                    size_t color_map = code_base + 0x10ADU + color;
+                    if (color_map >= memory_size) return false;
+                    vga_index = (uint8_t)((memory[color_map] >> 2) & 0x1FU);
+                }
             }
-            *pixel = pl5_default_palette[vga_index];
+            *frame_pixel = pl5_default_palette[vga_index];
         }
     }
     return true;

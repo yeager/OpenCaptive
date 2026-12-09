@@ -81,6 +81,7 @@ int main(int argc, char **argv) {
         size_t differences = 0u;
         int first_x = -1, first_y = -1;
         size_t shown = 0u;
+        bool reported_draw_state = false;
         for (int y = 35; y < 147; ++y) {
             for (int x = 3; x < 147; ++x) {
                 size_t at = (size_t)y * DOS_VGA_FRAME_WIDTH + (size_t)x;
@@ -91,6 +92,21 @@ int main(int argc, char **argv) {
                             "  (%d,%d) composed=%08x CAPPO=%08x\n", x, y,
                             actual[at], expected[at]);
                     ++shown;
+                }
+                if (!reported_draw_state) {
+                    size_t data_base = 0x1663U * 16U;
+                    size_t code_base = 0x0824U * 16U;
+                    uint8_t source_color =
+                        memory[data_base + CAPTIVE_DOS_NAV_POINT_COLOR_OFFSET];
+                    size_t color_at = code_base + 0x10ADU + source_color;
+                    fprintf(stderr,
+                            "  draw state: CS:000A=%02x C440=%02x color-map=%02x C442=%02x C444=%02x%02x\n",
+                            memory[code_base + 0x000AU], source_color,
+                            color_at < memory_size ? memory[color_at] : 0U,
+                            memory[data_base + 0xC442U],
+                            memory[data_base + 0xC445U],
+                            memory[data_base + 0xC444U]);
+                    reported_draw_state = true;
                 }
                 ++differences;
             }

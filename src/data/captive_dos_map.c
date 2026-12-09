@@ -676,13 +676,38 @@ bool captive_dos_navigation_marker_active(
     return true;
 }
 
-bool captive_dos_navigation_point_set_plot(
+static void captive_dos_navigation_mark_coverage(
+    uint8_t *coverage, size_t coverage_size, uint16_t x, uint16_t y) {
+    if (!coverage || x > 0x8FU || y > 0x6FU) return;
+    size_t pixel = (size_t)y * CAPTIVE_DOS_NAV_WORK_WIDTH + x;
+    if (pixel < coverage_size) coverage[pixel] = 1U;
+}
+
+static bool captive_dos_navigation_pixel_plot_covered(
+    const uint8_t *memory, size_t memory_size, uint16_t ds_segment,
+    uint16_t cs_segment, uint16_t x, uint16_t y, uint8_t color,
+    uint8_t *work_buffer, size_t work_buffer_size,
+    uint8_t *coverage_buffer, size_t coverage_buffer_size) {
+    if (!captive_dos_navigation_pixel_plot(
+            memory, memory_size, ds_segment, cs_segment, x, y, color,
+            work_buffer, work_buffer_size))
+        return false;
+    captive_dos_navigation_mark_coverage(
+        coverage_buffer, coverage_buffer_size, x, y);
+    return true;
+}
+
+bool captive_dos_navigation_point_set_plot_covered(
     const uint8_t *memory, size_t memory_size, uint16_t ds_segment,
     uint16_t cs_segment, const CaptiveDosNavigationState *state,
     CaptiveDosNavigationPointSet set,
-    uint8_t *work_buffer, size_t work_buffer_size) {
+    uint8_t *work_buffer, size_t work_buffer_size,
+    uint8_t *coverage_buffer, size_t coverage_buffer_size) {
     if (!memory || !state || !work_buffer || memory_size < DOS_MEMORY_SIZE ||
-        state->scale >= CAPTIVE_DOS_NAV_CALLBACK_SCALE_COUNT)
+        state->scale >= CAPTIVE_DOS_NAV_CALLBACK_SCALE_COUNT ||
+        (coverage_buffer && coverage_buffer_size <
+            CAPTIVE_DOS_NAV_WORK_WIDTH * CAPTIVE_DOS_NAV_WORK_HEIGHT) ||
+        (!coverage_buffer && coverage_buffer_size != 0U))
         return false;
 
     CaptiveDosNavigationCallbacks callbacks;
@@ -769,11 +794,12 @@ bool captive_dos_navigation_point_set_plot(
                         ((uint16_t)memory[at + 1U] << 8));
                     uint16_t dy = (uint16_t)(memory[at + 2U] |
                         ((uint16_t)memory[at + 3U] << 8));
-                    if (!captive_dos_navigation_pixel_plot(
+                    if (!captive_dos_navigation_pixel_plot_covered(
                             memory, memory_size, ds_segment, cs_segment,
                             (uint16_t)(projected[i].x + dx),
                             (uint16_t)(projected[i].y + dy), memory[color_at],
-                            work_buffer, work_buffer_size))
+                            work_buffer, work_buffer_size, coverage_buffer,
+                            coverage_buffer_size))
                         return false;
                 }
             }
@@ -821,12 +847,13 @@ bool captive_dos_navigation_point_set_plot(
                     for (size_t vector = 0; vector < 8U; ++vector)
                         if (plots[vector][0] >= 0 && plots[vector][0] <= 0x8F &&
                             plots[vector][1] >= 0 && plots[vector][1] <= 0x6F &&
-                            !captive_dos_navigation_pixel_plot(
+                            !captive_dos_navigation_pixel_plot_covered(
                                 memory, memory_size, ds_segment, cs_segment,
                                 (uint16_t)plots[vector][0],
                                 (uint16_t)plots[vector][1],
                                 memory[color_at], work_buffer,
-                                work_buffer_size))
+                                work_buffer_size, coverage_buffer,
+                                coverage_buffer_size))
                             return false;
                 }
             }
@@ -836,22 +863,25 @@ bool captive_dos_navigation_point_set_plot(
 
     for (size_t i = 0; i < point_count; ++i) {
         if (!projected[i].visible) continue;
-        if (!captive_dos_navigation_pixel_plot(
+        if (!captive_dos_navigation_pixel_plot_covered(
                 memory, memory_size, ds_segment, cs_segment,
                 projected[i].x, projected[i].y, memory[color_at],
-                work_buffer, work_buffer_size))
+                work_buffer, work_buffer_size, coverage_buffer,
+                coverage_buffer_size))
             return false;
         if (callback == CAPTIVE_DOS_NAV_THREE_PIXEL_CALLBACK) {
             uint16_t left = (uint16_t)(projected[i].x - 1U);
             uint16_t upper_left = (uint16_t)(projected[i].y - 1U);
-            if (!captive_dos_navigation_pixel_plot(
+            if (!captive_dos_navigation_pixel_plot_covered(
                     memory, memory_size, ds_segment, cs_segment,
                     left, projected[i].y, memory[color_at],
-                    work_buffer, work_buffer_size) ||
-                !captive_dos_navigation_pixel_plot(
+                    work_buffer, work_buffer_size, coverage_buffer,
+                    coverage_buffer_size) ||
+                !captive_dos_navigation_pixel_plot_covered(
                     memory, memory_size, ds_segment, cs_segment,
                     left, upper_left, memory[color_at],
-                    work_buffer, work_buffer_size))
+                    work_buffer, work_buffer_size, coverage_buffer,
+                    coverage_buffer_size))
                 return false;
         }
 
@@ -860,14 +890,28 @@ bool captive_dos_navigation_point_set_plot(
                 memory, memory_size, ds_segment, state,
                 points[i].marker_type, &marker_active))
             return false;
-        if (marker_active &&
-            !captive_dos_navigation_marker_plot(
-                memory, memory_size, ds_segment, cs_segment,
-                projected[i].x, projected[i].y,
-                work_buffer, work_buffer_size))
-            return false;
+        if (marker_active) {
+            if (!captive_dos_navigation_marker_plot(
+                    memory, memory_size, ds_segment, cs_segment,
+                    projected[i].x, projected[i].y,
+                    work_buffer, work_buffer_size))
+                return false;
+            captive_dos_navigation_mark_coverage(
+                coverage_buffer, coverage_buffer_size,
+                projected[i].x, projected[i].y);
+        }
     }
     return true;
+}
+
+bool captive_dos_navigation_point_set_plot(
+    const uint8_t *memory, size_t memory_size, uint16_t ds_segment,
+    uint16_t cs_segment, const CaptiveDosNavigationState *state,
+    CaptiveDosNavigationPointSet set,
+    uint8_t *work_buffer, size_t work_buffer_size) {
+    return captive_dos_navigation_point_set_plot_covered(
+        memory, memory_size, ds_segment, cs_segment, state, set,
+        work_buffer, work_buffer_size, NULL, 0U);
 }
 
 bool captive_dos_map_cell(const CaptiveDosMapState *state, int x, int y,

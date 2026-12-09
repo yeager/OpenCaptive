@@ -332,6 +332,15 @@ bool captive_dos_navigation_point_set_plot(
     CaptiveDosNavigationPointSet set,
     uint8_t *work_buffer, size_t work_buffer_size);
 
+/* As above, while marking pixels actually written by the callback. Coverage
+ * distinguishes a plotted palette index zero from an untouched work pixel. */
+bool captive_dos_navigation_point_set_plot_covered(
+    const uint8_t *memory, size_t memory_size, uint16_t ds_segment,
+    uint16_t cs_segment, const CaptiveDosNavigationState *state,
+    CaptiveDosNavigationPointSet set,
+    uint8_t *work_buffer, size_t work_buffer_size,
+    uint8_t *coverage_buffer, size_t coverage_buffer_size);
+
 /* Apply CAPPO's signed arithmetic scale shift and map offsets to raw points. */
 bool captive_dos_navigation_points_project(
     const CaptiveDosNavigationMapPoint *points, size_t point_count,

@@ -384,6 +384,23 @@ int main(void) {
     assert(composed[54U * CAPTIVE_DOS_NAV_WORK_WIDTH + 73U] == 0x18);
     assert(composed[100U * CAPTIVE_DOS_NAV_WORK_WIDTH + 90U] == 0);
 
+    /* Planar callbacks write four 1-bit planes rather than indexed bytes.
+     * Coverage must remain separate so a plotted black pixel is retained. */
+    memory[code_base + 0x000A] = 1U;
+    memory[code_base + 0x10ADU + 0x18U] = 0x40U;
+    memory[nav_base + 0x144EU + ((~70U) & 7U)] = 0x80U;
+    uint8_t coverage[CAPTIVE_DOS_NAV_WORK_WIDTH *
+                     CAPTIVE_DOS_NAV_WORK_HEIGHT] = {0};
+    memset(composed, 0, sizeof(composed));
+    assert(captive_dos_navigation_point_set_plot_covered(
+        memory, 0x100000u, nav_ds, cs, &projection_state,
+        CAPTIVE_DOS_NAV_POINTS_A, composed, sizeof(composed),
+        coverage, sizeof(coverage)));
+    size_t planar_byte = 38U * (CAPTIVE_DOS_NAV_WORK_WIDTH / 8U) + 70U / 8U;
+    assert(composed[0x1180U + planar_byte] & 0x80U);
+    assert(coverage[38U * CAPTIVE_DOS_NAV_WORK_WIDTH + 70U] == 1U);
+    memory[code_base + 0x000A] = 0U;
+
     /* Set B selects runtime D532 (unpacked D932), a verified RET no-op. */
     memset(composed, 0x5A, sizeof(composed));
     assert(captive_dos_navigation_point_set_plot(

@@ -305,9 +305,13 @@ in planar mode it reads a bit mask from `DS:144E + ((~x)&7)` and the four-plane
 color pattern from `CS:10AD+color`, then overwrites that pixel in each plane.
 `captive_dos_navigation_pixel_plot()` follows the scale-selected plot routine.
 Tests cover the marker enable gate, colors, planar masks, clipping and
-neighbor-bit behavior. This corrects an earlier offset and write-mode
-interpretation. The scale-selected callbacks still need to be composed and
-compared against a live CAPPO frame before claiming rendered pixel parity.
+neighbor-bit behavior. The diagnostic point-set compositor also tracks pixel
+coverage separately from palette values, so a plotted black pixel overwrites
+the copied VGA frame correctly; it resolves the four planar work-buffer
+planes when `CS:000A` selects planar mode. This corrects an earlier offset and
+write-mode interpretation. The scale-selected callbacks still need to be
+composed and compared against a live CAPPO frame before claiming rendered
+pixel parity.
 
 The callback tables are live words at `DS:C474` (set A) and `DS:C488` (set B),
 with nine entries for scales 0 through 8. `captive_dos_navigation_callbacks_decode()`

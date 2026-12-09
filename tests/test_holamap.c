@@ -607,6 +607,25 @@ static void test_cappo_point_layer_render(void) {
     assert(framebuffer[(35 + 56) * DOS_VGA_FRAME_WIDTH + 3 + 72] ==
            pl5_default_palette[0x10]);
 
+    /* Planar callback mode stores four bitplanes, while the copied VGA frame
+     * is indexed. Coverage keeps an explicitly drawn palette zero distinct
+     * from an untouched map pixel. */
+    memory[cs_base + 0x000AU] = 1U;
+    memory[cs_base + 0x10ADU + 0x18U] = 0x20U;
+    memory[ds_base + 0x144EU + 7U] = 0x80U;
+    size_t point_pixel = (91U * DOS_VGA_FRAME_WIDTH + 75U);
+    memory[DOS_VGA_FRAME_OFFSET + point_pixel] = 2U;
+    assert(holamap_render_cappo_points(
+        memory, DOS_VGA_MEMORY_SIZE, ds, cs, framebuffer,
+        DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT));
+    assert(framebuffer[point_pixel] == pl5_default_palette[2]);
+    memory[cs_base + 0x10ADU + 0x18U] = 0U;
+    assert(holamap_render_cappo_points(
+        memory, DOS_VGA_MEMORY_SIZE, ds, cs, framebuffer,
+        DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT));
+    assert(framebuffer[point_pixel] == pl5_default_palette[0]);
+    memory[cs_base + 0x000AU] = 0U;
+
     /* Scale 3's authentic pair is D46E (six symmetric offsets) plus D3C7
      * (eight relative vectors). D710 returns for the observed 0xFF/0x97
      * continuation state, so the diagnostic frame contains both layers. */
