@@ -2092,12 +2092,14 @@ party.
 Do not treat `+0x26` or `+0x28` as native HP based only on their adjacency to
 the energy fields. CAPPO's `CS:A4DC` and `CS:A526` populate these words through
 separate item/component calculations, and `CS:A529`/`CS:A534` display them as
-two distinct scores. A controlled local Unicorn run that removed one
-template-derived component entry left the first cache unchanged and changed the
-second; this confirms that the second calculation depends on component data,
-but does not by itself establish either value's user-facing label or scale.
-Keep both separate from native HP until the label/render path or a controlled
-runtime change identifies their exact semantics.
+two distinct scores. In controlled local Unicorn runs, removing one
+template-derived entry from each of the two decoded component families and from
+the other-entry category left the first cache unchanged and changed the second
+in all three cases. This shows that the second calculation aggregates across
+these component entries, while the first does not depend on them; it still does
+not establish either value's user-facing label or scale. Keep both separate
+from native HP until the label/render path or a controlled runtime change
+identifies their exact semantics.
 
 The Captive Atari skills reference identifies the final two values on the
 droid skills screen as **Health** (the chest's health) and **Total health**
