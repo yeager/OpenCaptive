@@ -688,10 +688,16 @@ bool captive_dos_navigation_point_set_plot(
         return false;
     uint16_t callback = callbacks.code_offsets[state->scale];
     if (callback == CAPTIVE_DOS_NAV_NOOP_POINT_CALLBACK) return true;
+    bool symmetric_symbol =
+        callback == CAPTIVE_DOS_NAV_SYMMETRIC_SCALE0_CALLBACK ||
+        callback == CAPTIVE_DOS_NAV_SYMMETRIC_SCALE1_CALLBACK ||
+        callback == CAPTIVE_DOS_NAV_SYMMETRIC_SCALE2_CALLBACK ||
+        callback == CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_CALLBACK;
     if (callback != CAPTIVE_DOS_NAV_CHUNKY_POINT_CALLBACK &&
         callback != CAPTIVE_DOS_NAV_THREE_PIXEL_CALLBACK &&
         callback != CAPTIVE_DOS_NAV_EIGHT_POINT_CALLBACK &&
-        callback != CAPTIVE_DOS_NAV_SYMMETRIC_POINT_CALLBACK)
+        callback != CAPTIVE_DOS_NAV_SYMMETRIC_POINT_CALLBACK &&
+        !symmetric_symbol)
         return false;
 
     size_t color_at = (size_t)ds_segment * 16U +
@@ -713,7 +719,8 @@ bool captive_dos_navigation_point_set_plot(
         return false;
 
     if (callback == CAPTIVE_DOS_NAV_EIGHT_POINT_CALLBACK ||
-        callback == CAPTIVE_DOS_NAV_SYMMETRIC_POINT_CALLBACK) {
+        callback == CAPTIVE_DOS_NAV_SYMMETRIC_POINT_CALLBACK ||
+        symmetric_symbol) {
         /* CAPPO D3C7 checks a wider signed clip rectangle, plots eight
          * relative vectors from DS:C556 through D3DF/D34C, then enters
          * D710 with BX=10. D710 skips label drawing for BX=10 when C442 is
@@ -733,10 +740,13 @@ bool captive_dos_navigation_point_set_plot(
         bool scale5_no_label = state->scale == 5U &&
                                memory[continuation_mode_at] == 0U &&
                                continuation_limit <= 0x95U;
+        bool symmetric_early_return = symmetric_symbol &&
+                                      continuation_limit > 0x95U;
         if ((callback == CAPTIVE_DOS_NAV_SYMMETRIC_POINT_CALLBACK &&
              !scale3_no_label) ||
             (callback == CAPTIVE_DOS_NAV_EIGHT_POINT_CALLBACK &&
-             !scale3_no_label && !scale5_no_label))
+             !scale3_no_label && !scale5_no_label) ||
+            (symmetric_symbol && !symmetric_early_return))
             return false;
 
         if (callback == CAPTIVE_DOS_NAV_EIGHT_POINT_CALLBACK) {
@@ -764,39 +774,53 @@ bool captive_dos_navigation_point_set_plot(
                 }
             }
         } else {
-            const size_t pattern_at = (size_t)ds_segment * 16U +
-                                      CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_OFFSET;
-            if (state->scale != 3U || !scale3_no_label ||
-                !range_inside(pattern_at,
-                    CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT * 2U,
-                    memory_size))
+            size_t pattern_offset = CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_OFFSET;
+            size_t pattern_count = CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT;
+            if (callback == CAPTIVE_DOS_NAV_SYMMETRIC_SCALE0_CALLBACK) {
+                pattern_offset = CAPTIVE_DOS_NAV_SYMMETRIC_SCALE0_PATTERN_OFFSET;
+                pattern_count = CAPTIVE_DOS_NAV_SYMMETRIC_SCALE0_PATTERN_COUNT;
+            } else if (callback == CAPTIVE_DOS_NAV_SYMMETRIC_SCALE1_CALLBACK) {
+                pattern_offset = CAPTIVE_DOS_NAV_SYMMETRIC_SCALE1_PATTERN_OFFSET;
+                pattern_count = CAPTIVE_DOS_NAV_SYMMETRIC_SCALE1_PATTERN_COUNT;
+            } else if (callback == CAPTIVE_DOS_NAV_SYMMETRIC_SCALE2_CALLBACK) {
+                pattern_offset = CAPTIVE_DOS_NAV_SYMMETRIC_SCALE2_PATTERN_OFFSET;
+                pattern_count = CAPTIVE_DOS_NAV_SYMMETRIC_SCALE2_PATTERN_COUNT;
+            } else if (callback == CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_CALLBACK) {
+                pattern_offset = CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_PATTERN_OFFSET;
+                pattern_count = CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_PATTERN_COUNT;
+            } else if (state->scale != 3U || !scale3_no_label) {
+                return false;
+            }
+            const size_t pattern_at = (size_t)ds_segment * 16U + pattern_offset;
+            if (!range_inside(pattern_at, pattern_count * 2U, memory_size))
                 return false;
             for (size_t i = 0; i < point_count; ++i) {
-                int16_t origin_x = (int16_t)projected[i].x;
-                int16_t origin_y = (int16_t)projected[i].y;
-                if (origin_x < -16 || origin_x > 159 ||
-                    origin_y < -16 || origin_y > 127)
+                int32_t origin_x = (int16_t)projected[i].x;
+                int32_t origin_y = (int16_t)projected[i].y;
+                if (origin_x < -80 || origin_x > 223 ||
+                    origin_y < -110 || origin_y > 181)
                     continue;
-                for (uint16_t si = 0; si <= 5u; ++si) {
-                    size_t at = pattern_at + (size_t)si * 2u;
+                for (size_t si = 0; si < pattern_count; ++si) {
+                    size_t at = pattern_at + si * 2U;
                     uint16_t offset = (uint16_t)(memory[at] |
                         ((uint16_t)memory[at + 1U] << 8));
-                    const uint16_t x = projected[i].x;
-                    const uint16_t y = projected[i].y;
-                    const uint16_t plots[8][2] = {
-                        {(uint16_t)(x + si), (uint16_t)(y + offset)},
-                        {(uint16_t)(x - si), (uint16_t)(y - offset)},
-                        {(uint16_t)(x - offset), (uint16_t)(y + si)},
-                        {(uint16_t)(x + offset), (uint16_t)(y - si)},
-                        {(uint16_t)(x + si), (uint16_t)(y - offset)},
-                        {(uint16_t)(x - si), (uint16_t)(y + offset)},
-                        {(uint16_t)(x - offset), (uint16_t)(y - si)},
-                        {(uint16_t)(x + offset), (uint16_t)(y + si)},
+                    const int32_t plots[8][2] = {
+                        {origin_x + (int32_t)si, origin_y + offset},
+                        {origin_x - (int32_t)si, origin_y - offset},
+                        {origin_x - offset, origin_y + (int32_t)si},
+                        {origin_x + offset, origin_y - (int32_t)si},
+                        {origin_x + (int32_t)si, origin_y - offset},
+                        {origin_x - (int32_t)si, origin_y + offset},
+                        {origin_x - offset, origin_y - (int32_t)si},
+                        {origin_x + offset, origin_y + (int32_t)si},
                     };
                     for (size_t vector = 0; vector < 8U; ++vector)
-                        if (!captive_dos_navigation_pixel_plot(
+                        if (plots[vector][0] >= 0 && plots[vector][0] <= 0x8F &&
+                            plots[vector][1] >= 0 && plots[vector][1] <= 0x6F &&
+                            !captive_dos_navigation_pixel_plot(
                                 memory, memory_size, ds_segment, cs_segment,
-                                plots[vector][0], plots[vector][1],
+                                (uint16_t)plots[vector][0],
+                                (uint16_t)plots[vector][1],
                                 memory[color_at], work_buffer,
                                 work_buffer_size))
                             return false;

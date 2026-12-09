@@ -451,6 +451,26 @@ int main(void) {
     assert(composed[58U * CAPTIVE_DOS_NAV_WORK_WIDTH + 73U] == 0x18);
     assert(composed[56U * CAPTIVE_DOS_NAV_WORK_WIDTH + 72U] == 0x18);
 
+    /* Scale 0 uses D4BF's runtime C616 symmetric table and D710's early
+     * return when C444 is greater than 0x95. Pattern values stay synthetic
+     * here; production reads them from the authenticated local CAPPO image. */
+    projection_state.scale = 0;
+    put_word(memory, nav_base + 0xC444U, 0x96);
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_SYMMETRIC_SCALE0_PATTERN_OFFSET,
+             2);
+    memset(composed, 0, sizeof(composed));
+    assert(captive_dos_navigation_point_set_plot(
+        memory, 0x100000u, nav_ds, cs, &projection_state,
+        CAPTIVE_DOS_NAV_POINTS_A, composed, sizeof(composed)));
+    assert(composed[58U * CAPTIVE_DOS_NAV_WORK_WIDTH + 72U] == 0x18);
+
+    /* D710's shared metadata path is deliberately not composed yet. */
+    put_word(memory, nav_base + 0xC444U, 0x95);
+    memset(composed, 0, sizeof(composed));
+    assert(!captive_dos_navigation_point_set_plot(
+        memory, 0x100000u, nav_ds, cs, &projection_state,
+        CAPTIVE_DOS_NAV_POINTS_A, composed, sizeof(composed)));
+
     assert(captive_dos_navigation_glyph_decode(
         memory, 0x100000u, nav_ds, '0', glyph_points, 4,
         &glyph_point_count));

@@ -398,9 +398,13 @@
 - [x] Port the `D3C7` eight-point callback at scales 3 and 5 when the
       observed `D710` early-return guards hold; the native point pattern is
       loaded from the local CAPPO image in memory, never embedded in source
-- [ ] Port CAPPO's table-driven `D4BF`/`D4A4`/`D489`/`D46E`/`D456` symbol
-      callbacks and remaining `D710` continuation from local CAPPO data; those
-      paths consume per-point metadata and live color state
+- [x] Port CAPPO's table-driven `D4BF`/`D4A4`/`D489`/`D456` symmetric symbol
+      geometry from runtime CAPPO tables. The counts, offsets and callback
+      IDs are source code; the actual pattern values continue to load only
+      from the authenticated local CAPPO image at runtime.
+- [ ] Port the remaining `D710` continuation, including per-point metadata,
+      live color state and labels, before composing these callbacks into the
+      native opening holomap.
       Static disassembly confirms that these callbacks consume symmetric
       pattern words from `DS:C576`, `C5C6`, `C5D2`, `C5E8`, and `C616`, with
       clip gates at `D4F3`/`D4DA`, then enter shared `D710`. The patterns are
