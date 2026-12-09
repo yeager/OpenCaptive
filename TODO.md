@@ -364,9 +364,10 @@
 - [x] Compose the scale-6 set-A three-pixel callback wrapper
 - [x] Decode CAPPO's C556 eight-point pattern in memory from the authenticated
       local EXE and compare all eight offset pairs with the live runtime
-- [x] Render scale 5's D3C7 set-A pattern natively when the verified D710
-      no-label guards hold; the diagnostic runtime renderer also supports the
-      same pattern at scale 3
+- [ ] Finish scale 5's D710 continuation before native rendering. A new
+      read-only zoom sweep matches the callback frame at scales 0, 1, 3 and 4,
+      but scale 5 differs at 18 map-window pixels even with its symmetric and
+      eight-point tables matching the local runtime.
 - [x] Add native scale-3 D46E symmetric set-A plotting and D3C7 set-B plotting
       for the observed D710 no-label state. Both callbacks' pattern data is
       decoded from the authenticated local CAPPO image in memory. Synthetic
@@ -416,6 +417,13 @@
       at its `C444 > 0x95` guard. The native renderer keeps level 2 on the
       reference layer because its live `C444` value enters the unresolved
       metadata/label path. No decoded pattern values are stored in the repo.
+- [x] Run a full read-only centered-cursor scale sweep and compare the callback
+      compositor to each same-session VGA work window. Callback output matches
+      at levels 0, 1, 3 and 4. Levels 5–8 still differ, and level 2 enters the
+      unresolved D710 continuation. The pan verifier also reproduces its exact
+      baseline scale-8 mismatch, so it is not a regression from the zoom-table
+      port. Original data remained mounted read-only and temporary dumps were
+      removed by the verifier.
 - [ ] Port the remaining `D710` continuation, including per-point metadata,
       live color state and labels, before composing these callbacks into the
       native opening holomap.

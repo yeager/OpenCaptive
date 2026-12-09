@@ -18,17 +18,18 @@ resolution.
 Those controls are interactive in the original CAPPO runtime. OpenCaptive's
 ordinary native launch displays the captured opening reference frame. Native
 input tracks CAPPO's independently verified pan offsets and scale, including
-the measured four-unit pan steps and the 0–8 zoom limits. At scales 7 and 8,
-the native renderer now reprojects set A's one-pixel points from that frame;
-set B remains CAPPO's verified no-op at those scales. At scale 6, it applies
-the verified three-pixel set-A wrapper and one-pixel set-B callback. These
-layers use the authenticated opening frame as their background. At scale 5,
-it also draws the set-A eight-point callback from the C556 pattern decoded in
-memory from the authenticated local CAPPO.EXE, plus set B's one-pixel point.
-That native branch is limited to the verified D710 no-label state (`C442=0`,
-`C444<=0x95`). Other scale callbacks, symbols, marker layers, and full
-live-frame parity remain unfinished. Sparse zoom captures are not substituted
-for intermediate native views. A
+the measured four-unit pan steps and the 0–8 zoom limits. The native renderer
+reprojects CAPPO's point callbacks for scales 0, 1, 3, 4, and 6–8 when their
+live continuation gates are verified; scales 2 and 5 remain on the reference
+frame while their metadata/label paths are unresolved. Symmetric patterns load
+from the authenticated local CAPPO.EXE at runtime. These point layers use the
+opening frame as their background, so the native map is not yet a full
+reconstruction. A read-only live zoom sweep verifies callback-frame parity at
+scales 0, 1, 3, and 4; callback rendering at 5–8 still differs from the same
+run's VGA work window. Native scale-8 pan output also differs from CAPPO: the
+single-pan comparison reports 10,303 mismatched map-window pixels, and the same
+result is present at baseline commit `c98ef10`. Sparse zoom captures are not
+substituted for intermediate native views. A
 caller-supplied live DOSBox-X session accepts original keyboard input
 through CAPPO and reloads the VGA surface after runtime changes. The
 debugger-backed mouse experiment did not verify CAPPO mouse input. In space,
@@ -348,10 +349,12 @@ symmetric pattern at scale 3. At scale 3, the observed
 `C442!=0, C444=0x97` state makes `D710` return before labels for both callback
 layers. At scale 5, `C442=0, C444<=0x95` makes the `D3C7` callback return at
 its `BX=10` label-stage check. Other `BX`, `C442`, or `C444` values continue
-through point-metadata, pattern, or label handling. The native renderer and
-diagnostic frame adapter support the verified scale-3 pair and scale-5
-`D3C7` case; other callbacks and `D710` paths remain unfinished. Synthetic
-tests validate the scale-3 callback offsets and clip bounds. A fresh local,
+through point-metadata, pattern, or label handling. The native renderer
+supports the verified scale-3 pair; it leaves scale 5 on the reference frame
+because a read-only live callback comparison at `C442=0xFF, C444=0x96` differs
+at 18 map-window pixels, consistent with unported D710 metadata output. Other
+callbacks and `D710` paths remain unfinished. Synthetic tests validate the
+scale-3 callback offsets and clip bounds. A fresh local,
 read-only scale-3 DOSBox-X capture also matched exactly across the 144x112 map
 work window after the callback layers were composited over that same capture's
 VGA frame. This verifies the callback pixels, not a native reconstruction of
@@ -359,12 +362,14 @@ the underlying map background. The local code dump was temporary; no
 extracted game data is part of the repository.
 
 `holamap_render_cappo_points()` is a diagnostic framebuffer adapter for a
-caller-owned, complete DOSBox-X memory image. It accepts the recovered
-Mission 0001 callback pairs for scales 3, 5, and 6–8, composes the supported
-point layers, and overlays their palette indices on that dump's original VGA
-frame. `--scale3-frame` in the local pan-check tool compares its scale-3 map
-work window against the same dump. Unsupported callback pairs, scales, or
-framebuffer sizes fail closed.
+caller-owned, complete DOSBox-X memory image. The diagnostic adapter can
+compose recovered Mission 0001 callback pairs over that dump's original VGA
+frame. `--callback-frame` in the local pan-check tool compares the result's
+map work window against the same dump; the read-only zoom sweep requires exact
+parity at scales 0, 1, 3 and 4 and records scales 2, 5–8 as open. The
+scale-3-specific `--scale3-frame` option remains an alias with the additional
+scale-3 assertion. Unsupported callback pairs, unresolved `D710` branches,
+scales, or framebuffer sizes fail closed.
 This makes the recovered pixel operations inspectable through the normal
 320×200 framebuffer, but it does not provide native mission data, a
 reconstructed background, or a full player-facing map renderer; the native

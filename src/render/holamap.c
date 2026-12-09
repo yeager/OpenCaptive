@@ -498,17 +498,13 @@ static bool holamap_render_navigation_points(const Holamap *hm,
                   hm->eight_point_pattern_valid &&
                   hm->navigation_symbol_mode != 0u &&
                   hm->navigation_symbol_limit == 0x97u;
-    bool scale5 = hm && hm->navigation.scale == 5u &&
-                  hm->eight_point_pattern_valid &&
-                  hm->navigation_symbol_mode == 0xFFU &&
-                  hm->navigation_symbol_limit == 0x96U;
     if (!hm || !framebuffer || !hm->navigation_points_valid ||
-        ((!scale0124 && !scale3 && !scale5) &&
+        ((!scale0124 && !scale3) &&
          (hm->navigation.scale < 6u || hm->navigation.scale > 8u)) ||
         ((hm->navigation.scale == 0u || hm->navigation.scale == 1u ||
           hm->navigation.scale == 4u) && !scale0124) ||
         (hm->navigation.scale == 3u && !scale3) ||
-        (hm->navigation.scale == 5u && !scale5) ||
+        hm->navigation.scale == 5u ||
         hm->reference_width != DOS_VGA_FRAME_WIDTH ||
         hm->reference_height != DOS_VGA_FRAME_HEIGHT ||
         fb_width != DOS_VGA_FRAME_WIDTH || fb_height != DOS_VGA_FRAME_HEIGHT ||
@@ -537,7 +533,7 @@ static bool holamap_render_navigation_points(const Holamap *hm,
             current, CAPTIVE_NAVIGATION_POINT_A_COUNT))
         return false;
 
-    /* Scales 0, 1, 3, 4 and 5 use only D710 states whose live C444 value is
+    /* Scales 0, 1, 3 and 4 use only D710 states whose live C444 value is
      * greater than 0x95, so the shared metadata/label continuation returns.
      * Scale 2 has C444=0x1F in the same live zoom sweep and remains a closed
      * gap until that continuation is composed. */
@@ -634,22 +630,6 @@ static bool holamap_render_navigation_points(const Holamap *hm,
             }
             continue;
         }
-        if (scale5) {
-            int16_t origin_x = (int16_t)current[i].x;
-            int16_t origin_y = (int16_t)current[i].y;
-            if (origin_x < -16 || origin_x > 159 ||
-                origin_y < -16 || origin_y > 127)
-                continue;
-            for (size_t vector = 0; vector < 8u; ++vector) {
-                holamap_draw_work_point(
-                    framebuffer, fb_width, fb_height,
-                    (uint16_t)(current[i].x +
-                               hm->eight_point_pattern[vector].dx),
-                    (uint16_t)(current[i].y +
-                               hm->eight_point_pattern[vector].dy), color);
-            }
-            continue;
-        }
         int x, y;
         if (!holamap_projected_pixel(&current[i], &x, &y)) continue;
         holamap_draw_work_point(framebuffer, fb_width, fb_height,
@@ -663,7 +643,7 @@ static bool holamap_render_navigation_points(const Holamap *hm,
                                     (uint16_t)(current[i].y - 1u), color);
         }
     }
-    if (scale0124 || scale3 || scale5 ||
+    if (scale0124 || scale3 ||
         hm->navigation.scale == 6u) {
         CaptiveDosNavigationMapPoint set_b[CAPTIVE_NAVIGATION_POINT_B_COUNT];
         CaptiveDosNavigationScreenPoint projected_b[

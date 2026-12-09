@@ -20,6 +20,7 @@ build_dir=${2:-build}
 }
 command -v expect >/dev/null 2>&1 || { echo "expect is required" >&2; exit 2; }
 command -v dosbox-x >/dev/null 2>&1 || { echo "DOSBox-X is required" >&2; exit 2; }
+export CAPPO_DOSBOX_READ_ONLY=1
 
 tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/opencaptive-navigation-styles.XXXXXX")
 trap 'status=$?; trap - EXIT HUP INT TERM; if [ -n "${harness_pid:-}" ] && kill -0 "$harness_pid" 2>/dev/null; then printf "quit\n" >&3 2>/dev/null || true; exec 3>&- 2>/dev/null || true; wait "$harness_pid" 2>/dev/null || true; fi; rm -rf "$tmp_dir"; exit "$status"' EXIT HUP INT TERM
@@ -96,10 +97,15 @@ check_scale() {
     echo "CAPPO glyph parity at scale $actual_scale"
     "$build_dir/captive_navigation_exe_check" "$data_dir/CAPPO.EXE" \
         "$tmp_dir/out/MEMDUMP.BIN"
-    if [ "$actual_scale" = 3 ]; then
-        "$build_dir/captive_holamap_pan_check" --scale3-frame \
-            "$data_dir/CAPPO.EXE" "$tmp_dir/out/MEMDUMP.BIN"
-    fi
+    case "$actual_scale" in
+        0|1|3|4)
+            "$build_dir/captive_holamap_pan_check" --callback-frame \
+                "$data_dir/CAPPO.EXE" "$tmp_dir/out/MEMDUMP.BIN"
+            ;;
+        2|5|6|7|8)
+            echo "CAPPO callback-frame parity remains open at scale $actual_scale"
+            ;;
+    esac
 }
 
 send_zoom_scan() {
@@ -121,3 +127,4 @@ for scale in 1 2 3 4 5 6 7 8; do
 done
 
 echo "Original CAPPO glyph parity verified at every centered-cursor zoom value 0-8"
+echo "Supported callback-frame parity verified at scales 0, 1, 3 and 4; remaining levels stay open"

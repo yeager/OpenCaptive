@@ -354,7 +354,7 @@ static void test_authentic_scale6_point_callbacks(void) {
     free(rgba);
 }
 
-static void test_authentic_scale5_eight_point_callback(void) {
+static void test_scale5_fails_closed_until_d710_metadata_is_ported(void) {
     Holamap hm;
     CaptiveNavigationPointSets points = {0};
     CaptiveDosNavigationRelativePoint pattern[8] = {{0}};
@@ -386,12 +386,12 @@ static void test_authentic_scale5_eight_point_callback(void) {
     assert(hm.navigation_symbol_limit == 0x96);
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH,
                    DOS_VGA_FRAME_HEIGHT);
-    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 76U] == 0xFF000000U);
-    /* Set A uses D3C7's first authenticated relative vector; its remaining
-     * vectors are at the origin in this focused fixture. */
-    assert(framebuffer[92U * DOS_VGA_FRAME_WIDTH + 85U] == 0xFF4488CCU);
-    /* Set B uses the one-pixel callback at scale 5. */
-    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 91U] == 0xFF4488CCU);
+    /* The live scale-5 sweep has C442!=0/C444=0x96, but the callback-frame
+     * comparison shows further D710 metadata output. Keep the native view on
+     * its captured reference frame until that continuation is ported. */
+    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 76U] == 0xFF4488CCU);
+    assert(framebuffer[92U * DOS_VGA_FRAME_WIDTH + 85U] == 0xFF000000U);
+    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 91U] == 0xFF000000U);
 
     hm.navigation_symbol_mode = 1u;
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH,
@@ -702,7 +702,7 @@ int main(void) {
     test_authentic_scale8_points_follow_pan();
     test_authentic_scale7_points_follow_zoom();
     test_authentic_scale6_point_callbacks();
-    test_authentic_scale5_eight_point_callback();
+    test_scale5_fails_closed_until_d710_metadata_is_ported();
     test_authentic_scale3_symbol_and_eight_point_callbacks();
     test_authentic_scale0124_symmetric_callbacks();
     test_zoom_does_not_substitute_sparse_reference_frames();
