@@ -2051,7 +2051,8 @@ fi
 if [ -n "${CAPPO_MOUSE_PROBE_TSR:-}" ]; then
     python3 - "$tmp_dir/out/MEMDUMP.BIN" \
         "${CAPPO_EXPECT_MOUSE_TSR_MASK:-}" \
-        "${CAPPO_EXPECT_IRIS_SEQUENCE_STEPS:-}" <<'PY'
+        "${CAPPO_EXPECT_IRIS_SEQUENCE_STEPS:-}" \
+        "${CAPPO_EXPECT_MOUSE_WAIT_MASK:-}" <<'PY'
 from pathlib import Path
 import struct
 import sys
@@ -2078,6 +2079,13 @@ print(f"CAPPO guest mouse TSR INT 33h: buttons=0x{buttons:04X} "
       f"position=({mouse_x},{mouse_y})")
 iris_steps = memory[position + len(marker) + 1 + 6]
 print(f"CAPPO guest mouse TSR iris click edges: {iris_steps}")
+wait_mask = memory[position + len(marker) + 13]
+print(f"CAPPO guest mouse TSR wait predicates: x={'yes' if wait_mask & 1 else 'no'} "
+      f"y={'yes' if wait_mask & 2 else 'no'} "
+      f"callback={'yes' if wait_mask & 4 else 'no'} "
+      f"front_tile={'yes' if wait_mask & 8 else 'no'} "
+      f"component={'yes' if wait_mask & 16 else 'no'} "
+      f"mask=0x{wait_mask:02X}")
 if sys.argv[2]:
     expected = int(sys.argv[2], 0)
     if mask != expected:
@@ -2090,6 +2098,11 @@ if sys.argv[3]:
     if buttons & 1:
         raise SystemExit("CAPPO guest mouse TSR finished the iris sequence with "
                          "the left button still held")
+if sys.argv[4]:
+    expected_wait_mask = int(sys.argv[4], 0)
+    if wait_mask != expected_wait_mask:
+        raise SystemExit(f"CAPPO guest mouse TSR wait mask 0x{wait_mask:02X}, "
+                         f"expected 0x{expected_wait_mask:02X}")
 PY
 fi
 

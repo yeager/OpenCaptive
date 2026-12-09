@@ -58,6 +58,16 @@ org 0x100
 %ifndef CAPPO_NAV_DS
 %error "CAPPO_NAV_DS must be provided with CAPPO_WAIT_FOR_MAP_X"
 %endif
+%assign CAPPO_WAIT_REQUIRED_MASK 0x03
+%if CAPPO_WAIT_FOR_CALLBACK
+%assign CAPPO_WAIT_REQUIRED_MASK CAPPO_WAIT_REQUIRED_MASK | 0x04
+%endif
+%if CAPPO_WAIT_FOR_FRONT_TILE != 0
+%assign CAPPO_WAIT_REQUIRED_MASK CAPPO_WAIT_REQUIRED_MASK | 0x08
+%endif
+%ifdef CAPPO_WAIT_FOR_COMPONENT
+%assign CAPPO_WAIT_REQUIRED_MASK CAPPO_WAIT_REQUIRED_MASK | 0x10
+%endif
 %endif
 
 start:
@@ -97,6 +107,7 @@ timer_handler:
 %ifdef CAPPO_WAIT_FOR_MAP_X
     cmp byte [cs:iris_started], 0
     jne .iris_events
+    mov byte [cs:probe_wait_mask], 0
     push ax
     push es
     mov ax, [cs:nav_ds_override]
@@ -106,21 +117,33 @@ timer_handler:
 .nav_ds_ready:
     mov es, ax
     cmp word [es:0x5E80], CAPPO_WAIT_FOR_MAP_X
-    jne .not_iris_position
+    jne .wait_y
+    or byte [cs:probe_wait_mask], 0x01
+.wait_y:
     cmp word [es:0x5E82], CAPPO_WAIT_FOR_MAP_Y
-    jne .not_iris_position
+    jne .wait_callback
+    or byte [cs:probe_wait_mask], 0x02
+.wait_callback:
 %if CAPPO_WAIT_FOR_CALLBACK
     cmp word [es:0x8D5B], 0x44CE
-    jne .not_iris_position
+    jne .wait_front_tile
+    or byte [cs:probe_wait_mask], 0x04
+.wait_front_tile:
 %endif
 %if CAPPO_WAIT_FOR_FRONT_TILE != 0
     cmp byte [es:(0x7CB3 + ((CAPPO_WAIT_FOR_MAP_Y + 1) * 64) + CAPPO_WAIT_FOR_MAP_X)], CAPPO_WAIT_FOR_FRONT_TILE
-    jne .not_iris_position
+    jne .wait_component
+    or byte [cs:probe_wait_mask], 0x08
+.wait_component:
 %endif
 %ifdef CAPPO_WAIT_FOR_COMPONENT
     cmp word [es:0x8DB7], CAPPO_WAIT_FOR_COMPONENT
-    jne .not_iris_position
+    jne .wait_complete
+    or byte [cs:probe_wait_mask], 0x10
+.wait_complete:
 %endif
+    cmp byte [cs:probe_wait_mask], CAPPO_WAIT_REQUIRED_MASK
+    jne .not_iris_position
     mov ax, [cs:nav_ticks]
     mov [cs:iris_start_tick], ax
     mov byte [cs:iris_started], 1
@@ -384,6 +407,7 @@ iris_started    db 0
 iris_start_tick dw 0
 ; Filled by the read-only DOSBox-X harness after it reads this run's CAPPO DS.
 nav_ds_override dw 0
+probe_wait_mask db 0
 resident_end:
 ; Include the 256-byte PSP before the COM image in DOS's resident-size count.
 resident_paragraphs equ (resident_end - $$ + 0x10F) / 16

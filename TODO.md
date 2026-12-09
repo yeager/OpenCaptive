@@ -1867,3 +1867,9 @@ they are left explicit rather than half-invented.
       (`sent_mask=0`, INT 33h position `(0,0)`). The breakpoint remained armed
       without a click-path hit. The helper now supports delaying a TSR click
       and arming after the scan sequence; activation remains unauthenticated.
+      A diagnostic wait bitmask now records each predicate. A repeat observed
+      all five conditions, sent both button edges, and read DOS INT 33h position
+      `(70,73)` after release. The post-scan `CS:8196` breakpoint was reached,
+      but still carried `CX=0x8881`, `DX=0x0164`; `DS:92CE` and the selected
+      event stayed zero. The requested position therefore remains unproven at
+      CAPPO's hit test; normal-mode mouse input is still needed.

@@ -1981,14 +1981,16 @@ selected event word with `DS:92CE`. A corrected post-LAND probe arms `8196`
 after scans `4D,48,48,3B`, so the F1 selection itself cannot consume the
 one-shot breakpoint. The earlier capture at `8196` occurred before the
 positioned click and showed `CX=0x8881`, `DX=0x0164`; it is not evidence that
-the requested mouse position reached the hit test. In the corrected run, the
-TSR accepted a session-specific DS update and the route again reached the
-selected F1 panel at `(22,20)`, but its map/component wait predicate never
-started the click (`sent_mask=0`, INT 33h position `(0,0)`). The breakpoint
-therefore remained armed without a guest hit. The helper now supports delayed
-click timing and arming after the post-LAND scan sequence; a normal-mode
-coordinate-bearing click or a corrected, state-authenticated TSR trigger is
-still required before claiming CAPPO hit-test or chip/name activation parity.
+the requested mouse position reached the hit test. The next corrected run
+recorded all five configured TSR wait predicates (map X/Y, callback, front
+cell, selected component), then sent both button edges. DOS INT 33h reported
+`(70,73)` with the button released. The post-scan breakpoint at `CS:8196` was
+reached, but its captured registers still showed `CX=0x8881`, `DX=0x0164`,
+not the requested coordinates; `DS:92CE` and the selected event word remained
+zero. This confirms the TSR and DOS mouse API ran at the intended panel state,
+but it does not demonstrate that CAPPO's hit-test received the click. A normal
+mode coordinate-bearing click is still required before claiming CAPPO hit-test
+or chip/name activation parity.
 
 A later read-only point-1 run used CAPPO's DDEF projection to resolve Butre's
 original `(1,0)` marker, sent keypad 9, and reached LAND action state 3. After
