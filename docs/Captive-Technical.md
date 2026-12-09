@@ -2126,8 +2126,16 @@ record path whose initialization and meaning still need tracing.
 `CS:4B42` writes the event value `0x63` at `+0x37`, and `CS:4C1F` leaves this
 entry intact. The separate name-event handler also uses event value `0x63`,
 but it checks `+0x93` and dispatches through `DS:92CF`; those are different
-record locations and do not prove that the `+0x37` entry is a brain socket or
-an activation flag. There is also a separate component-removal path:
+record locations. The record layout narrows the second location further:
+`CS:4B83` calls `CS:4C1F`, which visits 24 four-byte entries beginning at
+`+0x36` (indices 0 through 23), so `+0x93` is byte 1 of entry 23, not a
+standalone status byte. `CS:842D` compares that event byte with `0x63` before
+copying a name record. A full static instruction scan of the unpacked module
+found this compare but no direct store to record-relative `+0x93`; an indirect
+component-event writer remains possible. The shared `0x63` value and the
+entry-23 position make this a useful chip/name trace point, but do not by
+themselves identify entry 23 as the brain socket or prove that it activates a
+droid. There is also a separate component-removal path:
 `CS:83C4/83EE` calls `CS:8419` for a nonempty `+0x36`-region slot; `CS:8419`
 copies that slot's word at `+1` into `DS:92D6` and dispatches through
 `CS:71A6`. That gives `0x63` a component/object event path as well as the

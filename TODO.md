@@ -1324,7 +1324,10 @@
 - [x] Trace CAPPO's selected-droid name-record editing path. `CS:81F9` calls
       `CS:842D`, which transfers 17 words between the selected runtime record
       at `DS:[8DC1]` and the `0x22`-byte name table; the helper checks record
-      byte `+0x93 == 0x63`. If unregistered, it requests a name through
+      byte `+0x93 == 0x63`. That byte is byte 1 of entry 23 in the 24-entry
+      component block beginning at `+0x36`; static disassembly found no direct
+      store to it, so its event writer and relation to chip installation remain
+      unknown. If unregistered, it requests a name through
       `CS:B444`, then `CS:8451` copies the entry back to the selected runtime
       record. The adjacent event dispatcher uses `DS:92CF == 0x63` to select
       name-record rendering, so `0x63` is a name-event value here, not the chip
