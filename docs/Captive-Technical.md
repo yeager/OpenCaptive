@@ -2130,15 +2130,19 @@ record locations. The record layout narrows the second location further:
 `CS:4B83` calls `CS:4C1F`, which visits 24 four-byte entries beginning at
 `+0x36` (indices 0 through 23), so `+0x93` is byte 1 of entry 23, not a
 standalone status byte. `CS:842D` compares that event byte with `0x63` before
-copying a name record. A full static instruction scan of the unpacked module
-found this compare but no direct store to record-relative `+0x93`; an indirect
-component-event writer remains possible. The shared `0x63` value and the
-entry-23 position make this a useful chip/name trace point, but do not by
-themselves identify entry 23 as the brain socket or prove that it activates a
-droid. A generic component-removal path iterates only entries 0 through 22 from
-this block (`CS:8356`/`CS:83C4`) and leaves entry 23 outside that loop. This
-makes entry 23 a special record in the component model, but still does not
-identify its UI meaning. There is also a separate component-removal path:
+copying a name record. Static dataflow identifies an indirect writer for this
+word: the droid-panel input path at `CS:81B1` calls the coordinate mapper at
+`CS:8483/84A4`, which computes a pointer into the selected record's `+0x36`
+component block. The continuation at `CS:84B1` exchanges that entry's first
+word with `DS:92CE`. Therefore, if the mapper selects entry 23 while
+`DS:92CE=0x6300`, the exchange writes byte `0x63` to `+0x93` and makes the
+`CS:842D` name-record check succeed. This traces a possible code path for the
+marker, but no normal-mode interaction has yet shown that the brain socket
+selects entry 23 or that `0x6300` represents chip installation rather than a
+panel event. A generic component-removal path iterates only entries 0 through
+22 from this block (`CS:8356`/`CS:83C4`) and leaves entry 23 outside that loop.
+This makes entry 23 a special record in the component model, but still does
+not identify its UI meaning. There is also a separate component-removal path:
 `CS:83C4/83EE` calls `CS:8419` for a nonempty `+0x36`-region slot; `CS:8419`
 copies that slot's word at `+1` into `DS:92D6` and dispatches through
 `CS:71A6`. That gives `0x63` a component/object event path as well as the
