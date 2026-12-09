@@ -34,6 +34,8 @@ typedef struct {
     bool navigation_points_valid;
     CaptiveDosNavigationRelativePoint eight_point_pattern[8];
     bool eight_point_pattern_valid;
+    uint16_t six_point_pattern[CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT];
+    bool six_point_pattern_valid;
     /* D710's observed no-label continuation guard at the initial Mission 1
      * holomap state. Other states are not rendered by the native callback. */
     uint8_t navigation_symbol_mode;
@@ -52,6 +54,9 @@ void holamap_set_navigation_points(
     Holamap *hm, const CaptiveNavigationPointSets *points);
 void holamap_set_eight_point_pattern(
     Holamap *hm, const CaptiveDosNavigationRelativePoint pattern[8]);
+void holamap_set_six_point_pattern(
+    Holamap *hm,
+    const uint16_t pattern[CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT]);
 /* Resolve the point currently under CAPPO's fixed map cursor. The returned
  * index uses CAPPO's 151-entry table numbering (0 is reserved). */
 bool holamap_route_point_under_cursor(const Holamap *hm,

@@ -281,6 +281,7 @@ int main(int argc, char **argv) {
     CaptiveDosNavigationCallbacks set_a_callbacks, set_b_callbacks;
     uint8_t pixel_masks[8];
     CaptiveDosNavigationRelativePoint eight_point_pattern[8];
+    uint16_t six_point_pattern[CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT];
     CaptiveCappoNavigationGlyph exe_glyphs[
         CAPTIVE_CAPPO_NAV_GLYPH_COUNT];
     uint16_t seed = 0;
@@ -293,7 +294,7 @@ int main(int argc, char **argv) {
             exe, exe_size, &seed, displacements) ||
         !captive_cappo_navigation_render_data_from_exe(
             exe, exe_size, &set_a_callbacks, &set_b_callbacks,
-            pixel_masks, eight_point_pattern) ||
+            pixel_masks, eight_point_pattern, six_point_pattern) ||
         !captive_cappo_navigation_glyphs_from_exe(
             exe, exe_size,
             runtime_style_offset,

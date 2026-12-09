@@ -15,6 +15,7 @@
 #define CAPPO_NAVIGATION_SEED_OFFSET 0x92E0u
 #define CAPPO_NAVIGATION_DISPLACEMENT_OFFSET 0xC80Au
 #define CAPPO_NAVIGATION_EIGHT_POINT_PATTERN_OFFSET 0xC556u
+#define CAPPO_NAVIGATION_SIX_POINT_PATTERN_OFFSET 0xC5C6u
 #define CAPPO_NAVIGATION_A_CALLBACKS_OFFSET 0xC474u
 #define CAPPO_NAVIGATION_B_CALLBACKS_OFFSET 0xC488u
 #define CAPPO_NAVIGATION_PIXEL_MASKS_OFFSET 0x144Eu
@@ -248,9 +249,10 @@ bool captive_cappo_navigation_render_data_from_exe(
     CaptiveDosNavigationCallbacks *set_a_callbacks,
     CaptiveDosNavigationCallbacks *set_b_callbacks,
     uint8_t pixel_masks[8],
-    CaptiveDosNavigationRelativePoint eight_point_pattern[8]) {
+    CaptiveDosNavigationRelativePoint eight_point_pattern[8],
+    uint16_t six_point_pattern[CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT]) {
     if (!packed_exe || !set_a_callbacks || !set_b_callbacks || !pixel_masks ||
-        !eight_point_pattern ||
+        !eight_point_pattern || !six_point_pattern ||
         packed_size != CAPPO_PACKED_SIZE)
         return false;
 
@@ -269,6 +271,8 @@ bool captive_cappo_navigation_render_data_from_exe(
     const size_t masks_offset = data_base + CAPPO_NAVIGATION_PIXEL_MASKS_OFFSET;
     const size_t pattern_offset =
         data_base + CAPPO_NAVIGATION_EIGHT_POINT_PATTERN_OFFSET;
+    const size_t six_pattern_offset =
+        data_base + CAPPO_NAVIGATION_SIX_POINT_PATTERN_OFFSET;
     const size_t callback_bytes =
         CAPTIVE_DOS_NAV_CALLBACK_SCALE_COUNT * sizeof(uint16_t);
     bool ok = a_offset <= module_size && callback_bytes <= module_size - a_offset &&
@@ -276,7 +280,10 @@ bool captive_cappo_navigation_render_data_from_exe(
         masks_offset <= module_size &&
         8u <= module_size - masks_offset &&
         pattern_offset <= module_size &&
-        8u * 4u <= module_size - pattern_offset;
+        8u * 4u <= module_size - pattern_offset &&
+        six_pattern_offset <= module_size &&
+        CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT * 2u <=
+            module_size - six_pattern_offset;
     if (ok) {
         for (size_t i = 0; i < CAPTIVE_DOS_NAV_CALLBACK_SCALE_COUNT; ++i) {
             set_a_callbacks->code_offsets[i] = read_u16(module + a_offset + i * 2u);
@@ -289,6 +296,9 @@ bool captive_cappo_navigation_render_data_from_exe(
                 .dy = read_u16(module + pattern_offset + i * 4u + 2u),
             };
         }
+        for (size_t i = 0;
+             i < CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT; ++i)
+            six_point_pattern[i] = read_u16(module + six_pattern_offset + i * 2u);
     }
     free(module);
     return ok;

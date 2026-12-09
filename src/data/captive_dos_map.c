@@ -690,7 +690,8 @@ bool captive_dos_navigation_point_set_plot(
     if (callback == CAPTIVE_DOS_NAV_NOOP_POINT_CALLBACK) return true;
     if (callback != CAPTIVE_DOS_NAV_CHUNKY_POINT_CALLBACK &&
         callback != CAPTIVE_DOS_NAV_THREE_PIXEL_CALLBACK &&
-        callback != CAPTIVE_DOS_NAV_EIGHT_POINT_CALLBACK)
+        callback != CAPTIVE_DOS_NAV_EIGHT_POINT_CALLBACK &&
+        callback != CAPTIVE_DOS_NAV_SYMMETRIC_POINT_CALLBACK)
         return false;
 
     size_t color_at = (size_t)ds_segment * 16U +
@@ -711,7 +712,8 @@ bool captive_dos_navigation_point_set_plot(
             CAPTIVE_DOS_NAV_POINT_SET_B_COUNT))
         return false;
 
-    if (callback == CAPTIVE_DOS_NAV_EIGHT_POINT_CALLBACK) {
+    if (callback == CAPTIVE_DOS_NAV_EIGHT_POINT_CALLBACK ||
+        callback == CAPTIVE_DOS_NAV_SYMMETRIC_POINT_CALLBACK) {
         /* CAPPO D3C7 checks a wider signed clip rectangle, plots eight
          * relative vectors from DS:C556 through D3DF/D34C, then enters
          * D710 with BX=10. D710 skips label drawing for BX=10 when C442 is
@@ -720,36 +722,85 @@ bool captive_dos_navigation_point_set_plot(
         uint16_t continuation_limit;
         size_t continuation_mode_at =
             (size_t)ds_segment * 16U + 0xC442U;
-        if (state->scale <= 2U ||
-            !captive_dos_segment_word(memory, memory_size,
+        if (!captive_dos_segment_word(memory, memory_size,
                 (size_t)ds_segment * 16U, 0xC444U,
                 &continuation_limit) ||
-            !range_inside(continuation_mode_at, 1U, memory_size) ||
-            continuation_limit > 0x95U ||
-            memory[continuation_mode_at] != 0U)
+            !range_inside(continuation_mode_at, 1U, memory_size))
+            return false;
+        bool scale3_no_label = state->scale == 3U &&
+                               memory[continuation_mode_at] != 0U &&
+                               continuation_limit == 0x97U;
+        bool scale5_no_label = state->scale == 5U &&
+                               memory[continuation_mode_at] == 0U &&
+                               continuation_limit <= 0x95U;
+        if ((callback == CAPTIVE_DOS_NAV_SYMMETRIC_POINT_CALLBACK &&
+             !scale3_no_label) ||
+            (callback == CAPTIVE_DOS_NAV_EIGHT_POINT_CALLBACK &&
+             !scale3_no_label && !scale5_no_label))
             return false;
 
-        const size_t pattern_at = (size_t)ds_segment * 16U +
-                                  CAPTIVE_DOS_NAV_EIGHT_POINT_PATTERN_OFFSET;
-        if (!range_inside(pattern_at, 8U * 4U, memory_size)) return false;
-        for (size_t i = 0; i < point_count; ++i) {
-            int16_t origin_x = (int16_t)projected[i].x;
-            int16_t origin_y = (int16_t)projected[i].y;
-            if (origin_x < -16 || origin_x > 159 ||
-                origin_y < -16 || origin_y > 127)
-                continue;
-            for (size_t vector = 0; vector < 8U; ++vector) {
-                size_t at = pattern_at + vector * 4U;
-                uint16_t dx = (uint16_t)(memory[at] |
-                    ((uint16_t)memory[at + 1U] << 8));
-                uint16_t dy = (uint16_t)(memory[at + 2U] |
-                    ((uint16_t)memory[at + 3U] << 8));
-                if (!captive_dos_navigation_pixel_plot(
-                        memory, memory_size, ds_segment, cs_segment,
-                        (uint16_t)(projected[i].x + dx),
-                        (uint16_t)(projected[i].y + dy), memory[color_at],
-                        work_buffer, work_buffer_size))
-                    return false;
+        if (callback == CAPTIVE_DOS_NAV_EIGHT_POINT_CALLBACK) {
+            const size_t pattern_at = (size_t)ds_segment * 16U +
+                                      CAPTIVE_DOS_NAV_EIGHT_POINT_PATTERN_OFFSET;
+            if (!range_inside(pattern_at, 8U * 4U, memory_size)) return false;
+            for (size_t i = 0; i < point_count; ++i) {
+                int16_t origin_x = (int16_t)projected[i].x;
+                int16_t origin_y = (int16_t)projected[i].y;
+                if (origin_x < -16 || origin_x > 159 ||
+                    origin_y < -16 || origin_y > 127)
+                    continue;
+                for (size_t vector = 0; vector < 8U; ++vector) {
+                    size_t at = pattern_at + vector * 4U;
+                    uint16_t dx = (uint16_t)(memory[at] |
+                        ((uint16_t)memory[at + 1U] << 8));
+                    uint16_t dy = (uint16_t)(memory[at + 2U] |
+                        ((uint16_t)memory[at + 3U] << 8));
+                    if (!captive_dos_navigation_pixel_plot(
+                            memory, memory_size, ds_segment, cs_segment,
+                            (uint16_t)(projected[i].x + dx),
+                            (uint16_t)(projected[i].y + dy), memory[color_at],
+                            work_buffer, work_buffer_size))
+                        return false;
+                }
+            }
+        } else {
+            const size_t pattern_at = (size_t)ds_segment * 16U +
+                                      CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_OFFSET;
+            if (state->scale != 3U || !scale3_no_label ||
+                !range_inside(pattern_at,
+                    CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT * 2U,
+                    memory_size))
+                return false;
+            for (size_t i = 0; i < point_count; ++i) {
+                int16_t origin_x = (int16_t)projected[i].x;
+                int16_t origin_y = (int16_t)projected[i].y;
+                if (origin_x < -16 || origin_x > 159 ||
+                    origin_y < -16 || origin_y > 127)
+                    continue;
+                for (uint16_t si = 0; si <= 5u; ++si) {
+                    size_t at = pattern_at + (size_t)si * 2u;
+                    uint16_t offset = (uint16_t)(memory[at] |
+                        ((uint16_t)memory[at + 1U] << 8));
+                    const uint16_t x = projected[i].x;
+                    const uint16_t y = projected[i].y;
+                    const uint16_t plots[8][2] = {
+                        {(uint16_t)(x + si), (uint16_t)(y + offset)},
+                        {(uint16_t)(x - si), (uint16_t)(y - offset)},
+                        {(uint16_t)(x - offset), (uint16_t)(y + si)},
+                        {(uint16_t)(x + offset), (uint16_t)(y - si)},
+                        {(uint16_t)(x + si), (uint16_t)(y - offset)},
+                        {(uint16_t)(x - si), (uint16_t)(y + offset)},
+                        {(uint16_t)(x - offset), (uint16_t)(y - si)},
+                        {(uint16_t)(x + offset), (uint16_t)(y + si)},
+                    };
+                    for (size_t vector = 0; vector < 8U; ++vector)
+                        if (!captive_dos_navigation_pixel_plot(
+                                memory, memory_size, ds_segment, cs_segment,
+                                plots[vector][0], plots[vector][1],
+                                memory[color_at], work_buffer,
+                                work_buffer_size))
+                            return false;
+                }
             }
         }
         return true;

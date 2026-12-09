@@ -367,6 +367,12 @@
 - [x] Render scale 5's D3C7 set-A pattern natively when the verified D710
       no-label guards hold; the diagnostic runtime renderer also supports the
       same pattern at scale 3
+- [x] Add native scale-3 D46E symmetric set-A plotting and D3C7 set-B plotting
+      for the observed D710 no-label state. Both callbacks' pattern data is
+      decoded from the authenticated local CAPPO image in memory. Synthetic
+      callback/render tests pass, and the local EXE/runtime checker confirms
+      the navigation tables and render-data inputs; same-run scale-3 VGA
+      pixel parity remains part of the open full-frame comparison below.
 - [x] Reproduce CAPPO's seeded 50-point A and 100-point B coordinate sets from
       its initialization routine; all 150 points match a local Mission 0001
       DOSBox-X dump, and the original displacement table remains caller supplied

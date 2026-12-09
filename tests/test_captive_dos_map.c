@@ -415,6 +415,42 @@ int main(void) {
         CAPTIVE_DOS_NAV_POINTS_A, composed, sizeof(composed)));
     assert(composed[58U * CAPTIVE_DOS_NAV_WORK_WIDTH + 73U] == 0x18);
 
+    /* At scale 3, D46E draws six C5C6 offsets through eight symmetric
+     * D34C pixels, then D710 returns for C442!=0/C444=0x97. */
+    projection_state.scale = 3;
+    projection_state.x = 0x48;
+    projection_state.y = 0x38;
+    memory[nav_base + CAPTIVE_DOS_NAV_POINT_COLOR_OFFSET] = 0x18;
+    memory[nav_base + 0xC442U] = 0xFF;
+    put_word(memory, nav_base + 0xC444U, 0x97);
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_OFFSET, 2);
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_OFFSET + 2U,
+             3);
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_POINT_SET_A_OFFSET, 0);
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_POINT_SET_A_OFFSET + 2U, 0);
+    memset(composed, 0, sizeof(composed));
+    assert(captive_dos_navigation_point_set_plot(
+        memory, 0x100000u, nav_ds, cs, &projection_state,
+        CAPTIVE_DOS_NAV_POINTS_A, composed, sizeof(composed)));
+    assert(composed[58U * CAPTIVE_DOS_NAV_WORK_WIDTH + 72U] == 0x18);
+    assert(composed[54U * CAPTIVE_DOS_NAV_WORK_WIDTH + 72U] == 0x18);
+    assert(composed[56U * CAPTIVE_DOS_NAV_WORK_WIDTH + 70U] == 0x18);
+    assert(composed[59U * CAPTIVE_DOS_NAV_WORK_WIDTH + 73U] == 0x18);
+
+    /* The scale-3 B list uses D3C7's eight C556 vectors and the same early
+     * return; labels and marker metadata are not drawn on this path. */
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_POINT_SET_B_OFFSET, 0);
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_POINT_SET_B_OFFSET + 2U, 0);
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_EIGHT_POINT_PATTERN_OFFSET, 1);
+    put_word(memory, nav_base + CAPTIVE_DOS_NAV_EIGHT_POINT_PATTERN_OFFSET + 2U,
+             2);
+    memset(composed, 0, sizeof(composed));
+    assert(captive_dos_navigation_point_set_plot(
+        memory, 0x100000u, nav_ds, cs, &projection_state,
+        CAPTIVE_DOS_NAV_POINTS_B, composed, sizeof(composed)));
+    assert(composed[58U * CAPTIVE_DOS_NAV_WORK_WIDTH + 73U] == 0x18);
+    assert(composed[56U * CAPTIVE_DOS_NAV_WORK_WIDTH + 72U] == 0x18);
+
     assert(captive_dos_navigation_glyph_decode(
         memory, 0x100000u, nav_ds, '0', glyph_points, 4,
         &glyph_point_count));
