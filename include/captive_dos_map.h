@@ -142,6 +142,9 @@ typedef enum {
 typedef struct {
     int16_t world_x;
     int16_t world_y;
+    uint8_t marker_x;
+    uint8_t marker_y;
+    uint8_t marker_flags;
     uint8_t marker_type;
 } CaptiveDosNavigationMapPoint;
 

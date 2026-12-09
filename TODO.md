@@ -407,6 +407,9 @@
       early return. Synthetic callback tests cover each pair and reject the
       unresolved metadata continuation. This does not yet update the native
       opening holomap renderer or establish a live VGA pixel match.
+- [x] Decode all four bytes of CAPPO's per-point metadata records, including
+      the marker X/Y offsets consumed at `SI+254/+255` by `D710`; unit tests
+      check the raw values survive point-set decoding.
 - [ ] Port the remaining `D710` continuation, including per-point metadata,
       live color state and labels, before composing these callbacks into the
       native opening holomap.

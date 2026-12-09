@@ -272,6 +272,9 @@ int main(void) {
              1);
     put_word(memory, nav_base + CAPTIVE_DOS_NAV_POINT_SET_A_METADATA_OFFSET + 7U,
              2);
+    memory[nav_base + CAPTIVE_DOS_NAV_POINT_SET_A_METADATA_OFFSET] = 0x11;
+    memory[nav_base + CAPTIVE_DOS_NAV_POINT_SET_A_METADATA_OFFSET + 1U] = 0x07;
+    memory[nav_base + CAPTIVE_DOS_NAV_POINT_SET_A_METADATA_OFFSET + 2U] = 0xA5;
     memory[nav_base + CAPTIVE_DOS_NAV_MARKER_TYPES_OFFSET] = 1;
     memory[nav_base + CAPTIVE_DOS_NAV_MARKER_TYPES_OFFSET + 2U] = 2;
     CaptiveDosNavigationMapPoint raw_nav_points[CAPTIVE_DOS_NAV_POINT_SET_B_COUNT];
@@ -283,6 +286,9 @@ int main(void) {
     assert(raw_nav_point_count == CAPTIVE_DOS_NAV_POINT_SET_A_COUNT);
     assert(raw_nav_points[0].world_x == -512 &&
            raw_nav_points[0].world_y == -4608);
+    assert(raw_nav_points[0].marker_x == 0x11 &&
+           raw_nav_points[0].marker_y == 0x07 &&
+           raw_nav_points[0].marker_flags == 0xA5);
     assert(raw_nav_points[0].marker_type == 1);
     assert(raw_nav_points[1].marker_type == 2);
     assert(raw_nav_points[2].marker_type == 0);

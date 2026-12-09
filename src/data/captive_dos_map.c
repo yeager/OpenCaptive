@@ -578,6 +578,9 @@ bool captive_dos_navigation_point_set_decode(
             .world_y = (int16_t)(y < 0x8000U
                                      ? (int32_t)y
                                      : (int32_t)y - 0x10000),
+            .marker_x = memory[metadata + i * 4U],
+            .marker_y = memory[metadata + i * 4U + 1U],
+            .marker_flags = memory[metadata + i * 4U + 2U],
             .marker_type = memory[metadata + i * 4U + 3U],
         };
     }
