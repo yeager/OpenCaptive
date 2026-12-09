@@ -1315,6 +1315,13 @@
   not reached and `DS:92CE/92CF` stayed zero. The sequence orders the selected
   panel before the click, but remains debugger-mode evidence and does not
   establish physical CAPPO hit-test parity.
+  A further guest-timer probe waited for player `(23,18)`, front tile `0x20`,
+  and selected component 1 before placing the INT 33h pointer in that same
+  rectangle and delivering down/up (`sent_mask=0x0C`, final buttons `0`). The
+  post-click snapshot still showed the empty name table and selected
+  component; because DOSBox-X remained in debugger mode, this still does not
+  prove that CAPPO's hit-test received the click or authenticate chip/name
+  activation.
 - [x] Displays all 4 droids with HP, energy, and body part condition
 - [x] Droid rename (R key, keyboard input, up to 19 characters in Captive;
       Liberation keeps its 14-character limit)
