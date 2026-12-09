@@ -2266,9 +2266,10 @@ skill-based calculations, but not a display label. The zero-word guard is
 preserved without assigning it an unverified status meaning. A fresh check of
 the hash-verified module corrects the earlier `CS:64E0` initialization claim:
 that offset is inside the `CS:643B` per-frame route routine. The confirmed
-record-state transition is `CS:8356`, which writes `2` at `+0x32` and clears
-`+0x26/+0x28` and `+0x2A/+0x2C`; its caller and meaning of those fields remain
-unresolved. The XP loop's check of `+0x32` establishes that it is runtime state,
+component-operation state transition is `CS:83A2` (reached from the handler at
+`CS:8356`); it writes `2` at `+0x32` and clears `+0x26/+0x28` and
+`+0x2A/+0x2C`. The meaning of those fields remains unresolved. The XP loop's
+check of `+0x32` establishes that it is runtime state,
 but not a user-facing status, active flag, or hit-point field. The regions are
 part of CAPPO's raw save buffer described below. This verified runtime layout
 is distinct from the proposed 68-byte save record in [Captive Game Data](Captive-Game-Data.md),
@@ -2980,11 +2981,13 @@ meaning to the nearby fields. The template contents remain local and are not
 copied into this repository. A native roster adapter still needs a verified
 mapping for names, HP, energy, skills, body state, and inventory.
 
-CAPPO's record-state transition at `CS:8356` writes `2` to `+0x32` and clears
-both word pairs `+0x26/+0x28` and `+0x2A/+0x2C`. Separate routines update the
-`+0x2A/+0x2C` pair, but the available trace does not connect either pair to a
-user-facing stat label. Keep these as raw field relationships until a live
-status display or a matched runtime change identifies their meaning.
+The component-operation handler beginning at `CS:8356` reaches a successful
+state transition at `CS:83A2`, which writes `2` to `+0x32` and clears both word
+pairs `+0x26/+0x28` and `+0x2A/+0x2C`. `CS:8356` itself is not the write site.
+Separate routines update the `+0x2A/+0x2C` pair, but the available trace does
+not connect either pair to a user-facing stat label. Keep these as raw field
+relationships until a live status display or a matched runtime change
+identifies their meaning.
 
 F7 opened the original ten-slot save screen. After moving the guest pointer to
 a slot and clicking, a second isolated local copy of the game directory gained
