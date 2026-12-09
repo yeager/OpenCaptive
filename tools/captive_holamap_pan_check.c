@@ -51,12 +51,14 @@ int main(int argc, char **argv) {
         CaptiveDosNavigationCallbacks callbacks_a, callbacks_b;
         CaptiveDosNavigationRelativePoint vectors[8];
         uint16_t symmetric[CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT];
+        uint16_t symmetric_patterns[CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_SET_COUNT]
+                                   [CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_MAX_COUNT];
         uint8_t masks[8];
         int result = 1;
         if (!exe || !memory ||
             !captive_cappo_navigation_render_data_from_exe(
                 exe, exe_size, &callbacks_a, &callbacks_b, masks, vectors,
-                symmetric) ||
+                symmetric, symmetric_patterns) ||
             memory_size != DOS_VGA_MEMORY_SIZE ||
             !captive_dos_navigation_decode(memory, memory_size, 0x1663u,
                                            &state) ||

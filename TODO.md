@@ -410,6 +410,12 @@
 - [x] Decode all four bytes of CAPPO's per-point metadata records, including
       the marker X/Y offsets consumed at `SI+254/+255` by `D710`; unit tests
       check the raw values survive point-set decoding.
+- [x] Load all four D3F2 symmetric offset tables from the authenticated local
+      CAPPO image in memory, and render native point symbols at zoom levels 0,
+      1 and 4 when a same-session read-only zoom sweep confirms D710 returns
+      at its `C444 > 0x95` guard. The native renderer keeps level 2 on the
+      reference layer because its live `C444` value enters the unresolved
+      metadata/label path. No decoded pattern values are stored in the repo.
 - [ ] Port the remaining `D710` continuation, including per-point metadata,
       live color state and labels, before composing these callbacks into the
       native opening holomap.

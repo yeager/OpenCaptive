@@ -54,7 +54,9 @@ bool captive_cappo_navigation_render_data_from_exe(
     CaptiveDosNavigationCallbacks *set_b_callbacks,
     uint8_t pixel_masks[8],
     CaptiveDosNavigationRelativePoint eight_point_pattern[8],
-    uint16_t six_point_pattern[CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT]);
+    uint16_t six_point_pattern[CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT],
+    uint16_t symmetric_patterns[CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_SET_COUNT]
+                              [CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_MAX_COUNT]);
 
 /* Read CAPPO's direction and movement thresholds from the authenticated local
  * EXE in memory. The original words are not persisted or copied into source. */

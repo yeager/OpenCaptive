@@ -16,6 +16,10 @@
 #define CAPPO_NAVIGATION_DISPLACEMENT_OFFSET 0xC80Au
 #define CAPPO_NAVIGATION_EIGHT_POINT_PATTERN_OFFSET 0xC556u
 #define CAPPO_NAVIGATION_SIX_POINT_PATTERN_OFFSET 0xC5C6u
+#define CAPPO_NAVIGATION_SYMMETRIC_SCALE0_PATTERN_OFFSET 0xC616u
+#define CAPPO_NAVIGATION_SYMMETRIC_SCALE1_PATTERN_OFFSET 0xC5E8u
+#define CAPPO_NAVIGATION_SYMMETRIC_SCALE2_PATTERN_OFFSET 0xC5D2u
+#define CAPPO_NAVIGATION_SYMMETRIC_SCALE4_PATTERN_OFFSET 0xC576u
 #define CAPPO_NAVIGATION_A_CALLBACKS_OFFSET 0xC474u
 #define CAPPO_NAVIGATION_B_CALLBACKS_OFFSET 0xC488u
 #define CAPPO_NAVIGATION_PIXEL_MASKS_OFFSET 0x144Eu
@@ -250,9 +254,11 @@ bool captive_cappo_navigation_render_data_from_exe(
     CaptiveDosNavigationCallbacks *set_b_callbacks,
     uint8_t pixel_masks[8],
     CaptiveDosNavigationRelativePoint eight_point_pattern[8],
-    uint16_t six_point_pattern[CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT]) {
+    uint16_t six_point_pattern[CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT],
+    uint16_t symmetric_patterns[CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_SET_COUNT]
+                              [CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_MAX_COUNT]) {
     if (!packed_exe || !set_a_callbacks || !set_b_callbacks || !pixel_masks ||
-        !eight_point_pattern || !six_point_pattern ||
+        !eight_point_pattern || !six_point_pattern || !symmetric_patterns ||
         packed_size != CAPPO_PACKED_SIZE)
         return false;
 
@@ -273,6 +279,18 @@ bool captive_cappo_navigation_render_data_from_exe(
         data_base + CAPPO_NAVIGATION_EIGHT_POINT_PATTERN_OFFSET;
     const size_t six_pattern_offset =
         data_base + CAPPO_NAVIGATION_SIX_POINT_PATTERN_OFFSET;
+    const size_t symmetric_offsets[CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_SET_COUNT] = {
+        data_base + CAPPO_NAVIGATION_SYMMETRIC_SCALE0_PATTERN_OFFSET,
+        data_base + CAPPO_NAVIGATION_SYMMETRIC_SCALE1_PATTERN_OFFSET,
+        data_base + CAPPO_NAVIGATION_SYMMETRIC_SCALE2_PATTERN_OFFSET,
+        data_base + CAPPO_NAVIGATION_SYMMETRIC_SCALE4_PATTERN_OFFSET,
+    };
+    const size_t symmetric_counts[CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_SET_COUNT] = {
+        CAPTIVE_DOS_NAV_SYMMETRIC_SCALE0_PATTERN_COUNT,
+        CAPTIVE_DOS_NAV_SYMMETRIC_SCALE1_PATTERN_COUNT,
+        CAPTIVE_DOS_NAV_SYMMETRIC_SCALE2_PATTERN_COUNT,
+        CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_PATTERN_COUNT,
+    };
     const size_t callback_bytes =
         CAPTIVE_DOS_NAV_CALLBACK_SCALE_COUNT * sizeof(uint16_t);
     bool ok = a_offset <= module_size && callback_bytes <= module_size - a_offset &&
@@ -284,6 +302,9 @@ bool captive_cappo_navigation_render_data_from_exe(
         six_pattern_offset <= module_size &&
         CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT * 2u <=
             module_size - six_pattern_offset;
+    for (size_t i = 0; ok && i < CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_SET_COUNT; ++i)
+        ok = symmetric_offsets[i] <= module_size &&
+             symmetric_counts[i] * 2u <= module_size - symmetric_offsets[i];
     if (ok) {
         for (size_t i = 0; i < CAPTIVE_DOS_NAV_CALLBACK_SCALE_COUNT; ++i) {
             set_a_callbacks->code_offsets[i] = read_u16(module + a_offset + i * 2u);
@@ -299,6 +320,14 @@ bool captive_cappo_navigation_render_data_from_exe(
         for (size_t i = 0;
              i < CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT; ++i)
             six_point_pattern[i] = read_u16(module + six_pattern_offset + i * 2u);
+        memset(symmetric_patterns, 0,
+               CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_SET_COUNT *
+               CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_MAX_COUNT * sizeof(uint16_t));
+        for (size_t set = 0; set < CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_SET_COUNT;
+             ++set)
+            for (size_t i = 0; i < symmetric_counts[set]; ++i)
+                symmetric_patterns[set][i] =
+                    read_u16(module + symmetric_offsets[set] + i * 2u);
     }
     free(module);
     return ok;

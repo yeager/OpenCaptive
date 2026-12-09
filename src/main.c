@@ -84,6 +84,10 @@ static bool captive_navigation_eight_pattern_valid;
 static uint16_t captive_navigation_six_pattern[
     CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT];
 static bool captive_navigation_six_pattern_valid;
+static uint16_t captive_navigation_symmetric_patterns[
+    CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_SET_COUNT]
+    [CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_MAX_COUNT];
+static bool captive_navigation_symmetric_patterns_valid;
 static CaptiveDosNavigationCallbacks captive_navigation_set_a_callbacks;
 static CaptiveDosNavigationCallbacks captive_navigation_set_b_callbacks;
 static CaptiveCappoTransitTables captive_transit_tables;
@@ -432,6 +436,9 @@ static void captive_holamap_reset(uint32_t mission_seed) {
     if (captive_navigation_six_pattern_valid && mission_seed == 1u)
         holamap_set_six_point_pattern(&captive_holamap,
                                       captive_navigation_six_pattern);
+    if (captive_navigation_symmetric_patterns_valid && mission_seed == 1u)
+        holamap_set_symmetric_patterns(
+            &captive_holamap, captive_navigation_symmetric_patterns);
     if (captive_holamap_reference) {
         holamap_set_reference_frame(&captive_holamap,
                                     captive_holamap_reference,
@@ -444,6 +451,7 @@ static void captive_load_navigation_points(const DataVFS *vfs) {
     captive_navigation_points_valid = false;
     captive_navigation_eight_pattern_valid = false;
     captive_navigation_six_pattern_valid = false;
+    captive_navigation_symmetric_patterns_valid = false;
     captive_transit_tables_valid = false;
     memset(&captive_navigation_set_a_callbacks, 0,
            sizeof(captive_navigation_set_a_callbacks));
@@ -454,6 +462,8 @@ static void captive_load_navigation_points(const DataVFS *vfs) {
            sizeof(captive_navigation_eight_pattern));
     memset(captive_navigation_six_pattern, 0,
            sizeof(captive_navigation_six_pattern));
+    memset(captive_navigation_symmetric_patterns, 0,
+           sizeof(captive_navigation_symmetric_patterns));
     memset(&captive_transit_tables, 0, sizeof(captive_transit_tables));
     size_t exe_size = 0;
     uint8_t *exe = vfs_read_file(vfs, "CAPPO.EXE", &exe_size);
@@ -470,12 +480,14 @@ static void captive_load_navigation_points(const DataVFS *vfs) {
             exe, exe_size, &captive_navigation_set_a_callbacks,
             &captive_navigation_set_b_callbacks, pixel_masks,
             captive_navigation_eight_pattern,
-            captive_navigation_six_pattern) &&
+            captive_navigation_six_pattern,
+            captive_navigation_symmetric_patterns) &&
         captive_cappo_navigation_transit_tables_from_exe(
             exe, exe_size, &captive_transit_tables)) {
         captive_navigation_points_valid = true;
         captive_navigation_eight_pattern_valid = true;
         captive_navigation_six_pattern_valid = true;
+        captive_navigation_symmetric_patterns_valid = true;
         captive_transit_tables_valid = true;
         printf("Loaded Mission 0001 navigation points and transit tables "
                "from local CAPPO.EXE\n");

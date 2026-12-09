@@ -16,7 +16,10 @@ door transition have not been verified against CAPPO. The native SDL flow
 check now opens it, moves through the cell, and verifies the open-door save
 after a process restart. Droid chip/name activation, other mission entry
 states and CAPPO save-file compatibility also remain open.
-Zoom-level holomap rendering and landing-target feedback still need work.
+Native holomap point-symbol rendering now covers zoom levels 0, 1, and 3–8
+where CAPPO's callback pair and D710 early-return state are verified. Zoom
+level 2 still uses the reference frame while its metadata/label path is open;
+full background parity and visible landing-target feedback also remain work.
 Liberation has
 verified CD32 data, presentation, format, and city-system slices, while its
 full campaign and original gameplay parity remain active work. The project

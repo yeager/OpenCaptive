@@ -382,6 +382,8 @@ static void test_authentic_scale5_eight_point_callback(void) {
     holamap_set_eight_point_pattern(&hm, pattern);
     for (int i = 0; i < 3; ++i) holamap_zoom_in(&hm);
     assert(hm.navigation.scale == 5);
+    assert(hm.navigation_symbol_mode == 0xFF);
+    assert(hm.navigation_symbol_limit == 0x96);
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH,
                    DOS_VGA_FRAME_HEIGHT);
     assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 76U] == 0xFF000000U);
@@ -441,6 +443,77 @@ static void test_authentic_scale3_symbol_and_eight_point_callbacks(void) {
     assert(framebuffer[93U * DOS_VGA_FRAME_WIDTH + 75U] == 0xFF4488CCU);
     assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 73U] == 0xFF4488CCU);
     assert(framebuffer[93U * DOS_VGA_FRAME_WIDTH + 76U] == 0xFF4488CCU);
+
+    free(framebuffer);
+    free(rgba);
+}
+
+static void test_authentic_scale0124_symmetric_callbacks(void) {
+    Holamap hm;
+    CaptiveNavigationPointSets points = {0};
+    CaptiveDosNavigationRelativePoint eight_pattern[8] = {{0}};
+    uint16_t six_pattern[CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT] = {0};
+    uint16_t symmetric_patterns[CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_SET_COUNT]
+                               [CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_MAX_COUNT] = {{0}};
+    uint8_t *rgba = malloc(DOS_VGA_FRAME_SIZE * 4U);
+    uint32_t *framebuffer = malloc(DOS_VGA_FRAME_SIZE * sizeof(*framebuffer));
+    assert(rgba && framebuffer);
+    for (size_t i = 0; i < DOS_VGA_FRAME_SIZE; ++i) {
+        rgba[i * 4U + 0U] = 0;
+        rgba[i * 4U + 1U] = 0;
+        rgba[i * 4U + 2U] = 0;
+        rgba[i * 4U + 3U] = 0xFF;
+    }
+    size_t source_pixel = (91U * DOS_VGA_FRAME_WIDTH + 75U) * 4U;
+    rgba[source_pixel + 0U] = 0x44;
+    rgba[source_pixel + 1U] = 0x88;
+    rgba[source_pixel + 2U] = 0xCC;
+    points.set_a[0] = (CaptiveNavigationPoint){0, 0};
+    points.set_b[0] = (CaptiveNavigationPoint){0, 0};
+    symmetric_patterns[0][0] = 2;
+    symmetric_patterns[1][0] = 2;
+    symmetric_patterns[3][0] = 2;
+
+    holamap_init(&hm, 1);
+    holamap_set_reference_frame(&hm, rgba, DOS_VGA_FRAME_WIDTH,
+                                DOS_VGA_FRAME_HEIGHT);
+    holamap_set_navigation_points(&hm, &points);
+    holamap_set_eight_point_pattern(&hm, eight_pattern);
+    holamap_set_six_point_pattern(&hm, six_pattern);
+    holamap_set_symmetric_patterns(&hm, symmetric_patterns);
+    for (int i = 0; i < 8; ++i) holamap_zoom_in(&hm);
+    assert(hm.navigation.scale == 0);
+    assert(hm.navigation_symbol_mode == 0xFF &&
+           hm.navigation_symbol_limit == 0x97);
+    holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH,
+                   DOS_VGA_FRAME_HEIGHT);
+    assert(framebuffer[93U * DOS_VGA_FRAME_WIDTH + 75U] == 0xFF4488CCU);
+
+    holamap_zoom_out(&hm);
+    assert(hm.navigation.scale == 1);
+    assert(hm.navigation_symbol_mode == 0xFF &&
+           hm.navigation_symbol_limit == 0x97);
+    holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH,
+                   DOS_VGA_FRAME_HEIGHT);
+    assert(framebuffer[93U * DOS_VGA_FRAME_WIDTH + 75U] == 0xFF4488CCU);
+
+    holamap_zoom_out(&hm);
+    assert(hm.navigation.scale == 2);
+    assert(hm.navigation_symbol_limit == 0x1F);
+    holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH,
+                   DOS_VGA_FRAME_HEIGHT);
+    assert(framebuffer[93U * DOS_VGA_FRAME_WIDTH + 75U] == 0xFF000000U);
+    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 75U] == 0xFF4488CCU);
+
+    holamap_zoom_out(&hm);
+    holamap_zoom_out(&hm);
+    assert(hm.navigation.scale == 4);
+    assert(hm.navigation_symbol_mode == 0xFF &&
+           hm.navigation_symbol_limit == 0x96);
+    holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH,
+                   DOS_VGA_FRAME_HEIGHT);
+    assert(framebuffer[93U * DOS_VGA_FRAME_WIDTH + 75U] == 0xFF4488CCU);
+    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 75U] == 0xFF4488CCU);
 
     free(framebuffer);
     free(rgba);
@@ -631,6 +704,7 @@ int main(void) {
     test_authentic_scale6_point_callbacks();
     test_authentic_scale5_eight_point_callback();
     test_authentic_scale3_symbol_and_eight_point_callbacks();
+    test_authentic_scale0124_symmetric_callbacks();
     test_zoom_does_not_substitute_sparse_reference_frames();
     test_cursor_does_not_select_an_unrelated_checkpoint();
     test_standalone_reference_frame();

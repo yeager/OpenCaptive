@@ -36,6 +36,11 @@ typedef struct {
     bool eight_point_pattern_valid;
     uint16_t six_point_pattern[CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT];
     bool six_point_pattern_valid;
+    /* Runtime symmetric D3F2 offsets for scales 0, 1, 2 and 4, decoded from
+     * the authenticated local CAPPO image. The inner arrays are max-sized. */
+    uint16_t symmetric_patterns[CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_SET_COUNT]
+                               [CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_MAX_COUNT];
+    bool symmetric_patterns_valid;
     /* D710's observed no-label continuation guard at the initial Mission 1
      * holomap state. Other states are not rendered by the native callback. */
     uint8_t navigation_symbol_mode;
@@ -57,6 +62,10 @@ void holamap_set_eight_point_pattern(
 void holamap_set_six_point_pattern(
     Holamap *hm,
     const uint16_t pattern[CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT]);
+void holamap_set_symmetric_patterns(
+    Holamap *hm,
+    const uint16_t patterns[CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_SET_COUNT]
+                           [CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_MAX_COUNT]);
 /* Resolve the point currently under CAPPO's fixed map cursor. The returned
  * index uses CAPPO's 151-entry table numbering (0 is reserved). */
 bool holamap_route_point_under_cursor(const Holamap *hm,

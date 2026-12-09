@@ -282,6 +282,8 @@ int main(int argc, char **argv) {
     uint8_t pixel_masks[8];
     CaptiveDosNavigationRelativePoint eight_point_pattern[8];
     uint16_t six_point_pattern[CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT];
+    uint16_t symmetric_patterns[CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_SET_COUNT]
+                               [CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_MAX_COUNT];
     CaptiveCappoNavigationGlyph exe_glyphs[
         CAPTIVE_CAPPO_NAV_GLYPH_COUNT];
     uint16_t seed = 0;
@@ -294,7 +296,8 @@ int main(int argc, char **argv) {
             exe, exe_size, &seed, displacements) ||
         !captive_cappo_navigation_render_data_from_exe(
             exe, exe_size, &set_a_callbacks, &set_b_callbacks,
-            pixel_masks, eight_point_pattern, six_point_pattern) ||
+            pixel_masks, eight_point_pattern, six_point_pattern,
+            symmetric_patterns) ||
         !captive_cappo_navigation_glyphs_from_exe(
             exe, exe_size,
             runtime_style_offset,
@@ -311,6 +314,15 @@ int main(int argc, char **argv) {
     const size_t render_data_end = base +
         CAPTIVE_DOS_NAV_POINT_SET_B_CALLBACKS_OFFSET +
         CAPTIVE_DOS_NAV_CALLBACK_SCALE_COUNT * 2u;
+    const size_t symmetric_offsets[CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_SET_COUNT] = {
+        0xC616u, 0xC5E8u, 0xC5D2u, 0xC576u,
+    };
+    const size_t symmetric_counts[CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_SET_COUNT] = {
+        CAPTIVE_DOS_NAV_SYMMETRIC_SCALE0_PATTERN_COUNT,
+        CAPTIVE_DOS_NAV_SYMMETRIC_SCALE1_PATTERN_COUNT,
+        CAPTIVE_DOS_NAV_SYMMETRIC_SCALE2_PATTERN_COUNT,
+        CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_PATTERN_COUNT,
+    };
     if (last_needed > memory_size || render_data_end > memory_size ||
         base + 0x144Eu + sizeof(pixel_masks) > memory_size) {
         fprintf(stderr, "navigation DS is outside the memory dump\n");
@@ -318,6 +330,15 @@ int main(int argc, char **argv) {
         free(memory);
         return 1;
     }
+    for (size_t i = 0; i < CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_SET_COUNT; ++i)
+        if (base + symmetric_offsets[i] > memory_size ||
+            symmetric_counts[i] * 2u >
+                memory_size - base - symmetric_offsets[i]) {
+            fprintf(stderr, "symmetric pattern table is outside memory dump\n");
+            free(exe);
+            free(memory);
+            return 1;
+        }
     size_t a_matches = 0, b_matches = 0;
     for (size_t i = 0; i < CAPTIVE_DOS_NAV_POINT_SET_A_COUNT; ++i) {
         size_t at = base + CAPTIVE_DOS_NAV_POINT_SET_A_OFFSET + i * 4u;
@@ -332,7 +353,7 @@ int main(int argc, char **argv) {
             ++b_matches;
     }
     size_t callback_a_matches = 0, callback_b_matches = 0, mask_matches = 0;
-    size_t pattern_matches = 0;
+    size_t pattern_matches = 0, symmetric_pattern_matches = 0;
     size_t exe_glyphs_available = 0, runtime_glyphs_available = 0;
     size_t glyphs_compared = 0;
     size_t glyph_matches = 0;
@@ -391,14 +412,21 @@ int main(int argc, char **argv) {
             eight_point_pattern[i].dy == read_word(memory, at + 2u))
             ++pattern_matches;
     }
+    for (size_t set = 0; set < CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_SET_COUNT;
+         ++set)
+        for (size_t i = 0; i < symmetric_counts[set]; ++i)
+            if (symmetric_patterns[set][i] == read_word(
+                    memory, base + symmetric_offsets[set] + i * 2u))
+                ++symmetric_pattern_matches;
     printf("Local CAPPO.EXE navigation parity: A=%zu/%u, B=%zu/%u\n",
            a_matches, CAPTIVE_DOS_NAV_POINT_SET_A_COUNT,
            b_matches, CAPTIVE_DOS_NAV_POINT_SET_B_COUNT);
     printf("Local CAPPO.EXE static render-data parity: callbacks A=%zu/%u, "
-           "B=%zu/%u, pixel masks=%zu/8, eight-point vectors=%zu/8\n",
+           "B=%zu/%u, pixel masks=%zu/8, eight-point vectors=%zu/8, "
+           "symmetric words=%zu/100\n",
            callback_a_matches, CAPTIVE_DOS_NAV_CALLBACK_SCALE_COUNT,
            callback_b_matches, CAPTIVE_DOS_NAV_CALLBACK_SCALE_COUNT,
-           mask_matches, pattern_matches);
+           mask_matches, pattern_matches, symmetric_pattern_matches);
     printf("Local CAPPO.EXE vector glyph probe: static=%zu/%u, "
            "runtime=%zu/%u, parity=%zu/%zu, vectors=%zu/%zu\n",
            exe_glyphs_available, CAPTIVE_CAPPO_NAV_GLYPH_COUNT,
@@ -419,7 +447,8 @@ int main(int argc, char **argv) {
                    b_matches == CAPTIVE_DOS_NAV_POINT_SET_B_COUNT &&
                    callback_a_matches == CAPTIVE_DOS_NAV_CALLBACK_SCALE_COUNT &&
                    callback_b_matches == CAPTIVE_DOS_NAV_CALLBACK_SCALE_COUNT &&
-                   mask_matches == 8u && pattern_matches == 8u
+                   mask_matches == 8u && pattern_matches == 8u &&
+                   symmetric_pattern_matches == 100u
                ? 0
                : 1;
 }
