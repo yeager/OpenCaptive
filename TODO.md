@@ -371,7 +371,12 @@
       but scale 5's `C442=0xFF, C444=0x0096` label continuation remains
       unported. Its symmetric and eight-point tables match the local runtime;
       bypassing the guard for diagnosis still leaves 18 map-window pixel
-      differences, so the partial output is not accepted as parity.
+      differences, so the partial output is not accepted as parity. Static
+      tracing of this state shows `D681` selects a seven-character label buffer
+      at `DS:CA50`; `D710` then applies its live X/Y adjustment tables and
+      calls `D29B` using vector style 8. Porting the `D29B` text layout and
+      write order is still required; no label bytes or table values are stored
+      in the repository.
 - [x] Add native scale-3 D46E symmetric set-A plotting and D3C7 set-B plotting
       for the observed D710 no-label state. Both callbacks' pattern data is
       decoded from the authenticated local CAPPO image in memory. Synthetic
