@@ -3487,3 +3487,12 @@ was added to the repository.
 
 
 A corrected read-only F1-panel probe selected component 1 at `DS:8DC7`. A guest-timer TSR requested DOS INT 33h position `(71,73)`; function 3 read back `(70,73)` with button 1 held. This is DOS mouse-driver state only. The probe runs with DOSBox-X's debugger active and advances frames through `VRT`; the matching DOSBox-X source says mouse cursor motion is ignored in that mode, so these coordinates do not prove CAPPO's hit test received the position. A breakpoint at `CS:0897:84C1` captured `AX=BX=CX=DX=0`, `SI=5EA7`, `DI=8E29`, with `DS:92CE` and `DS:8E29` zero. A follow-up advanced 64 VRT frames and confirmed both TSR button edges (`sent_mask=0x0C`, buttons `0`); the event words remained zero in the observed snapshots. This confirms delivery to the DOS mouse API, not a hit on the component rectangle, the brain socket, or droid activation. The earlier debugger-driven pointer attempt, which returned the wrong coordinates, is discarded. The source data remained mounted read-only and the diagnostic dump stayed under `/tmp`.
+
+A fresh read-only point-1 run moved to `(22,20)` before sending F1, selected
+component 1, then ran a delayed INT 33h click at `(71,73)`. Function 3 read
+back `(70,73)` and the TSR recorded both button edges (`sent_mask=0x0C`), but
+the breakpoint at `CS:0897:81F9` was not reached and `DS:92CE/92CF` remained
+zero. This establishes that the probe placed and clicked the DOS mouse after
+the panel was selected; because the route still used debugger-mode `VRT`, it
+does not establish that CAPPO received a physical mouse event. The original
+data was mounted read-only and the memory dump stayed under `/tmp`.

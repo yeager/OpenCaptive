@@ -1295,6 +1295,12 @@
   `DS:92CE` and `[DS:8E29]` remained zero in the observed snapshots. This
   confirms DOS mouse API input, not a click on the component rectangle or
   droid activation; a normal-mode coordinate-bearing click remains necessary.
+  A fresh read-only run moved to `(22,20)` before F1, selected component 1,
+  then ran a delayed INT 33h click at `(71,73)`. Function 3 read `(70,73)` and
+  both button edges were recorded (`sent_mask=0x0C`), but `CS:0897:81F9` was
+  not reached and `DS:92CE/92CF` stayed zero. The sequence orders the selected
+  panel before the click, but remains debugger-mode evidence and does not
+  establish physical CAPPO hit-test parity.
 - [x] Displays all 4 droids with HP, energy, and body part condition
 - [x] Droid rename (R key, keyboard input, up to 19 characters in Captive;
       Liberation keeps its 14-character limit)
