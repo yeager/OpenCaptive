@@ -374,9 +374,12 @@
       differences, so the partial output is not accepted as parity. Static
       tracing of this state shows `D681` selects a seven-character label buffer
       at `DS:CA50`; `D710` then applies its live X/Y adjustment tables and
-      calls `D29B` using vector style 8. Porting the `D29B` text layout and
-      write order is still required; no label bytes or table values are stored
-      in the repository.
+      calls `D29B` using vector style 8. `D29B` advances DX between glyphs
+      with a fractional accumulator in `C448` and live width tables. A
+      temporary port of the label loop still differed by 96 pixels before
+      applying that advance and 180 after, so it was discarded; callback
+      selection and write ordering remain unresolved. No label bytes or table
+      values are stored in the repository.
 - [x] Add native scale-3 D46E symmetric set-A plotting and D3C7 set-B plotting
       for the observed D710 no-label state. Both callbacks' pattern data is
       decoded from the authenticated local CAPPO image in memory. Synthetic
