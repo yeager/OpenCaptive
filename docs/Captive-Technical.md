@@ -2086,6 +2086,22 @@ two distinct scores. Their user-facing labels and health semantics are still
 unresolved; keep them separate from native HP until a live name/status screen
 or a controlled runtime change identifies them.
 
+The Captive Atari skills reference identifies the final two values on the
+droid skills screen as **Health** (the chest's health) and **Total health**
+(the sum of all part hit points). CAPPO computes `+0x28` and `+0x26` separately
+and renders `+0x26` before `+0x28`, matching that documented order. This makes
+`+0x26` = chest health and `+0x28` = total health the leading field mapping,
+but it is not yet a direct code-to-label proof for PC CAPPO. Keep the mapping
+provisional until the corresponding label/render path or a controlled damage
+change is traced. The native `Droid.hp` and `body_part_hp[]` fields must not be
+initialized from these values until their scales and relationship are verified.
+The same reference confirms that the first-base sequence starts with each
+droid's chip in that droid's own inventory, then places it on the brain socket
+and enters a name; this is onboarding behavior, not a byte-level PC roster map.
+See the [Captive starting guide](https://captive.atari.org/Main/StartGame/StartGame.php),
+[skills reference](https://captive.atari.org/Droids/Skills.php), and
+[inventory reference](https://captive.atari.org/Droids/Inventory.php).
+
 `game_state_init(..., GAME_CAPTIVE, ...)` leaves all four droid records zeroed
 because the native path has not implemented Captive's initial inactive droids
 and chip/name activation. This avoids invented active names and statistics,

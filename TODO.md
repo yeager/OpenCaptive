@@ -1321,10 +1321,11 @@
   treating the native Mission 0001 route as a playable campaign. The current
   native verifier can enter a GM-generated dungeon, but has no active
   Captive droids. The Captive Atari start guide and the linked MobyGames
-  screenshots document the initial sequence: the four inactive droids each
-  receive their chip in the head's brain socket, then the player enters a name
-  of up to 19 characters. The game's item reference identifies the chip as the
-  holder for that droid's name and skills. Hash-verified local CAPPO strings
+  screenshots document the initial sequence: each inactive droid already has
+  its own chip in its inventory; the player places it on the head's brain socket
+  and then enters a name of up to 19 characters. The game's item reference
+  identifies the chip as the holder for that droid's name and skills.
+  Hash-verified local CAPPO strings
   include `NAME YOUR
   CHARACTER:`, `DEXTERITY`, `VITALITY`, and `WISDOM`; the local English manual
   says this name-and-character flow initializes *new droids connected through
