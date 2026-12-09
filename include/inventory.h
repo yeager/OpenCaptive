@@ -61,6 +61,9 @@ typedef struct {
 
 #define MAX_ITEM_DEFS 128
 
+/* CAPPO item-table ID for the chip carried by each initially inactive droid. */
+#define ITEM_ID_DROID_CHIP 55u
+
 typedef struct {
     Item defs[MAX_ITEM_DEFS];
     int  num_defs;

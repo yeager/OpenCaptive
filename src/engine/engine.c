@@ -5,6 +5,7 @@
 #include "captive_dos_map.h"
 #include "captive_gm_translate.h"
 #include "captive_iris.h"
+#include "inventory.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -36,11 +37,13 @@ void game_state_init(GameState *gs, GameType type, int mission) {
     gs->party_dir = DIR_NORTH;
     gs->gold = 100;
 
-    /* Do not fabricate active Captive droids here. The original starts with
-     * inactive droids that need the droid-chip/name initialization flow; that
-     * flow and its source-backed starting parts/stats are not implemented yet.
-     * Zeroed records expose this missing state instead of claiming a playable
-     * four-droid party. */
+    /* Each original starting droid carries its own droid chip. Keep the
+     * roster inactive until the brain-socket/name flow and starting component
+     * stats are recovered; the chip itself is the one source-backed item. */
+    if (type == GAME_CAPTIVE) {
+        for (int i = 0; i < 4; ++i)
+            gs->droids[i].items[0] = ITEM_ID_DROID_CHIP;
+    }
     if (type == GAME_LIBERATION) {
         uint32_t name_seed = 0;
         for (int i = 0; i < 4; i++) {

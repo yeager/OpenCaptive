@@ -1,4 +1,5 @@
 #include "game_state.h"
+#include "inventory.h"
 #include "captive_data.h"
 #include "captive_dos_map.h"
 #include "captive_dos_map_load.h"
@@ -67,8 +68,12 @@ static void test_captive_character_commit_matches_cappo_fields(void) {
     assert(!captive_droid_initialize_character(NULL, "BOSSE"));
 }
 
-static void test_captive_init_leaves_droids_uninitialized(void) {
+static void test_captive_init_has_inactive_droids_and_their_chips(void) {
     GameState gs;
+    ItemDatabase db;
+    item_db_init(&db);
+    const Item *chip = item_db_get(&db, ITEM_ID_DROID_CHIP);
+    assert(chip && chip->category == ITEM_DROID_CHIP);
     memset(&gs, 0xA5, sizeof(gs));
     game_state_init(&gs, GAME_CAPTIVE, 1);
     for (int i = 0; i < 4; ++i) {
@@ -81,7 +86,8 @@ static void test_captive_init_leaves_droids_uninitialized(void) {
         assert(gs.droids[i].xp == 0);
         for (size_t j = 0; j < sizeof(gs.droids[i].body_parts); ++j)
             assert(gs.droids[i].body_parts[j] == 0);
-        for (size_t j = 0; j < sizeof(gs.droids[i].items); ++j)
+        assert(gs.droids[i].items[0] == ITEM_ID_DROID_CHIP);
+        for (size_t j = 1; j < sizeof(gs.droids[i].items); ++j)
             assert(gs.droids[i].items[j] == 0);
     }
 }
@@ -2042,7 +2048,7 @@ static void test_init_normalizes_invalid_mission(void) {
 int main(void) {
     test_captive_name_stats_match_cappo_initializer();
     test_captive_character_commit_matches_cappo_fields();
-    test_captive_init_leaves_droids_uninitialized();
+    test_captive_init_has_inactive_droids_and_their_chips();
     test_liberation_init_keeps_compatibility_roster();
     test_first_base_iris_native_sequence();
     test_generated_gm_door_requires_its_facing();
