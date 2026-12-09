@@ -1615,9 +1615,9 @@ static bool captive_native_route_check(GameState *gs,
     return entered_mission;
 }
 
-/* CAPPO's DOS DGROUP is relocated at runtime.  A post-LAND dungeon snapshot
- * can be imported only when its map, player cell and known cell families pass
- * the strict decoder at exactly one paragraph-aligned segment. */
+/* CAPPO's DOS DGROUP is relocated at runtime. The segment is authenticated
+ * from its navigation and callback tables when a session starts; importing
+ * only that segment avoids treating overlapping DOS memory as extra maps. */
 static bool captive_import_live_dungeon_snapshot(GameState *gs,
                                                   Automap *automap_state) {
     if (!gs || gs->game_type != GAME_CAPTIVE || !captive_live_session_active ||
@@ -1627,18 +1627,11 @@ static bool captive_import_live_dungeon_snapshot(GameState *gs,
         (!captive_orbit_arrived && !captive_landed_reference_active))
         return false;
 
-    uint16_t snapshot_segment = 0;
-    unsigned snapshot_count = 0;
-    for (uint32_t segment = 0; segment <= UINT16_MAX; ++segment) {
-        CaptiveDosMapState snapshot;
-        if (captive_dos_dungeon_snapshot_decode(
-                captive_dos_memory, DOS_VGA_MEMORY_SIZE,
-                (uint16_t)segment, &snapshot)) {
-            snapshot_segment = (uint16_t)segment;
-            if (++snapshot_count > 1u) return false;
-        }
-    }
-    if (snapshot_count != 1u ||
+    uint16_t snapshot_segment = captive_dos_ds_segment;
+    CaptiveDosMapState snapshot;
+    if (!captive_dos_dungeon_snapshot_decode(
+            captive_dos_memory, DOS_VGA_MEMORY_SIZE, snapshot_segment,
+            &snapshot) ||
         !game_state_new_captive_dos_snapshot(
             gs, captive_dos_memory, DOS_VGA_MEMORY_SIZE, snapshot_segment))
         return false;
@@ -4009,7 +4002,8 @@ int main(int argc, char *argv[]) {
                     puzzle_init(&puzzles);
                     bool gm_provenance_verified =
                         gs.levels[0].cells[0][0].gm_source_type != UINT16_MAX;
-                    printf("Imported validated live CAPPO dungeon map into native state; GM map provenance %s, %d GM creatures%s\n",
+                    printf("Imported validated live CAPPO dungeon map from authenticated DS:%04X into native state; GM map provenance %s, %d GM creatures%s\n",
+                           captive_dos_ds_segment,
                            gm_provenance_verified ? "verified" : "unresolved",
                            creatures.num_creatures,
                            gm_entities_loaded ? " loaded" : " unavailable");

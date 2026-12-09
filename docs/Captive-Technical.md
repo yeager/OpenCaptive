@@ -2577,15 +2577,19 @@ viewport fills exactly 144×112 pixels.
 The managed Captive route starts the user's local CAPTIVE.BAT under DOSBox-X,
 shows CAPPO's live VGA frame, and forwards keyboard, mouse, and guest-timer
 input to that original runtime. It does not mirror those inputs into native
-`GameState`. After a unique structurally valid runtime map appears following a
-LAND request, F11 stops DOSBox-X and imports the current map and player position
-into native play. When the complete low-seven-bit map matches GM regeneration,
-the import also retains GM parameters and cell provenance. It still lacks an
-authenticated player-on-entry checkpoint and live entity roster; importing the
-map therefore does not establish combat parity with an original campaign.
-CAPPO's save/load controls are forwarded while the emulator session is active,
-but an original ten-slot restore round trip remains unverified. Native saves
-apply after the explicit import.
+`GameState`. After a structurally valid runtime map appears following a LAND
+request, F11 stops DOSBox-X and imports the map from the runtime segment already
+authenticated by CAPPO's navigation and callback tables. This avoids scanning
+overlapping DOS memory windows as if they were independent maps. The same
+segment validation is used by `--captive-import-runtime-map`; a read-only
+post-LAND snapshot from `/Users/bosse/.opencaptive` imported from `DS:1663`, and
+the app reported verified GM map provenance. It still imported zero GM
+creatures and lacks an authenticated player-on-entry checkpoint and live
+entity roster, so this does not establish combat parity with an original
+campaign. The imported frame is also not yet CAPPO pixel-parity. CAPPO's
+save/load controls are forwarded while the emulator session is active, but an
+original ten-slot restore round trip remains unverified. Native saves apply
+after the explicit import.
 
 The F10 menu is not evidence of original-game parity. Its compatibility cheats
 remain available only to isolated non-Captive/test paths; the source-backed

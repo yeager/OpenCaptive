@@ -1,6 +1,13 @@
 # OpenCaptive — TODO
 
 ## Native Captive flow audit (2026-12-09)
+- [x] Make the optional live-map importer use the CAPPO segment authenticated
+      from its navigation and callback tables instead of treating every
+      paragraph-overlapping 64x32 DOS window as an independent map. The
+      application imported the local read-only post-LAND snapshot at
+      `DS:1663`, and the map's low-seven-bit codes matched GM regeneration.
+      The capture still yielded zero GM creatures and does not prove CAPPO
+      first-base entry, combat parity, or a full native campaign.
 - [x] Replace the blocked native LAND gate for the one authenticated campaign
       entry. Mission 0001 point-table index 1 now generates the byte-exact GM
       output with captured parameters `0/0/2/0`, verifies the known player and
