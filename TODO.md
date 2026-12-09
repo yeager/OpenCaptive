@@ -1333,9 +1333,10 @@
       the first-base activation path and mapping to the four initial records
       remain unknown.
 - [ ] Recover and restore CAPPO's source-backed droid-configuration flow before
-  treating the native Mission 0001 route as a playable campaign. The current
-  native verifier can enter a GM-generated dungeon, but has no active
-  Captive droids. The Captive Atari start guide and the linked MobyGames
+      treating the native Mission 0001 route as a playable campaign. The current
+      native verifier can enter a GM-generated dungeon, but has no active
+      Captive droids. README now calls out this exact limit at the playable-flow
+      entry point. The Captive Atari start guide and the linked MobyGames
   screenshots document the initial sequence: each inactive droid already has
   its own chip in its inventory; the player places it on the head's brain socket
   and then enters a name of up to 19 characters. The game's item reference

@@ -245,6 +245,15 @@ not; the native iris route has not been authenticated against CAPPO. This
 slice does not yet provide a complete Captive campaign. `--captive-dungeon` remains a
 direct generator entry for engine verification.
 
+At first-base entry, all four authentic starting droids remain inactive and
+retain their original DROID CHIP inventory item. The native flow does not yet
+offer CAPPO's chip-on-brain and name-entry interaction, so these droids cannot
+take part in combat. Names, health, body parts, equipment, and activation state
+are not synthesized. The original component/name event has been observed in a
+read-only CAPPO runtime, but its hit target and writes to the four droid records
+are not yet authenticated. Treat this route as a saveable movement slice, not
+as a combat-ready campaign.
+
 To verify save discovery and Continue across two separate processes using an
 isolated temporary home directory, run:
 
