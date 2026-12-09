@@ -406,6 +406,14 @@
       clip gates at `D4F3`/`D4DA`, then enter shared `D710`. The patterns are
       decoded from the authenticated local image during analysis only; their
       values are not copied into source.
+- [x] Trace the scale 0–4 symbol callback call shape without copying its
+      patterns: `D4BF`, `D4A4`, `D489`, `D46E`, and `D456` select the runtime
+      tables at `C616`, `C5E8`, `C5D2`, `C5C6`, and `C576`, respectively, then
+      call the eight-way symmetric plotter `D3F2` (six entries at scale 3;
+      the other loops use their immediate count plus one). Each chain then
+      enters `D710` with scale-specific metadata thresholds. This identifies
+      the geometry, but not a complete native renderer: `D710` still consumes
+      per-point metadata and its continuation/label conditions remain open.
 - [x] Connect native ORBIT selection and flight progression to the verified
       Mission 0001 point and transit tables. The app starts only when a decoded
       CAPPO point projects exactly onto the fixed cursor, advances the ported
