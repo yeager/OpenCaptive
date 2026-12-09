@@ -2065,6 +2065,16 @@ as an active flag or HP, and does not prove that the name-registration step is
 the chip-install transition. The authenticated module and runtime values
 stayed local; no template or record bytes were added to the repository.
 
+Further tracing of `CS:63D7` shows that `+0x32` is not an individual active
+flag: the routine initializes one running `BX` value, visits all four records,
+adjusts that value using each record's energy words (`+0x2A/+0x2C`), score
+caches (`+0x26/+0x28`) and byte `+0xC4`, then writes the running value to each
+record's `+0x32`. A controlled local Unicorn run that varied which records had
+nonzero energy changed the resulting field sequence after `CS:A408` recalculated
+the selected record's score caches. This proves an aggregate dependency, but
+not the counter's user-facing meaning or the first-base activation rule. The
+native active/inactive state must not be inferred from `+0x32`.
+
 One runtime statistic is now identified without applying the proposed save-file
 layout: current energy is the unsigned 32-bit value at `+0x2A/+0x2C`, and
 maximum energy is at `+0x2E/+0x30`. These values use 8.8 fixed point. The
