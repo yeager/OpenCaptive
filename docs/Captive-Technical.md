@@ -2114,7 +2114,12 @@ record path whose initialization and meaning still need tracing.
 entry intact. The separate name-event handler also uses event value `0x63`,
 but it checks `+0x93` and dispatches through `DS:92CF`; those are different
 record locations and do not prove that the `+0x37` entry is a brain socket or
-an activation flag. Its effect on the displayed cache remains unexplained.
+an activation flag. There is also a separate component-removal path:
+`CS:83C4/83EE` calls `CS:8419` for a nonempty `+0x36`-region slot; `CS:8419`
+copies that slot's word at `+1` into `DS:92D6` and dispatches through
+`CS:71A6`. That gives `0x63` a component/object event path as well as the
+separate name-event use. The underlying item meaning and its effect on the
+displayed cache remain unexplained.
 
 The Captive Atari skills reference identifies the final two values on the
 droid skills screen as **Health** (the chest's health) and **Total health**
