@@ -1975,6 +1975,21 @@ CAPPO hit, delivery of event `0x6300`, the rectangle's identity as the brain
 socket, or droid activation. The original executable was mounted read-only and
 the runtime snapshot stayed under `/tmp`.
 
+A later read-only point-1 run used CAPPO's DDEF projection to resolve Butre's
+original `(1,0)` marker, sent keypad 9, and reached LAND action state 3. After
+post-LAND scans `4D,48,48,3B`, CAPPO was at `(22,20)` with callback `44CE`;
+F1 selected component 1 at `DS:8DC7`, and its first rectangle still carried
+event word `0x6300`. A temporary guest TSR waited for that map position,
+callback, front cell, and component before requesting INT 33h position
+`(70,73)` and sending one button-down. DOS reported `(70,73)` with the button
+held, but the armed mouse-dispatch breakpoint at `CS:0897:8196` did not fire
+and the event word remained `0x6300`. The active map still failed OpenCaptive's
+DGROUP handoff gate. This authentic run confirms the panel and route state, but
+does not establish that the positioned click reached CAPPO's component
+handler, that `0x6300` is the brain socket, or that droid activation occurred.
+Only the local game directory was mounted, read-only; transient emulator files
+were kept outside the repository and removed.
+
 A read-only Mission 0001 point-1 run on 2026-12-09 reached the active CAPPO map
 at `DS=0x1663`, player `(23,18)`, callback `CS:44CE`, with LAND action state 3.
 The paired 1 MiB dump was also inspected at both this active segment and the
