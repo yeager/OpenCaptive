@@ -2110,6 +2110,11 @@ unchanged. Since this entry's purpose is not identified and `CS:4B42` writes a
 fixed value in this region, the result does not identify `+0x26` as chest HP.
 It does confirm that the apparent chest-health value comes from a distinct
 record path whose initialization and meaning still need tracing.
+`CS:4B42` writes the event value `0x63` at `+0x37`, and `CS:4C1F` leaves this
+entry intact. The separate name-event handler also uses event value `0x63`,
+but it checks `+0x93` and dispatches through `DS:92CF`; those are different
+record locations and do not prove that the `+0x37` entry is a brain socket or
+an activation flag. Its effect on the displayed cache remains unexplained.
 
 The Captive Atari skills reference identifies the final two values on the
 droid skills screen as **Health** (the chest's health) and **Total health**
