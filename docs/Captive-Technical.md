@@ -1164,6 +1164,15 @@ is still unidentified. The probe is opt-in via
 `CAPPO_MOUSE_POINTER_X`/`CAPPO_MOUSE_POINTER_Y` on
 `tools/verify_captive_live_mouse.sh` and is not part of gameplay.
 
+A read-only rerun requested `(70,73)` and INT 33h returned `(70,73)` while the
+left button was held, then reported no button after release. The click again
+changed the navigation transform to `(8,32,67)`, while CAPPO's candidate
+`CS:001C/001E` words stayed `(160,100)` and `DS:92CE` stayed zero. The live
+mouse verifier now checks the held state only at its button-down checkpoint;
+its previous check also required the button to remain held after button-up.
+This verifies the DOS mouse probe's release edge, but still does not map that
+DOS pointer to CAPPO's droid-panel hit test.
+
 The sequence harness accepts `CAPPO_DOSBOX_PROFILE` as a diagnostic-only
 override for controlled input experiments; the repository profile remains the
 default. Repeating the guest-timer probe with DOSBox-X's documented

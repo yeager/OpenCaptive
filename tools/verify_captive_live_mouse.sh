@@ -153,8 +153,8 @@ for name in snapshots:
     if pointer_x is not None:
         print(f"DOS INT 33h function 3 ({name}): buttons=0x{int33_buttons:04X} "
               f"position=({int33_x},{int33_y})", file=sys.stderr)
-        if name in ("button_down", "button_up") and not (int33_buttons & 1):
-            raise SystemExit(f"DOS INT 33h did not report left button held at {name}")
+        if name == "button_down" and not (int33_buttons & 1):
+            raise SystemExit("DOS INT 33h did not report left button held at button_down")
         if name in ("button_down", "button_up") and \
                 (int33_x != pointer_x or int33_y != pointer_y):
             raise SystemExit(f"DOS INT 33h returned ({int33_x},{int33_y}), "
