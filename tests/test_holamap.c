@@ -558,6 +558,51 @@ static void test_cappo_point_layer_render(void) {
            pl5_default_palette[0x10]);
     assert(framebuffer[(35 + 58) * DOS_VGA_FRAME_WIDTH + 3 + 73] ==
            pl5_default_palette[0x10]);
+
+    /* Scales 0, 1, 2 and 4 compose their exact paired symmetric callbacks
+     * when D710 takes its authenticated C444 > 0x95 early return. */
+    static const uint16_t scale_a_callbacks[] = {
+        CAPTIVE_DOS_NAV_SYMMETRIC_SCALE0_CALLBACK,
+        CAPTIVE_DOS_NAV_SYMMETRIC_SCALE1_CALLBACK,
+        CAPTIVE_DOS_NAV_SYMMETRIC_SCALE2_CALLBACK,
+        0,
+        CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_CALLBACK,
+    };
+    static const uint16_t scale_b_callbacks[] = {
+        CAPTIVE_DOS_NAV_SYMMETRIC_SCALE2_CALLBACK,
+        CAPTIVE_DOS_NAV_SYMMETRIC_POINT_CALLBACK,
+        CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_CALLBACK,
+        0,
+        CAPTIVE_DOS_NAV_THREE_PIXEL_CALLBACK,
+    };
+    static const uint16_t pattern_offsets[] = {
+        CAPTIVE_DOS_NAV_SYMMETRIC_SCALE0_PATTERN_OFFSET,
+        CAPTIVE_DOS_NAV_SYMMETRIC_SCALE1_PATTERN_OFFSET,
+        CAPTIVE_DOS_NAV_SYMMETRIC_SCALE2_PATTERN_OFFSET,
+        0,
+        CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_PATTERN_OFFSET,
+    };
+    for (uint16_t scale = 0; scale <= 4; ++scale) {
+        if (scale == 3) continue;
+        memory[ds_base + CAPTIVE_DOS_NAV_SCALE_OFFSET] = (uint8_t)scale;
+        put_word(memory, ds_base + CAPTIVE_DOS_NAV_POINT_SET_A_CALLBACKS_OFFSET +
+                 scale * 2U, scale_a_callbacks[scale]);
+        put_word(memory, ds_base + CAPTIVE_DOS_NAV_POINT_SET_B_CALLBACKS_OFFSET +
+                 scale * 2U, scale_b_callbacks[scale]);
+        put_word(memory, ds_base + 0xC444U, 0x96);
+        put_word(memory, ds_base + pattern_offsets[scale], 2);
+        memset(framebuffer, 0, sizeof(framebuffer));
+        assert(holamap_render_cappo_points(
+            memory, DOS_VGA_MEMORY_SIZE, ds, cs, framebuffer,
+            DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT));
+        assert(framebuffer[(35 + 58) * DOS_VGA_FRAME_WIDTH + 3 + 72] ==
+               pl5_default_palette[0x10]);
+    }
+    put_word(memory, ds_base + 0xC444U, 0x95);
+    memset(framebuffer, 0, sizeof(framebuffer));
+    assert(!holamap_render_cappo_points(
+        memory, DOS_VGA_MEMORY_SIZE, ds, cs, framebuffer,
+        DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT));
     assert(!holamap_render_cappo_points(
         memory, DOS_VGA_MEMORY_SIZE - 1U, ds, cs, framebuffer,
         DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT));

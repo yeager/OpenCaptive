@@ -671,7 +671,21 @@ bool holamap_render_cappo_points(const uint8_t *memory, size_t memory_size,
     bool scale3_symbols = state.scale == 3u &&
         callback_a == CAPTIVE_DOS_NAV_SYMMETRIC_POINT_CALLBACK &&
         callback_b == CAPTIVE_DOS_NAV_EIGHT_POINT_CALLBACK;
+    bool scale0124_symbols =
+        (state.scale == 0u &&
+         callback_a == CAPTIVE_DOS_NAV_SYMMETRIC_SCALE0_CALLBACK &&
+         callback_b == CAPTIVE_DOS_NAV_SYMMETRIC_SCALE2_CALLBACK) ||
+        (state.scale == 1u &&
+         callback_a == CAPTIVE_DOS_NAV_SYMMETRIC_SCALE1_CALLBACK &&
+         callback_b == CAPTIVE_DOS_NAV_SYMMETRIC_POINT_CALLBACK) ||
+        (state.scale == 2u &&
+         callback_a == CAPTIVE_DOS_NAV_SYMMETRIC_SCALE2_CALLBACK &&
+         callback_b == CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_CALLBACK) ||
+        (state.scale == 4u &&
+         callback_a == CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_CALLBACK &&
+         callback_b == CAPTIVE_DOS_NAV_THREE_PIXEL_CALLBACK);
     if (!scale3_symbols &&
+        !scale0124_symbols &&
         !((callback_a == CAPTIVE_DOS_NAV_CHUNKY_POINT_CALLBACK ||
            callback_a == CAPTIVE_DOS_NAV_THREE_PIXEL_CALLBACK ||
            callback_a == CAPTIVE_DOS_NAV_EIGHT_POINT_CALLBACK) &&

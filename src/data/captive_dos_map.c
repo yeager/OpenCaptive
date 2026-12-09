@@ -689,6 +689,7 @@ bool captive_dos_navigation_point_set_plot(
     uint16_t callback = callbacks.code_offsets[state->scale];
     if (callback == CAPTIVE_DOS_NAV_NOOP_POINT_CALLBACK) return true;
     bool symmetric_symbol =
+        callback == CAPTIVE_DOS_NAV_SYMMETRIC_POINT_CALLBACK ||
         callback == CAPTIVE_DOS_NAV_SYMMETRIC_SCALE0_CALLBACK ||
         callback == CAPTIVE_DOS_NAV_SYMMETRIC_SCALE1_CALLBACK ||
         callback == CAPTIVE_DOS_NAV_SYMMETRIC_SCALE2_CALLBACK ||
@@ -743,7 +744,7 @@ bool captive_dos_navigation_point_set_plot(
         bool symmetric_early_return = symmetric_symbol &&
                                       continuation_limit > 0x95U;
         if ((callback == CAPTIVE_DOS_NAV_SYMMETRIC_POINT_CALLBACK &&
-             !scale3_no_label) ||
+             !scale3_no_label && !symmetric_early_return) ||
             (callback == CAPTIVE_DOS_NAV_EIGHT_POINT_CALLBACK &&
              !scale3_no_label && !scale5_no_label) ||
             (symmetric_symbol && !symmetric_early_return))
@@ -788,7 +789,7 @@ bool captive_dos_navigation_point_set_plot(
             } else if (callback == CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_CALLBACK) {
                 pattern_offset = CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_PATTERN_OFFSET;
                 pattern_count = CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_PATTERN_COUNT;
-            } else if (state->scale != 3U || !scale3_no_label) {
+            } else if (callback != CAPTIVE_DOS_NAV_SYMMETRIC_POINT_CALLBACK) {
                 return false;
             }
             const size_t pattern_at = (size_t)ds_segment * 16U + pattern_offset;

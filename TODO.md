@@ -402,6 +402,11 @@
       geometry from runtime CAPPO tables. The counts, offsets and callback
       IDs are source code; the actual pattern values continue to load only
       from the authenticated local CAPPO image at runtime.
+- [x] Compose the scale 0, 1, 2 and 4 callback pairs in the diagnostic
+      runtime renderer when `D710` takes its authenticated `C444 > 0x95`
+      early return. Synthetic callback tests cover each pair and reject the
+      unresolved metadata continuation. This does not yet update the native
+      opening holomap renderer or establish a live VGA pixel match.
 - [ ] Port the remaining `D710` continuation, including per-point metadata,
       live color state and labels, before composing these callbacks into the
       native opening holomap.
