@@ -1936,6 +1936,19 @@ copies the name-record values and sets Robotics/Brawling to grade 1, but leaves
 HP, equipment, body state, and active status untouched. It is not yet called
 from the untraced first-base chip path.
 
+A fresh read-only `tools/verify_captive_target_route.sh` capture preserved the
+initial CAPPO target frame before any navigation input. In its active
+`DS=0x1663`, the four `0x10E`-byte records at `8DC7`, `8ED5`, `8FE3`, and `90F1`
+are initialized as two byte-identical pairs. The ten four-byte entries at each
+record's `+0x96` match the two ten-entry, zero-terminated source lists consumed
+by `CS:4C42`; this confirms that the lists are roster component data in the
+initial runtime state, rather than bytes inferred from the later post-LAND
+segment. The four name records beginning at `DS:91FF` are zero, as is each
+runtime record's registration byte at `+0x93`. This snapshot does not assign
+the component fields to body parts or inventory, establish an active-state
+flag, or show the post-LAND handoff. The local game directory was mounted
+read-only, and the memory dump remained outside the repository.
+
 The static call chain into the selected-droid name editor is now traced, but
 the first-base invocation has not been observed in a live CAPPO session. Do not
 equate this result with full droid activation: the four initial records' names,
