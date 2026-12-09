@@ -2079,12 +2079,15 @@ copied into this repository. This field mapping alone does not establish HP,
 name, skill or equipment semantics and is not enough to activate the native
 party.
 
-Do not treat `+0x26` or `+0x28` as HP based only on their adjacency to the
-energy fields. CAPPO's `CS:A4DC` and `CS:A526` populate these words through
+Do not treat `+0x26` or `+0x28` as native HP based only on their adjacency to
+the energy fields. CAPPO's `CS:A4DC` and `CS:A526` populate these words through
 separate item/component calculations, and `CS:A529`/`CS:A534` display them as
-two distinct scores. Their user-facing labels and health semantics are still
-unresolved; keep them separate from native HP until a live name/status screen
-or a controlled runtime change identifies them.
+two distinct scores. A controlled local Unicorn run that removed one
+template-derived component entry left the first cache unchanged and changed the
+second; this confirms that the second calculation depends on component data,
+but does not by itself establish either value's user-facing label or scale.
+Keep both separate from native HP until the label/render path or a controlled
+runtime change identifies their exact semantics.
 
 The Captive Atari skills reference identifies the final two values on the
 droid skills screen as **Health** (the chest's health) and **Total health**
