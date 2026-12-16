@@ -40,6 +40,9 @@ game. Click within the map to center that location on the nearest keyboard
 pan step. Use the arrow keys to refine the position and keypad 1/3 to zoom.
 Press P in the native holomap to select a carried planet probe, then
 click the map to drop it. The view moves toward the newly discovered marker.
+On the ground, the control cluster can be clicked for movement, turning and
+floor changes. Hold an arrow to keep moving. Iris controls are clicked on
+the projected door.
 The original drag interface, animated reveal, base-computer retrieval and
 return-to-ship flow remain unfinished.
 The original emulator route remains available as a local reference; its

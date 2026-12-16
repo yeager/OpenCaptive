@@ -760,6 +760,21 @@ static bool captive_navigation_mouse_action(const OpenCaptiveRenderer *r,
     return *action != CAPTIVE_NAV_ACTION_NONE;
 }
 
+/* The same control cluster has different functions on the ground. */
+static SDL_Keycode captive_dungeon_control_key(CaptiveNavigationAction action) {
+    switch (action) {
+        case CAPTIVE_NAV_ACTION_UP: return SDLK_KP_8;
+        case CAPTIVE_NAV_ACTION_DOWN: return SDLK_KP_2;
+        case CAPTIVE_NAV_ACTION_LEFT: return SDLK_KP_4;
+        case CAPTIVE_NAV_ACTION_RIGHT: return SDLK_KP_6;
+        case CAPTIVE_NAV_ACTION_ORBIT: return SDLK_KP_7;
+        case CAPTIVE_NAV_ACTION_LAND: return SDLK_KP_9;
+        case CAPTIVE_NAV_ACTION_ZOOM_OUT: return SDLK_KP_1;
+        case CAPTIVE_NAV_ACTION_ZOOM_IN: return SDLK_KP_3;
+        default: return 0;
+    }
+}
+
 static bool captive_live_send_scan(uint8_t scan);
 
 /* CAPPO's own HELP screen documents DEL as the left mouse button.  In the
@@ -4544,6 +4559,8 @@ int main(int argc, char *argv[]) {
     CaptiveNavigationAction native_pan_held = CAPTIVE_NAV_ACTION_NONE;
     uint64_t native_pan_next_ms = 0;
     GameStateMode native_pan_mode = STATE_MENU;
+    CaptiveNavigationAction native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
+    uint64_t native_dungeon_next_ms = 0;
     static const char *const captive_flow_check_names[4] = {
         "BOSSE", "ANNA", "ERIK", "LIV"
     };
@@ -4843,15 +4860,13 @@ int main(int argc, char *argv[]) {
                 }
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 9u) {
-                const SDL_Keycode keys[] = {SDLK_KP_6};
-                pushed = captive_flow_push_keys(keys, 1u);
+                pushed = captive_flow_push_canvas_click(&renderer, 250.5f, 94.5f);
                 if (pushed) captive_flow_check_stage = 10u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 10u &&
                        gs.party_x == 22 && gs.party_y == 19 &&
                        gs.move_cooldown == 0u) {
-                const SDL_Keycode keys[] = {SDLK_KP_8};
-                pushed = captive_flow_push_keys(keys, 1u);
+                pushed = captive_flow_push_canvas_click(&renderer, 226.5f, 74.5f);
                 if (pushed) captive_flow_check_stage = 11u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 11u &&
@@ -5016,8 +5031,10 @@ int main(int argc, char *argv[]) {
              * pan action as a click. Other controls remain single press. */
             if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
                 (event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
-                 event.button.button == SDL_BUTTON_LEFT))
+                 event.button.button == SDL_BUTTON_LEFT)) {
                 native_pan_held = CAPTIVE_NAV_ACTION_NONE;
+                native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
+            }
             if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
                 (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT) &&
                 event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
@@ -5467,6 +5484,25 @@ int main(int argc, char *argv[]) {
                             else
                                 msg_push(_("Iris sequence for this base is not yet verified"),
                                          0xFFFFFF44);
+                        } else {
+                            CaptiveNavigationAction action;
+                            if (captive_navigation_mouse_action(&renderer, &event.button,
+                                                               &action)) {
+                                SDL_Keycode key = captive_dungeon_control_key(action);
+                                if (key) {
+                                    SDL_Event control = {0};
+                                    control.type = SDL_EVENT_KEY_DOWN;
+                                    control.key.key = key;
+                                    game_handle_input(&gs, &control, &automap_state);
+                                }
+                                if (action == CAPTIVE_NAV_ACTION_UP ||
+                                    action == CAPTIVE_NAV_ACTION_DOWN ||
+                                    action == CAPTIVE_NAV_ACTION_LEFT ||
+                                    action == CAPTIVE_NAV_ACTION_RIGHT) {
+                                    native_dungeon_held = action;
+                                    native_dungeon_next_ms = SDL_GetTicks() + 300u;
+                                }
+                            }
                         }
                     } else if (gs.game_type == GAME_CAPTIVE &&
                                gs.num_levels > 0 &&
@@ -6263,6 +6299,23 @@ int main(int argc, char *argv[]) {
                     holamap_apply_navigation_action(&captive_holamap, native_pan_held);
                     native_pan_next_ms = now + 75u;
                 }
+            }
+        }
+        if (native_dungeon_held != CAPTIVE_NAV_ACTION_NONE) {
+            float mouse_x, mouse_y, canvas_x, canvas_y;
+            SDL_MouseButtonFlags buttons = SDL_GetMouseState(&mouse_x, &mouse_y);
+            if (gs.mode != STATE_GAME || captive_live_session_active ||
+                !(buttons & SDL_BUTTON_LMASK) ||
+                !window_to_canvas(&renderer, mouse_x, mouse_y, &canvas_x, &canvas_y) ||
+                captive_navigation_action_at((int)canvas_x, (int)canvas_y) !=
+                    native_dungeon_held) {
+                native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
+            } else if (SDL_GetTicks() >= native_dungeon_next_ms) {
+                SDL_Event control = {0};
+                control.type = SDL_EVENT_KEY_DOWN;
+                control.key.key = captive_dungeon_control_key(native_dungeon_held);
+                game_handle_input(&gs, &control, &automap_state);
+                native_dungeon_next_ms = SDL_GetTicks() + 75u;
             }
         }
 
