@@ -73,6 +73,16 @@ CaptiveNavigationReturnBoundary captive_navigation_return_dispatch(
     return CAPTIVE_RETURN_WAIT;
 }
 
+void captive_navigation_finish_reentry(CaptiveNavigationReentryState *state,
+                                       uint16_t setup_x, uint16_t setup_y) {
+    if (!state) return;
+    state->phase = 1u;
+    state->return_phase = 4u;
+    state->countdown = 0u;
+    state->player_x = setup_x;
+    state->player_y = setup_y;
+}
+
 bool captive_navigation_surface_selection(
     uint16_t seed, uint16_t point_index, uint16_t surface_ordinal,
     uint16_t marker_type, uint8_t point_flags, CaptiveNavigationSurfaceSelection *out) {

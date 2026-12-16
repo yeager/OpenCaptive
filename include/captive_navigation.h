@@ -103,6 +103,16 @@ typedef enum {
 CaptiveNavigationReturnBoundary captive_navigation_return_dispatch(
     CaptiveNavigationPointSets *points, CaptiveNavigationReturnState *state);
 
+/* CAPPO 6500 resumes setup with phase 1, then copies the setup position
+ * into the party position and starts return phase 4. The caller supplies
+ * the position produced by the external 54FD setup routine. */
+typedef struct {
+    uint16_t phase, return_phase, countdown;
+    uint16_t player_x, player_y;
+} CaptiveNavigationReentryState;
+void captive_navigation_finish_reentry(CaptiveNavigationReentryState *state,
+                                       uint16_t setup_x, uint16_t setup_y);
+
 typedef struct {
     uint16_t ax, bx, cx, dx;
 } CaptiveNavigationGmHandoff;

@@ -980,3 +980,18 @@ misses the valid landing window, it can use a finer position available
 through mouse centering. The selected position must still pass the same
 CAPPO landing lookup and residual checks. A synthetic regression covers a
 window between keyboard lattice positions.
+
+### Return reentry continuation
+
+CAPPO 6500 sets phase 1 before calling 54FD. After that external setup
+returns, it sets return phase 4, clears the countdown and copies the
+setup position from 8CF5/8CF7 to the party position. The native
+`captive_navigation_finish_reentry` models the completed continuation.
+The caller must supply the actual setup position. This helper does not
+execute 54FD or establish which live dungeon events enter this branch.
+
+`tools/verify_captive_navigation_reentry.py LOCAL_CAPPO_EXE NATIVE_LIBRARY`
+compares 1,000 states with local CAPPO instructions, intercepting 54FD
+and supplying its output. Build the library from
+`src/engine/captive_navigation.c` with the project include directory and
+the system math library.
