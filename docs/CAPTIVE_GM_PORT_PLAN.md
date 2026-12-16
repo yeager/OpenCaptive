@@ -580,6 +580,14 @@ category. This helps distinguish walls, marked cells, doors and record-dependent
 steps. These counts describe the native map interpretation and do not establish
 original CAPPO behavior.
 
+The local `tools/verify_captive_landing_routes.py DATA BUILD GM.EXE CAPPO.EXE`
+check compares the four initial movement directions for each marked route
+against CAPPO's movement helper on the GM-generated map. It obtains the
+handoff words from the native route diagnostic. All 36 directions matched in
+the local run. Routes 68, 88 and 140 had zero initial passages in that check.
+Route 136 had one. This comparison precedes runtime map changes and does not
+establish how the original game exits these locations.
+
 ### Loading a native session
 
 Loading from the menu, holomap or dungeon clears the previous session's flight
