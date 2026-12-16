@@ -614,6 +614,13 @@ This is a diagnostic of the native point renderer using the opening VGA frame
 as its background. It does not verify the application's PNG reference or
 the rest of the screen.
 
+With `CAPTIVE_PAN_SAME_SESSION=1`, the pan verifier also reports the best
+small translation of nonblack map pixels, the bounds of changed pixels and
+the four most frequent indexed palette transitions. These measurements help
+distinguish a translated image from changes in the rendered layer. They do
+not establish point parity or relax the pixel comparison. A local scale-8
+right pan showed 1,492 changed map pixels and a best translation of `(0,0)`.
+
 A local zoom sweep found zero differences at the unchanged opening scale
 and differences at scales 7, 6 and 5. In particular, indexed black pixels
 at projected opening positions cannot provide a reliable source of point

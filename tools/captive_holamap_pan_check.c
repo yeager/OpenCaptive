@@ -41,6 +41,76 @@ static bool accepted_single_pan(const CaptiveDosNavigationState *before,
            (dx == 0 && dy == 4) || (dx == 0 && dy == -4);
 }
 
+/* Compare the live indexed map windows under small translations. Count only
+ * pairs with at least one nonblack pixel so the empty background cannot
+ * dominate the result. No frame data is written by this diagnostic. */
+static void report_map_translation(const uint8_t *opening, const uint8_t *panned) {
+    size_t best_matches = 0u, best_pairs = 0u;
+    int best_dx = 0, best_dy = 0;
+    for (int dy = -8; dy <= 8; ++dy) {
+        for (int dx = -8; dx <= 8; ++dx) {
+            size_t matches = 0u, pairs = 0u;
+            for (int y = 35; y < 147; ++y) {
+                for (int x = 3; x < 147; ++x) {
+                    int ox = x - dx, oy = y - dy;
+                    if (ox < 3 || ox >= 147 || oy < 35 || oy >= 147) continue;
+                    unsigned a = opening[DOS_VGA_FRAME_OFFSET +
+                        (size_t)oy * DOS_VGA_FRAME_WIDTH + (size_t)ox] & 31u;
+                    unsigned b = panned[DOS_VGA_FRAME_OFFSET +
+                        (size_t)y * DOS_VGA_FRAME_WIDTH + (size_t)x] & 31u;
+                    uint32_t ca = pl5_default_palette[a] & 0x00FFFFFFu;
+                    uint32_t cb = pl5_default_palette[b] & 0x00FFFFFFu;
+                    if (!ca && !cb) continue;
+                    ++pairs;
+                    if (ca == cb) ++matches;
+                }
+            }
+            /* Rank by matched nonblack pixels. Prefer smaller shifts on ties. */
+            if (matches > best_matches ||
+                (matches == best_matches && abs(dx) + abs(dy) <
+                 abs(best_dx) + abs(best_dy))) {
+                best_matches = matches;
+                best_pairs = pairs;
+                best_dx = dx;
+                best_dy = dy;
+            }
+        }
+    }
+    printf("Live map best translation=(%d,%d), matching nonblack pixels=%zu/%zu\n",
+           best_dx, best_dy, best_matches, best_pairs);
+    int min_x = 147, min_y = 147, max_x = -1, max_y = -1;
+    size_t changed = 0u, transitions[32][32] = {{0}};
+    for (int y = 35; y < 147; ++y) {
+        for (int x = 3; x < 147; ++x) {
+            size_t at = DOS_VGA_FRAME_OFFSET + (size_t)y * DOS_VGA_FRAME_WIDTH + (size_t)x;
+            unsigned a = opening[at] & 31u, b = panned[at] & 31u;
+            if ((pl5_default_palette[a] & 0x00FFFFFFu) ==
+                (pl5_default_palette[b] & 0x00FFFFFFu)) continue;
+            ++changed;
+            ++transitions[a][b];
+            if (x < min_x) min_x = x;
+            if (x > max_x) max_x = x;
+            if (y < min_y) min_y = y;
+            if (y > max_y) max_y = y;
+        }
+    }
+    if (!changed) return;
+    printf("Live map changed bounds=(%d,%d)-(%d,%d), pixels=%zu\n",
+           min_x, min_y, max_x, max_y, changed);
+    for (unsigned rank = 0; rank < 4u; ++rank) {
+        size_t count = 0u;
+        unsigned from = 0u, to = 0u;
+        for (unsigned a = 0; a < 32u; ++a)
+            for (unsigned b = 0; b < 32u; ++b)
+                if (transitions[a][b] > count) {
+                    count = transitions[a][b]; from = a; to = b;
+                }
+        if (!count) break;
+        printf("Live map palette transition %u->%u: %zu\n", from, to, count);
+        transitions[from][to] = 0u;
+    }
+}
+
 /* Compare native projection with a paired live VGA capture. Use the opening
  * indexed frame as the reference so screenshot scaling and RGB conversion
  * cannot introduce unrelated differences. All captures remain caller-owned. */
@@ -321,6 +391,7 @@ scale3_cleanup:
     }
     printf("Opening reference differs from live VGA at %zu pixels%s\n",
            reference_differences, same_session ? " (using live opening frame)" : "");
+    if (same_session) report_map_translation(opening, panned);
 
     CaptiveDosNavigationMapPoint map_points[
         CAPTIVE_NAVIGATION_POINT_A_COUNT];
