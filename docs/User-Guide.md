@@ -145,7 +145,8 @@ The start menu uses a 9-item card layout:
 
 ### Continue row
 
-Appears only when save files exist (`opencaptive.sav` or `liberation.sav`). Resumes from the most recent save.
+Appears when a valid save exists. Captive Continue selects the newest valid
+numbered or unnumbered Captive save.
 
 New saves are stored in the operating system's per-user OpenCaptive data
 directory. Existing saves in the launch working directory remain available and

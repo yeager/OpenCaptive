@@ -696,10 +696,14 @@ void start_menu_check_saves(StartMenu *menu) {
         }
     }
     char path[SAVE_DIRECTORY_MAX + 64];
-    if (!menu->captive_save_exists &&
-        save_path_for_read(menu->save_directory, "opencaptive.sav", path,
-                           sizeof(path))) {
-        menu->captive_save_exists = save_game_is_captive_dungeon(path);
+    struct stat unnumbered;
+    if (save_path_for_read(menu->save_directory, "opencaptive.sav", path,
+                           sizeof(path)) &&
+        stat(path, &unnumbered) == 0 && S_ISREG(unnumbered.st_mode) &&
+        (!menu->captive_save_exists || save_file_is_newer(&unnumbered, &newest)) &&
+        save_game_is_captive_dungeon(path)) {
+        menu->captive_save_exists = true;
+        menu->captive_save_slot = -1;
     }
     save_path_for_read(menu->save_directory, "liberation.sav", path,
                        sizeof(path));

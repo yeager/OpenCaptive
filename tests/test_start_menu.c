@@ -303,7 +303,7 @@ int main(void) {
     assert(save_game(&saved_game, &saved_creatures, &saved_puzzles,
                      "opencaptive.sav"));
 
-    /* Continue must select the newest valid numbered Captive dungeon save.
+    /* Continue must select the newest valid Captive dungeon save.
        A newer file with a save-slot name but invalid contents is ignored. */
     assert(save_game(&saved_game, &saved_creatures, &saved_puzzles,
                      "opencaptive_slot2.sav"));
@@ -318,6 +318,10 @@ int main(void) {
     const struct timespec invalid_slot_times[2] = {
         {.tv_sec = 300, .tv_nsec = 0}, {.tv_sec = 300, .tv_nsec = 0}
     };
+    const struct timespec older_times[2] = {
+        {.tv_sec = 90, .tv_nsec = 0}, {.tv_sec = 90, .tv_nsec = 0}
+    };
+    assert(utimensat(AT_FDCWD, "opencaptive.sav", older_times, 0) == 0);
     assert(utimensat(AT_FDCWD, "opencaptive_slot2.sav", slot2_times, 0) == 0);
     assert(utimensat(AT_FDCWD, "opencaptive_slot5.sav", slot5_times, 0) == 0);
     /* Keep a valid header while cutting off the map payload. */
@@ -332,6 +336,10 @@ int main(void) {
     start_menu_check_saves(&menu);
     assert(menu.captive_save_exists);
     assert(menu.captive_save_slot == 5);
+    /* An unnumbered save made after numbered saves must take precedence. */
+    assert(utimensat(AT_FDCWD, "opencaptive.sav", invalid_slot_times, 0) == 0);
+    start_menu_check_saves(&menu);
+    assert(menu.captive_save_exists && menu.captive_save_slot == -1);
     assert(chdir(cwd) == 0);
     const char *test_saves[] = {
         "opencaptive.sav", "opencaptive_slot2.sav",
