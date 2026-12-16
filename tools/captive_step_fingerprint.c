@@ -42,6 +42,16 @@ int main(int argc, char **argv) {
             printf("%d\n", !game_state_can_move_party(&gs, map_dx[d], dy[d]));
         return 0;
     }
+    if (argc == 2 && !strcmp(argv[1], "--init-records")) {
+        CaptiveStepRecords records;
+        captive_step_records_init(&records);
+        for (unsigned bank = 0; bank < 2; ++bank) {
+            const CaptiveStepRecord *items = bank ? records.code_50 : records.code_1b;
+            for (unsigned i = 0; i < 4; ++i)
+                printf("%u %u\n", items[i].position, items[i].state);
+        }
+        return records.valid == 1u ? 0 : 1;
+    }
     if (argc == 2 && !strcmp(argv[1], "--record-cases")) {
         unsigned code, position, keys[4], states[4];
         while (scanf("%u %u", &code, &position) == 2) {

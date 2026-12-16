@@ -109,9 +109,11 @@ The local comparison checks 1,632 synthetic cases across both lists and all
 directions. The harness relocates the lookup segment to the caller's segment.
 Live snapshot imports now copy both lists from the snapshot's DGROUP and
 preserve them across native saves. Movement uses them when available.
-Native-generated levels retain conservative blocking for these codes.
-Native updates to the imported lists remain unimplemented, so later changes
-to those records are not yet verified.
+Fresh native levels initialize both lists to the FFFF state written by
+CAPPO at CS:4B8A. Unlisted 0x50 cells are therefore clear, while unlisted
+0x1B cells remain blocked. The local Unicorn verifier also compares this
+initialization against CAPPO. Runtime updates to these lists remain
+unimplemented, so later changes to those records are not yet verified.
 Use the following with a local CAPPO executable and the built helper.
 
 ```sh

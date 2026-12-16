@@ -217,7 +217,7 @@ static bool new_captive_mission_with_gm(
     gs->captive_gm_bx = bx;
     gs->captive_gm_cx = cx;
     gs->captive_gm_dx = dx;
-    memset(&gs->captive_step_records, 0, sizeof(gs->captive_step_records));
+    captive_step_records_init(&gs->captive_step_records);
 
     gs->generators_total = 0;
     for (int y = 0; y < MAP_HEIGHT; y++)

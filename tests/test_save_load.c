@@ -256,7 +256,20 @@ static void test_captive_step_records_round_trip(void) {
     target->type = CELL_WALL;
     target->captive_code = 0x50u;
     target->gm_source_type = target->gm_selector = UINT16_MAX;
+    /* Fresh CAPPO state has empty records, so an unlisted 0x50 is clear. */
+    assert(saved.captive_step_records.valid);
+    for (unsigned i = 0; i < 4u; ++i) {
+        assert(saved.captive_step_records.code_1b[i].position == UINT16_MAX);
+        assert(saved.captive_step_records.code_1b[i].state == UINT8_MAX);
+        assert(saved.captive_step_records.code_50[i].position == UINT16_MAX);
+        assert(saved.captive_step_records.code_50[i].state == UINT8_MAX);
+    }
+    assert(game_state_can_move_party(&saved, 1, 0));
+    target->captive_code = 0x1Bu;
     assert(!game_state_can_move_party(&saved, 1, 0));
+    saved.captive_step_records.code_1b[0] = (CaptiveStepRecord){0x0A0Bu, 2u};
+    assert(game_state_can_move_party(&saved, 1, 0));
+    target->captive_code = 0x50u;
     saved.captive_step_records.valid = 1u;
     for (unsigned i = 0; i < 4u; ++i) {
         saved.captive_step_records.code_1b[i].position = UINT16_MAX;

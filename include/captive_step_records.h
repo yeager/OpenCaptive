@@ -2,6 +2,7 @@
 #define CAPTIVE_STEP_RECORDS_H
 
 #include <stdint.h>
+#include <string.h>
 
 /* CAPPO CS:6284 searches four position records for these cell codes.
  * The caller supplies the selected list in search order and the destination
@@ -18,6 +19,14 @@ typedef struct {
     CaptiveStepRecord code_50[4];
     uint8_t valid;
 } CaptiveStepRecords;
+
+/* CAPPO CS:4B8A fills the runtime record region with FFFF words.
+ * An empty list admits 0x50 cells while 0x1B still requires a match. */
+static inline void captive_step_records_init(CaptiveStepRecords *records) {
+    if (!records) return;
+    memset(records, 0xFF, sizeof(*records));
+    records->valid = 1u;
+}
 
 static inline int captive_step_record_blocks(
     uint8_t code, uint16_t position, const CaptiveStepRecord records[4]) {

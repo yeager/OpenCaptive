@@ -20,7 +20,7 @@ def main():
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
     from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX,
         UC_X86_REG_CX, UC_X86_REG_DX, UC_X86_REG_DI, UC_X86_REG_SI,
-        UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_SS, UC_X86_REG_SP,
+        UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS, UC_X86_REG_SP,
         UC_X86_REG_EFLAGS, UC_X86_REG_IP)
     image = bytearray(unpack_lzexe(args.cappo_exe.read_bytes()))
     if image[0x233f:0x2342] != bytes.fromhex("b83f0e"):
@@ -31,6 +31,24 @@ def main():
     cpu.mem_map(0, 0x200000)
     cpu.mem_write(0x10000, bytes(image))
     data = 0x30000
+    # The fresh runtime clears 80 bytes in the fixed record segment.
+    if image[0x4b8a:0x4b95] != bytes.fromhex("bf975eb92800b8fffff3ab"):
+        raise ValueError("unexpected CAPPO record initialization")
+    cpu.mem_write(0x0e3f0 + 0x5e97, bytes(80))
+    cpu.reg_write(UC_X86_REG_CS, 0x1000)
+    cpu.reg_write(UC_X86_REG_ES, 0x0e3f)
+    cpu.reg_write(UC_X86_REG_EFLAGS, 2)
+    cpu.emu_start(0x14b8a, 0x14b95, count=100)
+    native_init = subprocess.check_output(
+        [str(args.native_helper.resolve()), "--init-records"], text=True)
+    records = [tuple(map(int, line.split())) for line in native_init.splitlines()]
+    expected = []
+    for bank in (0x5ea3, 0x5eb3):
+        for i in range(4):
+            raw = cpu.mem_read(0x0e3f0 + bank - 4 * i, 3)
+            expected.append((int.from_bytes(raw[:2], "little"), raw[2]))
+    if records != expected:
+        raise ValueError("native fresh record initialization differs from CAPPO")
     rng = random.Random(6284)
     cases = []
     observed = []
