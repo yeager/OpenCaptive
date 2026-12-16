@@ -24,4 +24,11 @@ bool captive_cappo_spawn_template_decode(const uint8_t *module, size_t size,
                                          uint8_t candidate,
                                          CaptiveCappoSpawnTemplate *out);
 
+/* Apply CS:99E5..9A0F's direction-dependent six-entry comparison to the
+ * second GM instance byte. On a match, return the placement byte selected
+ * by the original three-way direction adjustment. */
+bool captive_cappo_spawn_direction_placement(const uint8_t *module, size_t size,
+                                             uint8_t direction, uint8_t selector,
+                                             uint8_t *placement);
+
 #endif

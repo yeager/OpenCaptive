@@ -31,3 +31,19 @@ bool captive_cappo_spawn_template_decode(const uint8_t *module, size_t size,
     *out = result;
     return true;
 }
+
+bool captive_cappo_spawn_direction_placement(const uint8_t *module, size_t size,
+                                             uint8_t direction, uint8_t selector,
+                                             uint8_t *placement) {
+    const size_t table = 0x0E3Fu * 16u + 0xA30Fu;
+    if (!module || !placement || direction >= 4u || table > size ||
+        size - table < 32u) return false;
+    const uint8_t *row = module + table + (size_t)direction * 8u;
+    for (unsigned i = 0; i < 6u; ++i) {
+        if (row[i] == (selector & 0x1Fu)) {
+            *placement = row[i < 3u ? i : i - 3u];
+            return true;
+        }
+    }
+    return false;
+}

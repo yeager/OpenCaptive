@@ -31,6 +31,17 @@ int main(void) {
     module[base + 0xA3B0u] = 0u;
     assert(captive_cappo_spawn_template_decode(module, size, 7u, &decoded));
     assert(decoded.count == 0u);
+    uint8_t *directions = module + base + 0xA30Fu;
+    directions[8u + 1u] = 9u;
+    directions[8u + 4u] = 12u;
+    uint8_t placement = 0xFFu;
+    assert(captive_cappo_spawn_direction_placement(module, size, 1u, 0x29u, &placement));
+    assert(placement == 9u);
+    assert(captive_cappo_spawn_direction_placement(module, size, 1u, 12u, &placement));
+    assert(placement == 9u);
+    assert(!captive_cappo_spawn_direction_placement(module, size, 4u, 12u, &placement));
+    assert(!captive_cappo_spawn_direction_placement(module, base + 0xA32Eu,
+                                                   1u, 12u, &placement));
     free(module);
     return 0;
 }

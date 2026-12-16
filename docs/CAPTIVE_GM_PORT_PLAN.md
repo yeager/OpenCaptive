@@ -378,6 +378,8 @@ candidate-indexed pointer table. The pointed-to records have a count and
 five-byte rows. A signed count takes a separate branch. The native decoder
 now reads this structure from the authenticated local CAPPO load module.
 It preserves the row bytes without assigning unverified meanings to them.
+The direction helper also ports the six-entry masked comparison and its
+three-position placement adjustment using the local CAPPO table.
 
 `captive_navigation_exe_check --spawn-templates CAPPO.EXE` checks the
 pointer table and reports populated, empty and special entries without
