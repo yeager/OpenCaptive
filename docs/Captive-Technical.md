@@ -3695,9 +3695,14 @@ entity records before changing the game state. The first-base iris remains
 strictly checked. Other maps need not contain that iris to be entered.
 
 `--captive-route-index-check N` drives the native cursor, flight, LAND and a
-movement step using diagnostic probes. Local runs passed for points 43, 124
-and 136. Points 124 and 136 use generated maps without the first-base iris.
-Their runtime behavior has not been compared with CAPPO. Points 60, 68, 88,
-108, 128 and 140 still fail entity import because their records include
-unsupported terrain or multiple instances. The importer leaves the current
-state unchanged on failure. These checks do not establish full campaign parity.
+movement step using diagnostic probes. Local runs passed for points 43, 108,
+124 and 136. Their runtime behavior has not been compared with CAPPO.
+Point 108 contains a marked GM wall surface with an entity. The importer now
+preserves that surface as a wall while retaining the entity and its position
+through save/load. Rendering of such placements remains unverified.
+
+Points 68 and 88 have no currently walkable neighbor at the generated landing
+marker. LAND rejects these entries to prevent a trapped party. Points 60, 128
+and 140 still contain multi-instance groups that the current actor model
+cannot represent. Failed imports leave the current state unchanged. These
+checks do not establish full campaign parity.

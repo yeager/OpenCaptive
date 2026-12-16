@@ -1638,6 +1638,26 @@ static bool captive_native_landing_available(
     return true;
 }
 
+static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *creatures) {
+    static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+    int x = gs->party_x, y = gs->party_y;
+    for (unsigned i = 0; i < 4u; ++i) {
+        int nx = x + dx[i], ny = y + dy[i];
+        if (nx < 0 || nx >= MAP_WIDTH || ny < 0 || ny >= MAP_HEIGHT ||
+            combat_cell_occupied(creatures, gs->current_level, nx, ny)) continue;
+        MapCell *origin = &gs->levels[gs->current_level].cells[y][x];
+        MapCell *target = &gs->levels[gs->current_level].cells[ny][nx];
+        uint8_t origin_flags = origin->flags, target_flags = target->flags;
+        bool moved = game_state_move_party(gs, dx[i], dy[i]);
+        gs->party_x = x;
+        gs->party_y = y;
+        origin->flags = origin_flags;
+        target->flags = target_flags;
+        if (moved) return true;
+    }
+    return false;
+}
+
 static bool captive_native_land(GameState *gs, Automap *automap_state,
                                 CreatureList *creatures,
                                 PuzzleList *puzzles) {
@@ -1684,6 +1704,11 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     if (!prepared) {
         free(candidate);
         msg_push(_("This base contains unsupported map records"), 0xFFFFFF44);
+        return false;
+    }
+    if (!captive_native_landing_has_exit(candidate, &candidate_creatures)) {
+        free(candidate);
+        msg_push(_("The landing cell has no verified exit"), 0xFFFFFF44);
         return false;
     }
     *gs = *candidate;

@@ -26,6 +26,13 @@
  */
 #define CAPTIVE_DOS_RAW_MAP_SIZE 2048
 
+/* GM may place an entity on a marked 0x23/0x26 surface. The marker is
+ * retained without changing the wall into a walkable cell. */
+static inline bool captive_gm_is_wall_spawn_cell(const MapCell *cell) {
+    return cell && cell->type == CELL_WALL && cell->gm_source_type == 0x00A3u &&
+           cell->gm_selector != UINT16_MAX && cell->captive_code == 0xA6u;
+}
+
 void captive_dos_map_to_level(DungeonLevel *out, const uint8_t *bytes);
 
 /* Convert GM.EXE's translated output map using the common state-3 movement

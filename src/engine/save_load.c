@@ -3,6 +3,7 @@
 #include "inventory.h"
 #include "captive_gm_translate.h"
 #include "captive_iris.h"
+#include "captive_dos_map_load.h"
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -518,6 +519,13 @@ static bool valid_runtime_position(const GameState *gs, int level,
            type != CELL_DOOR_LOCKED && !captive_iris_is_locked(type);
 }
 
+static bool valid_creature_position(const GameState *gs, int level, int x, int y) {
+    if (valid_runtime_position(gs, level, x, y)) return true;
+    return gs && level >= 0 && level < gs->num_levels && level < MAX_LEVELS &&
+           x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT &&
+           captive_gm_is_wall_spawn_cell(&gs->levels[level].cells[y][x]);
+}
+
 static bool valid_creature_runtime_state(const Creature *c) {
     return c && c->speed >= 0 && c->speed <= 60 && c->range >= 0 &&
            c->range <= 7 && c->cooldown >= 0 && c->cooldown <= 60 &&
@@ -638,7 +646,7 @@ bool save_game(const GameState *gs, const CreatureList *creatures,
             c->level < 0 || c->level >= gs->num_levels || c->hp < 0 ||
             c->hp_max < 0 || c->hp > c->hp_max || c->damage_min < 0 ||
             c->damage_max < c->damage_min || c->defense < 0 ||
-            !valid_runtime_position(gs, c->level, c->x, c->y) ||
+            !valid_creature_position(gs, c->level, c->x, c->y) ||
             !valid_creature_runtime_state(c) ||
             !valid_creature_placement(creatures, i, gs->current_level,
                                        gs->party_x, gs->party_y))
@@ -968,7 +976,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
             creature->hp > creature->hp_max || creature->damage_min < 0 ||
             creature->damage_max < creature->damage_min ||
             creature->defense < 0 ||
-            !valid_runtime_position(restored, creature->level,
+            !valid_creature_position(restored, creature->level,
                                     creature->x, creature->y) ||
             !valid_creature_runtime_state(creature) ||
             !valid_creature_placement(&restored_creatures, i,

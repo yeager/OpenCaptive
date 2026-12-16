@@ -97,7 +97,7 @@ The sequel expands into a cyberpunk city setting with hundreds of interactive bu
 - 49 AdLib SFX sequences with bytecode interpreter (4 voices, 70 Hz)
 - Intro cutscene playback (ANM format)
 - Native Mission 0001 navigation and LAND, movement/save and chip/name activation.
-  Routes 1 and 43 have local CAPPO landing comparisons. Routes 124 and 136
+  Routes 1 and 43 have local CAPPO landing comparisons. Routes 108, 124 and 136
   also enter native GM maps. The first-base iris is implemented. Other bases
   may contain unsupported map records, and full campaign parity remains unfinished
 - Droid configuration, body part damage, energy system

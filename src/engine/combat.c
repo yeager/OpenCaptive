@@ -7,6 +7,7 @@
 #include "inventory.h"
 #include "captive_gm_generator.h"
 #include "captive_gm_translate.h"
+#include "captive_dos_map_load.h"
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
@@ -107,8 +108,9 @@ bool combat_import_captive_gm_entities(GameState *gs, CreatureList *cl) {
         int y = group->packed_position >> 8u;
         MapCell *cell = &gs->levels[0].cells[y][x];
         uint8_t base_code = (uint8_t)(cell->captive_code & 0x7Fu);
+        bool wall_spawn = captive_gm_is_wall_spawn_cell(cell);
         if ((cell->captive_code & 0x80u) == 0u ||
-            captive_gm_cell_is_blocked(base_code) ||
+            (captive_gm_cell_is_blocked(base_code) && !wall_spawn) ||
             (x == gs->party_x && y == gs->party_y) ||
             combat_cell_occupied(&imported, gs->current_level, x, y)) {
             free(work);
@@ -137,14 +139,15 @@ bool combat_import_captive_gm_entities(GameState *gs, CreatureList *cl) {
         creature->defense = (int16_t)(category * 2 + gs->current_level);
         creature->range = (uint8_t)((category >= 4) ? 4 + category - 4
                                                       : 1 + category / 3);
-        open_x[i] = x;
+        open_x[i] = wall_spawn ? -1 : x;
         open_y[i] = y;
     }
 
     free(work);
     *cl = imported;
     for (size_t i = 0; i < group_count; ++i)
-        gs->levels[0].cells[open_y[i]][open_x[i]].type = CELL_FLOOR;
+        if (open_x[i] >= 0)
+            gs->levels[0].cells[open_y[i]][open_x[i]].type = CELL_FLOOR;
     return true;
 }
 

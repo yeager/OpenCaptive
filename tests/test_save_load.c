@@ -172,6 +172,56 @@ static void test_native_captive_landing_round_trip(void) {
     assert(loaded.captive_gm_ax == 2 && loaded.captive_gm_bx == 42);
 }
 
+static void test_additional_native_bases_round_trip(void) {
+    static GameState saved, loaded;
+    static CreatureList creatures, loaded_creatures;
+    static PuzzleList puzzles, loaded_puzzles;
+    /* Handoffs produced by native Mission 0001 routes 108, 124 and 136. */
+    static const uint16_t handoffs[][4] = {
+        {8, 107, 2, 0}, {3, 123, 2, 0}, {5, 135, 2, 0}
+    };
+    for (size_t route = 0; route < sizeof(handoffs) / sizeof(handoffs[0]); ++route) {
+        test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+        combat_init(&creatures);
+        memset(&puzzles, 0, sizeof(puzzles));
+        const uint16_t *h = handoffs[route];
+        assert(game_state_new_captive_mission_at_landing(&saved, 1, h[0], h[1], h[2], h[3]));
+        assert(combat_import_captive_gm_entities(&saved, &creatures));
+        assert(creatures.num_creatures > 0);
+        bool wall_spawn = false;
+        for (int i = 0; i < creatures.num_creatures; ++i) {
+            const Creature *c = &creatures.creatures[i];
+            const MapCell *cell = &saved.levels[0].cells[c->y][c->x];
+            if (captive_gm_is_wall_spawn_cell(cell)) wall_spawn = true;
+        }
+        assert(wall_spawn == (route == 0u));
+        int start_x = saved.party_x, start_y = saved.party_y;
+        static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+        bool moved = false;
+        for (size_t dir = 0; dir < 4u && !moved; ++dir) {
+            int x = start_x + dx[dir], y = start_y + dy[dir];
+            if (!combat_cell_occupied(&creatures, 0, x, y))
+                moved = game_state_move_party(&saved, dx[dir], dy[dir]);
+        }
+        assert(moved);
+        assert(save_game(&saved, &creatures, &puzzles, save_path));
+        test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+        combat_init(&loaded_creatures);
+        memset(&loaded_puzzles, 0, sizeof(loaded_puzzles));
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        assert(loaded.party_x == saved.party_x && loaded.party_y == saved.party_y);
+        assert(loaded.captive_gm_ax == h[0] && loaded.captive_gm_bx == h[1]);
+        assert(loaded_creatures.num_creatures == creatures.num_creatures);
+        for (int i = 0; i < creatures.num_creatures; ++i) {
+            const Creature *a = &creatures.creatures[i], *b = &loaded_creatures.creatures[i];
+            assert(a->type == b->type && a->hp == b->hp && a->hp_max == b->hp_max &&
+                   a->x == b->x && a->y == b->y && a->active == b->active);
+            if (captive_gm_is_wall_spawn_cell(&saved.levels[0].cells[a->y][a->x]))
+                assert(captive_gm_is_wall_spawn_cell(&loaded.levels[0].cells[b->y][b->x]));
+        }
+    }
+}
+
 static void test_native_captive_moved_party_round_trip(void) {
     GameState saved, loaded;
     CreatureList creatures = {0}, loaded_creatures = {0};
@@ -1056,6 +1106,7 @@ int main(void) {
     test_save_header_identifies_dungeon_continue();
     test_round_trip();
     test_native_captive_landing_round_trip();
+    test_additional_native_bases_round_trip();
     test_native_captive_moved_party_round_trip();
     test_imported_captive_handoff_round_trip();
     test_v9_droid_name_compatibility();
