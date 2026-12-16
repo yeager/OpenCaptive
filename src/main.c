@@ -6569,7 +6569,9 @@ int main(int argc, char *argv[]) {
         if (native_dungeon_held != CAPTIVE_NAV_ACTION_NONE) {
             float mouse_x, mouse_y, canvas_x, canvas_y;
             SDL_MouseButtonFlags buttons = SDL_GetMouseState(&mouse_x, &mouse_y);
-            if (gs.mode != STATE_GAME || captive_live_session_active ||
+            if (gs.game_type != GAME_CAPTIVE || gs.mode != STATE_GAME || gs.paused ||
+                captive_live_session_active || runtime_popup.open || custom.replay_playback ||
+                SDL_GetMouseFocus() != renderer.window ||
                 !(buttons & SDL_BUTTON_LMASK) ||
                 !window_to_canvas(&renderer, mouse_x, mouse_y, &canvas_x, &canvas_y) ||
                 captive_navigation_action_at((int)canvas_x, (int)canvas_y) !=
