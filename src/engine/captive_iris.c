@@ -8,7 +8,7 @@ bool captive_iris_is_open(CellType type) {
     return type == CELL_IRIS_OPEN;
 }
 
-bool captive_iris_mark_first_base(MapCell *cell) {
+bool captive_iris_mark_locked(MapCell *cell) {
     if (!cell || (cell->captive_code & 0x7Fu) != 0x44u ||
         cell->gm_source_type == UINT16_MAX ||
         cell->gm_selector == UINT16_MAX)

@@ -111,7 +111,7 @@ static void test_first_base_iris_native_sequence(void) {
         .gm_source_type = 0u,
         .gm_selector = 0u,
     };
-    assert(captive_iris_mark_first_base(&cell));
+    assert(captive_iris_mark_locked(&cell));
     assert(captive_iris_is_locked(cell.type));
 
     /* A wrong initial corner leaves the iris locked; the manual's first

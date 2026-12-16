@@ -4,9 +4,9 @@
 #include "game_state.h"
 #include <stdbool.h>
 
-/* Mark the authenticated Mission 0001 iris cell after the native LAND gate
- * has validated the full GM map and the observed first-base coordinates. */
-bool captive_iris_mark_first_base(MapCell *cell);
+/* Mark a validated GM iris cell as locked. Opening requires a separately
+ * verified button sequence. */
+bool captive_iris_mark_locked(MapCell *cell);
 
 bool captive_iris_is_locked(CellType type);
 bool captive_iris_is_open(CellType type);

@@ -115,8 +115,11 @@ The boundary walk origin and the CAPPO landing position are separate.
 The native LAND path now uses this position. Local CAPPO runs for Mission 0001
 points 1 and 43 matched all 2,048 low-seven-bit map cells and the GM landing
 coordinates. Both checkpoints faced south. Point 43's entry and entity import
-are covered by native tests, while its iris interaction and complete playable
-flow remain unverified. The UI still admits only the first-base route.
+are covered by native tests. The native UI also admits point 43 and allows
+movement and saving there. Its iris is rendered locked and reports that its
+sequence is unverified when clicked. The complete playable flow through that
+iris remains open. `--captive-route-43-check` exercises native navigation,
+landing, entity import and a movement step for this route.
 
 Use `captive_map_dump --compare-gm DUMP DS-hex AX BX CX DX` on a local
 post-LAND dump to compare map cells and report both landing positions. The
