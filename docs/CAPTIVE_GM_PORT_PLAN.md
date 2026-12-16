@@ -296,6 +296,11 @@ The player-facing `game_state_new_captive_mission_with_params()` accepts only
 planet/mission values 1 through 10; broader values remain useful only in the
 generator's direct oracle tests and cannot create an invalid campaign mission.
 
+Both decoded surface actions now reach native map validation. The alternate
+action supplies CX=6 rather than CX=2. The flow check exercises map construction
+with the alternate action using a synthetic marker flag. It does not establish
+an original CAPPO landing or complete entity import for that synthetic route.
+
 The opening Mission 0001 navigation state does execute GM.EXE after the projected
 LAND action. A read-only post-EXEC trace returned with CF clear and showed GM's
 translated special map at the runtime CAPPO segment `0x1663:0x7CB3`; the map

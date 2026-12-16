@@ -1710,8 +1710,7 @@ typedef enum {
     CAPTIVE_LAND_READY,
     CAPTIVE_LAND_UNAVAILABLE,
     CAPTIVE_LAND_SELECT_POINT,
-    CAPTIVE_LAND_OTHER_ROUTE,
-    CAPTIVE_LAND_OTHER_SURFACE
+    CAPTIVE_LAND_OTHER_ROUTE
 } CaptiveLandingStatus;
 
 static CaptiveLandingStatus captive_native_landing_status(
@@ -1731,8 +1730,6 @@ static CaptiveLandingStatus captive_native_landing_status(
         return CAPTIVE_LAND_SELECT_POINT;
     if (*landing_index != captive_native_flight.route_index)
         return CAPTIVE_LAND_OTHER_ROUTE;
-    if (selection.action != 1u || handoff->cx != 2u)
-        return CAPTIVE_LAND_OTHER_SURFACE;
     /* E240/C9D9 derive the child parameters for every accepted surface.
      * The generated landing marker and entity records are validated while
      * staging the map below. A missing iris must not prevent a valid landing. */
@@ -1927,7 +1924,16 @@ static bool captive_native_route_check(GameState *gs,
     captive_holamap.navigation_points.metadata_a[0].flags |= 2u;
     status = captive_native_landing_status(gs, &selected_index, &selected_handoff);
     captive_holamap.navigation_points.metadata_a[0].flags = flags;
-    if (status != CAPTIVE_LAND_OTHER_SURFACE) return false;
+    if (status != CAPTIVE_LAND_READY || selected_handoff.cx != 6u) return false;
+    /* The alternate action must reach map construction with its own words. */
+    GameState *alternate = malloc(sizeof(*alternate));
+    if (!alternate) return false;
+    *alternate = *gs;
+    bool alternate_map = game_state_new_captive_mission_at_landing(
+        alternate, gs->mission, selected_handoff.ax, selected_handoff.bx,
+        selected_handoff.cx, selected_handoff.dx);
+    free(alternate);
+    if (!alternate_map) return false;
 
     /* Exercise the same authenticated native landing used by ordinary play. */
     if (!captive_native_land(gs, automap_state, creatures, puzzles, NULL))
@@ -7453,7 +7459,6 @@ int main(int argc, char *argv[]) {
                     const char *label = status == CAPTIVE_LAND_READY ? _("KP9: LAND") :
                         status == CAPTIVE_LAND_SELECT_POINT ? _("Select a landing point") :
                         status == CAPTIVE_LAND_OTHER_ROUTE ? _("Point belongs to another route") :
-                        status == CAPTIVE_LAND_OTHER_SURFACE ? _("Surface mode unavailable") :
                         _("Landing data unavailable");
                     draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                                   CAPTIVE_ORIGINAL_HEIGHT, 190, label,
