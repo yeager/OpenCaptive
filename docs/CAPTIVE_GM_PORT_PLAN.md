@@ -497,7 +497,7 @@ nonzero navigation seeds, and do not establish campaign progression.
 ### Isolated landing recovery
 
 When a newly landed native checkpoint has no adjacent passage or ordinary
-door, the pause menu offers Return to Orbit. This is a native recovery option
+door openable from the current side, the pause menu offers Return to Orbit. This is a native recovery option
 for isolated checkpoints. It preserves the current orbit selection and
 allows another landing attempt without changing generated walls. The route
 check exercises this transition for isolated checkpoints. Original CAPPO
@@ -505,3 +505,7 @@ exit behavior at such checkpoints remains unverified. After loading a save,
 the same recovery returns to the holomap using the saved ship position and
 discovery state. The player must select a route again because the live orbit
 selection is not saved. The optional route save check exercises this path.
+
+The adjacent-door query checks the approach direction against the door's
+encoded facing, matching the native interaction dispatcher. The movement
+tests cover every approach and door orientation.

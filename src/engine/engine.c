@@ -356,11 +356,15 @@ bool game_state_can_enter_after_opening_door(const GameState *gs, int dx, int dy
     int x = gs->party_x + dx, y = gs->party_y + dy;
     if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return false;
     const MapCell *cell = &gs->levels[gs->current_level].cells[y][x];
-    /* Only the four ordinary GM door codes have a verified opening path.
-     * The player can turn to the orientation encoded by the low two bits. */
+    /* The interaction dispatcher accepts the door only when the party
+     * faces its encoded direction. Turning in place can satisfy that
+     * condition only when the door lies in that direction. */
+    Direction facing = dx == 1 ? DIR_EAST : dx == -1 ? DIR_WEST :
+                       dy == 1 ? DIR_SOUTH : DIR_NORTH;
     return cell->type == CELL_DOOR && cell->gm_source_type != UINT16_MAX &&
            (uint8_t)cell->gm_source_type == 0x22u &&
-           cell->captive_code >= 0x10u && cell->captive_code <= 0x13u;
+           cell->captive_code >= 0x10u && cell->captive_code <= 0x13u &&
+           (cell->captive_code & 3u) == (unsigned)facing;
 }
 
 bool game_state_move_party(GameState *gs, int dx, int dy) {

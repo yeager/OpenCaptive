@@ -2199,15 +2199,21 @@ static void test_captive_openable_door_exit(void) {
     game_state_init(gs, GAME_CAPTIVE, 1);
     gs->num_levels = 1;
     gs->party_x = gs->party_y = 10;
-    MapCell *door = &gs->levels[0].cells[10][11];
-    door->type = CELL_DOOR;
-    door->gm_source_type = 0x22u;
-    for (unsigned code = 0x10u; code <= 0x13u; ++code) {
-        door->captive_code = (uint8_t)code;
-        assert(!game_state_can_move_party(gs, 1, 0));
-        assert(game_state_can_enter_after_opening_door(gs, 1, 0));
-        assert(door->type == CELL_DOOR && gs->party_x == 10);
+    static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+    for (unsigned direction = 0; direction < 4; ++direction) {
+        MapCell *adjacent = &gs->levels[0].cells[10 + dy[direction]][10 + dx[direction]];
+        adjacent->type = CELL_DOOR;
+        adjacent->gm_source_type = 0x22u;
+        for (unsigned code = 0x10u; code <= 0x13u; ++code) {
+            adjacent->captive_code = (uint8_t)code;
+            assert(!game_state_can_move_party(gs, dx[direction], dy[direction]));
+            assert(game_state_can_enter_after_opening_door(gs, dx[direction], dy[direction]) ==
+                   ((code & 3u) == direction));
+            assert(adjacent->type == CELL_DOOR && gs->party_x == 10 && gs->party_y == 10);
+        }
     }
+    MapCell *door = &gs->levels[0].cells[10][11];
+    door->captive_code = 0x11u;
     door->type = CELL_DOOR_LOCKED;
     assert(!game_state_can_enter_after_opening_door(gs, 1, 0));
     door->type = CELL_DOOR;
