@@ -100,19 +100,28 @@ converts it into a `DungeonLevel`.  Tests: `test_pass_*`, `test_pass_group_242e`
 
 ## Native engine entry placement
 
-Pass 0x526's selected boundary column (`word[0x20]`) is the actual GM entry
-coordinate; pass 0xD12 starts its placement walk at `(word[0x20], 0)`. The
-translator emits byte `0x20` for that entry cell. The generic captured-map
-wall heuristic treats that value as solid, so the GM-backed level adapter
-explicitly opens this generator-authenticated entry tile. GM output conversion
+Pass 0x526's selected boundary column (`word[0x20]`) is the GM walk origin.
+Pass 0xD12 starts its placement walk at `(word[0x20], 0)`. The older
+boundary-based constructor opens that tile for compatibility. GM output conversion
 also follows the common state-3 cell-step outcomes decoded from CAPPO at
 `CS:6284`, preserves the unmarked `0x10..13` output door codes as native doors,
 and keeps position-list-dependent codes blocked until their records are
-available. The native engine places the party on the entry tile facing south
-and preserves its position through save/load; accessibility of the next cell
-still depends on the unresolved runtime parameters and feature records. The
-three non-planet mission parameters passed by CAPPO remain unresolved and are
-separate runtime-parity work.
+available. The native LAND path uses the separate landing marker described
+below and preserves the party position through save/load.
+
+The boundary walk origin and the CAPPO landing position are separate.
+`captive_gm_build_level_with_landing` reads GM's landing marker words
+`306C/306E` and verifies the corresponding translated cell and source type.
+The native LAND path now uses this position. Local CAPPO runs for Mission 0001
+points 1 and 43 matched all 2,048 low-seven-bit map cells and the GM landing
+coordinates. Both checkpoints faced south. Point 43's entry and entity import
+are covered by native tests, while its iris interaction and complete playable
+flow remain unverified. The UI still admits only the first-base route.
+
+Use `captive_map_dump --compare-gm DUMP DS-hex AX BX CX DX` on a local
+post-LAND dump to compare map cells and report both landing positions. The
+command exits successfully when all low-seven-bit cells match and reports
+full-byte matches separately.
 
 ## GM spawn-group buffer (selected runtime mapping integrated)
 

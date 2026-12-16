@@ -247,6 +247,10 @@ bool game_state_new_captive_mission_with_params(GameState *gs, int planet,
 bool game_state_new_captive_mission_with_gm_params(
     GameState *gs, int mission, uint16_t ax, uint16_t bx, uint16_t cx,
     uint16_t dx);
+/* Start at GM's landing marker after a CAPPO handoff. */
+bool game_state_new_captive_mission_at_landing(
+    GameState *gs, int mission, uint16_t ax, uint16_t bx, uint16_t cx,
+    uint16_t dx);
 /* Move one cardinal cell when the destination is inside the current level
  * and is not a wall or closed door. The game loop handles creature and puzzle
  * effects around this shared movement gate. */

@@ -172,9 +172,9 @@ bool game_state_new_captive_mission_with_params(GameState *gs, int planet,
         gs, planet, (uint16_t)planet, bx, cx, dx);
 }
 
-bool game_state_new_captive_mission_with_gm_params(
+static bool new_captive_mission_with_gm(
     GameState *gs, int mission, uint16_t ax, uint16_t bx, uint16_t cx,
-    uint16_t dx) {
+    uint16_t dx, bool at_landing) {
     /* Native Captive dungeon entry: generate the level with the byte-exact GM.EXE
      * port (captive_gm_build_level) instead of running CAPPO/DOSBox.  The map is real
      * GM.EXE output. The campaign mission is distinct from GM's ax word; callers
@@ -187,8 +187,14 @@ bool game_state_new_captive_mission_with_gm_params(
     if (!generated) return false;
     int entry_x = -1, entry_y = -1;
     CaptiveDosGmParams params = {ax, bx, cx, dx};
-    bool valid = captive_gm_build_level_with_params(generated, &params,
-                                                    &entry_x, &entry_y) == 0 &&
+    int result = at_landing
+        ? captive_gm_build_level_with_landing(generated, &params, &entry_x, &entry_y)
+        : captive_gm_build_level_with_params(generated, &params, &entry_x, &entry_y);
+    if (result == 0 && at_landing) {
+        generated->cells[entry_y][entry_x].type = CELL_FLOOR;
+        generated->cells[entry_y][entry_x].flags |= 0x80u;
+    }
+    bool valid = result == 0 &&
                  entry_x >= 0 && entry_x < MAP_WIDTH &&
                  entry_y >= 0 && entry_y < MAP_HEIGHT &&
                  generated->cells[entry_y][entry_x].type == CELL_FLOOR;
@@ -215,10 +221,22 @@ bool game_state_new_captive_mission_with_gm_params(
 
     gs->party_x = entry_x;
     gs->party_y = entry_y;
-    /* The generated entry is on the north boundary; face into the dungeon. */
+    /* The verified CAPPO landing checkpoints face south. */
     gs->party_dir = DIR_SOUTH;
     gs->mode = STATE_GAME;
     return true;
+}
+
+bool game_state_new_captive_mission_with_gm_params(
+    GameState *gs, int mission, uint16_t ax, uint16_t bx, uint16_t cx,
+    uint16_t dx) {
+    return new_captive_mission_with_gm(gs, mission, ax, bx, cx, dx, false);
+}
+
+bool game_state_new_captive_mission_at_landing(
+    GameState *gs, int mission, uint16_t ax, uint16_t bx, uint16_t cx,
+    uint16_t dx) {
+    return new_captive_mission_with_gm(gs, mission, ax, bx, cx, dx, true);
 }
 
 bool game_state_move_party(GameState *gs, int dx, int dy) {

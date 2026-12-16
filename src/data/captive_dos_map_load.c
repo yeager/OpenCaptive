@@ -52,9 +52,10 @@ int captive_gm_build_level_with_entry(DungeonLevel *out, uint16_t mission,
     return captive_gm_build_level_with_params(out, &params, entry_x, entry_y);
 }
 
-int captive_gm_build_level_with_params(DungeonLevel *out,
+static int build_level_with_positions(DungeonLevel *out,
                                        const CaptiveDosGmParams *params,
-                                       int *entry_x, int *entry_y) {
+                                       int *entry_x, int *entry_y,
+                                       int *landing_x, int *landing_y) {
     if (!out || !params)
         return -1;
     CaptiveGmWork *w = (CaptiveGmWork *)malloc(sizeof(*w));
@@ -84,10 +85,35 @@ int captive_gm_build_level_with_params(DungeonLevel *out,
     int x = captive_gm_wget(w, 0x0020u);
     /* GM's entry marker is 0xA0 (the translation of source type 0x20). It is
      * a wall code elsewhere, so open only the position selected by pass 0x526. */
-    if (x >= 0 && x < MAP_WIDTH)
+    if (!landing_x && !landing_y && x >= 0 && x < MAP_WIDTH)
         out->cells[0][x].type = CELL_FLOOR;
     if (entry_x) *entry_x = x;
     if (entry_y) *entry_y = 0;
+    if (landing_x || landing_y) {
+        unsigned lx = captive_gm_wget(w, 0x306Cu);
+        unsigned ly = captive_gm_wget(w, 0x306Eu);
+        if (lx >= MAP_WIDTH || ly >= MAP_HEIGHT ||
+            (out->cells[ly][lx].captive_code & 0x7Fu) != 0x2Eu ||
+            (out->cells[ly][lx].gm_source_type & 0xFFu) != 0x13u) {
+            free(w);
+            return -1;
+        }
+        if (landing_x) *landing_x = (int)lx;
+        if (landing_y) *landing_y = (int)ly;
+    }
     free(w);
     return 0;
+}
+
+int captive_gm_build_level_with_params(DungeonLevel *out,
+                                       const CaptiveDosGmParams *params,
+                                       int *entry_x, int *entry_y) {
+    return build_level_with_positions(out, params, entry_x, entry_y, NULL, NULL);
+}
+
+int captive_gm_build_level_with_landing(DungeonLevel *out,
+                                        const CaptiveDosGmParams *params,
+                                        int *landing_x, int *landing_y) {
+    if (!landing_x || !landing_y) return -1;
+    return build_level_with_positions(out, params, NULL, NULL, landing_x, landing_y);
 }

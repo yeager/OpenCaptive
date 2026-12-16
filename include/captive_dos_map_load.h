@@ -55,6 +55,12 @@ int captive_gm_build_level_with_params(DungeonLevel *out,
                                        const CaptiveDosGmParams *params,
                                        int *entry_x, int *entry_y);
 
+/* Return the GM landing marker from words 306C/306E, distinct from the
+ * boundary placement used by the generator's corridor walk. */
+int captive_gm_build_level_with_landing(DungeonLevel *out,
+                                       const CaptiveDosGmParams *params,
+                                       int *landing_x, int *landing_y);
+
 /* True when a captured cell byte is a solid/drawn wall: (byte & 0x7F) > 0x1A. */
 static inline int captive_dos_cell_is_wall(uint8_t cell) {
     return (uint8_t)(cell & 0x7Fu) > 0x1Au;

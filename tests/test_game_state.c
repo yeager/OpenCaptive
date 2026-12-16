@@ -2088,7 +2088,27 @@ static void test_captive_party_marker_follows_successful_steps(void) {
     free(gs);
 }
 
+static void test_captive_landing_uses_gm_marker(void) {
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(gs);
+    game_state_init(gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(gs, 1, 0, 0, 2, 0));
+    assert(gs->party_x == 23 && gs->party_y == 18 && gs->party_dir == DIR_SOUTH);
+    assert(gs->levels[0].cells[18][23].type == CELL_FLOOR);
+    assert(gs->levels[0].cells[18][23].flags & 0x80u);
+    assert(game_state_new_captive_mission_at_landing(gs, 1, 2, 42, 2, 0));
+    assert(gs->party_x == 25 && gs->party_y == 0 && gs->party_dir == DIR_SOUTH);
+    assert(gs->levels[0].cells[0][25].type == CELL_FLOOR);
+    assert(gs->levels[0].cells[0][25].flags & 0x80u);
+    CreatureList entities;
+    combat_init(&entities);
+    assert(combat_import_captive_gm_entities(gs, &entities));
+    assert(entities.num_creatures == 16);
+    free(gs);
+}
+
 int main(void) {
+    test_captive_landing_uses_gm_marker();
     test_captive_party_marker_follows_successful_steps();
     test_captive_mission_rejects_invalid_handoff_without_mutation();
     test_captive_name_stats_match_cappo_initializer();

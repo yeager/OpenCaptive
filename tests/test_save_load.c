@@ -154,6 +154,22 @@ static void test_solved_lever_and_door_survive_round_trip(void) {
     assert(loaded.levels[0].cells[10][11].ornament[DIR_EAST] == ORNAMENT_PANEL);
 }
 
+static void test_native_captive_landing_round_trip(void) {
+    GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&saved, 1, 2, 42, 2, 0));
+    assert(saved.party_x == 25 && saved.party_y == 0);
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.party_x == 25 && loaded.party_y == 0 && loaded.party_dir == DIR_SOUTH);
+    assert(loaded.levels[0].cells[0][25].type == CELL_FLOOR);
+    assert(loaded.levels[0].cells[0][25].flags & 0x80u);
+    assert(loaded.captive_gm_ax == 2 && loaded.captive_gm_bx == 42);
+}
+
 static void test_native_captive_moved_party_round_trip(void) {
     GameState saved, loaded;
     CreatureList creatures = {0}, loaded_creatures = {0};
@@ -1037,6 +1053,7 @@ static void test_binary_lever_hint_uses_bit_zero(void) {
 int main(void) {
     test_save_header_identifies_dungeon_continue();
     test_round_trip();
+    test_native_captive_landing_round_trip();
     test_native_captive_moved_party_round_trip();
     test_imported_captive_handoff_round_trip();
     test_v9_droid_name_compatibility();

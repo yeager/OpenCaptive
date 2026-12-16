@@ -1,5 +1,6 @@
 #include "captive_dos_map.h"
 #include "captive_dos_descriptor.h"
+#include "captive_gm_generator.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -17,7 +18,63 @@ static bool read_file(const char *path, uint8_t *buffer, size_t size) {
     return ok;
 }
 
+static bool parse_word(const char *text, int base, uint16_t *value) {
+    char *end = NULL;
+    errno = 0;
+    unsigned long number = strtoul(text, &end, base);
+    if (errno || !end || end == text || *end || number > UINT16_MAX)
+        return false;
+    *value = (uint16_t)number;
+    return true;
+}
+
+static int compare_gm_map(int argc, char **argv) {
+    uint16_t ds, words[4];
+    if (argc != 8 || !parse_word(argv[3], 16, &ds)) {
+        fprintf(stderr, "usage: %s --compare-gm DUMP DS-hex AX BX CX DX\n", argv[0]);
+        return 2;
+    }
+    for (int i = 0; i < 4; ++i)
+        if (!parse_word(argv[4 + i], 0, &words[i])) {
+            fprintf(stderr, "GM parameters must be 16-bit integers\n");
+            return 2;
+        }
+    const size_t base = (size_t)ds * 16u;
+    const size_t memory_size = 0x100000u;
+    uint8_t *memory = malloc(memory_size);
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    if (!memory || !work || base + CAPTIVE_DOS_MAP_OFFSET + CAPTIVE_DOS_MAP_SIZE > memory_size ||
+        !read_file(argv[2], memory, memory_size)) {
+        fprintf(stderr, "could not read bounded CAPPO map\n");
+        free(memory);
+        free(work);
+        return 1;
+    }
+    captive_gm_generate(work, words[0], words[1], words[2], words[3]);
+    size_t low_matches = 0u, exact_matches = 0u;
+    for (size_t i = 0; i < CAPTIVE_DOS_MAP_SIZE; ++i) {
+        uint8_t actual = memory[base + CAPTIVE_DOS_MAP_OFFSET + i];
+        uint8_t generated = work->b[CAPTIVE_GM_OUTPUT_MAP + i];
+        low_matches += (actual & 0x7Fu) == (generated & 0x7Fu);
+        exact_matches += actual == generated;
+    }
+    unsigned x = memory[base + CAPTIVE_DOS_POSITION_X_OFFSET] |
+                 ((unsigned)memory[base + CAPTIVE_DOS_POSITION_X_OFFSET + 1u] << 8);
+    unsigned y = memory[base + CAPTIVE_DOS_POSITION_Y_OFFSET] |
+                 ((unsigned)memory[base + CAPTIVE_DOS_POSITION_Y_OFFSET + 1u] << 8);
+    printf("CAPPO/GM map comparison: low-seven-bit=%zu/%u exact=%zu/%u "
+           "CAPPO position=(%u,%u) GM landing=(%u,%u)\n",
+           low_matches, CAPTIVE_DOS_MAP_SIZE, exact_matches, CAPTIVE_DOS_MAP_SIZE,
+           x, y, (unsigned)captive_gm_wget(work, 0x306Cu),
+           (unsigned)captive_gm_wget(work, 0x306Eu));
+    free(memory);
+    free(work);
+    return low_matches == CAPTIVE_DOS_MAP_SIZE ? 0 : 1;
+}
+
 int main(int argc, char **argv) {
+    if (argc >= 2 && strcmp(argv[1], "--compare-gm") == 0)
+        return compare_gm_map(argc, argv);
     bool raw_window = argc == 4 &&
         strcmp(argv[1], "--raw-window") == 0;
     bool dungeon_handoff = argc == 3 &&

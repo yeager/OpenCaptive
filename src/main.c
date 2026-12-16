@@ -1643,28 +1643,19 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     *candidate = *gs;
     CreatureList candidate_creatures;
     combat_init(&candidate_creatures);
-    bool prepared = game_state_new_captive_mission_with_gm_params(
+    bool prepared = game_state_new_captive_mission_at_landing(
                         candidate, 1, handoff.ax, handoff.bx, handoff.cx,
                         handoff.dx) &&
                     combat_import_captive_gm_entities(candidate,
                                                       &candidate_creatures);
     if (prepared) {
         DungeonLevel *level = &candidate->levels[0];
-        MapCell *player_cell = &level->cells[18][23];
+        MapCell *player_cell = &level->cells[candidate->party_y][candidate->party_x];
         MapCell *iris = &level->cells[21][22];
         prepared = player_cell->captive_code == 0x2Eu &&
                    (iris->captive_code & 0x7Fu) == 0x44u;
         if (prepared) {
             prepared = captive_iris_mark_first_base(iris);
-        }
-        if (prepared) {
-            /* CAPPO marks the player cell after the GM map returns. Keep GM's
-             * translated cell code/provenance unchanged for save validation;
-             * store the independent live marker in the runtime flags field. */
-            player_cell->flags |= 0x80u;
-            candidate->party_x = 23;
-            candidate->party_y = 18;
-            candidate->party_dir = DIR_SOUTH;
         }
     }
     if (!prepared) {

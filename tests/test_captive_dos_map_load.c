@@ -141,6 +141,18 @@ static void test_build_level_from_generator(void) {
             work, (uint16_t)(0x0038u + (uint16_t)(i * 2))));
     }
     free(work);
+
+    /* Point 1 and point 43 were observed at these CAPPO landing checkpoints.
+     * The landing marker is separate from the north-boundary walk origin. */
+    const CaptiveDosGmParams landings[] = {{0u, 0u, 2u, 0u}, {2u, 42u, 2u, 0u}};
+    const int expected_x[] = {23, 25}, expected_y[] = {18, 0};
+    for (size_t i = 0; i < 2; ++i) {
+        int x = -1, y = -1;
+        assert(captive_gm_build_level_with_landing(&level, &landings[i], &x, &y) == 0);
+        assert(x == expected_x[i] && y == expected_y[i]);
+        assert((level.cells[y][x].captive_code & 0x7Fu) == 0x2Eu);
+        assert((level.cells[y][x].gm_source_type & 0xFFu) == 0x13u);
+    }
 }
 
 int main(void) {
