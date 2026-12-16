@@ -659,3 +659,12 @@ can be run with `captive_navigation_exe_check --gm-handoff CAPPO.EXE DUMP [DS]`.
 It compares the point metadata, action and four handoff words against the
 native calculation. A local point-43 run matched the staged handoff. This
 check does not establish that the resulting dungeon entry has been verified.
+
+### Campaign-aware landing
+
+The native landing transaction accepts campaign missions 1–10 when the
+navigation seed matches the active game state. It preserves the campaign
+mission separately from the four derived GM words, including a nonzero seed.
+The first-base iris sequence remains limited to its verified GM parameters.
+This does not establish how CAPPO advances the seed or mission after completing
+a base. That transition and later campaign routes still require verification.

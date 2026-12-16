@@ -1629,8 +1629,10 @@ static bool captive_native_landing_available(
         !holamap_landing_handoff_under_cursor(&captive_holamap, landing_index,
                                               &selection, handoff) ||
         *landing_index != captive_native_flight.route_index ||
-        gs->mission != 1 || captive_holamap.navigation.scale != 0u ||
-        selection.action != 1u || handoff->cx != 2u || handoff->dx != 0u)
+        gs->mission < 1 || gs->mission > 10 ||
+        captive_holamap.seed != gs->mission_seed ||
+        captive_holamap.navigation.scale != 0u ||
+        selection.action != 1u || handoff->cx != 2u)
         return false;
     /* E240/C9D9 derive the child parameters for every accepted surface.
      * The generated landing marker and entity records are validated while
@@ -1679,7 +1681,7 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     combat_init(&candidate_creatures);
     bool iris_prepared = false;
     bool prepared = game_state_new_captive_mission_at_landing(
-        candidate, 1, handoff.ax, handoff.bx, handoff.cx, handoff.dx);
+        candidate, gs->mission, handoff.ax, handoff.bx, handoff.cx, handoff.dx);
     if (!prepared && failure) *failure = "GM map or landing marker rejected";
     if (prepared) {
         prepared = combat_import_captive_gm_entities(candidate, &candidate_creatures);
@@ -1700,7 +1702,7 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
                     iris = cell;
                 }
             }
-        if (landing_index == 1u)
+        if (landing_index == 1u && captive_native_iris_sequence_available(candidate))
             prepared = prepared && iris_count == 1u &&
                 iris == &level->cells[21][22] && captive_iris_mark_locked(iris);
         else if (iris_count == 1u)

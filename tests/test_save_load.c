@@ -173,6 +173,22 @@ static void test_native_captive_landing_round_trip(void) {
     assert(loaded.captive_gm_ax == 2 && loaded.captive_gm_bx == 42);
 }
 
+static void test_later_campaign_landing_round_trip(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 2);
+    saved.mission_seed = 1u;
+    assert(game_state_new_captive_mission_at_landing(&saved, 2, 11u, 150u, 2u, 1u));
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.mission == 2 && loaded.mission_seed == 1u);
+    assert(loaded.captive_gm_ax == 11u && loaded.captive_gm_bx == 150u &&
+           loaded.captive_gm_cx == 2u && loaded.captive_gm_dx == 1u);
+    assert(loaded.party_x == saved.party_x && loaded.party_y == saved.party_y);
+}
+
 static void test_partial_iris_round_trip(void) {
     static GameState saved, loaded;
     CreatureList creatures = {0}, loaded_creatures = {0};
@@ -1169,6 +1185,7 @@ int main(void) {
     test_round_trip();
     test_native_captive_landing_round_trip();
     test_partial_iris_round_trip();
+    test_later_campaign_landing_round_trip();
     test_native_movement_preserves_raw_cell_marker();
     test_additional_native_bases_round_trip();
     test_native_captive_moved_party_round_trip();

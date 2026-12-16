@@ -2187,6 +2187,20 @@ static void test_captive_teleport_and_rollback_markers(void) {
     free(gs);
 }
 
+static void test_captive_landing_preserves_campaign_and_handoff(void) {
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(gs);
+    game_state_init(gs, GAME_CAPTIVE, 2);
+    gs->mission_seed = 1u;
+    assert(game_state_new_captive_mission_at_landing(
+        gs, 2, 11u, 150u, 2u, 1u));
+    assert(gs->mission == 2 && gs->mission_seed == 1u);
+    assert(gs->captive_gm_ax == 11u && gs->captive_gm_bx == 150u &&
+           gs->captive_gm_cx == 2u && gs->captive_gm_dx == 1u);
+    assert((gs->levels[0].cells[gs->party_y][gs->party_x].captive_code & 0x7Fu) == 0x2Eu);
+    free(gs);
+}
+
 static void test_captive_landing_uses_gm_marker(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs);
@@ -2246,6 +2260,7 @@ static void test_captive_landing_uses_gm_marker(void) {
 int main(void) {
     test_captive_probe_discovery();
     test_captive_landing_uses_gm_marker();
+    test_captive_landing_preserves_campaign_and_handoff();
     test_captive_party_marker_follows_successful_steps();
     test_captive_teleport_and_rollback_markers();
     test_captive_mission_rejects_invalid_handoff_without_mutation();
