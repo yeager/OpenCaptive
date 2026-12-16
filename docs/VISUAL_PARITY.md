@@ -165,3 +165,11 @@ panels using the same descriptor bounds, mirroring and zero-index mask as
 the panel compositor. A synthetic test covers a visible cell whose sprite
 projects behind a foreground panel. The creature projection itself remains
 a native approximation pending runtime comparison.
+
+## Controls in descriptor mode
+
+The descriptor viewport draws front and side wall controls from the adjacent
+floor cell during the corresponding depth pass. It also shows a control on
+an open floor when no front wall is present. The controls use the existing
+native icon projection. Their placement and artwork still require comparison
+with CAPPO. Synthetic viewport tests cover all three placements.

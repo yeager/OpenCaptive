@@ -340,6 +340,28 @@ static const MapCell *visible_cell_at(const CaptiveViewWindow *window,
     return NULL;
 }
 
+/* Controls are stored on the floor cell facing the wall. Draw them during
+ * the wall's depth pass so nearer panels can cover them. */
+static void render_front_ornament(const CaptiveViewWindow *window,
+                                  const TextureAtlas *atlas, int forward,
+                                  int lateral, uint32_t *fb, int fb_w,
+                                  int fb_h, int origin_x, int origin_y) {
+    if (!window || forward < 1 || forward > 4) return;
+    const MapCell *source = visible_cell_at(window, forward - 1, lateral);
+    if (!source) return;
+    OrnamentType ornament = source->ornament[window->facing];
+    if (ornament == ORNAMENT_NONE) return;
+    const RangeParams *rp = &range_params[forward];
+    int columns = forward >= 3 ? 5 : 3;
+    int cell_w = (rp->right_x - rp->left_x + 1) / columns;
+    int cell_left = rp->left_x + (lateral + columns / 2) * cell_w;
+    int w = cell_w / 3, h = rp->wall_height / 4;
+    draw_ornament(fb, fb_w, fb_h, atlas,
+                  cell_left + (cell_w - w) / 2,
+                  rp->top_y + (rp->wall_height - h) / 2,
+                  w, h, origin_x, origin_y, ornament);
+}
+
 bool viewport_front_door_at(const GameState *gs, int canvas_x, int canvas_y) {
     static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->current_level < 0 ||
@@ -547,8 +569,22 @@ static void render_original_side_panels(const CaptiveViewWindow *window,
     for (int side = 0; side < 2; ++side) {
         unsigned wall_set;
         const CaptiveDosDescriptor *panel = original_side_panel(window, range, side, &wall_set);
-        if (panel) descriptor_blit_sheet(panel, atlas, atlas->wall_sheets[wall_set],
-                                         work, CAPTIVE_DOS_VIEW_STRIDE);
+        if (!panel) continue;
+        descriptor_blit_sheet(panel, atlas, atlas->wall_sheets[wall_set],
+                              work, CAPTIVE_DOS_VIEW_STRIDE);
+        const MapCell *center = visible_cell_at(window, range, 0);
+        if (!center) continue;
+        int face = (window->facing + (side == 0 ? 3 : 1)) & 3;
+        const RangeParams *rp = &range_params[range];
+        int columns = range >= 3 ? 5 : 3;
+        int cell_w = (rp->right_x - rp->left_x + 1) / columns;
+        int left = rp->left_x + (columns / 2) * cell_w;
+        int side_w = cell_w / 4;
+        if (side_w < 2) side_w = 2;
+        draw_ornament(work, CAPTIVE_DOS_VIEW_STRIDE, CAPTIVE_DOS_VIEW_HEIGHT,
+                      atlas, side == 0 ? left : left + cell_w - side_w,
+                      rp->top_y + rp->wall_height / 3, side_w,
+                      rp->wall_height / 4, 0, 0, center->ornament[face]);
     }
 }
 
@@ -598,6 +634,9 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
                         atlas->wall_sheets[wall_set], work,
                         CAPTIVE_DOS_VIEW_STRIDE);
                 }
+                if (cell->type == CELL_WALL || captive_iris_is_locked(cell->type))
+                    render_front_ornament(window, atlas, range, lateral, work,
+                        CAPTIVE_DOS_VIEW_STRIDE, CAPTIVE_DOS_VIEW_HEIGHT, 0, 0);
                 /* Draw the door in the same back-to-front pass as its wall.
                  * The click target uses this projection as well. */
                 if (cell->type == CELL_DOOR || cell->type == CELL_DOOR_LOCKED) {
@@ -614,6 +653,17 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
         render_original_side_panels(window, atlas, range, work);
     }
     render_original_side_panels(window, atlas, 0, work);
+    const MapCell *party_cell = visible_cell_at(window, 0, 0);
+    const MapCell *front_cell = visible_cell_at(window, 1, 0);
+    if (party_cell && (!front_cell || front_cell->type != CELL_WALL)) {
+        const RangeParams *rp = &range_params[0];
+        int cell_w = (rp->right_x - rp->left_x + 1) / 3;
+        int w = cell_w / 3, h = rp->wall_height / 5;
+        draw_ornament(work, CAPTIVE_DOS_VIEW_STRIDE, CAPTIVE_DOS_VIEW_HEIGHT,
+                      atlas, rp->left_x + cell_w + (cell_w - w) / 2,
+                      rp->bottom_y - h - 2, w, h, 0, 0,
+                      party_cell->ornament[window->facing]);
+    }
 
     /* The descriptor destination is in the original 160-byte work stride;
      * the VGA copy exposes the first 144 pixels at the documented viewport
@@ -724,26 +774,24 @@ void viewport_render(const CaptiveViewWindow *window,
              * frontal wall that cell is one step nearer to the party.  At
              * range zero, the visible side walls are backed by the party's
              * cell instead. */
-            const MapCell *ornament_cell = NULL;
-            int ornament_face = -1;
             if (forward > 0) {
-                ornament_cell = visible_cell_at(window, forward - 1, lateral);
-                ornament_face = window->facing;
-            } else if (forward == 0 && (lateral == -1 || lateral == 1)) {
-                ornament_cell = visible_cell_at(window, 0, 0);
-                ornament_face = lateral < 0
+                render_front_ornament(window, atlas, forward, lateral,
+                    framebuffer, fb_width, fb_height, vp_x, vp_y);
+            } else if (lateral == -1 || lateral == 1) {
+                const MapCell *ornament_cell = visible_cell_at(window, 0, 0);
+                int ornament_face = lateral < 0
                     ? (window->facing + 3) & 3 : (window->facing + 1) & 3;
-            }
-            OrnamentType ornament = ornament_cell && ornament_face >= 0
-                ? ornament_cell->ornament[ornament_face] : ORNAMENT_NONE;
-            if (ornament != ORNAMENT_NONE) {
-                int orn_w = cell_w / 3;
-                int orn_h = rp->wall_height / 4;
-                int orn_x = cell_left + (cell_w - orn_w) / 2;
-                int orn_y = rp->top_y + (rp->wall_height - orn_h) / 2;
-                draw_ornament(framebuffer, fb_width, fb_height, atlas,
-                              orn_x, orn_y, orn_w, orn_h,
-                              vp_x, vp_y, ornament);
+                OrnamentType ornament = ornament_cell
+                    ? ornament_cell->ornament[ornament_face] : ORNAMENT_NONE;
+                if (ornament != ORNAMENT_NONE) {
+                    int orn_w = cell_w / 3;
+                    int orn_h = rp->wall_height / 4;
+                    int orn_x = cell_left + (cell_w - orn_w) / 2;
+                    int orn_y = rp->top_y + (rp->wall_height - orn_h) / 2;
+                    draw_ornament(framebuffer, fb_width, fb_height, atlas,
+                                  orn_x, orn_y, orn_w, orn_h,
+                                  vp_x, vp_y, ornament);
+                }
             }
         } else {
             /* Floor/corridor cell — draw floor and ceiling */

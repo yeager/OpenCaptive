@@ -396,6 +396,20 @@ int main(void) {
                                          CAPTIVE_ORIGINAL_WIDTH,
                                          CAPTIVE_ORIGINAL_HEIGHT);
 
+    /* Native descriptor mode must show the control on the wall ahead too. */
+    memcpy(depth_sorted, framebuffer, sizeof(framebuffer));
+    gs.levels[0].cells[10][10].ornament[DIR_NORTH] = ORNAMENT_NONE;
+    captive_view_window_build(&gs, &window);
+    viewport_render_original_descriptors(&window, &atlas, framebuffer,
+                                         CAPTIVE_ORIGINAL_WIDTH,
+                                         CAPTIVE_ORIGINAL_HEIGHT);
+    assert(memcmp(depth_sorted, framebuffer, sizeof(framebuffer)) != 0);
+    gs.levels[0].cells[10][10].ornament[DIR_NORTH] = ORNAMENT_BUTTON;
+    captive_view_window_build(&gs, &window);
+    memset(framebuffer, 0, sizeof(framebuffer));
+    viewport_render(&window, &atlas, framebuffer,
+                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+
     memcpy(without_ornament, framebuffer, ((CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT) * sizeof(uint32_t)));
     gs.levels[0].cells[10][10].ornament[DIR_NORTH] = ORNAMENT_NONE;
     captive_view_window_build(&gs, &window);
@@ -407,6 +421,19 @@ int main(void) {
 
     /* Wall-less fallback controls are rendered on the floor surface. */
     gs.levels[0].cells[9][10].type = CELL_FLOOR;
+    gs.levels[0].cells[10][10].ornament[DIR_NORTH] = ORNAMENT_BUTTON;
+    captive_view_window_build(&gs, &window);
+    memset(framebuffer, 0, sizeof(framebuffer));
+    viewport_render_original_descriptors(&window, &atlas, framebuffer,
+                                         CAPTIVE_ORIGINAL_WIDTH,
+                                         CAPTIVE_ORIGINAL_HEIGHT);
+    memcpy(depth_sorted, framebuffer, sizeof(framebuffer));
+    gs.levels[0].cells[10][10].ornament[DIR_NORTH] = ORNAMENT_NONE;
+    captive_view_window_build(&gs, &window);
+    viewport_render_original_descriptors(&window, &atlas, framebuffer,
+                                         CAPTIVE_ORIGINAL_WIDTH,
+                                         CAPTIVE_ORIGINAL_HEIGHT);
+    assert(memcmp(depth_sorted, framebuffer, sizeof(framebuffer)) != 0);
     gs.levels[0].cells[10][10].ornament[DIR_NORTH] = ORNAMENT_PANEL;
     captive_view_window_build(&gs, &window);
     for (size_t i = 0; i < sizeof(framebuffer) / sizeof(framebuffer[0]); ++i)
@@ -465,6 +492,19 @@ int main(void) {
     gs.levels[0].cells[10][9].type = CELL_WALL; /* left of the party */
     gs.levels[0].cells[10][9].wall_tex[DIR_EAST] = 1;
     gs.levels[0].cells[10][10].wall_tex[DIR_WEST] = 0;
+    gs.levels[0].cells[10][10].ornament[DIR_WEST] = ORNAMENT_BUTTON;
+    captive_view_window_build(&gs, &window);
+    memset(framebuffer, 0, sizeof(framebuffer));
+    viewport_render_original_descriptors(&window, &atlas, framebuffer,
+                                         CAPTIVE_ORIGINAL_WIDTH,
+                                         CAPTIVE_ORIGINAL_HEIGHT);
+    memcpy(depth_sorted, framebuffer, sizeof(framebuffer));
+    gs.levels[0].cells[10][10].ornament[DIR_WEST] = ORNAMENT_NONE;
+    captive_view_window_build(&gs, &window);
+    viewport_render_original_descriptors(&window, &atlas, framebuffer,
+                                         CAPTIVE_ORIGINAL_WIDTH,
+                                         CAPTIVE_ORIGINAL_HEIGHT);
+    assert(memcmp(depth_sorted, framebuffer, sizeof(framebuffer)) != 0);
     captive_view_window_build(&gs, &window);
     for (size_t i = 0; i < sizeof(framebuffer) / sizeof(framebuffer[0]); ++i)
         framebuffer[i] = 0xFF010203;
