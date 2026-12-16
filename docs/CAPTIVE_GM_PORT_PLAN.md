@@ -143,6 +143,9 @@ the same map and landing coordinates as the native generator, including the
 blocked neighbors. LAND and save/load now work there. The movement audit still
 reports the absence of an immediate passage. A strict CAPPO run for one route
 resolved the route without authenticating a dungeon handoff.
+The route checker also queries the ordinary door-opening gate when no step
+succeeds. Neither point 68 nor point 88 has an adjacent openable door in the
+native run. This does not establish how CAPPO handles these landing states.
 
 For a map-only comparison, install the optional Python `unicorn` package and
 run the following with a local GM executable and four handoff words.

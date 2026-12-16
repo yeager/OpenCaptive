@@ -2165,6 +2165,9 @@ static bool captive_native_additional_route_check(
         return captive_route_check_failure(index, "save/load round trip failed");
     if (getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR"))
         printf("Native point %u save/load round trip passed without an immediate passage\n", index);
+    for (int i = 0; i < 4; ++i)
+        if (game_state_can_enter_after_opening_door(gs, dx[i], dy[i]))
+            return captive_route_check_failure(index, "landing requires opening an adjacent door");
     return captive_route_check_failure(index, "landing has no immediate passage");
 }
 
