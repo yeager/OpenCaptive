@@ -336,10 +336,36 @@ int main(void) {
     start_menu_check_saves(&menu);
     assert(menu.captive_save_exists);
     assert(menu.captive_save_slot == 5);
+    /* The advertised slot can disappear after the menu scan. Continue
+       must retry the next valid numbered save and retain its slot. */
+    assert(rename("opencaptive_slot5.sav", "hidden-slot5") == 0);
+    static GameState restored_game;
+    CreatureList restored_creatures = {0};
+    PuzzleList restored_puzzles = {0};
+    int loaded_slot = -2;
+    bool used_fallback = false;
+    assert(start_menu_load_captive_save(&menu, &restored_game,
+        &restored_creatures, &restored_puzzles, &loaded_slot, &used_fallback));
+    assert(loaded_slot == 2 && used_fallback && restored_game.mission == 1);
+    assert(rename("hidden-slot5", "opencaptive_slot5.sav") == 0);
     /* An unnumbered save made after numbered saves must take precedence. */
     assert(utimensat(AT_FDCWD, "opencaptive.sav", invalid_slot_times, 0) == 0);
     start_menu_check_saves(&menu);
     assert(menu.captive_save_exists && menu.captive_save_slot == -1);
+    /* If every valid save disappears, leave the destination untouched. */
+    assert(rename("opencaptive.sav", "hidden-legacy") == 0);
+    assert(rename("opencaptive_slot2.sav", "hidden-slot2") == 0);
+    assert(rename("opencaptive_slot5.sav", "hidden-slot5") == 0);
+    loaded_slot = -2;
+    used_fallback = false;
+    restored_game.gold = 123;
+    assert(!start_menu_load_captive_save(&menu, &restored_game,
+        &restored_creatures, &restored_puzzles, &loaded_slot, &used_fallback));
+    assert(!menu.captive_save_exists && loaded_slot == -2 &&
+           !used_fallback && restored_game.gold == 123);
+    assert(rename("hidden-legacy", "opencaptive.sav") == 0);
+    assert(rename("hidden-slot2", "opencaptive_slot2.sav") == 0);
+    assert(rename("hidden-slot5", "opencaptive_slot5.sav") == 0);
     assert(chdir(cwd) == 0);
     const char *test_saves[] = {
         "opencaptive.sav", "opencaptive_slot2.sav",

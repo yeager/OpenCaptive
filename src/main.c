@@ -5598,32 +5598,11 @@ int main(int argc, char *argv[]) {
                                 break;
                             }
                             {
-                                char spath[SAVE_DIRECTORY_MAX + 64];
-                                char leaf[64];
-                                bool loaded = false;
+                                int continue_slot = -1;
                                 bool used_fallback = false;
-                                int continue_slot = menu.captive_save_slot;
-                                /* A slot can be removed or replaced while the
-                                 * menu is open. Rescan on failure so Continue
-                                 * can choose the newest remaining valid save. */
-                                for (unsigned attempt = 0; attempt < 2u; ++attempt) {
-                                    if (!menu.captive_save_exists) break;
-                                    continue_slot = menu.captive_save_slot;
-                                    if (continue_slot >= 0 && continue_slot < 10)
-                                        snprintf(leaf, sizeof(leaf),
-                                                 "opencaptive_slot%d.sav", continue_slot);
-                                    else
-                                        snprintf(leaf, sizeof(leaf), "opencaptive.sav");
-                                    if (save_path_for_read(app_save_directory, leaf,
-                                                           spath, sizeof(spath)))
-                                        loaded = load_game(&gs, &creatures, &puzzles, spath);
-                                    if (loaded) {
-                                        used_fallback = attempt > 0u;
-                                        break;
-                                    }
-                                    start_menu_check_saves(&menu);
-                                    if (menu.captive_save_slot == continue_slot) break;
-                                }
+                                bool loaded = start_menu_load_captive_save(
+                                    &menu, &gs, &creatures, &puzzles,
+                                    &continue_slot, &used_fallback);
                                 if (loaded) {
                                     captive_restore_landing_recovery(&gs, &creatures);
                                     quicksave_slot = continue_slot;

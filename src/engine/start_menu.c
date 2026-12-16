@@ -712,6 +712,31 @@ void start_menu_check_saves(StartMenu *menu) {
     if (f) fclose(f);
 }
 
+bool start_menu_load_captive_save(StartMenu *menu, GameState *gs,
+                                  CreatureList *creatures, PuzzleList *puzzles,
+                                  int *loaded_slot, bool *used_fallback) {
+    if (!menu || !gs || !creatures || !puzzles || !loaded_slot || !used_fallback)
+        return false;
+    for (unsigned attempt = 0; attempt < 2u; ++attempt) {
+        if (!menu->captive_save_exists) return false;
+        int slot = menu->captive_save_slot;
+        char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+        if (slot >= 0 && slot < 10)
+            snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", slot);
+        else
+            snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+        if (save_path_for_read(menu->save_directory, leaf, path, sizeof(path)) &&
+            load_game(gs, creatures, puzzles, path)) {
+            *loaded_slot = slot;
+            *used_fallback = attempt > 0u;
+            return true;
+        }
+        start_menu_check_saves(menu);
+        if (menu->captive_save_slot == slot) break;
+    }
+    return false;
+}
+
 static void stop_data_scanner(StartMenu *menu) {
     if (!menu) return;
     if (menu->scanner_vfs_ready) {
