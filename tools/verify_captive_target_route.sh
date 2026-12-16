@@ -48,6 +48,12 @@ case "$require_landing" in
     0|1) ;;
     *) echo "CAPPO_REQUIRE_LANDING must be 0 or 1" >&2; exit 2 ;;
 esac
+# A strict landing check needs the original DDEF marker selected at orbit.
+# Keep an explicit caller choice intact for diagnostic experiments.
+if [ "$require_landing" -eq 1 ] && [ -z "${CAPPO_PROBE_ORBIT_PROJECTED+x}" ]; then
+    CAPPO_PROBE_ORBIT_PROJECTED=1
+    export CAPPO_PROBE_ORBIT_PROJECTED
+fi
 case "$keep_failed_temp" in
     0|1) ;;
     *) echo "CAPPO_KEEP_FAILED_TEMP must be 0 or 1" >&2; exit 2 ;;

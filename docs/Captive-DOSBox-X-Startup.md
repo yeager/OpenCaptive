@@ -525,7 +525,10 @@ described above.
 
 Set `CAPPO_REQUIRE_LANDING=1` when running
 `tools/verify_captive_target_route.sh` to require an authenticated dungeon
-handoff. The default diagnostic can finish successfully after selecting a
+handoff. Strict verification enables projected orbit probing by default so
+the original DDEF marker can be selected. An explicit
+`CAPPO_PROBE_ORBIT_PROJECTED` value overrides this default for diagnostics.
+The default diagnostic can finish successfully after selecting a
 route or reaching orbit. Use `CAPPO_DOSBOX_READ_ONLY=1` to mount the original
 directory read-only.
 
