@@ -6467,6 +6467,13 @@ int main(int argc, char *argv[]) {
                     holamap_render(&orbit_view, framebuffer,
                                    CAPTIVE_ORIGINAL_WIDTH,
                                    CAPTIVE_ORIGINAL_HEIGHT);
+                    /* Native input feedback appears only when the same
+                     * source-backed gate used by LAND accepts the cursor. */
+                    if (holamap_landing_point_under_cursor(
+                            &captive_holamap, 1u))
+                        draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                                      CAPTIVE_ORIGINAL_HEIGHT, 190,
+                                      "LAND-LEV0  KP9: LAND", 0xFFFFFF44u, 1);
                 }
                 break;
 

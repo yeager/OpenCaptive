@@ -34,7 +34,7 @@ the first-base entrance after the `LAND-LEV0` DDEF gate. The native iris
 sequence is implemented from the documented code, but its control geometry
 and transition are not authenticated against the original runtime. Droid
 panel appearance, droid health and body attributes, other mission entry states, native zoom callbacks,
-visible landing-target feedback and full runtime parity remain unfinished.
+original landing-target feedback and full runtime parity remain unfinished.
 The original emulator route remains available as a local reference; its
 save/load round trip still needs verification.
 
@@ -243,7 +243,8 @@ parameters. The native first-person map supports numeric-keypad movement (2/4/6/
 is authenticated. Initial energy and chip/name activation are implemented. The
 native iris route has not been authenticated against CAPPO. This
 slice does not yet provide a complete Captive campaign. `--captive-dungeon` remains a
-direct generator entry for engine verification.
+direct generator entry for engine verification. In the native orbit view,
+a LAND-LEV0 hint appears when the cursor satisfies the landing gate.
 
 At first-base entry, each droid carries its DROID CHIP. Open a droid panel with F1–F4 or inventory with I,
 select the chip and then the head socket, and enter a name to commit it. The
