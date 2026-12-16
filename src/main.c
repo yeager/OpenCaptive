@@ -1783,7 +1783,9 @@ static void music_play_for_game(const GameState *gs, MusicTrack track) {
 }
 
 static bool captive_native_iris_sequence_available(const GameState *gs) {
-    return gs && gs->captive_gm_ax == 0u && gs->captive_gm_bx == 0u &&
+    return gs && gs->game_type == GAME_CAPTIVE && gs->mission == 1 &&
+           gs->captive_route_index == 1u &&
+           gs->captive_gm_ax == 0u && gs->captive_gm_bx == 0u &&
            gs->captive_gm_cx == 2u && gs->captive_gm_dx == 0u;
 }
 
@@ -2498,6 +2500,18 @@ static bool captive_check_first_base_walk(const GameState *gs,
         return false;
     GameState *walk = malloc(sizeof(*walk));
     if (!walk) return false;
+    *walk = *gs;
+    walk->captive_route_index = 43u;
+    if (captive_native_iris_sequence_available(walk)) {
+        free(walk);
+        return false;
+    }
+    *walk = *gs;
+    walk->mission = 2;
+    if (captive_native_iris_sequence_available(walk)) {
+        free(walk);
+        return false;
+    }
     *walk = *gs;
     int parent[MAP_WIDTH * MAP_HEIGHT];
     int queue[MAP_WIDTH * MAP_HEIGHT], path[MAP_WIDTH * MAP_HEIGHT];
@@ -6761,7 +6775,8 @@ int main(int argc, char *argv[]) {
                                 &map_x, &map_y, &corner) &&
                             map_x >= 0 && map_x < MAP_WIDTH &&
                             map_y >= 0 && map_y < MAP_HEIGHT) {
-                            if (captive_native_iris_sequence_available(&gs)) {
+                            if (captive_native_iris_sequence_available(&gs) &&
+                                map_x == 22 && map_y == 21) {
                                 bool accepted = captive_iris_press_at(
                                     &gs, map_x, map_y, corner);
                                 const MapCell *iris =

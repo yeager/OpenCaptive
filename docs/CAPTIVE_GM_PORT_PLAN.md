@@ -126,6 +126,8 @@ stores partial progress in the existing cell type. Tests cover all 24
 permutations and saving midway through the first-base sequence. The UI still
 uses the documented first-base sequence only. Other iris codes require
 independent verification before enabling them.
+The input gate also checks mission 1, route 1 and the verified iris position
+at (22,21), so matching generator parameters alone cannot unlock another iris.
 
 Run `python3 tools/audit_captive_landings.py GAME_EXECUTABLE LOCAL_DATA_DIR`
 to exercise all 150 Mission 0001 route indices. The audit exits nonzero while
