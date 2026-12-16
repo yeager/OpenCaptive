@@ -1785,12 +1785,31 @@ static CaptiveLandingStatus captive_native_landing_status(
 }
 
 /* Recovery is limited to an isolated native landing checkpoint. */
+static bool captive_landing_marker_at(const GameState *gs, int x, int y) {
+    if (!gs || gs->current_level < 0 || gs->current_level >= gs->num_levels ||
+        gs->current_level >= MAX_LEVELS || x < 0 || x >= MAP_WIDTH ||
+        y < 0 || y >= MAP_HEIGHT) return false;
+    const MapCell *cell = &gs->levels[gs->current_level].cells[y][x];
+    return (cell->captive_code & 0x7Fu) == 0x2Eu &&
+           (cell->gm_source_type & 0xFFu) == 0x13u;
+}
+
+static bool captive_near_landing_marker(const GameState *gs) {
+    if (!gs) return false;
+    int x = gs->party_x, y = gs->party_y;
+    return captive_landing_marker_at(gs, x, y) ||
+           captive_landing_marker_at(gs, x - 1, y) ||
+           captive_landing_marker_at(gs, x + 1, y) ||
+           captive_landing_marker_at(gs, x, y - 1) ||
+           captive_landing_marker_at(gs, x, y + 1);
+}
+
 static bool captive_can_recover_landing(const GameState *gs) {
     return captive_isolated_landing && gs && gs->game_type == GAME_CAPTIVE &&
         !captive_live_session_active && gs->num_levels == 1 &&
         gs->current_level == 0 && gs->mission_seed == captive_isolated_seed &&
         gs->party_x == captive_isolated_x && gs->party_y == captive_isolated_y &&
-        (gs->levels[0].cells[gs->party_y][gs->party_x].captive_code & 0x7Fu) == 0x2Eu;
+        captive_near_landing_marker(gs);
 }
 
 /* A returned holomap may still have the last generated level in memory.
@@ -1866,6 +1885,23 @@ static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *c
     return false;
 }
 
+/* A landing marker blocks ordinary re-entry. A single step can therefore
+ * leave the party stranded next to it even when the landing itself had an
+ * exit. Offer the existing explicit recovery option only at that boundary. */
+static void captive_update_landing_recovery(GameState *gs,
+    const CreatureList *actors, bool orbit_available) {
+    captive_isolated_landing = false;
+    captive_isolated_orbit_available = false;
+    if (!gs || !actors || gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
+        gs->current_level != 0 || !captive_near_landing_marker(gs) ||
+        captive_native_landing_has_exit(gs, actors)) return;
+    captive_isolated_landing = true;
+    captive_isolated_orbit_available = orbit_available;
+    captive_isolated_x = gs->party_x;
+    captive_isolated_y = gs->party_y;
+    captive_isolated_seed = gs->mission_seed;
+}
+
 /* Reconstruct recovery availability after loading a save. Only a genuine
  * GM landing marker with no usable adjacent passage qualifies. */
 static void captive_restore_landing_recovery(GameState *gs, const CreatureList *actors) {
@@ -1902,17 +1938,7 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
             }
         }
     }
-    if (!gs || !actors || gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
-        gs->current_level != 0 || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
-        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return;
-    const MapCell *cell = &gs->levels[0].cells[gs->party_y][gs->party_x];
-    if ((cell->captive_code & 0x7Fu) != 0x2Eu ||
-        (cell->gm_source_type & 0xFFu) != 0x13u ||
-        captive_native_landing_has_exit(gs, actors)) return;
-    captive_isolated_landing = true;
-    captive_isolated_x = gs->party_x;
-    captive_isolated_y = gs->party_y;
-    captive_isolated_seed = gs->mission_seed;
+    captive_update_landing_recovery(gs, actors, false);
 }
 
 static bool captive_native_land(GameState *gs, Automap *automap_state,
@@ -1987,12 +2013,8 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     automap_init(automap_state);
     puzzle_init(puzzles);
     music_play_for_game(gs, MUSIC_BASE);
-    captive_isolated_landing = !has_exit;
-    captive_isolated_orbit_available = !has_exit;
+    captive_update_landing_recovery(gs, creatures, true);
     if (!has_exit) {
-        captive_isolated_x = gs->party_x;
-        captive_isolated_y = gs->party_y;
-        captive_isolated_seed = gs->mission_seed;
         msg_push(_("No passage available. Pause to return to orbit."), 0xFFFFFF44);
     }
     if (iris_prepared && !captive_native_iris_sequence_available(gs))
@@ -2501,6 +2523,22 @@ static bool captive_native_additional_route_check(
         int i = chosen_step;
         int x = gs->party_x + dx[i], y = gs->party_y + dy[i];
         if (game_state_move_party(gs, dx[i], dy[i])) {
+            captive_update_landing_recovery(gs, creatures, true);
+            if (onward_step < 0 && !captive_can_recover_landing(gs))
+                return captive_route_check_failure(index, "stranded landing recovery missing");
+            if (onward_step < 0) {
+                GameState *recovered = malloc(sizeof(*recovered));
+                if (!recovered) return captive_route_check_failure(index, "recovery allocation failed");
+                *recovered = *gs;
+                bool recovered_to_orbit = captive_recover_isolated_landing(recovered) &&
+                    recovered->mode == STATE_ORBIT && captive_orbit_arrived;
+                free(recovered);
+                captive_orbit_arrived = false;
+                captive_update_landing_recovery(gs, creatures, true);
+                if (!recovered_to_orbit)
+                    return captive_route_check_failure(index, "stranded landing recovery failed");
+                printf("Native point %u stranded recovery to orbit passed\n", index);
+            }
             if (!captive_route_check_save_roundtrip(gs, creatures, puzzles, index))
                 return captive_route_check_failure(index, "save/load round trip failed");
             if (getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR"))
@@ -4165,6 +4203,14 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
              * not the cell that triggered the move. */
             int landed_x = gs->party_x;
             int landed_y = gs->party_y;
+            if (gs->game_type == GAME_CAPTIVE && !captive_live_session_active) {
+                bool orbit_available = captive_native_flight.active &&
+                    captive_native_flight.phase == 6u && gs->captive_route_index != 0u &&
+                    captive_native_flight.route_index == gs->captive_route_index;
+                captive_update_landing_recovery(gs, &creatures, orbit_available);
+                if (captive_isolated_landing)
+                    msg_push(_("No passage available. Pause to return."), 0xFFFFFF44);
+            }
             CellType landed_cell =
                 gs->levels[gs->current_level].cells[landed_y][landed_x].type;
             {

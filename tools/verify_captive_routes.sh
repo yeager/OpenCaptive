@@ -12,11 +12,29 @@ cleanup() {
     rmdir "$save_dir" 2>/dev/null || echo "Route check directory remains: $save_dir" >&2
 }
 trap cleanup EXIT
-for route in 1 43 108 124 136; do
+for route in 1 43 108 124; do
     OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR="$save_dir" \
     SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
         "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check "$route"
 done
+
+# The first step at point 136 is a dead end. Recovery and saving work,
+# while the route remains incomplete for onward movement.
+if output=$(OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR="$save_dir" \
+    SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+    "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check 136 2>&1); then
+    echo "Unexpected onward passage for route 136" >&2
+    exit 1
+fi
+for expected in 'Native point 136 stranded recovery to orbit passed' \
+    'Native point 136 save/load round trip passed' \
+    'Native point 136 route audit: first step leads to a dead end'; do
+    printf '%s\n' "$output" | grep -qF "$expected" || {
+        echo "Missing route 136 result: $expected" >&2
+        exit 1
+    }
+done
+echo 'Route 136 dead-end recovery and save/load verified'
 
 # Unsupported landings must fail before replacing the current game state.
 # These are diagnostic route indices for the local Mission 0001 data.
@@ -44,7 +62,7 @@ for route in 68 88; do
         echo "Unexpected immediate passage for route $route" >&2
         exit 1
     }
-    printf '%s\n' "$output" | grep -qF "Native point $route save/load round trip passed without an immediate passage" || exit 1
+    printf '%s\n' "$output" | grep -qF "Native point $route save/load round trip passed" || exit 1
     printf '%s\n' "$output" | grep -qF "Native point $route route audit: landing has no immediate passage" || exit 1
     echo "Route $route landed and saved without an immediate passage"
 done

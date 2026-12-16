@@ -886,3 +886,10 @@ of isolated-landing recovery. Point 136 can be saved after its first step,
 but that step leaves no traversable exit under the current native rules.
 Its return interaction remains unverified. A passing first-step test alone
 does not establish that a base can be completed.
+
+If the party steps from the landing marker into a cell with no usable exit,
+the native pause menu now offers the same explicit recovery as an isolated
+landing. The live flight can return to orbit. After loading a save, recovery
+returns to the holomap when the live flight is unavailable. The route check
+verifies both recovery paths at point 136. This is a native recovery aid and
+does not establish the original campaign departure interaction.
