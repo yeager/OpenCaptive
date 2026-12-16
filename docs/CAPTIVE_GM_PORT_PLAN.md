@@ -405,6 +405,12 @@ local execution comparison checks 1,000 synthetic slot states, including
 full rings and wraparound. The caller must supply the initial slot state and
 the high byte of the source word. Live object allocation is still pending.
 
+The ordered group results can now be applied to the slot ring, with separate
+counts for successful and rejected writes. The group oracle executes the
+original writer as well as the selection routine and compares the resulting
+ring and cursor across 500 synthetic initial states. Object events remain
+intercepted and must be implemented before using this path for live entities.
+
 `captive_navigation_exe_check --spawn-templates CAPPO.EXE` checks the
 pointer table and reports populated, empty and special entries without
 exporting original data. The decoder is not yet used to populate the dungeon.

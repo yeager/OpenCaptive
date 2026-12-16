@@ -36,6 +36,10 @@ class PlacementSlots(c.Structure):
     _fields_ = [("slots", c.c_uint8 * 256), ("cursor", c.c_uint16)]
 
 
+class PlacementWrites(c.Structure):
+    _fields_ = [("written", c.c_size_t), ("rejected", c.c_size_t)]
+
+
 def compare_writes(module, library):
     fn = library.captive_cappo_placement_write
     fn.argtypes = [c.POINTER(PlacementSlots), c.c_uint16, c.c_uint8, c.POINTER(Placement)]
@@ -92,6 +96,10 @@ def compare_groups(module, library):
     fn.argtypes = [c.c_void_p, c.c_size_t, c.c_uint8, c.c_void_p, c.c_size_t,
                    c.c_uint8, c.POINTER(c.c_uint16), c.POINTER(InstanceResult), c.c_size_t]
     fn.restype = c.c_bool
+    write_group = library.captive_cappo_placement_write_group
+    write_group.argtypes = [c.POINTER(PlacementSlots), c.c_uint16, c.c_uint8,
+                            c.POINTER(InstanceResult), c.c_size_t, c.POINTER(PlacementWrites)]
+    write_group.restype = c.c_bool
     buffer = c.create_string_buffer(module)
     rng = random.Random(919)
     cs, ds = 0x1000, 0x1E3F
@@ -113,12 +121,28 @@ def compare_groups(module, library):
             raise AssertionError(f"Native group rejected case {case}")
         expected = [(p.source, p.ordinal, p.packed, p.value)
                     for result in out for p in result.placements[:result.count]]
+        slot_rng = random.Random(case)
+        initial = bytearray(slot_rng.randbytes(256))
+        for i in range(32):
+            initial[i * 8 + 1] = (initial[i * 8 + 1] & 127) | (
+                128 if case % 5 and slot_rng.randrange(3) == 0 else 0)
+        slots = PlacementSlots()
+        slots.slots[:] = initial
+        slots.cursor = slot_rng.randrange(32) * 8
+        cursor = slots.cursor
+        source_high = slot_rng.randrange(256)
+        writes = PlacementWrites()
+        if not write_group(c.byref(slots), 0x1234, source_high, out, n, c.byref(writes)):
+            raise AssertionError(f"Native group writer rejected case {case}")
         cpu = Uc(UC_ARCH_X86, UC_MODE_16)
         cpu.mem_map(0, 0x100000)
         cpu.mem_write(cs * 16, module)
         cpu.mem_write(base + 0xB005, bytes([flags]))
         cpu.mem_write(base + 0xB008, bytes(instances))
         cpu.mem_write(base + 0x8D8B, seed.to_bytes(2, "little"))
+        cpu.mem_write(base + 0x5EF5, bytes(initial))
+        cpu.mem_write(base + 0x5FF5, cursor.to_bytes(2, "little"))
+        cpu.mem_write(base + 0xA16C, bytes([source_high]))
         cpu.mem_write(0x80000 + 0xFF00, b"\x00\x01")
         for reg, value in ((UC_X86_REG_CS, cs), (UC_X86_REG_DS, ds),
                            (UC_X86_REG_SS, 0x8000), (UC_X86_REG_SP, 0xFF00),
@@ -140,6 +164,7 @@ def compare_groups(module, library):
                                    machine.mem_read(base + si + 3, 1)[0],
                                    ((dx & 3) << 6) | (bx & 255),
                                    machine.reg_read(UC_X86_REG_BP)))
+                    return  # execute the original slot writer
                 sp = machine.reg_read(UC_X86_REG_SP)
                 ss = machine.reg_read(UC_X86_REG_SS)
                 ret = int.from_bytes(machine.mem_read(ss * 16 + sp, 2), "little")
@@ -159,6 +184,14 @@ def compare_groups(module, library):
                                  f"special {special}/{any(r.special for r in out)}, "
                                  f"selectors {selectors}/{expected_selectors}, "
                                  f"first difference {next(((a, b) for a, b in zip(actual, expected) if a != b), None)}")
+        actual_slots = bytes(cpu.mem_read(base + 0x5EF5, 256))
+        actual_cursor = int.from_bytes(cpu.mem_read(base + 0x5FF5, 2), "little")
+        expected_written = min(sum(bool(initial[i * 8 + 1] & 128) for i in range(32)), len(actual))
+        if (writes.written, writes.rejected) != (expected_written, len(actual) - expected_written):
+            raise AssertionError(f"Group write count mismatch in case {case}")
+        if (actual_slots, actual_cursor, writes.written + writes.rejected) != (
+                bytes(slots.slots), slots.cursor, len(actual)):
+            raise AssertionError(f"Group slot ring mismatch in case {case}")
     return 500
 
 

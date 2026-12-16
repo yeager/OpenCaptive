@@ -81,4 +81,16 @@ bool captive_cappo_placement_write(CaptiveCappoPlacementSlots *slots,
                                    uint8_t source_high,
                                    const CaptiveCappoSpawnPlacement *placement);
 
+typedef struct {
+    size_t written;
+    size_t rejected;
+} CaptiveCappoPlacementWrites;
+
+/* Apply a resolved group's writer calls in order. Special paths and object
+ * events require separate handling. A full ring rejects each remaining write. */
+bool captive_cappo_placement_write_group(
+    CaptiveCappoPlacementSlots *slots, uint16_t position, uint8_t source_high,
+    const CaptiveCappoSpawnInstanceResult *instances, size_t count,
+    CaptiveCappoPlacementWrites *writes);
+
 #endif

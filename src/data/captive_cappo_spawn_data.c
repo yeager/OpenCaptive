@@ -162,3 +162,29 @@ bool captive_cappo_placement_write(CaptiveCappoPlacementSlots *slots,
     }
     return false;
 }
+
+bool captive_cappo_placement_write_group(
+    CaptiveCappoPlacementSlots *slots, uint16_t position, uint8_t source_high,
+    const CaptiveCappoSpawnInstanceResult *instances, size_t count,
+    CaptiveCappoPlacementWrites *writes) {
+    if (!slots || !writes || (count && !instances) ||
+        slots->cursor >= sizeof(slots->slots) || (slots->cursor & 7u)) return false;
+    size_t total = 0u;
+    for (size_t i = 0; i < count; ++i) {
+        if (instances[i].count > CAPTIVE_CAPPO_SPAWN_ROWS * 3u ||
+            total > SIZE_MAX - instances[i].count) return false;
+        total += instances[i].count;
+    }
+    CaptiveCappoPlacementWrites result = {0};
+    for (size_t i = 0; i < count; ++i) {
+        for (size_t j = 0; j < instances[i].count; ++j) {
+            if (captive_cappo_placement_write(slots, position, source_high,
+                                             &instances[i].placements[j]))
+                ++result.written;
+            else
+                ++result.rejected;
+        }
+    }
+    *writes = result;
+    return true;
+}

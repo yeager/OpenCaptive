@@ -100,6 +100,19 @@ int main(void) {
     assert(slots.cursor == 8u);
     slots.cursor = 1u;
     assert(!captive_cappo_placement_write(&slots, 0u, 0u, &item));
+    memset(&slots, 0, sizeof(slots));
+    slots.slots[9] = 0x80u;
+    CaptiveCappoSpawnInstanceResult batch[2] = {0};
+    batch[0].count = 1u;
+    batch[0].placements[0] = item;
+    batch[1].count = 1u;
+    batch[1].placements[0] = item;
+    CaptiveCappoPlacementWrites writes;
+    assert(captive_cappo_placement_write_group(&slots, 0x1234u, 0x56u,
+                                               batch, 2u, &writes));
+    assert(writes.written == 1u && writes.rejected == 1u);
+    batch[1].count = 10u;
+    assert(!captive_cappo_placement_write_group(&slots, 0u, 0u, batch, 2u, &writes));
     free(module);
     return 0;
 }
