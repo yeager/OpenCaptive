@@ -44,6 +44,7 @@ find_package(ZLIB REQUIRED)
 
 set(OPENCAPTIVE_SOURCES
     src/main.c
+    src/platform/captive_keyboard.c
     src/engine/engine.c
     src/engine/map_gen.c
     src/engine/captive_view_window.c
@@ -957,3 +958,8 @@ add_executable(st_list tools/st_list.c src/data/st_disk_reader.c src/data/sha256
 target_include_directories(st_list PRIVATE ${CMAKE_SOURCE_DIR}/include)
 
 add_executable(visual_compare tools/visual_compare.c)
+
+add_executable(test_captive_keyboard tests/test_captive_keyboard.c src/platform/captive_keyboard.c)
+target_include_directories(test_captive_keyboard PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_captive_keyboard PRIVATE SDL3::SDL3)
+add_test(NAME captive_keyboard COMMAND test_captive_keyboard)

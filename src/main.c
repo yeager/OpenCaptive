@@ -49,6 +49,7 @@
 #include "amos_sprite.h"
 #include "dos_vga_reference.h"
 #include "captive_space_nav.h"
+#include "captive_keyboard.h"
 #include "captive_iris.h"
 #include "captive_cappo_descriptors.h"
 #include "captive_dos_runtime.h"
@@ -4659,6 +4660,7 @@ int main(int argc, char *argv[]) {
     uint64_t native_pan_next_ms = 0;
     GameStateMode native_pan_mode = STATE_MENU;
     CaptiveNavigationAction native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
+    uint64_t native_keyboard_next_ms = 0u;
     uint64_t native_dungeon_next_ms = 0;
     static const char *const captive_flow_check_names[4] = {
         "BOSSE", "ANNA", "ERIK", "LIV"
@@ -5223,6 +5225,15 @@ int main(int argc, char *argv[]) {
                     native_pan_mode = gs.mode;
                     native_pan_next_ms = SDL_GetTicks() + 300u;
                 }
+            }
+
+            if (gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME &&
+                !captive_live_session_active && event.type == SDL_EVENT_KEY_DOWN &&
+                captive_native_movement_key(event.key.key)) {
+                /* Host key-repeat timing varies. Movement is repeated by the
+                 * native clock below and recorded once per dispatched input. */
+                if (event.key.repeat) continue;
+                native_keyboard_next_ms = SDL_GetTicks() + 75u;
             }
 
             if (custom.replay_record && gs.game_type == GAME_CAPTIVE &&
@@ -6557,6 +6568,28 @@ int main(int argc, char *argv[]) {
                 control.key.key = captive_dungeon_control_key(native_dungeon_held);
                 game_handle_input(&gs, &control, &automap_state);
                 native_dungeon_next_ms = SDL_GetTicks() + 75u;
+            }
+        }
+
+        if (gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME &&
+            !gs.paused && !captive_live_session_active && !runtime_popup.open &&
+            !custom.replay_playback && native_dungeon_held == CAPTIVE_NAV_ACTION_NONE &&
+            SDL_GetKeyboardFocus() == renderer.window && gs.move_cooldown == 0 &&
+            SDL_GetTicks() >= native_keyboard_next_ms) {
+            int key_count = 0;
+            const bool *key_state = SDL_GetKeyboardState(&key_count);
+            SDL_Keycode key = captive_native_held_movement(key_state, key_count);
+            if (key) {
+                SDL_Event control = {0};
+                control.type = SDL_EVENT_KEY_DOWN;
+                control.key.key = key;
+                if (custom.replay_record) {
+                    uint8_t action;
+                    if (replay_encode_key(key, &action))
+                        replay_record_input(&replay, gs.tick, action, 0);
+                }
+                game_handle_input(&gs, &control, &automap_state);
+                native_keyboard_next_ms = SDL_GetTicks() + 75u;
             }
         }
 

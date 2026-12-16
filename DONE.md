@@ -5279,3 +5279,13 @@ Creature positions now use the same right-hand direction as the dungeon
 view window in all four orientations. Sprites are hidden on closed doors
 and locked iris cells. Synthetic viewport tests cover both sides of each
 orientation and verify the closed-door occlusion.
+
+
+### Held dungeon movement keys
+
+Native dungeon movement repeats held direction keys at the same input
+cadence used by the on-screen arrows. The movement cooldown still applies.
+Host key-repeat events are ignored for these keys, and generated repeats
+are recorded when replay recording is enabled. A keyboard mapping test
+covers the supported movement keys and released state. Physical keyboard
+hold behavior remains dependent on the host SDL input backend.

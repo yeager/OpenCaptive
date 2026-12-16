@@ -1,0 +1,26 @@
+#include "captive_keyboard.h"
+
+bool captive_native_movement_key(SDL_Keycode key) {
+    switch (key) {
+        case SDLK_W: case SDLK_S: case SDLK_Q: case SDLK_E:
+        case SDLK_UP: case SDLK_DOWN: case SDLK_LEFT: case SDLK_RIGHT:
+        case SDLK_KP_2: case SDLK_KP_4: case SDLK_KP_6: case SDLK_KP_8:
+            return true;
+        default: return false;
+    }
+}
+
+SDL_Keycode captive_native_held_movement(const bool *state, int count) {
+    static const SDL_Keycode keys[] = {
+        SDLK_KP_8, SDLK_KP_2, SDLK_KP_4, SDLK_KP_6,
+        SDLK_UP, SDLK_DOWN, SDLK_LEFT, SDLK_RIGHT,
+        SDLK_W, SDLK_S, SDLK_Q, SDLK_E
+    };
+    if (!state || count <= 0) return 0;
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i) {
+        SDL_Scancode scan = SDL_GetScancodeFromKey(keys[i], NULL);
+        if (scan > SDL_SCANCODE_UNKNOWN && (int)scan < count && state[scan])
+            return keys[i];
+    }
+    return 0;
+}
