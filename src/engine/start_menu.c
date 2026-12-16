@@ -687,29 +687,23 @@ void start_menu_check_saves(StartMenu *menu) {
         snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", slot);
         if (!save_path_for_read(menu->save_directory, leaf, path,
                                 sizeof(path))) continue;
-        if (stat(path, &st) == 0 && S_ISREG(st.st_mode)) {
-            if (!save_game_is_captive_dungeon(path))
-                continue;
-            if (!menu->captive_save_exists || save_file_is_newer(&st, &newest)) {
-                menu->captive_save_slot = slot;
-                newest = st;
-            }
+        if (stat(path, &st) == 0 && S_ISREG(st.st_mode) &&
+            (!menu->captive_save_exists || save_file_is_newer(&st, &newest)) &&
+            save_game_is_captive_dungeon(path)) {
+            menu->captive_save_slot = slot;
+            newest = st;
             menu->captive_save_exists = true;
         }
     }
     char path[SAVE_DIRECTORY_MAX + 64];
-    save_path_for_read(menu->save_directory, "opencaptive.sav", path,
-                       sizeof(path));
-    FILE *f = fopen(path, "rb");
-    if (f) {
-        fclose(f);
-        if (save_game_is_captive_dungeon(path))
-            menu->captive_save_exists = true;
-        /* Keep numbered saves preferred when both formats are present. */
+    if (!menu->captive_save_exists &&
+        save_path_for_read(menu->save_directory, "opencaptive.sav", path,
+                           sizeof(path))) {
+        menu->captive_save_exists = save_game_is_captive_dungeon(path);
     }
     save_path_for_read(menu->save_directory, "liberation.sav", path,
                        sizeof(path));
-    f = fopen(path, "rb");
+    FILE *f = fopen(path, "rb");
     menu->liberation_save_exists = (f != NULL);
     if (f) fclose(f);
 }
