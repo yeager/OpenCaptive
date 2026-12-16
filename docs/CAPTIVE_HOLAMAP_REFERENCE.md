@@ -598,3 +598,11 @@ at projected opening positions cannot provide a reliable source of point
 colors. The native renderer still needs source-backed color handling and
 the scale-5 metadata continuation before these zooms can be considered
 pixel-verified. Keep captures local and remove them after checking.
+
+### Local reference integrity
+
+The four navigation checkpoints are read from `reference-frames` under the
+configured local data directory. The loader verifies their SHA-256 digests
+before decoding. Missing or modified checkpoints are rejected and reported on
+stderr. The digests identify the previously verified captures and do not
+contain image data. Original captures must remain outside the repository.

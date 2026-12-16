@@ -33,6 +33,7 @@
 #include "data_vfs.h"
 #include "captive_amiga_data.h"
 #include "sha256.h"
+#include "png_loader.h"
 #include "liberation_data.h"
 #include "liberation_citygen.h"
 #include "liberation_citygen_grid.h"
@@ -64,7 +65,6 @@
 #include <sys/stat.h>
 #include <time.h>
 
-extern unsigned char *load_png_file(const char *path, int *w, int *h);
 
 static int quicksave_slot = 0;
 static char app_save_directory[SAVE_DIRECTORY_MAX];
@@ -1306,11 +1306,27 @@ static unsigned char *load_verified_captive_frame(const char *relative,
     if (!relative || !captive_reference_data_path[0]) return NULL;
     const char *name = strrchr(relative, '/');
     name = name ? name + 1 : relative;
+    static const struct { const char *name; const char *sha256; } frames[] = {
+        {"holamap-initial.png", "7ba17570145bbdb186330f5a3aeb7152e7966a7c41a279fc49d8f1ec4bf1272b"},
+        {"orbit-reference.png", "4f483a01a6cca9f9aafa2e740294ec160c0b42a2d68f27086c4eb4e9a6495caa"},
+        {"landing-transition-reference.png", "2b837877f712ad70b195c0b3c45a0925eb28354e074e4d7a4ffb840e92b78205"},
+        {"landed-dungeon-reference.png", "df8f1e669072e84edfbc85af26a698c8bb34eb690900ef6083cbf07eca087939"}
+    };
+    const char *digest = NULL;
+    for (size_t i = 0; i < sizeof(frames) / sizeof(frames[0]); ++i) {
+        if (strcmp(name, frames[i].name) == 0) {
+            digest = frames[i].sha256;
+            break;
+        }
+    }
+    if (!digest) return NULL;
     char path[1024];
     int written = snprintf(path, sizeof(path), "%s/reference-frames/%s",
                            captive_reference_data_path, name);
     if (written < 0 || (size_t)written >= sizeof(path)) return NULL;
-    return load_png_file(path, width, height);
+    unsigned char *pixels = load_verified_png_file(path, digest, width, height);
+    if (!pixels) fprintf(stderr, "Captive reference missing or invalid: %s\n", name);
+    return pixels;
 }
 
 static unsigned char *load_verified_captive_holamap(int *width, int *height) {

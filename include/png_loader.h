@@ -7,4 +7,8 @@
  * side would have become silent undefined behaviour at the call sites. */
 unsigned char *load_png_file(const char *path, int *w, int *h);
 
+/* Decode only when the bytes match the expected SHA-256 digest. */
+unsigned char *load_verified_png_file(const char *path, const char *sha256,
+                                      int *w, int *h);
+
 #endif

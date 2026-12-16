@@ -319,6 +319,11 @@ add_executable(test_sha256 tests/test_sha256.c src/data/sha256.c)
 target_include_directories(test_sha256 PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME sha256 COMMAND test_sha256)
 
+add_executable(test_png_loader tests/test_png_loader.c
+    src/data/stb_image_impl.c src/data/sha256.c)
+target_include_directories(test_png_loader PRIVATE ${CMAKE_SOURCE_DIR}/include)
+add_test(NAME png_loader COMMAND test_png_loader)
+
 add_executable(test_rnc_decoder tests/test_rnc_decoder.c src/data/rnc_decoder.c)
 target_include_directories(test_rnc_decoder PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME rnc_decoder COMMAND test_rnc_decoder)
@@ -896,7 +901,7 @@ target_include_directories(captive_runtime_render PRIVATE ${CMAKE_SOURCE_DIR}/in
 # it does not persist or package the dump or reference image.
 add_executable(captive_dos_frame_check tools/captive_dos_frame_check.c
     src/data/dos_vga_reference.c src/data/pl5_decoder.c
-    src/data/stb_image_impl.c)
+    src/data/stb_image_impl.c src/data/sha256.c)
 target_include_directories(captive_dos_frame_check PRIVATE ${CMAKE_SOURCE_DIR}/include)
 
 add_executable(dump_pge tools/dump_pge.c
