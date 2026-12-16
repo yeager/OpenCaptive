@@ -155,6 +155,38 @@ static void test_original_descriptor_depth_bands(const TextureAtlas *atlas,
                    atlas->gfx.textures[floor_panel ? 1 : 0].pixels[0]);
         }
     }
+    static const int side_panel[4][2] = {{26, 34}, {24, 32}, {22, 30}, {20, 28}};
+    test_atlas.wall_sheets[1] = 2;
+    for (int range = 0; range < 4; ++range) {
+        for (int side = 0; side < 2; ++side) {
+            for (int facing = 0; facing < 4; ++facing) {
+                memset(captive_cappo_descriptors, 0, sizeof(saved));
+                CaptiveDosDescriptor *panel =
+                    &captive_cappo_descriptors[side_panel[range][side]];
+                panel->width_bytes = 1;
+                panel->height = 1;
+                CaptiveViewWindow window = {0};
+                window.facing = (Direction)facing;
+                for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
+                    window.hidden[i] = true;
+                    if (captive_visible_cell_positions[i].forward != range) continue;
+                    int lateral = captive_visible_cell_positions[i].lateral;
+                    if (lateral == 0) {
+                        window.hidden[i] = false;
+                        window.visible[i].type = CELL_FLOOR;
+                    } else if (lateral == (side == 0 ? -1 : 1)) {
+                        window.hidden[i] = false;
+                        window.visible[i].type = CELL_WALL;
+                        window.visible[i].wall_tex[(facing + (side == 0 ? 1 : 3)) & 3] = 1;
+                    }
+                }
+                viewport_render_original_descriptors(&window, &test_atlas, framebuffer,
+                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                assert(framebuffer[CAPTIVE_VIEWPORT_Y * CAPTIVE_ORIGINAL_WIDTH +
+                                   CAPTIVE_VIEWPORT_X] == atlas->gfx.textures[2].pixels[0]);
+            }
+        }
+    }
     memcpy(captive_cappo_descriptors, saved, sizeof(saved));
 }
 
@@ -582,6 +614,20 @@ int main(void) {
     viewport_render_creatures_original(&gs, &creatures, &atlas, framebuffer,
                                         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
     assert(viewport_changed(framebuffer));
+
+    /* A nearer side panel also masks the original-mode sprite layer. */
+    CaptiveDosDescriptor saved_side = captive_cappo_descriptors[26];
+    captive_cappo_descriptors[26] = (CaptiveDosDescriptor){
+        .width_bytes = 18, .height = 112
+    };
+    gs.levels[0].cells[10][9].type = CELL_WALL;
+    for (size_t i = 0; i < sizeof(framebuffer) / sizeof(framebuffer[0]); ++i)
+        framebuffer[i] = 0xFF010203u;
+    viewport_render_creatures_original(&gs, &creatures, &atlas, framebuffer,
+                                       CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(!viewport_changed(framebuffer));
+    gs.levels[0].cells[10][9].type = CELL_FLOOR;
+    captive_cappo_descriptors[26] = saved_side;
 
     /* The view window defines positive lateral as the party's right.
      * Rendered creatures must appear on that same side in every rotation. */

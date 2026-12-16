@@ -51,6 +51,9 @@ The original-mode band selection now follows forward distance from the party.
 Synthetic tests cover wall, floor and ceiling selection at all four depths.
 The farthest row also selects distinct front and floor panels for its five
 horizontal positions. The selection follows the decoded panel destinations.
+The original-mode renderer now draws corridor side panels at ranges 0–3,
+using the adjacent wall's inward-facing texture. The same panels participate
+in sprite occlusion. Synthetic tests cover both sides and all orientations.
 This verifies band ordering, while full CAPPO draw-order and pixel parity
 remain unverified.
 

@@ -517,6 +517,44 @@ static int original_floor_descriptor(int range, int lateral, bool ceiling) {
     return (ceiling ? ceiling_groups : floor_groups)[band][side];
 }
 
+/* Side panels border the central corridor cell. Their texture belongs to the
+ * neighboring wall's face toward the corridor. */
+static const CaptiveDosDescriptor *original_side_panel(
+    const CaptiveViewWindow *window, int range, int side_index, unsigned *wall_set) {
+    static const int panel[4][2] = {{26, 34}, {24, 32}, {22, 30}, {20, 28}};
+    if (!window || !wall_set || range < 0 || range > 3 || side_index < 0 || side_index > 1)
+        return NULL;
+    int center = -1, side[2] = {-1, -1};
+    for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
+        if (captive_visible_cell_positions[i].forward != range) continue;
+        int lateral = captive_visible_cell_positions[i].lateral;
+        if (lateral == 0) center = i;
+        if (lateral == -1) side[0] = i;
+        if (lateral == 1) side[1] = i;
+    }
+    if (center < 0 || window->hidden[center]) return NULL;
+    CellType center_type = window->visible[center].type;
+    if (center_type == CELL_WALL || center_type == CELL_DOOR ||
+        center_type == CELL_DOOR_LOCKED || captive_iris_is_locked(center_type)) return NULL;
+    int i = side[side_index];
+    if (i < 0 || window->hidden[i] || window->visible[i].type != CELL_WALL) return NULL;
+    int face = (window->facing + (side_index == 0 ? 1 : 3)) & 3;
+    *wall_set = window->visible[i].wall_tex[face];
+    if (*wall_set >= 5u) *wall_set = 0u;
+    return &captive_cappo_descriptors[panel[range][side_index]];
+}
+
+static void render_original_side_panels(const CaptiveViewWindow *window,
+                                         const TextureAtlas *atlas, int range,
+                                         uint32_t *work) {
+    for (int side = 0; side < 2; ++side) {
+        unsigned wall_set;
+        const CaptiveDosDescriptor *panel = original_side_panel(window, range, side, &wall_set);
+        if (panel) descriptor_blit_sheet(panel, atlas, atlas->wall_sheets[wall_set],
+                                         work, CAPTIVE_DOS_VIEW_STRIDE);
+    }
+}
+
 void viewport_render_original_descriptors(const CaptiveViewWindow *window,
                                           const TextureAtlas *atlas,
                                           uint32_t *framebuffer,
@@ -582,7 +620,9 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
             render_iris_cell(window, cell_index, atlas, work,
                              CAPTIVE_DOS_VIEW_STRIDE, CAPTIVE_DOS_VIEW_HEIGHT, 0, 0);
         }
+        render_original_side_panels(window, atlas, range, work);
     }
+    render_original_side_panels(window, atlas, 0, work);
 
     /* The descriptor destination is in the original 160-byte work stride;
      * the VGA copy exposes the first 144 pixels at the documented viewport
@@ -927,8 +967,10 @@ typedef struct {
     int forward;
 } ForegroundPanel;
 
+#define CAPTIVE_FOREGROUND_PANEL_COUNT (CAPTIVE_VISIBLE_CELL_COUNT + 8)
+
 static int foreground_panels(const CaptiveViewWindow *window, const TextureAtlas *atlas,
-                             ForegroundPanel panels[CAPTIVE_VISIBLE_CELL_COUNT]) {
+                             ForegroundPanel panels[CAPTIVE_FOREGROUND_PANEL_COUNT]) {
     if (!atlas || !captive_cappo_descriptors_ready()) return 0;
     int count = 0;
     for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
@@ -945,6 +987,16 @@ static int foreground_panels(const CaptiveViewWindow *window, const TextureAtlas
         const Texture *tex = gfx_get(&atlas->gfx, atlas->wall_sheets[wall_set]);
         if (!tex || !tex->indices || !desc->width_bytes || !desc->height) continue;
         panels[count++] = (ForegroundPanel){desc, tex, forward};
+    }
+    for (int range = 0; range < 4; ++range) {
+        for (int side = 0; side < 2; ++side) {
+            unsigned wall_set;
+            const CaptiveDosDescriptor *desc = original_side_panel(window, range, side, &wall_set);
+            if (!desc || !desc->width_bytes || !desc->height) continue;
+            const Texture *tex = gfx_get(&atlas->gfx, atlas->wall_sheets[wall_set]);
+            if (!tex || !tex->indices) continue;
+            panels[count++] = (ForegroundPanel){desc, tex, range - 1};
+        }
     }
     return count;
 }
@@ -977,7 +1029,7 @@ static void render_creatures(const GameState *gs, const CreatureList *cl,
 
     CaptiveViewWindow view_window;
     captive_view_window_build(gs, &view_window);
-    ForegroundPanel panels[CAPTIVE_VISIBLE_CELL_COUNT];
+    ForegroundPanel panels[CAPTIVE_FOREGROUND_PANEL_COUNT];
     int panel_count = original ? foreground_panels(&view_window, atlas, panels) : 0;
 
     int vp_x = CAPTIVE_VIEWPORT_X;
