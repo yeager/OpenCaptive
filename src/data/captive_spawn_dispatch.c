@@ -25,7 +25,7 @@ CaptiveSpawnRandomStep captive_spawn_random_step(uint16_t random_word,
 
 CaptiveSpawnPositionResult captive_spawn_position_result(
     const CaptiveSpawnPositionInput *input) {
-    CaptiveSpawnPositionResult result = {false, 0u};
+    CaptiveSpawnPositionResult result = {false, 0u, false};
     if (!input) return result;
     uint8_t flags = input->group_flags;
     uint8_t status = input->step_status;
@@ -35,7 +35,10 @@ CaptiveSpawnPositionResult captive_spawn_position_result(
         if (input->player_x == input->target_x &&
             input->player_y == input->target_y &&
             input->candidate != 6u && input->candidate != 8u)
+        {
             result.group_flags |= 0x10u;
+            result.event_requested = true;
+        }
         return result;
     }
     if ((input->group_header & 0x80u) && input->cell == 0x1Bu)
@@ -57,6 +60,7 @@ CaptiveSpawnPositionResult captive_spawn_position_result(
     }
     if (kind & 0x1000u) {
         result.group_flags |= 0x10u;
+        result.event_requested = true;
         return result;
     }
     if (kind & 0x0100u) {
@@ -107,6 +111,24 @@ bool captive_spawn_step_status(uint8_t source, uint8_t target,
             records->code_1b) ? 0xFFu : 0u;
     } else *status = target_code > 0x1Bu ? 0u : 0xFFu;
     return true;
+}
+
+CaptiveSpawnUpdate captive_spawn_update(uint16_t position, uint16_t target,
+    uint8_t timer, uint8_t timer_source, uint8_t direction, uint16_t random_word,
+    CaptiveSpawnPositionResult check) {
+    CaptiveSpawnUpdate result = {position, check.group_flags, timer,
+                                 CAPTIVE_SPAWN_EVENT};
+    if (check.accepted) {
+        result.position = target;
+        result.action = CAPTIVE_SPAWN_MOVED;
+    } else if (!check.event_requested) {
+        if (!(result.flags & 0x40u)) result.flags &= (uint8_t)~8u;
+        result.timer = timer_source >> 1u;
+        result.flags = (uint8_t)((result.flags & 0xFCu) |
+            ((direction + ((random_word & 0x40u) ? 1u : 3u)) & 3u));
+        result.action = CAPTIVE_SPAWN_TURNED;
+    }
+    return result;
 }
 
 bool captive_spawn_check_position(uint8_t source, uint16_t target_position,

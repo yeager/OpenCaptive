@@ -53,6 +53,7 @@ int main(int argc, char **argv) {
     uint8_t dispatch_state = 0u;
     size_t boundaries[7] = {0};
     size_t position_accepted = 0u, position_rejected = 0u, position_unavailable = 0u;
+    size_t moved = 0u, events = 0u, turned = 0u, update_unavailable = 0u;
     CaptiveStepRecords records;
     captive_step_records_init(&records);
     for (size_t i = 0; ok && i < count; ++i) {
@@ -80,6 +81,15 @@ int main(int argc, char **argv) {
                             &dispatch, &position)) ++position_unavailable;
                     else if (position.accepted) ++position_accepted;
                     else ++position_rejected;
+                } else if (dispatch.boundary == CAPTIVE_SPAWN_UPDATE) {
+                    CaptiveSpawnUpdate update;
+                    if (!captive_gm_spawn_update_group(module, module_size, work, &groups[i],
+                            work->b + CAPTIVE_GM_OUTPUT_MAP, 2048u, (uint8_t)player_x,
+                            (uint8_t)player_y, &records, &dispatch, random_word, &update))
+                        ++update_unavailable;
+                    else if (update.action == CAPTIVE_SPAWN_MOVED) ++moved;
+                    else if (update.action == CAPTIVE_SPAWN_EVENT) ++events;
+                    else ++turned;
                 }
             }
         } else {
@@ -102,6 +112,9 @@ int main(int argc, char **argv) {
     if (ok && dispatch_mode)
         printf("position accepted/rejected/unavailable=%zu/%zu/%zu\n",
                position_accepted, position_rejected, position_unavailable);
+    if (ok && dispatch_mode)
+        printf("update moved/event/turned/unavailable=%zu/%zu/%zu/%zu\n",
+               moved, events, turned, update_unavailable);
     if (!ok) fprintf(stderr, "Could not resolve the generated placement groups\n");
     free(module);
     free(work);

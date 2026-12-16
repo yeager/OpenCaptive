@@ -54,6 +54,7 @@ typedef struct {
 typedef struct {
     bool accepted;
     uint8_t group_flags;
+    bool event_requested;
 } CaptiveSpawnPositionResult;
 
 /* CAPPO 978B's result after the separate 6291 cell-step helper. The caller
@@ -72,5 +73,21 @@ bool captive_spawn_step_status(uint8_t source, uint8_t target,
 bool captive_spawn_check_position(uint8_t source, uint16_t target_position,
     uint16_t direction_word, const CaptiveStepRecords *records,
     const CaptiveSpawnPositionInput *input, CaptiveSpawnPositionResult *result);
+
+typedef enum {
+    CAPTIVE_SPAWN_MOVED, CAPTIVE_SPAWN_EVENT, CAPTIVE_SPAWN_TURNED
+} CaptiveSpawnUpdateAction;
+
+typedef struct {
+    uint16_t position;
+    uint8_t flags, timer;
+    CaptiveSpawnUpdateAction action;
+} CaptiveSpawnUpdate;
+
+/* Finish 9610..9666 after the position check. The caller applies map marker
+ * changes when MOVED and handles the separate event continuation for EVENT. */
+CaptiveSpawnUpdate captive_spawn_update(uint16_t position, uint16_t target,
+    uint8_t timer, uint8_t timer_source, uint8_t direction, uint16_t random_word,
+    CaptiveSpawnPositionResult check);
 
 #endif

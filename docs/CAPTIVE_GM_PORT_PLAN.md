@@ -512,6 +512,12 @@ generated map and initially empty records are diagnostic inputs. Targets
 outside the map remain unavailable until the sentinel path is verified.
 The live scheduler and remaining continuations are still open.
 
+The 9610 update now applies in-bounds moves to the map and group position,
+or retains the position and updates the turn timer and direction. An event
+request is reported to the caller for separate handling. The diagnostic
+counts these outcomes. The local verifier compares 4,000 update continuations
+and checks the event-request flag against the original position handler.
+
 ## Landing parameter sweep
 
 The local GM map oracle can compare AX 0–9 and BX 0–149 with CX=2 and

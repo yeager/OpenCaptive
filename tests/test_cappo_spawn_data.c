@@ -230,6 +230,27 @@ int main(void) {
         sizeof(map), 10u, 10u, &step_records, &dispatch, &position_result));
     assert(position_result.accepted &&
            (group->header_bytes[1] & 3u) == dispatch.check_direction_word);
+    dispatch.boundary = CAPTIVE_SPAWN_UPDATE;
+    dispatch.direction = x < 63u ? 3u : 1u;
+    unsigned next_x = x < 63u ? x + 1u : x - 1u;
+    map[y * 64u + x] |= 0x80u;
+    CaptiveSpawnUpdate update;
+    assert(captive_gm_spawn_update_group(module, size, work, group, map, sizeof(map),
+        10u, 10u, &step_records, &dispatch, 0u, &update));
+    assert(update.action == CAPTIVE_SPAWN_MOVED &&
+           group->packed_position == ((y << 8u) | next_x) &&
+           map[y * 64u + x] == 0x24u && map[y * 64u + next_x] == 0xA4u);
+    dispatch.direction = x < 63u ? 1u : 3u;
+    map[y * 64u + x] = 0x44u;
+    assert(captive_gm_spawn_update_group(module, size, work, group, map, sizeof(map),
+        10u, 10u, &step_records, &dispatch, 0u, &update));
+    assert(update.action == CAPTIVE_SPAWN_TURNED && update.timer == group->header_bytes[3] / 2u);
+    map[y * 64u + x] = 0x24u;
+    module[base + 0xA227u + 14u] = 0x00u;
+    module[base + 0xA227u + 15u] = 0x10u;
+    assert(captive_gm_spawn_update_group(module, size, work, group, map, sizeof(map),
+        10u, 10u, &step_records, &dispatch, 0u, &update));
+    assert(update.action == CAPTIVE_SPAWN_EVENT);
     group->header_bytes[1] |= 0x20u;
     work->b[group->record_offset + 5u] = group->header_bytes[1];
     assert(captive_gm_spawn_dispatch_group(module, size, work, group,

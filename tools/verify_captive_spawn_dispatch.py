@@ -41,7 +41,59 @@ class PositionInput(c.Structure):
 
 
 class PositionResult(c.Structure):
-    _fields_ = [("accepted", c.c_bool), ("group_flags", c.c_uint8)]
+    _fields_ = [("accepted", c.c_bool), ("group_flags", c.c_uint8),
+                ("event_requested", c.c_bool)]
+
+
+class Update(c.Structure):
+    _fields_ = [("position", c.c_uint16), ("flags", c.c_uint8),
+                ("timer", c.c_uint8), ("action", c.c_int)]
+
+
+def compare_updates(module, library):
+    fn = library.captive_spawn_update
+    fn.argtypes = [c.c_uint16, c.c_uint16, c.c_uint8, c.c_uint8, c.c_uint8,
+                   c.c_uint16, PositionResult]
+    fn.restype = Update
+    rng = random.Random(9610)
+    cs, ds, si, source_ptr, target_ptr = 0x1000, 0x1e3f, 0x7000, 0x7200, 0x7201
+    for case in range(4000):
+        x, y = rng.randrange(63), rng.randrange(32)
+        position, target = (y << 8) | x, (y << 8) | (x + 1)
+        flags, timer, source, seed = rng.randrange(256), rng.randrange(256), rng.randrange(256), rng.randrange(65536)
+        accepted = rng.randrange(3) == 0
+        event = not accepted and rng.randrange(3) == 0
+        check = PositionResult(accepted, flags, event)
+        direction = rng.randrange(4)
+        expected = fn(position, target, timer, source, direction, seed, check)
+        cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+        cpu.mem_map(0, 0x100000)
+        cpu.mem_write(cs * 16, module)
+        base = ds * 16
+        cpu.mem_write(base + si, position.to_bytes(2, "little") + b"\x00\x00" +
+                      bytes((0, flags, timer, source)))
+        cpu.mem_write(base + source_ptr, b"\xa4\x24")
+        cpu.mem_write(base + 0x8d69, source_ptr.to_bytes(2, "little"))
+        cpu.mem_write(base + 0x9308, seed.to_bytes(2, "little"))
+        for reg, value in ((UC_X86_REG_CS, cs), (UC_X86_REG_DS, ds),
+            (UC_X86_REG_SI, si), (UC_X86_REG_DI, target_ptr),
+            (UC_X86_REG_CX, target if accepted else 0xfb2e if event else position),
+            (UC_X86_REG_BX, y), (UC_X86_REG_DX, direction), (UC_X86_REG_FLAGS, 0x42 if accepted else 2)):
+            cpu.reg_write(reg, value)
+        def hook(machine, address, _size, _user):
+            if address == cs * 16 + 0x9666:
+                machine.emu_stop()
+        cpu.hook_add(UC_HOOK_CODE, hook)
+        cpu.emu_start(cs * 16 + 0x9624, 0, count=100)
+        group = bytes(cpu.mem_read(base + si, 8))
+        markers = bytes(cpu.mem_read(base + source_ptr, 2))
+        actual = (int.from_bytes(group[:2], "little"), group[5], group[6])
+        if actual != (expected.position, expected.flags, expected.timer) or (
+                accepted and markers != b"\x24\xa4") or (
+                not accepted and markers != b"\xa4\x24"):
+            raise AssertionError(f"Update mismatch {case}, actual={actual}, "
+                                 f"expected={expected.position, expected.flags, expected.timer}")
+    print("4000 group updates matched")
 
 
 class StepRecord(c.Structure):
@@ -141,14 +193,18 @@ def compare_positions(module, library):
                        (UC_X86_REG_CX, (value.step_status << 8) | x),
                        (UC_X86_REG_BX, y)):
             cpu.reg_write(reg, v)
+        events = []
         def hook(machine, address, _size, _user):
+            if address == cs * 16 + 0x9849:
+                events.append(True)
             if address == cs * 16 + 0x100:
                 machine.emu_stop()
         cpu.hook_add(UC_HOOK_CODE, hook)
         cpu.emu_start(cs * 16 + 0x978b, 0, count=100)
         accepted = bool(cpu.reg_read(UC_X86_REG_FLAGS) & 0x40)
         flags = cpu.mem_read(base + si + 5, 1)[0]
-        if (accepted, flags) != (expected.accepted, expected.group_flags):
+        if (accepted, flags, bool(events)) != (expected.accepted, expected.group_flags,
+                                               expected.event_requested):
             raise AssertionError(f"Position mismatch {case}, cell={value.cell:#x}, "
                 f"status={value.step_status:#x}, kind={value.candidate_flags:#x}, "
                 f"actual={accepted, flags}, expected={expected.accepted, expected.group_flags}")
@@ -248,6 +304,7 @@ def main():
         compare_random_steps(module, native)
         compare_positions(module, native)
         compare_steps(module, native)
+        compare_updates(module, native)
         fn = native.captive_spawn_dispatch_gate
         fn.argtypes, fn.restype = [c.POINTER(Input)], Result
         rng = random.Random(9463)

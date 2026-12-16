@@ -41,4 +41,13 @@ bool captive_gm_spawn_complete_position(
     uint8_t player_x, uint8_t player_y, const CaptiveStepRecords *records,
     const CaptiveSpawnDispatchResult *dispatch, CaptiveSpawnPositionResult *result);
 
+/* Finish 9610 for an in-bounds group. The caller owns the live map and
+ * handles EVENT separately. On MOVED the two map marker bits are updated. */
+bool captive_gm_spawn_update_group(
+    const uint8_t *module, size_t module_size, CaptiveGmWork *work,
+    CaptiveGmSpawnGroup *group, uint8_t *map, size_t map_size,
+    uint8_t player_x, uint8_t player_y, const CaptiveStepRecords *records,
+    const CaptiveSpawnDispatchResult *dispatch, uint16_t random_word,
+    CaptiveSpawnUpdate *update);
+
 #endif
