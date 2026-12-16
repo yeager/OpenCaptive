@@ -4667,6 +4667,7 @@ int main(int argc, char *argv[]) {
     CaptiveNavigationAction native_pan_held = CAPTIVE_NAV_ACTION_NONE;
     uint64_t native_pan_next_ms = 0;
     GameStateMode native_pan_mode = STATE_MENU;
+    uint64_t native_pan_keyboard_next_ms = 0u;
     CaptiveNavigationAction native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
     uint64_t native_keyboard_next_ms = 0u;
     uint64_t native_dungeon_next_ms = 0;
@@ -5242,6 +5243,14 @@ int main(int argc, char *argv[]) {
                  * native clock below and recorded once per dispatched input. */
                 if (event.key.repeat) continue;
                 native_keyboard_next_ms = SDL_GetTicks() + 75u;
+            }
+
+            if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
+                (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT) &&
+                event.type == SDL_EVENT_KEY_DOWN &&
+                captive_native_pan_key(event.key.key) != CAPTIVE_NAV_ACTION_NONE) {
+                if (event.key.repeat) continue;
+                native_pan_keyboard_next_ms = SDL_GetTicks() + 75u;
             }
 
             if (custom.replay_record && gs.game_type == GAME_CAPTIVE &&
@@ -6558,6 +6567,7 @@ int main(int argc, char *argv[]) {
             float mouse_x, mouse_y, canvas_x, canvas_y;
             SDL_MouseButtonFlags buttons = SDL_GetMouseState(&mouse_x, &mouse_y);
             if (gs.mode != native_pan_mode || captive_live_session_active ||
+                SDL_GetMouseFocus() != renderer.window ||
                 !(buttons & SDL_BUTTON_LMASK) ||
                 !window_to_canvas(&renderer, mouse_x, mouse_y, &canvas_x, &canvas_y) ||
                 captive_navigation_action_at((int)canvas_x, (int)canvas_y) !=
@@ -6569,6 +6579,19 @@ int main(int argc, char *argv[]) {
                     holamap_apply_navigation_action(&captive_holamap, native_pan_held);
                     native_pan_next_ms = now + 75u;
                 }
+            }
+        }
+        if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
+            (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT) &&
+            native_pan_held == CAPTIVE_NAV_ACTION_NONE &&
+            SDL_GetKeyboardFocus() == renderer.window &&
+            SDL_GetTicks() >= native_pan_keyboard_next_ms) {
+            int key_count = 0;
+            const bool *keys = SDL_GetKeyboardState(&key_count);
+            CaptiveNavigationAction action = captive_native_held_pan(keys, key_count);
+            if (action != CAPTIVE_NAV_ACTION_NONE) {
+                holamap_apply_navigation_action(&captive_holamap, action);
+                native_pan_keyboard_next_ms = SDL_GetTicks() + 75u;
             }
         }
         if (native_dungeon_held != CAPTIVE_NAV_ACTION_NONE) {
