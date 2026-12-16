@@ -3655,3 +3655,11 @@ session therefore did not deliver the requested panel coordinates to the
 observed CAPPO hit test. This remains a tooling limitation, not evidence that
 the component or activation path is absent. The temporary profile and runtime
 dump stayed under `/tmp`; original game data remained read-only.
+
+### Native dungeon cursor keys
+
+The live CAPPO input bridge maps Left and Right to the same original
+scans as keypad 4 and 6. Native dungeon input now follows that mapping,
+so these keys strafe while keypad 7 and 9 turn. The SDL flow check
+verifies the rightward step without changing the facing direction,
+then saves and reloads the position.

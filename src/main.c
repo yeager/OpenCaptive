@@ -3069,7 +3069,15 @@ static void game_handle_input(GameState *gs, const SDL_Event *event) {
     const DungeonLevel *lvl = &gs->levels[gs->current_level];
     int dx = 0, dy = 0;
 
-    switch (event->key.key) {
+    SDL_Keycode movement_key = event->key.key;
+    /* The CAPPO bridge sends cursor Left/Right as keypad 4/6 in the
+     * dungeon. Keep native input consistent with those original scans.
+     * Keypad 7/9 remain the turn controls. */
+    if (gs->game_type == GAME_CAPTIVE) {
+        if (movement_key == SDLK_LEFT) movement_key = SDLK_KP_4;
+        else if (movement_key == SDLK_RIGHT) movement_key = SDLK_KP_6;
+    }
+    switch (movement_key) {
         /* CAPTIVE's original help table uses the numeric keypad for the
          * dungeon viewport. Keep these distinct from the number-row droid
          * selectors: 1/3 climb only when the current cell is a ladder,
@@ -4436,13 +4444,14 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 5u &&
                        gs.move_cooldown == 0u) {
-                const SDL_Keycode keys[] = {SDLK_KP_6};
+                const SDL_Keycode keys[] = {SDLK_RIGHT};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 6u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 6u &&
-                       (gs.party_x != captive_flow_check_saved_x ||
-                        gs.party_y != captive_flow_check_saved_y)) {
+                       gs.party_x == captive_flow_check_saved_x - 1 &&
+                       gs.party_y == captive_flow_check_saved_y &&
+                       gs.party_dir == DIR_SOUTH) {
                 const SDL_Keycode keys[] = {SDLK_F9};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 7u;
