@@ -4531,6 +4531,9 @@ int main(int argc, char *argv[]) {
                         strcmp(gs.droids[i].name, captive_flow_check_names[i]) == 0;
                 if (gs.num_levels > 0 && gs.current_level == 0 &&
                     gs.party_x == 22 && gs.party_y == 21 &&
+                    automap_is_visited(&automap_state, 0, 23, 18) &&
+                    automap_is_visited(&automap_state, 0, 22, 20) &&
+                    automap_is_visited(&automap_state, 0, 22, 21) &&
                     roster_ok &&
                     captive_iris_is_open(
                         gs.levels[0].cells[21][22].type)) {
@@ -4768,6 +4771,9 @@ int main(int argc, char *argv[]) {
                        gs.mode == STATE_GAME &&
                        gs.party_x == captive_flow_check_saved_x &&
                        gs.party_y == captive_flow_check_saved_y &&
+                       automap_is_visited(&automap_state, 0, 23, 18) &&
+                       automap_is_visited(&automap_state, 0, 22, 20) &&
+                       automap_is_visited(&automap_state, 0, 22, 21) &&
                        captive_iris_is_open(
                            gs.levels[gs.current_level].cells[21][22].type)) {
                 printf("Native menu-to-dungeon flow check passed: route, orbit, "

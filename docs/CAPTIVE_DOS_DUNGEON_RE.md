@@ -17,6 +17,9 @@ native corners, walks through `(22,21)`, and verifies an open-door save after a
 fresh-process Continue. Droid chip/name initialization must still be reproduced
 before the first encounter.
 
+The SDL flow and fresh-process Continue checks also verify that previously
+visited cells are restored in the automap after loading the native save.
+
 The official first-mission walkthrough gives the iris code as top-left,
 bottom-left, top-right, bottom-right. The native renderer now draws the iris
 from local `DOORS1.PL5`, exposes four corner hit regions, and accepts that
