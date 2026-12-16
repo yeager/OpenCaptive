@@ -5271,6 +5271,7 @@ int main(int argc, char *argv[]) {
     int captive_flow_check_entry_y = -1;
     uint32_t captive_flow_check_orbit_x = 0u;
     uint32_t captive_flow_check_orbit_y = 0u;
+    uint64_t captive_flow_disk_open_ms = 0u;
     unsigned captive_flow_check_iris_index = 0;
     unsigned captive_flow_check_droid = 0;
     CaptiveNavigationAction native_pan_held = CAPTIVE_NAV_ACTION_NONE;
@@ -5647,6 +5648,33 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                pushed = captive_flow_push_canvas_button(
+                    &renderer, 275.5f, 114.5f, SDL_BUTTON_RIGHT);
+                if (pushed) captive_flow_check_stage = 52u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 52u &&
+                       gs.mode == STATE_ORBIT && captive_disk_dialog.open) {
+                captive_flow_check_orbit_x = captive_holamap.ship_world_x_16_16;
+                captive_flow_check_orbit_y = captive_holamap.ship_world_y_16_16;
+                captive_flow_disk_open_ms = SDL_GetTicks();
+                captive_flow_check_stage = 53u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 53u &&
+                       SDL_GetTicks() - captive_flow_disk_open_ms >= 250u) {
+                if (!captive_disk_dialog.open || !captive_disk_dialog.saving ||
+                    captive_holamap.ship_world_x_16_16 != captive_flow_check_orbit_x ||
+                    captive_holamap.ship_world_y_16_16 != captive_flow_check_orbit_y) {
+                    fprintf(stderr, "Native orbit advanced while disk dialog was open\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 54u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 54u &&
+                       gs.mode == STATE_ORBIT && !captive_disk_dialog.open) {
                 captive_flow_check_orbit_x = captive_holamap.ship_world_x_16_16;
                 captive_flow_check_orbit_y = captive_holamap.ship_world_y_16_16;
                 captive_flow_check_stage = 22u;
