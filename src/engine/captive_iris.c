@@ -9,6 +9,27 @@ bool captive_iris_is_open(CellType type) {
     return type == CELL_IRIS_OPEN;
 }
 
+bool captive_iris_sequence_from_record(uint16_t record, uint8_t sequence[4]) {
+    unsigned index = ((record >> 12u) & 15u) | ((record & 1u) << 4u);
+    if (!sequence || index >= 24u) return false;
+    /* CAPPO compares the packed first three corners in increasing byte
+     * order. The last corner is the only one not yet used. */
+    for (unsigned third = 0; third < 4u; ++third)
+        for (unsigned second = 0; second < 4u; ++second)
+            for (unsigned first = 0; first < 4u; ++first) {
+                if (first == second || first == third || second == third) continue;
+                if (index-- != 0u) continue;
+                unsigned mask = (1u << first) | (1u << second) | (1u << third);
+                sequence[0] = (uint8_t)first;
+                sequence[1] = (uint8_t)second;
+                sequence[2] = (uint8_t)third;
+                for (unsigned last = 0; last < 4u; ++last)
+                    if (!(mask & (1u << last))) sequence[3] = (uint8_t)last;
+                return true;
+            }
+    return false;
+}
+
 bool captive_iris_mark_locked(MapCell *cell) {
     if (!cell || (cell->captive_code & 0x7Fu) != 0x44u ||
         cell->gm_source_type == UINT16_MAX ||
@@ -76,8 +97,11 @@ bool captive_iris_press_code(MapCell *cell, unsigned corner,
 }
 
 bool captive_iris_press(MapCell *cell, unsigned corner) {
-    static const uint8_t first_base_code[4] = {0u, 2u, 1u, 3u};
-    return captive_iris_press_code(cell, corner, first_base_code);
+    /* Index 8 corresponds to the documented first-base walkthrough order.
+     * The index for other bases must come from their runtime records. */
+    uint8_t sequence[4];
+    return captive_iris_sequence_from_record(0x8000u, sequence) &&
+           captive_iris_press_code(cell, corner, sequence);
 }
 
 static MapCell *iris_cell_at(GameState *gs, int x, int y) {

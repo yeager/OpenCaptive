@@ -201,6 +201,21 @@ static void test_multiple_iris_records(void) {
 }
 
 static void test_iris_supplied_sequences(void) {
+    uint8_t decoded[4];
+    bool seen[256] = {false};
+    for (unsigned index = 0; index < 24; ++index) {
+        uint16_t record = (uint16_t)(((index & 15u) << 12u) | (index >> 4u));
+        assert(captive_iris_sequence_from_record(record, decoded));
+        unsigned key = decoded[0] | (decoded[1] << 2) |
+                       (decoded[2] << 4) | (decoded[3] << 6);
+        assert(!seen[key]);
+        seen[key] = true;
+    }
+    assert(!captive_iris_sequence_from_record(0x8001u, decoded));
+    assert(!captive_iris_sequence_from_record(0u, NULL));
+    assert(captive_iris_sequence_from_record(0x8000u, decoded));
+    assert(decoded[0] == 0 && decoded[1] == 2 &&
+           decoded[2] == 1 && decoded[3] == 3);
     unsigned permutations = 0u;
     for (uint8_t a = 0; a < 4; ++a)
         for (uint8_t b = 0; b < 4; ++b)

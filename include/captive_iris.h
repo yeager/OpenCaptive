@@ -15,6 +15,10 @@ unsigned captive_iris_mark_level(DungeonLevel *level);
 bool captive_iris_is_locked(CellType type);
 bool captive_iris_is_open(CellType type);
 
+/* Decode the five-bit combination index stored in a CAPPO iris record.
+ * The index is split between bits 12..15 and bit 0 of the record word. */
+bool captive_iris_sequence_from_record(uint16_t record, uint8_t sequence[4]);
+
 /* corner order is the original game's row-major button numbering:
  * top-left=0, top-right=1, bottom-left=2, bottom-right=3. The Mission 0001
  * code is TL, BL, TR, BR. */

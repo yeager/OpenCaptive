@@ -670,3 +670,19 @@ prefixes. Version 15 remains readable. Cross-save version 8 adds the same
 cell states and retains readers for earlier versions. Tests cover all
 24 supplied sequences, incorrect orders, repeated buttons and a save/load
 during an incorrect sequence.
+
+### Iris combination indices
+
+CAPPO compares a packed three-corner input against a 24-entry table.
+The native decoder derives the permutation by enumerating the first three
+corners in packed-byte order, then taking the remaining corner. The record's
+index is split between bits 12–15 and bit 0. The optional local check
+`tools/verify_captive_iris_codes.py CAPPO.EXE SHARED_LIBRARY` compares all
+24 decoded permutations against the authenticated executable's lookup.
+Build the library from `src/engine/captive_iris.c` with `include` on the
+include path. No executable data is exported.
+
+The first-base index is inferred from the published walkthrough sequence.
+The original runtime record initialization and per-base index assignment
+remain unverified. A local DOSBox landing probe did not reach the required
+authenticated handoff in this run.
