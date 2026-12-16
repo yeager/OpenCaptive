@@ -513,8 +513,11 @@ bool captive_cappo_navigation_labels_from_exe(
         if (!captive_cappo_navigation_glyphs_from_exe(
                 packed_exe, packed_size, 4u, labels->glyphs)) ok = false;
         labels->palette_index = (uint8_t)(module[0x10ADu + 0x18u] >> 4u);
-        labels->point_palette[0] = (uint8_t)(module[0x10ADu + 0x11u] >> 4u);
-        labels->point_palette[1] = (uint8_t)(module[0x10ADu + 0x14u] >> 4u);
+        /* CF18 and CF08 select colors 0x11 and 0x14. The planar
+         * color table supplies the low four bits of the holomap's
+         * VGA palette bank, observed at indices 16 through 31. */
+        labels->point_palette[0] = (uint8_t)(16u + (module[0x10ADu + 0x11u] >> 4u));
+        labels->point_palette[1] = (uint8_t)(16u + (module[0x10ADu + 0x14u] >> 4u));
     }
     free(module);
     labels->valid = ok;

@@ -399,6 +399,16 @@ static void test_black_opening_points_do_not_disable_pan(void) {
     holamap_apply_navigation_action(&hm, CAPTIVE_NAV_ACTION_LEFT);
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
     assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 79U] == pl5_default_palette[31]);
+    /* A black reference pixel must not supply the color of a moved point. */
+    static CaptiveCappoNavigationLabels labels;
+    memset(&labels, 0, sizeof(labels));
+    labels.valid = true;
+    labels.point_palette[0] = 17;
+    labels.point_palette[1] = 20;
+    holamap_set_navigation_labels(&hm, &labels);
+    holamap_set_discovery_mask(&hm, 1u);
+    holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 79U] == pl5_default_palette[17]);
     free(framebuffer);
     free(rgba);
 }

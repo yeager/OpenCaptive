@@ -337,6 +337,13 @@ comparison now checks all 18 callback offsets and all eight mask bytes against
 a fresh Mission 0001 memory dump; all 26 values matched. CAPPO's point-plot
 routine reads the live color byte at `DS:C440`; it remains runtime state rather
 than static extracted data.
+The two point passes initialize that byte at `CF18` and `CF08` to `0x11`
+and `0x14`. The native loader now maps the corresponding color-table
+entries to the observed VGA palette bank, yielding indices 17 and 20.
+The renderer uses these colors for each pass when the data is available.
+The reference image still supplies the background and its removal heuristic.
+A same-session pan comparison remains unsuccessful, so full frame parity
+is unverified.
 `captive_dos_navigation_point_set_plot()` now composes a list only when its
 active scale selects the recovered `D74C` pixel callback, or returns unchanged
 for the verified no-op callback. At scale 8 this renders set A with the

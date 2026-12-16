@@ -391,6 +391,10 @@ scale3_cleanup:
     }
     printf("Opening reference differs from live VGA at %zu pixels%s\n",
            reference_differences, same_session ? " (using live opening frame)" : "");
+    size_t ds_base = 0x1663u * 16u, cs_base = 0x0824u * 16u;
+    printf("Live draw state: mode=%u color=%02x mapped=%02x\n",
+           panned[cs_base + 0x000Au], panned[ds_base + CAPTIVE_DOS_NAV_POINT_COLOR_OFFSET],
+           panned[cs_base + 0x10ADu + panned[ds_base + CAPTIVE_DOS_NAV_POINT_COLOR_OFFSET]]);
     if (same_session) report_map_translation(opening, panned);
 
     CaptiveDosNavigationMapPoint map_points[
@@ -425,6 +429,9 @@ scale3_cleanup:
     holamap_set_reference_frame(&hm, opening_rgba,
                                 DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
     holamap_set_navigation_points(&hm, &points);
+    static CaptiveCappoNavigationLabels pan_labels;
+    if (captive_cappo_navigation_labels_from_exe(exe, exe_size, &pan_labels))
+        holamap_set_navigation_labels(&hm, &pan_labels);
     hm.navigation = panned_view;
     holamap_render(&hm, actual, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
 

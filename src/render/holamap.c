@@ -764,8 +764,20 @@ static bool holamap_render_navigation_points(const Holamap *hm,
         }
     }
     memcpy(source_colors, point_colors, sizeof(source_colors));
+    /* The opening image supplies the erase colors. The point passes use
+     * CAPPO's palette table independently of the pixels in that image. */
+    bool source_palette = hm->navigation_labels &&
+                          hm->navigation_labels->point_palette[0] < 32u &&
+                          hm->navigation_labels->point_palette[1] < 32u;
+    if (source_palette) {
+        fallback_color = pl5_default_palette[
+            hm->navigation_labels->point_palette[0]];
+        for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
+            point_colors[i] = fallback_color;
+    }
     if (hm->navigation.scale == 2u && hm->navigation_labels) {
-        fallback_color = pl5_default_palette[hm->navigation_labels->point_palette[0]];
+        if (!source_palette)
+            fallback_color = pl5_default_palette[hm->navigation_labels->point_palette[0]];
         for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
             point_colors[i] = fallback_color;
     }
@@ -915,6 +927,9 @@ static bool holamap_render_navigation_points(const Holamap *hm,
     }
     if (scale0124 || scale3 || scale5 ||
         hm->navigation.scale == 6u) {
+        uint32_t set_b_color = source_palette
+            ? pl5_default_palette[hm->navigation_labels->point_palette[1]]
+            : fallback_color;
         CaptiveDosNavigationMapPoint set_b[CAPTIVE_NAVIGATION_POINT_B_COUNT];
         CaptiveDosNavigationScreenPoint projected_b[
             CAPTIVE_NAVIGATION_POINT_B_COUNT];
@@ -939,19 +954,19 @@ static bool holamap_render_navigation_points(const Holamap *hm,
                             framebuffer, fb_width, fb_height,
                             origin_x, origin_y, hm->symmetric_patterns[2],
                             CAPTIVE_DOS_NAV_SYMMETRIC_SCALE2_PATTERN_COUNT,
-                            fallback_color);
+                            set_b_color);
                     } else if (hm->navigation.scale == 1u) {
                         holamap_draw_symmetric_symbol(
                             framebuffer, fb_width, fb_height,
                             origin_x, origin_y, hm->six_point_pattern,
                             CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT,
-                            fallback_color);
+                            set_b_color);
                     } else if (hm->navigation.scale == 2u) {
                         holamap_draw_symmetric_symbol(
                             framebuffer, fb_width, fb_height,
                             origin_x, origin_y, hm->symmetric_patterns[3],
                             CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_PATTERN_COUNT,
-                            pl5_default_palette[
+                            source_palette ? set_b_color : pl5_default_palette[
                                 hm->navigation_labels->point_palette[1]]);
                         holamap_draw_scale2_label(hm, framebuffer, fb_width,
                             fb_height, projected_b[i].x, projected_b[i].y, 1u);
@@ -962,15 +977,15 @@ static bool holamap_render_navigation_points(const Holamap *hm,
                         holamap_draw_work_point(
                             framebuffer, fb_width, fb_height,
                             projected_b[i].x, projected_b[i].y,
-                            fallback_color);
+                            set_b_color);
                         holamap_draw_work_point(
                             framebuffer, fb_width, fb_height,
                             (uint16_t)(projected_b[i].x - 1u),
-                            projected_b[i].y, fallback_color);
+                            projected_b[i].y, set_b_color);
                         holamap_draw_work_point(
                             framebuffer, fb_width, fb_height,
                             (uint16_t)(projected_b[i].x - 1u),
-                            (uint16_t)(projected_b[i].y - 1u), fallback_color);
+                            (uint16_t)(projected_b[i].y - 1u), set_b_color);
                     }
                     continue;
                 }
@@ -987,11 +1002,11 @@ static bool holamap_render_navigation_points(const Holamap *hm,
                                 hm->eight_point_pattern[vector].dx),
                             (uint16_t)(projected_b[i].y +
                                 hm->eight_point_pattern[vector].dy),
-                            fallback_color);
+                            set_b_color);
                 } else {
                     holamap_draw_work_point(framebuffer, fb_width, fb_height,
                                             projected_b[i].x, projected_b[i].y,
-                                            fallback_color);
+                                            set_b_color);
                     if (captive_navigation_marker_discovered(
                             hm->discovery_mask,
                             hm->navigation_points.metadata_b[i].type))
