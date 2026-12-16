@@ -441,6 +441,25 @@ bool viewport_iris_button_at(const GameState *gs, int canvas_x, int canvas_y,
         canvas_y >= CAPTIVE_VIEWPORT_Y + CAPTIVE_VIEWPORT_HEIGHT)
         return false;
 
+    /* CAPPO dispatches the panel only for the cell directly ahead. Once
+     * its record is known, use the original fixed panel hit regions. */
+    static const int panel_dx[4] = {0, 1, 0, -1};
+    static const int panel_dy[4] = {-1, 0, 1, 0};
+    int front_x = gs->party_x + panel_dx[gs->party_dir];
+    int front_y = gs->party_y + panel_dy[gs->party_dir];
+    if (front_x >= 0 && front_x < MAP_WIDTH && front_y >= 0 && front_y < MAP_HEIGHT) {
+        const MapCell *front = &gs->levels[gs->current_level].cells[front_y][front_x];
+        if (front->captive_iris_index &&
+            (captive_iris_is_locked(front->type) || captive_iris_is_open(front->type))) {
+            unsigned selected;
+            if (!captive_iris_corner_at(canvas_x, canvas_y, &selected)) return false;
+            if (map_x) *map_x = front_x;
+            if (map_y) *map_y = front_y;
+            if (corner) *corner = selected;
+            return true;
+        }
+    }
+
     CaptiveViewWindow window;
     captive_view_window_build(gs, &window);
     static const int fwd_dx[4] = {0, 1, 0, -1};
@@ -457,6 +476,7 @@ bool viewport_iris_button_at(const GameState *gs, int canvas_x, int canvas_y,
         if (window.hidden[i]) continue;
         CellType type = window.visible[i].type;
         if (!captive_iris_is_locked(type) && !captive_iris_is_open(type)) continue;
+        if (window.visible[i].captive_iris_index) continue;
         int forward = captive_visible_cell_positions[i].forward;
         int lateral = captive_visible_cell_positions[i].lateral;
         int x, y, w, h;

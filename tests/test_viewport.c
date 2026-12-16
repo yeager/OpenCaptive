@@ -1,4 +1,5 @@
 #include "viewport.h"
+#include "captive_iris.h"
 #include "captive_cappo_descriptors.h"
 
 #include <assert.h>
@@ -226,7 +227,50 @@ static void test_adjacent_wall_controls(void) {
     assert(!viewport_wall_control_at(&gs, -1, -1, NULL, NULL, NULL));
 }
 
+static void test_captive_iris_panel_coordinates(void) {
+    static const int bounds[4][4] = {
+        {66, 76, 76, 85}, {130, 140, 76, 85},
+        {66, 76, 139, 151}, {130, 140, 139, 151}
+    };
+    for (int y = -1; y <= 200; ++y) {
+        for (int x = -1; x <= 320; ++x) {
+            unsigned expected = 4u, actual = 9u;
+            for (unsigned i = 0; i < 4u; ++i)
+                if (x >= bounds[i][0] && x <= bounds[i][1] &&
+                    y >= bounds[i][2] && y <= bounds[i][3]) expected = i;
+            assert(captive_iris_corner_at(x, y, &actual) == (expected < 4u));
+            assert(expected == 4u ? actual == 9u : actual == expected);
+        }
+    }
+    assert(!captive_iris_corner_at(66, 76, NULL));
+
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    gs.num_levels = 1;
+    gs.party_x = gs.party_y = 10;
+    static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+    for (int dir = 0; dir < 4; ++dir) {
+        gs.party_dir = (Direction)dir;
+        int x = 10 + dx[dir], y = 10 + dy[dir];
+        MapCell *front = &gs.levels[0].cells[y][x];
+        front->type = CELL_IRIS_LOCKED_0;
+        front->captive_iris_index = 9u;
+        for (unsigned i = 0; i < 4u; ++i) {
+            int hit_x, hit_y;
+            unsigned corner;
+            assert(viewport_iris_button_at(&gs, bounds[i][0], bounds[i][2],
+                                           &hit_x, &hit_y, &corner));
+            assert(hit_x == x && hit_y == y && corner == i);
+        }
+        assert(!viewport_iris_button_at(&gs, 100, 110, NULL, NULL, NULL));
+        front->type = CELL_FLOOR;
+        front->captive_iris_index = 0u;
+    }
+}
+
 int main(void) {
+    test_captive_iris_panel_coordinates();
     test_adjacent_wall_controls();
     test_front_door_hit();
     load_test_descriptors();

@@ -698,6 +698,14 @@ survive save/load. The first-base route check verifies both the early rejection
 and the walk through the waypoint. This models the initial phase only.
 The full campaign dispatch and later phase transitions remain unverified.
 
+A local CAPPO handoff capture contains the first iris record at packed
+position 0x1516 with word 0x8000, confirming the previously inferred first-base
+combination. Indexed iris panels now accept input only when directly ahead
+of the party and use CAPPO's fixed coordinate regions. The optional
+`tools/verify_captive_iris_hitboxes.py CAPPO.EXE SHARED_LIBRARY` compares
+all 64,000 canvas coordinates against the original hit-region branch.
+Physical mouse mapping and other bases' iris initialization remain unverified.
+
 Isolated-landing recovery checks the actual GM landing coordinates from
 306C/306E. Other cells with the same translated marker do not qualify. Tests
 cover the landing, a cardinal neighbor, a diagonal neighbor and a lookalike

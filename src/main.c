@@ -6306,6 +6306,7 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 7u &&
                        gs.mode == STATE_GAME &&
+                       gs.move_cooldown == 0u &&
                        gs.party_x == captive_flow_check_saved_x &&
                        gs.party_y == captive_flow_check_saved_y) {
                 if (strcmp(captive_save_notice, _("Game loaded")) != 0 ||
@@ -6315,6 +6316,19 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                const SDL_Keycode keys[] = {SDLK_KP_6};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 65u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 65u && gs.party_x == 22 &&
+                       gs.party_y == 19 && gs.move_cooldown == 0u) {
+                const SDL_Keycode keys[] = {SDLK_KP_8};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 66u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 66u && gs.party_x == 22 &&
+                       gs.party_y == 20 && gs.move_cooldown == 0u &&
+                       gs.party_dir == DIR_SOUTH) {
                 captive_flow_check_stage = 8u;
                 printf("Flow check: exercising first-base iris through SDL mouse input\n");
             } else if (!captive_continue_check_requested &&
@@ -6333,18 +6347,6 @@ int main(int argc, char *argv[]) {
                 }
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 9u) {
-                pushed = captive_flow_push_canvas_click(&renderer, 250.5f, 94.5f);
-                if (pushed) captive_flow_check_stage = 10u;
-            } else if (!captive_continue_check_requested &&
-                       captive_flow_check_stage == 10u &&
-                       gs.party_x == 22 && gs.party_y == 19 &&
-                       gs.move_cooldown == 0u) {
-                pushed = captive_flow_push_canvas_click(&renderer, 226.5f, 74.5f);
-                if (pushed) captive_flow_check_stage = 11u;
-            } else if (!captive_continue_check_requested &&
-                       captive_flow_check_stage == 11u &&
-                       gs.party_x == 22 && gs.party_y == 20 &&
-                       gs.move_cooldown == 0u) {
                 const SDL_Keycode keys[] = {SDLK_KP_8};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 12u;

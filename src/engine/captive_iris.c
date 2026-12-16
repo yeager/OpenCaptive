@@ -1,5 +1,18 @@
 #include "captive_iris.h"
 
+bool captive_iris_corner_at(int x, int y, unsigned *corner) {
+    if (!corner || y < 0x4C || y > 0x97 || x < 0x42 || x > 0x8C)
+        return false;
+    unsigned row;
+    if (y <= 0x55) row = 0u;
+    else if (y >= 0x8B) row = 2u;
+    else return false;
+    if (x <= 0x4C) *corner = row;
+    else if (x >= 0x82) *corner = row + 1u;
+    else return false;
+    return true;
+}
+
 bool captive_iris_is_locked(CellType type) {
     return (type >= CELL_IRIS_LOCKED_0 && type <= CELL_IRIS_LOCKED_3) ||
            (type >= CELL_IRIS_INVALID_1 && type <= CELL_IRIS_INVALID_14);
