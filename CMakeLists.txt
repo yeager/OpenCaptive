@@ -493,6 +493,9 @@ add_executable(test_save_load tests/test_save_load.c
 target_include_directories(test_save_load PRIVATE ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(test_save_load PRIVATE SDL3::SDL3)
 add_test(NAME save_load COMMAND test_save_load)
+add_executable(test_save_thumbnail tests/test_save_thumbnail.c src/engine/save_thumbnail.c)
+target_include_directories(test_save_thumbnail PRIVATE ${CMAKE_SOURCE_DIR}/include)
+add_test(NAME save_thumbnail COMMAND test_save_thumbnail)
 
 add_executable(test_holamap tests/test_holamap.c
     src/engine/captive_landing.c src/engine/captive_navigation.c

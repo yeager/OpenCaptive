@@ -1,10 +1,10 @@
 #include "save_thumbnail.h"
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #ifdef _WIN32
-#include <io.h>
-#else
-#include <unistd.h>
+#include <windows.h>
 #endif
 
 /* Trailer format: 4-byte magic + SAVE_THUMB_PIXELS little-endian uint32
@@ -33,7 +33,7 @@ bool save_game_write_thumbnail(const char *path, const uint32_t *framebuffer,
                                int fb_width, int fb_height) {
     if (!path || !framebuffer || fb_width <= 0 || fb_height <= 0) return false;
 
-    FILE *f = fopen(path, "r+b");
+    FILE *f = fopen(path, "rb");
     if (!f) return false;
     if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return false; }
     long file_end = ftell(f);
@@ -61,16 +61,38 @@ bool save_game_write_thumbnail(const char *path, const uint32_t *framebuffer,
         }
     }
 
-#ifdef _WIN32
-    if (_chsize(_fileno(f), file_end) != 0) { fclose(f); return false; }
-#else
-    if (ftruncate(fileno(f), file_end) != 0) { fclose(f); return false; }
-#endif
-    bool ok = fseek(f, file_end, SEEK_SET) == 0 &&
-              write_u32_le(f, SAVE_THUMB_MAGIC);
-    for (int i = 0; ok && i < SAVE_THUMB_PIXELS; i++)
-        ok = write_u32_le(f, pixels[i]);
+    size_t path_length = strlen(path);
+    if (path_length > SIZE_MAX - 11u) { fclose(f); return false; }
+    char *temporary = malloc(path_length + 11u);
+    if (!temporary) { fclose(f); return false; }
+    snprintf(temporary, path_length + 11u, "%s.thumb.tmp", path);
+    /* Exclusive creation avoids overwriting another writer's temporary file. */
+    FILE *out = fopen(temporary, "wbx");
+    if (!out) { free(temporary); fclose(f); return false; }
+    bool ok = fseek(f, 0, SEEK_SET) == 0;
+    unsigned char buffer[8192];
+    for (long remaining = file_end; ok && remaining > 0;) {
+        size_t count = remaining > (long)sizeof(buffer)
+            ? sizeof(buffer) : (size_t)remaining;
+        ok = fread(buffer, 1, count, f) == count &&
+             fwrite(buffer, 1, count, out) == count;
+        remaining -= (long)count;
+    }
     if (fclose(f) != 0) ok = false;
+    if (ok) ok = write_u32_le(out, SAVE_THUMB_MAGIC);
+    for (int i = 0; ok && i < SAVE_THUMB_PIXELS; i++)
+        ok = write_u32_le(out, pixels[i]);
+    if (fclose(out) != 0) ok = false;
+    if (ok) {
+#ifdef _WIN32
+        ok = MoveFileExA(temporary, path,
+                         MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+        ok = rename(temporary, path) == 0;
+#endif
+    }
+    if (!ok) remove(temporary);
+    free(temporary);
     return ok;
 }
 

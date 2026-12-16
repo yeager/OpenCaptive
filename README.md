@@ -141,7 +141,7 @@ ninja -C build
 ctest --test-dir build -j4 --output-on-failure
 ```
 
-72 tests covering format decoders, game logic, combat, save/load, map generation, audio, rendering, UI, localization catalogs, and release-version consistency.
+74 tests covering format decoders, game logic, combat, save/load, map generation, audio, rendering, UI, localization catalogs, and release-version consistency.
 
 ## Running
 
