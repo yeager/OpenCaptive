@@ -191,6 +191,9 @@ typedef struct {
     uint16_t    captive_discovery_mask; /* CAPPO holomap marker discoveries */
     uint32_t    captive_ship_x_16_16, captive_ship_y_16_16;
     uint16_t    captive_ship_heading;
+    /* Optional holomap viewport restored with a navigation save. */
+    uint16_t    captive_view_scale, captive_view_x, captive_view_y;
+    uint8_t     captive_view_valid;
     int         generators_total;
     int         generators_destroyed;
     int         gold;

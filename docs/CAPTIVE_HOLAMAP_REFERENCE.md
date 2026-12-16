@@ -803,6 +803,7 @@ cursor conversion and lookup instructions in Unicorn. The test executable's
 
 Native save version 15 permits a level-free holomap save with no dungeon
 actors or puzzles. It retains the navigation seed, discovery mask, ship
-position and heading. Loading reopens the initial map view. The transient
+position and heading. Runtime extension version 8 also retains the map
+viewport scale and offsets. Older saves reopen the initial view. The transient
 cursor and orbit selection are not saved. Version 14 dungeon saves remain
-readable. The SDL flow check exercises F5, panning and F9 before flight.
+readable. The SDL flow check exercises panning, zooming, F5 and F9 before flight.
