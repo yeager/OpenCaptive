@@ -1014,3 +1014,15 @@ pending.
 `tools/verify_captive_navigation_arrival.py LOCAL_CAPPO_EXE NATIVE_LIBRARY`
 compares the gate and phase write against 1,000 local CPU cases. Build the
 library as described for the reentry verifier above.
+
+The phase-1 setup target was observed in live local CAPPO handoffs for
+routes 1, 43, 108 and 124. Each matched the native GM waypoint for the
+corresponding four input words. This sample covers several marker types
+and does not establish parity for every route or later mission.
+
+Set `CAPPO_REQUIRE_LANDING=1 CAPPO_VERIFY_SETUP_TARGET=1` when running
+`tools/verify_captive_target_route.sh` with a transit tick budget of
+3000 to compare the active phase-1 setup target after an authenticated
+handoff. The check fails for unsupported phases and selectors.
+`tools/verify_captive_setup_target.py` can also inspect a local dump
+with its data segment and the built GM fingerprint helper.

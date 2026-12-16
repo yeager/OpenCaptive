@@ -437,6 +437,8 @@ set_tests_properties(i18n PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
+    add_test(NAME captive_setup_target
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_captive_setup_target.py)
     add_test(NAME captive_navigation_probe
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_captive_navigation_probe.py)
     add_test(NAME captive_landing_candidates

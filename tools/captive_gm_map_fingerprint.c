@@ -10,7 +10,8 @@ int main(int argc, char **argv) {
     uint16_t params[4];
     int target_only = argc == 6 && !strcmp(argv[1], "--return-target");
     int iris_only = argc == 6 && !strcmp(argv[1], "--iris-digest");
-    if (target_only || iris_only) { ++argv; --argc; }
+    int waypoint_only = argc == 6 && !strcmp(argv[1], "--waypoint");
+    if (target_only || iris_only || waypoint_only) { ++argv; --argc; }
     if (argc != 5) return 2;
     for (unsigned i = 0; i < 4; ++i) {
         char *end = NULL;
@@ -22,6 +23,11 @@ int main(int argc, char **argv) {
     static CaptiveGmWork work;
     uint8_t digest[32];
     captive_gm_generate(&work, params[0], params[1], params[2], params[3]);
+    if (waypoint_only) {
+        printf("%u %u\n", captive_gm_wget(&work, 0x3068u),
+               captive_gm_wget(&work, 0x306Au));
+        return 0;
+    }
     if (target_only) {
         printf("%u\n", captive_gm_wget(&work, 0x0020u));
         return 0;

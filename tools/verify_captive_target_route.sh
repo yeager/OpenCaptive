@@ -2035,6 +2035,15 @@ PY
                     echo "CAPPO has no decodable active map and no authenticated GM dungeon handoff"
                 fi
             fi
+            if [ "${CAPPO_VERIFY_SETUP_TARGET:-0}" = 1 ]; then
+                if [ "$landed_runtime" -ne 1 ]; then
+                    echo "Cannot verify setup target without an authenticated handoff" >&2
+                    exit 1
+                fi
+                python3 tools/verify_captive_setup_target.py \
+                    "$tmp_dir/out/MEMDUMP.BIN" "$navigation_ds" \
+                    "$build_dir/captive_gm_map_fingerprint"
+            fi
             if [ -n "${CAPPO_PROBE_LANDED_SCANS:-}" ]; then
                 if [ "$landed_runtime" -ne 1 ]; then
                     echo "Skipping dungeon movement scans because the authenticated GM handoff is absent"
