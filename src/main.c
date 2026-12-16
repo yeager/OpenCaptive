@@ -15,6 +15,7 @@
 #include "texture_atlas.h"
 #include "captive_data.h"
 #include "captive_navigation.h"
+#include "captive_scene_assets.h"
 #include "holamap.h"
 #include "music.h"
 #include "cdda_player.h"
@@ -507,7 +508,10 @@ static void captive_load_navigation_points(const DataVFS *vfs) {
            sizeof(captive_navigation_symmetric_patterns));
     memset(&captive_transit_tables, 0, sizeof(captive_transit_tables));
     size_t exe_size = 0;
-    uint8_t *exe = vfs_read_file(vfs, "CAPPO.EXE", &exe_size);
+    /* The menu accepts authenticated content regardless of archive names.
+     * Use the same identity for the native navigation loader. */
+    uint8_t *exe = vfs_find_sha256(vfs, captive_boot_source_hashes[0],
+                                   &exe_size);
     if (!exe) {
         (void)captive_cappo_descriptors_load(NULL, 0u);
         return;
