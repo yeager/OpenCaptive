@@ -306,6 +306,33 @@ bool game_state_drop_planet_probe(GameState *gs, unsigned droid, unsigned slot,
     return true;
 }
 
+bool game_state_captive_near_landing(const GameState *gs) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
+        gs->current_level != 0 || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return false;
+    /* Avoid regenerating the map unless a landing-shaped cell is nearby. */
+    static const int dx[5] = {0, 1, -1, 0, 0};
+    static const int dy[5] = {0, 0, 0, 1, -1};
+    bool nearby = false;
+    for (unsigned i = 0; i < 5u; ++i) {
+        int x = gs->party_x + dx[i], y = gs->party_y + dy[i];
+        if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
+        const MapCell *cell = &gs->levels[0].cells[y][x];
+        if ((cell->captive_code & 0x7Fu) == 0x2Eu &&
+            cell->gm_source_type != UINT16_MAX &&
+            (cell->gm_source_type & 0xFFu) == 0x13u) nearby = true;
+    }
+    if (!nearby) return false;
+    CaptiveDosGmParams params = {gs->captive_gm_ax, gs->captive_gm_bx,
+                                 gs->captive_gm_cx, gs->captive_gm_dx};
+    int x, y;
+    if (!captive_gm_landing_position(&params, &x, &y) ||
+        abs(gs->party_x - x) + abs(gs->party_y - y) > 1) return false;
+    const MapCell *cell = &gs->levels[0].cells[y][x];
+    return (cell->captive_code & 0x7Fu) == 0x2Eu &&
+        cell->gm_source_type != UINT16_MAX && (cell->gm_source_type & 0xFFu) == 0x13u;
+}
+
 bool game_state_captive_return_ready(const GameState *gs) {
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
         gs->current_level != 0) return false;

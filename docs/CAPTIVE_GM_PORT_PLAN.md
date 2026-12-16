@@ -697,3 +697,9 @@ to have been visited as well as the north-edge condition. Visited cells
 survive save/load. The first-base route check verifies both the early rejection
 and the walk through the waypoint. This models the initial phase only.
 The full campaign dispatch and later phase transitions remain unverified.
+
+Isolated-landing recovery checks the actual GM landing coordinates from
+306C/306E. Other cells with the same translated marker do not qualify. Tests
+cover the landing, a cardinal neighbor, a diagonal neighbor and a lookalike
+marker. This remains an explicit recovery action while campaign departure is
+unresolved.

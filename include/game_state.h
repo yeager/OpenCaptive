@@ -307,6 +307,8 @@ bool game_state_move_party(GameState *gs, int dx, int dy);
 bool game_state_relocate_party(GameState *gs, int x, int y);
 /* Whether the generated dungeon's first waypoint has been visited. */
 bool game_state_captive_return_ready(const GameState *gs);
+/* True only at or cardinally adjacent to the generated landing marker. */
+bool game_state_captive_near_landing(const GameState *gs);
 /* Drop a carried probe on the space holomap. Returns the revealed marker type. */
 bool game_state_drop_planet_probe(GameState *gs, unsigned droid, unsigned slot,
                                   uint8_t *marker_type);

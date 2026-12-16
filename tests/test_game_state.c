@@ -2450,6 +2450,28 @@ static void test_captive_return_requires_waypoint(void) {
     free(gs);
 }
 
+static void test_captive_landing_recovery_uses_generated_position(void) {
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(gs);
+    game_state_init(gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(gs, 1, 0, 0, 2, 0));
+    int x, y;
+    CaptiveDosGmParams params = {0, 0, 2, 0};
+    assert(captive_gm_landing_position(&params, &x, &y));
+    assert(x == gs->party_x && y == gs->party_y);
+    assert(game_state_captive_near_landing(gs));
+    assert(game_state_relocate_party(gs, x, y + 1));
+    assert(game_state_captive_near_landing(gs));
+    assert(game_state_relocate_party(gs, x + 1, y + 1));
+    assert(!game_state_captive_near_landing(gs));
+    MapCell *fake = &gs->levels[0].cells[1][1];
+    fake->captive_code = 0x2Eu;
+    fake->gm_source_type = 0x13u;
+    assert(game_state_relocate_party(gs, 1, 2));
+    assert(!game_state_captive_near_landing(gs));
+    free(gs);
+}
+
 static void test_captive_landing_uses_gm_marker(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs);
@@ -2526,6 +2548,7 @@ static void test_optional_local_cappo_handoff(void) {
 int main(void) {
     test_optional_local_cappo_handoff();
     test_captive_probe_discovery();
+    test_captive_landing_recovery_uses_generated_position();
     test_captive_return_requires_waypoint();
     test_captive_landing_uses_gm_marker();
     test_captive_landing_preserves_campaign_and_handoff();

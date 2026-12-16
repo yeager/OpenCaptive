@@ -128,16 +128,25 @@ int captive_gm_build_level_with_return_target(DungeonLevel *out,
         : build_level_with_positions(out, params, x, y, NULL, NULL, return_target);
 }
 
-bool captive_gm_dungeon_waypoint(const CaptiveDosGmParams *params, int *x, int *y) {
+static bool captive_gm_header_position(const CaptiveDosGmParams *params,
+                                       uint16_t offset, int *x, int *y) {
     if (!params || !x || !y) return false;
     CaptiveGmWork *work = malloc(sizeof(*work));
     if (!work) return false;
     captive_gm_generate(work, params->ax, params->bx, params->cx, params->dx);
-    unsigned wx = captive_gm_wget(work, 0x3068u);
-    unsigned wy = captive_gm_wget(work, 0x306Au);
+    unsigned wx = captive_gm_wget(work, offset);
+    unsigned wy = captive_gm_wget(work, (uint16_t)(offset + 2u));
     free(work);
     if (wx >= MAP_WIDTH || wy >= MAP_HEIGHT) return false;
     *x = (int)wx;
     *y = (int)wy;
     return true;
+}
+
+bool captive_gm_dungeon_waypoint(const CaptiveDosGmParams *params, int *x, int *y) {
+    return captive_gm_header_position(params, 0x3068u, x, y);
+}
+
+bool captive_gm_landing_position(const CaptiveDosGmParams *params, int *x, int *y) {
+    return captive_gm_header_position(params, 0x306Cu, x, y);
 }

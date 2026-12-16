@@ -1841,26 +1841,6 @@ static CaptiveLandingStatus captive_native_landing_status(
     return CAPTIVE_LAND_READY;
 }
 
-/* Recovery is limited to an isolated native landing checkpoint. */
-static bool captive_landing_marker_at(const GameState *gs, int x, int y) {
-    if (!gs || gs->current_level < 0 || gs->current_level >= gs->num_levels ||
-        gs->current_level >= MAX_LEVELS || x < 0 || x >= MAP_WIDTH ||
-        y < 0 || y >= MAP_HEIGHT) return false;
-    const MapCell *cell = &gs->levels[gs->current_level].cells[y][x];
-    return (cell->captive_code & 0x7Fu) == 0x2Eu &&
-           (cell->gm_source_type & 0xFFu) == 0x13u;
-}
-
-static bool captive_near_landing_marker(const GameState *gs) {
-    if (!gs) return false;
-    int x = gs->party_x, y = gs->party_y;
-    return captive_landing_marker_at(gs, x, y) ||
-           captive_landing_marker_at(gs, x - 1, y) ||
-           captive_landing_marker_at(gs, x + 1, y) ||
-           captive_landing_marker_at(gs, x, y - 1) ||
-           captive_landing_marker_at(gs, x, y + 1);
-}
-
 static bool captive_can_recover_landing(const GameState *gs) {
     return captive_isolated_landing && gs && gs->game_type == GAME_CAPTIVE &&
         !captive_live_session_active && gs->num_levels == 1 &&
@@ -1869,7 +1849,7 @@ static bool captive_can_recover_landing(const GameState *gs) {
         (captive_edge_recovery
             ? gs->party_y == 0 && gs->party_dir == DIR_NORTH &&
               gs->party_x == gs->captive_return_target
-            : captive_near_landing_marker(gs));
+            : game_state_captive_near_landing(gs));
 }
 
 /* CAPPO's north-edge interaction sets a dirty flag at the GM return
@@ -2006,7 +1986,7 @@ static void captive_update_landing_recovery(GameState *gs,
     captive_isolated_orbit_available = false;
     captive_edge_recovery = false;
     if (!gs || !actors || gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
-        gs->current_level != 0 || !captive_near_landing_marker(gs) ||
+        gs->current_level != 0 || !game_state_captive_near_landing(gs) ||
         captive_native_landing_has_exit(gs, actors)) return;
     captive_isolated_landing = true;
     captive_isolated_orbit_available = orbit_available;

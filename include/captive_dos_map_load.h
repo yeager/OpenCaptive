@@ -77,6 +77,8 @@ int captive_gm_build_level_with_return_target(DungeonLevel *out,
 /* CAPPO's first dungeon waypoint comes from the GM header words at
  * 3068/306A. It is distinct from the landing marker and north boundary. */
 bool captive_gm_dungeon_waypoint(const CaptiveDosGmParams *params, int *x, int *y);
+/* Read the generated landing coordinates from GM header words 306C/306E. */
+bool captive_gm_landing_position(const CaptiveDosGmParams *params, int *x, int *y);
 
 /* True when a captured cell byte is a solid/drawn wall: (byte & 0x7F) > 0x1A. */
 static inline int captive_dos_cell_is_wall(uint8_t cell) {
