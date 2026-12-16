@@ -5263,3 +5263,11 @@ Closing settings opened from the pause menu returns to the paused game.
 Display and audio settings are applied on return. The active session and
 its pause background are retained. The native flow check opens settings,
 returns to pause and resumes at the same dungeon position.
+
+
+### Interrupted native flights
+
+Cancelling a flight clears the selected map target together with the
+arrival and flight state. The published ship position remains available
+for the next route. The flow check now waits during transit before
+cancelling and verifies the map and game positions agree before retrying.

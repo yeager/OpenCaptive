@@ -175,6 +175,7 @@ static void captive_native_clear_flight(void) {
     captive_orbit_arrived = false;
     captive_flight_path_set = false;
     captive_landing_requested = false;
+    captive_holamap.flight_target_index = UINT16_MAX;
     memset(&captive_native_flight, 0, sizeof(captive_native_flight));
 }
 
@@ -4645,6 +4646,7 @@ int main(int argc, char *argv[]) {
     unsigned captive_flow_check_stage = 0;
     static uint32_t captive_flow_pause_frame[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
     uint64_t captive_flow_check_start_ms = SDL_GetTicks();
+    uint64_t captive_flow_check_cancel_start_ms = 0u;
     int captive_flow_check_saved_x = -1;
     int captive_flow_check_saved_y = -1;
     int captive_flow_check_entry_x = -1;
@@ -4795,6 +4797,12 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 2u &&
                        gs.mode == STATE_SPACE_FLIGHT) {
+                captive_flow_check_cancel_start_ms = SDL_GetTicks();
+                captive_flow_check_stage = 30u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 30u &&
+                       gs.mode == STATE_SPACE_FLIGHT &&
+                       SDL_GetTicks() - captive_flow_check_cancel_start_ms >= 250u) {
                 const SDL_Keycode keys[] = {SDLK_ESCAPE};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 20u;
@@ -4802,7 +4810,11 @@ int main(int argc, char *argv[]) {
                        captive_flow_check_stage == 20u &&
                        gs.mode == STATE_HOLAMAP) {
                 if (captive_native_flight_active || captive_orbit_arrived ||
-                    captive_native_flight.route_index != 0u) {
+                    captive_native_flight.route_index != 0u ||
+                    captive_holamap.flight_target_index != UINT16_MAX ||
+                    captive_holamap.ship_world_x_16_16 != gs.captive_ship_x_16_16 ||
+                    captive_holamap.ship_world_y_16_16 != gs.captive_ship_y_16_16 ||
+                    captive_holamap.ship_heading != gs.captive_ship_heading) {
                     fprintf(stderr, "Native flight cancellation retained route state\n");
                     running = false;
                     exit_status = 1;
