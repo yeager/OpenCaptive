@@ -111,6 +111,9 @@ static int check_native_frame(const char *exe_path, const char *opening_path,
     CaptiveCappoScale5Label label;
     if (captive_cappo_scale5_label_from_exe(exe, exe_size, &label))
         holamap_set_scale5_label(&hm, &label);
+    static CaptiveCappoNavigationLabels labels;
+    if (captive_cappo_navigation_labels_from_exe(exe, exe_size, &labels))
+        holamap_set_navigation_labels(&hm, &labels);
     holamap_set_six_point_pattern(&hm, six);
     holamap_set_symmetric_patterns(&hm, symmetric);
     while (hm.navigation.scale > state.scale) holamap_zoom_in(&hm);
@@ -119,6 +122,10 @@ static int check_native_frame(const char *exe_path, const char *opening_path,
     hm.navigation_symbol_mode = dump[base + 0xC442u];
     hm.navigation_symbol_limit = (uint16_t)(dump[base + 0xC444u] |
                                     ((uint16_t)dump[base + 0xC445u] << 8));
+    printf("Native label data=%s symbol mode=%u limit=%u point palette=%u/%u\n",
+           labels.valid ? "ready" : "unavailable",
+           hm.navigation_symbol_mode, hm.navigation_symbol_limit,
+           labels.point_palette[0], labels.point_palette[1]);
     memset(actual, 0, sizeof(actual));
     holamap_render(&hm, actual, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
     size_t differences = 0, original_changes = 0, native_changes = 0;

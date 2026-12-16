@@ -481,6 +481,46 @@ bool captive_cappo_label_tables_from_exe(
     return ok;
 }
 
+bool captive_cappo_navigation_labels_from_exe(
+    const uint8_t *packed_exe, size_t packed_size,
+    CaptiveCappoNavigationLabels *labels) {
+    if (!labels) return false;
+    memset(labels, 0, sizeof(*labels));
+    if (!captive_cappo_label_tables_from_exe(packed_exe, packed_size,
+                                             &labels->tables)) return false;
+    uint8_t *module = NULL;
+    size_t size = 0u;
+    if (!captive_cappo_load_module_from_exe(packed_exe, packed_size,
+                                           &module, &size)) return false;
+    const size_t base = (size_t)CAPPO_NAVIGATION_DGROUP * 16u;
+    bool ok = base + 0xC848u <= size && base + 0xC4DEu <= size &&
+              0x10ADu + 0x18u < size;
+    if (ok) {
+        /* D710 subtracts two from the callback's BX in symbol mode.
+         * D29B uses the resulting BX as the style-table byte offset. */
+        for (size_t i = 0; i < 2u; ++i) {
+            size_t bx = i == 0u ? 4u : 6u;
+            labels->center_scale[i] = read_u16(module + base + 0xC4C0u + bx);
+            labels->offset_y[i] = (int16_t)read_u16(module + base +
+                (i == 0u ? 0xC4CAu : 0xC4D4u) + bx);
+            labels->advance[i] = read_u16(module + base + 0xC832u + bx * 2u) |
+                ((uint32_t)read_u16(module + base + 0xC834u + bx * 2u) << 16u);
+            if (!labels->advance[i])
+                ok = false;
+        }
+        /* Style 4 uses vector glyphs. Style 6 uses D338's four-pixel
+         * primitive and advances the row for each non-space character. */
+        if (!captive_cappo_navigation_glyphs_from_exe(
+                packed_exe, packed_size, 4u, labels->glyphs)) ok = false;
+        labels->palette_index = (uint8_t)(module[0x10ADu + 0x18u] >> 4u);
+        labels->point_palette[0] = (uint8_t)(module[0x10ADu + 0x11u] >> 4u);
+        labels->point_palette[1] = (uint8_t)(module[0x10ADu + 0x14u] >> 4u);
+    }
+    free(module);
+    labels->valid = ok;
+    return ok;
+}
+
 bool captive_cappo_navigation_glyphs_from_exe(
     const uint8_t *packed_exe, size_t packed_size, uint16_t style_offset,
     CaptiveCappoNavigationGlyph glyphs[CAPTIVE_CAPPO_NAV_GLYPH_COUNT]) {

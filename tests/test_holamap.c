@@ -739,6 +739,50 @@ static void test_cappo_point_layer_render(void) {
     free(memory);
 }
 
+static void test_scale2_procedural_labels(void) {
+    static CaptiveCappoNavigationLabels labels;
+    static uint8_t reference[320 * 200 * 4];
+    static uint32_t framebuffer[320 * 200];
+    CaptiveNavigationPointSets points = {0};
+    uint16_t patterns[CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_SET_COUNT]
+                     [CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_MAX_COUNT] = {{0}};
+    memset(&labels, 0, sizeof(labels));
+    for (size_t row = 0; row < 4; ++row)
+        for (size_t i = 0; i < 16; ++i)
+            labels.tables.syllables[row][2 * i] = 'A';
+    labels.glyphs[0].glyph = 'A';
+    labels.glyphs[0].valid = true;
+    labels.glyphs[0].point_count = 1;
+    labels.advance[0] = 2u << 16;
+    labels.offset_y[0] = 5;
+    labels.palette_index = 2;
+    labels.point_palette[0] = 1;
+    labels.valid = true;
+    memset(reference, 0, sizeof(reference));
+    for (size_t i = 0; i < 320 * 200; ++i) reference[i * 4 + 3] = 255;
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
+        points.set_a[i] = (CaptiveNavigationPoint){32767, 32767};
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i)
+        points.set_b[i] = (CaptiveNavigationPoint){32767, 32767};
+    points.set_a[0] = (CaptiveNavigationPoint){0, 0};
+    Holamap hm;
+    holamap_init(&hm, 0);
+    holamap_set_reference_frame(&hm, reference, 320, 200);
+    holamap_set_navigation_points(&hm, &points);
+    holamap_set_symmetric_patterns(&hm, patterns);
+    holamap_set_navigation_labels(&hm, &labels);
+    for (int i = 0; i < 6; ++i) holamap_zoom_in(&hm);
+    assert(hm.navigation.scale == 2);
+    holamap_render(&hm, framebuffer, 320, 200);
+    for (int i = 0; i < 4; ++i)
+        assert(framebuffer[96 * 320 + 75 + i * 2] == pl5_default_palette[2]);
+    hm.navigation_symbol_limit = 0x97;
+    holamap_render(&hm, framebuffer, 320, 200);
+    /* The final frame's C444 is overwritten by later drawing passes.
+     * The per-set D710 arguments determine whether these labels appear. */
+    assert(framebuffer[96 * 320 + 75] == pl5_default_palette[2]);
+}
+
 int main(void) {
     test_init();
     test_deterministic();
@@ -763,6 +807,7 @@ int main(void) {
     test_scale5_label_and_callback_gate();
     test_authentic_scale3_symbol_and_eight_point_callbacks();
     test_authentic_scale0124_symmetric_callbacks();
+    test_scale2_procedural_labels();
     test_zoom_does_not_substitute_sparse_reference_frames();
     test_cursor_does_not_select_an_unrelated_checkpoint();
     test_standalone_reference_frame();

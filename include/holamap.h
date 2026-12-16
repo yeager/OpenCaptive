@@ -39,6 +39,7 @@ typedef struct {
     CaptiveDosNavigationRelativePoint eight_point_pattern[8];
     bool eight_point_pattern_valid;
     CaptiveCappoScale5Label scale5_label;
+    const CaptiveCappoNavigationLabels *navigation_labels;
     uint16_t six_point_pattern[CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT];
     bool six_point_pattern_valid;
     /* Runtime symmetric D3F2 offsets for scales 0, 1, 2 and 4, decoded from
@@ -65,6 +66,9 @@ void holamap_set_navigation_points(
 void holamap_set_reference_navigation_points(
     Holamap *hm, const CaptiveNavigationPointSets *points);
 void holamap_set_scale5_label(Holamap *hm, const CaptiveCappoScale5Label *label);
+/* The authenticated label data must outlive the holomap. */
+void holamap_set_navigation_labels(Holamap *hm,
+                                   const CaptiveCappoNavigationLabels *labels);
 void holamap_set_eight_point_pattern(
     Holamap *hm, const CaptiveDosNavigationRelativePoint pattern[8]);
 void holamap_set_six_point_pattern(

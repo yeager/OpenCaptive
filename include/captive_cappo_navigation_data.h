@@ -56,6 +56,22 @@ typedef struct {
     CaptiveDosNavigationPoint points[CAPTIVE_DOS_NAV_GLYPH_POINT_MAX];
 } CaptiveCappoNavigationGlyph;
 
+/* Scale-2 D710 labels use different drawing styles for the two point sets. */
+typedef struct {
+    CaptiveNavigationLabelTables tables;
+    CaptiveCappoNavigationGlyph glyphs[CAPTIVE_CAPPO_NAV_GLYPH_COUNT];
+    uint32_t advance[2];
+    uint16_t center_scale[2];
+    int16_t offset_y[2];
+    uint8_t palette_index;
+    uint8_t point_palette[2];
+    bool valid;
+} CaptiveCappoNavigationLabels;
+
+bool captive_cappo_navigation_labels_from_exe(
+    const uint8_t *packed_exe, size_t packed_size,
+    CaptiveCappoNavigationLabels *labels);
+
 /* Read the authentic navigation seed and B-point displacement vectors from
  * the player's local CAPPO.EXE v1.06. The executable is unpacked in memory;
  * no executable or extracted data is written to disk. */

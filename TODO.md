@@ -4,8 +4,12 @@
 - [x] Port D681's procedural holomap label generation, including its fixed
       label branch. Read the syllable tables from the authenticated local
       executable in memory. A local Unicorn comparison of 500 seed/code pairs
-      matched the original routine. The scale-2 label layout and glyph
-      composition remain to be integrated into the native renderer.
+      matched the original routine.
+- [x] Compose scale-2 point labels with the two original callback styles,
+      per-point metadata and local runtime tables. Isolated D710 label output
+      matched 200 original executions in Unicorn. The two point passes use
+      their own C442/C444 arguments because later drawing passes overwrite
+      those words before a frame-end dump. Full live-frame parity remains open.
 - [x] Make the optional live-map importer use the CAPPO segment authenticated
       from its navigation and callback tables instead of treating every
       paragraph-overlapping 64x32 DOS window as an independent map. The
