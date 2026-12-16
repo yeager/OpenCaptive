@@ -600,6 +600,10 @@ sequence and steps onto the open iris. This checks ordinary movement and
 the iris state transition together. It does not simulate the full SDL
 interaction loop or runtime actor updates.
 
+The SDL Continue check now saves after stepping beyond the first iris,
+returns to the iris, reloads the far-side position and returns again.
+A fresh process then loads that far-side save from the start menu.
+
 ### Loading a native session
 
 Loading from the menu, holomap or dungeon clears the previous session's flight

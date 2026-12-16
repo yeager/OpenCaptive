@@ -5255,7 +5255,7 @@ int main(int argc, char *argv[]) {
                     roster_ok = roster_ok && gs.droids[i].chip_installed &&
                         strcmp(gs.droids[i].name, captive_flow_check_names[i]) == 0;
                 if (gs.num_levels > 0 && gs.current_level == 0 &&
-                    gs.party_x == 22 && gs.party_y == 21 &&
+                    gs.party_x == 22 && gs.party_y == 22 &&
                     automap_is_visited(&automap_state, 0, 23, 18) &&
                     automap_is_visited(&automap_state, 0, 22, 20) &&
                     automap_is_visited(&automap_state, 0, 22, 21) &&
@@ -5263,7 +5263,7 @@ int main(int argc, char *argv[]) {
                     captive_iris_is_open(
                         gs.levels[0].cells[21][22].type)) {
                     printf("Captive Continue check passed after process restart: "
-                           "loaded open-iris dungeon position (%d,%d)\n",
+                           "loaded position beyond the open iris (%d,%d)\n",
                            gs.party_x, gs.party_y);
                     running = false;
                     exit_status = 0;
@@ -5818,6 +5818,34 @@ int main(int argc, char *argv[]) {
                        gs.party_x == captive_flow_check_next_x &&
                        gs.party_y == captive_flow_check_next_y &&
                        gs.move_cooldown == 0u) {
+                const SDL_Keycode keys[] = {SDLK_F5, captive_flow_check_reverse_key};
+                pushed = captive_flow_push_keys(keys, 2u);
+                if (pushed) captive_flow_check_stage = 46u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 46u &&
+                       gs.party_x == captive_flow_check_saved_x &&
+                       gs.party_y == captive_flow_check_saved_y) {
+                if (strcmp(captive_save_notice, _("Game saved")) != 0) {
+                    fprintf(stderr, "Could not save beyond the first iris\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                const SDL_Keycode keys[] = {SDLK_F9};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 47u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 47u &&
+                       gs.mode == STATE_GAME &&
+                       strcmp(captive_save_notice, _("Game loaded")) == 0) {
+                if (gs.party_x != captive_flow_check_next_x ||
+                    gs.party_y != captive_flow_check_next_y ||
+                    !captive_iris_is_open(gs.levels[0].cells[21][22].type)) {
+                    fprintf(stderr, "Beyond-iris save restored incorrectly\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
                 const SDL_Keycode keys[] = {captive_flow_check_reverse_key};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 33u;
@@ -5880,7 +5908,8 @@ int main(int argc, char *argv[]) {
                        gs.party_x == captive_flow_check_saved_x &&
                        gs.party_y == captive_flow_check_saved_y) {
                 printf("Native menu-to-dungeon flow check passed: route, orbit, "
-                       "LAND, iris clicks, passage and open-door save/load at (%d,%d)\n",
+                       "LAND, iris clicks, passage and save/load beyond the iris; "
+                       "returned to (%d,%d)\n",
                        gs.party_x, gs.party_y);
                 running = false;
                 exit_status = 0;
