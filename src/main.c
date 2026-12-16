@@ -515,9 +515,10 @@ static void captive_holamap_reset(GameState *gs) {
     holamap_init(&captive_holamap, mission_seed);
     if (gs->mode == STATE_HOLAMAP && gs->num_levels == 0 &&
         gs->captive_view_valid && gs->captive_view_scale <= 8u) {
-        captive_holamap.navigation.scale = gs->captive_view_scale;
-        captive_holamap.navigation.x = gs->captive_view_x;
-        captive_holamap.navigation.y = gs->captive_view_y;
+        holamap_restore_view(&captive_holamap, gs->captive_view_scale,
+            gs->captive_view_x, gs->captive_view_y,
+            gs->captive_view_symbols_valid != 0u, gs->captive_view_symbol_mode,
+            gs->captive_view_symbol_limit);
     }
     captive_holamap.ship_world_x_16_16 = gs->captive_ship_x_16_16;
     captive_holamap.ship_world_y_16_16 = gs->captive_ship_y_16_16;
@@ -1812,6 +1813,9 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
     snapshot->captive_view_scale = captive_holamap.navigation.scale;
     snapshot->captive_view_x = captive_holamap.navigation.x;
     snapshot->captive_view_y = captive_holamap.navigation.y;
+    snapshot->captive_view_symbols_valid = 1u;
+    snapshot->captive_view_symbol_mode = captive_holamap.navigation_symbol_mode;
+    snapshot->captive_view_symbol_limit = captive_holamap.navigation_symbol_limit;
     snapshot->current_level = 0;
     snapshot->party_x = snapshot->party_y = 0;
     snapshot->captive_gm_ax = snapshot->captive_gm_bx = 0;
@@ -5150,6 +5154,21 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                const SDL_Keycode zoom_keys[] = {
+                    SDLK_KP_3, SDLK_KP_3, SDLK_KP_3, SDLK_KP_3, SDLK_KP_3
+                };
+                pushed = captive_flow_push_keys(zoom_keys, 5u);
+                if (pushed) captive_flow_check_stage = 45u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 45u &&
+                       gs.mode == STATE_HOLAMAP) {
+                if (captive_holamap.navigation.scale != 2u ||
+                    captive_holamap.navigation_symbol_limit != 0x1Fu) {
+                    fprintf(stderr, "Native holomap zoom symbols failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
                 captive_flow_saved_navigation = captive_holamap.navigation;
                 const SDL_Keycode keys[] = {SDLK_F5, SDLK_KP_1};
                 pushed = captive_flow_push_keys(keys, 2u);
@@ -5182,6 +5201,8 @@ int main(int argc, char *argv[]) {
                     captive_flight_path_set || captive_landing_requested ||
                     captive_native_move_clock.remainder_ms != 0u ||
                     captive_native_tick_clock.tick_millis != 0u ||
+                    captive_holamap.navigation_symbol_mode != 0xFFu ||
+                    captive_holamap.navigation_symbol_limit != 0x1Fu ||
                     captive_holamap.navigation.x != captive_flow_saved_navigation.x ||
                     captive_holamap.navigation.y != captive_flow_saved_navigation.y ||
                     captive_holamap.navigation.scale != captive_flow_saved_navigation.scale) {
@@ -5191,6 +5212,7 @@ int main(int argc, char *argv[]) {
                     break;
                 }
                 gs.captive_view_valid = 0u;
+                gs.captive_view_symbols_valid = 0u;
                 captive_holamap_reset(&gs);
                 captive_flow_check_stage = 35u;
                 continue;

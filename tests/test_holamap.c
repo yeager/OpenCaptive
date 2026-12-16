@@ -29,6 +29,22 @@ static void test_zoom_is_clamped(void) {
     assert(hm.navigation.scale == 8);
 }
 
+static void test_restore_view_symbol_gate(void) {
+    Holamap hm;
+    holamap_init(&hm, 1u);
+    for (unsigned i = 0; i < 6u; ++i) holamap_zoom_in(&hm);
+    assert(hm.navigation.scale == 2u && hm.navigation_symbol_limit == 0x1Fu);
+    holamap_restore_view(&hm, 2u, 123u, 456u, true, 0xFFu, 0x97u);
+    assert(hm.navigation.scale == 2u && hm.navigation.x == 123u &&
+           hm.navigation.y == 456u && hm.navigation_symbol_limit == 0x97u);
+    holamap_restore_view(&hm, 2u, 1u, 2u, false, 0u, 0u);
+    assert(hm.navigation_symbol_mode == 0xFFu && hm.navigation_symbol_limit == 0x1Fu);
+    holamap_restore_view(&hm, 8u, 72u, 56u, true, 0u, 0x95u);
+    assert(hm.navigation_symbol_mode == 0u && hm.navigation_symbol_limit == 0x95u);
+    holamap_restore_view(&hm, 9u, 0u, 0u, true, 0xFFu, 0x97u);
+    assert(hm.navigation.scale == 8u && hm.navigation.x == 72u);
+}
+
 static void test_center_map_pixel(void) {
     Holamap hm;
     holamap_init(&hm, 1);
@@ -1084,6 +1100,7 @@ int main(int argc, char **argv) {
     test_probe_focus_prefers_selectable_point();
     test_rejected_route_clears_previous_target();
     test_zoom_is_clamped();
+    test_restore_view_symbol_gate();
     test_cappo_pan_and_zoom_transform();
     test_render();
     test_reference_frame();

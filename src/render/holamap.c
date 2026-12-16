@@ -372,6 +372,22 @@ static void holamap_set_observed_symbol_gate(Holamap *hm) {
     }
 }
 
+void holamap_restore_view(Holamap *hm, uint16_t scale, uint16_t x, uint16_t y,
+                          bool symbols_valid, uint8_t symbol_mode,
+                          uint16_t symbol_limit) {
+    if (!hm || scale > 8u) return;
+    hm->navigation.scale = scale;
+    hm->navigation.x = x;
+    hm->navigation.y = y;
+    hm->navigation_symbol_mode = 0u;
+    hm->navigation_symbol_limit = 0x95u;
+    holamap_set_observed_symbol_gate(hm);
+    if (symbols_valid && captive_navigation_symbol_gate_valid(symbol_mode, symbol_limit)) {
+        hm->navigation_symbol_mode = symbol_mode;
+        hm->navigation_symbol_limit = symbol_limit;
+    }
+}
+
 void holamap_apply_navigation_action(Holamap *hm,
                                      CaptiveNavigationAction action) {
     if (!hm) return;

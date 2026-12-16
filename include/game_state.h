@@ -195,6 +195,8 @@ typedef struct {
     /* Optional holomap viewport restored with a navigation save. */
     uint16_t    captive_view_scale, captive_view_x, captive_view_y;
     uint8_t     captive_view_valid;
+    uint8_t     captive_view_symbols_valid, captive_view_symbol_mode;
+    uint16_t    captive_view_symbol_limit;
     /* Optional native orbit checkpoint, restored after rebuilding the holomap. */
     uint8_t     captive_saved_orbit_valid;
     CaptiveNavigationFlight captive_saved_orbit;

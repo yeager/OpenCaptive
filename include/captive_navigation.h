@@ -11,6 +11,11 @@
 #define CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT 26u
 #define CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT 150u
 
+static inline bool captive_navigation_symbol_gate_valid(uint8_t mode, uint16_t limit) {
+    return (mode == 0u && limit == 0x95u) ||
+           (mode == 0xFFu && (limit == 0x97u || limit == 0x1Fu || limit == 0x96u));
+}
+
 /* CAPPO's reveal routine selects the first undiscovered marker type. */
 static inline bool captive_navigation_marker_discovered(uint16_t mask, uint8_t marker_type) {
     return marker_type >= 1u && marker_type <= 10u &&

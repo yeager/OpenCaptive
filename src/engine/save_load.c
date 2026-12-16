@@ -62,7 +62,8 @@ typedef struct {
 /* Captive runtime state was added as a self-describing trailer so the fixed
  * v5 header and droid records remain readable on older installations. */
 #define SAVE_STATE_MAGIC 0x3154534Fu /* "OST1" */
-#define SAVE_STATE_VERSION 9u
+#define SAVE_STATE_VERSION 10u
+#define SAVE_STATE_V9_VERSION 9u
 #define SAVE_STATE_V8_VERSION 8u
 #define SAVE_STATE_V7_VERSION 7u
 #define SAVE_STATE_V6_VERSION 6u
@@ -79,7 +80,8 @@ typedef struct {
 #define SAVE_STATE_V6_BLOCK_SIZE 185L
 #define SAVE_STATE_V7_BLOCK_SIZE 210L
 #define SAVE_STATE_V8_BLOCK_SIZE 217L
-#define SAVE_STATE_BLOCK_SIZE 262L
+#define SAVE_STATE_V9_BLOCK_SIZE 262L
+#define SAVE_STATE_BLOCK_SIZE 266L
 
 typedef struct {
     uint32_t magic;
@@ -285,7 +287,16 @@ static bool write_save_state_extension(FILE *f, const GameState *gs,
         !write_u16_le(f, gs->captive_view_scale) ||
         !write_u16_le(f, gs->captive_view_x) ||
         !write_u16_le(f, gs->captive_view_y)) return false;
-    return write_saved_orbit(f, gs);
+    if (gs->captive_view_symbols_valid > 1u ||
+        (gs->captive_view_symbols_valid &&
+         (!gs->captive_view_valid ||
+          !captive_navigation_symbol_gate_valid(gs->captive_view_symbol_mode,
+                                                  gs->captive_view_symbol_limit))))
+        return false;
+    return write_saved_orbit(f, gs) &&
+        fwrite(&gs->captive_view_symbols_valid, 1, 1, f) == 1 &&
+        fwrite(&gs->captive_view_symbol_mode, 1, 1, f) == 1 &&
+        write_u16_le(f, gs->captive_view_symbol_limit);
 }
 
 static bool read_save_state_extension(FILE *f, GameState *gs,
@@ -303,6 +314,7 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
          (version != SAVE_STATE_V6_VERSION || size != SAVE_STATE_V6_BLOCK_SIZE) &&
          (version != SAVE_STATE_V7_VERSION || size != SAVE_STATE_V7_BLOCK_SIZE) &&
          (version != SAVE_STATE_V8_VERSION || size != SAVE_STATE_V8_BLOCK_SIZE) &&
+         (version != SAVE_STATE_V9_VERSION || size != SAVE_STATE_V9_BLOCK_SIZE) &&
          (version != SAVE_STATE_VERSION || size != SAVE_STATE_BLOCK_SIZE)) ||
         !read_u32_le(f, &score) ||
         fread(&gs->secondary_obj_type, 1, 1, f) != 1 ||
@@ -368,7 +380,18 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
          !read_u16_le(f, &gs->captive_view_x) ||
          !read_u16_le(f, &gs->captive_view_y) ||
          (gs->captive_view_valid && gs->captive_view_scale > 8u))) return false;
-    return version < SAVE_STATE_VERSION || read_saved_orbit(f, gs);
+    if (version >= SAVE_STATE_V9_VERSION && !read_saved_orbit(f, gs)) return false;
+    if (version >= SAVE_STATE_VERSION &&
+        (fread(&gs->captive_view_symbols_valid, 1, 1, f) != 1 ||
+         gs->captive_view_symbols_valid > 1u ||
+         fread(&gs->captive_view_symbol_mode, 1, 1, f) != 1 ||
+         !read_u16_le(f, &gs->captive_view_symbol_limit) ||
+         (gs->captive_view_symbols_valid &&
+          (!gs->captive_view_valid ||
+           !captive_navigation_symbol_gate_valid(gs->captive_view_symbol_mode,
+                                                 gs->captive_view_symbol_limit)))))
+        return false;
+    return true;
 }
 
 static bool write_header_current(FILE *f, const SaveHeader *hdr) {
@@ -1200,6 +1223,9 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     else if (trailing == SAVE_STATE_V8_BLOCK_SIZE ||
              trailing == SAVE_STATE_V8_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE)
         state_size = SAVE_STATE_V8_BLOCK_SIZE;
+    else if (trailing == SAVE_STATE_V9_BLOCK_SIZE ||
+             trailing == SAVE_STATE_V9_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE)
+        state_size = SAVE_STATE_V9_BLOCK_SIZE;
     else if (trailing == SAVE_STATE_BLOCK_SIZE ||
              trailing == SAVE_STATE_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE)
         state_size = SAVE_STATE_BLOCK_SIZE;
@@ -1213,6 +1239,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                      trailing == SAVE_STATE_V6_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_V7_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_V8_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
+                     trailing == SAVE_STATE_V9_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE;
     if (trailing != 0 && !has_state && !has_thumb) {
         LOAD_FAIL();
@@ -1223,6 +1250,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         LOAD_FAIL();
     }
     if (hdr.num_levels == 0 && state_size != SAVE_STATE_BLOCK_SIZE &&
+        state_size != SAVE_STATE_V9_BLOCK_SIZE &&
         state_size != SAVE_STATE_V8_BLOCK_SIZE &&
         state_size != SAVE_STATE_V7_BLOCK_SIZE) LOAD_FAIL();
     if (restored->num_levels > 0 &&

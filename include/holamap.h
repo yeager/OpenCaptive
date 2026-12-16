@@ -76,6 +76,11 @@ void holamap_set_discovery_mask(Holamap *hm, uint16_t mask);
 bool holamap_focus_discovery(Holamap *hm, uint8_t marker_type);
 void holamap_set_reference_navigation_points(
     Holamap *hm, const CaptiveNavigationPointSets *points);
+/* Restore the view and its rendering state. Older saves lack the symbol gate
+ * and use the observed gate for the restored zoom scale. */
+void holamap_restore_view(Holamap *hm, uint16_t scale, uint16_t x, uint16_t y,
+                          bool symbols_valid, uint8_t symbol_mode,
+                          uint16_t symbol_limit);
 void holamap_set_scale5_label(Holamap *hm, const CaptiveCappoScale5Label *label);
 /* The authenticated label data must outlive the holomap. */
 void holamap_set_navigation_labels(Holamap *hm,

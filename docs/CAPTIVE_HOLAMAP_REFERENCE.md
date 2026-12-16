@@ -807,3 +807,11 @@ position and heading. Runtime extension version 8 also retains the map
 viewport scale and offsets. Older saves reopen the initial view. The transient
 cursor and orbit selection are not saved. Version 14 dungeon saves remain
 readable. The SDL flow check exercises panning, zooming, F5 and F9 before flight.
+
+### Restoring map symbols
+
+Runtime save extension version 10 preserves the symbol mode and limit with
+the holomap viewport. The limit can differ at scale 2 depending on the zoom
+direction. Restoring it keeps the rendered symbols consistent with the saved
+view. Older saves use the observed default gate for their zoom scale.
+The SDL flow check saves and reloads at scale 2 after changing zoom.
