@@ -520,3 +520,16 @@ described above.
 | A landed view contains only water | Restart from orbit and fly to the white landing circle. |
 | The viewport looks stretched or corrupted | Use the repository profile; it forces VGA, surface output, integer scaling, and the CAPPO-compatible VGA memory setting. |
 | An old or unexpected game state appears | Close every old DOSBox-X window and follow the Daily reset checklist. |
+
+### Strict landing verification
+
+Set `CAPPO_REQUIRE_LANDING=1` when running
+`tools/verify_captive_target_route.sh` to require an authenticated dungeon
+handoff. The default diagnostic can finish successfully after selecting a
+route or reaching orbit. Use `CAPPO_DOSBOX_READ_ONLY=1` to mount the original
+directory read-only.
+
+Cursor panning now sends short keyboard batches and checks the resulting
+cursor position after each batch. The harness acknowledges each completed
+batch even if the resulting memory is unchanged. This avoids treating an
+in-progress batch as a failed input.

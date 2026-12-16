@@ -36,6 +36,11 @@ landing_transition_offset=${CAPPO_LANDING_TRANSITION_OFFSET:-E240}
 gm_exec_offset=${CAPPO_GM_EXEC_OFFSET:-CA36}
 gm_exec_cs=${CAPPO_GM_EXEC_CS:-0824}
 keep_failed_temp=${CAPPO_KEEP_FAILED_TEMP:-0}
+require_landing=${CAPPO_REQUIRE_LANDING:-0}
+case "$require_landing" in
+    0|1) ;;
+    *) echo "CAPPO_REQUIRE_LANDING must be 0 or 1" >&2; exit 2 ;;
+esac
 case "$keep_failed_temp" in
     0|1) ;;
     *) echo "CAPPO_KEEP_FAILED_TEMP must be 0 or 1" >&2; exit 2 ;;
@@ -478,40 +483,55 @@ read_live_map_cursor() {
 }
 
 pan_axis_to() {
-    axis=$1
-    target=$2
-    positive_scan=$3
-    negative_scan=$4
-    if [ "$axis" = x ]; then current=$current_x; else current=$current_y; fi
-    while [ "$current" -ne "$target" ]; do
-        old=$current
-        if [ "$current" -lt "$target" ]; then
-            scan=$positive_scan
-            direction=increasing
+    pan_axis=$1
+    pan_target=$2
+    pan_positive=$3
+    pan_negative=$4
+    if [ "$pan_axis" = x ]; then pan_current=$current_x; else pan_current=$current_y; fi
+    if [ $(((pan_target - pan_current) % 4)) -ne 0 ]; then
+        echo "CAPPO pan target is outside the current four-pixel lattice" >&2
+        return 1
+    fi
+    while [ "$pan_current" -ne "$pan_target" ]; do
+        if [ "$pan_current" -lt "$pan_target" ]; then
+            pan_scan=$pan_positive
+            pan_step=4
         else
-            scan=$negative_scan
-            direction=decreasing
+            pan_scan=$pan_negative
+            pan_step=-4
         fi
-        send_live_scan "$scan" || return 1
+        pan_batch=
+        pan_expected=$pan_current
+        pan_count=0
+        # Deliver short batches through the same guest keyboard path, then
+        # verify the actual cursor before issuing the next batch.
+        while [ "$pan_expected" -ne "$pan_target" ] && [ "$pan_count" -lt 32 ]; do
+            pan_batch=${pan_batch}${pan_batch:+,}${pan_scan}
+            pan_expected=$((pan_expected + pan_step))
+            pan_count=$((pan_count + 1))
+        done
+        send_live_scans "$pan_batch" || return 1
         read_live_map_cursor
-        if [ "$axis" = x ]; then current=$current_x; else current=$current_y; fi
-        if { [ "$direction" = increasing ] && \
-             { [ "$current" -le "$old" ] || [ "$current" -gt "$target" ]; }; } || \
-           { [ "$direction" = decreasing ] && \
-             { [ "$current" -ge "$old" ] || [ "$current" -lt "$target" ]; }; }; then
-            echo "CAPPO map cursor did not move toward point-table[$route_point_index] on axis $axis: $old -> $current (target $target, scan $scan)" >&2
+        if [ "$pan_axis" = x ]; then pan_current=$current_x; else pan_current=$current_y; fi
+        if [ "$pan_current" -ne "$pan_expected" ]; then
+            echo "CAPPO pan batch did not reach expected cursor on axis $pan_axis: $pan_current (expected $pan_expected)" >&2
             return 1
         fi
     done
 }
 
-send_live_scans() {
+send_live_scans() (
     scans=$1
     [ -n "$scans" ] || return 0
-    copy_runtime_dump "$tmp_dir/before-scan.BIN"
+    ack_before=$(rg -F -c "CAPPO live scan batch delivered: $scans" \
+        "$tmp_dir/session.log" 2>/dev/null || true)
+    case "$ack_before" in ''|*[!0-9]*) ack_before=0 ;; esac
     printf 'SCANS:%s\n' "$scans" >&3
-    wait_for_changed_dump "$tmp_dir/out/MEMDUMP.BIN" "$tmp_dir/before-scan.BIN"
-}
+    # The harness acknowledges after delivering every edge and writing its
+    # dump. A batch can take time and may leave memory unchanged.
+    wait_for_scan_batch_ack "$scans" "$ack_before" 300 || return 1
+    wait_for_complete_dump "$tmp_dir/out/MEMDUMP.BIN"
+)
 
 send_live_mouse_command() {
     command=$1
@@ -2118,6 +2138,10 @@ exec 3>&-
 wait "$harness_pid"
 if [ "$route_point_resolved" -ne 1 ]; then
     echo "CAPPO received the route command, but no authentic destination point was selected" >&2
+    exit 1
+fi
+if [ "$require_landing" -eq 1 ] && [ "$landed_runtime" -ne 1 ]; then
+    echo "CAPPO did not produce the required authenticated dungeon handoff" >&2
     exit 1
 fi
 if [ "$orbital_phase_reached" -eq 1 ]; then
