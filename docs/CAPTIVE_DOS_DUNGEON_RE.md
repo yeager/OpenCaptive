@@ -848,3 +848,7 @@ Consequences:
 Two real completion paths, both non-synthetic: (A) full native transcription of the
 generator (large but oracle-verifiable, deterministic target); (B) extract the real
 deterministic levels via GM.EXE and load them through captive_dos_map_to_level.
+
+### Teleportation and rollback
+
+Movement and teleportation update the live party marker while preserving the original GM bytes. Locked irises are rejected as teleport destinations. When a destination is occupied, the party position and marker are restored together.
