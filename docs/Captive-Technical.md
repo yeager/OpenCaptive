@@ -3738,3 +3738,9 @@ Opening the native pause menu captures the last presented game frame. The
 menu draws over that fixed background until resumed. The SDL flow check
 compares consecutive paused frames and verifies that resuming retains the
 dungeon position.
+
+### Quick-save error handling
+
+F5 exports an optional cross-save only after the native save succeeds.
+F5, F6 and F9 ignore key repeats. A thumbnail failure leaves the native save
+available, and a failed load preserves the current game state.

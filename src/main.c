@@ -3537,84 +3537,56 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
         }
         case SDLK_F5:
         {
-            char leaf[64];
-            char path[SAVE_DIRECTORY_MAX + 64];
-            if (custom_feat_ptr && custom_feat_ptr->quicksave) {
+            if (event->key.repeat) return;
+            char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+            bool numbered = custom_feat_ptr && custom_feat_ptr->quicksave;
+            if (numbered)
                 snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
-            } else {
+            else
                 snprintf(leaf, sizeof(leaf), "opencaptive.sav");
-            }
-            if (!save_path_for_write(app_save_directory, leaf, path,
-                                     sizeof(path))) {
-                fprintf(stderr, "Could not construct Captive save path\n");
+            if (!save_path_for_write(app_save_directory, leaf, path, sizeof(path)) ||
+                !save_game(gs, &creatures, &puzzles, path)) {
+                fprintf(stderr, "Could not write Captive save\n");
+                msg_push(_("Could not save game"), 0xFFFF4444);
                 return;
             }
-            if (custom_feat_ptr && custom_feat_ptr->quicksave) {
-                if (!save_game(gs, &creatures, &puzzles, path))
-                    fprintf(stderr, "Could not write Captive save: %s\n", path);
+            if (!save_game_write_thumbnail(path, framebuffer,
+                                           CAPTIVE_ORIGINAL_WIDTH,
+                                           CAPTIVE_ORIGINAL_HEIGHT))
+                fprintf(stderr, "Could not write Captive save thumbnail: %s\n", path);
+            if (custom_feat_ptr && custom_feat_ptr->cross_save) {
+                if (numbered)
+                    snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.ocsv", quicksave_slot);
                 else
-                    save_game_write_thumbnail(path, framebuffer,
-                                              CAPTIVE_ORIGINAL_WIDTH,
-                                              CAPTIVE_ORIGINAL_HEIGHT);
-                if (custom_feat_ptr->cross_save) {
-                    char cross_leaf[64];
-                    char cross_path[SAVE_DIRECTORY_MAX + 64];
-                    snprintf(cross_leaf, sizeof(cross_leaf),
-                             "opencaptive_slot%d.ocsv", quicksave_slot);
-                    if (!save_path_for_write(app_save_directory, cross_leaf,
-                                             cross_path, sizeof(cross_path)))
-                        return;
-                    if (!cross_save_export(gs, cross_path))
-                        fprintf(stderr, "Could not write cross-save: %s\n", cross_path);
-                }
-            } else {
-                if (!save_game(gs, &creatures, &puzzles, path))
-                    fprintf(stderr, "Could not write Captive save: %s\n", path);
-                else
-                    save_game_write_thumbnail(path, framebuffer,
-                                              CAPTIVE_ORIGINAL_WIDTH,
-                                              CAPTIVE_ORIGINAL_HEIGHT);
-                if (custom_feat_ptr && custom_feat_ptr->cross_save)
-                {
-                    char cross_path[SAVE_DIRECTORY_MAX + 64];
-                    if (save_path_for_write(app_save_directory, "opencaptive.ocsv",
-                                            cross_path, sizeof(cross_path)) &&
-                        !cross_save_export(gs, cross_path))
-                        fprintf(stderr, "Could not write cross-save: %s\n", cross_path);
-                }
+                    snprintf(leaf, sizeof(leaf), "opencaptive.ocsv");
+                if (!save_path_for_write(app_save_directory, leaf, path, sizeof(path)) ||
+                    !cross_save_export(gs, path))
+                    fprintf(stderr, "Could not write Captive cross-save\n");
             }
             return;
         }
         case SDLK_F6:
-            if (custom_feat_ptr && custom_feat_ptr->quicksave) {
+            if (!event->key.repeat && custom_feat_ptr && custom_feat_ptr->quicksave)
                 quicksave_slot = (quicksave_slot + 1) % 10;
-            }
             return;
         case SDLK_F9:
         {
-            char leaf[64];
-            char path[SAVE_DIRECTORY_MAX + 64];
-            if (custom_feat_ptr && custom_feat_ptr->quicksave) {
+            if (event->key.repeat) return;
+            char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+            if (custom_feat_ptr && custom_feat_ptr->quicksave)
                 snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
-            } else {
+            else
                 snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+            if (!save_path_for_read(app_save_directory, leaf, path, sizeof(path)) ||
+                !load_game(gs, &creatures, &puzzles, path)) {
+                fprintf(stderr, "Could not load Captive save\n");
+                msg_push(_("Could not load game"), 0xFFFF4444);
+                return;
             }
-            if (save_path_for_read(app_save_directory, leaf, path,
-                                   sizeof(path))) {
-                if (!load_game(gs, &creatures, &puzzles, path))
-                    fprintf(stderr, "Could not load Captive save: %s\n", path);
-                else {
-                    /* The loaded cooldown belongs to the save. Discard elapsed
-                     * host time accumulated while playing the old position. */
-                    memset(&captive_native_move_clock, 0,
-                           sizeof(captive_native_move_clock));
-                    memset(&captive_native_tick_clock, 0,
-                           sizeof(captive_native_tick_clock));
-                    if (automap_state) automap_restore_captive(automap_state, gs);
-                }
-            } else {
-                fprintf(stderr, "Could not construct Captive save path\n");
-            }
+            /* Discard elapsed host time accumulated while playing the old position. */
+            memset(&captive_native_move_clock, 0, sizeof(captive_native_move_clock));
+            memset(&captive_native_tick_clock, 0, sizeof(captive_native_tick_clock));
+            if (automap_state) automap_restore_captive(automap_state, gs);
             return;
         }
         case SDLK_F7:
