@@ -24,6 +24,28 @@ static int generator_count(const GameState *gs) {
     return count;
 }
 
+static void test_captive_probe_discovery(void) {
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(gs);
+    game_state_init(gs, GAME_CAPTIVE, 1);
+    assert(gs->captive_discovery_mask == 1u);
+    gs->droids[2].items[4] = ITEM_ID_PLANET_PROBE;
+    uint8_t type = 0;
+    assert(!game_state_drop_planet_probe(gs, 2, 4, &type));
+    gs->mode = STATE_HOLAMAP;
+    assert(!game_state_drop_planet_probe(gs, 2, 3, &type));
+    assert(!game_state_drop_planet_probe(gs, 4, 4, &type));
+    assert(!game_state_drop_planet_probe(gs, 2, 10, &type));
+    assert(gs->droids[2].items[4] == ITEM_ID_PLANET_PROBE);
+    assert(game_state_drop_planet_probe(gs, 2, 4, &type) && type == 2u);
+    assert(gs->captive_discovery_mask == 3u && gs->droids[2].items[4] == 0u);
+    gs->captive_discovery_mask = 0x03FFu;
+    gs->droids[2].items[4] = ITEM_ID_PLANET_PROBE;
+    assert(!game_state_drop_planet_probe(gs, 2, 4, &type));
+    assert(gs->droids[2].items[4] == ITEM_ID_PLANET_PROBE);
+    free(gs);
+}
+
 static void test_captive_name_stats_match_cappo_initializer(void) {
     uint8_t stats[3] = {0u, 0u, 0u};
     static const uint8_t one_letter_expected[3] = {12u, 10u, 14u};
@@ -2123,6 +2145,7 @@ static void test_captive_landing_uses_gm_marker(void) {
 }
 
 int main(void) {
+    test_captive_probe_discovery();
     test_captive_landing_uses_gm_marker();
     test_captive_party_marker_follows_successful_steps();
     test_captive_mission_rejects_invalid_handoff_without_mutation();

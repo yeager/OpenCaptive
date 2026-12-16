@@ -55,6 +55,7 @@ typedef struct {
      * 0xFFFF means that no route has been accepted yet. */
     uint16_t flight_target_index;
     uint32_t seed;
+    uint16_t discovery_mask;
     /* Verified DOSBox-X frame captured from the original CAPPO holomap. */
     const uint8_t *reference_rgba;
     int reference_width, reference_height;
@@ -63,6 +64,9 @@ typedef struct {
 void holamap_init(Holamap *hm, uint32_t mission_seed);
 void holamap_set_navigation_points(
     Holamap *hm, const CaptiveNavigationPointSets *points);
+void holamap_set_discovery_mask(Holamap *hm, uint16_t mask);
+/* Move the view toward a discovered marker at the current zoom. */
+bool holamap_focus_discovery(Holamap *hm, uint8_t marker_type);
 void holamap_set_reference_navigation_points(
     Holamap *hm, const CaptiveNavigationPointSets *points);
 void holamap_set_scale5_label(Holamap *hm, const CaptiveCappoScale5Label *label);

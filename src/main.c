@@ -102,6 +102,8 @@ static CaptiveCappoTransitTables captive_transit_tables;
 static bool captive_transit_tables_valid;
 static CaptiveCappoStartingEnergy captive_starting_energy[4];
 static bool captive_starting_energy_valid;
+static int captive_probe_droid = -1;
+static int captive_probe_slot = -1;
 
 static void captive_init_native_state(GameState *gs) {
     game_state_init(gs, GAME_CAPTIVE, 1);
@@ -341,7 +343,7 @@ static bool captive_dos_memory_has_arrived_route(const uint8_t *memory) {
            captive_dos_flight_route_arrived(&flight);
 }
 
-static void captive_holamap_reset(uint32_t mission_seed);
+static void captive_holamap_reset(uint32_t mission_seed, uint16_t discovery_mask);
 
 static void captive_accept_live_frame(GameState *gs,
                                       const uint8_t *memory) {
@@ -442,19 +444,21 @@ static bool captive_start_live_session(const char *data_path, GameState *gs) {
     captive_init_native_state(gs);
     gs->config = saved_config;
     gs->mode = STATE_HOLAMAP;
-    captive_holamap_reset(gs->mission_seed);
+    captive_holamap_reset(gs->mission_seed, gs->captive_discovery_mask);
     captive_accept_live_frame(gs, memory);
     printf("Started authentic Captive session in embedded DOSBox-X bridge\n");
     return true;
 }
 
-static void captive_holamap_reset(uint32_t mission_seed) {
+static void captive_holamap_reset(uint32_t mission_seed, uint16_t discovery_mask) {
+    captive_probe_droid = captive_probe_slot = -1;
     captive_flight_path_set = false;
     captive_orbit_arrived = false;
     captive_landing_requested = false;
     captive_native_flight_active = false;
     memset(&captive_native_flight, 0, sizeof(captive_native_flight));
     holamap_init(&captive_holamap, mission_seed);
+    holamap_set_discovery_mask(&captive_holamap, discovery_mask);
     if (captive_navigation_points_valid && mission_seed <= UINT16_MAX) {
         CaptiveNavigationPointSets points;
         if (captive_navigation_points_generate((uint16_t)mission_seed,
@@ -1809,6 +1813,15 @@ static bool captive_native_second_route_check(GameState *gs, Automap *automap_st
         gs->mode != STATE_HOLAMAP || !captive_navigation_points_valid ||
         !captive_transit_tables_valid || captive_holamap.navigation.scale != 8u)
         return false;
+    /* Supply two probes to exercise the discovery transaction before the
+     * second route. The normal game must obtain these in the base. */
+    for (unsigned i = 0; i < 2u; ++i) {
+        uint8_t type;
+        gs->droids[0].items[1] = ITEM_ID_PLANET_PROBE;
+        if (!game_state_drop_planet_probe(gs, 0, 1, &type) || type != i + 2u)
+            return false;
+    }
+    holamap_set_discovery_mask(&captive_holamap, gs->captive_discovery_mask);
     for (unsigned i = 0; i < 8u; ++i)
         holamap_apply_navigation_action(&captive_holamap, CAPTIVE_NAV_ACTION_ZOOM_IN);
     CaptiveNavigationPoint point = captive_holamap.navigation_points.set_a[42];
@@ -4077,7 +4090,7 @@ int main(int argc, char *argv[]) {
      * renderer has even started. */
     static GameState gs;
     game_state_init(&gs, GAME_CAPTIVE, 1);
-    captive_holamap_reset(gs.mission_seed);
+    captive_holamap_reset(gs.mission_seed, gs.captive_discovery_mask);
     gs.config = config;
     gs.difficulty = (uint8_t)cmd_difficulty;
 
@@ -4094,7 +4107,7 @@ int main(int argc, char *argv[]) {
                    runtime_ds);
         }
     }
-    captive_holamap_reset(gs.mission_seed);
+    captive_holamap_reset(gs.mission_seed, gs.captive_discovery_mask);
 
     {
         struct stat st;
@@ -4270,14 +4283,14 @@ int main(int argc, char *argv[]) {
                  * hid the holomap controls from verification. */
                 config.render_mode = CAPTIVE_RENDER_ORIGINAL;
                 captive_landed_reference_active = false;
-                captive_holamap_reset(gs.mission_seed);
+                captive_holamap_reset(gs.mission_seed, gs.captive_discovery_mask);
                 gs.mode = STATE_HOLAMAP;
             } else {
                 /* Captive's verified startup destination is the navigation
                  * view.  The original runtime does not drop the player into
                  * a dungeon before the mission/planet selection surface has
                  * been shown. */
-                captive_holamap_reset(gs.mission_seed);
+                captive_holamap_reset(gs.mission_seed, gs.captive_discovery_mask);
                 gs.mode = STATE_HOLAMAP;
             }
             if (captive_dungeon_requested) {
@@ -4848,7 +4861,7 @@ int main(int argc, char *argv[]) {
                             }
                             /* Starting from mission 1 resets the holomap
                              * view after binding its decoded points. */
-                            captive_holamap_reset(gs.mission_seed);
+                            captive_holamap_reset(gs.mission_seed, gs.captive_discovery_mask);
                             /* Captive renders natively, reading its assets
                              * directly from the archive (zip/ADF/ISO) via the
                              * VFS.  OpenCaptive never shells out to DOSBox and
@@ -4952,7 +4965,7 @@ int main(int argc, char *argv[]) {
                                     gs.config = config;
                                     combat_init(&creatures);
                                     puzzle_init(&puzzles);
-                                    captive_holamap_reset(gs.mission_seed);
+                                    captive_holamap_reset(gs.mission_seed, gs.captive_discovery_mask);
                                     gs.mode = STATE_HOLAMAP;
                                 }
                             }
@@ -5041,7 +5054,7 @@ int main(int argc, char *argv[]) {
                         }
                         intro_frame = 0;
                         music_play_for_game(&gs, MUSIC_BASE);
-                        captive_holamap_reset(gs.mission_seed);
+                        captive_holamap_reset(gs.mission_seed, gs.captive_discovery_mask);
                         gs.mode = STATE_HOLAMAP;
                     }
                     break;
@@ -5106,7 +5119,7 @@ int main(int argc, char *argv[]) {
                                      * map_gen output when real Captive media is
                                      * present; keep the authentic holomap path. */
                                 }
-                                captive_holamap_reset(gs.mission_seed);
+                                captive_holamap_reset(gs.mission_seed, gs.captive_discovery_mask);
                                 gs.mode = STATE_HOLAMAP;
                             }
                         }
@@ -5147,7 +5160,7 @@ int main(int argc, char *argv[]) {
                              * decoded, Escape is the safe state change from
                              * this authenticated presentation. */
                             captive_landed_reference_active = false;
-                            captive_holamap_reset(gs.mission_seed);
+                            captive_holamap_reset(gs.mission_seed, gs.captive_discovery_mask);
                             gs.mode = STATE_HOLAMAP;
                             music_play_for_game(&gs, MUSIC_HOLOMAP);
                             break;
@@ -5547,11 +5560,41 @@ int main(int argc, char *argv[]) {
                         }
                     } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                                event.button.button == SDL_BUTTON_LEFT) {
+                        if (!captive_live_session_active && captive_probe_droid >= 0) {
+                            float x, y;
+                            if (window_to_canvas(&renderer, event.button.x, event.button.y,
+                                                 &x, &y) && x >= 3 && x < 147 &&
+                                y >= 35 && y < 147) {
+                                uint8_t type;
+                                if (game_state_drop_planet_probe(&gs,
+                                        (unsigned)captive_probe_droid,
+                                        (unsigned)captive_probe_slot, &type)) {
+                                    holamap_set_discovery_mask(&captive_holamap,
+                                                               gs.captive_discovery_mask);
+                                    (void)holamap_focus_discovery(&captive_holamap, type);
+                                    msg_push(_("Probe reveals a base"), 0xFFFFFF44);
+                                }
+                                captive_probe_droid = captive_probe_slot = -1;
+                                break;
+                            }
+                        }
                         (void)captive_holamap_mouse_move(&renderer,
                                                          &event.button,
                                                          &captive_holamap, &gs);
                     } else if (event.type == SDL_EVENT_KEY_DOWN) {
                         switch (event.key.key) {
+                            case SDLK_P:
+                                if (!captive_live_session_active) {
+                                    captive_probe_droid = captive_probe_slot = -1;
+                                    for (int d = 0; d < 4 && captive_probe_droid < 0; ++d)
+                                        for (int s = 0; s < 10; ++s)
+                                            if (gs.droids[d].items[s] == ITEM_ID_PLANET_PROBE) {
+                                                captive_probe_droid = d;
+                                                captive_probe_slot = s;
+                                                break;
+                                            }
+                                }
+                                break;
                             case SDLK_UP:
                             case SDLK_W:
                             case SDLK_KP_8:
@@ -5974,14 +6017,14 @@ int main(int argc, char *argv[]) {
          * synthetic mission text can never reach the live Captive window. */
         if (gs.game_type == GAME_CAPTIVE &&
             (gs.mode == STATE_GAMEOVER || gs.mode == STATE_VICTORY)) {
-            captive_holamap_reset(gs.mission_seed);
+            captive_holamap_reset(gs.mission_seed, gs.captive_discovery_mask);
             gs.mode = STATE_HOLAMAP;
         }
         if (gs.game_type == GAME_CAPTIVE && gs.mode == STATE_DROID_CONFIG) {
             /* The droid-config screen in this native path is populated from
              * generated GameState defaults, not decoded CAPPO records.  It
              * must never be visible when real Captive media is in use. */
-            captive_holamap_reset(gs.mission_seed);
+            captive_holamap_reset(gs.mission_seed, gs.captive_discovery_mask);
             gs.mode = STATE_HOLAMAP;
         }
 
@@ -6094,7 +6137,7 @@ int main(int argc, char *argv[]) {
                         intro_loaded = false;
                     }
                     music_play_for_game(&gs, MUSIC_BASE);
-                    captive_holamap_reset(gs.mission_seed);
+                    captive_holamap_reset(gs.mission_seed, gs.captive_discovery_mask);
                     gs.mode = STATE_HOLAMAP;
                     break;
                 }
@@ -6109,7 +6152,7 @@ int main(int argc, char *argv[]) {
                             anm_free(&intro_anim);
                             intro_loaded = false;
                             music_play_for_game(&gs, MUSIC_BASE);
-                            captive_holamap_reset(gs.mission_seed);
+                            captive_holamap_reset(gs.mission_seed, gs.captive_discovery_mask);
                             gs.mode = STATE_HOLAMAP;
                             break;
                         }
@@ -6717,6 +6760,10 @@ int main(int argc, char *argv[]) {
                 else if (captive_holamap_reference)
                     holamap_render(&captive_holamap, framebuffer,
                                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                if (captive_probe_droid >= 0)
+                    draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                                  CAPTIVE_ORIGINAL_HEIGHT, 179,
+                                  _("Click the map to drop the probe"), 0xFFFFFF44u, 1);
                 /* Do not add launcher text or a locally simulated cursor;
                  * those are part of the decoded CAPPO navigation surface. */
                 break;
@@ -6975,7 +7022,7 @@ int main(int argc, char *argv[]) {
                  * navigation surface. Liberation has its own verified
                  * intro/menu path and must not inherit this state. */
                 if (gs.game_type == GAME_CAPTIVE)
-                    captive_holamap_reset(gs.mission_seed);
+                    captive_holamap_reset(gs.mission_seed, gs.captive_discovery_mask);
                 gs.mode = gs.game_type == GAME_CAPTIVE ? STATE_HOLAMAP : STATE_GAME;
                 break;
 
@@ -6985,7 +7032,7 @@ int main(int argc, char *argv[]) {
                  * checkpoints; do not paint a generated starfield or status
                  * copy into that runtime. */
                 if (gs.game_type == GAME_CAPTIVE) {
-                    captive_holamap_reset(gs.mission_seed);
+                    captive_holamap_reset(gs.mission_seed, gs.captive_discovery_mask);
                     gs.mode = STATE_HOLAMAP;
                     break;
                 }

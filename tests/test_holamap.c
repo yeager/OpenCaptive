@@ -216,6 +216,18 @@ static void test_landing_target_resolves_set_b_and_duplicate_precedence(void) {
     hm.navigation.x = 580;
     hm.navigation.y = 4660;
     uint16_t resolved = UINT16_MAX;
+    assert(!holamap_landing_target_under_cursor(&hm, &resolved));
+    holamap_set_discovery_mask(&hm, 3u);
+    assert(!holamap_focus_discovery(&hm, 3u));
+    hm.navigation.x = 72;
+    hm.navigation.y = 56;
+    assert(holamap_focus_discovery(&hm, 2u));
+    assert(holamap_landing_target_under_cursor(&hm, &resolved) && resolved == 51);
+    hm.navigation.scale = 8;
+    assert(holamap_focus_discovery(&hm, 2u) && hm.navigation.scale == 8);
+    hm.navigation.scale = 0;
+    hm.navigation.x = 580;
+    hm.navigation.y = 4660;
     assert(holamap_landing_target_under_cursor(&hm, &resolved) && resolved == 51);
     assert(holamap_landing_point_under_cursor(&hm, 51));
     CaptiveNavigationSurfaceSelection selection;

@@ -11,6 +11,22 @@
 #define CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT 26u
 #define CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT 150u
 
+/* CAPPO's reveal routine selects the first undiscovered marker type. */
+static inline bool captive_navigation_marker_discovered(uint16_t mask, uint8_t marker_type) {
+    return marker_type >= 1u && marker_type <= 10u &&
+           (mask & (uint16_t)(1u << (marker_type - 1u))) != 0u;
+}
+static inline bool captive_navigation_next_discovery(uint16_t mask, uint8_t *marker_type) {
+    if (!marker_type) return false;
+    for (uint8_t type = 1u; type <= 10u; ++type) {
+        if (!captive_navigation_marker_discovered(mask, type)) {
+            *marker_type = type;
+            return true;
+        }
+    }
+    return false;
+}
+
 typedef struct {
     /* Raw signed 16.16 deltas as used by CAPPO's transit loop. */
     uint32_t x;

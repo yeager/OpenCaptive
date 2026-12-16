@@ -5,6 +5,7 @@
 #include "captive_dos_map.h"
 #include "captive_gm_translate.h"
 #include "captive_iris.h"
+#include "captive_navigation.h"
 #include "inventory.h"
 #include <stdlib.h>
 #include <string.h>
@@ -32,6 +33,7 @@ void game_state_init(GameState *gs, GameType type, int mission) {
     gs->game_type = type;
     gs->mode = STATE_MENU;
     gs->mission = mission;
+    gs->captive_discovery_mask = 1u;
     gs->base_id = 0;
     gs->selected_droid = 0;
     gs->party_dir = DIR_NORTH;
@@ -237,6 +239,21 @@ bool game_state_new_captive_mission_at_landing(
     GameState *gs, int mission, uint16_t ax, uint16_t bx, uint16_t cx,
     uint16_t dx) {
     return new_captive_mission_with_gm(gs, mission, ax, bx, cx, dx, true);
+}
+
+bool game_state_drop_planet_probe(GameState *gs, unsigned droid, unsigned slot,
+                                  uint8_t *marker_type) {
+    uint8_t type;
+    if (!gs || !marker_type || gs->game_type != GAME_CAPTIVE ||
+        gs->mode != STATE_HOLAMAP || droid >= 4u ||
+        slot >= sizeof(gs->droids[0].items) ||
+        gs->droids[droid].items[slot] != ITEM_ID_PLANET_PROBE ||
+        !captive_navigation_next_discovery(gs->captive_discovery_mask, &type))
+        return false;
+    gs->droids[droid].items[slot] = 0u;
+    gs->captive_discovery_mask |= (uint16_t)(1u << (type - 1u));
+    *marker_type = type;
+    return true;
 }
 
 bool game_state_move_party(GameState *gs, int dx, int dy) {

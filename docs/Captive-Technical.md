@@ -1,5 +1,18 @@
 # Captive technical notes
 
+## Native probe discovery
+
+CAPPO's `CS:E2E4` scans the discovery bits at `DS:92F2` in order using
+the mask table at `DS:1456`. `CS:E3C8` sets the selected bit after the
+reveal animation. The native path retains the ten marker bits in save
+state extension version 4, with older saves starting at the first marker.
+Landing selection checks the mask as in `CS:D62B`. A carried probe can be
+selected with P and dropped by clicking the native map. The view centers on
+the revealed marker at the current zoom. The original animated pan, drag
+interaction and base-computer retrieval remain to be implemented. The
+route-43 diagnostic supplies two probes explicitly to test the discovery
+transaction before entering that route.
+
 > Documentation baseline: v1.1.185. Runtime parity claims remain scoped to the verified boundaries described below.
 
 For the repeatable original-runtime reference procedure, see

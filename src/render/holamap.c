@@ -27,6 +27,7 @@ void holamap_init(Holamap *hm, uint32_t mission_seed) {
     if (!hm) return;
     memset(hm, 0, sizeof(*hm));
     hm->seed = mission_seed;
+    hm->discovery_mask = 1u;
     hm->cursor_x = HOLAMAP_WIDTH / 2;
     hm->cursor_y = HOLAMAP_HEIGHT / 2;
     hm->flight_target_index = UINT16_MAX;
@@ -41,6 +42,10 @@ void holamap_init(Holamap *hm, uint32_t mission_seed) {
         .x = 0x48,
         .y = 0x38,
     };
+}
+
+void holamap_set_discovery_mask(Holamap *hm, uint16_t mask) {
+    if (hm) hm->discovery_mask = (uint16_t)(mask & 0x03FFu);
 }
 
 void holamap_set_navigation_points(
@@ -204,7 +209,8 @@ bool holamap_landing_target_under_cursor(const Holamap *hm,
             }
         }
     }
-    if (resolved_index == 0u || metadata.type == 0u)
+    if (resolved_index == 0u ||
+        !captive_navigation_marker_discovered(hm->discovery_mask, metadata.type))
         return false;
 
     int32_t cursor_world_x = (holamap_signed_word(hm->navigation.x) -
@@ -242,6 +248,54 @@ bool holamap_landing_point_under_cursor(const Holamap *hm,
     uint16_t resolved;
     return holamap_landing_target_under_cursor(hm, &resolved) &&
            resolved == point_index;
+}
+
+bool holamap_focus_discovery(Holamap *hm, uint8_t marker_type) {
+    if (!hm || !hm->navigation_points_valid || hm->navigation.scale > 8u ||
+        !captive_navigation_marker_discovered(hm->discovery_mask, marker_type))
+        return false;
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT; ++i) {
+        bool a = i < CAPTIVE_NAVIGATION_POINT_A_COUNT;
+        size_t index = a ? i : i - CAPTIVE_NAVIGATION_POINT_A_COUNT;
+        CaptiveNavigationPoint p = a ? hm->navigation_points.set_a[index]
+                                     : hm->navigation_points.set_b[index];
+        CaptiveNavigationPointMetadata m = a ? hm->navigation_points.metadata_a[index]
+                                            : hm->navigation_points.metadata_b[index];
+        if (m.type != marker_type) continue;
+        int32_t factor = i + 1u <= 0x32u ? 2 : 1;
+        int32_t wx = -(int32_t)p.x - ((int32_t)m.marker_x - 15) * factor - 4;
+        int32_t wy = -(int32_t)p.y - ((int32_t)m.marker_y - 15) * factor - 4;
+        int32_t step = (int32_t)1 << hm->navigation.scale;
+        uint16_t old_x = hm->navigation.x, old_y = hm->navigation.y;
+        for (int32_t rx = 0; rx <= 8; ++rx) {
+            int32_t x = wx + rx;
+            if (x < -0x2800 || x > 0x2800 || x % step) continue;
+            for (int32_t ry = 0; ry <= 8; ++ry) {
+                int32_t y = wy + ry;
+                if (y < -0x2800 || y > 0x2800 || y % step) continue;
+                hm->navigation.x = (uint16_t)(CAPPO_NAVIGATION_CURSOR_X + x / step);
+                hm->navigation.y = (uint16_t)(CAPPO_NAVIGATION_CURSOR_Y + y / step);
+                uint16_t resolved;
+                if (holamap_landing_target_under_cursor(hm, &resolved) && resolved == i + 1u) {
+                    hm->flight_target_index = UINT16_MAX;
+                    return true;
+                }
+            }
+        }
+        hm->navigation.x = old_x;
+        hm->navigation.y = old_y;
+        /* At coarse zoom a marker need not land on a selectable cursor cell.
+         * Center its nearest screen pixel so zooming can refine the view. */
+        if (wx < -0x2800 || wx > 0x2800 || wy < -0x2800 || wy > 0x2800)
+            return false;
+        int32_t dx = (wx + (wx < 0 ? -step / 2 : step / 2)) / step;
+        int32_t dy = (wy + (wy < 0 ? -step / 2 : step / 2)) / step;
+        hm->navigation.x = (uint16_t)(CAPPO_NAVIGATION_CURSOR_X + dx);
+        hm->navigation.y = (uint16_t)(CAPPO_NAVIGATION_CURSOR_Y + dy);
+        hm->flight_target_index = UINT16_MAX;
+        return true;
+    }
+    return false;
 }
 
 

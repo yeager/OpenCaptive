@@ -25,6 +25,7 @@ static void test_round_trip(void) {
     saved.current_level = 0;
     saved.selected_droid = 2;
     saved.tick = 12345;
+    saved.captive_discovery_mask = 0x001Fu;
     saved.gold = 777;
     saved.droids[2].hp = 37;
     saved.droids[0].character_values[0] = 21;
@@ -91,6 +92,7 @@ static void test_round_trip(void) {
     assert(loaded.party_x == 11 && loaded.party_y == 7);
     assert(loaded.party_dir == DIR_EAST && loaded.selected_droid == 2);
     assert(loaded.tick == 12345 && loaded.droids[2].hp == 37);
+    assert(loaded.captive_discovery_mask == saved.captive_discovery_mask);
     for (int i = 0; i < 4; ++i)
         assert(loaded.droids[i].items[0] == ITEM_ID_DROID_CHIP);
     assert(loaded.droids[0].shield == 58 && loaded.droids[0].shield_hp == 123);

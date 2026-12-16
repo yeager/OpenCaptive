@@ -175,6 +175,7 @@ typedef struct {
     // Mission
     int         base_id;
     uint32_t    mission_seed;
+    uint16_t    captive_discovery_mask; /* CAPPO holomap marker discoveries */
     int         generators_total;
     int         generators_destroyed;
     int         gold;
@@ -255,6 +256,9 @@ bool game_state_new_captive_mission_at_landing(
  * and is not a wall or closed door. The game loop handles creature and puzzle
  * effects around this shared movement gate. */
 bool game_state_move_party(GameState *gs, int dx, int dy);
+/* Drop a carried probe on the space holomap. Returns the revealed marker type. */
+bool game_state_drop_planet_probe(GameState *gs, unsigned droid, unsigned slot,
+                                  uint8_t *marker_type);
 /* Advance the native input throttle by one game tick. */
 void game_state_tick_move_cooldown(GameState *gs);
 /* Advance the native Captive input throttle using elapsed host milliseconds. */
