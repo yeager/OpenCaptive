@@ -49,4 +49,21 @@ bool captive_cappo_spawn_resolve(const uint8_t *module, size_t size,
                                  CaptiveCappoSpawnPlacement out[CAPTIVE_CAPPO_SPAWN_ROWS * 3u],
                                  size_t *count, bool *special_path);
 
+typedef struct {
+    CaptiveCappoSpawnPlacement placements[CAPTIVE_CAPPO_SPAWN_ROWS * 3u];
+    size_t count;
+    uint8_t selector_flags; /* bits added to the instance's second byte */
+    bool special_path;
+} CaptiveCappoSpawnInstanceResult;
+
+/* Resolve CS:99C5's ordered eight-byte instances. group_flags is byte 5
+ * of the GM group header. Instance bytes remain unchanged. Output may be
+ * partially written on failure, but the random word is committed only on
+ * success. The separate object-event handler is not executed. */
+bool captive_cappo_spawn_resolve_group(
+    const uint8_t *module, size_t size, uint8_t group_flags,
+    const uint8_t *instances, size_t instance_count, uint8_t direction,
+    uint16_t *random_word, CaptiveCappoSpawnInstanceResult *out,
+    size_t capacity);
+
 #endif

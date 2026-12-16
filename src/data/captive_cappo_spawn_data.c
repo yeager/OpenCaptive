@@ -108,3 +108,35 @@ bool captive_cappo_spawn_resolve(const uint8_t *module, size_t size,
     *special_path = slot >= 0 && template.special_path;
     return true;
 }
+
+bool captive_cappo_spawn_resolve_group(
+    const uint8_t *module, size_t size, uint8_t group_flags,
+    const uint8_t *instances, size_t instance_count, uint8_t direction,
+    uint16_t *random_word, CaptiveCappoSpawnInstanceResult *out,
+    size_t capacity) {
+    if (!module || !random_word || direction >= 4u || instance_count > capacity ||
+        instance_count > SIZE_MAX / 8u || (instance_count && (!instances || !out)))
+        return false;
+    uint16_t rng = *random_word;
+    for (size_t i = 0; i < instance_count; ++i) {
+        CaptiveCappoSpawnInstanceResult result = {0};
+        const uint8_t *instance = instances + i * 8u;
+        uint8_t placement;
+        if ((group_flags & 0x10u) && captive_cappo_spawn_direction_placement(
+                module, size, direction, instance[1], &placement)) {
+            if (!captive_cappo_spawn_resolve(module, size, instance[0], instance[1],
+                    instance[5], direction, &rng, result.placements,
+                    &result.count, &result.special_path)) return false;
+            if (result.count || result.special_path)
+                result.selector_flags = (uint8_t)(0x20u |
+                    ((result.count && (group_flags & 4u)) ? 0x80u : 0u));
+        } else if ((group_flags & 0x10u) &&
+                   (0x0E3Fu * 16u + 0xA32Fu > size ||
+                    size - (0x0E3Fu * 16u + 0xA32Fu) < 32u)) {
+            return false;
+        }
+        out[i] = result;
+    }
+    *random_word = rng;
+    return true;
+}

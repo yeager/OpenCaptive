@@ -391,6 +391,13 @@ BUILD/captive_cappo_unpack`. It requires Python Unicorn and a C compiler.
 The comparison intercepts object-event calls and the writer itself, so it
 does not verify slot allocation, event side effects or live initialization.
 
+The group resolver also ports the `CS:99C5` header gate and ordered traversal
+of eight-byte GM instances. It reports selector flag changes per instance and
+threads the random word through the group. The Unicorn comparison additionally
+checks 500 generated groups for writer order, selector changes, final random
+state and the special-path flag. Direction and initial random state still come
+from the caller. Object events and the special handler remain unimplemented.
+
 `captive_navigation_exe_check --spawn-templates CAPPO.EXE` checks the
 pointer table and reports populated, empty and special entries without
 exporting original data. The decoder is not yet used to populate the dungeon.

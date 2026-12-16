@@ -27,6 +27,86 @@ class Placement(c.Structure):
                 ("packed", c.c_uint8), ("value", c.c_uint16)]
 
 
+class InstanceResult(c.Structure):
+    _fields_ = [("placements", Placement * 9), ("count", c.c_size_t),
+                ("flags", c.c_uint8), ("special", c.c_bool)]
+
+
+def compare_groups(module, library):
+    fn = library.captive_cappo_spawn_resolve_group
+    fn.argtypes = [c.c_void_p, c.c_size_t, c.c_uint8, c.c_void_p, c.c_size_t,
+                   c.c_uint8, c.POINTER(c.c_uint16), c.POINTER(InstanceResult), c.c_size_t]
+    fn.restype = c.c_bool
+    buffer = c.create_string_buffer(module)
+    rng = random.Random(919)
+    cs, ds = 0x1000, 0x1E3F
+    base = ds * 16
+    for case in range(500):
+        direction = rng.randrange(4)
+        flags = rng.choice((0, 0x10, 0x14))
+        n = rng.randrange(1, 8)
+        instances = bytearray()
+        for _ in range(n):
+            selector = rng.choice(module[0x0E3F * 16 + 0xA30F + direction * 8:
+                                         0x0E3F * 16 + 0xA30F + direction * 8 + 6])
+            instances.extend((rng.randrange(64), selector & 31, 0, 0, 0, rng.randrange(256), 0, 0))
+        seed = rng.randrange(65536)
+        word = c.c_uint16(seed)
+        out = (InstanceResult * n)()
+        raw = c.create_string_buffer(bytes(instances))
+        if not fn(buffer, len(module), flags, raw, n, direction, c.byref(word), out, n):
+            raise AssertionError(f"Native group rejected case {case}")
+        expected = [(p.source, p.ordinal, p.packed, p.value)
+                    for result in out for p in result.placements[:result.count]]
+        cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+        cpu.mem_map(0, 0x100000)
+        cpu.mem_write(cs * 16, module)
+        cpu.mem_write(base + 0xB005, bytes([flags]))
+        cpu.mem_write(base + 0xB008, bytes(instances))
+        cpu.mem_write(base + 0x8D8B, seed.to_bytes(2, "little"))
+        cpu.mem_write(0x80000 + 0xFF00, b"\x00\x01")
+        for reg, value in ((UC_X86_REG_CS, cs), (UC_X86_REG_DS, ds),
+                           (UC_X86_REG_SS, 0x8000), (UC_X86_REG_SP, 0xFF00),
+                           (UC_X86_REG_SI, 0xB000), (UC_X86_REG_BP, 8 + n * 8),
+                           (UC_X86_REG_DX, direction), (UC_X86_REG_CX, 0x1234)):
+            cpu.reg_write(reg, value)
+        actual = []
+
+        def hook(machine, address, _size, _user):
+            ip = address - cs * 16
+            if ip == 0x100:
+                machine.emu_stop()
+            elif ip in (0x4FD1, 0xA029):
+                if ip == 0x4FD1:
+                    si = machine.reg_read(UC_X86_REG_SI)
+                    dx = machine.reg_read(UC_X86_REG_DX)
+                    bx = machine.reg_read(UC_X86_REG_BX)
+                    actual.append((machine.mem_read(base + si + 1, 1)[0],
+                                   machine.mem_read(base + si + 3, 1)[0],
+                                   ((dx & 3) << 6) | (bx & 255),
+                                   machine.reg_read(UC_X86_REG_BP)))
+                sp = machine.reg_read(UC_X86_REG_SP)
+                ss = machine.reg_read(UC_X86_REG_SS)
+                ret = int.from_bytes(machine.mem_read(ss * 16 + sp, 2), "little")
+                machine.reg_write(UC_X86_REG_SP, (sp + 2) & 65535)
+                machine.reg_write(UC_X86_REG_IP, ret)
+
+        cpu.hook_add(UC_HOOK_CODE, hook)
+        cpu.emu_start(cs * 16 + 0x99C5, 0, count=100000)
+        actual_rng = int.from_bytes(cpu.mem_read(base + 0x8D8B, 2), "little")
+        special = int.from_bytes(cpu.mem_read(base + 0x92F4, 2), "little") == 1
+        selectors = [cpu.mem_read(base + 0xB009 + i * 8, 1)[0] for i in range(n)]
+        expected_selectors = [instances[i * 8 + 1] | out[i].flags for i in range(n)]
+        if (actual, actual_rng, special, selectors) != (
+                expected, word.value, any(r.special for r in out), expected_selectors):
+            raise AssertionError(f"Group mismatch in case {case}: "
+                                 f"writes {len(actual)}/{len(expected)}, rng {actual_rng}/{word.value}, "
+                                 f"special {special}/{any(r.special for r in out)}, "
+                                 f"selectors {selectors}/{expected_selectors}, "
+                                 f"first difference {next(((a, b) for a, b in zip(actual, expected) if a != b), None)}")
+    return 500
+
+
 def compare(module, library):
     fn = library.captive_cappo_spawn_resolve
     fn.argtypes = [c.c_void_p, c.c_size_t, c.c_uint8, c.c_uint8, c.c_uint8,
@@ -114,8 +194,12 @@ def main():
                         "-I", str(root / "include"),
                         str(root / "src/data/captive_cappo_spawn_data.c"),
                         "-o", str(library_path)], check=True)
-        cases = compare(module_path.read_bytes(), c.CDLL(str(library_path)))
+        module = module_path.read_bytes()
+        library = c.CDLL(str(library_path))
+        cases = compare(module, library)
+        groups = compare_groups(module, library)
     print(f"CAPPO placement writer arguments matched in {cases} cases")
+    print(f"CAPPO ordered instance groups matched in {groups} cases")
 
 
 if __name__ == "__main__":

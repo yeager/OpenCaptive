@@ -66,6 +66,27 @@ int main(void) {
     assert(captive_cappo_spawn_resolve(module, size, 7u, 9u, 0u, 1u,
                                       &random_word, resolved, &count, &special));
     assert(special && count == 0u);
+    uint8_t instances[16] = {7u, 9u, 0u, 0u, 0u, 255u,
+                             0u, 0u, 7u, 31u, 0u, 0u, 0u, 255u, 0u, 0u};
+    CaptiveCappoSpawnInstanceResult results[2];
+    module[base + 0xA3B0u] = 1u;
+    random_word = 0u;
+    assert(captive_cappo_spawn_resolve_group(module, size, 0x14u, instances,
+                                             2u, 1u, &random_word, results, 2u));
+    assert(results[0].count == 3u && results[0].selector_flags == 0xA0u);
+    assert(results[1].count == 0u && results[1].selector_flags == 0u);
+    assert(random_word == 0x29u);
+    assert(captive_cappo_spawn_resolve_group(module, size, 0u, instances,
+                                             2u, 1u, &random_word, results, 2u));
+    assert(results[0].count == 0u && random_word == 0x29u);
+    assert(!captive_cappo_spawn_resolve_group(module, size, 0x10u, instances,
+                                              2u, 1u, &random_word, results, 1u));
+    assert(random_word == 0x29u);
+    module[base + 0xA3B0u] = 0xFFu;
+    assert(captive_cappo_spawn_resolve_group(module, size, 0x14u, instances,
+                                             2u, 1u, &random_word, results, 2u));
+    assert(results[0].special_path && results[0].selector_flags == 0x20u);
+    assert(!results[1].special_path && results[1].selector_flags == 0u);
     free(module);
     return 0;
 }
