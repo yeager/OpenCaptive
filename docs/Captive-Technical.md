@@ -2197,6 +2197,9 @@ panel now connects the chip and assigns the name, and starting energy is
 decoded from the local executable. Health and body component mappings remain
 unresolved. The SDL flow check connects and names all four droids and verifies
 their saved state after a process restart.
+While a chip is selected, the native panel accepts only the head socket as
+the next action. It checks that the selected inventory entry still contains
+the chip before opening the name editor. Cancelling leaves the chip intact.
 Unit tests that exercise droid combat or saves install an explicit test-only
 party fixture; Liberation's existing compatibility initialization is
 unchanged.

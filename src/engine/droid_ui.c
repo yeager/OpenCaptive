@@ -278,17 +278,25 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
             return true;
         case 0x0D: {
             Droid *d = &gs->droids[ui->droid_idx];
+            /* Keep the pending chip transaction intact until the head
+             * socket is selected or the player cancels it. */
+            if (gs->game_type == GAME_CAPTIVE && ui->chip_slot >= 0) {
+                if (ui->chip_slot >= (int)sizeof(d->items) ||
+                    d->chip_installed || d->items[ui->chip_slot] != ITEM_ID_DROID_CHIP) {
+                    ui->chip_slot = -1;
+                    return false;
+                }
+                if (ui->ui_mode != DROID_UI_EQUIP || ui->cursor != 0)
+                    return false;
+                ui->entering_name = true;
+                ui->name_entry[0] = '\0';
+                return true;
+            }
             if (gs->game_type == GAME_CAPTIVE && ui->ui_mode == DROID_UI_INVENTORY &&
                 d->items[ui->cursor] == ITEM_ID_DROID_CHIP && !d->chip_installed) {
                 ui->chip_slot = ui->cursor;
                 ui->ui_mode = DROID_UI_EQUIP;
                 ui->cursor = 0;
-                return true;
-            }
-            if (gs->game_type == GAME_CAPTIVE && ui->ui_mode == DROID_UI_EQUIP &&
-                ui->cursor == 0 && ui->chip_slot >= 0) {
-                ui->entering_name = true;
-                ui->name_entry[0] = '\0';
                 return true;
             }
             if (ui->ui_mode == DROID_UI_INVENTORY) {
