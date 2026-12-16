@@ -12,7 +12,7 @@ cleanup() {
     rmdir "$save_dir" 2>/dev/null || echo "Route check directory remains: $save_dir" >&2
 }
 trap cleanup EXIT
-for route in 43 108 124 136; do
+for route in 1 43 108 124 136; do
     OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR="$save_dir" \
     SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
         "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check "$route"
@@ -35,3 +35,23 @@ for route in 60 68 88 128 140; do
         exit 1
     fi
 done
+
+# Optional full Mission 0001 point-table audit. Unmarked entries must remain
+# unselectable, and every marked entry is checked above.
+if [ "${CAPTIVE_EXHAUSTIVE_ROUTES:-0}" = 1 ]; then
+    for route in $(seq 1 150); do
+        case "$route" in
+            1|43|60|68|88|108|124|128|136|140) continue ;;
+        esac
+        if output=$(SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+            "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check "$route" 2>&1); then
+            echo "Unexpectedly accepted unmarked route $route" >&2
+            exit 1
+        fi
+        if ! printf '%s\n' "$output" | grep -qF "Native point $route route audit: no landing marker"; then
+            echo "Unexpected result for unmarked route $route" >&2
+            exit 1
+        fi
+    done
+    echo "All Mission 0001 point-table entries audited"
+fi

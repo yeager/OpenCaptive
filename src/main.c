@@ -1986,7 +1986,11 @@ static bool captive_route_check_save_roundtrip(
         save_game(gs, creatures, puzzles, path) &&
         load_game(restored, actors, restored_puzzles, path);
     if (ok) {
-        ok = restored->mission == gs->mission &&
+        ok = restored->mode == STATE_GAME &&
+            restored->game_type == gs->game_type &&
+            restored->current_level == gs->current_level &&
+            restored->num_levels == gs->num_levels &&
+            restored->mission == gs->mission &&
             restored->mission_seed == gs->mission_seed &&
             restored->base_id == gs->base_id &&
             restored->party_x == gs->party_x && restored->party_y == gs->party_y &&
@@ -2009,6 +2013,30 @@ static bool captive_route_check_save_roundtrip(
             const Creature *a = &creatures->creatures[i], *b = &actors->creatures[i];
             ok = a->type == b->type && a->x == b->x && a->y == b->y &&
                 a->hp == b->hp && a->active == b->active;
+        }
+        /* A restored dungeon must retain its movement rules as well as its
+         * coordinates. Exercise one available step on the restored state. */
+        static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+        int step_direction = -1;
+        for (int d = 0; ok && d < 4; ++d) {
+            int x = gs->party_x + dx[d], y = gs->party_y + dy[d];
+            bool before = game_state_can_move_party(gs, dx[d], dy[d]);
+            bool after = game_state_can_move_party(restored, dx[d], dy[d]);
+            ok = before == after;
+            if (x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT)
+                ok = ok && combat_cell_occupied(creatures, gs->current_level, x, y) ==
+                    combat_cell_occupied(actors, restored->current_level, x, y);
+            if (before && step_direction < 0 &&
+                !combat_cell_occupied(actors, restored->current_level, x, y))
+                step_direction = d;
+        }
+        if (ok && step_direction >= 0) {
+            int d = step_direction;
+            ok = game_state_move_party(restored, dx[d], dy[d]) &&
+                restored->party_x == gs->party_x + dx[d] &&
+                restored->party_y == gs->party_y + dy[d];
+        } else {
+            ok = false;
         }
     }
     free(restored_puzzles);

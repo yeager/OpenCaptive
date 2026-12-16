@@ -5243,8 +5243,15 @@ leave position and flags unchanged.
 
 ### Save and resume on additional landing routes
 
-The native route verifier now saves each supported additional landing after
+The native route verifier now saves each supported landing after
 a movement step and reloads it from an isolated temporary directory. It
 compares party location, generator parameters, map cell provenance and
 creature positions. An existing destination is preserved. The check does
 not verify unsupported routes or original CAPPO landing parity.
+
+
+The restored state is checked for movement and occupancy parity, followed
+by an actual step. Set `CAPTIVE_EXHAUSTIVE_ROUTES=1` when running
+`tools/verify_captive_routes.sh` to audit every Mission 0001 point-table
+entry, including entries without landing markers. This audit covers the
+local first mission only.
