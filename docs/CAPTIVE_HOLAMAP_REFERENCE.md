@@ -964,3 +964,8 @@ remains readable with its original orbit-only checkpoint rules.
 The save tests cover each transit phase. The local menu-to-dungeon flow also
 saves and reloads an active flight before continuing to orbit and landing.
 Live DOSBox sessions remain outside this native save path.
+
+Run `tools/verify_captive_transit_continue.sh DATA_DIR BUILD_DIR` to verify
+the restart path with local data. The check saves during transit, launches
+a fresh process, selects Continue, focuses the destination with L and lands
+with keypad 9. It uses an isolated temporary save directory.

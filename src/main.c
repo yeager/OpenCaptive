@@ -5664,6 +5664,47 @@ int main(int argc, char *argv[]) {
                 }
             } else if (captive_continue_check_requested &&
                        captive_flow_check_stage == 1u &&
+                       getenv("OPEN_CAPTIVE_TRANSIT_CHECK") &&
+                       gs.mode == STATE_SPACE_FLIGHT) {
+                if (!captive_native_flight_active || !captive_native_flight.active ||
+                    captive_native_flight.phase < 1u || captive_native_flight.phase > 5u ||
+                    captive_native_flight.route_index != 1u ||
+                    gs.captive_ship_x_16_16 != captive_native_flight.ship_x_16_16 ||
+                    gs.captive_ship_y_16_16 != captive_native_flight.ship_y_16_16) {
+                    fprintf(stderr, "Continue did not restore the native flight\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                printf("Continue restored native transit after process restart\n");
+                captive_flow_check_stage = 61u;
+            } else if (captive_continue_check_requested &&
+                       captive_flow_check_stage == 61u && gs.mode == STATE_ORBIT) {
+                if (!captive_orbit_arrived || captive_native_flight.route_index != 1u) {
+                    fprintf(stderr, "Resumed flight did not reach the selected orbit\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                /* The saved flight may have started at a coarse map scale.
+                 * Focus the selected route before requesting LAND. */
+                const SDL_Keycode keys[] = {SDLK_L, SDLK_KP_9};
+                pushed = captive_flow_push_keys(keys, 2u);
+                if (pushed) captive_flow_check_stage = 62u;
+            } else if (captive_continue_check_requested &&
+                       captive_flow_check_stage == 62u && gs.mode == STATE_GAME) {
+                if (gs.captive_route_index != 1u || gs.num_levels != 1) {
+                    fprintf(stderr, "Resumed flight landed at the wrong base\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                printf("Resumed native transit reached orbit and landed at base 1\n");
+                running = false;
+                exit_status = 0;
+                break;
+            } else if (captive_continue_check_requested &&
+                       captive_flow_check_stage == 1u &&
                        gs.mode == STATE_GAME && gs.game_type == GAME_CAPTIVE) {
                 bool roster_ok = true;
                 for (unsigned i = 0; i < 4u; ++i)
@@ -5929,11 +5970,24 @@ int main(int argc, char *argv[]) {
                        SDL_GetTicks() - captive_flow_check_cancel_start_ms >= 250u) {
                 captive_flow_saved_flight = captive_native_flight;
                 const SDL_Keycode keys[] = {SDLK_F5, SDLK_F9};
-                pushed = captive_flow_push_keys(keys, 2u);
+                pushed = captive_flow_push_keys(keys,
+                    getenv("OPEN_CAPTIVE_TRANSIT_CHECK") ? 1u : 2u);
                 if (pushed) captive_flow_check_stage = 60u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 60u) {
                 const CaptiveNavigationFlight *saved = &captive_flow_saved_flight;
+                if (getenv("OPEN_CAPTIVE_TRANSIT_CHECK")) {
+                    if (strcmp(captive_save_notice, _("Game saved")) != 0) {
+                        fprintf(stderr, "Could not save native transit for restart\n");
+                        running = false;
+                        exit_status = 1;
+                    } else {
+                        printf("Native transit saved for process restart\n");
+                        running = false;
+                        exit_status = 0;
+                    }
+                    break;
+                }
                 if (gs.mode != STATE_SPACE_FLIGHT || !captive_native_flight_active ||
                     !captive_native_flight.active ||
                     captive_native_flight.phase != saved->phase ||
