@@ -93,6 +93,22 @@ active-map snapshot does not provide that evidence.
 The optional local Unicorn comparison now exercises `CS:6284` for 444 direct
 cell and direction combinations against the native predicate. All matched.
 It excludes record-dependent cells and the separate player marker-bit gate.
+
+The position-dependent lookup is modeled separately by
+`captive_step_record_blocks`. CAPPO searches four records by destination
+position, in descending address order. For `0x1B`, a missing record or a
+matching state of 0 or 1 blocks the step. For `0x50..0x5F`, only a matching
+state of 0 or 1 blocks it. The caller must supply the appropriate list and
+handle the high-bit gate independently.
+
+```sh
+python3 tools/verify_captive_step_records.py LOCAL_CAPPO_EXE BUILD_DIR/captive_step_fingerprint
+```
+
+The local comparison checks 1,632 synthetic cases across both lists and all
+directions. The harness relocates the lookup segment to the caller's segment.
+The native dungeon still uses conservative blocking until the live record
+lists and their updates are authenticated.
 Use the following with a local CAPPO executable and the built helper.
 
 ```sh

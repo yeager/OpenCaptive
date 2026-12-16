@@ -105,6 +105,16 @@ static void test_wall_predicate(void) {
     assert(captive_gm_cell_blocks_step(0x39u, 1, 0));
     assert(captive_gm_cell_blocks_step(0x39u, -1, 0));
     assert(captive_gm_cell_blocks_step(0xB8u, 1, 0));
+    CaptiveStepRecord records[4] = {
+        {0x1020u, 2u}, {0x1020u, 0u}, {0x1021u, 1u}, {0x1022u, 255u}
+    };
+    assert(!captive_step_record_blocks(0x1Bu, 0x1020u, records));
+    assert(captive_step_record_blocks(0x1Bu, 0x1021u, records));
+    assert(captive_step_record_blocks(0x1Bu, 0x1023u, records));
+    assert(!captive_step_record_blocks(0x50u, 0x1023u, records));
+    assert(captive_step_record_blocks(0x5Fu, 0x1021u, records));
+    assert(!captive_step_record_blocks(0x50u, 0x1022u, records));
+    assert(!captive_step_record_blocks(0x20u, 0x1021u, records));
 }
 
 int main(void) {

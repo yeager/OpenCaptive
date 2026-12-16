@@ -6,6 +6,22 @@
 int main(int argc, char **argv) {
     static const int dx[4] = {0, 1, 0, -1};
     static const int dy[4] = {-1, 0, 1, 0};
+    if (argc == 2 && !strcmp(argv[1], "--record-cases")) {
+        unsigned code, position, keys[4], states[4];
+        while (scanf("%u %u", &code, &position) == 2) {
+            CaptiveStepRecord records[4];
+            if (code > 255u || position > 65535u) return 2;
+            for (unsigned i = 0; i < 4u; ++i) {
+                if (scanf("%u %u", &keys[i], &states[i]) != 2 ||
+                    keys[i] > 65535u || states[i] > 255u) return 2;
+                records[i].position = (uint16_t)keys[i];
+                records[i].state = (uint8_t)states[i];
+            }
+            printf("%d\n", captive_step_record_blocks((uint8_t)code,
+                (uint16_t)position, records));
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--landing")) {
         uint8_t input[2050];
         if (fread(input, 1, sizeof(input), stdin) != sizeof(input) ||
