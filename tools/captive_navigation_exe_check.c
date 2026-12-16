@@ -1,3 +1,4 @@
+#include "pl5_decoder.h"
 #include "captive_cappo_navigation_data.h"
 
 #include "captive_dos_map.h"
@@ -39,6 +40,19 @@ static uint8_t *read_file(const char *path, size_t *size) {
     fclose(file);
     *size = (size_t)length;
     return data;
+}
+
+static int check_scale5_label(const char *path) {
+    size_t size = 0u;
+    uint8_t *exe = read_file(path, &size);
+    CaptiveCappoScale5Label label = {0};
+    bool ok = exe && captive_cappo_scale5_label_from_exe(exe, size, &label) &&
+              label.valid && label.advance_16_16 == 0x14000u &&
+              label.offset_x == -3 && label.offset_y == 2 &&
+              label.palette_index < PL5_COLORS && strlen(label.text) == 7u;
+    printf("CAPPO scale-5 label layout: %s\n", ok ? "verified" : "invalid");
+    free(exe);
+    return ok ? 0 : 1;
 }
 
 static int report_exe_styles(const char *path) {
@@ -246,6 +260,8 @@ static int report_starting_energy(const char *path) {
 int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "--starting-energy") == 0)
         return report_starting_energy(argv[2]);
+    if (argc == 3 && strcmp(argv[1], "--scale5-label") == 0)
+        return check_scale5_label(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--styles") == 0)
         return report_exe_styles(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--transit-tables") == 0)

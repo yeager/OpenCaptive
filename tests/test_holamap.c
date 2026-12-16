@@ -383,7 +383,7 @@ static void test_authentic_scale6_point_callbacks(void) {
     free(rgba);
 }
 
-static void test_scale5_fails_closed_until_d710_metadata_is_ported(void) {
+static void test_scale5_label_and_callback_gate(void) {
     Holamap hm;
     CaptiveNavigationPointSets points = {0};
     CaptiveDosNavigationRelativePoint pattern[8] = {{0}};
@@ -415,12 +415,21 @@ static void test_scale5_fails_closed_until_d710_metadata_is_ported(void) {
     assert(hm.navigation_symbol_limit == 0x96);
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH,
                    DOS_VGA_FRAME_HEIGHT);
-    /* The live scale-5 sweep has C442!=0/C444=0x96, but the callback-frame
-     * comparison shows further D710 metadata output. Keep the native view on
-     * its captured reference frame until that continuation is ported. */
+    /* Missing label data keeps the view on the reference frame. */
     assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 76U] == 0xFF4488CCU);
     assert(framebuffer[92U * DOS_VGA_FRAME_WIDTH + 85U] == 0xFF000000U);
-    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 91U] == 0xFF000000U);
+    CaptiveCappoScale5Label label = {
+        .text = "ABC", .advance_16_16 = 0x14000u,
+        .offset_x = -3, .offset_y = 2, .palette_index = 8, .valid = true
+    };
+    holamap_set_scale5_label(&hm, &label);
+    holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+    assert(framebuffer[92U * DOS_VGA_FRAME_WIDTH + 85U] == 0xFF4488CCU);
+    assert(framebuffer[93U * DOS_VGA_FRAME_WIDTH + 80U] == pl5_default_palette[8]);
+    assert(framebuffer[93U * DOS_VGA_FRAME_WIDTH + 81U] == pl5_default_palette[8]);
+    assert(framebuffer[93U * DOS_VGA_FRAME_WIDTH + 82U] == pl5_default_palette[8]);
+    /* Set B uses the single-pixel callback at this scale. */
+    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 91U] == 0xFF4488CCU);
 
     hm.navigation_symbol_mode = 1u;
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH,
@@ -751,7 +760,7 @@ int main(void) {
     test_reference_points_are_independent_of_current_seed();
     test_authentic_scale7_points_follow_zoom();
     test_authentic_scale6_point_callbacks();
-    test_scale5_fails_closed_until_d710_metadata_is_ported();
+    test_scale5_label_and_callback_gate();
     test_authentic_scale3_symbol_and_eight_point_callbacks();
     test_authentic_scale0124_symmetric_callbacks();
     test_zoom_does_not_substitute_sparse_reference_frames();

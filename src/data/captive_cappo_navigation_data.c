@@ -419,6 +419,45 @@ bool captive_cappo_navigation_transit_tables_from_exe(
     return ok;
 }
 
+bool captive_cappo_scale5_label_from_exe(
+    const uint8_t *packed_exe, size_t packed_size, CaptiveCappoScale5Label *label) {
+    if (!label) return false;
+    uint8_t *module = NULL;
+    size_t size = 0u;
+    if (!captive_cappo_load_module_from_exe(packed_exe, packed_size,
+                                           &module, &size)) return false;
+    const size_t base = (size_t)CAPPO_NAVIGATION_DGROUP * 16u;
+    CaptiveCappoScale5Label decoded = {0};
+    bool ok = base + 0xC842u + 4u <= size && base + 0xCA50u +
+              sizeof(decoded.text) <= size && 0x10ADu + 0x18u < size;
+    size_t length = 0u;
+    if (ok) {
+        while (length < sizeof(decoded.text) - 1u &&
+               module[base + 0xCA50u + length] != 0u) {
+            decoded.text[length] = (char)module[base + 0xCA50u + length];
+            ++length;
+        }
+        ok = length > 0u && module[base + 0xCA50u + length] == 0u;
+    }
+    if (ok) {
+        /* D710 uses BX=8 after subtracting two from the callback's 10.
+         * D681 returns the fixed string and D78D centers its origin.
+         * D29B uses the 16.16 advance and plots one dot per non-space
+         * character at this style. */
+        uint16_t scale = read_u16(module + base + 0xC4C8u);
+        decoded.offset_x = -(int16_t)(((length - 1u) * scale) >> 3u);
+        decoded.offset_y = (int16_t)read_u16(module + base + 0xC4DCu);
+        decoded.advance_16_16 = (uint32_t)read_u16(module + base + 0xC842u) |
+            ((uint32_t)read_u16(module + base + 0xC844u) << 16u);
+        decoded.palette_index = (uint8_t)(module[0x10ADu + 0x18u] >> 4u);
+        decoded.valid = decoded.advance_16_16 != 0u;
+        ok = decoded.valid;
+    }
+    if (ok) *label = decoded;
+    free(module);
+    return ok;
+}
+
 bool captive_cappo_navigation_glyphs_from_exe(
     const uint8_t *packed_exe, size_t packed_size, uint16_t style_offset,
     CaptiveCappoNavigationGlyph glyphs[CAPTIVE_CAPPO_NAV_GLYPH_COUNT]) {

@@ -58,6 +58,13 @@ void holamap_set_reference_navigation_points(
     hm->reference_navigation_points_valid = true;
 }
 
+void holamap_set_scale5_label(Holamap *hm, const CaptiveCappoScale5Label *label) {
+    if (!hm || !label || !label->valid || !label->advance_16_16 ||
+        !memchr(label->text, 0, sizeof(label->text)) ||
+        label->palette_index >= PL5_COLORS) return;
+    hm->scale5_label = *label;
+}
+
 void holamap_set_eight_point_pattern(
     Holamap *hm, const CaptiveDosNavigationRelativePoint pattern[8]) {
     if (!hm || !pattern) return;
@@ -487,6 +494,22 @@ static void holamap_draw_symmetric_symbol(
     }
 }
 
+static void holamap_draw_scale5_label(const Holamap *hm, uint32_t *framebuffer,
+                                      int width, int height,
+                                      uint16_t x, uint16_t y) {
+    const CaptiveCappoScale5Label *label = &hm->scale5_label;
+    uint32_t position = (uint32_t)(uint16_t)(x + label->offset_x) << 16u;
+    uint16_t row = (uint16_t)(y + label->offset_y);
+    uint32_t color = pl5_default_palette[label->palette_index];
+    /* At style 8 D29B plots a single point for each non-space character. */
+    for (size_t i = 0; i < sizeof(label->text) && label->text[i]; ++i) {
+        if (label->text[i] != ' ')
+            holamap_draw_work_point(framebuffer, width, height,
+                                    (uint16_t)(position >> 16u), row, color);
+        position += label->advance_16_16;
+    }
+}
+
 static bool holamap_render_navigation_points(const Holamap *hm,
                                              uint32_t *framebuffer,
                                              int fb_width, int fb_height) {
@@ -505,13 +528,17 @@ static bool holamap_render_navigation_points(const Holamap *hm,
                   hm->eight_point_pattern_valid &&
                   hm->navigation_symbol_mode != 0u &&
                   hm->navigation_symbol_limit == 0x97u;
+    bool scale5 = hm && hm->navigation.scale == 5u &&
+                  hm->eight_point_pattern_valid && hm->scale5_label.valid &&
+                  hm->navigation_symbol_mode == 0xFFu &&
+                  hm->navigation_symbol_limit == 0x96u;
     if (!hm || !framebuffer || !hm->navigation_points_valid ||
-        ((!scale0124 && !scale3) &&
+        ((!scale0124 && !scale3 && !scale5) &&
          (hm->navigation.scale < 6u || hm->navigation.scale > 8u)) ||
         ((hm->navigation.scale == 0u || hm->navigation.scale == 1u ||
           hm->navigation.scale == 4u) && !scale0124) ||
         (hm->navigation.scale == 3u && !scale3) ||
-        hm->navigation.scale == 5u ||
+        (hm->navigation.scale == 5u && !scale5) ||
         hm->reference_width != DOS_VGA_FRAME_WIDTH ||
         hm->reference_height != DOS_VGA_FRAME_HEIGHT ||
         fb_width != DOS_VGA_FRAME_WIDTH || fb_height != DOS_VGA_FRAME_HEIGHT ||
@@ -621,6 +648,20 @@ static bool holamap_render_navigation_points(const Holamap *hm,
                 hm->symmetric_patterns[set], count, color);
             continue;
         }
+        if (scale5) {
+            int16_t origin_x = (int16_t)current[i].x;
+            int16_t origin_y = (int16_t)current[i].y;
+            if (origin_x < -16 || origin_x > 159 ||
+                origin_y <= -16 || origin_y > 127) continue;
+            for (size_t vector = 0; vector < 8u; ++vector)
+                holamap_draw_work_point(framebuffer, fb_width, fb_height,
+                    (uint16_t)(current[i].x + hm->eight_point_pattern[vector].dx),
+                    (uint16_t)(current[i].y + hm->eight_point_pattern[vector].dy),
+                    color);
+            holamap_draw_scale5_label(hm, framebuffer, fb_width, fb_height,
+                                      current[i].x, current[i].y);
+            continue;
+        }
         if (scale3) {
             int16_t origin_x = (int16_t)current[i].x;
             int16_t origin_y = (int16_t)current[i].y;
@@ -661,7 +702,7 @@ static bool holamap_render_navigation_points(const Holamap *hm,
                                     (uint16_t)(current[i].y - 1u), color);
         }
     }
-    if (scale0124 || scale3 ||
+    if (scale0124 || scale3 || scale5 ||
         hm->navigation.scale == 6u) {
         CaptiveDosNavigationMapPoint set_b[CAPTIVE_NAVIGATION_POINT_B_COUNT];
         CaptiveDosNavigationScreenPoint projected_b[

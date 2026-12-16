@@ -5,6 +5,7 @@
 #include "captive_dos_map.h"
 #include "captive_navigation.h"
 #include "captive_navigation_points.h"
+#include "captive_cappo_navigation_data.h"
 #include <stdint.h>
 
 #define HOLAMAP_WIDTH  256
@@ -37,6 +38,7 @@ typedef struct {
     bool reference_navigation_points_valid;
     CaptiveDosNavigationRelativePoint eight_point_pattern[8];
     bool eight_point_pattern_valid;
+    CaptiveCappoScale5Label scale5_label;
     uint16_t six_point_pattern[CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT];
     bool six_point_pattern_valid;
     /* Runtime symmetric D3F2 offsets for scales 0, 1, 2 and 4, decoded from
@@ -62,6 +64,7 @@ void holamap_set_navigation_points(
     Holamap *hm, const CaptiveNavigationPointSets *points);
 void holamap_set_reference_navigation_points(
     Holamap *hm, const CaptiveNavigationPointSets *points);
+void holamap_set_scale5_label(Holamap *hm, const CaptiveCappoScale5Label *label);
 void holamap_set_eight_point_pattern(
     Holamap *hm, const CaptiveDosNavigationRelativePoint pattern[8]);
 void holamap_set_six_point_pattern(

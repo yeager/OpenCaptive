@@ -108,6 +108,9 @@ static int check_native_frame(const char *exe_path, const char *opening_path,
     holamap_set_reference_frame(&hm, rgba, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
     holamap_set_navigation_points(&hm, &points);
     holamap_set_eight_point_pattern(&hm, vectors);
+    CaptiveCappoScale5Label label;
+    if (captive_cappo_scale5_label_from_exe(exe, exe_size, &label))
+        holamap_set_scale5_label(&hm, &label);
     holamap_set_six_point_pattern(&hm, six);
     holamap_set_symmetric_patterns(&hm, symmetric);
     while (hm.navigation.scale > state.scale) holamap_zoom_in(&hm);
