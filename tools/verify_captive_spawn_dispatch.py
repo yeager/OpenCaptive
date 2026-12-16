@@ -10,7 +10,7 @@ import tempfile
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
 from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_SI,
                               UC_X86_REG_DX, UC_X86_REG_IP, UC_X86_REG_BP,
-                              UC_X86_REG_SS, UC_X86_REG_SP)
+                              UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_AX)
 
 
 class Input(c.Structure):
@@ -22,7 +22,50 @@ class Input(c.Structure):
 
 class Result(c.Structure):
     _fields_ = [("boundary", c.c_int), ("direction", c.c_uint8),
-                ("dispatch_state", c.c_uint8)]
+                ("dispatch_state", c.c_uint8), ("check_direction_word", c.c_uint16)]
+
+
+class RandomStep(c.Structure):
+    _fields_ = [("random_word", c.c_uint16), ("rotated_word", c.c_uint16),
+                ("direction_word", c.c_uint16), ("group_flags", c.c_uint8),
+                ("check_position", c.c_bool)]
+
+
+def compare_random_steps(module, library):
+    fn = library.captive_spawn_random_step
+    fn.argtypes = [c.c_uint16, c.c_uint8, c.c_uint8]
+    fn.restype = RandomStep
+    rng = random.Random(95)
+    cs, ds, si, ss, sp = 0x1000, 0x1e3f, 0x7000, 0x8000, 0xff00
+    for case in range(2000):
+        seed, flags, direction = rng.randrange(65536), rng.randrange(256), rng.randrange(4)
+        expected = fn(seed, flags, direction)
+        cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+        cpu.mem_map(0, 0x100000)
+        cpu.mem_write(cs * 16, module)
+        base = ds * 16
+        cpu.mem_write(base + si + 5, bytes((flags,)))
+        cpu.mem_write(base + 0x9308, seed.to_bytes(2, "little"))
+        for reg, value in ((UC_X86_REG_CS, cs), (UC_X86_REG_DS, ds),
+                           (UC_X86_REG_SS, ss), (UC_X86_REG_SP, sp),
+                           (UC_X86_REG_SI, si), (UC_X86_REG_DX, direction)):
+            cpu.reg_write(reg, value)
+        reached = []
+        def hook(machine, address, _size, _user):
+            if address - cs * 16 in (0x95f7, 0x9610):
+                reached.append(address - cs * 16)
+                machine.emu_stop()
+        cpu.hook_add(UC_HOOK_CODE, hook)
+        cpu.emu_start(cs * 16 + 0x95c2, 0, count=100)
+        actual_seed = int.from_bytes(cpu.mem_read(base + 0x9308, 2), "little")
+        actual_flags = cpu.mem_read(base + si + 5, 1)[0]
+        if (not reached or actual_seed != expected.random_word or
+                actual_flags != expected.group_flags or
+                cpu.reg_read(UC_X86_REG_AX) != expected.rotated_word or
+                (reached[0] == 0x95f7) != expected.check_position or
+                (expected.check_position and cpu.reg_read(UC_X86_REG_DX) != expected.direction_word)):
+            raise AssertionError(f"Random step mismatch in case {case}")
+    print("2000 random dispatch steps matched")
 
 
 def compare_selectors(module, library):
@@ -78,6 +121,7 @@ def main():
                         "-o", str(library)], check=True)
         native = c.CDLL(str(library))
         compare_selectors(module, native)
+        compare_random_steps(module, native)
         fn = native.captive_spawn_dispatch_gate
         fn.argtypes, fn.restype = [c.POINTER(Input)], Result
         rng = random.Random(9463)

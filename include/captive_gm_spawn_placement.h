@@ -18,13 +18,16 @@ bool captive_gm_spawn_place_group(
 
 /* Run the proximity gate before resolving a group. Position, flags, candidate
  * and lookup byte are read from the validated group and local CAPPO module.
- * The caller supplies live player coordinates and dispatch state and must
- * apply CAPPO's separate 972D selector updates before calling. Other
- * boundaries require their own continuations and leave the ring untouched. */
+ * The caller supplies live player coordinates and dispatch state. The mutable
+ * work buffer retains 972D selector updates, using its own random word.
+ * The random continuation is advanced through 95F7 or 9610. Other boundaries
+ * require their own continuations and leave the ring untouched.
+ * On failure the work buffer, random words, state and ring are unchanged. */
 bool captive_gm_spawn_dispatch_group(
-    const uint8_t *module, size_t module_size, const CaptiveGmWork *work,
-    const CaptiveGmSpawnGroup *group, uint8_t player_x, uint8_t player_y,
-    uint8_t source_high, uint16_t *random_word, uint8_t *dispatch_state,
+    const uint8_t *module, size_t module_size, CaptiveGmWork *work,
+    CaptiveGmSpawnGroup *group, uint8_t player_x, uint8_t player_y,
+    uint8_t source_high, uint16_t *random_word, uint16_t *selector_random,
+    uint8_t *dispatch_state,
     CaptiveCappoPlacementSlots *slots, CaptiveCappoSpawnInstanceResult *instances,
     size_t capacity, CaptiveCappoPlacementWrites *writes,
     CaptiveSpawnDispatchResult *dispatch);

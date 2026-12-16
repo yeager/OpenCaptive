@@ -481,7 +481,9 @@ compatibility importer.
 The proximity gate at CS:946D..951F now has a native implementation. It
 reports the next continuation, direction and dispatch-state byte. The group
 adapter can run this gate before placement using the local module's candidate
-table. The caller must apply the separate 972D selector updates first.
+table. It applies the 972D selector updates to a mutable work buffer and
+tracks their independent random word. The special branch bypasses 972D.
+Failed dispatch leaves the work buffer, random words and placement ring unchanged.
 The optional local Unicorn comparison
 `python3 tools/verify_captive_spawn_dispatch.py LOCAL_UNPACKED_CAPPO_MODULE`
 checks 5,000 synthetic states across all seven reported boundaries. It bypasses
@@ -489,6 +491,16 @@ checks 5,000 synthetic states across all seven reported boundaries. It bypasses
 compares 1,000 selector updates at 972D, including its independent random word.
 The live scheduler, object events and
 other continuations remain to be integrated.
+
+The group adapter also advances the 95C2 random branch. It returns either
+the 95F7 position-check boundary or the 9610 update boundary and preserves
+the updated flags and random word. The position-check direction word is
+available in the result. The same local verifier compares 2,000 random steps.
+The diagnostic tool accepts
+`captive_gm_placement_check CAPPO.EXE AX BX CX DX --dispatch X Y RANDOM SELECTOR_RANDOM`
+to exercise the adapter over generated groups. This supplies one fixed player
+position and an empty placement ring for diagnosis. It does not simulate the
+live scheduler or execute the position-check continuation.
 
 ## Landing parameter sweep
 

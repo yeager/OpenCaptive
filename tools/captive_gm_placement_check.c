@@ -17,10 +17,17 @@ static bool word_argument(const char *text, uint16_t *value) {
 
 int main(int argc, char **argv) {
     uint16_t args[6];
-    if (argc != 8) goto usage;
-    for (size_t i = 0; i < 6u; ++i)
+    bool dispatch_mode = argc == 11 && strcmp(argv[6], "--dispatch") == 0;
+    uint16_t player_x = 0u, player_y = 0u, selector_random = 0u;
+    if (argc != 8 && !dispatch_mode) goto usage;
+    for (size_t i = 0; i < (dispatch_mode ? 4u : 6u); ++i)
         if (!word_argument(argv[i + 2u], &args[i])) goto usage;
-    if (args[4] >= 4u) goto usage;
+    if (dispatch_mode) {
+        if (!word_argument(argv[7], &player_x) || player_x >= 64u ||
+            !word_argument(argv[8], &player_y) || player_y >= 32u ||
+            !word_argument(argv[9], &args[5]) ||
+            !word_argument(argv[10], &selector_random)) goto usage;
+    } else if (args[4] >= 4u) goto usage;
     FILE *file = fopen(argv[1], "rb");
     if (!file) return 1;
     if (fseek(file, 0, SEEK_END) != 0) { fclose(file); return 1; }
@@ -43,26 +50,50 @@ int main(int argc, char **argv) {
     memset(&slots, 0xFF, sizeof(slots));
     slots.cursor = 0u;
     uint16_t random_word = args[5];
+    uint8_t dispatch_state = 0u;
+    size_t boundaries[7] = {0};
     for (size_t i = 0; ok && i < count; ++i) {
         CaptiveCappoSpawnInstanceResult instances[512];
         CaptiveCappoPlacementWrites writes;
         if (groups[i].instance_count > 512u) { ok = false; break; }
-        ok = captive_gm_spawn_place_group(module, module_size, work, &groups[i],
-            (uint8_t)args[4], &random_word, 0u, &slots, instances, 512u, &writes);
+        if (dispatch_mode) {
+            CaptiveSpawnDispatchResult dispatch;
+            ok = captive_gm_spawn_dispatch_group(module, module_size, work, &groups[i],
+                (uint8_t)player_x, (uint8_t)player_y, 0u, &random_word,
+                &selector_random, &dispatch_state, &slots, instances, 512u,
+                &writes, &dispatch);
+            if (ok) {
+                static const int codes[] = {CAPTIVE_SPAWN_SPECIAL, CAPTIVE_SPAWN_CHECK_POSITION,
+                    CAPTIVE_SPAWN_DIAGONAL, CAPTIVE_SPAWN_RANGE,
+                    CAPTIVE_SPAWN_DIRECTION_MISMATCH, CAPTIVE_SPAWN_UPDATE,
+                    CAPTIVE_SPAWN_PLACE};
+                for (size_t k = 0; k < 7u; ++k)
+                    if ((int)dispatch.boundary == codes[k]) ++boundaries[k];
+            }
+        } else {
+            ok = captive_gm_spawn_place_group(module, module_size, work, &groups[i],
+                (uint8_t)args[4], &random_word, 0u, &slots, instances, 512u, &writes);
+        }
         if (!ok) break;
         written += writes.written;
         rejected += writes.rejected;
-        for (size_t j = 0; j < groups[i].instance_count; ++j)
-            if (instances[j].special_path) ++special;
+        if (!dispatch_mode)
+            for (size_t j = 0; j < groups[i].instance_count; ++j)
+                if (instances[j].special_path) ++special;
     }
     if (ok) printf("groups=%zu written=%zu full-ring=%zu special=%zu\n",
                    count, written, rejected, special);
-    else fprintf(stderr, "Could not resolve the generated placement groups\n");
+    if (ok && dispatch_mode)
+        printf("boundaries special/check-position/diagonal/range/mismatch/update/place="
+               "%zu/%zu/%zu/%zu/%zu/%zu/%zu\n", boundaries[0], boundaries[1],
+               boundaries[2], boundaries[3], boundaries[4], boundaries[5], boundaries[6]);
+    if (!ok) fprintf(stderr, "Could not resolve the generated placement groups\n");
     free(module);
     free(work);
     return ok ? 0 : 1;
 
 usage:
     fprintf(stderr, "usage: %s CAPPO.EXE AX BX CX DX DIRECTION RANDOM_WORD\n", argv[0]);
+    fprintf(stderr, "       %s CAPPO.EXE AX BX CX DX --dispatch X Y RANDOM SELECTOR_RANDOM\n", argv[0]);
     return 2;
 }

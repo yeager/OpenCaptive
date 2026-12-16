@@ -168,7 +168,7 @@ int main(void) {
     unsigned x = group->packed_position & 255u;
     unsigned y = group->packed_position >> 8u;
     unsigned direction = x ? 1u : 3u;
-    group->header_bytes[1] = (uint8_t)(0x18u | direction);
+    group->header_bytes[1] = (uint8_t)(0x1Cu | direction);
     work->b[group->record_offset + 5u] = group->header_bytes[1];
     directions[direction * 8u + 1u] = 9u;
     memset(&slots, 0x80, sizeof(slots));
@@ -176,17 +176,43 @@ int main(void) {
     uint8_t dispatch_state = 0u;
     CaptiveSpawnDispatchResult dispatch;
     assert(captive_gm_spawn_dispatch_group(module, size, work, group,
-        (uint8_t)(x ? x - 1u : x + 1u), (uint8_t)y, 0u, &random_word,
+        (uint8_t)(x ? x - 1u : x + 1u), (uint8_t)y, 0u, &random_word, &selector_random,
         &dispatch_state, &slots, group_results, group->instance_count, &writes, &dispatch));
     assert(dispatch.boundary == CAPTIVE_SPAWN_PLACE &&
            dispatch.direction == direction && dispatch_state == 3u);
+    assert(selector_random == 0x5E5u * 0x29u + 0x29u);
+    for (size_t i = 0; i < group->instance_count; ++i)
+        assert((work->b[group->record_offset + 9u + i * 8u] &
+                group_results[i].selector_flags) == group_results[i].selector_flags);
     saved_random = random_word;
     saved_slots = slots;
     assert(captive_gm_spawn_dispatch_group(module, size, work, group,
-        (uint8_t)x, (uint8_t)y, 0u, &random_word, &dispatch_state, &slots,
+        (uint8_t)x, (uint8_t)y, 0u, &random_word, &selector_random, &dispatch_state, &slots,
         group_results, group->instance_count, &writes, &dispatch));
-    assert(dispatch.boundary == CAPTIVE_SPAWN_RANDOM && writes.written == 0u);
-    assert(random_word == saved_random && memcmp(&slots, &saved_slots, sizeof(slots)) == 0);
+    CaptiveSpawnRandomStep step = captive_spawn_random_step(saved_random,
+        group->header_bytes[1], (uint8_t)direction);
+    assert(dispatch.boundary == (step.check_position ? CAPTIVE_SPAWN_CHECK_POSITION :
+        CAPTIVE_SPAWN_UPDATE) && writes.written == 0u);
+    assert(random_word == step.random_word &&
+           memcmp(&slots, &saved_slots, sizeof(slots)) == 0);
+    saved_random = random_word;
+    uint16_t saved_selector_random = selector_random;
+    uint8_t saved_selector = work->b[group->record_offset + 9u];
+    assert(!captive_gm_spawn_dispatch_group(module, size, work, group,
+        (uint8_t)(x ? x - 1u : x + 1u), (uint8_t)y, 0u,
+        &random_word, &selector_random, &dispatch_state, &slots, group_results,
+        0u, &writes, &dispatch));
+    assert(selector_random == saved_selector_random &&
+           work->b[group->record_offset + 9u] == saved_selector &&
+           random_word == saved_random && memcmp(&slots, &saved_slots, sizeof(slots)) == 0);
+    group->header_bytes[1] |= 0x20u;
+    work->b[group->record_offset + 5u] = group->header_bytes[1];
+    assert(captive_gm_spawn_dispatch_group(module, size, work, group,
+        (uint8_t)x, (uint8_t)y, 0u, &random_word, &selector_random, &dispatch_state,
+        &slots, group_results, group->instance_count, &writes, &dispatch));
+    assert(dispatch.boundary == CAPTIVE_SPAWN_SPECIAL &&
+           selector_random == saved_selector_random &&
+           work->b[group->record_offset + 9u] == saved_selector);
     free(group_results);
     free(work);
     free(module);
