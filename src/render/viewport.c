@@ -916,15 +916,64 @@ void viewport_render(const CaptiveViewWindow *window,
     }
 }
 
-void viewport_render_creatures(const GameState *gs, const CreatureList *cl,
-                               const TextureAtlas *atlas,
-                               uint32_t *framebuffer, int fb_width, int fb_height) {
-    if (!gs || !cl || !framebuffer || fb_width <= 0 || fb_height <= 0) return;
+typedef struct {
+    const CaptiveDosDescriptor *descriptor;
+    const Texture *texture;
+    int forward;
+} ForegroundPanel;
 
-    (void)atlas;
+static int foreground_panels(const CaptiveViewWindow *window, const TextureAtlas *atlas,
+                             ForegroundPanel panels[CAPTIVE_VISIBLE_CELL_COUNT]) {
+    if (!atlas || !captive_cappo_descriptors_ready()) return 0;
+    int count = 0;
+    for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
+        int forward = captive_visible_cell_positions[i].forward;
+        if (window->hidden[i] || forward < 1) continue;
+        CellType type = window->visible[i].type;
+        if (type != CELL_WALL && type != CELL_DOOR && type != CELL_DOOR_LOCKED &&
+            !captive_iris_is_locked(type)) continue;
+        int id = original_wall_descriptor(forward, captive_visible_cell_positions[i].lateral);
+        unsigned wall_set = window->visible[i].wall_tex[(window->facing + 2) & 3];
+        if (id < 0 || wall_set >= 5u) wall_set = 0u;
+        if (id < 0) continue;
+        const CaptiveDosDescriptor *desc = &captive_cappo_descriptors[id];
+        const Texture *tex = gfx_get(&atlas->gfx, atlas->wall_sheets[wall_set]);
+        if (!tex || !tex->indices || !desc->width_bytes || !desc->height) continue;
+        panels[count++] = (ForegroundPanel){desc, tex, forward};
+    }
+    return count;
+}
+
+static bool foreground_panel_covers(const ForegroundPanel *panels, int count,
+                                    int forward, int x, int y) {
+    for (int i = 0; i < count; ++i) {
+        if (panels[i].forward >= forward) continue;
+        const CaptiveDosDescriptor *d = panels[i].descriptor;
+        const Texture *tex = panels[i].texture;
+        int dx = x - d->destination_offset % CAPTIVE_DOS_VIEW_STRIDE;
+        int dy = y - d->destination_offset / CAPTIVE_DOS_VIEW_STRIDE;
+        int width = d->width_bytes * 8;
+        if (dx < 0 || dx >= width || dy < 0 || dy >= d->height) continue;
+        int sx = (d->source_offset % 200u) * 8 / 5 +
+                 ((d->flags & CAPTIVE_DESC_FLAG_MIRROR_H) ? width - 1 - dx : dx);
+        int sy = d->source_offset / 200u + dy;
+        if (sx < 0 || sx >= tex->width || sy < 0 || sy >= tex->height) continue;
+        if ((d->flags & CAPTIVE_DESC_FLAG_MASK_ZERO) &&
+            tex->indices[sy * tex->width + sx] == 0) continue;
+        return true;
+    }
+    return false;
+}
+
+static void render_creatures(const GameState *gs, const CreatureList *cl,
+                             const TextureAtlas *atlas, uint32_t *framebuffer,
+                             int fb_width, int fb_height, bool original) {
+    if (!gs || !cl || !framebuffer || fb_width <= 0 || fb_height <= 0) return;
 
     CaptiveViewWindow view_window;
     captive_view_window_build(gs, &view_window);
+    ForegroundPanel panels[CAPTIVE_VISIBLE_CELL_COUNT];
+    int panel_count = original ? foreground_panels(&view_window, atlas, panels) : 0;
 
     int vp_x = CAPTIVE_VIEWPORT_X;
     int vp_y = CAPTIVE_VIEWPORT_Y;
@@ -1029,6 +1078,8 @@ void viewport_render_creatures(const GameState *gs, const CreatureList *cl,
             for (int py = 0; py < sprite_h; py++) {
                 int src_y = frame_y + py * CREATURE_FRAME_H / sprite_h;
                 for (int px = 0; px < sprite_w; px++) {
+                    if (foreground_panel_covers(panels, panel_count, forward,
+                                                sx + px, sy + py)) continue;
                     int src_x = frame_x + px * CREATURE_FRAME_W / sprite_w;
                     uint32_t pixel = sample_sheet(atlas, sheet, src_x, src_y);
                     if (sample_sheet_index(atlas, sheet, src_x, src_y) == 0)
@@ -1043,4 +1094,16 @@ void viewport_render_creatures(const GameState *gs, const CreatureList *cl,
            previous procedural body/head/eye rectangles invented sprite data
            the game data already provides. */
     }
+}
+
+void viewport_render_creatures(const GameState *gs, const CreatureList *cl,
+                               const TextureAtlas *atlas,
+                               uint32_t *framebuffer, int fb_width, int fb_height) {
+    render_creatures(gs, cl, atlas, framebuffer, fb_width, fb_height, false);
+}
+
+void viewport_render_creatures_original(const GameState *gs, const CreatureList *cl,
+                                        const TextureAtlas *atlas,
+                                        uint32_t *framebuffer, int fb_width, int fb_height) {
+    render_creatures(gs, cl, atlas, framebuffer, fb_width, fb_height, true);
 }

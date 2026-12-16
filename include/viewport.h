@@ -42,5 +42,9 @@ bool viewport_front_door_at(const GameState *gs, int canvas_x, int canvas_y);
 void viewport_render_creatures(const GameState *gs, const CreatureList *cl,
                                const TextureAtlas *atlas,
                                uint32_t *framebuffer, int fb_width, int fb_height);
+/* Use the descriptor compositor's actual wall panels for sprite occlusion. */
+void viewport_render_creatures_original(const GameState *gs, const CreatureList *cl,
+                                        const TextureAtlas *atlas,
+                                        uint32_t *framebuffer, int fb_width, int fb_height);
 
 #endif

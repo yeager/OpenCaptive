@@ -48,6 +48,8 @@ static void load_test_descriptors(void) {
     /* A synthetic full-width foreground wall for depth-order tests. */
     module[offset + 4u * 8u + 4u] = 18u;
     module[offset + 4u * 8u + 5u] = 112u;
+    module[offset + 2u * 8u + 4u] = 18u;
+    module[offset + 2u * 8u + 5u] = 112u;
     module[size - 8u] = 0x78u;
     module[size - 7u] = 0x56u;
     assert(!captive_cappo_descriptors_load(module, size - 1u));
@@ -489,6 +491,27 @@ int main(void) {
                               CAPTIVE_ORIGINAL_WIDTH,
                               CAPTIVE_ORIGINAL_HEIGHT);
     assert(!viewport_changed(framebuffer));
+
+    /* A visible lateral cell can still project behind a nearer wall panel.
+     * The synthetic descriptor covers the sprite completely. */
+    gs.levels[0].cells[9][10].type = CELL_FLOOR;
+    gs.levels[0].cells[9][9].type = CELL_WALL;
+    creatures.creatures[0].x = 10;
+    creatures.creatures[0].y = 8;
+    for (size_t i = 0; i < sizeof(framebuffer) / sizeof(framebuffer[0]); ++i)
+        framebuffer[i] = 0xFF010203u;
+    viewport_render_creatures(&gs, &creatures, &atlas, framebuffer,
+                              CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(viewport_changed(framebuffer)); /* The cell itself remains visible. */
+    for (size_t i = 0; i < sizeof(framebuffer) / sizeof(framebuffer[0]); ++i)
+        framebuffer[i] = 0xFF010203u;
+    viewport_render_creatures_original(&gs, &creatures, &atlas, framebuffer,
+                                        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(!viewport_changed(framebuffer));
+    gs.levels[0].cells[9][9].type = CELL_FLOOR;
+    viewport_render_creatures_original(&gs, &creatures, &atlas, framebuffer,
+                                        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(viewport_changed(framebuffer));
 
     /* The view window defines positive lateral as the party's right.
      * Rendered creatures must appear on that same side in every rotation. */

@@ -6813,9 +6813,14 @@ int main(int argc, char *argv[]) {
                         viewport_render(&vw, &atlas, framebuffer,
                                         CAPTIVE_ORIGINAL_WIDTH,
                                         CAPTIVE_ORIGINAL_HEIGHT);
-                    viewport_render_creatures(
-                        &gs, &creatures, &atlas, framebuffer,
-                        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                    if (config.render_mode == CAPTIVE_RENDER_ORIGINAL)
+                        viewport_render_creatures_original(
+                            &gs, &creatures, &atlas, framebuffer,
+                            CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                    else
+                        viewport_render_creatures(
+                            &gs, &creatures, &atlas, framebuffer,
+                            CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                 } else if (gs.game_type == GAME_LIBERATION && !lib_in_dungeon) {
                     memset(framebuffer, 0, sizeof(framebuffer));
                     if (liberation_intro_active) {

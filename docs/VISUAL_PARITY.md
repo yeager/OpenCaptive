@@ -157,3 +157,11 @@ Both native viewport renderers draw iris sprites during the back-to-front
 cell pass. A nearer wall therefore covers a distant iris. The viewport test
 checks visible and occluded sprites with synthetic textures and descriptors.
 The iris projection and animation still require comparison with CAPPO.
+
+## Creature occlusion in the descriptor view
+
+The original-mode viewport now clips creature pixels against nearer wall
+panels using the same descriptor bounds, mirroring and zero-index mask as
+the panel compositor. A synthetic test covers a visible cell whose sprite
+projects behind a foreground panel. The creature projection itself remains
+a native approximation pending runtime comparison.
