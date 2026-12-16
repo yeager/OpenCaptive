@@ -155,6 +155,12 @@ int main(void) {
             int target_y = gs.party_y + 2 * forward_y[direction] +
                            right_y[direction];
             gs.levels[0].cells[target_y][target_x].type = CELL_IRIS_LOCKED_0;
+            /* The viewport corners lie outside this projected iris. */
+            for (int corner = 0; corner < 4; ++corner) {
+                int x = CAPTIVE_VIEWPORT_X + ((corner & 1) ? CAPTIVE_VIEWPORT_WIDTH - 1 : 0);
+                int y = CAPTIVE_VIEWPORT_Y + ((corner & 2) ? CAPTIVE_VIEWPORT_HEIGHT - 1 : 0);
+                assert(!viewport_iris_button_at(&gs, x, y, NULL, NULL, NULL));
+            }
             bool hit_visible_iris = false;
             for (int y = 0; y < CAPTIVE_ORIGINAL_HEIGHT && !hit_visible_iris;
                  ++y) {

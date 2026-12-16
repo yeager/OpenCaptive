@@ -3692,6 +3692,9 @@ bit from its raw code. This preserves an existing cell marker while the
 party moves through a marked, traversable cell. The party position remains
 the authoritative location for saving and loading.
 
+Iris corner clicks are restricted to the projected door rectangle. Clicks
+elsewhere in the viewport cannot advance the door sequence.
+
 ### Additional native landing routes
 
 The E240/C9D9 handoff calculation now applies to every accepted Mission 0001

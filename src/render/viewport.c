@@ -376,6 +376,10 @@ bool viewport_iris_button_at(const GameState *gs, int canvas_x, int canvas_y,
         if (hot_h < 4) hot_h = 4;
         int local_x = canvas_x - x;
         int local_y = canvas_y - y;
+        /* Corner controls belong to the projected iris rectangle. A click
+         * outside it can otherwise satisfy the left or top corner tests. */
+        if (local_x < 0 || local_x >= w || local_y < 0 || local_y >= h)
+            continue;
         unsigned selected;
         if (local_x < hot_w && local_y < hot_h) selected = 0u;
         else if (local_x >= w - hot_w && local_y < hot_h) selected = 1u;
