@@ -3498,8 +3498,13 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                                    sizeof(path))) {
                 if (!load_game(gs, &creatures, &puzzles, path))
                     fprintf(stderr, "Could not load Captive save: %s\n", path);
-                else if (automap_state)
-                    automap_init(automap_state);
+                else {
+                    /* The loaded cooldown belongs to the save. Discard elapsed
+                     * host time accumulated while playing the old position. */
+                    memset(&captive_native_move_clock, 0,
+                           sizeof(captive_native_move_clock));
+                    if (automap_state) automap_init(automap_state);
+                }
             } else {
                 fprintf(stderr, "Could not construct Captive save path\n");
             }
