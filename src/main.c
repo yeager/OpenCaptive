@@ -5484,6 +5484,15 @@ int main(int argc, char *argv[]) {
                             else
                                 msg_push(_("Iris sequence for this base is not yet verified"),
                                          0xFFFFFF44);
+                        } else if (window_to_canvas(&renderer, event.button.x,
+                                                    event.button.y,
+                                                    &canvas_x, &canvas_y) &&
+                                   viewport_front_door_at(&gs, (int)canvas_x,
+                                                          (int)canvas_y)) {
+                            SDL_Event interaction = {0};
+                            interaction.type = SDL_EVENT_KEY_DOWN;
+                            interaction.key.key = SDLK_RETURN;
+                            game_handle_input(&gs, &interaction, &automap_state);
                         } else {
                             CaptiveNavigationAction action;
                             if (captive_navigation_mouse_action(&renderer, &event.button,

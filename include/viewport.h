@@ -34,6 +34,8 @@ int viewport_descriptor_source_sheet(const TextureAtlas *atlas,
  * the first-base controls. Coordinates are in the 320x200 game canvas. */
 bool viewport_iris_button_at(const GameState *gs, int canvas_x, int canvas_y,
                              int *map_x, int *map_y, unsigned *corner);
+/* Hit-test the adjacent door directly ahead in the native viewport. */
+bool viewport_front_door_at(const GameState *gs, int canvas_x, int canvas_y);
 
 #include "combat.h"
 

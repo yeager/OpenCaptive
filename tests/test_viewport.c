@@ -53,7 +53,38 @@ static void load_test_descriptors(void) {
     free(module);
 }
 
+static void test_front_door_hit(void) {
+    static GameState gs;
+    static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+    gs.game_type = GAME_CAPTIVE;
+    gs.num_levels = 1;
+    gs.party_x = gs.party_y = 10;
+    for (int dir = 0; dir < 4; ++dir) {
+        gs.party_dir = (Direction)dir;
+        MapCell *front = &gs.levels[0].cells[10 + dy[dir]][10 + dx[dir]];
+        front->type = CELL_DOOR;
+        int hits = 0;
+        for (int y = 0; y < CAPTIVE_ORIGINAL_HEIGHT; ++y)
+            for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x)
+                hits += viewport_front_door_at(&gs, x, y);
+        assert(hits > 0);
+        front->type = CELL_DOOR_LOCKED;
+        int locked_hits = 0;
+        for (int y = 0; y < CAPTIVE_ORIGINAL_HEIGHT; ++y)
+            for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x)
+                locked_hits += viewport_front_door_at(&gs, x, y);
+        assert(locked_hits == hits);
+        front->type = CELL_FLOOR;
+        assert(!viewport_front_door_at(&gs, 100, 100));
+    }
+    assert(!viewport_front_door_at(NULL, 100, 100));
+    gs.party_x = 0;
+    gs.party_dir = DIR_WEST;
+    assert(!viewport_front_door_at(&gs, 100, 100));
+}
+
 int main(void) {
+    test_front_door_hit();
     load_test_descriptors();
     TextureAtlas bank_atlas;
     memset(&bank_atlas, 0, sizeof(bank_atlas));

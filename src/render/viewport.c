@@ -339,6 +339,30 @@ static const MapCell *visible_cell_at(const CaptiveViewWindow *window,
     return NULL;
 }
 
+bool viewport_front_door_at(const GameState *gs, int canvas_x, int canvas_y) {
+    static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+    if (!gs || gs->game_type != GAME_CAPTIVE || gs->current_level < 0 ||
+        gs->current_level >= gs->num_levels || gs->current_level >= MAX_LEVELS ||
+        gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST ||
+        gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return false;
+    int tx = gs->party_x + dx[gs->party_dir];
+    int ty = gs->party_y + dy[gs->party_dir];
+    if (tx < 0 || tx >= MAP_WIDTH || ty < 0 || ty >= MAP_HEIGHT) return false;
+    CellType type = gs->levels[gs->current_level].cells[ty][tx].type;
+    if (type != CELL_DOOR && type != CELL_DOOR_LOCKED) return false;
+    int x, y, w, h;
+    if (!projected_cell_bounds(1, 0, &x, &y, &w, &h)) return false;
+    x += CAPTIVE_VIEWPORT_X;
+    y += CAPTIVE_VIEWPORT_Y;
+    return canvas_x >= x && canvas_x < x + w &&
+           canvas_y >= y && canvas_y < y + h &&
+           canvas_x >= CAPTIVE_VIEWPORT_X &&
+           canvas_x < CAPTIVE_VIEWPORT_X + CAPTIVE_VIEWPORT_WIDTH &&
+           canvas_y >= CAPTIVE_VIEWPORT_Y &&
+           canvas_y < CAPTIVE_VIEWPORT_Y + CAPTIVE_VIEWPORT_HEIGHT;
+}
+
 bool viewport_iris_button_at(const GameState *gs, int canvas_x, int canvas_y,
                              int *map_x, int *map_y, unsigned *corner) {
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->current_level < 0 ||
