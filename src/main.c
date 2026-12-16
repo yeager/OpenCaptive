@@ -1632,9 +1632,10 @@ static bool captive_native_landing_available(
         gs->mission != 1 || captive_holamap.navigation.scale != 0u ||
         selection.action != 1u || handoff->cx != 2u || handoff->dx != 0u)
         return false;
-    /* Both routes have locally matched CAPPO map and landing checkpoints. */
-    return (*landing_index == 1u && handoff->ax == 0u && handoff->bx == 0u) ||
-           (*landing_index == 43u && handoff->ax == 2u && handoff->bx == 42u);
+    /* E240/C9D9 derive the child parameters for every accepted surface.
+     * The generated landing marker and entity records are validated while
+     * staging the map below. A missing iris must not prevent a valid landing. */
+    return true;
 }
 
 static bool captive_native_land(GameState *gs, Automap *automap_state,
@@ -1646,13 +1647,13 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
         !captive_native_landing_available(gs, &landing_index, &handoff))
         return false;
 
-    /* Stage the complete map and entities before committing either. Both
-     * supported routes have matching local CAPPO map and entry captures. */
+    /* Stage the complete map and entities before committing either. */
     GameState *candidate = malloc(sizeof(*candidate));
     if (!candidate) return false;
     *candidate = *gs;
     CreatureList candidate_creatures;
     combat_init(&candidate_creatures);
+    bool iris_prepared = false;
     bool prepared = game_state_new_captive_mission_at_landing(
                         candidate, 1, handoff.ax, handoff.bx, handoff.cx,
                         handoff.dx) &&
@@ -1662,22 +1663,27 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
         DungeonLevel *level = &candidate->levels[0];
         MapCell *player_cell = &level->cells[candidate->party_y][candidate->party_x];
         MapCell *iris = NULL;
+        unsigned iris_count = 0;
         prepared = (player_cell->captive_code & 0x7Fu) == 0x2Eu;
         for (int y = 0; y < MAP_HEIGHT && prepared; ++y)
             for (int x = 0; x < MAP_WIDTH; ++x) {
                 MapCell *cell = &level->cells[y][x];
                 if ((cell->captive_code & 0x7Fu) == 0x44u &&
                     cell->gm_source_type == 0x0415u && cell->gm_selector == 1u) {
-                    if (iris) { prepared = false; break; }
+                    ++iris_count;
                     iris = cell;
                 }
             }
-        prepared = prepared && iris &&
-            (landing_index != 1u || iris == &level->cells[21][22]) &&
-            captive_iris_mark_locked(iris);
+        if (landing_index == 1u)
+            prepared = prepared && iris_count == 1u &&
+                iris == &level->cells[21][22] && captive_iris_mark_locked(iris);
+        else if (iris_count == 1u)
+            prepared = prepared && captive_iris_mark_locked(iris);
+        iris_prepared = prepared && iris_count == 1u;
     }
     if (!prepared) {
         free(candidate);
+        msg_push(_("This base contains unsupported map records"), 0xFFFFFF44);
         return false;
     }
     *gs = *candidate;
@@ -1689,7 +1695,7 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     automap_init(automap_state);
     puzzle_init(puzzles);
     music_play_for_game(gs, MUSIC_BASE);
-    if (landing_index == 43u)
+    if (iris_prepared && !captive_native_iris_sequence_available(gs))
         msg_push(_("Iris sequence for this base is not yet verified"), 0xFFFFFF44);
     printf("Native LAND entered point %u at (%d,%d), facing south; %d GM entities loaded\n",
            (unsigned)landing_index, gs->party_x, gs->party_y, creatures->num_creatures);
@@ -1806,30 +1812,35 @@ static bool captive_check_pan_to(Holamap *map, int x, int y) {
     return true;
 }
 
-static bool captive_native_second_route_check(GameState *gs, Automap *automap_state,
-                                               CreatureList *creatures,
-                                               PuzzleList *puzzles) {
+static bool captive_native_additional_route_check(
+    GameState *gs, Automap *automap_state, CreatureList *creatures,
+    PuzzleList *puzzles, uint16_t index) {
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->mission != 1 ||
         gs->mode != STATE_HOLAMAP || !captive_navigation_points_valid ||
-        !captive_transit_tables_valid || captive_holamap.navigation.scale != 8u)
+        !captive_transit_tables_valid || captive_holamap.navigation.scale != 8u ||
+        index == 0u || index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT)
         return false;
-    /* Supply two probes to exercise the discovery transaction before the
-     * second route. The normal game must obtain these in the base. */
-    for (unsigned i = 0; i < 2u; ++i) {
+    bool a = index <= CAPTIVE_NAVIGATION_POINT_A_COUNT;
+    unsigned offset = a ? index - 1u : index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u;
+    CaptiveNavigationPoint point = a ? captive_holamap.navigation_points.set_a[offset]
+                                     : captive_holamap.navigation_points.set_b[offset];
+    CaptiveNavigationPointMetadata marker = a
+        ? captive_holamap.navigation_points.metadata_a[offset]
+        : captive_holamap.navigation_points.metadata_b[offset];
+    if (marker.type == 0u || marker.type > 10u) return false;
+    /* Diagnostics supply probes to exercise the normal discovery transaction. */
+    while (!captive_navigation_marker_discovered(gs->captive_discovery_mask, marker.type)) {
         uint8_t type;
         gs->droids[0].items[1] = ITEM_ID_PLANET_PROBE;
-        if (!game_state_drop_planet_probe(gs, 0, 1, &type) || type != i + 2u)
-            return false;
+        if (!game_state_drop_planet_probe(gs, 0, 1, &type)) return false;
     }
     holamap_set_discovery_mask(&captive_holamap, gs->captive_discovery_mask);
     for (unsigned i = 0; i < 8u; ++i)
         holamap_apply_navigation_action(&captive_holamap, CAPTIVE_NAV_ACTION_ZOOM_IN);
-    CaptiveNavigationPoint point = captive_holamap.navigation_points.set_a[42];
-    CaptiveNavigationPointMetadata marker = captive_holamap.navigation_points.metadata_a[42];
     if (!captive_check_pan_to(&captive_holamap, 72 - point.x, 56 - point.y))
         return false;
     uint16_t route = 0;
-    if (!holamap_route_point_under_cursor(&captive_holamap, &route) || route != 43u ||
+    if (!holamap_route_point_under_cursor(&captive_holamap, &route) || route != index ||
         !captive_holamap_orbit(gs))
         return false;
     unsigned updates = 0;
@@ -1842,29 +1853,37 @@ static bool captive_native_second_route_check(GameState *gs, Automap *automap_st
     captive_native_flight_active = false;
     captive_orbit_arrived = true;
     gs->mode = STATE_ORBIT;
-    /* Find a reachable DDEF residual using the same marker projection as
-     * CAPPO. The actual pan still goes through the normal navigation actions. */
     bool selected = false;
+    int factor = a ? 2 : 1;
     for (int rx = 0; rx <= 8 && !selected; ++rx) {
         for (int ry = 0; ry <= 8 && !selected; ++ry) {
-            int x = 72 - point.x - 2 * ((int)marker.marker_x - 15) - 4 + rx;
-            int y = 56 - point.y - 2 * ((int)marker.marker_y - 15) - 4 + ry;
+            int x = 72 - point.x - factor * ((int)marker.marker_x - 15) - 4 + rx;
+            int y = 56 - point.y - factor * ((int)marker.marker_y - 15) - 4 + ry;
             if ((x - (int16_t)captive_holamap.navigation.x) % 4 ||
                 (y - (int16_t)captive_holamap.navigation.y) % 4) continue;
             Holamap probe = captive_holamap;
             probe.navigation.x = (uint16_t)x;
             probe.navigation.y = (uint16_t)y;
-            if (holamap_landing_point_under_cursor(&probe, 43u))
+            if (holamap_landing_point_under_cursor(&probe, index))
                 selected = captive_check_pan_to(&captive_holamap, x, y);
         }
     }
     if (!selected || !captive_native_land(gs, automap_state, creatures, puzzles))
         return false;
-    if (gs->mode != STATE_GAME || gs->party_x != 25 || gs->party_y != 0 ||
-        gs->party_dir != DIR_SOUTH || gs->captive_gm_ax != 2u ||
-        gs->captive_gm_bx != 42u || creatures->num_creatures != 16 ||
-        !captive_iris_is_locked(gs->levels[0].cells[8][21].type) ||
-        captive_native_iris_sequence_available(gs))
+    CaptiveNavigationSurfaceSelection selection;
+    CaptiveNavigationGmHandoff handoff;
+    if (!captive_navigation_surface_selection((uint16_t)captive_holamap.seed,
+            index, 0u, marker.type, marker.flags, &selection) ||
+        !captive_navigation_gm_handoff(&selection, &handoff) ||
+        gs->mode != STATE_GAME || gs->party_dir != DIR_SOUTH ||
+        gs->captive_gm_ax != handoff.ax || gs->captive_gm_bx != handoff.bx ||
+        gs->captive_gm_cx != handoff.cx || gs->captive_gm_dx != handoff.dx ||
+        creatures->num_creatures <= 0)
+        return false;
+    if (index == 43u &&
+        (gs->party_x != 25 || gs->party_y != 0 || creatures->num_creatures != 16 ||
+         !captive_iris_is_locked(gs->levels[0].cells[8][21].type) ||
+         captive_native_iris_sequence_available(gs)))
         return false;
     static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
     for (int i = 0; i < 4; ++i) {
@@ -1872,7 +1891,7 @@ static bool captive_native_second_route_check(GameState *gs, Automap *automap_st
         if (x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT &&
             !combat_cell_occupied(creatures, 0, x, y) &&
             game_state_move_party(gs, dx[i], dy[i])) {
-            printf("Native point 43 route check passed at (%d,%d)\n", x, y);
+            printf("Native point %u route check passed at (%d,%d)\n", index, x, y);
             return true;
         }
     }
@@ -3609,7 +3628,7 @@ int main(int argc, char *argv[]) {
     bool captive_emulator_requested = false;
     bool captive_dungeon_requested = false;
     bool captive_native_route_check_requested = false;
-    bool captive_native_second_route_check_requested = false;
+    uint16_t captive_native_additional_route_index = 0u;
     bool captive_native_flow_check_requested = false;
     bool captive_continue_check_requested = false;
     bool captive_runtime_map_import_requested = false;
@@ -3685,7 +3704,8 @@ int main(int argc, char *argv[]) {
                 "  --verify-data <name>  Verify data by SHA-256: captive, liberation, all\n\n"
                 "  --capture-frame <ppm> Save one unscaled native game frame, then exit\n\n"
                 "  --captive-route-check Verify native Mission 0001 navigation through LAND\n"
-                "  --captive-route-43-check Verify the second native landing route\n\n"
+                "  --captive-route-43-check Verify the second native landing route\n"
+                "  --captive-route-index-check N Verify an additional native route\n\n"
                 "  --captive-flow-check  Drive the real menu-to-dungeon input path and save/load\n\n"
                 "  --captive-continue-check  Verify Continue from a prior process save at (22,21)\n\n"
                 "  --extract-dos-vga <dump> <ppm>  Extract a 320x200 DOS VGA reference frame\n\n"
@@ -3880,7 +3900,16 @@ int main(int argc, char *argv[]) {
         } else if (strcmp(argv[i], "--captive-route-43-check") == 0) {
             requested_game = GAME_CAPTIVE;
             start_directly = true;
-            captive_native_second_route_check_requested = true;
+            captive_native_additional_route_index = 43u;
+        } else if (strcmp(argv[i], "--captive-route-index-check") == 0 && i + 1 < argc) {
+            int index;
+            if (!parse_int_option(argv[++i], 1, 150, &index)) {
+                fprintf(stderr, "Route index must be from 1 to 150\n");
+                return 2;
+            }
+            requested_game = GAME_CAPTIVE;
+            start_directly = true;
+            captive_native_additional_route_index = (uint16_t)index;
         } else if (strcmp(argv[i], "--captive-flow-check") == 0) {
             requested_game = GAME_CAPTIVE;
             captive_native_flow_check_requested = true;
@@ -4358,11 +4387,11 @@ int main(int argc, char *argv[]) {
         running = false;
         exit_status = route_ok ? 0 : 1;
     }
-    if (captive_native_second_route_check_requested) {
-        bool route_ok = captive_native_second_route_check(
-            &gs, &automap_state, &creatures, &puzzles);
+    if (captive_native_additional_route_index) {
+        bool route_ok = captive_native_additional_route_check(
+            &gs, &automap_state, &creatures, &puzzles, captive_native_additional_route_index);
         if (!route_ok)
-            fprintf(stderr, "Native point 43 route check failed\n");
+            fprintf(stderr, "Native point %u route check failed\n", captive_native_additional_route_index);
         running = false;
         exit_status = route_ok ? 0 : 1;
     }

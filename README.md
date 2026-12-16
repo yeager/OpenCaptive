@@ -96,9 +96,10 @@ The sequel expands into a cyberpunk city setting with hundreds of interactive bu
 - 63 MIDI music tracks across 14 categories
 - 49 AdLib SFX sequences with bytecode interpreter (4 voices, 70 Hz)
 - Intro cutscene playback (ANM format)
-- Native Mission 0001 route through orbit, authenticated LAND, the first-base
-  iris, movement/save and chip/name activation. Other mission entry states and
-  full original-runtime parity remain unfinished
+- Native Mission 0001 navigation and LAND, movement/save and chip/name activation.
+  Routes 1 and 43 have local CAPPO landing comparisons. Routes 124 and 136
+  also enter native GM maps. The first-base iris is implemented. Other bases
+  may contain unsupported map records, and full campaign parity remains unfinished
 - Droid configuration, body part damage, energy system
 
 ### Liberation
@@ -196,6 +197,7 @@ Place your game data files (ZIP archives, loose files, ADF disk images) in the d
 | `--game captive\|liberation` | Start specific game directly |
 | `--platform dos` | Captive runtime platform (the current playable renderer) |
 | `--captive-route-check` | Headlessly exercise Mission 0001 navigation, CAPPO-table flight, authenticated LAND, and first-base movement |
+| `--captive-route-index-check N` | Exercise native navigation, LAND and movement for route N using diagnostic probes |
 | `--captive-flow-check` | Drive the start menu through navigation, LAND, four droid connections, iris opening, passage, and save/load |
 | `--captive-continue-check` | Verify Continue after restart at `(22,21)` with the first-base iris open |
 | `--captive-dungeon` | Developer/verifier entry using the recovered Mission 0001 GM handoff |

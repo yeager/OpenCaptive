@@ -3686,3 +3686,18 @@ back onto the unoccupied marker when its GM source and selector are present.
 Other `0x2E` cells and markers with the occupancy bit remain blocked. This is
 a native compatibility decision that makes returning to the landing cell
 possible. The original departure interaction still needs verification.
+
+### Additional native landing routes
+
+The E240/C9D9 handoff calculation now applies to every accepted Mission 0001
+surface. LAND stages the generated map and validates its landing marker and
+entity records before changing the game state. The first-base iris remains
+strictly checked. Other maps need not contain that iris to be entered.
+
+`--captive-route-index-check N` drives the native cursor, flight, LAND and a
+movement step using diagnostic probes. Local runs passed for points 43, 124
+and 136. Points 124 and 136 use generated maps without the first-base iris.
+Their runtime behavior has not been compared with CAPPO. Points 60, 68, 88,
+108, 128 and 140 still fail entity import because their records include
+unsupported terrain or multiple instances. The importer leaves the current
+state unchanged on failure. These checks do not establish full campaign parity.
