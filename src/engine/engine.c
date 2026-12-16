@@ -37,9 +37,9 @@ void game_state_init(GameState *gs, GameType type, int mission) {
     gs->party_dir = DIR_NORTH;
     gs->gold = 100;
 
-    /* Each original starting droid carries its own droid chip. Keep the
-     * roster inactive until the brain-socket/name flow and starting component
-     * stats are recovered; the chip itself is the one source-backed item. */
+    /* Each original starting droid carries its own droid chip. The native
+     * panel connects it and assigns the name. Health and body mappings
+     * remain unresolved. Starting energy is applied by the CAPPO loader. */
     if (type == GAME_CAPTIVE) {
         for (int i = 0; i < 4; ++i)
             gs->droids[i].items[0] = ITEM_ID_DROID_CHIP;

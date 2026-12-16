@@ -185,7 +185,7 @@ Place your game data files (ZIP archives, loose files, ADF disk images) in the d
 | `--game captive\|liberation` | Start specific game directly |
 | `--platform dos` | Captive runtime platform (the current playable renderer) |
 | `--captive-route-check` | Headlessly exercise Mission 0001 navigation, CAPPO-table flight, authenticated LAND, and first-base movement |
-| `--captive-flow-check` | Drive the start menu through navigation, LAND, iris opening, passage, and save/load |
+| `--captive-flow-check` | Drive the start menu through navigation, LAND, four droid connections, iris opening, passage, and save/load |
 | `--captive-continue-check` | Verify Continue after restart at `(22,21)` with the first-base iris open |
 | `--captive-dungeon` | Developer/verifier entry using the recovered Mission 0001 GM handoff |
 | `--scale <N>` | Window scale factor, 1-5 (default: `3`) |

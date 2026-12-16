@@ -2185,10 +2185,11 @@ See the [Captive starting guide](https://captive.atari.org/Main/StartGame/StartG
 
 `game_state_init(..., GAME_CAPTIVE, ...)` now gives each of the four inactive
 droids its own DROID CHIP in inventory slot 1, as specified by the Captive
-starting guide. The chip uses the recovered item-table ID 55. Names, active
-status, health and body components remain unset until their CAPPO mappings and
-the brain-socket/name transition are recovered; this is a closer representation
-of the documented start state, but it does not yet activate a playable party.
+starting guide. The chip uses the recovered item-table ID 55. The native
+panel now connects the chip and assigns the name, and starting energy is
+decoded from the local executable. Health and body component mappings remain
+unresolved. The SDL flow check connects and names all four droids and verifies
+their saved state after a process restart.
 Unit tests that exercise droid combat or saves install an explicit test-only
 party fixture; Liberation's existing compatibility initialization is
 unchanged.
