@@ -656,13 +656,30 @@ static MenuResult version_popup_start(StartMenu *menu) {
     return MENU_RESULT_START_LIBERATION;
 }
 
+static long save_file_mtime_fraction(const struct stat *st) {
+#if defined(__APPLE__)
+    return st->st_mtimespec.tv_nsec;
+#elif defined(_WIN32)
+    return 0;
+#else
+    return st->st_mtim.tv_nsec;
+#endif
+}
+
+static bool save_file_is_newer(const struct stat *candidate,
+                               const struct stat *previous) {
+    if (candidate->st_mtime != previous->st_mtime)
+        return candidate->st_mtime > previous->st_mtime;
+    return save_file_mtime_fraction(candidate) > save_file_mtime_fraction(previous);
+}
+
 void start_menu_check_saves(StartMenu *menu) {
     if (!menu) return;
     /* A save can be overwritten in the same slot between menu visits. */
     ++save_preview_generation;
     menu->captive_save_exists = false;
     menu->captive_save_slot = -1;
-    time_t newest_time = 0;
+    struct stat newest = {0};
     for (int slot = 0; slot < 10; ++slot) {
         char path[SAVE_DIRECTORY_MAX + 64];
         struct stat st;
@@ -673,9 +690,9 @@ void start_menu_check_saves(StartMenu *menu) {
         if (stat(path, &st) == 0 && S_ISREG(st.st_mode)) {
             if (!save_game_is_captive_dungeon(path))
                 continue;
-            if (!menu->captive_save_exists || st.st_mtime > newest_time) {
+            if (!menu->captive_save_exists || save_file_is_newer(&st, &newest)) {
                 menu->captive_save_slot = slot;
-                newest_time = st.st_mtime;
+                newest = st;
             }
             menu->captive_save_exists = true;
         }

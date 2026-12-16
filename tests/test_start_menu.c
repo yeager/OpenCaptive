@@ -310,10 +310,10 @@ int main(void) {
     assert(save_game(&saved_game, &saved_creatures, &saved_puzzles,
                      "opencaptive_slot5.sav"));
     const struct timespec slot2_times[2] = {
-        {.tv_sec = 100, .tv_nsec = 0}, {.tv_sec = 100, .tv_nsec = 0}
+        {.tv_sec = 100, .tv_nsec = 100}, {.tv_sec = 100, .tv_nsec = 100}
     };
     const struct timespec slot5_times[2] = {
-        {.tv_sec = 200, .tv_nsec = 0}, {.tv_sec = 200, .tv_nsec = 0}
+        {.tv_sec = 100, .tv_nsec = 900}, {.tv_sec = 100, .tv_nsec = 900}
     };
     const struct timespec invalid_slot_times[2] = {
         {.tv_sec = 300, .tv_nsec = 0}, {.tv_sec = 300, .tv_nsec = 0}
