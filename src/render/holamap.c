@@ -45,6 +45,24 @@ void holamap_init(Holamap *hm, uint32_t mission_seed) {
     };
 }
 
+bool holamap_center_map_pixel(Holamap *hm, int canvas_x, int canvas_y) {
+    if (!hm || hm->navigation.scale > 8u ||
+        canvas_x < CAPPO_NAVIGATION_WORK_LEFT ||
+        canvas_x >= CAPPO_NAVIGATION_WORK_LEFT + (int)CAPPO_NAVIGATION_WORK_WIDTH ||
+        canvas_y < CAPPO_NAVIGATION_WORK_TOP ||
+        canvas_y >= CAPPO_NAVIGATION_WORK_TOP + (int)CAPPO_NAVIGATION_WORK_HEIGHT)
+        return false;
+    int dx = (int)CAPPO_NAVIGATION_CURSOR_X - (canvas_x - CAPPO_NAVIGATION_WORK_LEFT);
+    int dy = (int)CAPPO_NAVIGATION_CURSOR_Y - (canvas_y - CAPPO_NAVIGATION_WORK_TOP);
+    /* Round to the nearest keyboard step, with ties away from zero. */
+    dx = ((dx + (dx < 0 ? -2 : 2)) / 4) * 4;
+    dy = ((dy + (dy < 0 ? -2 : 2)) / 4) * 4;
+    hm->navigation.x = (uint16_t)(hm->navigation.x + dx);
+    hm->navigation.y = (uint16_t)(hm->navigation.y + dy);
+    hm->flight_target_index = UINT16_MAX;
+    return true;
+}
+
 void holamap_set_discovery_mask(Holamap *hm, uint16_t mask) {
     if (hm) hm->discovery_mask = (uint16_t)(mask & 0x03FFu);
 }

@@ -63,6 +63,9 @@ typedef struct {
 } Holamap;
 
 void holamap_init(Holamap *hm, uint32_t mission_seed);
+/* Center a pixel in the native 320x200 map work area using the same
+ * four-pixel pan lattice as the keyboard controls. */
+bool holamap_center_map_pixel(Holamap *hm, int canvas_x, int canvas_y);
 void holamap_set_navigation_points(
     Holamap *hm, const CaptiveNavigationPointSets *points);
 void holamap_set_discovery_mask(Holamap *hm, uint16_t mask);

@@ -29,6 +29,25 @@ static void test_zoom_is_clamped(void) {
     assert(hm.navigation.scale == 8);
 }
 
+static void test_center_map_pixel(void) {
+    Holamap hm;
+    holamap_init(&hm, 1);
+    hm.navigation.x = 73u;
+    hm.navigation.y = 57u;
+    hm.flight_target_index = 4u;
+    assert(!holamap_center_map_pixel(&hm, 2, 91));
+    assert(!holamap_center_map_pixel(&hm, 75, 147));
+    assert(hm.navigation.x == 73u && hm.navigation.y == 57u);
+    /* A point 12 pixels right and 8 pixels above the center. */
+    assert(holamap_center_map_pixel(&hm, 87, 83));
+    assert(hm.navigation.x == 61u && hm.navigation.y == 65u);
+    assert(hm.flight_target_index == UINT16_MAX);
+    assert(holamap_center_map_pixel(&hm, 77, 91));
+    assert(hm.navigation.x == 57u && hm.navigation.y == 65u);
+    hm.navigation.scale = 9u;
+    assert(!holamap_center_map_pixel(&hm, 75, 91));
+}
+
 static void test_cappo_pan_and_zoom_transform(void) {
     Holamap hm;
     holamap_init(&hm, 1);
@@ -837,6 +856,7 @@ static void test_scale2_procedural_labels(void) {
 }
 
 int main(void) {
+    test_center_map_pixel();
     test_init();
     test_deterministic();
     test_invalid_base_count_does_not_escape_array();

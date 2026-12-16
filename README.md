@@ -36,7 +36,9 @@ and transition are not authenticated against the original runtime. Droid
 panel appearance, droid health and body attributes, other mission entry states, native zoom callbacks,
 original landing-target feedback and full runtime parity remain unfinished.
 The native holomap checks the discovered-marker mask and saves it with the
-game. Press P in the native holomap to select a carried planet probe, then
+game. Click within the map to center that location on the nearest keyboard
+pan step. Use the arrow keys to refine the position and keypad 1/3 to zoom.
+Press P in the native holomap to select a carried planet probe, then
 click the map to drop it. The view moves toward the newly discovered marker.
 The original drag interface, animated reveal, base-computer retrieval and
 return-to-ship flow remain unfinished.

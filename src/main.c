@@ -888,6 +888,14 @@ static bool captive_holamap_orbit(GameState *gs) {
     return true;
 }
 
+static bool captive_holamap_center_click(const OpenCaptiveRenderer *r,
+                                        const SDL_MouseButtonEvent *button) {
+    float x, y;
+    return !captive_live_session_active && r && button &&
+        window_to_canvas(r, button->x, button->y, &x, &y) &&
+        holamap_center_map_pixel(&captive_holamap, (int)x, (int)y);
+}
+
 static bool captive_holamap_mouse_move(const OpenCaptiveRenderer *r,
                                        const SDL_MouseButtonEvent *button,
                                        Holamap *holamap, GameState *gs) {
@@ -4631,6 +4639,33 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 1u &&
                        gs.mode == STATE_HOLAMAP) {
+                pushed = captive_flow_push_canvas_click(&renderer, 87.5f, 83.5f);
+                if (pushed) captive_flow_check_stage = 10u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 10u && gs.mode == STATE_HOLAMAP) {
+                if (captive_holamap.navigation.x != 60u ||
+                    captive_holamap.navigation.y != 64u) {
+                    fprintf(stderr, "Native map click did not center the view\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                pushed = captive_flow_push_canvas_click(&renderer, 63.5f, 99.5f);
+                if (pushed) captive_flow_check_stage = 11u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 11u && gs.mode == STATE_HOLAMAP) {
+                if (captive_holamap.navigation.x != 72u ||
+                    captive_holamap.navigation.y != 56u) {
+                    fprintf(stderr, "Native map click did not restore the view\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                captive_flow_check_stage = 12u;
+                continue;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 12u &&
+                       gs.mode == STATE_HOLAMAP) {
                 SDL_Keycode keys[13];
                 size_t count = 0;
                 keys[count++] = SDLK_KP_3;
@@ -5791,6 +5826,8 @@ int main(int argc, char *argv[]) {
                                 break;
                             }
                         }
+                        if (captive_holamap_center_click(&renderer, &event.button))
+                            break;
                         (void)captive_holamap_mouse_move(&renderer,
                                                          &event.button,
                                                          &captive_holamap, &gs);
@@ -5915,6 +5952,8 @@ int main(int argc, char *argv[]) {
                             &puzzles);
                     } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                         event.button.button == SDL_BUTTON_LEFT) {
+                        if (captive_holamap_center_click(&renderer, &event.button))
+                            break;
                         (void)captive_orbit_mouse_move(&renderer,
                             &event.button, &gs, &automap_state, &creatures,
                             &puzzles);
