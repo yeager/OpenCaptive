@@ -594,6 +594,12 @@ zero differences or unresolved directions. This checks movement against the
 initial GM maps. Runtime events, subsequent map changes and campaign departure
 remain outside the comparison.
 
+The native route 1 check also walks a copy of the live game state to the
+first iris, respecting occupied cells. It enters the verified four-button
+sequence and steps onto the open iris. This checks ordinary movement and
+the iris state transition together. It does not simulate the full SDL
+interaction loop or runtime actor updates.
+
 ### Loading a native session
 
 Loading from the menu, holomap or dungeon clears the previous session's flight
