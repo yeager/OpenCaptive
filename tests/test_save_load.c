@@ -1720,6 +1720,25 @@ static void test_binary_lever_hint_uses_bit_zero(void) {
     assert(strcmp(hint, "Solution: OFF") == 0);
 }
 
+static void test_captive_waypoint_round_trip(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
+    assert(!game_state_captive_return_ready(&saved));
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(!game_state_captive_return_ready(&loaded));
+    assert(game_state_relocate_party(&saved, 22, 22));
+    assert(game_state_captive_return_ready(&saved));
+    assert(game_state_relocate_party(&saved, 22, 23));
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(game_state_captive_return_ready(&loaded));
+}
+
 static void test_v13_save_compatibility(void) {
     static GameState saved, loaded;
     CreatureList creatures = {0}, loaded_creatures = {0};
@@ -1741,6 +1760,7 @@ static void test_v13_save_compatibility(void) {
 }
 
 int main(void) {
+    test_captive_waypoint_round_trip();
     test_save_preserves_other_writers_temporary_file();
     test_v13_save_compatibility();
     test_save_header_identifies_dungeon_continue();
