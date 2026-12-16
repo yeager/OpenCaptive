@@ -226,6 +226,11 @@ static void test_captive_step_records_round_trip(void) {
     assert(!game_state_can_move_party(&loaded, 1, 0));
     loaded.captive_step_records.code_50[1].state = 2u;
     assert(game_state_can_move_party(&loaded, 1, 0));
+    assert(game_state_move_party(&loaded, 1, 0));
+    assert(save_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(load_game(&saved, &creatures, &puzzles, save_path));
+    assert(saved.party_x == 11 && saved.party_y == 10);
+    assert(saved.captive_step_records.code_50[1].state == 2u);
 }
 
 static void test_cooldown_extension_compatibility(void) {

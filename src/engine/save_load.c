@@ -546,6 +546,20 @@ static bool valid_runtime_position(const GameState *gs, int level,
            type != CELL_DOOR_LOCKED && !captive_iris_is_locked(type);
 }
 
+static bool valid_party_position(const GameState *gs, int level, int x, int y) {
+    if (valid_runtime_position(gs, level, x, y)) return true;
+    if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_step_records.valid ||
+        level < 0 || level >= gs->num_levels || level >= MAX_LEVELS ||
+        x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return false;
+    const MapCell *cell = &gs->levels[level].cells[y][x];
+    uint8_t code = cell->captive_code;
+    if (cell->type != CELL_WALL || (code & 0x80u) ||
+        (code != 0x1Bu && (code < 0x50u || code > 0x5Fu))) return false;
+    const CaptiveStepRecord *records = code == 0x1Bu
+        ? gs->captive_step_records.code_1b : gs->captive_step_records.code_50;
+    return !captive_step_record_blocks(code, (uint16_t)((y << 8) | x), records);
+}
+
 static bool valid_creature_position(const GameState *gs, int level, int x, int y) {
     if (valid_runtime_position(gs, level, x, y)) return true;
     return gs && level >= 0 && level < gs->num_levels && level < MAX_LEVELS &&
@@ -662,7 +676,7 @@ bool save_game(const GameState *gs, const CreatureList *creatures,
         gs->generators_total < 0 ||
         gs->generators_destroyed < 0 ||
         gs->generators_destroyed > gs->generators_total || gs->gold < 0) return false;
-    if (!valid_runtime_position(gs, gs->current_level, gs->party_x,
+    if (!valid_party_position(gs, gs->current_level, gs->party_x,
                                 gs->party_y)) return false;
     if (creatures->num_creatures < 0 || creatures->num_creatures > MAX_CREATURES ||
         puzzles->num_puzzles < 0 || puzzles->num_puzzles > MAX_PUZZLES) return false;
@@ -988,9 +1002,6 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         }
     }
 
-    if (!valid_runtime_position(restored, restored->current_level,
-                                restored->party_x, restored->party_y))
-        LOAD_FAIL();
     if (restored->levels[restored->current_level]
             .cells[restored->party_y][restored->party_x].gm_source_type != UINT16_MAX)
         restored->levels[restored->current_level]
@@ -1095,6 +1106,8 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
          !read_save_state_extension(f, restored, &restored_creatures))) {
         LOAD_FAIL();
     }
+    if (!valid_party_position(restored, restored->current_level,
+                              restored->party_x, restored->party_y)) LOAD_FAIL();
     for (size_t i = 0; i < sizeof(restored->droids) / sizeof(restored->droids[0]); ++i)
         if (!valid_droid_runtime_state(&item_db, &restored->droids[i])) LOAD_FAIL();
     if (has_thumb) {
