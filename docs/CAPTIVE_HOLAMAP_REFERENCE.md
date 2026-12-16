@@ -152,6 +152,12 @@ show how the game reaches that dungeon interaction or whether another runtime
 record can supply the same event. The path is not a verified orbit control or
 landing action.
 
+A local inspection of `B444` confirms that it opens a selection dialog and
+returns the selected result. Its caller at `7811` clears a position record and
+sets the `0x5B` event. This does not establish a return-to-holomap transition.
+Consequently, Enter on the landing cell is not treated as a native departure
+command. The full departure path remains to be verified.
+
 The phase-6 mouse dispatcher takes a different path when `DS:92CF` is not
 `0x5B`: `CS:DC42` calls `CS:D539`, which transforms the pointer into the
 holomap cursor, clears the candidate point/landing words, and calls the map
