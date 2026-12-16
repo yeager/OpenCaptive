@@ -1740,15 +1740,7 @@ static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *c
         int nx = x + dx[i], ny = y + dy[i];
         if (nx < 0 || nx >= MAP_WIDTH || ny < 0 || ny >= MAP_HEIGHT ||
             combat_cell_occupied(creatures, gs->current_level, nx, ny)) continue;
-        MapCell *origin = &gs->levels[gs->current_level].cells[y][x];
-        MapCell *target = &gs->levels[gs->current_level].cells[ny][nx];
-        uint8_t origin_flags = origin->flags, target_flags = target->flags;
-        bool moved = game_state_move_party(gs, dx[i], dy[i]);
-        gs->party_x = x;
-        gs->party_y = y;
-        origin->flags = origin_flags;
-        target->flags = target_flags;
-        if (moved) return true;
+        if (game_state_can_move_party(gs, dx[i], dy[i])) return true;
     }
     return false;
 }

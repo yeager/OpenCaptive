@@ -281,7 +281,7 @@ bool game_state_relocate_party(GameState *gs, int x, int y) {
     return true;
 }
 
-bool game_state_move_party(GameState *gs, int dx, int dy) {
+bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
     if (!gs || gs->current_level < 0 || gs->current_level >= gs->num_levels ||
         gs->num_levels > MAX_LEVELS || gs->party_x < 0 ||
         gs->party_x >= MAP_WIDTH || gs->party_y < 0 ||
@@ -330,7 +330,12 @@ bool game_state_move_party(GameState *gs, int dx, int dy) {
         if (!opened_gm_door && !marked_passable_cell && !landing_marker &&
             !captive_iris_is_open(destination)) return false;
     }
-    return game_state_relocate_party(gs, x, y);
+    return true;
+}
+
+bool game_state_move_party(GameState *gs, int dx, int dy) {
+    if (!game_state_can_move_party(gs, dx, dy)) return false;
+    return game_state_relocate_party(gs, gs->party_x + dx, gs->party_y + dy);
 }
 
 void game_state_tick_move_cooldown(GameState *gs) {

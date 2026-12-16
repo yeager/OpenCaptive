@@ -5231,3 +5231,11 @@ the green holomap point identifies the planet, and the white orbit circle
 identifies the valid landing point. Updated the runtime comments and holomap
 reference documentation to describe those source-authenticated markers
 without generating replacement map data. Local CTest passes 64/64.
+
+
+### Native landing exit checks
+
+Landing now queries the shared movement gate without moving the party or
+altering map flags. The same directional and door rules apply to the check
+and to actual movement. Regression coverage verifies that repeated queries
+leave position and flags unchanged.

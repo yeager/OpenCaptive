@@ -2165,9 +2165,17 @@ static void test_captive_party_marker_follows_successful_steps(void) {
     origin->flags = 0x80u;
     target->flags = 0x01u;
     target->type = CELL_WALL;
+    assert(!game_state_can_move_party(gs, 1, 0));
+    assert(!game_state_can_move_party(gs, 1, 1));
+    assert(!game_state_can_move_party(NULL, 1, 0));
     assert(!game_state_move_party(gs, 1, 0));
     assert((origin->flags & (uint8_t)~MAP_CELL_FLAG_VISITED) == 0x80u && (target->flags & (uint8_t)~MAP_CELL_FLAG_VISITED) == 0x01u);
     target->type = CELL_FLOOR;
+    uint8_t origin_flags = origin->flags, target_flags = target->flags;
+    assert(game_state_can_move_party(gs, 1, 0));
+    assert(game_state_can_move_party(gs, 1, 0));
+    assert(gs->party_x == 10 && gs->party_y == 10);
+    assert(origin->flags == origin_flags && target->flags == target_flags);
     assert(game_state_move_party(gs, 1, 0));
     assert((origin->flags & (uint8_t)~MAP_CELL_FLAG_VISITED) == 0 && (target->flags & (uint8_t)~MAP_CELL_FLAG_VISITED) == 0x81u);
     assert(origin->captive_code == 0x20u && target->captive_code == 0x20u);
