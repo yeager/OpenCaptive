@@ -1649,25 +1649,37 @@ static bool captive_native_iris_sequence_available(const GameState *gs) {
            gs->captive_gm_cx == 2u && gs->captive_gm_dx == 0u;
 }
 
-static bool captive_native_landing_available(
+typedef enum {
+    CAPTIVE_LAND_READY,
+    CAPTIVE_LAND_UNAVAILABLE,
+    CAPTIVE_LAND_SELECT_POINT,
+    CAPTIVE_LAND_OTHER_ROUTE,
+    CAPTIVE_LAND_OTHER_SURFACE
+} CaptiveLandingStatus;
+
+static CaptiveLandingStatus captive_native_landing_status(
     const GameState *gs, uint16_t *landing_index,
     CaptiveNavigationGmHandoff *handoff) {
     CaptiveNavigationSurfaceSelection selection;
     if (!gs || !landing_index || !handoff ||
-        captive_live_session_active || !captive_orbit_arrived ||
+        gs->mode != STATE_ORBIT || captive_live_session_active || !captive_orbit_arrived ||
         !captive_cappo_descriptors_ready() ||
-        !holamap_landing_handoff_under_cursor(&captive_holamap, landing_index,
-                                              &selection, handoff) ||
-        *landing_index != captive_native_flight.route_index ||
         gs->mission < 1 || gs->mission > 10 ||
         captive_holamap.seed != gs->mission_seed ||
-        captive_holamap.navigation.scale != 0u ||
-        selection.action != 1u || handoff->cx != 2u)
-        return false;
+        !captive_holamap.navigation_points_valid)
+        return CAPTIVE_LAND_UNAVAILABLE;
+    if (captive_holamap.navigation.scale != 0u ||
+        !holamap_landing_handoff_under_cursor(&captive_holamap, landing_index,
+                                              &selection, handoff))
+        return CAPTIVE_LAND_SELECT_POINT;
+    if (*landing_index != captive_native_flight.route_index)
+        return CAPTIVE_LAND_OTHER_ROUTE;
+    if (selection.action != 1u || handoff->cx != 2u)
+        return CAPTIVE_LAND_OTHER_SURFACE;
     /* E240/C9D9 derive the child parameters for every accepted surface.
      * The generated landing marker and entity records are validated while
      * staging the map below. A missing iris must not prevent a valid landing. */
-    return true;
+    return CAPTIVE_LAND_READY;
 }
 
 static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *creatures) {
@@ -1697,7 +1709,8 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     CaptiveNavigationGmHandoff handoff;
     if (failure) *failure = "landing selection rejected";
     if (!automap_state || !creatures || !puzzles ||
-        !captive_native_landing_available(gs, &landing_index, &handoff))
+        captive_native_landing_status(gs, &landing_index, &handoff) !=
+            CAPTIVE_LAND_READY)
         return false;
 
     /* Stage the complete map and entities before committing either. */
@@ -1836,6 +1849,21 @@ static bool captive_native_route_check(GameState *gs,
         captive_holamap.navigation.y != 4684u ||
         !holamap_landing_point_under_cursor(&captive_holamap, 1u))
         return false;
+
+    uint16_t selected_index;
+    CaptiveNavigationGmHandoff selected_handoff;
+    if (captive_native_landing_status(gs, &selected_index, &selected_handoff) !=
+        CAPTIVE_LAND_READY) return false;
+    captive_native_flight.route_index = 43u;
+    CaptiveLandingStatus status = captive_native_landing_status(
+        gs, &selected_index, &selected_handoff);
+    captive_native_flight.route_index = 1u;
+    if (status != CAPTIVE_LAND_OTHER_ROUTE) return false;
+    uint8_t flags = captive_holamap.navigation_points.metadata_a[0].flags;
+    captive_holamap.navigation_points.metadata_a[0].flags |= 2u;
+    status = captive_native_landing_status(gs, &selected_index, &selected_handoff);
+    captive_holamap.navigation_points.metadata_a[0].flags = flags;
+    if (status != CAPTIVE_LAND_OTHER_SURFACE) return false;
 
     /* Exercise the same authenticated native landing used by ordinary play. */
     if (!captive_native_land(gs, automap_state, creatures, puzzles, NULL))
@@ -6986,11 +7014,16 @@ int main(int argc, char *argv[]) {
                     /* Use the same gate as the LAND input path. */
                     uint16_t landing_index;
                     CaptiveNavigationGmHandoff handoff;
-                    if (captive_native_landing_available(
-                            &gs, &landing_index, &handoff))
-                        draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                                      CAPTIVE_ORIGINAL_HEIGHT, 190,
-                                      "KP9: LAND", 0xFFFFFF44u, 1);
+                    CaptiveLandingStatus status = captive_native_landing_status(
+                        &gs, &landing_index, &handoff);
+                    const char *label = status == CAPTIVE_LAND_READY ? _("KP9: LAND") :
+                        status == CAPTIVE_LAND_SELECT_POINT ? _("Select a landing point") :
+                        status == CAPTIVE_LAND_OTHER_ROUTE ? _("Point belongs to another route") :
+                        status == CAPTIVE_LAND_OTHER_SURFACE ? _("Surface mode unavailable") :
+                        _("Landing data unavailable");
+                    draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                                  CAPTIVE_ORIGINAL_HEIGHT, 190, label,
+                                  0xFFFFFF44u, 1);
                 }
                 break;
 

@@ -702,3 +702,8 @@ view is open. The pyramid control also works in orbit and centers the view
 using the same position words read by CAPPO at `DC85`. The SDL flow check
 compares the orbit map position with the flight state on arrival and after
 an orbit update.
+
+The orbit view reports whether a landing point must be selected, belongs to
+another route, or needs an unsupported surface mode. The same status check
+controls LAND eligibility. The native route check covers mismatched routes
+and surface modes before entering the first base.
