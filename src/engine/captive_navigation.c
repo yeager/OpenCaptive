@@ -210,6 +210,22 @@ unsigned captive_navigation_flight_ticks_due(uint64_t *last_ms, uint64_t now_ms)
     return (unsigned)ticks;
 }
 
+int captive_navigation_wheel_steps(float *remainder, float delta) {
+    if (!remainder) return 0;
+    if (!isfinite(*remainder) || !isfinite(delta)) {
+        *remainder = 0.0f;
+        return 0;
+    }
+    if (delta > 8.0f) delta = 8.0f;
+    if (delta < -8.0f) delta = -8.0f;
+    float total = *remainder + delta;
+    if (total > 8.0f) total = 8.0f;
+    if (total < -8.0f) total = -8.0f;
+    int steps = (int)total;
+    *remainder = total - (float)steps;
+    return steps;
+}
+
 bool captive_navigation_flight_start_from(
     CaptiveNavigationFlight *flight, uint16_t route_index,
     const CaptiveNavigationPointSets *points,

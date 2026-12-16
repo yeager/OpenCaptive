@@ -4557,6 +4557,8 @@ int main(int argc, char *argv[]) {
         exit_status = route_ok ? 0 : 1;
     }
     SDL_Event event;
+    float native_map_wheel_remainder = 0.0f;
+    GameStateMode native_map_wheel_mode = STATE_MENU;
     unsigned captive_flow_check_stage = 0;
     uint64_t captive_flow_check_start_ms = SDL_GetTicks();
     int captive_flow_check_saved_x = -1;
@@ -5085,6 +5087,35 @@ int main(int argc, char *argv[]) {
                  * every subsequent event until F10/Escape was pressed. */
                 if (gs.mode != STATE_GAME)
                     runtime_popup.open = false;
+                continue;
+            }
+
+            if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+                native_map_wheel_mode != gs.mode) {
+                native_map_wheel_remainder = 0.0f;
+                native_map_wheel_mode = gs.mode;
+            }
+            if (event.type == SDL_EVENT_MOUSE_WHEEL &&
+                gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
+                (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT)) {
+                float x, y;
+                if (window_to_canvas(&renderer, event.wheel.mouse_x,
+                        event.wheel.mouse_y, &x, &y) &&
+                    holamap_contains_map_pixel((int)x, (int)y)) {
+                    float delta = event.wheel.y;
+                    if (event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED)
+                        delta = -delta;
+                    int steps = captive_navigation_wheel_steps(
+                        &native_map_wheel_remainder, delta);
+                    while (steps > 0) {
+                        holamap_zoom_in(&captive_holamap);
+                        --steps;
+                    }
+                    while (steps < 0) {
+                        holamap_zoom_out(&captive_holamap);
+                        ++steps;
+                    }
+                }
                 continue;
             }
 

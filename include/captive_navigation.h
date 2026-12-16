@@ -147,6 +147,8 @@ bool captive_navigation_flight_update(
 /* Schedule flight updates at CAPPO's measured cadence. Long host stalls
  * discard excess ticks so the interface remains responsive. */
 unsigned captive_navigation_flight_ticks_due(uint64_t *last_ms, uint64_t now_ms);
+/* Accumulate high-resolution wheel motion into at most eight zoom steps. */
+int captive_navigation_wheel_steps(float *remainder, float delta);
 
 /* Native GAME SCRN coordinates for the visible navigation button regions in
  * the original 320x200 frame. These rectangles provide native UI hit targets;

@@ -466,6 +466,19 @@ static void test_authentic_linked_flight_route(void) {
     assert(flight.heading == 0x002Au && flight.phase == 1u);
 }
 
+static void test_wheel_zoom_steps(void) {
+    float remainder = 0.0f;
+    assert(captive_navigation_wheel_steps(&remainder, 0.5f) == 0);
+    assert(captive_navigation_wheel_steps(&remainder, 0.75f) == 1);
+    assert(remainder == 0.25f);
+    assert(captive_navigation_wheel_steps(&remainder, -0.75f) == 0);
+    assert(captive_navigation_wheel_steps(&remainder, -0.5f) == -1);
+    assert(remainder == 0.0f);
+    assert(captive_navigation_wheel_steps(&remainder, 100.0f) == 8);
+    assert(remainder == 0.0f);
+    assert(captive_navigation_wheel_steps(NULL, 1.0f) == 0);
+}
+
 static void test_flight_tick_scheduling(void) {
     uint64_t last = 1000u;
     assert(captive_navigation_flight_ticks_due(&last, 1073u) == 0u);
@@ -480,6 +493,7 @@ static void test_flight_tick_scheduling(void) {
 }
 
 int main(void) {
+    test_wheel_zoom_steps();
     test_flight_tick_scheduling();
     test_return_marker_and_seed();
     test_return_dispatch_boundaries();

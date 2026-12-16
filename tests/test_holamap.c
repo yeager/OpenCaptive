@@ -127,6 +127,11 @@ static void test_absolute_frame_cursor_uses_real_map_panel(void) {
 }
 
 static void test_pyramid_centers_cursor(void) {
+    assert(holamap_contains_map_pixel(3, 35));
+    assert(holamap_contains_map_pixel(146, 146));
+    assert(!holamap_contains_map_pixel(2, 35));
+    assert(!holamap_contains_map_pixel(147, 146));
+    assert(!holamap_contains_map_pixel(3, 147));
     Holamap hm;
     holamap_init(&hm, 99);
     hm.navigation.scale = 6;
