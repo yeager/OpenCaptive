@@ -8,6 +8,10 @@
  * verified button sequence. */
 bool captive_iris_mark_locked(MapCell *cell);
 
+/* Mark the GM iris records whose provenance matches the verified iris type.
+ * Returns the number of cells marked. */
+unsigned captive_iris_mark_level(DungeonLevel *level);
+
 bool captive_iris_is_locked(CellType type);
 bool captive_iris_is_open(CellType type);
 

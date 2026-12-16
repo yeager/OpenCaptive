@@ -1953,24 +1953,12 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     if (prepared) {
         DungeonLevel *level = &candidate->levels[0];
         MapCell *player_cell = &level->cells[candidate->party_y][candidate->party_x];
-        MapCell *iris = NULL;
-        unsigned iris_count = 0;
         prepared = (player_cell->captive_code & 0x7Fu) == 0x2Eu;
-        for (int y = 0; y < MAP_HEIGHT && prepared; ++y)
-            for (int x = 0; x < MAP_WIDTH; ++x) {
-                MapCell *cell = &level->cells[y][x];
-                if ((cell->captive_code & 0x7Fu) == 0x44u &&
-                    cell->gm_source_type == 0x0415u && cell->gm_selector == 1u) {
-                    ++iris_count;
-                    iris = cell;
-                }
-            }
+        unsigned iris_count = prepared ? captive_iris_mark_level(level) : 0u;
         if (landing_index == 1u && captive_native_iris_sequence_available(candidate))
             prepared = prepared && iris_count == 1u &&
-                iris == &level->cells[21][22] && captive_iris_mark_locked(iris);
-        else if (iris_count == 1u)
-            prepared = prepared && captive_iris_mark_locked(iris);
-        iris_prepared = prepared && iris_count == 1u;
+                level->cells[21][22].type == CELL_IRIS_LOCKED_0;
+        iris_prepared = prepared && iris_count != 0u;
         if (!prepared && failure) *failure = "iris or landing cell validation failed";
     }
     if (!prepared) {

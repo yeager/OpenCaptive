@@ -179,6 +179,27 @@ static void test_first_base_iris_native_sequence(void) {
     free(gs);
 }
 
+static void test_multiple_iris_records(void) {
+    DungeonLevel *level = calloc(1, sizeof(*level));
+    assert(level);
+    MapCell *first = &level->cells[2][3];
+    MapCell *second = &level->cells[5][7];
+    MapCell *other = &level->cells[6][8];
+    *first = (MapCell){.type = CELL_WALL, .captive_code = 0x44u,
+                       .gm_source_type = 0x0415u, .gm_selector = 1u};
+    *second = *first;
+    *other = *first;
+    other->gm_selector = 2u;
+    assert(captive_iris_mark_level(NULL) == 0u);
+    assert(captive_iris_mark_level(level) == 2u);
+    assert(first->type == CELL_IRIS_LOCKED_0);
+    assert(second->type == CELL_IRIS_LOCKED_0);
+    assert(other->type == CELL_WALL);
+    assert(captive_iris_press(first, 0u));
+    assert(second->type == CELL_IRIS_LOCKED_0);
+    free(level);
+}
+
 static void test_iris_supplied_sequences(void) {
     unsigned permutations = 0u;
     for (uint8_t a = 0; a < 4; ++a)
@@ -2382,6 +2403,7 @@ int main(void) {
     test_captive_init_has_inactive_droids_and_their_chips();
     test_liberation_init_keeps_compatibility_roster();
     test_first_base_iris_native_sequence();
+    test_multiple_iris_records();
     test_iris_supplied_sequences();
     test_generated_gm_door_requires_its_facing();
     test_import_validated_captive_handoff();

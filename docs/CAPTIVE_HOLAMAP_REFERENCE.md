@@ -749,6 +749,11 @@ that leads to a dead end. The remaining 140 points have no landing marker.
 The audit checks save/load separately from onward movement. These results do
 not establish later campaign progression.
 
+GM iris records with source type 0415 and selector 1 are now marked as
+locked individually, including when a level contains several such records.
+Each cell retains its own input progress. The first-base sequence still
+requires the verified GM parameters, and other sequences remain unavailable.
+
 A new native orbit request now starts from the holomap’s current ship coordinates and heading. CAPPO initializes these words at navigation initialization and updates them during transit. Cancelling a route clears its flight state while retaining the last published position. The navigation unit test covers a subsequent route from a nonzero position and heading.
 
 The local route verifier searches the full clamped world range for keyboard-reachable pan offsets. The drawing window is smaller than the logical pan space. `--reachable-unbounded` preserves the current four-pixel keyboard lattice and orders matches by distance. The synthetic Python test covers all zoom scales. Point 108 resolved in CAPPO at logical offset (128,652). Resolving a route does not establish a successful LAND handoff.

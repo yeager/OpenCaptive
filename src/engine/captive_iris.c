@@ -17,6 +17,20 @@ bool captive_iris_mark_locked(MapCell *cell) {
     return true;
 }
 
+unsigned captive_iris_mark_level(DungeonLevel *level) {
+    if (!level) return 0u;
+    unsigned count = 0u;
+    for (int y = 0; y < MAP_HEIGHT; ++y) {
+        for (int x = 0; x < MAP_WIDTH; ++x) {
+            MapCell *cell = &level->cells[y][x];
+            if (cell->gm_source_type == 0x0415u && cell->gm_selector == 1u &&
+                captive_iris_mark_locked(cell))
+                ++count;
+        }
+    }
+    return count;
+}
+
 bool captive_iris_press_code(MapCell *cell, unsigned corner,
                              const uint8_t sequence[4]) {
     if (!cell || !sequence || corner >= 4u) return false;
