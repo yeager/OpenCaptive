@@ -276,6 +276,32 @@ static void test_landing_target_resolves_set_b_and_duplicate_precedence(void) {
     assert(!holamap_landing_point_under_cursor(&hm, 51));
 }
 
+static void test_probe_focus_follows_zoom_until_manual_pan(void) {
+    Holamap hm;
+    CaptiveNavigationPointSets points = {0};
+    points.set_b[0] = (CaptiveNavigationPoint){-512, -4608};
+    points.metadata_b[0] = (CaptiveNavigationPointMetadata){
+        .marker_x = 15, .marker_y = 15, .type = 2,
+    };
+    holamap_init(&hm, 1);
+    holamap_set_navigation_points(&hm, &points);
+    holamap_set_discovery_mask(&hm, 3u);
+    assert(holamap_focus_discovery(&hm, 2u));
+    for (unsigned i = 0; i < 8u; ++i) holamap_zoom_in(&hm);
+    uint16_t resolved = 0;
+    assert(hm.focused_discovery == 2u);
+    assert(holamap_landing_target_under_cursor(&hm, &resolved) && resolved == 51u);
+    holamap_apply_navigation_action(&hm, CAPTIVE_NAV_ACTION_LEFT);
+    assert(hm.focused_discovery == 0u);
+    uint16_t x = hm.navigation.x;
+    holamap_zoom_out(&hm);
+    assert(hm.focused_discovery == 0u);
+    assert(hm.navigation.x != x);
+    assert(holamap_focus_discovery(&hm, 2u));
+    holamap_center_cursor(&hm);
+    assert(hm.focused_discovery == 0u);
+}
+
 static void test_rejected_route_clears_previous_target(void) {
     Holamap hm;
     CaptiveNavigationPointSets points = {0};
@@ -906,6 +932,7 @@ int main(void) {
     test_route_requires_exact_original_cursor_match();
     test_landing_gate_uses_cappo_ddef_projection();
     test_landing_target_resolves_set_b_and_duplicate_precedence();
+    test_probe_focus_follows_zoom_until_manual_pan();
     test_rejected_route_clears_previous_target();
     test_zoom_is_clamped();
     test_cappo_pan_and_zoom_transform();

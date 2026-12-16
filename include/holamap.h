@@ -57,6 +57,8 @@ typedef struct {
     uint16_t flight_target_index;
     uint32_t seed;
     uint16_t discovery_mask;
+    /* A probe-focused marker follows zoom until the player pans manually. */
+    uint8_t focused_discovery;
     /* Verified DOSBox-X frame captured from the original CAPPO holomap. */
     const uint8_t *reference_rgba;
     int reference_width, reference_height;

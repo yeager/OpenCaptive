@@ -1999,6 +1999,17 @@ static bool captive_native_additional_route_check(
             return captive_route_check_failure(index, "discovery failed");
     }
     holamap_set_discovery_mask(&captive_holamap, gs->captive_discovery_mask);
+    /* Check the same discovery focus used by a probe, independently of the
+     * keyboard route below. Zooming preserves the focused world location. */
+    Holamap focused = captive_holamap;
+    if (!holamap_focus_discovery(&focused, marker.type))
+        return captive_route_check_failure(index, "discovery focus failed");
+    for (unsigned i = 0; i < 8u; ++i)
+        holamap_zoom_in(&focused);
+    uint16_t focused_index = 0u;
+    if (!holamap_landing_target_under_cursor(&focused, &focused_index) ||
+        focused_index != index)
+        return captive_route_check_failure(index, "focused marker lost on zoom");
     for (unsigned i = 0; i < 8u; ++i)
         holamap_apply_navigation_action(&captive_holamap, CAPTIVE_NAV_ACTION_ZOOM_IN);
     if (!captive_check_pan_to(&captive_holamap, 72 - point.x, 56 - point.y))

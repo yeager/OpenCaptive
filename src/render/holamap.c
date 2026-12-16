@@ -62,6 +62,7 @@ bool holamap_center_map_pixel(Holamap *hm, int canvas_x, int canvas_y) {
     dy = ((dy + (dy < 0 ? -2 : 2)) / 4) * 4;
     hm->navigation.x = (uint16_t)(hm->navigation.x + dx);
     hm->navigation.y = (uint16_t)(hm->navigation.y + dy);
+    hm->focused_discovery = 0u;
     hm->flight_target_index = UINT16_MAX;
     return true;
 }
@@ -74,6 +75,7 @@ void holamap_set_navigation_points(
     Holamap *hm, const CaptiveNavigationPointSets *points) {
     if (!hm || !points) return;
     hm->navigation_points = *points;
+    hm->focused_discovery = 0u;
     hm->navigation_points_valid = true;
     hm->flight_target_index = UINT16_MAX;
 }
@@ -311,6 +313,7 @@ bool holamap_focus_discovery(Holamap *hm, uint8_t marker_type) {
                 hm->navigation.y = candidate_y;
                 uint16_t resolved;
                 if (holamap_landing_target_under_cursor(hm, &resolved) && resolved == i + 1u) {
+                    hm->focused_discovery = marker_type;
                     hm->flight_target_index = UINT16_MAX;
                     return true;
                 }
@@ -328,6 +331,7 @@ bool holamap_focus_discovery(Holamap *hm, uint8_t marker_type) {
             (int32_t)CAPPO_NAVIGATION_CURSOR_X + dx);
         hm->navigation.y = holamap_nearest_pan_offset(old_y,
             (int32_t)CAPPO_NAVIGATION_CURSOR_Y + dy);
+        hm->focused_discovery = marker_type;
         hm->flight_target_index = UINT16_MAX;
         return true;
     }
@@ -343,6 +347,7 @@ bool holamap_set_flight_target(Holamap *hm) {
     uint16_t point_index;
     if (!holamap_route_point_under_cursor(hm, &point_index)) return false;
     hm->flight_target_index = point_index;
+    hm->focused_discovery = 0u;
     return true;
 }
 
@@ -393,6 +398,9 @@ void holamap_apply_navigation_action(Holamap *hm,
                                      CaptiveNavigationAction action) {
     if (!hm) return;
     CaptiveDosNavigationState *view = &hm->navigation;
+    if (action == CAPTIVE_NAV_ACTION_LEFT || action == CAPTIVE_NAV_ACTION_RIGHT ||
+        action == CAPTIVE_NAV_ACTION_UP || action == CAPTIVE_NAV_ACTION_DOWN)
+        hm->focused_discovery = 0u;
     switch (action) {
         /* CAPPO keeps its screen cursor fixed and pans the world transform in
          * the inverse direction. Same-session probes measured these signs. */
@@ -414,6 +422,9 @@ void holamap_apply_navigation_action(Holamap *hm,
             view->x = captive_zoom_about(view->x, 0x48U, true);
             view->y = captive_zoom_about(view->y, 0x38U, true);
             holamap_set_observed_symbol_gate(hm);
+            if (hm->focused_discovery &&
+                !holamap_focus_discovery(hm, hm->focused_discovery))
+                hm->focused_discovery = 0u;
             return;
         case CAPTIVE_NAV_ACTION_ZOOM_OUT:
             if (view->scale >= 8U) return;
@@ -421,6 +432,9 @@ void holamap_apply_navigation_action(Holamap *hm,
             view->x = captive_zoom_about(view->x, 0x48U, false);
             view->y = captive_zoom_about(view->y, 0x38U, false);
             holamap_set_observed_symbol_gate(hm);
+            if (hm->focused_discovery &&
+                !holamap_focus_discovery(hm, hm->focused_discovery))
+                hm->focused_discovery = 0u;
             return;
         default:
             return;
@@ -501,6 +515,7 @@ bool holamap_set_cursor_from_frame(Holamap *hm, int frame_x, int frame_y) {
 
 void holamap_center_cursor(Holamap *hm) {
     if (!hm) return;
+    hm->focused_discovery = 0u;
     /* CAPPO DC85 negates the ship coordinates, arithmetic-shifts by the
      * current scale, then adds its fixed cursor position (72,56). */
     int32_t ship_x = holamap_fixed_high_word(hm->ship_world_x_16_16);
