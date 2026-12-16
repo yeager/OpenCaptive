@@ -969,3 +969,8 @@ Run `tools/verify_captive_transit_continue.sh DATA_DIR BUILD_DIR` to verify
 the restart path with local data. The check saves during transit, launches
 a fresh process, selects Continue, focuses the destination with L and lands
 with keypad 9. It uses an isolated temporary save directory.
+
+The native orbit status line at the bottom of the screen is clickable.
+When the route needs focusing, click the line to focus the selected landing
+point. When it shows KP9: LAND, click again to land. The L and keypad 9
+shortcuts remain available. The transit restart check exercises both clicks.

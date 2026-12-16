@@ -2225,6 +2225,29 @@ static bool captive_native_request_land(GameState *gs, Automap *automap_state,
     return landed;
 }
 
+/* The native orbit status line is also a mouse control. It performs the
+ * same focus or LAND action as the corresponding keyboard shortcut. */
+static bool captive_native_orbit_status_click(const OpenCaptiveRenderer *renderer,
+    const SDL_MouseButtonEvent *button, GameState *gs, Automap *automap_state,
+    CreatureList *creatures, PuzzleList *puzzles) {
+    float x, y;
+    if (!button || button->button != SDL_BUTTON_LEFT || captive_live_session_active ||
+        !window_to_canvas(renderer, button->x, button->y, &x, &y) ||
+        x < 40.0f || x >= 280.0f || y < 188.0f || y >= CAPTIVE_ORIGINAL_HEIGHT)
+        return false;
+    uint16_t index;
+    CaptiveNavigationGmHandoff handoff;
+    CaptiveLandingStatus status = captive_native_landing_status(gs, &index, &handoff);
+    if (status == CAPTIVE_LAND_READY)
+        return captive_native_request_land(gs, automap_state, creatures, puzzles);
+    if (status == CAPTIVE_LAND_SELECT_POINT || status == CAPTIVE_LAND_OTHER_ROUTE) {
+        if (!holamap_focus_landing_route(&captive_holamap, captive_native_flight.route_index))
+            captive_show_save_notice(_("Landing point cannot be focused"), 0xFFFFAA44);
+        return true;
+    }
+    return false;
+}
+
 /* Explore static terrain using the same movement and door-side gates as
  * play. Actors are transient, so this measures terrain connectivity only. */
 typedef struct {
@@ -5686,13 +5709,24 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
-                /* The saved flight may have started at a coarse map scale.
-                 * Focus the selected route before requesting LAND. */
-                const SDL_Keycode keys[] = {SDLK_L, SDLK_KP_9};
-                pushed = captive_flow_push_keys(keys, 2u);
+                /* Click the native status line to focus the selected route. */
+                pushed = captive_flow_push_canvas_click(&renderer, 160.5f, 193.5f);
                 if (pushed) captive_flow_check_stage = 62u;
             } else if (captive_continue_check_requested &&
-                       captive_flow_check_stage == 62u && gs.mode == STATE_GAME) {
+                       captive_flow_check_stage == 62u && gs.mode == STATE_ORBIT) {
+                uint16_t index;
+                CaptiveNavigationGmHandoff handoff;
+                if (captive_native_landing_status(&gs, &index, &handoff) != CAPTIVE_LAND_READY ||
+                    index != 1u) {
+                    fprintf(stderr, "Orbit status click did not focus the landing point\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                pushed = captive_flow_push_canvas_click(&renderer, 160.5f, 193.5f);
+                if (pushed) captive_flow_check_stage = 64u;
+            } else if (captive_continue_check_requested &&
+                       captive_flow_check_stage == 64u && gs.mode == STATE_GAME) {
                 if (gs.captive_route_index != 1u || gs.num_levels != 1) {
                     fprintf(stderr, "Resumed flight landed at the wrong base\n");
                     running = false;
@@ -7814,6 +7848,9 @@ int main(int argc, char *argv[]) {
                             &puzzles);
                     } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                         event.button.button == SDL_BUTTON_LEFT) {
+                        if (captive_native_orbit_status_click(&renderer, &event.button,
+                                &gs, &automap_state, &creatures, &puzzles))
+                            break;
                         if (captive_holamap_center_click(&renderer, &event.button))
                             break;
                         (void)captive_orbit_mouse_move(&renderer,
