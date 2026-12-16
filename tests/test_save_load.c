@@ -204,6 +204,7 @@ static void test_native_captive_moved_party_round_trip(void) {
     test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.party_x == moved_x && loaded.party_y == moved_y);
+    assert((loaded.levels[0].cells[moved_y][moved_x].flags & 0x80u) != 0u);
     assert(loaded.party_dir == saved_dir && loaded.party_dir == entry_dir);
     assert(loaded.captive_gm_ax == 0x15);
     assert(loaded.levels[0].cells[entry_y][entry_x].type == CELL_FLOOR);
