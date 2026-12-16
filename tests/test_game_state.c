@@ -2552,8 +2552,8 @@ int main(void) {
             /* The oracle-backed normal pipeline emits mixed, multi-instance
              * spawn groups. Until their subcell/type semantics are decoded,
              * reject the entire import without changing map or actors. */
-            assert(!combat_import_captive_gm_entities(
-                ordinary, ordinary_entities));
+            assert(combat_import_captive_gm_entities_checked(
+                ordinary, ordinary_entities) == CAPTIVE_IMPORT_MULTIPLE_INSTANCES);
             assert(ordinary_entities->num_creatures == 0);
             assert(memcmp(&ordinary->levels[0], &before_level,
                           sizeof(before_level)) == 0);

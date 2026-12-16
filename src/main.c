@@ -1764,8 +1764,19 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
         candidate, gs->mission, handoff.ax, handoff.bx, handoff.cx, handoff.dx);
     if (!prepared && failure) *failure = "GM map or landing marker rejected";
     if (prepared) {
-        prepared = combat_import_captive_gm_entities(candidate, &candidate_creatures);
-        if (!prepared && failure) *failure = "GM entity records rejected";
+        CaptiveImportResult result = combat_import_captive_gm_entities_checked(
+            candidate, &candidate_creatures);
+        prepared = result == CAPTIVE_IMPORT_OK;
+        if (!prepared && failure) {
+            switch (result) {
+                case CAPTIVE_IMPORT_MAP_MISMATCH: *failure = "GM map mismatch"; break;
+                case CAPTIVE_IMPORT_GROUP_TABLE: *failure = "GM group table rejected"; break;
+                case CAPTIVE_IMPORT_MULTIPLE_INSTANCES: *failure = "GM multiple-instance placement unavailable"; break;
+                case CAPTIVE_IMPORT_INSTANCE: *failure = "GM instance rejected"; break;
+                case CAPTIVE_IMPORT_PLACEMENT: *failure = "GM placement rejected"; break;
+                default: *failure = "GM entity records rejected"; break;
+            }
+        }
     }
     if (prepared) {
         DungeonLevel *level = &candidate->levels[0];

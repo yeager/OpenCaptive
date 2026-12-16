@@ -708,6 +708,12 @@ another route, or needs an unsupported surface mode. The same status check
 controls LAND eligibility. The native route check covers mismatched routes
 and surface modes before entering the first base.
 
+The local 150-point audit currently passes five routes. Three further marked
+routes require multiple-instance placement and two have no verified walkable
+exit from the generated landing cell. The remaining points have no landing
+marker. Failed imports now report the specific validation stage in the route
+audit. These results do not establish later campaign progression.
+
 A new native orbit request now starts from the holomap’s current ship coordinates and heading. CAPPO initializes these words at navigation initialization and updates them during transit. Cancelling a route clears its flight state while retaining the last published position. The navigation unit test covers a subsequent route from a nonzero position and heading.
 
 The local route verifier searches the full clamped world range for keyboard-reachable pan offsets. The drawing window is smaller than the logical pan space. `--reachable-unbounded` preserves the current four-pixel keyboard lattice and orders matches by distance. The synthetic Python test covers all zoom scales. Point 108 resolved in CAPPO at logical offset (128,652). Resolving a route does not establish a successful LAND handoff.

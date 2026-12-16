@@ -16,7 +16,7 @@ done
 for route in 60 68 88 128 140; do
     case "$route" in
         68|88) reason='landing cell has no verified exit' ;;
-        *) reason='GM entity records rejected' ;;
+        *) reason='GM multiple-instance placement unavailable' ;;
     esac
     if output=$(SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
         "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check "$route" 2>&1); then
