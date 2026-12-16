@@ -25,6 +25,82 @@ class Points(c.Structure):
                 ("ma", Metadata * 50), ("mb", Metadata * 100)]
 
 
+class ReturnState(c.Structure):
+    _fields_ = [("dirty", c.c_uint8)] + [
+        (name, c.c_uint16) for name in
+        ("phase", "context", "return_phase", "selector", "special_counter",
+         "point_index", "marked_count", "seed", "result", "route_aux")]
+
+
+OFFSETS = {"dirty": 0x9297, "phase": 0x8cfd, "context": 0x8d75,
+           "return_phase": 0x931e, "selector": 0x9320, "special_counter": 0x92f4,
+           "point_index": 0x92e4, "marked_count": 0x92f0, "seed": 0x92e0,
+           "result": 0x92f6, "route_aux": 0x92e2}
+
+
+def verify_dispatch(module, lib, rng):
+    dispatch = lib.captive_navigation_return_dispatch
+    dispatch.argtypes = [c.POINTER(Points), c.POINTER(ReturnState)]
+    dispatch.restype = c.c_int
+    cs, ds = 0x1000, 0x5000
+    code_base, data_base = cs * 16, ds * 16
+    boundaries = {0x6524: 0x6524, 0x6483: 0x6483, 0x6480: 0x6480,
+                  0x64ee: 0x64ee, 0x64ff: 0x64f9, 0x6506: 0x6500}
+    seen = set()
+    for _ in range(1000):
+        state = ReturnState()
+        state.dirty = rng.choice((0, 1, 255))
+        state.phase = rng.randrange(5)
+        state.context = rng.choice((0, 1, 65535))
+        state.return_phase = rng.randrange(5)
+        state.selector = rng.choice((0, 1, 2, 6, 14))
+        state.special_counter = rng.choice((0, 1, 39, 40, 41, 65535))
+        state.point_index = rng.randrange(151)
+        state.marked_count, state.seed = rng.randrange(65536), rng.randrange(65536)
+        state.result, state.route_aux = rng.randrange(65536), rng.randrange(65536)
+        original = ReturnState.from_buffer_copy(state)
+        points = Points()
+        index = state.point_index
+        marker_type, flags = rng.randrange(11), rng.randrange(256)
+        if index:
+            marker = points.ma[index - 1] if index <= 50 else points.mb[index - 51]
+            marker.type, marker.flags = marker_type, flags
+        result = dispatch(c.byref(points), c.byref(state))
+        seen.add(result)
+        machine = Uc(UC_ARCH_X86, UC_MODE_16)
+        machine.mem_map(0, 0x100000)
+        machine.mem_write(code_base, module[:0x10000])
+        machine.reg_write(UC_X86_REG_CS, cs)
+        machine.reg_write(UC_X86_REG_DS, ds)
+        machine.reg_write(UC_X86_REG_EFLAGS, 2)
+        for name, offset in OFFSETS.items():
+            value = getattr(original, name)
+            machine.mem_write(data_base + offset,
+                              struct.pack("<B" if name == "dirty" else "<H", value))
+        if index:
+            machine.mem_write(data_base + 0x9652 + 4 * (index - 1),
+                              bytes((flags, marker_type)))
+        reached = []
+        def stop(uc, address, size, user):
+            offset = address - code_base
+            if offset in boundaries:
+                reached.append(boundaries[offset])
+                uc.emu_stop()
+        machine.hook_add(UC_HOOK_CODE, stop)
+        machine.emu_start(code_base + 0x6440, code_base + 0x6600, count=150)
+        assert reached == [result], (reached, result, [(n, getattr(original, n)) for n in OFFSETS])
+        for name, offset in OFFSETS.items():
+            size = 1 if name == "dirty" else 2
+            actual = int.from_bytes(machine.mem_read(data_base + offset, size), "little")
+            assert getattr(state, name) == actual, (name, getattr(state, name), actual, result, [(n, getattr(original, n)) for n in OFFSETS])
+        if index:
+            marker = points.ma[index - 1] if index <= 50 else points.mb[index - 51]
+            actual = machine.mem_read(data_base + 0x9652 + 4 * (index - 1), 1)[0]
+            assert marker.flags == actual
+    assert seen == set(boundaries.values()), seen
+    print("CAPPO return dispatcher matched 1000 local instruction comparisons")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("exe", help="local authenticated CAPPO.EXE")
@@ -92,6 +168,7 @@ def main():
             actual = machine.mem_read(data_base + 0x9652 + 4 * (index - 1), 1)[0]
             assert marker.flags == actual
     print("CAPPO return update matched 500 local instruction comparisons")
+    verify_dispatch(module, lib, rng)
 
 
 if __name__ == "__main__":

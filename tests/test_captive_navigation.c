@@ -23,6 +23,40 @@ static void test_return_marker_and_seed(void) {
     assert(count == 1u && seed == 0u);
 }
 
+static void test_return_dispatch_boundaries(void) {
+    CaptiveNavigationPointSets points = {0};
+    points.metadata_a[0].type = 1u;
+    CaptiveNavigationReturnState state = {0};
+    assert(captive_navigation_return_dispatch(&points, &state) == CAPTIVE_RETURN_SELECT);
+    state.dirty = 1u;
+    assert(captive_navigation_return_dispatch(&points, &state) == CAPTIVE_RETURN_REFRESH);
+    assert(state.dirty == 0u);
+    state.dirty = 1u;
+    state.context = 1u;
+    assert(captive_navigation_return_dispatch(&points, &state) == CAPTIVE_RETURN_CLEAR_CONTEXT);
+    assert(state.context == 0u && state.result == 0xFFFEu);
+    state = (CaptiveNavigationReturnState){
+        .dirty = 1u, .phase = 1u, .special_counter = 40u,
+        .selector = 2u, .point_index = 1u, .seed = UINT16_MAX
+    };
+    assert(captive_navigation_return_dispatch(&points, &state) == CAPTIVE_RETURN_RESET);
+    assert(state.special_counter == 41u && state.seed == 0u);
+    assert(state.context == UINT16_MAX && state.result == UINT16_MAX);
+    assert(points.metadata_a[0].flags == 2u && state.marked_count == 0u);
+    state = (CaptiveNavigationReturnState){
+        .dirty = 1u, .phase = 3u, .return_phase = 2u, .selector = 2u
+    };
+    assert(captive_navigation_return_dispatch(&points, &state) == CAPTIVE_RETURN_WAIT);
+    assert(state.result == 2u);
+    state = (CaptiveNavigationReturnState){
+        .dirty = 1u, .phase = 3u, .return_phase = 2u
+    };
+    assert(captive_navigation_return_dispatch(&points, &state) == CAPTIVE_RETURN_REENTER);
+    assert(state.phase == 1u);
+    state.point_index = 151u;
+    assert(captive_navigation_return_dispatch(&points, &state) == CAPTIVE_RETURN_INVALID);
+}
+
 static void test_arrow_centres(void) {
     assert(captive_navigation_direction_at(226, 74) == CAPTIVE_NAV_UP);
     assert(captive_navigation_direction_at(226, 114) == CAPTIVE_NAV_DOWN);
@@ -428,6 +462,7 @@ static void test_authentic_linked_flight_route(void) {
 
 int main(void) {
     test_return_marker_and_seed();
+    test_return_dispatch_boundaries();
     test_arrow_centres();
     test_original_action_centres();
     test_edges_and_gaps();

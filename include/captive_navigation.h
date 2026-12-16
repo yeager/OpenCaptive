@@ -66,6 +66,37 @@ bool captive_navigation_apply_return(
     uint16_t selector, uint16_t special_counter,
     uint16_t *marked_count, uint16_t *seed);
 
+/* State words read or written by CAPPO's 6440 return dispatcher. The result
+ * identifies the next original code boundary. Callers must handle the
+ * external routines at that boundary before continuing.
+ */
+typedef struct {
+    uint8_t dirty;             /* 9297 */
+    uint16_t phase;            /* 8CFD */
+    uint16_t context;          /* 8D75 */
+    uint16_t return_phase;     /* 931E */
+    uint16_t selector;         /* 9320 */
+    uint16_t special_counter;  /* 92F4 */
+    uint16_t point_index;      /* 92E4 */
+    uint16_t marked_count;     /* 92F0 */
+    uint16_t seed;             /* 92E0 */
+    uint16_t result;           /* 92F6 */
+    uint16_t route_aux;        /* 92E2 */
+} CaptiveNavigationReturnState;
+
+typedef enum {
+    CAPTIVE_RETURN_SELECT = 0x6524,
+    CAPTIVE_RETURN_REFRESH = 0x6483,
+    CAPTIVE_RETURN_CLEAR_CONTEXT = 0x6480,
+    CAPTIVE_RETURN_RESET = 0x64EE,
+    CAPTIVE_RETURN_WAIT = 0x64F9,
+    CAPTIVE_RETURN_REENTER = 0x6500,
+    CAPTIVE_RETURN_INVALID = 0
+} CaptiveNavigationReturnBoundary;
+
+CaptiveNavigationReturnBoundary captive_navigation_return_dispatch(
+    CaptiveNavigationPointSets *points, CaptiveNavigationReturnState *state);
+
 typedef struct {
     uint16_t ax, bx, cx, dx;
 } CaptiveNavigationGmHandoff;

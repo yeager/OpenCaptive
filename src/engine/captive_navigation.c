@@ -30,6 +30,49 @@ bool captive_navigation_apply_return(
     return false;
 }
 
+CaptiveNavigationReturnBoundary captive_navigation_return_dispatch(
+    CaptiveNavigationPointSets *points, CaptiveNavigationReturnState *state) {
+    if (!points || !state ||
+        state->point_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT)
+        return CAPTIVE_RETURN_INVALID;
+    if (!state->dirty) return CAPTIVE_RETURN_SELECT;
+
+    state->dirty = 0u;
+    bool finish_counter = false;
+    if (state->special_counter != 0u) {
+        state->special_counter = (uint16_t)(state->special_counter + 1u);
+        finish_counter = state->special_counter > 40u;
+        if (!finish_counter) state->dirty = 0xFFu;
+    }
+    if (!finish_counter) {
+        if (state->phase != 3u) {
+            if (!state->context) return CAPTIVE_RETURN_REFRESH;
+            state->context = 0u;
+            state->result = UINT16_C(0xFFFE);
+            return CAPTIVE_RETURN_CLEAR_CONTEXT;
+        }
+        if (state->return_phase <= 1u) return CAPTIVE_RETURN_SELECT;
+    }
+    if (state->selector) state->result = 2u;
+    if (state->point_index) state->context = UINT16_MAX;
+    bool advanced = captive_navigation_apply_return(
+        points, state->point_index, state->selector, state->special_counter,
+        &state->marked_count, &state->seed);
+    if (!state->selector) {
+        state->phase = 1u;
+        return CAPTIVE_RETURN_REENTER;
+    }
+    if (advanced) {
+        state->return_phase = 0u;
+        state->route_aux = 0u;
+        state->marked_count = 0u;
+        state->result = UINT16_MAX;
+        return CAPTIVE_RETURN_RESET;
+    }
+    state->result = 2u;
+    return CAPTIVE_RETURN_WAIT;
+}
+
 bool captive_navigation_surface_selection(
     uint16_t seed, uint16_t point_index, uint16_t surface_ordinal,
     uint16_t marker_type, uint8_t point_flags, CaptiveNavigationSurfaceSelection *out) {

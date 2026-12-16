@@ -683,3 +683,11 @@ local Unicorn instruction runs. Supply the authenticated local CAPPO executable,
 the built unpacker, and a shared library compiled from
 `src/engine/captive_navigation.c` with the project include directory and math
 library. Temporary unpacked data is removed after the comparison.
+
+The dispatcher at 6440 now also models the preceding dirty flag, counter,
+phase and context checks. It returns the next original code boundary so
+external calls can be handled explicitly. The local oracle compares all
+modeled words and marker flags across 1,000 additional states, covering
+every boundary. The counter exceeding 40 bypasses the phase checks.
+The native dungeon still needs an authenticated return event and the
+external routines before this dispatcher can drive campaign progression.
