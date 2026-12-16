@@ -1,5 +1,6 @@
 #include "puzzle.h"
 #include "captive_data.h"
+#include "captive_iris.h"
 #include "droid_damage.h"
 #include "i18n.h"
 #include <limits.h>
@@ -26,7 +27,8 @@ static bool valid_teleport_destination(const GameState *gs, int x, int y) {
         gs->current_level >= MAX_LEVELS || x < 0 || x >= MAP_WIDTH ||
         y < 0 || y >= MAP_HEIGHT) return false;
     CellType cell = gs->levels[gs->current_level].cells[y][x].type;
-    return cell != CELL_WALL && cell != CELL_DOOR && cell != CELL_DOOR_LOCKED;
+    return cell != CELL_WALL && cell != CELL_DOOR && cell != CELL_DOOR_LOCKED &&
+           !captive_iris_is_locked(cell);
 }
 
 void puzzle_init(PuzzleList *pl) {
@@ -647,8 +649,7 @@ bool puzzle_interact(PuzzleList *pl, GameState *gs, int x, int y, int face) {
             case PUZZLE_TELEPORTER_TRAP:
                     if (valid_teleport_destination(gs, p->target_x,
                                                    p->target_y)) {
-                    gs->party_x = p->target_x;
-                    gs->party_y = p->target_y;
+                    (void)game_state_relocate_party(gs, p->target_x, p->target_y);
                 }
                 return true;
 
@@ -710,8 +711,7 @@ void puzzle_check_step(PuzzleList *pl, GameState *gs, int x, int y) {
             case PUZZLE_TELEPORTER_TRAP:
                 if (valid_teleport_destination(gs, p->target_x,
                                                p->target_y)) {
-                    gs->party_x = p->target_x;
-                    gs->party_y = p->target_y;
+                    (void)game_state_relocate_party(gs, p->target_x, p->target_y);
                 }
                 break;
             default:

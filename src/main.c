@@ -3389,8 +3389,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event) {
                     puzzle_interact(&puzzles, gs, tx, ty, face);
                 if (combat_cell_occupied(&creatures, gs->current_level,
                                          gs->party_x, gs->party_y)) {
-                    gs->party_x = interaction_x;
-                    gs->party_y = interaction_y;
+                    (void)game_state_relocate_party(gs, interaction_x, interaction_y);
                 }
                 if (gs->droids[gs->selected_droid].energy > en_before)
                     recharge_flash_ttl = 6;
@@ -3588,10 +3587,9 @@ static void game_handle_input(GameState *gs, const SDL_Event *event) {
             if (combat_cell_occupied(&creatures, gs->current_level,
                                      gs->party_x, gs->party_y)) {
                 /* Teleporters have no creature-list dependency.  Reject a
-                 * destination occupied by an active creature and leave the
-                 * party on the safe tile that triggered the teleport. */
-                gs->party_x = pre_move_x;
-                gs->party_y = pre_move_y;
+                 * destination occupied by an active creature and return to
+                 * the position before the step. */
+                (void)game_state_relocate_party(gs, pre_move_x, pre_move_y);
             }
             /* A teleporter may move the party while resolving the step.
              * All post-movement effects must use the actual landing cell,

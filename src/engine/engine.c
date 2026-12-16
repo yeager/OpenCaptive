@@ -257,6 +257,25 @@ bool game_state_drop_planet_probe(GameState *gs, unsigned droid, unsigned slot,
     return true;
 }
 
+bool game_state_relocate_party(GameState *gs, int x, int y) {
+    if (!gs || gs->current_level < 0 || gs->current_level >= gs->num_levels ||
+        gs->num_levels > MAX_LEVELS || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT || x < 0 || x >= MAP_WIDTH ||
+        y < 0 || y >= MAP_HEIGHT) return false;
+    if (gs->party_x == x && gs->party_y == y) return true;
+    if (gs->game_type == GAME_CAPTIVE) {
+        MapCell *origin = &gs->levels[gs->current_level].cells[gs->party_y][gs->party_x];
+        MapCell *target = &gs->levels[gs->current_level].cells[y][x];
+        if (origin->gm_source_type != UINT16_MAX)
+            origin->flags = (uint8_t)((origin->flags & (uint8_t)~0x80u) |
+                                      (origin->captive_code & 0x80u));
+        if (target->gm_source_type != UINT16_MAX) target->flags |= 0x80u;
+    }
+    gs->party_x = x;
+    gs->party_y = y;
+    return true;
+}
+
 bool game_state_move_party(GameState *gs, int dx, int dy) {
     if (!gs || gs->current_level < 0 || gs->current_level >= gs->num_levels ||
         gs->num_levels > MAX_LEVELS || gs->party_x < 0 ||
@@ -304,23 +323,7 @@ bool game_state_move_party(GameState *gs, int dx, int dy) {
         if (!opened_gm_door && !marked_passable_cell && !landing_marker &&
             !captive_iris_is_open(destination)) return false;
     }
-    if (gs->game_type == GAME_CAPTIVE &&
-        destination_cell->gm_source_type != UINT16_MAX) {
-        /* CAPPO clears the old party marker and sets it on the new cell.
-         * The original GM bytes remain unchanged for provenance and saves. */
-        MapCell *origin = &gs->levels[gs->current_level].cells[gs->party_y][gs->party_x];
-        MapCell *target = &gs->levels[gs->current_level].cells[y][x];
-        if (origin->gm_source_type != UINT16_MAX) {
-            /* The raw GM cell may already carry its own marker bit. Restore
-             * that bit when the party leaves instead of erasing it. */
-            origin->flags = (uint8_t)((origin->flags & (uint8_t)~0x80u) |
-                                      (origin->captive_code & 0x80u));
-            target->flags |= 0x80u;
-        }
-    }
-    gs->party_x = x;
-    gs->party_y = y;
-    return true;
+    return game_state_relocate_party(gs, x, y);
 }
 
 void game_state_tick_move_cooldown(GameState *gs) {

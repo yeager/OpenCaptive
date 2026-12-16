@@ -2147,6 +2147,46 @@ static void test_captive_party_marker_follows_successful_steps(void) {
     free(gs);
 }
 
+static void test_captive_teleport_and_rollback_markers(void) {
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(gs);
+    game_state_init(gs, GAME_CAPTIVE, 1);
+    gs->num_levels = 1;
+    gs->current_level = 0;
+    gs->party_x = 10;
+    gs->party_y = 10;
+    MapCell *origin = &gs->levels[0].cells[10][10];
+    MapCell *target = &gs->levels[0].cells[10][20];
+    origin->type = target->type = CELL_FLOOR;
+    origin->gm_source_type = target->gm_source_type = 0;
+    origin->captive_code = 0xA0u;
+    target->captive_code = 0x20u;
+    origin->flags = 0x80u;
+    target->flags = 0x01u;
+    PuzzleList puzzles = {0};
+    puzzles.num_puzzles = 1;
+    puzzles.puzzles[0] = (Puzzle){
+        .type = PUZZLE_TELEPORTER_TRAP, .x = 10, .y = 10, .level = 0,
+        .target_x = 20, .target_y = 10
+    };
+    assert(puzzle_interact(&puzzles, gs, 10, 10, DIR_NORTH));
+    assert(gs->party_x == 20 && gs->party_y == 10);
+    assert(origin->flags == 0x80u && target->flags == 0x81u);
+    assert(game_state_relocate_party(gs, 10, 10));
+    assert(origin->flags == 0x80u && target->flags == 0x01u);
+    target->type = CELL_IRIS_LOCKED_0;
+    assert(puzzle_interact(&puzzles, gs, 10, 10, DIR_NORTH));
+    puzzle_check_step(&puzzles, gs, 10, 10);
+    assert(gs->party_x == 10 && gs->party_y == 10);
+    target->type = CELL_FLOOR;
+    puzzle_check_step(&puzzles, gs, 10, 10);
+    assert(gs->party_x == 20 && gs->party_y == 10);
+    assert(target->flags == 0x81u);
+    assert(!game_state_relocate_party(gs, -1, 10));
+    assert(origin->captive_code == 0xA0u && target->captive_code == 0x20u);
+    free(gs);
+}
+
 static void test_captive_landing_uses_gm_marker(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs);
@@ -2207,6 +2247,7 @@ int main(void) {
     test_captive_probe_discovery();
     test_captive_landing_uses_gm_marker();
     test_captive_party_marker_follows_successful_steps();
+    test_captive_teleport_and_rollback_markers();
     test_captive_mission_rejects_invalid_handoff_without_mutation();
     test_captive_name_stats_match_cappo_initializer();
     test_captive_character_commit_matches_cappo_fields();
