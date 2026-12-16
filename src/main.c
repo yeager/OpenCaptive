@@ -1846,6 +1846,11 @@ static bool captive_check_pan_to(Holamap *map, int x, int y) {
     return true;
 }
 
+static bool captive_route_check_failure(uint16_t index, const char *reason) {
+    fprintf(stderr, "Native point %u route audit: %s\n", index, reason);
+    return false;
+}
+
 static bool captive_native_additional_route_check(
     GameState *gs, Automap *automap_state, CreatureList *creatures,
     PuzzleList *puzzles, uint16_t index) {
@@ -1861,29 +1866,33 @@ static bool captive_native_additional_route_check(
     CaptiveNavigationPointMetadata marker = a
         ? captive_holamap.navigation_points.metadata_a[offset]
         : captive_holamap.navigation_points.metadata_b[offset];
-    if (marker.type == 0u || marker.type > 10u) return false;
+    if (marker.type == 0u || marker.type > 10u)
+        return captive_route_check_failure(index, "no landing marker");
     /* Diagnostics supply probes to exercise the normal discovery transaction. */
     while (!captive_navigation_marker_discovered(gs->captive_discovery_mask, marker.type)) {
         uint8_t type;
         gs->droids[0].items[1] = ITEM_ID_PLANET_PROBE;
-        if (!game_state_drop_planet_probe(gs, 0, 1, &type)) return false;
+        if (!game_state_drop_planet_probe(gs, 0, 1, &type))
+            return captive_route_check_failure(index, "discovery failed");
     }
     holamap_set_discovery_mask(&captive_holamap, gs->captive_discovery_mask);
     for (unsigned i = 0; i < 8u; ++i)
         holamap_apply_navigation_action(&captive_holamap, CAPTIVE_NAV_ACTION_ZOOM_IN);
     if (!captive_check_pan_to(&captive_holamap, 72 - point.x, 56 - point.y))
-        return false;
+        return captive_route_check_failure(index, "route cursor unreachable");
     uint16_t route = 0;
     if (!holamap_route_point_under_cursor(&captive_holamap, &route) || route != index ||
         !captive_holamap_orbit(gs))
-        return false;
+        return captive_route_check_failure(index, "route selection failed");
     unsigned updates = 0;
     while (captive_native_flight.phase != 6u && updates++ < 10000u)
         if (!captive_navigation_flight_update(&captive_native_flight,
                 captive_transit_tables.direction_thresholds,
                 captive_transit_tables.step_thresholds,
-                captive_transit_tables.orbit_table)) return false;
-    if (captive_native_flight.phase != 6u) return false;
+                captive_transit_tables.orbit_table))
+            return captive_route_check_failure(index, "flight update failed");
+    if (captive_native_flight.phase != 6u)
+        return captive_route_check_failure(index, "flight did not reach orbit");
     captive_native_flight_active = false;
     captive_orbit_arrived = true;
     gs->mode = STATE_ORBIT;
@@ -1905,7 +1914,7 @@ static bool captive_native_additional_route_check(
     const char *failure = "no selectable landing cursor";
     if (!selected || !captive_native_land(gs, automap_state, creatures, puzzles, &failure)) {
         fprintf(stderr, "Native point %u landing: %s\n", index, failure);
-        return false;
+        return captive_route_check_failure(index, failure);
     }
     CaptiveNavigationSurfaceSelection selection;
     CaptiveNavigationGmHandoff handoff;

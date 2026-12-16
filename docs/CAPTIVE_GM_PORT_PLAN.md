@@ -121,6 +121,14 @@ sequence is unverified when clicked. The complete playable flow through that
 iris remains open. `--captive-route-43-check` exercises native navigation,
 landing, entity import and a movement step for this route.
 
+Run `python3 tools/audit_captive_landings.py GAME_EXECUTABLE LOCAL_DATA_DIR`
+to exercise all 150 Mission 0001 route indices. The audit exits nonzero while
+any marked route fails. The current local run passed points 1, 43, 108, 124
+and 136. Points 60, 128 and 140 were rejected by entity import, and points
+68 and 88 lacked a verified exit. The other 140 points had no landing marker.
+This checks native reachability and movement. It does not establish original
+CAPPO parity for the additional routes.
+
 Use `captive_map_dump --compare-gm DUMP DS-hex AX BX CX DX` on a local
 post-LAND dump to compare map cells and report both landing positions. The
 command exits successfully when all low-seven-bit cells match and reports
