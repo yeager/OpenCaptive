@@ -3720,3 +3720,7 @@ checks do not establish full campaign parity.
 The route checker reports the stage that rejected a landing. The local-data
 route verification script checks both supported routes and the expected
 rejection reasons for these unsupported cases.
+
+After deploying a probe, the native holomap focuses on the discovered marker
+using offsets reachable by the four-pixel pan controls. Focusing preserves
+the current pan alignment across zoom changes.

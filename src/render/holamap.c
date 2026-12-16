@@ -250,6 +250,14 @@ bool holamap_landing_point_under_cursor(const Holamap *hm,
            resolved == point_index;
 }
 
+/* Panning changes each offset by four. Keep a focused view on that same
+ * input lattice so subsequent keyboard movement can reach nearby cells. */
+static uint16_t holamap_nearest_pan_offset(uint16_t current, int32_t target) {
+    int32_t delta = target - holamap_signed_word(current);
+    int32_t steps = (delta + (delta < 0 ? -2 : 2)) / 4;
+    return (uint16_t)(current + steps * 4);
+}
+
 bool holamap_focus_discovery(Holamap *hm, uint8_t marker_type) {
     if (!hm || !hm->navigation_points_valid || hm->navigation.scale > 8u ||
         !captive_navigation_marker_discovered(hm->discovery_mask, marker_type))
@@ -273,8 +281,12 @@ bool holamap_focus_discovery(Holamap *hm, uint8_t marker_type) {
             for (int32_t ry = 0; ry <= 8; ++ry) {
                 int32_t y = wy + ry;
                 if (y < -0x2800 || y > 0x2800 || y % step) continue;
-                hm->navigation.x = (uint16_t)(CAPPO_NAVIGATION_CURSOR_X + x / step);
-                hm->navigation.y = (uint16_t)(CAPPO_NAVIGATION_CURSOR_Y + y / step);
+                uint16_t candidate_x = (uint16_t)(CAPPO_NAVIGATION_CURSOR_X + x / step);
+                uint16_t candidate_y = (uint16_t)(CAPPO_NAVIGATION_CURSOR_Y + y / step);
+                if (((uint16_t)(candidate_x - old_x) & 3u) ||
+                    ((uint16_t)(candidate_y - old_y) & 3u)) continue;
+                hm->navigation.x = candidate_x;
+                hm->navigation.y = candidate_y;
                 uint16_t resolved;
                 if (holamap_landing_target_under_cursor(hm, &resolved) && resolved == i + 1u) {
                     hm->flight_target_index = UINT16_MAX;
@@ -287,11 +299,13 @@ bool holamap_focus_discovery(Holamap *hm, uint8_t marker_type) {
         /* At coarse zoom a marker need not land on a selectable cursor cell.
          * Center its nearest screen pixel so zooming can refine the view. */
         if (wx < -0x2800 || wx > 0x2800 || wy < -0x2800 || wy > 0x2800)
-            return false;
+            continue;
         int32_t dx = (wx + (wx < 0 ? -step / 2 : step / 2)) / step;
         int32_t dy = (wy + (wy < 0 ? -step / 2 : step / 2)) / step;
-        hm->navigation.x = (uint16_t)(CAPPO_NAVIGATION_CURSOR_X + dx);
-        hm->navigation.y = (uint16_t)(CAPPO_NAVIGATION_CURSOR_Y + dy);
+        hm->navigation.x = holamap_nearest_pan_offset(old_x,
+            (int32_t)CAPPO_NAVIGATION_CURSOR_X + dx);
+        hm->navigation.y = holamap_nearest_pan_offset(old_y,
+            (int32_t)CAPPO_NAVIGATION_CURSOR_Y + dy);
         hm->flight_target_index = UINT16_MAX;
         return true;
     }

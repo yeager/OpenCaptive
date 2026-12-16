@@ -223,6 +223,13 @@ static void test_landing_target_resolves_set_b_and_duplicate_precedence(void) {
     hm.navigation.y = 56;
     assert(holamap_focus_discovery(&hm, 2u));
     assert(holamap_landing_target_under_cursor(&hm, &resolved) && resolved == 51);
+    /* A prior zoom can leave the pan offsets on a different four-pixel
+     * lattice. Focusing must preserve it for subsequent keyboard input. */
+    hm.navigation.x = 73;
+    hm.navigation.y = 57;
+    assert(holamap_focus_discovery(&hm, 2u));
+    assert((hm.navigation.x & 3u) == 1u && (hm.navigation.y & 3u) == 1u);
+    assert(holamap_landing_target_under_cursor(&hm, &resolved) && resolved == 51);
     hm.navigation.scale = 8;
     assert(holamap_focus_discovery(&hm, 2u) && hm.navigation.scale == 8);
     hm.navigation.scale = 0;
