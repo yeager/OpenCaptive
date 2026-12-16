@@ -397,7 +397,7 @@ void game_state_update_native_move_cooldown(GameState *gs,
                                             uint64_t now_ms) {
     if (!clock) return;
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->mode != STATE_GAME ||
-        gs->num_levels <= 0 || gs->move_cooldown == 0) {
+        gs->paused || gs->num_levels <= 0 || gs->move_cooldown == 0) {
         clock->last_update_ms = now_ms;
         clock->remainder_ms = 0;
         return;

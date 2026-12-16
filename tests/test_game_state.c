@@ -507,6 +507,15 @@ static void test_native_move_cooldown_uses_host_clock(void) {
     assert(gs.move_cooldown == 2);
     game_state_update_native_move_cooldown(&gs, &clock, 1500);
     assert(gs.move_cooldown == 1);
+    gs.paused = true;
+    game_state_update_native_move_cooldown(&gs, &clock, 5000);
+    game_state_update_native_move_cooldown(&gs, &clock, 9000);
+    assert(gs.move_cooldown == 1 && clock.remainder_ms == 0);
+    gs.paused = false;
+    game_state_update_native_move_cooldown(&gs, &clock, 9015);
+    assert(gs.move_cooldown == 1);
+    game_state_update_native_move_cooldown(&gs, &clock, 9016);
+    assert(gs.move_cooldown == 0);
 }
 
 static void test_puzzle_rejects_invalid_level(void) {
