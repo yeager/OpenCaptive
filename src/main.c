@@ -185,35 +185,10 @@ static bool captive_flow_push_keys(const SDL_Keycode *keys, size_t count) {
     return true;
 }
 
-/* Find a pixel inside the requested native iris corner, then map its canvas
- * center back through the same letterbox/HiDPI transform used for real mouse
- * input.  The flow verifier therefore exercises the SDL event path rather
- * than calling the iris state machine directly. */
-static bool captive_flow_push_iris_click(const OpenCaptiveRenderer *renderer,
-                                         const GameState *gs,
-                                         int target_x, int target_y,
-                                         unsigned target_corner) {
-    if (!renderer || !renderer->window || !renderer->renderer || !gs ||
-        target_corner >= 4u) return false;
-
-    float canvas_x = -1.0f, canvas_y = -1.0f;
-    bool found = false;
-    for (int y = 0; y < CAPTIVE_ORIGINAL_HEIGHT && !found; ++y) {
-        for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x) {
-            int map_x, map_y;
-            unsigned corner;
-            if (viewport_iris_button_at(gs, x, y, &map_x, &map_y, &corner) &&
-                map_x == target_x && map_y == target_y &&
-                corner == target_corner) {
-                canvas_x = (float)x + 0.5f;
-                canvas_y = (float)y + 0.5f;
-                found = true;
-                break;
-            }
-        }
-    }
-    if (!found) return false;
-
+/* Push a canvas click through the same window scaling as real input. */
+static bool captive_flow_push_canvas_click(const OpenCaptiveRenderer *renderer,
+                                            float canvas_x, float canvas_y) {
+    if (!renderer || !renderer->window || !renderer->renderer) return false;
     int window_w = 0, window_h = 0, output_w = 0, output_h = 0;
     if (!SDL_GetWindowSize(renderer->window, &window_w, &window_h) ||
         !SDL_GetRenderOutputSize(renderer->renderer, &output_w, &output_h) ||
@@ -256,6 +231,38 @@ static bool captive_flow_push_iris_click(const OpenCaptiveRenderer *renderer,
     event.button.x = output_x * (float)window_w / (float)output_w;
     event.button.y = output_y * (float)window_h / (float)output_h;
     return SDL_PushEvent(&event);
+}
+
+/* Find a pixel inside the requested native iris corner, then map its canvas
+ * center back through the same letterbox/HiDPI transform used for real mouse
+ * input.  The flow verifier therefore exercises the SDL event path rather
+ * than calling the iris state machine directly. */
+static bool captive_flow_push_iris_click(const OpenCaptiveRenderer *renderer,
+                                         const GameState *gs,
+                                         int target_x, int target_y,
+                                         unsigned target_corner) {
+    if (!renderer || !renderer->window || !renderer->renderer || !gs ||
+        target_corner >= 4u) return false;
+
+    float canvas_x = -1.0f, canvas_y = -1.0f;
+    bool found = false;
+    for (int y = 0; y < CAPTIVE_ORIGINAL_HEIGHT && !found; ++y) {
+        for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x) {
+            int map_x, map_y;
+            unsigned corner;
+            if (viewport_iris_button_at(gs, x, y, &map_x, &map_y, &corner) &&
+                map_x == target_x && map_y == target_y &&
+                corner == target_corner) {
+                canvas_x = (float)x + 0.5f;
+                canvas_y = (float)y + 0.5f;
+                found = true;
+                break;
+            }
+        }
+    }
+    if (!found) return false;
+
+    return captive_flow_push_canvas_click(renderer, canvas_x, canvas_y);
 }
 
 static uint64_t captive_dos_dump_stamp(const struct stat *st) {
@@ -821,6 +828,13 @@ static bool captive_orbit_mouse_move(const OpenCaptiveRenderer *r,
     CaptiveNavigationAction action;
     if (!gs || !captive_navigation_mouse_action(r, button, &action))
         return false;
+    if (action == CAPTIVE_NAV_ACTION_UP || action == CAPTIVE_NAV_ACTION_DOWN ||
+        action == CAPTIVE_NAV_ACTION_LEFT || action == CAPTIVE_NAV_ACTION_RIGHT ||
+        action == CAPTIVE_NAV_ACTION_ZOOM_IN || action == CAPTIVE_NAV_ACTION_ZOOM_OUT) {
+        if (captive_live_session_active) return captive_live_send_action(action);
+        holamap_apply_navigation_action(&captive_holamap, action);
+        return true;
+    }
     if (action == CAPTIVE_NAV_ACTION_LAND && captive_orbit_arrived &&
         captive_live_session_active) {
         /* The white point is the original landing target.  CAPPO changes
@@ -4134,6 +4148,9 @@ int main(int argc, char *argv[]) {
     int captive_flow_check_entry_y = -1;
     unsigned captive_flow_check_iris_index = 0;
     unsigned captive_flow_check_droid = 0;
+    CaptiveNavigationAction native_pan_held = CAPTIVE_NAV_ACTION_NONE;
+    uint64_t native_pan_next_ms = 0;
+    GameStateMode native_pan_mode = STATE_MENU;
     static const char *const captive_flow_check_names[4] = {
         "BOSSE", "ANNA", "ERIK", "LIV"
     };
@@ -4245,12 +4262,17 @@ int main(int argc, char *argv[]) {
                 size_t count = 0;
                 for (unsigned i = 0; i < 7u; ++i)
                     keys[count++] = SDLK_KP_3;
-                for (unsigned i = 0; i < 2u; ++i)
-                    keys[count++] = SDLK_A;
+                pushed = captive_flow_push_keys(keys, count);
+                /* Exercise the orbit arrow control through SDL as well as
+                 * keyboard navigation. The click follows the zoom events. */
+                if (pushed)
+                    pushed = captive_flow_push_canvas_click(&renderer, 201.5f, 94.5f);
+                count = 0;
+                keys[count++] = SDLK_A;
                 for (unsigned i = 0; i < 5u; ++i)
                     keys[count++] = SDLK_W;
                 keys[count++] = SDLK_KP_9;
-                pushed = captive_flow_push_keys(keys, count);
+                if (pushed) pushed = captive_flow_push_keys(keys, count);
                 if (pushed) {
                     captive_flow_check_stage = 3u;
                     printf("Flow check: selecting the original LAND-LEV0 point\n");
@@ -4512,6 +4534,29 @@ int main(int argc, char *argv[]) {
             if (event.type == SDL_EVENT_QUIT) {
                 running = false;
                 break;
+            }
+
+            /* Holding a native map arrow repeats the same discrete CAPPO
+             * pan action as a click. Other controls remain single press. */
+            if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+                (event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
+                 event.button.button == SDL_BUTTON_LEFT))
+                native_pan_held = CAPTIVE_NAV_ACTION_NONE;
+            if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
+                (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT) &&
+                event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                event.button.button == SDL_BUTTON_LEFT) {
+                CaptiveNavigationAction action;
+                if (captive_navigation_mouse_action(&renderer, &event.button,
+                                                     &action) &&
+                    (action == CAPTIVE_NAV_ACTION_UP ||
+                     action == CAPTIVE_NAV_ACTION_DOWN ||
+                     action == CAPTIVE_NAV_ACTION_LEFT ||
+                     action == CAPTIVE_NAV_ACTION_RIGHT)) {
+                    native_pan_held = action;
+                    native_pan_mode = gs.mode;
+                    native_pan_next_ms = SDL_GetTicks() + 300u;
+                }
             }
 
             if (custom.replay_record && gs.game_type == GAME_CAPTIVE &&
@@ -5686,6 +5731,24 @@ int main(int argc, char *argv[]) {
                     }
                     break;
                 default: break;
+            }
+        }
+
+        if (native_pan_held != CAPTIVE_NAV_ACTION_NONE) {
+            float mouse_x, mouse_y, canvas_x, canvas_y;
+            SDL_MouseButtonFlags buttons = SDL_GetMouseState(&mouse_x, &mouse_y);
+            if (gs.mode != native_pan_mode || captive_live_session_active ||
+                !(buttons & SDL_BUTTON_LMASK) ||
+                !window_to_canvas(&renderer, mouse_x, mouse_y, &canvas_x, &canvas_y) ||
+                captive_navigation_action_at((int)canvas_x, (int)canvas_y) !=
+                    native_pan_held) {
+                native_pan_held = CAPTIVE_NAV_ACTION_NONE;
+            } else {
+                uint64_t now = SDL_GetTicks();
+                if (now >= native_pan_next_ms) {
+                    holamap_apply_navigation_action(&captive_holamap, native_pan_held);
+                    native_pan_next_ms = now + 75u;
+                }
             }
         }
 
