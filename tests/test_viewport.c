@@ -45,6 +45,9 @@ static void load_test_descriptors(void) {
     module[offset + 5u] = 112u;
     module[offset + 6u] = 2u;
     module[offset + 7u] = 4u;
+    /* A synthetic full-width foreground wall for depth-order tests. */
+    module[offset + 4u * 8u + 4u] = 18u;
+    module[offset + 4u * 8u + 5u] = 112u;
     module[size - 8u] = 0x78u;
     module[size - 7u] = 0x56u;
     assert(!captive_cappo_descriptors_load(module, size - 1u));
@@ -164,6 +167,42 @@ int main(void) {
     atlas.icon_sheet = 0;
     atlas.object_sheet = 0;
     for (int i = 0; i < 6; ++i) atlas.alien_sheets[i] = 0;
+
+    /* A distant iris must be covered by a nearer wall in both renderers.
+     * The same fixture without the wall confirms the sprite was drawn. */
+    CaptiveViewWindow depth_window;
+    for (int y = 0; y < 64; ++y)
+        for (int x = 128; x < 320; ++x)
+            texture_pixels[y * 320 + x] = 0xFFFF00FFu;
+    memset(&depth_window, 0, sizeof(depth_window));
+    for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i)
+        depth_window.hidden[i] = true;
+    depth_window.hidden[11] = false; /* range 2, center */
+    depth_window.visible[11].type = CELL_IRIS_LOCKED_0;
+    for (int original = 0; original < 2; ++original) {
+        depth_window.hidden[14] = true; /* range 1, center */
+        for (int wall = 0; wall < 2; ++wall) {
+            depth_window.hidden[14] = !wall;
+            depth_window.visible[14].type = CELL_WALL;
+            for (int sprite = 0; sprite < 2; ++sprite) {
+                atlas.door_sheet = sprite ? 0 : -1;
+                memset(framebuffer, 0, sizeof(framebuffer));
+                if (original)
+                    viewport_render_original_descriptors(&depth_window, &atlas,
+                        framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                else
+                    viewport_render(&depth_window, &atlas, framebuffer,
+                        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                if (!sprite) memcpy(depth_sorted, framebuffer, sizeof(framebuffer));
+                else if (wall) assert(memcmp(depth_sorted, framebuffer, sizeof(framebuffer)) == 0);
+                else assert(memcmp(depth_sorted, framebuffer, sizeof(framebuffer)) != 0);
+            }
+        }
+    }
+    atlas.door_sheet = 0;
+    for (int y = 0; y < 64; ++y)
+        for (int x = 128; x < 320; ++x)
+            texture_pixels[y * 320 + x] = 0xFF101010u;
 
     gs.num_levels = 1;
     gs.current_level = 0;

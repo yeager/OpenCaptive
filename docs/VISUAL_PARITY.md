@@ -150,3 +150,10 @@ bitplanes and converted to 64,000 palette indices. The index buffer has SHA-256
 identical to the corresponding hash-identified DOS panel sheet: 64,000 of
 64,000 pixels match. This proves that both panel sources are original data. It
 does not yet prove the dynamic cell and panel composition in the game view.
+
+## Iris depth ordering
+
+Both native viewport renderers draw iris sprites during the back-to-front
+cell pass. A nearer wall therefore covers a distant iris. The viewport test
+checks visible and occluded sprites with synthetic textures and descriptors.
+The iris projection and animation still require comparison with CAPPO.

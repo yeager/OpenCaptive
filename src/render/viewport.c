@@ -153,6 +153,7 @@ static bool projected_cell_bounds(int range, int lateral,
 
 static void draw_iris_sprite(const TextureAtlas *atlas, uint32_t *framebuffer,
                              int fb_width, int fb_height,
+                             int origin_x, int origin_y,
                              int x, int y, int width, int height,
                              bool open) {
     if (!atlas || !framebuffer || atlas->door_sheet < 0 ||
@@ -166,12 +167,16 @@ static void draw_iris_sprite(const TextureAtlas *atlas, uint32_t *framebuffer,
     int source_x = open ? 256 : 128;
     for (int dy = 0; dy < height; ++dy) {
         int sy = dy * 64 / height;
-        int py = CAPTIVE_VIEWPORT_Y + y + dy;
-        if (py < 0 || py >= fb_height) continue;
+        int local_y = y + dy;
+        int py = origin_y + local_y;
+        if (local_y < 0 || local_y >= CAPTIVE_VIEWPORT_HEIGHT ||
+            py < 0 || py >= fb_height) continue;
         for (int dx = 0; dx < width; ++dx) {
             int sx = source_x + dx * 64 / width;
-            int px = CAPTIVE_VIEWPORT_X + x + dx;
-            if (px < 0 || px >= fb_width) continue;
+            int local_x = x + dx;
+            int px = origin_x + local_x;
+            if (local_x < 0 || local_x >= CAPTIVE_VIEWPORT_WIDTH ||
+                px < 0 || px >= fb_width) continue;
             size_t source = (size_t)sy * (size_t)tex->width + (size_t)sx;
             if (tex->indices[source] == 0) continue;
             framebuffer[(size_t)py * (size_t)fb_width + (size_t)px] =
@@ -180,22 +185,18 @@ static void draw_iris_sprite(const TextureAtlas *atlas, uint32_t *framebuffer,
     }
 }
 
-static void render_iris_cells(const CaptiveViewWindow *window,
-                              const TextureAtlas *atlas,
-                              uint32_t *framebuffer,
-                              int fb_width, int fb_height) {
-    for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
-        if (window->hidden[i]) continue;
-        const MapCell *cell = &window->visible[i];
-        if (!captive_iris_is_locked(cell->type) &&
-            !captive_iris_is_open(cell->type)) continue;
-        int x, y, w, h;
-        if (!projected_cell_bounds(captive_visible_cell_positions[i].forward,
-                                   captive_visible_cell_positions[i].lateral,
-                                   &x, &y, &w, &h)) continue;
-        draw_iris_sprite(atlas, framebuffer, fb_width, fb_height,
-                         x, y, w, h, captive_iris_is_open(cell->type));
-    }
+static void render_iris_cell(const CaptiveViewWindow *window, int i,
+                             const TextureAtlas *atlas, uint32_t *framebuffer,
+                             int fb_width, int fb_height, int origin_x, int origin_y) {
+    const MapCell *cell = &window->visible[i];
+    if (!captive_iris_is_locked(cell->type) && !captive_iris_is_open(cell->type))
+        return;
+    int x, y, w, h;
+    if (!projected_cell_bounds(captive_visible_cell_positions[i].forward,
+                               captive_visible_cell_positions[i].lateral,
+                               &x, &y, &w, &h)) return;
+    draw_iris_sprite(atlas, framebuffer, fb_width, fb_height, origin_x, origin_y,
+                     x, y, w, h, captive_iris_is_open(cell->type));
 }
 
 /* Draw a floor/ceiling strip for a cell at a given range.
@@ -573,6 +574,8 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
                                   x, y, w, h, 0, 0);
                 }
             }
+            render_iris_cell(window, cell_index, atlas, work,
+                             CAPTIVE_DOS_VIEW_STRIDE, CAPTIVE_DOS_VIEW_HEIGHT, 0, 0);
         }
     }
 
@@ -588,7 +591,6 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
                 work[(size_t)y * CAPTIVE_DOS_VIEW_STRIDE + (size_t)x];
         }
     }
-    render_iris_cells(window, atlas, framebuffer, fb_width, fb_height);
 }
 
 void viewport_render(const CaptiveViewWindow *window,
@@ -909,8 +911,9 @@ void viewport_render(const CaptiveViewWindow *window,
                 }
             }
         }
+        render_iris_cell(window, i, atlas, framebuffer, fb_width, fb_height,
+                         vp_x, vp_y);
     }
-    render_iris_cells(window, atlas, framebuffer, fb_width, fb_height);
 }
 
 void viewport_render_creatures(const GameState *gs, const CreatureList *cl,
