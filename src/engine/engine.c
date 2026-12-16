@@ -191,10 +191,10 @@ static bool new_captive_mission_with_gm(
     DungeonLevel *generated = malloc(sizeof(*generated));
     if (!generated) return false;
     int entry_x = -1, entry_y = -1;
+    uint16_t return_target;
     CaptiveDosGmParams params = {ax, bx, cx, dx};
-    int result = at_landing
-        ? captive_gm_build_level_with_landing(generated, &params, &entry_x, &entry_y)
-        : captive_gm_build_level_with_params(generated, &params, &entry_x, &entry_y);
+    int result = captive_gm_build_level_with_return_target(
+        generated, &params, at_landing, &entry_x, &entry_y, &return_target);
     if (result == 0 && at_landing && entry_x >= 0 && entry_x < MAP_WIDTH &&
         entry_y >= 0 && entry_y < MAP_HEIGHT) {
         generated->cells[entry_y][entry_x].type = CELL_FLOOR;
@@ -217,6 +217,7 @@ static bool new_captive_mission_with_gm(
     gs->captive_gm_bx = bx;
     gs->captive_gm_cx = cx;
     gs->captive_gm_dx = dx;
+    gs->captive_return_target = return_target;
     captive_step_records_init(&gs->captive_step_records);
 
     gs->generators_total = 0;
@@ -462,9 +463,9 @@ bool game_state_new_captive_dos_handoff(GameState *gs,
      * an arbitrary CAPPO map as authentic GM output. */
     DungeonLevel generated;
     int generated_entry_x = -1, generated_entry_y = -1;
-    if (captive_gm_build_level_with_params(&generated, &params,
-                                           &generated_entry_x,
-                                           &generated_entry_y) != 0 ||
+    uint16_t return_target;
+    if (captive_gm_build_level_with_return_target(&generated, &params, false,
+            &generated_entry_x, &generated_entry_y, &return_target) != 0 ||
         generated_entry_x != source.player_x || generated_entry_y != 0)
         return false;
     for (int y = 0; y < MAP_HEIGHT; ++y)
@@ -496,6 +497,7 @@ bool game_state_new_captive_dos_handoff(GameState *gs,
     gs->captive_gm_bx = params.bx;
     gs->captive_gm_cx = params.cx;
     gs->captive_gm_dx = params.dx;
+    gs->captive_return_target = return_target;
     memset(&gs->captive_step_records, 0, sizeof(gs->captive_step_records));
     gs->party_x = source.player_x;
     gs->party_y = source.player_y;
@@ -540,9 +542,12 @@ bool game_state_new_captive_dos_snapshot(GameState *gs,
      * visible layout alone. */
     CaptiveDosGmParams params = {0u, 0u, 0u, 0u};
     DungeonLevel generated;
+    int generated_x, generated_y;
+    uint16_t return_target = 0u;
     bool gm_provenance_valid =
         captive_dos_gm_params_decode(memory, memory_size, &params) &&
-        captive_gm_build_level_with_params(&generated, &params, NULL, NULL) == 0;
+        captive_gm_build_level_with_return_target(&generated, &params, false,
+            &generated_x, &generated_y, &return_target) == 0;
     if (gm_provenance_valid) {
         for (size_t i = 0; i < CAPTIVE_DOS_MAP_SIZE; ++i) {
             uint8_t live_code = source.cells[i];
@@ -579,6 +584,7 @@ bool game_state_new_captive_dos_snapshot(GameState *gs,
     gs->captive_gm_bx = gm_provenance_valid ? params.bx : 0u;
     gs->captive_gm_cx = gm_provenance_valid ? params.cx : 0u;
     gs->captive_gm_dx = gm_provenance_valid ? params.dx : 0u;
+    gs->captive_return_target = gm_provenance_valid ? return_target : 0u;
     gs->generators_total = 0;
     gs->generators_destroyed = 0;
     gs->tick = 0;

@@ -679,6 +679,7 @@ static void test_native_captive_moved_party_round_trip(void) {
     assert((loaded.levels[0].cells[moved_y][moved_x].flags & 0x80u) != 0u);
     assert(loaded.party_dir == saved_dir && loaded.party_dir == entry_dir);
     assert(loaded.captive_gm_ax == 0x15);
+    assert(loaded.captive_return_target == saved.captive_return_target);
     assert(loaded.levels[0].cells[entry_y][entry_x].type == CELL_FLOOR);
     assert(loaded.captive_gm_bx == 0 && loaded.captive_gm_cx == 1 &&
            loaded.captive_gm_dx == 1);

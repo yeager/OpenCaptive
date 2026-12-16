@@ -68,6 +68,12 @@ int captive_gm_build_level_with_landing(DungeonLevel *out,
                                        const CaptiveDosGmParams *params,
                                        int *landing_x, int *landing_y);
 
+/* Also return GM's raw boundary word, copied to CAPPO DS:7CAF and then
+ * retained at DS:5E7E. It is independent of the landing marker. */
+int captive_gm_build_level_with_return_target(DungeonLevel *out,
+    const CaptiveDosGmParams *params, bool at_landing, int *x, int *y,
+    uint16_t *return_target);
+
 /* True when a captured cell byte is a solid/drawn wall: (byte & 0x7F) > 0x1A. */
 static inline int captive_dos_cell_is_wall(uint8_t cell) {
     return (uint8_t)(cell & 0x7Fu) > 0x1Au;

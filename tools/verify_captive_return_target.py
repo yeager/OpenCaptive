@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Verify the GM-to-CAPPO return word using local originals and CPU emulation."""
+import argparse
+from pathlib import Path
+import struct
+import subprocess
+
+from verify_captive_gm_map import unpack_lzexe
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("gm_exe", type=Path)
+    parser.add_argument("cappo_exe", type=Path)
+    parser.add_argument("native_helper", type=Path)
+    args = parser.parse_args()
+    from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
+    from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS,
+        UC_X86_REG_ES, UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_EFLAGS,
+        UC_X86_REG_IP)
+
+    gm = bytearray(unpack_lzexe(args.gm_exe.read_bytes()))
+    cappo = unpack_lzexe(args.cappo_exe.read_bytes())
+    # CAPPO's descriptor table starts with map and header copies. Relocate
+    # their destination segments to an isolated emulated data segment.
+    descriptors = bytearray(cappo[0xE3F0 + 0x1204:0xE3F0 + 0x1216])
+    if struct.unpack_from("<3H", descriptors) != (0x7CB3, 0xE3F, 0x820) or \
+       struct.unpack_from("<3H", descriptors, 6) != (0x7C8F, 0xE3F, 0x22):
+        raise ValueError("unexpected CAPPO copy descriptors")
+    struct.pack_into("<H", descriptors, 2, 0x5000)
+    struct.pack_into("<H", descriptors, 8, 0x5000)
+    struct.pack_into("<H", descriptors, 16, 0xFFFF)
+    if gm[0x26:0x28] != bytes.fromhex("cf02"):
+        raise ValueError("unexpected GM startup")
+    gm[0x26:0x28] = struct.pack("<H", 0x12CF)
+    if gm[0xC5:0xC8] != bytes.fromhex("b8cf02"):
+        raise ValueError("unexpected GM copy segment")
+    gm[0xC6:0xC8] = struct.pack("<H", 0x12CF)
+    cases = [(0, 0, 2, 0), (2, 42, 2, 0), (1, 0, 0, 0),
+             (7, 1, 0, 0), (0x15, 0, 1, 1)]
+    mismatches = 0
+    for params in cases:
+        cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+        cpu.mem_map(0, 0x200000)
+        cpu.mem_write(0x10000, bytes(gm))
+        cpu.mem_write(0x4F0, struct.pack("<2H4H", 0x1204, 0x5000, *params))
+        cpu.mem_write(0x51204, bytes(descriptors))
+        for reg, value in ((UC_X86_REG_CS, 0x1000), (UC_X86_REG_DS, 0),
+                           (UC_X86_REG_ES, 0), (UC_X86_REG_SS, 0x9000),
+                           (UC_X86_REG_SP, 0xFFFE), (UC_X86_REG_EFLAGS, 2)):
+            cpu.reg_write(reg, value)
+        cpu.emu_start(0x10008, 0x100BC, count=20_000_000)
+        if cpu.reg_read(UC_X86_REG_IP) != 0xBC:
+            raise ValueError("GM did not reach copy boundary")
+        cpu.emu_start(0x100BC, 0x100ED, count=100_000)
+        if cpu.reg_read(UC_X86_REG_IP) != 0xED:
+            raise ValueError("GM did not finish header copy")
+        target = struct.unpack("<H", cpu.mem_read(0x50000 + 0x7CAF, 2))[0]
+        native = int(subprocess.check_output(
+            [str(args.native_helper.resolve()), "--return-target", *map(str, params)],
+            text=True))
+        if target != native:
+            print(f"Mismatch {params}: copied={target}, native={native}")
+        mismatches += target != native
+    print(f"Return target cases={len(cases)}, differences={mismatches}")
+    return int(mismatches != 0)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

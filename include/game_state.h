@@ -180,6 +180,8 @@ typedef struct {
     uint16_t    captive_gm_bx;
     uint16_t    captive_gm_cx;
     uint16_t    captive_gm_dx;
+    /* Reconstructed from GM's copied boundary word, not the landing position. */
+    uint16_t    captive_return_target;
     CaptiveStepRecords captive_step_records;
 
     // Dungeon

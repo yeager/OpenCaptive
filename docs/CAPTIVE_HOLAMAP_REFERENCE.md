@@ -825,6 +825,17 @@ and the phase is 3. Other cases leave the byte unchanged.
 
 Run `python3 tools/verify_captive_landing_return_edge.py LOCAL_CAPPO_EXE
 BUILD_DIR/captive_landing_event_fingerprint` to compare 1,000 synthetic
-states with local instruction emulation. The origin of the target word
-and the subsequent return dispatcher remain unverified. The native game
-does not infer a departure target from the landing coordinates.
+states with local instruction emulation.
+
+CAPPO initializes the target at 0DF2 from DS:7CAF. GM's second copy
+descriptor copies work offsets 0000..0021 to CAPPO DS:7C8F..7CB0, so
+the target is the raw word at GM work offset 0020. It is independent of
+the landing marker at GM offsets 306C/306E. The native level builder
+retains this word in the game state. Save loading reconstructs it from
+the stored GM parameters.
+
+`tools/verify_captive_return_target.py LOCAL_GM_EXE LOCAL_CAPPO_EXE
+BUILD_DIR/captive_gm_map_fingerprint` runs the original GM copy routine
+against the CAPPO descriptors and compares the copied word for five
+parameter sets. The native return dispatcher and the runtime conditions
+for leaving the dungeon still require integration.

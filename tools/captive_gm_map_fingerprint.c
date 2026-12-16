@@ -4,9 +4,12 @@
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 int main(int argc, char **argv) {
     uint16_t params[4];
+    int target_only = argc == 6 && !strcmp(argv[1], "--return-target");
+    if (target_only) { ++argv; --argc; }
     if (argc != 5) return 2;
     for (unsigned i = 0; i < 4; ++i) {
         char *end = NULL;
@@ -18,6 +21,10 @@ int main(int argc, char **argv) {
     static CaptiveGmWork work;
     uint8_t digest[32];
     captive_gm_generate(&work, params[0], params[1], params[2], params[3]);
+    if (target_only) {
+        printf("%u\n", captive_gm_wget(&work, 0x0020u));
+        return 0;
+    }
     sha256_digest(work.b + 0x5a68, 2048, digest);
     for (unsigned i = 0; i < sizeof(digest); ++i) printf("%02x", digest[i]);
     printf(" %u %u\n", captive_gm_wget(&work, 0x306c),
