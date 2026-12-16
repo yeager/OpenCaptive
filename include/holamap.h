@@ -29,9 +29,12 @@ typedef struct {
     /* CAPPO's independently verified view transform. The screen cursor is
      * fixed while the original arrow keys pan these map offsets. */
     CaptiveDosNavigationState navigation;
-    /* Mission 0001 points generated from the player's local CAPPO.EXE. */
+    /* Points generated from the current CAPPO navigation seed. */
     CaptiveNavigationPointSets navigation_points;
     bool navigation_points_valid;
+    /* Coordinates baked into the local opening reference frame. */
+    CaptiveNavigationPointSets reference_navigation_points;
+    bool reference_navigation_points_valid;
     CaptiveDosNavigationRelativePoint eight_point_pattern[8];
     bool eight_point_pattern_valid;
     uint16_t six_point_pattern[CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT];
@@ -56,6 +59,8 @@ typedef struct {
 
 void holamap_init(Holamap *hm, uint32_t mission_seed);
 void holamap_set_navigation_points(
+    Holamap *hm, const CaptiveNavigationPointSets *points);
+void holamap_set_reference_navigation_points(
     Holamap *hm, const CaptiveNavigationPointSets *points);
 void holamap_set_eight_point_pattern(
     Holamap *hm, const CaptiveDosNavigationRelativePoint pattern[8]);

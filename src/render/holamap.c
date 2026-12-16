@@ -51,6 +51,13 @@ void holamap_set_navigation_points(
     hm->flight_target_index = UINT16_MAX;
 }
 
+void holamap_set_reference_navigation_points(
+    Holamap *hm, const CaptiveNavigationPointSets *points) {
+    if (!hm || !points) return;
+    hm->reference_navigation_points = *points;
+    hm->reference_navigation_points_valid = true;
+}
+
 void holamap_set_eight_point_pattern(
     Holamap *hm, const CaptiveDosNavigationRelativePoint pattern[8]) {
     if (!hm || !pattern) return;
@@ -509,10 +516,16 @@ static bool holamap_render_navigation_points(const Holamap *hm,
         hm->reference_height != DOS_VGA_FRAME_HEIGHT ||
         fb_width != DOS_VGA_FRAME_WIDTH || fb_height != DOS_VGA_FRAME_HEIGHT ||
         (hm->navigation.scale == 8u && hm->navigation.x == 0x48u &&
-         hm->navigation.y == 0x38u))
+         hm->navigation.y == 0x38u &&
+         (!hm->reference_navigation_points_valid ||
+          memcmp(&hm->navigation_points, &hm->reference_navigation_points,
+                 sizeof(hm->navigation_points)) == 0)))
         return false;
 
     CaptiveDosNavigationMapPoint points[CAPTIVE_NAVIGATION_POINT_A_COUNT];
+    CaptiveDosNavigationMapPoint reference_points[CAPTIVE_NAVIGATION_POINT_A_COUNT];
+    const CaptiveNavigationPointSets *reference = hm->reference_navigation_points_valid
+        ? &hm->reference_navigation_points : &hm->navigation_points;
     CaptiveDosNavigationScreenPoint opening[CAPTIVE_NAVIGATION_POINT_A_COUNT];
     CaptiveDosNavigationScreenPoint current[CAPTIVE_NAVIGATION_POINT_A_COUNT];
     for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
@@ -521,12 +534,17 @@ static bool holamap_render_navigation_points(const Holamap *hm,
             .world_y = hm->navigation_points.set_a[i].y,
             .marker_type = 0,
         };
+        reference_points[i] = (CaptiveDosNavigationMapPoint){
+            .world_x = reference->set_a[i].x,
+            .world_y = reference->set_a[i].y,
+            .marker_type = 0,
+        };
     }
     const CaptiveDosNavigationState opening_view = {
         .scale = 8u, .x = 0x48u, .y = 0x38u,
     };
     if (!captive_dos_navigation_points_project(
-            points, CAPTIVE_NAVIGATION_POINT_A_COUNT, &opening_view,
+            reference_points, CAPTIVE_NAVIGATION_POINT_A_COUNT, &opening_view,
             opening, CAPTIVE_NAVIGATION_POINT_A_COUNT) ||
         !captive_dos_navigation_points_project(
             points, CAPTIVE_NAVIGATION_POINT_A_COUNT, &hm->navigation,

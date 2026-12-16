@@ -278,6 +278,35 @@ static void test_authentic_scale8_points_follow_pan(void) {
     free(rgba);
 }
 
+static void test_reference_points_are_independent_of_current_seed(void) {
+    Holamap hm;
+    CaptiveNavigationPointSets reference = {0}, current = {0};
+    uint8_t *rgba = calloc(DOS_VGA_FRAME_SIZE, 4U);
+    uint32_t *framebuffer = malloc(DOS_VGA_FRAME_SIZE * sizeof(*framebuffer));
+    assert(rgba && framebuffer);
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
+        reference.set_a[i] = (CaptiveNavigationPoint){30000, 30000};
+        current.set_a[i] = reference.set_a[i];
+    }
+    reference.set_a[0] = (CaptiveNavigationPoint){0, 0};
+    current.set_a[0] = (CaptiveNavigationPoint){256, 0};
+    size_t pixel = (91U * DOS_VGA_FRAME_WIDTH + 75U) * 4U;
+    rgba[pixel] = 0x44;
+    rgba[pixel + 1U] = 0x88;
+    rgba[pixel + 2U] = 0xCC;
+    rgba[pixel + 3U] = 0xFF;
+    holamap_init(&hm, 10);
+    holamap_set_reference_frame(&hm, rgba, DOS_VGA_FRAME_WIDTH,
+                                DOS_VGA_FRAME_HEIGHT);
+    holamap_set_reference_navigation_points(&hm, &reference);
+    holamap_set_navigation_points(&hm, &current);
+    holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 75U] == 0xFF000000U);
+    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 76U] == 0xFF4488CCU);
+    free(framebuffer);
+    free(rgba);
+}
+
 static void test_authentic_scale7_points_follow_zoom(void) {
     Holamap hm;
     CaptiveNavigationPointSets points = {0};
@@ -719,6 +748,7 @@ int main(void) {
     test_render();
     test_reference_frame();
     test_authentic_scale8_points_follow_pan();
+    test_reference_points_are_independent_of_current_seed();
     test_authentic_scale7_points_follow_zoom();
     test_authentic_scale6_point_callbacks();
     test_scale5_fails_closed_until_d710_metadata_is_ported();

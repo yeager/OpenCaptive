@@ -616,3 +616,14 @@ D892's marker offsets. A local instruction-emulation comparison matched all
 seeds that exercise collisions. The unit test covers a collision seed.
 This verifies point generation for supplied seeds. The campaign transition
 still needs to supply the correct runtime seed for subsequent destinations.
+
+### Restoring navigation from a seed
+
+Native Captive stores the raw navigation seed in the existing save seed
+field. Reset regenerates the point sets from that word and the authenticated
+local displacement table. Flight uses the same point set as selection.
+The opening reference's point coordinates are retained separately so that
+the renderer can remove the correct source pixels when the seed changes.
+The static reference background and incomplete zoom rendering remain
+limitations. The campaign transition still needs to update the seed from
+CAPPO's verified transition conditions and authenticate each landing handoff.
