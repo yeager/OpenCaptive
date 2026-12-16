@@ -231,8 +231,9 @@ static bool captive_flow_push_keys(const SDL_Keycode *keys, size_t count) {
 }
 
 /* Push a canvas click through the same window scaling as real input. */
-static bool captive_flow_push_canvas_click(const OpenCaptiveRenderer *renderer,
-                                            float canvas_x, float canvas_y) {
+static bool captive_flow_push_canvas_button(const OpenCaptiveRenderer *renderer,
+                                             float canvas_x, float canvas_y,
+                                             uint8_t button) {
     if (!renderer || !renderer->window || !renderer->renderer) return false;
     int window_w = 0, window_h = 0, output_w = 0, output_h = 0;
     if (!SDL_GetWindowSize(renderer->window, &window_w, &window_h) ||
@@ -276,12 +277,18 @@ static bool captive_flow_push_canvas_click(const OpenCaptiveRenderer *renderer,
     SDL_Event event = {0};
     event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
     event.button.windowID = SDL_GetWindowID(renderer->window);
-    event.button.button = SDL_BUTTON_LEFT;
+    event.button.button = button;
     event.button.down = true;
     event.button.clicks = 1;
     event.button.x = output_x * (float)window_w / (float)output_w;
     event.button.y = output_y * (float)window_h / (float)output_h;
     return SDL_PushEvent(&event);
+}
+
+static bool captive_flow_push_canvas_click(const OpenCaptiveRenderer *renderer,
+                                            float canvas_x, float canvas_y) {
+    return captive_flow_push_canvas_button(renderer, canvas_x, canvas_y,
+                                            SDL_BUTTON_LEFT);
 }
 
 /* Find a pixel inside the requested native iris corner, then map its canvas
@@ -818,6 +825,20 @@ static bool captive_navigation_mouse_action(const OpenCaptiveRenderer *r,
     if (!window_to_canvas(r, button->x, button->y, &x, &y)) return false;
     *action = captive_navigation_action_at((int)x, (int)y);
     return *action != CAPTIVE_NAV_ACTION_NONE;
+}
+
+/* The native disk icon uses the current OpenCaptive save slot. The original
+ * reference card assigns right-click to save and left-click to load. */
+static SDL_Keycode captive_disk_mouse_shortcut(const OpenCaptiveRenderer *r,
+                                               const SDL_MouseButtonEvent *button) {
+    if (!r || !button ||
+        (button->button != SDL_BUTTON_LEFT && button->button != SDL_BUTTON_RIGHT))
+        return 0;
+    float x, y;
+    if (!window_to_canvas(r, button->x, button->y, &x, &y) ||
+        x < 264.0f || x >= 288.0f || y < 104.0f || y >= 124.0f)
+        return 0;
+    return button->button == SDL_BUTTON_RIGHT ? SDLK_F5 : SDLK_F9;
 }
 
 /* The same control cluster has different functions on the ground. */
@@ -5818,8 +5839,10 @@ int main(int argc, char *argv[]) {
                        gs.party_x == captive_flow_check_next_x &&
                        gs.party_y == captive_flow_check_next_y &&
                        gs.move_cooldown == 0u) {
-                const SDL_Keycode keys[] = {SDLK_F5, captive_flow_check_reverse_key};
-                pushed = captive_flow_push_keys(keys, 2u);
+                const SDL_Keycode keys[] = {captive_flow_check_reverse_key};
+                pushed = captive_flow_push_canvas_button(
+                    &renderer, 275.5f, 114.5f, SDL_BUTTON_RIGHT) &&
+                    captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 46u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 46u &&
@@ -5831,8 +5854,8 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
-                const SDL_Keycode keys[] = {SDLK_F9};
-                pushed = captive_flow_push_keys(keys, 1u);
+                pushed = captive_flow_push_canvas_button(
+                    &renderer, 275.5f, 114.5f, SDL_BUTTON_LEFT);
                 if (pushed) captive_flow_check_stage = 47u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 47u &&
@@ -6022,6 +6045,20 @@ int main(int argc, char *argv[]) {
             if (event.type == SDL_EVENT_QUIT) {
                 running = false;
                 break;
+            }
+
+            /* Route the native disk icon through the same save/load handlers
+             * as F5/F9. Live CAPPO sessions retain their own mouse input. */
+            if (gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME &&
+                gs.num_levels > 0 && !captive_live_session_active &&
+                event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+                SDL_Keycode shortcut = captive_disk_mouse_shortcut(&renderer, &event.button);
+                if (shortcut) {
+                    SDL_Event key = {0};
+                    key.type = SDL_EVENT_KEY_DOWN;
+                    key.key.key = shortcut;
+                    event = key;
+                }
             }
 
             /* Holding a native map arrow repeats the same discrete CAPPO

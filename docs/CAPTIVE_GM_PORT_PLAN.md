@@ -603,6 +603,9 @@ interaction loop or runtime actor updates.
 The SDL Continue check now saves after stepping beyond the first iris,
 returns to the iris, reloads the far-side position and returns again.
 A fresh process then loads that far-side save from the start menu.
+The SDL check uses right-click and left-click on the native disk icon for
+the far-side save and load. Its native hit area follows the visible icon.
+The original dialog and exact CAPPO mouse bounds remain unverified.
 
 ### Loading a native session
 
