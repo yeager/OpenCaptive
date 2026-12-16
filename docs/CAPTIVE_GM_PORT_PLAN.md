@@ -637,3 +637,13 @@ Continue validates complete Captive saves and selects the newest valid slot,
 including holomap and orbit checkpoints. Dungeon-only validation remains
 available separately. The SDL flow check returns to the start menu and
 continues from an orbit checkpoint before landing.
+
+### First-base interior walk
+
+The native route check now walks from the opened first-base iris to the
+farthest cell found by breadth-first search, respecting current actor
+occupancy and the native step gate. The isolated save check compares the
+restored map and movement rules at that position. The local run reached
+1,797 cells and walked 90 steps to (63,31). This is a terrain and save
+check for the native implementation. It does not simulate time, authenticate
+the original iris interaction or establish campaign departure.

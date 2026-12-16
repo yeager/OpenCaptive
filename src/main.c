@@ -2495,8 +2495,9 @@ static bool captive_route_check_save_roundtrip(
 /* Walk the first base using ordinary movement, then open and enter its iris.
  * The diagnostic uses a copy so it cannot change the route's saved state. */
 static bool captive_check_first_base_walk(const GameState *gs,
-                                          const CreatureList *actors) {
-    if (!gs || !actors || !captive_native_iris_sequence_available(gs))
+                                          const CreatureList *actors,
+                                          const PuzzleList *puzzles) {
+    if (!gs || !actors || !puzzles || !captive_native_iris_sequence_available(gs))
         return false;
     GameState *walk = malloc(sizeof(*walk));
     if (!walk) return false;
@@ -2562,11 +2563,67 @@ static bool captive_check_first_base_walk(const GameState *gs,
     static const unsigned code[4] = {0u, 2u, 1u, 3u};
     for (unsigned i = 0; ok && i < 4u; ++i)
         ok = captive_iris_press_at(walk, iris_x, iris_y, code[i]);
+    int entry_dx = iris_x - walk->party_x, entry_dy = iris_y - walk->party_y;
     if (ok)
-        ok = game_state_move_party(walk, iris_x - walk->party_x, iris_y - walk->party_y) &&
+        ok = game_state_move_party(walk, entry_dx, entry_dy) &&
             walk->party_x == iris_x && walk->party_y == iris_y;
     if (ok) printf("First-base walk verified: %u steps and iris entry at (%d,%d)\n",
                    steps, iris_x, iris_y);
+    if (ok) {
+        int beyond_x = iris_x + entry_dx, beyond_y = iris_y + entry_dy;
+        ok = beyond_x >= 0 && beyond_x < MAP_WIDTH &&
+            beyond_y >= 0 && beyond_y < MAP_HEIGHT &&
+            !combat_cell_occupied(actors, walk->current_level, beyond_x, beyond_y) &&
+            game_state_move_party(walk, entry_dx, entry_dy);
+    }
+    if (ok) {
+        /* Find the farthest reachable cell beyond the open iris, then
+         * actually walk the route rather than only testing adjacency. */
+        for (unsigned i = 0; i < MAP_WIDTH * MAP_HEIGHT; ++i) parent[i] = -1;
+        start = walk->party_y * MAP_WIDTH + walk->party_x;
+        head = tail = 0u;
+        queue[tail++] = start;
+        parent[start] = start;
+        int farthest = start;
+        while (head < tail) {
+            int pos = queue[head++];
+            farthest = pos;
+            walk->party_x = pos % MAP_WIDTH;
+            walk->party_y = pos / MAP_WIDTH;
+            for (unsigned d = 0; d < 4u; ++d) {
+                int x = walk->party_x + dx[d], y = walk->party_y + dy[d];
+                if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
+                    combat_cell_occupied(actors, walk->current_level, x, y))
+                    continue;
+                int next = y * MAP_WIDTH + x;
+                if (parent[next] >= 0 ||
+                    !game_state_can_move_party(walk, dx[d], dy[d])) continue;
+                parent[next] = pos;
+                queue[tail++] = next;
+            }
+        }
+        walk->party_x = start % MAP_WIDTH;
+        walk->party_y = start / MAP_WIDTH;
+        length = 0u;
+        for (int pos = farthest; pos != start && length < MAP_WIDTH * MAP_HEIGHT;
+             pos = parent[pos]) {
+            if (pos < 0) { ok = false; break; }
+            path[length++] = pos;
+        }
+        unsigned onward_steps = length;
+        if (!onward_steps) ok = false;
+        while (ok && length) {
+            int next = path[--length];
+            int x = next % MAP_WIDTH, y = next / MAP_WIDTH;
+            ok = game_state_move_party(walk, x - walk->party_x, y - walk->party_y) &&
+                walk->party_x == x && walk->party_y == y;
+        }
+        if (ok) {
+            printf("First-base interior walk: %u reachable cells, %u steps to (%d,%d)\n",
+                   tail, onward_steps, walk->party_x, walk->party_y);
+            ok = captive_route_check_save_roundtrip(walk, actors, puzzles, 1u);
+        }
+    }
     free(walk);
     return ok;
 }
@@ -2660,7 +2717,7 @@ static bool captive_native_additional_route_check(
         return false;
     if (!captive_native_view_check(gs, atlas, false))
         return captive_route_check_failure(index, "native viewport check failed");
-    if (index == 1u && !captive_check_first_base_walk(gs, creatures))
+    if (index == 1u && !captive_check_first_base_walk(gs, creatures, puzzles))
         return captive_route_check_failure(index, "first-base walk to iris failed");
     unsigned reachable = 0u;
     bool iris_reachable = false;
