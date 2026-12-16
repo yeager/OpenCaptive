@@ -56,6 +56,11 @@ typedef struct {
     bool special_path;
 } CaptiveCappoSpawnInstanceResult;
 
+/* CAPPO 972D updates the selector flags in each eight-byte instance using
+ * a separate random word. A group without bit 2 leaves both unchanged. */
+bool captive_cappo_spawn_prepare_selectors(uint8_t group_flags,
+    uint8_t *instances, size_t count, uint16_t *selector_random);
+
 /* Resolve CS:99C5's ordered eight-byte instances. group_flags is byte 5
  * of the GM group header. Instance bytes remain unchanged. Output may be
  * partially written on failure, but the random word is committed only on

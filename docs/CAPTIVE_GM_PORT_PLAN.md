@@ -478,6 +478,18 @@ The direction filter, random state, special branch and packed subcell
 placement still need to be verified together before replacing the current
 compatibility importer.
 
+The proximity gate at CS:946D..951F now has a native implementation. It
+reports the next continuation, direction and dispatch-state byte. The group
+adapter can run this gate before placement using the local module's candidate
+table. The caller must apply the separate 972D selector updates first.
+The optional local Unicorn comparison
+`python3 tools/verify_captive_spawn_dispatch.py LOCAL_UNPACKED_CAPPO_MODULE`
+checks 5,000 synthetic states across all seven reported boundaries. It bypasses
+972D for the gate and stops before each continuation. The same tool separately
+compares 1,000 selector updates at 972D, including its independent random word.
+The live scheduler, object events and
+other continuations remain to be integrated.
+
 ## Landing parameter sweep
 
 The local GM map oracle can compare AX 0–9 and BX 0–149 with CX=2 and

@@ -6,6 +6,15 @@
 #include <string.h>
 
 int main(void) {
+    uint8_t selectors[24] = {0};
+    selectors[1] = selectors[9] = selectors[17] = 0xffu;
+    uint16_t selector_random = 0u;
+    assert(captive_cappo_spawn_prepare_selectors(0u, selectors, 3u, &selector_random));
+    assert(selector_random == 0u && selectors[1] == 0xffu);
+    assert(captive_cappo_spawn_prepare_selectors(4u, selectors, 3u, &selector_random));
+    assert(selector_random == 0x29u && selectors[1] == 0x9fu &&
+           selectors[9] == 0x9fu && selectors[17] == 0x9fu);
+    assert(!captive_cappo_spawn_prepare_selectors(4u, selectors, 0u, &selector_random));
     const size_t base = 0x0E3Fu * 16u;
     const size_t size = base + 0xA400u;
     uint8_t *module = calloc(size, 1u);
@@ -153,6 +162,30 @@ int main(void) {
     assert(!captive_gm_spawn_place_group(module, size, work, group, 1u, &random_word,
                                           0x56u, &slots, group_results,
                                           group->instance_count, &writes));
+    assert(random_word == saved_random && memcmp(&slots, &saved_slots, sizeof(slots)) == 0);
+    group->header_bytes[0] ^= 1u;
+    /* A group one cell ahead is dispatched using its encoded direction. */
+    unsigned x = group->packed_position & 255u;
+    unsigned y = group->packed_position >> 8u;
+    unsigned direction = x ? 1u : 3u;
+    group->header_bytes[1] = (uint8_t)(0x18u | direction);
+    work->b[group->record_offset + 5u] = group->header_bytes[1];
+    directions[direction * 8u + 1u] = 9u;
+    memset(&slots, 0x80, sizeof(slots));
+    slots.cursor = 0u;
+    uint8_t dispatch_state = 0u;
+    CaptiveSpawnDispatchResult dispatch;
+    assert(captive_gm_spawn_dispatch_group(module, size, work, group,
+        (uint8_t)(x ? x - 1u : x + 1u), (uint8_t)y, 0u, &random_word,
+        &dispatch_state, &slots, group_results, group->instance_count, &writes, &dispatch));
+    assert(dispatch.boundary == CAPTIVE_SPAWN_PLACE &&
+           dispatch.direction == direction && dispatch_state == 3u);
+    saved_random = random_word;
+    saved_slots = slots;
+    assert(captive_gm_spawn_dispatch_group(module, size, work, group,
+        (uint8_t)x, (uint8_t)y, 0u, &random_word, &dispatch_state, &slots,
+        group_results, group->instance_count, &writes, &dispatch));
+    assert(dispatch.boundary == CAPTIVE_SPAWN_RANDOM && writes.written == 0u);
     assert(random_word == saved_random && memcmp(&slots, &saved_slots, sizeof(slots)) == 0);
     free(group_results);
     free(work);

@@ -2,6 +2,21 @@
 
 #include <string.h>
 
+bool captive_cappo_spawn_prepare_selectors(uint8_t group_flags,
+    uint8_t *instances, size_t count, uint16_t *selector_random) {
+    if (!selector_random || !instances || !count || count > 511u) return false;
+    if (!(group_flags & 4u)) return true;
+    uint16_t value = (uint16_t)((uint32_t)*selector_random * 0x5E5u + 0x29u);
+    *selector_random = value;
+    for (size_t i = 0; i < count; ++i) {
+        uint8_t *selector = instances + i * 8u + 1u;
+        *selector = (uint8_t)((*selector & 0x9Fu) |
+                             ((value & 0x8000u) ? 0x40u : 0u));
+        value = (uint16_t)(value << 1u);
+    }
+    return true;
+}
+
 bool captive_cappo_spawn_template_decode(const uint8_t *module, size_t size,
                                          uint8_t candidate,
                                          CaptiveCappoSpawnTemplate *out) {
