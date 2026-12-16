@@ -1894,6 +1894,10 @@ static bool captive_recover_isolated_landing(GameState *gs) {
     if (orbit_available) {
         captive_native_flight_active = false;
         captive_orbit_arrived = true;
+        captive_holamap.flight_target_index = captive_native_flight.route_index;
+        captive_native_publish_flight_position(gs);
+        /* Time spent in the dungeon must not advance the resumed orbit. */
+        captive_native_flight_update_ms = SDL_GetTicks();
         gs->mode = STATE_ORBIT;
     } else {
         /* Saves retain ship position and discovery, but not the live orbit
@@ -2457,7 +2461,11 @@ static bool captive_route_check_save_roundtrip(
                 captive_isolated_orbit_available &&
                 captive_recover_isolated_landing(restored) &&
                 restored->mode == STATE_ORBIT &&
-                captive_native_flight.route_index == gs->captive_route_index;
+                captive_native_flight.route_index == gs->captive_route_index &&
+                captive_holamap.flight_target_index == gs->captive_route_index &&
+                captive_holamap.ship_world_x_16_16 == captive_native_flight.ship_x_16_16 &&
+                captive_holamap.ship_world_y_16_16 == captive_native_flight.ship_y_16_16 &&
+                captive_native_flight_update_ms != 0u;
             if (ok) {
                 /* Older dungeon saves have no orbit checkpoint. Verify
                  * their fallback independently of the live session. */

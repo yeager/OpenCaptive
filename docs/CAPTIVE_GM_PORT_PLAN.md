@@ -557,6 +557,8 @@ allows another landing attempt without changing generated walls. The route
 check exercises this transition for isolated checkpoints. Original CAPPO
 exit behavior at such checkpoints remains unverified. New dungeon saves retain
 the orbit checkpoint and can recover to the selected orbit after loading.
+Recovery restores the ship position and target and restarts the orbit clock
+so time spent in the dungeon does not advance the resumed orbit.
 The checkpoint must match the saved route and generated navigation point.
 Older saves without a checkpoint return to the holomap using the saved ship
 position and discovery state. The route save check exercises orbit recovery.
