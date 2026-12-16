@@ -5877,11 +5877,21 @@ int main(int argc, char *argv[]) {
                                 &map_x, &map_y, &corner) &&
                             map_x >= 0 && map_x < MAP_WIDTH &&
                             map_y >= 0 && map_y < MAP_HEIGHT) {
-                            if (captive_native_iris_sequence_available(&gs))
-                                (void)captive_iris_press_at(&gs, map_x, map_y, corner);
-                            else
+                            if (captive_native_iris_sequence_available(&gs)) {
+                                bool accepted = captive_iris_press_at(
+                                    &gs, map_x, map_y, corner);
+                                const MapCell *iris =
+                                    &gs.levels[gs.current_level].cells[map_y][map_x];
+                                if (!accepted)
+                                    msg_push(_("Iris sequence reset"), 0xFFFFAA44);
+                                else if (captive_iris_is_open(iris->type))
+                                    msg_push(_("Iris open"), 0xFF44FF44);
+                                else
+                                    msg_push(_("Iris control accepted"), 0xFF88CCFF);
+                            } else {
                                 msg_push(_("Iris sequence for this base is not yet verified"),
                                          0xFFFFFF44);
+                            }
                         } else if (window_to_canvas(&renderer, event.button.x,
                                                     event.button.y,
                                                     &canvas_x, &canvas_y) &&

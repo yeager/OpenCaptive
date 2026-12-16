@@ -402,3 +402,5 @@ and enables native movement and saving. The exact GM parameter record and
 entity roster are not yet decoded, so they are not imported as if verified.
 
 Captive Continue selects the newest valid save. If that file disappears while the launcher is open, it checks the remaining slots again. If no save can be loaded, the launcher stays open and reports the error.
+
+The native first-base iris reports accepted controls, a sequence reset, and opening in the message log. A wrong corner may also start a new sequence when it matches the first corner.
