@@ -5255,3 +5255,11 @@ by an actual step. Set `CAPTIVE_EXHAUSTIVE_ROUTES=1` when running
 `tools/verify_captive_routes.sh` to audit every Mission 0001 point-table
 entry, including entries without landing markers. This audit covers the
 local first mission only.
+
+
+### Settings during a paused game
+
+Closing settings opened from the pause menu returns to the paused game.
+Display and audio settings are applied on return. The active session and
+its pause background are retained. The native flow check opens settings,
+returns to pause and resumes at the same dungeon position.

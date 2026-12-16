@@ -68,6 +68,7 @@
 
 static int quicksave_slot = 0;
 static char app_save_directory[SAVE_DIRECTORY_MAX];
+static bool pause_settings_active;
 static int cmd_difficulty = 1;
 static int fade_alpha = 0;
 static int fade_direction = 0;
@@ -1548,12 +1549,16 @@ static void sync_menu_from_config(StartMenu *menu, const OpenCaptiveConfig *conf
      * start_menu_init() clears those pointers without freeing them; the
      * resource-preserving reinit also remains safe for the zeroed menu used
      * during the first startup. */
-    release_liberation_session_assets();
+    /* The configured path may already point into menu. Preserve it before
+     * reinitializing the menu or copying it back. */
+    char data_path[sizeof(menu->data_path)] = {0};
+    snprintf(data_path, sizeof(data_path), "%s",
+             config->data_path ? config->data_path : "");
+    if (!pause_settings_active) release_liberation_session_assets();
     start_menu_reinit(menu);
     memcpy(menu->save_directory, app_save_directory,
            sizeof(menu->save_directory));
-    strncpy(menu->data_path, config->data_path, sizeof(menu->data_path) - 1);
-    menu->data_path[sizeof(menu->data_path) - 1] = '\0';
+    memcpy(menu->data_path, data_path, sizeof(menu->data_path));
     menu->data_path_cursor = (int)strlen(menu->data_path);
     menu->enhanced_mode = config->render_mode == CAPTIVE_RENDER_ENHANCED;
     menu->renderer_backend = config->renderer_backend;
@@ -5042,6 +5047,31 @@ int main(int argc, char *argv[]) {
                        gs.mode == STATE_GAME && !gs.paused &&
                        gs.party_x == captive_flow_check_saved_x &&
                        gs.party_y == captive_flow_check_saved_y) {
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 26u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 26u && gs.mode == STATE_PAUSE) {
+                const SDL_Keycode keys[] = {SDLK_DOWN, SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 2u);
+                if (pushed) captive_flow_check_stage = 27u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 27u &&
+                       gs.mode == STATE_MENU && pause_settings_active && menu.in_settings) {
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 28u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 28u &&
+                       gs.mode == STATE_PAUSE && gs.paused && !pause_settings_active) {
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 29u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 29u &&
+                       gs.mode == STATE_GAME && !gs.paused &&
+                       gs.party_x == captive_flow_check_saved_x &&
+                       gs.party_y == captive_flow_check_saved_y) {
                 printf("Native menu-to-dungeon flow check passed: route, orbit, "
                        "LAND, iris clicks, passage and open-door save/load at (%d,%d)\n",
                        gs.party_x, gs.party_y);
@@ -5254,6 +5284,21 @@ int main(int argc, char *argv[]) {
                             : MENU_RESULT_NONE;
                     } else {
                         result = start_menu_handle_event(&menu, &event);
+                    }
+                    if (pause_settings_active) {
+                        if (!menu.in_settings) {
+                            apply_menu_config(&config, &menu, &custom);
+                            gs.config = config;
+                            renderer_set_effects(&renderer, config.bilinear,
+                                config.scanlines, config.crt_curvature,
+                                config.brightness, config.contrast, config.gamma);
+                            renderer_apply_display(&renderer, &config);
+                            apply_menu_audio(&menu);
+                            pause_settings_active = false;
+                            gs.mode = STATE_PAUSE;
+                            gs.paused = true;
+                        }
+                        break;
                     }
                     switch (result) {
                         case MENU_RESULT_START_CAPTIVE:
@@ -5597,6 +5642,7 @@ int main(int argc, char *argv[]) {
                         } else {
                             memcpy(pause_background, framebuffer,
                                    sizeof(pause_background));
+                            pause_cursor = 0;
                             gs.mode = STATE_PAUSE;
                             gs.paused = true;
                         }
@@ -6439,6 +6485,7 @@ int main(int argc, char *argv[]) {
                                     gs.paused = false;
                                 } else if (pause_cursor == 1) {
                                     gs.mode = STATE_MENU;
+                                    pause_settings_active = true;
                                     sync_menu_from_config(&menu, &config, &custom,
                                                           music_sys.enabled,
                                                           sound_sys.enabled);
@@ -6448,8 +6495,7 @@ int main(int argc, char *argv[]) {
                                      * selection. */
                                     menu.in_settings = true;
                                     menu.settings_cursor = 0;
-                                    music_stop(&music_sys);
-                                    gs.paused = false;
+                                    gs.paused = true;
                                 } else if (pause_cursor == 2) {
                                     gs.mode = STATE_MENU;
                                     sync_menu_from_config(&menu, &config, &custom,
