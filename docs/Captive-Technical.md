@@ -3676,3 +3676,13 @@ scans as keypad 4 and 6. Native dungeon input now follows that mapping,
 so these keys strafe while keypad 7 and 9 turn. The SDL flow check
 verifies the rightward step without changing the facing direction,
 then saves and reloads the position.
+
+### Returning to the landing cell
+
+The native LAND handoff starts the party on GM's source-`0x13` marker,
+translated to `0x2E`. The general movement classifier treats this code as
+blocked pending further runtime analysis. Native movement now permits stepping
+back onto the unoccupied marker when its GM source and selector are present.
+Other `0x2E` cells and markers with the occupancy bit remain blocked. This is
+a native compatibility decision that makes returning to the landing cell
+possible. The original departure interaction still needs verification.
