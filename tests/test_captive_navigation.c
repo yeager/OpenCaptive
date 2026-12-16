@@ -406,6 +406,29 @@ static void test_generated_point_sets(void) {
     assert(!captive_navigation_points_generate(0, displacements, NULL));
 }
 
+/* Exercise the complete 16-bit seed domain with synthetic displacements.
+ * This checks inventory invariants and termination, not original-frame parity. */
+static void test_navigation_seed_inventory(void) {
+    const CaptiveNavigationPoint displacements[
+        CAPTIVE_NAVIGATION_POINT_B_VARIANT_COUNT] = {{0}};
+    CaptiveNavigationPointSets points;
+    for (uint32_t seed = 0; seed <= UINT16_MAX; ++seed) {
+        assert(captive_navigation_points_generate((uint16_t)seed,
+                                                  displacements, &points));
+        unsigned seen[11] = {0};
+        for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT +
+                               CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i) {
+            CaptiveNavigationPointMetadata marker =
+                i < CAPTIVE_NAVIGATION_POINT_A_COUNT ? points.metadata_a[i] :
+                points.metadata_b[i - CAPTIVE_NAVIGATION_POINT_A_COUNT];
+            assert(marker.type <= 10u && marker.flags == 0u);
+            assert(marker.marker_x <= 31u && marker.marker_y <= 31u);
+            if (marker.type) ++seen[marker.type];
+        }
+        for (unsigned type = 1; type <= 10; ++type) assert(seen[type] == 1u);
+    }
+}
+
 static void test_authentic_linked_flight_route(void) {
     uint16_t direction_thresholds[CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT];
     uint16_t step_thresholds[CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT];
@@ -511,6 +534,7 @@ int main(void) {
     test_authentic_fixed_vector_shape();
     test_surface_selection();
     test_generated_point_sets();
+    test_navigation_seed_inventory();
     test_authentic_linked_flight_route();
     puts("All Captive navigation tests passed.");
     return 0;

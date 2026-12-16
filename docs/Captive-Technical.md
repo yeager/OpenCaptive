@@ -3747,3 +3747,8 @@ available, and a failed load preserves the current game state.
 
 Native dungeon quick-save and quick-load show a brief on-screen confirmation
 or error. The SDL flow check verifies the successful save and load notices.
+
+The navigation unit test sweeps all 65,536 seed words with synthetic
+displacements and checks that each of the ten marker types occurs once.
+This verifies generator termination and inventory invariants across the seed
+domain. Original-runtime parity for other seeds remains unverified.
