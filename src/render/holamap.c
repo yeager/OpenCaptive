@@ -101,7 +101,11 @@ void holamap_set_scale5_label(Holamap *hm, const CaptiveCappoScale5Label *label)
 
 void holamap_set_navigation_labels(Holamap *hm,
                                    const CaptiveCappoNavigationLabels *labels) {
-    if (hm) hm->navigation_labels = labels && labels->valid ? labels : NULL;
+    if (!hm) return;
+    hm->navigation_labels = labels && labels->valid &&
+        labels->palette_index < PL5_COLORS &&
+        labels->point_palette[0] < PL5_COLORS &&
+        labels->point_palette[1] < PL5_COLORS ? labels : NULL;
 }
 
 void holamap_set_eight_point_pattern(
@@ -653,7 +657,8 @@ static void holamap_draw_scale2_label(const Holamap *hm, uint32_t *framebuffer,
                 for (size_t g = 0; g < CAPTIVE_CAPPO_NAV_GLYPH_COUNT; ++g) {
                     const CaptiveCappoNavigationGlyph *glyph = &labels->glyphs[g];
                     if (glyph->glyph != text[i] || !glyph->valid) continue;
-                    for (size_t p = 0; p < glyph->point_count; ++p)
+                    for (size_t p = 0; p < glyph->point_count &&
+                         p < CAPTIVE_DOS_NAV_GLYPH_POINT_MAX; ++p)
                         holamap_draw_work_point(framebuffer, width, height,
                             (uint16_t)(column + glyph->points[p].x),
                             (uint16_t)(row + glyph->points[p].y), color);
@@ -775,8 +780,6 @@ static bool holamap_render_navigation_points(const Holamap *hm,
             point_colors[i] = fallback_color;
     }
     if (hm->navigation.scale == 2u && hm->navigation_labels) {
-        if (!source_palette)
-            fallback_color = pl5_default_palette[hm->navigation_labels->point_palette[0]];
         for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
             point_colors[i] = fallback_color;
     }
@@ -965,8 +968,7 @@ static bool holamap_render_navigation_points(const Holamap *hm,
                             framebuffer, fb_width, fb_height,
                             origin_x, origin_y, hm->symmetric_patterns[3],
                             CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_PATTERN_COUNT,
-                            source_palette ? set_b_color : pl5_default_palette[
-                                hm->navigation_labels->point_palette[1]]);
+                            set_b_color);
                         holamap_draw_scale2_label(hm, framebuffer, fb_width,
                             fb_height, projected_b[i].x, projected_b[i].y, 1u);
                     } else {

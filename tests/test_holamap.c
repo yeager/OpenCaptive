@@ -1053,6 +1053,25 @@ static void test_scale2_procedural_labels(void) {
     assert(framebuffer[96 * 320 + 75] == pl5_default_palette[2]);
 }
 
+static void test_invalid_navigation_label_palettes(void) {
+    Holamap hm;
+    CaptiveCappoNavigationLabels labels = {0};
+    holamap_init(&hm, 0);
+    labels.valid = true;
+    holamap_set_navigation_labels(&hm, &labels);
+    assert(hm.navigation_labels == &labels);
+    labels.palette_index = PL5_COLORS;
+    holamap_set_navigation_labels(&hm, &labels);
+    assert(!hm.navigation_labels);
+    labels.palette_index = 0;
+    for (size_t i = 0; i < 2; ++i) {
+        labels.point_palette[i] = PL5_COLORS;
+        holamap_set_navigation_labels(&hm, &labels);
+        assert(!hm.navigation_labels);
+        labels.point_palette[i] = 0;
+    }
+}
+
 /* Local oracle adapter. Each row describes one occupied CAPPO table index. */
 static int lookup_rows(void) {
     unsigned scale, x, y, index;
@@ -1119,6 +1138,7 @@ int main(int argc, char **argv) {
     test_authentic_scale3_symbol_and_eight_point_callbacks();
     test_authentic_scale0124_symmetric_callbacks();
     test_scale2_procedural_labels();
+    test_invalid_navigation_label_palettes();
     test_zoom_does_not_substitute_sparse_reference_frames();
     test_cursor_does_not_select_an_unrelated_checkpoint();
     test_standalone_reference_frame();
