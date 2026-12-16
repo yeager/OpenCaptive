@@ -333,6 +333,24 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
     return true;
 }
 
+bool game_state_can_enter_after_opening_door(const GameState *gs, int dx, int dy) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || gs->current_level < 0 ||
+        gs->current_level >= gs->num_levels || gs->num_levels > MAX_LEVELS ||
+        dx < -1 || dx > 1 || dy < -1 || dy > 1 ||
+        (dx == 0) == (dy == 0) ||
+        gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT)
+        return false;
+    int x = gs->party_x + dx, y = gs->party_y + dy;
+    if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return false;
+    const MapCell *cell = &gs->levels[gs->current_level].cells[y][x];
+    /* Only the four ordinary GM door codes have a verified opening path.
+     * The player can turn to the orientation encoded by the low two bits. */
+    return cell->type == CELL_DOOR && cell->gm_source_type != UINT16_MAX &&
+           (uint8_t)cell->gm_source_type == 0x22u &&
+           cell->captive_code >= 0x10u && cell->captive_code <= 0x13u;
+}
+
 bool game_state_move_party(GameState *gs, int dx, int dy) {
     if (!game_state_can_move_party(gs, dx, dy)) return false;
     return game_state_relocate_party(gs, gs->party_x + dx, gs->party_y + dy);

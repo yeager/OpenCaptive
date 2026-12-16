@@ -270,6 +270,9 @@ bool game_state_new_captive_mission_at_landing(
  * effects around this shared movement gate. */
 /* Query the same movement gate without changing map flags or party state. */
 bool game_state_can_move_party(const GameState *gs, int dx, int dy);
+/* True for an adjacent native GM door that can be opened by facing it.
+ * Occupancy is checked separately by the caller. */
+bool game_state_can_enter_after_opening_door(const GameState *gs, int dx, int dy);
 bool game_state_move_party(GameState *gs, int dx, int dy);
 /* Relocate after the caller validates a teleport or rollback destination.
  * Keeps Captive's live map marker synchronized with the party position. */

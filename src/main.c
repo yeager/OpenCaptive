@@ -1747,7 +1747,9 @@ static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *c
         int nx = x + dx[i], ny = y + dy[i];
         if (nx < 0 || nx >= MAP_WIDTH || ny < 0 || ny >= MAP_HEIGHT ||
             combat_cell_occupied(creatures, gs->current_level, nx, ny)) continue;
-        if (game_state_can_move_party(gs, dx[i], dy[i])) return true;
+        if (game_state_can_move_party(gs, dx[i], dy[i]) ||
+            game_state_can_enter_after_opening_door(gs, dx[i], dy[i]))
+            return true;
     }
     return false;
 }

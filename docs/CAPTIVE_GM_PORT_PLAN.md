@@ -135,6 +135,13 @@ and 136. Points 60, 128 and 140 were rejected by entity import, and points
 This checks native reachability and movement. It does not establish original
 CAPPO parity for the additional routes.
 
+Landing exit validation also accepts an adjacent ordinary GM door when its
+orientation can be reached by turning. Locked doors and unrecognized door
+codes do not qualify. Occupied cells remain excluded. This does not resolve
+points 68 and 88, whose generated adjacent cells are blocked. A strict local
+CAPPO run for point 68 resolved the route but did not produce an authenticated
+dungeon handoff.
+
 Use `captive_map_dump --compare-gm DUMP DS-hex AX BX CX DX` on a local
 post-LAND dump to compare map cells and report both landing positions. The
 command exits successfully when all low-seven-bit cells match and reports
