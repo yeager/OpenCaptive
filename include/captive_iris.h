@@ -16,8 +16,15 @@ bool captive_iris_is_open(CellType type);
  * code is TL, BL, TR, BR. */
 bool captive_iris_press(MapCell *cell, unsigned corner);
 
+/* Apply a supplied four-corner permutation. The caller must provide the
+ * sequence associated with this iris. Progress remains encoded in CellType. */
+bool captive_iris_press_code(MapCell *cell, unsigned corner,
+                             const uint8_t sequence[4]);
+
 /* Apply a panel input to the current level without closing the iris around
  * the party. An occupied iris must remain passable for saving and movement. */
 bool captive_iris_press_at(GameState *gs, int x, int y, unsigned corner);
+bool captive_iris_press_code_at(GameState *gs, int x, int y, unsigned corner,
+                                const uint8_t sequence[4]);
 
 #endif

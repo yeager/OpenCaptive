@@ -121,6 +121,12 @@ sequence is unverified when clicked. The complete playable flow through that
 iris remains open. `--captive-route-43-check` exercises native navigation,
 landing, entity import and a movement step for this route.
 
+The iris state machine accepts an explicit four-corner permutation and
+stores partial progress in the existing cell type. Tests cover all 24
+permutations and saving midway through the first-base sequence. The UI still
+uses the documented first-base sequence only. Other iris codes require
+independent verification before enabling them.
+
 Run `python3 tools/audit_captive_landings.py GAME_EXECUTABLE LOCAL_DATA_DIR`
 to exercise all 150 Mission 0001 route indices. The audit exits nonzero while
 any marked route fails. The current local run passed points 1, 43, 108, 124

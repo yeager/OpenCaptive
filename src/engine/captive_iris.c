@@ -17,9 +17,14 @@ bool captive_iris_mark_locked(MapCell *cell) {
     return true;
 }
 
-bool captive_iris_press(MapCell *cell, unsigned corner) {
-    static const unsigned first_base_code[4] = {0u, 2u, 1u, 3u};
-    if (!cell || corner >= 4u) return false;
+bool captive_iris_press_code(MapCell *cell, unsigned corner,
+                             const uint8_t sequence[4]) {
+    if (!cell || !sequence || corner >= 4u) return false;
+    unsigned seen = 0u;
+    for (unsigned i = 0; i < 4u; ++i) {
+        if (sequence[i] >= 4u || (seen & (1u << sequence[i]))) return false;
+        seen |= 1u << sequence[i];
+    }
 
     if (captive_iris_is_open(cell->type)) {
         cell->type = CELL_IRIS_LOCKED_0;
@@ -29,8 +34,8 @@ bool captive_iris_press(MapCell *cell, unsigned corner) {
 
     unsigned progress = (unsigned)(cell->type - CELL_IRIS_LOCKED_0);
     if (progress >= 4u) progress = 0u;
-    if (corner != first_base_code[progress]) {
-        cell->type = corner == first_base_code[0]
+    if (corner != sequence[progress]) {
+        cell->type = corner == sequence[0]
             ? CELL_IRIS_LOCKED_1 : CELL_IRIS_LOCKED_0;
         return false;
     }
@@ -41,12 +46,26 @@ bool captive_iris_press(MapCell *cell, unsigned corner) {
     return true;
 }
 
-bool captive_iris_press_at(GameState *gs, int x, int y, unsigned corner) {
+bool captive_iris_press(MapCell *cell, unsigned corner) {
+    static const uint8_t first_base_code[4] = {0u, 2u, 1u, 3u};
+    return captive_iris_press_code(cell, corner, first_base_code);
+}
+
+static MapCell *iris_cell_at(GameState *gs, int x, int y) {
     if (!gs || gs->current_level < 0 || gs->current_level >= gs->num_levels ||
         gs->current_level >= MAX_LEVELS || x < 0 || x >= MAP_WIDTH ||
-        y < 0 || y >= MAP_HEIGHT) return false;
+        y < 0 || y >= MAP_HEIGHT) return NULL;
     MapCell *cell = &gs->levels[gs->current_level].cells[y][x];
     if (captive_iris_is_open(cell->type) && gs->party_x == x && gs->party_y == y)
-        return false;
-    return captive_iris_press(cell, corner);
+        return NULL;
+    return cell;
+}
+
+bool captive_iris_press_at(GameState *gs, int x, int y, unsigned corner) {
+    return captive_iris_press(iris_cell_at(gs, x, y), corner);
+}
+
+bool captive_iris_press_code_at(GameState *gs, int x, int y, unsigned corner,
+                                const uint8_t sequence[4]) {
+    return captive_iris_press_code(iris_cell_at(gs, x, y), corner, sequence);
 }

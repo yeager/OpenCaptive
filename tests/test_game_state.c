@@ -169,6 +169,28 @@ static void test_first_base_iris_native_sequence(void) {
     free(gs);
 }
 
+static void test_iris_supplied_sequences(void) {
+    unsigned permutations = 0u;
+    for (uint8_t a = 0; a < 4; ++a)
+        for (uint8_t b = 0; b < 4; ++b)
+            for (uint8_t c = 0; c < 4; ++c)
+                for (uint8_t d = 0; d < 4; ++d) {
+                    if (a == b || a == c || a == d || b == c || b == d || c == d)
+                        continue;
+                    uint8_t sequence[4] = {a, b, c, d};
+                    MapCell cell = {.type = CELL_IRIS_LOCKED_0};
+                    for (unsigned i = 0; i < 4; ++i)
+                        assert(captive_iris_press_code(&cell, sequence[i], sequence));
+                    assert(cell.type == CELL_IRIS_OPEN);
+                    ++permutations;
+                }
+    assert(permutations == 24u);
+    MapCell cell = {.type = CELL_IRIS_LOCKED_1};
+    const uint8_t invalid[4] = {0, 1, 1, 3};
+    assert(!captive_iris_press_code(&cell, 0, invalid));
+    assert(cell.type == CELL_IRIS_LOCKED_1);
+}
+
 static void test_generated_gm_door_requires_its_facing(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs != NULL);
@@ -2191,6 +2213,7 @@ int main(void) {
     test_captive_init_has_inactive_droids_and_their_chips();
     test_liberation_init_keeps_compatibility_roster();
     test_first_base_iris_native_sequence();
+    test_iris_supplied_sequences();
     test_generated_gm_door_requires_its_facing();
     test_import_validated_captive_handoff();
     test_import_live_captive_dungeon_snapshot();

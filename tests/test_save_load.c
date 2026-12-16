@@ -3,6 +3,7 @@
 #include "puzzle.h"
 #include "captive_dos_map.h"
 #include "captive_dos_map_load.h"
+#include "captive_iris.h"
 #include "combat.h"
 #include "inventory.h"
 #include <assert.h>
@@ -170,6 +171,27 @@ static void test_native_captive_landing_round_trip(void) {
     assert(loaded.levels[0].cells[0][25].type == CELL_FLOOR);
     assert(loaded.levels[0].cells[0][25].flags & 0x80u);
     assert(loaded.captive_gm_ax == 2 && loaded.captive_gm_bx == 42);
+}
+
+static void test_partial_iris_round_trip(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
+    MapCell *iris = &saved.levels[0].cells[21][22];
+    assert(captive_iris_mark_locked(iris));
+    assert(captive_iris_press_at(&saved, 22, 21, 0));
+    assert(captive_iris_press_at(&saved, 22, 21, 2));
+    assert(iris->type == CELL_IRIS_LOCKED_2);
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    iris = &loaded.levels[0].cells[21][22];
+    assert(iris->type == CELL_IRIS_LOCKED_2);
+    assert(captive_iris_press_at(&loaded, 22, 21, 1));
+    assert(captive_iris_press_at(&loaded, 22, 21, 3));
+    assert(captive_iris_is_open(iris->type));
 }
 
 static void test_native_movement_preserves_raw_cell_marker(void) {
@@ -1125,6 +1147,7 @@ int main(void) {
     test_save_header_identifies_dungeon_continue();
     test_round_trip();
     test_native_captive_landing_round_trip();
+    test_partial_iris_round_trip();
     test_native_movement_preserves_raw_cell_marker();
     test_additional_native_bases_round_trip();
     test_native_captive_moved_party_round_trip();
