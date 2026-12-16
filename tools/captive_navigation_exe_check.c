@@ -257,7 +257,67 @@ static int report_starting_energy(const char *path) {
     return 0;
 }
 
+static int check_gm_handoff(const char *exe_path, const char *dump_path,
+                            const char *segment_text) {
+    char *end = NULL;
+    unsigned long segment = segment_text ? strtoul(segment_text, &end, 16) : 0x1663ul;
+    if ((segment_text && (!end || end == segment_text || *end != '\0')) ||
+        segment > 0xFFFFul) {
+        fprintf(stderr, "navigation DS must be a 16-bit hexadecimal segment\n");
+        return 2;
+    }
+    size_t exe_size = 0u, dump_size = 0u;
+    uint8_t *exe = read_file(exe_path, &exe_size);
+    uint8_t *dump = read_file(dump_path, &dump_size);
+    CaptiveNavigationPoint displacements[CAPTIVE_NAVIGATION_POINT_B_VARIANT_COUNT];
+    uint16_t seed;
+    size_t base = (size_t)segment * 16u;
+    if (!exe || !dump || dump_size != DOS_MEMORY_SIZE ||
+        base > dump_size || 0x98E0u + 2u > dump_size - base ||
+        !captive_cappo_navigation_data_from_exe(exe, exe_size, &seed, displacements)) {
+        fprintf(stderr, "could not authenticate CAPPO or read the bounded handoff dump\n");
+        free(exe);
+        free(dump);
+        return 1;
+    }
+    uint16_t index = read_word(dump, base + 0x98DEu);
+    uint16_t type = read_word(dump, base + 0x98B6u);
+    uint16_t flags = read_word(dump, base + 0x98B8u);
+    CaptiveNavigationSurfaceSelection selection;
+    CaptiveNavigationGmHandoff handoff;
+    size_t metadata = 0u;
+    if (index >= 1u && index <= CAPTIVE_NAVIGATION_POINT_A_COUNT)
+        metadata = base + CAPTIVE_DOS_NAV_POINT_SET_A_METADATA_OFFSET + (index - 1u) * 4u;
+    else if (index > CAPTIVE_NAVIGATION_POINT_A_COUNT &&
+             index <= CAPTIVE_NAVIGATION_POINT_A_COUNT + CAPTIVE_NAVIGATION_POINT_B_COUNT)
+        metadata = base + CAPTIVE_DOS_NAV_POINT_SET_B_METADATA_OFFSET +
+                   (index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u) * 4u;
+    bool ok = metadata != 0u && metadata + 4u <= dump_size &&
+        read_word(dump, base + 0x92E4u) == index &&
+        dump[metadata + 3u] == type && dump[metadata + 2u] == flags &&
+        flags <= UINT8_MAX &&
+        captive_navigation_surface_selection(seed, index, 0u, type, (uint8_t)flags,
+                                              &selection) &&
+        captive_navigation_gm_handoff(&selection, &handoff);
+    if (ok) {
+        /* At CS:CA36 the wrapper has not yet rearranged these DGROUP words.
+         * The captured state must come from that breakpoint, after LAND. */
+        ok = read_word(dump, base + 0x5E86u) == handoff.ax &&
+             read_word(dump, base + 0x92ECu) == handoff.bx &&
+             read_word(dump, base + 0x9320u) == handoff.cx &&
+             read_word(dump, base + 0x92E0u) == handoff.dx &&
+             read_word(dump, base + 0x8CFDu) == selection.action;
+    }
+    printf("CAPPO GM handoff at point %u: %s\n", (unsigned)index,
+           ok ? "verified" : "mismatch");
+    free(exe);
+    free(dump);
+    return ok ? 0 : 1;
+}
+
 int main(int argc, char **argv) {
+    if ((argc == 4 || argc == 5) && strcmp(argv[1], "--gm-handoff") == 0)
+        return check_gm_handoff(argv[2], argv[3], argc == 5 ? argv[4] : NULL);
     if (argc == 3 && strcmp(argv[1], "--starting-energy") == 0)
         return report_starting_energy(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--scale5-label") == 0)
@@ -274,7 +334,9 @@ int main(int argc, char **argv) {
                 "       %s --styles CAPPO.EXE\n"
                 "       %s --transit-tables CAPPO.EXE\n"
                 "       %s --starting-energy CAPPO.EXE\n"
-                "       %s --flight-route CAPPO.EXE\n",
+                "       %s --flight-route CAPPO.EXE\n"
+                "       %s --gm-handoff CAPPO.EXE MEMDUMP.BIN [navigation-DS-hex]\n",
+                argv[0],
                 argv[0],
                 argv[0],
                 argv[0],

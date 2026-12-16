@@ -836,6 +836,12 @@ cleanup_harness() {
                 fi ;;
         esac
     fi
+    if [ "$trace_gm_exec" -eq 1 ] && [ "$gm_exec_offset" = CA36 ] && \
+       [ -f "$tmp_dir/out/CAPPO_GM_EXEC_HIT.BIN" ]; then
+        "$build_dir/captive_navigation_exe_check" --gm-handoff \
+            "$data_dir/CAPPO.EXE" "$tmp_dir/out/CAPPO_GM_EXEC_HIT.BIN" \
+            "$navigation_ds" || status=1
+    fi
     if [ -n "${CAPPO_PRESERVE_GM_EXEC_SNAPSHOT:-}" ] && \
         [ -f "$tmp_dir/out/CAPPO_GM_EXEC_HIT.BIN" ]; then
         preserve_path=$CAPPO_PRESERVE_GM_EXEC_SNAPSHOT

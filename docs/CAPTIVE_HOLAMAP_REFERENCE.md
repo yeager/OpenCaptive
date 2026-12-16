@@ -652,3 +652,10 @@ selection and GM handoff words for the resolved point. Duplicate coordinates
 retain the first entry's precedence. Tests cover both sets and rejected
 duplicates. Native dungeon entry remains restricted to the verified first-base
 checkpoint while other entry positions and runtime states are investigated.
+
+The local route verifier checks the selected point's staged GM words at the
+CAPPO EXEC breakpoint when `CAPPO_TRACE_GM_EXEC=1` is enabled. The same check
+can be run with `captive_navigation_exe_check --gm-handoff CAPPO.EXE DUMP [DS]`.
+It compares the point metadata, action and four handoff words against the
+native calculation. A local point-43 run matched the staged handoff. This
+check does not establish that the resulting dungeon entry has been verified.
