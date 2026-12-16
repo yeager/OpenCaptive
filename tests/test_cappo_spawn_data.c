@@ -42,6 +42,30 @@ int main(void) {
     assert(!captive_cappo_spawn_direction_placement(module, size, 4u, 12u, &placement));
     assert(!captive_cappo_spawn_direction_placement(module, base + 0xA32Eu,
                                                    1u, 12u, &placement));
+    /* Synthetic rows exercise the resolver without copying CAPPO data. */
+    module[base + 0xA3B0u] = 1u;
+    uint8_t *row = module + base + 0xA3B1u;
+    row[0] = 0xFFu; row[2] = 3u; row[3] = 4u; row[4] = 0x80u;
+    module[base + 0xA2A7u + 3u] = 0x12u;
+    module[base + 0xA2A7u + 4u] = 0x34u;
+    CaptiveCappoSpawnPlacement resolved[9];
+    uint16_t random_word = 0u;
+    size_t count = 0u;
+    bool special = false;
+    assert(captive_cappo_spawn_resolve(module, size, 7u, 9u, 255u, 1u,
+                                      &random_word, resolved, &count, &special));
+    assert(!special && count == 3u && random_word == 0x29u);
+    for (size_t i = 0; i < count; ++i) {
+        assert(resolved[i].ordinal == i && resolved[i].source == 0x6Au);
+        assert(resolved[i].packed_placement == 0x69u && resolved[i].value == 0x1234u);
+    }
+    assert(captive_cappo_spawn_resolve(module, size, 7u, 31u, 255u, 1u,
+                                      &random_word, resolved, &count, &special));
+    assert(count == 0u && random_word == 0x29u);
+    module[base + 0xA3B0u] = 255u;
+    assert(captive_cappo_spawn_resolve(module, size, 7u, 9u, 0u, 1u,
+                                      &random_word, resolved, &count, &special));
+    assert(special && count == 0u);
     free(module);
     return 0;
 }

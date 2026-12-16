@@ -31,4 +31,22 @@ bool captive_cappo_spawn_direction_placement(const uint8_t *module, size_t size,
                                              uint8_t direction, uint8_t selector,
                                              uint8_t *placement);
 
+typedef struct {
+    uint8_t source;
+    uint8_t ordinal;
+    uint8_t packed_placement;
+    uint16_t value;
+} CaptiveCappoSpawnPlacement;
+
+/* Resolve the placement-writer calls made by CS:9A26..9ACD for one GM
+ * instance. The caller supplies the live CAPPO random word and direction.
+ * This does not execute the separate object-event or special-path handlers.
+ * On failure, neither the random word nor the output is changed. */
+bool captive_cappo_spawn_resolve(const uint8_t *module, size_t size,
+                                 uint8_t candidate, uint8_t selector,
+                                 uint8_t chance, uint8_t direction,
+                                 uint16_t *random_word,
+                                 CaptiveCappoSpawnPlacement out[CAPTIVE_CAPPO_SPAWN_ROWS * 3u],
+                                 size_t *count, bool *special_path);
+
 #endif

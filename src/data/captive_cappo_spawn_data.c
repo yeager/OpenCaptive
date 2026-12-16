@@ -47,3 +47,64 @@ bool captive_cappo_spawn_direction_placement(const uint8_t *module, size_t size,
     }
     return false;
 }
+
+bool captive_cappo_spawn_resolve(const uint8_t *module, size_t size,
+                                 uint8_t candidate, uint8_t selector,
+                                 uint8_t chance, uint8_t direction,
+                                 uint16_t *random_word,
+                                 CaptiveCappoSpawnPlacement out[CAPTIVE_CAPPO_SPAWN_ROWS * 3u],
+                                 size_t *count, bool *special_path) {
+    const size_t base = 0x0E3Fu * 16u;
+    const size_t values = base + 0xA2A7u;
+    const size_t directions = base + 0xA30Fu;
+    CaptiveCappoSpawnTemplate template;
+    if (!module || !random_word || !out || !count || !special_path ||
+        direction >= 4u || !captive_cappo_spawn_template_decode(
+            module, size, candidate, &template) ||
+        values > size || size - values < 256u ||
+        directions > size || size - directions < 32u) return false;
+
+    CaptiveCappoSpawnPlacement resolved[CAPTIVE_CAPPO_SPAWN_ROWS * 3u];
+    size_t written = 0u;
+    uint16_t rng = *random_word;
+    const uint8_t *row = module + directions + (size_t)direction * 8u;
+    int slot = -1;
+    for (int i = 0; i < 6; ++i) {
+        if (row[i] == (selector & 0x1Fu)) {
+            slot = i < 3 ? i : i - 3;
+            break;
+        }
+    }
+    if (slot >= 0 && !template.special_path) {
+        for (size_t i = 0; i < template.count; ++i) {
+            const uint8_t *entry = template.rows[i];
+            rng = (uint16_t)((uint32_t)rng * 0x5E5u + 0x29u);
+            unsigned threshold = (unsigned)chance + 0x14u;
+            if (threshold <= 0xFFu && (uint8_t)(rng >> 3u) > threshold)
+                continue;
+            unsigned adjustment = entry[4] & 3u;
+            int position = slot + (adjustment == 0u ? 0 : adjustment == 1u ? 1 : -1);
+            /* CAPPO adjusts the pointer within the contiguous direction
+             * table, so its first slot can address the preceding byte. */
+            size_t position_offset = directions + (size_t)direction * 8u;
+            uint8_t placement = module[(size_t)((int64_t)position_offset + position)];
+            if (entry[4] & 0x80u) placement |= 0x20u;
+            uint16_t value = (uint16_t)((module[values + entry[2]] << 8u) |
+                                        module[values + entry[3]]);
+            unsigned copies = entry[0] == 0xFFu ? 3u : 1u;
+            for (unsigned ordinal = 0; ordinal < copies; ++ordinal) {
+                resolved[written++] = (CaptiveCappoSpawnPlacement){
+                    .source = entry[0] == 0xFFu ? 0x6Au : entry[0],
+                    .ordinal = (uint8_t)ordinal,
+                    .packed_placement = (uint8_t)((direction << 6u) | placement),
+                    .value = value,
+                };
+            }
+        }
+    }
+    memcpy(out, resolved, written * sizeof(*out));
+    *random_word = rng;
+    *count = written;
+    *special_path = slot >= 0 && template.special_path;
+    return true;
+}

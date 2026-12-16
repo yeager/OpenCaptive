@@ -381,6 +381,16 @@ It preserves the row bytes without assigning unverified meanings to them.
 The direction helper also ports the six-entry masked comparison and its
 three-position placement adjustment using the local CAPPO table.
 
+The resolver now advances CAPPO's 16-bit random word for each template row,
+applies the chance test and emits the ordered placement-writer arguments.
+It preserves the special branch separately. A local Unicorn comparison
+checks the writer arguments, final random word and special branch over all
+candidate, direction and five-bit selector combinations at two chance
+values. Run it with `python3 tools/verify_captive_spawn_oracle.py CAPPO.EXE
+BUILD/captive_cappo_unpack`. It requires Python Unicorn and a C compiler.
+The comparison intercepts object-event calls and the writer itself, so it
+does not verify slot allocation, event side effects or live initialization.
+
 `captive_navigation_exe_check --spawn-templates CAPPO.EXE` checks the
 pointer table and reports populated, empty and special entries without
 exporting original data. The decoder is not yet used to populate the dungeon.
