@@ -40,3 +40,13 @@ bool captive_iris_press(MapCell *cell, unsigned corner) {
                                 : (CellType)(CELL_IRIS_LOCKED_0 + progress);
     return true;
 }
+
+bool captive_iris_press_at(GameState *gs, int x, int y, unsigned corner) {
+    if (!gs || gs->current_level < 0 || gs->current_level >= gs->num_levels ||
+        gs->current_level >= MAX_LEVELS || x < 0 || x >= MAP_WIDTH ||
+        y < 0 || y >= MAP_HEIGHT) return false;
+    MapCell *cell = &gs->levels[gs->current_level].cells[y][x];
+    if (captive_iris_is_open(cell->type) && gs->party_x == x && gs->party_y == y)
+        return false;
+    return captive_iris_press(cell, corner);
+}

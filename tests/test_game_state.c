@@ -130,6 +130,21 @@ static void test_first_base_iris_native_sequence(void) {
     /* Captive iris doors can be closed again by pressing a corner. */
     assert(captive_iris_press(&cell, 0u));
     assert(captive_iris_is_locked(cell.type));
+
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(gs);
+    gs->num_levels = 1;
+    gs->party_x = 3;
+    gs->party_y = 4;
+    MapCell *iris = &gs->levels[0].cells[4][3];
+    iris->type = CELL_IRIS_OPEN;
+    assert(!captive_iris_press_at(gs, 3, 4, 0));
+    assert(captive_iris_is_open(iris->type));
+    gs->party_x = 2;
+    assert(captive_iris_press_at(gs, 3, 4, 0));
+    assert(captive_iris_is_locked(iris->type));
+    assert(!captive_iris_press_at(gs, -1, 4, 0));
+    free(gs);
 }
 
 static void test_generated_gm_door_requires_its_facing(void) {

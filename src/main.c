@@ -5201,10 +5201,8 @@ int main(int argc, char *argv[]) {
                                 &map_x, &map_y, &corner) &&
                             map_x >= 0 && map_x < MAP_WIDTH &&
                             map_y >= 0 && map_y < MAP_HEIGHT) {
-                            MapCell *iris =
-                                &gs.levels[gs.current_level].cells[map_y][map_x];
                             if (captive_native_iris_sequence_available(&gs))
-                                (void)captive_iris_press(iris, corner);
+                                (void)captive_iris_press_at(&gs, map_x, map_y, corner);
                             else
                                 msg_push(_("Iris sequence for this base is not yet verified"),
                                          0xFFFFFF44);

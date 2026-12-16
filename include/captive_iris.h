@@ -16,4 +16,8 @@ bool captive_iris_is_open(CellType type);
  * code is TL, BL, TR, BR. */
 bool captive_iris_press(MapCell *cell, unsigned corner);
 
+/* Apply a panel input to the current level without closing the iris around
+ * the party. An occupied iris must remain passable for saving and movement. */
+bool captive_iris_press_at(GameState *gs, int x, int y, unsigned corner);
+
 #endif
