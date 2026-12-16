@@ -591,10 +591,10 @@ static void test_partial_iris_round_trip(void) {
     *second = *iris;
     second->type = CELL_WALL;
     assert(captive_iris_mark_locked(second));
-    second->captive_iris_index = 9u;
+    second->captive_iris_index = 10u;
     assert(captive_iris_press_at(&saved, 0, 0, 1));
     assert(second->type == CELL_IRIS_INVALID_1 + 1);
-    assert(second->captive_iris_index == 9u);
+    assert(second->captive_iris_index == 10u);
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
@@ -602,6 +602,7 @@ static void test_partial_iris_round_trip(void) {
     second = &loaded.levels[0].cells[0][0];
     assert(iris->type == CELL_IRIS_LOCKED_2);
     assert(second->type == CELL_IRIS_INVALID_1 + 1);
+    assert(second->captive_iris_index == 10u);
     assert(captive_iris_press_at(&loaded, 22, 21, 1));
     assert(captive_iris_press_at(&loaded, 22, 21, 3));
     assert(captive_iris_is_open(iris->type));
@@ -610,6 +611,11 @@ static void test_partial_iris_round_trip(void) {
     assert(captive_iris_press_at(&loaded, 0, 0, 0));
     assert(!captive_iris_press_at(&loaded, 0, 0, 3));
     assert(second->type == CELL_IRIS_LOCKED_0);
+    assert(captive_iris_press_at(&loaded, 0, 0, 3));
+    assert(captive_iris_press_at(&loaded, 0, 0, 2));
+    assert(captive_iris_press_at(&loaded, 0, 0, 1));
+    assert(captive_iris_press_at(&loaded, 0, 0, 0));
+    assert(captive_iris_is_open(second->type));
     downgrade_current_save(16);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     second = &loaded.levels[0].cells[0][0];

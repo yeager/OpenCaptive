@@ -403,6 +403,28 @@ static void test_cross_save(void) {
     assert(gs2.config.brightness == 81);
     assert(gs2.config.data_path == data_path);
 
+    /* Version 8 has the same iris states but no per-cell index array. */
+    {
+        FILE *file = fopen(path, "rb");
+        assert(file && fseek(file, 0, SEEK_END) == 0);
+        long length = ftell(file);
+        size_t index_bytes = (size_t)gs.num_levels * MAP_WIDTH * MAP_HEIGHT;
+        assert(length > 0 && (size_t)length > index_bytes &&
+               fseek(file, 0, SEEK_SET) == 0);
+        uint8_t *bytes = malloc((size_t)length);
+        assert(bytes && fread(bytes, 1, (size_t)length, file) == (size_t)length);
+        assert(fclose(file) == 0);
+        bytes[4] = 8;
+        file = fopen(path, "wb");
+        assert(file && fwrite(bytes, 1, (size_t)length - index_bytes, file) ==
+               (size_t)length - index_bytes && fclose(file) == 0);
+        free(bytes);
+        GameState legacy = {0};
+        assert(cross_save_import(&legacy, path));
+        assert(legacy.levels[0].cells[5][11].type == CELL_IRIS_INVALID_1 + 4);
+        assert(legacy.levels[0].cells[5][11].captive_iris_index == 0u);
+    }
+
     /* Version 6 stored the droid record without the three name-derived
        character values. Strip those bytes and check that they default to 0. */
     {
