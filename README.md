@@ -48,6 +48,10 @@ floor changes. Hold an arrow to keep moving. Iris controls are clicked on
 the projected door.
 The native dungeon tracks active play time at 60 ticks per second. Menus and
 pauses suspend the clock, and long host stalls are capped on resume.
+At the native landing marker, Enter opens a confirmation to leave for the
+holomap. Leaving discards changes to the base on the next landing. This is a
+retreat control and does not advance the campaign. Save first to retain the
+current base for Continue.
 The original drag interface, animated reveal, base-computer retrieval and
 return-to-ship flow remain unfinished.
 The original emulator route remains available as a local reference; its

@@ -131,6 +131,7 @@ static unsigned char *captive_landed_dungeon_reference;
 static int captive_landed_dungeon_reference_width;
 static int captive_landed_dungeon_reference_height;
 static bool captive_landed_reference_active;
+static bool captive_return_confirm;
 static CaptiveEmulatorSession captive_live_session;
 static bool captive_live_session_active;
 static bool captive_external_runtime_launched;
@@ -487,6 +488,7 @@ static bool captive_start_live_session(const char *data_path, GameState *gs) {
 }
 
 static void captive_holamap_reset(const GameState *gs) {
+    captive_return_confirm = false;
     uint32_t mission_seed = gs->mission_seed;
     uint16_t discovery_mask = gs->captive_discovery_mask;
     captive_probe_droid = captive_probe_slot = -1;
@@ -4564,6 +4566,8 @@ int main(int argc, char *argv[]) {
     float native_map_wheel_remainder = 0.0f;
     GameStateMode native_map_wheel_mode = STATE_MENU;
     unsigned captive_flow_check_stage = 0;
+    bool captive_flow_check_returned = false;
+    uint32_t captive_flow_check_return_x = 0u, captive_flow_check_return_y = 0u;
     uint64_t captive_flow_check_start_ms = SDL_GetTicks();
     int captive_flow_check_saved_x = -1;
     int captive_flow_check_saved_y = -1;
@@ -4780,6 +4784,42 @@ int main(int argc, char *argv[]) {
                     captive_flow_check_stage = 3u;
                     printf("Flow check: selecting the original LAND-LEV0 point\n");
                 }
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 3u &&
+                       gs.mode == STATE_GAME && !captive_flow_check_returned) {
+                const SDL_Keycode keys[] = {SDLK_RETURN};
+                captive_flow_check_return_x = gs.captive_ship_x_16_16;
+                captive_flow_check_return_y = gs.captive_ship_y_16_16;
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 23u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 23u && captive_return_confirm) {
+                const SDL_Keycode keys[] = {SDLK_N};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 24u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 24u && !captive_return_confirm &&
+                       gs.mode == STATE_GAME && !gs.paused) {
+                const SDL_Keycode keys[] = {SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 25u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 25u && captive_return_confirm) {
+                const SDL_Keycode keys[] = {SDLK_Y};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 26u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 26u && gs.mode == STATE_HOLAMAP) {
+                if (gs.paused || captive_holamap.ship_world_x_16_16 != captive_flow_check_return_x ||
+                    captive_holamap.ship_world_y_16_16 != captive_flow_check_return_y) {
+                    fprintf(stderr, "Native return lost the ship position\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                captive_flow_check_returned = true;
+                captive_flow_check_stage = 12u;
+                continue;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 3u &&
                        gs.mode == STATE_GAME && gs.num_levels > 0) {
@@ -5076,7 +5116,7 @@ int main(int argc, char *argv[]) {
                     replay_record_input(&replay, gs.tick, action, 0);
             }
 
-            if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
+            if (!captive_return_confirm && event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
                 event.key.key == SDLK_F10 &&
                 gs.mode == STATE_GAME) {
                 runtime_popup.open = !runtime_popup.open;
@@ -5437,6 +5477,39 @@ int main(int argc, char *argv[]) {
                     }
                     break;
                 case STATE_GAME:
+                    if (captive_return_confirm) {
+                        bool leave = event.type == SDL_EVENT_KEY_DOWN &&
+                            !event.key.repeat && event.key.key == SDLK_Y;
+                        bool cancel = event.type == SDL_EVENT_KEY_DOWN &&
+                            (event.key.key == SDLK_N || event.key.key == SDLK_ESCAPE);
+                        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                            event.button.button == SDL_BUTTON_LEFT) {
+                            float x, y;
+                            if (window_to_canvas(&renderer, event.button.x, event.button.y,
+                                                 &x, &y) && y >= 108 && y < 130) {
+                                leave = x >= 50 && x < 150;
+                                cancel = x >= 170 && x < 270;
+                            }
+                        }
+                        if (leave || cancel) {
+                            captive_return_confirm = false;
+                            gs.paused = false;
+                            if (leave && game_state_at_captive_landing(&gs)) {
+                                captive_holamap_reset(&gs);
+                                gs.mode = STATE_HOLAMAP;
+                                music_play_for_game(&gs, MUSIC_HOLOMAP);
+                            }
+                        }
+                        break;
+                    }
+                    if (!captive_live_session_active &&
+                        event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
+                        (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) &&
+                        game_state_at_captive_landing(&gs)) {
+                        captive_return_confirm = true;
+                        gs.paused = true;
+                        break;
+                    }
                     if (gs.game_type == GAME_CAPTIVE &&
                         captive_live_session_active &&
                         event.type == SDL_EVENT_KEY_DOWN &&
@@ -6359,7 +6432,7 @@ int main(int argc, char *argv[]) {
         if (native_dungeon_held != CAPTIVE_NAV_ACTION_NONE) {
             float mouse_x, mouse_y, canvas_x, canvas_y;
             SDL_MouseButtonFlags buttons = SDL_GetMouseState(&mouse_x, &mouse_y);
-            if (gs.mode != STATE_GAME || captive_live_session_active ||
+            if (gs.mode != STATE_GAME || gs.paused || captive_live_session_active ||
                 !(buttons & SDL_BUTTON_LMASK) ||
                 !window_to_canvas(&renderer, mouse_x, mouse_y, &canvas_x, &canvas_y) ||
                 captive_navigation_action_at((int)canvas_x, (int)canvas_y) !=
@@ -6584,6 +6657,19 @@ int main(int argc, char *argv[]) {
                     viewport_render_creatures(
                         &gs, &creatures, &atlas, framebuffer,
                         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                    if (captive_return_confirm) {
+                        draw_rect(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                                  CAPTIVE_ORIGINAL_HEIGHT, 38, 64, 244, 72, 0xFF101020u);
+                        draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                                      CAPTIVE_ORIGINAL_HEIGHT, 74,
+                                      _("Leave this base?"), 0xFFFFFFFFu, 1);
+                        draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                                      CAPTIVE_ORIGINAL_HEIGHT, 90,
+                                      _("Base changes will be lost"), 0xFFFFCC44u, 1);
+                        draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                                      CAPTIVE_ORIGINAL_HEIGHT, 114,
+                                      _("Y: Leave     N: Cancel"), 0xFFFFFFFFu, 1);
+                    }
                 } else if (gs.game_type == GAME_LIBERATION && !lib_in_dungeon) {
                     memset(framebuffer, 0, sizeof(framebuffer));
                     if (liberation_intro_active) {

@@ -265,6 +265,8 @@ bool game_state_new_captive_mission_with_gm_params(
 bool game_state_new_captive_mission_at_landing(
     GameState *gs, int mission, uint16_t ax, uint16_t bx, uint16_t cx,
     uint16_t dx);
+/* True only on the GM-authenticated native landing marker. */
+bool game_state_at_captive_landing(const GameState *gs);
 /* Move one cardinal cell when the destination is inside the current level
  * and is not a wall or closed door. The game loop handles creature and puzzle
  * effects around this shared movement gate. */
