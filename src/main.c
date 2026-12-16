@@ -153,6 +153,13 @@ static bool captive_orbit_arrived;
 /* LAND is a request; CAPPO must publish the real transition frame before
  * OpenCaptive changes phase. */
 static bool captive_landing_requested;
+/* CAPPO's pyramid control centers on the live 98C6:98C8 / 98CA:98CC
+ * position words used by the transit routine. Keep the map view in sync. */
+static void captive_native_publish_flight_position(void) {
+    captive_holamap.ship_world_x_16_16 = captive_native_flight.ship_x_16_16;
+    captive_holamap.ship_world_y_16_16 = captive_native_flight.ship_y_16_16;
+}
+
 /* Drop every native arrival token when returning to the map. A new ORBIT
  * command must establish a new route before LAND can be used again. */
 static void captive_native_clear_flight(void) {
@@ -845,6 +852,7 @@ static bool captive_holamap_orbit(GameState *gs) {
                 captive_transit_tables.direction_thresholds))
             return false;
         captive_native_flight_active = true;
+        captive_native_publish_flight_position();
         captive_native_flight_update_ms = SDL_GetTicks();
         captive_orbit_arrived = false;
         gs->mode = STATE_SPACE_FLIGHT;
@@ -921,6 +929,10 @@ static bool captive_orbit_mouse_move(const OpenCaptiveRenderer *r,
         action == CAPTIVE_NAV_ACTION_ZOOM_IN || action == CAPTIVE_NAV_ACTION_ZOOM_OUT) {
         if (captive_live_session_active) return captive_live_send_action(action);
         holamap_apply_navigation_action(&captive_holamap, action);
+        return true;
+    }
+    if (action == CAPTIVE_NAV_ACTION_PYRAMID && !captive_live_session_active) {
+        holamap_center_cursor(&captive_holamap);
         return true;
     }
     if (action == CAPTIVE_NAV_ACTION_LAND && captive_orbit_arrived &&
@@ -1806,6 +1818,7 @@ static bool captive_native_route_check(GameState *gs,
     /* This is the same phase-6 transition made by the regular 74 ms update
      * loop, with CAPPO's real Mission 0001 transit tables loaded from VFS. */
     captive_native_flight_active = false;
+    captive_native_publish_flight_position();
     captive_orbit_arrived = true;
     gs->mode = STATE_ORBIT;
 
@@ -1914,6 +1927,7 @@ static bool captive_native_additional_route_check(
     if (captive_native_flight.phase != 6u)
         return captive_route_check_failure(index, "flight did not reach orbit");
     captive_native_flight_active = false;
+    captive_native_publish_flight_position();
     captive_orbit_arrived = true;
     gs->mode = STATE_ORBIT;
     bool selected = false;
@@ -4473,6 +4487,8 @@ int main(int argc, char *argv[]) {
     int captive_flow_check_saved_y = -1;
     int captive_flow_check_entry_x = -1;
     int captive_flow_check_entry_y = -1;
+    uint32_t captive_flow_check_orbit_x = 0u;
+    uint32_t captive_flow_check_orbit_y = 0u;
     unsigned captive_flow_check_iris_index = 0;
     unsigned captive_flow_check_droid = 0;
     CaptiveNavigationAction native_pan_held = CAPTIVE_NAV_ACTION_NONE;
@@ -4607,6 +4623,30 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 21u &&
                        gs.mode == STATE_ORBIT) {
+                if (captive_holamap.ship_world_x_16_16 !=
+                        captive_native_flight.ship_x_16_16 ||
+                    captive_holamap.ship_world_y_16_16 !=
+                        captive_native_flight.ship_y_16_16) {
+                    fprintf(stderr, "Native orbit map lost the flight position\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                captive_flow_check_orbit_x = captive_holamap.ship_world_x_16_16;
+                captive_flow_check_orbit_y = captive_holamap.ship_world_y_16_16;
+                captive_flow_check_stage = 22u;
+                continue;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 22u && gs.mode == STATE_ORBIT &&
+                       (captive_holamap.ship_world_x_16_16 != captive_flow_check_orbit_x ||
+                        captive_holamap.ship_world_y_16_16 != captive_flow_check_orbit_y)) {
+                if (captive_holamap.ship_world_x_16_16 != captive_native_flight.ship_x_16_16 ||
+                    captive_holamap.ship_world_y_16_16 != captive_native_flight.ship_y_16_16) {
+                    fprintf(stderr, "Native orbit update lost the flight position\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
                 SDL_Keycode keys[15];
                 size_t count = 0;
                 for (unsigned i = 0; i < 7u; ++i)
@@ -4847,8 +4887,9 @@ int main(int argc, char *argv[]) {
          * and reached phase 6 at native model update 424. Use the measured
          * 74 ms average cadence; intermediate timing/state parity is still
          * unverified and can vary with DOSBox-X's frame pacing. */
-        if (captive_native_flight_active &&
-            gs.mode == STATE_SPACE_FLIGHT) {
+        if ((captive_native_flight_active && gs.mode == STATE_SPACE_FLIGHT) ||
+            (captive_orbit_arrived && !captive_live_session_active &&
+             gs.mode == STATE_ORBIT)) {
             uint32_t now = SDL_GetTicks();
             while ((uint32_t)(now - captive_native_flight_update_ms) >= 74U) {
                 captive_native_flight_update_ms += 74U;
@@ -4863,7 +4904,9 @@ int main(int argc, char *argv[]) {
                             "Native CAPPO flight model rejected its state\n");
                     break;
                 }
-                if (captive_native_flight.phase == 6U) {
+                captive_native_publish_flight_position();
+                if (captive_native_flight.phase == 6U &&
+                    gs.mode == STATE_SPACE_FLIGHT) {
                     captive_native_flight_active = false;
                     captive_orbit_arrived = true;
                     gs.mode = STATE_ORBIT;

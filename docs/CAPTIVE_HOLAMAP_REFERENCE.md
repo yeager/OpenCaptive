@@ -695,3 +695,10 @@ external routines before this dispatcher can drive campaign progression.
 Native flight cancellation and returning from orbit clear the route and
 arrival state. The SDL flow check cancels a flight, verifies that its route
 state was cleared, and requests orbit again before continuing to LAND.
+
+The native flight position is now published to the holomap after each
+transit update. Phase 6 continues advancing the orbit legs while the orbit
+view is open. The pyramid control also works in orbit and centers the view
+using the same position words read by CAPPO at `DC85`. The SDL flow check
+compares the orbit map position with the flight state on arrival and after
+an orbit update.
