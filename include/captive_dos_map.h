@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "captive_step_records.h"
 
 /* CAPPO's flat dungeon map is 64x32 bytes at DS:7CB3.  This module is an
  * analysis boundary for a caller-owned DOSBox-X memory dump; it deliberately
@@ -88,6 +89,11 @@ typedef struct {
     uint8_t player_y;
     uint8_t facing;
 } CaptiveDosMapState;
+
+/* Read the two CAPPO step-record lists from the same DGROUP as the map.
+ * Records are returned in the order searched by CS:2331 and CS:232C. */
+bool captive_dos_step_records_decode(const uint8_t *memory, size_t memory_size,
+                                     uint16_t ds_segment, CaptiveStepRecords *out);
 
 /* CAPPO's DOS EXEC block for GM.EXE, reconstructed from its live DGROUP only
  * when a complete initialized dungeon map and player-on-entry checkpoint are

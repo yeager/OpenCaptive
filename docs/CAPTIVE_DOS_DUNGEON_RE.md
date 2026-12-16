@@ -107,8 +107,11 @@ python3 tools/verify_captive_step_records.py LOCAL_CAPPO_EXE BUILD_DIR/captive_s
 
 The local comparison checks 1,632 synthetic cases across both lists and all
 directions. The harness relocates the lookup segment to the caller's segment.
-The native dungeon still uses conservative blocking until the live record
-lists and their updates are authenticated.
+Live snapshot imports now copy both lists from the snapshot's DGROUP and
+preserve them across native saves. Movement uses them when available.
+Native-generated levels retain conservative blocking for these codes.
+Native updates to the imported lists remain unimplemented, so later changes
+to those records are not yet verified.
 Use the following with a local CAPPO executable and the built helper.
 
 ```sh

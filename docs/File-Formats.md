@@ -352,7 +352,12 @@ OpenCaptive's native save format for Captive game state:
 | var | var | Map exploration bitmap |
 
 
-The optional OST1 runtime extension version 6 appends the ship's two raw
+The optional OST1 runtime extension version 7 appends a validity byte and two
+four-entry CAPPO step-record lists. Each entry contains a little-endian
+position word and a state byte. Earlier versions leave the lists unavailable,
+so movement retains the conservative classification.
+
+Version 6 appends the ship's two raw
 16.16 coordinates as little-endian 32-bit words and its 16-bit heading.
 Earlier extensions restore the initial ship position and heading.
 

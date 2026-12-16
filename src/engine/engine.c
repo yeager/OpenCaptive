@@ -216,6 +216,7 @@ static bool new_captive_mission_with_gm(
     gs->captive_gm_bx = bx;
     gs->captive_gm_cx = cx;
     gs->captive_gm_dx = dx;
+    memset(&gs->captive_step_records, 0, sizeof(gs->captive_step_records));
 
     gs->generators_total = 0;
     for (int y = 0; y < MAP_HEIGHT; y++)
@@ -297,6 +298,17 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
     const MapCell *destination_cell =
         &gs->levels[gs->current_level].cells[y][x];
     CellType destination = destination_cell->type;
+    uint8_t raw = destination_cell->captive_code;
+    uint8_t value = (uint8_t)(raw & 0x7Fu);
+    if (gs->game_type == GAME_CAPTIVE && gs->captive_step_records.valid &&
+        (value == 0x1Bu || (value >= 0x50u && value <= 0x5Fu))) {
+        if ((raw & 0x80u) || destination == CELL_DOOR ||
+            destination == CELL_DOOR_LOCKED || captive_iris_is_locked(destination))
+            return false;
+        const CaptiveStepRecord *records = value == 0x1Bu
+            ? gs->captive_step_records.code_1b : gs->captive_step_records.code_50;
+        return !captive_step_record_blocks(raw, (uint16_t)((y << 8) | x), records);
+    }
     if (destination == CELL_WALL || destination == CELL_DOOR ||
         destination == CELL_DOOR_LOCKED || captive_iris_is_locked(destination))
         return false;
@@ -462,6 +474,7 @@ bool game_state_new_captive_dos_handoff(GameState *gs,
     gs->captive_gm_bx = params.bx;
     gs->captive_gm_cx = params.cx;
     gs->captive_gm_dx = params.dx;
+    memset(&gs->captive_step_records, 0, sizeof(gs->captive_step_records));
     gs->party_x = source.player_x;
     gs->party_y = source.player_y;
     gs->party_dir = (Direction)source.facing;
@@ -486,6 +499,9 @@ bool game_state_new_captive_dos_snapshot(GameState *gs,
     CaptiveDosMapState source;
     if (!captive_dos_dungeon_snapshot_decode(memory, memory_size,
                                               ds_segment, &source))
+        return false;
+    CaptiveStepRecords records;
+    if (!captive_dos_step_records_decode(memory, memory_size, ds_segment, &records))
         return false;
 
     DungeonLevel imported;
@@ -536,6 +552,7 @@ bool game_state_new_captive_dos_snapshot(GameState *gs,
     gs->party_x = source.player_x;
     gs->party_y = source.player_y;
     gs->party_dir = (Direction)source.facing;
+    gs->captive_step_records = records;
     gs->captive_gm_ax = gm_provenance_valid ? params.ax : 0u;
     gs->captive_gm_bx = gm_provenance_valid ? params.bx : 0u;
     gs->captive_gm_cx = gm_provenance_valid ? params.cx : 0u;

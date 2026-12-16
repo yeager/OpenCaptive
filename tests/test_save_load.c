@@ -197,6 +197,37 @@ static void test_native_captive_landing_round_trip(void) {
     assert(loaded.captive_gm_ax == 2 && loaded.captive_gm_bx == 42);
 }
 
+static void test_captive_step_records_round_trip(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
+    saved.party_x = 10;
+    saved.party_y = 10;
+    saved.levels[0].cells[10][10].type = CELL_FLOOR;
+    MapCell *target = &saved.levels[0].cells[10][11];
+    target->type = CELL_WALL;
+    target->captive_code = 0x50u;
+    target->gm_source_type = target->gm_selector = UINT16_MAX;
+    assert(!game_state_can_move_party(&saved, 1, 0));
+    saved.captive_step_records.valid = 1u;
+    for (unsigned i = 0; i < 4u; ++i) {
+        saved.captive_step_records.code_1b[i].position = UINT16_MAX;
+        saved.captive_step_records.code_50[i].position = UINT16_MAX;
+    }
+    assert(game_state_can_move_party(&saved, 1, 0));
+    saved.captive_step_records.code_50[1] = (CaptiveStepRecord){0x0A0Bu, 1u};
+    assert(!game_state_can_move_party(&saved, 1, 0));
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.captive_step_records.valid);
+    assert(!game_state_can_move_party(&loaded, 1, 0));
+    loaded.captive_step_records.code_50[1].state = 2u;
+    assert(game_state_can_move_party(&loaded, 1, 0));
+}
+
 static void test_cooldown_extension_compatibility(void) {
     static GameState saved, loaded;
     CreatureList creatures = {0}, loaded_creatures = {0};
@@ -207,7 +238,7 @@ static void test_cooldown_extension_compatibility(void) {
     assert(save_game(&saved, &creatures, &puzzles, save_path));
 
     FILE *f = fopen(save_path, "r+b");
-    assert(f && fseek(f, -14L, SEEK_END) == 0);
+    assert(f && fseek(f, -39L, SEEK_END) == 0);
     assert(fputc(255, f) != EOF && fclose(f) == 0);
     test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
     loaded.mission = 99;
@@ -222,13 +253,13 @@ static void test_cooldown_extension_compatibility(void) {
     unsigned char *bytes = malloc((size_t)length);
     assert(bytes && fread(bytes, 1, (size_t)length, f) == (size_t)length);
     assert(fclose(f) == 0);
-    size_t extension = (size_t)length - 185u;
+    size_t extension = (size_t)length - 210u;
     assert(bytes[extension] == 'O' && bytes[extension + 1u] == 'S' &&
            bytes[extension + 2u] == 'T' && bytes[extension + 3u] == '1');
     bytes[extension + 4u] = 4u;
     bytes[extension + 6u] = 171u;
     f = fopen(save_path, "wb");
-    assert(f && fwrite(bytes, 1, (size_t)length - 14u, f) == (size_t)length - 14u);
+    assert(f && fwrite(bytes, 1, (size_t)length - 39u, f) == (size_t)length - 39u);
     assert(fclose(f) == 0);
     free(bytes);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
@@ -246,11 +277,11 @@ static void test_cooldown_extension_compatibility(void) {
     bytes = malloc((size_t)length);
     assert(bytes && fread(bytes, 1, (size_t)length, f) == (size_t)length);
     assert(fclose(f) == 0);
-    extension = (size_t)length - 185u;
+    extension = (size_t)length - 210u;
     bytes[extension + 4u] = 5u;
     bytes[extension + 6u] = 175u;
     f = fopen(save_path, "wb");
-    assert(f && fwrite(bytes, 1, (size_t)length - 10u, f) == (size_t)length - 10u);
+    assert(f && fwrite(bytes, 1, (size_t)length - 35u, f) == (size_t)length - 35u);
     assert(fclose(f) == 0);
     free(bytes);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
@@ -1301,6 +1332,7 @@ int main(void) {
     test_save_header_identifies_dungeon_continue();
     test_round_trip();
     test_native_captive_landing_round_trip();
+    test_captive_step_records_round_trip();
     test_partial_iris_round_trip();
     test_later_campaign_landing_round_trip();
     test_cooldown_extension_compatibility();

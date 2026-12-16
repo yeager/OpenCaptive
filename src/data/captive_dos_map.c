@@ -8,6 +8,25 @@ static bool range_inside(size_t offset, size_t length, size_t size) {
     return offset <= size && length <= size - offset;
 }
 
+bool captive_dos_step_records_decode(const uint8_t *memory, size_t memory_size,
+                                     uint16_t ds_segment, CaptiveStepRecords *out) {
+    size_t base = (size_t)ds_segment * 16U;
+    if (!memory || !out || !range_inside(base + 0x5E97U, 0x20U, memory_size))
+        return false;
+    CaptiveStepRecords result = {0};
+    for (unsigned i = 0; i < 4U; ++i) {
+        size_t a = base + 0x5EA3U - 4U * i;
+        size_t b = base + 0x5EB3U - 4U * i;
+        result.code_1b[i].position = (uint16_t)(memory[a] | (memory[a+1] << 8));
+        result.code_1b[i].state = memory[a+2];
+        result.code_50[i].position = (uint16_t)(memory[b] | (memory[b+1] << 8));
+        result.code_50[i].state = memory[b+2];
+    }
+    result.valid = 1u;
+    *out = result;
+    return true;
+}
+
 static uint16_t route_address(CaptiveDosCellRoute route);
 
 static bool captive_bp_20e4(uint8_t input, uint8_t *adjusted) {

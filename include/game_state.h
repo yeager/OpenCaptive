@@ -2,6 +2,7 @@
 #define GAME_STATE_H
 
 #include "opencaptive.h"
+#include "captive_step_records.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -178,6 +179,7 @@ typedef struct {
     uint16_t    captive_gm_bx;
     uint16_t    captive_gm_cx;
     uint16_t    captive_gm_dx;
+    CaptiveStepRecords captive_step_records;
 
     // Dungeon
     DungeonLevel levels[MAX_LEVELS];
