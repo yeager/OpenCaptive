@@ -286,6 +286,8 @@ bool holamap_focus_discovery(Holamap *hm, uint8_t marker_type) {
     if (!hm || !hm->navigation_points_valid || hm->navigation.scale > 8u ||
         !captive_navigation_marker_discovered(hm->discovery_mask, marker_type))
         return false;
+    bool have_fallback = false;
+    uint16_t fallback_x = 0u, fallback_y = 0u;
     for (size_t i = 0; i < CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT; ++i) {
         bool a = i < CAPTIVE_NAVIGATION_POINT_A_COUNT;
         size_t index = a ? i : i - CAPTIVE_NAVIGATION_POINT_A_COUNT;
@@ -327,15 +329,23 @@ bool holamap_focus_discovery(Holamap *hm, uint8_t marker_type) {
             continue;
         int32_t dx = (wx + (wx < 0 ? -step / 2 : step / 2)) / step;
         int32_t dy = (wy + (wy < 0 ? -step / 2 : step / 2)) / step;
-        hm->navigation.x = holamap_nearest_pan_offset(old_x,
-            (int32_t)CAPPO_NAVIGATION_CURSOR_X + dx);
-        hm->navigation.y = holamap_nearest_pan_offset(old_y,
-            (int32_t)CAPPO_NAVIGATION_CURSOR_Y + dy);
-        hm->focused_discovery = marker_type;
-        hm->flight_target_index = UINT16_MAX;
-        return true;
+        /* Keep the first coarse position, but continue looking for a
+         * selectable point of this type. An earlier point can be hidden
+         * by a coordinate match in the other point set. */
+        if (!have_fallback) {
+            fallback_x = holamap_nearest_pan_offset(old_x,
+                (int32_t)CAPPO_NAVIGATION_CURSOR_X + dx);
+            fallback_y = holamap_nearest_pan_offset(old_y,
+                (int32_t)CAPPO_NAVIGATION_CURSOR_Y + dy);
+            have_fallback = true;
+        }
     }
-    return false;
+    if (!have_fallback) return false;
+    hm->navigation.x = fallback_x;
+    hm->navigation.y = fallback_y;
+    hm->focused_discovery = marker_type;
+    hm->flight_target_index = UINT16_MAX;
+    return true;
 }
 
 
