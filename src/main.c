@@ -5488,8 +5488,10 @@ int main(int argc, char *argv[]) {
                     break;
                 }
                 captive_flow_saved_navigation = captive_holamap.navigation;
-                const SDL_Keycode keys[] = {SDLK_F5, SDLK_KP_1};
-                pushed = captive_flow_push_keys(keys, 2u);
+                const SDL_Keycode keys[] = {SDLK_RETURN, SDLK_KP_1};
+                pushed = captive_flow_push_canvas_button(
+                    &renderer, 275.5f, 114.5f, SDL_BUTTON_RIGHT) &&
+                    captive_flow_push_keys(keys, 2u);
                 if (pushed) captive_flow_check_stage = 33u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 33u &&
@@ -5508,8 +5510,10 @@ int main(int argc, char *argv[]) {
                 captive_landing_requested = true;
                 captive_native_move_clock.remainder_ms = 9u;
                 captive_native_tick_clock.tick_millis = 999u;
-                const SDL_Keycode keys[] = {SDLK_F9};
-                pushed = captive_flow_push_keys(keys, 1u);
+                const SDL_Keycode keys[] = {SDLK_RETURN};
+                pushed = captive_flow_push_canvas_button(
+                    &renderer, 275.5f, 114.5f, SDL_BUTTON_LEFT) &&
+                    captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 34u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 34u &&
@@ -6096,6 +6100,7 @@ int main(int argc, char *argv[]) {
          * unverified and can vary with DOSBox-X's frame pacing. */
         if ((captive_native_flight_active && gs.mode == STATE_SPACE_FLIGHT) ||
             (captive_orbit_arrived && !captive_live_session_active &&
+             !captive_disk_dialog.open &&
              gs.mode == STATE_ORBIT)) {
             unsigned ticks = captive_navigation_flight_ticks_due(
                 &captive_native_flight_update_ms, SDL_GetTicks());
@@ -6174,6 +6179,8 @@ int main(int argc, char *argv[]) {
                 if (!confirm && !cancel) continue;
                 captive_disk_dialog.open = false;
                 gs.paused = false;
+                if (gs.mode == STATE_ORBIT)
+                    captive_native_flight_update_ms = SDL_GetTicks();
                 memcpy(framebuffer, captive_disk_dialog.background,
                        sizeof(captive_disk_dialog.background));
                 if (cancel) continue;
@@ -6185,8 +6192,10 @@ int main(int argc, char *argv[]) {
             }
 
             /* Live CAPPO sessions retain their own mouse input. */
-            if (gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME &&
-                gs.num_levels > 0 && !captive_live_session_active &&
+            if (gs.game_type == GAME_CAPTIVE &&
+                ((gs.mode == STATE_GAME && gs.num_levels > 0) ||
+                 gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT) &&
+                !captive_live_session_active &&
                 event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
                 SDL_Keycode shortcut = captive_disk_mouse_shortcut(&renderer, &event.button);
                 if (shortcut) {

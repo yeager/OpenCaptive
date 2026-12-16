@@ -604,7 +604,8 @@ The SDL Continue check now saves after stepping beyond the first iris,
 returns to the iris, reloads the far-side position and returns again.
 A fresh process then loads that far-side save from the start menu.
 The SDL check uses right-click and left-click on the native disk icon for
-the far-side save and load. The native slot dialog pauses play, supports
+holomap and far-side dungeon save/load. The same dialog is available in orbit
+and suspends native orbit updates while open. The native slot dialog pauses play, supports
 preview thumbnails and allows cancellation. The check changes a slot and
 cancels before saving. Its hit area follows the visible icon. The original
 dialog and exact CAPPO mouse bounds remain unverified.

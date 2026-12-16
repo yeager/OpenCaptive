@@ -246,7 +246,8 @@ The settings panel contains 24 configurable items with vertical scrolling:
 | F8 | Minimap toggle |
 | F10 | Runtime Options: live display effects, overlays, and cheats |
 
-In the native dungeon, right-click the disk icon to open the save dialog.
+On the native holomap, in orbit or in the dungeon, right-click the disk icon
+to open the save dialog.
 Left-click it to open the load dialog. Use the arrow keys or click a slot,
 then press Enter or click OK. Escape or right-click cancels. Available save
 previews appear in the dialog. F5 and F9 still operate on the selected slot
