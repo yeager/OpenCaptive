@@ -6,6 +6,25 @@
 #include <string.h>
 
 int main(void) {
+    CaptiveSpawnClock clock = {.random_word = 0u, .latched_word = 123u};
+    captive_spawn_schedule_begin(&clock);
+    assert(clock.random_word == 0x29u && clock.active_word == 123u);
+    clock.mode_word = 1u;
+    captive_spawn_schedule_begin(&clock);
+    assert(clock.active_word == clock.rotated_word && clock.latched_word == clock.rotated_word);
+    uint8_t schedule[36] = {0};
+    schedule[2] = schedule[18] = 16u;
+    schedule[6] = 2u; schedule[7] = 1u;
+    schedule[22] = 255u; schedule[23] = 255u;
+    schedule[34] = 0x81u; schedule[35] = 0x88u;
+    size_t cursor = 0u, due = 99u;
+    assert(captive_spawn_schedule_next(schedule, sizeof(schedule), &cursor, &due) ==
+           CAPTIVE_SCHEDULE_DUE && due == 0u && schedule[6] == 0u);
+    assert(captive_spawn_schedule_next(schedule, sizeof(schedule), &cursor, &due) ==
+           CAPTIVE_SCHEDULE_DONE && cursor == 32u && schedule[22] == 0u);
+    cursor = 0u; schedule[2] = 0u;
+    assert(captive_spawn_schedule_next(schedule, sizeof(schedule), &cursor, &due) ==
+           CAPTIVE_SCHEDULE_INVALID);
     CaptiveStepRecords step_records;
     captive_step_records_init(&step_records);
     CaptiveSpawnPositionInput position_input = {

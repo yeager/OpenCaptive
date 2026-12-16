@@ -9,6 +9,41 @@ static uint16_t rotate_right(uint16_t value, unsigned count) {
     return (uint16_t)((value >> count) | ((uint32_t)value << (16u - count)));
 }
 
+void captive_spawn_schedule_begin(CaptiveSpawnClock *clock) {
+    if (!clock) return;
+    clock->random_word = (uint16_t)((uint32_t)clock->random_word * 0x5E5u + 0x29u);
+    clock->rotated_word = rotate_right(clock->random_word, 2u);
+    if (clock->mode_word & 3u) clock->latched_word = clock->rotated_word;
+    clock->active_word = clock->latched_word;
+}
+
+CaptiveSpawnScheduleResult captive_spawn_schedule_next(uint8_t *records,
+    size_t size, size_t *cursor, size_t *due_offset) {
+    if (!records || !cursor || !due_offset || *cursor > size)
+        return CAPTIVE_SCHEDULE_INVALID;
+    size_t at = *cursor;
+    while (at <= size && size - at >= 4u) {
+        uint16_t length = (uint16_t)(records[at + 2u] |
+                                    ((uint16_t)records[at + 3u] << 8u));
+        if (length & 0x8000u) {
+            *cursor = at;
+            return CAPTIVE_SCHEDULE_DONE;
+        }
+        if (length < 16u || (length & 7u) || length > size - at)
+            return CAPTIVE_SCHEDULE_INVALID;
+        bool due = records[at + 6u] > records[at + 7u];
+        records[at + 6u] = due ? 0u : (uint8_t)(records[at + 6u] + 1u);
+        size_t current = at;
+        at += length;
+        *cursor = at;
+        if (due) {
+            *due_offset = current;
+            return CAPTIVE_SCHEDULE_DUE;
+        }
+    }
+    return CAPTIVE_SCHEDULE_INVALID;
+}
+
 CaptiveSpawnRandomStep captive_spawn_random_step(uint16_t random_word,
     uint8_t group_flags, uint8_t direction) {
     uint16_t next = (uint16_t)((uint32_t)random_word * 0x5E5u + 0x29u);

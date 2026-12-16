@@ -17,8 +17,9 @@ static bool word_argument(const char *text, uint16_t *value) {
 
 int main(int argc, char **argv) {
     uint16_t args[6];
-    bool dispatch_mode = argc == 11 && strcmp(argv[6], "--dispatch") == 0;
-    uint16_t player_x = 0u, player_y = 0u, selector_random = 0u;
+    bool schedule_mode = argc == 13 && strcmp(argv[6], "--schedule") == 0;
+    bool dispatch_mode = schedule_mode || (argc == 11 && strcmp(argv[6], "--dispatch") == 0);
+    uint16_t player_x = 0u, player_y = 0u, selector_random = 0u, mode_word = 0u, ticks = 1u;
     if (argc != 8 && !dispatch_mode) goto usage;
     for (size_t i = 0; i < (dispatch_mode ? 4u : 6u); ++i)
         if (!word_argument(argv[i + 2u], &args[i])) goto usage;
@@ -27,6 +28,8 @@ int main(int argc, char **argv) {
             !word_argument(argv[8], &player_y) || player_y >= 32u ||
             !word_argument(argv[9], &args[5]) ||
             !word_argument(argv[10], &selector_random)) goto usage;
+        if (schedule_mode && (!word_argument(argv[11], &mode_word) ||
+                              !word_argument(argv[12], &ticks) || !ticks)) goto usage;
     } else if (args[4] >= 4u) goto usage;
     FILE *file = fopen(argv[1], "rb");
     if (!file) return 1;
@@ -56,7 +59,32 @@ int main(int argc, char **argv) {
     size_t moved = 0u, events = 0u, turned = 0u, update_unavailable = 0u;
     CaptiveStepRecords records;
     captive_step_records_init(&records);
-    for (size_t i = 0; ok && i < count; ++i) {
+    CaptiveSpawnClock clock = {.random_word = random_word, .mode_word = mode_word};
+    size_t dispatches = 0u;
+    for (unsigned tick = 0; ok && tick < ticks; ++tick) {
+      if (schedule_mode) {
+          clock.random_word = random_word;
+          captive_spawn_schedule_begin(&clock);
+          random_word = clock.random_word;
+      }
+      size_t cursor = 0u, index = 0u;
+      while (ok) {
+        size_t i;
+        if (schedule_mode) {
+            if (!count) break;
+            size_t base = groups[0].record_offset, due = 0u;
+            CaptiveSpawnScheduleResult result = captive_spawn_schedule_next(work->b + base,
+                sizeof(work->b) - base, &cursor, &due);
+            if (result == CAPTIVE_SCHEDULE_DONE) break;
+            if (result != CAPTIVE_SCHEDULE_DUE) { ok = false; break; }
+            for (i = 0u; i < count && groups[i].record_offset != base + due; ++i) {}
+            if (i == count) { ok = false; break; }
+            memcpy(groups[i].header_bytes, work->b + groups[i].record_offset + 4u, 4u);
+        } else {
+            if (index >= count) break;
+            i = index++;
+        }
+        ++dispatches;
         CaptiveCappoSpawnInstanceResult instances[512];
         CaptiveCappoPlacementWrites writes;
         if (groups[i].instance_count > 512u) { ok = false; break; }
@@ -102,6 +130,7 @@ int main(int argc, char **argv) {
         if (!dispatch_mode)
             for (size_t j = 0; j < groups[i].instance_count; ++j)
                 if (instances[j].special_path) ++special;
+      }
     }
     if (ok) printf("groups=%zu written=%zu full-ring=%zu special=%zu\n",
                    count, written, rejected, special);
@@ -115,6 +144,8 @@ int main(int argc, char **argv) {
     if (ok && dispatch_mode)
         printf("update moved/event/turned/unavailable=%zu/%zu/%zu/%zu\n",
                moved, events, turned, update_unavailable);
+    if (ok && schedule_mode)
+        printf("ticks=%u dispatches=%zu random=%u\n", ticks, dispatches, random_word);
     if (!ok) fprintf(stderr, "Could not resolve the generated placement groups\n");
     free(module);
     free(work);
@@ -123,5 +154,6 @@ int main(int argc, char **argv) {
 usage:
     fprintf(stderr, "usage: %s CAPPO.EXE AX BX CX DX DIRECTION RANDOM_WORD\n", argv[0]);
     fprintf(stderr, "       %s CAPPO.EXE AX BX CX DX --dispatch X Y RANDOM SELECTOR_RANDOM\n", argv[0]);
+    fprintf(stderr, "       %s CAPPO.EXE AX BX CX DX --schedule X Y RANDOM SELECTOR_RANDOM MODE TICKS\n", argv[0]);
     return 2;
 }

@@ -50,6 +50,73 @@ class Update(c.Structure):
                 ("timer", c.c_uint8), ("action", c.c_int)]
 
 
+class Clock(c.Structure):
+    _fields_ = [(name, c.c_uint16) for name in
+                ("random_word", "rotated_word", "latched_word", "active_word", "mode_word")]
+
+
+def compare_scheduler(module, library):
+    begin = library.captive_spawn_schedule_begin
+    begin.argtypes, begin.restype = [c.POINTER(Clock)], None
+    next_group = library.captive_spawn_schedule_next
+    next_group.argtypes = [c.c_void_p, c.c_size_t, c.POINTER(c.c_size_t), c.POINTER(c.c_size_t)]
+    next_group.restype = c.c_int
+    rng = random.Random(9412)
+    cs, ds, ss, sp = 0x1000, 0x1e3f, 0x8000, 0xff00
+    for case in range(1000):
+        clock = Clock(*(rng.randrange(65536) for _ in range(5)))
+        initial = Clock.from_buffer_copy(clock)
+        begin(c.byref(clock))
+        data = bytearray()
+        for _ in range(rng.randrange(1, 17)):
+            length = rng.randrange(2, 8) * 8
+            row = bytearray(rng.randbytes(length))
+            row[2:4] = length.to_bytes(2, "little")
+            data.extend(row)
+        data.extend(b"\x82\x88\x81\x88")
+        original = bytes(data)
+        buffer = (c.c_uint8 * len(data)).from_buffer(data)
+        cursor, due = c.c_size_t(), c.c_size_t()
+        scheduled = []
+        while True:
+            result = next_group(buffer, len(data), c.byref(cursor), c.byref(due))
+            if result == 0:
+                break
+            if result != 1:
+                raise AssertionError(f"Invalid native schedule {case}")
+            scheduled.append(due.value)
+        cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+        cpu.mem_map(0, 0x100000)
+        cpu.mem_write(cs * 16, module)
+        base = ds * 16
+        cpu.mem_write(base + 0x6a4f, original)
+        for offset, word in ((0x9308, initial.random_word), (0x930a, initial.rotated_word),
+            (0x930e, initial.latched_word), (0x930c, initial.active_word),
+            (0x5e8c, initial.mode_word)):
+            cpu.mem_write(base + offset, word.to_bytes(2, "little"))
+        cpu.mem_write(ss * 16 + sp, b"\x00\x01")
+        for reg, value in ((UC_X86_REG_CS, cs), (UC_X86_REG_DS, ds),
+                           (UC_X86_REG_SS, ss), (UC_X86_REG_SP, sp)):
+            cpu.reg_write(reg, value)
+        calls = []
+        def hook(machine, address, _size, _user):
+            offset = address - cs * 16
+            if offset == 0x944e:
+                calls.append(machine.reg_read(UC_X86_REG_SI) - 0x6a4f)
+                machine.reg_write(UC_X86_REG_IP, 0x9451)
+            elif offset == 0x100:
+                machine.emu_stop()
+        cpu.hook_add(UC_HOOK_CODE, hook)
+        cpu.emu_start(cs * 16 + 0x9412, 0, count=5000)
+        actual_clock = tuple(int.from_bytes(cpu.mem_read(base + offset, 2), "little")
+                             for offset in (0x9308, 0x930a, 0x930e, 0x930c))
+        actual_data = bytes(cpu.mem_read(base + 0x6a4f, len(data)))
+        if (actual_clock != (clock.random_word, clock.rotated_word, clock.latched_word,
+                             clock.active_word) or actual_data != data or calls != scheduled):
+            raise AssertionError(f"Scheduler mismatch {case}")
+    print("1000 scheduler scans matched")
+
+
 def compare_updates(module, library):
     fn = library.captive_spawn_update
     fn.argtypes = [c.c_uint16, c.c_uint16, c.c_uint8, c.c_uint8, c.c_uint8,
@@ -305,6 +372,7 @@ def main():
         compare_positions(module, native)
         compare_steps(module, native)
         compare_updates(module, native)
+        compare_scheduler(module, native)
         fn = native.captive_spawn_dispatch_gate
         fn.argtypes, fn.restype = [c.POINTER(Input)], Result
         rng = random.Random(9463)

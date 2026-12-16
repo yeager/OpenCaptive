@@ -518,6 +518,15 @@ request is reported to the caller for separate handling. The diagnostic
 counts these outcomes. The local verifier compares 4,000 update continuations
 and checks the event-request flag against the original position handler.
 
+The 9412..9461 scheduler advances the shared random clock and scans packed
+group timers in order. A caller dispatches each due group before continuing
+the scan. The local verifier compares 1,000 clock and timer scans with CAPPO,
+intercepting the group callback. The diagnostic can run multiple scans with
+`captive_gm_placement_check CAPPO.EXE AX BX CX DX --schedule X Y RANDOM SELECTOR_RANDOM MODE TICKS`.
+It uses a fixed player position and initially empty step records and slots.
+Other dispatcher boundaries and event requests remain unhandled in this
+diagnostic. It does not establish a complete live simulation.
+
 ## Landing parameter sweep
 
 The local GM map oracle can compare AX 0–9 and BX 0–149 with CX=2 and

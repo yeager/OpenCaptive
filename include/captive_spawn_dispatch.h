@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include "captive_step_records.h"
 
 /* Boundaries of CAPPO's group proximity dispatcher after its 972D call.
@@ -89,5 +90,22 @@ typedef struct {
 CaptiveSpawnUpdate captive_spawn_update(uint16_t position, uint16_t target,
     uint8_t timer, uint8_t timer_source, uint8_t direction, uint16_t random_word,
     CaptiveSpawnPositionResult check);
+
+typedef struct {
+    uint16_t random_word, rotated_word, latched_word, active_word, mode_word;
+} CaptiveSpawnClock;
+
+typedef enum {
+    CAPTIVE_SCHEDULE_INVALID = -1, CAPTIVE_SCHEDULE_DONE, CAPTIVE_SCHEDULE_DUE
+} CaptiveSpawnScheduleResult;
+
+/* CAPPO 9412..9435 advances the shared clock once per scan. */
+void captive_spawn_schedule_begin(CaptiveSpawnClock *clock);
+
+/* Scan CAPPO's packed group records in order, updating their timer bytes.
+ * Start cursor at zero. On DUE, dispatch that record before requesting the
+ * next one. The buffer must include the signed-size terminator. */
+CaptiveSpawnScheduleResult captive_spawn_schedule_next(uint8_t *records,
+    size_t size, size_t *cursor, size_t *due_offset);
 
 #endif
