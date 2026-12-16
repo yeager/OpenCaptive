@@ -495,11 +495,13 @@ static bool captive_start_live_session(const char *data_path, GameState *gs) {
 }
 
 static bool captive_isolated_landing;
+static bool captive_isolated_orbit_available;
 static int captive_isolated_x, captive_isolated_y;
 static uint32_t captive_isolated_seed;
 
 static void captive_holamap_reset(const GameState *gs) {
     captive_isolated_landing = false;
+    captive_isolated_orbit_available = false;
     uint32_t mission_seed = gs->mission_seed;
     uint16_t discovery_mask = gs->captive_discovery_mask;
     captive_probe_droid = captive_probe_slot = -1;
@@ -1745,9 +1747,7 @@ static CaptiveLandingStatus captive_native_landing_status(
     return CAPTIVE_LAND_READY;
 }
 
-/* Recovery is limited to a newly landed, isolated native checkpoint.
- * It remains separate from the original dungeon exit mechanics. */
-
+/* Recovery is limited to an isolated native landing checkpoint. */
 static bool captive_can_recover_landing(const GameState *gs) {
     return captive_isolated_landing && gs && gs->game_type == GAME_CAPTIVE &&
         !captive_live_session_active && gs->num_levels == 1 &&
@@ -1758,11 +1758,20 @@ static bool captive_can_recover_landing(const GameState *gs) {
 
 static bool captive_recover_isolated_landing(GameState *gs) {
     if (!captive_can_recover_landing(gs)) return false;
+    bool orbit_available = captive_isolated_orbit_available;
     captive_isolated_landing = false;
-    captive_native_flight_active = false;
-    captive_orbit_arrived = true;
+    captive_isolated_orbit_available = false;
     gs->paused = false;
-    gs->mode = STATE_ORBIT;
+    if (orbit_available) {
+        captive_native_flight_active = false;
+        captive_orbit_arrived = true;
+        gs->mode = STATE_ORBIT;
+    } else {
+        /* Saves retain ship position and discovery, but not the live orbit
+         * selection. Require a new route selection after returning. */
+        captive_holamap_reset(gs);
+        gs->mode = STATE_HOLAMAP;
+    }
     music_play_for_game(gs, MUSIC_HOLOMAP);
     return true;
 }
@@ -1779,6 +1788,25 @@ static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *c
             return true;
     }
     return false;
+}
+
+/* Reconstruct recovery availability after loading a save. Only a genuine
+ * GM landing marker with no usable adjacent passage qualifies. */
+static void captive_restore_landing_recovery(GameState *gs, const CreatureList *actors) {
+    captive_isolated_landing = false;
+    captive_isolated_orbit_available = false;
+    if (!gs || !actors || gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
+        gs->current_level != 0 || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return;
+    const MapCell *cell = &gs->levels[0].cells[gs->party_y][gs->party_x];
+    if ((cell->captive_code & 0x7Fu) != 0x2Eu ||
+        (cell->gm_source_type & 0xFFu) != 0x13u ||
+        captive_native_landing_has_exit(gs, actors)) return;
+    captive_native_clear_flight();
+    captive_isolated_landing = true;
+    captive_isolated_x = gs->party_x;
+    captive_isolated_y = gs->party_y;
+    captive_isolated_seed = gs->mission_seed;
 }
 
 static bool captive_native_land(GameState *gs, Automap *automap_state,
@@ -1865,6 +1893,7 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     puzzle_init(puzzles);
     music_play_for_game(gs, MUSIC_BASE);
     captive_isolated_landing = !has_exit;
+    captive_isolated_orbit_available = !has_exit;
     if (!has_exit) {
         captive_isolated_x = gs->party_x;
         captive_isolated_y = gs->party_y;
@@ -2145,6 +2174,16 @@ static bool captive_route_check_save_roundtrip(
                 restored->party_x == gs->party_x + dx[d] &&
                 restored->party_y == gs->party_y + dy[d];
         }
+        else if (ok && !captive_native_landing_has_exit(restored, actors)) {
+            captive_restore_landing_recovery(restored, actors);
+            ok = captive_can_recover_landing(restored) &&
+                !captive_isolated_orbit_available &&
+                captive_recover_isolated_landing(restored) &&
+                restored->mode == STATE_HOLAMAP &&
+                captive_holamap.ship_world_x_16_16 == gs->captive_ship_x_16_16 &&
+                captive_holamap.ship_world_y_16_16 == gs->captive_ship_y_16_16 &&
+                captive_holamap.ship_heading == gs->captive_ship_heading;
+        }
     }
     free(restored_puzzles);
     free(actors);
@@ -2261,10 +2300,6 @@ static bool captive_native_additional_route_check(
             return true;
         }
     }
-    if (!captive_route_check_save_roundtrip(gs, creatures, puzzles, index))
-        return captive_route_check_failure(index, "save/load round trip failed");
-    if (getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR"))
-        printf("Native point %u save/load round trip passed without an immediate passage\n", index);
     for (int i = 0; i < 4; ++i)
         if (game_state_can_enter_after_opening_door(gs, dx[i], dy[i]))
             return captive_route_check_failure(index, "landing requires opening an adjacent door");
@@ -2275,6 +2310,8 @@ static bool captive_native_additional_route_check(
         !captive_orbit_arrived || captive_can_recover_landing(gs) ||
         !captive_native_request_land(gs, automap_state, creatures, puzzles))
         return captive_route_check_failure(index, "isolated landing recovery failed");
+    if (!captive_route_check_save_roundtrip(gs, creatures, puzzles, index))
+        return captive_route_check_failure(index, "isolated landing save/load failed");
     return captive_route_check_failure(index, "landing has no immediate passage");
 }
 
@@ -3805,6 +3842,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 captive_show_save_notice(_("Could not load game"), 0xFFFF4444);
                 return;
             }
+            captive_restore_landing_recovery(gs, &creatures);
             captive_show_save_notice(_("Game loaded"), 0xFFFFFF44);
             /* Discard elapsed host time accumulated while playing the old position. */
             memset(&captive_native_move_clock, 0, sizeof(captive_native_move_clock));
@@ -5579,6 +5617,7 @@ int main(int argc, char *argv[]) {
                                     if (loaded) continue_slot = -1;
                                 }
                                 if (loaded) {
+                                    captive_restore_landing_recovery(&gs, &creatures);
                                     quicksave_slot = continue_slot;
                                     /* Continue can be selected after another
                                      * session in this process. Start both host
@@ -7680,7 +7719,8 @@ int main(int argc, char *argv[]) {
                     framebuffer[i] = (framebuffer[i] & 0xFF000000)
                         | ((framebuffer[i] & 0xFEFEFE) >> 1);
                 draw_centered(framebuffer, pw, ph, 40, _("PAUSED"), 0xFFFFFFFF, 3);
-                const char *opts[] = {_("RESUME"), _("SETTINGS"), _("QUIT"), _("RETURN TO ORBIT")};
+                const char *opts[] = {_("RESUME"), _("SETTINGS"), _("QUIT"),
+                    captive_isolated_orbit_available ? _("RETURN TO ORBIT") : _("RETURN TO HOLOMAP")};
                 for (int i = 0; i < (captive_can_recover_landing(&gs) ? 4 : 3); i++) {
                     uint32_t c = (i == pause_cursor) ? 0xFFFFFF44 : 0xFF888888;
                     char buf[32];

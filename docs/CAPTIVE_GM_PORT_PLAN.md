@@ -501,5 +501,7 @@ door, the pause menu offers Return to Orbit. This is a native recovery option
 for isolated checkpoints. It preserves the current orbit selection and
 allows another landing attempt without changing generated walls. The route
 check exercises this transition for isolated checkpoints. Original CAPPO
-exit behavior at such checkpoints remains unverified. Recovery is available
-during the current landing session.
+exit behavior at such checkpoints remains unverified. After loading a save,
+the same recovery returns to the holomap using the saved ship position and
+discovery state. The player must select a route again because the live orbit
+selection is not saved. The optional route save check exercises this path.
