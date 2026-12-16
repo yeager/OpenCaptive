@@ -355,6 +355,37 @@ static void test_authentic_scale8_points_follow_pan(void) {
     free(rgba);
 }
 
+static void test_adjacent_opening_points_do_not_leave_ghosts(void) {
+    Holamap hm;
+    CaptiveNavigationPointSets points = {0};
+    uint8_t *rgba = calloc(DOS_VGA_FRAME_SIZE, 4U);
+    uint32_t *framebuffer = malloc(DOS_VGA_FRAME_SIZE * sizeof(*framebuffer));
+    assert(rgba && framebuffer);
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
+        points.set_a[i] = (CaptiveNavigationPoint){30000, 30000};
+    points.set_a[0] = (CaptiveNavigationPoint){0, 0};
+    points.set_a[1] = (CaptiveNavigationPoint){256, 0};
+    for (int x = 75; x <= 76; ++x) {
+        size_t at = (91U * DOS_VGA_FRAME_WIDTH + (unsigned)x) * 4U;
+        rgba[at] = 0x44; rgba[at + 1U] = 0x88;
+        rgba[at + 2U] = 0xCC; rgba[at + 3U] = 0xFF;
+    }
+    size_t ui = (100U * DOS_VGA_FRAME_WIDTH + 100U) * 4U;
+    rgba[ui] = 0x77; rgba[ui + 3U] = 0xFF;
+    holamap_init(&hm, 1);
+    holamap_set_reference_frame(&hm, rgba, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+    holamap_set_navigation_points(&hm, &points);
+    holamap_apply_navigation_action(&hm, CAPTIVE_NAV_ACTION_LEFT);
+    holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 75U] == 0xFF000000U);
+    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 76U] == 0xFF000000U);
+    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 79U] == 0xFF4488CCU);
+    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 80U] == 0xFF4488CCU);
+    assert(framebuffer[100U * DOS_VGA_FRAME_WIDTH + 100U] == 0xFF770000U);
+    free(framebuffer);
+    free(rgba);
+}
+
 static void test_reference_points_are_independent_of_current_seed(void) {
     Holamap hm;
     CaptiveNavigationPointSets reference = {0}, current = {0};
@@ -861,6 +892,7 @@ static void test_scale2_procedural_labels(void) {
 }
 
 int main(void) {
+    test_adjacent_opening_points_do_not_leave_ghosts();
     test_center_map_pixel();
     test_init();
     test_deterministic();

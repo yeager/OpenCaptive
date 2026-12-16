@@ -727,6 +727,7 @@ static bool holamap_render_navigation_points(const Holamap *hm,
     /* Scale 2 also supports D710's C444=0x1F label continuation.
      * The other supported symbol scales return before label drawing. */
     uint32_t point_colors[CAPTIVE_NAVIGATION_POINT_A_COUNT];
+    uint32_t source_colors[CAPTIVE_NAVIGATION_POINT_A_COUNT];
     bool source_visible[CAPTIVE_NAVIGATION_POINT_A_COUNT];
     uint32_t fallback_color = 0;
     for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
@@ -740,6 +741,7 @@ static bool holamap_render_navigation_points(const Holamap *hm,
             if (!fallback_color) fallback_color = color;
         }
     }
+    memcpy(source_colors, point_colors, sizeof(source_colors));
     if (hm->navigation.scale == 2u && hm->navigation_labels) {
         fallback_color = pl5_default_palette[hm->navigation_labels->point_palette[0]];
         for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
@@ -751,28 +753,41 @@ static bool holamap_render_navigation_points(const Holamap *hm,
                                    hm->reference_height, framebuffer,
                                    fb_width, fb_height);
 
-    /* Remove only isolated pixels at known opening-point coordinates. This
-     * leaves labels and UI details in the reference layer intact when an
-     * original point happens to overlap them. */
+    /* Remove known opening points as a group. Adjacent points of the same
+     * color must not be mistaken for a label or UI detail. Read neighbors
+     * from the immutable reference so the result is independent of order. */
     for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
-        if (!source_visible[i] || !point_colors[i]) continue;
+        if (!source_visible[i] || !source_colors[i]) continue;
         int x, y;
         if (!holamap_projected_pixel(&opening[i], &x, &y)) continue;
-        bool isolated = true;
-        for (int dy = -1; dy <= 1 && isolated; ++dy) {
+        bool removable = true;
+        for (int dy = -1; dy <= 1 && removable; ++dy) {
             for (int dx = -1; dx <= 1; ++dx) {
                 if (dx == 0 && dy == 0) continue;
                 int nx = x + dx, ny = y + dy;
                 if (nx < 0 || nx >= fb_width || ny < 0 || ny >= fb_height)
                     continue;
-                if ((framebuffer[(size_t)ny * (size_t)fb_width +
-                                 (size_t)nx] & 0x00FFFFFFu) != 0) {
-                    isolated = false;
+                uint32_t neighbor = holamap_reference_pixel(hm, nx, ny);
+                if ((neighbor & 0x00FFFFFFu) == 0) continue;
+                bool another_point = false;
+                if (neighbor == source_colors[i]) {
+                    for (size_t j = 0; j < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++j) {
+                        int px, py;
+                        if (source_visible[j] && source_colors[j] == neighbor &&
+                            holamap_projected_pixel(&opening[j], &px, &py) &&
+                            px == nx && py == ny) {
+                            another_point = true;
+                            break;
+                        }
+                    }
+                }
+                if (!another_point) {
+                    removable = false;
                     break;
                 }
             }
         }
-        if (isolated)
+        if (removable)
             framebuffer[(size_t)y * (size_t)fb_width + (size_t)x] =
                 0xFF000000u;
     }
