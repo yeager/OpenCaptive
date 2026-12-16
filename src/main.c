@@ -1887,6 +1887,18 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
     GameState *snapshot = malloc(sizeof(*snapshot));
     if (!snapshot) return false;
     *snapshot = *gs;
+    /* Preserve live route flags, including changes made since map creation. */
+    if (captive_holamap.navigation_points_valid) {
+        uint16_t map_seed = snapshot->captive_navigation_snapshot.valid
+            ? snapshot->captive_navigation_snapshot.map_seed
+            : (uint16_t)snapshot->mission_seed;
+        if (snapshot->mission_seed > UINT16_MAX ||
+            !captive_navigation_points_capture(&snapshot->captive_navigation_snapshot,
+                map_seed, &captive_holamap.navigation_points)) {
+            free(snapshot);
+            return false;
+        }
+    }
     snapshot->captive_saved_orbit_valid = 0u;
     memset(&snapshot->captive_saved_orbit, 0, sizeof(snapshot->captive_saved_orbit));
     if (gs->mode == STATE_ORBIT) {
@@ -2083,6 +2095,12 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
         candidate, gs->mission, handoff.ax, handoff.bx, handoff.cx, handoff.dx);
     if (prepared) {
         candidate->captive_route_index = landing_index;
+        uint16_t map_seed = candidate->captive_navigation_snapshot.valid
+            ? candidate->captive_navigation_snapshot.map_seed
+            : (uint16_t)candidate->mission_seed;
+        prepared = candidate->mission_seed <= UINT16_MAX &&
+            captive_navigation_points_capture(&candidate->captive_navigation_snapshot,
+                map_seed, &captive_holamap.navigation_points);
         candidate->captive_saved_orbit_valid = 1u;
         candidate->captive_saved_orbit = captive_native_flight;
         candidate->captive_view_focused_discovery = 0u;
@@ -2556,13 +2574,23 @@ static bool captive_route_check_orbit_roundtrip(GameState *orbit) {
     PuzzleList *puzzles = calloc(1, sizeof(*puzzles));
     Automap *map = calloc(1, sizeof(*map));
     uint16_t route = orbit->captive_route_index;
-    bool ok = restored && actors && puzzles && map &&
+    /* Exercise a live flag change that is not present in the initial map. */
+    captive_holamap.navigation_points.metadata_b[
+        CAPTIVE_NAVIGATION_POINT_B_COUNT - 1u].flags ^= 0x40u;
+    CaptiveNavigationPointSnapshot expected;
+    bool captured = captive_navigation_points_capture(&expected,
+        (uint16_t)orbit->mission_seed, &captive_holamap.navigation_points);
+    bool ok = captured && restored && actors && puzzles && map &&
         captive_save_holomap(orbit, path) && load_game(restored, actors, puzzles, path);
     if (ok) {
         captive_holamap_reset(restored);
+        CaptiveNavigationPointSnapshot actual;
+        ok = captive_navigation_points_capture(&actual, expected.map_seed,
+            &captive_holamap.navigation_points) &&
+            memcmp(actual.flags, expected.flags, sizeof(expected.flags)) == 0;
         uint16_t selected = 0u;
         CaptiveNavigationGmHandoff handoff;
-        ok = restored->mode == STATE_ORBIT && captive_orbit_arrived &&
+        ok = ok && restored->mode == STATE_ORBIT && captive_orbit_arrived &&
             captive_native_flight.route_index == route &&
             captive_native_landing_status(restored, &selected, &handoff) ==
                 CAPTIVE_LAND_READY && selected == route;

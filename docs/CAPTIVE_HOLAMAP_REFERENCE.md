@@ -908,7 +908,7 @@ or holomap. CAPPO's corresponding interaction sets a dirty flag at this
 boundary. The subsequent original campaign dispatch is still unverified.
 This recovery does not advance the mission, change the navigation seed or
 claim that the base has been completed. Moving away or turning away disables
-the option. Loading a dungeon save requires interacting at the edge again.
+the option. Loading a dungeon save at the matching position and facing restores the recovery option.
 
 The first-base route check walks to the return coordinate, checks the facing
 gate and verifies recovery to the same orbit. It also checks the interior
@@ -936,3 +936,8 @@ LAND-LEV for points with flag bit 1 and otherwise uses the discovered
 marker type minus one for the level digit. The native status uses the
 same discovery and cursor gate as LAND. Its text placement is a native
 status overlay and has not been compared pixel-for-pixel with CAPPO.
+
+Native navigation and landing checkpoints now capture the live route flag bytes.
+The orbit round-trip diagnostic changes a flag, saves and reloads, then
+compares every route flag. This preserves navigation state without establishing
+the original campaign departure conditions.
