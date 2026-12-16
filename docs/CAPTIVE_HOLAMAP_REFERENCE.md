@@ -768,3 +768,13 @@ runtime position records or treat this event as a campaign departure.
 The local Unicorn comparison can be run with
 `python3 tools/verify_captive_landing_event.py LOCAL_CAPPO_EXE BUILD_DIR/captive_landing_event_fingerprint`.
 It checks 1,000 synthetic states with the dialog result supplied by the test.
+
+The forward-position helper reproduces the byte arithmetic of CAPPO 2AAD
+with BH=FF and CH=0, including wraparound. The raw direction codes have
+X offsets 0, -1, 0, +1 and Y offsets -1, 0, +1, 0. Callers must validate
+map bounds before accessing a cell. This helper does not establish how the
+runtime landing records are initialized.
+
+Run `python3 tools/verify_captive_landing_forward.py LOCAL_CAPPO_EXE BUILD_DIR/captive_landing_event_fingerprint`
+to compare all 8,192 in-map positions and 256 byte-boundary cases with local
+CAPPO code. The verifier retains no executable or memory image.

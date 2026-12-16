@@ -1,7 +1,20 @@
 #include "captive_landing_event.h"
 #include <stdio.h>
+#include <string.h>
 
-int main(void) {
+int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--forward")) {
+        unsigned x, y, direction;
+        while (scanf("%u %u %u", &x, &y, &direction) == 3) {
+            uint16_t position;
+            if (x > 255u || y > 255u ||
+                !captive_landing_event_forward_position((uint8_t)x, (uint8_t)y,
+                                                        direction, &position)) return 2;
+            printf("%u\n", (unsigned)position);
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
+    if (argc != 1) return 2;
     unsigned count, position, a, b, event, aux, confirmed;
     while (scanf("%u %u %u %u %u %u %u", &count, &position, &a, &b,
                  &event, &aux, &confirmed) == 7) {

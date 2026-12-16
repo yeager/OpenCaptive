@@ -14,6 +14,13 @@ typedef struct {
     uint16_t event_aux;
 } CaptiveLandingEventState;
 
+/* Resolve the raw packed forward position used by CAPPO CS:2AAD when
+ * called with BH=0xFF and CH=0. Coordinates outside the map still wrap as
+ * bytes in the original; callers must check map bounds before reading cells. */
+bool captive_landing_event_forward_position(uint8_t x, uint8_t y,
+                                            unsigned direction,
+                                            uint16_t *position);
+
 /* Return the first matching record for the selection dialog at B444. */
 bool captive_landing_event_prepare(const CaptiveLandingEventState *state,
                                   unsigned *record);

@@ -536,6 +536,10 @@ target_link_libraries(captive_step_fingerprint PRIVATE SDL3::SDL3)
 add_executable(captive_landing_event_fingerprint tools/captive_landing_event_fingerprint.c
     src/engine/captive_landing_event.c)
 target_include_directories(captive_landing_event_fingerprint PRIVATE ${CMAKE_SOURCE_DIR}/include)
+add_executable(test_captive_landing_event tests/test_captive_landing_event.c
+    src/engine/captive_landing_event.c)
+target_include_directories(test_captive_landing_event PRIVATE ${CMAKE_SOURCE_DIR}/include)
+add_test(NAME captive_landing_event COMMAND test_captive_landing_event)
 
 add_executable(test_holamap tests/test_holamap.c
     src/engine/captive_landing.c src/engine/captive_navigation.c
