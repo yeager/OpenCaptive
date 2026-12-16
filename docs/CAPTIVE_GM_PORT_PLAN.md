@@ -509,3 +509,13 @@ selection is not saved. The optional route save check exercises this path.
 The adjacent-door query checks the approach direction against the door's
 encoded facing, matching the native interaction dispatcher. The movement
 tests cover every approach and door orientation.
+
+### Terrain reachability
+
+The local route audit reports the number of cells reachable from each
+constructed landing and whether a locked iris has an adjacent reachable
+cell. It uses the native movement and door-approach gates. Transient
+occupants are ignored, and locked irises remain closed. A reachable adjacent
+cell does not establish that the iris can be opened or that the whole base
+is connected. A passed route check still requires an immediate movement
+step and does not establish campaign completion.

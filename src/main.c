@@ -1926,6 +1926,47 @@ static bool captive_native_request_land(GameState *gs, Automap *automap_state,
     return landed;
 }
 
+/* Explore static terrain using the same movement and door-side gates as
+ * play. Actors are transient, so this measures terrain connectivity only. */
+static bool captive_native_terrain_reachable(const GameState *gs,
+                                             unsigned *reachable_count,
+                                             bool *iris_reachable) {
+    if (!gs || !reachable_count || !iris_reachable || gs->current_level < 0 ||
+        gs->current_level >= gs->num_levels || gs->current_level >= MAX_LEVELS ||
+        gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return false;
+    GameState *probe = malloc(sizeof(*probe));
+    if (!probe) return false;
+    *probe = *gs;
+    bool seen[MAP_HEIGHT][MAP_WIDTH] = {{false}};
+    int queue[MAP_WIDTH * MAP_HEIGHT];
+    unsigned head = 0u, tail = 0u;
+    static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+    seen[gs->party_y][gs->party_x] = true;
+    queue[tail++] = gs->party_y * MAP_WIDTH + gs->party_x;
+    *iris_reachable = false;
+    while (head < tail) {
+        int position = queue[head++];
+        probe->party_x = position % MAP_WIDTH;
+        probe->party_y = position / MAP_WIDTH;
+        for (unsigned d = 0; d < 4u; ++d) {
+            int x = probe->party_x + dx[d], y = probe->party_y + dy[d];
+            if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
+            const MapCell *cell = &probe->levels[probe->current_level].cells[y][x];
+            if (captive_iris_is_locked(cell->type)) *iris_reachable = true;
+            if (seen[y][x] ||
+                (!game_state_can_move_party(probe, dx[d], dy[d]) &&
+                 !game_state_can_enter_after_opening_door(probe, dx[d], dy[d])))
+                continue;
+            seen[y][x] = true;
+            queue[tail++] = y * MAP_WIDTH + x;
+        }
+    }
+    *reachable_count = tail;
+    free(probe);
+    return true;
+}
+
 /* Exercise the same native descriptor compositor used by the game with the
  * locally loaded panels. No frame or source media is written to disk. */
 static bool captive_native_view_check(const GameState *gs, const TextureAtlas *atlas,
@@ -2075,6 +2116,12 @@ static bool captive_native_route_check(GameState *gs,
                            gs->captive_gm_cx == 2u &&
                            gs->captive_gm_dx == 0u &&
                            creatures->num_creatures > 0;
+    if (entered_mission) {
+        unsigned reachable = 0u;
+        bool iris_reachable = false;
+        entered_mission = captive_native_terrain_reachable(gs, &reachable, &iris_reachable) &&
+            reachable > 1u && iris_reachable;
+    }
     if (entered_mission) {
         bool moved = game_state_move_party(gs, 0, 1);
         entered_mission = moved && gs->party_x == 23 && gs->party_y == 19;
@@ -2287,6 +2334,12 @@ static bool captive_native_additional_route_check(
         return false;
     if (!captive_native_view_check(gs, atlas, false))
         return captive_route_check_failure(index, "native viewport check failed");
+    unsigned reachable = 0u;
+    bool iris_reachable = false;
+    if (!captive_native_terrain_reachable(gs, &reachable, &iris_reachable))
+        return captive_route_check_failure(index, "terrain traversal check failed");
+    printf("Native point %u terrain: %u reachable cells, iris approach %s\n",
+           index, reachable, iris_reachable ? "available" : "unavailable");
     if (index == 43u &&
         (gs->party_x != 25 || gs->party_y != 0 || creatures->num_creatures != 16 ||
          !captive_iris_is_locked(gs->levels[0].cells[8][21].type) ||

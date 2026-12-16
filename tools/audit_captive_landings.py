@@ -17,6 +17,7 @@ def main():
     args = parser.parse_args()
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
     outcomes = defaultdict(list)
+    terrain = []
     for index in range(1, 151):
         try:
             run = subprocess.run(
@@ -26,6 +27,9 @@ def main():
         except (OSError, subprocess.TimeoutExpired) as error:
             print(f"Route {index}: audit could not run ({type(error).__name__})")
             return 2
+        for line in run.stdout.splitlines():
+            if line.startswith(f"Native point {index} terrain:"):
+                terrain.append(line)
         if run.returncode == 0:
             reason = "passed"
         else:
@@ -36,6 +40,8 @@ def main():
     for reason, indices in sorted(outcomes.items()):
         detail = "" if reason == "no landing marker" else " " + ", ".join(map(str, indices))
         print(f"{reason}: {len(indices)}{detail}")
+    for line in terrain:
+        print(line)
     return int(any(reason not in ("passed", "no landing marker") for reason in outcomes))
 
 
