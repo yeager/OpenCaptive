@@ -555,10 +555,11 @@ door openable from the current side, the pause menu offers Return to Orbit. This
 for isolated checkpoints. It preserves the current orbit selection and
 allows another landing attempt without changing generated walls. The route
 check exercises this transition for isolated checkpoints. Original CAPPO
-exit behavior at such checkpoints remains unverified. After loading a save,
-the same recovery returns to the holomap using the saved ship position and
-discovery state. The player must select a route again because the live orbit
-selection is not saved. The optional route save check exercises this path.
+exit behavior at such checkpoints remains unverified. New dungeon saves retain
+the orbit checkpoint and can recover to the selected orbit after loading.
+The checkpoint must match the saved route and generated navigation point.
+Older saves without a checkpoint return to the holomap using the saved ship
+position and discovery state. The route save check exercises orbit recovery.
 
 The adjacent-door query checks the approach direction against the door's
 encoded facing, matching the native interaction dispatcher. The movement

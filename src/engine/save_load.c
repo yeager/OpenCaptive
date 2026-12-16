@@ -177,13 +177,21 @@ static bool valid_saved_orbit(const CaptiveNavigationFlight *flight) {
         flight->schedule.step_count <= CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT;
 }
 
+static bool valid_saved_orbit_context(const GameState *gs,
+                                      const CaptiveNavigationFlight *flight) {
+    return valid_saved_orbit(flight) &&
+        (gs->num_levels == 0 ||
+         (gs->game_type == GAME_CAPTIVE && gs->num_levels == 1 &&
+          gs->captive_route_index == flight->route_index));
+}
+
 static bool write_saved_orbit(FILE *f, const GameState *gs) {
     const CaptiveNavigationFlight empty = {0};
     const CaptiveNavigationFlight *v = gs->captive_saved_orbit_valid
         ? &gs->captive_saved_orbit : &empty;
     if (gs->captive_saved_orbit_valid > 1u ||
         (gs->captive_saved_orbit_valid &&
-         (gs->num_levels != 0 || !valid_saved_orbit(v)))) return false;
+         !valid_saved_orbit_context(gs, v))) return false;
     uint8_t active = v->active ? 1u : 0u;
     uint8_t leg = v->orbit_leg_active ? 1u : 0u;
     const uint16_t words[] = {
@@ -230,8 +238,7 @@ static bool read_saved_orbit(FILE *f, GameState *gs) {
         !read_u16_le(f, &v->schedule.remaining) ||
         !read_u16_le(f, &v->schedule.step_count) ||
         !read_u16_le(f, &v->schedule.step_delay)) return false;
-    return !gs->captive_saved_orbit_valid ||
-        (gs->num_levels == 0 && valid_saved_orbit(v));
+    return !gs->captive_saved_orbit_valid || valid_saved_orbit(v);
 }
 
 static bool write_save_state_extension(FILE *f, const GameState *gs,
@@ -411,6 +418,8 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
          gs->captive_route_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT ||
          (gs->captive_route_index &&
           (gs->game_type != GAME_CAPTIVE || gs->num_levels != 1)))) return false;
+    if (gs->captive_saved_orbit_valid &&
+        !valid_saved_orbit_context(gs, &gs->captive_saved_orbit)) return false;
     if (version >= SAVE_STATE_VERSION &&
         (fread(&gs->captive_navigation_snapshot.valid, 1, 1, f) != 1 ||
          gs->captive_navigation_snapshot.valid > 1u ||

@@ -326,6 +326,27 @@ static void test_captive_orbit_round_trip(void) {
     assert(!save_game(&saved, &creatures, &puzzles, save_path));
 }
 
+static void test_captive_dungeon_orbit_checkpoint(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
+    saved.captive_route_index = 136u;
+    saved.captive_saved_orbit_valid = 1u;
+    saved.captive_saved_orbit = (CaptiveNavigationFlight){
+        .active = true, .phase = 6u, .route_index = 136u,
+        .point_x = 123, .point_y = -456, .schedule = {.step_count = 1u}
+    };
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.num_levels == 1 && loaded.captive_saved_orbit_valid &&
+           loaded.captive_route_index == 136u &&
+           loaded.captive_saved_orbit.point_y == -456);
+    saved.captive_route_index = 135u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+}
+
 static void test_captive_v14_dungeon_compatibility(void) {
     static GameState saved, loaded;
     CreatureList creatures = {0}, loaded_creatures = {0};
@@ -1630,6 +1651,7 @@ int main(void) {
     test_native_captive_landing_round_trip();
     test_captive_holomap_round_trip();
     test_captive_orbit_round_trip();
+    test_captive_dungeon_orbit_checkpoint();
     test_captive_v14_dungeon_compatibility();
     test_captive_step_records_round_trip();
     test_partial_iris_round_trip();

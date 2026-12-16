@@ -1912,6 +1912,9 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
     captive_native_clear_flight();
     memset(&captive_native_move_clock, 0, sizeof(captive_native_move_clock));
     memset(&captive_native_tick_clock, 0, sizeof(captive_native_tick_clock));
+    if (gs && gs->game_type == GAME_CAPTIVE && gs->num_levels == 1 &&
+        gs->captive_saved_orbit_valid)
+        captive_holamap_reset(gs);
     if (gs) {
         if (gs->game_type == GAME_CAPTIVE && gs->num_levels == 1 &&
             captive_navigation_points_valid && gs->mission_seed <= UINT16_MAX &&
@@ -1938,7 +1941,24 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
             }
         }
     }
-    captive_update_landing_recovery(gs, actors, false);
+    bool orbit_available = false;
+    if (gs && gs->captive_saved_orbit_valid && captive_navigation_points_valid &&
+        captive_holamap.navigation_points_valid &&
+        gs->captive_route_index == gs->captive_saved_orbit.route_index &&
+        gs->captive_route_index >= 1u &&
+        gs->captive_route_index <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT) {
+        unsigned index = gs->captive_route_index - 1u;
+        CaptiveNavigationPoint point = index < CAPTIVE_NAVIGATION_POINT_A_COUNT
+            ? captive_holamap.navigation_points.set_a[index]
+            : captive_holamap.navigation_points.set_b[index - CAPTIVE_NAVIGATION_POINT_A_COUNT];
+        CaptiveNavigationFlight flight = gs->captive_saved_orbit;
+        if (flight.active && flight.phase == 6u &&
+            point.x == flight.point_x && point.y == flight.point_y) {
+            captive_native_flight = flight;
+            orbit_available = true;
+        }
+    }
+    captive_update_landing_recovery(gs, actors, orbit_available);
 }
 
 static bool captive_native_land(GameState *gs, Automap *automap_state,
@@ -1967,7 +1987,11 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     bool iris_prepared = false;
     bool prepared = game_state_new_captive_mission_at_landing(
         candidate, gs->mission, handoff.ax, handoff.bx, handoff.cx, handoff.dx);
-    if (prepared) candidate->captive_route_index = landing_index;
+    if (prepared) {
+        candidate->captive_route_index = landing_index;
+        candidate->captive_saved_orbit_valid = 1u;
+        candidate->captive_saved_orbit = captive_native_flight;
+    }
     if (!prepared && failure) *failure = "GM map or landing marker rejected";
     if (prepared) {
         CaptiveImportResult result = combat_import_captive_gm_entities_checked(
@@ -2381,12 +2405,10 @@ static bool captive_route_check_save_roundtrip(
              * A save made after stepping into a dead end is still valid. */
             captive_restore_landing_recovery(restored, actors);
             ok = captive_can_recover_landing(restored) &&
-                !captive_isolated_orbit_available &&
+                captive_isolated_orbit_available &&
                 captive_recover_isolated_landing(restored) &&
-                restored->mode == STATE_HOLAMAP &&
-                captive_holamap.ship_world_x_16_16 == gs->captive_ship_x_16_16 &&
-                captive_holamap.ship_world_y_16_16 == gs->captive_ship_y_16_16 &&
-                captive_holamap.ship_heading == gs->captive_ship_heading;
+                restored->mode == STATE_ORBIT &&
+                captive_native_flight.route_index == gs->captive_route_index;
         }
         if (!ok) fprintf(stderr, "Native point %u restored movement or recovery mismatch\n", index);
     }
