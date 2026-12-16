@@ -899,3 +899,5 @@ Movement and teleportation update the live party marker while preserving the ori
 Native dungeon clicks on an adjacent door directly ahead now invoke the same interaction as Enter. The viewport hit test follows the native projected door rectangle and preserves the existing facing and lock checks. The viewport test covers all four directions.
 
 The original-descriptor renderer now draws ordinary door artwork from the local door sheet in its back-to-front pass. The sprite uses the existing native projection shared with door hit testing. Its scaling remains a native approximation of CAPPO’s door animation. A synthetic viewport test checks the door differs from a wall.
+
+The SDL flow check also renders the first native dungeon view with locally loaded panels. It checks repeatability, viewport bounds, pixel variation and a change of view on rotation. It keeps frames in memory. These checks do not establish pixel parity with DOS.

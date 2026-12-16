@@ -1864,6 +1864,46 @@ static bool captive_native_request_land(GameState *gs, Automap *automap_state,
  * used by the interactive event loop. Every map move below is a normal
  * CAPPO navigation action; destination eligibility is checked by the live
  * point metadata and DDEF residual calculation before entering the GM map. */
+/* Exercise the same native descriptor compositor used by the game with the
+ * locally loaded panels. No frame or source media is written to disk. */
+static bool captive_native_view_check(const GameState *gs, const TextureAtlas *atlas) {
+    static uint32_t first[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+    static uint32_t second[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+    const uint32_t sentinel = 0x12345678u;
+    if (!gs || !atlas || !atlas->loaded || !captive_cappo_descriptors_ready())
+        return false;
+    CaptiveViewWindow window;
+    captive_view_window_build(gs, &window);
+    for (size_t i = 0; i < CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT; ++i)
+        first[i] = second[i] = sentinel;
+    viewport_render_original_descriptors(&window, atlas, first,
+                                         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    viewport_render_original_descriptors(&window, atlas, second,
+                                         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    if (memcmp(first, second, sizeof(first)) != 0) return false;
+    bool varied = false;
+    uint32_t initial = first[CAPTIVE_VIEWPORT_Y * CAPTIVE_ORIGINAL_WIDTH + CAPTIVE_VIEWPORT_X];
+    for (int y = 0; y < CAPTIVE_ORIGINAL_HEIGHT; ++y) {
+        for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x) {
+            uint32_t pixel = first[y * CAPTIVE_ORIGINAL_WIDTH + x];
+            bool inside = x >= CAPTIVE_VIEWPORT_X && x < CAPTIVE_VIEWPORT_X + CAPTIVE_VIEWPORT_WIDTH &&
+                          y >= CAPTIVE_VIEWPORT_Y && y < CAPTIVE_VIEWPORT_Y + CAPTIVE_VIEWPORT_HEIGHT;
+            if (!inside && pixel != sentinel) return false;
+            if (inside && pixel != initial) varied = true;
+        }
+    }
+    if (!varied) return false;
+    GameState rotated = *gs;
+    for (unsigned turn = 1; turn < 4; ++turn) {
+        rotated.party_dir = (Direction)((gs->party_dir + turn) % 4);
+        captive_view_window_build(&rotated, &window);
+        viewport_render_original_descriptors(&window, atlas, second,
+                                             CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+        if (memcmp(first, second, sizeof(first)) != 0) return true;
+    }
+    return false;
+}
+
 static bool captive_native_route_check(GameState *gs,
                                        Automap *automap_state,
                                        CreatureList *creatures,
@@ -4909,6 +4949,13 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 3u &&
                        gs.mode == STATE_GAME && gs.num_levels > 0) {
+                if (!captive_native_view_check(&gs, &atlas)) {
+                    fprintf(stderr, "Native dungeon viewport check failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                printf("Flow check: native viewport rendering and rotation verified\n");
                 captive_flow_check_entry_x = gs.party_x;
                 captive_flow_check_entry_y = gs.party_y;
                 const SDL_Keycode keys[] = {SDLK_F1};
