@@ -368,3 +368,20 @@ work-segment state and registers and reads back the result, so each transcribed
 routine is checked against the real GM code in isolation before assembly (the same
 method used for the 0x129 translator).  Full-pass target: map1048 non-zero/checksum
 after 0xD12 — m1 550/0x42D6, m2 280/0x17FE, m3 191/0x10DE.
+
+## CAPPO spawn template lookup
+
+GM's eight-byte instance fields are inputs to CAPPO's placement routine.
+At `CS:99C5` the routine tests a group flag, compares a masked instance
+byte against a direction-dependent table, and at `CS:9A26` follows the
+candidate-indexed pointer table. The pointed-to records have a count and
+five-byte rows. A signed count takes a separate branch. The native decoder
+now reads this structure from the authenticated local CAPPO load module.
+It preserves the row bytes without assigning unverified meanings to them.
+
+`captive_navigation_exe_check --spawn-templates CAPPO.EXE` checks the
+pointer table and reports populated, empty and special entries without
+exporting original data. The decoder is not yet used to populate the dungeon.
+The direction filter, random state, special branch and packed subcell
+placement still need to be verified together before replacing the current
+compatibility importer.

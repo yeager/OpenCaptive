@@ -1,5 +1,6 @@
 #include "pl5_decoder.h"
 #include "captive_cappo_navigation_data.h"
+#include "captive_cappo_spawn_data.h"
 
 #include "captive_dos_map.h"
 #include "captive_navigation.h"
@@ -315,7 +316,34 @@ static int check_gm_handoff(const char *exe_path, const char *dump_path,
     return ok ? 0 : 1;
 }
 
+static int report_spawn_templates(const char *path) {
+    size_t exe_size = 0u, module_size = 0u;
+    uint8_t *exe = read_file(path, &exe_size), *module = NULL;
+    if (!exe || !captive_cappo_load_module_from_exe(
+            exe, exe_size, &module, &module_size)) {
+        free(exe);
+        return 1;
+    }
+    unsigned empty = 0u, populated = 0u, special = 0u, rejected = 0u;
+    for (unsigned i = 0; i < CAPTIVE_CAPPO_SPAWN_CANDIDATES; ++i) {
+        CaptiveCappoSpawnTemplate decoded;
+        if (!captive_cappo_spawn_template_decode(module, module_size,
+                                                   (uint8_t)i, &decoded))
+            ++rejected;
+        else if (decoded.special_path) ++special;
+        else if (decoded.count == 0u) ++empty;
+        else ++populated;
+    }
+    printf("CAPPO spawn templates: populated=%u empty=%u special=%u rejected=%u\n",
+           populated, empty, special, rejected);
+    free(module);
+    free(exe);
+    return populated > 0u && empty > 0u && special == 1u && rejected == 0u ? 0 : 1;
+}
+
 int main(int argc, char **argv) {
+    if (argc == 3 && strcmp(argv[1], "--spawn-templates") == 0)
+        return report_spawn_templates(argv[2]);
     if ((argc == 4 || argc == 5) && strcmp(argv[1], "--gm-handoff") == 0)
         return check_gm_handoff(argv[2], argv[3], argc == 5 ? argv[4] : NULL);
     if (argc == 3 && strcmp(argv[1], "--starting-energy") == 0)
@@ -334,8 +362,10 @@ int main(int argc, char **argv) {
                 "       %s --styles CAPPO.EXE\n"
                 "       %s --transit-tables CAPPO.EXE\n"
                 "       %s --starting-energy CAPPO.EXE\n"
+                "       %s --spawn-templates CAPPO.EXE\n"
                 "       %s --flight-route CAPPO.EXE\n"
                 "       %s --gm-handoff CAPPO.EXE MEMDUMP.BIN [navigation-DS-hex]\n",
+                argv[0],
                 argv[0],
                 argv[0],
                 argv[0],

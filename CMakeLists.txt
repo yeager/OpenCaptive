@@ -497,6 +497,11 @@ add_executable(test_save_thumbnail tests/test_save_thumbnail.c src/engine/save_t
 target_include_directories(test_save_thumbnail PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME save_thumbnail COMMAND test_save_thumbnail)
 
+add_executable(test_cappo_spawn_data tests/test_cappo_spawn_data.c
+    src/data/captive_cappo_spawn_data.c)
+target_include_directories(test_cappo_spawn_data PRIVATE ${CMAKE_SOURCE_DIR}/include)
+add_test(NAME cappo_spawn_data COMMAND test_cappo_spawn_data)
+
 add_executable(test_holamap tests/test_holamap.c
     src/engine/captive_landing.c src/engine/captive_navigation.c
     src/engine/captive_navigation_labels.c
@@ -886,6 +891,7 @@ target_include_directories(captive_navigation_points_check PRIVATE
 # in-memory threshold decoding while withholding all original table values.
 add_executable(captive_navigation_exe_check
     tools/captive_navigation_exe_check.c
+    src/data/captive_cappo_spawn_data.c
     src/engine/captive_navigation.c
     src/data/captive_cappo_navigation_data.c src/data/captive_dos_map.c
     src/data/sha256.c
