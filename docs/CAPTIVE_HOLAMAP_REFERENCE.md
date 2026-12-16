@@ -643,3 +643,12 @@ calculation. A local instruction-emulation comparison matched the three
 derived words for 100 synthetic inputs. The later GM handoff can transform
 these values, so the first-base GM parameters remain independently verified.
 The general surface-selection UI and subsequent base handoffs remain open.
+
+## Native landing target resolution
+
+The native landing resolver searches the original A and B point sets in
+CAPPO order, applies the typed marker projection gate, and derives the surface
+selection and GM handoff words for the resolved point. Duplicate coordinates
+retain the first entry's precedence. Tests cover both sets and rejected
+duplicates. Native dungeon entry remains restricted to the verified first-base
+checkpoint while other entry positions and runtime states are investigated.

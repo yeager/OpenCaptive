@@ -86,6 +86,14 @@ bool holamap_route_point_under_cursor(const Holamap *hm,
  * gate to one original point-table entry. */
 bool holamap_landing_point_under_cursor(const Holamap *hm,
                                         uint16_t point_index);
+/* Resolve the first matching point and apply CAPPO's typed landing gate. */
+bool holamap_landing_target_under_cursor(const Holamap *hm,
+                                         uint16_t *point_index);
+/* Resolve the selected marker into CAPPO's surface and GM handoff words. */
+bool holamap_landing_handoff_under_cursor(
+    const Holamap *hm, uint16_t *point_index,
+    CaptiveNavigationSurfaceSelection *selection,
+    CaptiveNavigationGmHandoff *handoff);
 /* Record an authentic route target at the fixed cursor. */
 bool holamap_set_flight_target(Holamap *hm);
 void holamap_set_reference_frame(Holamap *hm, const uint8_t *rgba,

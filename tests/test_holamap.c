@@ -185,6 +185,8 @@ static void test_landing_gate_uses_cappo_ddef_projection(void) {
     hm.navigation.y = 4684;
 
     assert(holamap_landing_point_under_cursor(&hm, 1));
+    uint16_t resolved = UINT16_MAX;
+    assert(holamap_landing_target_under_cursor(&hm, &resolved) && resolved == 1);
     hm.navigation.x = 592;
     assert(holamap_landing_point_under_cursor(&hm, 1));
     hm.navigation.x = 600;
@@ -197,6 +199,38 @@ static void test_landing_gate_uses_cappo_ddef_projection(void) {
     points.metadata_a[0].type = 0;
     holamap_set_navigation_points(&hm, &points);
     assert(!holamap_landing_point_under_cursor(&hm, 1));
+    assert(!holamap_landing_target_under_cursor(&hm, &resolved));
+    assert(resolved == 1); /* Failed lookups leave the output unchanged. */
+}
+
+static void test_landing_target_resolves_set_b_and_duplicate_precedence(void) {
+    Holamap hm;
+    CaptiveNavigationPointSets points = {0};
+    holamap_init(&hm, 1);
+    points.set_b[0] = (CaptiveNavigationPoint){-512, -4608};
+    points.metadata_b[0] = (CaptiveNavigationPointMetadata){
+        .marker_x = 15, .marker_y = 15, .type = 2, .flags = 2,
+    };
+    holamap_set_navigation_points(&hm, &points);
+    hm.navigation.scale = 0;
+    hm.navigation.x = 580;
+    hm.navigation.y = 4660;
+    uint16_t resolved = UINT16_MAX;
+    assert(holamap_landing_target_under_cursor(&hm, &resolved) && resolved == 51);
+    assert(holamap_landing_point_under_cursor(&hm, 51));
+    CaptiveNavigationSurfaceSelection selection;
+    CaptiveNavigationGmHandoff handoff;
+    assert(holamap_landing_handoff_under_cursor(&hm, &resolved, &selection, &handoff));
+    assert(resolved == 51 && selection.action == 2);
+    assert(handoff.ax == 12 && handoff.bx == 200 && handoff.cx == 6 && handoff.dx == 1);
+    points.set_a[4] = points.set_b[0];
+    holamap_set_navigation_points(&hm, &points);
+    assert(!holamap_landing_target_under_cursor(&hm, &resolved));
+    assert(!holamap_landing_handoff_under_cursor(&hm, &resolved, &selection, &handoff));
+    points.metadata_a[4] = points.metadata_b[0];
+    holamap_set_navigation_points(&hm, &points);
+    assert(holamap_landing_target_under_cursor(&hm, &resolved) && resolved == 5);
+    assert(!holamap_landing_point_under_cursor(&hm, 51));
 }
 
 static void test_rejected_route_clears_previous_target(void) {
@@ -795,6 +829,7 @@ int main(void) {
     test_navigation_route_point_uses_cappo_table_index();
     test_route_requires_exact_original_cursor_match();
     test_landing_gate_uses_cappo_ddef_projection();
+    test_landing_target_resolves_set_b_and_duplicate_precedence();
     test_rejected_route_clears_previous_target();
     test_zoom_is_clamped();
     test_cappo_pan_and_zoom_transform();

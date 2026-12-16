@@ -167,40 +167,28 @@ static int16_t holamap_cappo_point_coordinate(uint16_t cursor,
     return (int16_t)holamap_signed_word(base);
 }
 
-bool holamap_landing_point_under_cursor(const Holamap *hm,
-                                        uint16_t point_index) {
-    if (!hm || !hm->navigation_points_valid || point_index == 0u ||
-        point_index > CAPTIVE_NAVIGATION_POINT_A_COUNT +
-                      CAPTIVE_NAVIGATION_POINT_B_COUNT ||
+bool holamap_landing_target_under_cursor(const Holamap *hm,
+                                          uint16_t *point_index) {
+    if (!hm || !point_index || !hm->navigation_points_valid ||
         hm->navigation.scale > 8u)
-        return false;
-
-    CaptiveNavigationPoint point;
-    CaptiveNavigationPointMetadata metadata;
-    size_t index = (size_t)point_index - 1u;
-    if (index < CAPTIVE_NAVIGATION_POINT_A_COUNT) {
-        point = hm->navigation_points.set_a[index];
-        metadata = hm->navigation_points.metadata_a[index];
-    } else {
-        point = hm->navigation_points.set_b[
-            index - CAPTIVE_NAVIGATION_POINT_A_COUNT];
-        metadata = hm->navigation_points.metadata_b[
-            index - CAPTIVE_NAVIGATION_POINT_A_COUNT];
-    }
-    if (metadata.type == 0u)
         return false;
 
     int16_t selected_x = holamap_cappo_point_coordinate(
         hm->navigation.x, CAPPO_NAVIGATION_CURSOR_X, hm->navigation.scale);
     int16_t selected_y = holamap_cappo_point_coordinate(
         hm->navigation.y, CAPPO_NAVIGATION_CURSOR_Y, hm->navigation.scale);
-    if (selected_x != point.x || selected_y != point.y)
-        return false;
+
+    /* CAPPO searches set A before set B and stops at the first coordinate
+     * match, including entries without a landing marker. */
     uint16_t resolved_index = 0u;
+    CaptiveNavigationPoint point = {0};
+    CaptiveNavigationPointMetadata metadata = {0};
     for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
         if (hm->navigation_points.set_a[i].x == selected_x &&
             hm->navigation_points.set_a[i].y == selected_y) {
             resolved_index = (uint16_t)(i + 1u);
+            point = hm->navigation_points.set_a[i];
+            metadata = hm->navigation_points.metadata_a[i];
             break;
         }
     }
@@ -210,11 +198,13 @@ bool holamap_landing_point_under_cursor(const Holamap *hm,
                 hm->navigation_points.set_b[i].y == selected_y) {
                 resolved_index = (uint16_t)(i +
                     CAPTIVE_NAVIGATION_POINT_A_COUNT + 1u);
+                point = hm->navigation_points.set_b[i];
+                metadata = hm->navigation_points.metadata_b[i];
                 break;
             }
         }
     }
-    if (resolved_index != point_index)
+    if (resolved_index == 0u || metadata.type == 0u)
         return false;
 
     int32_t cursor_world_x = (holamap_signed_word(hm->navigation.x) -
@@ -233,7 +223,7 @@ bool holamap_landing_point_under_cursor(const Holamap *hm,
      * as a close Euclidean distance. */
     int32_t marker_x = (int32_t)metadata.marker_x - 0x0F;
     int32_t marker_y = (int32_t)metadata.marker_y - 0x0F;
-    if (point_index <= 0x32u) {
+    if (resolved_index <= 0x32u) {
         marker_x *= 2;
         marker_y *= 2;
     }
@@ -241,8 +231,19 @@ bool holamap_landing_point_under_cursor(const Holamap *hm,
                                      cursor_world_x + 4);
     uint16_t residual_y = (uint16_t)((int32_t)point.y + marker_y +
                                      cursor_world_y + 4);
-    return residual_x <= 8u && residual_y <= 8u;
+    if (residual_x > 8u || residual_y > 8u)
+        return false;
+    *point_index = resolved_index;
+    return true;
 }
+
+bool holamap_landing_point_under_cursor(const Holamap *hm,
+                                        uint16_t point_index) {
+    uint16_t resolved;
+    return holamap_landing_target_under_cursor(hm, &resolved) &&
+           resolved == point_index;
+}
+
 
 bool holamap_set_flight_target(Holamap *hm) {
     if (!hm) return false;

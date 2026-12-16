@@ -48,6 +48,7 @@ set(OPENCAPTIVE_SOURCES
     src/engine/map_gen.c
     src/engine/captive_view_window.c
     src/engine/captive_navigation.c
+    src/engine/captive_landing.c
     src/engine/captive_navigation_labels.c
     src/engine/captive_navigation_points.c
     src/engine/captive_iris.c
@@ -494,6 +495,7 @@ target_link_libraries(test_save_load PRIVATE SDL3::SDL3)
 add_test(NAME save_load COMMAND test_save_load)
 
 add_executable(test_holamap tests/test_holamap.c
+    src/engine/captive_landing.c src/engine/captive_navigation.c
     src/engine/captive_navigation_labels.c
     src/render/holamap.c src/engine/captive_data.c
     src/data/captive_dos_map.c src/data/dos_vga_reference.c

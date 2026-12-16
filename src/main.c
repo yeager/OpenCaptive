@@ -1613,25 +1613,20 @@ static void music_play_for_game(const GameState *gs, MusicTrack track) {
 static bool captive_native_land(GameState *gs, Automap *automap_state,
                                 CreatureList *creatures,
                                 PuzzleList *puzzles) {
+    uint16_t landing_index;
+    CaptiveNavigationSurfaceSelection selection;
+    CaptiveNavigationGmHandoff handoff;
     if (!gs || !automap_state || !creatures || !puzzles ||
         captive_live_session_active || !captive_orbit_arrived ||
         !captive_cappo_descriptors_ready() ||
-        gs->mission != 1 || captive_native_flight.route_index != 1u ||
-        captive_holamap.navigation.scale != 0u ||
-        !holamap_landing_point_under_cursor(&captive_holamap, 1u))
+        !holamap_landing_handoff_under_cursor(&captive_holamap, &landing_index,
+                                               &selection, &handoff) ||
+        landing_index != captive_native_flight.route_index ||
+        gs->mission != 1 || landing_index != 1u ||
+        captive_holamap.navigation.scale != 0u)
         return false;
 
-    CaptiveNavigationSurfaceSelection selection;
-    CaptiveNavigationGmHandoff handoff;
-    const CaptiveNavigationPointMetadata *marker =
-        &captive_holamap.navigation_points.metadata_a[0];
-    if (!captive_holamap.navigation_points_valid ||
-        captive_holamap.seed > UINT16_MAX || marker->type != 1u ||
-        !captive_navigation_surface_selection((uint16_t)captive_holamap.seed,
-                                                1u, 0u, marker->type,
-                                                marker->flags,
-                                                &selection) ||
-        !captive_navigation_gm_handoff(&selection, &handoff) ||
+    if (selection.action != 1u ||
         handoff.ax != 0u || handoff.bx != 0u ||
         handoff.cx != 2u || handoff.dx != 0u)
         return false;
