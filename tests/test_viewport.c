@@ -391,6 +391,19 @@ int main(void) {
         }
     }
     gs.party_dir = DIR_NORTH;
+    /* Both open foreground and locked background iris controls project onto
+     * this pixel. The foreground control is drawn last and must receive it. */
+    gs.levels[0].cells[9][10].type = CELL_IRIS_OPEN;
+    gs.levels[0].cells[8][10].type = CELL_IRIS_LOCKED_0;
+    {
+        int hit_x = -1, hit_y = -1;
+        unsigned corner = 4u;
+        assert(viewport_iris_button_at(&gs, CAPTIVE_VIEWPORT_X + 63,
+            CAPTIVE_VIEWPORT_Y + 45, &hit_x, &hit_y, &corner));
+        assert(hit_x == 10 && hit_y == 9 && corner == 0u);
+    }
+    gs.levels[0].cells[9][10].type = CELL_FLOOR;
+    gs.levels[0].cells[8][10].type = CELL_FLOOR;
     gs.levels[0].cells[9][10].type = CELL_WALL;
     gs.levels[0].cells[10][10].ornament[DIR_NORTH] = ORNAMENT_BUTTON;
 

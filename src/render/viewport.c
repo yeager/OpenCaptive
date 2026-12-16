@@ -451,7 +451,9 @@ bool viewport_iris_button_at(const GameState *gs, int canvas_x, int canvas_y,
     static const int lat_dy[4] = {0, 1, 0, -1};
     int direction = (int)gs->party_dir;
 
-    for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
+    /* Rendering proceeds from far to near. Resolve overlapping controls in
+     * the reverse order so a distant iris cannot steal a foreground click. */
+    for (int i = CAPTIVE_VISIBLE_CELL_COUNT - 1; i >= 0; --i) {
         if (window.hidden[i]) continue;
         CellType type = window.visible[i].type;
         if (!captive_iris_is_locked(type) && !captive_iris_is_open(type)) continue;
