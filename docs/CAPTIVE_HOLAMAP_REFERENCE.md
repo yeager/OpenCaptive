@@ -573,3 +573,28 @@ position, and at least one adjacent move succeeded. The import keeps GM
 parameters and entity data unresolved, so this does not establish combat or
 full campaign parity. The normal native path still uses its separate GM
 generator handoff.
+
+
+## Native renderer comparison
+
+The local diagnostic below compares the application's point renderer against
+a paired CAPPO VGA capture. The opening dump must be from the same Mission
+0001 session at scale 8. The target dump may be a subsequent pan or zoom.
+
+```sh
+build/captive_holamap_pan_check --native-frame LOCAL_CAPPO.EXE OPENING_DUMP TARGET_DUMP
+```
+
+The check uses the project's indexed VGA palette for both frames and reports
+differences in the 144×112 map window. It reports missed and extra changes
+relative to the opening frame. It exits unsuccessfully when pixels differ.
+This is a diagnostic of the native point renderer using the opening VGA frame
+as its background. It does not verify the application's PNG reference or
+the rest of the screen.
+
+A local zoom sweep found zero differences at the unchanged opening scale
+and differences at scales 7, 6 and 5. In particular, indexed black pixels
+at projected opening positions cannot provide a reliable source of point
+colors. The native renderer still needs source-backed color handling and
+the scale-5 metadata continuation before these zooms can be considered
+pixel-verified. Keep captures local and remove them after checking.

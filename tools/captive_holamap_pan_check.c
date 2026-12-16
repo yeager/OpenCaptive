@@ -4,6 +4,7 @@
 #include "dos_vga_reference.h"
 #include "holamap.h"
 #include "png_loader.h"
+#include "pl5_decoder.h"
 #include "stb_image.h"
 
 #include <stdio.h>
@@ -40,7 +41,111 @@ static bool accepted_single_pan(const CaptiveDosNavigationState *before,
            (dx == 0 && dy == 4) || (dx == 0 && dy == -4);
 }
 
+/* Compare native projection with a paired live VGA capture. Use the opening
+ * indexed frame as the reference so screenshot scaling and RGB conversion
+ * cannot introduce unrelated differences. All captures remain caller-owned. */
+static int check_native_frame(const char *exe_path, const char *opening_path,
+                              const char *dump_path) {
+    size_t exe_size = 0, opening_size = 0, dump_size = 0;
+    uint8_t *exe = read_file(exe_path, &exe_size);
+    uint8_t *opening = read_file(opening_path, &opening_size);
+    uint8_t *dump = read_file(dump_path, &dump_size);
+    uint8_t *rgba = malloc(DOS_VGA_FRAME_SIZE * 4u);
+    uint32_t expected[DOS_VGA_FRAME_SIZE], actual[DOS_VGA_FRAME_SIZE];
+    CaptiveDosNavigationState state, opening_state;
+    CaptiveDosNavigationCallbacks a, b;
+    CaptiveDosNavigationRelativePoint vectors[8];
+    uint16_t six[CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT];
+    uint16_t symmetric[CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_SET_COUNT]
+                      [CAPTIVE_DOS_NAV_SYMMETRIC_PATTERN_MAX_COUNT];
+    uint8_t masks[8];
+    CaptiveNavigationPoint displacement[CAPTIVE_NAVIGATION_POINT_B_VARIANT_COUNT];
+    CaptiveNavigationPointSets points;
+    uint16_t seed;
+    int result = 1;
+    if (!exe || !opening || !dump || !rgba ||
+        opening_size != DOS_VGA_MEMORY_SIZE ||
+        !captive_cappo_navigation_data_from_exe(exe, exe_size, &seed, displacement) ||
+        !captive_navigation_points_generate(seed, displacement, &points) ||
+        !captive_cappo_navigation_render_data_from_exe(
+            exe, exe_size, &a, &b, masks, vectors, six, symmetric) ||
+        !captive_dos_navigation_decode(opening, opening_size, 0x1663, &opening_state) ||
+        opening_state.scale != 8u ||
+        !captive_dos_navigation_decode(dump, dump_size, 0x1663, &state) ||
+        !dos_vga_reference_decode(dump, dump_size, expected, DOS_VGA_FRAME_SIZE)) {
+        fprintf(stderr, "Invalid native frame inputs\n");
+        goto done;
+    }
+    for (size_t i = 0; i < DOS_VGA_FRAME_SIZE; ++i) {
+        uint32_t color = pl5_default_palette[opening[DOS_VGA_FRAME_OFFSET + i] & 31u];
+        rgba[4*i] = (uint8_t)(color >> 16);
+        rgba[4*i+1] = (uint8_t)(color >> 8);
+        rgba[4*i+2] = (uint8_t)color;
+        rgba[4*i+3] = 0xff;
+    }
+    CaptiveDosNavigationMapPoint projected_input[CAPTIVE_NAVIGATION_POINT_A_COUNT];
+    CaptiveDosNavigationScreenPoint projected[CAPTIVE_NAVIGATION_POINT_A_COUNT];
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
+        projected_input[i] = (CaptiveDosNavigationMapPoint){
+            .world_x = points.set_a[i].x, .world_y = points.set_a[i].y};
+    size_t visible = 0, nonblack = 0;
+    if (captive_dos_navigation_points_project(projected_input,
+            CAPTIVE_NAVIGATION_POINT_A_COUNT, &opening_state, projected,
+            CAPTIVE_NAVIGATION_POINT_A_COUNT)) {
+        for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
+            if (!projected[i].visible || projected[i].x >= 144u ||
+                projected[i].y >= 112u) continue;
+            ++visible;
+            size_t at = DOS_VGA_FRAME_OFFSET +
+                (projected[i].y + 35u) * DOS_VGA_FRAME_WIDTH + projected[i].x + 3u;
+            if (pl5_default_palette[opening[at] & 31u] & 0x00ffffffu) ++nonblack;
+        }
+    }
+    printf("Opening scale=%u offset=(%u,%u) seed=%u visible=%zu colored=%zu\n",
+           opening_state.scale, opening_state.x, opening_state.y, seed, visible, nonblack);
+    Holamap hm;
+    holamap_init(&hm, 1);
+    holamap_set_reference_frame(&hm, rgba, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+    holamap_set_navigation_points(&hm, &points);
+    holamap_set_eight_point_pattern(&hm, vectors);
+    holamap_set_six_point_pattern(&hm, six);
+    holamap_set_symmetric_patterns(&hm, symmetric);
+    while (hm.navigation.scale > state.scale) holamap_zoom_in(&hm);
+    hm.navigation = state;
+    size_t base = 0x1663u * 16u;
+    hm.navigation_symbol_mode = dump[base + 0xC442u];
+    hm.navigation_symbol_limit = (uint16_t)(dump[base + 0xC444u] |
+                                    ((uint16_t)dump[base + 0xC445u] << 8));
+    memset(actual, 0, sizeof(actual));
+    holamap_render(&hm, actual, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+    size_t differences = 0, original_changes = 0, native_changes = 0;
+    size_t missed = 0, extra = 0;
+    for (int y = 35; y < 147; ++y)
+        for (int x = 3; x < 147; ++x) {
+            size_t i = (size_t)y * DOS_VGA_FRAME_WIDTH + (size_t)x;
+            uint32_t before = pl5_default_palette[opening[DOS_VGA_FRAME_OFFSET + i] & 31u];
+            if (expected[i] != before) ++original_changes;
+            if (actual[i] != before) ++native_changes;
+            if (actual[i] != expected[i]) {
+                ++differences;
+                if (actual[i] == before) ++missed;
+                if (expected[i] == before) ++extra;
+            }
+        }
+    printf("Native scale-%u differences=%zu original changes=%zu native changes=%zu missed=%zu extra=%zu\n",
+           state.scale, differences, original_changes, native_changes, missed, extra);
+    result = differences ? 1 : 0;
+done:
+    free(rgba);
+    free(dump);
+    free(opening);
+    free(exe);
+    return result;
+}
+
 int main(int argc, char **argv) {
+    if (argc == 5 && strcmp(argv[1], "--native-frame") == 0)
+        return check_native_frame(argv[2], argv[3], argv[4]);
     if (argc == 4 &&
         (strcmp(argv[1], "--callback-frame") == 0 ||
          strcmp(argv[1], "--scale3-frame") == 0)) {
