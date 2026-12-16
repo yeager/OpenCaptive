@@ -356,6 +356,17 @@ static bool captive_dos_memory_has_arrived_route(const uint8_t *memory) {
 
 static void captive_holamap_reset(uint32_t mission_seed, uint16_t discovery_mask);
 
+static void automap_restore_captive(Automap *map, const GameState *gs) {
+    automap_init(map);
+    if (!map || !gs || gs->game_type != GAME_CAPTIVE ||
+        gs->num_levels < 0 || gs->num_levels > MAX_LEVELS) return;
+    for (int level = 0; level < gs->num_levels; ++level)
+        for (int y = 0; y < MAP_HEIGHT; ++y)
+            for (int x = 0; x < MAP_WIDTH; ++x)
+                if (gs->levels[level].cells[y][x].flags & MAP_CELL_FLAG_VISITED)
+                    automap_mark(map, level, x, y);
+}
+
 static void captive_accept_live_frame(GameState *gs,
                                       const uint8_t *memory) {
     if (!gs || gs->game_type != GAME_CAPTIVE || !memory ||
@@ -3503,7 +3514,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                      * host time accumulated while playing the old position. */
                     memset(&captive_native_move_clock, 0,
                            sizeof(captive_native_move_clock));
-                    if (automap_state) automap_init(automap_state);
+                    if (automap_state) automap_restore_captive(automap_state, gs);
                 }
             } else {
                 fprintf(stderr, "Could not construct Captive save path\n");
@@ -5060,7 +5071,7 @@ int main(int argc, char *argv[]) {
                                         "opencaptive.sav", spath, sizeof(spath)))
                                     loaded = load_game(&gs, &creatures, &puzzles, spath);
                                 if (loaded) {
-                                    automap_init(&automap_state);
+                                    automap_restore_captive(&automap_state, &gs);
                                     music_play_for_game(&gs, MUSIC_BASE);
                                     gs.mode = STATE_GAME;
                                 } else {

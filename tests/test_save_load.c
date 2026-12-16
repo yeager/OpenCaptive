@@ -65,7 +65,7 @@ static void test_round_trip(void) {
     saved.levels[0].cells[7][9].type = CELL_FLOOR;
 
     assert(save_game(&saved, &saved_creatures, &saved_puzzles, save_path));
-    /* Version 13 is a fixed little-endian stream, not a dump of C structs.
+    /* Version 14 is a fixed little-endian stream, not a dump of C structs.
      * Check the public header bytes so a future refactor cannot silently
      * reintroduce architecture-dependent saves. */
     FILE *encoded = fopen(save_path, "rb");
@@ -74,7 +74,7 @@ static void test_round_trip(void) {
     assert(fread(header_prefix, 1, sizeof(header_prefix), encoded) == sizeof(header_prefix));
     assert(header_prefix[0] == 'V' && header_prefix[1] == 'S' &&
            header_prefix[2] == 'C' && header_prefix[3] == 'O');
-    assert(header_prefix[4] == 13 && header_prefix[5] == 0 &&
+    assert(header_prefix[4] == 14 && header_prefix[5] == 0 &&
            header_prefix[6] == 0 && header_prefix[7] == 0);
     assert(header_prefix[12] == 17 && header_prefix[13] == 0 &&
            header_prefix[14] == 0 && header_prefix[15] == 0);
@@ -390,6 +390,8 @@ static void test_native_captive_moved_party_round_trip(void) {
     test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.party_x == moved_x && loaded.party_y == moved_y);
+    assert(loaded.levels[0].cells[moved_y][moved_x].flags & MAP_CELL_FLAG_VISITED);
+    assert(loaded.levels[0].cells[entry_y][entry_x].flags & MAP_CELL_FLAG_VISITED);
     assert((loaded.levels[0].cells[moved_y][moved_x].flags & 0x80u) != 0u);
     assert(loaded.party_dir == saved_dir && loaded.party_dir == entry_dir);
     assert(loaded.captive_gm_ax == 0x15);
@@ -500,13 +502,19 @@ static unsigned char *read_saved_bytes(long *length) {
     assert(bytes != NULL && fread(bytes, 1, (size_t)*length, file) == (size_t)*length);
     assert(fclose(file) == 0);
     /* Compatibility fixtures below start with the v12 wire layout. */
-    assert(bytes[4] == 13 && *length >= 88 + 4 * 72);
+    assert(bytes[4] == 14 && *length >= 88 + 4 * 72);
     for (size_t i = 0; i < 4; ++i)
         memmove(bytes + 88 + i * 71, bytes + 88 + i * 72, 71);
     memmove(bytes + 88 + 4 * 71, bytes + 88 + 4 * 72,
             (size_t)*length - (88 + 4 * 72));
     *length -= 4;
     bytes[4] = 12;
+    /* Earlier versions stored only the cell type in this byte. */
+    size_t cell_start = 88u + 4u * 71u;
+    size_t cell_count = (size_t)bytes[40] * MAP_WIDTH * MAP_HEIGHT;
+    assert((size_t)*length >= cell_start + cell_count * 8u);
+    for (size_t i = 0; i < cell_count; ++i)
+        bytes[cell_start + i * 8u] &= 0x7Fu;
     return bytes;
 }
 
@@ -1220,7 +1228,30 @@ static void test_binary_lever_hint_uses_bit_zero(void) {
     assert(strcmp(hint, "Solution: OFF") == 0);
 }
 
+static void test_v13_save_compatibility(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
+    for (int y = 0; y < MAP_HEIGHT; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x)
+            saved.levels[0].cells[y][x].flags &= (uint8_t)~MAP_CELL_FLAG_VISITED;
+    saved.move_cooldown = 2;
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    FILE *file = fopen(save_path, "r+b");
+    assert(file && fseek(file, 4, SEEK_SET) == 0);
+    assert(fputc(13, file) == 13 && fclose(file) == 0);
+    assert(save_game_is_captive_dungeon(save_path));
+    test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.move_cooldown == 2);
+    assert(!(loaded.levels[0].cells[loaded.party_y][loaded.party_x].flags &
+             MAP_CELL_FLAG_VISITED));
+}
+
 int main(void) {
+    test_v13_save_compatibility();
     test_save_header_identifies_dungeon_continue();
     test_round_trip();
     test_native_captive_landing_round_trip();

@@ -224,6 +224,7 @@ static bool new_captive_mission_with_gm(
 
     gs->party_x = entry_x;
     gs->party_y = entry_y;
+    gs->levels[0].cells[entry_y][entry_x].flags |= MAP_CELL_FLAG_VISITED;
     /* The verified CAPPO landing checkpoints face south. */
     gs->party_dir = DIR_SOUTH;
     gs->mode = STATE_GAME;
@@ -270,6 +271,8 @@ bool game_state_relocate_party(GameState *gs, int x, int y) {
             origin->flags = (uint8_t)((origin->flags & (uint8_t)~0x80u) |
                                       (origin->captive_code & 0x80u));
         if (target->gm_source_type != UINT16_MAX) target->flags |= 0x80u;
+        origin->flags |= MAP_CELL_FLAG_VISITED;
+        target->flags |= MAP_CELL_FLAG_VISITED;
     }
     gs->party_x = x;
     gs->party_y = y;

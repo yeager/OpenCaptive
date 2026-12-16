@@ -13,7 +13,9 @@
 #include <string.h>
 
 #define SAVE_MAGIC 0x4F435356  // "OCSV" - OpenCaptive Save
-#define SAVE_VERSION 13
+#define SAVE_VERSION 14
+#define SAVE_VERSION_VISITED 14
+#define SAVE_VERSION_COOLDOWN 13
 #define SAVE_VERSION_PREVIOUS_CHARACTER 12
 #define SAVE_VERSION_PREVIOUS_IRIS 11
 #define SAVE_VERSION_IRIS 11
@@ -274,7 +276,8 @@ static bool read_header(FILE *f, SaveHeader *hdr) {
     if (!read_u32_le(f, &first[0]) || !read_u32_le(f, &first[1])) return false;
     hdr->magic = first[0];
     hdr->version = first[1];
-    if (hdr->version == SAVE_VERSION || hdr->version == SAVE_VERSION_PREVIOUS_CHARACTER ||
+    if (hdr->version == SAVE_VERSION || hdr->version == SAVE_VERSION_COOLDOWN ||
+        hdr->version == SAVE_VERSION_PREVIOUS_CHARACTER ||
         hdr->version == SAVE_VERSION_PREVIOUS_IRIS ||
         hdr->version == SAVE_VERSION_PREVIOUS_NAME_16 || hdr->version == 8u ||
         hdr->version == SAVE_VERSION_CELLS_RAW ||
@@ -435,7 +438,8 @@ bool save_game_is_captive_dungeon(const char *path) {
     if (!f) return false;
     SaveHeader hdr;
     bool valid = read_header(f, &hdr) && hdr.magic == SAVE_MAGIC &&
-        (hdr.version == SAVE_VERSION || hdr.version == SAVE_VERSION_PREVIOUS_CHARACTER ||
+        (hdr.version == SAVE_VERSION || hdr.version == SAVE_VERSION_COOLDOWN ||
+         hdr.version == SAVE_VERSION_PREVIOUS_CHARACTER ||
          hdr.version == SAVE_VERSION_PREVIOUS_IRIS ||
          hdr.version == SAVE_VERSION_PREVIOUS_NAME_16 || hdr.version == 8u ||
          hdr.version == SAVE_VERSION_CELLS_RAW ||
@@ -740,7 +744,10 @@ bool save_game(const GameState *gs, const CreatureList *creatures,
         for (int y = 0; y < MAP_HEIGHT; y++) {
             for (int x = 0; x < MAP_WIDTH; x++) {
                 uint8_t cell_state[4] = {
-                    (uint8_t)gs->levels[i].cells[y][x].type,
+                    (uint8_t)(gs->levels[i].cells[y][x].type |
+                        ((gs->game_type == GAME_CAPTIVE &&
+                          (gs->levels[i].cells[y][x].flags & MAP_CELL_FLAG_VISITED))
+                            ? 0x80u : 0u)),
                     gs->levels[i].cells[y][x].item_id,
                     gs->levels[i].cells[y][x].captive_code,
                     gs->levels[i].cells[y][x].captive_aux
@@ -787,7 +794,8 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     SaveHeader hdr;
     if (!read_header(f, &hdr)) { fclose(f); return false; }
     if (hdr.magic != SAVE_MAGIC ||
-        (hdr.version != SAVE_VERSION && hdr.version != SAVE_VERSION_PREVIOUS_CHARACTER &&
+        (hdr.version != SAVE_VERSION && hdr.version != SAVE_VERSION_COOLDOWN &&
+         hdr.version != SAVE_VERSION_PREVIOUS_CHARACTER &&
          hdr.version != SAVE_VERSION_PREVIOUS_IRIS &&
          hdr.version != SAVE_VERSION_PREVIOUS_NAME_16 && hdr.version != 8u &&
          hdr.version != SAVE_VERSION_CELLS_RAW &&
@@ -861,7 +869,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
 
     if (hdr.version >= SAVE_VERSION_PREVIOUS) {
         for (size_t i = 0; i < sizeof(restored->droids) / sizeof(restored->droids[0]); ++i) {
-            bool read_ok = hdr.version >= SAVE_VERSION
+            bool read_ok = hdr.version >= SAVE_VERSION_COOLDOWN
                 ? read_droid_v8(f, &restored->droids[i])
                 : hdr.version >= SAVE_VERSION_DROID_CHARACTER
                 ? read_droid_v7(f, &restored->droids[i])
@@ -921,7 +929,11 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                 uint8_t type;
                 uint8_t max_cell_type = hdr.version >= SAVE_VERSION_IRIS
                     ? CELL_IRIS_OPEN : CELL_PIT;
-                if (fread(&type, 1, 1, f) != 1 || type > max_cell_type)
+                if (fread(&type, 1, 1, f) != 1) LOAD_FAIL();
+                bool visited = hdr.version >= SAVE_VERSION_VISITED &&
+                               hdr.game_type == GAME_CAPTIVE && (type & 0x80u);
+                if (visited) type &= 0x7Fu;
+                if (type > max_cell_type)
                     LOAD_FAIL();
                 restored->levels[i].cells[y][x].type = (CellType)type;
                 if (hdr.version >= SAVE_VERSION_RAW) {
@@ -937,8 +949,9 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                         LOAD_FAIL();
                     /* Raw map marker bits are the baseline for live party
                      * markers, including cells away from the party. */
-                    restored->levels[i].cells[y][x].flags =
-                        restored->levels[i].cells[y][x].captive_code & 0x80u;
+                    restored->levels[i].cells[y][x].flags = (uint8_t)(
+                        (restored->levels[i].cells[y][x].captive_code & 0x80u) |
+                        (visited ? MAP_CELL_FLAG_VISITED : 0u));
                 }
                 if (hdr.version >= SAVE_VERSION_GM_SOURCE) {
                     if (!read_u16_le(f,

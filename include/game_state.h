@@ -14,6 +14,9 @@
 #define MAP_HEIGHT  32
 #define MAX_LEVELS  15
 
+/* Host-side exploration state. The original GM marker occupies bit 7. */
+#define MAP_CELL_FLAG_VISITED 0x40u
+
 // Cell types
 typedef enum {
     CELL_WALL = 0,

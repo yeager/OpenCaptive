@@ -2137,13 +2137,13 @@ static void test_captive_party_marker_follows_successful_steps(void) {
     target->flags = 0x01u;
     target->type = CELL_WALL;
     assert(!game_state_move_party(gs, 1, 0));
-    assert(origin->flags == 0x80u && target->flags == 0x01u);
+    assert((origin->flags & (uint8_t)~MAP_CELL_FLAG_VISITED) == 0x80u && (target->flags & (uint8_t)~MAP_CELL_FLAG_VISITED) == 0x01u);
     target->type = CELL_FLOOR;
     assert(game_state_move_party(gs, 1, 0));
-    assert(origin->flags == 0 && target->flags == 0x81u);
+    assert((origin->flags & (uint8_t)~MAP_CELL_FLAG_VISITED) == 0 && (target->flags & (uint8_t)~MAP_CELL_FLAG_VISITED) == 0x81u);
     assert(origin->captive_code == 0x20u && target->captive_code == 0x20u);
     assert(game_state_move_party(gs, -1, 0));
-    assert(origin->flags == 0x80u && target->flags == 0x01u);
+    assert((origin->flags & (uint8_t)~MAP_CELL_FLAG_VISITED) == 0x80u && (target->flags & (uint8_t)~MAP_CELL_FLAG_VISITED) == 0x01u);
     free(gs);
 }
 
@@ -2192,9 +2192,9 @@ static void test_captive_teleport_and_rollback_markers(void) {
     };
     assert(puzzle_interact(&puzzles, gs, 10, 10, DIR_NORTH));
     assert(gs->party_x == 20 && gs->party_y == 10);
-    assert(origin->flags == 0x80u && target->flags == 0x81u);
+    assert((origin->flags & (uint8_t)~MAP_CELL_FLAG_VISITED) == 0x80u && (target->flags & (uint8_t)~MAP_CELL_FLAG_VISITED) == 0x81u);
     assert(game_state_relocate_party(gs, 10, 10));
-    assert(origin->flags == 0x80u && target->flags == 0x01u);
+    assert((origin->flags & (uint8_t)~MAP_CELL_FLAG_VISITED) == 0x80u && (target->flags & (uint8_t)~MAP_CELL_FLAG_VISITED) == 0x01u);
     target->type = CELL_IRIS_LOCKED_0;
     assert(puzzle_interact(&puzzles, gs, 10, 10, DIR_NORTH));
     puzzle_check_step(&puzzles, gs, 10, 10);
@@ -2202,7 +2202,7 @@ static void test_captive_teleport_and_rollback_markers(void) {
     target->type = CELL_FLOOR;
     puzzle_check_step(&puzzles, gs, 10, 10);
     assert(gs->party_x == 20 && gs->party_y == 10);
-    assert(target->flags == 0x81u);
+    assert((target->flags & (uint8_t)~MAP_CELL_FLAG_VISITED) == 0x81u);
     assert(!game_state_relocate_party(gs, -1, 10));
     assert(origin->captive_code == 0xA0u && target->captive_code == 0x20u);
     free(gs);

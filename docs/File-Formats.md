@@ -357,6 +357,11 @@ movement cooldown as a little-endian 32-bit value. Version 4 and earlier
 extensions load with a zero cooldown. Values above the native maximum are
 rejected before the active game state is replaced.
 
+OCSV version 14 uses bit 7 of the cell-type byte to retain Captive's
+host-side visited-cell state. The remaining bits hold the cell type. Earlier
+versions have no visited-cell bit and remain readable. Continue and quickload
+restore the automap from these flags.
+
 ## LSAV — Liberation save format
 
 Liberation's binary save format:
