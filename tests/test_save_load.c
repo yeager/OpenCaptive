@@ -93,7 +93,7 @@ static void test_round_trip(void) {
     assert(fread(header_prefix, 1, sizeof(header_prefix), encoded) == sizeof(header_prefix));
     assert(header_prefix[0] == 'V' && header_prefix[1] == 'S' &&
            header_prefix[2] == 'C' && header_prefix[3] == 'O');
-    assert(header_prefix[4] == 14 && header_prefix[5] == 0 &&
+    assert(header_prefix[4] == 15 && header_prefix[5] == 0 &&
            header_prefix[6] == 0 && header_prefix[7] == 0);
     assert(header_prefix[12] == 17 && header_prefix[13] == 0 &&
            header_prefix[14] == 0 && header_prefix[15] == 0);
@@ -195,6 +195,52 @@ static void test_native_captive_landing_round_trip(void) {
     assert(loaded.levels[0].cells[0][25].type == CELL_FLOOR);
     assert(loaded.levels[0].cells[0][25].flags & 0x80u);
     assert(loaded.captive_gm_ax == 2 && loaded.captive_gm_bx == 42);
+}
+
+static void test_captive_holomap_round_trip(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    saved.mode = STATE_HOLAMAP;
+    saved.mission_seed = 65535u;
+    saved.captive_discovery_mask = 0x0201u;
+    saved.captive_ship_x_16_16 = 0x12345678u;
+    saved.captive_ship_y_16_16 = 0xabcdef01u;
+    saved.captive_ship_heading = 0x1234u;
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.mode == STATE_HOLAMAP && loaded.num_levels == 0);
+    assert(loaded.mission_seed == saved.mission_seed);
+    assert(loaded.captive_discovery_mask == saved.captive_discovery_mask);
+    assert(loaded.captive_ship_x_16_16 == saved.captive_ship_x_16_16);
+    assert(loaded.captive_ship_y_16_16 == saved.captive_ship_y_16_16);
+    assert(loaded.captive_ship_heading == saved.captive_ship_heading);
+    /* Earlier versions never permitted a level-free navigation save. */
+    FILE *file = fopen(save_path, "r+b");
+    assert(file && fseek(file, 4, SEEK_SET) == 0 && fputc(14, file) == 14);
+    assert(fclose(file) == 0);
+    assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    saved.mode = STATE_GAME;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    saved.mode = STATE_HOLAMAP;
+    creatures.num_creatures = 1;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+}
+
+static void test_captive_v14_dungeon_compatibility(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    FILE *file = fopen(save_path, "r+b");
+    assert(file && fseek(file, 4, SEEK_SET) == 0 && fputc(14, file) == 14);
+    assert(fclose(file) == 0);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.mode == STATE_GAME && loaded.num_levels == 1);
+    assert(loaded.party_x == saved.party_x && loaded.party_y == saved.party_y);
 }
 
 static void test_captive_step_records_round_trip(void) {
@@ -609,7 +655,7 @@ static unsigned char *read_saved_bytes(long *length) {
     assert(bytes != NULL && fread(bytes, 1, (size_t)*length, file) == (size_t)*length);
     assert(fclose(file) == 0);
     /* Compatibility fixtures below start with the v12 wire layout. */
-    assert(bytes[4] == 14 && *length >= 88 + 4 * 72);
+    assert(bytes[4] == 15 && *length >= 88 + 4 * 72);
     for (size_t i = 0; i < 4; ++i)
         memmove(bytes + 88 + i * 71, bytes + 88 + i * 72, 71);
     memmove(bytes + 88 + 4 * 71, bytes + 88 + 4 * 72,
@@ -1363,6 +1409,8 @@ int main(void) {
     test_save_header_identifies_dungeon_continue();
     test_round_trip();
     test_native_captive_landing_round_trip();
+    test_captive_holomap_round_trip();
+    test_captive_v14_dungeon_compatibility();
     test_captive_step_records_round_trip();
     test_partial_iris_round_trip();
     test_later_campaign_landing_round_trip();

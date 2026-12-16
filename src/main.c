@@ -1762,6 +1762,25 @@ static bool captive_can_recover_landing(const GameState *gs) {
         (gs->levels[0].cells[gs->party_y][gs->party_x].captive_code & 0x7Fu) == 0x2Eu;
 }
 
+/* A returned holomap may still have the last generated level in memory.
+ * A navigation save contains only the ship and roster, as on a fresh map. */
+static bool captive_save_holomap(const GameState *gs, const char *path) {
+    if (!gs || gs->mode != STATE_HOLAMAP) return false;
+    GameState *snapshot = malloc(sizeof(*snapshot));
+    if (!snapshot) return false;
+    *snapshot = *gs;
+    snapshot->num_levels = 0;
+    snapshot->current_level = 0;
+    snapshot->party_x = snapshot->party_y = 0;
+    snapshot->captive_gm_ax = snapshot->captive_gm_bx = 0;
+    snapshot->captive_gm_cx = snapshot->captive_gm_dx = 0;
+    CreatureList no_creatures = {0};
+    PuzzleList no_puzzles = {0};
+    bool saved = save_game(snapshot, &no_creatures, &no_puzzles, path);
+    free(snapshot);
+    return saved;
+}
+
 static bool captive_recover_isolated_landing(GameState *gs) {
     if (!captive_can_recover_landing(gs)) return false;
     bool orbit_available = captive_isolated_orbit_available;
@@ -3940,7 +3959,10 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             /* Discard elapsed host time accumulated while playing the old position. */
             memset(&captive_native_move_clock, 0, sizeof(captive_native_move_clock));
             memset(&captive_native_tick_clock, 0, sizeof(captive_native_tick_clock));
-            if (automap_state) automap_restore_captive(automap_state, gs);
+            if (gs->mode == STATE_HOLAMAP) {
+                captive_holamap_reset(gs);
+                music_play_for_game(gs, MUSIC_HOLOMAP);
+            } else if (automap_state) automap_restore_captive(automap_state, gs);
             return;
         }
         case SDLK_F7:
@@ -5032,6 +5054,38 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 12u &&
                        gs.mode == STATE_HOLAMAP) {
+                const SDL_Keycode keys[] = {SDLK_F5, SDLK_A};
+                pushed = captive_flow_push_keys(keys, 2u);
+                if (pushed) captive_flow_check_stage = 32u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 32u &&
+                       gs.mode == STATE_HOLAMAP) {
+                if (strcmp(captive_save_notice, _("Game saved")) != 0 ||
+                    captive_holamap.navigation.x == 72u) {
+                    fprintf(stderr, "Native holomap save or pan failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                const SDL_Keycode keys[] = {SDLK_F9};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 33u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 33u &&
+                       gs.mode == STATE_HOLAMAP) {
+                if (strcmp(captive_save_notice, _("Game loaded")) != 0 ||
+                    captive_holamap.navigation.x != 72u ||
+                    captive_holamap.navigation.y != 56u) {
+                    fprintf(stderr, "Native holomap load failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                captive_flow_check_stage = 35u;
+                continue;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 35u &&
+                       gs.mode == STATE_HOLAMAP) {
                 SDL_Keycode keys[13];
                 size_t count = 0;
                 keys[count++] = SDLK_KP_3;
@@ -5719,9 +5773,13 @@ int main(int argc, char *argv[]) {
                                            sizeof(captive_native_move_clock));
                                     memset(&captive_native_tick_clock, 0,
                                            sizeof(captive_native_tick_clock));
-                                    automap_restore_captive(&automap_state, &gs);
-                                    music_play_for_game(&gs, MUSIC_BASE);
-                                    gs.mode = STATE_GAME;
+                                    if (gs.mode == STATE_HOLAMAP) {
+                                        captive_holamap_reset(&gs);
+                                        music_play_for_game(&gs, MUSIC_HOLOMAP);
+                                    } else {
+                                        automap_restore_captive(&automap_state, &gs);
+                                        music_play_for_game(&gs, MUSIC_BASE);
+                                    }
                                     if (used_fallback)
                                         captive_show_save_notice(_("Another valid save loaded"), 0xFFFFFF44);
                                 } else {
@@ -6403,6 +6461,34 @@ int main(int argc, char *argv[]) {
                                                          &captive_holamap, &gs);
                     } else if (event.type == SDL_EVENT_KEY_DOWN) {
                         switch (event.key.key) {
+                            case SDLK_F5:
+                            case SDLK_F9: {
+                                if (event.key.repeat || captive_live_session_active) break;
+                                char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+                                if (quicksave_slot >= 0)
+                                    snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
+                                else
+                                    snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+                                bool saving = event.key.key == SDLK_F5;
+                                bool ok = saving
+                                    ? save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
+                                      captive_save_holomap(&gs, path)
+                                    : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
+                                      load_game(&gs, &creatures, &puzzles, path);
+                                if (ok && saving)
+                                    (void)save_game_write_thumbnail(path, framebuffer,
+                                        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                                if (ok && !saving) {
+                                    captive_restore_landing_recovery(&gs, &creatures);
+                                    if (gs.mode == STATE_HOLAMAP) captive_holamap_reset(&gs);
+                                    else automap_restore_captive(&automap_state, &gs);
+                                }
+                                captive_show_save_notice(ok
+                                    ? (saving ? _("Game saved") : _("Game loaded"))
+                                    : (saving ? _("Could not save game") : _("Could not load game")),
+                                    ok ? 0xFFFFFF44 : 0xFFFF4444);
+                                break;
+                            }
                             case SDLK_P:
                                 if (!captive_live_session_active && !event.key.repeat) {
                                     if (captive_probe_droid >= 0) {

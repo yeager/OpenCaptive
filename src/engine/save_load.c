@@ -14,7 +14,8 @@
 #include <string.h>
 
 #define SAVE_MAGIC 0x4F435356  // "OCSV" - OpenCaptive Save
-#define SAVE_VERSION 14
+#define SAVE_VERSION 15
+#define SAVE_VERSION_PREVIOUS_NAV 14
 #define SAVE_VERSION_VISITED 14
 #define SAVE_VERSION_COOLDOWN 13
 #define SAVE_VERSION_PREVIOUS_CHARACTER 12
@@ -310,7 +311,8 @@ static bool read_header(FILE *f, SaveHeader *hdr) {
     if (!read_u32_le(f, &first[0]) || !read_u32_le(f, &first[1])) return false;
     hdr->magic = first[0];
     hdr->version = first[1];
-    if (hdr->version == SAVE_VERSION || hdr->version == SAVE_VERSION_COOLDOWN ||
+    if (hdr->version == SAVE_VERSION || hdr->version == SAVE_VERSION_PREVIOUS_NAV ||
+        hdr->version == SAVE_VERSION_COOLDOWN ||
         hdr->version == SAVE_VERSION_PREVIOUS_CHARACTER ||
         hdr->version == SAVE_VERSION_PREVIOUS_IRIS ||
         hdr->version == SAVE_VERSION_PREVIOUS_NAME_16 || hdr->version == 8u ||
@@ -667,10 +669,14 @@ static bool valid_gm_source_metadata(const MapCell *cell) {
 
 bool save_game(const GameState *gs, const CreatureList *creatures,
                const PuzzleList *puzzles, const char *path) {
+    bool navigation = gs && gs->num_levels == 0 && gs->mode == STATE_HOLAMAP &&
+                      gs->current_level == 0 && creatures && puzzles &&
+                      creatures->num_creatures == 0 && puzzles->num_puzzles == 0;
     if (!gs || !creatures || !puzzles || !path || gs->game_type != GAME_CAPTIVE ||
         gs->mission <= 0 || gs->base_id < 0 ||
-        gs->num_levels < 1 || gs->num_levels > MAX_LEVELS ||
-        gs->current_level < 0 || gs->current_level >= gs->num_levels ||
+        (!navigation && (gs->num_levels < 1 || gs->current_level < 0 ||
+                         gs->current_level >= gs->num_levels)) ||
+        gs->num_levels > MAX_LEVELS ||
         gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
         gs->party_y < 0 || gs->party_y >= MAP_HEIGHT ||
         gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST ||
@@ -678,8 +684,8 @@ bool save_game(const GameState *gs, const CreatureList *creatures,
         gs->generators_total < 0 ||
         gs->generators_destroyed < 0 ||
         gs->generators_destroyed > gs->generators_total || gs->gold < 0) return false;
-    if (!valid_party_position(gs, gs->current_level, gs->party_x,
-                                gs->party_y)) return false;
+    if (!navigation && !valid_party_position(gs, gs->current_level, gs->party_x,
+                                             gs->party_y)) return false;
     if (creatures->num_creatures < 0 || creatures->num_creatures > MAX_CREATURES ||
         puzzles->num_puzzles < 0 || puzzles->num_puzzles > MAX_PUZZLES) return false;
     for (int i = 0; i < creatures->num_creatures; i++) {
@@ -828,7 +834,8 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     SaveHeader hdr;
     if (!read_header(f, &hdr)) { fclose(f); return false; }
     if (hdr.magic != SAVE_MAGIC ||
-        (hdr.version != SAVE_VERSION && hdr.version != SAVE_VERSION_COOLDOWN &&
+        (hdr.version != SAVE_VERSION && hdr.version != SAVE_VERSION_PREVIOUS_NAV &&
+         hdr.version != SAVE_VERSION_COOLDOWN &&
          hdr.version != SAVE_VERSION_PREVIOUS_CHARACTER &&
          hdr.version != SAVE_VERSION_PREVIOUS_IRIS &&
          hdr.version != SAVE_VERSION_PREVIOUS_NAME_16 && hdr.version != 8u &&
@@ -843,7 +850,10 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         hdr.party_y < 0 || hdr.party_y >= MAP_HEIGHT ||
         hdr.party_dir > DIR_WEST || hdr.current_level < 0 ||
         hdr.current_level >= MAX_LEVELS ||
-        hdr.current_level >= hdr.num_levels || hdr.num_levels < 1 ||
+        (hdr.num_levels == 0
+            ? (hdr.version < SAVE_VERSION || hdr.current_level != 0 ||
+               hdr.num_creatures != 0 || hdr.num_puzzles != 0)
+            : (hdr.num_levels < 0 || hdr.current_level >= hdr.num_levels)) ||
         hdr.num_levels > MAX_LEVELS || hdr.generators_total < 0 ||
         hdr.generators_destroyed < 0 ||
         hdr.generators_destroyed > hdr.generators_total ||
@@ -873,7 +883,9 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
      * Rebuild with the same generator before restoring mutable cell state;
      * the ordinary campaign constructor creates an exterior plus base floors
      * and cannot load this save shape. */
-    if (hdr.num_levels == 1 && hdr.current_level == 0) {
+    if (hdr.num_levels == 0) {
+        restored->mission_seed = hdr.mission_seed;
+    } else if (hdr.num_levels == 1 && hdr.current_level == 0) {
         if (!game_state_new_captive_mission_with_gm_params(
                 restored, (int)hdr.mission, (uint16_t)hdr.captive_gm_ax,
                 (uint16_t)hdr.captive_gm_bx, (uint16_t)hdr.captive_gm_cx,
@@ -888,7 +900,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
      * campaign.  Native GM levels are keyed by mission instead. */
     if (restored->mission_seed != hdr.mission_seed ||
         restored->num_levels != hdr.num_levels ||
-        hdr.current_level >= restored->num_levels)
+        (hdr.num_levels != 0 && hdr.current_level >= restored->num_levels))
         LOAD_FAIL();
 
     restored->party_x = hdr.party_x;
@@ -1004,7 +1016,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         }
     }
 
-    if (restored->levels[restored->current_level]
+    if (restored->num_levels > 0 && restored->levels[restored->current_level]
             .cells[restored->party_y][restored->party_x].gm_source_type != UINT16_MAX)
         restored->levels[restored->current_level]
             .cells[restored->party_y][restored->party_x].flags |= 0x80u;
@@ -1108,7 +1120,9 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
          !read_save_state_extension(f, restored, &restored_creatures))) {
         LOAD_FAIL();
     }
-    if (!valid_party_position(restored, restored->current_level,
+    if (hdr.num_levels == 0 && state_size != SAVE_STATE_BLOCK_SIZE) LOAD_FAIL();
+    if (restored->num_levels > 0 &&
+        !valid_party_position(restored, restored->current_level,
                               restored->party_x, restored->party_y)) LOAD_FAIL();
     for (size_t i = 0; i < sizeof(restored->droids) / sizeof(restored->droids[0]); ++i)
         if (!valid_droid_runtime_state(&item_db, &restored->droids[i])) LOAD_FAIL();
@@ -1124,7 +1138,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         free(restored);
         return false;
     }
-    restored->mode = STATE_GAME;
+    restored->mode = restored->num_levels == 0 ? STATE_HOLAMAP : STATE_GAME;
     restored->config = active_config;
     *gs = *restored;
     free(restored);

@@ -798,3 +798,11 @@ bounds. The optional local check
 3,600 synthetic table lookups across all nine zoom levels with CAPPO's
 cursor conversion and lookup instructions in Unicorn. The test executable's
 `--lookup` adapter accepts synthetic rows on standard input.
+
+### Holomap saves
+
+Native save version 15 permits a level-free holomap save with no dungeon
+actors or puzzles. It retains the navigation seed, discovery mask, ship
+position and heading. Loading reopens the initial map view. The transient
+cursor and orbit selection are not saved. Version 14 dungeon saves remain
+readable. The SDL flow check exercises F5, panning and F9 before flight.
