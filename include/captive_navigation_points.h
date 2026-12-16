@@ -27,6 +27,9 @@ typedef struct {
         CAPTIVE_NAVIGATION_POINT_A_COUNT];
     CaptiveNavigationPointMetadata metadata_b[
         CAPTIVE_NAVIGATION_POINT_B_COUNT];
+    /* CAPPO searches index zero first, but treats it as no selection. */
+    CaptiveNavigationPoint reserved;
+    bool reserved_valid;
 } CaptiveNavigationPointSets;
 
 /* Reproduce CAPPO's mission point and marker initialization. The eight B-set

@@ -124,48 +124,11 @@ void holamap_set_symmetric_patterns(
     hm->symmetric_patterns_valid = true;
 }
 
+static bool holamap_lookup_point(const Holamap *hm, uint16_t *point_index);
+
 bool holamap_route_point_under_cursor(const Holamap *hm,
                                       uint16_t *point_index) {
-    if (!hm || !point_index || !hm->navigation_points_valid ||
-        hm->navigation.scale > 8u)
-        return false;
-
-    CaptiveDosNavigationMapPoint points[
-        CAPTIVE_NAVIGATION_POINT_A_COUNT + CAPTIVE_NAVIGATION_POINT_B_COUNT];
-    CaptiveDosNavigationScreenPoint projected[
-        CAPTIVE_NAVIGATION_POINT_A_COUNT + CAPTIVE_NAVIGATION_POINT_B_COUNT];
-    size_t count = 0;
-    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
-        points[count++] = (CaptiveDosNavigationMapPoint){
-            .world_x = hm->navigation_points.set_a[i].x,
-            .world_y = hm->navigation_points.set_a[i].y,
-            .marker_type = 0,
-        };
-    }
-    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i) {
-        points[count++] = (CaptiveDosNavigationMapPoint){
-            .world_x = hm->navigation_points.set_b[i].x,
-            .world_y = hm->navigation_points.set_b[i].y,
-            .marker_type = 0,
-        };
-    }
-
-    if (!captive_dos_navigation_points_project(
-            points, count, &hm->navigation, projected, count))
-        return false;
-
-    /* CAPPO's D933 route lookup compares the projected point list to the
-     * fixed map cursor. The 72,56 work-window location is authenticated by
-     * Mission 0001 A[0]: at scale 7 and offsets (76,92), the original live
-     * runtime resolves that point as table index 1. */
-    for (size_t i = 0; i < count; ++i) {
-        if (projected[i].x == CAPPO_NAVIGATION_CURSOR_X &&
-            projected[i].y == CAPPO_NAVIGATION_CURSOR_Y) {
-            *point_index = (uint16_t)(i + 1u);
-            return true;
-        }
-    }
-    return false;
+    return holamap_lookup_point(hm, point_index);
 }
 
 static int32_t holamap_signed_word(uint16_t value) {
@@ -196,45 +159,48 @@ static int16_t holamap_cappo_point_coordinate(uint16_t cursor,
     return (int16_t)holamap_signed_word(base);
 }
 
+/* CAPPO converts the cursor to a quantized world coordinate before
+ * searching its point table. A projected pixel alone can match a different
+ * point at coarse zoom. */
+static bool holamap_lookup_point(const Holamap *hm, uint16_t *point_index) {
+    if (!hm || !point_index || !hm->navigation_points_valid ||
+        hm->navigation.scale > 8u) return false;
+    int16_t x = holamap_cappo_point_coordinate(
+        hm->navigation.x, CAPPO_NAVIGATION_CURSOR_X, hm->navigation.scale);
+    int16_t y = holamap_cappo_point_coordinate(
+        hm->navigation.y, CAPPO_NAVIGATION_CURSOR_Y, hm->navigation.scale);
+    if (hm->navigation_points.reserved_valid &&
+        hm->navigation_points.reserved.x == x &&
+        hm->navigation_points.reserved.y == y) return false;
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
+        if (hm->navigation_points.set_a[i].x == x &&
+            hm->navigation_points.set_a[i].y == y) {
+            *point_index = (uint16_t)(i + 1u);
+            return true;
+        }
+    }
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i) {
+        if (hm->navigation_points.set_b[i].x == x &&
+            hm->navigation_points.set_b[i].y == y) {
+            *point_index = (uint16_t)(i + CAPTIVE_NAVIGATION_POINT_A_COUNT + 1u);
+            return true;
+        }
+    }
+    return false;
+}
+
 bool holamap_landing_target_under_cursor(const Holamap *hm,
                                           uint16_t *point_index) {
-    if (!hm || !point_index || !hm->navigation_points_valid ||
-        hm->navigation.scale > 8u)
-        return false;
-
-    int16_t selected_x = holamap_cappo_point_coordinate(
-        hm->navigation.x, CAPPO_NAVIGATION_CURSOR_X, hm->navigation.scale);
-    int16_t selected_y = holamap_cappo_point_coordinate(
-        hm->navigation.y, CAPPO_NAVIGATION_CURSOR_Y, hm->navigation.scale);
-
-    /* CAPPO searches set A before set B and stops at the first coordinate
-     * match, including entries without a landing marker. */
-    uint16_t resolved_index = 0u;
-    CaptiveNavigationPoint point = {0};
-    CaptiveNavigationPointMetadata metadata = {0};
-    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
-        if (hm->navigation_points.set_a[i].x == selected_x &&
-            hm->navigation_points.set_a[i].y == selected_y) {
-            resolved_index = (uint16_t)(i + 1u);
-            point = hm->navigation_points.set_a[i];
-            metadata = hm->navigation_points.metadata_a[i];
-            break;
-        }
-    }
-    if (resolved_index == 0u) {
-        for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i) {
-            if (hm->navigation_points.set_b[i].x == selected_x &&
-                hm->navigation_points.set_b[i].y == selected_y) {
-                resolved_index = (uint16_t)(i +
-                    CAPTIVE_NAVIGATION_POINT_A_COUNT + 1u);
-                point = hm->navigation_points.set_b[i];
-                metadata = hm->navigation_points.metadata_b[i];
-                break;
-            }
-        }
-    }
-    if (resolved_index == 0u ||
-        !captive_navigation_marker_discovered(hm->discovery_mask, metadata.type))
+    uint16_t resolved_index;
+    if (!point_index || !holamap_lookup_point(hm, &resolved_index)) return false;
+    bool a = resolved_index <= CAPTIVE_NAVIGATION_POINT_A_COUNT;
+    size_t i = a ? resolved_index - 1u
+                 : resolved_index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u;
+    CaptiveNavigationPoint point = a ? hm->navigation_points.set_a[i]
+                                     : hm->navigation_points.set_b[i];
+    CaptiveNavigationPointMetadata metadata = a
+        ? hm->navigation_points.metadata_a[i] : hm->navigation_points.metadata_b[i];
+    if (!captive_navigation_marker_discovered(hm->discovery_mask, metadata.type))
         return false;
 
     int32_t cursor_world_x = (holamap_signed_word(hm->navigation.x) -

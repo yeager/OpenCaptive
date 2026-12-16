@@ -778,3 +778,16 @@ runtime landing records are initialized.
 Run `python3 tools/verify_captive_landing_forward.py LOCAL_CAPPO_EXE BUILD_DIR/captive_landing_event_fingerprint`
 to compare all 8,192 in-map positions and 256 byte-boundary cases with local
 CAPPO code. The verifier retains no executable or memory image.
+
+### Route cursor lookup
+
+Route selection and landing share CAPPO's quantized world-coordinate lookup.
+The lookup searches the generated table in order, including index zero, which
+CAPPO treats as no selection. A projected screen pixel alone is insufficient
+at coarse zoom. Landing additionally checks marker discovery and the DDEF
+residual. Generated index zero is retained in native state.
+
+The optional local `tools/verify_captive_route_points.py CAPPO.EXE` check
+executes the original point generation and conversion routines in Unicorn
+and compares all 51 A coordinates across 260 seeds, including index zero.
+The executable stays local and the temporary native library is removed.

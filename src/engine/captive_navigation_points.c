@@ -116,6 +116,12 @@ bool captive_navigation_points_generate(
     }
     if (b_count != CAPTIVE_NAVIGATION_POINT_B_COUNT) return false;
 
+    memset(out, 0, sizeof(*out));
+    out->reserved = (CaptiveNavigationPoint){
+        captive_signed_word(captive_world_coordinate(raw_a[0].x)),
+        captive_signed_word(captive_world_coordinate(raw_a[0].y))};
+    out->reserved_valid = true;
+
     /* DD47 stores the variant in the high byte of the second word and the
      * anchor's Y coordinate in its low byte. Preserve that split explicitly
      * while converting the 100 records through DD0F. */

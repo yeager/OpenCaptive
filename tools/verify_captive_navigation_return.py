@@ -22,7 +22,8 @@ class Metadata(c.Structure):
 
 class Points(c.Structure):
     _fields_ = [("a", Point * 50), ("b", Point * 100),
-                ("ma", Metadata * 50), ("mb", Metadata * 100)]
+                ("ma", Metadata * 50), ("mb", Metadata * 100),
+                ("reserved", Point), ("valid", c.c_bool)]
 
 
 class ReturnState(c.Structure):

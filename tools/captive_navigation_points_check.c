@@ -80,6 +80,11 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    size_t reserved_at = base + CAPTIVE_DOS_NAV_POINT_SET_A_OFFSET - 4u;
+    bool reserved_matches = generated.reserved_valid &&
+        generated.reserved.x == signed_word(read_word(memory, reserved_at)) &&
+        generated.reserved.y == signed_word(read_word(memory, reserved_at + 2u));
+    printf("CAPPO reserved navigation point: %s\n", reserved_matches ? "match" : "mismatch");
     size_t a_matches = 0, b_matches = 0;
     size_t metadata_matches = 0;
     for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
@@ -119,7 +124,7 @@ int main(int argc, char **argv) {
            CAPTIVE_NAVIGATION_POINT_A_COUNT +
                CAPTIVE_NAVIGATION_POINT_B_COUNT);
     free(memory);
-    return a_matches == CAPTIVE_NAVIGATION_POINT_A_COUNT &&
+    return reserved_matches && a_matches == CAPTIVE_NAVIGATION_POINT_A_COUNT &&
                    b_matches == CAPTIVE_NAVIGATION_POINT_B_COUNT &&
                    metadata_matches == CAPTIVE_NAVIGATION_POINT_A_COUNT +
                                            CAPTIVE_NAVIGATION_POINT_B_COUNT

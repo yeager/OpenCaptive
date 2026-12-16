@@ -195,6 +195,29 @@ static void test_route_requires_exact_original_cursor_match(void) {
     assert(hm.flight_target_index == UINT16_MAX);
 }
 
+static void test_route_quantization_and_reserved_index(void) {
+    Holamap hm;
+    CaptiveNavigationPointSets points = {0};
+    uint16_t index = UINT16_MAX;
+    holamap_init(&hm, 1);
+    points.set_a[0] = (CaptiveNavigationPoint){-512, -4608};
+    points.metadata_a[0] = (CaptiveNavigationPointMetadata){.marker_x = 7, .marker_y = 7, .type = 1};
+    hm.navigation.scale = 0;
+    hm.navigation.x = 596;
+    hm.navigation.y = 4684;
+    holamap_set_navigation_points(&hm, &points);
+    /* Several cursor positions resolve to the same CAPPO world cell. */
+    assert(holamap_route_point_under_cursor(&hm, &index) && index == 1);
+    assert(holamap_landing_target_under_cursor(&hm, &index) && index == 1);
+    points.reserved = points.set_a[0];
+    points.reserved_valid = true;
+    holamap_set_navigation_points(&hm, &points);
+    index = UINT16_MAX;
+    assert(!holamap_route_point_under_cursor(&hm, &index));
+    assert(!holamap_landing_target_under_cursor(&hm, &index));
+    assert(index == UINT16_MAX);
+}
+
 static void test_landing_gate_uses_cappo_ddef_projection(void) {
     Holamap hm;
     CaptiveNavigationPointSets points = {0};
@@ -1022,6 +1045,7 @@ int main(void) {
     test_authentic_navigation_route_point_resolution();
     test_navigation_route_point_uses_cappo_table_index();
     test_route_requires_exact_original_cursor_match();
+    test_route_quantization_and_reserved_index();
     test_landing_gate_uses_cappo_ddef_projection();
     test_landing_target_resolves_set_b_and_duplicate_precedence();
     test_probe_focus_follows_zoom_until_manual_pan();
