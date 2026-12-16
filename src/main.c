@@ -156,6 +156,7 @@ static bool captive_orbit_arrived;
 /* LAND is a request; CAPPO must publish the real transition frame before
  * OpenCaptive changes phase. */
 static bool captive_landing_requested;
+static uint64_t captive_landing_failure_until_ms;
 /* CAPPO's pyramid control centers on the live 98C6:98C8 / 98CA:98CC
  * position words used by the transit routine. Keep the map view in sync. */
 static void captive_native_publish_flight_position(GameState *gs) {
@@ -177,6 +178,7 @@ static void captive_native_clear_flight(void) {
     captive_orbit_arrived = false;
     captive_flight_path_set = false;
     captive_landing_requested = false;
+    captive_landing_failure_until_ms = 0u;
     captive_holamap.flight_target_index = UINT16_MAX;
     memset(&captive_native_flight, 0, sizeof(captive_native_flight));
 }
@@ -212,6 +214,8 @@ static uint64_t captive_dos_dump_mtime_ns;
 static bool captive_native_land(GameState *gs, Automap *automap_state,
                                 CreatureList *creatures,
                                 PuzzleList *puzzles, const char **failure);
+static bool captive_native_request_land(GameState *gs, Automap *automap_state,
+                                        CreatureList *creatures, PuzzleList *puzzles);
 static bool captive_native_route_check(GameState *gs,
                                        Automap *automap_state,
                                        CreatureList *creatures,
@@ -990,7 +994,7 @@ static bool captive_orbit_mouse_move(const OpenCaptiveRenderer *r,
         return true;
     }
     if (action == CAPTIVE_NAV_ACTION_LAND)
-        return captive_native_land(gs, automap_state, creatures, puzzles, NULL);
+        return captive_native_request_land(gs, automap_state, creatures, puzzles);
     return false;
 }
 
@@ -1842,6 +1846,19 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     return true;
 }
 
+static bool captive_native_request_land(GameState *gs, Automap *automap_state,
+                                        CreatureList *creatures, PuzzleList *puzzles) {
+    uint16_t index;
+    CaptiveNavigationGmHandoff handoff;
+    if (captive_native_landing_status(gs, &index, &handoff) != CAPTIVE_LAND_READY)
+        return false;
+    const char *failure = NULL;
+    bool landed = captive_native_land(gs, automap_state, creatures, puzzles, &failure);
+    captive_landing_failure_until_ms = landed ? 0u : SDL_GetTicks() + 3000u;
+    if (!landed && failure) fprintf(stderr, "Native LAND failed: %s\n", failure);
+    return landed;
+}
+
 /* End-to-end native Mission 0001 check. This diagnostic deliberately drives
  * the same recovered transform, route resolver, flight update and LAND gate
  * used by the interactive event loop. Every map move below is a normal
@@ -1936,7 +1953,7 @@ static bool captive_native_route_check(GameState *gs,
     if (!alternate_map) return false;
 
     /* Exercise the same authenticated native landing used by ordinary play. */
-    if (!captive_native_land(gs, automap_state, creatures, puzzles, NULL))
+    if (!captive_native_request_land(gs, automap_state, creatures, puzzles))
         return false;
 
     bool entered_mission = gs->mode == STATE_GAME && gs->mission == 1u &&
@@ -6335,14 +6352,15 @@ int main(int argc, char *argv[]) {
                              * command, so it must not bypass the white
                              * landing-point control. */
                             case SDLK_KP_9:
+                                if (event.key.repeat) break;
                                 if (captive_live_session_active) {
                                     if (!captive_orbit_arrived) break;
                                     if (captive_live_send_action(CAPTIVE_NAV_ACTION_LAND))
                                         captive_landing_requested = true;
                                 } else
-                                    (void)captive_native_land(
+                                    (void)captive_native_request_land(
                                         &gs, &automap_state, &creatures,
-                                        &puzzles, NULL);
+                                        &puzzles);
                                 break;
                             case SDLK_ESCAPE:
                                 if (!captive_live_session_active)
@@ -7460,6 +7478,9 @@ int main(int argc, char *argv[]) {
                         status == CAPTIVE_LAND_SELECT_POINT ? _("Select a landing point") :
                         status == CAPTIVE_LAND_OTHER_ROUTE ? _("Point belongs to another route") :
                         _("Landing data unavailable");
+                    if (status == CAPTIVE_LAND_READY &&
+                        SDL_GetTicks() < captive_landing_failure_until_ms)
+                        label = _("Landing failed. Check the log.");
                     draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                                   CAPTIVE_ORIGINAL_HEIGHT, 190, label,
                                   0xFFFFFF44u, 1);
