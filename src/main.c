@@ -5497,10 +5497,27 @@ int main(int argc, char *argv[]) {
                     break;
                 }
                 captive_flow_saved_navigation = captive_holamap.navigation;
-                const SDL_Keycode keys[] = {SDLK_RETURN, SDLK_KP_1};
                 pushed = captive_flow_push_canvas_button(
-                    &renderer, 275.5f, 114.5f, SDL_BUTTON_RIGHT) &&
-                    captive_flow_push_keys(keys, 2u);
+                    &renderer, 275.5f, 114.5f, SDL_BUTTON_RIGHT);
+                if (pushed) captive_flow_check_stage = 55u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 55u && captive_disk_dialog.open) {
+                captive_flow_disk_open_ms = SDL_GetTicks();
+                captive_flow_check_stage = 56u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 56u &&
+                       SDL_GetTicks() - captive_flow_disk_open_ms >= 250u) {
+                if (!captive_disk_dialog.open || !gs.paused ||
+                    captive_holamap.navigation.x != captive_flow_saved_navigation.x ||
+                    captive_holamap.navigation.y != captive_flow_saved_navigation.y ||
+                    captive_holamap.navigation.scale != captive_flow_saved_navigation.scale) {
+                    fprintf(stderr, "Native holomap changed while disk dialog was open\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                const SDL_Keycode keys[] = {SDLK_RETURN, SDLK_KP_1};
+                pushed = captive_flow_push_keys(keys, 2u);
                 if (pushed) captive_flow_check_stage = 33u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 33u &&
@@ -6240,6 +6257,8 @@ int main(int argc, char *argv[]) {
                     captive_disk_dialog.open = true;
                     captive_disk_dialog.saving = shortcut == SDLK_F5;
                     captive_disk_select_slot(quicksave_slot);
+                    native_pan_held = CAPTIVE_NAV_ACTION_NONE;
+                    native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
                     gs.paused = true;
                     continue;
                 }
@@ -7644,7 +7663,7 @@ int main(int argc, char *argv[]) {
         if (native_pan_held != CAPTIVE_NAV_ACTION_NONE) {
             float mouse_x, mouse_y, canvas_x, canvas_y;
             SDL_MouseButtonFlags buttons = SDL_GetMouseState(&mouse_x, &mouse_y);
-            if (gs.mode != native_pan_mode || captive_live_session_active ||
+            if (gs.mode != native_pan_mode || gs.paused || captive_live_session_active ||
                 SDL_GetMouseFocus() != renderer.window ||
                 !(buttons & SDL_BUTTON_LMASK) ||
                 !window_to_canvas(&renderer, mouse_x, mouse_y, &canvas_x, &canvas_y) ||
@@ -7661,6 +7680,7 @@ int main(int argc, char *argv[]) {
         }
         if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
             (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT) &&
+            !gs.paused && !captive_disk_dialog.open && !runtime_popup.open &&
             native_pan_held == CAPTIVE_NAV_ACTION_NONE &&
             SDL_GetKeyboardFocus() == renderer.window &&
             SDL_GetTicks() >= native_pan_keyboard_next_ms) {
