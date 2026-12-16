@@ -647,3 +647,12 @@ restored map and movement rules at that position. The local run reached
 1,797 cells and walked 90 steps to (63,31). This is a terrain and save
 check for the native implementation. It does not simulate time, authenticate
 the original iris interaction or establish campaign departure.
+
+### Return-point save recovery
+
+Loading a dungeon save at the north return coordinate while facing north
+restores access to the existing native recovery action. The action remains
+limited to the native return-point check and uses the saved orbit checkpoint
+when available. The route diagnostic saves after requesting recovery, loads
+the save and checks that recovery returns to the matching orbit. This does
+not establish the original campaign dispatch or advance the campaign.

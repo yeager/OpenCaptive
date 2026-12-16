@@ -2035,6 +2035,10 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
         }
     }
     captive_update_landing_recovery(gs, actors, orbit_available);
+    /* A save at the north return point must retain access to the same
+     * recovery action after loading. The transient UI flag is not saved. */
+    if (!captive_isolated_landing)
+        (void)captive_request_edge_recovery(gs);
 }
 
 /* Loading can cross between navigation and dungeon views. Restore the
@@ -2485,7 +2489,15 @@ static bool captive_route_check_save_roundtrip(
                 !combat_cell_occupied(actors, restored->current_level, x, y))
                 step_direction = d;
         }
-        if (ok && step_direction >= 0) {
+        if (ok && captive_can_recover_landing(gs) && captive_edge_recovery) {
+            captive_restore_landing_recovery(restored, actors);
+            ok = captive_can_recover_landing(restored) && captive_edge_recovery &&
+                captive_isolated_orbit_available &&
+                captive_recover_isolated_landing(restored) &&
+                restored->mode == STATE_ORBIT &&
+                captive_native_flight.route_index == gs->captive_route_index;
+        }
+        else if (ok && step_direction >= 0) {
             int d = step_direction;
             ok = game_state_move_party(restored, dx[d], dy[d]) &&
                 restored->party_x == gs->party_x + dx[d] &&
@@ -2729,6 +2741,20 @@ static bool captive_check_first_base_walk(const GameState *gs,
                     interaction.key.key = SDLK_RETURN;
                     game_handle_input(walk, &interaction, NULL);
                     ok = captive_can_recover_landing(walk) && captive_edge_recovery;
+                    if (ok) {
+                        Holamap saved_map = captive_holamap;
+                        CaptiveNavigationFlight saved_flight = captive_native_flight;
+                        bool saved_active = captive_native_flight_active;
+                        bool saved_arrived = captive_orbit_arrived;
+                        uint64_t saved_time = captive_native_flight_update_ms;
+                        ok = captive_route_check_save_roundtrip(walk, actors, puzzles, 1u);
+                        captive_holamap = saved_map;
+                        captive_native_flight = saved_flight;
+                        captive_native_flight_active = saved_active;
+                        captive_orbit_arrived = saved_arrived;
+                        captive_native_flight_update_ms = saved_time;
+                        if (ok) ok = captive_request_edge_recovery(walk);
+                    }
                 }
                 if (ok) {
                     Holamap saved_map = captive_holamap;
