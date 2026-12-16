@@ -746,15 +746,21 @@ static bool holamap_render_navigation_points(const Holamap *hm,
     uint32_t source_colors[CAPTIVE_NAVIGATION_POINT_A_COUNT];
     bool source_visible[CAPTIVE_NAVIGATION_POINT_A_COUNT];
     uint32_t fallback_color = 0;
+    bool fallback_has_color = false;
     for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
         int x, y;
         source_visible[i] = holamap_projected_pixel(&opening[i], &x, &y);
         point_colors[i] = 0;
         if (!source_visible[i]) continue;
         uint32_t color = holamap_reference_pixel(hm, x, y);
-        if ((color & 0x00FFFFFFu) != 0) {
-            point_colors[i] = color;
-            if (!fallback_color) fallback_color = color;
+        /* Black is a valid VGA pixel. Keep it as a fallback when every
+         * opening point is black, while preferring a visible color when
+         * one is available. Zero remains the missing-color sentinel. */
+        point_colors[i] = color;
+        if (!fallback_color) fallback_color = color;
+        if ((color & 0x00FFFFFFu) != 0 && !fallback_has_color) {
+            fallback_color = color;
+            fallback_has_color = true;
         }
     }
     memcpy(source_colors, point_colors, sizeof(source_colors));

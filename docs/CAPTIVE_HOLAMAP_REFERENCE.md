@@ -446,6 +446,13 @@ map uses its discovery mask while the map is open. Full framebuffer parity
 with the original marker-enable state remains unverified, as do the other
 zoom callbacks.
 
+Black opening pixels are valid colors and no longer disable native panning.
+For local diagnostics, set `CAPTIVE_PAN_SAME_SESSION=1` when running
+`verify_captive_holamap_pan.sh` to compare against the opening VGA frame from
+the same session. The checker reports differences between that frame and the
+reference PNG separately. A same-session run still showed map differences
+after a single pan, so full visual parity remains open.
+
 `captive_dos_navigation_glyph_decode()` now follows that table chain from a
 caller-owned 1 MiB DOSBox-X memory image. It returns signed point coordinates
 and marks the first point in each independent selector group. This decoder is

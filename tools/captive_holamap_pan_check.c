@@ -300,12 +300,27 @@ scale3_cleanup:
         fprintf(stderr, "could not decode the opening reference or CAPPO VGA frame\n");
         goto cleanup;
     }
+    size_t reference_differences = 0u;
+    bool same_session = getenv("CAPTIVE_PAN_SAME_SESSION") != NULL;
     for (size_t i = 0; i < DOS_VGA_FRAME_SIZE; ++i) {
-        const uint8_t *pixel = opening_rgba + i * 4u;
+        uint8_t *pixel = opening_rgba + i * 4u;
+        uint32_t live_color = pl5_default_palette[opening[DOS_VGA_FRAME_OFFSET + i] & 31u];
+        uint32_t reference_color = ((uint32_t)pixel[3] << 24) |
+                                   ((uint32_t)pixel[0] << 16) |
+                                   ((uint32_t)pixel[1] << 8) | pixel[2];
+        if (reference_color != live_color) ++reference_differences;
+        if (same_session) {
+            pixel[0] = (uint8_t)(live_color >> 16);
+            pixel[1] = (uint8_t)(live_color >> 8);
+            pixel[2] = (uint8_t)live_color;
+            pixel[3] = 0xFFu;
+        }
         opening_pixels[i] = ((uint32_t)pixel[3] << 24) |
                             ((uint32_t)pixel[0] << 16) |
                             ((uint32_t)pixel[1] << 8) | pixel[2];
     }
+    printf("Opening reference differs from live VGA at %zu pixels%s\n",
+           reference_differences, same_session ? " (using live opening frame)" : "");
 
     CaptiveDosNavigationMapPoint map_points[
         CAPTIVE_NAVIGATION_POINT_A_COUNT];
