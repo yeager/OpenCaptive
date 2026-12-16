@@ -1,0 +1,66 @@
+import contextlib
+import io
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import unittest
+from unittest.mock import patch
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / 'tools' / 'audit_captive_landings.py'
+AUDIT = runpy.run_path(str(SCRIPT))['main']
+
+
+class LandingAuditTests(unittest.TestCase):
+    def run_audit(self, check_saves, missing_save=False):
+        directories = set()
+
+        def run(command, **kwargs):
+            index = int(command[-1])
+            directory = kwargs['env'].get('OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR')
+            if directory:
+                self.assertTrue(os.path.isdir(directory))
+                directories.add(directory)
+            if index == 1:
+                output = '' if missing_save else 'Native point 1 save/load round trip passed\n'
+                return subprocess.CompletedProcess(command, 0, output)
+            if index == 2:
+                return subprocess.CompletedProcess(command, 1,
+                    'Native point 2 save/load round trip passed\n'
+                    'Native point 2 route audit: landing has no immediate passage\n')
+            return subprocess.CompletedProcess(command, 1,
+                f'Native point {index} route audit: no landing marker\n')
+
+        argv = ['audit', 'game', 'data'] + (['--check-saves'] if check_saves else [])
+        output = io.StringIO()
+        with patch.object(sys, 'argv', argv), patch('subprocess.run', side_effect=run), \
+             patch.dict(os.environ, {'OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR': '/unused'}), \
+             contextlib.redirect_stdout(output):
+            status = AUDIT()
+        for directory in directories:
+            self.assertFalse(os.path.exists(directory))
+        return status, output.getvalue(), directories
+
+    def test_isolated_save_checks_include_blocked_movement(self):
+        status, output, directories = self.run_audit(True)
+        self.assertEqual(status, 1)
+        self.assertEqual(len(directories), 1)
+        self.assertIn('Save/load verified: 2 1, 2', output)
+        self.assertIn('landing has no immediate passage: 1 2', output)
+
+    def test_missing_save_evidence_is_not_a_pass(self):
+        status, output, _ = self.run_audit(True, missing_save=True)
+        self.assertEqual(status, 1)
+        self.assertIn('save/load not verified: 1 1', output)
+
+    def test_default_does_not_inherit_save_directory(self):
+        status, output, directories = self.run_audit(False)
+        self.assertEqual(status, 1)
+        self.assertFalse(directories)
+        self.assertNotIn('Save/load verified:', output)
+
+
+if __name__ == '__main__':
+    unittest.main()

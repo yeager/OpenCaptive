@@ -136,6 +136,11 @@ points had no landing marker.
 This checks native reachability and movement. It does not establish original
 CAPPO parity for the additional routes.
 
+Add `--check-saves` to verify save/load for each successfully landed point,
+including isolated checkpoints. The audit uses and removes a dedicated
+temporary directory. A missing save verification fails the corresponding
+route. The summary reports save results independently of movement results.
+
 Landing exit validation recognizes adjacent ordinary doors that can be opened
 after turning. The absence of an immediate passage no longer rejects the
 generated map. For two Mission 0001 routes, local emulation of GM.EXE produced

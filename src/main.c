@@ -2403,6 +2403,8 @@ static bool captive_native_additional_route_check(
         return captive_route_check_failure(index, "isolated landing recovery failed");
     if (!captive_route_check_save_roundtrip(gs, creatures, puzzles, index))
         return captive_route_check_failure(index, "isolated landing save/load failed");
+    if (getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR"))
+        printf("Native point %u save/load round trip passed\n", index);
     return captive_route_check_failure(index, "landing has no immediate passage");
 }
 
