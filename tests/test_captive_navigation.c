@@ -466,7 +466,21 @@ static void test_authentic_linked_flight_route(void) {
     assert(flight.heading == 0x002Au && flight.phase == 1u);
 }
 
+static void test_flight_tick_scheduling(void) {
+    uint64_t last = 1000u;
+    assert(captive_navigation_flight_ticks_due(&last, 1073u) == 0u);
+    assert(last == 1000u);
+    assert(captive_navigation_flight_ticks_due(&last, 1150u) == 2u);
+    assert(last == 1148u);
+    assert(captive_navigation_flight_ticks_due(&last, 1148u + 74001u) == 8u);
+    assert(last == 1148u + 74000u);
+    assert(captive_navigation_flight_ticks_due(&last, last + 73u) == 0u);
+    assert(captive_navigation_flight_ticks_due(&last, 10u) == 0u && last == 10u);
+    assert(captive_navigation_flight_ticks_due(NULL, 10u) == 0u);
+}
+
 int main(void) {
+    test_flight_tick_scheduling();
     test_return_marker_and_seed();
     test_return_dispatch_boundaries();
     test_arrow_centres();

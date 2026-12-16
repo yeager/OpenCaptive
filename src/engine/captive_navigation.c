@@ -194,6 +194,22 @@ bool captive_navigation_flight_start(
         direction_thresholds, 0x00008000u, 0x00008000u, 0x0040u);
 }
 
+unsigned captive_navigation_flight_ticks_due(uint64_t *last_ms, uint64_t now_ms) {
+    if (!last_ms) return 0u;
+    if (now_ms < *last_ms) {
+        *last_ms = now_ms;
+        return 0u;
+    }
+    uint64_t elapsed = now_ms - *last_ms;
+    uint64_t ticks = elapsed / 74u;
+    if (ticks > 8u) {
+        *last_ms = now_ms - elapsed % 74u;
+        return 8u;
+    }
+    *last_ms += ticks * 74u;
+    return (unsigned)ticks;
+}
+
 bool captive_navigation_flight_start_from(
     CaptiveNavigationFlight *flight, uint16_t route_index,
     const CaptiveNavigationPointSets *points,

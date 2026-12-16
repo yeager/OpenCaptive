@@ -117,7 +117,7 @@ static void captive_init_native_state(GameState *gs) {
 }
 static CaptiveNavigationFlight captive_native_flight;
 static bool captive_native_flight_active;
-static uint32_t captive_native_flight_update_ms;
+static uint64_t captive_native_flight_update_ms;
 static unsigned char *captive_holamap_reference;
 static int captive_holamap_reference_width;
 static int captive_holamap_reference_height;
@@ -4985,9 +4985,9 @@ int main(int argc, char *argv[]) {
         if ((captive_native_flight_active && gs.mode == STATE_SPACE_FLIGHT) ||
             (captive_orbit_arrived && !captive_live_session_active &&
              gs.mode == STATE_ORBIT)) {
-            uint32_t now = SDL_GetTicks();
-            while ((uint32_t)(now - captive_native_flight_update_ms) >= 74U) {
-                captive_native_flight_update_ms += 74U;
+            unsigned ticks = captive_navigation_flight_ticks_due(
+                &captive_native_flight_update_ms, SDL_GetTicks());
+            while (ticks-- > 0u) {
                 if (!captive_navigation_flight_update(
                         &captive_native_flight,
                         captive_transit_tables.direction_thresholds,

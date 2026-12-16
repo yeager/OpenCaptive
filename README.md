@@ -38,6 +38,8 @@ original landing-target feedback and full runtime parity remain unfinished.
 The native holomap checks the discovered-marker mask and saves it with the
 game. Click within the map to center that location on the nearest keyboard
 pan step. Use the arrow keys to refine the position and keypad 1/3 to zoom.
+Native flight advances at the measured 74 ms cadence. After a long host stall,
+it discards excess pending ticks to keep the interface responsive.
 Press P in the native holomap to select a carried planet probe, then
 click the map to drop it. The view moves toward the newly discovered marker.
 On the ground, the control cluster can be clicked for movement, turning and

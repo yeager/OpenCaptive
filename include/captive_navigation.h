@@ -144,6 +144,9 @@ bool captive_navigation_flight_update(
     const uint16_t step_thresholds[
         CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT],
     const uint16_t orbit_table[CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT]);
+/* Schedule flight updates at CAPPO's measured cadence. Long host stalls
+ * discard excess ticks so the interface remains responsive. */
+unsigned captive_navigation_flight_ticks_due(uint64_t *last_ms, uint64_t now_ms);
 
 /* Native GAME SCRN coordinates for the visible navigation button regions in
  * the original 320x200 frame. These rectangles provide native UI hit targets;
