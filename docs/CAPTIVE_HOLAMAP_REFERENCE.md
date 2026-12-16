@@ -668,3 +668,18 @@ mission separately from the four derived GM words, including a nonzero seed.
 The first-base iris sequence remains limited to its verified GM parameters.
 This does not establish how CAPPO advances the seed or mission after completing
 a base. That transition and later campaign routes still require verification.
+
+### Return-state marker and seed update
+
+CAPPO's return dispatcher at 64A2..64D2 marks the selected point with flag
+bit 1 when it has a nonzero marker type and increments the marker counter.
+The navigation seed advances modulo 65536 when both the raw 9320 selector
+and 92F4 counter are nonzero. The native helper models this portion of the
+dispatcher after its preceding state checks. It does not infer those words
+from the mission number or establish when the full return path is entered.
+
+`tools/verify_captive_navigation_return.py` compares the helper with 500
+local Unicorn instruction runs. Supply the authenticated local CAPPO executable,
+the built unpacker, and a shared library compiled from
+`src/engine/captive_navigation.c` with the project include directory and math
+library. Temporary unpacked data is removed after the comparison.

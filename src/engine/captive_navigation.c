@@ -5,6 +5,31 @@
 #include <math.h>
 
 
+bool captive_navigation_apply_return(
+    CaptiveNavigationPointSets *points, uint16_t point_index,
+    uint16_t selector, uint16_t special_counter,
+    uint16_t *marked_count, uint16_t *seed) {
+    if (!points || !marked_count || !seed ||
+        point_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT)
+        return false;
+
+    if (point_index != 0u) {
+        CaptiveNavigationPointMetadata *marker =
+            point_index <= CAPTIVE_NAVIGATION_POINT_A_COUNT
+                ? &points->metadata_a[point_index - 1u]
+                : &points->metadata_b[point_index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u];
+        if (marker->type != 0u) {
+            marker->flags |= 2u;
+            *marked_count = (uint16_t)(*marked_count + 1u);
+        }
+    }
+    if (selector != 0u && special_counter != 0u) {
+        *seed = (uint16_t)(*seed + 1u);
+        return true;
+    }
+    return false;
+}
+
 bool captive_navigation_surface_selection(
     uint16_t seed, uint16_t point_index, uint16_t surface_ordinal,
     uint16_t marker_type, uint8_t point_flags, CaptiveNavigationSurfaceSelection *out) {

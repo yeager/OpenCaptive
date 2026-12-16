@@ -56,6 +56,16 @@ bool captive_navigation_surface_selection(
     uint16_t seed, uint16_t point_index, uint16_t surface_ordinal,
     uint16_t marker_type, uint8_t point_flags, CaptiveNavigationSurfaceSelection *out);
 
+/* CAPPO 64A2..64D2 runs after the caller has passed the return-state
+ * gates. The selector and special counter are the raw words at 9320/92F4.
+ * Returns whether the navigation seed advanced. Point indices are one-based.
+ * This models the marker and seed updates only, not the surrounding dispatcher.
+ */
+bool captive_navigation_apply_return(
+    CaptiveNavigationPointSets *points, uint16_t point_index,
+    uint16_t selector, uint16_t special_counter,
+    uint16_t *marked_count, uint16_t *seed);
+
 typedef struct {
     uint16_t ax, bx, cx, dx;
 } CaptiveNavigationGmHandoff;

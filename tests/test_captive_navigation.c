@@ -7,6 +7,22 @@
 #include <stdio.h>
 #include <string.h>
 
+static void test_return_marker_and_seed(void) {
+    CaptiveNavigationPointSets points = {0};
+    uint16_t seed = UINT16_MAX, count = UINT16_MAX;
+    points.metadata_a[0].type = 1u;
+    points.metadata_b[99].type = 10u;
+    points.metadata_b[99].flags = 0x80u;
+    assert(!captive_navigation_apply_return(&points, 1u, 0u, 1u, &count, &seed));
+    assert(points.metadata_a[0].flags == 2u && count == 0u && seed == UINT16_MAX);
+    assert(captive_navigation_apply_return(&points, 150u, 2u, 1u, &count, &seed));
+    assert(points.metadata_b[99].flags == 0x82u && count == 1u && seed == 0u);
+    assert(!captive_navigation_apply_return(&points, 2u, 2u, 0u, &count, &seed));
+    assert(count == 1u && points.metadata_a[1].flags == 0u);
+    assert(!captive_navigation_apply_return(&points, 151u, 2u, 1u, &count, &seed));
+    assert(count == 1u && seed == 0u);
+}
+
 static void test_arrow_centres(void) {
     assert(captive_navigation_direction_at(226, 74) == CAPTIVE_NAV_UP);
     assert(captive_navigation_direction_at(226, 114) == CAPTIVE_NAV_DOWN);
@@ -411,6 +427,7 @@ static void test_authentic_linked_flight_route(void) {
 }
 
 int main(void) {
+    test_return_marker_and_seed();
     test_arrow_centres();
     test_original_action_centres();
     test_edges_and_gaps();
