@@ -2340,43 +2340,23 @@ static void test_captive_landing_uses_gm_marker(void) {
     assert(gs->party_x == 23 && gs->party_y == 18 && gs->party_dir == DIR_SOUTH);
     assert(gs->levels[0].cells[18][23].type == CELL_FLOOR);
     assert(gs->levels[0].cells[18][23].flags & 0x80u);
-    /* A landing cell remains reachable after leaving it. */
+    /* LAND can place the party on the marker. Ordinary movement cannot
+     * re-enter its raw 0x2E cell, as in CAPPO's step classifier. */
     static const int dx[4] = {0, 1, 0, -1};
     static const int dy[4] = {-1, 0, 1, 0};
-    bool returned = false;
-    for (unsigned dir = 0; dir < 4u && !returned; ++dir) {
-        if (game_state_move_party(gs, dx[dir], dy[dir])) {
-            assert(game_state_move_party(gs, -dx[dir], -dy[dir]));
-            assert(gs->party_x == 23 && gs->party_y == 18);
-            returned = true;
-        }
-    }
-    assert(returned);
-    /* An occupied or unproven lookalike must still be blocked. */
-    MapCell *landing = &gs->levels[0].cells[18][23];
-    uint8_t original_code = landing->captive_code;
-    uint16_t original_source = landing->gm_source_type;
-    landing->gm_source_type = 0x0012u;
     bool left = false;
     for (unsigned dir = 0; dir < 4u && !left; ++dir) {
         if (game_state_move_party(gs, dx[dir], dy[dir])) {
             assert(!game_state_move_party(gs, -dx[dir], -dy[dir]));
-            gs->party_x = 23;
-            gs->party_y = 18;
             left = true;
         }
     }
     assert(left);
-    landing->gm_source_type = original_source;
+    /* An occupied or unproven lookalike must still be blocked. */
+    MapCell *landing = &gs->levels[0].cells[18][23];
+    uint8_t original_code = landing->captive_code;
     landing->captive_code = (uint8_t)(original_code | 0x80u);
-    left = false;
-    for (unsigned dir = 0; dir < 4u && !left; ++dir) {
-        if (game_state_move_party(gs, dx[dir], dy[dir])) {
-            assert(!game_state_move_party(gs, -dx[dir], -dy[dir]));
-            left = true;
-        }
-    }
-    assert(left);
+    assert(!game_state_can_move_party(gs, 23 - gs->party_x, 18 - gs->party_y));
     assert(game_state_new_captive_mission_at_landing(gs, 1, 2, 42, 2, 0));
     assert(gs->party_x == 25 && gs->party_y == 0 && gs->party_dir == DIR_SOUTH);
     assert(gs->levels[0].cells[0][25].type == CELL_FLOOR);

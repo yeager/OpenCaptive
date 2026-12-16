@@ -354,15 +354,10 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
             (raw_cell & 0x80u) != 0u &&
             (base_cell == 0x1Eu || base_cell == 0x20u ||
              base_cell == 0x60u);
-        /* The LAND handoff places the party on GM's source-0x13 landing
-         * marker. The generic step classifier leaves 0x2E blocked, so allow
-         * re-entry to this specific, proven landing cell after stepping off.
-         * Other 0x2E cells and occupied markers remain blocked. */
-        bool landing_marker = gs->game_type == GAME_CAPTIVE &&
-            destination == CELL_FLOOR && raw_cell == 0x2Eu &&
-            (uint8_t)destination_cell->gm_source_type == 0x13u &&
-            destination_cell->gm_selector != UINT16_MAX;
-        if (!opened_gm_door && !marked_passable_cell && !landing_marker &&
+        /* CAPPO 6284 rejects the raw 0x2E landing marker during a step,
+         * including when it was the initial LAND position. Interaction with
+         * that cell is a separate dispatch. */
+        if (!opened_gm_door && !marked_passable_cell &&
             !captive_iris_is_open(destination)) return false;
     }
     return true;

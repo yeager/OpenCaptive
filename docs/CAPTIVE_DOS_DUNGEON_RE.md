@@ -914,12 +914,11 @@ landings had no open direction in the original helper either. These results
 cover translated GM maps at entry, before runtime changes and occupancy.
 
 With `--all-cells`, the comparison checks all in-bounds cardinal steps of
-one generated map. This is a strict comparison against the original helper
-before CAPPO runtime changes. Six local handoffs produced only differences
-when entering the GM landing marker `0x2E`. Native movement currently allows
-returning to that authenticated marker, while the original helper rejects its
-raw byte. The original departure interaction and any runtime marker changes
-remain unverified. The strict check reports these differences as failures.
+one generated map before CAPPO runtime changes. Native movement now rejects
+entry to the raw `0x2E` landing marker, including the initial landing cell.
+Six local handoffs matched 48,000 steps with zero differences. LAND can still
+place the party on the marker. The departure interaction and any runtime
+marker changes remain unverified.
 
 ### Door direction conversion
 

@@ -3683,12 +3683,10 @@ then saves and reloads the position.
 ### Returning to the landing cell
 
 The native LAND handoff starts the party on GM's source-`0x13` marker,
-translated to `0x2E`. The general movement classifier treats this code as
-blocked pending further runtime analysis. Native movement now permits stepping
-back onto the unoccupied marker when its GM source and selector are present.
-Other `0x2E` cells and markers with the occupancy bit remain blocked. This is
-a native compatibility decision that makes returning to the landing cell
-possible. The original departure interaction still needs verification.
+translated to `0x2E`. Ordinary movement blocks entry to this raw code,
+including the initial landing marker, as in CAPPO's step classifier. The
+LAND handoff can still place the party there. The original departure
+interaction and runtime changes to the marker still need verification.
 
 When leaving a GM cell, native movement restores the cell's original high
 bit from its raw code. This preserves an existing cell marker while the
