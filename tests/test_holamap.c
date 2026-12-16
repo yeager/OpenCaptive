@@ -315,6 +315,35 @@ static void test_landing_target_resolves_set_b_and_duplicate_precedence(void) {
     assert(!holamap_landing_point_under_cursor(&hm, 51));
 }
 
+static void test_focus_selected_landing_route(void) {
+    Holamap hm;
+    CaptiveNavigationPointSets points = {0};
+    holamap_init(&hm, 1);
+    points.set_b[0] = (CaptiveNavigationPoint){-512, -4608};
+    points.metadata_b[0] = (CaptiveNavigationPointMetadata){
+        .marker_x = 15, .marker_y = 15, .type = 2
+    };
+    holamap_set_navigation_points(&hm, &points);
+    CaptiveDosNavigationState before = hm.navigation;
+    assert(!holamap_focus_landing_route(&hm, 51));
+    assert(hm.navigation.scale == before.scale && hm.navigation.x == before.x &&
+           hm.navigation.y == before.y);
+    holamap_set_discovery_mask(&hm, 3u);
+    hm.flight_target_index = 51;
+    assert(holamap_focus_landing_route(&hm, 51));
+    assert(hm.navigation.scale == 0 && hm.flight_target_index == 51);
+    assert(holamap_landing_point_under_cursor(&hm, 51));
+    points.set_a[0] = points.set_b[0];
+    points.metadata_a[0] = points.metadata_b[0];
+    holamap_set_navigation_points(&hm, &points);
+    before = hm.navigation;
+    assert(!holamap_focus_landing_route(&hm, 51));
+    assert(hm.navigation.scale == before.scale && hm.navigation.x == before.x &&
+           hm.navigation.y == before.y);
+    assert(!holamap_focus_landing_route(&hm, 0));
+    assert(!holamap_focus_landing_route(&hm, 151));
+}
+
 static void test_probe_focus_follows_zoom_until_manual_pan(void) {
     Holamap hm;
     CaptiveNavigationPointSets points = {0};
@@ -1122,6 +1151,7 @@ int main(int argc, char **argv) {
     test_route_quantization_and_reserved_index();
     test_landing_gate_uses_cappo_ddef_projection();
     test_landing_target_resolves_set_b_and_duplicate_precedence();
+    test_focus_selected_landing_route();
     test_probe_focus_follows_zoom_until_manual_pan();
     test_probe_focus_prefers_selectable_point();
     test_rejected_route_clears_previous_target();

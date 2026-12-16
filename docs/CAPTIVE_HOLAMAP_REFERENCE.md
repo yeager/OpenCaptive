@@ -919,3 +919,10 @@ interaction key handler and recovers to orbit. It then saves and reloads the
 orbit and verifies that the same route can land again. This checks the
 explicit recovery path, which starts a fresh generated base. It does not
 preserve dungeon changes across re-landing or complete the campaign.
+
+Native orbit also offers an L key shortcut to focus the selected route.
+It uses the ordinary zoom transform and four-pixel pan lattice, and commits
+the view only if CAPPO's point lookup and landing residual gate accept the
+requested index. It does not initiate LAND or bypass discovery. Duplicate
+points hidden by an earlier table entry remain unselectable. The route
+check exercises this focus operation before its independent manual pan.

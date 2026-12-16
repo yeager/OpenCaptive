@@ -325,6 +325,50 @@ bool holamap_focus_discovery(Holamap *hm, uint8_t marker_type) {
     return true;
 }
 
+bool holamap_focus_landing_route(Holamap *hm, uint16_t point_index) {
+    if (!hm || !hm->navigation_points_valid || hm->navigation.scale > 8u ||
+        !point_index || point_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT)
+        return false;
+    bool a = point_index <= CAPTIVE_NAVIGATION_POINT_A_COUNT;
+    size_t i = a ? point_index - 1u
+                 : point_index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u;
+    CaptiveNavigationPoint p = a ? hm->navigation_points.set_a[i]
+                                 : hm->navigation_points.set_b[i];
+    CaptiveNavigationPointMetadata m = a ? hm->navigation_points.metadata_a[i]
+                                         : hm->navigation_points.metadata_b[i];
+    if (!captive_navigation_marker_discovered(hm->discovery_mask, m.type))
+        return false;
+
+    /* Zoom using the normal controls, preserving the keyboard pan lattice.
+     * The DDEF gate accepts an unsigned residual from 0 through 8. */
+    Holamap candidate = *hm;
+    candidate.focused_discovery = 0u;
+    while (candidate.navigation.scale) holamap_zoom_in(&candidate);
+    uint16_t old_x = candidate.navigation.x, old_y = candidate.navigation.y;
+    int factor = a ? 2 : 1;
+    int32_t wx = -(int32_t)p.x - ((int32_t)m.marker_x - 15) * factor - 4;
+    int32_t wy = -(int32_t)p.y - ((int32_t)m.marker_y - 15) * factor - 4;
+    for (int32_t rx = 0; rx <= 8; ++rx) {
+        int32_t x = wx + rx;
+        if (x < -0x2800 || x > 0x2800) continue;
+        uint16_t cx = (uint16_t)(CAPPO_NAVIGATION_CURSOR_X + x);
+        if (((uint16_t)(cx - old_x) & 3u) != 0u) continue;
+        for (int32_t ry = 0; ry <= 8; ++ry) {
+            int32_t y = wy + ry;
+            if (y < -0x2800 || y > 0x2800) continue;
+            uint16_t cy = (uint16_t)(CAPPO_NAVIGATION_CURSOR_Y + y);
+            if (((uint16_t)(cy - old_y) & 3u) != 0u) continue;
+            candidate.navigation.x = cx;
+            candidate.navigation.y = cy;
+            if (holamap_landing_point_under_cursor(&candidate, point_index)) {
+                *hm = candidate;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 
 bool holamap_set_flight_target(Holamap *hm) {
     if (!hm) return false;

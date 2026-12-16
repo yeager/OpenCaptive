@@ -2812,6 +2812,11 @@ static bool captive_native_additional_route_check(
     captive_native_publish_flight_position(gs);
     captive_orbit_arrived = true;
     gs->mode = STATE_ORBIT;
+    Holamap focused_route = captive_holamap;
+    if (!holamap_focus_landing_route(&focused_route, index) ||
+        focused_route.navigation.scale != 0u ||
+        !holamap_landing_point_under_cursor(&focused_route, index))
+        return captive_route_check_failure(index, "selected landing focus failed");
     bool selected = false;
     int factor = a ? 2 : 1;
     for (int rx = 0; rx <= 8 && !selected; ++rx) {
@@ -7634,6 +7639,15 @@ int main(int argc, char *argv[]) {
                             &puzzles);
                     } else if (event.type == SDL_EVENT_KEY_DOWN) {
                         switch (event.key.key) {
+                            case SDLK_L:
+                                if (!event.key.repeat && !captive_live_session_active &&
+                                    captive_orbit_arrived) {
+                                    if (!holamap_focus_landing_route(&captive_holamap,
+                                            captive_native_flight.route_index))
+                                        captive_show_save_notice(
+                                            _("Landing point cannot be focused"), 0xFFFFAA44);
+                                }
+                                break;
                             case SDLK_LEFT: case SDLK_A: case SDLK_KP_4:
                                 if (captive_live_session_active)
                                     (void)captive_live_send_action(
@@ -8822,8 +8836,8 @@ int main(int argc, char *argv[]) {
                     CaptiveLandingStatus status = captive_native_landing_status(
                         &gs, &landing_index, &handoff);
                     const char *label = status == CAPTIVE_LAND_READY ? _("KP9: LAND") :
-                        status == CAPTIVE_LAND_SELECT_POINT ? _("Select a landing point") :
-                        status == CAPTIVE_LAND_OTHER_ROUTE ? _("Point belongs to another route") :
+                        status == CAPTIVE_LAND_SELECT_POINT ? _("L: FIND LANDING POINT") :
+                        status == CAPTIVE_LAND_OTHER_ROUTE ? _("L: FIND SELECTED ROUTE") :
                         _("Landing data unavailable");
                     if (status == CAPTIVE_LAND_READY &&
                         SDL_GetTicks() < captive_landing_failure_until_ms)

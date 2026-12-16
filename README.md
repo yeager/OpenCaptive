@@ -45,6 +45,8 @@ Native flight advances at the measured 74 ms cadence. After a long host stall,
 it discards excess pending ticks to keep the interface responsive.
 Press P in the native holomap to select a carried planet probe, then
 click the map to drop it. The view moves toward the newly discovered marker.
+In native orbit, press L to focus the selected route's landing point.
+Keypad 9 still requires a valid landing point and performs the landing.
 On the ground, the control cluster can be clicked for movement, turning and
 floor changes. Hold an arrow to keep moving. Iris controls are clicked on
 the projected door.
