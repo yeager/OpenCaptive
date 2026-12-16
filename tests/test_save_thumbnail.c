@@ -5,7 +5,7 @@
 
 int main(void) {
     const char *path = "opencaptive-thumbnail-test.sav";
-    const char *temporary = "opencaptive-thumbnail-test.sav.thumb.tmp";
+    const char *temporary = "opencaptive-thumbnail-test.sav.thumb.tmp.0";
     const char payload[] = "save payload";
     uint32_t first[SAVE_THUMB_PIXELS], second[SAVE_THUMB_PIXELS];
     uint32_t result[SAVE_THUMB_PIXELS];
@@ -17,17 +17,17 @@ int main(void) {
     assert(f && fwrite(payload, 1, sizeof(payload), f) == sizeof(payload));
     assert(fclose(f) == 0);
 
-    /* A busy temporary path must leave both files untouched. */
+    /* A busy temporary path must be preserved while another name is used. */
     f = fopen(temporary, "wb");
     assert(f && fputc('X', f) == 'X' && fclose(f) == 0);
-    assert(!save_game_write_thumbnail(path, first, SAVE_THUMB_W, SAVE_THUMB_H));
+    assert(save_game_write_thumbnail(path, first, SAVE_THUMB_W, SAVE_THUMB_H));
     f = fopen(temporary, "rb");
     assert(f && fgetc(f) == 'X' && fclose(f) == 0);
     assert(remove(temporary) == 0);
     f = fopen(path, "rb");
     char actual[sizeof(payload)];
     assert(f && fread(actual, 1, sizeof(actual), f) == sizeof(actual));
-    assert(memcmp(actual, payload, sizeof(payload)) == 0 && fgetc(f) == EOF);
+    assert(memcmp(actual, payload, sizeof(payload)) == 0);
     assert(fclose(f) == 0);
 
     assert(save_game_write_thumbnail(path, first, SAVE_THUMB_W, SAVE_THUMB_H));
@@ -36,6 +36,22 @@ int main(void) {
     assert(save_game_write_thumbnail(path, second, SAVE_THUMB_W, SAVE_THUMB_H));
     assert(save_read_thumbnail(path, result));
     assert(memcmp(second, result, sizeof(second)) == 0);
+    /* Exhausting temporary names must leave the existing preview intact. */
+    char busy[128];
+    for (unsigned i = 0; i < 128u; ++i) {
+        snprintf(busy, sizeof(busy), "%s.thumb.tmp.%u", path, i);
+        f = fopen(busy, "wb");
+        assert(f && fputc('X', f) == 'X' && fclose(f) == 0);
+    }
+    assert(!save_game_write_thumbnail(path, first, SAVE_THUMB_W, SAVE_THUMB_H));
+    assert(save_read_thumbnail(path, result));
+    assert(memcmp(second, result, sizeof(second)) == 0);
+    for (unsigned i = 0; i < 128u; ++i) {
+        snprintf(busy, sizeof(busy), "%s.thumb.tmp.%u", path, i);
+        f = fopen(busy, "rb");
+        assert(f && fgetc(f) == 'X' && fclose(f) == 0);
+        assert(remove(busy) == 0);
+    }
     f = fopen(path, "rb");
     assert(f && fread(actual, 1, sizeof(actual), f) == sizeof(actual));
     assert(memcmp(actual, payload, sizeof(payload)) == 0);

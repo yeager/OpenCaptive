@@ -1,4 +1,5 @@
 #include "save_thumbnail.h"
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -62,12 +63,17 @@ bool save_game_write_thumbnail(const char *path, const uint32_t *framebuffer,
     }
 
     size_t path_length = strlen(path);
-    if (path_length > SIZE_MAX - 11u) { fclose(f); return false; }
-    char *temporary = malloc(path_length + 11u);
+    if (path_length > SIZE_MAX - 16u) { fclose(f); return false; }
+    char *temporary = malloc(path_length + 16u);
     if (!temporary) { fclose(f); return false; }
-    snprintf(temporary, path_length + 11u, "%s.thumb.tmp", path);
-    /* Exclusive creation avoids overwriting another writer's temporary file. */
-    FILE *out = fopen(temporary, "wbx");
+    /* A crashed writer can leave a temporary file behind. Try another name
+     * without truncating or removing a file owned by another writer. */
+    FILE *out = NULL;
+    for (unsigned attempt = 0; attempt < 128u; ++attempt) {
+        snprintf(temporary, path_length + 16u, "%s.thumb.tmp.%u", path, attempt);
+        out = fopen(temporary, "wbx");
+        if (out || errno != EEXIST) break;
+    }
     if (!out) { free(temporary); fclose(f); return false; }
     bool ok = fseek(f, 0, SEEK_SET) == 0;
     unsigned char buffer[8192];
