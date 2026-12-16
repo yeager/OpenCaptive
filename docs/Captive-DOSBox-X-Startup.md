@@ -533,3 +533,8 @@ Cursor panning now sends short keyboard batches and checks the resulting
 cursor position after each batch. The harness acknowledges each completed
 batch even if the resulting memory is unchanged. This avoids treating an
 in-progress batch as a failed input.
+
+The target-route verifier resolves the reference-frame data root before
+selecting the nested DOS mount directory. This keeps frame verification tied
+to the local reference files when the original executable is under
+`captivedebug/captive`.

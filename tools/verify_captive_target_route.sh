@@ -8,6 +8,13 @@ set -eu
 data_dir=${1:?usage: $0 DATA_DIR_OR_OPENCAPTIVE_ROOT [build_dir] [transit_ticks] [orbit_sweep_ticks]}
 build_dir=${2:-build}
 reference_dir=${CAPTIVE_REFERENCE_DIR:-"$data_dir/reference-frames"}
+# The DOS directory may be nested below the data root. Frame verification
+# needs the root containing reference-frames, even after the mount path is
+# resolved to the directory containing CAPTIVE.BAT.
+verification_data_dir=$data_dir
+if [ "$(basename "$reference_dir")" = reference-frames ] && [ -d "$reference_dir" ]; then
+    verification_data_dir=$(dirname "$reference_dir")
+fi
 transit_ticks=${3:-0}
 orbit_sweep_ticks=${4:-0}
 repeat_route_ticks=${CAPPO_PROBE_REPEAT_ROUTE_AFTER_PHASE6_TICKS:-0}
@@ -1122,7 +1129,7 @@ copy_runtime_dump "$tmp_dir/before-route.BIN"
 send_live_scan 47
 wait_for_changed_dump "$tmp_dir/out/MEMDUMP.BIN" "$tmp_dir/before-route.BIN"
 CAPPO_NAVIGATION_DS=$navigation_ds tools/verify_captive_dos_dump.sh \
-    "$tmp_dir/out/MEMDUMP.BIN" "$data_dir" "$build_dir" \
+    "$tmp_dir/out/MEMDUMP.BIN" "$verification_data_dir" "$build_dir" \
     "$navigation_ds" "$source_bank"
 tools/check_captive_runtime_transition.py \
     "$tmp_dir/before-route.BIN" "$tmp_dir/out/MEMDUMP.BIN" "route selection"
