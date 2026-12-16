@@ -251,7 +251,8 @@ to open the save dialog.
 Left-click it to open the load dialog. Use the arrow keys or click a slot,
 then press Enter or click OK. Escape or right-click cancels. Available save
 previews appear in the dialog. F5 and F9 still operate on the selected slot
-directly. The dialog uses OpenCaptive's save format and layout. The original
+directly. Saving to an occupied slot asks for confirmation in the dialog.
+The dialog uses OpenCaptive's save format and layout. The original
 CAPPO dialog and exact mouse bounds remain unverified.
 
 ### Menu and help

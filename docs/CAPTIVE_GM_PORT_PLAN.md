@@ -611,7 +611,9 @@ The SDL check uses right-click and left-click on the native disk icon for
 holomap and far-side dungeon save/load. The same dialog is available in orbit
 and suspends native orbit updates while open. The native slot dialog pauses play, supports
 preview thumbnails and allows cancellation. The check changes a slot and
-cancels before saving. Its hit area follows the visible icon. The original
+cancels before saving. An occupied slot also prompts for overwrite confirmation.
+The SDL check cancels that prompt, then confirms a subsequent attempt.
+Its hit area follows the visible icon. The original
 dialog and exact CAPPO mouse bounds remain unverified.
 
 ### Loading a native session

@@ -1719,7 +1719,7 @@ static uint32_t captive_save_notice_color;
 static uint64_t captive_save_notice_until;
 
 static struct {
-    bool open, saving, has_thumbnail, has_save;
+    bool open, saving, has_thumbnail, has_save, slot_exists, confirm_overwrite;
     int slot;
     uint32_t thumbnail[SAVE_THUMB_PIXELS];
     uint32_t background[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
@@ -3156,10 +3156,17 @@ static void captive_disk_select_slot(int slot) {
     captive_disk_dialog.slot = slot;
     captive_disk_dialog.has_thumbnail = false;
     captive_disk_dialog.has_save = false;
+    captive_disk_dialog.slot_exists = false;
+    captive_disk_dialog.confirm_overwrite = false;
     char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
     if (slot >= 0) snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", slot);
     else snprintf(leaf, sizeof(leaf), "opencaptive.sav");
     if (save_path_for_read(app_save_directory, leaf, path, sizeof(path))) {
+        FILE *existing = fopen(path, "rb");
+        if (existing) {
+            captive_disk_dialog.slot_exists = true;
+            fclose(existing);
+        }
         captive_disk_dialog.has_save = save_game_is_captive(path);
         captive_disk_dialog.has_thumbnail =
             save_read_thumbnail(path, captive_disk_dialog.thumbnail);
@@ -3168,6 +3175,14 @@ static void captive_disk_select_slot(int slot) {
 
 static void captive_disk_dialog_render(uint32_t *fb, int w, int h) {
     if (!captive_disk_dialog.open) return;
+    if (captive_disk_dialog.confirm_overwrite) {
+        draw_rect(fb, w, h, 65, 65, 190, 65, 0xFF777777);
+        draw_rect(fb, w, h, 67, 67, 186, 61, 0xFF181C24);
+        draw_centered(fb, w, h, 76, _("OVERWRITE SAVE?"), 0xFFFFFF44, 1);
+        draw_centered(fb, w, h, 94, _("ENTER: YES"), 0xFFFFFF44, 1);
+        draw_centered(fb, w, h, 110, _("ESC: NO"), 0xFFBBBBBB, 1);
+        return;
+    }
     draw_rect(fb, w, h, 42, 10, 236, 180, 0xFF777777);
     draw_rect(fb, w, h, 44, 12, 232, 176, 0xFF181C24);
     draw_centered(fb, w, h, 18, captive_disk_dialog.saving ? _("SAVE GAME") : _("LOAD GAME"),
@@ -6000,10 +6015,34 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
-                const SDL_Keycode keys[] = {SDLK_RETURN, captive_flow_check_reverse_key};
+                const SDL_Keycode keys[] = {SDLK_RETURN};
                 pushed = captive_flow_push_canvas_button(
                     &renderer, 275.5f, 114.5f, SDL_BUTTON_RIGHT) &&
-                    captive_flow_push_keys(keys, 2u);
+                    captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 57u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 57u &&
+                       captive_disk_dialog.confirm_overwrite) {
+                if (!captive_disk_dialog.open || !gs.paused) {
+                    fprintf(stderr, "Overwrite confirmation did not pause play\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 58u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 58u && captive_disk_dialog.open &&
+                       !captive_disk_dialog.confirm_overwrite) {
+                const SDL_Keycode keys[] = {SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 59u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 59u &&
+                       captive_disk_dialog.confirm_overwrite) {
+                const SDL_Keycode keys[] = {SDLK_RETURN, captive_flow_check_reverse_key};
+                pushed = captive_flow_push_keys(keys, 2u);
                 if (pushed) captive_flow_check_stage = 46u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 46u &&
@@ -6213,7 +6252,28 @@ int main(int argc, char *argv[]) {
 
             if (captive_disk_dialog.open) {
                 bool confirm = false, cancel = false;
-                if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+                bool overwrite_approved = false;
+                if (captive_disk_dialog.confirm_overwrite) {
+                    if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+                        overwrite_approved = event.key.key == SDLK_RETURN ||
+                                             event.key.key == SDLK_KP_ENTER;
+                        cancel = event.key.key == SDLK_ESCAPE;
+                    } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+                        float x, y;
+                        if (event.button.button == SDL_BUTTON_RIGHT) cancel = true;
+                        else if (event.button.button == SDL_BUTTON_LEFT &&
+                                 window_to_canvas(&renderer, event.button.x, event.button.y,
+                                                  &x, &y) && x >= 67 && x < 253) {
+                            overwrite_approved = y >= 91 && y < 106;
+                            cancel = y >= 106 && y < 125;
+                        }
+                    }
+                    if (cancel || overwrite_approved)
+                        captive_disk_dialog.confirm_overwrite = false;
+                    if (!overwrite_approved) continue;
+                    confirm = true;
+                }
+                else if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                     switch (event.key.key) {
                         case SDLK_UP: case SDLK_W:
                             captive_disk_select_slot(captive_disk_dialog.slot <= -1
@@ -6243,6 +6303,11 @@ int main(int argc, char *argv[]) {
                 }
                 if (confirm && !captive_disk_dialog.saving && !captive_disk_dialog.has_save)
                     confirm = false;
+                if (confirm && captive_disk_dialog.saving && captive_disk_dialog.slot_exists &&
+                    !overwrite_approved) {
+                    captive_disk_dialog.confirm_overwrite = true;
+                    continue;
+                }
                 if (!confirm && !cancel) continue;
                 captive_disk_dialog.open = false;
                 gs.paused = false;
