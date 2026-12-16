@@ -218,6 +218,8 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
                                 PuzzleList *puzzles, const char **failure);
 static bool captive_native_request_land(GameState *gs, Automap *automap_state,
                                         CreatureList *creatures, PuzzleList *puzzles);
+static void game_handle_input(GameState *gs, const SDL_Event *event,
+                              Automap *automap_state);
 static bool captive_native_route_check(GameState *gs,
                                        Automap *automap_state,
                                        CreatureList *creatures,
@@ -2526,6 +2528,47 @@ static bool captive_route_check_save_roundtrip(
     return ok;
 }
 
+/* Exercise the navigation save path after returning from a dungeon.
+ * The caller restores the live diagnostic session after this check. */
+static bool captive_route_check_orbit_roundtrip(GameState *orbit) {
+    const char *directory = getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR");
+    if (!directory || !directory[0]) return true;
+    char path[SAVE_DIRECTORY_MAX + 64];
+    if (!save_path_for_write(directory, "route-orbit-check.sav", path, sizeof(path)))
+        return false;
+    FILE *reservation = fopen(path, "wbx");
+    if (!reservation) return false;
+    if (fclose(reservation) != 0) { remove(path); return false; }
+    GameState *restored = calloc(1, sizeof(*restored));
+    CreatureList *actors = calloc(1, sizeof(*actors));
+    PuzzleList *puzzles = calloc(1, sizeof(*puzzles));
+    Automap *map = calloc(1, sizeof(*map));
+    uint16_t route = orbit->captive_route_index;
+    bool ok = restored && actors && puzzles && map &&
+        captive_save_holomap(orbit, path) && load_game(restored, actors, puzzles, path);
+    if (ok) {
+        captive_holamap_reset(restored);
+        uint16_t selected = 0u;
+        CaptiveNavigationGmHandoff handoff;
+        ok = restored->mode == STATE_ORBIT && captive_orbit_arrived &&
+            captive_native_flight.route_index == route &&
+            captive_native_landing_status(restored, &selected, &handoff) ==
+                CAPTIVE_LAND_READY && selected == route;
+        const char *failure = NULL;
+        if (ok) ok = captive_native_land(restored, map, actors, puzzles, &failure) &&
+            restored->mode == STATE_GAME && restored->captive_route_index == route;
+        if (!ok) fprintf(stderr, "Orbit reload or re-landing failed: %s\n",
+                         failure ? failure : "restored orbit mismatch");
+        else printf("First-base orbit save, reload and re-landing verified\n");
+    }
+    free(map);
+    free(puzzles);
+    free(actors);
+    free(restored);
+    if (remove(path) != 0) ok = false;
+    return ok;
+}
+
 /* Walk the first base using ordinary movement, then open and enter its iris.
  * The diagnostic uses a copy so it cannot change the route's saved state. */
 static bool captive_check_first_base_walk(const GameState *gs,
@@ -2679,8 +2722,14 @@ static bool captive_check_first_base_walk(const GameState *gs,
                 walk->party_dir = DIR_SOUTH;
                 if (ok && captive_request_edge_recovery(walk)) ok = false;
                 walk->party_dir = DIR_NORTH;
-                if (ok) ok = captive_request_edge_recovery(walk) &&
-                             captive_can_recover_landing(walk);
+                if (ok) ok = captive_route_check_save_roundtrip(walk, actors, puzzles, 1u);
+                if (ok) {
+                    SDL_Event interaction = {0};
+                    interaction.type = SDL_EVENT_KEY_DOWN;
+                    interaction.key.key = SDLK_RETURN;
+                    game_handle_input(walk, &interaction, NULL);
+                    ok = captive_can_recover_landing(walk) && captive_edge_recovery;
+                }
                 if (ok) {
                     Holamap saved_map = captive_holamap;
                     CaptiveNavigationFlight saved_flight = captive_native_flight;
@@ -2690,6 +2739,7 @@ static bool captive_check_first_base_walk(const GameState *gs,
                     ok = captive_recover_isolated_landing(walk) &&
                         walk->mode == STATE_ORBIT &&
                         captive_native_flight.route_index == walk->captive_route_index;
+                    if (ok) ok = captive_route_check_orbit_roundtrip(walk);
                     captive_holamap = saved_map;
                     captive_native_flight = saved_flight;
                     captive_native_flight_active = saved_active;

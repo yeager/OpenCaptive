@@ -913,3 +913,9 @@ the option. Loading a dungeon save requires interacting at the edge again.
 The first-base route check walks to the return coordinate, checks the facing
 gate and verifies recovery to the same orbit. It also checks the interior
 walk and save round trip independently.
+
+The first-base route check now saves at the north edge, invokes the normal
+interaction key handler and recovers to orbit. It then saves and reloads the
+orbit and verifies that the same route can land again. This checks the
+explicit recovery path, which starts a fresh generated base. It does not
+preserve dungeon changes across re-landing or complete the campaign.
