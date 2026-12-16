@@ -175,6 +175,13 @@ static void test_landing_iris_records(void) {
         CaptiveDosGmParams params = {0u, (uint16_t)route, 2u, 0u};
         assert(captive_gm_build_level_with_params(&level, &params, NULL, NULL) == 0);
         captive_gm_generate(work, params.ax, params.bx, params.cx, params.dx);
+        for (int y = 0; y < MAP_HEIGHT; ++y)
+            for (int x = 0; x < MAP_WIDTH; ++x) {
+                const MapCell *cell = &level.cells[y][x];
+                if ((cell->captive_code & 0x7Fu) == 0x44u &&
+                    cell->gm_source_type == 0x0415u && cell->gm_selector == 1u)
+                    assert(cell->captive_iris_index != 0u);
+            }
         uint16_t table = captive_gm_wget(work, 0x3584u);
         for (unsigned slot = 0; slot < 8u; ++slot) {
             uint16_t pos = captive_gm_wget(work, (uint16_t)(table + slot * 4u));
