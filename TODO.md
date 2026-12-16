@@ -1,6 +1,12 @@
 # OpenCaptive — TODO
 
 ## Native Captive flow audit (2026-12-09)
+- [x] Correct E240's reserved route-word handling and derive the four GM
+      handoff words from the selected surface action. A local Unicorn run
+      compared 1,000 E240/C9F2 cases with the original code, including the
+      FFFF wrap case. Native LAND uses the shared handoff while retaining the
+      authenticated first-base entry gate. Other entry positions and campaign
+      transitions still require verification.
 - [x] Port D681's procedural holomap label generation, including its fixed
       label branch. Read the syllable tables from the authenticated local
       executable in memory. A local Unicorn comparison of 500 seed/code pairs

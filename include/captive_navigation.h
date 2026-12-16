@@ -40,6 +40,16 @@ bool captive_navigation_surface_selection(
     uint16_t seed, uint16_t point_index, uint16_t surface_ordinal,
     uint16_t marker_type, uint8_t point_flags, CaptiveNavigationSurfaceSelection *out);
 
+typedef struct {
+    uint16_t ax, bx, cx, dx;
+} CaptiveNavigationGmHandoff;
+
+/* Translate an accepted E240 surface selection into the four GM inputs
+ * carried by CAPPO's C9D9 child handoff. */
+bool captive_navigation_gm_handoff(
+    const CaptiveNavigationSurfaceSelection *selection,
+    CaptiveNavigationGmHandoff *handoff);
+
 /* CAPPO's linked-leg route state. This model is isolated from rendering and
  * only advances when called with the authenticated tables from the local EXE. */
 typedef struct {

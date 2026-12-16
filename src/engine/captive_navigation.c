@@ -24,7 +24,27 @@ bool captive_navigation_surface_selection(
         .seed = seed,
         .action = (point_flags & 2u) ? 2u : 1u,
     };
+    /* E29C reserves FFFF as the no-route sentinel. The original decrements
+     * a wrapped result equal to it before storing the route word. */
+    if (selection.route_word == UINT16_MAX) --selection.route_word;
     *out = selection;
+    return true;
+}
+
+bool captive_navigation_gm_handoff(
+    const CaptiveNavigationSurfaceSelection *selection,
+    CaptiveNavigationGmHandoff *handoff) {
+    if (!selection || !handoff || selection->route_word == UINT16_MAX ||
+        (selection->action != 1u && selection->action != 2u))
+        return false;
+    /* 6524 writes the action to 8CFD. CA03 maps modes 1 and 2
+     * to the child selector words 2 and 6 respectively. */
+    *handoff = (CaptiveNavigationGmHandoff){
+        .ax = selection->world_id,
+        .bx = selection->route_word,
+        .cx = selection->action == 1u ? 2u : 6u,
+        .dx = selection->seed,
+    };
     return true;
 }
 

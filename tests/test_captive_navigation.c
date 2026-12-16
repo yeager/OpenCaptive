@@ -298,6 +298,23 @@ static void test_surface_selection(void) {
     assert(selection.seed == 513 && selection.action == 2);
     assert(captive_navigation_surface_selection(65535, 2, 1, 2, 0, &selection));
     assert(selection.world_id == 65526 && selection.route_word == 11115);
+    /* E29C reserves FFFF even when the 16-bit route calculation wraps. */
+    assert(captive_navigation_surface_selection(436, 136, 0, 3, 2, &selection));
+    assert(selection.route_word == 0xFFFE && selection.action == 2);
+    CaptiveNavigationGmHandoff handoff;
+    assert(captive_navigation_gm_handoff(&selection, &handoff));
+    assert(handoff.ax == selection.world_id && handoff.bx == 0xFFFE &&
+           handoff.cx == 6 && handoff.dx == 436);
+    assert(captive_navigation_surface_selection(0, 1, 0, 1, 0, &selection));
+    assert(captive_navigation_gm_handoff(&selection, &handoff));
+    assert(handoff.ax == 0 && handoff.bx == 0 &&
+           handoff.cx == 2 && handoff.dx == 0);
+    selection.route_word = UINT16_MAX;
+    assert(!captive_navigation_gm_handoff(&selection, &handoff));
+    selection.route_word = 0;
+    selection.action = 3;
+    assert(!captive_navigation_gm_handoff(&selection, &handoff));
+    assert(!captive_navigation_gm_handoff(NULL, &handoff));
     assert(!captive_navigation_surface_selection(0, 0, 0, 1, 0, &selection));
     assert(!captive_navigation_surface_selection(0, 151, 0, 1, 0, &selection));
     assert(!captive_navigation_surface_selection(0, 1, 0xFFFF, 1, 0, &selection));
