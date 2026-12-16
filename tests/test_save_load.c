@@ -28,6 +28,9 @@ static void test_round_trip(void) {
     saved.tick = 12345;
     saved.move_cooldown = 7u;
     saved.captive_discovery_mask = 0x001Fu;
+    saved.captive_ship_x_16_16 = 0xFDFF8DE0u;
+    saved.captive_ship_y_16_16 = 0xED418000u;
+    saved.captive_ship_heading = 0x0042u;
     saved.gold = 777;
     saved.droids[2].hp = 37;
     saved.droids[0].character_values[0] = 21;
@@ -96,6 +99,9 @@ static void test_round_trip(void) {
     assert(loaded.tick == 12345 && loaded.droids[2].hp == 37);
     assert(loaded.move_cooldown == 7u);
     assert(loaded.captive_discovery_mask == saved.captive_discovery_mask);
+    assert(loaded.captive_ship_x_16_16 == saved.captive_ship_x_16_16);
+    assert(loaded.captive_ship_y_16_16 == saved.captive_ship_y_16_16);
+    assert(loaded.captive_ship_heading == saved.captive_ship_heading);
     for (int i = 0; i < 4; ++i)
         assert(loaded.droids[i].items[0] == ITEM_ID_DROID_CHIP);
     assert(loaded.droids[0].shield == 58 && loaded.droids[0].shield_hp == 123);
@@ -185,7 +191,7 @@ static void test_cooldown_extension_compatibility(void) {
     assert(save_game(&saved, &creatures, &puzzles, save_path));
 
     FILE *f = fopen(save_path, "r+b");
-    assert(f && fseek(f, -4L, SEEK_END) == 0);
+    assert(f && fseek(f, -14L, SEEK_END) == 0);
     assert(fputc(255, f) != EOF && fclose(f) == 0);
     test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
     loaded.mission = 99;
@@ -196,21 +202,44 @@ static void test_cooldown_extension_compatibility(void) {
     f = fopen(save_path, "rb");
     assert(f && fseek(f, 0, SEEK_END) == 0);
     long length = ftell(f);
-    assert(length >= 175 && fseek(f, 0, SEEK_SET) == 0);
+    assert(length >= 185 && fseek(f, 0, SEEK_SET) == 0);
     unsigned char *bytes = malloc((size_t)length);
     assert(bytes && fread(bytes, 1, (size_t)length, f) == (size_t)length);
     assert(fclose(f) == 0);
-    size_t extension = (size_t)length - 175u;
+    size_t extension = (size_t)length - 185u;
     assert(bytes[extension] == 'O' && bytes[extension + 1u] == 'S' &&
            bytes[extension + 2u] == 'T' && bytes[extension + 3u] == '1');
     bytes[extension + 4u] = 4u;
     bytes[extension + 6u] = 171u;
     f = fopen(save_path, "wb");
-    assert(f && fwrite(bytes, 1, (size_t)length - 4u, f) == (size_t)length - 4u);
+    assert(f && fwrite(bytes, 1, (size_t)length - 14u, f) == (size_t)length - 14u);
     assert(fclose(f) == 0);
     free(bytes);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.move_cooldown == 0u);
+    assert(loaded.captive_ship_x_16_16 == 0x00008000u);
+    assert(loaded.captive_ship_y_16_16 == 0x00008000u);
+    assert(loaded.captive_ship_heading == 0x0040u);
+
+    /* A v5 extension retains cooldown and defaults the new ship state. */
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    f = fopen(save_path, "rb");
+    assert(f && fseek(f, 0, SEEK_END) == 0);
+    length = ftell(f);
+    assert(length >= 185 && fseek(f, 0, SEEK_SET) == 0);
+    bytes = malloc((size_t)length);
+    assert(bytes && fread(bytes, 1, (size_t)length, f) == (size_t)length);
+    assert(fclose(f) == 0);
+    extension = (size_t)length - 185u;
+    bytes[extension + 4u] = 5u;
+    bytes[extension + 6u] = 175u;
+    f = fopen(save_path, "wb");
+    assert(f && fwrite(bytes, 1, (size_t)length - 10u, f) == (size_t)length - 10u);
+    assert(fclose(f) == 0);
+    free(bytes);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.move_cooldown == CAPTIVE_MOVE_COOLDOWN_MAX);
+    assert(loaded.captive_ship_heading == 0x0040u);
 }
 
 static void test_later_campaign_landing_round_trip(void) {

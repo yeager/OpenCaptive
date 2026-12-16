@@ -352,6 +352,10 @@ OpenCaptive's native save format for Captive game state:
 | var | var | Map exploration bitmap |
 
 
+The optional OST1 runtime extension version 6 appends the ship's two raw
+16.16 coordinates as little-endian 32-bit words and its 16-bit heading.
+Earlier extensions restore the initial ship position and heading.
+
 The optional OST1 runtime extension version 5 stores the remaining native
 movement cooldown as a little-endian 32-bit value. Version 4 and earlier
 extensions load with a zero cooldown. Values above the native maximum are

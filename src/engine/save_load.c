@@ -59,7 +59,8 @@ typedef struct {
 /* Captive runtime state was added as a self-describing trailer so the fixed
  * v5 header and droid records remain readable on older installations. */
 #define SAVE_STATE_MAGIC 0x3154534Fu /* "OST1" */
-#define SAVE_STATE_VERSION 5u
+#define SAVE_STATE_VERSION 6u
+#define SAVE_STATE_V5_VERSION 5u
 #define SAVE_STATE_V4_VERSION 4u
 #define SAVE_STATE_V3_VERSION 3u
 #define SAVE_STATE_V2_VERSION 2u
@@ -68,7 +69,8 @@ typedef struct {
 #define SAVE_STATE_V2_BLOCK_SIZE 168L
 #define SAVE_STATE_V3_BLOCK_SIZE 169L
 #define SAVE_STATE_V4_BLOCK_SIZE 171L
-#define SAVE_STATE_BLOCK_SIZE 175L
+#define SAVE_STATE_V5_BLOCK_SIZE 175L
+#define SAVE_STATE_BLOCK_SIZE 185L
 
 typedef struct {
     uint32_t magic;
@@ -190,7 +192,10 @@ static bool write_save_state_extension(FILE *f, const GameState *gs,
         fwrite(&gs->difficulty, 1, 1, f) != 1 ||
         !write_u16_le(f, gs->captive_discovery_mask) ||
         gs->move_cooldown > CAPTIVE_MOVE_COOLDOWN_MAX ||
-        !write_u32_le(f, gs->move_cooldown)) return false;
+        !write_u32_le(f, gs->move_cooldown) ||
+        !write_u32_le(f, gs->captive_ship_x_16_16) ||
+        !write_u32_le(f, gs->captive_ship_y_16_16) ||
+        !write_u16_le(f, gs->captive_ship_heading)) return false;
     return true;
 }
 
@@ -205,6 +210,7 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
          (version != SAVE_STATE_V2_VERSION || size != SAVE_STATE_V2_BLOCK_SIZE) &&
          (version != SAVE_STATE_V3_VERSION || size != SAVE_STATE_V3_BLOCK_SIZE) &&
          (version != SAVE_STATE_V4_VERSION || size != SAVE_STATE_V4_BLOCK_SIZE) &&
+         (version != SAVE_STATE_V5_VERSION || size != SAVE_STATE_V5_BLOCK_SIZE) &&
          (version != SAVE_STATE_VERSION || size != SAVE_STATE_BLOCK_SIZE)) ||
         !read_u32_le(f, &score) ||
         fread(&gs->secondary_obj_type, 1, 1, f) != 1 ||
@@ -245,9 +251,13 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
     if (version >= SAVE_STATE_V4_VERSION &&
         (!read_u16_le(f, &gs->captive_discovery_mask) ||
          gs->captive_discovery_mask > 0x03FFu)) return false;
-    if (version >= SAVE_STATE_VERSION &&
+    if (version >= SAVE_STATE_V5_VERSION &&
         (!read_u32_le(f, &gs->move_cooldown) ||
          gs->move_cooldown > CAPTIVE_MOVE_COOLDOWN_MAX)) return false;
+    if (version >= SAVE_STATE_VERSION &&
+        (!read_u32_le(f, &gs->captive_ship_x_16_16) ||
+         !read_u32_le(f, &gs->captive_ship_y_16_16) ||
+         !read_u16_le(f, &gs->captive_ship_heading))) return false;
     return true;
 }
 
@@ -1051,6 +1061,9 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     else if (trailing == SAVE_STATE_V4_BLOCK_SIZE ||
              trailing == SAVE_STATE_V4_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE)
         state_size = SAVE_STATE_V4_BLOCK_SIZE;
+    else if (trailing == SAVE_STATE_V5_BLOCK_SIZE ||
+             trailing == SAVE_STATE_V5_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE)
+        state_size = SAVE_STATE_V5_BLOCK_SIZE;
     else if (trailing == SAVE_STATE_BLOCK_SIZE ||
              trailing == SAVE_STATE_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE)
         state_size = SAVE_STATE_BLOCK_SIZE;
@@ -1060,6 +1073,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                      trailing == SAVE_STATE_V2_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_V3_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_V4_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
+                     trailing == SAVE_STATE_V5_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE;
     if (trailing != 0 && !has_state && !has_thumb) {
         LOAD_FAIL();

@@ -34,6 +34,8 @@ void game_state_init(GameState *gs, GameType type, int mission) {
     gs->mode = STATE_MENU;
     gs->mission = mission;
     gs->captive_discovery_mask = 1u;
+    gs->captive_ship_x_16_16 = gs->captive_ship_y_16_16 = 0x00008000u;
+    gs->captive_ship_heading = 0x0040u;
     gs->base_id = 0;
     gs->selected_droid = 0;
     gs->party_dir = DIR_NORTH;

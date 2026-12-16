@@ -1,7 +1,9 @@
 import importlib.util
 from pathlib import Path
+import sys
 import unittest
 
+sys.dont_write_bytecode = True
 SPEC = importlib.util.spec_from_file_location(
     "landing_candidates", Path(__file__).resolve().parents[1] / "tools/check_captive_landing_candidates.py")
 MODULE = importlib.util.module_from_spec(SPEC)
