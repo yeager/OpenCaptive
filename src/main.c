@@ -2409,6 +2409,20 @@ static bool captive_route_check_save_roundtrip(
                 captive_recover_isolated_landing(restored) &&
                 restored->mode == STATE_ORBIT &&
                 captive_native_flight.route_index == gs->captive_route_index;
+            if (ok) {
+                /* Older dungeon saves have no orbit checkpoint. Verify
+                 * their fallback independently of the live session. */
+                *restored = *gs;
+                restored->captive_saved_orbit_valid = 0u;
+                captive_restore_landing_recovery(restored, actors);
+                ok = captive_can_recover_landing(restored) &&
+                    !captive_isolated_orbit_available &&
+                    captive_recover_isolated_landing(restored) &&
+                    restored->mode == STATE_HOLAMAP &&
+                    captive_holamap.ship_world_x_16_16 == gs->captive_ship_x_16_16 &&
+                    captive_holamap.ship_world_y_16_16 == gs->captive_ship_y_16_16 &&
+                    captive_holamap.ship_heading == gs->captive_ship_heading;
+            }
         }
         if (!ok) fprintf(stderr, "Native point %u restored movement or recovery mismatch\n", index);
     }
