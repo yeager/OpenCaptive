@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 #include <string.h>
+#include <math.h>
 
 bool captive_navigation_surface_selection(
     uint16_t seed, uint16_t point_index, uint16_t surface_ordinal,
@@ -448,18 +449,23 @@ int captive_navigation_quantize_motion(float *remainder, float delta,
                                        CaptiveNavigationAction *actions,
                                        int action_capacity) {
     int count = 0;
-    if (!remainder || !actions || action_capacity <= 0 || threshold <= 0.0f)
+    if (!remainder || !actions || action_capacity <= 0 || threshold <= 0.0f ||
+        !isfinite(threshold) || !isfinite(delta) || !isfinite(*remainder))
         return 0;
-    *remainder += delta;
-    while (*remainder <= -threshold) {
-        if (count < action_capacity) actions[count] = negative;
-        count++;
-        *remainder += threshold;
+    /* A large host event must not spend unbounded time producing actions
+     * that cannot fit in the caller's buffer. Retain the fractional step
+     * and discard excess whole steps after filling the buffer. */
+    double pending = (double)*remainder + (double)delta;
+    while (pending <= -(double)threshold && count < action_capacity) {
+        actions[count++] = negative;
+        pending += threshold;
     }
-    while (*remainder >= threshold) {
-        if (count < action_capacity) actions[count] = positive;
-        count++;
-        *remainder -= threshold;
+    while (pending >= (double)threshold && count < action_capacity) {
+        actions[count++] = positive;
+        pending -= threshold;
     }
-    return count < action_capacity ? count : action_capacity;
+    if (pending <= -(double)threshold || pending >= (double)threshold)
+        pending = fmod(pending, (double)threshold);
+    *remainder = (float)pending;
+    return count;
 }

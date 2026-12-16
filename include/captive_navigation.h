@@ -134,7 +134,9 @@ void captive_navigation_vector_16_16(int16_t current_x, int16_t current_y,
 
 /* Convert relative host motion into CAPPO's discrete pointer actions. The
  * remainder is caller-owned so sub-step motion is preserved between SDL
- * events; no game coordinate is created by this helper. */
+ * events; no game coordinate is created by this helper. Events exceeding
+ * the output capacity discard excess whole steps and retain the fraction.
+ * Nonfinite inputs leave the remainder unchanged. */
 int captive_navigation_quantize_motion(float *remainder, float delta,
                                        float threshold,
                                        CaptiveNavigationAction negative,

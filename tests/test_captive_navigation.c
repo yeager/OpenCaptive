@@ -2,6 +2,7 @@
 #include "captive_navigation_points.h"
 
 #include <assert.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -91,6 +92,23 @@ static void test_mouse_motion_quantization(void) {
                CAPTIVE_NAV_ACTION_RIGHT, actions, 4) == 2);
     assert(actions[0] == CAPTIVE_NAV_ACTION_LEFT);
     assert(actions[1] == CAPTIVE_NAV_ACTION_LEFT);
+    assert(remainder == -1.0f);
+    assert(captive_navigation_quantize_motion(
+               &remainder, 122.0f, 12.0f, CAPTIVE_NAV_ACTION_LEFT,
+               CAPTIVE_NAV_ACTION_RIGHT, actions, 4) == 4);
+    assert(remainder == 1.0f);
+    for (int i = 0; i < 4; ++i) assert(actions[i] == CAPTIVE_NAV_ACTION_RIGHT);
+    assert(captive_navigation_quantize_motion(
+               &remainder, -122.0f, 12.0f, CAPTIVE_NAV_ACTION_LEFT,
+               CAPTIVE_NAV_ACTION_RIGHT, actions, 4) == 4);
+    assert(remainder == -1.0f);
+    assert(captive_navigation_quantize_motion(
+               &remainder, INFINITY, 12.0f, CAPTIVE_NAV_ACTION_LEFT,
+               CAPTIVE_NAV_ACTION_RIGHT, actions, 4) == 0);
+    assert(remainder == -1.0f);
+    assert(captive_navigation_quantize_motion(
+               &remainder, 1.0f, NAN, CAPTIVE_NAV_ACTION_LEFT,
+               CAPTIVE_NAV_ACTION_RIGHT, actions, 4) == 0);
     assert(remainder == -1.0f);
 }
 

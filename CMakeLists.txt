@@ -527,6 +527,7 @@ add_executable(test_captive_navigation
     src/engine/captive_navigation.c
     src/engine/captive_navigation_points.c)
 target_include_directories(test_captive_navigation PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_captive_navigation PRIVATE ${MATH_LIBRARY})
 add_test(NAME captive_navigation COMMAND test_captive_navigation)
 
 if(NOT WIN32)
@@ -880,6 +881,7 @@ add_executable(captive_navigation_exe_check
     src/engine/captive_navigation_points.c)
 target_include_directories(captive_navigation_exe_check PRIVATE
     ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(captive_navigation_exe_check PRIVATE ${MATH_LIBRARY})
 
 # Explicit local reverse-engineering aid. Output must be directed outside the
 # source tree; normal gameplay continues to unpack only in memory.
