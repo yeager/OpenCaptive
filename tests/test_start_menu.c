@@ -336,6 +336,13 @@ int main(void) {
     start_menu_check_saves(&menu);
     assert(menu.captive_save_exists);
     assert(menu.captive_save_slot == 5);
+    event = key_event(SDLK_F6);
+    assert(start_menu_handle_event(&menu, &event) == MENU_RESULT_NONE);
+    assert(menu.captive_save_slot == -1 && menu.selected_item == 2);
+    assert(start_menu_handle_event(&menu, &event) == MENU_RESULT_NONE);
+    assert(menu.captive_save_slot == 2);
+    assert(start_menu_handle_event(&menu, &event) == MENU_RESULT_NONE);
+    assert(menu.captive_save_slot == 5);
     /* The advertised slot can disappear after the menu scan. Continue
        must retry the next valid numbered save and retain its slot. */
     assert(rename("opencaptive_slot5.sav", "hidden-slot5") == 0);

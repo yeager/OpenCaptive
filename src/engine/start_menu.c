@@ -716,6 +716,24 @@ void start_menu_check_saves(StartMenu *menu) {
     if (f) fclose(f);
 }
 
+/* Cycle through valid saves on demand. The normal scan still selects the
+ * newest save when entering the menu. */
+static void start_menu_cycle_captive_save(StartMenu *menu) {
+    if (!menu || !menu->captive_save_exists) return;
+    for (int step = 1; step <= 10; ++step) {
+        int slot = (menu->captive_save_slot + 1 + step) % 11 - 1;
+        char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+        if (slot < 0) snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+        else snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", slot);
+        if (save_path_for_read(menu->save_directory, leaf, path, sizeof(path)) &&
+            save_game_is_captive(path)) {
+            menu->captive_save_slot = slot;
+            menu->selected_item = 2;
+            return;
+        }
+    }
+}
+
 bool start_menu_load_captive_save(StartMenu *menu, GameState *gs,
                                   CreatureList *creatures, PuzzleList *puzzles,
                                   int *loaded_slot, bool *used_fallback) {
@@ -1207,6 +1225,9 @@ MenuResult start_menu_handle_event(StartMenu *menu, const SDL_Event *event) {
     }
 
     switch (event->key.key) {
+        case SDLK_F6:
+            if (!event->key.repeat) start_menu_cycle_captive_save(menu);
+            break;
         case SDLK_UP:
             if (menu->selected_item == 8) menu->selected_item = 6;
             else if (menu->selected_item >= 2) menu->selected_item -= 2;
@@ -1704,15 +1725,24 @@ void start_menu_render(StartMenu *menu, uint32_t *pixels, int width, int height)
     // Continue buttons (row 2-3)
     int continue_y = year_y + 22;
     {
-        const char *cont_cap = menu->captive_save_exists ? _("CONTINUE") : "";
+        char captive_continue[64];
+        if (menu->captive_save_slot < 0)
+            snprintf(captive_continue, sizeof(captive_continue), "%s [%s]",
+                     _("CONTINUE"), _("QUICK SAVE"));
+        else
+            snprintf(captive_continue, sizeof(captive_continue), "%s [%d]",
+                     _("CONTINUE"), menu->captive_save_slot + 1);
+        const char *cont_cap = menu->captive_save_exists ? captive_continue : "";
         const char *cont_lib = menu->liberation_save_exists ? _("CONTINUE") : "";
         bool sel2 = (menu->selected_item == 2);
         bool sel3 = (menu->selected_item == 3);
         if (cont_cap[0]) {
             if (sel2) draw_rect(pixels, width, height, cx0, continue_y - 2, card_w, 24, 0xFF333366);
-            int tw2 = 0; if (body) TTF_GetStringSize(body, cont_cap, 0, &tw2, NULL);
+            int tw2 = 0; if (small) TTF_GetStringSize(small, cont_cap, 0, &tw2, NULL);
             ttf_text(pixels, width, height, cx0 + (card_w - tw2) / 2, continue_y, cont_cap,
                      small, sel2 ? 0xFFFFFF00 : 0xFF88AA88);
+            ttf_text(pixels, width, height, cx0 + 8, continue_y, "F6",
+                     small, 0xFF888888);
 
             /* Save slot preview: a small blit of the screen as it looked
              * the last time this slot was saved. Cached and only reloaded

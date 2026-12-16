@@ -257,6 +257,10 @@ CAPPO dialog and exact mouse bounds remain unverified.
 
 ### Menu and help
 
+On the start menu, press F6 to cycle through valid Captive saves. Continue
+loads the displayed slot. The newest valid save is selected on entering the
+menu.
+
 | Key | Action |
 | --- | --- |
 | H | Help screen |
