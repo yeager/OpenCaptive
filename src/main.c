@@ -67,7 +67,8 @@
 #include <time.h>
 
 
-static int quicksave_slot = 0;
+/* A negative slot denotes the unnumbered save. */
+static int quicksave_slot = -1;
 static char app_save_directory[SAVE_DIRECTORY_MAX];
 static bool pause_settings_active;
 static int cmd_difficulty = 1;
@@ -1619,8 +1620,6 @@ static void sync_menu_from_config(StartMenu *menu, const OpenCaptiveConfig *conf
      * completes.  Game start still performs a final synchronous validation. */
     start_menu_start_scan(menu, menu->data_path, false);
     start_menu_check_saves(menu);
-    if (menu->captive_save_slot >= 0)
-        quicksave_slot = menu->captive_save_slot;
 }
 
 static CreatureList creatures;
@@ -3653,7 +3652,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
         {
             if (event->key.repeat) return;
             char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
-            bool numbered = custom_feat_ptr && custom_feat_ptr->quicksave;
+            bool numbered = quicksave_slot >= 0;
             if (numbered)
                 snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
             else
@@ -3688,7 +3687,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
         {
             if (event->key.repeat) return;
             char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
-            if (custom_feat_ptr && custom_feat_ptr->quicksave)
+            if (quicksave_slot >= 0)
                 snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
             else
                 snprintf(leaf, sizeof(leaf), "opencaptive.sav");
@@ -5334,6 +5333,7 @@ int main(int argc, char *argv[]) {
                     }
                     switch (result) {
                         case MENU_RESULT_START_CAPTIVE:
+                            quicksave_slot = custom.quicksave ? 0 : -1;
                             /* Starting a new session must not inherit the
                              * previous dungeon after returning from pause.
                              * Continue uses load_game() below and therefore
@@ -5438,7 +5438,6 @@ int main(int argc, char *argv[]) {
                                     /* The menu advertises the newest valid
                                      * numbered save. Continue must load that
                                      * same slot, then keep F5/F9 on it. */
-                                    quicksave_slot = continue_slot;
                                     snprintf(leaf, sizeof(leaf),
                                              "opencaptive_slot%d.sav",
                                              continue_slot);
@@ -5451,9 +5450,12 @@ int main(int argc, char *argv[]) {
                                     loaded = load_game(&gs, &creatures, &puzzles, spath);
                                 if (!loaded && continue_slot >= 0 &&
                                     save_path_for_read(app_save_directory,
-                                        "opencaptive.sav", spath, sizeof(spath)))
+                                        "opencaptive.sav", spath, sizeof(spath))) {
                                     loaded = load_game(&gs, &creatures, &puzzles, spath);
+                                    if (loaded) continue_slot = -1;
+                                }
                                 if (loaded) {
+                                    quicksave_slot = continue_slot;
                                     /* Continue can be selected after another
                                      * session in this process. Start both host
                                      * clocks at the restored position. */
