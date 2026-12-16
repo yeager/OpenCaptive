@@ -31,8 +31,8 @@ def main():
     if not (x < 64 and y < 32):
         raise ValueError("GM landing position is outside the map")
     native = list(map(int, subprocess.check_output(
-        [str(args.native_helper.resolve()), "--landing"],
-        input=cells + bytes((x, y))).split()))
+        [str(args.native_helper.resolve()), "--generated-landing",
+         *map(str, args.params)]).split()))
     if len(native) != 4 or any(n not in (0, 1) for n in native):
         raise ValueError("invalid native landing classification")
     image = unpack_lzexe(args.cappo_exe.read_bytes())

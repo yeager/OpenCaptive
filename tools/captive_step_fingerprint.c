@@ -1,11 +1,34 @@
 /* Native movement classifications for the optional local CAPPO oracle. */
 #include "captive_gm_translate.h"
+#include "game_state.h"
+#include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 int main(int argc, char **argv) {
     static const int dx[4] = {0, 1, 0, -1};
     static const int dy[4] = {-1, 0, 1, 0};
+    if (argc == 6 && !strcmp(argv[1], "--generated-landing")) {
+        uint16_t params[4];
+        for (int i = 0; i < 4; ++i) {
+            char *end = NULL;
+            errno = 0;
+            unsigned long value = strtoul(argv[i + 2], &end, 0);
+            if (errno || !end || *end || end == argv[i + 2] || value > UINT16_MAX)
+                return 2;
+            params[i] = (uint16_t)value;
+        }
+        static GameState gs;
+        game_state_init(&gs, GAME_CAPTIVE, 1);
+        if (!game_state_new_captive_mission_at_landing(
+                &gs, 1, params[0], params[1], params[2], params[3])) return 2;
+        /* Print in CAPPO direction order, matching --landing. */
+        static const int map_dx[4] = {0, -1, 0, 1};
+        for (unsigned d = 0; d < 4; ++d)
+            printf("%d\n", !game_state_can_move_party(&gs, map_dx[d], dy[d]));
+        return 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--record-cases")) {
         unsigned code, position, keys[4], states[4];
         while (scanf("%u %u", &code, &position) == 2) {
