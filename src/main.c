@@ -5112,6 +5112,8 @@ int main(int argc, char *argv[]) {
     GameStateMode native_map_wheel_mode = STATE_MENU;
     unsigned captive_flow_check_stage = 0;
     CaptiveDosNavigationState captive_flow_saved_navigation = {0};
+    uint16_t captive_flow_saved_discovery = 0u;
+    uint8_t captive_flow_saved_focus = 0u;
     static uint32_t captive_flow_pause_frame[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
     uint64_t captive_flow_check_start_ms = SDL_GetTicks();
     uint64_t captive_flow_check_cancel_start_ms = 0u;
@@ -5321,6 +5323,24 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                /* Exercise probe-focus persistence through the real save
+                 * path without changing the later route diagnostic. */
+                captive_flow_saved_discovery = gs.captive_discovery_mask;
+                gs.captive_discovery_mask = 0x03FFu;
+                holamap_set_discovery_mask(&captive_holamap, gs.captive_discovery_mask);
+                captive_flow_saved_focus = 0u;
+                for (uint8_t type = 1u; type <= 10u; ++type) {
+                    if (holamap_focus_discovery(&captive_holamap, type)) {
+                        captive_flow_saved_focus = type;
+                        break;
+                    }
+                }
+                if (!captive_flow_saved_focus) {
+                    fprintf(stderr, "Native probe focus unavailable\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
                 captive_flow_saved_navigation = captive_holamap.navigation;
                 const SDL_Keycode keys[] = {SDLK_F5, SDLK_KP_1};
                 pushed = captive_flow_push_keys(keys, 2u);
@@ -5353,6 +5373,7 @@ int main(int argc, char *argv[]) {
                     captive_flight_path_set || captive_landing_requested ||
                     captive_native_move_clock.remainder_ms != 0u ||
                     captive_native_tick_clock.tick_millis != 0u ||
+                    captive_holamap.focused_discovery != captive_flow_saved_focus ||
                     captive_holamap.navigation_symbol_mode != 0xFFu ||
                     captive_holamap.navigation_symbol_limit != 0x1Fu ||
                     captive_holamap.navigation.x != captive_flow_saved_navigation.x ||
@@ -5363,7 +5384,16 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                holamap_apply_navigation_action(&captive_holamap, CAPTIVE_NAV_ACTION_LEFT);
+                if (captive_holamap.focused_discovery != 0u) {
+                    fprintf(stderr, "Native pan did not release probe focus\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                gs.captive_discovery_mask = captive_flow_saved_discovery;
                 gs.captive_view_valid = 0u;
+                gs.captive_view_focused_discovery = 0u;
                 gs.captive_view_symbols_valid = 0u;
                 captive_holamap_reset(&gs);
                 captive_flow_check_stage = 35u;
