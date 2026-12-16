@@ -3,6 +3,29 @@
 #include <stddef.h>
 #include <string.h>
 
+bool captive_navigation_surface_selection(
+    uint16_t seed, uint16_t point_index, uint16_t surface_ordinal,
+    uint16_t marker_type, uint8_t point_flags, CaptiveNavigationSurfaceSelection *out) {
+    if (!out || point_index == 0u ||
+        point_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT ||
+        surface_ordinal > INT16_MAX || marker_type == 0u ||
+        marker_type > 10u)
+        return false;
+    /* E27D multiplies the full seed by 11, then adds the marker type
+     * minus one. The surface ordinal is checked for a negative sentinel.
+     * E28D masks the seed to nine bits before its separate multiply by 150.
+     * Both results are stored as 16-bit words. */
+    CaptiveNavigationSurfaceSelection selection = {
+        .world_id = (uint16_t)((uint32_t)seed * 11u + marker_type - 1u),
+        .route_word = (uint16_t)((uint32_t)(seed & 0x01FFu) *
+            CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT + point_index - 1u),
+        .seed = seed,
+        .action = (point_flags & 2u) ? 2u : 1u,
+    };
+    *out = selection;
+    return true;
+}
+
 static CaptiveNavigationPoint route_point_at(
     const CaptiveNavigationPointSets *points, uint16_t route_index) {
     if (route_index <= CAPTIVE_NAVIGATION_POINT_A_COUNT)

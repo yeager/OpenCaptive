@@ -249,6 +249,22 @@ static void test_authentic_fixed_vector_shape(void) {
     captive_navigation_vector_16_16(0, 0, 1, 1, NULL);
 }
 
+static void test_surface_selection(void) {
+    CaptiveNavigationSurfaceSelection selection = {0};
+    assert(captive_navigation_surface_selection(0, 1, 0, 1, 0, &selection));
+    assert(selection.world_id == 0 && selection.route_word == 0);
+    assert(selection.seed == 0 && selection.action == 1);
+    assert(captive_navigation_surface_selection(513, 150, 7, 8, 2, &selection));
+    assert(selection.world_id == 5650 && selection.route_word == 299);
+    assert(selection.seed == 513 && selection.action == 2);
+    assert(captive_navigation_surface_selection(65535, 2, 1, 2, 0, &selection));
+    assert(selection.world_id == 65526 && selection.route_word == 11115);
+    assert(!captive_navigation_surface_selection(0, 0, 0, 1, 0, &selection));
+    assert(!captive_navigation_surface_selection(0, 151, 0, 1, 0, &selection));
+    assert(!captive_navigation_surface_selection(0, 1, 0xFFFF, 1, 0, &selection));
+    assert(!captive_navigation_surface_selection(0, 1, 0, 1, 0, NULL));
+}
+
 static void test_generated_point_sets(void) {
     CaptiveNavigationPoint displacements[
         CAPTIVE_NAVIGATION_POINT_B_VARIANT_COUNT] = {{0}};
@@ -350,6 +366,7 @@ int main(void) {
     test_authentic_direction_quantizer_shape();
     test_authentic_angle_stepper();
     test_authentic_fixed_vector_shape();
+    test_surface_selection();
     test_generated_point_sets();
     test_authentic_linked_flight_route();
     puts("All Captive navigation tests passed.");

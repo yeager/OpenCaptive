@@ -1610,6 +1610,17 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
         !holamap_landing_point_under_cursor(&captive_holamap, 1u))
         return false;
 
+    CaptiveNavigationSurfaceSelection selection;
+    const CaptiveNavigationPointMetadata *marker =
+        &captive_holamap.navigation_points.metadata_a[0];
+    if (!captive_holamap.navigation_points_valid ||
+        captive_holamap.seed > UINT16_MAX || marker->type != 1u ||
+        !captive_navigation_surface_selection((uint16_t)captive_holamap.seed,
+                                                1u, 0u, marker->type,
+                                                marker->flags,
+                                                &selection))
+        return false;
+
     /* Mission 0001 point-table index 1 is CAPPO's first-base LAND-LEV0
      * destination. Its successful GM.EXE boundary authenticated parameters
      * 0/0/2/0, and a paired runtime capture matched all 2,048 output cells.
@@ -1623,7 +1634,8 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     CreatureList candidate_creatures;
     combat_init(&candidate_creatures);
     bool prepared = game_state_new_captive_mission_with_gm_params(
-                        candidate, 1, 0, 0, 2, 0) &&
+                        candidate, 1, selection.world_id, 0, 2,
+                        selection.seed) &&
                     combat_import_captive_gm_entities(candidate,
                                                       &candidate_creatures);
     if (prepared) {

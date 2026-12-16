@@ -27,6 +27,19 @@ typedef struct {
     uint16_t step_delay;
 } CaptiveNavigationTransitSchedule;
 
+/* CAPPO E240's normal surface selection. These are intermediate values
+ * before the later GM.EXE handoff, which can transform them. */
+typedef struct {
+    uint16_t world_id;
+    uint16_t route_word;
+    uint16_t seed;
+    uint16_t action;
+} CaptiveNavigationSurfaceSelection;
+
+bool captive_navigation_surface_selection(
+    uint16_t seed, uint16_t point_index, uint16_t surface_ordinal,
+    uint16_t marker_type, uint8_t point_flags, CaptiveNavigationSurfaceSelection *out);
+
 /* CAPPO's linked-leg route state. This model is isolated from rendering and
  * only advances when called with the authenticated tables from the local EXE. */
 typedef struct {

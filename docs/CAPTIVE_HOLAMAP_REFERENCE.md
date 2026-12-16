@@ -627,3 +627,17 @@ the renderer can remove the correct source pixels when the seed changes.
 The static reference background and incomplete zoom rendering remain
 limitations. The campaign transition still needs to update the seed from
 CAPPO's verified transition conditions and authenticate each landing handoff.
+
+### Surface selection and campaign handoff
+
+The normal CAPPO E240 selection path computes a world ID as the 16-bit
+sum of seed × 11 and marker type minus one. Its route word uses the low
+nine seed bits × 150 plus the zero-based point index. The point flags
+select action 1 or 2. A negative surface ordinal or a missing marker takes
+a different path, which this helper rejects.
+
+The native first-base landing now obtains its world ID and seed through this
+calculation. A local instruction-emulation comparison matched the three
+derived words for 100 synthetic inputs. The later GM handoff can transform
+these values, so the first-base GM parameters remain independently verified.
+The general surface-selection UI and subsequent base handoffs remain open.
