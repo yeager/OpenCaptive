@@ -1966,6 +1966,58 @@ static bool captive_route_check_failure(uint16_t index, const char *reason) {
     return false;
 }
 
+/* Optional route diagnostics use an explicitly isolated directory. Reserve
+ * the destination exclusively so an existing save can never be replaced. */
+static bool captive_route_check_save_roundtrip(
+    const GameState *gs, const CreatureList *creatures, const PuzzleList *puzzles,
+    uint16_t index) {
+    const char *directory = getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR");
+    if (!directory || !directory[0]) return true;
+    char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+    snprintf(leaf, sizeof(leaf), "route-%u-check.sav", (unsigned)index);
+    if (!save_path_for_write(directory, leaf, path, sizeof(path))) return false;
+    FILE *reservation = fopen(path, "wbx");
+    if (!reservation) return false;
+    if (fclose(reservation) != 0) { remove(path); return false; }
+    GameState *restored = calloc(1, sizeof(*restored));
+    CreatureList *actors = calloc(1, sizeof(*actors));
+    PuzzleList *restored_puzzles = calloc(1, sizeof(*restored_puzzles));
+    bool ok = restored && actors && restored_puzzles &&
+        save_game(gs, creatures, puzzles, path) &&
+        load_game(restored, actors, restored_puzzles, path);
+    if (ok) {
+        ok = restored->mission == gs->mission &&
+            restored->mission_seed == gs->mission_seed &&
+            restored->base_id == gs->base_id &&
+            restored->party_x == gs->party_x && restored->party_y == gs->party_y &&
+            restored->party_dir == gs->party_dir &&
+            restored->captive_gm_ax == gs->captive_gm_ax &&
+            restored->captive_gm_bx == gs->captive_gm_bx &&
+            restored->captive_gm_cx == gs->captive_gm_cx &&
+            restored->captive_gm_dx == gs->captive_gm_dx &&
+            actors->num_creatures == creatures->num_creatures &&
+            restored_puzzles->num_puzzles == puzzles->num_puzzles;
+        for (int y = 0; ok && y < MAP_HEIGHT; ++y)
+            for (int x = 0; ok && x < MAP_WIDTH; ++x) {
+                const MapCell *a = &gs->levels[0].cells[y][x];
+                const MapCell *b = &restored->levels[0].cells[y][x];
+                ok = a->type == b->type && a->captive_code == b->captive_code &&
+                    a->gm_source_type == b->gm_source_type &&
+                    a->gm_selector == b->gm_selector;
+            }
+        for (int i = 0; ok && i < creatures->num_creatures; ++i) {
+            const Creature *a = &creatures->creatures[i], *b = &actors->creatures[i];
+            ok = a->type == b->type && a->x == b->x && a->y == b->y &&
+                a->hp == b->hp && a->active == b->active;
+        }
+    }
+    free(restored_puzzles);
+    free(actors);
+    free(restored);
+    if (remove(path) != 0) ok = false;
+    return ok;
+}
+
 static bool captive_native_additional_route_check(
     GameState *gs, Automap *automap_state, CreatureList *creatures,
     PuzzleList *puzzles, uint16_t index) {
@@ -2064,6 +2116,10 @@ static bool captive_native_additional_route_check(
         if (x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT &&
             !combat_cell_occupied(creatures, 0, x, y) &&
             game_state_move_party(gs, dx[i], dy[i])) {
+            if (!captive_route_check_save_roundtrip(gs, creatures, puzzles, index))
+                return captive_route_check_failure(index, "save/load round trip failed");
+            if (getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR"))
+                printf("Native point %u save/load round trip passed\n", index);
             printf("Native point %u route check passed at (%d,%d)\n", index, x, y);
             return true;
         }

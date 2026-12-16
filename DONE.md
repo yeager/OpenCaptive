@@ -5239,3 +5239,12 @@ Landing now queries the shared movement gate without moving the party or
 altering map flags. The same directional and door rules apply to the check
 and to actual movement. Regression coverage verifies that repeated queries
 leave position and flags unchanged.
+
+
+### Save and resume on additional landing routes
+
+The native route verifier now saves each supported additional landing after
+a movement step and reloads it from an isolated temporary directory. It
+compares party location, generator parameters, map cell provenance and
+creature positions. An existing destination is preserved. The check does
+not verify unsupported routes or original CAPPO landing parity.
