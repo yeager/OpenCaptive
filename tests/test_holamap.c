@@ -344,6 +344,22 @@ static void test_focus_selected_landing_route(void) {
     assert(!holamap_focus_landing_route(&hm, 151));
 }
 
+static void test_focus_landing_at_pan_lattice_boundary(void) {
+    Holamap hm;
+    CaptiveNavigationPointSets points = {0};
+    holamap_init(&hm, 1);
+    hm.navigation.scale = 0u;
+    points.set_a[0] = (CaptiveNavigationPoint){-4960, -4960};
+    points.metadata_a[0] = (CaptiveNavigationPointMetadata){
+        .marker_x = 6, .marker_y = 6, .type = 1
+    };
+    holamap_set_navigation_points(&hm, &points);
+    /* The valid landing residuals lie between the current pan lattice
+     * positions. Focusing must still reach a position accepted by CAPPO. */
+    assert(holamap_focus_landing_route(&hm, 1u));
+    assert(holamap_landing_point_under_cursor(&hm, 1u));
+}
+
 static void test_landing_label_uses_discovery_and_point_index(void) {
     Holamap hm;
     CaptiveNavigationPointSets points = {0};
@@ -1180,6 +1196,7 @@ int main(int argc, char **argv) {
     test_landing_gate_uses_cappo_ddef_projection();
     test_landing_target_resolves_set_b_and_duplicate_precedence();
     test_focus_selected_landing_route();
+    test_focus_landing_at_pan_lattice_boundary();
     test_landing_label_uses_discovery_and_point_index();
     test_probe_focus_follows_zoom_until_manual_pan();
     test_probe_focus_prefers_selectable_point();

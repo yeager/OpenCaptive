@@ -974,3 +974,9 @@ The native orbit status line at the bottom of the screen is clickable.
 When the route needs focusing, click the line to focus the selected landing
 point. When it shows KP9: LAND, click again to land. The L and keypad 9
 shortcuts remain available. The transit restart check exercises both clicks.
+
+Landing focus first tries the current keyboard pan lattice. If that lattice
+misses the valid landing window, it can use a finer position available
+through mouse centering. The selected position must still pass the same
+CAPPO landing lookup and residual checks. A synthetic regression covers a
+window between keyboard lattice positions.

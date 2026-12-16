@@ -368,21 +368,26 @@ bool holamap_focus_landing_route(Holamap *hm, uint16_t point_index) {
     int factor = a ? 2 : 1;
     int32_t wx = -(int32_t)p.x - ((int32_t)m.marker_x - 15) * factor - 4;
     int32_t wy = -(int32_t)p.y - ((int32_t)m.marker_y - 15) * factor - 4;
-    for (int32_t rx = 0; rx <= 8; ++rx) {
-        int32_t x = wx + rx;
-        if (x < -0x2800 || x > 0x2800) continue;
-        uint16_t cx = (uint16_t)(CAPPO_NAVIGATION_CURSOR_X + x);
-        if (((uint16_t)(cx - old_x) & 3u) != 0u) continue;
-        for (int32_t ry = 0; ry <= 8; ++ry) {
-            int32_t y = wy + ry;
-            if (y < -0x2800 || y > 0x2800) continue;
-            uint16_t cy = (uint16_t)(CAPPO_NAVIGATION_CURSOR_Y + y);
-            if (((uint16_t)(cy - old_y) & 3u) != 0u) continue;
-            candidate.navigation.x = cx;
-            candidate.navigation.y = cy;
-            if (holamap_landing_point_under_cursor(&candidate, point_index)) {
-                *hm = candidate;
-                return true;
+    /* Prefer the keyboard pan lattice. If it misses the narrow landing
+     * window, use the same validated position reachable by centering with
+     * the mouse. Both passes must satisfy the original landing gate. */
+    for (unsigned pass = 0; pass < 2u; ++pass) {
+        for (int32_t rx = 0; rx <= 8; ++rx) {
+            int32_t x = wx + rx;
+            if (x < -0x2800 || x > 0x2800) continue;
+            uint16_t cx = (uint16_t)(CAPPO_NAVIGATION_CURSOR_X + x);
+            if (pass == 0u && ((uint16_t)(cx - old_x) & 3u)) continue;
+            for (int32_t ry = 0; ry <= 8; ++ry) {
+                int32_t y = wy + ry;
+                if (y < -0x2800 || y > 0x2800) continue;
+                uint16_t cy = (uint16_t)(CAPPO_NAVIGATION_CURSOR_Y + y);
+                if (pass == 0u && ((uint16_t)(cy - old_y) & 3u)) continue;
+                candidate.navigation.x = cx;
+                candidate.navigation.y = cy;
+                if (holamap_landing_point_under_cursor(&candidate, point_index)) {
+                    *hm = candidate;
+                    return true;
+                }
             }
         }
     }
