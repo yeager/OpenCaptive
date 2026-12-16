@@ -371,6 +371,32 @@ static void test_native_movement_preserves_raw_cell_marker(void) {
     assert(markers > 1);
 }
 
+static void test_captive_runtime_marker_round_trip(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
+    int x = (saved.party_x + 2) % MAP_WIDTH;
+    int y = saved.party_y;
+    MapCell *cell = &saved.levels[0].cells[y][x];
+    assert(cell->gm_source_type != UINT16_MAX);
+    uint8_t original = cell->captive_code;
+    cell->captive_code ^= 0x80u;
+    cell->flags ^= 0x80u;
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    const MapCell *restored = &loaded.levels[0].cells[y][x];
+    assert(restored->captive_code == (uint8_t)(original ^ 0x80u));
+    assert(restored->gm_source_type == cell->gm_source_type);
+    assert(restored->gm_selector == cell->gm_selector);
+
+    /* A change to the base code still invalidates the provenance. */
+    cell->captive_code ^= 1u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+}
+
 static void test_additional_native_bases_round_trip(void) {
     static GameState saved, loaded;
     static CreatureList creatures, loaded_creatures;
@@ -1342,6 +1368,7 @@ int main(void) {
     test_later_campaign_landing_round_trip();
     test_cooldown_extension_compatibility();
     test_native_movement_preserves_raw_cell_marker();
+    test_captive_runtime_marker_round_trip();
     test_additional_native_bases_round_trip();
     test_native_captive_moved_party_round_trip();
     test_imported_captive_handoff_round_trip();

@@ -935,3 +935,10 @@ runtime conditions to their existing tests.
 Both native DOS handoff and live-snapshot import now convert the raw CAPPO
 facing to native coordinates. The raw decoder retains the original code for
 CAPPO-specific analysis. The import test exercises all four raw headings.
+
+### Runtime markers in saves
+
+CAPPO can change bit 7 of a map byte after GM generation. Live imports retain
+GM provenance when the low seven bits match. Save validation now applies the
+same rule, preserving the runtime byte across save/load while still rejecting
+changes to the translated cell code. The regression test covers both outcomes.

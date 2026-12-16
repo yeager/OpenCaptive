@@ -658,9 +658,11 @@ static bool valid_gm_source_metadata(const MapCell *cell) {
     if (!cell) return false;
     if (cell->gm_source_type == UINT16_MAX)
         return cell->gm_selector == UINT16_MAX;
-    return captive_gm_translate_cell((uint8_t)cell->gm_source_type,
-                                     (uint8_t)(cell->gm_source_type >> 8),
-                                     cell->gm_selector) == cell->captive_code;
+    uint8_t original = captive_gm_translate_cell((uint8_t)cell->gm_source_type,
+        (uint8_t)(cell->gm_source_type >> 8), cell->gm_selector);
+    /* CAPPO mutates bit 7 during play. The low seven bits retain the GM
+     * translation and are the part authenticated by this provenance. */
+    return (original & 0x7Fu) == (cell->captive_code & 0x7Fu);
 }
 
 bool save_game(const GameState *gs, const CreatureList *creatures,
