@@ -5010,6 +5010,8 @@ int main(int argc, char *argv[]) {
     uint64_t captive_flow_check_cancel_start_ms = 0u;
     int captive_flow_check_saved_x = -1;
     int captive_flow_check_saved_y = -1;
+    int captive_flow_check_next_x = -1, captive_flow_check_next_y = -1;
+    SDL_Keycode captive_flow_check_reverse_key = 0;
     int captive_flow_check_entry_x = -1;
     int captive_flow_check_entry_y = -1;
     uint32_t captive_flow_check_orbit_x = 0u;
@@ -5571,6 +5573,7 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 15u &&
                        gs.mode == STATE_GAME &&
+                       gs.move_cooldown == 0u &&
                        gs.party_x == captive_flow_check_saved_x &&
                        gs.party_y == captive_flow_check_saved_y &&
                        automap_is_visited(&automap_state, 0, 23, 18) &&
@@ -5578,6 +5581,46 @@ int main(int argc, char *argv[]) {
                        automap_is_visited(&automap_state, 0, 22, 21) &&
                        captive_iris_is_open(
                            gs.levels[gs.current_level].cells[21][22].type)) {
+                /* Continue beyond the saved iris using real movement input.
+                 * The party faces south at this checkpoint. */
+                static const int dx[] = {0, 1, -1}, dy[] = {1, 0, 0};
+                static const SDL_Keycode forward[] = {SDLK_W, SDLK_Q, SDLK_E};
+                static const SDL_Keycode reverse[] = {SDLK_S, SDLK_E, SDLK_Q};
+                int direction = -1;
+                for (int d = 0; d < 3; ++d) {
+                    int x = gs.party_x + dx[d], y = gs.party_y + dy[d];
+                    if (game_state_can_move_party(&gs, dx[d], dy[d]) &&
+                        !combat_cell_occupied(&creatures, gs.current_level, x, y)) {
+                        direction = d;
+                        captive_flow_check_next_x = x;
+                        captive_flow_check_next_y = y;
+                        captive_flow_check_reverse_key = reverse[d];
+                        break;
+                    }
+                }
+                if (direction < 0 || gs.party_dir != DIR_SOUTH) {
+                    fprintf(stderr, "No verified onward move from first iris\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                const SDL_Keycode keys[] = {forward[direction]};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 32u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 32u &&
+                       gs.party_x == captive_flow_check_next_x &&
+                       gs.party_y == captive_flow_check_next_y &&
+                       gs.move_cooldown == 0u) {
+                const SDL_Keycode keys[] = {captive_flow_check_reverse_key};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 33u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 33u &&
+                       gs.party_x == captive_flow_check_saved_x &&
+                       gs.party_y == captive_flow_check_saved_y) {
+                printf("Flow check: onward move to (%d,%d) and return verified\n",
+                       captive_flow_check_next_x, captive_flow_check_next_y);
                 const SDL_Keycode keys[] = {SDLK_ESCAPE};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 23u;

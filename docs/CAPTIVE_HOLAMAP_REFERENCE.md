@@ -753,6 +753,8 @@ GM iris records with source type 0415 and selector 1 are now marked as
 locked individually, including when a level contains several such records.
 Each cell retains its own input progress. The first-base sequence still
 requires the verified GM parameters, and other sequences remain unavailable.
+The SDL flow check also moves one cell beyond the opened first-base iris
+and returns to the saved checkpoint using ordinary movement input.
 
 A new native orbit request now starts from the holomap’s current ship coordinates and heading. CAPPO initializes these words at navigation initialization and updates them during transit. Cancelling a route clears its flight state while retaining the last published position. The navigation unit test covers a subsequent route from a nonzero position and heading.
 
