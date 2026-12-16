@@ -99,6 +99,17 @@ int main(void) {
         assert(window.hidden[3] && window.hidden[4] && window.hidden[9]);
     }
 
+    /* Each stage of a locked iris occludes the same cells as a closed door.
+     * An open iris leaves the view behind it visible. */
+    for (CellType type = CELL_IRIS_LOCKED_0; type <= CELL_IRIS_OPEN; type++) {
+        fill_level(&state.levels[0], CELL_FLOOR);
+        set_visible_cell(&state.levels[0], 10, 10, 9, type);
+        captive_view_window_build(&state, &window);
+        bool opaque = type != CELL_IRIS_OPEN;
+        assert(window.hidden[3] == opaque && window.hidden[4] == opaque &&
+               window.hidden[9] == opaque);
+    }
+
     memset(&state, 0, sizeof(state));
     state.num_levels = MAX_LEVELS + 1;
     state.current_level = MAX_LEVELS;

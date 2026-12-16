@@ -3694,6 +3694,8 @@ the authoritative location for saving and loading.
 
 Iris corner clicks are restricted to the projected door rectangle. Clicks
 elsewhere in the viewport cannot advance the door sequence.
+Locked iris stages occlude the first-person view like closed doors. Opening
+the iris exposes the cells behind it.
 
 ### Additional native landing routes
 

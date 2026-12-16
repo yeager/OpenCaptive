@@ -16,11 +16,11 @@ const CaptiveViewCellPosition captive_visible_cell_positions[
 
 static int visible_opaque(const CaptiveViewWindow *window, int cell) {
     int index = cell - 1; /* Original renderer/source documentation numbers 1..19. */
-    return index >= 0 && index < CAPTIVE_VISIBLE_CELL_COUNT &&
-        !window->hidden[index] &&
-        (window->visible[index].type == CELL_WALL ||
-         window->visible[index].type == CELL_DOOR ||
-         window->visible[index].type == CELL_DOOR_LOCKED);
+    if (index < 0 || index >= CAPTIVE_VISIBLE_CELL_COUNT || window->hidden[index])
+        return 0;
+    CellType type = window->visible[index].type;
+    return type == CELL_WALL || type == CELL_DOOR || type == CELL_DOOR_LOCKED ||
+        (type >= CELL_IRIS_LOCKED_0 && type <= CELL_IRIS_LOCKED_3);
 }
 
 static void hide_cell(CaptiveViewWindow *window, int cell) {
