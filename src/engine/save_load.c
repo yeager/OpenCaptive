@@ -7,6 +7,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #endif
+#include <errno.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -687,15 +688,18 @@ bool save_game(const GameState *gs, const CreatureList *creatures,
         }
     }
     size_t path_length = strlen(path);
-    if (path_length > SIZE_MAX - 5) return false;
-    char *temporary_path = malloc(path_length + 5);
+    if (path_length > SIZE_MAX - 16u) return false;
+    char *temporary_path = malloc(path_length + 16u);
     if (!temporary_path) return false;
-    snprintf(temporary_path, path_length + 5, "%s.tmp", path);
 
-    /* Write beside the destination and replace it only after every byte has
-     * been written.  This keeps the previous save usable after a disk-full,
-     * permission, or interrupted-write failure. */
-    FILE *f = fopen(temporary_path, "wb");
+    /* Only the writer that created a temporary file may replace or remove it.
+     * A stale file or another process must never be truncated. */
+    FILE *f = NULL;
+    for (unsigned attempt = 0; attempt < 128u; ++attempt) {
+        snprintf(temporary_path, path_length + 16u, "%s.tmp.%u", path, attempt);
+        f = fopen(temporary_path, "wbx");
+        if (f || errno != EEXIST) break;
+    }
     if (!f) {
         free(temporary_path);
         return false;

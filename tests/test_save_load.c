@@ -13,6 +13,22 @@
 
 static const char save_path[] = "opencaptive-test-save.bin";
 
+static void test_save_preserves_other_writers_temporary_file(void) {
+    static GameState state;
+    CreatureList creatures = {0};
+    PuzzleList puzzles = {0};
+    const char *busy = "opencaptive-test-save.bin.tmp.0";
+    FILE *f = fopen(busy, "wb");
+    assert(f && fputc('X', f) == 'X' && fclose(f) == 0);
+    test_game_state_init_with_droids(&state, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&state, 1, 0, 0, 2, 0));
+    assert(save_game(&state, &creatures, &puzzles, save_path));
+    assert(save_game_is_captive_dungeon(save_path));
+    f = fopen(busy, "rb");
+    assert(f && fgetc(f) == 'X' && fgetc(f) == EOF && fclose(f) == 0);
+    assert(remove(busy) == 0);
+}
+
 static void test_round_trip(void) {
     static GameState saved, loaded;
     static CreatureList saved_creatures, loaded_creatures;
@@ -1280,6 +1296,7 @@ static void test_v13_save_compatibility(void) {
 }
 
 int main(void) {
+    test_save_preserves_other_writers_temporary_file();
     test_v13_save_compatibility();
     test_save_header_identifies_dungeon_continue();
     test_round_trip();

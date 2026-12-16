@@ -3752,3 +3752,8 @@ The navigation unit test sweeps all 65,536 seed words with synthetic
 displacements and checks that each of the ten marker types occurs once.
 This verifies generator termination and inventory invariants across the seed
 domain. Original-runtime parity for other seeds remains unverified.
+
+Native saves create their temporary files exclusively beside the destination.
+Occupied temporary names are skipped, so a concurrent writer's temporary
+file is never truncated. The final replacement remains atomic where supported
+by the filesystem. Concurrent completed saves still use last-writer-wins behavior.
