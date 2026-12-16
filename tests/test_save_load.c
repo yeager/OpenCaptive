@@ -237,6 +237,61 @@ static void test_captive_holomap_round_trip(void) {
     assert(!save_game(&saved, &creatures, &puzzles, save_path));
 }
 
+static void test_captive_orbit_round_trip(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    saved.mode = STATE_HOLAMAP;
+    saved.captive_saved_orbit_valid = 1u;
+    CaptiveNavigationFlight *flight = &saved.captive_saved_orbit;
+    *flight = (CaptiveNavigationFlight){
+        .active = true, .orbit_leg_active = true, .phase = 6u,
+        .route_index = 149u, .orbit_angle = 254u, .heading = 320u,
+        .target_heading = 64u, .point_x = -123, .point_y = 456,
+        .target_x = -321, .target_y = 654,
+        .ship_x_16_16 = 0xfffe1234u, .ship_y_16_16 = 0x12345678u,
+        .vector = {0xffff1234u, 0x12345678u, 123u},
+        .schedule = {123u, 12u, 9u}
+    };
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    const CaptiveNavigationFlight *result = &loaded.captive_saved_orbit;
+    assert(loaded.captive_saved_orbit_valid && result->active && result->orbit_leg_active);
+    assert(result->phase == 6u && result->route_index == 149u &&
+           result->orbit_angle == 254u && result->heading == 320u &&
+           result->target_heading == 64u && result->point_x == -123 &&
+           result->point_y == 456 && result->target_x == -321 && result->target_y == 654);
+    assert(result->ship_x_16_16 == flight->ship_x_16_16 &&
+           result->ship_y_16_16 == flight->ship_y_16_16 &&
+           result->vector.x == flight->vector.x && result->vector.y == flight->vector.y &&
+           result->vector.magnitude == 123u && result->schedule.remaining == 123u &&
+           result->schedule.step_count == 12u && result->schedule.step_delay == 9u);
+    /* A v8 navigation save has the viewport but no orbit checkpoint. */
+    FILE *file = fopen(save_path, "rb");
+    assert(file && fseek(file, 0, SEEK_END) == 0);
+    long length = ftell(file);
+    assert(length >= 262 && fseek(file, 0, SEEK_SET) == 0);
+    unsigned char *bytes = malloc((size_t)length);
+    assert(bytes && fread(bytes, 1, (size_t)length, file) == (size_t)length);
+    assert(fclose(file) == 0);
+    size_t extension = (size_t)length - 262u;
+    bytes[extension + 4u] = 8u;
+    bytes[extension + 6u] = 217u;
+    bytes[extension + 7u] = 0u;
+    file = fopen(save_path, "wb");
+    assert(file && fwrite(bytes, 1, (size_t)length - 45u, file) == (size_t)length - 45u);
+    assert(fclose(file) == 0);
+    free(bytes);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.mode == STATE_HOLAMAP && !loaded.captive_saved_orbit_valid);
+    flight->route_index = 151u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    flight->route_index = 1u;
+    flight->schedule.step_count = 0u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+}
+
 static void test_captive_v14_dungeon_compatibility(void) {
     static GameState saved, loaded;
     CreatureList creatures = {0}, loaded_creatures = {0};
@@ -311,7 +366,7 @@ static void test_cooldown_extension_compatibility(void) {
     assert(save_game(&saved, &creatures, &puzzles, save_path));
 
     FILE *f = fopen(save_path, "r+b");
-    assert(f && fseek(f, -46L, SEEK_END) == 0);
+    assert(f && fseek(f, -91L, SEEK_END) == 0);
     assert(fputc(255, f) != EOF && fclose(f) == 0);
     test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
     loaded.mission = 99;
@@ -323,15 +378,16 @@ static void test_cooldown_extension_compatibility(void) {
     f = fopen(save_path, "rb");
     assert(f && fseek(f, 0, SEEK_END) == 0);
     long v7_length = ftell(f);
-    assert(v7_length >= 217 && fseek(f, 0, SEEK_SET) == 0);
+    assert(v7_length >= 262 && fseek(f, 0, SEEK_SET) == 0);
     unsigned char *v7_bytes = malloc((size_t)v7_length);
     assert(v7_bytes && fread(v7_bytes, 1, (size_t)v7_length, f) == (size_t)v7_length);
     assert(fclose(f) == 0);
-    size_t v7_extension = (size_t)v7_length - 217u;
+    size_t v7_extension = (size_t)v7_length - 262u;
     v7_bytes[v7_extension + 4u] = 7u;
     v7_bytes[v7_extension + 6u] = 210u;
+    v7_bytes[v7_extension + 7u] = 0u;
     f = fopen(save_path, "wb");
-    assert(f && fwrite(v7_bytes, 1, (size_t)v7_length - 7u, f) == (size_t)v7_length - 7u);
+    assert(f && fwrite(v7_bytes, 1, (size_t)v7_length - 52u, f) == (size_t)v7_length - 52u);
     assert(fclose(f) == 0);
     free(v7_bytes);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
@@ -340,14 +396,14 @@ static void test_cooldown_extension_compatibility(void) {
     assert(!loaded.captive_view_valid);
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     f = fopen(save_path, "r+b");
-    assert(f && fseek(f, -7L, SEEK_END) == 0);
+    assert(f && fseek(f, -52L, SEEK_END) == 0);
     assert(fputc(255, f) != EOF && fclose(f) == 0);
     loaded.mission = 99;
     assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.mission == 99);
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     f = fopen(save_path, "r+b");
-    assert(f && fseek(f, -46L, SEEK_END) == 0);
+    assert(f && fseek(f, -91L, SEEK_END) == 0);
     assert(fputc(255, f) != EOF && fclose(f) == 0);
 
     /* Recreate the preceding extension version without its new final word. */
@@ -358,13 +414,14 @@ static void test_cooldown_extension_compatibility(void) {
     unsigned char *bytes = malloc((size_t)length);
     assert(bytes && fread(bytes, 1, (size_t)length, f) == (size_t)length);
     assert(fclose(f) == 0);
-    size_t extension = (size_t)length - 217u;
+    size_t extension = (size_t)length - 262u;
     assert(bytes[extension] == 'O' && bytes[extension + 1u] == 'S' &&
            bytes[extension + 2u] == 'T' && bytes[extension + 3u] == '1');
     bytes[extension + 4u] = 4u;
     bytes[extension + 6u] = 171u;
+    bytes[extension + 7u] = 0u;
     f = fopen(save_path, "wb");
-    assert(f && fwrite(bytes, 1, (size_t)length - 46u, f) == (size_t)length - 46u);
+    assert(f && fwrite(bytes, 1, (size_t)length - 91u, f) == (size_t)length - 91u);
     assert(fclose(f) == 0);
     free(bytes);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
@@ -382,11 +439,12 @@ static void test_cooldown_extension_compatibility(void) {
     bytes = malloc((size_t)length);
     assert(bytes && fread(bytes, 1, (size_t)length, f) == (size_t)length);
     assert(fclose(f) == 0);
-    extension = (size_t)length - 217u;
+    extension = (size_t)length - 262u;
     bytes[extension + 4u] = 5u;
     bytes[extension + 6u] = 175u;
+    bytes[extension + 7u] = 0u;
     f = fopen(save_path, "wb");
-    assert(f && fwrite(bytes, 1, (size_t)length - 42u, f) == (size_t)length - 42u);
+    assert(f && fwrite(bytes, 1, (size_t)length - 87u, f) == (size_t)length - 87u);
     assert(fclose(f) == 0);
     free(bytes);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
@@ -1464,6 +1522,7 @@ int main(void) {
     test_round_trip();
     test_native_captive_landing_round_trip();
     test_captive_holomap_round_trip();
+    test_captive_orbit_round_trip();
     test_captive_v14_dungeon_compatibility();
     test_captive_step_records_round_trip();
     test_partial_iris_round_trip();

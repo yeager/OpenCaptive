@@ -382,7 +382,7 @@ static bool captive_dos_memory_has_arrived_route(const uint8_t *memory) {
            captive_dos_flight_route_arrived(&flight);
 }
 
-static void captive_holamap_reset(const GameState *gs);
+static void captive_holamap_reset(GameState *gs);
 
 static void automap_restore_captive(Automap *map, const GameState *gs) {
     automap_init(map);
@@ -505,7 +505,7 @@ static bool captive_isolated_orbit_available;
 static int captive_isolated_x, captive_isolated_y;
 static uint32_t captive_isolated_seed;
 
-static void captive_holamap_reset(const GameState *gs) {
+static void captive_holamap_reset(GameState *gs) {
     captive_isolated_landing = false;
     captive_isolated_orbit_available = false;
     uint32_t mission_seed = gs->mission_seed;
@@ -550,6 +550,26 @@ static void captive_holamap_reset(const GameState *gs) {
                                     captive_holamap_reference,
                                     captive_holamap_reference_width,
                                     captive_holamap_reference_height);
+    }
+    if (gs->mode == STATE_HOLAMAP && gs->num_levels == 0 &&
+        gs->captive_saved_orbit_valid) {
+        CaptiveNavigationFlight flight = gs->captive_saved_orbit;
+        gs->captive_saved_orbit_valid = 0u;
+        if (captive_transit_tables_valid && captive_holamap.navigation_points_valid &&
+            flight.active && flight.phase == 6u && flight.route_index >= 1u &&
+            flight.route_index <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT) {
+            unsigned index = flight.route_index - 1u;
+            CaptiveNavigationPoint point = index < CAPTIVE_NAVIGATION_POINT_A_COUNT
+                ? captive_holamap.navigation_points.set_a[index]
+                : captive_holamap.navigation_points.set_b[index - CAPTIVE_NAVIGATION_POINT_A_COUNT];
+            if (point.x == flight.point_x && point.y == flight.point_y) {
+                captive_native_flight = flight;
+                captive_holamap.flight_target_index = flight.route_index;
+                captive_native_flight_update_ms = SDL_GetTicks();
+                captive_orbit_arrived = true;
+                gs->mode = STATE_ORBIT;
+            }
+        }
     }
 }
 
@@ -1771,10 +1791,22 @@ static bool captive_can_recover_landing(const GameState *gs) {
 /* A returned holomap may still have the last generated level in memory.
  * A navigation save contains only the ship and roster, as on a fresh map. */
 static bool captive_save_holomap(const GameState *gs, const char *path) {
-    if (!gs || gs->mode != STATE_HOLAMAP) return false;
+    if (!gs || (gs->mode != STATE_HOLAMAP && gs->mode != STATE_ORBIT)) return false;
     GameState *snapshot = malloc(sizeof(*snapshot));
     if (!snapshot) return false;
     *snapshot = *gs;
+    snapshot->captive_saved_orbit_valid = 0u;
+    memset(&snapshot->captive_saved_orbit, 0, sizeof(snapshot->captive_saved_orbit));
+    if (gs->mode == STATE_ORBIT) {
+        if (captive_live_session_active || !captive_orbit_arrived ||
+            !captive_native_flight.active || captive_native_flight.phase != 6u) {
+            free(snapshot);
+            return false;
+        }
+        snapshot->captive_saved_orbit_valid = 1u;
+        snapshot->captive_saved_orbit = captive_native_flight;
+    }
+    snapshot->mode = STATE_HOLAMAP;
     snapshot->num_levels = 0;
     snapshot->captive_view_valid = 1u;
     snapshot->captive_view_scale = captive_holamap.navigation.scale;
@@ -5221,10 +5253,25 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                const SDL_Keycode keys[] = {SDLK_F5, SDLK_KP_3, SDLK_F9};
+                pushed = captive_flow_push_keys(keys, 3u);
+                if (pushed) captive_flow_check_stage = 40u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 40u) {
+                if (gs.mode != STATE_ORBIT || !captive_orbit_arrived ||
+                    !captive_native_flight.active || captive_native_flight.phase != 6u ||
+                    captive_native_flight.route_index != 1u ||
+                    strcmp(captive_save_notice, _("Game loaded")) != 0 ||
+                    captive_holamap.ship_world_x_16_16 != captive_native_flight.ship_x_16_16 ||
+                    captive_holamap.ship_world_y_16_16 != captive_native_flight.ship_y_16_16) {
+                    fprintf(stderr, "Native orbit save/load failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
                 captive_flow_check_orbit_x = captive_holamap.ship_world_x_16_16;
                 captive_flow_check_orbit_y = captive_holamap.ship_world_y_16_16;
                 captive_flow_check_stage = 22u;
-                continue;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 22u && gs.mode == STATE_ORBIT &&
                        (captive_holamap.ship_world_x_16_16 != captive_flow_check_orbit_x ||
@@ -6667,6 +6714,32 @@ int main(int argc, char *argv[]) {
                     break;
                 case STATE_ORBIT:
                     if (event.type == SDL_EVENT_KEY_DOWN &&
+                        (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)) {
+                        if (event.key.repeat || captive_live_session_active) break;
+                        char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+                        if (quicksave_slot >= 0)
+                            snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
+                        else
+                            snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+                        bool saving = event.key.key == SDLK_F5;
+                        bool ok = saving
+                            ? save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
+                              captive_save_holomap(&gs, path)
+                            : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
+                              load_game(&gs, &creatures, &puzzles, path);
+                        if (ok && saving)
+                            (void)save_game_write_thumbnail(path, framebuffer,
+                                CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                        if (ok && !saving) {
+                            captive_restore_landing_recovery(&gs, &creatures);
+                            if (gs.mode == STATE_HOLAMAP) captive_holamap_reset(&gs);
+                            else automap_restore_captive(&automap_state, &gs);
+                        }
+                        captive_show_save_notice(ok
+                            ? (saving ? _("Game saved") : _("Game loaded"))
+                            : (saving ? _("Could not save game") : _("Could not load game")),
+                            ok ? 0xFFFFFF44 : 0xFFFF4444);
+                    } else if (event.type == SDL_EVENT_KEY_DOWN &&
                         event.key.key == SDLK_F11) {
                         if (!captive_import_live_dungeon_snapshot(
                                 &gs, &automap_state))

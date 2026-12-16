@@ -585,3 +585,13 @@ Loading from the menu, holomap or dungeon clears the previous session's flight
 and landing tokens and resets both host clocks. The saved gameplay state remains
 intact. The SDL flow check exercises holomap loading with stale flight and clock
 state, then continues through landing and dungeon save/load.
+
+### Native orbit checkpoints
+
+F5 in native orbit saves the complete flight state, including the route,
+position, heading, orbit leg and movement schedule. F9 rebuilds the holomap
+from local data and resumes orbit when the saved route matches the generated
+point. If the required tables or point do not match, loading remains on the
+holomap. Version 9 of the runtime save extension adds the checkpoint.
+Version 8 saves remain readable. The SDL flow check saves and reloads in orbit
+before landing, and the save tests cover the serialized fields and legacy format.

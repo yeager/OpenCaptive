@@ -3,6 +3,7 @@
 
 #include "opencaptive.h"
 #include "captive_step_records.h"
+#include "captive_navigation.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -194,6 +195,9 @@ typedef struct {
     /* Optional holomap viewport restored with a navigation save. */
     uint16_t    captive_view_scale, captive_view_x, captive_view_y;
     uint8_t     captive_view_valid;
+    /* Optional native orbit checkpoint, restored after rebuilding the holomap. */
+    uint8_t     captive_saved_orbit_valid;
+    CaptiveNavigationFlight captive_saved_orbit;
     int         generators_total;
     int         generators_destroyed;
     int         gold;

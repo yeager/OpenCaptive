@@ -61,7 +61,8 @@ typedef struct {
 /* Captive runtime state was added as a self-describing trailer so the fixed
  * v5 header and droid records remain readable on older installations. */
 #define SAVE_STATE_MAGIC 0x3154534Fu /* "OST1" */
-#define SAVE_STATE_VERSION 8u
+#define SAVE_STATE_VERSION 9u
+#define SAVE_STATE_V8_VERSION 8u
 #define SAVE_STATE_V7_VERSION 7u
 #define SAVE_STATE_V6_VERSION 6u
 #define SAVE_STATE_V5_VERSION 5u
@@ -76,7 +77,8 @@ typedef struct {
 #define SAVE_STATE_V5_BLOCK_SIZE 175L
 #define SAVE_STATE_V6_BLOCK_SIZE 185L
 #define SAVE_STATE_V7_BLOCK_SIZE 210L
-#define SAVE_STATE_BLOCK_SIZE 217L
+#define SAVE_STATE_V8_BLOCK_SIZE 217L
+#define SAVE_STATE_BLOCK_SIZE 262L
 
 typedef struct {
     uint32_t magic;
@@ -160,6 +162,71 @@ static bool valid_droid_runtime_state(const ItemDatabase *db, const Droid *d) {
     return shield && shield->category == ITEM_SHIELD;
 }
 
+static bool valid_saved_orbit(const CaptiveNavigationFlight *flight) {
+    return flight->active && flight->phase == 6u &&
+        flight->route_index >= 1u &&
+        flight->route_index <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT &&
+        flight->schedule.step_count >= 1u &&
+        flight->schedule.step_count <= CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT;
+}
+
+static bool write_saved_orbit(FILE *f, const GameState *gs) {
+    const CaptiveNavigationFlight empty = {0};
+    const CaptiveNavigationFlight *v = gs->captive_saved_orbit_valid
+        ? &gs->captive_saved_orbit : &empty;
+    if (gs->captive_saved_orbit_valid > 1u ||
+        (gs->captive_saved_orbit_valid &&
+         (gs->num_levels != 0 || !valid_saved_orbit(v)))) return false;
+    uint8_t active = v->active ? 1u : 0u;
+    uint8_t leg = v->orbit_leg_active ? 1u : 0u;
+    const uint16_t words[] = {
+        v->phase, v->route_index, v->orbit_angle, v->heading, v->target_heading,
+        (uint16_t)v->point_x, (uint16_t)v->point_y,
+        (uint16_t)v->target_x, (uint16_t)v->target_y
+    };
+    if (fwrite(&gs->captive_saved_orbit_valid, 1, 1, f) != 1 ||
+        fwrite(&active, 1, 1, f) != 1 || fwrite(&leg, 1, 1, f) != 1) return false;
+    for (size_t i = 0; i < sizeof(words) / sizeof(words[0]); ++i)
+        if (!write_u16_le(f, words[i])) return false;
+    return write_u32_le(f, v->ship_x_16_16) && write_u32_le(f, v->ship_y_16_16) &&
+        write_u32_le(f, v->vector.x) && write_u32_le(f, v->vector.y) &&
+        write_u16_le(f, v->vector.magnitude) &&
+        write_u16_le(f, v->schedule.remaining) &&
+        write_u16_le(f, v->schedule.step_count) &&
+        write_u16_le(f, v->schedule.step_delay);
+}
+
+static bool read_saved_orbit(FILE *f, GameState *gs) {
+    CaptiveNavigationFlight *v = &gs->captive_saved_orbit;
+    uint8_t active, leg;
+    uint16_t words[9];
+    if (fread(&gs->captive_saved_orbit_valid, 1, 1, f) != 1 ||
+        gs->captive_saved_orbit_valid > 1u ||
+        fread(&active, 1, 1, f) != 1 || active > 1u ||
+        fread(&leg, 1, 1, f) != 1 || leg > 1u) return false;
+    for (size_t i = 0; i < sizeof(words) / sizeof(words[0]); ++i)
+        if (!read_u16_le(f, &words[i])) return false;
+    v->active = active != 0u;
+    v->orbit_leg_active = leg != 0u;
+    v->phase = words[0];
+    v->route_index = words[1];
+    v->orbit_angle = words[2];
+    v->heading = words[3];
+    v->target_heading = words[4];
+    v->point_x = (int16_t)words[5];
+    v->point_y = (int16_t)words[6];
+    v->target_x = (int16_t)words[7];
+    v->target_y = (int16_t)words[8];
+    if (!read_u32_le(f, &v->ship_x_16_16) || !read_u32_le(f, &v->ship_y_16_16) ||
+        !read_u32_le(f, &v->vector.x) || !read_u32_le(f, &v->vector.y) ||
+        !read_u16_le(f, &v->vector.magnitude) ||
+        !read_u16_le(f, &v->schedule.remaining) ||
+        !read_u16_le(f, &v->schedule.step_count) ||
+        !read_u16_le(f, &v->schedule.step_delay)) return false;
+    return !gs->captive_saved_orbit_valid ||
+        (gs->num_levels == 0 && valid_saved_orbit(v));
+}
+
 static bool write_save_state_extension(FILE *f, const GameState *gs,
                                        const CreatureList *creatures) {
     if (!f || !gs || gs->secondary_obj_type > 3 ||
@@ -217,7 +284,7 @@ static bool write_save_state_extension(FILE *f, const GameState *gs,
         !write_u16_le(f, gs->captive_view_scale) ||
         !write_u16_le(f, gs->captive_view_x) ||
         !write_u16_le(f, gs->captive_view_y)) return false;
-    return true;
+    return write_saved_orbit(f, gs);
 }
 
 static bool read_save_state_extension(FILE *f, GameState *gs,
@@ -234,6 +301,7 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
          (version != SAVE_STATE_V5_VERSION || size != SAVE_STATE_V5_BLOCK_SIZE) &&
          (version != SAVE_STATE_V6_VERSION || size != SAVE_STATE_V6_BLOCK_SIZE) &&
          (version != SAVE_STATE_V7_VERSION || size != SAVE_STATE_V7_BLOCK_SIZE) &&
+         (version != SAVE_STATE_V8_VERSION || size != SAVE_STATE_V8_BLOCK_SIZE) &&
          (version != SAVE_STATE_VERSION || size != SAVE_STATE_BLOCK_SIZE)) ||
         !read_u32_le(f, &score) ||
         fread(&gs->secondary_obj_type, 1, 1, f) != 1 ||
@@ -292,14 +360,14 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
                     fread(&records[i].state, 1, 1, f) != 1) return false;
         }
     }
-    if (version >= SAVE_STATE_VERSION &&
+    if (version >= SAVE_STATE_V8_VERSION &&
         (fread(&gs->captive_view_valid, 1, 1, f) != 1 ||
          gs->captive_view_valid > 1u ||
          !read_u16_le(f, &gs->captive_view_scale) ||
          !read_u16_le(f, &gs->captive_view_x) ||
          !read_u16_le(f, &gs->captive_view_y) ||
          (gs->captive_view_valid && gs->captive_view_scale > 8u))) return false;
-    return true;
+    return version < SAVE_STATE_VERSION || read_saved_orbit(f, gs);
 }
 
 static bool write_header_current(FILE *f, const SaveHeader *hdr) {
@@ -1119,6 +1187,9 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     else if (trailing == SAVE_STATE_V7_BLOCK_SIZE ||
              trailing == SAVE_STATE_V7_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE)
         state_size = SAVE_STATE_V7_BLOCK_SIZE;
+    else if (trailing == SAVE_STATE_V8_BLOCK_SIZE ||
+             trailing == SAVE_STATE_V8_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE)
+        state_size = SAVE_STATE_V8_BLOCK_SIZE;
     else if (trailing == SAVE_STATE_BLOCK_SIZE ||
              trailing == SAVE_STATE_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE)
         state_size = SAVE_STATE_BLOCK_SIZE;
@@ -1131,6 +1202,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                      trailing == SAVE_STATE_V5_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_V6_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_V7_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
+                     trailing == SAVE_STATE_V8_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE;
     if (trailing != 0 && !has_state && !has_thumb) {
         LOAD_FAIL();
@@ -1141,6 +1213,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         LOAD_FAIL();
     }
     if (hdr.num_levels == 0 && state_size != SAVE_STATE_BLOCK_SIZE &&
+        state_size != SAVE_STATE_V8_BLOCK_SIZE &&
         state_size != SAVE_STATE_V7_BLOCK_SIZE) LOAD_FAIL();
     if (restored->num_levels > 0 &&
         !valid_party_position(restored, restored->current_level,
