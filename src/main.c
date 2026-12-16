@@ -5053,6 +5053,12 @@ int main(int argc, char *argv[]) {
                                                   CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                     }
                     if (event.type == SDL_EVENT_KEY_DOWN) {
+                        if (gs.game_type == GAME_CAPTIVE && droid_ui.entering_name) {
+                            int key = (int)event.key.key;
+                            if (key == SDLK_KP_ENTER) key = 0x0D;
+                            droid_ui_name_key(&droid_ui, &gs, key);
+                            break;
+                        }
                         if (gs.game_type == GAME_LIBERATION) {
                             switch (event.key.key) {
                                 case SDLK_ESCAPE:
@@ -5140,6 +5146,10 @@ int main(int argc, char *argv[]) {
                         } else {
                             switch (event.key.key) {
                                 case SDLK_ESCAPE:
+                                    if (droid_ui.chip_slot >= 0) {
+                                        droid_ui.chip_slot = -1;
+                                        break;
+                                    }
                                     gs.mode = STATE_GAME;
                                     break;
                                 case SDLK_UP:
@@ -6274,22 +6284,15 @@ int main(int argc, char *argv[]) {
                                   LIBERATION_SCREEN_HEIGHT, 10, 250,
                                   "1-4:DROID ENTER:GIVE E:EQUIP U:UNEQUIP", 0xFF666688, 1);
                 } else if (gs.game_type == GAME_CAPTIVE) {
-                    /* CAPPO parity boundary: this state may only be backed
-                     * by a real DOS runtime frame.  The native droid UI
-                     * consumes GameState defaults and was part of the retired
-                     * procedural dungeon path; rendering it here would put
-                     * invented names, HP and energy on top of Captive.
-                     *
-                     * ReDMCSB/ CAPPO keeps the live dungeon in its DOS
-                     * viewport records.  Until those records are supplied
-                     * by the runtime bridge, retain the captured landed
-                     * checkpoint and never fabricate a replacement view.
-                     */
+                    /* The native panel currently uses the landed reference
+                     * as its backdrop. Its layout still needs CAPPO parity. */
                     holamap_render_reference_frame(
                         captive_landed_dungeon_reference,
                         captive_landed_dungeon_reference_width,
                         captive_landed_dungeon_reference_height, framebuffer,
                         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                    droid_ui_render(&droid_ui, &gs, &item_db, framebuffer,
+                                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                 } else {
                     droid_ui_render(&droid_ui, &gs, &item_db, framebuffer,
                                     CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);

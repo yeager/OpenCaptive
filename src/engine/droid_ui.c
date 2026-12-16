@@ -1,4 +1,5 @@
 #include "droid_ui.h"
+#include "captive_data.h"
 #include "i18n.h"
 #include "xp_level.h"
 #include <limits.h>
@@ -66,6 +67,7 @@ void droid_ui_init(DroidUIState *ui, int droid_idx) {
     memset(ui, 0, sizeof(*ui));
     ui->droid_idx = droid_idx;
     ui->active = true;
+    ui->chip_slot = -1;
 }
 
 static const char *body_part_names[] = {
@@ -164,8 +166,50 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
     }
 
     // Help text
-    draw_txt(pixels, width, height, px + 8, py + ph - 12,
-             _("TAB:SWITCH ENTER:EQUIP/USE ESC:CLOSE"), 0xFF666688);
+    if (ui->entering_name) {
+        snprintf(buf, sizeof(buf), "NAME YOUR CHARACTER: %s_", ui->name_entry);
+        draw_txt(pixels, width, height, px + 8, py + ph - 12, buf, 0xFFFFFF00);
+    } else if (ui->chip_slot >= 0) {
+        draw_txt(pixels, width, height, px + 8, py + ph - 12,
+                 "SELECT HEAD SOCKET", 0xFFFFFF00);
+    } else {
+        draw_txt(pixels, width, height, px + 8, py + ph - 12,
+                 _("TAB:SWITCH ENTER:EQUIP/USE ESC:CLOSE"), 0xFF666688);
+    }
+}
+
+bool droid_ui_name_key(DroidUIState *ui, GameState *gs, int key) {
+    if (!ui || !gs || !ui->active || !ui->entering_name ||
+        ui->droid_idx < 0 || ui->droid_idx >= 4) return false;
+    if (key == 0x1B) {
+        ui->entering_name = false;
+        ui->chip_slot = -1;
+        ui->name_entry[0] = '\0';
+        return true;
+    }
+    size_t length = strlen(ui->name_entry);
+    if (key == 0x0D) {
+        if (ui->chip_slot < 0 || !captive_droid_connect_chip(
+                &gs->droids[ui->droid_idx], (unsigned)ui->chip_slot,
+                ui->name_entry)) return false;
+        ui->entering_name = false;
+        ui->chip_slot = -1;
+        ui->name_entry[0] = '\0';
+        return true;
+    }
+    if (key == 0x08 && length > 0) {
+        ui->name_entry[length - 1] = '\0';
+        return true;
+    }
+    if (key >= 'a' && key <= 'z') key = key - 'a' + 'A';
+    if (length < DROID_NAME_MAX_LENGTH &&
+        ((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9') ||
+         key == ' ' || key == '-')) {
+        ui->name_entry[length] = (char)key;
+        ui->name_entry[length + 1] = '\0';
+        return true;
+    }
+    return false;
 }
 
 void droid_recalc_weapon_damage(Droid *d, const ItemDatabase *db) {
@@ -199,6 +243,7 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
         (ui->ui_mode != DROID_UI_EQUIP && ui->ui_mode != DROID_UI_INVENTORY)) return false;
     int max_cursor = (ui->ui_mode == DROID_UI_EQUIP) ? 8 : 9;
     if (ui->cursor > max_cursor) return false;
+    if (ui->entering_name) return false;
 
     switch (key) {
         case 0x50:
@@ -214,6 +259,19 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
             return true;
         case 0x0D: {
             Droid *d = &gs->droids[ui->droid_idx];
+            if (gs->game_type == GAME_CAPTIVE && ui->ui_mode == DROID_UI_INVENTORY &&
+                d->items[ui->cursor] == ITEM_ID_DROID_CHIP && !d->chip_installed) {
+                ui->chip_slot = ui->cursor;
+                ui->ui_mode = DROID_UI_EQUIP;
+                ui->cursor = 0;
+                return true;
+            }
+            if (gs->game_type == GAME_CAPTIVE && ui->ui_mode == DROID_UI_EQUIP &&
+                ui->cursor == 0 && ui->chip_slot >= 0) {
+                ui->entering_name = true;
+                ui->name_entry[0] = '\0';
+                return true;
+            }
             if (ui->ui_mode == DROID_UI_INVENTORY) {
                 uint8_t item_id = d->items[ui->cursor];
                 if (item_id == 0) return true;
@@ -316,7 +374,7 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
 
 bool droid_ui_handle_click(DroidUIState *ui, GameState *gs, const ItemDatabase *db,
                            int mx, int my, int width, int height) {
-    if (!ui || !gs || !db || !ui->active) return false;
+    if (!ui || !gs || !db || !ui->active || ui->entering_name) return false;
     (void)width; (void)height;
     int px = 20, py = 10, pw = 280;
     int slot_y_start = py + 38;
@@ -327,7 +385,7 @@ bool droid_ui_handle_click(DroidUIState *ui, GameState *gs, const ItemDatabase *
             int di = dx / (pw / 4);
             if (di >= 0 && di < 4) {
                 gs->selected_droid = di;
-                ui->droid_idx = di;
+                droid_ui_init(ui, di);
                 return true;
             }
         }

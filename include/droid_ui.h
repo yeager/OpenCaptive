@@ -15,6 +15,9 @@ typedef struct {
     DroidUIMode ui_mode;
     int cursor;
     bool active;
+    int chip_slot;
+    bool entering_name;
+    char name_entry[DROID_NAME_CAPACITY];
 } DroidUIState;
 
 void droid_ui_init(DroidUIState *ui, int droid_idx);
@@ -24,5 +27,6 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
 bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db, int key);
 bool droid_ui_handle_click(DroidUIState *ui, GameState *gs, const ItemDatabase *db,
                            int mx, int my, int width, int height);
+bool droid_ui_name_key(DroidUIState *ui, GameState *gs, int key);
 
 #endif

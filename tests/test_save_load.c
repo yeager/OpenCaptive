@@ -30,6 +30,7 @@ static void test_round_trip(void) {
     saved.droids[0].character_values[0] = 21;
     saved.droids[0].character_values[1] = 34;
     saved.droids[0].character_values[2] = 55;
+    saved.droids[0].chip_installed = true;
     saved.droids[0].shield = 58; /* SHIELD MK1 from the project item table */
     saved.droids[0].shield_hp = 123;
     saved.droids[0].status = STATUS_POISON | STATUS_STUN;
@@ -61,7 +62,7 @@ static void test_round_trip(void) {
     saved.levels[0].cells[7][9].type = CELL_FLOOR;
 
     assert(save_game(&saved, &saved_creatures, &saved_puzzles, save_path));
-    /* Version 12 is a fixed little-endian stream, not a dump of C structs.
+    /* Version 13 is a fixed little-endian stream, not a dump of C structs.
      * Check the public header bytes so a future refactor cannot silently
      * reintroduce architecture-dependent saves. */
     FILE *encoded = fopen(save_path, "rb");
@@ -70,7 +71,7 @@ static void test_round_trip(void) {
     assert(fread(header_prefix, 1, sizeof(header_prefix), encoded) == sizeof(header_prefix));
     assert(header_prefix[0] == 'V' && header_prefix[1] == 'S' &&
            header_prefix[2] == 'C' && header_prefix[3] == 'O');
-    assert(header_prefix[4] == 12 && header_prefix[5] == 0 &&
+    assert(header_prefix[4] == 13 && header_prefix[5] == 0 &&
            header_prefix[6] == 0 && header_prefix[7] == 0);
     assert(header_prefix[12] == 17 && header_prefix[13] == 0 &&
            header_prefix[14] == 0 && header_prefix[15] == 0);
@@ -82,6 +83,7 @@ static void test_round_trip(void) {
     loaded.config.brightness = 73;
     loaded.config.data_path = data_path;
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.droids[0].chip_installed && !loaded.droids[1].chip_installed);
     assert(memcmp(loaded.droids[0].character_values,
                   saved.droids[0].character_values,
                   sizeof(saved.droids[0].character_values)) == 0);
@@ -310,6 +312,14 @@ static unsigned char *read_saved_bytes(long *length) {
     unsigned char *bytes = malloc((size_t)*length);
     assert(bytes != NULL && fread(bytes, 1, (size_t)*length, file) == (size_t)*length);
     assert(fclose(file) == 0);
+    /* Compatibility fixtures below start with the v12 wire layout. */
+    assert(bytes[4] == 13 && *length >= 88 + 4 * 72);
+    for (size_t i = 0; i < 4; ++i)
+        memmove(bytes + 88 + i * 71, bytes + 88 + i * 72, 71);
+    memmove(bytes + 88 + 4 * 71, bytes + 88 + 4 * 72,
+            (size_t)*length - (88 + 4 * 72));
+    *length -= 4;
+    bytes[4] = 12;
     return bytes;
 }
 
@@ -858,7 +868,7 @@ static void test_save_rejects_blocked_runtime_positions(void) {
     assert(save_game(&gs, &creatures, &puzzles, save_path));
     FILE *file = fopen(save_path, "r+b");
     assert(file != NULL);
-    long cell_offset = 88L + 4L * 71L +
+    long cell_offset = 88L + 4L * 72L +
         ((long)gs.current_level * MAP_HEIGHT * MAP_WIDTH +
          (long)gs.party_y * MAP_WIDTH + gs.party_x) * 8L;
     assert(fseek(file, cell_offset, SEEK_SET) == 0);
@@ -883,7 +893,7 @@ static void test_load_rejects_partial_gm_source_metadata(void) {
      * selector words. Mark the source unknown but leave a known selector. */
     FILE *file = fopen(save_path, "r+b");
     assert(file != NULL);
-    const long cell_zero = 88L + 4L * 71L;
+    const long cell_zero = 88L + 4L * 72L;
     assert(fseek(file, cell_zero + 4L, SEEK_SET) == 0);
     assert(fputc(0xFF, file) != EOF && fputc(0xFF, file) != EOF);
     assert(fseek(file, cell_zero + 6L, SEEK_SET) == 0);
@@ -909,7 +919,7 @@ static void test_load_rejects_noncanonical_creature_flag(void) {
     /* Header (88) + four 64-byte droids + all serialized dungeon levels. */
     FILE *file = fopen(save_path, "r+b");
     assert(file != NULL);
-    long creature_offset = 88L + 4L * 71L +
+    long creature_offset = 88L + 4L * 72L +
                             (long)gs.num_levels * MAP_WIDTH * MAP_HEIGHT * 8L;
     /* Creature v5: type(4), hp fields(8), damage/defense(6), speed/range(2),
      * coordinates/level(12), cooldown(1), active(1). */
@@ -939,7 +949,7 @@ static void test_load_rejects_noncanonical_puzzle_flag(void) {
 
     FILE *file = fopen(save_path, "r+b");
     assert(file != NULL);
-    long puzzle_offset = 88L + 4L * 71L +
+    long puzzle_offset = 88L + 4L * 72L +
         (long)gs.num_levels * MAP_WIDTH * MAP_HEIGHT * 8L;
     /* Puzzle v5: solved is the final byte after type, four coordinates,
      * state, solution and two target coordinates. */

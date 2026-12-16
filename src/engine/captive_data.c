@@ -1,5 +1,6 @@
 #include "captive_data.h"
 #include "game_state.h"
+#include "inventory.h"
 #include <string.h>
 
 bool captive_name_stats(const char *name, uint8_t stats[3]) {
@@ -41,6 +42,18 @@ bool captive_droid_initialize_character(Droid *droid, const char *name) {
     memcpy(droid->character_values, stats, sizeof(stats));
     droid->skill_levels[0] = 1u; /* ROBOTICS */
     droid->skill_levels[1] = 1u; /* BRAWLING */
+    return true;
+}
+
+bool captive_droid_connect_chip(Droid *droid, unsigned inventory_slot,
+                                const char *name) {
+    if (!droid || droid->chip_installed ||
+        inventory_slot >= sizeof(droid->items) ||
+        droid->items[inventory_slot] != ITEM_ID_DROID_CHIP)
+        return false;
+    if (!captive_droid_initialize_character(droid, name)) return false;
+    droid->items[inventory_slot] = 0;
+    droid->chip_installed = true;
     return true;
 }
 

@@ -111,6 +111,10 @@
       inactive/active transition, body, inventory, health, energy, or post-LAND
       checkpoint; native initialization still skips the source-backed roster
       and chip/name flow.
+- [x] Add native chip selection, head socket selection and name entry. Commit
+      the chip and name together, preserve the chip on cancellation and save
+      the connection in version 13. The existing native panel provides the
+      controls while CAPPO's exact panel geometry remains to be verified.
 - [x] Verify the native first-base iris through the real SDL input path. The
       flow check clicks TL, BL, TR, BR, opens the iris, moves through the cell,
       saves while standing in it, moves away, reloads it, and confirms the open

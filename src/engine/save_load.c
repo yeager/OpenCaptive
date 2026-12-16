@@ -12,7 +12,8 @@
 #include <string.h>
 
 #define SAVE_MAGIC 0x4F435356  // "OCSV" - OpenCaptive Save
-#define SAVE_VERSION 12
+#define SAVE_VERSION 13
+#define SAVE_VERSION_PREVIOUS_CHARACTER 12
 #define SAVE_VERSION_PREVIOUS_IRIS 11
 #define SAVE_VERSION_IRIS 11
 #define SAVE_VERSION_DROID_CHARACTER 12
@@ -256,7 +257,7 @@ static bool read_header(FILE *f, SaveHeader *hdr) {
     if (!read_u32_le(f, &first[0]) || !read_u32_le(f, &first[1])) return false;
     hdr->magic = first[0];
     hdr->version = first[1];
-    if (hdr->version == SAVE_VERSION ||
+    if (hdr->version == SAVE_VERSION || hdr->version == SAVE_VERSION_PREVIOUS_CHARACTER ||
         hdr->version == SAVE_VERSION_PREVIOUS_IRIS ||
         hdr->version == SAVE_VERSION_PREVIOUS_NAME_16 || hdr->version == 8u ||
         hdr->version == SAVE_VERSION_CELLS_RAW ||
@@ -369,6 +370,19 @@ static bool read_droid_v7(FILE *f, Droid *d) {
                sizeof(d->character_values);
 }
 
+static bool write_droid_v8(FILE *f, const Droid *d) {
+    uint8_t installed = d->chip_installed ? 1u : 0u;
+    return write_droid_v7(f, d) && fwrite(&installed, 1, 1, f) == 1;
+}
+
+static bool read_droid_v8(FILE *f, Droid *d) {
+    uint8_t installed;
+    if (!read_droid_v7(f, d) || fread(&installed, 1, 1, f) != 1 || installed > 1u)
+        return false;
+    d->chip_installed = installed != 0u;
+    return true;
+}
+
 static bool write_creature_v5(FILE *f, const Creature *c) {
     return write_u32_le(f, (uint32_t)c->type) &&
            write_i16_le(f, c->hp) && write_i16_le(f, c->hp_max) &&
@@ -404,7 +418,7 @@ bool save_game_is_captive_dungeon(const char *path) {
     if (!f) return false;
     SaveHeader hdr;
     bool valid = read_header(f, &hdr) && hdr.magic == SAVE_MAGIC &&
-        (hdr.version == SAVE_VERSION ||
+        (hdr.version == SAVE_VERSION || hdr.version == SAVE_VERSION_PREVIOUS_CHARACTER ||
          hdr.version == SAVE_VERSION_PREVIOUS_IRIS ||
          hdr.version == SAVE_VERSION_PREVIOUS_NAME_16 || hdr.version == 8u ||
          hdr.version == SAVE_VERSION_CELLS_RAW ||
@@ -695,7 +709,7 @@ bool save_game(const GameState *gs, const CreatureList *creatures,
 
     bool ok = write_header_current(f, &hdr);
     for (size_t i = 0; ok && i < sizeof(gs->droids) / sizeof(gs->droids[0]); ++i)
-        ok = write_droid_v7(f, &gs->droids[i]);
+        ok = write_droid_v8(f, &gs->droids[i]);
 
     // Save dungeon state (doors opened, generators destroyed, etc.)
     for (int i = 0; i < gs->num_levels; i++) {
@@ -749,7 +763,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     SaveHeader hdr;
     if (!read_header(f, &hdr)) { fclose(f); return false; }
     if (hdr.magic != SAVE_MAGIC ||
-        (hdr.version != SAVE_VERSION &&
+        (hdr.version != SAVE_VERSION && hdr.version != SAVE_VERSION_PREVIOUS_CHARACTER &&
          hdr.version != SAVE_VERSION_PREVIOUS_IRIS &&
          hdr.version != SAVE_VERSION_PREVIOUS_NAME_16 && hdr.version != 8u &&
          hdr.version != SAVE_VERSION_CELLS_RAW &&
@@ -823,7 +837,9 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
 
     if (hdr.version >= SAVE_VERSION_PREVIOUS) {
         for (size_t i = 0; i < sizeof(restored->droids) / sizeof(restored->droids[0]); ++i) {
-            bool read_ok = hdr.version >= SAVE_VERSION_DROID_CHARACTER
+            bool read_ok = hdr.version >= SAVE_VERSION
+                ? read_droid_v8(f, &restored->droids[i])
+                : hdr.version >= SAVE_VERSION_DROID_CHARACTER
                 ? read_droid_v7(f, &restored->droids[i])
                 : (hdr.version >= SAVE_VERSION_DROID_NAME_20
                     ? read_droid_v6(f, &restored->droids[i])

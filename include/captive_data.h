@@ -44,6 +44,11 @@ bool captive_name_stats(const char *name, uint8_t stats[3]);
  * state, or mark the droid active. */
 bool captive_droid_initialize_character(struct Droid *droid, const char *name);
 
+/* Commit the player's name and connect this droid's inventory chip. The
+ * operation leaves the droid unchanged if the slot or name is invalid. */
+bool captive_droid_connect_chip(struct Droid *droid, unsigned inventory_slot,
+                                const char *name);
+
 /* Main PRNG recovered from 0x8A8E: multiply by 0x5E5, add 0x29, ror 3, xor 0x0800. */
 uint32_t captive_prng(uint32_t *state);
 

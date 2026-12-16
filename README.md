@@ -14,7 +14,7 @@ position. A native first-base iris control now renders local `DOORS1.PL5`
 artwork and accepts the documented corner sequence, but its hit regions and
 door transition have not been verified against CAPPO. The native SDL flow
 check now opens it, moves through the cell, and verifies the open-door save
-after a process restart. Droid chip/name activation, other mission entry
+after a process restart. Droid starting attributes, other mission entry
 states and CAPPO save-file compatibility also remain open.
 Native holomap rendering has exact same-frame callback parity at zoom levels
 0, 1, 3, and 4. Levels 2 and 5 stay on the reference frame while their
@@ -33,7 +33,7 @@ the captured `0/0/2/0` GM parameters and authenticated `(23,18)` checkpoint at
 the first-base entrance after the `LAND-LEV0` DDEF gate. The native iris
 sequence is implemented from the documented code, but its control geometry
 and transition are not authenticated against the original runtime. Droid
-chip/name activation, other mission entry states, native zoom callbacks,
+panel appearance, droid starting attributes, other mission entry states, native zoom callbacks,
 visible landing-target feedback and full runtime parity remain unfinished.
 The original emulator route remains available as a local reference; its
 save/load round trip still needs verification.
@@ -245,14 +245,14 @@ not; the native iris route has not been authenticated against CAPPO. This
 slice does not yet provide a complete Captive campaign. `--captive-dungeon` remains a
 direct generator entry for engine verification.
 
-At first-base entry, all four authentic starting droids remain inactive and
-retain their original DROID CHIP inventory item. The native flow does not yet
-offer CAPPO's chip-on-brain and name-entry interaction, so these droids cannot
-take part in combat. Names, health, body parts, equipment, and activation state
-are not synthesized. The original component/name event has been observed in a
-read-only CAPPO runtime, but its hit target and writes to the four droid records
-are not yet authenticated. Treat this route as a saveable movement slice, not
-as a combat-ready campaign.
+At first-base entry, each droid carries its DROID CHIP. Open inventory with I,
+select the chip and then the head socket, and enter a name to commit it. Escape
+cancels name entry without consuming the chip. The native panel currently uses
+the existing configuration layout. CAPPO's exact hit regions and presentation
+remain unverified. The name-derived values and initial Robotics and Brawling
+grades are applied and the connection is saved in native save version 13.
+Starting body, health, energy and other component values still require mapping
+to the original records. The campaign remains incomplete.
 
 To verify save discovery and Continue across two separate processes using an
 isolated temporary home directory, run:

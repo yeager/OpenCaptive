@@ -102,6 +102,7 @@ typedef struct {
 typedef struct Droid {
     char    name[DROID_NAME_CAPACITY];
     uint8_t character_values[3]; // CAPPO name record bytes +9..+0B; third is Wisdom
+    bool    chip_installed; /* Captive: own chip connected and name committed */
     int16_t hp;
     int16_t hp_max;
     int16_t energy;
