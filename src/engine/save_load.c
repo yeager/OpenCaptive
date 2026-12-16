@@ -444,33 +444,14 @@ static bool read_creature_v5(FILE *f, Creature *c) {
 
 bool save_game_is_captive_dungeon(const char *path) {
     if (!path) return false;
-    FILE *f = fopen(path, "rb");
-    if (!f) return false;
-    SaveHeader hdr;
-    bool valid = read_header(f, &hdr) && hdr.magic == SAVE_MAGIC &&
-        (hdr.version == SAVE_VERSION || hdr.version == SAVE_VERSION_COOLDOWN ||
-         hdr.version == SAVE_VERSION_PREVIOUS_CHARACTER ||
-         hdr.version == SAVE_VERSION_PREVIOUS_IRIS ||
-         hdr.version == SAVE_VERSION_PREVIOUS_NAME_16 || hdr.version == 8u ||
-         hdr.version == SAVE_VERSION_CELLS_RAW ||
-         hdr.version == SAVE_VERSION_GM_PARAMS ||
-         hdr.version == SAVE_VERSION_PREVIOUS ||
-         hdr.version == SAVE_VERSION_RAW ||
-         hdr.version == SAVE_VERSION_LEGACY) &&
-        hdr.game_type == GAME_CAPTIVE && hdr.mission > 0 &&
-        hdr.mission <= INT_MAX && hdr.base_id <= INT_MAX &&
-        hdr.party_x >= 0 && hdr.party_x < MAP_WIDTH &&
-        hdr.party_y >= 0 && hdr.party_y < MAP_HEIGHT &&
-        hdr.party_dir <= DIR_WEST && hdr.current_level >= 0 &&
-        hdr.current_level < MAX_LEVELS &&
-        hdr.current_level < hdr.num_levels && hdr.num_levels >= 1 &&
-        hdr.num_levels <= MAX_LEVELS && hdr.generators_total >= 0 &&
-        hdr.generators_destroyed >= 0 &&
-        hdr.generators_destroyed <= hdr.generators_total && hdr.gold >= 0 &&
-        hdr.num_creatures >= 0 && hdr.num_creatures <= MAX_CREATURES &&
-        hdr.num_puzzles >= 0 && hdr.num_puzzles <= MAX_PUZZLES &&
-        hdr.selected_droid >= 0 && hdr.selected_droid < 4;
-    if (fclose(f) != 0) valid = false;
+    /* Use the same validation as Continue, including the complete payload.
+     * A valid header alone can belong to a truncated or damaged save. */
+    GameState *state = calloc(1, sizeof(*state));
+    if (!state) return false;
+    CreatureList creatures = {0};
+    PuzzleList puzzles = {0};
+    bool valid = load_game(state, &creatures, &puzzles, path);
+    free(state);
     return valid;
 }
 

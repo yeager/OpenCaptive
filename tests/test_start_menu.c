@@ -320,10 +320,13 @@ int main(void) {
     };
     assert(utimensat(AT_FDCWD, "opencaptive_slot2.sav", slot2_times, 0) == 0);
     assert(utimensat(AT_FDCWD, "opencaptive_slot5.sav", slot5_times, 0) == 0);
-    FILE *invalid_slot = fopen("opencaptive_slot9.sav", "wb");
-    assert(invalid_slot);
-    assert(fputs("not an OpenCaptive save", invalid_slot) >= 0);
-    assert(fclose(invalid_slot) == 0);
+    /* Keep a valid header while cutting off the map payload. */
+    assert(save_game(&saved_game, &saved_creatures, &saved_puzzles,
+                     "opencaptive_slot9.sav"));
+    struct stat damaged;
+    assert(stat("opencaptive_slot9.sav", &damaged) == 0);
+    assert(damaged.st_size > 100);
+    assert(truncate("opencaptive_slot9.sav", damaged.st_size - 100) == 0);
     assert(utimensat(AT_FDCWD, "opencaptive_slot9.sav",
                      invalid_slot_times, 0) == 0);
     start_menu_check_saves(&menu);

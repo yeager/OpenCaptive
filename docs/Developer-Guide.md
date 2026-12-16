@@ -76,8 +76,9 @@ configured path must be the specific directory containing `CAPTIVE.BAT`; a
 parent containing several game copies is ambiguous. Game files are read in
 place.
 
-- **Continue** for Captive is shown only when a save header identifies a
-  loadable dungeon state; stale files and navigation-only states do not qualify.
+- **Continue** for Captive checks the complete save with the same loader used
+  for resuming. Truncated or invalid saves are skipped when selecting the
+  newest numbered slot.
 - **Data status indicators**: each game card shows a SHA-256 verification indicator (checkmark when all required data is present, cross when missing).
 - **Data Scanner** (press D): scans the VFS for all required content hashes and reports results per game.
 - **Settings panel**: 24 configurable options with scrolling.
