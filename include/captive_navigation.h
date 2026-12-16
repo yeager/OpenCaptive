@@ -55,6 +55,7 @@ typedef struct {
     uint16_t route_word;
     uint16_t seed;
     uint16_t action;
+    uint16_t point_index;
 } CaptiveNavigationSurfaceSelection;
 
 bool captive_navigation_surface_selection(
@@ -105,6 +106,19 @@ CaptiveNavigationReturnBoundary captive_navigation_return_dispatch(
 typedef struct {
     uint16_t ax, bx, cx, dx;
 } CaptiveNavigationGmHandoff;
+
+/* CAPPO 6524 writes these words before entering setup at 54FD.
+ * The caller handles that setup and the subsequent position update. */
+typedef struct {
+    uint16_t phase, return_phase, pending_action, context_word;
+    uint8_t redraw;
+} CaptiveNavigationSelectionState;
+bool captive_navigation_dispatch_selection(
+    CaptiveNavigationSelectionState *state, uint16_t world_id);
+
+/* CA03 chooses the GM selector after setup, including the zero-point case. */
+bool captive_navigation_gm_mode(uint16_t phase, uint16_t point_index,
+                                uint16_t *effective_phase, uint16_t *selector);
 
 /* Translate an accepted E240 surface selection into the four GM inputs
  * carried by CAPPO's C9D9 child handoff. */

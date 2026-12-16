@@ -396,6 +396,35 @@ static void test_surface_selection(void) {
     assert(!captive_navigation_surface_selection(0, 1, 0, 1, 0, NULL));
 }
 
+static void test_selection_dispatch(void) {
+    const uint16_t phases[] = {1u, 2u, 0u, 3u, 3u};
+    for (uint16_t action = 0u; action <= 4u; ++action) {
+        CaptiveNavigationSelectionState state = {
+            .phase = 99u, .return_phase = 7u, .pending_action = action,
+            .context_word = 42u, .redraw = 255u
+        };
+        assert(captive_navigation_dispatch_selection(&state, 123u) == (action != 0u));
+        if (!action) {
+            assert(state.phase == 99u && state.pending_action == 0u &&
+                   state.return_phase == 7u && state.context_word == 42u &&
+                   state.redraw == 255u);
+        } else {
+            assert(state.phase == phases[action - 1u] && state.return_phase == 0u &&
+                   state.pending_action == 0u && state.context_word == 123u &&
+                   state.redraw == 0u);
+        }
+    }
+    const uint16_t selectors[] = {14u, 2u, 6u, 0u, 2u};
+    for (uint16_t phase = 0u; phase <= 4u; ++phase) {
+        uint16_t effective, selector;
+        assert(captive_navigation_gm_mode(phase, 1u, &effective, &selector));
+        assert(effective == (phase == 0u ? 2u : phase) && selector == selectors[phase]);
+        assert(captive_navigation_gm_mode(phase, 0u, &effective, &selector));
+        assert(effective == 3u && selector == 1u);
+    }
+    assert(!captive_navigation_gm_mode(0u, 0u, NULL, NULL));
+}
+
 static void test_handoff_route(void) {
     CaptiveNavigationPointSets points = {0};
     for (unsigned i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
@@ -599,6 +628,7 @@ int main(void) {
     test_authentic_angle_stepper();
     test_authentic_fixed_vector_shape();
     test_surface_selection();
+    test_selection_dispatch();
     test_handoff_route();
     test_generated_point_sets();
     test_navigation_seed_inventory();

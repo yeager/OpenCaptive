@@ -91,6 +91,7 @@ bool captive_navigation_surface_selection(
             CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT + point_index - 1u),
         .seed = seed,
         .action = (point_flags & 2u) ? 2u : 1u,
+        .point_index = point_index,
     };
     /* E29C reserves FFFF as the no-route sentinel. The original decrements
      * a wrapped result equal to it before storing the route word. */
@@ -99,18 +100,64 @@ bool captive_navigation_surface_selection(
     return true;
 }
 
+bool captive_navigation_dispatch_selection(
+    CaptiveNavigationSelectionState *state, uint16_t world_id) {
+    if (!state || !state->pending_action) return false;
+    uint16_t action = state->pending_action;
+    state->return_phase = 0u;
+    state->pending_action = 0u;
+    state->redraw = 0u;
+    state->context_word = world_id;
+    switch (action) {
+        case 1u: state->phase = 1u; break;
+        case 2u: state->phase = 2u; break;
+        case 3u: state->phase = 0u; break;
+        default: state->phase = 3u; break;
+    }
+    return true;
+}
+
+bool captive_navigation_gm_mode(uint16_t phase, uint16_t point_index,
+                                uint16_t *effective_phase, uint16_t *selector) {
+    if (!effective_phase || !selector) return false;
+    uint16_t bx = 6u;
+    if (phase != 2u) {
+        if (phase == 0u) {
+            phase = 2u;
+            bx = 14u;
+        } else {
+            bx = phase == 3u ? 0u : 2u;
+        }
+    }
+    if (!point_index) {
+        phase = 3u;
+        bx = 1u;
+    }
+    *effective_phase = phase;
+    *selector = bx;
+    return true;
+}
+
 bool captive_navigation_gm_handoff(
     const CaptiveNavigationSurfaceSelection *selection,
     CaptiveNavigationGmHandoff *handoff) {
-    if (!selection || !handoff || selection->route_word == UINT16_MAX ||
+    if (!selection || !handoff || !selection->point_index ||
+        selection->point_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT ||
+        selection->route_word == UINT16_MAX ||
         (selection->action != 1u && selection->action != 2u))
         return false;
+    CaptiveNavigationSelectionState state = {.pending_action = selection->action};
+    if (!captive_navigation_dispatch_selection(&state, selection->world_id))
+        return false;
+    uint16_t selector;
+    if (!captive_navigation_gm_mode(state.phase, selection->point_index,
+                                   &state.phase, &selector)) return false;
     /* 6524 writes the action to 8CFD. CA03 maps modes 1 and 2
      * to the child selector words 2 and 6 respectively. */
     *handoff = (CaptiveNavigationGmHandoff){
         .ax = selection->world_id,
         .bx = selection->route_word,
-        .cx = selection->action == 1u ? 2u : 6u,
+        .cx = selector,
         .dx = selection->seed,
     };
     return true;

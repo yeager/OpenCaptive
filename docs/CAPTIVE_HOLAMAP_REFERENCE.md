@@ -846,3 +846,18 @@ point metadata. Older saves reconstruct the index where the words identify
 one point uniquely. If FFFF was reduced to FFFE and both candidates have
 the same marker type, the older save remains without an assigned index.
 The SDL flow check verifies the first route's index after saving and loading.
+
+### Selection dispatch and GM mode
+
+The native surface selection now retains the point index. CAPPO's 6524
+selection dispatcher clears the pending action and return phase, records the
+world word, and selects the next phase. The CA03 helper then derives the GM
+selector, including the zero-point case. The native landing handoff uses these
+helpers for its accepted surface selections.
+
+The optional local verifier
+`tools/verify_captive_selection_dispatch.py LOCAL_CAPPO_EXE NATIVE_LIBRARY`
+compares 1,000 selection states and 1,000 GM mode states with CAPPO
+instructions. It stops before external setup calls. Build the library from
+`src/engine/captive_navigation.c` with the project include directory and
+the system math library.
