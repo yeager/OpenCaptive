@@ -698,6 +698,8 @@ static bool captive_find_navigation_runtime_segment(
 #endif
 
 static uint32_t framebuffer[MENU_WIDTH * MENU_HEIGHT];
+/* The frame shown when pause opens remains fixed while the menu is drawn. */
+static uint32_t pause_background[MENU_WIDTH * MENU_HEIGHT];
 
 /* Map a window-relative mouse position to a canvas pixel.  Delegates to the
  * renderer so the letterbox math, integer scaling, and HiDPI points->pixels
@@ -4564,6 +4566,7 @@ int main(int argc, char *argv[]) {
     float native_map_wheel_remainder = 0.0f;
     GameStateMode native_map_wheel_mode = STATE_MENU;
     unsigned captive_flow_check_stage = 0;
+    static uint32_t captive_flow_pause_frame[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
     uint64_t captive_flow_check_start_ms = SDL_GetTicks();
     int captive_flow_check_saved_x = -1;
     int captive_flow_check_saved_y = -1;
@@ -4928,6 +4931,33 @@ int main(int argc, char *argv[]) {
                        automap_is_visited(&automap_state, 0, 22, 21) &&
                        captive_iris_is_open(
                            gs.levels[gs.current_level].cells[21][22].type)) {
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 23u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 23u &&
+                       gs.mode == STATE_PAUSE) {
+                memcpy(captive_flow_pause_frame, framebuffer,
+                       sizeof(captive_flow_pause_frame));
+                captive_flow_check_stage = 24u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 24u &&
+                       gs.mode == STATE_PAUSE) {
+                if (memcmp(captive_flow_pause_frame, framebuffer,
+                           sizeof(captive_flow_pause_frame)) != 0) {
+                    fprintf(stderr, "Native pause frame changed while paused\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 25u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 25u &&
+                       gs.mode == STATE_GAME && !gs.paused &&
+                       gs.party_x == captive_flow_check_saved_x &&
+                       gs.party_y == captive_flow_check_saved_y) {
                 printf("Native menu-to-dungeon flow check passed: route, orbit, "
                        "LAND, iris clicks, passage and open-door save/load at (%d,%d)\n",
                        gs.party_x, gs.party_y);
@@ -5481,6 +5511,8 @@ int main(int argc, char *argv[]) {
                             liberation_mission_menu_active =
                                 liberation_mission_menu_pixels != NULL;
                         } else {
+                            memcpy(pause_background, framebuffer,
+                                   sizeof(pause_background));
                             gs.mode = STATE_PAUSE;
                             gs.paused = true;
                         }
@@ -7297,6 +7329,8 @@ int main(int argc, char *argv[]) {
                     ? LIBERATION_SCREEN_WIDTH : CAPTIVE_ORIGINAL_WIDTH;
                 int ph = (gs.game_type == GAME_LIBERATION && !lib_in_dungeon)
                     ? LIBERATION_SCREEN_HEIGHT : CAPTIVE_ORIGINAL_HEIGHT;
+                memcpy(framebuffer, pause_background,
+                       (size_t)pw * ph * sizeof(uint32_t));
                 for (int i = 0; i < pw * ph; i++)
                     framebuffer[i] = (framebuffer[i] & 0xFF000000)
                         | ((framebuffer[i] & 0xFEFEFE) >> 1);

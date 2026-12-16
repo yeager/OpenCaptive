@@ -3731,3 +3731,10 @@ the current pan alignment across zoom changes.
 The native probe selection can be cancelled with Escape, P, or a right click.
 Cancellation leaves the inventory and discovery mask unchanged. Escape returns
 to the menu after selection has been cancelled.
+
+### Pause display
+
+Opening the native pause menu captures the last presented game frame. The
+menu draws over that fixed background until resumed. The SDL flow check
+compares consecutive paused frames and verifies that resuming retains the
+dungeon position.
