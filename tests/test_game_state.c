@@ -203,6 +203,22 @@ static void test_generated_gm_door_requires_its_facing(void) {
     free(gs);
 }
 
+static void test_captive_mission_rejects_invalid_handoff_without_mutation(void) {
+    GameState *gs = calloc(1, sizeof(*gs));
+    GameState *before = malloc(sizeof(*before));
+    assert(gs && before);
+    game_state_init(gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_with_gm_params(gs, 1, 0, 0, 2, 0));
+    *before = *gs;
+    assert(!game_state_new_captive_mission_with_gm_params(gs, 0, 0, 0, 2, 0));
+    assert(memcmp(gs, before, sizeof(*gs)) == 0);
+    assert(!game_state_new_captive_mission_with_gm_params(gs, 11, 0, 0, 2, 0));
+    assert(memcmp(gs, before, sizeof(*gs)) == 0);
+    assert(!game_state_new_captive_mission_with_gm_params(NULL, 1, 0, 0, 2, 0));
+    free(before);
+    free(gs);
+}
+
 static void test_import_validated_captive_handoff(void) {
     const size_t memory_size = 0x100000U;
     uint8_t *memory = calloc(1, memory_size);
@@ -2046,6 +2062,7 @@ static void test_init_normalizes_invalid_mission(void) {
 }
 
 int main(void) {
+    test_captive_mission_rejects_invalid_handoff_without_mutation();
     test_captive_name_stats_match_cappo_initializer();
     test_captive_character_commit_matches_cappo_fields();
     test_captive_init_has_inactive_droids_and_their_chips();

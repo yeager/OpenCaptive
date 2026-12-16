@@ -181,15 +181,23 @@ bool game_state_new_captive_mission_with_gm_params(
      * with an authenticated handoff preserve all four generator parameters. */
     if (!gs || mission < 1 || mission > 10) return false;
 
+    /* Build and validate separately so a failed handoff preserves the
+     * previous map and all associated game state. */
+    DungeonLevel *generated = malloc(sizeof(*generated));
+    if (!generated) return false;
     int entry_x = -1, entry_y = -1;
     CaptiveDosGmParams params = {ax, bx, cx, dx};
-    if (captive_gm_build_level_with_params(&gs->levels[0], &params,
-                                           &entry_x, &entry_y) != 0)
+    bool valid = captive_gm_build_level_with_params(generated, &params,
+                                                    &entry_x, &entry_y) == 0 &&
+                 entry_x >= 0 && entry_x < MAP_WIDTH &&
+                 entry_y >= 0 && entry_y < MAP_HEIGHT &&
+                 generated->cells[entry_y][entry_x].type == CELL_FLOOR;
+    if (!valid) {
+        free(generated);
         return false;
-    if (entry_x < 0 || entry_x >= MAP_WIDTH || entry_y < 0 ||
-        entry_y >= MAP_HEIGHT ||
-        gs->levels[0].cells[entry_y][entry_x].type != CELL_FLOOR)
-        return false;
+    }
+    gs->levels[0] = *generated;
+    free(generated);
     gs->num_levels = 1;
     gs->current_level = 0;
     gs->mission = mission;
