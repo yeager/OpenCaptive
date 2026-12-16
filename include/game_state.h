@@ -289,6 +289,9 @@ bool game_state_new_captive_dos_snapshot(GameState *gs,
                                          size_t memory_size,
                                          uint16_t ds_segment);
 bool game_state_change_floor(GameState *gs, int direction);
+/* Resolve a stair destination without changing the party or map. */
+bool game_state_floor_destination(const GameState *gs, int direction,
+                                  int *level, int *x, int *y);
 bool game_state_complete_mission(GameState *gs);
 
 #endif

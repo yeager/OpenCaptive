@@ -2086,12 +2086,18 @@ static void test_floor_arrival_rejects_active_creature(void) {
         .type = CREATURE_ALIEN1, .hp = 10, .hp_max = 10,
         .x = arrival_x, .y = arrival_y, .level = 1, .active = true
     };
+    uint8_t origin_flags = gs.levels[0].cells[down_y][down_x].flags;
+    uint8_t arrival_flags = gs.levels[1].cells[arrival_y][arrival_x].flags;
     assert(!combat_change_floor_if_clear(&gs, &creatures, 1));
     assert(gs.current_level == 0 && gs.party_x == down_x && gs.party_y == down_y);
+    assert(gs.levels[0].cells[down_y][down_x].flags == origin_flags);
+    assert(gs.levels[1].cells[arrival_y][arrival_x].flags == arrival_flags);
 
     creatures.creatures[0].active = false;
     assert(combat_change_floor_if_clear(&gs, &creatures, 1));
     assert(gs.current_level == 1 && gs.party_x == arrival_x && gs.party_y == arrival_y);
+    assert(gs.levels[0].cells[down_y][down_x].flags & MAP_CELL_FLAG_VISITED);
+    assert(gs.levels[1].cells[arrival_y][arrival_x].flags & MAP_CELL_FLAG_VISITED);
 }
 
 static void test_combat_los_rejects_corrupt_level_count(void) {

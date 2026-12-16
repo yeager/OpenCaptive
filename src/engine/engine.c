@@ -507,8 +507,10 @@ bool game_state_new_captive_dos_snapshot(GameState *gs,
     return true;
 }
 
-bool game_state_change_floor(GameState *gs, int direction) {
-    if (!gs || (direction != -1 && direction != 1)) return false;
+bool game_state_floor_destination(const GameState *gs, int direction,
+                                  int *level, int *out_x, int *out_y) {
+    if (!gs || !level || !out_x || !out_y ||
+        (direction != -1 && direction != 1)) return false;
     if (gs->num_levels < 1 || gs->num_levels > MAX_LEVELS ||
         gs->current_level < 0 || gs->current_level >= gs->num_levels ||
         gs->current_level >= MAX_LEVELS ||
@@ -525,14 +527,34 @@ bool game_state_change_floor(GameState *gs, int direction) {
     for (int y = 0; y < MAP_HEIGHT; y++) {
         for (int x = 0; x < MAP_WIDTH; x++) {
             if (gs->levels[destination].cells[y][x].type == arrival) {
-                gs->current_level = destination;
-                gs->party_x = x;
-                gs->party_y = y;
+                *level = destination;
+                *out_x = x;
+                *out_y = y;
                 return true;
             }
         }
     }
     return false;
+}
+
+bool game_state_change_floor(GameState *gs, int direction) {
+    int level, x, y;
+    if (!game_state_floor_destination(gs, direction, &level, &x, &y))
+        return false;
+    if (gs->game_type == GAME_CAPTIVE) {
+        MapCell *origin = &gs->levels[gs->current_level].cells[gs->party_y][gs->party_x];
+        MapCell *arrival = &gs->levels[level].cells[y][x];
+        if (origin->gm_source_type != UINT16_MAX)
+            origin->flags = (uint8_t)((origin->flags & (uint8_t)~0x80u) |
+                                      (origin->captive_code & 0x80u));
+        if (arrival->gm_source_type != UINT16_MAX) arrival->flags |= 0x80u;
+        origin->flags |= MAP_CELL_FLAG_VISITED;
+        arrival->flags |= MAP_CELL_FLAG_VISITED;
+    }
+    gs->current_level = level;
+    gs->party_x = x;
+    gs->party_y = y;
+    return true;
 }
 
 bool game_state_complete_mission(GameState *gs) {

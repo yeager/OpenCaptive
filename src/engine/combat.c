@@ -40,17 +40,11 @@ bool combat_cell_occupied(const CreatureList *cl, int level, int x, int y) {
 bool combat_change_floor_if_clear(GameState *gs, CreatureList *cl,
                                   int direction) {
     if (!gs) return false;
-    int old_level = gs->current_level;
-    int old_x = gs->party_x;
-    int old_y = gs->party_y;
-    if (!game_state_change_floor(gs, direction)) return false;
-    if (combat_cell_occupied(cl, gs->current_level, gs->party_x, gs->party_y)) {
-        gs->current_level = old_level;
-        gs->party_x = old_x;
-        gs->party_y = old_y;
+    int level, x, y;
+    if (!game_state_floor_destination(gs, direction, &level, &x, &y))
         return false;
-    }
-    return true;
+    if (combat_cell_occupied(cl, level, x, y)) return false;
+    return game_state_change_floor(gs, direction);
 }
 
 void combat_init(CreatureList *cl) {
