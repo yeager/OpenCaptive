@@ -398,6 +398,13 @@ checks 500 generated groups for writer order, selector changes, final random
 state and the special-path flag. Direction and initial random state still come
 from the caller. Object events and the special handler remain unimplemented.
 
+The `CS:4FD1` placement writer now has a native implementation for the
+32-slot ring. It scans from the next cursor position, tests the sign bit of
+the second position byte, and preserves the eight-byte record layout. The
+local execution comparison checks 1,000 synthetic slot states, including
+full rings and wraparound. The caller must supply the initial slot state and
+the high byte of the source word. Live object allocation is still pending.
+
 `captive_navigation_exe_check --spawn-templates CAPPO.EXE` checks the
 pointer table and reports populated, empty and special entries without
 exporting original data. The decoder is not yet used to populate the dungeon.

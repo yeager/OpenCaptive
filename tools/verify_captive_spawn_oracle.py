@@ -18,7 +18,7 @@ from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
 from unicorn.x86_const import (
     UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_SS, UC_X86_REG_SP,
     UC_X86_REG_SI, UC_X86_REG_BP, UC_X86_REG_DX, UC_X86_REG_CX,
-    UC_X86_REG_BX, UC_X86_REG_IP,
+    UC_X86_REG_BX, UC_X86_REG_IP, UC_X86_REG_FLAGS,
 )
 
 
@@ -30,6 +30,61 @@ class Placement(c.Structure):
 class InstanceResult(c.Structure):
     _fields_ = [("placements", Placement * 9), ("count", c.c_size_t),
                 ("flags", c.c_uint8), ("special", c.c_bool)]
+
+
+class PlacementSlots(c.Structure):
+    _fields_ = [("slots", c.c_uint8 * 256), ("cursor", c.c_uint16)]
+
+
+def compare_writes(module, library):
+    fn = library.captive_cappo_placement_write
+    fn.argtypes = [c.POINTER(PlacementSlots), c.c_uint16, c.c_uint8, c.POINTER(Placement)]
+    fn.restype = c.c_bool
+    rng = random.Random(427)
+    cs, ds = 0x1000, 0x1E3F
+    base = ds * 16
+    for case in range(1000):
+        slots = PlacementSlots()
+        initial = bytearray(rng.randbytes(256))
+        for i in range(32):
+            initial[i * 8 + 1] = (initial[i * 8 + 1] & 127) | (128 if rng.randrange(8) == 0 else 0)
+        if case % 10 == 0:
+            for i in range(32):
+                initial[i * 8 + 1] &= 127
+        slots.slots[:] = initial
+        slots.cursor = rng.randrange(32) * 8
+        cursor = slots.cursor
+        position, high = rng.randrange(65536), rng.randrange(256)
+        item = Placement(rng.randrange(256), rng.randrange(256), rng.randrange(256), rng.randrange(65536))
+        success = fn(c.byref(slots), position, high, c.byref(item))
+        cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+        cpu.mem_map(0, 0x100000)
+        cpu.mem_write(cs * 16, module)
+        cpu.mem_write(base + 0x5EF5, bytes(initial))
+        cpu.mem_write(base + 0x5FF5, cursor.to_bytes(2, "little"))
+        cpu.mem_write(base + 0xB001, bytes([item.source, high, item.ordinal]))
+        cpu.mem_write(0x80000 + 0xFF00, b"\x00\x01")
+        for reg, value in ((UC_X86_REG_CS, cs), (UC_X86_REG_DS, ds),
+                           (UC_X86_REG_SS, 0x8000), (UC_X86_REG_SP, 0xFF00),
+                           (UC_X86_REG_SI, 0xB000), (UC_X86_REG_BP, item.value),
+                           (UC_X86_REG_CX, position), (UC_X86_REG_DX, item.packed >> 6),
+                           (UC_X86_REG_BX, item.packed & 63)):
+            cpu.reg_write(reg, value)
+
+        def hook(machine, address, _size, _user):
+            if address == cs * 16 + 0x100:
+                machine.emu_stop()
+
+        cpu.hook_add(UC_HOOK_CODE, hook)
+        cpu.emu_start(cs * 16 + 0x4FD1, 0, count=1000)
+        actual = bytes(cpu.mem_read(base + 0x5EF5, 256))
+        actual_cursor = int.from_bytes(cpu.mem_read(base + 0x5FF5, 2), "little")
+        actual_success = bool(cpu.reg_read(UC_X86_REG_FLAGS) & 0x40)
+        if (actual, actual_cursor, actual_success) != (bytes(slots.slots), slots.cursor, success):
+            raise AssertionError(f"Placement slot mismatch in case {case}: "
+                                 f"cursor {actual_cursor}/{slots.cursor}, success {actual_success}/{success}, "
+                                 f"first difference {next((i for i in range(256) if actual[i] != slots.slots[i]), None)}")
+    return 1000
 
 
 def compare_groups(module, library):
@@ -198,8 +253,10 @@ def main():
         library = c.CDLL(str(library_path))
         cases = compare(module, library)
         groups = compare_groups(module, library)
+        writes = compare_writes(module, library)
     print(f"CAPPO placement writer arguments matched in {cases} cases")
     print(f"CAPPO ordered instance groups matched in {groups} cases")
+    print(f"CAPPO placement slot writes matched in {writes} cases")
 
 
 if __name__ == "__main__":

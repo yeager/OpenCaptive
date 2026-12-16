@@ -66,4 +66,19 @@ bool captive_cappo_spawn_resolve_group(
     uint16_t *random_word, CaptiveCappoSpawnInstanceResult *out,
     size_t capacity);
 
+/* CAPPO CS:4FD1's 32 eight-byte placement slots. A slot is free when
+ * bit 7 of its second byte is set. The cursor is a byte offset into slots.
+ * Initialize the slot bytes and cursor from the caller's runtime state. */
+typedef struct {
+    uint8_t slots[256];
+    uint16_t cursor;
+} CaptiveCappoPlacementSlots;
+
+/* Returns false when all slots are occupied or arguments are invalid.
+ * A full scan advances the cursor as in CAPPO. */
+bool captive_cappo_placement_write(CaptiveCappoPlacementSlots *slots,
+                                   uint16_t position,
+                                   uint8_t source_high,
+                                   const CaptiveCappoSpawnPlacement *placement);
+
 #endif

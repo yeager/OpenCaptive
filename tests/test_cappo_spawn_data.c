@@ -87,6 +87,19 @@ int main(void) {
                                              2u, 1u, &random_word, results, 2u));
     assert(results[0].special_path && results[0].selector_flags == 0x20u);
     assert(!results[1].special_path && results[1].selector_flags == 0u);
+    CaptiveCappoPlacementSlots slots = {0};
+    slots.cursor = 248u;
+    slots.slots[9] = 0x80u;
+    CaptiveCappoSpawnPlacement item = {0x42u, 2u, 0x69u, 0x1234u};
+    assert(captive_cappo_placement_write(&slots, 0x1234u, 0x56u, &item));
+    assert(slots.cursor == 8u);
+    const uint8_t expected_slot[8] = {0x34u, 0x12u, 0x42u, 0x56u,
+                                      2u, 0x69u, 0x12u, 0x34u};
+    assert(memcmp(slots.slots + 8, expected_slot, 8u) == 0);
+    assert(!captive_cappo_placement_write(&slots, 0u, 0u, &item));
+    assert(slots.cursor == 8u);
+    slots.cursor = 1u;
+    assert(!captive_cappo_placement_write(&slots, 0u, 0u, &item));
     free(module);
     return 0;
 }

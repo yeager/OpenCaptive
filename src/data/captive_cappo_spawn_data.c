@@ -140,3 +140,25 @@ bool captive_cappo_spawn_resolve_group(
     *random_word = rng;
     return true;
 }
+
+bool captive_cappo_placement_write(CaptiveCappoPlacementSlots *slots,
+                                   uint16_t position, uint8_t source_high,
+                                   const CaptiveCappoSpawnPlacement *placement) {
+    if (!slots || !placement || slots->cursor >= sizeof(slots->slots) ||
+        (slots->cursor & 7u)) return false;
+    for (unsigned i = 0; i < 32u; ++i) {
+        slots->cursor = (uint16_t)((slots->cursor + 8u) & 0xFFu);
+        uint8_t *record = slots->slots + slots->cursor;
+        if (!(record[1] & 0x80u)) continue;
+        record[0] = (uint8_t)position;
+        record[1] = (uint8_t)(position >> 8u);
+        record[2] = placement->source;
+        record[3] = source_high;
+        record[4] = placement->ordinal;
+        record[5] = placement->packed_placement;
+        record[6] = (uint8_t)(placement->value >> 8u);
+        record[7] = (uint8_t)placement->value;
+        return true;
+    }
+    return false;
+}
