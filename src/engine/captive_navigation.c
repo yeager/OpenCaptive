@@ -116,6 +116,40 @@ bool captive_navigation_gm_handoff(
     return true;
 }
 
+bool captive_navigation_handoff_matches_route(
+    const CaptiveNavigationPointSets *points,
+    const CaptiveNavigationGmHandoff *handoff, uint16_t i) {
+    if (!points || !handoff || !i || i > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT ||
+        (handoff->cx != 2u && handoff->cx != 6u)) return false;
+    const CaptiveNavigationPointMetadata *marker =
+        i <= CAPTIVE_NAVIGATION_POINT_A_COUNT
+            ? &points->metadata_a[i - 1u]
+            : &points->metadata_b[i - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u];
+    CaptiveNavigationSurfaceSelection selection;
+    CaptiveNavigationGmHandoff candidate;
+    /* The saved child selector preserves the action even if the marker
+     * flags have since changed. */
+    return captive_navigation_surface_selection(handoff->dx, i, 0u,
+               marker->type, handoff->cx == 6u ? 2u : 0u, &selection) &&
+           captive_navigation_gm_handoff(&selection, &candidate) &&
+           candidate.ax == handoff->ax && candidate.bx == handoff->bx;
+}
+
+bool captive_navigation_handoff_route(
+    const CaptiveNavigationPointSets *points,
+    const CaptiveNavigationGmHandoff *handoff, uint16_t *route_index) {
+    if (!points || !handoff || !route_index) return false;
+    uint16_t found = 0u;
+    for (uint16_t i = 1u; i <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT; ++i) {
+        if (!captive_navigation_handoff_matches_route(points, handoff, i)) continue;
+        if (found) return false;
+        found = i;
+    }
+    if (!found) return false;
+    *route_index = found;
+    return true;
+}
+
 static CaptiveNavigationPoint route_point_at(
     const CaptiveNavigationPointSets *points, uint16_t route_index) {
     if (route_index <= CAPTIVE_NAVIGATION_POINT_A_COUNT)

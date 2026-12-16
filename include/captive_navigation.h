@@ -112,6 +112,15 @@ bool captive_navigation_gm_handoff(
     const CaptiveNavigationSurfaceSelection *selection,
     CaptiveNavigationGmHandoff *handoff);
 
+/* Recover the selected point from the saved GM words. Reject ambiguous
+ * wrapped route words and mismatched point metadata. */
+bool captive_navigation_handoff_route(
+    const CaptiveNavigationPointSets *points,
+    const CaptiveNavigationGmHandoff *handoff, uint16_t *route_index);
+bool captive_navigation_handoff_matches_route(
+    const CaptiveNavigationPointSets *points,
+    const CaptiveNavigationGmHandoff *handoff, uint16_t route_index);
+
 /* CAPPO's linked-leg route state. This model is isolated from rendering and
  * only advances when called with the authenticated tables from the local EXE. */
 typedef struct {

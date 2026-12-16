@@ -218,6 +218,7 @@ static bool new_captive_mission_with_gm(
     gs->captive_gm_cx = cx;
     gs->captive_gm_dx = dx;
     gs->captive_return_target = return_target;
+    gs->captive_route_index = 0u;
     captive_step_records_init(&gs->captive_step_records);
 
     gs->generators_total = 0;
@@ -498,6 +499,7 @@ bool game_state_new_captive_dos_handoff(GameState *gs,
     gs->captive_gm_cx = params.cx;
     gs->captive_gm_dx = params.dx;
     gs->captive_return_target = return_target;
+    gs->captive_route_index = 0u;
     memset(&gs->captive_step_records, 0, sizeof(gs->captive_step_records));
     gs->party_x = source.player_x;
     gs->party_y = source.player_y;
@@ -585,6 +587,7 @@ bool game_state_new_captive_dos_snapshot(GameState *gs,
     gs->captive_gm_cx = gm_provenance_valid ? params.cx : 0u;
     gs->captive_gm_dx = gm_provenance_valid ? params.dx : 0u;
     gs->captive_return_target = gm_provenance_valid ? return_target : 0u;
+    gs->captive_route_index = 0u;
     gs->generators_total = 0;
     gs->generators_destroyed = 0;
     gs->tick = 0;

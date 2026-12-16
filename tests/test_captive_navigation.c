@@ -396,6 +396,46 @@ static void test_surface_selection(void) {
     assert(!captive_navigation_surface_selection(0, 1, 0, 1, 0, NULL));
 }
 
+static void test_handoff_route(void) {
+    CaptiveNavigationPointSets points = {0};
+    for (unsigned i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
+        points.metadata_a[i].type = (uint8_t)(1u + i % 10u);
+    for (unsigned i = 0; i < CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i)
+        points.metadata_b[i].type = (uint8_t)(1u + i % 10u);
+    const uint16_t seeds[] = {0u, 1u, 436u, 511u, 513u, UINT16_MAX};
+    for (unsigned s = 0; s < sizeof(seeds) / sizeof(seeds[0]); ++s) {
+        for (uint16_t i = 1u; i <= 150u; ++i) {
+            uint8_t type = i <= 50u ? points.metadata_a[i - 1u].type
+                : points.metadata_b[i - 51u].type;
+            CaptiveNavigationSurfaceSelection selection;
+            CaptiveNavigationGmHandoff handoff;
+            uint16_t restored = 0u;
+            assert(captive_navigation_surface_selection(seeds[s], i, 0u,
+                type, 2u, &selection));
+            assert(captive_navigation_gm_handoff(&selection, &handoff));
+            assert(captive_navigation_handoff_route(&points, &handoff, &restored));
+            assert(restored == i);
+            handoff.cx = 7u;
+            assert(!captive_navigation_handoff_route(&points, &handoff, &restored));
+        }
+    }
+    /* E29C maps both FFFE and FFFF to FFFE. Equal marker types
+     * make these two routes indistinguishable from the saved words. */
+    points.metadata_b[135u - 51u].type = 1u;
+    points.metadata_b[136u - 51u].type = 1u;
+    CaptiveNavigationSurfaceSelection selection;
+    CaptiveNavigationGmHandoff handoff;
+    uint16_t restored = 99u;
+    assert(captive_navigation_surface_selection(436u, 136u, 0u, 1u, 0u, &selection));
+    assert(captive_navigation_gm_handoff(&selection, &handoff));
+    assert(!captive_navigation_handoff_route(&points, &handoff, &restored));
+    assert(captive_navigation_handoff_matches_route(&points, &handoff, 135u));
+    assert(captive_navigation_handoff_matches_route(&points, &handoff, 136u));
+    assert(!captive_navigation_handoff_matches_route(&points, &handoff, 134u));
+    assert(restored == 99u);
+    assert(!captive_navigation_handoff_route(NULL, &handoff, &restored));
+}
+
 static void test_generated_point_sets(void) {
     CaptiveNavigationPoint displacements[
         CAPTIVE_NAVIGATION_POINT_B_VARIANT_COUNT] = {{0}};
@@ -559,6 +599,7 @@ int main(void) {
     test_authentic_angle_stepper();
     test_authentic_fixed_vector_shape();
     test_surface_selection();
+    test_handoff_route();
     test_generated_point_sets();
     test_navigation_seed_inventory();
     test_authentic_linked_flight_route();

@@ -839,3 +839,10 @@ BUILD_DIR/captive_gm_map_fingerprint` runs the original GM copy routine
 against the CAPPO descriptors and compares the copied word for five
 parameter sets. The native return dispatcher and the runtime conditions
 for leaving the dungeon still require integration.
+
+Save extension version 11 retains the selected route index. On loading a
+native dungeon, the UI checks it against the saved GM words and regenerated
+point metadata. Older saves reconstruct the index where the words identify
+one point uniquely. If FFFF was reduced to FFFE and both candidates have
+the same marker type, the older save remains without an assigned index.
+The SDL flow check verifies the first route's index after saving and loading.

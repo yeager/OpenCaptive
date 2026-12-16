@@ -1809,6 +1809,7 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
     }
     snapshot->mode = STATE_HOLAMAP;
     snapshot->num_levels = 0;
+    snapshot->captive_route_index = 0u;
     snapshot->captive_view_valid = 1u;
     snapshot->captive_view_scale = captive_holamap.navigation.scale;
     snapshot->captive_view_x = captive_holamap.navigation.x;
@@ -1871,6 +1872,28 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
     captive_native_clear_flight();
     memset(&captive_native_move_clock, 0, sizeof(captive_native_move_clock));
     memset(&captive_native_tick_clock, 0, sizeof(captive_native_tick_clock));
+    if (gs) {
+        if (gs->game_type == GAME_CAPTIVE && gs->num_levels == 1 &&
+            captive_navigation_points_valid && gs->mission_seed <= UINT16_MAX &&
+            gs->captive_gm_dx == (uint16_t)gs->mission_seed) {
+            CaptiveNavigationPointSets points;
+            CaptiveNavigationGmHandoff handoff = {
+                gs->captive_gm_ax, gs->captive_gm_bx,
+                gs->captive_gm_cx, gs->captive_gm_dx
+            };
+            if (captive_navigation_points_generate((uint16_t)gs->mission_seed,
+                    captive_navigation_displacements, &points)) {
+                if (gs->captive_route_index) {
+                    if (!captive_navigation_handoff_matches_route(
+                            &points, &handoff, gs->captive_route_index))
+                        gs->captive_route_index = 0u;
+                } else {
+                    (void)captive_navigation_handoff_route(
+                        &points, &handoff, &gs->captive_route_index);
+                }
+            }
+        }
+    }
     if (!gs || !actors || gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
         gs->current_level != 0 || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
         gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return;
@@ -1910,6 +1933,7 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     bool iris_prepared = false;
     bool prepared = game_state_new_captive_mission_at_landing(
         candidate, gs->mission, handoff.ax, handoff.bx, handoff.cx, handoff.dx);
+    if (prepared) candidate->captive_route_index = landing_index;
     if (!prepared && failure) *failure = "GM map or landing marker rejected";
     if (prepared) {
         CaptiveImportResult result = combat_import_captive_gm_entities_checked(
@@ -5440,8 +5464,9 @@ int main(int argc, char *argv[]) {
                        gs.mode == STATE_GAME &&
                        gs.party_x == captive_flow_check_saved_x &&
                        gs.party_y == captive_flow_check_saved_y) {
-                if (strcmp(captive_save_notice, _("Game loaded")) != 0) {
-                    fprintf(stderr, "Native load feedback missing\n");
+                if (strcmp(captive_save_notice, _("Game loaded")) != 0 ||
+                    gs.captive_route_index != 1u) {
+                    fprintf(stderr, "Native load feedback or route identity missing\n");
                     running = false;
                     exit_status = 1;
                     break;
