@@ -516,6 +516,11 @@ add_executable(captive_gm_placement_check tools/captive_gm_placement_check.c
 target_include_directories(captive_gm_placement_check PRIVATE ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(captive_gm_placement_check PRIVATE ${MATH_LIBRARY})
 
+add_executable(captive_gm_map_fingerprint tools/captive_gm_map_fingerprint.c
+    src/data/captive_gm_generator.c src/data/captive_gm_translate.c
+    src/data/sha256.c)
+target_include_directories(captive_gm_map_fingerprint PRIVATE ${CMAKE_SOURCE_DIR}/include)
+
 add_executable(test_holamap tests/test_holamap.c
     src/engine/captive_landing.c src/engine/captive_navigation.c
     src/engine/captive_navigation_labels.c

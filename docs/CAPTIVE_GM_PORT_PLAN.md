@@ -130,17 +130,31 @@ independent verification before enabling them.
 Run `python3 tools/audit_captive_landings.py GAME_EXECUTABLE LOCAL_DATA_DIR`
 to exercise all 150 Mission 0001 route indices. The audit exits nonzero while
 any marked route fails. The current local run passed points 1, 43, 108, 124
-and 136. Points 60, 128 and 140 were rejected by entity import, and points
-68 and 88 lacked a verified exit. The other 140 points had no landing marker.
+and 136. Points 60, 128 and 140 were rejected by entity import. Points
+68 and 88 now land and save, but lack an immediate passage. The other 140
+points had no landing marker.
 This checks native reachability and movement. It does not establish original
 CAPPO parity for the additional routes.
 
-Landing exit validation also accepts an adjacent ordinary GM door when its
-orientation can be reached by turning. Locked doors and unrecognized door
-codes do not qualify. Occupied cells remain excluded. This does not resolve
-points 68 and 88, whose generated adjacent cells are blocked. A strict local
-CAPPO run for point 68 resolved the route but did not produce an authenticated
-dungeon handoff.
+Landing exit validation recognizes adjacent ordinary doors that can be opened
+after turning. The absence of an immediate passage no longer rejects the
+generated map. For two Mission 0001 routes, local emulation of GM.EXE produced
+the same map and landing coordinates as the native generator, including the
+blocked neighbors. LAND and save/load now work there. The movement audit still
+reports the absence of an immediate passage. A strict CAPPO run for one route
+resolved the route without authenticating a dungeon handoff.
+
+For a map-only comparison, install the optional Python `unicorn` package and
+run the following with a local GM executable and four handoff words.
+
+```sh
+python3 tools/verify_captive_gm_map.py LOCAL_GM_EXE BUILD_DIR/captive_gm_map_fingerprint AX BX CX DX
+```
+
+The native route checker can print the handoff words locally when
+`OPEN_CAPTIVE_LANDING_PARAMETERS=1` is set. The oracle compares the complete
+translated map and landing position in memory. It does not verify subsequent
+CAPPO behavior or other generated state. No executable or map bytes are written.
 
 Use `captive_map_dump --compare-gm DUMP DS-hex AX BX CX DX` on a local
 post-LAND dump to compare map cells and report both landing positions. The

@@ -20,9 +20,8 @@ done
 
 # Unsupported landings must fail before replacing the current game state.
 # These are diagnostic route indices for the local Mission 0001 data.
-for route in 60 68 88 128 140; do
+for route in 60 128 140; do
     case "$route" in
-        68|88) reason='landing cell has no verified exit' ;;
         *) reason='GM multiple-instance placement unavailable' ;;
     esac
     if output=$(SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
@@ -34,6 +33,20 @@ for route in 60 68 88 128 140; do
         echo "Unexpected failure for route $route" >&2
         exit 1
     fi
+done
+
+# These original GM maps have no immediately traversable neighbor. LAND and
+# saving must succeed while the movement audit continues to report the gap.
+for route in 68 88; do
+    output=$(OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR="$save_dir" \
+        SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+        "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check "$route" 2>&1) && {
+        echo "Unexpected immediate passage for route $route" >&2
+        exit 1
+    }
+    printf '%s\n' "$output" | grep -qF "Native point $route save/load round trip passed without an immediate passage" || exit 1
+    printf '%s\n' "$output" | grep -qF "Native point $route route audit: landing has no immediate passage" || exit 1
+    echo "Route $route landed and saved without an immediate passage"
 done
 
 # Optional full Mission 0001 point-table audit. Unmarked entries must remain

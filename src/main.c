@@ -1772,6 +1772,9 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
         return false;
     }
     *candidate = *gs;
+    if (getenv("OPEN_CAPTIVE_LANDING_PARAMETERS"))
+        fprintf(stderr, "Landing parameters ax=%04x bx=%04x cx=%04x dx=%04x\n",
+                handoff.ax, handoff.bx, handoff.cx, handoff.dx);
     CreatureList candidate_creatures;
     combat_init(&candidate_creatures);
     bool iris_prepared = false;
@@ -1821,12 +1824,9 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
         msg_push(_("This base contains unsupported map records"), 0xFFFFFF44);
         return false;
     }
-    if (!captive_native_landing_has_exit(candidate, &candidate_creatures)) {
-        if (failure) *failure = "landing cell has no verified exit";
-        free(candidate);
-        msg_push(_("The landing cell has no verified exit"), 0xFFFFFF44);
-        return false;
-    }
+    /* GM can generate a landing with no immediately traversable neighbor.
+     * Preserve the original map and allow the player to inspect the site. */
+    bool has_exit = captive_native_landing_has_exit(candidate, &candidate_creatures);
     *gs = *candidate;
     *creatures = candidate_creatures;
     free(candidate);
@@ -1837,6 +1837,8 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     automap_init(automap_state);
     puzzle_init(puzzles);
     music_play_for_game(gs, MUSIC_BASE);
+    if (!has_exit)
+        msg_push(_("No adjacent passage is currently available"), 0xFFFFFF44);
     if (iris_prepared && !captive_native_iris_sequence_available(gs))
         msg_push(_("Iris sequence for this base is not yet verified"), 0xFFFFFF44);
     printf("Native LAND entered point %u at (%d,%d), facing south; %d GM entities loaded\n",
@@ -2044,8 +2046,6 @@ static bool captive_route_check_save_roundtrip(
             ok = game_state_move_party(restored, dx[d], dy[d]) &&
                 restored->party_x == gs->party_x + dx[d] &&
                 restored->party_y == gs->party_y + dy[d];
-        } else {
-            ok = false;
         }
     }
     free(restored_puzzles);
@@ -2161,7 +2161,11 @@ static bool captive_native_additional_route_check(
             return true;
         }
     }
-    return false;
+    if (!captive_route_check_save_roundtrip(gs, creatures, puzzles, index))
+        return captive_route_check_failure(index, "save/load round trip failed");
+    if (getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR"))
+        printf("Native point %u save/load round trip passed without an immediate passage\n", index);
+    return captive_route_check_failure(index, "landing has no immediate passage");
 }
 
 /* CAPPO's DOS DGROUP is relocated at runtime. The segment is authenticated
