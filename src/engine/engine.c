@@ -337,6 +337,26 @@ void game_state_tick_move_cooldown(GameState *gs) {
     if (gs && gs->move_cooldown > 0) gs->move_cooldown--;
 }
 
+void game_state_update_native_ticks(GameState *gs, GameNativeTickClock *clock,
+                                    uint64_t now_ms) {
+    if (!clock) return;
+    if (!clock->initialized || now_ms < clock->last_update_ms || !gs ||
+        gs->game_type != GAME_CAPTIVE || gs->mode != STATE_GAME || gs->paused ||
+        gs->num_levels < 1 || gs->num_levels > MAX_LEVELS) {
+        clock->initialized = true;
+        clock->last_update_ms = now_ms;
+        clock->tick_millis = 0;
+        return;
+    }
+    uint64_t elapsed = now_ms - clock->last_update_ms;
+    clock->last_update_ms = now_ms;
+    /* A suspended host must not advance the dungeon by minutes on resume. */
+    if (elapsed > 134u) elapsed = 134u;
+    uint32_t ticks = clock->tick_millis + (uint32_t)elapsed * 60u;
+    gs->tick += ticks / 1000u;
+    clock->tick_millis = ticks % 1000u;
+}
+
 void game_state_update_native_move_cooldown(GameState *gs,
                                             GameMoveCooldownClock *clock,
                                             uint64_t now_ms) {

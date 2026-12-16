@@ -180,6 +180,7 @@ static void captive_native_clear_flight(void) {
 /* The native Captive dungeon deliberately skips the old compatibility game
  * tick, but its movement throttle still needs a real 60 Hz clock. */
 static GameMoveCooldownClock captive_native_move_clock;
+static GameNativeTickClock captive_native_tick_clock;
 /* Keep the original CAPPO timer moving after ORBIT has been requested.  The
  * timer belongs to DOSBox-X; this timestamp only throttles WAIT commands so
  * the host UI does not flood the live FIFO. */
@@ -2084,6 +2085,7 @@ static bool captive_import_live_dungeon_snapshot(GameState *gs,
     captive_native_flight_update_ms = 0;
     memset(&captive_native_flight, 0, sizeof(captive_native_flight));
     memset(&captive_native_move_clock, 0, sizeof(captive_native_move_clock));
+    memset(&captive_native_tick_clock, 0, sizeof(captive_native_tick_clock));
     captive_emulator_session_stop(&captive_live_session);
     captive_live_session_active = false;
     captive_live_mouse_dx = 0.0f;
@@ -3604,6 +3606,8 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                      * host time accumulated while playing the old position. */
                     memset(&captive_native_move_clock, 0,
                            sizeof(captive_native_move_clock));
+                    memset(&captive_native_tick_clock, 0,
+                           sizeof(captive_native_tick_clock));
                     if (automap_state) automap_restore_captive(automap_state, gs);
                 }
             } else {
@@ -6388,6 +6392,9 @@ int main(int argc, char *argv[]) {
 
         game_state_update_native_move_cooldown(
             &gs, &captive_native_move_clock, SDL_GetTicks());
+        if (!captive_live_session_active)
+            game_state_update_native_ticks(&gs, &captive_native_tick_clock,
+                                           SDL_GetTicks());
 
         /* Liberation is a PAL CD32 presentation and therefore uses a taller
          * canvas than Captive's 320x200 shell.  Switch at the game boundary,

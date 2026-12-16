@@ -98,6 +98,12 @@ typedef struct {
 } GameMoveCooldownClock;
 
 typedef struct {
+    uint64_t last_update_ms;
+    uint32_t tick_millis; /* thousandths of a tick */
+    bool initialized;
+} GameNativeTickClock;
+
+typedef struct {
     MapCell cells[MAP_HEIGHT][MAP_WIDTH];
     int     level;
     uint32_t seed;
@@ -275,6 +281,9 @@ void game_state_tick_move_cooldown(GameState *gs);
 void game_state_update_native_move_cooldown(GameState *gs,
                                             GameMoveCooldownClock *clock,
                                             uint64_t now_ms);
+/* Advance the native dungeon's elapsed game ticks while play is active. */
+void game_state_update_native_ticks(GameState *gs, GameNativeTickClock *clock,
+                                    uint64_t now_ms);
 /* Import a complete CAPPO dungeon handoff from a caller-owned DOS memory
  * image. The decoder validates the original entry marker and GM parameters;
  * failure leaves the active game state unchanged. */

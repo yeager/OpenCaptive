@@ -46,6 +46,8 @@ click the map to drop it. The view moves toward the newly discovered marker.
 On the ground, the control cluster can be clicked for movement, turning and
 floor changes. Hold an arrow to keep moving. Iris controls are clicked on
 the projected door.
+The native dungeon tracks active play time at 60 ticks per second. Menus and
+pauses suspend the clock, and long host stalls are capped on resume.
 The original drag interface, animated reveal, base-computer retrieval and
 return-to-ship flow remain unfinished.
 The original emulator route remains available as a local reference; its

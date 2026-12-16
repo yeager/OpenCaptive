@@ -455,6 +455,29 @@ static void test_move_cooldown_advances_by_game_tick(void) {
     game_state_tick_move_cooldown(NULL);
 }
 
+static void test_native_ticks_use_active_play_time(void) {
+    GameState gs;
+    GameNativeTickClock clock = {0};
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission(&gs, 1));
+    game_state_update_native_ticks(&gs, &clock, 0);
+    for (uint64_t ms = 10; ms <= 1000; ms += 10)
+        game_state_update_native_ticks(&gs, &clock, ms);
+    assert(gs.tick == 60u && clock.tick_millis == 0u);
+    gs.mode = STATE_INVENTORY;
+    game_state_update_native_ticks(&gs, &clock, 5000);
+    gs.mode = STATE_GAME;
+    game_state_update_native_ticks(&gs, &clock, 5017);
+    assert(gs.tick == 61u);
+    gs.paused = true;
+    game_state_update_native_ticks(&gs, &clock, 6000);
+    gs.paused = false;
+    game_state_update_native_ticks(&gs, &clock, 16000);
+    assert(gs.tick == 69u);
+    game_state_update_native_ticks(&gs, &clock, 1);
+    assert(gs.tick == 69u && clock.tick_millis == 0u);
+}
+
 static void test_native_move_cooldown_uses_host_clock(void) {
     GameState gs;
     GameMoveCooldownClock clock = {0};
@@ -2303,6 +2326,7 @@ int main(void) {
     test_import_live_captive_dungeon_snapshot();
     test_import_live_snapshot_recovers_verified_gm_provenance();
     test_move_cooldown_advances_by_game_tick();
+    test_native_ticks_use_active_play_time();
     test_native_move_cooldown_uses_host_clock();
     test_new_mission_rejects_null_state();
     test_generated_missions_link_puzzles_to_locked_doors();
