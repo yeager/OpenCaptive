@@ -1859,14 +1859,10 @@ static bool captive_native_request_land(GameState *gs, Automap *automap_state,
     return landed;
 }
 
-/* End-to-end native Mission 0001 check. This diagnostic deliberately drives
- * the same recovered transform, route resolver, flight update and LAND gate
- * used by the interactive event loop. Every map move below is a normal
- * CAPPO navigation action; destination eligibility is checked by the live
- * point metadata and DDEF residual calculation before entering the GM map. */
 /* Exercise the same native descriptor compositor used by the game with the
  * locally loaded panels. No frame or source media is written to disk. */
-static bool captive_native_view_check(const GameState *gs, const TextureAtlas *atlas) {
+static bool captive_native_view_check(const GameState *gs, const TextureAtlas *atlas,
+                                      bool require_rotation) {
     static uint32_t first[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
     static uint32_t second[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
     const uint32_t sentinel = 0x12345678u;
@@ -1893,6 +1889,9 @@ static bool captive_native_view_check(const GameState *gs, const TextureAtlas *a
         }
     }
     if (!varied) return false;
+    /* A symmetric enclosure can legitimately look identical in every
+     * direction. Only the known first-base fixture requires a change. */
+    if (!require_rotation) return true;
     GameState rotated = *gs;
     for (unsigned turn = 1; turn < 4; ++turn) {
         rotated.party_dir = (Direction)((gs->party_dir + turn) % 4);
@@ -1904,6 +1903,11 @@ static bool captive_native_view_check(const GameState *gs, const TextureAtlas *a
     return false;
 }
 
+/* End-to-end native Mission 0001 check. This diagnostic deliberately drives
+ * the same recovered transform, route resolver, flight update and LAND gate
+ * used by the interactive event loop. Every map move below is a normal
+ * CAPPO navigation action; destination eligibility is checked by the live
+ * point metadata and DDEF residual calculation before entering the GM map. */
 static bool captive_native_route_check(GameState *gs,
                                        Automap *automap_state,
                                        CreatureList *creatures,
@@ -2119,7 +2123,7 @@ static bool captive_route_check_save_roundtrip(
 
 static bool captive_native_additional_route_check(
     GameState *gs, Automap *automap_state, CreatureList *creatures,
-    PuzzleList *puzzles, uint16_t index) {
+    PuzzleList *puzzles, uint16_t index, const TextureAtlas *atlas) {
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->mission != 1 ||
         gs->mode != STATE_HOLAMAP || !captive_navigation_points_valid ||
         !captive_transit_tables_valid || captive_holamap.navigation.scale != 8u ||
@@ -2204,6 +2208,8 @@ static bool captive_native_additional_route_check(
         gs->captive_gm_cx != handoff.cx || gs->captive_gm_dx != handoff.dx ||
         creatures->num_creatures <= 0)
         return false;
+    if (!captive_native_view_check(gs, atlas, false))
+        return captive_route_check_failure(index, "native viewport check failed");
     if (index == 43u &&
         (gs->party_x != 25 || gs->party_y != 0 || creatures->num_creatures != 16 ||
          !captive_iris_is_locked(gs->levels[0].cells[8][21].type) ||
@@ -4706,7 +4712,7 @@ int main(int argc, char *argv[]) {
     }
     if (captive_native_additional_route_index) {
         bool route_ok = captive_native_additional_route_check(
-            &gs, &automap_state, &creatures, &puzzles, captive_native_additional_route_index);
+            &gs, &automap_state, &creatures, &puzzles, captive_native_additional_route_index, &atlas);
         if (!route_ok)
             fprintf(stderr, "Native point %u route check failed\n", captive_native_additional_route_index);
         running = false;
@@ -4949,7 +4955,7 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 3u &&
                        gs.mode == STATE_GAME && gs.num_levels > 0) {
-                if (!captive_native_view_check(&gs, &atlas)) {
+                if (!captive_native_view_check(&gs, &atlas, true)) {
                     fprintf(stderr, "Native dungeon viewport check failed\n");
                     running = false;
                     exit_status = 1;
