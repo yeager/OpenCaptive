@@ -861,3 +861,5 @@ deterministic levels via GM.EXE and load them through captive_dos_map_to_level.
 Movement and teleportation update the live party marker while preserving the original GM bytes. Locked irises are rejected as teleport destinations. When a destination is occupied, the party position and marker are restored together.
 
 Native dungeon clicks on an adjacent door directly ahead now invoke the same interaction as Enter. The viewport hit test follows the native projected door rectangle and preserves the existing facing and lock checks. The viewport test covers all four directions.
+
+The original-descriptor renderer now draws ordinary door artwork from the local door sheet in its back-to-front pass. The sprite uses the existing native projection shared with door hit testing. Its scaling remains a native approximation of CAPPO’s door animation. A synthetic viewport test checks the door differs from a wall.

@@ -563,6 +563,15 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
                         atlas->wall_sheets[wall_set], work,
                         CAPTIVE_DOS_VIEW_STRIDE);
                 }
+                /* Draw the door in the same back-to-front pass as its wall.
+                 * The click target uses this projection as well. */
+                if (cell->type == CELL_DOOR || cell->type == CELL_DOOR_LOCKED) {
+                    int x, y, w, h;
+                    if (projected_cell_bounds(range, lateral, &x, &y, &w, &h))
+                        draw_door(work, CAPTIVE_DOS_VIEW_STRIDE,
+                                  CAPTIVE_DOS_VIEW_HEIGHT, atlas,
+                                  x, y, w, h, 0, 0);
+                }
             }
         }
     }

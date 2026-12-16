@@ -231,6 +231,20 @@ int main(void) {
                                          CAPTIVE_ORIGINAL_HEIGHT);
     assert(viewport_changed(framebuffer));
 
+    /* A door must be visible in the original descriptor renderer too. */
+    memcpy(depth_sorted, framebuffer, sizeof(framebuffer));
+    gs.levels[0].cells[9][10].type = CELL_DOOR;
+    captive_view_window_build(&gs, &window);
+    viewport_render_original_descriptors(&window, &atlas, framebuffer,
+                                         CAPTIVE_ORIGINAL_WIDTH,
+                                         CAPTIVE_ORIGINAL_HEIGHT);
+    assert(memcmp(depth_sorted, framebuffer, sizeof(framebuffer)) != 0);
+    gs.levels[0].cells[9][10].type = CELL_WALL;
+    captive_view_window_build(&gs, &window);
+    viewport_render_original_descriptors(&window, &atlas, framebuffer,
+                                         CAPTIVE_ORIGINAL_WIDTH,
+                                         CAPTIVE_ORIGINAL_HEIGHT);
+
     memcpy(without_ornament, framebuffer, ((CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT) * sizeof(uint32_t)));
     gs.levels[0].cells[10][10].ornament[DIR_NORTH] = ORNAMENT_NONE;
     captive_view_window_build(&gs, &window);
