@@ -246,10 +246,12 @@ The settings panel contains 24 configurable items with vertical scrolling:
 | F8 | Minimap toggle |
 | F10 | Runtime Options: live display effects, overlays, and cheats |
 
-In the native dungeon, right-click the disk icon to save to the selected
-OpenCaptive slot. Left-click it to load that slot immediately. These actions
-use the same save format and slot selection as F5 and F9. The original
-CAPPO disk dialog and its exact mouse bounds have not been verified.
+In the native dungeon, right-click the disk icon to open the save dialog.
+Left-click it to open the load dialog. Use the arrow keys or click a slot,
+then press Enter or click OK. Escape or right-click cancels. Available save
+previews appear in the dialog. F5 and F9 still operate on the selected slot
+directly. The dialog uses OpenCaptive's save format and layout. The original
+CAPPO dialog and exact mouse bounds remain unverified.
 
 ### Menu and help
 

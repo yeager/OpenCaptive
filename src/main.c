@@ -1718,6 +1718,13 @@ static char captive_save_notice[64];
 static uint32_t captive_save_notice_color;
 static uint64_t captive_save_notice_until;
 
+static struct {
+    bool open, saving, has_thumbnail, has_save;
+    int slot;
+    uint32_t thumbnail[SAVE_THUMB_PIXELS];
+    uint32_t background[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+} captive_disk_dialog;
+
 static void captive_show_save_notice(const char *text, uint32_t color) {
     snprintf(captive_save_notice, sizeof(captive_save_notice), "%s", text);
     captive_save_notice_color = color;
@@ -3120,6 +3127,54 @@ static void draw_rect(uint32_t *fb, int pw, int ph,
         for (int px = x; px < x + w; px++)
             if (px >= 0 && px < pw) fb[py * pw + px] = color;
     }
+}
+
+static void captive_disk_select_slot(int slot) {
+    if (slot < -1 || slot > 9) return;
+    captive_disk_dialog.slot = slot;
+    captive_disk_dialog.has_thumbnail = false;
+    captive_disk_dialog.has_save = false;
+    char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+    if (slot >= 0) snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", slot);
+    else snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+    if (save_path_for_read(app_save_directory, leaf, path, sizeof(path))) {
+        captive_disk_dialog.has_save = save_game_is_captive(path);
+        captive_disk_dialog.has_thumbnail =
+            save_read_thumbnail(path, captive_disk_dialog.thumbnail);
+    }
+}
+
+static void captive_disk_dialog_render(uint32_t *fb, int w, int h) {
+    if (!captive_disk_dialog.open) return;
+    draw_rect(fb, w, h, 42, 10, 236, 180, 0xFF777777);
+    draw_rect(fb, w, h, 44, 12, 232, 176, 0xFF181C24);
+    draw_centered(fb, w, h, 18, captive_disk_dialog.saving ? _("SAVE GAME") : _("LOAD GAME"),
+                  0xFFFFFF44, 1);
+    for (int i = 0; i < 11; ++i) {
+        int slot = i - 1;
+        char label[32];
+        if (slot < 0) snprintf(label, sizeof(label), "%s", _("QUICK SAVE"));
+        else snprintf(label, sizeof(label), "%s %d", _("SLOT"), slot + 1);
+        draw_simple_text(fb, w, h, 54, 35 + i * 12,
+                         slot == captive_disk_dialog.slot ? ">" : " ", 0xFFFFFF44, 1);
+        draw_simple_text(fb, w, h, 66, 35 + i * 12, label,
+                         slot == captive_disk_dialog.slot ? 0xFFFFFF44 : 0xFFBBBBBB, 1);
+    }
+    if (captive_disk_dialog.has_thumbnail) {
+        for (int y = 0; y < SAVE_THUMB_H; ++y)
+            for (int x = 0; x < SAVE_THUMB_W; ++x)
+                if (169 + x < w && 55 + y < h)
+                    fb[(55 + y) * w + 169 + x] =
+                        captive_disk_dialog.thumbnail[y * SAVE_THUMB_W + x];
+    } else {
+        draw_simple_text(fb, w, h, 175, 75,
+                         captive_disk_dialog.has_save ? _("NO PREVIEW") : _("NO VALID SAVE"),
+                         0xFF888888, 1);
+    }
+    draw_simple_text(fb, w, h, 169, 122, _("ENTER: OK"),
+                     captive_disk_dialog.saving || captive_disk_dialog.has_save
+                        ? 0xFFFFFF44 : 0xFF666666, 1);
+    draw_simple_text(fb, w, h, 169, 136, _("ESC: CANCEL"), 0xFFBBBBBB, 1);
 }
 
 static const char *popup_toggle(bool value) {
@@ -5211,6 +5266,7 @@ int main(int argc, char *argv[]) {
     int captive_flow_check_saved_y = -1;
     int captive_flow_check_next_x = -1, captive_flow_check_next_y = -1;
     SDL_Keycode captive_flow_check_reverse_key = 0;
+    int captive_flow_disk_slot = -1;
     int captive_flow_check_entry_x = -1;
     int captive_flow_check_entry_y = -1;
     uint32_t captive_flow_check_orbit_x = 0u;
@@ -5839,10 +5895,44 @@ int main(int argc, char *argv[]) {
                        gs.party_x == captive_flow_check_next_x &&
                        gs.party_y == captive_flow_check_next_y &&
                        gs.move_cooldown == 0u) {
-                const SDL_Keycode keys[] = {captive_flow_check_reverse_key};
+                pushed = captive_flow_push_canvas_button(
+                    &renderer, 275.5f, 114.5f, SDL_BUTTON_RIGHT);
+                if (pushed) captive_flow_check_stage = 49u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 49u && captive_disk_dialog.open) {
+                if (!captive_disk_dialog.saving || !gs.paused) {
+                    fprintf(stderr, "Native disk dialog did not pause for saving\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                captive_flow_disk_slot = captive_disk_dialog.slot;
+                const SDL_Keycode keys[] = {SDLK_DOWN};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 50u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 50u && captive_disk_dialog.open) {
+                if (captive_disk_dialog.slot == captive_flow_disk_slot) {
+                    fprintf(stderr, "Native disk slot selection failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 51u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 51u && !captive_disk_dialog.open) {
+                if (gs.paused || quicksave_slot != captive_flow_disk_slot) {
+                    fprintf(stderr, "Native disk cancellation changed the game\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                const SDL_Keycode keys[] = {SDLK_RETURN, captive_flow_check_reverse_key};
                 pushed = captive_flow_push_canvas_button(
                     &renderer, 275.5f, 114.5f, SDL_BUTTON_RIGHT) &&
-                    captive_flow_push_keys(keys, 1u);
+                    captive_flow_push_keys(keys, 2u);
                 if (pushed) captive_flow_check_stage = 46u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 46u &&
@@ -5854,8 +5944,10 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                const SDL_Keycode keys[] = {SDLK_RETURN};
                 pushed = captive_flow_push_canvas_button(
-                    &renderer, 275.5f, 114.5f, SDL_BUTTON_LEFT);
+                    &renderer, 275.5f, 114.5f, SDL_BUTTON_LEFT) &&
+                    captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 47u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 47u &&
@@ -6047,17 +6139,64 @@ int main(int argc, char *argv[]) {
                 break;
             }
 
-            /* Route the native disk icon through the same save/load handlers
-             * as F5/F9. Live CAPPO sessions retain their own mouse input. */
+            if (captive_disk_dialog.open) {
+                bool confirm = false, cancel = false;
+                if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+                    switch (event.key.key) {
+                        case SDLK_UP: case SDLK_W:
+                            captive_disk_select_slot(captive_disk_dialog.slot <= -1
+                                ? 9 : captive_disk_dialog.slot - 1);
+                            break;
+                        case SDLK_DOWN: case SDLK_S:
+                            captive_disk_select_slot(captive_disk_dialog.slot >= 9
+                                ? -1 : captive_disk_dialog.slot + 1);
+                            break;
+                        case SDLK_RETURN: case SDLK_KP_ENTER: confirm = true; break;
+                        case SDLK_ESCAPE: cancel = true; break;
+                        default: break;
+                    }
+                } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+                    float x, y;
+                    if (event.button.button == SDL_BUTTON_RIGHT) cancel = true;
+                    else if (event.button.button == SDL_BUTTON_LEFT &&
+                             window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y)) {
+                        if (x >= 50 && x < 155 && y >= 35 && y < 167) {
+                            captive_disk_select_slot((int)(y - 35) / 12 - 1);
+                            confirm = event.button.clicks >= 2;
+                        } else if (x >= 165 && x < 268 && y >= 118 && y < 134)
+                            confirm = true;
+                        else if (x >= 165 && x < 268 && y >= 134 && y < 150)
+                            cancel = true;
+                    }
+                }
+                if (confirm && !captive_disk_dialog.saving && !captive_disk_dialog.has_save)
+                    confirm = false;
+                if (!confirm && !cancel) continue;
+                captive_disk_dialog.open = false;
+                gs.paused = false;
+                memcpy(framebuffer, captive_disk_dialog.background,
+                       sizeof(captive_disk_dialog.background));
+                if (cancel) continue;
+                quicksave_slot = captive_disk_dialog.slot;
+                SDL_Event key = {0};
+                key.type = SDL_EVENT_KEY_DOWN;
+                key.key.key = captive_disk_dialog.saving ? SDLK_F5 : SDLK_F9;
+                event = key;
+            }
+
+            /* Live CAPPO sessions retain their own mouse input. */
             if (gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME &&
                 gs.num_levels > 0 && !captive_live_session_active &&
                 event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
                 SDL_Keycode shortcut = captive_disk_mouse_shortcut(&renderer, &event.button);
                 if (shortcut) {
-                    SDL_Event key = {0};
-                    key.type = SDL_EVENT_KEY_DOWN;
-                    key.key.key = shortcut;
-                    event = key;
+                    memcpy(captive_disk_dialog.background, framebuffer,
+                           sizeof(captive_disk_dialog.background));
+                    captive_disk_dialog.open = true;
+                    captive_disk_dialog.saving = shortcut == SDLK_F5;
+                    captive_disk_select_slot(quicksave_slot);
+                    gs.paused = true;
+                    continue;
                 }
             }
 
@@ -8642,6 +8781,8 @@ int main(int argc, char *argv[]) {
 
         if (runtime_popup.open && gs.mode == STATE_GAME)
             popup_render(&gs, &custom, framebuffer, frame_width, frame_height);
+
+        captive_disk_dialog_render(framebuffer, frame_width, frame_height);
 
         if (capture_frame_path) {
             if (!write_frame_ppm(capture_frame_path, framebuffer, frame_width, frame_height)) {
