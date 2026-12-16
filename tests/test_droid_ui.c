@@ -53,6 +53,25 @@ static void test_captive_chip_name_commit_and_cancel(void) {
     assert(gs.droids[0].skill_levels[0] == 1 && gs.droids[0].skill_levels[1] == 1);
 }
 
+static void test_droid_selector_clicks(void) {
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    ItemDatabase db;
+    item_db_init(&db);
+    DroidUIState ui;
+    droid_ui_init(&ui, 0);
+    for (int i = 0; i < 4; ++i) {
+        assert(droid_ui_handle_click(&ui, &gs, &db, 24 + i * 68 + 7,
+                                     160, 320, 200));
+        assert(gs.selected_droid == i && ui.droid_idx == i);
+        assert(!droid_ui_handle_click(&ui, &gs, &db, 24 + i * 68 + 66,
+                                      160, 320, 200));
+    }
+    ui.entering_name = true;
+    assert(!droid_ui_handle_click(&ui, &gs, &db, 30, 160, 320, 200));
+    assert(gs.selected_droid == 3 && ui.droid_idx == 3);
+}
+
 static void test_battery_rejects_invalid_energy_state(void) {
     DroidUIState ui;
     static GameState gs;
@@ -187,6 +206,7 @@ static void test_malformed_shield_durability_is_rejected(void) {
 }
 
 int main(void) {
+    test_droid_selector_clicks();
     test_captive_chip_name_commit_and_cancel();
     test_inactive_ui_cannot_mutate_state();
     test_battery_rejects_invalid_energy_state();

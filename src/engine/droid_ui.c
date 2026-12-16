@@ -74,6 +74,13 @@ static const char *body_part_names[] = {
     "HEAD", "TORSO", "L ARM", "R ARM", "L LEG", "R LEG"
 };
 
+enum {
+    DROID_TABS_X = 24,
+    DROID_TABS_Y = 153,
+    DROID_TAB_WIDTH = 68,
+    DROID_TAB_HEIGHT = 17
+};
+
 void droid_ui_render(const DroidUIState *ui, const GameState *gs,
                      const ItemDatabase *db, uint32_t *pixels, int width, int height) {
     if (!ui || !gs || !db || !pixels || width <= 0 || height <= 0 ||
@@ -163,6 +170,18 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
         snprintf(buf, sizeof(buf), "%d: %s", i + 1, item ? item->name : "---");
         draw_txt(pixels, width, height, px + pw/2 + 8, iy, buf,
                  sel ? 0xFFFFFF00 : 0xFFAAAAAA);
+    }
+
+    /* Keep the selector visible for mouse and keyboard users alike. */
+    for (int i = 0; gs->game_type == GAME_CAPTIVE && i < 4; ++i) {
+        int x = DROID_TABS_X + i * DROID_TAB_WIDTH;
+        bool selected = i == ui->droid_idx;
+        fill(pixels, width, height, x, DROID_TABS_Y,
+             DROID_TAB_WIDTH - 2, DROID_TAB_HEIGHT,
+             selected ? 0xFF222266 : 0xFF15153A);
+        snprintf(buf, sizeof(buf), "DROID %d", i + 1);
+        draw_txt(pixels, width, height, x + 7, DROID_TABS_Y + 5, buf,
+                 selected ? 0xFFFFFF00 : 0xFFAAAAAA);
     }
 
     // Help text
@@ -379,16 +398,14 @@ bool droid_ui_handle_click(DroidUIState *ui, GameState *gs, const ItemDatabase *
     int px = 20, py = 10, pw = 280;
     int slot_y_start = py + 38;
 
-    if (my >= py + 4 && my < py + 12) {
-        int dx = mx - px;
-        if (dx >= 0 && dx < pw) {
-            int di = dx / (pw / 4);
-            if (di >= 0 && di < 4) {
-                gs->selected_droid = di;
-                droid_ui_init(ui, di);
-                return true;
-            }
-        }
+    if (my >= DROID_TABS_Y && my < DROID_TABS_Y + DROID_TAB_HEIGHT &&
+        mx >= DROID_TABS_X && mx < DROID_TABS_X + 4 * DROID_TAB_WIDTH) {
+        int di = (mx - DROID_TABS_X) / DROID_TAB_WIDTH;
+        if ((mx - DROID_TABS_X) % DROID_TAB_WIDTH >= DROID_TAB_WIDTH - 2)
+            return false;
+        gs->selected_droid = di;
+        droid_ui_init(ui, di);
+        return true;
     }
 
     if (my < slot_y_start - 1 || my >= slot_y_start + 10 * 10) return false;

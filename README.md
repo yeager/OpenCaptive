@@ -14,7 +14,7 @@ position. A native first-base iris control now renders local `DOORS1.PL5`
 artwork and accepts the documented corner sequence, but its hit regions and
 door transition have not been verified against CAPPO. The native SDL flow
 check now opens it, moves through the cell, and verifies the open-door save
-after a process restart. Droid starting attributes, other mission entry
+after a process restart. Droid health and body attributes, other mission entry
 states and CAPPO save-file compatibility also remain open.
 Native holomap rendering has exact same-frame callback parity at zoom levels
 0, 1, 3, and 4. Levels 2 and 5 stay on the reference frame while their
@@ -33,7 +33,7 @@ the captured `0/0/2/0` GM parameters and authenticated `(23,18)` checkpoint at
 the first-base entrance after the `LAND-LEV0` DDEF gate. The native iris
 sequence is implemented from the documented code, but its control geometry
 and transition are not authenticated against the original runtime. Droid
-panel appearance, droid starting attributes, other mission entry states, native zoom callbacks,
+panel appearance, droid health and body attributes, other mission entry states, native zoom callbacks,
 visible landing-target feedback and full runtime parity remain unfinished.
 The original emulator route remains available as a local reference; its
 save/load round trip still needs verification.
@@ -92,7 +92,7 @@ The sequel expands into a cyberpunk city setting with hundreds of interactive bu
 - 49 AdLib SFX sequences with bytecode interpreter (4 voices, 70 Hz)
 - Intro cutscene playback (ANM format)
 - Native Mission 0001 route through orbit, authenticated LAND, the first-base
-  iris and movement/save; droid activation, other mission entry states and
+  iris, movement/save and chip/name activation. Other mission entry states and
   full original-runtime parity remain unfinished
 - Droid configuration, body part damage, energy system
 
@@ -240,13 +240,14 @@ accepts arrow keys, WASD, and the numeric keypad; keypad 1/3 control zoom. The
 route enters the GM.EXE-generated Mission 0001 dungeon using the captured `0/0/2/0`
 parameters. The native first-person map supports numeric-keypad movement (2/4/6/8 to move,
 7/9 to turn), interactions, and F5/F9 save/load. The CAPPO player checkpoint
-is authenticated, while its initial droid roster and chip/name activation are
-not; the native iris route has not been authenticated against CAPPO. This
+is authenticated. Initial energy and chip/name activation are implemented. The
+native iris route has not been authenticated against CAPPO. This
 slice does not yet provide a complete Captive campaign. `--captive-dungeon` remains a
 direct generator entry for engine verification.
 
 At first-base entry, each droid carries its DROID CHIP. Open a droid panel with F1–F4 or inventory with I,
-select the chip and then the head socket, and enter a name to commit it. Escape
+select the chip and then the head socket, and enter a name to commit it. The
+numbered buttons at the bottom of the panel select a droid. Escape
 cancels name entry without consuming the chip. The native panel currently uses
 the existing configuration layout. CAPPO's exact hit regions and presentation
 remain unverified. The name-derived values and initial Robotics and Brawling
