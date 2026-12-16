@@ -5451,6 +5451,13 @@ int main(int argc, char *argv[]) {
                                         "opencaptive.sav", spath, sizeof(spath)))
                                     loaded = load_game(&gs, &creatures, &puzzles, spath);
                                 if (loaded) {
+                                    /* Continue can be selected after another
+                                     * session in this process. Start both host
+                                     * clocks at the restored position. */
+                                    memset(&captive_native_move_clock, 0,
+                                           sizeof(captive_native_move_clock));
+                                    memset(&captive_native_tick_clock, 0,
+                                           sizeof(captive_native_tick_clock));
                                     automap_restore_captive(&automap_state, &gs);
                                     music_play_for_game(&gs, MUSIC_BASE);
                                     gs.mode = STATE_GAME;
