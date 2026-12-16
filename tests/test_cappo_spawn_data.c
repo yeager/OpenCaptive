@@ -1,4 +1,5 @@
 #include "captive_cappo_spawn_data.h"
+#include "captive_gm_spawn_placement.h"
 
 #include <assert.h>
 #include <stdlib.h>
@@ -113,6 +114,48 @@ int main(void) {
     assert(writes.written == 1u && writes.rejected == 1u);
     batch[1].count = 10u;
     assert(!captive_cappo_placement_write_group(&slots, 0u, 0u, batch, 2u, &writes));
+
+    /* Feed a generated multi-instance group through the same bounded adapter
+     * used for CAPPO placement. The template and instance values are synthetic. */
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    assert(work);
+    captive_gm_generate(work, 1u, 0u, 0u, 0u);
+    CaptiveGmSpawnGroup groups[512];
+    size_t group_count = 0u, index = 0u;
+    assert(captive_gm_spawn_groups_decode(work, groups, 512u, &group_count));
+    while (index < group_count && groups[index].instance_count < 2u) ++index;
+    assert(index < group_count);
+    CaptiveGmSpawnGroup *group = &groups[index];
+    group->header_bytes[1] = 0x14u;
+    work->b[group->record_offset + 5u] = 0x14u;
+    for (size_t i = 0; i < group->instance_count; ++i) {
+        uint8_t *instance = work->b + group->record_offset + 8u + i * 8u;
+        memset(instance, 0, 8u);
+        instance[0] = 7u;
+        instance[1] = 9u;
+        instance[5] = 255u;
+    }
+    module[base + 0xA3B0u] = 1u;
+    memset(&slots, 0, sizeof(slots));
+    for (size_t i = 0; i < 32u; ++i) slots.slots[i * 8u + 1u] = 0x80u;
+    CaptiveCappoSpawnInstanceResult *group_results = calloc(group->instance_count,
+                                                            sizeof(*group_results));
+    assert(group_results);
+    random_word = 0u;
+    assert(captive_gm_spawn_place_group(module, size, work, group, 1u, &random_word,
+                                         0x56u, &slots, group_results,
+                                         group->instance_count, &writes));
+    assert(writes.written == group->instance_count * 3u && writes.rejected == 0u);
+    assert(group_results[0].selector_flags == 0xA0u);
+    uint16_t saved_random = random_word;
+    CaptiveCappoPlacementSlots saved_slots = slots;
+    group->header_bytes[0] ^= 1u;
+    assert(!captive_gm_spawn_place_group(module, size, work, group, 1u, &random_word,
+                                          0x56u, &slots, group_results,
+                                          group->instance_count, &writes));
+    assert(random_word == saved_random && memcmp(&slots, &saved_slots, sizeof(slots)) == 0);
+    free(group_results);
+    free(work);
     free(module);
     return 0;
 }

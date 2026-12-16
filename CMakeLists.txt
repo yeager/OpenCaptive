@@ -88,6 +88,8 @@ set(OPENCAPTIVE_SOURCES
     src/data/captive_dos_generator.c
     src/data/captive_gm_translate.c
     src/data/captive_gm_generator.c
+    src/data/captive_cappo_spawn_data.c
+    src/data/captive_gm_spawn_placement.c
     src/data/captive_dos_map_load.c
     src/data/captive_dos_descriptor.c
     src/render/captive_dos_runtime.c
@@ -498,9 +500,18 @@ target_include_directories(test_save_thumbnail PRIVATE ${CMAKE_SOURCE_DIR}/inclu
 add_test(NAME save_thumbnail COMMAND test_save_thumbnail)
 
 add_executable(test_cappo_spawn_data tests/test_cappo_spawn_data.c
-    src/data/captive_cappo_spawn_data.c)
+    src/data/captive_cappo_spawn_data.c src/data/captive_gm_spawn_placement.c
+    src/data/captive_gm_generator.c src/data/captive_gm_translate.c)
 target_include_directories(test_cappo_spawn_data PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME cappo_spawn_data COMMAND test_cappo_spawn_data)
+
+add_executable(captive_gm_placement_check tools/captive_gm_placement_check.c
+    src/data/captive_cappo_spawn_data.c src/data/captive_gm_spawn_placement.c
+    src/data/captive_gm_generator.c src/data/captive_gm_translate.c
+    src/data/captive_cappo_navigation_data.c src/data/sha256.c
+    src/data/captive_dos_map.c src/engine/captive_navigation_points.c)
+target_include_directories(captive_gm_placement_check PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(captive_gm_placement_check PRIVATE ${MATH_LIBRARY})
 
 add_executable(test_holamap tests/test_holamap.c
     src/engine/captive_landing.c src/engine/captive_navigation.c

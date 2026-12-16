@@ -3246,8 +3246,11 @@ bool captive_gm_spawn_instance_decode(const CaptiveGmWork *w,
         instance_index >= group->instance_count ||
         group->record_offset < GM_SPAWN_BUFFER_BASE +
                                    GM_SPAWN_HEADER_OFFSET ||
+        ((group->record_offset - (GM_SPAWN_BUFFER_BASE +
+                                  GM_SPAWN_HEADER_OFFSET)) & 7u) != 0u ||
         (uint32_t)group->record_offset + group->encoded_size >
-            sizeof(w->b))
+            GM_SPAWN_BUFFER_BASE + GM_SPAWN_HEADER_OFFSET +
+                GM_SPAWN_INITIAL_REMAINING)
         return false;
     uint16_t offset = (uint16_t)(group->record_offset + 8u +
                                  instance_index * 8u);

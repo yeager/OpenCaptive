@@ -1013,6 +1013,12 @@ static void test_decode_spawn_groups_alt_0_0_2_0(void) {
     assert(first.stat_a == 0x31u && first.stat_b == 0x35u);
     assert(first.trailing_word == 0u);
     assert(!captive_gm_spawn_instance_decode(&ws, &groups[0], 1u, &first));
+    CaptiveGmSpawnGroup invalid = groups[0];
+    ++invalid.record_offset;
+    assert(!captive_gm_spawn_instance_decode(&ws, &invalid, 0u, &first));
+    invalid = groups[0];
+    invalid.record_offset = 0x4FD8u;
+    assert(!captive_gm_spawn_instance_decode(&ws, &invalid, 0u, &first));
 
     size_t rejected_count = 123u;
     assert(!captive_gm_spawn_groups_decode(&ws, groups, 15u,

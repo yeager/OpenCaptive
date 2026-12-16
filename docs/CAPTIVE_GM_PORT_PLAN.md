@@ -419,6 +419,18 @@ original writer as well as the selection routine and compares the resulting
 ring and cursor across 500 synthetic initial states. Object events remain
 intercepted and must be implemented before using this path for live entities.
 
+`captive_gm_spawn_place_group` connects the validated GM group format to
+the CAPPO resolver and placement ring. It checks the group header and bounds,
+preserves per-instance flags and special paths, and commits the random word
+after successful resolution. Its test feeds a generated multi-instance group
+with synthetic instance and template values through the adapter. The live
+direction, random state and object-event processing still need integration.
+`captive_gm_placement_check CAPPO.EXE AX BX CX DX DIRECTION RANDOM_WORD`
+runs the adapter against a locally authenticated executable and a generated
+GM map. It reports aggregate write counts using an initially empty ring.
+The supplied direction and random word are diagnostic inputs and do not
+establish CAPPO's live initialization state.
+
 `captive_navigation_exe_check --spawn-templates CAPPO.EXE` checks the
 pointer table and reports populated, empty and special entries without
 exporting original data. The decoder is not yet used to populate the dungeon.
