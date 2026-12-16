@@ -5601,26 +5601,28 @@ int main(int argc, char *argv[]) {
                                 char spath[SAVE_DIRECTORY_MAX + 64];
                                 char leaf[64];
                                 bool loaded = false;
+                                bool used_fallback = false;
                                 int continue_slot = menu.captive_save_slot;
-                                if (continue_slot >= 0 && continue_slot < 10) {
-                                    /* The menu advertises the newest valid
-                                     * numbered save. Continue must load that
-                                     * same slot, then keep F5/F9 on it. */
-                                    snprintf(leaf, sizeof(leaf),
-                                             "opencaptive_slot%d.sav",
-                                             continue_slot);
-                                } else {
-                                    snprintf(leaf, sizeof(leaf),
-                                             "opencaptive.sav");
-                                }
-                                if (save_path_for_read(app_save_directory, leaf,
-                                                       spath, sizeof(spath)))
-                                    loaded = load_game(&gs, &creatures, &puzzles, spath);
-                                if (!loaded && continue_slot >= 0 &&
-                                    save_path_for_read(app_save_directory,
-                                        "opencaptive.sav", spath, sizeof(spath))) {
-                                    loaded = load_game(&gs, &creatures, &puzzles, spath);
-                                    if (loaded) continue_slot = -1;
+                                /* A slot can be removed or replaced while the
+                                 * menu is open. Rescan on failure so Continue
+                                 * can choose the newest remaining valid save. */
+                                for (unsigned attempt = 0; attempt < 2u; ++attempt) {
+                                    if (!menu.captive_save_exists) break;
+                                    continue_slot = menu.captive_save_slot;
+                                    if (continue_slot >= 0 && continue_slot < 10)
+                                        snprintf(leaf, sizeof(leaf),
+                                                 "opencaptive_slot%d.sav", continue_slot);
+                                    else
+                                        snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+                                    if (save_path_for_read(app_save_directory, leaf,
+                                                           spath, sizeof(spath)))
+                                        loaded = load_game(&gs, &creatures, &puzzles, spath);
+                                    if (loaded) {
+                                        used_fallback = attempt > 0u;
+                                        break;
+                                    }
+                                    start_menu_check_saves(&menu);
+                                    if (menu.captive_save_slot == continue_slot) break;
                                 }
                                 if (loaded) {
                                     captive_restore_landing_recovery(&gs, &creatures);
@@ -5635,18 +5637,17 @@ int main(int argc, char *argv[]) {
                                     automap_restore_captive(&automap_state, &gs);
                                     music_play_for_game(&gs, MUSIC_BASE);
                                     gs.mode = STATE_GAME;
+                                    if (used_fallback)
+                                        captive_show_save_notice(_("Another valid save loaded"), 0xFFFFFF44);
                                 } else {
-                                    /* The menu may have seen a save file
-                                     * that was removed or became invalid
-                                     * before loading. Do not let the droid
-                                     * configuration continue with a stale
-                                     * dungeon from the previous session. */
-                                    captive_init_native_state(&gs);
-                                    gs.config = config;
-                                    combat_init(&creatures);
-                                    puzzle_init(&puzzles);
-                                    captive_holamap_reset(&gs);
-                                    gs.mode = STATE_HOLAMAP;
+                                    /* Keep the launcher open when no save
+                                     * can be loaded. Starting a new game here
+                                     * would discard the player's intent. */
+                                    start_menu_check_saves(&menu);
+                                    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
+                                        _("Could not load game"),
+                                        _("No valid Captive save could be loaded."),
+                                        renderer.window);
                                 }
                             }
                             break;
