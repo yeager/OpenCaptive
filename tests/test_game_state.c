@@ -455,20 +455,6 @@ static void test_move_cooldown_advances_by_game_tick(void) {
     game_state_tick_move_cooldown(NULL);
 }
 
-static void test_captive_landing_marker_gate(void) {
-    GameState gs;
-    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
-    assert(game_state_new_captive_mission_at_landing(&gs, 1, 0, 0, 2, 0));
-    assert(game_state_at_captive_landing(&gs));
-    int x = gs.party_x, y = gs.party_y;
-    gs.levels[0].cells[y][x].gm_selector = UINT16_MAX;
-    assert(!game_state_at_captive_landing(&gs));
-    gs.levels[0].cells[y][x].gm_selector = 1u;
-    gs.mode = STATE_HOLAMAP;
-    assert(!game_state_at_captive_landing(&gs));
-    assert(!game_state_at_captive_landing(NULL));
-}
-
 static void test_native_ticks_use_active_play_time(void) {
     GameState gs;
     GameNativeTickClock clock = {0};
@@ -2340,7 +2326,6 @@ int main(void) {
     test_import_live_captive_dungeon_snapshot();
     test_import_live_snapshot_recovers_verified_gm_provenance();
     test_move_cooldown_advances_by_game_tick();
-    test_captive_landing_marker_gate();
     test_native_ticks_use_active_play_time();
     test_native_move_cooldown_uses_host_clock();
     test_new_mission_rejects_null_state();

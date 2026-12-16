@@ -245,17 +245,6 @@ bool game_state_new_captive_mission_at_landing(
     return new_captive_mission_with_gm(gs, mission, ax, bx, cx, dx, true);
 }
 
-bool game_state_at_captive_landing(const GameState *gs) {
-    if (!gs || gs->game_type != GAME_CAPTIVE || gs->mode != STATE_GAME ||
-        gs->current_level < 0 || gs->current_level >= gs->num_levels ||
-        gs->num_levels > MAX_LEVELS || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
-        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return false;
-    const MapCell *cell = &gs->levels[gs->current_level].cells[gs->party_y][gs->party_x];
-    return (cell->captive_code & 0x7Fu) == 0x2Eu &&
-           (cell->gm_source_type & 0xFFu) == 0x13u &&
-           cell->gm_selector != UINT16_MAX;
-}
-
 bool game_state_drop_planet_probe(GameState *gs, unsigned droid, unsigned slot,
                                   uint8_t *marker_type) {
     uint8_t type;
@@ -372,7 +361,7 @@ void game_state_update_native_move_cooldown(GameState *gs,
                                             GameMoveCooldownClock *clock,
                                             uint64_t now_ms) {
     if (!clock) return;
-    if (!gs || gs->game_type != GAME_CAPTIVE || gs->mode != STATE_GAME || gs->paused ||
+    if (!gs || gs->game_type != GAME_CAPTIVE || gs->mode != STATE_GAME ||
         gs->num_levels <= 0 || gs->move_cooldown == 0) {
         clock->last_update_ms = now_ms;
         clock->remainder_ms = 0;
