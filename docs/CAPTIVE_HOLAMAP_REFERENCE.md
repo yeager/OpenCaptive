@@ -606,3 +606,13 @@ configured local data directory. The loader verifies their SHA-256 digests
 before decoding. Missing or modified checkpoints are rejected and reported on
 stderr. The digests identify the previously verified captures and do not
 contain image data. Original captures must remain outside the repository.
+
+### Marker assignment collisions
+
+CAPPO D85E retries when a randomly selected marker record is already occupied.
+The native generator now does the same, preserving the random stream for
+D892's marker offsets. A local instruction-emulation comparison matched all
+150 coordinates and 150 metadata records for 57 seeds, including zero and
+seeds that exercise collisions. The unit test covers a collision seed.
+This verifies point generation for supplied seeds. The campaign transition
+still needs to supply the correct runtime seed for subsequent destinations.

@@ -140,25 +140,30 @@ bool captive_navigation_points_generate(
      * The runtime starts with empty metadata records, then D892 fills marker
      * offsets from the same random stream. Keep only the resulting semantic
      * fields; no executable bytes or extracted tables are retained. */
-    bool zero_mission_seed = mission_seed == 0u;
     memset(out->metadata_a, 0, sizeof(out->metadata_a));
     memset(out->metadata_b, 0, sizeof(out->metadata_b));
     for (uint8_t marker_type = 1u; marker_type <= 10u; ++marker_type) {
-        uint16_t selected = 0u;
-        /* D85E has a one-time zero-seed branch before its loop. It pins the
-         * first type to point-table entry 1 without consuming a random word;
-         * later types use the continuing stream even when the mission seed
-         * itself is zero. */
-        if (!zero_mission_seed || marker_type != 1u) {
-            uint16_t random = captive_navigation_random(&seed, NULL);
-            selected = (uint16_t)(((uint32_t)random * 150u) >> 16);
+        bool assigned = false;
+        for (unsigned attempt = 0; attempt < CAPPO_GENERATION_RETRY_LIMIT;
+             ++attempt) {
+            uint16_t selected = 0u;
+            /* D85E tests the original seed on each attempt. A zero seed
+             * initially selects entry zero, then collisions draw from DA90. */
+            if (mission_seed != 0u || marker_type != 1u || attempt != 0u) {
+                uint16_t random = captive_navigation_random(&seed, NULL);
+                selected = (uint16_t)(((uint32_t)random * 150u) >> 16);
+            }
+            CaptiveNavigationPointMetadata *metadata =
+                selected < CAPTIVE_NAVIGATION_POINT_A_COUNT
+                    ? &out->metadata_a[selected]
+                    : &out->metadata_b[
+                          selected - CAPTIVE_NAVIGATION_POINT_A_COUNT];
+            if (metadata->type != 0u) continue;
+            metadata->type = marker_type;
+            assigned = true;
+            break;
         }
-        CaptiveNavigationPointMetadata *metadata =
-            selected < CAPTIVE_NAVIGATION_POINT_A_COUNT
-                ? &out->metadata_a[selected]
-                : &out->metadata_b[
-                      selected - CAPTIVE_NAVIGATION_POINT_A_COUNT];
-        metadata->type = marker_type;
+        if (!assigned) return false;
     }
 
     for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {

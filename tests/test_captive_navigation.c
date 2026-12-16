@@ -263,6 +263,23 @@ static void test_generated_point_sets(void) {
     assert(first.metadata_a[0].marker_y == 4);
     assert(first.metadata_a[0].flags == 0);
     assert(first.metadata_a[0].type == 1);
+    /* CAPPO D85E/D892, independently checked by executing the local
+     * authenticated module. Seed 10 exercises a marker collision. */
+    assert(captive_navigation_points_generate(10, displacements, &other_seed));
+    const unsigned marker_indices[] = {29, 128, 13, 60, 41, 87, 33, 108, 17, 90};
+    unsigned seen[11] = {0};
+    for (unsigned i = 0; i < 150; ++i) {
+        unsigned type = i < 50 ? other_seed.metadata_a[i].type
+                               : other_seed.metadata_b[i - 50].type;
+        assert(type <= 10);
+        if (type) {
+            ++seen[type];
+            assert(marker_indices[type - 1] == i);
+        }
+    }
+    for (unsigned type = 1; type <= 10; ++type) assert(seen[type] == 1);
+    assert(other_seed.metadata_a[0].marker_x == 28);
+    assert(other_seed.metadata_a[0].marker_y == 26);
     assert(!captive_navigation_points_generate(0, NULL, &repeated));
     assert(!captive_navigation_points_generate(0, displacements, NULL));
 }
