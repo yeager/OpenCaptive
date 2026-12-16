@@ -482,7 +482,7 @@ bool game_state_new_captive_dos_handoff(GameState *gs,
     memset(&gs->captive_step_records, 0, sizeof(gs->captive_step_records));
     gs->party_x = source.player_x;
     gs->party_y = source.player_y;
-    gs->party_dir = (Direction)source.facing;
+    gs->party_dir = captive_native_direction(source.facing);
     gs->generators_total = 0;
     gs->generators_destroyed = 0;
     gs->tick = 0;
@@ -556,7 +556,7 @@ bool game_state_new_captive_dos_snapshot(GameState *gs,
     gs->current_level = 0;
     gs->party_x = source.player_x;
     gs->party_y = source.player_y;
-    gs->party_dir = (Direction)source.facing;
+    gs->party_dir = captive_native_direction(source.facing);
     gs->captive_step_records = records;
     gs->captive_gm_ax = gm_provenance_valid ? params.ax : 0u;
     gs->captive_gm_bx = gm_provenance_valid ? params.bx : 0u;

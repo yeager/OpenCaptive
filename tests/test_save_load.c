@@ -553,7 +553,7 @@ static void test_imported_captive_handoff_round_trip(void) {
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.mission == 1 && loaded.party_x == saved_party_x &&
            loaded.party_y == saved_party_y);
-    assert(loaded.party_dir == DIR_EAST && loaded.captive_gm_ax == 0 &&
+    assert(loaded.party_dir == DIR_WEST && loaded.captive_gm_ax == 0 &&
            loaded.captive_gm_bx == 0 && loaded.captive_gm_cx == 2 &&
            loaded.captive_gm_dx == 0);
     assert(loaded_creatures.num_creatures == 16);

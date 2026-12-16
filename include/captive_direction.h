@@ -9,4 +9,9 @@ static inline unsigned captive_raw_direction(Direction native) {
     return ((unsigned)(-(int)native)) & 3u;
 }
 
+/* The conversion is its own inverse. Keep raw decoder fields unchanged. */
+static inline Direction captive_native_direction(unsigned raw) {
+    return (Direction)((0u - raw) & 3u);
+}
+
 #endif

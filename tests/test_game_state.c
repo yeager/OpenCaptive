@@ -330,7 +330,7 @@ static void test_import_validated_captive_handoff(void) {
            gs->captive_gm_bx == 0 && gs->captive_gm_cx == 2 &&
            gs->captive_gm_dx == 0);
     assert(gs->party_x == entry_x && gs->party_y == 0 &&
-           gs->party_dir == DIR_WEST);
+           gs->party_dir == DIR_EAST);
     assert(gs->levels[0].cells[0][entry_x].type == CELL_FLOOR &&
            gs->levels[0].cells[0][entry_x].captive_code ==
                generated.cells[0][entry_x].captive_code);
@@ -383,6 +383,15 @@ static void test_import_live_captive_dungeon_snapshot(void) {
     assert(gs->levels[0].cells[17][21].captive_code == 0x80);
     assert(gs->levels[0].cells[18][21].type == CELL_FLOOR);
     assert(gs->levels[0].cells[18][21].captive_code == 0x1E);
+    /* CAPPO stores horizontal headings in the opposite order to native. */
+    static const Direction expected_facing[4] = {
+        DIR_NORTH, DIR_WEST, DIR_SOUTH, DIR_EAST
+    };
+    for (unsigned raw = 0; raw < 4u; ++raw) {
+        memory[base + CAPTIVE_DOS_FACING_OFFSET] = (uint8_t)raw;
+        assert(game_state_new_captive_dos_snapshot(gs, memory, memory_size, ds));
+        assert(gs->party_dir == expected_facing[raw]);
+    }
     assert(game_state_move_party(gs, 1, 0));
     assert(gs->party_x == 21 && gs->party_y == 16);
     assert(!game_state_new_captive_dos_snapshot(gs, memory, memory_size, 0xFFFF));

@@ -931,3 +931,7 @@ Run `python3 tools/verify_captive_door_direction.py LOCAL_CAPPO_EXE BUILD_DIR/ca
 to check all 16 door/facing combinations and the four forward vectors against
 local CAPPO code. This check covers the direction gate, leaving the other
 runtime conditions to their existing tests.
+
+Both native DOS handoff and live-snapshot import now convert the raw CAPPO
+facing to native coordinates. The raw decoder retains the original code for
+CAPPO-specific analysis. The import test exercises all four raw headings.
