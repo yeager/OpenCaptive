@@ -693,7 +693,7 @@ void start_menu_check_saves(StartMenu *menu) {
                                 sizeof(path))) continue;
         if (stat(path, &st) == 0 && S_ISREG(st.st_mode) &&
             (!menu->captive_save_exists || save_file_is_newer(&st, &newest)) &&
-            save_game_is_captive_dungeon(path)) {
+            save_game_is_captive(path)) {
             menu->captive_save_slot = slot;
             newest = st;
             menu->captive_save_exists = true;
@@ -705,7 +705,7 @@ void start_menu_check_saves(StartMenu *menu) {
                            sizeof(path)) &&
         stat(path, &unnumbered) == 0 && S_ISREG(unnumbered.st_mode) &&
         (!menu->captive_save_exists || save_file_is_newer(&unnumbered, &newest)) &&
-        save_game_is_captive_dungeon(path)) {
+        save_game_is_captive(path)) {
         menu->captive_save_exists = true;
         menu->captive_save_slot = -1;
     }

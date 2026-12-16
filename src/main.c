@@ -5269,6 +5269,30 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE, SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 2u);
+                if (pushed) captive_flow_check_stage = 43u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 43u && gs.mode == STATE_MENU) {
+                if (!menu.captive_save_exists) {
+                    fprintf(stderr, "Orbit checkpoint missing from Continue menu\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                const SDL_Keycode keys[] = {
+                    SDLK_RIGHT, SDLK_DOWN, SDLK_LEFT, SDLK_RETURN
+                };
+                pushed = captive_flow_push_keys(keys, 4u);
+                if (pushed) captive_flow_check_stage = 44u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 44u && gs.mode == STATE_ORBIT) {
+                if (!captive_orbit_arrived || captive_native_flight.route_index != 1u) {
+                    fprintf(stderr, "Continue did not restore the orbit route\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
                 captive_flow_check_orbit_x = captive_holamap.ship_world_x_16_16;
                 captive_flow_check_orbit_y = captive_holamap.ship_world_y_16_16;
                 captive_flow_check_stage = 22u;

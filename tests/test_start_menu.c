@@ -366,6 +366,31 @@ int main(void) {
     assert(rename("hidden-legacy", "opencaptive.sav") == 0);
     assert(rename("hidden-slot2", "opencaptive_slot2.sav") == 0);
     assert(rename("hidden-slot5", "opencaptive_slot5.sav") == 0);
+    /* A newer navigation checkpoint must also be offered by Continue. */
+    static GameState navigation;
+    game_state_init(&navigation, GAME_CAPTIVE, 1);
+    navigation.mode = STATE_HOLAMAP;
+    navigation.captive_saved_orbit_valid = 1u;
+    navigation.captive_saved_orbit.active = true;
+    navigation.captive_saved_orbit.phase = 6u;
+    navigation.captive_saved_orbit.route_index = 42u;
+    navigation.captive_saved_orbit.schedule.step_count = 10u;
+    assert(save_game(&navigation, &saved_creatures, &saved_puzzles,
+                     "opencaptive_slot9.sav"));
+    assert(save_game_is_captive("opencaptive_slot9.sav"));
+    assert(!save_game_is_captive_dungeon("opencaptive_slot9.sav"));
+    assert(utimensat(AT_FDCWD, "opencaptive_slot9.sav",
+                     invalid_slot_times, 0) == 0);
+    start_menu_check_saves(&menu);
+    assert(menu.captive_save_exists && menu.captive_save_slot == 9);
+    loaded_slot = -2;
+    used_fallback = false;
+    assert(start_menu_load_captive_save(&menu, &restored_game,
+        &restored_creatures, &restored_puzzles, &loaded_slot, &used_fallback));
+    assert(loaded_slot == 9 && !used_fallback &&
+           restored_game.mode == STATE_HOLAMAP &&
+           restored_game.captive_saved_orbit_valid &&
+           restored_game.captive_saved_orbit.route_index == 42u);
     assert(chdir(cwd) == 0);
     const char *test_saves[] = {
         "opencaptive.sav", "opencaptive_slot2.sav",

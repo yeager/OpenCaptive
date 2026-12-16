@@ -595,3 +595,8 @@ point. If the required tables or point do not match, loading remains on the
 holomap. Version 9 of the runtime save extension adds the checkpoint.
 Version 8 saves remain readable. The SDL flow check saves and reloads in orbit
 before landing, and the save tests cover the serialized fields and legacy format.
+
+Continue validates complete Captive saves and selects the newest valid slot,
+including holomap and orbit checkpoints. Dungeon-only validation remains
+available separately. The SDL flow check returns to the start menu and
+continues from an orbit checkpoint before landing.

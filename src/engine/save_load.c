@@ -15,6 +15,7 @@
 
 #define SAVE_MAGIC 0x4F435356  // "OCSV" - OpenCaptive Save
 #define SAVE_VERSION 15
+#define SAVE_VERSION_NAVIGATION 15
 #define SAVE_VERSION_PREVIOUS_NAV 14
 #define SAVE_VERSION_VISITED 14
 #define SAVE_VERSION_COOLDOWN 13
@@ -552,7 +553,7 @@ static bool read_creature_v5(FILE *f, Creature *c) {
     return true;
 }
 
-bool save_game_is_captive_dungeon(const char *path) {
+static bool validate_captive_save(const char *path, bool require_dungeon) {
     if (!path) return false;
     /* Use the same validation as Continue, including the complete payload.
      * A valid header alone can belong to a truncated or damaged save. */
@@ -560,9 +561,18 @@ bool save_game_is_captive_dungeon(const char *path) {
     if (!state) return false;
     CreatureList creatures = {0};
     PuzzleList puzzles = {0};
-    bool valid = load_game(state, &creatures, &puzzles, path);
+    bool valid = load_game(state, &creatures, &puzzles, path) &&
+                 (!require_dungeon || state->num_levels > 0);
     free(state);
     return valid;
+}
+
+bool save_game_is_captive(const char *path) {
+    return validate_captive_save(path, false);
+}
+
+bool save_game_is_captive_dungeon(const char *path) {
+    return validate_captive_save(path, true);
 }
 
 static bool write_puzzle_v5(FILE *f, const Puzzle *p) {
@@ -935,7 +945,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         hdr.party_dir > DIR_WEST || hdr.current_level < 0 ||
         hdr.current_level >= MAX_LEVELS ||
         (hdr.num_levels == 0
-            ? (hdr.version < SAVE_VERSION || hdr.current_level != 0 ||
+            ? (hdr.version < SAVE_VERSION_NAVIGATION || hdr.current_level != 0 ||
                hdr.num_creatures != 0 || hdr.num_puzzles != 0)
             : (hdr.num_levels < 0 || hdr.current_level >= hdr.num_levels)) ||
         hdr.num_levels > MAX_LEVELS || hdr.generators_total < 0 ||
