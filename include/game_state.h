@@ -193,6 +193,7 @@ typedef struct {
     int         base_id;
     uint32_t    mission_seed;
     uint16_t    captive_discovery_mask; /* CAPPO holomap marker discoveries */
+    CaptiveNavigationPointSnapshot captive_navigation_snapshot;
     uint32_t    captive_ship_x_16_16, captive_ship_y_16_16;
     uint16_t    captive_ship_heading;
     /* Optional holomap viewport restored with a navigation save. */
@@ -279,6 +280,12 @@ bool game_state_new_captive_mission_with_gm_params(
 bool game_state_new_captive_mission_at_landing(
     GameState *gs, int mission, uint16_t ax, uint16_t bx, uint16_t cx,
     uint16_t dx);
+/* Apply the verified marker/seed portion of a confirmed CAPPO return.
+ * The caller must establish the return dispatch boundary first. */
+bool game_state_apply_captive_navigation_return(GameState *gs,
+    CaptiveNavigationPointSets *points, uint16_t point_index,
+    uint16_t selector, uint16_t special_counter, uint16_t *marked_count,
+    bool *seed_advanced);
 /* Move one cardinal cell when the destination is inside the current level
  * and is not a wall or closed door. The game loop handles creature and puzzle
  * effects around this shared movement gate. */

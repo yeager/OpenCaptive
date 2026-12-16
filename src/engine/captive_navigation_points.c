@@ -54,6 +54,33 @@ static uint16_t captive_world_coordinate(uint8_t coordinate) {
     return (uint16_t)value;
 }
 
+bool captive_navigation_points_capture(CaptiveNavigationPointSnapshot *snapshot,
+    uint16_t map_seed, const CaptiveNavigationPointSets *points) {
+    if (!snapshot || !points) return false;
+    CaptiveNavigationPointSnapshot result = {.valid = 1u, .map_seed = map_seed};
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
+        result.flags[i] = points->metadata_a[i].flags;
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i)
+        result.flags[CAPTIVE_NAVIGATION_POINT_A_COUNT + i] = points->metadata_b[i].flags;
+    *snapshot = result;
+    return true;
+}
+
+bool captive_navigation_points_restore(const CaptiveNavigationPointSnapshot *snapshot,
+    const CaptiveNavigationPoint b_displacements[CAPTIVE_NAVIGATION_POINT_B_VARIANT_COUNT],
+    CaptiveNavigationPointSets *points) {
+    if (!snapshot || snapshot->valid != 1u || !points) return false;
+    CaptiveNavigationPointSets result;
+    if (!captive_navigation_points_generate(snapshot->map_seed, b_displacements, &result))
+        return false;
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
+        result.metadata_a[i].flags = snapshot->flags[i];
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i)
+        result.metadata_b[i].flags = snapshot->flags[CAPTIVE_NAVIGATION_POINT_A_COUNT + i];
+    *points = result;
+    return true;
+}
+
 bool captive_navigation_points_generate(
     uint16_t seed,
     const CaptiveNavigationPoint b_displacements[

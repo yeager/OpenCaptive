@@ -526,8 +526,12 @@ static void captive_holamap_reset(GameState *gs) {
     holamap_set_discovery_mask(&captive_holamap, discovery_mask);
     if (captive_navigation_points_valid && mission_seed <= UINT16_MAX) {
         CaptiveNavigationPointSets points;
-        if (captive_navigation_points_generate((uint16_t)mission_seed,
-                captive_navigation_displacements, &points))
+        bool generated = gs->captive_navigation_snapshot.valid
+            ? captive_navigation_points_restore(&gs->captive_navigation_snapshot,
+                captive_navigation_displacements, &points)
+            : captive_navigation_points_generate((uint16_t)mission_seed,
+                captive_navigation_displacements, &points);
+        if (generated)
             holamap_set_navigation_points(&captive_holamap, &points);
     }
     if (captive_navigation_points_valid)
@@ -1881,8 +1885,12 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
                 gs->captive_gm_ax, gs->captive_gm_bx,
                 gs->captive_gm_cx, gs->captive_gm_dx
             };
-            if (captive_navigation_points_generate((uint16_t)gs->mission_seed,
-                    captive_navigation_displacements, &points)) {
+            bool generated = gs->captive_navigation_snapshot.valid
+                ? captive_navigation_points_restore(&gs->captive_navigation_snapshot,
+                    captive_navigation_displacements, &points)
+                : captive_navigation_points_generate((uint16_t)gs->mission_seed,
+                    captive_navigation_displacements, &points);
+            if (generated) {
                 if (gs->captive_route_index) {
                     if (!captive_navigation_handoff_matches_route(
                             &points, &handoff, gs->captive_route_index))

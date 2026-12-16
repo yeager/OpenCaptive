@@ -7,6 +7,7 @@
 #define CAPTIVE_NAVIGATION_POINT_A_COUNT 50u
 #define CAPTIVE_NAVIGATION_POINT_B_COUNT 100u
 #define CAPTIVE_NAVIGATION_POINT_B_VARIANT_COUNT 8u
+#define CAPTIVE_NAVIGATION_POINT_COUNT (CAPTIVE_NAVIGATION_POINT_A_COUNT + CAPTIVE_NAVIGATION_POINT_B_COUNT)
 
 typedef struct {
     int16_t x;
@@ -31,6 +32,20 @@ typedef struct {
     CaptiveNavigationPoint reserved;
     bool reserved_valid;
 } CaptiveNavigationPointSets;
+
+/* Point coordinates are generated from the map's original seed. Return
+ * dispatch can subsequently change the navigation seed and point flags. */
+typedef struct {
+    uint8_t valid;
+    uint16_t map_seed;
+    uint8_t flags[CAPTIVE_NAVIGATION_POINT_COUNT];
+} CaptiveNavigationPointSnapshot;
+
+bool captive_navigation_points_capture(CaptiveNavigationPointSnapshot *snapshot,
+    uint16_t map_seed, const CaptiveNavigationPointSets *points);
+bool captive_navigation_points_restore(const CaptiveNavigationPointSnapshot *snapshot,
+    const CaptiveNavigationPoint b_displacements[CAPTIVE_NAVIGATION_POINT_B_VARIANT_COUNT],
+    CaptiveNavigationPointSets *points);
 
 /* Reproduce CAPPO's mission point and marker initialization. The eight B-set
  * displacement pairs are caller supplied from the local CAPPO runtime at

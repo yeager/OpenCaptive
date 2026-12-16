@@ -756,6 +756,13 @@ requires the verified GM parameters, and other sequences remain unavailable.
 The SDL flow check also moves one cell beyond the opened first-base iris
 and returns to the saved checkpoint using ordinary movement input.
 
+Runtime save extension 12 can retain the point-generation seed and the
+current point flags separately from the navigation seed. The verified return
+marker/seed operation can record this state, and holomap reconstruction uses
+it on load. Earlier extensions still load with no point snapshot. The native
+dungeon does not yet invoke this operation because the original return event
+has not been established.
+
 A new native orbit request now starts from the holomap’s current ship coordinates and heading. CAPPO initializes these words at navigation initialization and updates them during transit. Cancelling a route clears its flight state while retaining the last published position. The navigation unit test covers a subsequent route from a nonzero position and heading.
 
 The local route verifier searches the full clamped world range for keyboard-reachable pan offsets. The drawing window is smaller than the logical pan space. `--reachable-unbounded` preserves the current four-pixel keyboard lattice and orders matches by distance. The synthetic Python test covers all zoom scales. Point 108 resolved in CAPPO at logical offset (128,652). Resolving a route does not establish a successful LAND handoff.

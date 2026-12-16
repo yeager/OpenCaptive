@@ -105,6 +105,7 @@ bool game_state_new_mission_seeded(GameState *gs, int mission, uint32_t seed) {
        dungeon. */
     gs->mission = mission;
     gs->mission_seed = seed;
+    memset(&gs->captive_navigation_snapshot, 0, sizeof(gs->captive_navigation_snapshot));
     gs->captive_gm_ax = 0;
     gs->captive_gm_bx = 0;
     gs->captive_gm_cx = 0;
@@ -247,6 +248,24 @@ bool game_state_new_captive_mission_at_landing(
     GameState *gs, int mission, uint16_t ax, uint16_t bx, uint16_t cx,
     uint16_t dx) {
     return new_captive_mission_with_gm(gs, mission, ax, bx, cx, dx, true);
+}
+
+bool game_state_apply_captive_navigation_return(GameState *gs,
+    CaptiveNavigationPointSets *points, uint16_t point_index,
+    uint16_t selector, uint16_t special_counter, uint16_t *marked_count,
+    bool *seed_advanced) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || !points || !marked_count ||
+        !seed_advanced || gs->mission_seed > UINT16_MAX ||
+        gs->captive_navigation_snapshot.valid > 1u ||
+        point_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT) return false;
+    uint16_t seed = (uint16_t)gs->mission_seed;
+    uint16_t map_seed = gs->captive_navigation_snapshot.valid
+        ? gs->captive_navigation_snapshot.map_seed : seed;
+    *seed_advanced = captive_navigation_apply_return(points, point_index,
+        selector, special_counter, marked_count, &seed);
+    gs->mission_seed = seed;
+    return captive_navigation_points_capture(&gs->captive_navigation_snapshot,
+                                            map_seed, points);
 }
 
 bool game_state_next_planet_probe(const GameState *gs, int *droid, int *slot) {
