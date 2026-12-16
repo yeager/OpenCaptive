@@ -5898,6 +5898,10 @@ int main(int argc, char *argv[]) {
                                                            event.motion.yrel);
                         }
                     } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                               event.button.button == SDL_BUTTON_RIGHT &&
+                               captive_probe_droid >= 0) {
+                        captive_probe_droid = captive_probe_slot = -1;
+                    } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                                event.button.button == SDL_BUTTON_LEFT) {
                         if (!captive_live_session_active && captive_probe_droid >= 0) {
                             float x, y;
@@ -5925,8 +5929,11 @@ int main(int argc, char *argv[]) {
                     } else if (event.type == SDL_EVENT_KEY_DOWN) {
                         switch (event.key.key) {
                             case SDLK_P:
-                                if (!captive_live_session_active) {
-                                    captive_probe_droid = captive_probe_slot = -1;
+                                if (!captive_live_session_active && !event.key.repeat) {
+                                    if (captive_probe_droid >= 0) {
+                                        captive_probe_droid = captive_probe_slot = -1;
+                                        break;
+                                    }
                                     for (int d = 0; d < 4 && captive_probe_droid < 0; ++d)
                                         for (int s = 0; s < 10; ++s)
                                             if (gs.droids[d].items[s] == ITEM_ID_PLANET_PROBE) {
@@ -6001,6 +6008,11 @@ int main(int argc, char *argv[]) {
                                  * not an authenticated CAPPO alias. */
                                 break;
                             case SDLK_ESCAPE:
+                                if (event.key.repeat) break;
+                                if (captive_probe_droid >= 0) {
+                                    captive_probe_droid = captive_probe_slot = -1;
+                                    break;
+                                }
                                 if (captive_live_session_active) {
                                     captive_emulator_session_stop(
                                         &captive_live_session);
@@ -7128,7 +7140,7 @@ int main(int argc, char *argv[]) {
                 if (captive_probe_droid >= 0)
                     draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                                   CAPTIVE_ORIGINAL_HEIGHT, 179,
-                                  _("Click the map to drop the probe"), 0xFFFFFF44u, 1);
+                                  _("Click map to drop probe, Esc to cancel"), 0xFFFFFF44u, 1);
                 /* Do not add launcher text or a locally simulated cursor;
                  * those are part of the decoded CAPPO navigation surface. */
                 break;

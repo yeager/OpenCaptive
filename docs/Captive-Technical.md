@@ -3727,3 +3727,7 @@ rejection reasons for these unsupported cases.
 After deploying a probe, the native holomap focuses on the discovered marker
 using offsets reachable by the four-pixel pan controls. Focusing preserves
 the current pan alignment across zoom changes.
+
+The native probe selection can be cancelled with Escape, P, or a right click.
+Cancellation leaves the inventory and discovery mask unchanged. Escape returns
+to the menu after selection has been cancelled.
