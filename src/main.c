@@ -14,6 +14,7 @@
 #include "save_paths.h"
 #include "texture_atlas.h"
 #include "captive_data.h"
+#include "captive_dos_map_load.h"
 #include "captive_navigation.h"
 #include "captive_scene_assets.h"
 #include "holamap.h"
@@ -1883,7 +1884,7 @@ static bool captive_request_edge_recovery(GameState *gs) {
     captive_landing_check_return_edge((uint16_t)gs->party_x,
         (uint16_t)gs->party_y, captive_raw_direction(gs->party_dir),
         gs->captive_return_target, 3u, &dirty);
-    if (!dirty) return false;
+    if (!dirty || !game_state_captive_return_ready(gs)) return false;
     captive_edge_recovery = true;
     captive_isolated_landing = true;
     captive_isolated_orbit_available = captive_native_flight.active &&
@@ -2744,6 +2745,13 @@ static bool captive_check_first_base_walk(const GameState *gs,
         path[length++] = pos;
     }
     *walk = *gs;
+    if (ok) {
+        walk->party_x = walk->captive_return_target;
+        walk->party_y = 0;
+        walk->party_dir = DIR_NORTH;
+        ok = !captive_request_edge_recovery(walk);
+        *walk = *gs;
+    }
     unsigned steps = length;
     while (ok && length) {
         int next = path[--length];
@@ -2795,6 +2803,41 @@ static bool captive_check_first_base_walk(const GameState *gs,
         }
         walk->party_x = start % MAP_WIDTH;
         walk->party_y = start / MAP_WIDTH;
+        CaptiveDosGmParams gm_params = {walk->captive_gm_ax, walk->captive_gm_bx,
+                                       walk->captive_gm_cx, walk->captive_gm_dx};
+        int waypoint_x, waypoint_y;
+        if (!captive_gm_dungeon_waypoint(&gm_params, &waypoint_x, &waypoint_y)) {
+            fprintf(stderr, "First-base waypoint unavailable for GM parameters\n");
+            ok = false;
+        } else {
+            int waypoint = waypoint_y * MAP_WIDTH + waypoint_x;
+            if (parent[waypoint] < 0)
+                fprintf(stderr, "First-base waypoint (%d,%d) unavailable from iris (%d,%d), cell=%d occupied=%d\n",
+                        waypoint_x, waypoint_y, walk->party_x, walk->party_y,
+                        walk->levels[0].cells[waypoint_y][waypoint_x].type,
+                        combat_cell_occupied(actors, 0, waypoint_x, waypoint_y));
+            if (parent[waypoint] < 0) ok = false;
+            length = 0u;
+            for (int pos = waypoint; ok && pos != start && length < MAP_WIDTH * MAP_HEIGHT;
+                 pos = parent[pos]) {
+                if (pos < 0) { ok = false; break; }
+                path[length++] = pos;
+            }
+            while (ok && length) {
+                int next = path[--length];
+                ok = game_state_move_party(walk, next % MAP_WIDTH - walk->party_x,
+                                           next / MAP_WIDTH - walk->party_y);
+                if (!ok) fprintf(stderr, "First-base waypoint walk blocked at (%d,%d) from (%d,%d)\n",
+                                 next % MAP_WIDTH, next / MAP_WIDTH, walk->party_x, walk->party_y);
+            }
+            if (ok) {
+                ok = game_state_captive_return_ready(walk);
+                if (!ok) fprintf(stderr, "First-base waypoint visit not recorded\n");
+            }
+            /* The remaining diagnostic paths share the BFS origin. */
+            walk->party_x = start % MAP_WIDTH;
+            walk->party_y = start / MAP_WIDTH;
+        }
         length = 0u;
         for (int pos = farthest; pos != start && length < MAP_WIDTH * MAP_HEIGHT;
              pos = parent[pos]) {
@@ -2812,6 +2855,9 @@ static bool captive_check_first_base_walk(const GameState *gs,
         if (ok) {
             printf("First-base interior walk: %u reachable cells, %u steps to (%d,%d)\n",
                    tail, onward_steps, walk->party_x, walk->party_y);
+            ok = game_state_captive_return_ready(walk);
+        }
+        if (ok) {
             ok = captive_route_check_save_roundtrip(walk, actors, puzzles, 1u);
         }
         if (ok) {

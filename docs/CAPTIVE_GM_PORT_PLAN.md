@@ -686,3 +686,14 @@ The first-base index is inferred from the published walkthrough sequence.
 The original runtime record initialization and per-base index assignment
 remain unverified. A local DOSBox landing probe did not reach the required
 authenticated handoff in this run.
+
+### First waypoint and north-edge return
+
+The authenticated first-base handoff places the party at the landing marker
+and reports the first waypoint at the GM header coordinates 3068/306A.
+CAPPO compares the current position with the waypoint before advancing its
+dungeon phase. The native recovery action now requires the waypoint cell
+to have been visited as well as the north-edge condition. Visited cells
+survive save/load. The first-base route check verifies both the early rejection
+and the walk through the waypoint. This models the initial phase only.
+The full campaign dispatch and later phase transitions remain unverified.

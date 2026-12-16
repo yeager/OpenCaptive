@@ -2433,6 +2433,23 @@ static void test_captive_landing_preserves_campaign_and_handoff(void) {
     free(gs);
 }
 
+static void test_captive_return_requires_waypoint(void) {
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(gs);
+    game_state_init(gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(gs, 1, 0, 0, 2, 0));
+    CaptiveDosGmParams params = {0, 0, 2, 0};
+    int x, y;
+    assert(captive_gm_dungeon_waypoint(&params, &x, &y));
+    assert(x == 22 && y == 22);
+    assert(!game_state_captive_return_ready(gs));
+    assert(game_state_relocate_party(gs, x, y));
+    assert(game_state_captive_return_ready(gs));
+    assert(game_state_relocate_party(gs, 1, 0));
+    assert(game_state_captive_return_ready(gs));
+    free(gs);
+}
+
 static void test_captive_landing_uses_gm_marker(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs);
@@ -2509,6 +2526,7 @@ static void test_optional_local_cappo_handoff(void) {
 int main(void) {
     test_optional_local_cappo_handoff();
     test_captive_probe_discovery();
+    test_captive_return_requires_waypoint();
     test_captive_landing_uses_gm_marker();
     test_captive_landing_preserves_campaign_and_handoff();
     test_captive_party_marker_follows_successful_steps();

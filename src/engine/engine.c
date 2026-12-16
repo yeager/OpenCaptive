@@ -306,6 +306,16 @@ bool game_state_drop_planet_probe(GameState *gs, unsigned droid, unsigned slot,
     return true;
 }
 
+bool game_state_captive_return_ready(const GameState *gs) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
+        gs->current_level != 0) return false;
+    CaptiveDosGmParams params = {gs->captive_gm_ax, gs->captive_gm_bx,
+                                 gs->captive_gm_cx, gs->captive_gm_dx};
+    int x, y;
+    return captive_gm_dungeon_waypoint(&params, &x, &y) &&
+        (gs->levels[0].cells[y][x].flags & MAP_CELL_FLAG_VISITED) != 0;
+}
+
 bool game_state_relocate_party(GameState *gs, int x, int y) {
     if (!gs || gs->current_level < 0 || gs->current_level >= gs->num_levels ||
         gs->num_levels > MAX_LEVELS || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
