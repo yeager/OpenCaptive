@@ -14,6 +14,8 @@ def main():
     parser.add_argument("build", type=Path, help="native build directory")
     parser.add_argument("gm", type=Path, help="local GM.EXE")
     parser.add_argument("cappo", type=Path, help="local CAPPO.EXE")
+    parser.add_argument("--all-cells", action="store_true",
+                        help="compare every in-bounds map step, not just landing neighbors")
     args = parser.parse_args()
     build = args.build.resolve()
     verifier = Path(__file__).with_name("verify_captive_landing_steps.py")
@@ -36,7 +38,8 @@ def main():
         check = subprocess.run(
             [sys.executable, str(verifier), str(args.gm.resolve()),
              str(args.cappo.resolve()), str(build / "captive_step_fingerprint"),
-             *params], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+             *(["--all-cells"] if args.all_cells else []), *params],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         print(f"Route {route}: {check.stdout.strip()}", flush=True)
         if check.returncode:
             failed = True

@@ -588,6 +588,12 @@ the local run. Routes 68, 88 and 140 had zero initial passages in that check.
 Route 136 had one. This comparison precedes runtime map changes and does not
 establish how the original game exits these locations.
 
+Add `--all-cells` to compare all in-bounds movements on each generated map.
+The local run covered 72,000 directions across the nine marked routes with
+zero differences or unresolved directions. This checks movement against the
+initial GM maps. Runtime events, subsequent map changes and campaign departure
+remain outside the comparison.
+
 ### Loading a native session
 
 Loading from the menu, holomap or dungeon clears the previous session's flight
