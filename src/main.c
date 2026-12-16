@@ -153,6 +153,17 @@ static bool captive_orbit_arrived;
 /* LAND is a request; CAPPO must publish the real transition frame before
  * OpenCaptive changes phase. */
 static bool captive_landing_requested;
+/* Drop every native arrival token when returning to the map. A new ORBIT
+ * command must establish a new route before LAND can be used again. */
+static void captive_native_clear_flight(void) {
+    captive_native_flight_active = false;
+    captive_native_flight_update_ms = 0u;
+    captive_orbit_arrived = false;
+    captive_flight_path_set = false;
+    captive_landing_requested = false;
+    memset(&captive_native_flight, 0, sizeof(captive_native_flight));
+}
+
 /* The native Captive dungeon deliberately skips the old compatibility game
  * tick, but its movement throttle still needs a real 60 Hz clock. */
 static GameMoveCooldownClock captive_native_move_clock;
@@ -452,11 +463,7 @@ static bool captive_start_live_session(const char *data_path, GameState *gs) {
 
 static void captive_holamap_reset(uint32_t mission_seed, uint16_t discovery_mask) {
     captive_probe_droid = captive_probe_slot = -1;
-    captive_flight_path_set = false;
-    captive_orbit_arrived = false;
-    captive_landing_requested = false;
-    captive_native_flight_active = false;
-    memset(&captive_native_flight, 0, sizeof(captive_native_flight));
+    captive_native_clear_flight();
     holamap_init(&captive_holamap, mission_seed);
     holamap_set_discovery_mask(&captive_holamap, discovery_mask);
     if (captive_navigation_points_valid && mission_seed <= UINT16_MAX) {
@@ -4561,6 +4568,25 @@ int main(int argc, char *argv[]) {
                 }
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 2u &&
+                       gs.mode == STATE_SPACE_FLIGHT) {
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 20u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 20u &&
+                       gs.mode == STATE_HOLAMAP) {
+                if (captive_native_flight_active || captive_orbit_arrived ||
+                    captive_native_flight.route_index != 0u) {
+                    fprintf(stderr, "Native flight cancellation retained route state\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                const SDL_Keycode keys[] = {SDLK_KP_7};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 21u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 21u &&
                        gs.mode == STATE_ORBIT) {
                 SDL_Keycode keys[15];
                 size_t count = 0;
@@ -4809,7 +4835,7 @@ int main(int argc, char *argv[]) {
                         captive_transit_tables.direction_thresholds,
                         captive_transit_tables.step_thresholds,
                         captive_transit_tables.orbit_table)) {
-                    captive_native_flight_active = false;
+                    captive_native_clear_flight();
                     gs.mode = STATE_HOLAMAP;
                     fprintf(stderr,
                             "Native CAPPO flight model rejected its state\n");
@@ -5849,6 +5875,8 @@ int main(int argc, char *argv[]) {
                                         &puzzles, NULL);
                                 break;
                             case SDLK_ESCAPE:
+                                if (!captive_live_session_active)
+                                    captive_native_clear_flight();
                                 gs.mode = STATE_HOLAMAP;
                                 break;
                             default: break;
@@ -5901,7 +5929,7 @@ int main(int argc, char *argv[]) {
                                  * state changes only when its authentic VGA
                                  * frame is observed by the handoff below. */
                             } else if (event.key.key == SDLK_ESCAPE) {
-                                captive_native_flight_active = false;
+                                captive_native_clear_flight();
                                 gs.mode = STATE_HOLAMAP;
                             } else if (event.key.key == SDLK_KP_7) {
                                 /* No emulator session: fail closed rather

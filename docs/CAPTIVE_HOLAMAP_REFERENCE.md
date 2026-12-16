@@ -691,3 +691,7 @@ modeled words and marker flags across 1,000 additional states, covering
 every boundary. The counter exceeding 40 bypasses the phase checks.
 The native dungeon still needs an authenticated return event and the
 external routines before this dispatcher can drive campaign progression.
+
+Native flight cancellation and returning from orbit clear the route and
+arrival state. The SDL flow check cancels a flight, verifies that its route
+state was cleared, and requests orbit again before continuing to LAND.
