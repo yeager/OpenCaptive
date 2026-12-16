@@ -90,12 +90,28 @@ static void test_hd_upscale_maps_to_canvas(void) {
     assert(cx >= 218.0f && cx < 236.0f && cy >= 65.0f && cy < 83.0f);
 }
 
+static void test_crt_sampling_maps_visible_pixels(void) {
+    float cx = -1, cy = -1;
+    bool ok = renderer_map_point_with_curvature(320, 200, 320, 200,
+        320, 200, 320, 200, false, true, 159.5f, 99.5f, &cx, &cy);
+    assert(ok && near(cx, 159.5f) && near(cy, 99.5f));
+    ok = renderer_map_point_with_curvature(320, 200, 320, 200,
+        320, 200, 320, 200, false, true, 80.0f, 50.0f, &cx, &cy);
+    assert(ok && cx < 80.0f && cy < 50.0f);
+    assert(near(cx, 77.64f) && near(cy, 48.52f));
+    /* The curved corner samples outside the source and is black. */
+    ok = renderer_map_point_with_curvature(320, 200, 320, 200,
+        320, 200, 320, 200, false, true, 0.0f, 0.0f, &cx, &cy);
+    assert(!ok);
+}
+
 int main(void) {
     test_retina_integer_scaled_game_canvas();
     test_letterbox_integer_scale_offset();
     test_launcher_canvas_not_floored();
     test_widescreen_texture_maps_to_canvas();
     test_hd_upscale_maps_to_canvas();
+    test_crt_sampling_maps_visible_pixels();
     printf("All renderer_map tests passed\n");
     return 0;
 }

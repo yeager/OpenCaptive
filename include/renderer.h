@@ -17,6 +17,7 @@ typedef struct {
     CaptiveRenderMode mode;
     int backend; // 0=auto, 1=gpu, 2=software
     bool integer_scaling;
+    bool crt_curvature;
     bool hd_upscale;
     int upscale_factor;
     bool widescreen;
@@ -46,6 +47,11 @@ bool renderer_map_point(int window_w, int window_h, int output_w, int output_h,
                         int canvas_w, int canvas_h, bool integer_scaling,
                         float window_x, float window_y,
                         float *canvas_x, float *canvas_y);
+/* Map a point through the same CRT sampling transform as presentation. */
+bool renderer_map_point_with_curvature(int window_w, int window_h, int output_w, int output_h,
+                        int texture_w, int texture_h, int canvas_w, int canvas_h,
+                        bool integer_scaling, bool curvature,
+                        float window_x, float window_y, float *canvas_x, float *canvas_y);
 void renderer_shutdown(OpenCaptiveRenderer *r);
 
 #endif

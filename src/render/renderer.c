@@ -191,6 +191,7 @@ void renderer_set_effects(OpenCaptiveRenderer *r, bool bilinear, bool scanlines,
     renderer_bilinear = bilinear;
     renderer_scanlines = scanlines;
     renderer_crt_curvature = crt_curvature;
+    r->crt_curvature = crt_curvature;
     renderer_brightness = brightness < 0 ? 0 : (brightness > 100 ? 100 : brightness);
     renderer_contrast = contrast < 0 ? 0 : (contrast > 100 ? 100 : contrast);
     renderer_gamma = gamma < 0 ? 0 : (gamma > 100 ? 100 : gamma);
@@ -268,12 +269,21 @@ static void renderer_destination_rect(const OpenCaptiveRenderer *r,
     if (out_y) *out_y = (output_h - r->texture_height * scale) / 2.0f;
 }
 
+/* The CRT pass samples this source position for each output pixel. */
+static void renderer_curved_source(float x, float y, int width, int height,
+                                   float *source_x, float *source_y) {
+    float nx = 2.0f * x / (width - 1) - 1.0f;
+    float ny = 2.0f * y / (height - 1) - 1.0f;
+    *source_x = (nx * (1.0f + 0.12f * ny * ny) + 1.0f) * (width - 1) / 2.0f;
+    *source_y = (ny * (1.0f + 0.12f * nx * nx) + 1.0f) * (height - 1) / 2.0f;
+}
+
 /* SDL-free inverse of the presentation transform, exposed for testing.
  * window_(w,h) in points, output_(w,h) in pixels (HiDPI-aware). */
-bool renderer_map_point(int window_w, int window_h, int output_w, int output_h,
+bool renderer_map_point_with_curvature(int window_w, int window_h, int output_w, int output_h,
                         int texture_w, int texture_h,
                         int canvas_w, int canvas_h, bool integer_scaling,
-                        float window_x, float window_y,
+                        bool curvature, float window_x, float window_y,
                         float *canvas_x, float *canvas_y) {
     if (!canvas_x || !canvas_y || window_w <= 0 || window_h <= 0 ||
         output_w <= 0 || output_h <= 0 || texture_w <= 0 || texture_h <= 0 ||
@@ -295,10 +305,16 @@ bool renderer_map_point(int window_w, int window_h, int output_w, int output_h,
     float py = window_y * (float)output_h / (float)window_h;
     float tx = (px - off_x) / scale;
     float ty = (py - off_y) / scale;
+    if (tx < 0.0f || tx >= texture_w || ty < 0.0f || ty >= texture_h) return false;
+    if (curvature && texture_w > 1 && texture_h > 1) {
+        float source_x, source_y;
+        renderer_curved_source(tx, ty, texture_w, texture_h, &source_x, &source_y);
+        tx = source_x;
+        ty = source_y;
+    }
     /* renderer_present() may upload an xBRZ framebuffer at an integer scale.
-     * Convert the uploaded texture back to its logical coordinate space before
-     * removing widescreen padding.  Treating the 3x/4x texture as a native
-     * 320x200 texture makes every small control hitbox miss on Retina Macs. */
+     * Convert the uploaded texture back to its logical coordinate space
+     * before undoing the widescreen stretch. */
     float texture_scale = (float)texture_h / (float)canvas_h;
     if (texture_scale >= 2.0f &&
         fabsf(texture_scale - roundf(texture_scale)) < 0.001f) {
@@ -320,6 +336,15 @@ bool renderer_map_point(int window_w, int window_h, int output_w, int output_h,
     return true;
 }
 
+bool renderer_map_point(int window_w, int window_h, int output_w, int output_h,
+                        int texture_w, int texture_h, int canvas_w, int canvas_h,
+                        bool integer_scaling, float window_x, float window_y,
+                        float *canvas_x, float *canvas_y) {
+    return renderer_map_point_with_curvature(window_w, window_h, output_w, output_h,
+        texture_w, texture_h, canvas_w, canvas_h, integer_scaling, false,
+        window_x, window_y, canvas_x, canvas_y);
+}
+
 /* Map a window-relative mouse position (SDL logical points) to a canvas pixel,
  * mirroring renderer_present().  Returns false when the click is outside the
  * presented image. */
@@ -331,10 +356,10 @@ bool renderer_window_to_canvas(const OpenCaptiveRenderer *r,
     SDL_GetWindowSize(r->window, &window_w, &window_h);
     int output_w = 0, output_h = 0;
     SDL_GetRenderOutputSize(r->renderer, &output_w, &output_h);
-    return renderer_map_point(window_w, window_h, output_w, output_h,
+    return renderer_map_point_with_curvature(window_w, window_h, output_w, output_h,
                               r->texture_width, r->texture_height,
                               r->canvas_width, r->canvas_height,
-                              r->integer_scaling, window_x, window_y,
+                              r->integer_scaling, renderer_crt_curvature, window_x, window_y,
                               canvas_x, canvas_y);
 }
 
@@ -404,12 +429,11 @@ void renderer_present(OpenCaptiveRenderer *r, const uint32_t *pixels) {
                 for (int x = 0; x < render_width; x++) {
                     int sx = x, sy = y;
                     if (apply_curvature) {
-                        float nx = (2.0f * x) / (render_width - 1) - 1.0f;
-                        float ny = (2.0f * y) / (render_height - 1) - 1.0f;
-                        float curved_x = nx * (1.0f + 0.12f * ny * ny);
-                        float curved_y = ny * (1.0f + 0.12f * nx * nx);
-                        sx = (int)((curved_x + 1.0f) * (render_width - 1) / 2.0f);
-                        sy = (int)((curved_y + 1.0f) * (render_height - 1) / 2.0f);
+                        float source_x, source_y;
+                        renderer_curved_source((float)x, (float)y, render_width,
+                                               render_height, &source_x, &source_y);
+                        sx = (int)source_x;
+                        sy = (int)source_y;
                     }
                     uint32_t color = (sx < 0 || sx >= render_width ||
                                       sy < 0 || sy >= render_height)

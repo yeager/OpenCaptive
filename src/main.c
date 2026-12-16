@@ -254,6 +254,20 @@ static bool captive_flow_push_canvas_click(const OpenCaptiveRenderer *renderer,
      * textures, before converting output pixels to window points. */
     float texture_x = canvas_x * (float)renderer->texture_width / renderer->canvas_width;
     float texture_y = canvas_y * (float)renderer->texture_height / renderer->canvas_height;
+    if (renderer->crt_curvature && renderer->texture_width > 1 &&
+        renderer->texture_height > 1) {
+        /* Invert the CRT sampling transform to inject a click on the visible
+         * control. The renderer maps output pixels to source pixels. */
+        float target_x = 2.0f * texture_x / (renderer->texture_width - 1) - 1.0f;
+        float target_y = 2.0f * texture_y / (renderer->texture_height - 1) - 1.0f;
+        float nx = target_x, ny = target_y;
+        for (unsigned i = 0; i < 16u; ++i) {
+            nx = target_x / (1.0f + 0.12f * ny * ny);
+            ny = target_y / (1.0f + 0.12f * nx * nx);
+        }
+        texture_x = (nx + 1.0f) * (renderer->texture_width - 1) / 2.0f;
+        texture_y = (ny + 1.0f) * (renderer->texture_height - 1) / 2.0f;
+    }
     float output_x = (output_w - renderer->texture_width * scale) / 2.0f +
                      texture_x * scale;
     float output_y = (output_h - renderer->texture_height * scale) / 2.0f +
