@@ -260,6 +260,17 @@ bool game_state_move_party(GameState *gs, int dx, int dy) {
         if (!opened_gm_door && !marked_passable_cell &&
             !captive_iris_is_open(destination)) return false;
     }
+    if (gs->game_type == GAME_CAPTIVE &&
+        destination_cell->gm_source_type != UINT16_MAX) {
+        /* CAPPO clears the old party marker and sets it on the new cell.
+         * The original GM bytes remain unchanged for provenance and saves. */
+        MapCell *origin = &gs->levels[gs->current_level].cells[gs->party_y][gs->party_x];
+        MapCell *target = &gs->levels[gs->current_level].cells[y][x];
+        if (origin->gm_source_type != UINT16_MAX) {
+            origin->flags &= (uint8_t)~0x80u;
+            target->flags |= 0x80u;
+        }
+    }
     gs->party_x = x;
     gs->party_y = y;
     return true;

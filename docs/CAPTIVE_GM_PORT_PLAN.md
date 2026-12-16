@@ -151,6 +151,11 @@ spawn-group coordinates coincide with marked map cells for this parameter set;
 it does not establish that every high-bit marker in other maps is a creature,
 or that the marker can be cleared to permit party movement.
 
+The native party-step path now moves the live party marker between GM-backed
+cells after a successful step. It leaves the original GM code and translator
+inputs intact. Loading reconstructs the party marker from the saved position.
+Blocked steps leave both cells unchanged. This covers the primary marker only.
+
 Native combat now imports this verified case only when the complete generated
 map matches and every group contains exactly one recognized creature type with
 positive representable GM HP. It retains the raw map byte, changes the

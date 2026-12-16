@@ -2061,7 +2061,35 @@ static void test_init_normalizes_invalid_mission(void) {
     assert(gs.mission == 1);
 }
 
+static void test_captive_party_marker_follows_successful_steps(void) {
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(gs);
+    game_state_init(gs, GAME_CAPTIVE, 1);
+    gs->num_levels = 1;
+    gs->current_level = 0;
+    gs->party_x = 10;
+    gs->party_y = 10;
+    MapCell *origin = &gs->levels[0].cells[10][10];
+    MapCell *target = &gs->levels[0].cells[10][11];
+    origin->type = target->type = CELL_FLOOR;
+    origin->gm_source_type = target->gm_source_type = 0;
+    origin->captive_code = target->captive_code = 0x20u;
+    origin->flags = 0x80u;
+    target->flags = 0x01u;
+    target->type = CELL_WALL;
+    assert(!game_state_move_party(gs, 1, 0));
+    assert(origin->flags == 0x80u && target->flags == 0x01u);
+    target->type = CELL_FLOOR;
+    assert(game_state_move_party(gs, 1, 0));
+    assert(origin->flags == 0 && target->flags == 0x81u);
+    assert(origin->captive_code == 0x20u && target->captive_code == 0x20u);
+    assert(game_state_move_party(gs, -1, 0));
+    assert(origin->flags == 0x80u && target->flags == 0x01u);
+    free(gs);
+}
+
 int main(void) {
+    test_captive_party_marker_follows_successful_steps();
     test_captive_mission_rejects_invalid_handoff_without_mutation();
     test_captive_name_stats_match_cappo_initializer();
     test_captive_character_commit_matches_cappo_fields();
@@ -2208,6 +2236,7 @@ int main(void) {
         GameState *cg2 = calloc(1, sizeof(*cg2));
         test_game_state_init_with_droids(cg2, GAME_CAPTIVE, 1);
         assert(game_state_new_captive_mission(cg2, 1));
+        assert(game_state_move_party(cg2, 1, 0));
         assert(memcmp(&cg->levels[0], &cg2->levels[0], sizeof(cg->levels[0])) == 0);
         {
             GameState *gm = calloc(1, sizeof(*gm));

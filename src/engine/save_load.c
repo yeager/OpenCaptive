@@ -932,6 +932,10 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     if (!valid_runtime_position(restored, restored->current_level,
                                 restored->party_x, restored->party_y))
         LOAD_FAIL();
+    if (restored->levels[restored->current_level]
+            .cells[restored->party_y][restored->party_x].gm_source_type != UINT16_MAX)
+        restored->levels[restored->current_level]
+            .cells[restored->party_y][restored->party_x].flags |= 0x80u;
 
     restored_creatures.num_creatures = hdr.num_creatures;
     restored_puzzles.num_puzzles = hdr.num_puzzles;
