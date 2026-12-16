@@ -108,11 +108,15 @@ def main():
     parser.add_argument("gm_exe", type=Path)
     parser.add_argument("native_helper", type=Path)
     parser.add_argument("--landing-sweep", action="store_true",
-                        help="compare AX 0..9 and BX 0..149 with CX=2, DX=0")
+                        help="compare AX 0..9 and BX 0..149")
+    parser.add_argument("--sweep-cx", type=lambda s: int(s, 0), default=2)
+    parser.add_argument("--sweep-dx", type=lambda s: int(s, 0), default=0)
     parser.add_argument("params", nargs="*", type=lambda s: int(s, 0))
     args = parser.parse_args()
     if (args.landing_sweep and args.params) or (not args.landing_sweep and len(args.params) != 4):
         parser.error("provide four words or --landing-sweep")
+    if not (0 <= args.sweep_cx <= 65535 and 0 <= args.sweep_dx <= 65535):
+        parser.error("sweep parameters must be 16-bit words")
     if any(not 0 <= p <= 65535 for p in args.params):
         parser.error("parameters must be 16-bit words")
     image = unpack_lzexe(args.gm_exe.read_bytes())
@@ -120,7 +124,7 @@ def main():
         mismatches = 0
         for ax in range(10):
             for bx in range(150):
-                params = (ax, bx, 2, 0)
+                params = (ax, bx, args.sweep_cx, args.sweep_dx)
                 cells, x, y = original_map_bytes(image, params)
                 expected = (hashlib.sha256(cells).hexdigest(), str(x), str(y))
                 native = subprocess.check_output(

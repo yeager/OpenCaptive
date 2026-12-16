@@ -480,3 +480,8 @@ may never be selected by the navigation system. It does not verify the
 subsequent CAPPO handoff or campaign transitions. Separate synthetic checks
 with AX=BX=DX=0 and CX in 0, 1, 4, 5 found map differences. Those inputs
 remain outside the verified landing domain.
+
+Use `--sweep-cx` and `--sweep-dx` to test other word values. Two additional
+local sweeps, with CX=6/DX=1 and CX=2/DX=65535, each matched all 1,500
+maps and landing coordinates. These checks cover generation, including
+nonzero navigation seeds, and do not establish campaign progression.
