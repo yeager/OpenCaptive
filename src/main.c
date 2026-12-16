@@ -1961,6 +1961,20 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
     captive_update_landing_recovery(gs, actors, orbit_available);
 }
 
+/* Loading can cross between navigation and dungeon views. Restore the
+ * presentation for the loaded state regardless of the originating view. */
+static void restore_loaded_game_presentation(GameState *gs,
+    const CreatureList *actors, Automap *automap_state) {
+    captive_restore_landing_recovery(gs, actors);
+    if (gs->mode == STATE_HOLAMAP) {
+        captive_holamap_reset(gs);
+        music_play_for_game(gs, MUSIC_HOLOMAP);
+    } else {
+        if (automap_state) automap_restore_captive(automap_state, gs);
+        if (gs->game_type == GAME_CAPTIVE) music_play_for_game(gs, MUSIC_BASE);
+    }
+}
+
 static bool captive_native_land(GameState *gs, Automap *automap_state,
                                 CreatureList *creatures,
                                 PuzzleList *puzzles, const char **failure) {
@@ -4129,12 +4143,8 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 captive_show_save_notice(_("Could not load game"), 0xFFFF4444);
                 return;
             }
-            captive_restore_landing_recovery(gs, &creatures);
+            restore_loaded_game_presentation(gs, &creatures, automap_state);
             captive_show_save_notice(_("Game loaded"), 0xFFFFFF44);
-            if (gs->mode == STATE_HOLAMAP) {
-                captive_holamap_reset(gs);
-                music_play_for_game(gs, MUSIC_HOLOMAP);
-            } else if (automap_state) automap_restore_captive(automap_state, gs);
             return;
         }
         case SDLK_F7:
@@ -6113,15 +6123,8 @@ int main(int argc, char *argv[]) {
                                     &menu, &gs, &creatures, &puzzles,
                                     &continue_slot, &used_fallback);
                                 if (loaded) {
-                                    captive_restore_landing_recovery(&gs, &creatures);
+                                    restore_loaded_game_presentation(&gs, &creatures, &automap_state);
                                     quicksave_slot = continue_slot;
-                                    if (gs.mode == STATE_HOLAMAP) {
-                                        captive_holamap_reset(&gs);
-                                        music_play_for_game(&gs, MUSIC_HOLOMAP);
-                                    } else {
-                                        automap_restore_captive(&automap_state, &gs);
-                                        music_play_for_game(&gs, MUSIC_BASE);
-                                    }
                                     if (used_fallback)
                                         captive_show_save_notice(_("Another valid save loaded"), 0xFFFFFF44);
                                 } else {
@@ -6821,9 +6824,7 @@ int main(int argc, char *argv[]) {
                                     (void)save_game_write_thumbnail(path, framebuffer,
                                         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                                 if (ok && !saving) {
-                                    captive_restore_landing_recovery(&gs, &creatures);
-                                    if (gs.mode == STATE_HOLAMAP) captive_holamap_reset(&gs);
-                                    else automap_restore_captive(&automap_state, &gs);
+                                    restore_loaded_game_presentation(&gs, &creatures, &automap_state);
                                 }
                                 captive_show_save_notice(ok
                                     ? (saving ? _("Game saved") : _("Game loaded"))
@@ -6954,9 +6955,7 @@ int main(int argc, char *argv[]) {
                             (void)save_game_write_thumbnail(path, framebuffer,
                                 CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                         if (ok && !saving) {
-                            captive_restore_landing_recovery(&gs, &creatures);
-                            if (gs.mode == STATE_HOLAMAP) captive_holamap_reset(&gs);
-                            else automap_restore_captive(&automap_state, &gs);
+                            restore_loaded_game_presentation(&gs, &creatures, &automap_state);
                         }
                         captive_show_save_notice(ok
                             ? (saving ? _("Game saved") : _("Game loaded"))
