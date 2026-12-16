@@ -107,11 +107,30 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("gm_exe", type=Path)
     parser.add_argument("native_helper", type=Path)
-    parser.add_argument("params", nargs=4, type=lambda s: int(s, 0))
+    parser.add_argument("--landing-sweep", action="store_true",
+                        help="compare AX 0..9 and BX 0..149 with CX=2, DX=0")
+    parser.add_argument("params", nargs="*", type=lambda s: int(s, 0))
     args = parser.parse_args()
+    if (args.landing_sweep and args.params) or (not args.landing_sweep and len(args.params) != 4):
+        parser.error("provide four words or --landing-sweep")
     if any(not 0 <= p <= 65535 for p in args.params):
         parser.error("parameters must be 16-bit words")
     image = unpack_lzexe(args.gm_exe.read_bytes())
+    if args.landing_sweep:
+        mismatches = 0
+        for ax in range(10):
+            for bx in range(150):
+                params = (ax, bx, 2, 0)
+                cells, x, y = original_map_bytes(image, params)
+                expected = (hashlib.sha256(cells).hexdigest(), str(x), str(y))
+                native = subprocess.check_output(
+                    [str(args.native_helper.resolve()), *map(str, params)],
+                    text=True).split()
+                if tuple(native) != expected:
+                    mismatches += 1
+                    print(f"Mismatch at AX={ax}, BX={bx}")
+        print(f"Landing parameter combinations checked=1500, mismatches={mismatches}")
+        return int(mismatches != 0)
     map_bytes, x, y = original_map_bytes(image, args.params)
     original = (hashlib.sha256(map_bytes).hexdigest(), x, y)
     result = subprocess.check_output(

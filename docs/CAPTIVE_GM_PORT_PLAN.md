@@ -464,3 +464,19 @@ exporting original data. The decoder is not yet used to populate the dungeon.
 The direction filter, random state, special branch and packed subcell
 placement still need to be verified together before replacing the current
 compatibility importer.
+
+## Landing parameter sweep
+
+The local GM map oracle can compare AX 0–9 and BX 0–149 with CX=2 and
+DX=0 in one run.
+
+```sh
+python3 tools/verify_captive_gm_map.py LOCAL_GM_EXE BUILD_DIR/captive_gm_map_fingerprint --landing-sweep
+```
+
+All 1,500 combinations matched the translated map and landing coordinates
+in a local run. This checks generator inputs, including combinations that
+may never be selected by the navigation system. It does not verify the
+subsequent CAPPO handoff or campaign transitions. Separate synthetic checks
+with AX=BX=DX=0 and CX in 0, 1, 4, 5 found map differences. Those inputs
+remain outside the verified landing domain.
