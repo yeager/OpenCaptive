@@ -50,6 +50,7 @@ set(OPENCAPTIVE_SOURCES
     src/engine/captive_view_window.c
     src/engine/captive_navigation.c
     src/engine/captive_landing.c
+    src/engine/captive_landing_event.c
     src/engine/captive_navigation_labels.c
     src/engine/captive_navigation_points.c
     src/engine/captive_iris.c
@@ -532,6 +533,9 @@ add_executable(captive_step_fingerprint tools/captive_step_fingerprint.c
     src/data/captive_dos_map_load.c src/data/captive_dos_map.c)
 target_include_directories(captive_step_fingerprint PRIVATE ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(captive_step_fingerprint PRIVATE SDL3::SDL3)
+add_executable(captive_landing_event_fingerprint tools/captive_landing_event_fingerprint.c
+    src/engine/captive_landing_event.c)
+target_include_directories(captive_landing_event_fingerprint PRIVATE ${CMAKE_SOURCE_DIR}/include)
 
 add_executable(test_holamap tests/test_holamap.c
     src/engine/captive_landing.c src/engine/captive_navigation.c
@@ -569,6 +573,7 @@ add_test(NAME space_nav COMMAND test_space_nav)
 
 add_executable(test_captive_navigation
     tests/test_captive_navigation.c
+    src/engine/captive_landing_event.c
     src/engine/captive_navigation_labels.c
     src/engine/captive_navigation.c
     src/engine/captive_navigation_points.c)

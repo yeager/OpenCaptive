@@ -9,7 +9,8 @@
 int main(int argc, char **argv) {
     static const int dx[4] = {0, 1, 0, -1};
     static const int dy[4] = {-1, 0, 1, 0};
-    if (argc == 6 && !strcmp(argv[1], "--generated-landing")) {
+    if (argc == 6 && (!strcmp(argv[1], "--generated-landing") ||
+                      !strcmp(argv[1], "--generated-map-steps"))) {
         uint16_t params[4];
         for (int i = 0; i < 4; ++i) {
             char *end = NULL;
@@ -25,6 +26,18 @@ int main(int argc, char **argv) {
                 &gs, 1, params[0], params[1], params[2], params[3])) return 2;
         /* Print in CAPPO direction order, matching --landing. */
         static const int map_dx[4] = {0, -1, 0, 1};
+        if (!strcmp(argv[1], "--generated-map-steps")) {
+            for (int y = 0; y < MAP_HEIGHT; ++y) {
+                for (int x = 0; x < MAP_WIDTH; ++x) {
+                    gs.party_x = x;
+                    gs.party_y = y;
+                    for (unsigned d = 0; d < 4; ++d)
+                        printf("%d ", !game_state_can_move_party(&gs, map_dx[d], dy[d]));
+                }
+            }
+            putchar('\n');
+            return 0;
+        }
         for (unsigned d = 0; d < 4; ++d)
             printf("%d\n", !game_state_can_move_party(&gs, map_dx[d], dy[d]));
         return 0;

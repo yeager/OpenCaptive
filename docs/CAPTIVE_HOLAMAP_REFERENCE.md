@@ -755,3 +755,16 @@ The local route verifier searches the full clamped world range for keyboard-reac
 A DOSBox-X run resolved point 108 and reached phase 6 after 2,160 ticks. The original run retained no landing marker, so the verifier withheld LAND. This remains an open discovery-state gap.
 
 The latest ship position and heading are also stored in the native save extension. Reinitializing the holomap uses the restored values. Older extensions use CAPPO’s initial position and heading.
+
+## Landing-cell event gate
+
+The native `captive_landing_event_prepare` and `captive_landing_event_commit`
+model the CAPPO 7811 branch for cell 0x2E. They check the interaction counter
+and the two position records, then clear the first matching record and set
+event 0x5B after a confirmed selection. The selection dialog and the subsequent
+71A1 dispatch remain external. The native game does not yet initialize these
+runtime position records or treat this event as a campaign departure.
+
+The local Unicorn comparison can be run with
+`python3 tools/verify_captive_landing_event.py LOCAL_CAPPO_EXE BUILD_DIR/captive_landing_event_fingerprint`.
+It checks 1,000 synthetic states with the dialog result supplied by the test.

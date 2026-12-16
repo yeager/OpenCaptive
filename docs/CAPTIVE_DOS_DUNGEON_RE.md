@@ -910,3 +910,11 @@ Local comparisons for handoffs 0/0/2/0, 6/67/2/0, 9/87/2/0, 8/107/2/0,
 3/123/2/0 and 5/135/2/0 matched all 24 direction checks. The two isolated
 landings had no open direction in the original helper either. These results
 cover translated GM maps at entry, before runtime changes and occupancy.
+
+With `--all-cells`, the comparison checks all in-bounds cardinal steps of
+one generated map. This is a strict comparison against the original helper
+before CAPPO runtime changes. Six local handoffs produced only differences
+when entering the GM landing marker `0x2E`. Native movement currently allows
+returning to that authenticated marker, while the original helper rejects its
+raw byte. The original departure interaction and any runtime marker changes
+remain unverified. The strict check reports these differences as failures.

@@ -1,4 +1,5 @@
 #include "captive_navigation.h"
+#include "captive_landing_event.h"
 #include "captive_navigation_points.h"
 
 #include <assert.h>
@@ -6,6 +7,30 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+
+static void test_landing_event_gate(void) {
+    CaptiveLandingEventState state = {
+        .position = 42u, .records = {17u, 42u}, .event = 7u, .event_aux = 9u
+    };
+    unsigned record = 99u;
+    assert(!captive_landing_event_prepare(NULL, &record) && record == 99u);
+    assert(!captive_landing_event_prepare(&state, NULL));
+    assert(captive_landing_event_prepare(&state, &record) && record == 1u);
+    CaptiveLandingEventState before = state;
+    assert(!captive_landing_event_commit(&state, false));
+    assert(memcmp(&state, &before, sizeof(state)) == 0);
+    state.interaction_count = 2u;
+    assert(!captive_landing_event_commit(&state, true));
+    state.interaction_count = 1u;
+    assert(captive_landing_event_commit(&state, true));
+    assert(state.records[0] == 17u && state.records[1] == UINT16_MAX);
+    assert(state.event == 0x005Bu && state.event_aux == 0u);
+    state.position = 17u;
+    state.records[1] = 17u;
+    assert(captive_landing_event_prepare(&state, &record) && record == 0u);
+    state.position = 18u;
+    assert(!captive_landing_event_prepare(&state, &record));
+}
 
 static void test_return_marker_and_seed(void) {
     CaptiveNavigationPointSets points = {0};
@@ -518,6 +543,7 @@ static void test_flight_tick_scheduling(void) {
 int main(void) {
     test_wheel_zoom_steps();
     test_flight_tick_scheduling();
+    test_landing_event_gate();
     test_return_marker_and_seed();
     test_return_dispatch_boundaries();
     test_arrow_centres();
