@@ -64,8 +64,11 @@ TRANSIT_STEP_DELAY_OFFSET = 0x98EE
 
 
 def main() -> int:
+    compact = "--compact" in sys.argv[1:]
+    if compact:
+        sys.argv.remove("--compact")
     if len(sys.argv) not in (2, 3):
-        print(f"usage: {sys.argv[0]} MEMDUMP.BIN [EXPECTED_PHASE]",
+        print(f"usage: {sys.argv[0]} [--compact] MEMDUMP.BIN [EXPECTED_PHASE]",
               file=sys.stderr)
         return 2
     memory = Path(sys.argv[1]).read_bytes()
@@ -184,6 +187,17 @@ def main() -> int:
             print(f"CAPPO navigation phase is {phase}, expected {expected}",
                   file=sys.stderr)
             return 1
+    if compact:
+        player_x, player_y = struct.unpack_from(
+            "<2H", memory, NAVIGATION_DS * 16 + FRAME_SETUP_POSITION_OFFSET)
+        facing = memory[NAVIGATION_DS * 16 + FRAME_SETUP_POSITION_OFFSET + 4]
+        dirty = memory[NAVIGATION_DS * 16 + 0x9297]
+        print(f"phase={phase} action={action_state} player=({player_x},{player_y}) "
+              f"facing={facing} setup_target=({frame_setup_target_x},{frame_setup_target_y}) "
+              f"dungeon_phase={frame_setup_state} return_phase={state_931e} "
+              f"event=0x{state_92d6:04X} aux=0x{state_92d8:04X} "
+              f"dirty=0x{dirty:02X} return=0x{state_92ea:04X}")
+        return 0
     print(f"CAPPO navigation phase DS:{NAVIGATION_DS:04X}:98E0={phase}; "
           f"action state DS:{NAVIGATION_DS:04X}:98BA={action_state}; "
           f"map_scale={map_scale}; map_cursor=({cursor_x},{cursor_y}); "

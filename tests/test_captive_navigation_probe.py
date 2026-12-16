@@ -1,0 +1,38 @@
+import os
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+class NavigationProbeTest(unittest.TestCase):
+    def test_compact_reports_live_dungeon_fields(self):
+        root = Path(__file__).resolve().parents[1]
+        memory = bytearray(0x100000)
+        base = 0x1663 * 16
+        for offset, value in ((0x98E0, 6), (0x98BA, 3), (0x5E80, 23),
+                              (0x5E82, 18), (0x8CFD, 1), (0x8CF5, 22),
+                              (0x8CF7, 22), (0x931E, 2), (0x92D6, 0x5B),
+                              (0x92D8, 4), (0x92EA, 1)):
+            struct.pack_into("<H", memory, base + offset, value)
+        memory[base + 0x5E84] = 2
+        memory[base + 0x9297] = 255
+        with tempfile.TemporaryDirectory() as directory:
+            dump = Path(directory) / "memory.bin"
+            dump.write_bytes(memory)
+            env = dict(os.environ, CAPPO_NAVIGATION_DS="1663", CAPPO_DGROUP_DS="0E3F")
+            command = [sys.executable, str(root / "tools/check_captive_navigation_phase.py")]
+            result = subprocess.run(command + ["--compact", str(dump), "6"], env=env,
+                                    capture_output=True, text=True, check=True)
+            self.assertEqual(result.stdout.strip(),
+                "phase=6 action=3 player=(23,18) facing=2 setup_target=(22,22) "
+                "dungeon_phase=1 return_phase=2 event=0x005B aux=0x0004 "
+                "dirty=0xFF return=0x0001")
+            self.assertNotEqual(subprocess.run(command + ["--compact", str(dump), "5"],
+                env=env, capture_output=True).returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

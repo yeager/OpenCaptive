@@ -1735,9 +1735,17 @@ PY
                                 exit 2
                                 ;;
                         esac
-                        land_state_line=$(python3 tools/check_captive_navigation_phase.py \
-                            "$tmp_dir/out/MEMDUMP.BIN")
+                        if [ "${CAPPO_COMPACT_POST_LAND:-0}" = 1 ]; then
+                            land_state_line=$(python3 tools/check_captive_navigation_phase.py \
+                                --compact "$tmp_dir/out/MEMDUMP.BIN")
+                        else
+                            land_state_line=$(python3 tools/check_captive_navigation_phase.py \
+                                "$tmp_dir/out/MEMDUMP.BIN")
+                        fi
                         echo "After ordered post-LAND step $step: $land_state_line"
+                        if [ "${CAPPO_COMPACT_POST_LAND:-0}" = 1 ]; then
+                            continue
+                        fi
                         if "$build_dir/captive_map_dump" --raw-window \
                             "$tmp_dir/out/MEMDUMP.BIN" "$navigation_ds" \
                             > "$tmp_dir/active-map.txt" 2>/dev/null; then

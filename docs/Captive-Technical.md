@@ -3079,6 +3079,13 @@ not other controls or a different revealed landing marker. The probe sends
 only original keyboard scans and still requires the strict GM handoff decoder
 before it reports a dungeon.
 
+Set `CAPPO_COMPACT_POST_LAND=1` with ordered steps to report player position,
+facing, phase and event fields without printing raw map windows. The same
+summary is available through `check_captive_navigation_phase.py --compact`.
+In a local authenticated handoff, scan 48 moved the player from (23,18) to
+(23,19), and two scan 47 inputs turned north. Scan 1C then left the event
+word unchanged. This does not establish a landing-cell interaction.
+
 For reproducible controls that need keyboard/mouse interleaving, the route
 verifier also accepts `CAPPO_PROBE_POST_LAND_STEPS`, a semicolon-separated
 sequence of `SCAN:HH` and `MOUSE:COMMAND` actions. It runs only after the strict
