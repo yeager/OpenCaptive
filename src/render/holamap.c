@@ -703,7 +703,8 @@ static bool holamap_render_navigation_points(const Holamap *hm,
         hm->reference_width != DOS_VGA_FRAME_WIDTH ||
         hm->reference_height != DOS_VGA_FRAME_HEIGHT ||
         fb_width != DOS_VGA_FRAME_WIDTH || fb_height != DOS_VGA_FRAME_HEIGHT ||
-        (hm->navigation.scale == 8u && hm->navigation.x == 0x48u &&
+        (hm->discovery_mask == 1u &&
+         hm->navigation.scale == 8u && hm->navigation.x == 0x48u &&
          hm->navigation.y == 0x38u &&
          (!hm->reference_navigation_points_valid ||
           memcmp(&hm->navigation_points, &hm->reference_navigation_points,
@@ -898,6 +899,13 @@ static bool holamap_render_navigation_points(const Holamap *hm,
                                     (uint16_t)(current[i].x - 1u),
                                     (uint16_t)(current[i].y - 1u), color);
         }
+        /* D74C's simple callbacks invoke D38A for enabled marker types.
+         * The marker is plotted at the projected point origin. */
+        if (captive_navigation_marker_discovered(
+                hm->discovery_mask, hm->navigation_points.metadata_a[i].type))
+            holamap_draw_work_point(framebuffer, fb_width, fb_height,
+                                   current[i].x, current[i].y,
+                                   pl5_default_palette[0x1Fu]);
     }
     if (scale0124 || scale3 || scale5 ||
         hm->navigation.scale == 6u) {
@@ -978,6 +986,13 @@ static bool holamap_render_navigation_points(const Holamap *hm,
                     holamap_draw_work_point(framebuffer, fb_width, fb_height,
                                             projected_b[i].x, projected_b[i].y,
                                             fallback_color);
+                    if (captive_navigation_marker_discovered(
+                            hm->discovery_mask,
+                            hm->navigation_points.metadata_b[i].type))
+                        holamap_draw_work_point(
+                            framebuffer, fb_width, fb_height,
+                            projected_b[i].x, projected_b[i].y,
+                            pl5_default_palette[0x1Fu]);
                 }
         }
     }

@@ -381,6 +381,43 @@ static void test_authentic_scale8_points_follow_pan(void) {
     free(rgba);
 }
 
+static void test_discovered_markers_follow_simple_point_callbacks(void) {
+    Holamap hm;
+    CaptiveNavigationPointSets points = {0};
+    uint8_t *rgba = calloc(DOS_VGA_FRAME_SIZE, 4U);
+    uint32_t *framebuffer = malloc(DOS_VGA_FRAME_SIZE * sizeof(*framebuffer));
+    assert(rgba && framebuffer);
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
+        points.set_a[i] = (CaptiveNavigationPoint){30000, 30000};
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i)
+        points.set_b[i] = (CaptiveNavigationPoint){30000, 30000};
+    points.set_a[0] = (CaptiveNavigationPoint){0, 0};
+    points.metadata_a[0].type = 2;
+    points.set_b[0] = (CaptiveNavigationPoint){512, 0};
+    points.metadata_b[0].type = 3;
+    size_t pixel = (91U * DOS_VGA_FRAME_WIDTH + 75U) * 4U;
+    rgba[pixel] = 0x44; rgba[pixel + 1U] = 0x88;
+    rgba[pixel + 2U] = 0xCC; rgba[pixel + 3U] = 0xFF;
+    holamap_init(&hm, 1);
+    holamap_set_reference_frame(&hm, rgba, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+    holamap_set_navigation_points(&hm, &points);
+    holamap_set_discovery_mask(&hm, 3u);
+    holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 75U] == pl5_default_palette[31]);
+    holamap_set_discovery_mask(&hm, 1u);
+    holamap_apply_navigation_action(&hm, CAPTIVE_NAV_ACTION_LEFT);
+    holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 79U] == 0xFF4488CCu);
+    hm.navigation.scale = 6;
+    hm.navigation.x = 0x48;
+    holamap_set_discovery_mask(&hm, 6u);
+    holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 75U] == pl5_default_palette[31]);
+    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 83U] == pl5_default_palette[31]);
+    free(framebuffer);
+    free(rgba);
+}
+
 static void test_adjacent_opening_points_do_not_leave_ghosts(void) {
     Holamap hm;
     CaptiveNavigationPointSets points = {0};
@@ -918,6 +955,7 @@ static void test_scale2_procedural_labels(void) {
 }
 
 int main(void) {
+    test_discovered_markers_follow_simple_point_callbacks();
     test_adjacent_opening_points_do_not_leave_ghosts();
     test_center_map_pixel();
     test_init();

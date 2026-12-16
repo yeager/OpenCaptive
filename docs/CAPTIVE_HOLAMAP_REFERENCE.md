@@ -439,6 +439,13 @@ CAPPO's signed cursor-to-point conversion and exact unsigned `DDEF` residual
 checks. It no longer treats screen-space proximity as proof of a landing
 marker. Executable data remains loaded from the user's local game files.
 
+The native map now draws discovered markers at the projected point origin for
+the simple scale-6 through scale-8 callbacks. A local check confirmed that
+the first ten original type masks match the native discovery bits. The native
+map uses its discovery mask while the map is open. Full framebuffer parity
+with the original marker-enable state remains unverified, as do the other
+zoom callbacks.
+
 `captive_dos_navigation_glyph_decode()` now follows that table chain from a
 caller-owned 1 MiB DOSBox-X memory image. It returns signed point coordinates
 and marks the first point in each independent selector group. This decoder is
