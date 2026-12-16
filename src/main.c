@@ -538,7 +538,7 @@ static void captive_holamap_reset(GameState *gs) {
     captive_probe_droid = captive_probe_slot = -1;
     captive_native_clear_flight();
     holamap_init(&captive_holamap, mission_seed);
-    if (gs->mode == STATE_HOLAMAP && gs->num_levels == 0 &&
+    if ((gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT) && gs->num_levels == 0 &&
         gs->captive_view_valid && gs->captive_view_scale <= 8u) {
         holamap_restore_view(&captive_holamap, gs->captive_view_scale,
             gs->captive_view_x, gs->captive_view_y,
@@ -586,12 +586,13 @@ static void captive_holamap_reset(GameState *gs) {
                                     captive_holamap_reference_width,
                                     captive_holamap_reference_height);
     }
-    if (gs->mode == STATE_HOLAMAP && gs->num_levels == 0 &&
+    if ((gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT) && gs->num_levels == 0 &&
         gs->captive_saved_orbit_valid) {
         CaptiveNavigationFlight flight = gs->captive_saved_orbit;
         gs->captive_saved_orbit_valid = 0u;
+        gs->mode = STATE_HOLAMAP; /* Fall back safely if the route cannot be restored. */
         if (captive_transit_tables_valid && captive_holamap.navigation_points_valid &&
-            flight.active && flight.phase == 6u && flight.route_index >= 1u &&
+            flight.active && flight.phase >= 1u && flight.phase <= 6u && flight.route_index >= 1u &&
             flight.route_index <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT) {
             unsigned index = flight.route_index - 1u;
             CaptiveNavigationPoint point = index < CAPTIVE_NAVIGATION_POINT_A_COUNT
@@ -601,8 +602,10 @@ static void captive_holamap_reset(GameState *gs) {
                 captive_native_flight = flight;
                 captive_holamap.flight_target_index = flight.route_index;
                 captive_native_flight_update_ms = SDL_GetTicks();
-                captive_orbit_arrived = true;
-                gs->mode = STATE_ORBIT;
+                captive_native_publish_flight_position(gs);
+                captive_orbit_arrived = flight.phase == 6u;
+                captive_native_flight_active = flight.phase != 6u;
+                gs->mode = flight.phase == 6u ? STATE_ORBIT : STATE_SPACE_FLIGHT;
             }
         }
     }
@@ -1895,7 +1898,8 @@ static bool captive_request_edge_recovery(GameState *gs) {
 /* A returned holomap may still have the last generated level in memory.
  * A navigation save contains only the ship and roster, as on a fresh map. */
 static bool captive_save_holomap(const GameState *gs, const char *path) {
-    if (!gs || (gs->mode != STATE_HOLAMAP && gs->mode != STATE_ORBIT)) return false;
+    if (!gs || (gs->mode != STATE_HOLAMAP && gs->mode != STATE_ORBIT &&
+                gs->mode != STATE_SPACE_FLIGHT)) return false;
     GameState *snapshot = malloc(sizeof(*snapshot));
     if (!snapshot) return false;
     *snapshot = *gs;
@@ -1916,6 +1920,15 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
     if (gs->mode == STATE_ORBIT) {
         if (captive_live_session_active || !captive_orbit_arrived ||
             !captive_native_flight.active || captive_native_flight.phase != 6u) {
+            free(snapshot);
+            return false;
+        }
+        snapshot->captive_saved_orbit_valid = 1u;
+        snapshot->captive_saved_orbit = captive_native_flight;
+    } else if (gs->mode == STATE_SPACE_FLIGHT) {
+        if (captive_live_session_active || !captive_native_flight_active ||
+            !captive_native_flight.active || captive_native_flight.phase < 1u ||
+            captive_native_flight.phase > 5u) {
             free(snapshot);
             return false;
         }
@@ -2070,13 +2083,36 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
 static void restore_loaded_game_presentation(GameState *gs,
     const CreatureList *actors, Automap *automap_state) {
     captive_restore_landing_recovery(gs, actors);
-    if (gs->mode == STATE_HOLAMAP) {
+    if (gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT) {
         captive_holamap_reset(gs);
         music_play_for_game(gs, MUSIC_HOLOMAP);
     } else {
         if (automap_state) automap_restore_captive(automap_state, gs);
         if (gs->game_type == GAME_CAPTIVE) music_play_for_game(gs, MUSIC_BASE);
     }
+}
+
+static void captive_navigation_quick_io(GameState *gs, CreatureList *creatures,
+    PuzzleList *puzzles, Automap *automap, bool saving) {
+    char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+    if (quicksave_slot >= 0)
+        snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
+    else
+        snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+    bool ok = saving
+        ? save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
+          captive_save_holomap(gs, path)
+        : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
+          load_game(gs, creatures, puzzles, path);
+    if (ok && saving)
+        (void)save_game_write_thumbnail(path, framebuffer,
+            CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    if (ok && !saving)
+        restore_loaded_game_presentation(gs, creatures, automap);
+    captive_show_save_notice(ok
+        ? (saving ? _("Game saved") : _("Game loaded"))
+        : (saving ? _("Could not save game") : _("Could not load game")),
+        ok ? 0xFFFFFF44 : 0xFFFF4444);
 }
 
 static bool captive_native_land(GameState *gs, Automap *automap_state,
@@ -5562,6 +5598,7 @@ int main(int argc, char *argv[]) {
     static uint32_t captive_flow_pause_frame[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
     uint64_t captive_flow_check_start_ms = SDL_GetTicks();
     uint64_t captive_flow_check_cancel_start_ms = 0u;
+    CaptiveNavigationFlight captive_flow_saved_flight = {0};
     int captive_flow_check_saved_x = -1;
     int captive_flow_check_saved_y = -1;
     int captive_flow_check_next_x = -1, captive_flow_check_next_y = -1;
@@ -5890,6 +5927,28 @@ int main(int argc, char *argv[]) {
                        captive_flow_check_stage == 30u &&
                        gs.mode == STATE_SPACE_FLIGHT &&
                        SDL_GetTicks() - captive_flow_check_cancel_start_ms >= 250u) {
+                captive_flow_saved_flight = captive_native_flight;
+                const SDL_Keycode keys[] = {SDLK_F5, SDLK_F9};
+                pushed = captive_flow_push_keys(keys, 2u);
+                if (pushed) captive_flow_check_stage = 60u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 60u) {
+                const CaptiveNavigationFlight *saved = &captive_flow_saved_flight;
+                if (gs.mode != STATE_SPACE_FLIGHT || !captive_native_flight_active ||
+                    !captive_native_flight.active ||
+                    captive_native_flight.phase != saved->phase ||
+                    captive_native_flight.route_index != saved->route_index ||
+                    captive_native_flight.ship_x_16_16 != saved->ship_x_16_16 ||
+                    captive_native_flight.ship_y_16_16 != saved->ship_y_16_16 ||
+                    captive_native_flight.heading != saved->heading ||
+                    captive_native_flight.schedule.remaining != saved->schedule.remaining ||
+                    strcmp(captive_save_notice, _("Game loaded")) != 0) {
+                    fprintf(stderr, "Native in-flight save/load failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                printf("Native in-flight save/load restored the flight state\n");
                 const SDL_Keycode keys[] = {SDLK_ESCAPE};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 20u;
@@ -7544,31 +7603,11 @@ int main(int argc, char *argv[]) {
                     } else if (event.type == SDL_EVENT_KEY_DOWN) {
                         switch (event.key.key) {
                             case SDLK_F5:
-                            case SDLK_F9: {
-                                if (event.key.repeat || captive_live_session_active) break;
-                                char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
-                                if (quicksave_slot >= 0)
-                                    snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
-                                else
-                                    snprintf(leaf, sizeof(leaf), "opencaptive.sav");
-                                bool saving = event.key.key == SDLK_F5;
-                                bool ok = saving
-                                    ? save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
-                                      captive_save_holomap(&gs, path)
-                                    : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
-                                      load_game(&gs, &creatures, &puzzles, path);
-                                if (ok && saving)
-                                    (void)save_game_write_thumbnail(path, framebuffer,
-                                        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
-                                if (ok && !saving) {
-                                    restore_loaded_game_presentation(&gs, &creatures, &automap_state);
-                                }
-                                captive_show_save_notice(ok
-                                    ? (saving ? _("Game saved") : _("Game loaded"))
-                                    : (saving ? _("Could not save game") : _("Could not load game")),
-                                    ok ? 0xFFFFFF44 : 0xFFFF4444);
+                            case SDLK_F9:
+                                if (!event.key.repeat && !captive_live_session_active)
+                                    captive_navigation_quick_io(&gs, &creatures, &puzzles,
+                                        &automap_state, event.key.key == SDLK_F5);
                                 break;
-                            }
                             case SDLK_P:
                                 if (!captive_live_session_active && !event.key.repeat) {
                                     if (captive_probe_droid >= 0) {
@@ -7828,6 +7867,14 @@ int main(int argc, char *argv[]) {
                     }
                     break;
                 case STATE_SPACE_FLIGHT:
+                    if (gs.game_type == GAME_CAPTIVE &&
+                        event.type == SDL_EVENT_KEY_DOWN &&
+                        (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)) {
+                        if (!event.key.repeat && !captive_live_session_active)
+                            captive_navigation_quick_io(&gs, &creatures, &puzzles,
+                                &automap_state, event.key.key == SDLK_F5);
+                        break;
+                    }
                     if (gs.game_type == GAME_CAPTIVE &&
                         event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                         event.button.button == SDL_BUTTON_LEFT) {

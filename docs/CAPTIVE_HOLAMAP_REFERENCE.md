@@ -951,3 +951,16 @@ orbit image. The local menu-to-dungeon flow check compares every pixel of
 the orbit base surface with the loaded reference before UI labels are drawn.
 This checks the static surface, while continuous orbit image parity remains
 unverified.
+
+### Saving during transit
+
+F5 and F9 now work during native flight. Save-state extension version 14
+uses the existing flight checkpoint to retain phases 1–5, including the
+heading, fixed-point position, vector and transit schedule. Loading validates
+the selected point against the regenerated navigation table and resumes
+with a fresh host clock. A route mismatch returns to the holomap. Version 13
+remains readable with its original orbit-only checkpoint rules.
+
+The save tests cover each transit phase. The local menu-to-dungeon flow also
+saves and reloads an active flight before continuing to orbit and landing.
+Live DOSBox sessions remain outside this native save path.

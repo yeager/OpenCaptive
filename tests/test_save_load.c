@@ -376,6 +376,38 @@ static void test_captive_orbit_round_trip(void) {
     assert(!save_game(&saved, &creatures, &puzzles, save_path));
 }
 
+static void test_captive_transit_round_trip(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    saved.mode = STATE_HOLAMAP;
+    saved.captive_saved_orbit_valid = 1u;
+    for (unsigned phase = 1u; phase <= 5u; ++phase) {
+        CaptiveNavigationFlight *flight = &saved.captive_saved_orbit;
+        *flight = (CaptiveNavigationFlight){
+            .active = true, .phase = phase, .route_index = 1u,
+            .point_x = -123, .point_y = 456, .target_x = -321, .target_y = 654,
+            .heading = 64u, .target_heading = 128u,
+            .ship_x_16_16 = 0xfffe1234u, .ship_y_16_16 = 0x12345678u,
+            .vector = {0xffff1234u, 0x12345678u, 123u},
+            .schedule = {123u, phase == 1u ? 0u : 12u, 9u}
+        };
+        assert(save_game(&saved, &creatures, &puzzles, save_path));
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        const CaptiveNavigationFlight *result = &loaded.captive_saved_orbit;
+        assert(loaded.mode == STATE_SPACE_FLIGHT && loaded.captive_saved_orbit_valid);
+        assert(result->active && result->phase == phase && result->route_index == 1u);
+        assert(result->ship_x_16_16 == flight->ship_x_16_16 &&
+               result->ship_y_16_16 == flight->ship_y_16_16 &&
+               result->vector.x == flight->vector.x && result->vector.y == flight->vector.y &&
+               result->schedule.step_count == flight->schedule.step_count &&
+               result->schedule.remaining == flight->schedule.remaining);
+    }
+    saved.captive_saved_orbit.phase = 0u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+}
+
 static void test_captive_dungeon_orbit_checkpoint(void) {
     static GameState saved, loaded;
     CreatureList creatures = {0}, loaded_creatures = {0};
@@ -1716,6 +1748,7 @@ int main(void) {
     test_native_captive_landing_round_trip();
     test_captive_holomap_round_trip();
     test_captive_orbit_round_trip();
+    test_captive_transit_round_trip();
     test_captive_dungeon_orbit_checkpoint();
     test_captive_v14_dungeon_compatibility();
     test_captive_step_records_round_trip();

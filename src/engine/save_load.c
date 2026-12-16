@@ -64,7 +64,8 @@ typedef struct {
 /* Captive runtime state was added as a self-describing trailer so the fixed
  * v5 header and droid records remain readable on older installations. */
 #define SAVE_STATE_MAGIC 0x3154534Fu /* "OST1" */
-#define SAVE_STATE_VERSION 13u
+#define SAVE_STATE_VERSION 14u
+#define SAVE_STATE_FOCUSED_VERSION 13u
 #define SAVE_STATE_V12_VERSION 12u
 #define SAVE_STATE_V11_VERSION 11u
 #define SAVE_STATE_V10_VERSION 10u
@@ -174,18 +175,19 @@ static bool valid_droid_runtime_state(const ItemDatabase *db, const Droid *d) {
 }
 
 static bool valid_saved_orbit(const CaptiveNavigationFlight *flight) {
-    return flight->active && flight->phase == 6u &&
+    return flight->active && flight->phase >= 1u && flight->phase <= 6u &&
         flight->route_index >= 1u &&
         flight->route_index <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT &&
-        flight->schedule.step_count >= 1u &&
-        flight->schedule.step_count <= CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT;
+        ((flight->phase == 1u && flight->schedule.step_count == 0u) ||
+         (flight->schedule.step_count >= 1u &&
+          flight->schedule.step_count <= CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT));
 }
 
 static bool valid_saved_orbit_context(const GameState *gs,
                                       const CaptiveNavigationFlight *flight) {
     return valid_saved_orbit(flight) &&
         (gs->num_levels == 0 ||
-         (gs->game_type == GAME_CAPTIVE && gs->num_levels == 1 &&
+         (flight->phase == 6u && gs->game_type == GAME_CAPTIVE && gs->num_levels == 1 &&
           gs->captive_route_index == flight->route_index));
 }
 
@@ -349,7 +351,8 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
          (version != SAVE_STATE_V10_VERSION || size != SAVE_STATE_V10_BLOCK_SIZE) &&
          (version != SAVE_STATE_V11_VERSION || size != SAVE_STATE_V11_BLOCK_SIZE) &&
          (version != SAVE_STATE_V12_VERSION || size != SAVE_STATE_V12_BLOCK_SIZE) &&
-         (version != SAVE_STATE_VERSION || size != SAVE_STATE_BLOCK_SIZE)) ||
+         ((version != SAVE_STATE_FOCUSED_VERSION && version != SAVE_STATE_VERSION) ||
+          size != SAVE_STATE_BLOCK_SIZE)) ||
         !read_u32_le(f, &score) ||
         fread(&gs->secondary_obj_type, 1, 1, f) != 1 ||
         fread(&gs->secondary_obj_done, 1, 1, f) != 1 ||
@@ -414,7 +417,10 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
          !read_u16_le(f, &gs->captive_view_x) ||
          !read_u16_le(f, &gs->captive_view_y) ||
          (gs->captive_view_valid && gs->captive_view_scale > 8u))) return false;
-    if (version >= SAVE_STATE_V9_VERSION && !read_saved_orbit(f, gs)) return false;
+    if (version >= SAVE_STATE_V9_VERSION &&
+        (!read_saved_orbit(f, gs) ||
+         (version < SAVE_STATE_VERSION && gs->captive_saved_orbit_valid &&
+          gs->captive_saved_orbit.phase != 6u))) return false;
     if (version >= SAVE_STATE_V10_VERSION &&
         (fread(&gs->captive_view_symbols_valid, 1, 1, f) != 1 ||
          gs->captive_view_symbols_valid > 1u ||
@@ -439,7 +445,7 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
          fread(gs->captive_navigation_snapshot.flags, 1,
                CAPTIVE_NAVIGATION_POINT_COUNT, f) != CAPTIVE_NAVIGATION_POINT_COUNT))
         return false;
-    if (version >= SAVE_STATE_VERSION &&
+    if (version >= SAVE_STATE_FOCUSED_VERSION &&
         (fread(&gs->captive_view_focused_discovery, 1, 1, f) != 1 ||
          gs->captive_view_focused_discovery > 10u ||
          (gs->captive_view_focused_discovery &&
@@ -1358,7 +1364,10 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         free(restored);
         return false;
     }
-    restored->mode = restored->num_levels == 0 ? STATE_HOLAMAP : STATE_GAME;
+    restored->mode = restored->num_levels == 0
+        ? (restored->captive_saved_orbit_valid && restored->captive_saved_orbit.phase < 6u
+           ? STATE_SPACE_FLIGHT : STATE_HOLAMAP)
+        : STATE_GAME;
     restored->config = active_config;
     *gs = *restored;
     free(restored);
