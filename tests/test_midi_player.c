@@ -1,3 +1,4 @@
+#include "adlib_fixture.h"
 #include "midi_player.h"
 #include <assert.h>
 #include <math.h>
@@ -162,6 +163,7 @@ static void test_loop(void) {
 }
 
 int main(void) {
+    load_test_adlib_driver();
     test_load();
     test_invalid();
     test_render();

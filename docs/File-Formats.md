@@ -331,7 +331,7 @@ DMA-based PCM playback but no sound data.
 
 These drivers are loaded by the game to interface with the Sound Blaster DSP
 for PCM playback. The actual sound effects are generated via AdLib OPL2 FM
-synthesis from CAP_A.BIN sequences.
+synthesis from CAP_A.BIN sequences. OpenCaptive reads the patch, frequency and sequence tables from the locally supplied driver after verifying its SHA-256. These tables are not bundled in the source tree.
 
 ## OCSV — OpenCaptive save format
 

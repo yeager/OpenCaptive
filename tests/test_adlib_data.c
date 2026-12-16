@@ -1,45 +1,23 @@
-#include "adlib_data.h"
-#include <assert.h>
+#include "adlib_fixture.h"
 #include <stdio.h>
 
-static void test_patch_count(void) {
-    assert(CAPTIVE_OPL2_PATCH_COUNT == 26);
-}
-
-static void test_sfx_count(void) {
-    assert(CAPTIVE_SFX_COUNT == 49);
-}
-
-static void test_patches_not_empty(void) {
-    for (int i = 0; i < CAPTIVE_OPL2_PATCH_COUNT; i++) {
-        int nonzero = 0;
-        for (int j = 0; j < 16; j++)
-            if (captive_opl2_patches[i][j]) nonzero++;
-        assert(nonzero > 0);
-    }
-}
-
-static void test_sfx_entries_valid(void) {
-    for (int i = 0; i < CAPTIVE_SFX_COUNT; i++) {
-        assert(captive_sfx_table[i].data != NULL);
-        assert(captive_sfx_table[i].size > 0);
-        assert(captive_sfx_table[i].data[captive_sfx_table[i].size - 1] == 0xFF);
-    }
-}
-
-static void test_ftable_populated(void) {
-    int nonzero = 0;
-    for (int i = 0; i < 128; i++)
-        if (captive_opl2_ftable[i]) nonzero++;
-    assert(nonzero > 64);
-}
-
 int main(void) {
-    test_patch_count();
-    test_sfx_count();
-    test_patches_not_empty();
-    test_sfx_entries_valid();
-    test_ftable_populated();
-    printf("All adlib_data tests passed.\n");
+    uint8_t driver[5426];
+    make_test_adlib_driver(driver);
+    assert(!captive_adlib_data_load(NULL, 0));
+    assert(!captive_adlib_data_load(driver, sizeof driver - 1));
+    driver[2666] = 0;
+    driver[4993] = 0;
+    assert(!captive_adlib_data_load(driver, sizeof driver));
+    make_test_adlib_driver(driver);
+    assert(captive_adlib_data_load(driver, sizeof driver));
+    for (int i = 0; i < CAPTIVE_SFX_COUNT; ++i) {
+        const CaptiveSfxEntry *entry = &captive_sfx_table[i];
+        assert(entry->data && entry->size);
+        assert(entry->data[entry->size - 1] == 0xff);
+    }
+    assert(captive_opl2_patches[0][2] == 0x21);
+    assert(captive_opl2_ftable[127] == 0x37f);
+    puts("AdLib driver layout tests passed.");
     return 0;
 }

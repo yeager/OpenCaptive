@@ -21,6 +21,7 @@
 #include "speech.h"
 #include "puzzle.h"
 #include "sound.h"
+#include "adlib_data.h"
 #include "shop.h"
 #include "inventory.h"
 #include "xp_level.h"
@@ -466,7 +467,24 @@ static void captive_holamap_reset(uint32_t mission_seed) {
     }
 }
 
+static void captive_load_audio_tables(const DataVFS *vfs) {
+    // Load the FM tables only from the verified local driver.
+    static bool ready = false;
+    if (!ready) {
+        size_t driver_size = 0;
+        uint8_t *driver = vfs_find_sha256(vfs,
+            "d77feb1bf2a38474c77a9e5b169722439a003b78a61f442e1651525245800824",
+            &driver_size);
+        ready = captive_adlib_data_load(driver, driver_size);
+        if (!ready)
+            fprintf(stderr, "Local Captive AdLib driver unavailable; FM audio disabled.\n");
+        free(driver);
+    }
+
+}
+
 static void captive_load_navigation_points(const DataVFS *vfs) {
+    captive_load_audio_tables(vfs);
     captive_starting_energy_valid = false;
     captive_navigation_points_valid = false;
     captive_navigation_eight_pattern_valid = false;

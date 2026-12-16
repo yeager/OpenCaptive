@@ -248,6 +248,7 @@ void adlib_sfx_init(AdlibSfxPlayer *player, int sample_rate) {
 
 bool adlib_sfx_play(AdlibSfxPlayer *player, int sfx_id) {
     if (!player || sfx_id < 0 || sfx_id >= CAPTIVE_SFX_COUNT) return false;
+    if (!captive_sfx_table[sfx_id].data) return false;
 
     int slot = -1;
     for (int i = 0; i < ADLIB_SFX_MAX_ACTIVE; i++) {

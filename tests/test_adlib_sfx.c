@@ -1,3 +1,4 @@
+#include "adlib_fixture.h"
 #include "adlib_sfx.h"
 #include <assert.h>
 #include <stdio.h>
@@ -31,7 +32,7 @@ static void test_play_all_sequences(void) {
 }
 
 static void test_produces_audio(void) {
-    /* SFX 5 has a clear patch load + key-on sequence */
+    /* The synthetic sequence contains a patch load and key-on. */
     AdlibSfxPlayer player;
     adlib_sfx_init(&player, 22050);
     adlib_sfx_play(&player, 5);
@@ -66,6 +67,7 @@ static void test_invalid_id(void) {
 }
 
 int main(void) {
+    load_test_adlib_driver();
     test_init();
     test_null_is_playing();
     test_play_all_sequences();

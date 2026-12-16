@@ -1,25 +1,25 @@
 #ifndef ADLIB_DATA_H
 #define ADLIB_DATA_H
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
 
-/* OPL2 instrument patches and SFX sequences extracted from CAP_A.BIN
- * in the verified DOS release of Captive. The AdLib driver generates all
- * sound effects via FM synthesis — no PCM samples are used. */
-
+/* Tables are decoded from the locally authenticated AdLib driver. */
 #define CAPTIVE_OPL2_PATCH_COUNT 26
 #define CAPTIVE_SFX_COUNT 49
 
-extern const uint8_t captive_opl2_patches[CAPTIVE_OPL2_PATCH_COUNT][16];
+extern uint8_t captive_opl2_patches[CAPTIVE_OPL2_PATCH_COUNT][16];
 
 typedef struct {
     const uint8_t *data;
     size_t size;
 } CaptiveSfxEntry;
 
-extern const CaptiveSfxEntry captive_sfx_table[CAPTIVE_SFX_COUNT];
+extern CaptiveSfxEntry captive_sfx_table[CAPTIVE_SFX_COUNT];
 
-extern const uint16_t captive_opl2_ftable[128];
+extern uint16_t captive_opl2_ftable[128];
+
+bool captive_adlib_data_load(const uint8_t *driver, size_t size);
 
 #endif
