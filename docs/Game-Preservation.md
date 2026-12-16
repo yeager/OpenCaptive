@@ -6,6 +6,11 @@ Before pushing, run `python3 tools/check_no_original_media.py` from the
 repository root. It checks paths in the Git index for local media, saves and
 reference captures. CI runs the same check. It cannot recognize original data
 renamed to an unrelated filename, so review staged changes as well.
+For a local comparison against owned files, add
+`--local-data /path/to/local/data`. This compares SHA-256 hashes of regular
+files with Git index blobs without writing the data or hashes to the repository.
+It detects exact copies, including renamed files, and cannot detect transformed
+or extracted content absent from the local directory.
 
 This page documents the original Captive and Liberation releases, their platform variants, and preservation considerations.
 
