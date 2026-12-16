@@ -3730,7 +3730,10 @@ follows the marker across zoom changes until the player pans, centers the
 ship, or selects a flight route. The route diagnostic checks this zoom path
 against the locally loaded Mission 0001 markers.
 
-The native probe selection can be cancelled with Escape, P, or a right click.
+Press P on the holomap to select a carried probe. Tab cycles through probes
+by droid and inventory slot, and the hint identifies the current selection.
+Click the map to deploy the selected probe. Selection can be cancelled with
+Escape, P, or a right click.
 Cancellation leaves the inventory and discovery mask unchanged. Escape returns
 to the menu after selection has been cancelled.
 

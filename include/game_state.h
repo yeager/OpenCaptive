@@ -285,6 +285,9 @@ bool game_state_relocate_party(GameState *gs, int x, int y);
 /* Drop a carried probe on the space holomap. Returns the revealed marker type. */
 bool game_state_drop_planet_probe(GameState *gs, unsigned droid, unsigned slot,
                                   uint8_t *marker_type);
+/* Find the next carried probe in droid/slot order, wrapping at the end.
+ * Pass -1 for both indices to start. Outputs are unchanged on failure. */
+bool game_state_next_planet_probe(const GameState *gs, int *droid, int *slot);
 /* Advance the native input throttle by one game tick. */
 void game_state_tick_move_cooldown(GameState *gs);
 /* Advance the native Captive input throttle using elapsed host milliseconds. */

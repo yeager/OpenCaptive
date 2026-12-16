@@ -5060,6 +5060,45 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                /* Supply two probes only for this input diagnostic. */
+                gs.droids[0].items[1] = ITEM_ID_PLANET_PROBE;
+                gs.droids[2].items[4] = ITEM_ID_PLANET_PROBE;
+                const SDL_Keycode keys[] = {SDLK_P};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 36u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 36u && gs.mode == STATE_HOLAMAP) {
+                if (captive_probe_droid != 0 || captive_probe_slot != 1) {
+                    fprintf(stderr, "Native probe selection failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                const SDL_Keycode keys[] = {SDLK_TAB};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 37u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 37u && gs.mode == STATE_HOLAMAP) {
+                if (captive_probe_droid != 2 || captive_probe_slot != 4) {
+                    fprintf(stderr, "Native probe cycling failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 38u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 38u && gs.mode == STATE_HOLAMAP) {
+                if (captive_probe_droid != -1 || captive_probe_slot != -1 ||
+                    gs.droids[0].items[1] != ITEM_ID_PLANET_PROBE ||
+                    gs.droids[2].items[4] != ITEM_ID_PLANET_PROBE) {
+                    fprintf(stderr, "Native probe cancellation failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                gs.droids[0].items[1] = gs.droids[2].items[4] = 0u;
                 captive_flow_check_stage = 12u;
                 continue;
             } else if (!captive_continue_check_requested &&
@@ -6523,14 +6562,15 @@ int main(int argc, char *argv[]) {
                                         captive_probe_droid = captive_probe_slot = -1;
                                         break;
                                     }
-                                    for (int d = 0; d < 4 && captive_probe_droid < 0; ++d)
-                                        for (int s = 0; s < 10; ++s)
-                                            if (gs.droids[d].items[s] == ITEM_ID_PLANET_PROBE) {
-                                                captive_probe_droid = d;
-                                                captive_probe_slot = s;
-                                                break;
-                                            }
+                                    if (!game_state_next_planet_probe(
+                                            &gs, &captive_probe_droid, &captive_probe_slot))
+                                        msg_push(_("No planet probe available"), 0xFFFFFF44);
                                 }
+                                break;
+                            case SDLK_TAB:
+                                if (captive_probe_droid >= 0 && !event.key.repeat)
+                                    (void)game_state_next_planet_probe(
+                                        &gs, &captive_probe_droid, &captive_probe_slot);
                                 break;
                             case SDLK_UP:
                             case SDLK_W:
@@ -7774,10 +7814,15 @@ int main(int argc, char *argv[]) {
                 else if (captive_holamap_reference)
                     holamap_render(&captive_holamap, framebuffer,
                                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
-                if (captive_probe_droid >= 0)
+                if (captive_probe_droid >= 0) {
+                    char probe_hint[80];
+                    snprintf(probe_hint, sizeof(probe_hint),
+                             _("Droid %d slot %d: Tab select, click drop, Esc cancel"),
+                             captive_probe_droid + 1, captive_probe_slot + 1);
                     draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                                   CAPTIVE_ORIGINAL_HEIGHT, 179,
-                                  _("Click map to drop probe, Esc to cancel"), 0xFFFFFF44u, 1);
+                                  probe_hint, 0xFFFFFF44u, 1);
+                }
                 /* Do not add launcher text or a locally simulated cursor;
                  * those are part of the decoded CAPPO navigation surface. */
                 break;

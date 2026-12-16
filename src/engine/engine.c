@@ -247,6 +247,29 @@ bool game_state_new_captive_mission_at_landing(
     return new_captive_mission_with_gm(gs, mission, ax, bx, cx, dx, true);
 }
 
+bool game_state_next_planet_probe(const GameState *gs, int *droid, int *slot) {
+    if (!gs || !droid || !slot || gs->game_type != GAME_CAPTIVE ||
+        gs->mode != STATE_HOLAMAP) return false;
+    const int slots = (int)sizeof(gs->droids[0].items);
+    int start;
+    if (*droid == -1 && *slot == -1) start = -1;
+    else {
+        if (*droid < 0 || *droid >= 4 || *slot < 0 || *slot >= slots)
+            return false;
+        start = *droid * slots + *slot;
+    }
+    for (int step = 1; step <= 4 * slots; ++step) {
+        int index = (start + step) % (4 * slots);
+        int d = index / slots, s = index % slots;
+        if (gs->droids[d].items[s] == ITEM_ID_PLANET_PROBE) {
+            *droid = d;
+            *slot = s;
+            return true;
+        }
+    }
+    return false;
+}
+
 bool game_state_drop_planet_probe(GameState *gs, unsigned droid, unsigned slot,
                                   uint8_t *marker_type) {
     uint8_t type;
