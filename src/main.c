@@ -182,7 +182,7 @@ static uint64_t captive_dos_dump_mtime_ns;
 
 static bool captive_native_land(GameState *gs, Automap *automap_state,
                                 CreatureList *creatures,
-                                PuzzleList *puzzles);
+                                PuzzleList *puzzles, const char **failure);
 static bool captive_native_route_check(GameState *gs,
                                        Automap *automap_state,
                                        CreatureList *creatures,
@@ -916,7 +916,7 @@ static bool captive_orbit_mouse_move(const OpenCaptiveRenderer *r,
         return true;
     }
     if (action == CAPTIVE_NAV_ACTION_LAND)
-        return captive_native_land(gs, automap_state, creatures, puzzles);
+        return captive_native_land(gs, automap_state, creatures, puzzles, NULL);
     return false;
 }
 
@@ -1660,25 +1660,31 @@ static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *c
 
 static bool captive_native_land(GameState *gs, Automap *automap_state,
                                 CreatureList *creatures,
-                                PuzzleList *puzzles) {
+                                PuzzleList *puzzles, const char **failure) {
     uint16_t landing_index;
     CaptiveNavigationGmHandoff handoff;
+    if (failure) *failure = "landing selection rejected";
     if (!automap_state || !creatures || !puzzles ||
         !captive_native_landing_available(gs, &landing_index, &handoff))
         return false;
 
     /* Stage the complete map and entities before committing either. */
     GameState *candidate = malloc(sizeof(*candidate));
-    if (!candidate) return false;
+    if (!candidate) {
+        if (failure) *failure = "map staging allocation failed";
+        return false;
+    }
     *candidate = *gs;
     CreatureList candidate_creatures;
     combat_init(&candidate_creatures);
     bool iris_prepared = false;
     bool prepared = game_state_new_captive_mission_at_landing(
-                        candidate, 1, handoff.ax, handoff.bx, handoff.cx,
-                        handoff.dx) &&
-                    combat_import_captive_gm_entities(candidate,
-                                                      &candidate_creatures);
+        candidate, 1, handoff.ax, handoff.bx, handoff.cx, handoff.dx);
+    if (!prepared && failure) *failure = "GM map or landing marker rejected";
+    if (prepared) {
+        prepared = combat_import_captive_gm_entities(candidate, &candidate_creatures);
+        if (!prepared && failure) *failure = "GM entity records rejected";
+    }
     if (prepared) {
         DungeonLevel *level = &candidate->levels[0];
         MapCell *player_cell = &level->cells[candidate->party_y][candidate->party_x];
@@ -1700,6 +1706,7 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
         else if (iris_count == 1u)
             prepared = prepared && captive_iris_mark_locked(iris);
         iris_prepared = prepared && iris_count == 1u;
+        if (!prepared && failure) *failure = "iris or landing cell validation failed";
     }
     if (!prepared) {
         free(candidate);
@@ -1707,6 +1714,7 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
         return false;
     }
     if (!captive_native_landing_has_exit(candidate, &candidate_creatures)) {
+        if (failure) *failure = "landing cell has no verified exit";
         free(candidate);
         msg_push(_("The landing cell has no verified exit"), 0xFFFFFF44);
         return false;
@@ -1714,6 +1722,7 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     *gs = *candidate;
     *creatures = candidate_creatures;
     free(candidate);
+    if (failure) *failure = NULL;
 
     captive_native_flight_active = false;
     captive_orbit_arrived = false;
@@ -1796,7 +1805,7 @@ static bool captive_native_route_check(GameState *gs,
         return false;
 
     /* Exercise the same authenticated native landing used by ordinary play. */
-    if (!captive_native_land(gs, automap_state, creatures, puzzles))
+    if (!captive_native_land(gs, automap_state, creatures, puzzles, NULL))
         return false;
 
     bool entered_mission = gs->mode == STATE_GAME && gs->mission == 1u &&
@@ -1893,8 +1902,11 @@ static bool captive_native_additional_route_check(
                 selected = captive_check_pan_to(&captive_holamap, x, y);
         }
     }
-    if (!selected || !captive_native_land(gs, automap_state, creatures, puzzles))
+    const char *failure = "no selectable landing cursor";
+    if (!selected || !captive_native_land(gs, automap_state, creatures, puzzles, &failure)) {
+        fprintf(stderr, "Native point %u landing: %s\n", index, failure);
         return false;
+    }
     CaptiveNavigationSurfaceSelection selection;
     CaptiveNavigationGmHandoff handoff;
     if (!captive_navigation_surface_selection((uint16_t)captive_holamap.seed,
@@ -5823,7 +5835,7 @@ int main(int argc, char *argv[]) {
                                 } else
                                     (void)captive_native_land(
                                         &gs, &automap_state, &creatures,
-                                        &puzzles);
+                                        &puzzles, NULL);
                                 break;
                             case SDLK_ESCAPE:
                                 gs.mode = STATE_HOLAMAP;

@@ -10,3 +10,21 @@ for route in 43 108 124 136; do
     SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
         "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check "$route"
 done
+
+# Unsupported landings must fail before replacing the current game state.
+# These are diagnostic route indices for the local Mission 0001 data.
+for route in 60 68 88 128 140; do
+    case "$route" in
+        68|88) reason='landing cell has no verified exit' ;;
+        *) reason='GM entity records rejected' ;;
+    esac
+    if output=$(SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+        "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check "$route" 2>&1); then
+        echo "Unexpectedly accepted unsupported route $route" >&2
+        exit 1
+    fi
+    if ! printf '%s\n' "$output" | grep -F "Native point $route landing: $reason"; then
+        echo "Unexpected failure for route $route" >&2
+        exit 1
+    fi
+done

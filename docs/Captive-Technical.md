@@ -3711,3 +3711,7 @@ marker. LAND rejects these entries to prevent a trapped party. Points 60, 128
 and 140 still contain multi-instance groups that the current actor model
 cannot represent. Failed imports leave the current state unchanged. These
 checks do not establish full campaign parity.
+
+The route checker reports the stage that rejected a landing. The local-data
+route verification script checks both supported routes and the expected
+rejection reasons for these unsupported cases.
