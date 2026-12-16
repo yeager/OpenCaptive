@@ -28,4 +28,11 @@ bool captive_landing_event_prepare(const CaptiveLandingEventState *state,
  * The caller must handle the subsequent 71A1 boundary. */
 bool captive_landing_event_commit(CaptiveLandingEventState *state, bool confirmed);
 
+/* CAPPO 6F5F..6F6D and 700E..7023 set the return-dispatch dirty
+ * byte at the north edge. target_x is the runtime word at DS:5E7E.
+ * The caller owns that word and the surrounding dispatcher. */
+void captive_landing_check_return_edge(uint16_t player_x, uint16_t player_y,
+                                       uint8_t raw_facing, uint16_t target_x,
+                                       uint16_t phase, uint8_t *dirty);
+
 #endif

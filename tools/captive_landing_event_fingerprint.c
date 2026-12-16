@@ -4,6 +4,19 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--return-edge")) {
+        unsigned x, y, facing, target, phase, dirty;
+        while (scanf("%u %u %u %u %u %u", &x, &y, &facing, &target,
+                     &phase, &dirty) == 6) {
+            if (x > 65535u || y > 65535u || facing > 255u ||
+                target > 65535u || phase > 65535u || dirty > 255u) return 2;
+            uint8_t result = (uint8_t)dirty;
+            captive_landing_check_return_edge((uint16_t)x, (uint16_t)y,
+                (uint8_t)facing, (uint16_t)target, (uint16_t)phase, &result);
+            printf("%u\n", (unsigned)result);
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--directions")) {
         for (unsigned d = 0; d < 4; ++d)
             printf("%u\n", captive_raw_direction((Direction)d));

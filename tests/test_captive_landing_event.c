@@ -2,6 +2,15 @@
 #include <assert.h>
 
 int main(void) {
+    uint8_t dirty = 17u;
+    captive_landing_check_return_edge(23u, 1u, 0u, 23u, 3u, &dirty);
+    captive_landing_check_return_edge(23u, 0u, 1u, 23u, 3u, &dirty);
+    captive_landing_check_return_edge(23u, 0u, 0u, 24u, 3u, &dirty);
+    captive_landing_check_return_edge(23u, 0u, 0u, 23u, 2u, &dirty);
+    assert(dirty == 17u);
+    captive_landing_check_return_edge(23u, 0u, 0u, 23u, 3u, &dirty);
+    assert(dirty == 255u);
+    captive_landing_check_return_edge(0u, 0u, 0u, 0u, 3u, 0);
     uint16_t position = 0;
     assert(captive_landing_event_forward_position(10, 12, 0, &position) && position == 0x0B0A);
     assert(captive_landing_event_forward_position(10, 12, 1, &position) && position == 0x0C09);

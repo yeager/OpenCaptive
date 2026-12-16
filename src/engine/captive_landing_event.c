@@ -32,3 +32,11 @@ bool captive_landing_event_commit(CaptiveLandingEventState *state, bool confirme
     state->event_aux = 0u;
     return true;
 }
+
+void captive_landing_check_return_edge(uint16_t player_x, uint16_t player_y,
+                                       uint8_t raw_facing, uint16_t target_x,
+                                       uint16_t phase, uint8_t *dirty) {
+    if (dirty && player_y == 0u && raw_facing == 0u &&
+        player_x == target_x && phase == 3u)
+        *dirty = 0xFFu;
+}

@@ -815,3 +815,16 @@ the holomap viewport. The limit can differ at scale 2 depending on the zoom
 direction. Restoring it keeps the rendered symbols consistent with the saved
 view. Older saves use the observed default gate for their zoom scale.
 The SDL flow check saves and reloads at scale 2 after changing zoom.
+
+### North-edge return flag
+
+The native `captive_landing_check_return_edge` models the branch at
+6F5F..6F6D and 700E..7023. At player Y=0 with raw facing 0, CAPPO sets
+the dirty byte to FF when player X equals the runtime word at DS:5E7E
+and the phase is 3. Other cases leave the byte unchanged.
+
+Run `python3 tools/verify_captive_landing_return_edge.py LOCAL_CAPPO_EXE
+BUILD_DIR/captive_landing_event_fingerprint` to compare 1,000 synthetic
+states with local instruction emulation. The origin of the target word
+and the subsequent return dispatcher remain unverified. The native game
+does not infer a departure target from the landing coordinates.
