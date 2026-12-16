@@ -3217,7 +3217,7 @@ static void liberation_handle_input(GameState *gs, const SDL_Event *event) {
     }
 }
 
-static void game_handle_input(GameState *gs, const SDL_Event *event) {
+static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *automap_state) {
     if (!gs || !event || gs->current_level < 0 ||
         gs->current_level >= gs->num_levels || gs->num_levels > MAX_LEVELS ||
         gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
@@ -3491,6 +3491,8 @@ static void game_handle_input(GameState *gs, const SDL_Event *event) {
                                    sizeof(path))) {
                 if (!load_game(gs, &creatures, &puzzles, path))
                     fprintf(stderr, "Could not load Captive save: %s\n", path);
+                else if (automap_state)
+                    automap_init(automap_state);
             } else {
                 fprintf(stderr, "Could not construct Captive save path\n");
             }
@@ -3581,7 +3583,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event) {
                     if (dd->body_part_hp[5] < 128) leg_damage++;
                 }
                 uint32_t cd = 2 + (uint32_t)(total_weight / 20) + (uint32_t)(leg_damage / 2);
-                if (cd > 8) cd = 8;
+                if (cd > CAPTIVE_MOVE_COOLDOWN_MAX) cd = CAPTIVE_MOVE_COOLDOWN_MAX;
                 gs->move_cooldown = cd;
             }
             puzzle_check_step(&puzzles, gs, nx, ny);
@@ -4293,7 +4295,7 @@ int main(int argc, char *argv[]) {
                                     SDL_Event move_event = {0};
                                     move_event.type = SDL_EVENT_KEY_DOWN;
                                     move_event.key.key = k;
-                                    game_handle_input(&gs, &move_event);
+                                    game_handle_input(&gs, &move_event, &automap_state);
                                     printf("CAPTIVE_MOVES %c: party=(%d,%d)->(%d,%d), direction=%d->%d\n",
                                            *moves, previous_x, previous_y,
                                            gs.party_x, gs.party_y,
@@ -5300,7 +5302,7 @@ int main(int argc, char *argv[]) {
                                event.type == SDL_EVENT_KEY_DOWN) {
                         /* Native dungeon input shares Captive's regular
                          * movement, interaction, save and load handlers. */
-                        game_handle_input(&gs, &event);
+                        game_handle_input(&gs, &event, &automap_state);
                     } else if (gs.game_type == GAME_LIBERATION) {
                         if (liberation_intro_active && event.type == SDL_EVENT_KEY_DOWN) {
                             liberation_intro_active = false;
@@ -5347,7 +5349,7 @@ int main(int argc, char *argv[]) {
                                      * discard the interior's progress. */
                                     liberation_handle_input(&gs, &event);
                                 } else {
-                                    game_handle_input(&gs, &event);
+                                    game_handle_input(&gs, &event, &automap_state);
                                     popup_apply_cheats(&gs);
                                     if (gs.generators_destroyed >= gs.generators_total &&
                                         gs.generators_total > 0) {
@@ -5380,7 +5382,7 @@ int main(int argc, char *argv[]) {
                          * GameState values while leaving the real VGA frame
                          * unchanged. */
                     } else {
-                        game_handle_input(&gs, &event);
+                        game_handle_input(&gs, &event, &automap_state);
                         popup_apply_cheats(&gs);
                     }
                     break;
@@ -6553,7 +6555,7 @@ int main(int argc, char *argv[]) {
                             replay_event.type = SDL_EVENT_KEY_DOWN;
                             replay_event.key.key = replay_decode_key(input->action);
                             if (replay_event.key.key != SDLK_UNKNOWN)
-                                game_handle_input(&gs, &replay_event);
+                                game_handle_input(&gs, &replay_event, &automap_state);
                             popup_apply_cheats(&gs);
                         }
                     }

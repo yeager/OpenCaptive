@@ -26,6 +26,7 @@ static void test_round_trip(void) {
     saved.current_level = 0;
     saved.selected_droid = 2;
     saved.tick = 12345;
+    saved.move_cooldown = 7u;
     saved.captive_discovery_mask = 0x001Fu;
     saved.gold = 777;
     saved.droids[2].hp = 37;
@@ -93,6 +94,7 @@ static void test_round_trip(void) {
     assert(loaded.party_x == 11 && loaded.party_y == 7);
     assert(loaded.party_dir == DIR_EAST && loaded.selected_droid == 2);
     assert(loaded.tick == 12345 && loaded.droids[2].hp == 37);
+    assert(loaded.move_cooldown == 7u);
     assert(loaded.captive_discovery_mask == saved.captive_discovery_mask);
     for (int i = 0; i < 4; ++i)
         assert(loaded.droids[i].items[0] == ITEM_ID_DROID_CHIP);
@@ -171,6 +173,44 @@ static void test_native_captive_landing_round_trip(void) {
     assert(loaded.levels[0].cells[0][25].type == CELL_FLOOR);
     assert(loaded.levels[0].cells[0][25].flags & 0x80u);
     assert(loaded.captive_gm_ax == 2 && loaded.captive_gm_bx == 42);
+}
+
+static void test_cooldown_extension_compatibility(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    game_state_new_mission(&saved, 1);
+    saved.move_cooldown = CAPTIVE_MOVE_COOLDOWN_MAX;
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+
+    FILE *f = fopen(save_path, "r+b");
+    assert(f && fseek(f, -4L, SEEK_END) == 0);
+    assert(fputc(255, f) != EOF && fclose(f) == 0);
+    test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+    loaded.mission = 99;
+    assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.mission == 99);
+
+    /* Recreate the preceding extension version without its new final word. */
+    f = fopen(save_path, "rb");
+    assert(f && fseek(f, 0, SEEK_END) == 0);
+    long length = ftell(f);
+    assert(length >= 175 && fseek(f, 0, SEEK_SET) == 0);
+    unsigned char *bytes = malloc((size_t)length);
+    assert(bytes && fread(bytes, 1, (size_t)length, f) == (size_t)length);
+    assert(fclose(f) == 0);
+    size_t extension = (size_t)length - 175u;
+    assert(bytes[extension] == 'O' && bytes[extension + 1u] == 'S' &&
+           bytes[extension + 2u] == 'T' && bytes[extension + 3u] == '1');
+    bytes[extension + 4u] = 4u;
+    bytes[extension + 6u] = 171u;
+    f = fopen(save_path, "wb");
+    assert(f && fwrite(bytes, 1, (size_t)length - 4u, f) == (size_t)length - 4u);
+    assert(fclose(f) == 0);
+    free(bytes);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.move_cooldown == 0u);
 }
 
 static void test_later_campaign_landing_round_trip(void) {
@@ -1186,6 +1226,7 @@ int main(void) {
     test_native_captive_landing_round_trip();
     test_partial_iris_round_trip();
     test_later_campaign_landing_round_trip();
+    test_cooldown_extension_compatibility();
     test_native_movement_preserves_raw_cell_marker();
     test_additional_native_bases_round_trip();
     test_native_captive_moved_party_round_trip();
