@@ -1,8 +1,14 @@
 #include "captive_landing_event.h"
+#include "captive_direction.h"
 #include <stdio.h>
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--directions")) {
+        for (unsigned d = 0; d < 4; ++d)
+            printf("%u\n", captive_raw_direction((Direction)d));
+        return 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--forward")) {
         unsigned x, y, direction;
         while (scanf("%u %u %u", &x, &y, &direction) == 3) {

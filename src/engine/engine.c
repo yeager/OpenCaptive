@@ -1,3 +1,4 @@
+#include "captive_direction.h"
 #include "game_state.h"
 #include "captive_data.h"
 #include "map_gen.h"
@@ -364,7 +365,7 @@ bool game_state_can_enter_after_opening_door(const GameState *gs, int dx, int dy
     return cell->type == CELL_DOOR && cell->gm_source_type != UINT16_MAX &&
            (uint8_t)cell->gm_source_type == 0x22u &&
            cell->captive_code >= 0x10u && cell->captive_code <= 0x13u &&
-           (cell->captive_code & 3u) == (unsigned)facing;
+           (cell->captive_code & 3u) == captive_raw_direction(facing);
 }
 
 bool game_state_move_party(GameState *gs, int dx, int dy) {

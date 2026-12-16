@@ -208,7 +208,7 @@ static void test_generated_gm_door_requires_its_facing(void) {
                 continue;
             assert((uint8_t)door->gm_source_type == 0x22u);
 
-            int dir = door->captive_code & 0x03u;
+            int dir = (4 - (door->captive_code & 0x03u)) & 3;
             int px = x - dx[dir];
             int py = y - dy[dir];
             if (px < 0 || px >= MAP_WIDTH || py < 0 || py >= MAP_HEIGHT ||
@@ -2208,7 +2208,7 @@ static void test_captive_openable_door_exit(void) {
             adjacent->captive_code = (uint8_t)code;
             assert(!game_state_can_move_party(gs, dx[direction], dy[direction]));
             assert(game_state_can_enter_after_opening_door(gs, dx[direction], dy[direction]) ==
-                   ((code & 3u) == direction));
+                   ((code & 3u) == ((4u - direction) & 3u)));
             assert(adjacent->type == CELL_DOOR && gs->party_x == 10 && gs->party_y == 10);
         }
     }

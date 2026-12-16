@@ -1,3 +1,4 @@
+#include "captive_direction.h"
 #include "combat.h"
 #include "game_state.h"
 #include "captive_data.h"
@@ -949,7 +950,7 @@ void combat_interact(GameState *gs, const void *item_db_ptr) {
             if (gs->game_type == GAME_CAPTIVE &&
                 cell->captive_code >= 0x10u &&
                 cell->captive_code <= 0x13u &&
-                gs->party_dir != (Direction)(cell->captive_code & 0x03u))
+                captive_raw_direction(gs->party_dir) != (cell->captive_code & 0x03u))
                 break;
             cell->type = CELL_FLOOR;
             break;

@@ -918,3 +918,16 @@ when entering the GM landing marker `0x2E`. Native movement currently allows
 returning to that authenticated marker, while the original helper rejects its
 raw byte. The original departure interaction and any runtime marker changes
 remain unverified. The strict check reports these differences as failures.
+
+### Door direction conversion
+
+CAPPO 2AAD steps toward decreasing map X for raw direction 1 and increasing
+X for raw direction 3. Native east and west use increasing and decreasing X
+respectively. The door gate at 7024 compares the raw cell direction with
+the raw facing. Native door interaction and terrain reachability now convert
+the native heading before comparing it with the preserved GM cell code.
+
+Run `python3 tools/verify_captive_door_direction.py LOCAL_CAPPO_EXE BUILD_DIR/captive_landing_event_fingerprint`
+to check all 16 door/facing combinations and the four forward vectors against
+local CAPPO code. This check covers the direction gate, leaving the other
+runtime conditions to their existing tests.
