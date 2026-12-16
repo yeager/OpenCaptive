@@ -791,3 +791,10 @@ The optional local `tools/verify_captive_route_points.py CAPPO.EXE` check
 executes the original point generation and conversion routines in Unicorn
 and compares all 51 A coordinates across 260 seeds, including index zero.
 The executable stays local and the temporary native library is removed.
+
+The cursor conversion shifts a 16-bit word before clamping to the world
+bounds. The optional local check
+`tools/verify_captive_route_lookup.py CAPPO.EXE BUILD/test_holamap` compares
+3,600 synthetic table lookups across all nine zoom levels with CAPPO's
+cursor conversion and lookup instructions in Unicorn. The test executable's
+`--lookup` adapter accepts synthetic rows on standard input.

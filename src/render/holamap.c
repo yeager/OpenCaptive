@@ -135,13 +135,21 @@ static int32_t holamap_signed_word(uint16_t value) {
     return value < 0x8000u ? (int32_t)value : (int32_t)value - 0x10000;
 }
 
+/* D50B shifts a DOS word before D521 clamps it. */
+static int32_t holamap_cursor_world(uint16_t cursor, uint16_t center,
+                                     uint16_t scale) {
+    uint16_t delta = (uint16_t)(cursor - center);
+    uint16_t shifted = (uint16_t)((uint32_t)delta << scale);
+    int32_t world = holamap_signed_word(shifted);
+    if (world < -0x2800) return -0x2800;
+    if (world > 0x2800) return 0x2800;
+    return world;
+}
+
 static int16_t holamap_cappo_point_coordinate(uint16_t cursor,
                                              uint16_t center,
                                              uint16_t scale) {
-    int32_t world = (holamap_signed_word(cursor) - (int32_t)center) *
-                    ((int32_t)1 << scale);
-    if (world < -0x2800) world = -0x2800;
-    if (world > 0x2800) world = 0x2800;
+    int32_t world = holamap_cursor_world(cursor, center, scale);
 
     uint16_t value = (uint16_t)(world - 0x100);
     value = (uint16_t)(0u - value);
@@ -203,16 +211,10 @@ bool holamap_landing_target_under_cursor(const Holamap *hm,
     if (!captive_navigation_marker_discovered(hm->discovery_mask, metadata.type))
         return false;
 
-    int32_t cursor_world_x = (holamap_signed_word(hm->navigation.x) -
-                              CAPPO_NAVIGATION_CURSOR_X) *
-                             ((int32_t)1 << hm->navigation.scale);
-    int32_t cursor_world_y = (holamap_signed_word(hm->navigation.y) -
-                              CAPPO_NAVIGATION_CURSOR_Y) *
-                             ((int32_t)1 << hm->navigation.scale);
-    if (cursor_world_x < -0x2800) cursor_world_x = -0x2800;
-    if (cursor_world_x > 0x2800) cursor_world_x = 0x2800;
-    if (cursor_world_y < -0x2800) cursor_world_y = -0x2800;
-    if (cursor_world_y > 0x2800) cursor_world_y = 0x2800;
+    int32_t cursor_world_x = holamap_cursor_world(
+        hm->navigation.x, CAPPO_NAVIGATION_CURSOR_X, hm->navigation.scale);
+    int32_t cursor_world_y = holamap_cursor_world(
+        hm->navigation.y, CAPPO_NAVIGATION_CURSOR_Y, hm->navigation.scale);
 
     /* DDEF's residual is an unsigned 16-bit value. Its small <=8 comparison
      * deliberately rejects negative-side wraparound instead of treating it

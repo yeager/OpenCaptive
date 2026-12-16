@@ -1030,7 +1030,39 @@ static void test_scale2_procedural_labels(void) {
     assert(framebuffer[96 * 320 + 75] == pl5_default_palette[2]);
 }
 
-int main(void) {
+/* Local oracle adapter. Each row describes one occupied CAPPO table index. */
+static int lookup_rows(void) {
+    unsigned scale, x, y, index;
+    int px, py;
+    while (scanf("%u %u %u %u %d %d", &scale, &x, &y, &index, &px, &py) == 6) {
+        if (scale > 8 || x > 65535 || y > 65535 || index > 150 ||
+            px < -32768 || px > 32767 || py < -32768 || py > 32767) return 1;
+        CaptiveNavigationPointSets points = {0};
+        for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
+            points.set_a[i] = (CaptiveNavigationPoint){32767, 32767};
+        for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i)
+            points.set_b[i] = (CaptiveNavigationPoint){32767, 32767};
+        points.reserved = (CaptiveNavigationPoint){32767, 32767};
+        points.reserved_valid = true;
+        CaptiveNavigationPoint point = {(int16_t)px, (int16_t)py};
+        if (index == 0) points.reserved = point;
+        else if (index <= 50) points.set_a[index - 1] = point;
+        else points.set_b[index - 51] = point;
+        Holamap hm;
+        holamap_init(&hm, 0);
+        holamap_set_navigation_points(&hm, &points);
+        hm.navigation.scale = (uint16_t)scale;
+        hm.navigation.x = (uint16_t)x;
+        hm.navigation.y = (uint16_t)y;
+        uint16_t resolved = 0;
+        printf("%u\n", holamap_route_point_under_cursor(&hm, &resolved) ? resolved : 0u);
+    }
+    return ferror(stdin) ? 1 : 0;
+}
+
+int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--lookup") == 0) return lookup_rows();
+    if (argc != 1) return 2;
     test_black_opening_points_do_not_disable_pan();
     test_discovered_markers_follow_simple_point_callbacks();
     test_adjacent_opening_points_do_not_leave_ghosts();
