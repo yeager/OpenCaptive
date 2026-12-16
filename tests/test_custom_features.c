@@ -348,6 +348,7 @@ static void test_cross_save(void) {
     gs.droids[0].shield_hp = 11;
     gs.levels[0].seed = 42;
     gs.levels[0].cells[5][10].type = CELL_DOOR;
+    gs.levels[0].cells[5][11].type = CELL_IRIS_INVALID_1 + 4;
 
     assert(!cross_save_export(&gs, "/"));
 
@@ -361,7 +362,7 @@ static void test_cross_save(void) {
     assert(fclose(header) == 0);
     assert(header_bytes[0] == 0x56 && header_bytes[1] == 0x53 &&
            header_bytes[2] == 0x43 && header_bytes[3] == 0x4F);
-    assert(header_bytes[4] == 7 && header_bytes[5] == 0 &&
+    assert(header_bytes[4] == 8 && header_bytes[5] == 0 &&
            header_bytes[6] == 0 && header_bytes[7] == 0);
 
     GameState gs2;
@@ -394,6 +395,7 @@ static void test_cross_save(void) {
     assert(gs2.droids[0].shield_hp == 11);
     assert(gs2.levels[0].seed == 42);
     assert(gs2.levels[0].cells[5][10].type == CELL_DOOR);
+    assert(gs2.levels[0].cells[5][11].type == CELL_IRIS_INVALID_1 + 4);
     assert(gs2.config.render_mode == CAPTIVE_RENDER_ENHANCED);
     assert(gs2.config.scanlines);
     assert(gs2.config.brightness == 81);
@@ -402,6 +404,9 @@ static void test_cross_save(void) {
     /* Version 6 stored the droid record without the three name-derived
        character values. Strip those bytes and check that they default to 0. */
     {
+        /* Older formats cannot represent the new iris states. */
+        gs.levels[0].cells[5][11].type = CELL_FLOOR;
+        assert(cross_save_export(&gs, path));
         FILE *v7_file = fopen(path, "rb");
         assert(v7_file && fseek(v7_file, 0, SEEK_END) == 0);
         long v7_size = ftell(v7_file);

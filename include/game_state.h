@@ -41,6 +41,10 @@ typedef enum {
     CELL_IRIS_LOCKED_2,
     CELL_IRIS_LOCKED_3,
     CELL_IRIS_OPEN,
+    /* A distinct set of buttons was pressed in an incorrect order.
+     * The offset from INVALID_1 plus one is the four-bit button mask. */
+    CELL_IRIS_INVALID_1,
+    CELL_IRIS_INVALID_14 = CELL_IRIS_INVALID_1 + 13,
 } CellType;
 
 // Facing directions

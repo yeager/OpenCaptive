@@ -20,7 +20,8 @@ static int visible_opaque(const CaptiveViewWindow *window, int cell) {
         return 0;
     CellType type = window->visible[index].type;
     return type == CELL_WALL || type == CELL_DOOR || type == CELL_DOOR_LOCKED ||
-        (type >= CELL_IRIS_LOCKED_0 && type <= CELL_IRIS_LOCKED_3);
+        (type >= CELL_IRIS_LOCKED_0 && type <= CELL_IRIS_LOCKED_3) ||
+        (type >= CELL_IRIS_INVALID_1 && type <= CELL_IRIS_INVALID_14);
 }
 
 static void hide_cell(CaptiveViewWindow *window, int cell) {

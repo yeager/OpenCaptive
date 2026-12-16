@@ -1,7 +1,8 @@
 #include "captive_iris.h"
 
 bool captive_iris_is_locked(CellType type) {
-    return type >= CELL_IRIS_LOCKED_0 && type <= CELL_IRIS_LOCKED_3;
+    return (type >= CELL_IRIS_LOCKED_0 && type <= CELL_IRIS_LOCKED_3) ||
+           (type >= CELL_IRIS_INVALID_1 && type <= CELL_IRIS_INVALID_14);
 }
 
 bool captive_iris_is_open(CellType type) {
@@ -46,17 +47,31 @@ bool captive_iris_press_code(MapCell *cell, unsigned corner,
     }
     if (!captive_iris_is_locked(cell->type)) return false;
 
-    unsigned progress = (unsigned)(cell->type - CELL_IRIS_LOCKED_0);
-    if (progress >= 4u) progress = 0u;
-    if (corner != sequence[progress]) {
-        cell->type = corner == sequence[0]
-            ? CELL_IRIS_LOCKED_1 : CELL_IRIS_LOCKED_0;
+    bool valid_prefix = cell->type <= CELL_IRIS_LOCKED_3;
+    unsigned progress = valid_prefix ? (unsigned)(cell->type - CELL_IRIS_LOCKED_0) : 0u;
+    unsigned mask = valid_prefix ? 0u : (unsigned)(cell->type - CELL_IRIS_INVALID_1) + 1u;
+    if (valid_prefix)
+        for (unsigned i = 0; i < progress; ++i) mask |= 1u << sequence[i];
+
+    /* CAPPO clears the panel on a repeated button. A distinct incorrect
+     * press remains on the panel until the fourth button is entered. */
+    if (mask & (1u << corner)) {
+        cell->type = CELL_IRIS_LOCKED_0;
         return false;
     }
-
-    progress++;
-    cell->type = progress == 4u ? CELL_IRIS_OPEN
-                                : (CellType)(CELL_IRIS_LOCKED_0 + progress);
+    mask |= 1u << corner;
+    if (mask == 15u) {
+        if (valid_prefix && corner == sequence[3]) {
+            cell->type = CELL_IRIS_OPEN;
+            return true;
+        }
+        cell->type = CELL_IRIS_LOCKED_0;
+        return false;
+    }
+    if (valid_prefix && corner == sequence[progress])
+        cell->type = (CellType)(CELL_IRIS_LOCKED_0 + progress + 1u);
+    else
+        cell->type = (CellType)(CELL_IRIS_INVALID_1 + mask - 1u);
     return true;
 }
 

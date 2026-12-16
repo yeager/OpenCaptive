@@ -54,6 +54,8 @@ void minimap_render(uint32_t *fb, int fb_w, int fb_h,
 
                 if (show) {
                     CellType ct = level->cells[my][mx].type;
+                    if (ct >= CELL_IRIS_INVALID_1 && ct <= CELL_IRIS_INVALID_14)
+                        ct = CELL_IRIS_LOCKED_0;
                     switch (ct) {
                         case CELL_WALL:        color = 0xFF404040; break;
                         case CELL_FLOOR:       color = 0xFF808080; break;

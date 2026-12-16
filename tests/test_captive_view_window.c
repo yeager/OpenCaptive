@@ -109,6 +109,12 @@ int main(void) {
         assert(window.hidden[3] == opaque && window.hidden[4] == opaque &&
                window.hidden[9] == opaque);
     }
+    for (int type = CELL_IRIS_INVALID_1; type <= CELL_IRIS_INVALID_14; ++type) {
+        fill_level(&state.levels[0], CELL_FLOOR);
+        set_visible_cell(&state.levels[0], 10, 10, 9, (CellType)type);
+        captive_view_window_build(&state, &window);
+        assert(window.hidden[3] && window.hidden[4] && window.hidden[9]);
+    }
 
     memset(&state, 0, sizeof(state));
     state.num_levels = MAX_LEVELS + 1;

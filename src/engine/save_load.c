@@ -14,7 +14,8 @@
 #include <string.h>
 
 #define SAVE_MAGIC 0x4F435356  // "OCSV" - OpenCaptive Save
-#define SAVE_VERSION 15
+#define SAVE_VERSION 16
+#define SAVE_VERSION_IRIS_MASK 16
 #define SAVE_VERSION_NAVIGATION 15
 #define SAVE_VERSION_PREVIOUS_NAV 14
 #define SAVE_VERSION_VISITED 14
@@ -473,7 +474,8 @@ static bool read_header(FILE *f, SaveHeader *hdr) {
     if (!read_u32_le(f, &first[0]) || !read_u32_le(f, &first[1])) return false;
     hdr->magic = first[0];
     hdr->version = first[1];
-    if (hdr->version == SAVE_VERSION || hdr->version == SAVE_VERSION_PREVIOUS_NAV ||
+    if (hdr->version == SAVE_VERSION || hdr->version == SAVE_VERSION_NAVIGATION ||
+        hdr->version == SAVE_VERSION_PREVIOUS_NAV ||
         hdr->version == SAVE_VERSION_COOLDOWN ||
         hdr->version == SAVE_VERSION_PREVIOUS_CHARACTER ||
         hdr->version == SAVE_VERSION_PREVIOUS_IRIS ||
@@ -895,7 +897,7 @@ bool save_game(const GameState *gs, const CreatureList *creatures,
         for (int y = 0; y < MAP_HEIGHT; y++) {
             for (int x = 0; x < MAP_WIDTH; x++) {
                 CellType type = gs->levels[level].cells[y][x].type;
-                if (type < CELL_WALL || type > CELL_IRIS_OPEN) return false;
+                if (type < CELL_WALL || type > CELL_IRIS_INVALID_14) return false;
                 if (!valid_item_id(&item_db, gs->levels[level].cells[y][x].item_id))
                     return false;
                 if (!valid_gm_source_metadata(&gs->levels[level].cells[y][x]))
@@ -1005,7 +1007,8 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     SaveHeader hdr;
     if (!read_header(f, &hdr)) { fclose(f); return false; }
     if (hdr.magic != SAVE_MAGIC ||
-        (hdr.version != SAVE_VERSION && hdr.version != SAVE_VERSION_PREVIOUS_NAV &&
+        (hdr.version != SAVE_VERSION && hdr.version != SAVE_VERSION_NAVIGATION &&
+         hdr.version != SAVE_VERSION_PREVIOUS_NAV &&
          hdr.version != SAVE_VERSION_COOLDOWN &&
          hdr.version != SAVE_VERSION_PREVIOUS_CHARACTER &&
          hdr.version != SAVE_VERSION_PREVIOUS_IRIS &&
@@ -1144,7 +1147,8 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         for (int y = 0; y < MAP_HEIGHT; y++) {
             for (int x = 0; x < MAP_WIDTH; x++) {
                 uint8_t type;
-                uint8_t max_cell_type = hdr.version >= SAVE_VERSION_IRIS
+                uint8_t max_cell_type = hdr.version >= SAVE_VERSION_IRIS_MASK
+                    ? CELL_IRIS_INVALID_14 : hdr.version >= SAVE_VERSION_IRIS
                     ? CELL_IRIS_OPEN : CELL_PIT;
                 if (fread(&type, 1, 1, f) != 1) LOAD_FAIL();
                 bool visited = hdr.version >= SAVE_VERSION_VISITED &&

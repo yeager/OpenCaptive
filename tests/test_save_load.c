@@ -93,7 +93,7 @@ static void test_round_trip(void) {
     assert(fread(header_prefix, 1, sizeof(header_prefix), encoded) == sizeof(header_prefix));
     assert(header_prefix[0] == 'V' && header_prefix[1] == 'S' &&
            header_prefix[2] == 'C' && header_prefix[3] == 'O');
-    assert(header_prefix[4] == 15 && header_prefix[5] == 0 &&
+    assert(header_prefix[4] == 16 && header_prefix[5] == 0 &&
            header_prefix[6] == 0 && header_prefix[7] == 0);
     assert(header_prefix[12] == 17 && header_prefix[13] == 0 &&
            header_prefix[14] == 0 && header_prefix[15] == 0);
@@ -565,20 +565,23 @@ static void test_partial_iris_round_trip(void) {
     *second = *iris;
     second->type = CELL_WALL;
     assert(captive_iris_mark_locked(second));
-    assert(captive_iris_press_at(&saved, 0, 0, 0));
-    assert(second->type == CELL_IRIS_LOCKED_1);
+    assert(captive_iris_press_at(&saved, 0, 0, 1));
+    assert(second->type == CELL_IRIS_INVALID_1 + 1);
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     iris = &loaded.levels[0].cells[21][22];
     second = &loaded.levels[0].cells[0][0];
     assert(iris->type == CELL_IRIS_LOCKED_2);
-    assert(second->type == CELL_IRIS_LOCKED_1);
+    assert(second->type == CELL_IRIS_INVALID_1 + 1);
     assert(captive_iris_press_at(&loaded, 22, 21, 1));
     assert(captive_iris_press_at(&loaded, 22, 21, 3));
     assert(captive_iris_is_open(iris->type));
-    assert(second->type == CELL_IRIS_LOCKED_1);
+    assert(second->type == CELL_IRIS_INVALID_1 + 1);
     assert(captive_iris_press_at(&loaded, 0, 0, 2));
+    assert(captive_iris_press_at(&loaded, 0, 0, 0));
+    assert(!captive_iris_press_at(&loaded, 0, 0, 3));
+    assert(second->type == CELL_IRIS_LOCKED_0);
 }
 
 static void test_navigation_return_snapshot(void) {
@@ -917,7 +920,7 @@ static unsigned char *read_saved_bytes(long *length) {
     assert(bytes != NULL && fread(bytes, 1, (size_t)*length, file) == (size_t)*length);
     assert(fclose(file) == 0);
     /* Compatibility fixtures below start with the v12 wire layout. */
-    assert(bytes[4] == 15 && *length >= 88 + 4 * 72);
+    assert(bytes[4] == 16 && *length >= 88 + 4 * 72);
     for (size_t i = 0; i < 4; ++i)
         memmove(bytes + 88 + i * 71, bytes + 88 + i * 72, 71);
     memmove(bytes + 88 + 4 * 71, bytes + 88 + 4 * 72,

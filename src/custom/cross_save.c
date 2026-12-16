@@ -9,7 +9,7 @@
 #endif
 
 #define CROSS_SAVE_MAGIC 0x4F435356 /* "OCSV" */
-#define CROSS_SAVE_VERSION 7
+#define CROSS_SAVE_VERSION 8
 #define CROSS_SAVE_VERSION_PREVIOUS 6
 #define CROSS_SAVE_VERSION_IRIS 6
 #define CROSS_SAVE_VERSION_DROID_CHARACTER 7
@@ -166,7 +166,7 @@ bool cross_save_export(const void *game_state_ptr, const char *path) {
         for (int y = 0; y < MAP_HEIGHT; y++) {
             for (int x = 0; x < MAP_WIDTH; x++) {
                 if (gs->levels[l].cells[y][x].type < CELL_WALL ||
-                    gs->levels[l].cells[y][x].type > CELL_IRIS_OPEN ||
+                    gs->levels[l].cells[y][x].type > CELL_IRIS_INVALID_14 ||
                     !valid_item_id(&item_db, gs->levels[l].cells[y][x].item_id))
                     return false;
             }
@@ -330,7 +330,7 @@ bool cross_save_import(void *game_state_ptr, const char *path) {
         IMPORT_FAIL();
     }
     if (!read_le32(fp, &version) ||
-        (version != CROSS_SAVE_VERSION &&
+        (version != CROSS_SAVE_VERSION && version != CROSS_SAVE_VERSION_DROID_CHARACTER &&
          version != CROSS_SAVE_VERSION_PREVIOUS &&
          version != CROSS_SAVE_VERSION_DROID_20 &&
          version != CROSS_SAVE_VERSION_V4 &&
@@ -473,7 +473,8 @@ bool cross_save_import(void *game_state_ptr, const char *path) {
             for (int x = 0; x < MAP_WIDTH; x++) {
                 MapCell *c = &lvl->cells[y][x];
                 uint8_t ct;
-                uint8_t max_cell_type = version >= CROSS_SAVE_VERSION_IRIS
+                uint8_t max_cell_type = version >= CROSS_SAVE_VERSION
+                    ? CELL_IRIS_INVALID_14 : version >= CROSS_SAVE_VERSION_IRIS
                     ? CELL_IRIS_OPEN : CELL_PIT;
                 if (!read_exact(fp, &ct, 1, 1) || ct > max_cell_type ||
                     !read_exact(fp, c->wall_tex, 1, 4) ||

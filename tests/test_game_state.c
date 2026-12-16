@@ -146,8 +146,8 @@ static void test_first_base_iris_native_sequence(void) {
     assert(captive_iris_mark_locked(&cell));
     assert(captive_iris_is_locked(cell.type));
 
-    /* A wrong initial corner leaves the iris locked; the manual's first
-     * mission order then advances through TL, BL, TR, BR. */
+    /* A repeated corner clears the panel before the valid sequence. */
+    assert(captive_iris_press(&cell, 1u));
     assert(!captive_iris_press(&cell, 1u));
     assert(cell.type == CELL_IRIS_LOCKED_0);
     assert(captive_iris_press(&cell, 0u));
@@ -213,6 +213,17 @@ static void test_iris_supplied_sequences(void) {
                     for (unsigned i = 0; i < 4; ++i)
                         assert(captive_iris_press_code(&cell, sequence[i], sequence));
                     assert(cell.type == CELL_IRIS_OPEN);
+                    cell.type = CELL_IRIS_LOCKED_0;
+                    /* Every cyclic shift is distinct but has the wrong order. */
+                    for (unsigned i = 0; i < 3; ++i) {
+                        assert(captive_iris_press_code(&cell, sequence[(i + 1) % 4], sequence));
+                        assert(captive_iris_is_locked(cell.type));
+                    }
+                    assert(!captive_iris_press_code(&cell, sequence[0], sequence));
+                    assert(cell.type == CELL_IRIS_LOCKED_0);
+                    assert(captive_iris_press_code(&cell, sequence[1], sequence));
+                    assert(!captive_iris_press_code(&cell, sequence[1], sequence));
+                    assert(cell.type == CELL_IRIS_LOCKED_0);
                     ++permutations;
                 }
     assert(permutations == 24u);

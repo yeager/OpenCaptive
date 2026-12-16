@@ -656,3 +656,17 @@ limited to the native return-point check and uses the saved orbit checkpoint
 when available. The route diagnostic saves after requesting recovery, loads
 the save and checks that recovery returns to the matching orbit. This does
 not establish the original campaign dispatch or advance the campaign.
+
+### Iris input and saved panels
+
+The local iris input now retains distinct incorrect button presses until
+the fourth button, then clears the panel if the order is wrong. A repeated
+button clears the panel immediately. This follows the panel accumulation
+and duplicate checks in CAPPO CS:7A3C–7B0E. The native first-base sequence
+remains the only enabled sequence. The mapping of other bases is unverified.
+
+Save version 16 preserves the incorrect-button mask as well as valid
+prefixes. Version 15 remains readable. Cross-save version 8 adds the same
+cell states and retains readers for earlier versions. Tests cover all
+24 supplied sequences, incorrect orders, repeated buttons and a save/load
+during an incorrect sequence.
