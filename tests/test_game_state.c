@@ -2447,6 +2447,9 @@ static void test_captive_return_requires_waypoint(void) {
     assert(game_state_captive_return_ready(gs));
     assert(game_state_relocate_party(gs, 1, 0));
     assert(game_state_captive_return_ready(gs));
+    /* Selector 6 starts in phase 2 and cannot use the phase-1 arrival gate. */
+    gs->captive_gm_cx = 6u;
+    assert(!game_state_captive_return_ready(gs));
     free(gs);
 }
 

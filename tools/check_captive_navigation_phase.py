@@ -191,12 +191,20 @@ def main() -> int:
         player_x, player_y = struct.unpack_from(
             "<2H", memory, NAVIGATION_DS * 16 + FRAME_SETUP_POSITION_OFFSET)
         facing = memory[NAVIGATION_DS * 16 + FRAME_SETUP_POSITION_OFFSET + 4]
-        dirty = memory[NAVIGATION_DS * 16 + 0x9297]
+        base = NAVIGATION_DS * 16
+        dirty = memory[base + 0x9297]
+        context, = struct.unpack_from("<H", memory, base + 0x8D75)
+        selector, = struct.unpack_from("<H", memory, base + 0x9320)
+        counter, = struct.unpack_from("<H", memory, base + 0x92F4)
+        return_point, = struct.unpack_from("<H", memory, base + 0x92E4)
+        seed, = struct.unpack_from("<H", memory, base + 0x92E0)
         print(f"phase={phase} action={action_state} player=({player_x},{player_y}) "
               f"facing={facing} setup_target=({frame_setup_target_x},{frame_setup_target_y}) "
               f"dungeon_phase={frame_setup_state} return_phase={state_931e} "
               f"event=0x{state_92d6:04X} aux=0x{state_92d8:04X} "
-              f"dirty=0x{dirty:02X} return=0x{state_92ea:04X}")
+              f"dirty=0x{dirty:02X} return=0x{state_92ea:04X} "
+              f"dispatch_context=0x{context:04X} selector={selector} "
+              f"counter={counter} return_point={return_point} seed={seed}")
         return 0
     print(f"CAPPO navigation phase DS:{NAVIGATION_DS:04X}:98E0={phase}; "
           f"action state DS:{NAVIGATION_DS:04X}:98BA={action_state}; "

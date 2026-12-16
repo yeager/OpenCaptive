@@ -15,7 +15,9 @@ class NavigationProbeTest(unittest.TestCase):
         for offset, value in ((0x98E0, 6), (0x98BA, 3), (0x5E80, 23),
                               (0x5E82, 18), (0x8CFD, 1), (0x8CF5, 22),
                               (0x8CF7, 22), (0x931E, 2), (0x92D6, 0x5B),
-                              (0x92D8, 4), (0x92EA, 1)):
+                              (0x92D8, 4), (0x92EA, 1), (0x8D75, 65535),
+                              (0x9320, 2), (0x92F4, 17), (0x92E4, 43),
+                              (0x92E0, 123)):
             struct.pack_into("<H", memory, base + offset, value)
         memory[base + 0x5E84] = 2
         memory[base + 0x9297] = 255
@@ -29,7 +31,8 @@ class NavigationProbeTest(unittest.TestCase):
             self.assertEqual(result.stdout.strip(),
                 "phase=6 action=3 player=(23,18) facing=2 setup_target=(22,22) "
                 "dungeon_phase=1 return_phase=2 event=0x005B aux=0x0004 "
-                "dirty=0xFF return=0x0001")
+                "dirty=0xFF return=0x0001 dispatch_context=0xFFFF selector=2 "
+                "counter=17 return_point=43 seed=123")
             self.assertNotEqual(subprocess.run(command + ["--compact", str(dump), "5"],
                 env=env, capture_output=True).returncode, 0)
 

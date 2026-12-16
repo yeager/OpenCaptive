@@ -73,6 +73,13 @@ CaptiveNavigationReturnBoundary captive_navigation_return_dispatch(
     return CAPTIVE_RETURN_WAIT;
 }
 
+bool captive_navigation_arrived(uint16_t phase, uint16_t return_phase,
+                                uint16_t player_x, uint16_t player_y,
+                                uint16_t target_x, uint16_t target_y) {
+    return phase == 1u && return_phase != 4u &&
+           player_x == target_x && player_y == target_y;
+}
+
 void captive_navigation_finish_reentry(CaptiveNavigationReentryState *state,
                                        uint16_t setup_x, uint16_t setup_y) {
     if (!state) return;

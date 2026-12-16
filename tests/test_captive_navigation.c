@@ -396,6 +396,13 @@ static void test_surface_selection(void) {
     assert(!captive_navigation_surface_selection(0, 1, 0, 1, 0, NULL));
 }
 
+static void test_setup_arrival(void) {
+    assert(captive_navigation_arrived(1u, 0u, 22u, 22u, 22u, 22u));
+    assert(!captive_navigation_arrived(1u, 4u, 22u, 22u, 22u, 22u));
+    assert(!captive_navigation_arrived(2u, 0u, 22u, 22u, 22u, 22u));
+    assert(!captive_navigation_arrived(1u, 0u, 22u, 21u, 22u, 22u));
+}
+
 static void test_return_reentry(void) {
     CaptiveNavigationReentryState state = {3u, 2u, 99u, 12u, 13u};
     captive_navigation_finish_reentry(&state, 37u, 19u);
@@ -636,6 +643,7 @@ int main(void) {
     test_authentic_angle_stepper();
     test_authentic_fixed_vector_shape();
     test_surface_selection();
+    test_setup_arrival();
     test_return_reentry();
     test_selection_dispatch();
     test_handoff_route();

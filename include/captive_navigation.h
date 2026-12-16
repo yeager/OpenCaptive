@@ -103,6 +103,12 @@ typedef enum {
 CaptiveNavigationReturnBoundary captive_navigation_return_dispatch(
     CaptiveNavigationPointSets *points, CaptiveNavigationReturnState *state);
 
+/* CAPPO 4520..4546 advances setup phase 1 to phase 3 when the party
+ * reaches the setup target, unless return phase 4 is active. */
+bool captive_navigation_arrived(uint16_t phase, uint16_t return_phase,
+                                uint16_t player_x, uint16_t player_y,
+                                uint16_t target_x, uint16_t target_y);
+
 /* CAPPO 6500 resumes setup with phase 1, then copies the setup position
  * into the party position and starts return phase 4. The caller supplies
  * the position produced by the external 54FD setup routine. */

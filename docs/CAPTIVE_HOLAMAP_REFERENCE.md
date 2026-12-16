@@ -995,3 +995,22 @@ compares 1,000 states with local CAPPO instructions, intercepting 54FD
 and supplying its output. Build the library from
 `src/engine/captive_navigation.c` with the project include directory and
 the system math library.
+
+### Setup arrival and return eligibility
+
+CAPPO 4520 compares setup phase 8CFD with 1, return phase 931E with 4,
+and the party position with the setup target at 8CF5/8CF7. When the
+first two checks and both coordinates match, it writes phase 3 before
+entering setup at 54FD. The local point-1 run reported phase 1, return
+phase 0, selector 2 and target (22,22) after landing. The compact probe
+now reports the return context, selector, counter, point and seed.
+
+The native return eligibility check records the first-mode target visit
+and requires selector 2. Other setup modes can have different transition
+events and remain unverified. The native visited flag is a reconstruction
+of this transition for the supported mode. Full campaign dispatch is still
+pending.
+
+`tools/verify_captive_navigation_arrival.py LOCAL_CAPPO_EXE NATIVE_LIBRARY`
+compares the gate and phase write against 1,000 local CPU cases. Build the
+library as described for the reentry verifier above.
