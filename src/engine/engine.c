@@ -296,7 +296,9 @@ bool game_state_move_party(GameState *gs, int dx, int dy) {
         destination == CELL_DOOR_LOCKED || captive_iris_is_locked(destination))
         return false;
     if (destination_cell->gm_source_type != UINT16_MAX &&
-        captive_gm_cell_is_blocked(destination_cell->captive_code)) {
+        (gs->game_type == GAME_CAPTIVE
+            ? captive_gm_cell_blocks_step(destination_cell->captive_code, dx, dy)
+            : captive_gm_cell_is_blocked(destination_cell->captive_code))) {
         /* GM translates doors from source type 0x22 into raw 0x10..0x13.
          * Their CellType changes to FLOOR after the native interaction; keep
          * that interaction state authoritative. Marked 0x1E/0x20/0x60 cells

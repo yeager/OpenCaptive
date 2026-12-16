@@ -69,6 +69,10 @@ branch, masked values `0x20` and `0x60` return clear; `0x1E` returns status 1;
 `0xFC`; `0x50..0x5F` and `0x1B` consult position/object records. Unhandled
 values at or below `0x1A` fall through to a blocked result, while many values
 above that threshold are admitted unless an explicit special case applies.
+The helper first rejects exact `0x3A` and compares `0x38` or `0x39`
+against the low bit of the step direction. Native party movement now applies
+that axis-dependent check to unmarked GM cells. Other marked and
+record-dependent cells retain the conservative handling described above.
 These are helper return statuses, not a complete cell-type table:
 `CS:7DB9` uses the sign bit to reject steps, then the success path still checks
 marker bits and other movement state. Native GM-output classification now also

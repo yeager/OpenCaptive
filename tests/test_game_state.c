@@ -2147,6 +2147,27 @@ static void test_captive_party_marker_follows_successful_steps(void) {
     free(gs);
 }
 
+static void test_captive_directional_cell_steps(void) {
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(gs);
+    game_state_init(gs, GAME_CAPTIVE, 1);
+    gs->num_levels = 1;
+    gs->current_level = 0;
+    gs->party_x = gs->party_y = 10;
+    MapCell *east = &gs->levels[0].cells[10][11];
+    MapCell *north = &gs->levels[0].cells[9][10];
+    east->type = north->type = CELL_FLOOR;
+    east->gm_source_type = north->gm_source_type = 0;
+    east->captive_code = north->captive_code = 0x38u;
+    assert(!game_state_move_party(gs, 0, -1));
+    assert(game_state_move_party(gs, 1, 0));
+    gs->party_x = gs->party_y = 10;
+    east->captive_code = north->captive_code = 0x39u;
+    assert(!game_state_move_party(gs, 1, 0));
+    assert(game_state_move_party(gs, 0, -1));
+    free(gs);
+}
+
 static void test_captive_teleport_and_rollback_markers(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs);
@@ -2262,6 +2283,7 @@ int main(void) {
     test_captive_landing_uses_gm_marker();
     test_captive_landing_preserves_campaign_and_handoff();
     test_captive_party_marker_follows_successful_steps();
+    test_captive_directional_cell_steps();
     test_captive_teleport_and_rollback_markers();
     test_captive_mission_rejects_invalid_handoff_without_mutation();
     test_captive_name_stats_match_cappo_initializer();

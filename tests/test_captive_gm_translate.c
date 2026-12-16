@@ -93,9 +93,18 @@ static void test_wall_predicate(void) {
     assert(captive_gm_cell_is_blocked(0x2Cu));
     assert(captive_gm_cell_is_blocked(0x2Eu));
     assert(captive_gm_cell_is_blocked(0x30u)); /* returns negative status */
+    assert(captive_gm_cell_is_blocked(0x3Au)); /* unconditional rejection */
     assert(captive_gm_cell_is_blocked(0x3Cu)); /* returns negative status */
     assert(captive_gm_cell_is_blocked(0x40u)); /* returns negative status */
     assert(captive_gm_cell_is_blocked(0x50u)); /* object-list dependent */
+    assert(captive_gm_cell_blocks_step(0x38u, 0, -1));
+    assert(captive_gm_cell_blocks_step(0x38u, 0, 1));
+    assert(!captive_gm_cell_blocks_step(0x38u, 1, 0));
+    assert(!captive_gm_cell_blocks_step(0x38u, -1, 0));
+    assert(!captive_gm_cell_blocks_step(0x39u, 0, -1));
+    assert(captive_gm_cell_blocks_step(0x39u, 1, 0));
+    assert(captive_gm_cell_blocks_step(0x39u, -1, 0));
+    assert(captive_gm_cell_blocks_step(0xB8u, 1, 0));
 }
 
 int main(void) {

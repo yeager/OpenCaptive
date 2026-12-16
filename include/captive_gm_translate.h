@@ -60,12 +60,23 @@ static inline int captive_gm_cell_is_blocked(uint8_t code) {
     if (value >= 0x40u && value <= 0x4Fu)
         return 1;
 
-    if (feature == 0x2Au || feature == 0x2Cu || feature == 0x2Eu ||
+    if (value == 0x3Au || feature == 0x2Au || feature == 0x2Cu || feature == 0x2Eu ||
         feature == 0x26u || feature == 0x1Cu || feature == 0x3Cu ||
         value == 0x30u || value <= 0x1Bu)
         return 1;
 
     return 0;
+}
+
+/* CAPPO CS:6284 compares 0x38/0x39 with the low bit of the step
+ * direction before its other cell checks. Cardinal directions alternate
+ * between the two axes. Marked cells retain the usual blocked result. */
+static inline int captive_gm_cell_blocks_step(uint8_t code, int dx, int dy) {
+    if ((code & 0x80u) == 0u && (code == 0x38u || code == 0x39u)) {
+        int east_west = dx != 0 && dy == 0;
+        return code == (east_west ? 0x39u : 0x38u);
+    }
+    return captive_gm_cell_is_blocked(code);
 }
 
 #endif /* CAPTIVE_GM_TRANSLATE_H */
