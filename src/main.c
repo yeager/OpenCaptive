@@ -1928,9 +1928,14 @@ static bool captive_native_request_land(GameState *gs, Automap *automap_state,
 
 /* Explore static terrain using the same movement and door-side gates as
  * play. Actors are transient, so this measures terrain connectivity only. */
+typedef struct {
+    unsigned record_dependent, door, iris, marked, wall, other;
+} CaptiveTerrainBoundary;
+
 static bool captive_native_terrain_reachable(const GameState *gs,
                                              unsigned *reachable_count,
-                                             bool *iris_reachable) {
+                                             bool *iris_reachable,
+                                             CaptiveTerrainBoundary *boundary) {
     if (!gs || !reachable_count || !iris_reachable || gs->current_level < 0 ||
         gs->current_level >= gs->num_levels || gs->current_level >= MAX_LEVELS ||
         gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
@@ -1963,6 +1968,29 @@ static bool captive_native_terrain_reachable(const GameState *gs,
         }
     }
     *reachable_count = tail;
+    if (boundary) {
+        memset(boundary, 0, sizeof(*boundary));
+        bool counted[MAP_HEIGHT][MAP_WIDTH] = {{false}};
+        for (unsigned i = 0; i < tail; ++i) {
+            int px = queue[i] % MAP_WIDTH, py = queue[i] / MAP_WIDTH;
+            for (unsigned d = 0; d < 4u; ++d) {
+                int x = px + dx[d], y = py + dy[d];
+                if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
+                    seen[y][x] || counted[y][x]) continue;
+                counted[y][x] = true;
+                const MapCell *cell = &gs->levels[gs->current_level].cells[y][x];
+                unsigned code = cell->captive_code & 0x7Fu;
+                if (captive_iris_is_locked(cell->type)) ++boundary->iris;
+                else if (cell->type == CELL_DOOR || cell->type == CELL_DOOR_LOCKED)
+                    ++boundary->door;
+                else if (code == 0x1Bu || (code >= 0x50u && code <= 0x5Fu))
+                    ++boundary->record_dependent;
+                else if (cell->captive_code & 0x80u) ++boundary->marked;
+                else if (cell->type == CELL_WALL) ++boundary->wall;
+                else ++boundary->other;
+            }
+        }
+    }
     free(probe);
     return true;
 }
@@ -2119,7 +2147,7 @@ static bool captive_native_route_check(GameState *gs,
     if (entered_mission) {
         unsigned reachable = 0u;
         bool iris_reachable = false;
-        entered_mission = captive_native_terrain_reachable(gs, &reachable, &iris_reachable) &&
+        entered_mission = captive_native_terrain_reachable(gs, &reachable, &iris_reachable, NULL) &&
             reachable > 1u && iris_reachable;
     }
     if (entered_mission) {
@@ -2336,10 +2364,14 @@ static bool captive_native_additional_route_check(
         return captive_route_check_failure(index, "native viewport check failed");
     unsigned reachable = 0u;
     bool iris_reachable = false;
-    if (!captive_native_terrain_reachable(gs, &reachable, &iris_reachable))
+    CaptiveTerrainBoundary boundary;
+    if (!captive_native_terrain_reachable(gs, &reachable, &iris_reachable, &boundary))
         return captive_route_check_failure(index, "terrain traversal check failed");
-    printf("Native point %u terrain: %u reachable cells, iris approach %s\n",
-           index, reachable, iris_reachable ? "available" : "unavailable");
+    printf("Native point %u terrain: %u reachable cells, iris approach %s; "
+           "boundary records=%u doors=%u irises=%u marked=%u walls=%u other=%u\n",
+           index, reachable, iris_reachable ? "available" : "unavailable",
+           boundary.record_dependent, boundary.door, boundary.iris,
+           boundary.marked, boundary.wall, boundary.other);
     if (index == 43u &&
         (gs->party_x != 25 || gs->party_y != 0 || creatures->num_creatures != 16 ||
          !captive_iris_is_locked(gs->levels[0].cells[8][21].type) ||

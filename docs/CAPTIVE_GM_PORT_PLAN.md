@@ -519,3 +519,8 @@ occupants are ignored, and locked irises remain closed. A reachable adjacent
 cell does not establish that the iris can be opened or that the whole base
 is connected. A passed route check still requires an immediate movement
 step and does not establish campaign completion.
+
+The audit also counts distinct cells along the reachable area's boundary by
+category. This helps distinguish walls, marked cells, doors and record-dependent
+steps. These counts describe the native map interpretation and do not establish
+original CAPPO behavior.
