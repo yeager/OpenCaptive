@@ -17,6 +17,8 @@
 #define CAPTIVE_DOS_POSITION_X_OFFSET 0x5E80u
 #define CAPTIVE_DOS_POSITION_Y_OFFSET 0x5E82u
 #define CAPTIVE_DOS_FACING_OFFSET 0x5E84u
+#define CAPTIVE_DOS_IRIS_RECORD_OFFSET 0x61B5u
+#define CAPTIVE_DOS_IRIS_RECORD_COUNT 8u
 #define CAPTIVE_DOS_DGROUP_SEGMENT 0x0E3Fu
 /* CAPPO's EXEC wrapper writes GM's four words to this fixed low-memory record;
  * GM.EXE reads AX/BX/CX/DX at physical 0000:04F4..04FA. */
@@ -94,6 +96,8 @@ typedef struct {
  * Records are returned in the order searched by CS:2331 and CS:232C. */
 bool captive_dos_step_records_decode(const uint8_t *memory, size_t memory_size,
                                      uint16_t ds_segment, CaptiveStepRecords *out);
+bool captive_dos_iris_record_read(const uint8_t *memory, size_t memory_size,
+    uint16_t ds_segment, unsigned ordinal, uint16_t *position, uint16_t *record);
 
 /* CAPPO's DOS EXEC block for GM.EXE, reconstructed from its live DGROUP only
  * when a complete initialized dungeon map and player-on-entry checkpoint are
@@ -258,6 +262,12 @@ bool captive_dos_dungeon_handoff_decode(const uint8_t *memory,
                                         size_t memory_size,
                                         CaptiveDosMapState *map,
                                         CaptiveDosGmParams *params);
+
+/* The executable's DGROUP segment is relocated when DOS loads CAPPO.
+ * The caller supplies the observed segment for the candidate handoff. */
+bool captive_dos_dungeon_handoff_decode_at(const uint8_t *memory,
+    size_t memory_size, uint16_t ds_segment, CaptiveDosMapState *map,
+    CaptiveDosGmParams *params);
 
 /* Decode a live CAPPO dungeon snapshot from its observed active data segment.
  * This accepts an already-generated runtime map without claiming its GM.EXE

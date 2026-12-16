@@ -13,6 +13,36 @@
 
 static const char save_path[] = "opencaptive-test-save.bin";
 
+/* Build old-format fixtures from a current save without the iris index byte
+ * appended to each cell in version 17. */
+static void strip_iris_indices(unsigned char *bytes, size_t *length) {
+    const size_t start = 88u + 4u * 72u;
+    const size_t count = (size_t)bytes[40] * MAP_WIDTH * MAP_HEIGHT;
+    assert(bytes[4] == 17 && *length >= start + count * 9u);
+    for (size_t i = 0; i < count; ++i)
+        memmove(bytes + start + i * 8u, bytes + start + i * 9u, 8u);
+    memmove(bytes + start + count * 8u, bytes + start + count * 9u,
+            *length - start - count * 9u);
+    *length -= count;
+    bytes[4] = 16;
+}
+
+static void downgrade_current_save(unsigned char version) {
+    FILE *f = fopen(save_path, "rb");
+    assert(f && fseek(f, 0, SEEK_END) == 0);
+    long length = ftell(f);
+    assert(length > 0 && fseek(f, 0, SEEK_SET) == 0);
+    unsigned char *bytes = malloc((size_t)length);
+    assert(bytes && fread(bytes, 1, (size_t)length, f) == (size_t)length);
+    assert(fclose(f) == 0);
+    size_t size = (size_t)length;
+    strip_iris_indices(bytes, &size);
+    bytes[4] = version;
+    f = fopen(save_path, "wb");
+    assert(f && fwrite(bytes, 1, size, f) == size && fclose(f) == 0);
+    free(bytes);
+}
+
 static void test_save_preserves_other_writers_temporary_file(void) {
     static GameState state;
     CreatureList creatures = {0};
@@ -93,7 +123,7 @@ static void test_round_trip(void) {
     assert(fread(header_prefix, 1, sizeof(header_prefix), encoded) == sizeof(header_prefix));
     assert(header_prefix[0] == 'V' && header_prefix[1] == 'S' &&
            header_prefix[2] == 'C' && header_prefix[3] == 'O');
-    assert(header_prefix[4] == 16 && header_prefix[5] == 0 &&
+    assert(header_prefix[4] == 17 && header_prefix[5] == 0 &&
            header_prefix[6] == 0 && header_prefix[7] == 0);
     assert(header_prefix[12] == 17 && header_prefix[13] == 0 &&
            header_prefix[14] == 0 && header_prefix[15] == 0);
@@ -257,9 +287,7 @@ static void test_captive_holomap_round_trip(void) {
     assert(!save_game(&saved, &creatures, &puzzles, save_path));
     saved.captive_view_scale = 3u;
     /* Earlier versions never permitted a level-free navigation save. */
-    FILE *file = fopen(save_path, "r+b");
-    assert(file && fseek(file, 4, SEEK_SET) == 0 && fputc(14, file) == 14);
-    assert(fclose(file) == 0);
+    downgrade_current_save(14);
     assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     saved.mode = STATE_GAME;
     assert(!save_game(&saved, &creatures, &puzzles, save_path));
@@ -376,9 +404,7 @@ static void test_captive_v14_dungeon_compatibility(void) {
     test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
     assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
     assert(save_game(&saved, &creatures, &puzzles, save_path));
-    FILE *file = fopen(save_path, "r+b");
-    assert(file && fseek(file, 4, SEEK_SET) == 0 && fputc(14, file) == 14);
-    assert(fclose(file) == 0);
+    downgrade_current_save(14);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.mode == STATE_GAME && loaded.num_levels == 1);
     assert(loaded.party_x == saved.party_x && loaded.party_y == saved.party_y);
@@ -565,8 +591,10 @@ static void test_partial_iris_round_trip(void) {
     *second = *iris;
     second->type = CELL_WALL;
     assert(captive_iris_mark_locked(second));
+    second->captive_iris_index = 9u;
     assert(captive_iris_press_at(&saved, 0, 0, 1));
     assert(second->type == CELL_IRIS_INVALID_1 + 1);
+    assert(second->captive_iris_index == 9u);
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
@@ -582,6 +610,11 @@ static void test_partial_iris_round_trip(void) {
     assert(captive_iris_press_at(&loaded, 0, 0, 0));
     assert(!captive_iris_press_at(&loaded, 0, 0, 3));
     assert(second->type == CELL_IRIS_LOCKED_0);
+    downgrade_current_save(16);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    second = &loaded.levels[0].cells[0][0];
+    assert(second->type == CELL_IRIS_INVALID_1 + 1 &&
+           second->captive_iris_index == 0u);
 }
 
 static void test_navigation_return_snapshot(void) {
@@ -919,6 +952,9 @@ static unsigned char *read_saved_bytes(long *length) {
     unsigned char *bytes = malloc((size_t)*length);
     assert(bytes != NULL && fread(bytes, 1, (size_t)*length, file) == (size_t)*length);
     assert(fclose(file) == 0);
+    size_t current_length = (size_t)*length;
+    strip_iris_indices(bytes, &current_length);
+    *length = (long)current_length;
     /* Compatibility fixtures below start with the v12 wire layout. */
     assert(bytes[4] == 16 && *length >= 88 + 4 * 72);
     for (size_t i = 0; i < 4; ++i)
@@ -1533,7 +1569,7 @@ static void test_load_rejects_noncanonical_creature_flag(void) {
     FILE *file = fopen(save_path, "r+b");
     assert(file != NULL);
     long creature_offset = 88L + 4L * 72L +
-                            (long)gs.num_levels * MAP_WIDTH * MAP_HEIGHT * 8L;
+                            (long)gs.num_levels * MAP_WIDTH * MAP_HEIGHT * 9L;
     /* Creature v5: type(4), hp fields(8), damage/defense(6), speed/range(2),
      * coordinates/level(12), cooldown(1), active(1). */
     assert(fseek(file, creature_offset + 29, SEEK_SET) == 0);
@@ -1563,7 +1599,7 @@ static void test_load_rejects_noncanonical_puzzle_flag(void) {
     FILE *file = fopen(save_path, "r+b");
     assert(file != NULL);
     long puzzle_offset = 88L + 4L * 72L +
-        (long)gs.num_levels * MAP_WIDTH * MAP_HEIGHT * 8L;
+        (long)gs.num_levels * MAP_WIDTH * MAP_HEIGHT * 9L;
     /* Puzzle v5: solved is the final byte after type, four coordinates,
      * state, solution and two target coordinates. */
     assert(fseek(file, puzzle_offset + 30, SEEK_SET) == 0);
@@ -1657,9 +1693,7 @@ static void test_v13_save_compatibility(void) {
             saved.levels[0].cells[y][x].flags &= (uint8_t)~MAP_CELL_FLAG_VISITED;
     saved.move_cooldown = 2;
     assert(save_game(&saved, &creatures, &puzzles, save_path));
-    FILE *file = fopen(save_path, "r+b");
-    assert(file && fseek(file, 4, SEEK_SET) == 0);
-    assert(fputc(13, file) == 13 && fclose(file) == 0);
+    downgrade_current_save(13);
     assert(save_game_is_captive_dungeon(save_path));
     test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));

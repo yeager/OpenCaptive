@@ -206,6 +206,15 @@ static void test_iris_supplied_sequences(void) {
     for (unsigned index = 0; index < 24; ++index) {
         uint16_t record = (uint16_t)(((index & 15u) << 12u) | (index >> 4u));
         assert(captive_iris_sequence_from_record(record, decoded));
+        MapCell restored = {0};
+        uint16_t partial = record | (uint16_t)(decoded[0] << 2u) |
+                           (uint16_t)(1u << (8u + decoded[0]));
+        assert(captive_iris_restore_record(&restored, partial, false));
+        assert(restored.type == CELL_IRIS_LOCKED_1 &&
+               restored.captive_iris_index == index + 1u);
+        for (unsigned i = 1; i < 4; ++i)
+            assert(captive_iris_press(&restored, decoded[i]));
+        assert(restored.type == CELL_IRIS_OPEN);
         unsigned key = decoded[0] | (decoded[1] << 2) |
                        (decoded[2] << 4) | (decoded[3] << 6);
         assert(!seen[key]);
@@ -392,12 +401,57 @@ static void test_import_validated_captive_handoff(void) {
            gs->levels[0].cells[0][entry_x].captive_code ==
                generated.cells[0][entry_x].captive_code);
 
+    /* DOS relocates CAPPO's data segment when loading the executable. */
+    const uint16_t relocated_ds = 0x1663;
+    const size_t relocated_base = (size_t)relocated_ds * 16u;
+    memcpy(memory + relocated_base, memory + base, 0x10000u);
+    memory[base + CAPTIVE_DOS_MAP_OFFSET + entry_x] = 0x1f;
+    assert(!game_state_new_captive_dos_handoff(gs, memory, memory_size));
+    assert(game_state_new_captive_dos_handoff_at(
+        gs, memory, memory_size, relocated_ds));
+    assert(gs->party_x == entry_x && gs->party_y == 0 &&
+           gs->captive_gm_cx == params.cx);
+    memory[base + CAPTIVE_DOS_MAP_OFFSET + entry_x] =
+        generated.cells[0][entry_x].captive_code;
+
     /* A rejected, incomplete marker must not partially replace the live map. */
     memory[base + CAPTIVE_DOS_MAP_OFFSET + entry_x] = 0x1f;
     assert(!game_state_new_captive_dos_handoff(gs, memory, memory_size));
     assert(gs->mission == 1 && gs->party_x == entry_x && gs->party_y == 0 &&
            gs->levels[0].cells[0][entry_x].captive_code ==
                generated.cells[0][entry_x].captive_code);
+
+    /* LAND enters at GM's interior marker rather than the north boundary. */
+    int landing_x = -1, landing_y = -1;
+    assert(captive_gm_build_level_with_landing(
+        &generated, &params, &landing_x, &landing_y) == 0);
+    memory[relocated_base + CAPTIVE_DOS_POSITION_X_OFFSET] = (uint8_t)landing_x;
+    memory[relocated_base + CAPTIVE_DOS_POSITION_Y_OFFSET] = (uint8_t)landing_y;
+    for (int y = 0; y < MAP_HEIGHT; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x)
+            memory[relocated_base + CAPTIVE_DOS_MAP_OFFSET + y * MAP_WIDTH + x] =
+                generated.cells[y][x].captive_code;
+    memory[relocated_base + CAPTIVE_DOS_MAP_OFFSET +
+           landing_y * MAP_WIDTH + landing_x] |= 0x80u;
+    assert(game_state_new_captive_dos_handoff_at(
+        gs, memory, memory_size, relocated_ds));
+    assert(gs->party_x == landing_x && gs->party_y == landing_y);
+    size_t iris_record = relocated_base + CAPTIVE_DOS_IRIS_RECORD_OFFSET;
+    memory[iris_record] = 22;
+    memory[iris_record + 1u] = 21;
+    memory[iris_record + 2u] = 0;
+    memory[iris_record + 3u] = 0x80;
+    assert(game_state_new_captive_dos_handoff_at(
+        gs, memory, memory_size, relocated_ds));
+    MapCell *iris = &gs->levels[0].cells[21][22];
+    assert(iris->type == CELL_IRIS_LOCKED_0 && iris->captive_iris_index == 9u);
+    assert(captive_iris_press(iris, 0) && captive_iris_press(iris, 2) &&
+           captive_iris_press(iris, 1) && captive_iris_press(iris, 3));
+    assert(iris->type == CELL_IRIS_OPEN);
+    memory[relocated_base + CAPTIVE_DOS_MAP_OFFSET] ^= 1u;
+    assert(!game_state_new_captive_dos_handoff_at(
+        gs, memory, memory_size, relocated_ds));
+    assert(gs->party_x == landing_x && gs->party_y == landing_y);
 
     free(gs);
     free(memory);
@@ -2415,7 +2469,45 @@ static void test_captive_landing_uses_gm_marker(void) {
     free(gs);
 }
 
+static void test_optional_local_cappo_handoff(void) {
+    const char *path = getenv("OPEN_CAPTIVE_TEST_HANDOFF_DUMP");
+    const char *segment = getenv("OPEN_CAPTIVE_TEST_HANDOFF_DS");
+    if (!path || !segment) return;
+    char *end = NULL;
+    unsigned long ds = strtoul(segment, &end, 16);
+    assert(end && !*end && ds <= UINT16_MAX);
+    FILE *f = fopen(path, "rb");
+    uint8_t *memory = malloc(0x100000u);
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(f && memory && gs);
+    assert(fread(memory, 1, 0x100000u, f) == 0x100000u);
+    assert(fgetc(f) == EOF && fclose(f) == 0);
+    test_game_state_init_with_droids(gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_dos_handoff_at(gs, memory, 0x100000u,
+                                                (uint16_t)ds));
+    unsigned panels = 0u;
+    for (int y = 0; y < MAP_HEIGHT; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x) {
+            MapCell *cell = &gs->levels[0].cells[y][x];
+            if (!cell->captive_iris_index || !captive_iris_is_locked(cell->type))
+                continue;
+            unsigned index = cell->captive_iris_index - 1u;
+            uint16_t record = (uint16_t)(((index & 15u) << 12u) | (index >> 4u));
+            uint8_t sequence[4];
+            assert(captive_iris_sequence_from_record(record, sequence));
+            cell->type = CELL_IRIS_LOCKED_0;
+            for (unsigned i = 0; i < 4; ++i)
+                assert(captive_iris_press(cell, sequence[i]));
+            assert(captive_iris_is_open(cell->type));
+            ++panels;
+        }
+    assert(panels > 0u);
+    free(gs);
+    free(memory);
+}
+
 int main(void) {
+    test_optional_local_cappo_handoff();
     test_captive_probe_discovery();
     test_captive_landing_uses_gm_marker();
     test_captive_landing_preserves_campaign_and_handoff();

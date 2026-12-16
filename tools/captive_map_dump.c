@@ -1,6 +1,7 @@
 #include "captive_dos_map.h"
 #include "captive_dos_descriptor.h"
 #include "captive_gm_generator.h"
+#include "captive_iris.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -77,21 +78,24 @@ int main(int argc, char **argv) {
         return compare_gm_map(argc, argv);
     bool raw_window = argc == 4 &&
         strcmp(argv[1], "--raw-window") == 0;
-    bool dungeon_handoff = argc == 3 &&
-        strcmp(argv[1], "--dungeon-handoff") == 0;
+    bool relocated_handoff = argc == 4 &&
+        strcmp(argv[1], "--dungeon-handoff-at") == 0;
+    bool dungeon_handoff = relocated_handoff || (argc == 3 &&
+        strcmp(argv[1], "--dungeon-handoff") == 0);
     if ((!dungeon_handoff && !raw_window && (argc < 2 || argc > 4)) ||
-        (dungeon_handoff && argc != 3)) {
+        (dungeon_handoff && argc != 3 && !relocated_handoff)) {
         fprintf(stderr, "usage: %s MEMDUMP.BIN [DS-segment-hex] "
                 "[source-bank-segment-hex]\n"
                 "       %s --raw-window MEMDUMP.BIN DS-segment-hex\n"
-                "       %s --dungeon-handoff MEMDUMP.BIN\n",
-                argv[0], argv[0], argv[0]);
+                "       %s --dungeon-handoff MEMDUMP.BIN\n"
+                "       %s --dungeon-handoff-at MEMDUMP.BIN DS-segment-hex\n",
+                argv[0], argv[0], argv[0], argv[0]);
         return 2;
     }
     uint16_t ds = 0x0E3F;
-    if (raw_window || (!dungeon_handoff && argc >= 3)) {
+    if (raw_window || relocated_handoff || (!dungeon_handoff && argc >= 3)) {
         char *end = NULL;
-        const char *segment = raw_window ? argv[3] : argv[2];
+        const char *segment = raw_window || relocated_handoff ? argv[3] : argv[2];
         unsigned long value = strtoul(segment, &end, 16);
         if (!end || *end || value > 0xFFFFUL) {
             fprintf(stderr, "invalid DS segment: %s\n", segment);
@@ -126,13 +130,52 @@ int main(int argc, char **argv) {
     CaptiveDosMapState state;
     CaptiveDosGmParams params;
     bool map_valid = dungeon_handoff
-        ? captive_dos_dungeon_handoff_decode(memory, 0x100000u,
-                                              &state, &params)
+        ? captive_dos_dungeon_handoff_decode_at(memory, 0x100000u, ds,
+                                                &state, &params)
         : captive_dos_map_decode(memory, 0x100000u, ds, &state);
+    unsigned iris_records = 0u;
+    if (map_valid && dungeon_handoff) {
+        CaptiveGmWork *work = malloc(sizeof(*work));
+        if (!work) {
+            free(memory);
+            return 1;
+        }
+        captive_gm_generate(work, params.ax, params.bx, params.cx, params.dx);
+        size_t position = (size_t)state.player_y * CAPTIVE_DOS_MAP_WIDTH +
+                          state.player_x;
+        bool landing = (state.cells[position] & 0x7Fu) == 0x2Eu;
+        map_valid = landing
+            ? captive_gm_wget(work, 0x306Cu) == state.player_x &&
+              captive_gm_wget(work, 0x306Eu) == state.player_y
+            : captive_gm_wget(work, 0x0020u) == state.player_x;
+        for (size_t i = 0; map_valid && i < CAPTIVE_DOS_MAP_SIZE; ++i) {
+            uint8_t actual = state.cells[i];
+            uint8_t expected = work->b[CAPTIVE_GM_OUTPUT_MAP + i];
+            map_valid = (actual & 0x7Fu) == (expected & 0x7Fu);
+        }
+        free(work);
+        for (unsigned i = 0; map_valid && i < CAPTIVE_DOS_IRIS_RECORD_COUNT; ++i) {
+            uint16_t pos, record;
+            if (!captive_dos_iris_record_read(memory, 0x100000u, ds, i,
+                                               &pos, &record)) {
+                map_valid = false;
+                break;
+            }
+            if (!pos && !record) continue;
+            unsigned x = pos & 255u, y = pos >> 8u;
+            if (x >= CAPTIVE_DOS_MAP_WIDTH || y >= CAPTIVE_DOS_MAP_HEIGHT) continue;
+            unsigned kind = state.cells[y * CAPTIVE_DOS_MAP_WIDTH + x] & 0x6Fu;
+            if (kind != 0x42u && kind != 0x44u) continue;
+            MapCell cell = {0};
+            map_valid = captive_iris_restore_record(&cell, record,
+                (state.cells[y * CAPTIVE_DOS_MAP_WIDTH + x] & 0x10u) != 0u);
+            ++iris_records;
+        }
+    }
     if (!map_valid) {
         if (dungeon_handoff)
-            fputs("dump does not contain an authenticated dungeon handoff "
-                  "at DGROUP:0E3F\n", stderr);
+            fprintf(stderr, "dump does not contain a dungeon handoff at DS:%04X\n",
+                    ds);
         else
             fprintf(stderr, "dump does not contain a valid CAPPO map at DS:%04X\n",
                     ds);
@@ -170,8 +213,8 @@ int main(int argc, char **argv) {
     printf("DS:%04X player=(%u,%u) facing=%u raw=%02X\n", state.ds_segment,
            state.player_x, state.player_y, state.facing, current);
     if (dungeon_handoff)
-        printf("GM handoff ax=%u bx=%u cx=%u dx=%u entry=0xA0\n",
-               params.ax, params.bx, params.cx, params.dx);
+        printf("GM handoff ax=%u bx=%u cx=%u dx=%u iris-records=%u\n",
+               params.ax, params.bx, params.cx, params.dx, iris_records);
     if (dungeon_handoff) {
         free(memory);
         return 0;

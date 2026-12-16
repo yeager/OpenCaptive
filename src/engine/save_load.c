@@ -14,7 +14,8 @@
 #include <string.h>
 
 #define SAVE_MAGIC 0x4F435356  // "OCSV" - OpenCaptive Save
-#define SAVE_VERSION 16
+#define SAVE_VERSION 17
+#define SAVE_VERSION_IRIS_INDEX 17
 #define SAVE_VERSION_IRIS_MASK 16
 #define SAVE_VERSION_NAVIGATION 15
 #define SAVE_VERSION_PREVIOUS_NAV 14
@@ -474,7 +475,8 @@ static bool read_header(FILE *f, SaveHeader *hdr) {
     if (!read_u32_le(f, &first[0]) || !read_u32_le(f, &first[1])) return false;
     hdr->magic = first[0];
     hdr->version = first[1];
-    if (hdr->version == SAVE_VERSION || hdr->version == SAVE_VERSION_NAVIGATION ||
+    if (hdr->version == SAVE_VERSION || hdr->version == SAVE_VERSION_IRIS_MASK ||
+        hdr->version == SAVE_VERSION_NAVIGATION ||
         hdr->version == SAVE_VERSION_PREVIOUS_NAV ||
         hdr->version == SAVE_VERSION_COOLDOWN ||
         hdr->version == SAVE_VERSION_PREVIOUS_CHARACTER ||
@@ -898,6 +900,10 @@ bool save_game(const GameState *gs, const CreatureList *creatures,
             for (int x = 0; x < MAP_WIDTH; x++) {
                 CellType type = gs->levels[level].cells[y][x].type;
                 if (type < CELL_WALL || type > CELL_IRIS_INVALID_14) return false;
+                uint8_t iris_index = gs->levels[level].cells[y][x].captive_iris_index;
+                if (iris_index > 24u || (iris_index &&
+                    !captive_iris_is_locked(type) && !captive_iris_is_open(type)))
+                    return false;
                 if (!valid_item_id(&item_db, gs->levels[level].cells[y][x].item_id))
                     return false;
                 if (!valid_gm_source_metadata(&gs->levels[level].cells[y][x]))
@@ -971,7 +977,8 @@ bool save_game(const GameState *gs, const CreatureList *creatures,
                     ok = write_u16_le(f,
                         gs->levels[i].cells[y][x].gm_source_type) &&
                         write_u16_le(f,
-                        gs->levels[i].cells[y][x].gm_selector);
+                        gs->levels[i].cells[y][x].gm_selector) &&
+                        fwrite(&gs->levels[i].cells[y][x].captive_iris_index, 1, 1, f) == 1;
             }
         }
     }
@@ -1007,7 +1014,8 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     SaveHeader hdr;
     if (!read_header(f, &hdr)) { fclose(f); return false; }
     if (hdr.magic != SAVE_MAGIC ||
-        (hdr.version != SAVE_VERSION && hdr.version != SAVE_VERSION_NAVIGATION &&
+        (hdr.version != SAVE_VERSION && hdr.version != SAVE_VERSION_IRIS_MASK &&
+         hdr.version != SAVE_VERSION_NAVIGATION &&
          hdr.version != SAVE_VERSION_PREVIOUS_NAV &&
          hdr.version != SAVE_VERSION_COOLDOWN &&
          hdr.version != SAVE_VERSION_PREVIOUS_CHARACTER &&
@@ -1183,6 +1191,13 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                 } else {
                     restored->levels[i].cells[y][x].gm_source_type = UINT16_MAX;
                     restored->levels[i].cells[y][x].gm_selector = UINT16_MAX;
+                }
+                if (hdr.version >= SAVE_VERSION_IRIS_INDEX) {
+                    MapCell *cell = &restored->levels[i].cells[y][x];
+                    if (fread(&cell->captive_iris_index, 1, 1, f) != 1 ||
+                        cell->captive_iris_index > 24u ||
+                        (cell->captive_iris_index && !captive_iris_is_locked(cell->type) &&
+                         !captive_iris_is_open(cell->type))) LOAD_FAIL();
                 }
                 if (!valid_gm_source_metadata(
                         &restored->levels[i].cells[y][x]))

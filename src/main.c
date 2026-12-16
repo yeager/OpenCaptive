@@ -2129,6 +2129,9 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
         if (landing_index == 1u && captive_native_iris_sequence_available(candidate))
             prepared = prepared && iris_count == 1u &&
                 level->cells[21][22].type == CELL_IRIS_LOCKED_0;
+        if (prepared && landing_index == 1u &&
+            captive_native_iris_sequence_available(candidate))
+            prepared = captive_iris_restore_record(&level->cells[21][22], 0x8000u, false);
         iris_prepared = prepared && iris_count != 0u;
         if (!prepared && failure) *failure = "iris or landing cell validation failed";
     }
@@ -5404,8 +5407,9 @@ int main(int argc, char *argv[]) {
                  * handoff into the native simulation. Navigation captures
                  * still use the raw runtime renderer and cannot masquerade
                  * as a dungeon. */
-                if (game_state_new_captive_dos_handoff(
-                        &gs, captive_dos_memory, DOS_VGA_MEMORY_SIZE)) {
+                if (game_state_new_captive_dos_handoff_at(
+                        &gs, captive_dos_memory, DOS_VGA_MEMORY_SIZE,
+                        captive_dos_ds_segment)) {
                     captive_dos_memory_active = false;
                     captive_native_handoff_imported = true;
                     captive_landed_reference_active = false;
@@ -7087,8 +7091,9 @@ int main(int argc, char *argv[]) {
                                 &map_x, &map_y, &corner) &&
                             map_x >= 0 && map_x < MAP_WIDTH &&
                             map_y >= 0 && map_y < MAP_HEIGHT) {
-                            if (captive_native_iris_sequence_available(&gs) &&
-                                map_x == 22 && map_y == 21) {
+                            if (gs.levels[gs.current_level].cells[map_y][map_x].captive_iris_index ||
+                                (captive_native_iris_sequence_available(&gs) &&
+                                 map_x == 22 && map_y == 21)) {
                                 bool accepted = captive_iris_press_at(
                                     &gs, map_x, map_y, corner);
                                 const MapCell *iris =

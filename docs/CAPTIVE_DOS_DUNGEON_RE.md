@@ -948,3 +948,17 @@ Ordinary door codes retain their door type when the runtime marker bit is
 set. CAPPO masks the marker during cell dispatch. Opening the door preserves
 the raw byte, and movement still checks active occupants separately. Tests
 cover both marker states and all four directions.
+
+### Relocated landing handoff
+
+CAPPO's DGROUP is relocated with the DOS executable. The handoff decoder
+now accepts the observed data segment and checks the interior LAND marker
+as well as the older north-boundary entry. The importer regenerates the
+map from the low-memory GM arguments, checks the selected entry coordinate,
+and compares the low seven bits of all map bytes. Runtime marker bits may
+differ across the map. The diagnostic uses the same coordinate and map
+checks with `captive_map_dump --dungeon-handoff-at DUMP DS`.
+
+The synthetic regression covers a relocated interior landing and rejects
+a changed map without modifying the current game. A live DOSBox run reached
+the interior coordinate, which the previous north-only gate rejected.

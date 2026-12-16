@@ -18,6 +18,8 @@ bool captive_iris_is_open(CellType type);
 /* Decode the five-bit combination index stored in a CAPPO iris record.
  * The index is split between bits 12..15 and bit 0 of the record word. */
 bool captive_iris_sequence_from_record(uint16_t record, uint8_t sequence[4]);
+/* Restore a panel's code index and partial input from CAPPO's record word. */
+bool captive_iris_restore_record(MapCell *cell, uint16_t record, bool open);
 
 /* corner order is the original game's row-major button numbering:
  * top-left=0, top-right=1, bottom-left=2, bottom-right=3. The Mission 0001

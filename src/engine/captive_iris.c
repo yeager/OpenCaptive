@@ -30,12 +30,42 @@ bool captive_iris_sequence_from_record(uint16_t record, uint8_t sequence[4]) {
     return false;
 }
 
+bool captive_iris_restore_record(MapCell *cell, uint16_t record, bool open) {
+    uint8_t sequence[4];
+    if (!cell || !captive_iris_sequence_from_record(record, sequence)) return false;
+    unsigned index = ((record >> 12u) & 15u) | ((record & 1u) << 4u);
+    unsigned mask = (record >> 8u) & 15u;
+    CellType type = open ? CELL_IRIS_OPEN : CELL_IRIS_LOCKED_0;
+    if (!open && mask) {
+        unsigned count = 0u, decoded_mask = 0u;
+        bool prefix = true;
+        for (unsigned i = 0; i < 4u; ++i) {
+            if (!(mask & (1u << i))) continue;
+            ++count;
+        }
+        if (count >= 4u) return false;
+        for (unsigned i = 0; i < count; ++i) {
+            unsigned corner = (record >> (2u * (i + 1u))) & 3u;
+            if (decoded_mask & (1u << corner)) return false;
+            decoded_mask |= 1u << corner;
+            if (corner != sequence[i]) prefix = false;
+        }
+        if (decoded_mask != mask) return false;
+        type = prefix ? (CellType)(CELL_IRIS_LOCKED_0 + count)
+                      : (CellType)(CELL_IRIS_INVALID_1 + mask - 1u);
+    }
+    cell->type = type;
+    cell->captive_iris_index = (uint8_t)(index + 1u);
+    return true;
+}
+
 bool captive_iris_mark_locked(MapCell *cell) {
     if (!cell || (cell->captive_code & 0x7Fu) != 0x44u ||
         cell->gm_source_type == UINT16_MAX ||
         cell->gm_selector == UINT16_MAX)
         return false;
     cell->type = CELL_IRIS_LOCKED_0;
+    cell->captive_iris_index = 0u;
     return true;
 }
 
@@ -100,7 +130,13 @@ bool captive_iris_press(MapCell *cell, unsigned corner) {
     /* Index 8 corresponds to the documented first-base walkthrough order.
      * The index for other bases must come from their runtime records. */
     uint8_t sequence[4];
-    return captive_iris_sequence_from_record(0x8000u, sequence) &&
+    uint16_t record = 0x8000u;
+    if (cell && cell->captive_iris_index) {
+        unsigned index = cell->captive_iris_index - 1u;
+        if (index >= 24u) return false;
+        record = (uint16_t)(((index & 15u) << 12u) | (index >> 4u));
+    }
+    return captive_iris_sequence_from_record(record, sequence) &&
            captive_iris_press_code(cell, corner, sequence);
 }
 

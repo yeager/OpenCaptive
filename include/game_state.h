@@ -82,6 +82,8 @@ typedef struct {
      * semantics are verified. */
     uint8_t  captive_code;
     uint8_t  captive_aux;
+    /* Zero means unknown. Otherwise this is the CAPPO iris index plus one. */
+    uint8_t  captive_iris_index;
     /* GM's translator inputs, retained when the native generator can prove
      * them. A copied CAPPO map has no source map, so both fields are UINT16_MAX
      * unless they can be reconstructed from its authenticated GM parameters. */
@@ -324,6 +326,8 @@ void game_state_update_native_ticks(GameState *gs, GameNativeTickClock *clock,
 bool game_state_new_captive_dos_handoff(GameState *gs,
                                         const uint8_t *memory,
                                         size_t memory_size);
+bool game_state_new_captive_dos_handoff_at(GameState *gs,
+    const uint8_t *memory, size_t memory_size, uint16_t ds_segment);
 /* Import an already-generated live CAPPO dungeon map from a caller-owned
  * runtime image. The active DS is explicit; unresolved GM inputs remain zero
  * and the current campaign mission is retained. */

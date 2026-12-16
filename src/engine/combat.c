@@ -69,7 +69,8 @@ CaptiveImportResult combat_import_captive_gm_entities_checked(GameState *gs, Cre
     for (int y = 0; y < MAP_HEIGHT; ++y) {
         for (int x = 0; x < MAP_WIDTH; ++x) {
             uint8_t expected = work->b[CAPTIVE_GM_OUTPUT_MAP + y * MAP_WIDTH + x];
-            if (gs->levels[0].cells[y][x].captive_code != expected) {
+            uint8_t actual = gs->levels[0].cells[y][x].captive_code;
+            if ((actual & 0x7Fu) != (expected & 0x7Fu)) {
                 free(work);
                 return CAPTIVE_IMPORT_MAP_MISMATCH;
             }

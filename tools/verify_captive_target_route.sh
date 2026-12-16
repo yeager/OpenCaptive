@@ -861,11 +861,10 @@ cleanup_harness() {
                 echo "refusing to preserve CAPPO runtime data inside the repository" >&2
                 status=2 ;;
             *)
-                if [ "$status" -eq 0 ]; then
-                    cp "$tmp_dir/out/MEMDUMP.BIN" "$preserve_path" || status=1
-                    if [ "$status" -eq 0 ]; then
-                        echo "CAPPO runtime dump preserved outside the repository: $preserve_path"
-                    fi
+                if cp "$tmp_dir/out/MEMDUMP.BIN" "$preserve_path"; then
+                    echo "CAPPO runtime dump preserved outside the repository: $preserve_path"
+                else
+                    status=1
                 fi ;;
         esac
     fi
@@ -1699,8 +1698,8 @@ PY
             fi
             if [ -n "$post_land_steps" ]; then
                 if [ "$landed_runtime" -ne 1 ] && \
-                   "$build_dir/captive_map_dump" --dungeon-handoff \
-                       "$tmp_dir/out/MEMDUMP.BIN" \
+                   "$build_dir/captive_map_dump" --dungeon-handoff-at \
+                       "$tmp_dir/out/MEMDUMP.BIN" "$navigation_ds" \
                        > "$tmp_dir/landed-map.txt" 2>/dev/null; then
                     map_summary=$(sed -n '1p' "$tmp_dir/landed-map.txt")
                     case "$map_summary" in *"player=("*) landed_runtime=1 ;; esac
@@ -1745,8 +1744,8 @@ PY
                             echo "CAPPO active raw map window after $step:"
                             cat "$tmp_dir/active-map.txt"
                         fi
-                        if "$build_dir/captive_map_dump" --dungeon-handoff \
-                            "$tmp_dir/out/MEMDUMP.BIN" \
+                        if "$build_dir/captive_map_dump" --dungeon-handoff-at \
+                            "$tmp_dir/out/MEMDUMP.BIN" "$navigation_ds" \
                             > "$tmp_dir/landed-map.txt" 2>/dev/null; then
                             sed -n '1,2p' "$tmp_dir/landed-map.txt"
                         fi
@@ -1830,8 +1829,8 @@ PY
                         echo "CAPPO active raw map window after scan $scan:"
                         cat "$tmp_dir/active-map.txt"
                     fi
-                    if "$build_dir/captive_map_dump" --dungeon-handoff \
-                        "$tmp_dir/out/MEMDUMP.BIN" \
+                    if "$build_dir/captive_map_dump" --dungeon-handoff-at \
+                        "$tmp_dir/out/MEMDUMP.BIN" "$navigation_ds" \
                         > "$tmp_dir/landed-map.txt" 2>/dev/null; then
                         map_summary=$(sed -n '1p' "$tmp_dir/landed-map.txt")
                         case "$map_summary" in
@@ -1910,8 +1909,8 @@ PY
                     land_state_line=$(python3 tools/check_captive_navigation_phase.py \
                         "$tmp_dir/out/MEMDUMP.BIN")
                     echo "After raw hardware scan $scan: $land_state_line"
-                    if "$build_dir/captive_map_dump" --dungeon-handoff \
-                        "$tmp_dir/out/MEMDUMP.BIN" > "$tmp_dir/landed-map.txt" 2>/dev/null; then
+                    if "$build_dir/captive_map_dump" --dungeon-handoff-at \
+                        "$tmp_dir/out/MEMDUMP.BIN" "$navigation_ds" > "$tmp_dir/landed-map.txt" 2>/dev/null; then
                         map_summary=$(sed -n '1p' "$tmp_dir/landed-map.txt")
                         case "$map_summary" in
                             *"player=("*)
@@ -1986,8 +1985,8 @@ PY
                     land_state_line=$(python3 tools/check_captive_navigation_phase.py \
                         "$tmp_dir/out/MEMDUMP.BIN")
                     echo "After post-LAND mouse command $command: $land_state_line"
-                    if "$build_dir/captive_map_dump" --dungeon-handoff \
-                        "$tmp_dir/out/MEMDUMP.BIN" > "$tmp_dir/landed-map.txt" 2>/dev/null; then
+                    if "$build_dir/captive_map_dump" --dungeon-handoff-at \
+                        "$tmp_dir/out/MEMDUMP.BIN" "$navigation_ds" > "$tmp_dir/landed-map.txt" 2>/dev/null; then
                         map_summary=$(sed -n '1p' "$tmp_dir/landed-map.txt")
                         case "$map_summary" in
                             *"player=("*)
@@ -1999,8 +1998,8 @@ PY
                     fi
                 done
             fi
-            if "$build_dir/captive_map_dump" --dungeon-handoff \
-                "$tmp_dir/out/MEMDUMP.BIN" \
+            if "$build_dir/captive_map_dump" --dungeon-handoff-at \
+                "$tmp_dir/out/MEMDUMP.BIN" "$navigation_ds" \
                 > "$tmp_dir/landed-map.txt" 2>/dev/null; then
                 map_summary=$(sed -n '1p' "$tmp_dir/landed-map.txt")
                 case "$map_summary" in
@@ -2013,7 +2012,7 @@ PY
                 if "$build_dir/captive_map_dump" \
                     "$tmp_dir/out/MEMDUMP.BIN" "$navigation_ds" \
                     > "$tmp_dir/active-map.txt" 2>/dev/null; then
-                    echo "CAPPO active DS:$navigation_ds map observed, but it does not pass the DGROUP:0E3F GM handoff gate"
+                    echo "CAPPO active DS:$navigation_ds map observed, but it does not pass the GM handoff gate"
                     if "$build_dir/captive_map_dump" --raw-window \
                         "$tmp_dir/out/MEMDUMP.BIN" "$navigation_ds" \
                         > "$tmp_dir/active-map-window.txt" 2>/dev/null; then
@@ -2047,8 +2046,8 @@ PY
                         send_live_scan "$scan"
                         land_state_line=$(python3 tools/check_captive_navigation_phase.py \
                             "$tmp_dir/out/MEMDUMP.BIN")
-                        if "$build_dir/captive_map_dump" --dungeon-handoff \
-                            "$tmp_dir/out/MEMDUMP.BIN" \
+                        if "$build_dir/captive_map_dump" --dungeon-handoff-at \
+                            "$tmp_dir/out/MEMDUMP.BIN" "$navigation_ds" \
                             > "$tmp_dir/landed-map.txt" 2>/dev/null; then
                             map_summary=$(sed -n '1p' "$tmp_dir/landed-map.txt")
                             echo "After scan $scan: $map_summary"
@@ -2074,8 +2073,8 @@ PY
                         land_state_line=$(python3 tools/check_captive_navigation_phase.py \
                             "$tmp_dir/out/MEMDUMP.BIN")
                         echo "After mouse command $command: $land_state_line"
-                        if "$build_dir/captive_map_dump" --dungeon-handoff \
-                            "$tmp_dir/out/MEMDUMP.BIN" \
+                        if "$build_dir/captive_map_dump" --dungeon-handoff-at \
+                            "$tmp_dir/out/MEMDUMP.BIN" "$navigation_ds" \
                             > "$tmp_dir/landed-map.txt" 2>/dev/null; then
                             sed -n '1p' "$tmp_dir/landed-map.txt"
                         fi

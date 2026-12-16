@@ -8,6 +8,17 @@ static bool range_inside(size_t offset, size_t length, size_t size) {
     return offset <= size && length <= size - offset;
 }
 
+bool captive_dos_iris_record_read(const uint8_t *memory, size_t memory_size,
+    uint16_t ds_segment, unsigned ordinal, uint16_t *position, uint16_t *record) {
+    size_t at = (size_t)ds_segment * 16u + CAPTIVE_DOS_IRIS_RECORD_OFFSET +
+                (size_t)ordinal * 4u;
+    if (!memory || !position || !record || ordinal >= CAPTIVE_DOS_IRIS_RECORD_COUNT ||
+        !range_inside(at, 4u, memory_size)) return false;
+    *position = (uint16_t)(memory[at] | ((uint16_t)memory[at + 1u] << 8u));
+    *record = (uint16_t)(memory[at + 2u] | ((uint16_t)memory[at + 3u] << 8u));
+    return true;
+}
+
 bool captive_dos_step_records_decode(const uint8_t *memory, size_t memory_size,
                                      uint16_t ds_segment, CaptiveStepRecords *out) {
     size_t base = (size_t)ds_segment * 16U;
@@ -187,16 +198,38 @@ bool captive_dos_dungeon_handoff_decode(const uint8_t *memory,
                                         size_t memory_size,
                                         CaptiveDosMapState *map,
                                         CaptiveDosGmParams *params) {
+    return captive_dos_dungeon_handoff_decode_at(memory, memory_size,
+        CAPTIVE_DOS_DGROUP_SEGMENT, map, params);
+}
+
+bool captive_dos_dungeon_handoff_decode_at(const uint8_t *memory,
+    size_t memory_size, uint16_t ds_segment, CaptiveDosMapState *map,
+    CaptiveDosGmParams *params) {
     if (!map || !params ||
-        !captive_dos_map_decode(memory, memory_size,
-                                CAPTIVE_DOS_DGROUP_SEGMENT, map) ||
+        !captive_dos_map_decode(memory, memory_size, ds_segment, map) ||
         !captive_dos_gm_params_decode(memory, memory_size, params))
         return false;
+    if (ds_segment != CAPTIVE_DOS_DGROUP_SEGMENT) {
+        /* A relocated navigation buffer can occupy the same offsets.
+         * Require dungeon geometry before attempting the full GM comparison
+         * performed by the native importer. */
+        size_t walls = 0u, floors = 0u;
+        for (size_t i = 0; i < CAPTIVE_DOS_MAP_SIZE; ++i) {
+            uint8_t code = map->cells[i] & 0x7Fu;
+            walls += code == 0x1Eu;
+            floors += code == 0u;
+        }
+        if (walls < 32u || floors < 4u) return false;
+    }
     /* GM selects its boundary entry from the parameter-dependent map passes;
      * the output byte is not constant across generator branches. Require a
      * boundary player candidate here. The native importer authenticates the
      * exact selected coordinate and every map byte by regenerating GM output. */
-    return map->player_y == 0u && map->cells[map->player_x] != 0u;
+    size_t position = (size_t)map->player_y * CAPTIVE_DOS_MAP_WIDTH +
+                      map->player_x;
+    return (map->player_y == 0u && map->cells[position] != 0u) ||
+           (ds_segment != CAPTIVE_DOS_DGROUP_SEGMENT &&
+            (map->cells[position] & 0x7Fu) == 0x2Eu);
 }
 
 bool captive_dos_dungeon_snapshot_decode(const uint8_t *memory,

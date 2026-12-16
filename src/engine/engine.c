@@ -463,17 +463,43 @@ void game_state_update_native_move_cooldown(GameState *gs,
     if (gs->move_cooldown == 0) clock->remainder_ms = 0;
 }
 
+static bool restore_captive_iris_records(DungeonLevel *level,
+    const uint8_t *memory, size_t size, uint16_t ds) {
+    for (unsigned i = 0; i < CAPTIVE_DOS_IRIS_RECORD_COUNT; ++i) {
+        uint16_t position, record;
+        if (!captive_dos_iris_record_read(memory, size, ds, i, &position, &record))
+            return false;
+        if (!position && !record) continue;
+        unsigned x = position & 255u, y = position >> 8u;
+        if (x >= MAP_WIDTH || y >= MAP_HEIGHT) continue;
+        MapCell *cell = &level->cells[y][x];
+        unsigned kind = cell->captive_code & 0x6Fu;
+        if (kind != 0x42u && kind != 0x44u) continue;
+        if (cell->captive_iris_index ||
+            !captive_iris_restore_record(cell, record,
+                                        (cell->captive_code & 0x10u) != 0u))
+            return false;
+    }
+    return true;
+}
+
 bool game_state_new_captive_dos_handoff(GameState *gs,
                                         const uint8_t *memory,
                                         size_t memory_size) {
+    return game_state_new_captive_dos_handoff_at(gs, memory, memory_size,
+                                                CAPTIVE_DOS_DGROUP_SEGMENT);
+}
+
+bool game_state_new_captive_dos_handoff_at(GameState *gs,
+    const uint8_t *memory, size_t memory_size, uint16_t ds_segment) {
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->mission < 1 ||
         gs->mission > 10)
         return false;
 
     CaptiveDosMapState source;
     CaptiveDosGmParams params;
-    if (!captive_dos_dungeon_handoff_decode(memory, memory_size,
-                                             &source, &params))
+    if (!captive_dos_dungeon_handoff_decode_at(memory, memory_size,
+                                             ds_segment, &source, &params))
         return false;
 
     DungeonLevel imported;
@@ -484,15 +510,21 @@ bool game_state_new_captive_dos_handoff(GameState *gs,
     DungeonLevel generated;
     int generated_entry_x = -1, generated_entry_y = -1;
     uint16_t return_target;
-    if (captive_gm_build_level_with_return_target(&generated, &params, false,
+    bool at_landing = (source.cells[source.player_y * MAP_WIDTH + source.player_x]
+                       & 0x7Fu) == 0x2Eu;
+    if (captive_gm_build_level_with_return_target(&generated, &params, at_landing,
             &generated_entry_x, &generated_entry_y, &return_target) != 0 ||
-        generated_entry_x != source.player_x || generated_entry_y != 0)
+        generated_entry_x != source.player_x || generated_entry_y != source.player_y)
         return false;
     for (int y = 0; y < MAP_HEIGHT; ++y)
-        for (int x = 0; x < MAP_WIDTH; ++x)
-            if (imported.cells[y][x].captive_code !=
-                generated.cells[y][x].captive_code)
+        for (int x = 0; x < MAP_WIDTH; ++x) {
+            uint8_t actual = imported.cells[y][x].captive_code;
+            uint8_t expected = generated.cells[y][x].captive_code;
+            /* CAPPO changes the high marker bit on multiple cells during
+             * LAND. The generated cell code remains in the low seven bits. */
+            if ((actual & 0x7Fu) != (expected & 0x7Fu))
                 return false;
+        }
     for (int y = 0; y < MAP_HEIGHT; ++y)
         for (int x = 0; x < MAP_WIDTH; ++x) {
             imported.cells[y][x].gm_source_type =
@@ -502,10 +534,16 @@ bool game_state_new_captive_dos_handoff(GameState *gs,
             imported.cells[y][x].captive_aux =
                 generated.cells[y][x].captive_aux;
         }
+    CaptiveStepRecords step_records;
+    if (!captive_dos_step_records_decode(memory, memory_size, ds_segment,
+                                         &step_records) ||
+        !restore_captive_iris_records(&imported, memory, memory_size, ds_segment))
+        return false;
     /* GM's parameter-dependent boundary entry is authenticated by the exact
      * generated-map comparison above. CAPPO's generic wall predicate may
      * classify that raw generator marker as solid, so open the verified entry. */
-    imported.cells[source.player_y][source.player_x].type = CELL_FLOOR;
+    if (!captive_iris_is_open(imported.cells[source.player_y][source.player_x].type))
+        imported.cells[source.player_y][source.player_x].type = CELL_FLOOR;
 
     /* Commit only after the entire source handoff has passed validation. */
     gs->levels[0] = imported;
@@ -519,7 +557,7 @@ bool game_state_new_captive_dos_handoff(GameState *gs,
     gs->captive_gm_dx = params.dx;
     gs->captive_return_target = return_target;
     gs->captive_route_index = 0u;
-    memset(&gs->captive_step_records, 0, sizeof(gs->captive_step_records));
+    gs->captive_step_records = step_records;
     gs->party_x = source.player_x;
     gs->party_y = source.player_y;
     gs->party_dir = captive_native_direction(source.facing);
@@ -590,9 +628,13 @@ bool game_state_new_captive_dos_snapshot(GameState *gs,
             live->captive_aux = original->captive_aux;
         }
     }
+    if (!restore_captive_iris_records(&imported, memory, memory_size, ds_segment))
+        return false;
+
     /* The original dungeon runtime may be several steps past GM's boundary
      * marker. Keep the authenticated live player cell walkable regardless. */
-    imported.cells[source.player_y][source.player_x].type = CELL_FLOOR;
+    if (!captive_iris_is_open(imported.cells[source.player_y][source.player_x].type))
+        imported.cells[source.player_y][source.player_x].type = CELL_FLOOR;
 
     gs->levels[0] = imported;
     gs->num_levels = 1;
