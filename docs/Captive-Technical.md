@@ -3744,3 +3744,6 @@ dungeon position.
 F5 exports an optional cross-save only after the native save succeeds.
 F5, F6 and F9 ignore key repeats. A thumbnail failure leaves the native save
 available, and a failed load preserves the current game state.
+
+Native dungeon quick-save and quick-load show a brief on-screen confirmation
+or error. The SDL flow check verifies the successful save and load notices.

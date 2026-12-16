@@ -1634,6 +1634,17 @@ static struct {
 static int msg_history_count;
 static int msg_scroll_offset;
 
+static char captive_save_notice[64];
+static uint32_t captive_save_notice_color;
+static uint64_t captive_save_notice_until;
+
+static void captive_show_save_notice(const char *text, uint32_t color) {
+    snprintf(captive_save_notice, sizeof(captive_save_notice), "%s", text);
+    captive_save_notice_color = color;
+    captive_save_notice_until = SDL_GetTicks() + 1800u;
+}
+
+
 static void msg_push(const char *text, uint32_t color) {
     for (int i = MSG_LOG_SIZE - 1; i > 0; i--) msg_log[i] = msg_log[i-1];
     snprintf(msg_log[0].text, sizeof(msg_log[0].text), "%s", text);
@@ -3547,9 +3558,10 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             if (!save_path_for_write(app_save_directory, leaf, path, sizeof(path)) ||
                 !save_game(gs, &creatures, &puzzles, path)) {
                 fprintf(stderr, "Could not write Captive save\n");
-                msg_push(_("Could not save game"), 0xFFFF4444);
+                captive_show_save_notice(_("Could not save game"), 0xFFFF4444);
                 return;
             }
+            captive_show_save_notice(_("Game saved"), 0xFFFFFF44);
             if (!save_game_write_thumbnail(path, framebuffer,
                                            CAPTIVE_ORIGINAL_WIDTH,
                                            CAPTIVE_ORIGINAL_HEIGHT))
@@ -3580,9 +3592,10 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             if (!save_path_for_read(app_save_directory, leaf, path, sizeof(path)) ||
                 !load_game(gs, &creatures, &puzzles, path)) {
                 fprintf(stderr, "Could not load Captive save\n");
-                msg_push(_("Could not load game"), 0xFFFF4444);
+                captive_show_save_notice(_("Could not load game"), 0xFFFF4444);
                 return;
             }
+            captive_show_save_notice(_("Game loaded"), 0xFFFFFF44);
             /* Discard elapsed host time accumulated while playing the old position. */
             memset(&captive_native_move_clock, 0, sizeof(captive_native_move_clock));
             memset(&captive_native_tick_clock, 0, sizeof(captive_native_tick_clock));
@@ -4818,6 +4831,12 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 5u &&
                        gs.move_cooldown == 0u) {
+                if (strcmp(captive_save_notice, _("Game saved")) != 0) {
+                    fprintf(stderr, "Native save feedback missing\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
                 const SDL_Keycode keys[] = {SDLK_RIGHT};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 6u;
@@ -4834,6 +4853,12 @@ int main(int argc, char *argv[]) {
                        gs.mode == STATE_GAME &&
                        gs.party_x == captive_flow_check_saved_x &&
                        gs.party_y == captive_flow_check_saved_y) {
+                if (strcmp(captive_save_notice, _("Game loaded")) != 0) {
+                    fprintf(stderr, "Native load feedback missing\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
                 captive_flow_check_stage = 8u;
                 printf("Flow check: exercising first-base iris through SDL mouse input\n");
             } else if (!captive_continue_check_requested &&
@@ -7476,6 +7501,13 @@ int main(int argc, char *argv[]) {
 
             if (custom.replay_record)
                 replay.seed = gs.mission_seed;
+        }
+
+        if (gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME &&
+            !captive_live_session_active &&
+            SDL_GetTicks() < captive_save_notice_until) {
+            draw_centered(framebuffer, frame_width, frame_height, frame_height - 10,
+                          captive_save_notice, captive_save_notice_color, 1);
         }
 
         if (runtime_popup.open && gs.mode == STATE_GAME)
