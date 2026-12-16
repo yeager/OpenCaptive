@@ -172,6 +172,25 @@ static void test_native_captive_landing_round_trip(void) {
     assert(loaded.captive_gm_ax == 2 && loaded.captive_gm_bx == 42);
 }
 
+static void test_native_movement_preserves_raw_cell_marker(void) {
+    GameState gs;
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&gs, 1, 2, 42, 2, 0));
+    int x = gs.party_x, y = gs.party_y;
+    assert(y + 2 < MAP_HEIGHT);
+    MapCell *marked = &gs.levels[0].cells[y + 1][x];
+    MapCell *next = &gs.levels[0].cells[y + 2][x];
+    marked->type = next->type = CELL_FLOOR;
+    marked->gm_source_type = next->gm_source_type = 0;
+    marked->captive_code = 0x9Eu;
+    marked->flags = 0x80u;
+    next->captive_code = 0x20u;
+    assert(game_state_move_party(&gs, 0, 1));
+    assert(game_state_move_party(&gs, 0, 1));
+    assert((marked->flags & 0x80u) != 0u);
+    assert((next->flags & 0x80u) != 0u);
+}
+
 static void test_additional_native_bases_round_trip(void) {
     static GameState saved, loaded;
     static CreatureList creatures, loaded_creatures;
@@ -1106,6 +1125,7 @@ int main(void) {
     test_save_header_identifies_dungeon_continue();
     test_round_trip();
     test_native_captive_landing_round_trip();
+    test_native_movement_preserves_raw_cell_marker();
     test_additional_native_bases_round_trip();
     test_native_captive_moved_party_round_trip();
     test_imported_captive_handoff_round_trip();

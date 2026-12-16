@@ -3687,6 +3687,11 @@ Other `0x2E` cells and markers with the occupancy bit remain blocked. This is
 a native compatibility decision that makes returning to the landing cell
 possible. The original departure interaction still needs verification.
 
+When leaving a GM cell, native movement restores the cell's original high
+bit from its raw code. This preserves an existing cell marker while the
+party moves through a marked, traversable cell. The party position remains
+the authoritative location for saving and loading.
+
 ### Additional native landing routes
 
 The E240/C9D9 handoff calculation now applies to every accepted Mission 0001

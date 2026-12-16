@@ -192,7 +192,8 @@ static bool new_captive_mission_with_gm(
     int result = at_landing
         ? captive_gm_build_level_with_landing(generated, &params, &entry_x, &entry_y)
         : captive_gm_build_level_with_params(generated, &params, &entry_x, &entry_y);
-    if (result == 0 && at_landing) {
+    if (result == 0 && at_landing && entry_x >= 0 && entry_x < MAP_WIDTH &&
+        entry_y >= 0 && entry_y < MAP_HEIGHT) {
         generated->cells[entry_y][entry_x].type = CELL_FLOOR;
         generated->cells[entry_y][entry_x].flags |= 0x80u;
     }
@@ -310,7 +311,10 @@ bool game_state_move_party(GameState *gs, int dx, int dy) {
         MapCell *origin = &gs->levels[gs->current_level].cells[gs->party_y][gs->party_x];
         MapCell *target = &gs->levels[gs->current_level].cells[y][x];
         if (origin->gm_source_type != UINT16_MAX) {
-            origin->flags &= (uint8_t)~0x80u;
+            /* The raw GM cell may already carry its own marker bit. Restore
+             * that bit when the party leaves instead of erasing it. */
+            origin->flags = (uint8_t)((origin->flags & (uint8_t)~0x80u) |
+                                      (origin->captive_code & 0x80u));
             target->flags |= 0x80u;
         }
     }
