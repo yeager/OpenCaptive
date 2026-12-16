@@ -310,10 +310,10 @@ bool renderer_map_point(int window_w, int window_h, int output_w, int output_h,
     }
     float logical_texture_w = (float)texture_w / texture_scale;
     float logical_texture_h = (float)texture_h / texture_scale;
-    /* Shift a widescreen texture back to canvas space so callers can use native
-     * 320x200 hit boxes regardless of pillar width. */
-    float cx = tx - (logical_texture_w - canvas_w) / 2.0f;
-    float cy = ty - (logical_texture_h - canvas_h) / 2.0f;
+    /* renderer_present stretches the canvas across the widescreen texture.
+     * Undo that horizontal scaling to recover native hit-box coordinates. */
+    float cx = tx * (float)canvas_w / logical_texture_w;
+    float cy = ty * (float)canvas_h / logical_texture_h;
     if (cx < 0.0f || cx >= canvas_w || cy < 0.0f || cy >= canvas_h) return false;
     *canvas_x = cx;
     *canvas_y = cy;

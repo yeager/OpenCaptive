@@ -250,18 +250,10 @@ static bool captive_flow_push_canvas_click(const OpenCaptiveRenderer *renderer,
         scale = (float)(int)scale;
     if (!(scale > 0.0f)) return false;
 
-    float texture_scale = (float)renderer->texture_height /
-                          (float)renderer->canvas_height;
-    if (texture_scale >= 2.0f &&
-        fabsf(texture_scale - roundf(texture_scale)) < 0.001f)
-        texture_scale = roundf(texture_scale);
-    else
-        texture_scale = 1.0f;
-    float logical_texture_w = (float)renderer->texture_width / texture_scale;
-    float texture_x = (canvas_x +
-                       (logical_texture_w - renderer->canvas_width) / 2.0f) *
-                      texture_scale;
-    float texture_y = canvas_y * texture_scale;
+    /* Match renderer_present's stretched widescreen upload, including HD
+     * textures, before converting output pixels to window points. */
+    float texture_x = canvas_x * (float)renderer->texture_width / renderer->canvas_width;
+    float texture_y = canvas_y * (float)renderer->texture_height / renderer->canvas_height;
     float output_x = (output_w - renderer->texture_width * scale) / 2.0f +
                      texture_x * scale;
     float output_y = (output_h - renderer->texture_height * scale) / 2.0f +

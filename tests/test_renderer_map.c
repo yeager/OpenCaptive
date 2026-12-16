@@ -60,18 +60,24 @@ static void test_launcher_canvas_not_floored(void) {
     assert(near(cx, 480.0f) && near(cy, 300.0f));
 }
 
-/* Widescreen: the texture is wider than the canvas, pillar-boxing the 320-wide
- * canvas inside a 384-wide texture.  A canvas hit box must still resolve to
- * native 320-space coordinates. */
+/* Widescreen presentation stretches the canvas to the texture width.
+ * Check off-centre controls as well as the centre on a HiDPI display. */
 static void test_widescreen_texture_maps_to_canvas(void) {
     float cx = -1, cy = -1;
-    /* texture 384x200 at 4x -> 1536x800 output, centred in a 1536x800 window.
-     * Canvas centre (160,100) sits at texture (160 + 32, 100) = (192,100),
-     * i.e. window (192*4, 100*4) = (768,400). */
-    bool ok = renderer_map_point(1536, 800, 1536, 800, 384, 200, 320, 200,
+    bool ok = renderer_map_point(1536, 800, 3072, 1600, 384, 200, 320, 200,
                                  false, 768.0f, 400.0f, &cx, &cy);
-    assert(ok);
-    assert(near(cx, 160.0f) && near(cy, 100.0f));
+    assert(ok && near(cx, 160.0f) && near(cy, 100.0f));
+    ok = renderer_map_point(1536, 800, 3072, 1600, 384, 200, 320, 200,
+                            false, 288.0f, 296.0f, &cx, &cy);
+    assert(ok && near(cx, 60.0f) && near(cy, 74.0f));
+    /* At 3x upload the integer scale is 2, with bars at (192,100)
+     * window points and 3.6 by 3 points per canvas pixel. */
+    ok = renderer_map_point(1536, 800, 3072, 1600, 1152, 600, 320, 200,
+                            true, 408.0f, 322.0f, &cx, &cy);
+    assert(ok && near(cx, 60.0f) && near(cy, 74.0f));
+    ok = renderer_map_point(1536, 800, 3072, 1600, 384, 200, 320, 200,
+                            false, 768.0f, -1.0f, &cx, &cy);
+    assert(!ok);
 }
 
 /* The actual Captive HD path uploads a 3x xBRZ framebuffer.  The navigation
