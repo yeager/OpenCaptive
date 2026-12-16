@@ -190,6 +190,15 @@ bool captive_navigation_flight_start(
     const CaptiveNavigationPointSets *points,
     const uint16_t direction_thresholds[
         CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT]) {
+    return captive_navigation_flight_start_from(flight, route_index, points,
+        direction_thresholds, 0x00008000u, 0x00008000u, 0x0040u);
+}
+
+bool captive_navigation_flight_start_from(
+    CaptiveNavigationFlight *flight, uint16_t route_index,
+    const CaptiveNavigationPointSets *points,
+    const uint16_t direction_thresholds[CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT],
+    uint32_t ship_x_16_16, uint32_t ship_y_16_16, uint16_t heading) {
     if (!flight || !points || !direction_thresholds || route_index == 0u ||
         route_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT)
         return false;
@@ -203,9 +212,9 @@ bool captive_navigation_flight_start(
     flight->point_y = point.y;
     flight->target_x = point.x;
     flight->target_y = point.y;
-    flight->ship_x_16_16 = 0x00008000u;
-    flight->ship_y_16_16 = 0x00008000u;
-    flight->heading = 0x0040u;
+    flight->ship_x_16_16 = ship_x_16_16;
+    flight->ship_y_16_16 = ship_y_16_16;
+    flight->heading = heading;
     flight_set_heading(flight, direction_thresholds);
     return true;
 }

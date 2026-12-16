@@ -27,6 +27,7 @@ typedef struct {
     int cursor_x, cursor_y;
     /* CAPPO's signed 16.16 ship coordinates, stored as raw 32-bit words. */
     uint32_t ship_world_x_16_16, ship_world_y_16_16;
+    uint16_t ship_heading;
     /* CAPPO's independently verified view transform. The screen cursor is
      * fixed while the original arrow keys pan these map offsets. */
     CaptiveDosNavigationState navigation;

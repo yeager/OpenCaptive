@@ -158,6 +158,7 @@ static bool captive_landing_requested;
 static void captive_native_publish_flight_position(void) {
     captive_holamap.ship_world_x_16_16 = captive_native_flight.ship_x_16_16;
     captive_holamap.ship_world_y_16_16 = captive_native_flight.ship_y_16_16;
+    captive_holamap.ship_heading = captive_native_flight.heading;
 }
 
 /* Drop every native arrival token when returning to the map. A new ORBIT
@@ -845,11 +846,14 @@ static bool captive_holamap_orbit(GameState *gs) {
         if (!captive_transit_tables_valid ||
             !captive_holamap.navigation_points_valid ||
             !holamap_set_flight_target(&captive_holamap) ||
-            !captive_navigation_flight_start(
+            !captive_navigation_flight_start_from(
                 &captive_native_flight,
                 captive_holamap.flight_target_index,
                 &captive_holamap.navigation_points,
-                captive_transit_tables.direction_thresholds))
+                captive_transit_tables.direction_thresholds,
+                captive_holamap.ship_world_x_16_16,
+                captive_holamap.ship_world_y_16_16,
+                captive_holamap.ship_heading))
             return false;
         captive_native_flight_active = true;
         captive_native_publish_flight_position();

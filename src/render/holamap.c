@@ -36,6 +36,7 @@ void holamap_init(Holamap *hm, uint32_t mission_seed) {
     /* CAPPO initializes each 16.16 ship coordinate to 0x00008000. */
     hm->ship_world_x_16_16 = 0x00008000u;
     hm->ship_world_y_16_16 = 0x00008000u;
+    hm->ship_heading = 0x0040u;
     /* No reference-frame selector: screenshots are not map zoom states. */
     hm->navigation = (CaptiveDosNavigationState){
         .scale = 8,

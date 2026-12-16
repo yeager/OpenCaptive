@@ -132,6 +132,11 @@ bool captive_navigation_flight_start(
     const CaptiveNavigationPointSets *points,
     const uint16_t direction_thresholds[
         CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT]);
+bool captive_navigation_flight_start_from(
+    CaptiveNavigationFlight *flight, uint16_t route_index,
+    const CaptiveNavigationPointSets *points,
+    const uint16_t direction_thresholds[CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT],
+    uint32_t ship_x_16_16, uint32_t ship_y_16_16, uint16_t heading);
 bool captive_navigation_flight_update(
     CaptiveNavigationFlight *flight,
     const uint16_t direction_thresholds[

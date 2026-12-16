@@ -458,6 +458,12 @@ static void test_authentic_linked_flight_route(void) {
     assert(captive_navigation_flight_update(&flight, direction_thresholds,
                                            step_thresholds, orbit_table));
     assert(flight.orbit_angle == 2u);
+    /* A subsequent route starts at the current ship position and heading. */
+    assert(captive_navigation_flight_start_from(&flight, 1u, &points,
+        direction_thresholds, 0x01238000u, 0xFF218000u, 0x002Au));
+    assert(flight.ship_x_16_16 == 0x01238000u);
+    assert(flight.ship_y_16_16 == 0xFF218000u);
+    assert(flight.heading == 0x002Au && flight.phase == 1u);
 }
 
 int main(void) {

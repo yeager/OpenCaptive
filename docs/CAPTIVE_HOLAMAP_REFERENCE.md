@@ -707,3 +707,5 @@ The orbit view reports whether a landing point must be selected, belongs to
 another route, or needs an unsupported surface mode. The same status check
 controls LAND eligibility. The native route check covers mismatched routes
 and surface modes before entering the first base.
+
+A new native orbit request now starts from the holomap’s current ship coordinates and heading. CAPPO initializes these words at navigation initialization and updates them during transit. Cancelling a route clears its flight state while retaining the last published position. The navigation unit test covers a subsequent route from a nonzero position and heading.
