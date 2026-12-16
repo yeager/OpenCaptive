@@ -928,8 +928,9 @@ void viewport_render_creatures(const GameState *gs, const CreatureList *cl,
 
     int dx_table[] = {0, 1, 0, -1};
     int dy_table[] = {-1, 0, 1, 0};
-    int lx_table[] = {-1, 0, 1, 0};
-    int ly_table[] = {0, -1, 0, 1};
+    /* Positive lateral is the party's right, as in captive_view_window_build. */
+    int lx_table[] = {1, 0, -1, 0};
+    int ly_table[] = {0, 1, 0, -1};
 
     int safe_dir = (gs->party_dir >= DIR_NORTH && gs->party_dir <= DIR_WEST)
         ? gs->party_dir : DIR_NORTH;
@@ -989,8 +990,10 @@ void viewport_render_creatures(const GameState *gs, const CreatureList *cl,
                 break;
             }
         }
-        if (visible_index < 0 || view_window.hidden[visible_index] ||
-            view_window.visible[visible_index].type == CELL_WALL)
+        if (visible_index < 0 || view_window.hidden[visible_index]) continue;
+        CellType visible_type = view_window.visible[visible_index].type;
+        if (visible_type == CELL_WALL || visible_type == CELL_DOOR ||
+            visible_type == CELL_DOOR_LOCKED || captive_iris_is_locked(visible_type))
             continue;
 
         const RangeParams *rp = &range_params[forward];

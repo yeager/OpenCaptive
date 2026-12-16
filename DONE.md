@@ -5271,3 +5271,11 @@ Cancelling a flight clears the selected map target together with the
 arrival and flight state. The published ship position remains available
 for the next route. The flow check now waits during transit before
 cancelling and verifies the map and game positions agree before retrying.
+
+
+### Dungeon sprite projection
+
+Creature positions now use the same right-hand direction as the dungeon
+view window in all four orientations. Sprites are hidden on closed doors
+and locked iris cells. Synthetic viewport tests cover both sides of each
+orientation and verify the closed-door occlusion.

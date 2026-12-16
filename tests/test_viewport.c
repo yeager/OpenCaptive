@@ -451,6 +451,48 @@ int main(void) {
                               CAPTIVE_ORIGINAL_HEIGHT);
     assert(!viewport_changed(framebuffer));
 
+    /* The view window defines positive lateral as the party's right.
+     * Rendered creatures must appear on that same side in every rotation. */
+    for (int y = 0; y < MAP_HEIGHT; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x)
+            gs.levels[0].cells[y][x].type = CELL_FLOOR;
+    static const int forward_x[4] = {0, 1, 0, -1};
+    static const int forward_y[4] = {-1, 0, 1, 0};
+    for (int dir = 0; dir < 4; ++dir) {
+        gs.party_dir = (Direction)dir;
+        int right = (dir + 1) & 3;
+        for (int side = -1; side <= 1; side += 2) {
+            creatures.creatures[0].x = gs.party_x + 2 * forward_x[dir] +
+                side * forward_x[right];
+            creatures.creatures[0].y = gs.party_y + 2 * forward_y[dir] +
+                side * forward_y[right];
+            for (size_t i = 0; i < sizeof(framebuffer) / sizeof(framebuffer[0]); ++i)
+                framebuffer[i] = 0xFF010203;
+            viewport_render_creatures(&gs, &creatures, &atlas, framebuffer,
+                                      CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+            int pixels = 0, sum_x = 0;
+            for (int y = CAPTIVE_VIEWPORT_Y; y < CAPTIVE_VIEWPORT_Y + CAPTIVE_VIEWPORT_HEIGHT; ++y)
+                for (int x = CAPTIVE_VIEWPORT_X; x < CAPTIVE_VIEWPORT_X + CAPTIVE_VIEWPORT_WIDTH; ++x)
+                    if (framebuffer[y * CAPTIVE_ORIGINAL_WIDTH + x] != 0xFF010203) {
+                        ++pixels;
+                        sum_x += x - CAPTIVE_VIEWPORT_X;
+                    }
+            assert(pixels > 0);
+            assert(side < 0 ? sum_x < pixels * (CAPTIVE_VIEWPORT_WIDTH / 2)
+                            : sum_x > pixels * (CAPTIVE_VIEWPORT_WIDTH / 2));
+            MapCell *cell = &gs.levels[0].cells[creatures.creatures[0].y]
+                                                 [creatures.creatures[0].x];
+            cell->type = CELL_DOOR;
+            for (size_t i = 0; i < sizeof(framebuffer) / sizeof(framebuffer[0]); ++i)
+                framebuffer[i] = 0xFF010203;
+            viewport_render_creatures(&gs, &creatures, &atlas, framebuffer,
+                                      CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+            assert(!viewport_changed(framebuffer));
+            cell->type = CELL_FLOOR;
+        }
+    }
+
+    gs.party_dir = DIR_NORTH;
     /* Overlapping sprites must be depth-stable rather than dependent on the
      * order in CreatureList.  The nearer creature is drawn last. */
     for (int i = 0; i < 6; ++i) atlas.alien_sheets[i] = -1;
