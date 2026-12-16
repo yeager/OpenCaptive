@@ -211,6 +211,27 @@ static void test_native_movement_preserves_raw_cell_marker(void) {
     assert(game_state_move_party(&gs, 0, 1));
     assert((marked->flags & 0x80u) != 0u);
     assert((next->flags & 0x80u) != 0u);
+
+    /* Rebuild valid GM metadata before saving. Every raw marker must be
+     * reconstructed even when it is far from the party. */
+    assert(game_state_new_captive_mission_at_landing(&gs, 1, 2, 42, 2, 0));
+    static GameState loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    assert(save_game(&gs, &creatures, &puzzles, save_path));
+    test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    int markers = 0;
+    for (int row = 0; row < MAP_HEIGHT; ++row) {
+        for (int col = 0; col < MAP_WIDTH; ++col) {
+            const MapCell *cell = &loaded.levels[0].cells[row][col];
+            if (cell->captive_code & 0x80u) {
+                ++markers;
+                assert(cell->flags & 0x80u);
+            }
+        }
+    }
+    assert(markers > 1);
 }
 
 static void test_additional_native_bases_round_trip(void) {

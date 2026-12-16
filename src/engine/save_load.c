@@ -927,6 +927,10 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                     if (fread(&restored->levels[i].cells[y][x].captive_code, 1, 1, f) != 1 ||
                         fread(&restored->levels[i].cells[y][x].captive_aux, 1, 1, f) != 1)
                         LOAD_FAIL();
+                    /* Raw map marker bits are the baseline for live party
+                     * markers, including cells away from the party. */
+                    restored->levels[i].cells[y][x].flags =
+                        restored->levels[i].cells[y][x].captive_code & 0x80u;
                 }
                 if (hdr.version >= SAVE_VERSION_GM_SOURCE) {
                     if (!read_u16_le(f,
