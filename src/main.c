@@ -47,6 +47,7 @@
 #include "dos_vga_reference.h"
 #include "captive_space_nav.h"
 #include "captive_iris.h"
+#include "captive_cappo_descriptors.h"
 #include "captive_dos_runtime.h"
 #include "captive_cappo_navigation_data.h"
 #include "captive_emulator.h"
@@ -486,7 +487,17 @@ static void captive_load_navigation_points(const DataVFS *vfs) {
     memset(&captive_transit_tables, 0, sizeof(captive_transit_tables));
     size_t exe_size = 0;
     uint8_t *exe = vfs_read_file(vfs, "CAPPO.EXE", &exe_size);
-    if (!exe) return;
+    if (!exe) {
+        (void)captive_cappo_descriptors_load(NULL, 0u);
+        return;
+    }
+    uint8_t *module = NULL;
+    size_t module_size = 0u;
+    if (captive_cappo_load_module_from_exe(exe, exe_size, &module, &module_size))
+        (void)captive_cappo_descriptors_load(module, module_size);
+    else
+        (void)captive_cappo_descriptors_load(NULL, 0u);
+    free(module);
     captive_starting_energy_valid = captive_cappo_starting_energy_from_exe(
         exe, exe_size, captive_starting_energy);
     uint16_t seed = 0;
@@ -1261,25 +1272,19 @@ static bool reload_captive_assets(TextureAtlas *atlas, const DataVFS *vfs,
     return true;
 }
 
+static char captive_reference_data_path[512];
+
+/* Reference captures belong to the local game-data directory. They are never
+ * bundled with the executable or loaded from the source checkout. */
 static unsigned char *load_verified_captive_frame(const char *relative,
                                                   int *width, int *height) {
+    if (!relative || !captive_reference_data_path[0]) return NULL;
+    const char *name = strrchr(relative, '/');
+    name = name ? name + 1 : relative;
     char path[1024];
-    const char *base = SDL_GetBasePath();
-    if (base) {
-        snprintf(path, sizeof(path), "%s%s", base, relative);
-        unsigned char *pixels = load_png_file(path, width, height);
-        if (pixels) return pixels;
-        snprintf(path, sizeof(path), "%s../Resources/%s", base, relative);
-        pixels = load_png_file(path, width, height);
-        if (pixels) return pixels;
-        snprintf(path, sizeof(path), "%s../share/opencaptive/%s", base, relative);
-        pixels = load_png_file(path, width, height);
-        if (pixels) return pixels;
-    }
-    snprintf(path, sizeof(path), "./%s", relative);
-    unsigned char *pixels = load_png_file(path, width, height);
-    if (pixels) return pixels;
-    snprintf(path, sizeof(path), "/usr/share/opencaptive/%s", relative);
+    int written = snprintf(path, sizeof(path), "%s/reference-frames/%s",
+                           captive_reference_data_path, name);
+    if (written < 0 || (size_t)written >= sizeof(path)) return NULL;
     return load_png_file(path, width, height);
 }
 
@@ -1490,6 +1495,7 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
                                 PuzzleList *puzzles) {
     if (!gs || !automap_state || !creatures || !puzzles ||
         captive_live_session_active || !captive_orbit_arrived ||
+        !captive_cappo_descriptors_ready() ||
         gs->mission != 1 || captive_native_flight.route_index != 1u ||
         captive_holamap.navigation.scale != 0u ||
         !holamap_landing_point_under_cursor(&captive_holamap, 1u))
@@ -3841,6 +3847,8 @@ int main(int argc, char *argv[]) {
     static GameState gs;
     game_state_init(&gs, GAME_CAPTIVE, 1);
     captive_holamap_reset(gs.mission);
+    snprintf(captive_reference_data_path, sizeof(captive_reference_data_path),
+             "%s", config.data_path);
     captive_holamap_reference = load_verified_captive_holamap(
         &captive_holamap_reference_width, &captive_holamap_reference_height);
     if (captive_holamap_reference) {

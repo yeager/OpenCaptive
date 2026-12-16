@@ -7,6 +7,7 @@ set -eu
 # Failed-run diagnostics are removed unless CAPPO_KEEP_FAILED_TEMP=1 is set.
 data_dir=${1:?usage: $0 DATA_DIR_OR_OPENCAPTIVE_ROOT [build_dir] [transit_ticks] [orbit_sweep_ticks]}
 build_dir=${2:-build}
+reference_dir=${CAPTIVE_REFERENCE_DIR:-"$data_dir/reference-frames"}
 transit_ticks=${3:-0}
 orbit_sweep_ticks=${4:-0}
 repeat_route_ticks=${CAPPO_PROBE_REPEAT_ROUTE_AFTER_PHASE6_TICKS:-0}
@@ -1168,13 +1169,13 @@ if [ "$transit_ticks" -gt 0 ]; then
                 "$tmp_dir/out/MEMDUMP.BIN"
         fi
         if "$build_dir/captive_dos_frame_check" \
-            "$tmp_dir/out/MEMDUMP.BIN" assets/captive/orbit-reference.png; then
+            "$tmp_dir/out/MEMDUMP.BIN" "$reference_dir/orbit-reference.png"; then
             matched_checkpoint=orbit
             echo "CAPPO reached the authenticated original orbit frame"
             break
         fi
         if "$build_dir/captive_dos_frame_check" \
-            "$tmp_dir/out/MEMDUMP.BIN" assets/captive/landing-transition-reference.png; then
+            "$tmp_dir/out/MEMDUMP.BIN" "$reference_dir/landing-transition-reference.png"; then
             matched_checkpoint=landing
             echo "CAPPO reached the authenticated original landing transition"
             break
@@ -1231,7 +1232,7 @@ PY
             echo "CAPPO phase 6 after the guest mouse probe: $land_state_line"
         fi
     if "$build_dir/captive_dos_frame_check" \
-        "$tmp_dir/out/MEMDUMP.BIN" assets/captive/orbit-reference.png; then
+        "$tmp_dir/out/MEMDUMP.BIN" "$reference_dir/orbit-reference.png"; then
         echo "CAPPO phase-6 frame matched the authenticated original orbit reference"
     else
         echo "CAPPO phase-6 frame did not match the authenticated original orbit reference"
@@ -1259,13 +1260,13 @@ PY
                         "$tmp_dir/out/MEMDUMP.BIN")
                     echo "After second keypad-7 observation $repeat_elapsed/$repeat_route_ticks ticks: $land_state_line"
                     if "$build_dir/captive_dos_frame_check" \
-                        "$tmp_dir/out/MEMDUMP.BIN" assets/captive/orbit-reference.png; then
+                        "$tmp_dir/out/MEMDUMP.BIN" "$reference_dir/orbit-reference.png"; then
                         echo "CAPPO runtime frame matched the authenticated orbit reference"
                     fi
                 done
             fi
             if "$build_dir/captive_dos_frame_check" \
-                "$tmp_dir/out/MEMDUMP.BIN" assets/captive/orbit-reference.png; then
+                "$tmp_dir/out/MEMDUMP.BIN" "$reference_dir/orbit-reference.png"; then
                 echo "CAPPO runtime frame matched the authenticated orbit reference"
             fi
         fi
@@ -1429,7 +1430,7 @@ PY
                         "$tmp_dir/out/MEMDUMP.BIN")
                     echo "After orbit mouse observation $orbit_mouse_elapsed/$orbit_mouse_ticks ticks: $land_state_line"
                     if "$build_dir/captive_dos_frame_check" \
-                        "$tmp_dir/out/MEMDUMP.BIN" assets/captive/orbit-reference.png; then
+                        "$tmp_dir/out/MEMDUMP.BIN" "$reference_dir/orbit-reference.png"; then
                         echo "CAPPO runtime frame matched the authenticated orbit reference"
                     fi
                 done
@@ -1467,10 +1468,10 @@ PY
                         echo "Unselected landing probe after $diagnostic_elapsed ticks: $land_state_line"
                         read_landing_marker
                         if "$build_dir/captive_dos_frame_check" \
-                            "$tmp_dir/out/MEMDUMP.BIN" assets/captive/landing-transition-reference.png; then
+                            "$tmp_dir/out/MEMDUMP.BIN" "$reference_dir/landing-transition-reference.png"; then
                             echo "Diagnostic matched the authenticated original landing transition frame"
                         elif "$build_dir/captive_dos_frame_check" \
-                            "$tmp_dir/out/MEMDUMP.BIN" assets/captive/landed-dungeon-reference.png; then
+                            "$tmp_dir/out/MEMDUMP.BIN" "$reference_dir/landed-dungeon-reference.png"; then
                             echo "Diagnostic matched the authenticated original landed dungeon frame"
                         fi
                         diagnostic_action_state=$(read_land_action_state "$land_state_line")
@@ -1639,10 +1640,10 @@ PY
                 echo "$land_state_line"
                 land_action_state=$(read_land_action_state "$land_state_line")
                 if "$build_dir/captive_dos_frame_check" \
-                    "$tmp_dir/out/MEMDUMP.BIN" assets/captive/landing-transition-reference.png; then
+                    "$tmp_dir/out/MEMDUMP.BIN" "$reference_dir/landing-transition-reference.png"; then
                     echo "CAPPO matched the authenticated original landing transition"
                 elif "$build_dir/captive_dos_frame_check" \
-                    "$tmp_dir/out/MEMDUMP.BIN" assets/captive/landed-dungeon-reference.png; then
+                    "$tmp_dir/out/MEMDUMP.BIN" "$reference_dir/landed-dungeon-reference.png"; then
                     echo "CAPPO matched the authenticated original landed dungeon frame"
                 fi
             done

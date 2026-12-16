@@ -19,6 +19,11 @@ typedef struct {
     uint16_t source_segment;
 } CaptiveDosDescriptor;
 
+typedef enum {
+    CAPTIVE_DESC_FLAG_MIRROR_H = 0x01,
+    CAPTIVE_DESC_FLAG_MASK_ZERO = 0x04,
+} CaptiveDescriptorFlag;
+
 #define CAPTIVE_DOS_PACKED_SOURCE_STRIDE 200U
 #define CAPTIVE_DOS_VIEW_STRIDE 160U
 #define CAPTIVE_DOS_VIEW_HEIGHT 112U

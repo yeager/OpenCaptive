@@ -190,37 +190,6 @@ endif()
 if(NOT ANDROID)
     add_custom_command(TARGET opencaptive POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory
-            "$<TARGET_FILE_DIR:opencaptive>/assets/menu"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_SOURCE_DIR}/assets/menu/captive-cover-v1.png"
-            "$<TARGET_FILE_DIR:opencaptive>/assets/menu/captive-cover-v1.png"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_SOURCE_DIR}/assets/menu/liberation-cover-v1.png"
-            "$<TARGET_FILE_DIR:opencaptive>/assets/menu/liberation-cover-v1.png"
-        COMMAND ${CMAKE_COMMAND} -E make_directory
-            "$<TARGET_FILE_DIR:opencaptive>/assets/captive"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_SOURCE_DIR}/assets/captive/holamap-initial.png"
-            "$<TARGET_FILE_DIR:opencaptive>/assets/captive/holamap-initial.png"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_SOURCE_DIR}/assets/captive/holamap-zoom-out.png"
-            "$<TARGET_FILE_DIR:opencaptive>/assets/captive/holamap-zoom-out.png"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_SOURCE_DIR}/assets/captive/holamap-zoom-in.png"
-            "$<TARGET_FILE_DIR:opencaptive>/assets/captive/holamap-zoom-in.png"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_SOURCE_DIR}/assets/captive/holamap-target.png"
-            "$<TARGET_FILE_DIR:opencaptive>/assets/captive/holamap-target.png"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_SOURCE_DIR}/assets/captive/orbit-reference.png"
-            "$<TARGET_FILE_DIR:opencaptive>/assets/captive/orbit-reference.png"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_SOURCE_DIR}/assets/captive/landing-transition-reference.png"
-            "$<TARGET_FILE_DIR:opencaptive>/assets/captive/landing-transition-reference.png"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_SOURCE_DIR}/assets/captive/landed-dungeon-reference.png"
-            "$<TARGET_FILE_DIR:opencaptive>/assets/captive/landed-dungeon-reference.png"
-        COMMAND ${CMAKE_COMMAND} -E make_directory
             "$<TARGET_FILE_DIR:opencaptive>/tools"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_SOURCE_DIR}/tools/dosbox-x-captive.conf"

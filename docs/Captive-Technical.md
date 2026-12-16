@@ -1401,19 +1401,13 @@ values. Both write four VGA planes when planar output is active. The executable
 also contains the original game-screen, roof, wall and door asset references.
 
 These observations validate the resource-to-framebuffer path and are useful
-for checking the PL5 decoder. The complete relocated descriptor table contains
-959 records copied from CAPPO.EXE file records 3..961 at unpacked file offset
-0x216b0 and is declared in `include/captive_cappo_descriptors.h` and defined in
-`src/data/captive_cappo_descriptors.c`. DOSBox-X
-memory dumps confirm that file record 3 is runtime `DS:00c0` record 0. The
-focused 112-entry viewport subset is in `include/captive_viewport_descriptors.h`.
-Each descriptor is 8 bytes:
-source_offset(u16), destination_offset(u16), width_bytes(u8), height(u8),
-flags(u8), source_bank(u8). The `descriptor_blit()` helper handles mirror and
-mask-zero flags. It is covered as a decoder/validation helper; the live
-viewport still uses the compatibility renderer until descriptor selection and
-original draw-order integration are recovered. A test verifies all entries
-have valid dimensions and destinations within the 160×112 viewport.
+for checking the PL5 decoder. The descriptor decoder reads 959 records from
+the authenticated local CAPPO load module at offset 0x212b0. DOSBox-X memory
+dumps confirm that its first record is runtime `DS:00c0` record 0.
+The repository contains no descriptor records. The eight-byte format is
+source offset (u16), destination offset (u16), width (u8), height (u8),
+flags (u8) and source bank (u8). The native compositor uses the decoded
+records, and unit tests use synthetic records.
 
 ### Recovered DOS dispatch boundary
 

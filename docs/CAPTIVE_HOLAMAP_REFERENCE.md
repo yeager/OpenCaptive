@@ -9,7 +9,7 @@ generated terrain, labels, stars, markers, or replacement text.
 Source capture: the supplied `CAPPO.EXE` session in DOSBox-X, after the
 original `INTRO.EXE` and `FILEPLAY.EXE` complete, showing `CAPTIVE MISSION
 0001` in the navigation/map view. The checked-in runtime asset
-`assets/captive/holamap-initial.png` is that real frame reduced 2× to the
+`<data-dir>/reference-frames/holamap-initial.png` is that real frame reduced 2× to the
 native 320×200 canvas. Its SHA-256 is
 `7ba17570145bbdb186330f5a3aeb7152e7966a7c41a279fc49d8f1ec4bf1272b`.
 Nearest-neighbour sampling preserves the original pixel values at native
@@ -477,9 +477,9 @@ batches; no game data was changed.
 
 The zoom captures are:
 
-- `assets/captive/holamap-zoom-out.png` — `NUMPAD 1`
+- `<data-dir>/reference-frames/holamap-zoom-out.png` — `NUMPAD 1`
   (`4f2dbe1f997fcbd22c5bb029cf3afd8685f5f8ef1177c9868ec5c4e6b08102bc`);
-- `assets/captive/holamap-zoom-in.png` — `NUMPAD 3`
+- `<data-dir>/reference-frames/holamap-zoom-in.png` — `NUMPAD 3`
   (`40330335de7d8daa76e2d634680f1c630be834cfb27f53951812815660c39303`).
 
 The reference set contains real CAPPO frames captured during separate
@@ -487,15 +487,15 @@ DOSBox-X sessions. It is not, by itself, proof that one replay completed the
 whole route; a replay gate must authenticate each transition from the current
 CAPPO VGA surface before OpenCaptive changes phase.
 
-- `assets/captive/holamap-target.png` — the source-authenticated Butre-route
+- `<data-dir>/reference-frames/holamap-target.png` — the source-authenticated Butre-route
   navigation frame, where the green point identifies the planet destination
   (`b068a7b898db1b9db78bab52b700a57d4248d7b2038758a5eb73d96dd0697362`);
-- `assets/captive/orbit-reference.png` — the original orbit view after
+- `<data-dir>/reference-frames/orbit-reference.png` — the original orbit view after
   `ORBIT` reaches that target (`4f483a01a6cca9f9aafa2e740294ec160c0b42a2d68f27086c4eb4e9a6495caa`);
-- `assets/captive/landing-transition-reference.png` — the original landing
+- `<data-dir>/reference-frames/landing-transition-reference.png` — the original landing
   transition after selecting the white point and pressing `LAND`
   (`2b837877f712ad70b195c0b3c45a0925eb28354e074e4d7a4ffb840e92b78205`);
-- `assets/captive/landed-dungeon-reference.png` — the original land-level
+- `<data-dir>/reference-frames/landed-dungeon-reference.png` — the original land-level
   dungeon frame, with terrain rather than water
   (`df8f1e669072e84edfbc85af26a698c8bb34eb690900ef6083cbf07eca087939`).
 

@@ -8,9 +8,10 @@ Reference: captive.atari.org Technical/ViewRendering
 
 The 19-cell traversal, ordered visibility cleanup, and the relocated DOS
 descriptor table are implemented and tested as recovery/compositor components.
-The complete table contains 959 original records and is copied from CAPPO.EXE
-file records 3..961 at unpacked offset `0x216b0`. DOSBox-X memory dumps confirm
-that file record 3 is runtime `DS:00c0` record 0. The active original-mode
+The complete table contains 959 records decoded in memory from the user's
+authenticated CAPPO.EXE load module. The module offset is `0x212b0`.
+DOSBox-X memory dumps confirm that the first decoded record is runtime
+`DS:00c0` record 0. No descriptor records are bundled. The active original-mode
 path now executes the recovered descriptor bands, but the per-cell selector
 operands and complete mission/runtime state are not yet recovered, so playable
 pixel parity is not claimed.
@@ -24,10 +25,9 @@ pixel parity is not claimed.
 
 The recovered DOS compositor builds a 160×112 work buffer. Its descriptor
 destination fields are byte offsets in that buffer; the final screen copy
-shows the first 144 pixels of every row. The complete descriptor table is
-declared in `include/captive_cappo_descriptors.h` and defined in
-`src/data/captive_cappo_descriptors.c`; the 112-entry viewport subset is kept in
-`include/captive_viewport_descriptors.h` for focused tests. The viewport bands
+shows the first 144 pixels of every row. The descriptor decoder is declared in
+`include/captive_cappo_descriptors.h` and implemented in
+`src/data/captive_cappo_descriptors.c`. Tests use synthetic records. The viewport bands
 are organized by depth:
 d4 farthest at y=45 h=35, d3 at y=37 h=49, d2 at y=25 h=70, d1 at y=9 h=98,
 full-height at y=0 h=112). Floor/ceiling strips use source bank 4 (roof

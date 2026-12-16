@@ -39,3 +39,8 @@ wiki/
 
 # Local Claude Code dev config: machine-specific absolute paths.
 .claude/
+
+# Local game screenshots and reference captures are never distributed.
+assets/captive/*.png
+assets/menu/*cover*.png
+reference-frames/

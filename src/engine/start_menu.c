@@ -478,12 +478,6 @@ static void start_menu_reset(StartMenu *menu, bool preserve_resources) {
     if (!menu->logo_img)
         menu->logo_img = load_card_image("captivelogo.png",
             &menu->logo_img_w, &menu->logo_img_h);
-    if (!menu->captive_img)
-        menu->captive_img = load_card_image("assets/menu/captive-cover-v1.png",
-            &menu->captive_img_w, &menu->captive_img_h);
-    if (!menu->liberation_img)
-        menu->liberation_img = load_card_image("assets/menu/liberation-cover-v1.png",
-            &menu->liberation_img_w, &menu->liberation_img_h);
 
     if (!menu->ttf_ready) {
         if (!TTF_WasInit()) TTF_Init();
@@ -525,6 +519,16 @@ void start_menu_check_data(StartMenu *menu, const char *data_path) {
     menu->captive_source_choice = CAPTIVE_PLATFORM_DOS;
     menu->liberation_source_choice = LIBERATION_SOURCE_NONE;
     if (!data_path || !data_path[0]) return;
+    /* Optional launcher covers are local reference images. */
+    char cover_path[1024];
+    if (!menu->captive_img && snprintf(cover_path, sizeof(cover_path),
+            "%s/reference-frames/captive-cover-v1.png", data_path) < (int)sizeof(cover_path))
+        menu->captive_img = (uint32_t *)load_png_file(
+            cover_path, &menu->captive_img_w, &menu->captive_img_h);
+    if (!menu->liberation_img && snprintf(cover_path, sizeof(cover_path),
+            "%s/reference-frames/liberation-cover-v1.png", data_path) < (int)sizeof(cover_path))
+        menu->liberation_img = (uint32_t *)load_png_file(
+            cover_path, &menu->liberation_img_w, &menu->liberation_img_h);
     DataVFS vfs;
     if (!vfs_init(&vfs, data_path)) return;
     bool dos_valid = true;

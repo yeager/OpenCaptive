@@ -3,19 +3,16 @@
 
 #include "captive_dos_descriptor.h"
 
-/*
- * Complete descriptor table used by the relocated DOS CAPPO runtime.
- *
- * The records are copied verbatim from the real CAPPO.EXE v1.06 at
- * unpacked file offset 0x216b0. The first three records at 0x21698 are
- * the file image's preceding data and are not at runtime DS:00c0.
- * DOSBox-X MEMDUMP.BIN confirms this alignment: runtime DS:00c0 is
- * executable record 3. No records below are generated or approximated.
- */
+/* Runtime records decoded from the authenticated local CAPPO load module.
+ * No original descriptor records are included in the repository. */
 #define CAPTIVE_CAPPO_DESCRIPTOR_COUNT 959
-#define CAPTIVE_CAPPO_DESCRIPTOR_FILE_RECORD_OFFSET 3
 
-extern const CaptiveDosDescriptor captive_cappo_descriptors[
+extern CaptiveDosDescriptor captive_cappo_descriptors[
     CAPTIVE_CAPPO_DESCRIPTOR_COUNT];
+
+/* The caller must authenticate the executable before passing its load module.
+ * Failure clears the previous table. */
+bool captive_cappo_descriptors_load(const uint8_t *module, size_t size);
+bool captive_cappo_descriptors_ready(void);
 
 #endif

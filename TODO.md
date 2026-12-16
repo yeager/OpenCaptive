@@ -519,7 +519,7 @@
 - [x] Run the current native Captive startup against the user's local
       `/Users/bosse/.opencaptive` root: it found the authentic Mission 0001
       navigation points and captured the opening 320×200 Holomap pixel-exact
-      against `assets/captive/holamap-initial.png`. This verifies the native
+      against `<data-dir>/reference-frames/holamap-initial.png`. This verifies the native
       startup surface only; transit, landing, dungeon handoff, and saving are
       still open.
 - [x] Provide an isolated DOSBox-X VGA profile for reproducible captures

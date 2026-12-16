@@ -5,6 +5,7 @@ set -eu
 # session. Dumps and decoded media remain in a private temporary directory.
 data_dir=${1:?usage: $0 CAPTIVE_DATA_DIR [build_dir]}
 build_dir=${2:-build}
+reference_dir=${CAPTIVE_REFERENCE_DIR:-"$data_dir/reference-frames"}
 [ -f "$data_dir/CAPTIVE.BAT" ] || {
     echo "original Captive data directory with CAPTIVE.BAT is required: $data_dir" >&2
     exit 2
@@ -91,4 +92,4 @@ cp "$tmp_dir/out/MEMDUMP.BIN" "$tmp_dir/panned.BIN"
 
 "$build_dir/captive_holamap_pan_check" "$data_dir/CAPPO.EXE" \
     "$tmp_dir/opening.BIN" "$tmp_dir/panned.BIN" \
-    assets/captive/holamap-initial.png 1663
+    "$reference_dir/holamap-initial.png" 1663

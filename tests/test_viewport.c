@@ -1,5 +1,4 @@
 #include "viewport.h"
-#include "captive_viewport_descriptors.h"
 #include "captive_cappo_descriptors.h"
 
 #include <assert.h>
@@ -17,7 +16,6 @@ static uint32_t *north_view;
 static uint32_t *left_wall_from_neighbor;
 static uint32_t *floor_ceiling_textures;
 static uint32_t *depth_sorted;
-static uint32_t *coverage;
 
 const Texture *gfx_get(const GfxData *gfx, int id) {
     if (!gfx || id < 0 || id >= gfx->num_textures) return NULL;
@@ -35,7 +33,28 @@ static bool viewport_changed(const uint32_t *framebuffer) {
     return false;
 }
 
+/* Synthetic load-module fixture. It contains no CAPPO records. */
+static void load_test_descriptors(void) {
+    const size_t offset = 0x212B0u;
+    const size_t size = offset + CAPTIVE_CAPPO_DESCRIPTOR_COUNT * 8u;
+    uint8_t *module = calloc(size, 1u);
+    assert(module);
+    module[offset] = 0x34u;
+    module[offset + 1u] = 0x12u;
+    module[offset + 4u] = 18u;
+    module[offset + 5u] = 112u;
+    module[offset + 6u] = 2u;
+    module[offset + 7u] = 4u;
+    module[size - 8u] = 0x78u;
+    module[size - 7u] = 0x56u;
+    assert(!captive_cappo_descriptors_load(module, size - 1u));
+    assert(!captive_cappo_descriptors_ready());
+    assert(captive_cappo_descriptors_load(module, size));
+    free(module);
+}
+
 int main(void) {
+    load_test_descriptors();
     TextureAtlas bank_atlas;
     memset(&bank_atlas, 0, sizeof(bank_atlas));
     bank_atlas.wall_sheets[0] = 10;
@@ -62,10 +81,9 @@ int main(void) {
     left_wall_from_neighbor = calloc(CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT, sizeof(*left_wall_from_neighbor));
     floor_ceiling_textures = calloc(CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT, sizeof(*floor_ceiling_textures));
     depth_sorted = calloc(CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT, sizeof(*depth_sorted));
-    coverage = calloc(CAPTIVE_VIEWPORT_WIDTH * CAPTIVE_VIEWPORT_HEIGHT, sizeof(*coverage));
     assert(without_ornament && wall_less_panel && north_view &&
            left_wall_from_neighbor && floor_ceiling_textures &&
-           depth_sorted && coverage);
+           depth_sorted);
     for (size_t i = 0; i < sizeof(texture_pixels) / sizeof(texture_pixels[0]); i++)
         texture_pixels[i] = 0xFF101010;
     memset(texture_indices, 1, sizeof(texture_indices));
@@ -411,73 +429,13 @@ int main(void) {
                               CAPTIVE_ORIGINAL_HEIGHT);
     assert(memcmp(depth_sorted, framebuffer, ((CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT) * sizeof(uint32_t))) == 0);
 
-    /* Verify descriptor table integrity: all 112 entries have valid
-     * dimensions, source banks, and destinations within the viewport. */
-    for (int i = 0; i < CAPTIVE_VIEWPORT_DESCRIPTOR_COUNT; i++) {
-        const CaptiveDosDescriptor *d = &captive_viewport_descriptors[i];
-        if (d->source_offset == 0xfffbU &&
-            d->destination_offset == 0xfff8U &&
-            d->width_bytes == 0xffU && d->height == 0xffU &&
-            d->flags == 0xffU) {
-            continue;
-        }
-        assert(d->width_bytes > 0 && d->width_bytes <= 20);
-        assert(d->height > 0 && d->height <= 112);
-        assert(d->source_bank <= 4);
-        int pixel_w = d->width_bytes * 8;
-        int dst_x = d->destination_offset % CAPTIVE_DOS_VIEW_STRIDE;
-        int dst_y = d->destination_offset / CAPTIVE_DOS_VIEW_STRIDE;
-        assert(dst_x >= 0 && dst_x + pixel_w <= CAPTIVE_VIEWPORT_WIDTH);
-        assert(dst_y >= 0 && dst_y + (int)d->height <= CAPTIVE_VIEWPORT_HEIGHT);
-    }
-
-    /* The renderer must consume the complete table recovered from CAPPO.EXE,
-     * while retaining byte-for-byte identity with the viewport subset used by
-     * the original compositor tests.  The remaining records include real
-     * selector targets and the executable's explicit 0xff sentinel records. */
-    assert(CAPTIVE_CAPPO_DESCRIPTOR_COUNT == 959);
-    for (int i = 0; i < CAPTIVE_VIEWPORT_DESCRIPTOR_COUNT; ++i) {
-        const CaptiveDosDescriptor *legacy = &captive_viewport_descriptors[i];
-        const CaptiveDosDescriptor *full = &captive_cappo_descriptors[i];
-        assert(memcmp(legacy, full, sizeof(*legacy)) == 0);
-    }
-    for (int i = 0; i < CAPTIVE_CAPPO_DESCRIPTOR_COUNT; ++i) {
-        const CaptiveDosDescriptor *d = &captive_cappo_descriptors[i];
-        if (d->source_offset == 0xfffbU &&
-            d->destination_offset == 0xfff8U &&
-            d->width_bytes == 0xffU && d->height == 0xffU &&
-            d->flags == 0xffU) {
-            continue;
-        }
-        assert(d->width_bytes > 0U && d->height > 0U);
-        /* The complete table also contains HUD, map, sprite and menu
-         * descriptors. Their banks and destinations legitimately extend
-         * beyond the 144x112 viewport; only the viewport subset above is
-         * constrained to that work area. */
-    }
-
-    /* Verify full viewport coverage: blitting all descriptors in order
-     * (with a non-transparent fill) must cover every pixel. */
-    memset(coverage, 0, ((CAPTIVE_VIEWPORT_WIDTH * CAPTIVE_VIEWPORT_HEIGHT) * sizeof(uint32_t)));
-    for (int i = 0; i < CAPTIVE_VIEWPORT_DESCRIPTOR_COUNT; i++) {
-        const CaptiveDosDescriptor *d = &captive_viewport_descriptors[i];
-        if (d->source_offset == 0xfffbU &&
-            d->destination_offset == 0xfff8U &&
-            d->width_bytes == 0xffU && d->height == 0xffU &&
-            d->flags == 0xffU) {
-            continue;
-        }
-        int pixel_w = d->width_bytes * 8;
-        int dst_x = d->destination_offset % CAPTIVE_DOS_VIEW_STRIDE;
-        int dst_y = d->destination_offset / CAPTIVE_DOS_VIEW_STRIDE;
-        for (int y = 0; y < (int)d->height; y++)
-            for (int x = 0; x < pixel_w; x++)
-                coverage[(dst_y + y) * CAPTIVE_VIEWPORT_WIDTH + dst_x + x] = 1;
-    }
-    int covered = 0;
-    for (int i = 0; i < CAPTIVE_VIEWPORT_WIDTH * CAPTIVE_VIEWPORT_HEIGHT; i++)
-        covered += coverage[i] != 0;
-    assert(covered > CAPTIVE_VIEWPORT_WIDTH * CAPTIVE_VIEWPORT_HEIGHT * 3 / 4);
+    assert(captive_cappo_descriptors_ready());
+    const CaptiveDosDescriptor *first = &captive_cappo_descriptors[0];
+    assert(first->source_offset == 0x1234u && first->destination_offset == 0u);
+    assert(first->width_bytes == 18u && first->height == 112u);
+    assert(first->flags == 2u && first->source_bank == 4u);
+    assert(captive_cappo_descriptors[CAPTIVE_CAPPO_DESCRIPTOR_COUNT - 1]
+               .source_offset == 0x5678u);
 
     return 0;
 }

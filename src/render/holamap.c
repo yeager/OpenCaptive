@@ -368,7 +368,7 @@ void holamap_move_cursor(Holamap *hm, int dx, int dy) {
 
 bool holamap_set_cursor_from_frame(Holamap *hm, int frame_x, int frame_y) {
     /* These bounds are the map rectangle in the authenticated
-     * assets/captive/holamap-initial.png / holamap-target.png captures.
+     * local holamap-initial.png / holamap-target.png captures.
      * CAPPO's 256x128 cursor space is scaled into that original panel; no
      * surface, base, or target data is inferred by this conversion. */
     const int map_left = 28;

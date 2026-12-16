@@ -4,7 +4,6 @@
 #include "object_sprite.h"
 #include "creature_stats.h"
 #include "creature_sprite.h"
-#include "captive_viewport_descriptors.h"
 #include "captive_cappo_descriptors.h"
 #include "captive_iris.h"
 #include <stddef.h>
@@ -489,7 +488,7 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
                                           uint32_t *framebuffer,
                                           int fb_width, int fb_height) {
     if (!window || !atlas || !atlas->loaded || !framebuffer ||
-        fb_width <= 0 || fb_height <= 0)
+        !captive_cappo_descriptors_ready() || fb_width <= 0 || fb_height <= 0)
         return;
 
     uint32_t work[CAPTIVE_DOS_VIEW_STRIDE * CAPTIVE_DOS_VIEW_HEIGHT];
