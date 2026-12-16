@@ -500,7 +500,17 @@ The diagnostic tool accepts
 `captive_gm_placement_check CAPPO.EXE AX BX CX DX --dispatch X Y RANDOM SELECTOR_RANDOM`
 to exercise the adapter over generated groups. This supplies one fixed player
 position and an empty placement ring for diagnosis. It does not simulate the
-live scheduler or execute the position-check continuation.
+live scheduler.
+
+The adapter now also completes in-bounds 95F7 checks using the current map,
+the step records and the local candidate table. It retains the direction and
+group flag changes from 978B/960D. The 6291 helper models dungeon mode 3,
+including the direction-dependent source cell and record lookups. The local
+Unicorn tool compares 10,000 step statuses and 6,000 position results.
+The diagnostic reports accepted, rejected and unavailable checks. Its
+generated map and initially empty records are diagnostic inputs. Targets
+outside the map remain unavailable until the sentinel path is verified.
+The live scheduler and remaining continuations are still open.
 
 ## Landing parameter sweep
 

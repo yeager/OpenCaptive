@@ -23,6 +23,108 @@ CaptiveSpawnRandomStep captive_spawn_random_step(uint16_t random_word,
                                    (rotated & 1u) != 0u};
 }
 
+CaptiveSpawnPositionResult captive_spawn_position_result(
+    const CaptiveSpawnPositionInput *input) {
+    CaptiveSpawnPositionResult result = {false, 0u};
+    if (!input) return result;
+    uint8_t flags = input->group_flags;
+    uint8_t status = input->step_status;
+    uint16_t kind = input->candidate_flags;
+    result.group_flags = flags;
+    if (input->cell & 0x80u) {
+        if (input->player_x == input->target_x &&
+            input->player_y == input->target_y &&
+            input->candidate != 6u && input->candidate != 8u)
+            result.group_flags |= 0x10u;
+        return result;
+    }
+    if ((input->group_header & 0x80u) && input->cell == 0x1Bu)
+        return result;
+    if (kind & 0x0200u) {
+        result.accepted = status == (input->dungeon_mode == 3u ? 0xFEu : 1u);
+        return result;
+    }
+    if (kind & 0x2000u) {
+        if (status == 0xFBu || status == 0xFEu) {
+            result.accepted = true;
+            return result;
+        }
+    } else if (status == 0xFAu) {
+        result.group_flags = (uint8_t)((flags & 0xFCu) |
+            ((flags + ((input->cell & 1u) ? 1u : 3u)) & 3u));
+        result.accepted = true;
+        return result;
+    }
+    if (kind & 0x1000u) {
+        result.group_flags |= 0x10u;
+        return result;
+    }
+    if (kind & 0x0100u) {
+        uint8_t clear = input->dungeon_mode == 3u ? 1u : 0xFEu;
+        if (status == clear) status = 0u;
+    }
+    if (status) return result;
+    if (!(kind & 0x2000u) && (input->cell & 0xFEu) == 0x22u)
+        result.group_flags |= 0x20u;
+    result.accepted = true;
+    return result;
+}
+
+bool captive_spawn_step_status(uint8_t source, uint8_t target,
+    uint8_t direction, uint16_t target_position,
+    const CaptiveStepRecords *records, uint8_t *status) {
+    if (!status || direction >= 4u) return false;
+    if (direction == 1u || direction == 2u) source = target;
+    uint8_t cell = source & 0x7Fu, feature = target & 0x7Eu;
+    uint8_t target_code = target & 0x7Fu;
+    if (cell == (uint8_t)(0x38u + (direction & 1u)) || cell == 0x3Au) {
+        *status = 0xFFu;
+        return true;
+    }
+    if (feature == 0x20u || feature == 0x60u) {
+        *status = 0u;
+        return true;
+    }
+    if (target_code >= 0x40u && target_code <= 0x4Fu) {
+        *status = 0xFCu;
+        return true;
+    }
+    if (target_code >= 0x50u && target_code <= 0x5Fu) {
+        if (!records || !records->valid) return false;
+        *status = captive_step_record_blocks(target_code, target_position,
+            records->code_50) ? 0xFCu : 0u;
+        return true;
+    }
+    if (feature == 0x2Eu || feature == 0x2Au || feature == 0x2Cu) *status = 0xFFu;
+    else if (feature == 0x26u) *status = 0xFEu;
+    else if (feature == 0x1Eu) *status = 1u;
+    else if (target_code == 0x30u) *status = 0xFBu;
+    else if (feature == 0x1Cu) *status = 0xFDu;
+    else if (feature == 0x3Cu) *status = 0xFAu;
+    else if (target_code == 0x1Bu) {
+        if (!records || !records->valid) return false;
+        *status = captive_step_record_blocks(target_code, target_position,
+            records->code_1b) ? 0xFFu : 0u;
+    } else *status = target_code > 0x1Bu ? 0u : 0xFFu;
+    return true;
+}
+
+bool captive_spawn_check_position(uint8_t source, uint16_t target_position,
+    uint16_t direction_word, const CaptiveStepRecords *records,
+    const CaptiveSpawnPositionInput *input, CaptiveSpawnPositionResult *result) {
+    if (!input || !result || input->dungeon_mode != 3u ||
+        input->target_x != (uint8_t)target_position ||
+        input->target_y != (uint8_t)(target_position >> 8u)) return false;
+    CaptiveSpawnPositionInput state = *input;
+    if (!captive_spawn_step_status(source, state.cell, (uint8_t)(direction_word & 3u),
+            target_position, records, &state.step_status)) return false;
+    CaptiveSpawnPositionResult next = captive_spawn_position_result(&state);
+    if (next.accepted)
+        next.group_flags = (uint8_t)((next.group_flags & 0xFCu) | (direction_word & 3u));
+    *result = next;
+    return true;
+}
+
 CaptiveSpawnDispatchResult captive_spawn_dispatch_gate(
     const CaptiveSpawnDispatchInput *input) {
     CaptiveSpawnDispatchResult result = {CAPTIVE_SPAWN_SPECIAL, 0u, 0u, 0u};

@@ -32,4 +32,13 @@ bool captive_gm_spawn_dispatch_group(
     size_t capacity, CaptiveCappoPlacementWrites *writes,
     CaptiveSpawnDispatchResult *dispatch);
 
+/* Finish a 95F7 check against the current 64x32 map. The map and record
+ * lists must describe the same runtime state. Out-of-map targets are
+ * reported as unavailable. Updated flags are retained in the group. */
+bool captive_gm_spawn_complete_position(
+    const uint8_t *module, size_t module_size, CaptiveGmWork *work,
+    CaptiveGmSpawnGroup *group, const uint8_t *map, size_t map_size,
+    uint8_t player_x, uint8_t player_y, const CaptiveStepRecords *records,
+    const CaptiveSpawnDispatchResult *dispatch, CaptiveSpawnPositionResult *result);
+
 #endif

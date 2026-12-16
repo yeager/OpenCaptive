@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include "captive_step_records.h"
 
 /* Boundaries of CAPPO's group proximity dispatcher after its 972D call.
  * The caller handles the indicated continuation and the separate 972D effects. */
@@ -43,5 +44,33 @@ typedef struct {
  * continuations. The direction word is the value at that call boundary. */
 CaptiveSpawnRandomStep captive_spawn_random_step(uint16_t random_word,
     uint8_t group_flags, uint8_t direction);
+
+typedef struct {
+    uint8_t cell, step_status, group_header, group_flags, candidate;
+    uint8_t player_x, player_y, target_x, target_y;
+    uint16_t candidate_flags, dungeon_mode;
+} CaptiveSpawnPositionInput;
+
+typedef struct {
+    bool accepted;
+    uint8_t group_flags;
+} CaptiveSpawnPositionResult;
+
+/* CAPPO 978B's result after the separate 6291 cell-step helper. The caller
+ * supplies that helper's status and the resulting cell byte. */
+CaptiveSpawnPositionResult captive_spawn_position_result(
+    const CaptiveSpawnPositionInput *input);
+
+/* CAPPO 6291 in dungeon mode 3. Source and target are the raw map bytes
+ * before masking. The record position is the target's y:x word. */
+bool captive_spawn_step_status(uint8_t source, uint8_t target,
+    uint8_t direction, uint16_t target_position,
+    const CaptiveStepRecords *records, uint8_t *status);
+
+/* Finish 95F7..960D using the 6291 and 978B results. The accepted path
+ * changes the group's direction to the checked direction. */
+bool captive_spawn_check_position(uint8_t source, uint16_t target_position,
+    uint16_t direction_word, const CaptiveStepRecords *records,
+    const CaptiveSpawnPositionInput *input, CaptiveSpawnPositionResult *result);
 
 #endif

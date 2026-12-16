@@ -10,7 +10,9 @@ import tempfile
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
 from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_SI,
                               UC_X86_REG_DX, UC_X86_REG_IP, UC_X86_REG_BP,
-                              UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_AX)
+                              UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_AX,
+                              UC_X86_REG_BX, UC_X86_REG_CX, UC_X86_REG_DI,
+                              UC_X86_REG_FLAGS)
 
 
 class Input(c.Structure):
@@ -29,6 +31,128 @@ class RandomStep(c.Structure):
     _fields_ = [("random_word", c.c_uint16), ("rotated_word", c.c_uint16),
                 ("direction_word", c.c_uint16), ("group_flags", c.c_uint8),
                 ("check_position", c.c_bool)]
+
+
+class PositionInput(c.Structure):
+    _fields_ = [(name, c.c_uint8) for name in
+                ("cell", "step_status", "group_header", "group_flags", "candidate",
+                 "player_x", "player_y", "target_x", "target_y")] + [
+                ("candidate_flags", c.c_uint16), ("dungeon_mode", c.c_uint16)]
+
+
+class PositionResult(c.Structure):
+    _fields_ = [("accepted", c.c_bool), ("group_flags", c.c_uint8)]
+
+
+class StepRecord(c.Structure):
+    _fields_ = [("position", c.c_uint16), ("state", c.c_uint8)]
+
+
+class StepRecords(c.Structure):
+    _fields_ = [("code_1b", StepRecord * 4), ("code_50", StepRecord * 4),
+                ("valid", c.c_uint8)]
+
+
+def compare_steps(module, library):
+    fn = library.captive_spawn_step_status
+    fn.argtypes = [c.c_uint8, c.c_uint8, c.c_uint8, c.c_uint16,
+                   c.POINTER(StepRecords), c.POINTER(c.c_uint8)]
+    fn.restype = c.c_bool
+    rng = random.Random(6291)
+    cs, ds, ss, sp = 0x1000, 0x0e3f, 0x8000, 0xff00
+    for case in range(10000):
+        x, y = 20, 15
+        direction = rng.randrange(4)
+        dx, dy = ((0, -1), (-1, 0), (0, 1), (1, 0))[direction]
+        tx, ty = x + dx, y + dy
+        position = (ty << 8) | tx
+        source = rng.randrange(256)
+        target = rng.choice((0x1b, rng.randrange(0x50, 0x60), rng.randrange(256)))
+        records = StepRecords()
+        records.valid = 1
+        for bank in (records.code_1b, records.code_50):
+            for record in bank:
+                record.position = rng.choice((0xffff, position, rng.randrange(2048)))
+                record.state = rng.randrange(256)
+        status = c.c_uint8()
+        assert fn(source, target, direction, position, c.byref(records), c.byref(status))
+        cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+        cpu.mem_map(0, 0x100000)
+        cpu.mem_write(cs * 16, module)
+        base = ds * 16
+        source_ptr = 0x7cb3 + y * 64 + x
+        target_ptr = 0x7cb3 + ty * 64 + tx
+        cpu.mem_write(base + source_ptr, bytes((source,)))
+        cpu.mem_write(base + target_ptr, bytes((target,)))
+        cpu.mem_write(base + 0x8cfd, b"\x03\x00")
+        for offset, bank in ((0x5ea3, records.code_1b), (0x5eb3, records.code_50)):
+            for i, record in enumerate(bank):
+                cpu.mem_write(base + offset - i * 4,
+                              record.position.to_bytes(2, "little") + bytes((record.state,)))
+        cpu.mem_write(ss * 16 + sp, b"\x00\x01")
+        for reg, value in ((UC_X86_REG_CS, cs), (UC_X86_REG_DS, ds),
+            (UC_X86_REG_SS, ss), (UC_X86_REG_SP, sp), (UC_X86_REG_CX, x),
+            (UC_X86_REG_BX, y), (UC_X86_REG_DX, direction), (UC_X86_REG_DI, source_ptr)):
+            cpu.reg_write(reg, value)
+        def hook(machine, address, _size, _user):
+            if address == cs * 16 + 0x100:
+                machine.emu_stop()
+        cpu.hook_add(UC_HOOK_CODE, hook)
+        cpu.emu_start(cs * 16 + 0x6291, 0, count=500)
+        actual = cpu.reg_read(UC_X86_REG_CX) >> 8
+        if actual != status.value:
+            raise AssertionError(f"Step mismatch {case}, source={source:#x}, "
+                f"target={target:#x}, direction={direction}, actual={actual:#x}, "
+                f"expected={status.value:#x}")
+    print("10000 dungeon step statuses matched")
+
+
+def compare_positions(module, library):
+    fn = library.captive_spawn_position_result
+    fn.argtypes, fn.restype = [c.POINTER(PositionInput)], PositionResult
+    rng = random.Random(978)
+    cs, ds, si, di, ss, sp = 0x1000, 0x1e3f, 0x7000, 0x7200, 0x8000, 0xff00
+    statuses = (0, 0, 1, 0xfa, 0xfb, 0xfc, 0xfd, 0xfe, 0xff)
+    for case in range(6000):
+        x, y = rng.randrange(64), rng.randrange(32)
+        px, py = (x, y) if rng.randrange(2) else (rng.randrange(64), rng.randrange(32))
+        value = PositionInput(rng.choice((0x1b, 0x22, 0x23, rng.randrange(256))),
+            rng.choice(statuses), rng.randrange(256), rng.randrange(256),
+            rng.choice((6, 8, 7)), px, py, x, y,
+            rng.choice((0, 0x100, 0x200, 0x1000, 0x2000, rng.randrange(65536))),
+            rng.choice((0, 3)))
+        expected = fn(c.byref(value))
+        cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+        cpu.mem_map(0, 0x100000)
+        cpu.mem_write(cs * 16, module)
+        base = ds * 16
+        cpu.mem_write(base + si + 4, bytes((value.group_header, value.group_flags)))
+        cpu.mem_write(base + si + 8, bytes((value.candidate,)))
+        cpu.mem_write(base + di, bytes((value.cell,)))
+        cpu.mem_write(base + 0x5e80, bytes((px,)))
+        cpu.mem_write(base + 0x5e82, bytes((py,)))
+        cpu.mem_write(base + 0x8cfd, value.dungeon_mode.to_bytes(2, "little"))
+        cpu.mem_write(base + 0xa227 + 2 * value.candidate,
+                      value.candidate_flags.to_bytes(2, "little"))
+        cpu.mem_write(ss * 16 + sp, b"\x00\x01")
+        for reg, v in ((UC_X86_REG_CS, cs), (UC_X86_REG_DS, ds),
+                       (UC_X86_REG_SS, ss), (UC_X86_REG_SP, sp),
+                       (UC_X86_REG_SI, si), (UC_X86_REG_DI, di),
+                       (UC_X86_REG_CX, (value.step_status << 8) | x),
+                       (UC_X86_REG_BX, y)):
+            cpu.reg_write(reg, v)
+        def hook(machine, address, _size, _user):
+            if address == cs * 16 + 0x100:
+                machine.emu_stop()
+        cpu.hook_add(UC_HOOK_CODE, hook)
+        cpu.emu_start(cs * 16 + 0x978b, 0, count=100)
+        accepted = bool(cpu.reg_read(UC_X86_REG_FLAGS) & 0x40)
+        flags = cpu.mem_read(base + si + 5, 1)[0]
+        if (accepted, flags) != (expected.accepted, expected.group_flags):
+            raise AssertionError(f"Position mismatch {case}, cell={value.cell:#x}, "
+                f"status={value.step_status:#x}, kind={value.candidate_flags:#x}, "
+                f"actual={accepted, flags}, expected={expected.accepted, expected.group_flags}")
+    print("6000 position results matched")
 
 
 def compare_random_steps(module, library):
@@ -122,6 +246,8 @@ def main():
         native = c.CDLL(str(library))
         compare_selectors(module, native)
         compare_random_steps(module, native)
+        compare_positions(module, native)
+        compare_steps(module, native)
         fn = native.captive_spawn_dispatch_gate
         fn.argtypes, fn.restype = [c.POINTER(Input)], Result
         rng = random.Random(9463)

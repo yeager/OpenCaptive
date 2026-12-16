@@ -52,6 +52,9 @@ int main(int argc, char **argv) {
     uint16_t random_word = args[5];
     uint8_t dispatch_state = 0u;
     size_t boundaries[7] = {0};
+    size_t position_accepted = 0u, position_rejected = 0u, position_unavailable = 0u;
+    CaptiveStepRecords records;
+    captive_step_records_init(&records);
     for (size_t i = 0; ok && i < count; ++i) {
         CaptiveCappoSpawnInstanceResult instances[512];
         CaptiveCappoPlacementWrites writes;
@@ -69,6 +72,15 @@ int main(int argc, char **argv) {
                     CAPTIVE_SPAWN_PLACE};
                 for (size_t k = 0; k < 7u; ++k)
                     if ((int)dispatch.boundary == codes[k]) ++boundaries[k];
+                if (dispatch.boundary == CAPTIVE_SPAWN_CHECK_POSITION) {
+                    CaptiveSpawnPositionResult position;
+                    if (!captive_gm_spawn_complete_position(module, module_size, work,
+                            &groups[i], work->b + CAPTIVE_GM_OUTPUT_MAP, 2048u,
+                            (uint8_t)player_x, (uint8_t)player_y, &records,
+                            &dispatch, &position)) ++position_unavailable;
+                    else if (position.accepted) ++position_accepted;
+                    else ++position_rejected;
+                }
             }
         } else {
             ok = captive_gm_spawn_place_group(module, module_size, work, &groups[i],
@@ -87,6 +99,9 @@ int main(int argc, char **argv) {
         printf("boundaries special/check-position/diagonal/range/mismatch/update/place="
                "%zu/%zu/%zu/%zu/%zu/%zu/%zu\n", boundaries[0], boundaries[1],
                boundaries[2], boundaries[3], boundaries[4], boundaries[5], boundaries[6]);
+    if (ok && dispatch_mode)
+        printf("position accepted/rejected/unavailable=%zu/%zu/%zu\n",
+               position_accepted, position_rejected, position_unavailable);
     if (!ok) fprintf(stderr, "Could not resolve the generated placement groups\n");
     free(module);
     free(work);

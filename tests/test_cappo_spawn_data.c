@@ -6,6 +6,23 @@
 #include <string.h>
 
 int main(void) {
+    CaptiveStepRecords step_records;
+    captive_step_records_init(&step_records);
+    CaptiveSpawnPositionInput position_input = {
+        .cell = 0x24u, .group_flags = 0x1Cu, .candidate = 7u,
+        .player_x = 10u, .player_y = 10u, .target_x = 10u, .target_y = 10u,
+        .dungeon_mode = 3u
+    };
+    CaptiveSpawnPositionResult position_result;
+    assert(captive_spawn_check_position(0x24u, 0x0A0Au, 2u, &step_records,
+                                         &position_input, &position_result));
+    assert(position_result.accepted && position_result.group_flags == 0x1Eu);
+    position_input.cell = 0xA4u;
+    assert(captive_spawn_check_position(0x24u, 0x0A0Au, 2u, &step_records,
+                                         &position_input, &position_result));
+    assert(!position_result.accepted && position_result.group_flags == 0x1Cu);
+    assert(!captive_spawn_check_position(0x24u, 0x0B0Au, 2u, &step_records,
+                                          &position_input, &position_result));
     uint8_t selectors[24] = {0};
     selectors[1] = selectors[9] = selectors[17] = 0xffu;
     uint16_t selector_random = 0u;
@@ -205,6 +222,14 @@ int main(void) {
     assert(selector_random == saved_selector_random &&
            work->b[group->record_offset + 9u] == saved_selector &&
            random_word == saved_random && memcmp(&slots, &saved_slots, sizeof(slots)) == 0);
+    uint8_t map[2048];
+    memset(map, 0x24, sizeof(map));
+    dispatch.boundary = CAPTIVE_SPAWN_CHECK_POSITION;
+    dispatch.check_direction_word = x < 63u ? 3u : 1u;
+    assert(captive_gm_spawn_complete_position(module, size, work, group, map,
+        sizeof(map), 10u, 10u, &step_records, &dispatch, &position_result));
+    assert(position_result.accepted &&
+           (group->header_bytes[1] & 3u) == dispatch.check_direction_word);
     group->header_bytes[1] |= 0x20u;
     work->b[group->record_offset + 5u] = group->header_bytes[1];
     assert(captive_gm_spawn_dispatch_group(module, size, work, group,

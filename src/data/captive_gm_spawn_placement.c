@@ -2,6 +2,43 @@
 
 #include <string.h>
 
+bool captive_gm_spawn_complete_position(
+    const uint8_t *module, size_t module_size, CaptiveGmWork *work,
+    CaptiveGmSpawnGroup *group, const uint8_t *map, size_t map_size,
+    uint8_t player_x, uint8_t player_y, const CaptiveStepRecords *records,
+    const CaptiveSpawnDispatchResult *dispatch, CaptiveSpawnPositionResult *result) {
+    static const int dx[4] = {0, -1, 0, 1};
+    static const int dy[4] = {-1, 0, 1, 0};
+    CaptiveGmSpawnInstance first;
+    if (!module || !work || !group || !map || map_size < 2048u || !records ||
+        !dispatch || dispatch->boundary != CAPTIVE_SPAWN_CHECK_POSITION || !result ||
+        !captive_gm_spawn_instance_decode(work, group, 0u, &first)) return false;
+    size_t offset = group->record_offset;
+    if (captive_gm_wget(work, (uint16_t)offset) != group->packed_position ||
+        captive_gm_wget(work, (uint16_t)(offset + 2u)) != group->encoded_size ||
+        memcmp(work->b + offset + 4u, group->header_bytes, 4u) != 0) return false;
+    int x = group->packed_position & 255u, y = group->packed_position >> 8u;
+    unsigned direction = dispatch->check_direction_word & 3u;
+    int tx = x + dx[direction], ty = y + dy[direction];
+    if (x >= 64 || y >= 32 || tx < 0 || tx >= 64 || ty < 0 || ty >= 32) return false;
+    size_t table = 0x0E3Fu * 16u + 0xA227u + (size_t)first.candidate_index * 2u;
+    if (table > module_size || module_size - table < 2u) return false;
+    CaptiveSpawnPositionInput input = {
+        .cell = map[ty * 64 + tx], .group_header = group->header_bytes[0],
+        .group_flags = group->header_bytes[1], .candidate = first.candidate_index,
+        .player_x = player_x, .player_y = player_y,
+        .target_x = (uint8_t)tx, .target_y = (uint8_t)ty,
+        .candidate_flags = (uint16_t)(module[table] | (module[table + 1u] << 8u)),
+        .dungeon_mode = 3u
+    };
+    CaptiveSpawnPositionResult next;
+    if (!captive_spawn_check_position(map[y * 64 + x], (uint16_t)((ty << 8) | tx),
+            dispatch->check_direction_word, records, &input, &next)) return false;
+    work->b[offset + 5u] = group->header_bytes[1] = next.group_flags;
+    *result = next;
+    return true;
+}
+
 bool captive_gm_spawn_dispatch_group(
     const uint8_t *module, size_t module_size, CaptiveGmWork *work,
     CaptiveGmSpawnGroup *group, uint8_t player_x, uint8_t player_y,
