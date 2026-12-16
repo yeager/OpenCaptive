@@ -742,11 +742,12 @@ another route, or needs an unsupported surface mode. The same status check
 controls LAND eligibility. The native route check covers mismatched routes
 and surface modes before entering the first base.
 
-The local 150-point audit currently passes five routes. Three further marked
-routes require multiple-instance placement and two have no verified walkable
-exit from the generated landing cell. The remaining points have no landing
-marker. Failed imports now report the specific validation stage in the route
-audit. These results do not establish later campaign progression.
+The local 150-point audit passes four routes (1, 43, 108 and 124). Three
+marked routes (60, 128 and 140) require multiple-instance placement. Routes 68
+and 88 have no immediate usable passage, and route 136 allows a first step
+that leads to a dead end. The remaining 140 points have no landing marker.
+The audit checks save/load separately from onward movement. These results do
+not establish later campaign progression.
 
 A new native orbit request now starts from the holomap’s current ship coordinates and heading. CAPPO initializes these words at navigation initialization and updates them during transit. Cancelling a route clears its flight state while retaining the last published position. The navigation unit test covers a subsequent route from a nonzero position and heading.
 
