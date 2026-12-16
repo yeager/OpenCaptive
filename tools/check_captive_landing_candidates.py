@@ -76,15 +76,37 @@ def projected_cursor_candidates(point: int, marker_offset: int, index: int,
     return sorted(candidates)
 
 
+def reachable_axis_points(center: int, scale: int, current: int) -> Dict[int, int]:
+    """Find nearest pan-reachable offsets for each original lookup coordinate.
+
+    The logical pan offset can extend beyond the 144x112 drawing window.
+    Keyboard pans preserve the offset modulo four.
+    """
+    if not 0 <= scale <= 8:
+        return {}
+    step = 1 << scale
+    radius = 0x2800 // step
+    result: Dict[int, int] = {}
+    for offset in range(center - radius, center + radius + 1):
+        if (offset - current) % 4:
+            continue
+        point = point_coordinate(offset, center, scale)
+        if point == -0x8000:
+            continue
+        if point not in result or abs(offset - current) < abs(result[point] - current):
+            result[point] = offset
+    return result
+
+
 def main() -> int:
-    modes = ("--cells", "--tagged", "--projection", "--projected",
+    modes = ("--cells", "--tagged", "--projection", "--projected", "--reachable-unbounded",
              "--components", "--component-groups", "--inventory")
     if len(sys.argv) not in (2, 3, 4) or (len(sys.argv) >= 3 and
                                          sys.argv[2] not in modes) or \
             (len(sys.argv) == 4 and sys.argv[2] not in
              ("--projection", "--projected")) or \
             (len(sys.argv) == 3 and sys.argv[2] == "--projected"):
-        print(f"usage: {sys.argv[0]} MEMDUMP.BIN [--cells|--tagged|--projection [SCALE]|--projected SCALE|--components|--component-groups|--inventory]",
+        print(f"usage: {sys.argv[0]} MEMDUMP.BIN [--cells|--tagged|--reachable-unbounded|--projection [SCALE]|--projected SCALE|--components|--component-groups|--inventory]",
               file=sys.stderr)
         return 2
     mode = sys.argv[2] if len(sys.argv) == 3 else "--reachable"
@@ -266,6 +288,17 @@ def main() -> int:
         point = (signed_word(memory, table_base + index * 4),
                  signed_word(memory, table_base + index * 4 + 2))
         point_indices.setdefault(point, index)
+
+    if mode == "--reachable-unbounded":
+        xs = reachable_axis_points(72, scale, cursor_x)
+        ys = reachable_axis_points(56, scale, cursor_y)
+        candidates = [(index, xs[x], ys[y]) for (x, y), index in point_indices.items()
+                      if index and x in xs and y in ys]
+        candidates.sort(key=lambda item: (abs(item[1] - cursor_x) +
+                                           abs(item[2] - cursor_y), item[0]))
+        for index, x, y in candidates:
+            print(index, x, y)
+        return 0
 
     if mode == "--projected":
         projected = []

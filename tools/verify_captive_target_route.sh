@@ -1063,7 +1063,7 @@ route_cursor=
 for scale in 7 6 5 4 3 2 1 0; do
     if [ "$scale" -ne 7 ]; then send_live_scan 51; fi
     python3 tools/check_captive_landing_candidates.py \
-        "$tmp_dir/out/MEMDUMP.BIN" > "$tmp_dir/route-candidates.txt"
+        "$tmp_dir/out/MEMDUMP.BIN" --reachable-unbounded > "$tmp_dir/route-candidates.txt"
     route_cursor=$(awk -v wanted="$route_point_index" \
         '$1 == wanted { print $2 "," $3; exit }' \
         "$tmp_dir/route-candidates.txt")

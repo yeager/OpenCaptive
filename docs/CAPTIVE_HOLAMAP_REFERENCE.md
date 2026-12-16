@@ -709,3 +709,7 @@ controls LAND eligibility. The native route check covers mismatched routes
 and surface modes before entering the first base.
 
 A new native orbit request now starts from the holomap’s current ship coordinates and heading. CAPPO initializes these words at navigation initialization and updates them during transit. Cancelling a route clears its flight state while retaining the last published position. The navigation unit test covers a subsequent route from a nonzero position and heading.
+
+The local route verifier searches the full clamped world range for keyboard-reachable pan offsets. The drawing window is smaller than the logical pan space. `--reachable-unbounded` preserves the current four-pixel keyboard lattice and orders matches by distance. The synthetic Python test covers all zoom scales. Point 108 resolved in CAPPO at logical offset (128,652). Resolving a route does not establish a successful LAND handoff.
+
+A DOSBox-X run resolved point 108 and reached phase 6 after 2,160 ticks. The original run retained no landing marker, so the verifier withheld LAND. This remains an open discovery-state gap.
