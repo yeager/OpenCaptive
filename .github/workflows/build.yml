@@ -17,6 +17,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
+      - name: Check that local game media is excluded
+        run: |
+          python3 tools/check_no_original_media.py
+          python3 -m unittest discover -s tests -p test_no_original_media.py
       - name: Install dependencies
         run: |
           sudo apt-get update

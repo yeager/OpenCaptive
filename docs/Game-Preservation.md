@@ -2,6 +2,11 @@
 
 > Documentation baseline: v1.1.126. OpenCaptive uses player-supplied original media and content hashes rather than bundling game data.
 
+Before pushing, run `python3 tools/check_no_original_media.py` from the
+repository root. It checks paths in the Git index for local media, saves and
+reference captures. CI runs the same check. It cannot recognize original data
+renamed to an unrelated filename, so review staged changes as well.
+
 This page documents the original Captive and Liberation releases, their platform variants, and preservation considerations.
 
 ## Captive (1990)
