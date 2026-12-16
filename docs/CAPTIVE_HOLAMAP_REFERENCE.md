@@ -941,3 +941,13 @@ Native navigation and landing checkpoints now capture the live route flag bytes.
 The orbit round-trip diagnostic changes a flag, saves and reloads, then
 compares every route flag. This preserves navigation state without establishing
 the original campaign departure conditions.
+
+### Orbit surface isolation
+
+The native orbit screen renders the verified orbit reference directly.
+The holomap navigation compositor is reserved for the navigation surface,
+so changing the holomap viewport cannot paint navigation points over the
+orbit image. The local menu-to-dungeon flow check compares every pixel of
+the orbit base surface with the loaded reference before UI labels are drawn.
+This checks the static surface, while continuous orbit image parity remains
+unverified.

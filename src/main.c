@@ -379,6 +379,18 @@ static bool captive_dos_memory_matches_orbit_frame(const uint8_t *memory) {
         captive_orbit_reference_height);
 }
 
+/* Orbit uses its own authenticated surface. The holomap renderer may also
+ * compose navigation points, which belong only on the navigation surface. */
+static bool captive_render_orbit_reference(uint32_t *pixels, int width, int height) {
+    if (!pixels || !captive_orbit_reference || captive_orbit_reference_width <= 0 ||
+        captive_orbit_reference_height <= 0 || width <= 0 || height <= 0)
+        return false;
+    holamap_render_reference_frame(captive_orbit_reference,
+        captive_orbit_reference_width, captive_orbit_reference_height,
+        pixels, width, height);
+    return true;
+}
+
 static bool captive_dos_memory_matches_landed_frame(const uint8_t *memory) {
     return captive_dos_memory_matches_frame(
         memory, captive_landed_dungeon_reference,
@@ -5901,6 +5913,24 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 21u &&
                        gs.mode == STATE_ORBIT) {
+                static uint32_t orbit_pixels[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+                bool orbit_surface_ok = captive_orbit_reference_width == CAPTIVE_ORIGINAL_WIDTH &&
+                    captive_orbit_reference_height == CAPTIVE_ORIGINAL_HEIGHT &&
+                    captive_render_orbit_reference(orbit_pixels, CAPTIVE_ORIGINAL_WIDTH,
+                                                   CAPTIVE_ORIGINAL_HEIGHT);
+                for (size_t i = 0; orbit_surface_ok &&
+                     i < CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT; ++i) {
+                    const uint8_t *p = captive_orbit_reference + i * 4u;
+                    uint32_t expected = ((uint32_t)p[3] << 24) | ((uint32_t)p[0] << 16) |
+                                        ((uint32_t)p[1] << 8) | p[2];
+                    if (orbit_pixels[i] != expected) orbit_surface_ok = false;
+                }
+                if (!orbit_surface_ok) {
+                    fprintf(stderr, "Native orbit surface differs from its reference\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
                 if (captive_holamap.ship_world_x_16_16 !=
                         captive_native_flight.ship_x_16_16 ||
                     captive_holamap.ship_world_y_16_16 !=
@@ -8881,14 +8911,9 @@ int main(int argc, char *argv[]) {
                         CAPTIVE_ORIGINAL_HEIGHT);
                 else
                 {
-                    Holamap orbit_view = captive_holamap;
-                    holamap_set_reference_frame(
-                        &orbit_view, captive_orbit_reference,
-                        captive_orbit_reference_width,
-                        captive_orbit_reference_height);
-                    holamap_render(&orbit_view, framebuffer,
-                                   CAPTIVE_ORIGINAL_WIDTH,
-                                   CAPTIVE_ORIGINAL_HEIGHT);
+                    memset(framebuffer, 0, sizeof(framebuffer));
+                    (void)captive_render_orbit_reference(framebuffer,
+                        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                     /* Use the same gate as the LAND input path. */
                     uint16_t landing_index;
                     CaptiveNavigationGmHandoff handoff;
@@ -8905,7 +8930,7 @@ int main(int argc, char *argv[]) {
                         char planet[16], detail[48];
                         uint8_t level;
                         bool has_level;
-                        if (holamap_landing_label(&orbit_view, planet, &level, &has_level)) {
+                        if (holamap_landing_label(&captive_holamap, planet, &level, &has_level)) {
                             if (has_level)
                                 snprintf(detail, sizeof(detail), "PLANET %s  LAND-LEV%u",
                                          planet, (unsigned)level);
