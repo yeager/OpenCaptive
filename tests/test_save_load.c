@@ -517,14 +517,25 @@ static void test_partial_iris_round_trip(void) {
     assert(captive_iris_press_at(&saved, 22, 21, 0));
     assert(captive_iris_press_at(&saved, 22, 21, 2));
     assert(iris->type == CELL_IRIS_LOCKED_2);
+    /* A second synthetic GM iris must retain independent input progress. */
+    MapCell *second = &saved.levels[0].cells[0][0];
+    *second = *iris;
+    second->type = CELL_WALL;
+    assert(captive_iris_mark_locked(second));
+    assert(captive_iris_press_at(&saved, 0, 0, 0));
+    assert(second->type == CELL_IRIS_LOCKED_1);
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     iris = &loaded.levels[0].cells[21][22];
+    second = &loaded.levels[0].cells[0][0];
     assert(iris->type == CELL_IRIS_LOCKED_2);
+    assert(second->type == CELL_IRIS_LOCKED_1);
     assert(captive_iris_press_at(&loaded, 22, 21, 1));
     assert(captive_iris_press_at(&loaded, 22, 21, 3));
     assert(captive_iris_is_open(iris->type));
+    assert(second->type == CELL_IRIS_LOCKED_1);
+    assert(captive_iris_press_at(&loaded, 0, 0, 2));
 }
 
 static void test_native_movement_preserves_raw_cell_marker(void) {
