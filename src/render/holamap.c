@@ -251,6 +251,26 @@ bool holamap_landing_point_under_cursor(const Holamap *hm,
            resolved == point_index;
 }
 
+bool holamap_landing_label(const Holamap *hm, char name[16],
+                            uint8_t *level, bool *has_level) {
+    uint16_t index;
+    if (!hm || !name || !level || !has_level || !hm->navigation_labels ||
+        hm->seed > UINT16_MAX || !holamap_landing_target_under_cursor(hm, &index))
+        return false;
+    bool a = index <= CAPTIVE_NAVIGATION_POINT_A_COUNT;
+    size_t i = a ? index - 1u : index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u;
+    CaptiveNavigationPointMetadata marker = a
+        ? hm->navigation_points.metadata_a[i] : hm->navigation_points.metadata_b[i];
+    /* D64D passes 0x96 minus the one-based point index to D681.
+     * D60F suppresses the level label for a point with flag bit 1. */
+    if (!captive_navigation_label_generate(&hm->navigation_labels->tables,
+            (uint16_t)hm->seed, (uint16_t)(0x96u - index), name))
+        return false;
+    *level = (uint8_t)(marker.type - 1u);
+    *has_level = (marker.flags & 2u) == 0u;
+    return true;
+}
+
 /* Panning changes each offset by four. Keep a focused view on that same
  * input lattice so subsequent keyboard movement can reach nearby cells. */
 static uint16_t holamap_nearest_pan_offset(uint16_t current, int32_t target) {

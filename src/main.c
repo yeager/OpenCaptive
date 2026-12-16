@@ -8842,6 +8842,21 @@ int main(int argc, char *argv[]) {
                     if (status == CAPTIVE_LAND_READY &&
                         SDL_GetTicks() < captive_landing_failure_until_ms)
                         label = _("Landing failed. Check the log.");
+                    if (status == CAPTIVE_LAND_READY) {
+                        char planet[16], detail[48];
+                        uint8_t level;
+                        bool has_level;
+                        if (holamap_landing_label(&orbit_view, planet, &level, &has_level)) {
+                            if (has_level)
+                                snprintf(detail, sizeof(detail), "PLANET %s  LAND-LEV%u",
+                                         planet, (unsigned)level);
+                            else
+                                snprintf(detail, sizeof(detail), "PLANET %s", planet);
+                            draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                                          CAPTIVE_ORIGINAL_HEIGHT, 178, detail,
+                                          0xFFFFFF44u, 1);
+                        }
+                    }
                     draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                                   CAPTIVE_ORIGINAL_HEIGHT, 190, label,
                                   0xFFFFFF44u, 1);

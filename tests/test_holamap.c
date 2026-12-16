@@ -344,6 +344,34 @@ static void test_focus_selected_landing_route(void) {
     assert(!holamap_focus_landing_route(&hm, 151));
 }
 
+static void test_landing_label_uses_discovery_and_point_index(void) {
+    Holamap hm;
+    CaptiveNavigationPointSets points = {0};
+    CaptiveCappoNavigationLabels labels = {0};
+    holamap_init(&hm, 1);
+    labels.valid = true;
+    for (size_t row = 0; row < 4; ++row)
+        for (size_t i = 0; i < 16; ++i)
+            labels.tables.syllables[row][2 * i] = (uint8_t)('A' + row);
+    points.set_b[0] = (CaptiveNavigationPoint){-512, -4608};
+    points.metadata_b[0] = (CaptiveNavigationPointMetadata){
+        .marker_x = 15, .marker_y = 15, .type = 2
+    };
+    holamap_set_navigation_points(&hm, &points);
+    holamap_set_navigation_labels(&hm, &labels);
+    holamap_restore_view(&hm, 0, 580, 4660, false, 0, 0);
+    char name[16];
+    uint8_t level = 99;
+    bool has_level = false;
+    assert(!holamap_landing_label(&hm, name, &level, &has_level));
+    holamap_set_discovery_mask(&hm, 3u);
+    assert(holamap_landing_label(&hm, name, &level, &has_level));
+    assert(strcmp(name, "ABCD") == 0 && level == 1 && has_level);
+    points.metadata_b[0].flags = 2;
+    holamap_set_navigation_points(&hm, &points);
+    assert(holamap_landing_label(&hm, name, &level, &has_level) && !has_level);
+}
+
 static void test_probe_focus_follows_zoom_until_manual_pan(void) {
     Holamap hm;
     CaptiveNavigationPointSets points = {0};
@@ -1152,6 +1180,7 @@ int main(int argc, char **argv) {
     test_landing_gate_uses_cappo_ddef_projection();
     test_landing_target_resolves_set_b_and_duplicate_precedence();
     test_focus_selected_landing_route();
+    test_landing_label_uses_discovery_and_point_index();
     test_probe_focus_follows_zoom_until_manual_pan();
     test_probe_focus_prefers_selectable_point();
     test_rejected_route_clears_previous_target();

@@ -108,6 +108,10 @@ bool holamap_landing_point_under_cursor(const Holamap *hm,
 /* Resolve the first matching point and apply CAPPO's typed landing gate. */
 bool holamap_landing_target_under_cursor(const Holamap *hm,
                                          uint16_t *point_index);
+/* Decode the selected landing point's CAPPO planet name and level.
+ * A previously visited point has no LAND-LEV label in the original panel. */
+bool holamap_landing_label(const Holamap *hm, char name[16],
+                            uint8_t *level, bool *has_level);
 /* Resolve the selected marker into CAPPO's surface and GM handoff words. */
 bool holamap_landing_handoff_under_cursor(
     const Holamap *hm, uint16_t *point_index,
