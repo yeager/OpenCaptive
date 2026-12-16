@@ -173,3 +173,8 @@ floor cell during the corresponding depth pass. It also shows a control on
 an open floor when no front wall is present. The controls use the existing
 native icon projection. Their placement and artwork still require comparison
 with CAPPO. Synthetic viewport tests cover all three placements.
+
+Adjacent front and side button or panel ornaments can be clicked to dispatch
+an existing puzzle interaction on the corresponding wall face. The hit test
+uses the native projection geometry. GM-derived puzzle records and their
+original interaction behavior still need verification.

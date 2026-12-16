@@ -5971,7 +5971,7 @@ int main(int argc, char *argv[]) {
                                event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                                event.button.button == SDL_BUTTON_LEFT) {
                         float canvas_x, canvas_y;
-                        int map_x, map_y;
+                        int map_x, map_y, face;
                         unsigned corner;
                         if (window_to_canvas(&renderer, event.button.x,
                                              event.button.y,
@@ -5996,6 +5996,13 @@ int main(int argc, char *argv[]) {
                                 msg_push(_("Iris sequence for this base is not yet verified"),
                                          0xFFFFFF44);
                             }
+                        } else if (window_to_canvas(&renderer, event.button.x,
+                                                    event.button.y,
+                                                    &canvas_x, &canvas_y) &&
+                                   viewport_wall_control_at(&gs, (int)canvas_x,
+                                       (int)canvas_y, &map_x, &map_y, &face)) {
+                            if (puzzle_interact(&puzzles, &gs, map_x, map_y, face))
+                                sfx_play(&sfx, SFX_BUTTON);
                         } else if (window_to_canvas(&renderer, event.button.x,
                                                     event.button.y,
                                                     &canvas_x, &canvas_y) &&

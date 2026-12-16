@@ -362,6 +362,50 @@ static void render_front_ornament(const CaptiveViewWindow *window,
                   w, h, origin_x, origin_y, ornament);
 }
 
+bool viewport_wall_control_at(const GameState *gs, int canvas_x, int canvas_y,
+                              int *map_x, int *map_y, int *face) {
+    static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+    if (!gs || gs->game_type != GAME_CAPTIVE || gs->current_level < 0 ||
+        gs->current_level >= gs->num_levels || gs->current_level >= MAX_LEVELS ||
+        gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST ||
+        gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT ||
+        canvas_x < CAPTIVE_VIEWPORT_X || canvas_x >= CAPTIVE_VIEWPORT_X + CAPTIVE_VIEWPORT_WIDTH ||
+        canvas_y < CAPTIVE_VIEWPORT_Y || canvas_y >= CAPTIVE_VIEWPORT_Y + CAPTIVE_VIEWPORT_HEIGHT)
+        return false;
+    const MapCell *party = &gs->levels[gs->current_level].cells[gs->party_y][gs->party_x];
+    for (int side = 0; side < 3; ++side) {
+        int dir = (gs->party_dir + (side == 1 ? 3 : side == 2 ? 1 : 0)) & 3;
+        int x = gs->party_x + dx[dir], y = gs->party_y + dy[dir];
+        if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
+            gs->levels[gs->current_level].cells[y][x].type != CELL_WALL ||
+            (party->ornament[dir] != ORNAMENT_BUTTON && party->ornament[dir] != ORNAMENT_PANEL))
+            continue;
+        const RangeParams *rp = &range_params[side == 0 ? 1 : 0];
+        int cell_w = (rp->right_x - rp->left_x + 1) / 3;
+        int left = rp->left_x + cell_w, top, w, h;
+        if (side == 0) {
+            w = cell_w / 3;
+            h = rp->wall_height / 4;
+            left += (cell_w - w) / 2;
+            top = rp->top_y + (rp->wall_height - h) / 2;
+        } else {
+            w = cell_w / 4;
+            if (w < 2) w = 2;
+            h = rp->wall_height / 4;
+            if (side == 2) left += cell_w - w;
+            top = rp->top_y + rp->wall_height / 3;
+        }
+        int px = canvas_x - CAPTIVE_VIEWPORT_X, py = canvas_y - CAPTIVE_VIEWPORT_Y;
+        if (px < left || px >= left + w || py < top || py >= top + h) continue;
+        if (map_x) *map_x = gs->party_x;
+        if (map_y) *map_y = gs->party_y;
+        if (face) *face = dir;
+        return true;
+    }
+    return false;
+}
+
 bool viewport_front_door_at(const GameState *gs, int canvas_x, int canvas_y) {
     static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->current_level < 0 ||

@@ -198,7 +198,36 @@ static void test_original_descriptor_depth_bands(const TextureAtlas *atlas,
     memcpy(captive_cappo_descriptors, saved, sizeof(saved));
 }
 
+static void test_adjacent_wall_controls(void) {
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    gs.num_levels = 1;
+    gs.party_x = gs.party_y = 10;
+    static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+    for (int facing = 0; facing < 4; ++facing) {
+        gs.party_dir = (Direction)facing;
+        for (int side = 0; side < 3; ++side) {
+            int dir = (facing + (side == 1 ? 3 : side == 2 ? 1 : 0)) & 3;
+            MapCell *wall = &gs.levels[0].cells[10 + dy[dir]][10 + dx[dir]];
+            wall->type = CELL_WALL;
+            gs.levels[0].cells[10][10].ornament[dir] = ORNAMENT_BUTTON;
+            int x = CAPTIVE_VIEWPORT_X + (side == 0 ? 72 : side == 1 ? 54 : 90);
+            int y = CAPTIVE_VIEWPORT_Y + (side == 0 ? 50 : 45);
+            int mx = -1, my = -1, face = -1;
+            assert(viewport_wall_control_at(&gs, x, y, &mx, &my, &face));
+            assert(mx == 10 && my == 10 && face == dir);
+            wall->type = CELL_FLOOR;
+            assert(!viewport_wall_control_at(&gs, x, y, NULL, NULL, NULL));
+            gs.levels[0].cells[10][10].ornament[dir] = ORNAMENT_NONE;
+        }
+    }
+    assert(!viewport_wall_control_at(NULL, 0, 0, NULL, NULL, NULL));
+    assert(!viewport_wall_control_at(&gs, -1, -1, NULL, NULL, NULL));
+}
+
 int main(void) {
+    test_adjacent_wall_controls();
     test_front_door_hit();
     load_test_descriptors();
     TextureAtlas bank_atlas;

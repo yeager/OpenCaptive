@@ -36,6 +36,10 @@ bool viewport_iris_button_at(const GameState *gs, int canvas_x, int canvas_y,
                              int *map_x, int *map_y, unsigned *corner);
 /* Hit-test the adjacent door directly ahead in the native viewport. */
 bool viewport_front_door_at(const GameState *gs, int canvas_x, int canvas_y);
+/* Hit-test a control on a wall adjacent to the party. The returned cell
+ * owns the ornament and face is its absolute map direction. */
+bool viewport_wall_control_at(const GameState *gs, int canvas_x, int canvas_y,
+                              int *map_x, int *map_y, int *face);
 
 #include "combat.h"
 
