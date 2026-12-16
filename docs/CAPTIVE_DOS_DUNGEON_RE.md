@@ -942,3 +942,8 @@ CAPPO can change bit 7 of a map byte after GM generation. Live imports retain
 GM provenance when the low seven bits match. Save validation now applies the
 same rule, preserving the runtime byte across save/load while still rejecting
 changes to the translated cell code. The regression test covers both outcomes.
+
+Ordinary door codes retain their door type when the runtime marker bit is
+set. CAPPO masks the marker during cell dispatch. Opening the door preserves
+the raw byte, and movement still checks active occupants separately. Tests
+cover both marker states and all four directions.

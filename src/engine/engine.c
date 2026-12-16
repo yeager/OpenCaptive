@@ -324,8 +324,7 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
          * creature occupancy is checked by the gameplay loop separately. */
         bool opened_gm_door = destination == CELL_FLOOR &&
             (uint8_t)destination_cell->gm_source_type == 0x22u &&
-            destination_cell->captive_code >= 0x10u &&
-            destination_cell->captive_code <= 0x13u;
+            captive_is_door_code(destination_cell->captive_code);
         uint8_t raw_cell = destination_cell->captive_code;
         uint8_t base_cell = (uint8_t)(raw_cell & 0x7Fu);
         bool marked_passable_cell = destination == CELL_FLOOR &&
@@ -364,7 +363,7 @@ bool game_state_can_enter_after_opening_door(const GameState *gs, int dx, int dy
                        dy == 1 ? DIR_SOUTH : DIR_NORTH;
     return cell->type == CELL_DOOR && cell->gm_source_type != UINT16_MAX &&
            (uint8_t)cell->gm_source_type == 0x22u &&
-           cell->captive_code >= 0x10u && cell->captive_code <= 0x13u &&
+           captive_is_door_code(cell->captive_code) &&
            (cell->captive_code & 3u) == captive_raw_direction(facing);
 }
 

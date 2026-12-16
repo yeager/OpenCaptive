@@ -1,4 +1,5 @@
 #include "captive_dos_map_load.h"
+#include "captive_direction.h"
 #include "captive_gm_generator.h"
 
 #include <stdlib.h>
@@ -18,9 +19,7 @@ static void captive_map_to_level(DungeonLevel *out, const uint8_t *bytes,
             /* Confirmed holomap semantic: (cell & 0x7F) > 0x1A == drawn/solid. */
             bool blocked = gm_output ? captive_gm_output_cell_is_blocked(cell)
                                      : captive_dos_cell_is_wall(cell);
-            uint8_t feature = (uint8_t)(cell & 0x7Eu);
-            bool gm_door = gm_output && (cell & 0x80u) == 0u &&
-                           (feature == 0x10u || feature == 0x12u);
+            bool gm_door = gm_output && captive_is_door_code(cell);
             mc->type = gm_door ? CELL_DOOR
                                : (blocked ? CELL_WALL : CELL_FLOOR);
             mc->captive_code = cell;

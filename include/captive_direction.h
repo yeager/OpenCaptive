@@ -9,6 +9,11 @@ static inline unsigned captive_raw_direction(Direction native) {
     return ((unsigned)(-(int)native)) & 3u;
 }
 
+/* CAPPO masks the runtime marker before dispatching ordinary doors. */
+static inline bool captive_is_door_code(uint8_t code) {
+    return (code & 0x7Cu) == 0x10u;
+}
+
 /* The conversion is its own inverse. Keep raw decoder fields unchanged. */
 static inline Direction captive_native_direction(unsigned raw) {
     return (Direction)((0u - raw) & 3u);

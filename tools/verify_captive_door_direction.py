@@ -39,16 +39,20 @@ def main():
     differences = 0
     for native, raw in enumerate(mapping):
         for door in range(4):
-            stopped.clear()
-            cpu.mem_write(0x35E84, struct.pack("<H", raw))
-            for reg, value in ((UC_X86_REG_AX, 0), (UC_X86_REG_BX, 0),
-                               (UC_X86_REG_CX, (0x10 + door) << 8), (UC_X86_REG_DX, 0x60),
-                               (UC_X86_REG_SP, 0xFFFC)):
-                cpu.reg_write(reg, value)
-            cpu.emu_start(0x17024, 0x17080, count=30)
-            if not stopped:
-                raise ValueError("door gate did not reach a boundary")
-            differences += (stopped[0] == 0x17054) != (door == raw)
+            for marker in (0, 0x80):
+                stopped.clear()
+                # Start at the real cell dispatcher, which strips bit 7.
+                for offset, word in ((0x5E80, 10), (0x5E82, 12), (0x5E84, raw),
+                                     (0x92FA, 0x60), (0x92FC, 0x60), (0x92CF, 1)):
+                    cpu.mem_write(0x30000 + offset, struct.pack("<H", word))
+                tx, ty = ((10, 11), (11, 12), (10, 13), (9, 12))[native]
+                cpu.mem_write(0x30000 + 0x7CB3 + ty * 64 + tx,
+                              bytes([0x10 + door + marker]))
+                cpu.reg_write(UC_X86_REG_SP, 0xFFFC)
+                cpu.emu_start(0x16F53, 0x17080, count=100)
+                if not stopped:
+                    raise ValueError("door gate did not reach a boundary")
+                differences += (stopped[0] == 0x17054) != (door == raw)
         # Compare the raw forward vector with the native cardinal heading.
         cpu.mem_write(0x35E84, struct.pack("<H", raw))
         cpu.mem_write(0x9FFFC, b"\x00\x70")
@@ -61,7 +65,7 @@ def main():
         pos, = struct.unpack("<H", cpu.mem_read(0x35E95, 2))
         expected = ((10, 11), (11, 12), (10, 13), (9, 12))[native]
         differences += (pos & 255, pos >> 8) != expected
-    print(f"Door and heading cases=20, differences={differences}")
+    print(f"Door and heading cases=36, differences={differences}")
     return int(differences != 0)
 
 

@@ -948,8 +948,7 @@ void combat_interact(GameState *gs, const void *item_db_ptr) {
              * unmarked output codes 0x10..0x13. CAPPO's cell dispatcher only
              * accepts the interaction when (cell_code - facing) & 3 == 0. */
             if (gs->game_type == GAME_CAPTIVE &&
-                cell->captive_code >= 0x10u &&
-                cell->captive_code <= 0x13u &&
+                captive_is_door_code(cell->captive_code) &&
                 captive_raw_direction(gs->party_dir) != (cell->captive_code & 0x03u))
                 break;
             cell->type = CELL_FLOOR;
