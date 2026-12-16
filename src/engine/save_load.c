@@ -62,7 +62,8 @@ typedef struct {
 /* Captive runtime state was added as a self-describing trailer so the fixed
  * v5 header and droid records remain readable on older installations. */
 #define SAVE_STATE_MAGIC 0x3154534Fu /* "OST1" */
-#define SAVE_STATE_VERSION 12u
+#define SAVE_STATE_VERSION 13u
+#define SAVE_STATE_V12_VERSION 12u
 #define SAVE_STATE_V11_VERSION 11u
 #define SAVE_STATE_V10_VERSION 10u
 #define SAVE_STATE_V9_VERSION 9u
@@ -85,7 +86,8 @@ typedef struct {
 #define SAVE_STATE_V9_BLOCK_SIZE 262L
 #define SAVE_STATE_V10_BLOCK_SIZE 266L
 #define SAVE_STATE_V11_BLOCK_SIZE 268L
-#define SAVE_STATE_BLOCK_SIZE 421L
+#define SAVE_STATE_V12_BLOCK_SIZE 421L
+#define SAVE_STATE_BLOCK_SIZE 422L
 
 typedef struct {
     uint32_t magic;
@@ -307,7 +309,13 @@ static bool write_save_state_extension(FILE *f, const GameState *gs,
     if (gs->captive_route_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT ||
         (gs->captive_route_index && (gs->game_type != GAME_CAPTIVE || gs->num_levels != 1)))
         return false;
-    if (gs->captive_navigation_snapshot.valid > 1u) return false;
+    if (gs->captive_navigation_snapshot.valid > 1u ||
+        gs->captive_view_focused_discovery > 10u ||
+        (gs->captive_view_focused_discovery &&
+         (!gs->captive_view_valid ||
+          !captive_navigation_marker_discovered(gs->captive_discovery_mask,
+                                               gs->captive_view_focused_discovery))))
+        return false;
     return write_saved_orbit(f, gs) &&
         fwrite(&gs->captive_view_symbols_valid, 1, 1, f) == 1 &&
         fwrite(&gs->captive_view_symbol_mode, 1, 1, f) == 1 &&
@@ -316,7 +324,8 @@ static bool write_save_state_extension(FILE *f, const GameState *gs,
         fwrite(&gs->captive_navigation_snapshot.valid, 1, 1, f) == 1 &&
         write_u16_le(f, gs->captive_navigation_snapshot.map_seed) &&
         fwrite(gs->captive_navigation_snapshot.flags, 1,
-               CAPTIVE_NAVIGATION_POINT_COUNT, f) == CAPTIVE_NAVIGATION_POINT_COUNT;
+               CAPTIVE_NAVIGATION_POINT_COUNT, f) == CAPTIVE_NAVIGATION_POINT_COUNT &&
+        fwrite(&gs->captive_view_focused_discovery, 1, 1, f) == 1;
 }
 
 static bool read_save_state_extension(FILE *f, GameState *gs,
@@ -337,6 +346,7 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
          (version != SAVE_STATE_V9_VERSION || size != SAVE_STATE_V9_BLOCK_SIZE) &&
          (version != SAVE_STATE_V10_VERSION || size != SAVE_STATE_V10_BLOCK_SIZE) &&
          (version != SAVE_STATE_V11_VERSION || size != SAVE_STATE_V11_BLOCK_SIZE) &&
+         (version != SAVE_STATE_V12_VERSION || size != SAVE_STATE_V12_BLOCK_SIZE) &&
          (version != SAVE_STATE_VERSION || size != SAVE_STATE_BLOCK_SIZE)) ||
         !read_u32_le(f, &score) ||
         fread(&gs->secondary_obj_type, 1, 1, f) != 1 ||
@@ -420,12 +430,20 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
           (gs->game_type != GAME_CAPTIVE || gs->num_levels != 1)))) return false;
     if (gs->captive_saved_orbit_valid &&
         !valid_saved_orbit_context(gs, &gs->captive_saved_orbit)) return false;
-    if (version >= SAVE_STATE_VERSION &&
+    if (version >= SAVE_STATE_V12_VERSION &&
         (fread(&gs->captive_navigation_snapshot.valid, 1, 1, f) != 1 ||
          gs->captive_navigation_snapshot.valid > 1u ||
          !read_u16_le(f, &gs->captive_navigation_snapshot.map_seed) ||
          fread(gs->captive_navigation_snapshot.flags, 1,
                CAPTIVE_NAVIGATION_POINT_COUNT, f) != CAPTIVE_NAVIGATION_POINT_COUNT))
+        return false;
+    if (version >= SAVE_STATE_VERSION &&
+        (fread(&gs->captive_view_focused_discovery, 1, 1, f) != 1 ||
+         gs->captive_view_focused_discovery > 10u ||
+         (gs->captive_view_focused_discovery &&
+          (!gs->captive_view_valid ||
+           !captive_navigation_marker_discovered(gs->captive_discovery_mask,
+                                                 gs->captive_view_focused_discovery)))))
         return false;
     return true;
 }
@@ -1268,6 +1286,9 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     else if (trailing == SAVE_STATE_V11_BLOCK_SIZE ||
              trailing == SAVE_STATE_V11_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE)
         state_size = SAVE_STATE_V11_BLOCK_SIZE;
+    else if (trailing == SAVE_STATE_V12_BLOCK_SIZE ||
+             trailing == SAVE_STATE_V12_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE)
+        state_size = SAVE_STATE_V12_BLOCK_SIZE;
     else if (trailing == SAVE_STATE_BLOCK_SIZE ||
              trailing == SAVE_STATE_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE)
         state_size = SAVE_STATE_BLOCK_SIZE;
@@ -1284,6 +1305,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                      trailing == SAVE_STATE_V9_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_V10_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_V11_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
+                     trailing == SAVE_STATE_V12_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE;
     if (trailing != 0 && !has_state && !has_thumb) {
         LOAD_FAIL();
@@ -1294,6 +1316,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         LOAD_FAIL();
     }
     if (hdr.num_levels == 0 && state_size != SAVE_STATE_BLOCK_SIZE &&
+        state_size != SAVE_STATE_V12_BLOCK_SIZE &&
         state_size != SAVE_STATE_V11_BLOCK_SIZE &&
         state_size != SAVE_STATE_V10_BLOCK_SIZE &&
         state_size != SAVE_STATE_V9_BLOCK_SIZE &&

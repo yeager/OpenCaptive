@@ -534,6 +534,11 @@ static void captive_holamap_reset(GameState *gs) {
         if (generated)
             holamap_set_navigation_points(&captive_holamap, &points);
     }
+    if (gs->mode == STATE_HOLAMAP && gs->num_levels == 0 &&
+        gs->captive_view_valid && captive_holamap.navigation_points_valid &&
+        captive_navigation_marker_discovered(discovery_mask,
+                                             gs->captive_view_focused_discovery))
+        captive_holamap.focused_discovery = gs->captive_view_focused_discovery;
     if (captive_navigation_points_valid)
         holamap_set_reference_navigation_points(&captive_holamap,
                                                 &captive_navigation_points);
@@ -1840,6 +1845,7 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
     snapshot->captive_view_symbols_valid = 1u;
     snapshot->captive_view_symbol_mode = captive_holamap.navigation_symbol_mode;
     snapshot->captive_view_symbol_limit = captive_holamap.navigation_symbol_limit;
+    snapshot->captive_view_focused_discovery = captive_holamap.focused_discovery;
     snapshot->current_level = 0;
     snapshot->party_x = snapshot->party_y = 0;
     snapshot->captive_gm_ax = snapshot->captive_gm_bx = 0;
@@ -2005,6 +2011,7 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
         candidate->captive_route_index = landing_index;
         candidate->captive_saved_orbit_valid = 1u;
         candidate->captive_saved_orbit = captive_native_flight;
+        candidate->captive_view_focused_discovery = 0u;
     }
     if (!prepared && failure) *failure = "GM map or landing marker rejected";
     if (prepared) {

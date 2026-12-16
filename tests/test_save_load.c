@@ -215,6 +215,7 @@ static void test_captive_holomap_round_trip(void) {
     saved.captive_view_symbols_valid = 1u;
     saved.captive_view_symbol_mode = 0xFFu;
     saved.captive_view_symbol_limit = 0x1Fu;
+    saved.captive_view_focused_discovery = 10u;
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.mode == STATE_HOLAMAP && loaded.num_levels == 0);
@@ -228,6 +229,27 @@ static void test_captive_holomap_round_trip(void) {
     assert(loaded.captive_view_symbols_valid &&
            loaded.captive_view_symbol_mode == 0xFFu &&
            loaded.captive_view_symbol_limit == 0x1Fu);
+    assert(loaded.captive_view_focused_discovery == 10u);
+    /* A v12 file has no probe-focus byte. */
+    FILE *old = fopen(save_path, "r+b");
+    assert(old && fseek(old, 0, SEEK_END) == 0);
+    long old_length = ftell(old);
+    assert(old_length >= 422 && fseek(old, -422L + 4L, SEEK_END) == 0);
+    assert(fputc(12, old) == 12 && fseek(old, 1, SEEK_CUR) == 0);
+    assert(fputc(165, old) == 165 && fputc(1, old) == 1 && fclose(old) == 0);
+    old = fopen(save_path, "rb");
+    unsigned char *old_bytes = malloc((size_t)old_length - 1u);
+    assert(old && old_bytes && fread(old_bytes, 1, (size_t)old_length - 1u, old) ==
+           (size_t)old_length - 1u && fclose(old) == 0);
+    old = fopen(save_path, "wb");
+    assert(old && fwrite(old_bytes, 1, (size_t)old_length - 1u, old) ==
+           (size_t)old_length - 1u && fclose(old) == 0);
+    free(old_bytes);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(!loaded.captive_view_focused_discovery && loaded.captive_view_x == 1234u);
+    saved.captive_view_focused_discovery = 2u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    saved.captive_view_focused_discovery = 10u;
     saved.captive_view_symbol_limit = 0xFFFFu;
     assert(!save_game(&saved, &creatures, &puzzles, save_path));
     saved.captive_view_symbol_limit = 0x1Fu;
@@ -285,17 +307,17 @@ static void test_captive_orbit_round_trip(void) {
     FILE *file = fopen(save_path, "rb");
     assert(file && fseek(file, 0, SEEK_END) == 0);
     long length = ftell(file);
-    assert(length >= 421 && fseek(file, 0, SEEK_SET) == 0);
+    assert(length >= 422 && fseek(file, 0, SEEK_SET) == 0);
     unsigned char *bytes = malloc((size_t)length);
     assert(bytes && fread(bytes, 1, (size_t)length, file) == (size_t)length);
     assert(fclose(file) == 0);
-    size_t extension = (size_t)length - 421u;
+    size_t extension = (size_t)length - 422u;
     /* A v10 save retains symbols and orbit without the route index. */
     bytes[extension + 4u] = 10u;
     bytes[extension + 6u] = 10u;
     bytes[extension + 7u] = 1u;
     file = fopen(save_path, "wb");
-    assert(file && fwrite(bytes, 1, (size_t)length - 155u, file) == (size_t)length - 155u);
+    assert(file && fwrite(bytes, 1, (size_t)length - 156u, file) == (size_t)length - 156u);
     assert(fclose(file) == 0);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_saved_orbit_valid && loaded.captive_view_symbols_valid &&
@@ -304,7 +326,7 @@ static void test_captive_orbit_round_trip(void) {
     bytes[extension + 6u] = 6u;
     bytes[extension + 7u] = 1u;
     file = fopen(save_path, "wb");
-    assert(file && fwrite(bytes, 1, (size_t)length - 159u, file) == (size_t)length - 159u);
+    assert(file && fwrite(bytes, 1, (size_t)length - 160u, file) == (size_t)length - 160u);
     assert(fclose(file) == 0);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_saved_orbit_valid && loaded.captive_saved_orbit.route_index == 149u &&
@@ -314,7 +336,7 @@ static void test_captive_orbit_round_trip(void) {
     bytes[extension + 6u] = 217u;
     bytes[extension + 7u] = 0u;
     file = fopen(save_path, "wb");
-    assert(file && fwrite(bytes, 1, (size_t)length - 204u, file) == (size_t)length - 204u);
+    assert(file && fwrite(bytes, 1, (size_t)length - 205u, file) == (size_t)length - 205u);
     assert(fclose(file) == 0);
     free(bytes);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
@@ -421,7 +443,7 @@ static void test_cooldown_extension_compatibility(void) {
     assert(save_game(&saved, &creatures, &puzzles, save_path));
 
     FILE *f = fopen(save_path, "r+b");
-    assert(f && fseek(f, -250L, SEEK_END) == 0);
+    assert(f && fseek(f, -251L, SEEK_END) == 0);
     assert(fputc(255, f) != EOF && fclose(f) == 0);
     test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
     loaded.mission = 99;
@@ -433,16 +455,16 @@ static void test_cooldown_extension_compatibility(void) {
     f = fopen(save_path, "rb");
     assert(f && fseek(f, 0, SEEK_END) == 0);
     long v7_length = ftell(f);
-    assert(v7_length >= 421 && fseek(f, 0, SEEK_SET) == 0);
+    assert(v7_length >= 422 && fseek(f, 0, SEEK_SET) == 0);
     unsigned char *v7_bytes = malloc((size_t)v7_length);
     assert(v7_bytes && fread(v7_bytes, 1, (size_t)v7_length, f) == (size_t)v7_length);
     assert(fclose(f) == 0);
-    size_t v7_extension = (size_t)v7_length - 421u;
+    size_t v7_extension = (size_t)v7_length - 422u;
     v7_bytes[v7_extension + 4u] = 7u;
     v7_bytes[v7_extension + 6u] = 210u;
     v7_bytes[v7_extension + 7u] = 0u;
     f = fopen(save_path, "wb");
-    assert(f && fwrite(v7_bytes, 1, (size_t)v7_length - 211u, f) == (size_t)v7_length - 211u);
+    assert(f && fwrite(v7_bytes, 1, (size_t)v7_length - 212u, f) == (size_t)v7_length - 212u);
     assert(fclose(f) == 0);
     free(v7_bytes);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
@@ -451,14 +473,14 @@ static void test_cooldown_extension_compatibility(void) {
     assert(!loaded.captive_view_valid);
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     f = fopen(save_path, "r+b");
-    assert(f && fseek(f, -211L, SEEK_END) == 0);
+    assert(f && fseek(f, -212L, SEEK_END) == 0);
     assert(fputc(255, f) != EOF && fclose(f) == 0);
     loaded.mission = 99;
     assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.mission == 99);
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     f = fopen(save_path, "r+b");
-    assert(f && fseek(f, -250L, SEEK_END) == 0);
+    assert(f && fseek(f, -251L, SEEK_END) == 0);
     assert(fputc(255, f) != EOF && fclose(f) == 0);
 
     /* Recreate the preceding extension version without its new final word. */
@@ -469,14 +491,14 @@ static void test_cooldown_extension_compatibility(void) {
     unsigned char *bytes = malloc((size_t)length);
     assert(bytes && fread(bytes, 1, (size_t)length, f) == (size_t)length);
     assert(fclose(f) == 0);
-    size_t extension = (size_t)length - 421u;
+    size_t extension = (size_t)length - 422u;
     assert(bytes[extension] == 'O' && bytes[extension + 1u] == 'S' &&
            bytes[extension + 2u] == 'T' && bytes[extension + 3u] == '1');
     bytes[extension + 4u] = 4u;
     bytes[extension + 6u] = 171u;
     bytes[extension + 7u] = 0u;
     f = fopen(save_path, "wb");
-    assert(f && fwrite(bytes, 1, (size_t)length - 250u, f) == (size_t)length - 250u);
+    assert(f && fwrite(bytes, 1, (size_t)length - 251u, f) == (size_t)length - 251u);
     assert(fclose(f) == 0);
     free(bytes);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
@@ -494,12 +516,12 @@ static void test_cooldown_extension_compatibility(void) {
     bytes = malloc((size_t)length);
     assert(bytes && fread(bytes, 1, (size_t)length, f) == (size_t)length);
     assert(fclose(f) == 0);
-    extension = (size_t)length - 421u;
+    extension = (size_t)length - 422u;
     bytes[extension + 4u] = 5u;
     bytes[extension + 6u] = 175u;
     bytes[extension + 7u] = 0u;
     f = fopen(save_path, "wb");
-    assert(f && fwrite(bytes, 1, (size_t)length - 246u, f) == (size_t)length - 246u);
+    assert(f && fwrite(bytes, 1, (size_t)length - 247u, f) == (size_t)length - 247u);
     assert(fclose(f) == 0);
     free(bytes);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
@@ -600,16 +622,16 @@ static void test_navigation_return_snapshot(void) {
     FILE *file = fopen(save_path, "rb");
     assert(file && fseek(file, 0, SEEK_END) == 0);
     long length = ftell(file);
-    assert(length >= 421 && fseek(file, 0, SEEK_SET) == 0);
+    assert(length >= 422 && fseek(file, 0, SEEK_SET) == 0);
     unsigned char *bytes = malloc((size_t)length);
     assert(bytes && fread(bytes, 1, (size_t)length, file) == (size_t)length);
     assert(fclose(file) == 0);
-    size_t extension = (size_t)length - 421u;
+    size_t extension = (size_t)length - 422u;
     bytes[extension + 4u] = 11u;
     bytes[extension + 6u] = 12u;
     bytes[extension + 7u] = 1u;
     file = fopen(save_path, "wb");
-    assert(file && fwrite(bytes, 1, (size_t)length - 153u, file) == (size_t)length - 153u);
+    assert(file && fwrite(bytes, 1, (size_t)length - 154u, file) == (size_t)length - 154u);
     assert(fclose(file) == 0);
     free(bytes);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
