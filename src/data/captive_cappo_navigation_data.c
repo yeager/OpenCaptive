@@ -458,6 +458,29 @@ bool captive_cappo_scale5_label_from_exe(
     return ok;
 }
 
+bool captive_cappo_label_tables_from_exe(
+    const uint8_t *packed_exe, size_t packed_size,
+    CaptiveNavigationLabelTables *tables) {
+    if (!tables) return false;
+    uint8_t *module = NULL;
+    size_t size = 0u;
+    if (!captive_cappo_load_module_from_exe(packed_exe, packed_size,
+                                           &module, &size)) return false;
+    const size_t base = (size_t)CAPPO_NAVIGATION_DGROUP * 16u;
+    bool ok = base + 0xCB18u <= size;
+    CaptiveNavigationLabelTables decoded = {0};
+    if (ok) {
+        memcpy(decoded.fixed, module + base + 0xCA50u, sizeof(decoded.fixed));
+        ok = memchr(decoded.fixed, 0, sizeof(decoded.fixed)) != NULL;
+        for (size_t i = 0; i < 4u; ++i)
+            memcpy(decoded.syllables[i], module + base + 0xCA58u + i * 0x20u,
+                   sizeof(decoded.syllables[i]));
+    }
+    if (ok) *tables = decoded;
+    free(module);
+    return ok;
+}
+
 bool captive_cappo_navigation_glyphs_from_exe(
     const uint8_t *packed_exe, size_t packed_size, uint16_t style_offset,
     CaptiveCappoNavigationGlyph glyphs[CAPTIVE_CAPPO_NAV_GLYPH_COUNT]) {

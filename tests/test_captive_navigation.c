@@ -112,6 +112,27 @@ static void test_mouse_motion_quantization(void) {
     assert(remainder == -1.0f);
 }
 
+static void test_generated_navigation_labels(void) {
+    CaptiveNavigationLabelTables tables = {0};
+    for (size_t row = 0; row < 4; ++row)
+        for (size_t i = 0; i < 16; ++i)
+            tables.syllables[row][i * 2] = (uint8_t)('A' + i);
+    strcpy(tables.fixed, "FIXED");
+    char label[16];
+    assert(captive_navigation_label_generate(&tables, 0, 0, label));
+    assert(strcmp(label, "EBFJ") == 0);
+    assert(captive_navigation_label_generate(&tables, 1234, 31, label));
+    assert(strcmp(label, "LADF") == 0);
+    tables.syllables[0][22 + 1] = 'Z';
+    assert(captive_navigation_label_generate(&tables, 1234, 31, label));
+    assert(strcmp(label, "LZADF") == 0);
+    assert(captive_navigation_label_generate(&tables, 1234, 0x96, label));
+    assert(strcmp(label, "FIXED") == 0);
+    assert(!captive_navigation_label_generate(NULL, 0, 0, label));
+    memset(tables.fixed, 'X', sizeof(tables.fixed));
+    assert(!captive_navigation_label_generate(&tables, 0, 0x96, label));
+}
+
 static void test_fixed_point_delta_uses_32_bit_wrap_and_borrow(void) {
     uint32_t coordinate = 0x00008000u;
     captive_navigation_subtract_fixed_delta(&coordinate, 0x00010000u);
@@ -379,6 +400,7 @@ int main(void) {
     test_control_bank_boundaries();
     test_original_visual_scans();
     test_mouse_motion_quantization();
+    test_generated_navigation_labels();
     test_fixed_point_delta_uses_32_bit_wrap_and_borrow();
     test_authentic_transit_step_scheduler();
     test_authentic_direction_quantizer_shape();

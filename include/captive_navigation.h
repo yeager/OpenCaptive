@@ -144,4 +144,16 @@ int captive_navigation_quantize_motion(float *remainder, float delta,
                                        CaptiveNavigationAction *actions,
                                        int action_capacity);
 
+/* CAPPO D681's four pairs of runtime syllable tables. The bytes are
+ * supplied by the local executable and are never embedded in the engine. */
+typedef struct {
+    uint8_t syllables[4][32];
+    char fixed[16];
+} CaptiveNavigationLabelTables;
+
+/* Generate the D681 label for its DX argument and live 92E0 word. */
+bool captive_navigation_label_generate(const CaptiveNavigationLabelTables *tables,
+                                       uint16_t seed, uint16_t label_code,
+                                       char output[16]);
+
 #endif

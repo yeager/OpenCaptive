@@ -45,6 +45,10 @@ typedef struct {
 bool captive_cappo_scale5_label_from_exe(
     const uint8_t *packed_exe, size_t packed_size, CaptiveCappoScale5Label *label);
 
+bool captive_cappo_label_tables_from_exe(
+    const uint8_t *packed_exe, size_t packed_size,
+    CaptiveNavigationLabelTables *tables);
+
 typedef struct {
     char glyph;
     bool valid;

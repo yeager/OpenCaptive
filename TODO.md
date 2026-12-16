@@ -1,6 +1,11 @@
 # OpenCaptive — TODO
 
 ## Native Captive flow audit (2026-12-09)
+- [x] Port D681's procedural holomap label generation, including its fixed
+      label branch. Read the syllable tables from the authenticated local
+      executable in memory. A local Unicorn comparison of 500 seed/code pairs
+      matched the original routine. The scale-2 label layout and glyph
+      composition remain to be integrated into the native renderer.
 - [x] Make the optional live-map importer use the CAPPO segment authenticated
       from its navigation and callback tables instead of treating every
       paragraph-overlapping 64x32 DOS window as an independent map. The
