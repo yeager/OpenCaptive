@@ -1,0 +1,29 @@
+/* Native movement classifications for the optional local CAPPO oracle. */
+#include "captive_gm_translate.h"
+#include <stdio.h>
+#include <string.h>
+
+int main(int argc, char **argv) {
+    static const int dx[4] = {0, 1, 0, -1};
+    static const int dy[4] = {-1, 0, 1, 0};
+    if (argc == 2 && !strcmp(argv[1], "--landing")) {
+        uint8_t input[2050];
+        if (fread(input, 1, sizeof(input), stdin) != sizeof(input) ||
+            input[2048] >= 64u || input[2049] >= 32u) return 2;
+        /* CAPPO's map X axis is reversed relative to its direction codes. */
+        static const int map_dx[4] = {0, -1, 0, 1};
+        for (unsigned d = 0; d < 4; ++d) {
+            int x = input[2048] + map_dx[d], y = input[2049] + dy[d];
+            int blocked = x < 0 || x >= 64 || y < 0 || y >= 32 ||
+                captive_gm_cell_blocks_step(input[y * 64 + x], map_dx[d], dy[d]);
+            printf("%d\n", blocked != 0);
+        }
+        return 0;
+    }
+    if (argc != 1) return 2;
+    for (unsigned code = 0; code < 128u; ++code)
+        for (unsigned direction = 0; direction < 4u; ++direction)
+            printf("%d\n", captive_gm_cell_blocks_step((uint8_t)code,
+                dx[direction], dy[direction]) != 0);
+    return 0;
+}

@@ -521,6 +521,9 @@ add_executable(captive_gm_map_fingerprint tools/captive_gm_map_fingerprint.c
     src/data/sha256.c)
 target_include_directories(captive_gm_map_fingerprint PRIVATE ${CMAKE_SOURCE_DIR}/include)
 
+add_executable(captive_step_fingerprint tools/captive_step_fingerprint.c)
+target_include_directories(captive_step_fingerprint PRIVATE ${CMAKE_SOURCE_DIR}/include)
+
 add_executable(test_holamap tests/test_holamap.c
     src/engine/captive_landing.c src/engine/captive_navigation.c
     src/engine/captive_navigation_labels.c

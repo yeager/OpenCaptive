@@ -90,6 +90,23 @@ but runtime movement parity still requires an authentic GM handoff and a
 mapping of the relevant feature/object state. The generic `DS=0x1663`
 active-map snapshot does not provide that evidence.
 
+The optional local Unicorn comparison now exercises `CS:6284` for 444 direct
+cell and direction combinations against the native predicate. All matched.
+It excludes record-dependent cells and the separate player marker-bit gate.
+Use the following with a local CAPPO executable and the built helper.
+
+```sh
+python3 tools/verify_captive_steps.py LOCAL_CAPPO_EXE BUILD_DIR/captive_step_fingerprint
+```
+
+`verify_captive_landing_steps.py` additionally generates a local GM map and
+compares the four neighboring directions at its landing coordinate using
+CAPPO's helper. Supply local GM and CAPPO executables, the same native helper,
+and the four handoff words. The comparison uses the translated GM map before
+any CAPPO runtime modifications. It does not authenticate the handoff itself.
+The tested Mission 0001 routes with no immediate passage also had no passage
+under this comparison. Record-dependent cells are reported as unresolved.
+
 ## Door interaction orientation (2026-12-08)
 
 The CAPPO cell-interaction dispatcher at `CS:6F53` sends unmarked GM door

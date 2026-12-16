@@ -74,7 +74,7 @@ def unpack_lzexe(packed):
     raise ValueError("unpacked module exceeds limit")
 
 
-def original_map(image, params):
+def original_map_bytes(image, params):
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
     from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS,
         UC_X86_REG_ES, UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_EFLAGS,
@@ -99,7 +99,7 @@ def original_map(image, params):
     if cpu.reg_read(UC_X86_REG_IP) != 0xBC:
         raise ValueError("GM did not reach the map boundary")
     work = base + 0x2CF0
-    return (hashlib.sha256(cpu.mem_read(work + 0x5A68, 2048)).hexdigest(),
+    return (bytes(cpu.mem_read(work + 0x5A68, 2048)),
             *struct.unpack("<2H", cpu.mem_read(work + 0x306C, 4)))
 
 
@@ -112,7 +112,8 @@ def main():
     if any(not 0 <= p <= 65535 for p in args.params):
         parser.error("parameters must be 16-bit words")
     image = unpack_lzexe(args.gm_exe.read_bytes())
-    original = original_map(image, args.params)
+    map_bytes, x, y = original_map_bytes(image, args.params)
+    original = (hashlib.sha256(map_bytes).hexdigest(), x, y)
     result = subprocess.check_output(
         [str(args.native_helper.resolve()), *map(str, args.params)], text=True
     ).split()
