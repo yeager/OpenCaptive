@@ -899,3 +899,17 @@ to the same orbit after loading. Older saves without a matching checkpoint
 fall back to the holomap. The route check verifies live and loaded orbit
 recovery at point 136. This is a native recovery aid and
 does not establish the original campaign departure interaction.
+
+### North-edge recovery
+
+At the GM return coordinate on row zero, facing north, the native
+interaction now offers an explicit pause-menu recovery to the saved orbit
+or holomap. CAPPO's corresponding interaction sets a dirty flag at this
+boundary. The subsequent original campaign dispatch is still unverified.
+This recovery does not advance the mission, change the navigation seed or
+claim that the base has been completed. Moving away or turning away disables
+the option. Loading a dungeon save requires interacting at the edge again.
+
+The first-base route check walks to the return coordinate, checks the facing
+gate and verifies recovery to the same orbit. It also checks the interior
+walk and save round trip independently.

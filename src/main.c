@@ -51,6 +51,8 @@
 #include "captive_space_nav.h"
 #include "captive_keyboard.h"
 #include "captive_iris.h"
+#include "captive_landing_event.h"
+#include "captive_direction.h"
 #include "captive_cappo_descriptors.h"
 #include "captive_dos_runtime.h"
 #include "captive_cappo_navigation_data.h"
@@ -509,12 +511,14 @@ static bool captive_start_live_session(const char *data_path, GameState *gs) {
 
 static bool captive_isolated_landing;
 static bool captive_isolated_orbit_available;
+static bool captive_edge_recovery;
 static int captive_isolated_x, captive_isolated_y;
 static uint32_t captive_isolated_seed;
 
 static void captive_holamap_reset(GameState *gs) {
     captive_isolated_landing = false;
     captive_isolated_orbit_available = false;
+    captive_edge_recovery = false;
     uint32_t mission_seed = gs->mission_seed;
     uint16_t discovery_mask = gs->captive_discovery_mask;
     captive_probe_droid = captive_probe_slot = -1;
@@ -1844,7 +1848,34 @@ static bool captive_can_recover_landing(const GameState *gs) {
         !captive_live_session_active && gs->num_levels == 1 &&
         gs->current_level == 0 && gs->mission_seed == captive_isolated_seed &&
         gs->party_x == captive_isolated_x && gs->party_y == captive_isolated_y &&
-        captive_near_landing_marker(gs);
+        (captive_edge_recovery
+            ? gs->party_y == 0 && gs->party_dir == DIR_NORTH &&
+              gs->party_x == gs->captive_return_target
+            : captive_near_landing_marker(gs));
+}
+
+/* CAPPO's north-edge interaction sets a dirty flag at the GM return
+ * coordinate. The subsequent campaign dispatch is still unresolved, so
+ * expose only the existing explicit recovery option at this boundary. */
+static bool captive_request_edge_recovery(GameState *gs) {
+    uint8_t dirty = 0u;
+    if (!gs || gs->game_type != GAME_CAPTIVE || gs->mode != STATE_GAME ||
+        gs->num_levels != 1 || gs->current_level != 0 ||
+        !gs->captive_route_index || captive_live_session_active)
+        return false;
+    captive_landing_check_return_edge((uint16_t)gs->party_x,
+        (uint16_t)gs->party_y, captive_raw_direction(gs->party_dir),
+        gs->captive_return_target, 3u, &dirty);
+    if (!dirty) return false;
+    captive_edge_recovery = true;
+    captive_isolated_landing = true;
+    captive_isolated_orbit_available = captive_native_flight.active &&
+        captive_native_flight.phase == 6u &&
+        captive_native_flight.route_index == gs->captive_route_index;
+    captive_isolated_x = gs->party_x;
+    captive_isolated_y = gs->party_y;
+    captive_isolated_seed = gs->mission_seed;
+    return true;
 }
 
 /* A returned holomap may still have the last generated level in memory.
@@ -1892,6 +1923,7 @@ static bool captive_recover_isolated_landing(GameState *gs) {
     bool orbit_available = captive_isolated_orbit_available;
     captive_isolated_landing = false;
     captive_isolated_orbit_available = false;
+    captive_edge_recovery = false;
     gs->paused = false;
     if (orbit_available) {
         captive_native_flight_active = false;
@@ -1932,6 +1964,7 @@ static void captive_update_landing_recovery(GameState *gs,
     const CreatureList *actors, bool orbit_available) {
     captive_isolated_landing = false;
     captive_isolated_orbit_available = false;
+    captive_edge_recovery = false;
     if (!gs || !actors || gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
         gs->current_level != 0 || !captive_near_landing_marker(gs) ||
         captive_native_landing_has_exit(gs, actors)) return;
@@ -1947,6 +1980,7 @@ static void captive_update_landing_recovery(GameState *gs,
 static void captive_restore_landing_recovery(GameState *gs, const CreatureList *actors) {
     captive_isolated_landing = false;
     captive_isolated_orbit_available = false;
+    captive_edge_recovery = false;
     /* A save restores gameplay state, but host clocks and flight tokens belong
      * to the session that was active before loading. */
     captive_native_clear_flight();
@@ -2622,6 +2656,49 @@ static bool captive_check_first_base_walk(const GameState *gs,
             printf("First-base interior walk: %u reachable cells, %u steps to (%d,%d)\n",
                    tail, onward_steps, walk->party_x, walk->party_y);
             ok = captive_route_check_save_roundtrip(walk, actors, puzzles, 1u);
+        }
+        if (ok) {
+            unsigned target = walk->captive_return_target;
+            bool reachable = target < MAP_WIDTH && parent[target] >= 0;
+            printf("First-base north return point %u: %s\n", target,
+                   reachable ? "reachable" : "unreachable");
+            if (reachable) {
+                walk->party_x = start % MAP_WIDTH;
+                walk->party_y = start / MAP_WIDTH;
+                length = 0u;
+                for (int pos = (int)target; pos != start && length < MAP_WIDTH * MAP_HEIGHT;
+                     pos = parent[pos]) {
+                    if (pos < 0) { ok = false; break; }
+                    path[length++] = pos;
+                }
+                while (ok && length) {
+                    int next = path[--length];
+                    ok = game_state_move_party(walk, next % MAP_WIDTH - walk->party_x,
+                                               next / MAP_WIDTH - walk->party_y);
+                }
+                walk->party_dir = DIR_SOUTH;
+                if (ok && captive_request_edge_recovery(walk)) ok = false;
+                walk->party_dir = DIR_NORTH;
+                if (ok) ok = captive_request_edge_recovery(walk) &&
+                             captive_can_recover_landing(walk);
+                if (ok) {
+                    Holamap saved_map = captive_holamap;
+                    CaptiveNavigationFlight saved_flight = captive_native_flight;
+                    bool saved_active = captive_native_flight_active;
+                    bool saved_arrived = captive_orbit_arrived;
+                    uint64_t saved_time = captive_native_flight_update_ms;
+                    ok = captive_recover_isolated_landing(walk) &&
+                        walk->mode == STATE_ORBIT &&
+                        captive_native_flight.route_index == walk->captive_route_index;
+                    captive_holamap = saved_map;
+                    captive_native_flight = saved_flight;
+                    captive_native_flight_active = saved_active;
+                    captive_orbit_arrived = saved_arrived;
+                    captive_native_flight_update_ms = saved_time;
+                    if (ok) printf("First-base north-edge orbit recovery verified\n");
+                }
+                captive_update_landing_recovery(NULL, NULL, false);
+            }
         }
     }
     free(walk);
@@ -4275,6 +4352,10 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
         case SDLK_F:
         case SDLK_RETURN:
         case SDLK_KP_ENTER: {
+            if (captive_request_edge_recovery(gs)) {
+                msg_push(_("Return point reached. Pause to recover."), 0xFFFFFF44);
+                return;
+            }
             const DungeonLevel *cur = &gs->levels[gs->current_level];
             // Check if on shop cell
             if (cur->cells[gs->party_y][gs->party_x].type == CELL_SHOP) {
