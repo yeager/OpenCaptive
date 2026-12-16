@@ -493,7 +493,7 @@ static int original_wall_descriptor(int range, int lateral) {
         {{2, 3}, {4, 5}, {6, 7}},
         {{40, 41}, {44, 45}, {48, 49}},
     };
-    int band = 3 - range;
+    int band = range - 1;
     if (band < 0 || band >= 4) return -1;
     int side = lateral < 0 ? 0 : lateral > 0 ? 2 : 1;
     return groups[band][side][0];
@@ -504,9 +504,9 @@ static int original_floor_descriptor(int range, int lateral, bool ceiling) {
         {72, 74, 76}, {66, 68, 70}, {60, 62, 64}, {50, 54, 58}
     };
     static const int ceiling_groups[4][3] = {
-        {100, 102, 104}, {94, 96, 98}, {88, 90, 92}, {78, 82, 86}
+        {78, 82, 86}, {88, 90, 92}, {94, 96, 98}, {100, 102, 104}
     };
-    int band = 3 - range;
+    int band = range - 1;
     if (band < 0 || band >= 4) return -1;
     int side = lateral < 0 ? 0 : lateral > 0 ? 2 : 1;
     return (ceiling ? ceiling_groups : floor_groups)[band][side];

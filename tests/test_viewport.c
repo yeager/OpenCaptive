@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 
 static Texture test_texture;
@@ -50,6 +51,12 @@ static void load_test_descriptors(void) {
     module[offset + 4u * 8u + 5u] = 112u;
     module[offset + 2u * 8u + 4u] = 18u;
     module[offset + 2u * 8u + 5u] = 112u;
+    module[offset + 16u * 8u + 4u] = 18u;
+    module[offset + 16u * 8u + 5u] = 112u;
+    module[offset + 14u * 8u + 4u] = 18u;
+    module[offset + 14u * 8u + 5u] = 112u;
+    module[offset + 18u * 8u + 4u] = 18u;
+    module[offset + 18u * 8u + 5u] = 112u;
     module[size - 8u] = 0x78u;
     module[size - 7u] = 0x56u;
     assert(!captive_cappo_descriptors_load(module, size - 1u));
@@ -86,6 +93,45 @@ static void test_front_door_hit(void) {
     gs.party_x = 0;
     gs.party_dir = DIR_WEST;
     assert(!viewport_front_door_at(&gs, 100, 100));
+}
+
+static void test_original_descriptor_depth_bands(const TextureAtlas *atlas,
+                                                 uint32_t *framebuffer) {
+    TextureAtlas test_atlas = *atlas;
+    test_atlas.roof_sheet = 1;
+    static CaptiveDosDescriptor saved[CAPTIVE_CAPPO_DESCRIPTOR_COUNT];
+    static const int wall[] = {16, 10, 4, 44};
+    static const int floor[] = {74, 68, 62, 54};
+    static const int ceiling[] = {82, 90, 96, 102};
+    memcpy(saved, captive_cappo_descriptors, sizeof(saved));
+    for (int range = 1; range <= 4; ++range) {
+        for (int kind = 0; kind < 3; ++kind) {
+            memset(captive_cappo_descriptors, 0, sizeof(saved));
+            int id = kind == 0 ? wall[range - 1] :
+                     kind == 1 ? floor[range - 1] : ceiling[range - 1];
+            captive_cappo_descriptors[id].width_bytes = 1;
+            captive_cappo_descriptors[id].height = 1;
+            captive_cappo_descriptors[id].source_bank = kind == 0 ? 0 : 4;
+            CaptiveViewWindow window = {0};
+            for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
+                window.hidden[i] = true;
+                if (captive_visible_cell_positions[i].forward == range &&
+                    captive_visible_cell_positions[i].lateral == 0) {
+                    window.hidden[i] = false;
+                    window.visible[i].type = kind == 0 ? CELL_WALL : CELL_FLOOR;
+                }
+            }
+            viewport_render_original_descriptors(&window, &test_atlas, framebuffer,
+                CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+            if (framebuffer[CAPTIVE_VIEWPORT_Y * CAPTIVE_ORIGINAL_WIDTH + CAPTIVE_VIEWPORT_X] !=
+                atlas->gfx.textures[kind == 0 ? 0 : 1].pixels[0])
+                fprintf(stderr, "descriptor depth test range=%d kind=%d id=%d\n", range, kind, id);
+            assert(framebuffer[CAPTIVE_VIEWPORT_Y * CAPTIVE_ORIGINAL_WIDTH +
+                               CAPTIVE_VIEWPORT_X] ==
+                   atlas->gfx.textures[kind == 0 ? 0 : 1].pixels[0]);
+        }
+    }
+    memcpy(captive_cappo_descriptors, saved, sizeof(saved));
 }
 
 int main(void) {
@@ -591,6 +637,8 @@ int main(void) {
     assert(first->flags == 2u && first->source_bank == 4u);
     assert(captive_cappo_descriptors[CAPTIVE_CAPPO_DESCRIPTOR_COUNT - 1]
                .source_offset == 0x5678u);
+
+    test_original_descriptor_depth_bands(&atlas, framebuffer);
 
     return 0;
 }

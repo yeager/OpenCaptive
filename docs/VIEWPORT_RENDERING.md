@@ -47,6 +47,11 @@ The descriptor helper applies the recovered DOS flags for horizontal mirroring
 and index-zero masking in the 160-byte work buffer. The live renderer does not
 yet route every frame through this helper.
 
+The original-mode band selection now follows forward distance from the party.
+Synthetic tests cover wall, floor and ceiling selection at all four depths.
+This verifies band ordering, while full CAPPO draw-order and pixel parity
+remain unverified.
+
 ## Draw order
 
 Back-to-front:
