@@ -861,3 +861,13 @@ compares 1,000 selection states and 1,000 GM mode states with CAPPO
 instructions. It stops before external setup calls. Build the library from
 `src/engine/captive_navigation.c` with the project include directory and
 the system math library.
+
+### Route audit and dead ends
+
+The route audit now checks whether a first step leaves any traversable
+neighbor, including an openable door. It prefers a step with an onward exit
+and reports a dead end when none exists. Save/load is checked independently
+of isolated-landing recovery. Point 136 can be saved after its first step,
+but that step leaves no traversable exit under the current native rules.
+Its return interaction remains unverified. A passing first-step test alone
+does not establish that a base can be completed.

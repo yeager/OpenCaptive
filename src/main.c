@@ -2294,9 +2294,15 @@ static bool captive_route_check_save_roundtrip(
     GameState *restored = calloc(1, sizeof(*restored));
     CreatureList *actors = calloc(1, sizeof(*actors));
     PuzzleList *restored_puzzles = calloc(1, sizeof(*restored_puzzles));
-    bool ok = restored && actors && restored_puzzles &&
-        save_game(gs, creatures, puzzles, path) &&
-        load_game(restored, actors, restored_puzzles, path);
+    bool ok = restored && actors && restored_puzzles;
+    if (ok && !save_game(gs, creatures, puzzles, path)) {
+        fprintf(stderr, "Native point %u save failed\n", index);
+        ok = false;
+    }
+    if (ok && !load_game(restored, actors, restored_puzzles, path)) {
+        fprintf(stderr, "Native point %u load failed\n", index);
+        ok = false;
+    }
     if (ok) {
         ok = restored->mode == STATE_GAME &&
             restored->game_type == gs->game_type &&
@@ -2313,6 +2319,7 @@ static bool captive_route_check_save_roundtrip(
             restored->captive_gm_dx == gs->captive_gm_dx &&
             actors->num_creatures == creatures->num_creatures &&
             restored_puzzles->num_puzzles == puzzles->num_puzzles;
+        if (!ok) fprintf(stderr, "Native point %u save header mismatch\n", index);
         for (int y = 0; ok && y < MAP_HEIGHT; ++y)
             for (int x = 0; ok && x < MAP_WIDTH; ++x) {
                 const MapCell *a = &gs->levels[0].cells[y][x];
@@ -2320,11 +2327,13 @@ static bool captive_route_check_save_roundtrip(
                 ok = a->type == b->type && a->captive_code == b->captive_code &&
                     a->gm_source_type == b->gm_source_type &&
                     a->gm_selector == b->gm_selector;
+                if (!ok) fprintf(stderr, "Native point %u map mismatch at %d,%d\n", index, x, y);
             }
         for (int i = 0; ok && i < creatures->num_creatures; ++i) {
             const Creature *a = &creatures->creatures[i], *b = &actors->creatures[i];
             ok = a->type == b->type && a->x == b->x && a->y == b->y &&
                 a->hp == b->hp && a->active == b->active;
+            if (!ok) fprintf(stderr, "Native point %u actor mismatch at %d\n", index, i);
         }
         /* A restored dungeon must retain its movement rules as well as its
          * coordinates. Exercise one available step on the restored state. */
@@ -2335,6 +2344,7 @@ static bool captive_route_check_save_roundtrip(
             bool before = game_state_can_move_party(gs, dx[d], dy[d]);
             bool after = game_state_can_move_party(restored, dx[d], dy[d]);
             ok = before == after;
+            if (!ok) fprintf(stderr, "Native point %u movement mismatch\n", index);
             if (x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT)
                 ok = ok && combat_cell_occupied(creatures, gs->current_level, x, y) ==
                     combat_cell_occupied(actors, restored->current_level, x, y);
@@ -2348,7 +2358,9 @@ static bool captive_route_check_save_roundtrip(
                 restored->party_x == gs->party_x + dx[d] &&
                 restored->party_y == gs->party_y + dy[d];
         }
-        else if (ok && !captive_native_landing_has_exit(restored, actors)) {
+        else if (ok && captive_can_recover_landing(gs)) {
+            /* Recovery applies only to the original isolated landing.
+             * A save made after stepping into a dead end is still valid. */
             captive_restore_landing_recovery(restored, actors);
             ok = captive_can_recover_landing(restored) &&
                 !captive_isolated_orbit_available &&
@@ -2358,6 +2370,7 @@ static bool captive_route_check_save_roundtrip(
                 captive_holamap.ship_world_y_16_16 == gs->captive_ship_y_16_16 &&
                 captive_holamap.ship_heading == gs->captive_ship_heading;
         }
+        if (!ok) fprintf(stderr, "Native point %u restored movement or recovery mismatch\n", index);
     }
     free(restored_puzzles);
     free(actors);
@@ -2471,15 +2484,33 @@ static bool captive_native_additional_route_check(
          captive_native_iris_sequence_available(gs)))
         return false;
     static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+    int first_step = -1, onward_step = -1;
+    GameState *probe = malloc(sizeof(*probe));
+    if (!probe) return captive_route_check_failure(index, "movement probe allocation failed");
     for (int i = 0; i < 4; ++i) {
         int x = gs->party_x + dx[i], y = gs->party_y + dy[i];
-        if (x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT &&
-            !combat_cell_occupied(creatures, 0, x, y) &&
-            game_state_move_party(gs, dx[i], dy[i])) {
+        if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
+            combat_cell_occupied(creatures, 0, x, y)) continue;
+        *probe = *gs;
+        if (!game_state_move_party(probe, dx[i], dy[i])) continue;
+        if (first_step < 0) first_step = i;
+        if (captive_native_landing_has_exit(probe, creatures)) {
+            onward_step = i;
+            break;
+        }
+    }
+    free(probe);
+    int chosen_step = onward_step >= 0 ? onward_step : first_step;
+    if (chosen_step >= 0) {
+        int i = chosen_step;
+        int x = gs->party_x + dx[i], y = gs->party_y + dy[i];
+        if (game_state_move_party(gs, dx[i], dy[i])) {
             if (!captive_route_check_save_roundtrip(gs, creatures, puzzles, index))
                 return captive_route_check_failure(index, "save/load round trip failed");
             if (getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR"))
                 printf("Native point %u save/load round trip passed\n", index);
+            if (onward_step < 0)
+                return captive_route_check_failure(index, "first step leads to a dead end");
             printf("Native point %u route check passed at (%d,%d)\n", index, x, y);
             return true;
         }
