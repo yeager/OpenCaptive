@@ -494,12 +494,12 @@ local sweeps, with CX=6/DX=1 and CX=2/DX=65535, each matched all 1,500
 maps and landing coordinates. These checks cover generation, including
 nonzero navigation seeds, and do not establish campaign progression.
 
-### Local route audit
+### Isolated landing recovery
 
-Run `python3 tools/audit_captive_routes.py BUILD/opencaptive LOCAL_DATA` to
-exercise the native landing path across the navigation table. Entries without
-landing markers are reported separately. Other failures produce a nonzero exit
-status. The route check also renders the local dungeon viewport in memory.
-A symmetric enclosure may look identical after rotation, so the rotation
-difference assertion is limited to the known first-base fixture. The audit
-does not export game data or images.
+When a newly landed native checkpoint has no adjacent passage or ordinary
+door, the pause menu offers Return to Orbit. This is a native recovery option
+for isolated checkpoints. It preserves the current orbit selection and
+allows another landing attempt without changing generated walls. The route
+check exercises this transition for isolated checkpoints. Original CAPPO
+exit behavior at such checkpoints remains unverified. Recovery is available
+during the current landing session.

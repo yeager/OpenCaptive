@@ -494,7 +494,12 @@ static bool captive_start_live_session(const char *data_path, GameState *gs) {
     return true;
 }
 
+static bool captive_isolated_landing;
+static int captive_isolated_x, captive_isolated_y;
+static uint32_t captive_isolated_seed;
+
 static void captive_holamap_reset(const GameState *gs) {
+    captive_isolated_landing = false;
     uint32_t mission_seed = gs->mission_seed;
     uint16_t discovery_mask = gs->captive_discovery_mask;
     captive_probe_droid = captive_probe_slot = -1;
@@ -1740,6 +1745,28 @@ static CaptiveLandingStatus captive_native_landing_status(
     return CAPTIVE_LAND_READY;
 }
 
+/* Recovery is limited to a newly landed, isolated native checkpoint.
+ * It remains separate from the original dungeon exit mechanics. */
+
+static bool captive_can_recover_landing(const GameState *gs) {
+    return captive_isolated_landing && gs && gs->game_type == GAME_CAPTIVE &&
+        !captive_live_session_active && gs->num_levels == 1 &&
+        gs->current_level == 0 && gs->mission_seed == captive_isolated_seed &&
+        gs->party_x == captive_isolated_x && gs->party_y == captive_isolated_y &&
+        (gs->levels[0].cells[gs->party_y][gs->party_x].captive_code & 0x7Fu) == 0x2Eu;
+}
+
+static bool captive_recover_isolated_landing(GameState *gs) {
+    if (!captive_can_recover_landing(gs)) return false;
+    captive_isolated_landing = false;
+    captive_native_flight_active = false;
+    captive_orbit_arrived = true;
+    gs->paused = false;
+    gs->mode = STATE_ORBIT;
+    music_play_for_game(gs, MUSIC_HOLOMAP);
+    return true;
+}
+
 static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *creatures) {
     static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
     int x = gs->party_x, y = gs->party_y;
@@ -1837,8 +1864,13 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     automap_init(automap_state);
     puzzle_init(puzzles);
     music_play_for_game(gs, MUSIC_BASE);
-    if (!has_exit)
-        msg_push(_("No adjacent passage is currently available"), 0xFFFFFF44);
+    captive_isolated_landing = !has_exit;
+    if (!has_exit) {
+        captive_isolated_x = gs->party_x;
+        captive_isolated_y = gs->party_y;
+        captive_isolated_seed = gs->mission_seed;
+        msg_push(_("No passage available. Pause to return to orbit."), 0xFFFFFF44);
+    }
     if (iris_prepared && !captive_native_iris_sequence_available(gs))
         msg_push(_("Iris sequence for this base is not yet verified"), 0xFFFFFF44);
     printf("Native LAND entered point %u at (%d,%d), facing south; %d GM entities loaded\n",
@@ -2236,6 +2268,13 @@ static bool captive_native_additional_route_check(
     for (int i = 0; i < 4; ++i)
         if (game_state_can_enter_after_opening_door(gs, dx[i], dy[i]))
             return captive_route_check_failure(index, "landing requires opening an adjacent door");
+    /* An isolated checkpoint must offer an explicit way back to orbit.
+     * Verify the recovery transaction without changing the map geometry. */
+    if (!captive_can_recover_landing(gs) ||
+        !captive_recover_isolated_landing(gs) || gs->mode != STATE_ORBIT ||
+        !captive_orbit_arrived || captive_can_recover_landing(gs) ||
+        !captive_native_request_land(gs, automap_state, creatures, puzzles))
+        return captive_route_check_failure(index, "isolated landing recovery failed");
     return captive_route_check_failure(index, "landing has no immediate passage");
 }
 
@@ -6565,7 +6604,7 @@ int main(int argc, char *argv[]) {
                         float canvas_x, my;
                         if (!window_to_canvas(&renderer, event.motion.x, event.motion.y, &canvas_x, &my))
                             break;
-                        for (int i = 0; i < 3; i++) {
+                        for (int i = 0; i < (captive_can_recover_landing(&gs) ? 4 : 3); i++) {
                             int iy = 90 + i * 20;
                             if (my >= iy - 4 && my < iy + 14) {
                                 pause_cursor = i;
@@ -6580,7 +6619,7 @@ int main(int argc, char *argv[]) {
                         if (!window_to_canvas(&renderer, event.button.x, event.button.y, &canvas_x, &my))
                             break;
                         int clicked = -1;
-                        for (int i = 0; i < 3; i++) {
+                        for (int i = 0; i < (captive_can_recover_landing(&gs) ? 4 : 3); i++) {
                             int iy = 90 + i * 20;
                             if (my >= iy - 4 && my < iy + 14) {
                                 clicked = i;
@@ -6601,7 +6640,8 @@ int main(int argc, char *argv[]) {
                                 if (pause_cursor > 0) pause_cursor--;
                                 break;
                             case SDLK_DOWN:
-                                if (pause_cursor < 2) pause_cursor++;
+                                if (pause_cursor < (captive_can_recover_landing(&gs) ? 3 : 2))
+                                    pause_cursor++;
                                 break;
                             case SDLK_RETURN:
                             case SDLK_KP_ENTER:
@@ -6623,7 +6663,10 @@ int main(int argc, char *argv[]) {
                                     menu.in_settings = true;
                                     menu.settings_cursor = 0;
                                     gs.paused = true;
+                                } else if (pause_cursor == 3) {
+                                    captive_recover_isolated_landing(&gs);
                                 } else if (pause_cursor == 2) {
+                                    captive_isolated_landing = false;
                                     gs.mode = STATE_MENU;
                                     sync_menu_from_config(&menu, &config, &custom,
                                                           music_sys.enabled,
@@ -7637,8 +7680,8 @@ int main(int argc, char *argv[]) {
                     framebuffer[i] = (framebuffer[i] & 0xFF000000)
                         | ((framebuffer[i] & 0xFEFEFE) >> 1);
                 draw_centered(framebuffer, pw, ph, 40, _("PAUSED"), 0xFFFFFFFF, 3);
-                const char *opts[] = {_("RESUME"), _("SETTINGS"), _("QUIT")};
-                for (int i = 0; i < 3; i++) {
+                const char *opts[] = {_("RESUME"), _("SETTINGS"), _("QUIT"), _("RETURN TO ORBIT")};
+                for (int i = 0; i < (captive_can_recover_landing(&gs) ? 4 : 3); i++) {
                     uint32_t c = (i == pause_cursor) ? 0xFFFFFF44 : 0xFF888888;
                     char buf[32];
                     snprintf(buf, sizeof(buf), "%s %s",
