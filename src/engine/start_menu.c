@@ -20,6 +20,7 @@
 
 static void stop_data_scanner(StartMenu *menu);
 static int version_popup_source_at(const StartMenu *menu, int selection);
+static unsigned save_preview_generation;
 
 #define SETTINGS_COUNT 24
 
@@ -657,6 +658,8 @@ static MenuResult version_popup_start(StartMenu *menu) {
 
 void start_menu_check_saves(StartMenu *menu) {
     if (!menu) return;
+    /* A save can be overwritten in the same slot between menu visits. */
+    ++save_preview_generation;
     menu->captive_save_exists = false;
     menu->captive_save_slot = -1;
     time_t newest_time = 0;
@@ -1674,7 +1677,10 @@ void start_menu_render(StartMenu *menu, uint32_t *pixels, int width, int height)
             static uint32_t cached_thumb[SAVE_THUMB_PIXELS];
             static bool cached_thumb_ok = false;
             static int cached_thumb_slot = -2;
-            if (menu->captive_save_slot != cached_thumb_slot) {
+            static unsigned cached_thumb_generation;
+            if (menu->captive_save_slot != cached_thumb_slot ||
+                cached_thumb_generation != save_preview_generation) {
+                cached_thumb_generation = save_preview_generation;
                 cached_thumb_slot = menu->captive_save_slot;
                 char thumb_path[SAVE_DIRECTORY_MAX + 64];
                 char thumb_leaf[64];
