@@ -230,7 +230,7 @@ Place your game data files (ZIP archives, loose files, ADF disk images) in the d
 | Shift+M | City map (Liberation) |
 | H | Help screen |
 | ESC | Pause menu |
-| F1 | Controls reference |
+| F1–F4 | Open the corresponding droid panel in Captive |
 | F10 | Runtime options popup: display effects, overlays, and cheats |
 
 The native Captive flow opens at the holomap, follows the recovered Mission
@@ -245,7 +245,7 @@ not; the native iris route has not been authenticated against CAPPO. This
 slice does not yet provide a complete Captive campaign. `--captive-dungeon` remains a
 direct generator entry for engine verification.
 
-At first-base entry, each droid carries its DROID CHIP. Open inventory with I,
+At first-base entry, each droid carries its DROID CHIP. Open a droid panel with F1–F4 or inventory with I,
 select the chip and then the head socket, and enter a name to commit it. Escape
 cancels name entry without consuming the chip. The native panel currently uses
 the existing configuration layout. CAPPO's exact hit regions and presentation

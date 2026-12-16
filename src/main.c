@@ -2916,6 +2916,15 @@ static void game_handle_input(GameState *gs, const SDL_Event *event) {
     }
     if (event->type != SDL_EVENT_KEY_DOWN) return;
 
+    if (gs->game_type == GAME_CAPTIVE && event->key.key >= SDLK_F1 &&
+        event->key.key <= SDLK_F4) {
+        gs->selected_droid = (int)(event->key.key - SDLK_F1);
+        droid_ui_init(&droid_ui, gs->selected_droid);
+        gs->mode = STATE_INVENTORY;
+        return;
+    }
+
+
     const DungeonLevel *lvl = &gs->levels[gs->current_level];
     int dx = 0, dy = 0;
 
@@ -4170,6 +4179,8 @@ int main(int argc, char *argv[]) {
                        gs.mode == STATE_GAME && gs.game_type == GAME_CAPTIVE) {
                 if (gs.num_levels > 0 && gs.current_level == 0 &&
                     gs.party_x == 22 && gs.party_y == 21 &&
+                    gs.droids[0].chip_installed &&
+                    strcmp(gs.droids[0].name, "BOSSE") == 0 &&
                     captive_iris_is_open(
                         gs.levels[0].cells[21][22].type)) {
                     printf("Captive Continue check passed after process restart: "
@@ -4242,12 +4253,36 @@ int main(int argc, char *argv[]) {
                        gs.mode == STATE_GAME && gs.num_levels > 0) {
                 captive_flow_check_entry_x = gs.party_x;
                 captive_flow_check_entry_y = gs.party_y;
-                const SDL_Keycode keys[] = {SDLK_W};
+                const SDL_Keycode keys[] = {SDLK_F1};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) {
-                    captive_flow_check_stage = 4u;
-                    printf("Flow check: entering the native dungeon and moving\n");
+                    captive_flow_check_stage = 16u;
+                    printf("Flow check: opening the first droid panel\n");
                 }
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 16u &&
+                       gs.mode == STATE_INVENTORY) {
+                const SDL_Keycode keys[] = {SDLK_TAB, SDLK_RETURN, SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 3u);
+                if (pushed) captive_flow_check_stage = 17u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 17u && droid_ui.entering_name) {
+                const SDL_Keycode keys[] = {
+                    SDLK_B, SDLK_O, SDLK_S, SDLK_S, SDLK_E, SDLK_RETURN
+                };
+                pushed = captive_flow_push_keys(keys, 6u);
+                if (pushed) captive_flow_check_stage = 18u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 18u &&
+                       gs.droids[0].chip_installed && !droid_ui.entering_name) {
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 19u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 19u && gs.mode == STATE_GAME) {
+                const SDL_Keycode keys[] = {SDLK_W};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 4u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 4u &&
                        (gs.party_x != captive_flow_check_entry_x ||
