@@ -5256,6 +5256,25 @@ int main(int argc, char *argv[]) {
                        gs.party_x == 22 && gs.party_y == 21 &&
                        captive_iris_is_open(
                            gs.levels[gs.current_level].cells[21][22].type)) {
+                /* Rebuild the overlay from the dungeon's persistent visit flags
+                 * after several real input events, including an open iris. */
+                automap_init(&automap_state);
+                custom.automap = true;
+                custom.minimap = false;
+                const SDL_Keycode keys[] = {SDLK_F8};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 31u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 31u && gs.mode == STATE_GAME &&
+                       custom.minimap) {
+                if (!automap_is_visited(&automap_state, 0, 23, 18) ||
+                    !automap_is_visited(&automap_state, 0, 22, 20) ||
+                    !automap_is_visited(&automap_state, 0, 22, 21)) {
+                    fprintf(stderr, "Native minimap lost visited cells\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
                 const SDL_Keycode keys[] = {SDLK_F5};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) {

@@ -263,7 +263,8 @@ accepts arrow keys, WASD, and the numeric keypad; keypad 1/3 control zoom. The
 native navigation arrows can also be held with the mouse to repeat panning. The
 route enters the GM.EXE-generated Mission 0001 dungeon using the captured `0/0/2/0`
 parameters. The native first-person map supports numeric-keypad movement (2/4/6/8 to move,
-7/9 to turn), interactions, and F5/F9 save/load. The CAPPO player checkpoint
+7/9 to turn), interactions, and F5/F9 save/load. With `--automap` enabled, F8 shows the
+minimap using the dungeon’s persistent visited cells. The CAPPO player checkpoint
 is authenticated. Initial energy and chip/name activation are implemented. The
 native iris route has not been authenticated against CAPPO. This
 slice does not yet provide a complete Captive campaign. `--captive-dungeon` remains a
