@@ -166,12 +166,43 @@ static void test_build_level_from_generator(void) {
     }
 }
 
+static void test_landing_iris_records(void) {
+    DungeonLevel level;
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    assert(work);
+    unsigned indexed = 0u;
+    for (unsigned route = 0; route < 150u; ++route) {
+        CaptiveDosGmParams params = {0u, (uint16_t)route, 2u, 0u};
+        assert(captive_gm_build_level_with_params(&level, &params, NULL, NULL) == 0);
+        captive_gm_generate(work, params.ax, params.bx, params.cx, params.dx);
+        uint16_t table = captive_gm_wget(work, 0x3584u);
+        for (unsigned slot = 0; slot < 8u; ++slot) {
+            uint16_t pos = captive_gm_wget(work, (uint16_t)(table + slot * 4u));
+            uint16_t record = captive_gm_wget(work, (uint16_t)(table + slot * 4u + 2u));
+            unsigned x = pos & 255u, y = pos >> 8u;
+            unsigned index = ((record >> 12u) & 15u) | ((record & 1u) << 4u);
+            if ((!pos && !record) || x >= MAP_WIDTH || y >= MAP_HEIGHT || index >= 24u)
+                continue;
+            const MapCell *cell = &level.cells[y][x];
+            if ((cell->captive_code & 0x7Fu) != 0x44u ||
+                cell->gm_source_type != 0x0415u || cell->gm_selector != 1u)
+                continue;
+            assert(cell->type == CELL_IRIS_LOCKED_0);
+            assert(cell->captive_iris_index == index + 1u);
+            ++indexed;
+        }
+    }
+    assert(indexed > 1u);
+    free(work);
+}
+
 int main(void) {
     test_wall_predicate();
     test_gm_output_conversion();
     test_convert();
     test_null_safe();
     test_build_level_from_generator();
+    test_landing_iris_records();
     printf("captive_dos_map_load: all tests passed\n");
     return 0;
 }

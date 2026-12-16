@@ -78,7 +78,7 @@ bool captive_iris_mark_locked(MapCell *cell) {
         cell->gm_selector == UINT16_MAX)
         return false;
     cell->type = CELL_IRIS_LOCKED_0;
-    cell->captive_iris_index = 0u;
+    if (cell->captive_iris_index > 24u) cell->captive_iris_index = 0u;
     return true;
 }
 

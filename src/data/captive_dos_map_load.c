@@ -79,6 +79,24 @@ static int build_level_with_positions(DungeonLevel *out,
         cell->gm_selector = captive_gm_wget(
             w, (uint16_t)(0x0038u + (uint16_t)(i * 2)));
     }
+    /* GM writes eight (packed position, combination record) pairs to the
+     * buffer copied by CAPPO to its iris table. Preserve each index on the
+     * corresponding cell before the temporary work segment is released. */
+    uint16_t iris_table = captive_gm_wget(w, 0x3584u);
+    for (unsigned i = 0; i < 8u; ++i) {
+        uint16_t pos = captive_gm_wget(w, (uint16_t)(iris_table + i * 4u));
+        uint16_t record = captive_gm_wget(w, (uint16_t)(iris_table + i * 4u + 2u));
+        unsigned ix = pos & 0xFFu, iy = pos >> 8u;
+        unsigned index = ((record >> 12u) & 15u) | ((record & 1u) << 4u);
+        if ((!pos && !record) || ix >= MAP_WIDTH || iy >= MAP_HEIGHT || index >= 24u)
+            continue;
+        MapCell *cell = &out->cells[iy][ix];
+        if ((cell->captive_code & 0x7Fu) == 0x44u &&
+            cell->gm_source_type == 0x0415u && cell->gm_selector == 1u) {
+            cell->type = CELL_IRIS_LOCKED_0;
+            cell->captive_iris_index = (uint8_t)(index + 1u);
+        }
+    }
     /* Pass 0x526 stores the selected boundary column in word[0x20]. Pass
      * 0xD12 starts there at row zero and the later passes preserve that
      * entry marker into the byte-exact output map. */

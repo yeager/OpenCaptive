@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify the GM-to-CAPPO return word using local originals and CPU emulation."""
 import argparse
+import hashlib
 from pathlib import Path
 import struct
 import subprocess
@@ -13,6 +14,7 @@ def main():
     parser.add_argument("gm_exe", type=Path)
     parser.add_argument("cappo_exe", type=Path)
     parser.add_argument("native_helper", type=Path)
+    parser.add_argument("--landing-sweep", action="store_true")
     args = parser.parse_args()
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
     from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS,
@@ -23,21 +25,24 @@ def main():
     cappo = unpack_lzexe(args.cappo_exe.read_bytes())
     # CAPPO's descriptor table starts with map and header copies. Relocate
     # their destination segments to an isolated emulated data segment.
-    descriptors = bytearray(cappo[0xE3F0 + 0x1204:0xE3F0 + 0x1216])
+    descriptors = bytearray(cappo[0xE3F0 + 0x1204:0xE3F0 + 0x122E])
     if struct.unpack_from("<3H", descriptors) != (0x7CB3, 0xE3F, 0x820) or \
        struct.unpack_from("<3H", descriptors, 6) != (0x7C8F, 0xE3F, 0x22):
         raise ValueError("unexpected CAPPO copy descriptors")
-    struct.pack_into("<H", descriptors, 2, 0x5000)
-    struct.pack_into("<H", descriptors, 8, 0x5000)
-    struct.pack_into("<H", descriptors, 16, 0xFFFF)
+    if struct.unpack_from("<3H", descriptors, 0x1E) != (0x61B5, 0xE3F, 0x20):
+        raise ValueError("unexpected CAPPO iris descriptor")
+    for i in range(6):
+        struct.pack_into("<H", descriptors, i * 6 + 2, 0x5000)
+    struct.pack_into("<H", descriptors, 0x28, 0xFFFF)
     if gm[0x26:0x28] != bytes.fromhex("cf02"):
         raise ValueError("unexpected GM startup")
     gm[0x26:0x28] = struct.pack("<H", 0x12CF)
     if gm[0xC5:0xC8] != bytes.fromhex("b8cf02"):
         raise ValueError("unexpected GM copy segment")
     gm[0xC6:0xC8] = struct.pack("<H", 0x12CF)
-    cases = [(0, 0, 2, 0), (2, 42, 2, 0), (1, 0, 0, 0),
-             (7, 1, 0, 0), (0x15, 0, 1, 1)]
+    cases = ([(0, b, 2, 0) for b in range(150)] if args.landing_sweep else
+             [(0, 0, 2, 0), (2, 42, 2, 0), (1, 0, 0, 0),
+              (7, 1, 0, 0), (0x15, 0, 1, 1)])
     mismatches = 0
     for params in cases:
         cpu = Uc(UC_ARCH_X86, UC_MODE_16)
@@ -62,7 +67,17 @@ def main():
         if target != native:
             print(f"Mismatch {params}: copied={target}, native={native}")
         mismatches += target != native
-    print(f"Return target cases={len(cases)}, differences={mismatches}")
+        # Iris parity is established for the native landing handoff domain.
+        # Other GM parameter combinations remain covered by map verification.
+        if params[0] == 0 and params[2:] == (2, 0):
+            iris_digest = hashlib.sha256(cpu.mem_read(0x50000 + 0x61B5, 0x20)).hexdigest()
+            native_iris = subprocess.check_output(
+                [str(args.native_helper.resolve()), "--iris-digest", *map(str, params)],
+                text=True).strip()
+            if iris_digest != native_iris:
+                print(f"Iris table mismatch {params}")
+            mismatches += iris_digest != native_iris
+    print(f"Return target and iris cases={len(cases)}, differences={mismatches}")
     return int(mismatches != 0)
 
 

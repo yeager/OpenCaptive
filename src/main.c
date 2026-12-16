@@ -2119,7 +2119,6 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
                 handoff.ax, handoff.bx, handoff.cx, handoff.dx);
     CreatureList candidate_creatures;
     combat_init(&candidate_creatures);
-    bool iris_prepared = false;
     bool prepared = game_state_new_captive_mission_at_landing(
         candidate, gs->mission, handoff.ax, handoff.bx, handoff.cx, handoff.dx);
     if (prepared) {
@@ -2157,11 +2156,8 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
         unsigned iris_count = prepared ? captive_iris_mark_level(level) : 0u;
         if (landing_index == 1u && captive_native_iris_sequence_available(candidate))
             prepared = prepared && iris_count == 1u &&
-                level->cells[21][22].type == CELL_IRIS_LOCKED_0;
-        if (prepared && landing_index == 1u &&
-            captive_native_iris_sequence_available(candidate))
-            prepared = captive_iris_restore_record(&level->cells[21][22], 0x8000u, false);
-        iris_prepared = prepared && iris_count != 0u;
+                level->cells[21][22].type == CELL_IRIS_LOCKED_0 &&
+                level->cells[21][22].captive_iris_index == 9u;
         if (!prepared && failure) *failure = "iris or landing cell validation failed";
     }
     if (!prepared) {
@@ -2186,8 +2182,6 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     if (!has_exit) {
         msg_push(_("No passage available. Pause to return to orbit."), 0xFFFFFF44);
     }
-    if (iris_prepared && !captive_native_iris_sequence_available(gs))
-        msg_push(_("Iris sequence for this base is not yet verified"), 0xFFFFFF44);
     printf("Native LAND entered point %u at (%d,%d), facing south; %d GM entities loaded\n",
            (unsigned)landing_index, gs->party_x, gs->party_y, creatures->num_creatures);
     return true;
@@ -7296,9 +7290,7 @@ int main(int argc, char *argv[]) {
                                 &map_x, &map_y, &corner) &&
                             map_x >= 0 && map_x < MAP_WIDTH &&
                             map_y >= 0 && map_y < MAP_HEIGHT) {
-                            if (gs.levels[gs.current_level].cells[map_y][map_x].captive_iris_index ||
-                                (captive_native_iris_sequence_available(&gs) &&
-                                 map_x == 22 && map_y == 21)) {
+                            if (gs.levels[gs.current_level].cells[map_y][map_x].captive_iris_index) {
                                 bool accepted = captive_iris_press_at(
                                     &gs, map_x, map_y, corner);
                                 const MapCell *iris =

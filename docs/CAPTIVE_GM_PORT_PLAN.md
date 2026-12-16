@@ -704,10 +704,25 @@ combination. Indexed iris panels now accept input only when directly ahead
 of the party and use CAPPO's fixed coordinate regions. The optional
 `tools/verify_captive_iris_hitboxes.py CAPPO.EXE SHARED_LIBRARY` compares
 all 64,000 canvas coordinates against the original hit-region branch.
-Physical mouse mapping and other bases' iris initialization remain unverified.
+Physical mouse mapping remains unverified.
 
 Isolated-landing recovery checks the actual GM landing coordinates from
 306C/306E. Other cells with the same translated marker do not qualify. Tests
 cover the landing, a cardinal neighbor, a diagonal neighbor and a lookalike
 marker. This remains an explicit recovery action while campaign departure is
 unresolved.
+
+
+### Generated iris combinations
+
+The GM buffer addressed by work word 3584 contains eight position/record
+pairs. CAPPO copies its 32 bytes into its iris table. The native level
+builder now associates each valid record's five-bit combination index with
+the matching iris cell. Indexed cells retain their combinations in saves.
+
+The local CPU oracle compares the copied table with the native buffer using
+`tools/verify_captive_return_target.py GM.EXE CAPPO.EXE NATIVE_HELPER
+--landing-sweep`. This verifies the table for the 150 first-mission landing
+parameters (0, route, 2, 0). Other generator parameter combinations are not
+covered by this iris comparison. Some synthetic combinations differ, so
+general GM iris parity remains unverified.
