@@ -68,7 +68,12 @@ bool holamap_center_map_pixel(Holamap *hm, int canvas_x, int canvas_y) {
 }
 
 void holamap_set_discovery_mask(Holamap *hm, uint16_t mask) {
-    if (hm) hm->discovery_mask = (uint16_t)(mask & 0x03FFu);
+    if (!hm) return;
+    hm->discovery_mask = (uint16_t)(mask & 0x03FFu);
+    if (hm->focused_discovery &&
+        !captive_navigation_marker_discovered(hm->discovery_mask,
+                                              hm->focused_discovery))
+        hm->focused_discovery = 0u;
 }
 
 void holamap_set_navigation_points(

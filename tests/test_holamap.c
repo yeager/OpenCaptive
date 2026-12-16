@@ -339,6 +339,13 @@ static void test_probe_focus_follows_zoom_until_manual_pan(void) {
     assert(holamap_focus_discovery(&hm, 2u));
     holamap_center_cursor(&hm);
     assert(hm.focused_discovery == 0u);
+    assert(holamap_focus_discovery(&hm, 2u));
+    holamap_set_discovery_mask(&hm, 1u);
+    assert(hm.focused_discovery == 0u);
+    holamap_zoom_in(&hm);
+    assert(hm.focused_discovery == 0u);
+    holamap_set_discovery_mask(&hm, 3u);
+    assert(hm.focused_discovery == 0u);
 }
 
 static void test_probe_focus_prefers_selectable_point(void) {
