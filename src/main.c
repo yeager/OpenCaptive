@@ -483,7 +483,10 @@ static void captive_load_audio_tables(const DataVFS *vfs) {
 
 }
 
+static void captive_load_reference_frames(const char *data_path);
+
 static void captive_load_navigation_points(const DataVFS *vfs) {
+    if (vfs) captive_load_reference_frames(vfs->data_path);
     captive_load_audio_tables(vfs);
     captive_starting_energy_valid = false;
     captive_navigation_points_valid = false;
@@ -1309,6 +1312,55 @@ static unsigned char *load_verified_captive_frame(const char *relative,
 static unsigned char *load_verified_captive_holamap(int *width, int *height) {
     return load_verified_captive_frame("assets/captive/holamap-initial.png",
                                        width, height);
+}
+
+static void captive_load_reference_frames(const char *data_path) {
+    if (!data_path) data_path = "";
+    if (strcmp(captive_reference_data_path, data_path) == 0) return;
+    holamap_set_reference_frame(&captive_holamap, NULL, 0, 0);
+    free(captive_holamap_reference);
+    free(captive_orbit_reference);
+    free(captive_landing_reference);
+    free(captive_landed_dungeon_reference);
+    captive_holamap_reference = NULL;
+    captive_orbit_reference = NULL;
+    captive_landing_reference = NULL;
+    captive_landed_dungeon_reference = NULL;
+    captive_reference_data_path[0] = 0;
+    if (strlen(data_path) >= sizeof(captive_reference_data_path)) return;
+    snprintf(captive_reference_data_path, sizeof(captive_reference_data_path),
+             "%s", data_path);
+    captive_holamap_reference = load_verified_captive_holamap(
+        &captive_holamap_reference_width, &captive_holamap_reference_height);
+    if (captive_holamap_reference) {
+        holamap_set_reference_frame(&captive_holamap,
+                                    captive_holamap_reference,
+                                    captive_holamap_reference_width,
+                                    captive_holamap_reference_height);
+        printf("Loaded verified original Captive holomap frame (%dx%d)\n",
+               captive_holamap_reference_width,
+               captive_holamap_reference_height);
+    }
+    /* Keep the verified target checkpoint available for the decoded mission
+     * flow, but do not replace Mission 0001's opening frame with it.  The
+     * original CAPPO opens on holamap-initial.png; replacing it here made the
+     * startup state disagree with the DOSBox-X reference. */
+    captive_orbit_reference = load_verified_captive_frame(
+        "assets/captive/orbit-reference.png", &captive_orbit_reference_width,
+        &captive_orbit_reference_height);
+    captive_landing_reference = load_verified_captive_frame(
+        "assets/captive/landing-transition-reference.png",
+        &captive_landing_reference_width, &captive_landing_reference_height);
+    captive_landed_dungeon_reference = load_verified_captive_frame(
+        "assets/captive/landed-dungeon-reference.png",
+        &captive_landed_dungeon_reference_width,
+        &captive_landed_dungeon_reference_height);
+    printf("Loaded real Captive navigation references: map=%s orbit=%s "
+           "landing=%s landed=%s\n",
+           captive_holamap_reference ? "yes" : "no",
+           captive_orbit_reference ? "yes" : "no",
+           captive_landing_reference ? "yes" : "no",
+           captive_landed_dungeon_reference ? "yes" : "no");
 }
 
 static void apply_menu_config(OpenCaptiveConfig *config, const StartMenu *menu,
@@ -3865,39 +3917,6 @@ int main(int argc, char *argv[]) {
     static GameState gs;
     game_state_init(&gs, GAME_CAPTIVE, 1);
     captive_holamap_reset(gs.mission);
-    snprintf(captive_reference_data_path, sizeof(captive_reference_data_path),
-             "%s", config.data_path);
-    captive_holamap_reference = load_verified_captive_holamap(
-        &captive_holamap_reference_width, &captive_holamap_reference_height);
-    if (captive_holamap_reference) {
-        holamap_set_reference_frame(&captive_holamap,
-                                    captive_holamap_reference,
-                                    captive_holamap_reference_width,
-                                    captive_holamap_reference_height);
-        printf("Loaded verified original Captive holomap frame (%dx%d)\n",
-               captive_holamap_reference_width,
-               captive_holamap_reference_height);
-    }
-    /* Keep the verified target checkpoint available for the decoded mission
-     * flow, but do not replace Mission 0001's opening frame with it.  The
-     * original CAPPO opens on holamap-initial.png; replacing it here made the
-     * startup state disagree with the DOSBox-X reference. */
-    captive_orbit_reference = load_verified_captive_frame(
-        "assets/captive/orbit-reference.png", &captive_orbit_reference_width,
-        &captive_orbit_reference_height);
-    captive_landing_reference = load_verified_captive_frame(
-        "assets/captive/landing-transition-reference.png",
-        &captive_landing_reference_width, &captive_landing_reference_height);
-    captive_landed_dungeon_reference = load_verified_captive_frame(
-        "assets/captive/landed-dungeon-reference.png",
-        &captive_landed_dungeon_reference_width,
-        &captive_landed_dungeon_reference_height);
-    printf("Loaded real Captive navigation references: map=%s orbit=%s "
-           "landing=%s landed=%s\n",
-           captive_holamap_reference ? "yes" : "no",
-           captive_orbit_reference ? "yes" : "no",
-           captive_landing_reference ? "yes" : "no",
-           captive_landed_dungeon_reference ? "yes" : "no");
     gs.config = config;
     gs.difficulty = (uint8_t)cmd_difficulty;
 
