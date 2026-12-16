@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "game_state.h"
 
 typedef struct {
     bool hd_upscale;
@@ -77,6 +78,7 @@ typedef struct {
 
 void automap_init(Automap *am);
 void automap_mark(Automap *am, int level, int x, int y);
+void automap_sync_captive_level(Automap *am, const DungeonLevel *level);
 bool automap_is_visited(const Automap *am, int level, int x, int y);
 
 // --- Audio Reverb ---

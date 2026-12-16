@@ -7958,6 +7958,8 @@ int main(int argc, char *argv[]) {
         if (custom.minimap && gs.current_level >= 0 &&
                 gs.current_level < gs.num_levels && gs.num_levels <= MAX_LEVELS) {
                 const DungeonLevel *mlvl = &gs.levels[gs.current_level];
+                if (custom.automap && gs.game_type == GAME_CAPTIVE)
+                    automap_sync_captive_level(&automap_state, mlvl);
                 minimap_render(framebuffer, frame_width, frame_height,
                                mlvl, gs.party_x, gs.party_y, gs.party_dir,
                                custom.reveal_map ? NULL :

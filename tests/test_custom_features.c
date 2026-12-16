@@ -161,6 +161,20 @@ static void test_automap(void) {
     assert(!automap_is_visited(&am, -1, 0, 0));
     assert(!automap_is_visited(&am, 0, -1, 0));
     assert(!automap_is_visited(&am, 0, MAP_WIDTH, 0));
+
+    DungeonLevel level = {0};
+    level.level = 2;
+    level.cells[4][3].flags = MAP_CELL_FLAG_VISITED;
+    automap_mark(&am, 2, 8, 9);
+    automap_sync_captive_level(NULL, &level);
+    automap_sync_captive_level(&am, NULL);
+    automap_sync_captive_level(&am, &level);
+    assert(automap_is_visited(&am, 2, 3, 4));
+    assert(!automap_is_visited(&am, 2, 8, 9));
+    assert(automap_is_visited(&am, 0, 5, 10));
+    level.level = MAX_LEVELS;
+    automap_sync_captive_level(&am, &level);
+    assert(automap_is_visited(&am, 2, 3, 4));
 }
 
 static void test_reverb(void) {

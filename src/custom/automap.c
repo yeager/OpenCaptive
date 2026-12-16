@@ -14,6 +14,14 @@ void automap_mark(Automap *am, int level, int x, int y) {
     am->visited[level * MAP_WIDTH * MAP_HEIGHT + y * MAP_WIDTH + x] = true;
 }
 
+void automap_sync_captive_level(Automap *am, const DungeonLevel *level) {
+    if (!am || !level || level->level < 0 || level->level >= MAX_LEVELS) return;
+    for (int y = 0; y < MAP_HEIGHT; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x)
+            am->visited[level->level * MAP_WIDTH * MAP_HEIGHT + y * MAP_WIDTH + x] =
+                (level->cells[y][x].flags & MAP_CELL_FLAG_VISITED) != 0;
+}
+
 bool automap_is_visited(const Automap *am, int level, int x, int y) {
     if (!am) return false;
     if (level < 0 || level >= MAX_LEVELS) return false;
