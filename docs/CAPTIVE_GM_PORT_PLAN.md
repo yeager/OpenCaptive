@@ -578,3 +578,10 @@ The audit also counts distinct cells along the reachable area's boundary by
 category. This helps distinguish walls, marked cells, doors and record-dependent
 steps. These counts describe the native map interpretation and do not establish
 original CAPPO behavior.
+
+### Loading a native session
+
+Loading from the menu, holomap or dungeon clears the previous session's flight
+and landing tokens and resets both host clocks. The saved gameplay state remains
+intact. The SDL flow check exercises holomap loading with stale flight and clock
+state, then continues through landing and dungeon save/load.

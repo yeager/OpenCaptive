@@ -1830,6 +1830,11 @@ static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *c
 static void captive_restore_landing_recovery(GameState *gs, const CreatureList *actors) {
     captive_isolated_landing = false;
     captive_isolated_orbit_available = false;
+    /* A save restores gameplay state, but host clocks and flight tokens belong
+     * to the session that was active before loading. */
+    captive_native_clear_flight();
+    memset(&captive_native_move_clock, 0, sizeof(captive_native_move_clock));
+    memset(&captive_native_tick_clock, 0, sizeof(captive_native_tick_clock));
     if (!gs || !actors || gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
         gs->current_level != 0 || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
         gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return;
@@ -1837,7 +1842,6 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
     if ((cell->captive_code & 0x7Fu) != 0x2Eu ||
         (cell->gm_source_type & 0xFFu) != 0x13u ||
         captive_native_landing_has_exit(gs, actors)) return;
-    captive_native_clear_flight();
     captive_isolated_landing = true;
     captive_isolated_x = gs->party_x;
     captive_isolated_y = gs->party_y;
@@ -3966,9 +3970,6 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             }
             captive_restore_landing_recovery(gs, &creatures);
             captive_show_save_notice(_("Game loaded"), 0xFFFFFF44);
-            /* Discard elapsed host time accumulated while playing the old position. */
-            memset(&captive_native_move_clock, 0, sizeof(captive_native_move_clock));
-            memset(&captive_native_tick_clock, 0, sizeof(captive_native_tick_clock));
             if (gs->mode == STATE_HOLAMAP) {
                 captive_holamap_reset(gs);
                 music_play_for_game(gs, MUSIC_HOLOMAP);
@@ -5131,6 +5132,13 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                /* Simulate state left by an earlier orbit before loading. */
+                captive_native_flight_active = true;
+                captive_orbit_arrived = true;
+                captive_flight_path_set = true;
+                captive_landing_requested = true;
+                captive_native_move_clock.remainder_ms = 9u;
+                captive_native_tick_clock.tick_millis = 999u;
                 const SDL_Keycode keys[] = {SDLK_F9};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 34u;
@@ -5138,6 +5146,10 @@ int main(int argc, char *argv[]) {
                        captive_flow_check_stage == 34u &&
                        gs.mode == STATE_HOLAMAP) {
                 if (strcmp(captive_save_notice, _("Game loaded")) != 0 ||
+                    captive_native_flight_active || captive_orbit_arrived ||
+                    captive_flight_path_set || captive_landing_requested ||
+                    captive_native_move_clock.remainder_ms != 0u ||
+                    captive_native_tick_clock.tick_millis != 0u ||
                     captive_holamap.navigation.x != captive_flow_saved_navigation.x ||
                     captive_holamap.navigation.y != captive_flow_saved_navigation.y ||
                     captive_holamap.navigation.scale != captive_flow_saved_navigation.scale) {
@@ -5833,13 +5845,6 @@ int main(int argc, char *argv[]) {
                                 if (loaded) {
                                     captive_restore_landing_recovery(&gs, &creatures);
                                     quicksave_slot = continue_slot;
-                                    /* Continue can be selected after another
-                                     * session in this process. Start both host
-                                     * clocks at the restored position. */
-                                    memset(&captive_native_move_clock, 0,
-                                           sizeof(captive_native_move_clock));
-                                    memset(&captive_native_tick_clock, 0,
-                                           sizeof(captive_native_tick_clock));
                                     if (gs.mode == STATE_HOLAMAP) {
                                         captive_holamap_reset(&gs);
                                         music_play_for_game(&gs, MUSIC_HOLOMAP);
