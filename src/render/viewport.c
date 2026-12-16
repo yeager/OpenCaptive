@@ -502,19 +502,16 @@ static int original_wall_descriptor(int range, int lateral) {
     return groups[band][side][0];
 }
 
-static int original_floor_descriptor(int range, int lateral, bool ceiling) {
+static int original_floor_descriptor(int range, int lateral) {
     static const int floor_groups[4][3] = {
         {72, 74, 76}, {66, 68, 70}, {60, 62, 64}, {50, 54, 58}
     };
-    static const int ceiling_groups[4][3] = {
-        {78, 82, 86}, {88, 90, 92}, {94, 96, 98}, {100, 102, 104}
-    };
-    if (range == 4 && !ceiling && lateral >= -2 && lateral <= 2)
+    if (range == 4 && lateral >= -2 && lateral <= 2)
         return 50 + (lateral + 2) * 2;
     int band = range - 1;
     if (band < 0 || band >= 4) return -1;
     int side = lateral < 0 ? 0 : lateral > 0 ? 2 : 1;
-    return (ceiling ? ceiling_groups : floor_groups)[band][side];
+    return floor_groups[band][side];
 }
 
 /* Side panels border the central corridor cell. Their texture belongs to the
@@ -566,10 +563,8 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
     uint32_t work[CAPTIVE_DOS_VIEW_STRIDE * CAPTIVE_DOS_VIEW_HEIGHT];
     memset(work, 0, sizeof(work));
 
-    /* CAPPO builds the view back-to-front.  Runtime record 0 is the verified
-     * full floor panel.  The ceiling is supplied by the depth-specific bank-4
-     * strips below; the unpacked file's first three records are not runtime
-     * descriptors and must never be used as a substitute background. */
+    /* Runtime record 0 supplies the upper background. Depth-specific floor
+     * panels below occupy the lower part of the work buffer. */
     descriptor_blit(&captive_cappo_descriptors[0], atlas, work,
                     CAPTIVE_DOS_VIEW_STRIDE);
 
@@ -585,13 +580,9 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
             }
             if (cell_index < 0 || window->hidden[cell_index]) continue;
             const MapCell *cell = &window->visible[cell_index];
-            int floor_id = original_floor_descriptor(range, lateral, false);
-            int ceiling_id = original_floor_descriptor(range, lateral, true);
+            int floor_id = original_floor_descriptor(range, lateral);
             if (floor_id >= 0)
                 descriptor_blit(&captive_cappo_descriptors[floor_id], atlas,
-                                work, CAPTIVE_DOS_VIEW_STRIDE);
-            if (ceiling_id >= 0)
-                descriptor_blit(&captive_cappo_descriptors[ceiling_id], atlas,
                                 work, CAPTIVE_DOS_VIEW_STRIDE);
 
             if (cell->type == CELL_WALL || cell->type == CELL_DOOR ||

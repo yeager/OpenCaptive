@@ -102,13 +102,21 @@ static void test_original_descriptor_depth_bands(const TextureAtlas *atlas,
     static CaptiveDosDescriptor saved[CAPTIVE_CAPPO_DESCRIPTOR_COUNT];
     static const int wall[] = {16, 10, 4, 44};
     static const int floor[] = {74, 68, 62, 54};
-    static const int ceiling[] = {82, 90, 96, 102};
     memcpy(saved, captive_cappo_descriptors, sizeof(saved));
+    memset(captive_cappo_descriptors, 0, sizeof(saved));
+    captive_cappo_descriptors[0] = (CaptiveDosDescriptor){
+        .width_bytes = 1, .height = 1, .source_bank = 4
+    };
+    CaptiveViewWindow empty = {0};
+    for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) empty.hidden[i] = true;
+    viewport_render_original_descriptors(&empty, &test_atlas, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(framebuffer[CAPTIVE_VIEWPORT_Y * CAPTIVE_ORIGINAL_WIDTH +
+                       CAPTIVE_VIEWPORT_X] == atlas->gfx.textures[1].pixels[0]);
     for (int range = 1; range <= 4; ++range) {
-        for (int kind = 0; kind < 3; ++kind) {
+        for (int kind = 0; kind < 2; ++kind) {
             memset(captive_cappo_descriptors, 0, sizeof(saved));
-            int id = kind == 0 ? wall[range - 1] :
-                     kind == 1 ? floor[range - 1] : ceiling[range - 1];
+            int id = kind == 0 ? wall[range - 1] : floor[range - 1];
             captive_cappo_descriptors[id].width_bytes = 1;
             captive_cappo_descriptors[id].height = 1;
             captive_cappo_descriptors[id].source_bank = kind == 0 ? 0 : 4;

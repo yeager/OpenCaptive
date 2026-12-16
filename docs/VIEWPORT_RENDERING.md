@@ -48,7 +48,10 @@ and index-zero masking in the 160-byte work buffer. The live renderer does not
 yet route every frame through this helper.
 
 The original-mode band selection now follows forward distance from the party.
-Synthetic tests cover wall, floor and ceiling selection at all four depths.
+Synthetic tests cover wall and floor selection at all four depths and the
+upper background panel. The former ceiling-band selection was incorrect.
+Those descriptors target the lower work buffer. Their alternate floor usage
+remains to be verified.
 The farthest row also selects distinct front and floor panels for its five
 horizontal positions. The selection follows the decoded panel destinations.
 The original-mode renderer now draws corridor side panels at ranges 0–3,
