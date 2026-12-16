@@ -209,6 +209,46 @@ bool captive_cappo_load_module_from_exe(const uint8_t *packed_exe,
     return unpack_load_module(packed_exe, packed_size, module, module_size);
 }
 
+bool captive_cappo_starting_energy_from_exe(
+    const uint8_t *packed_exe, size_t packed_size,
+    CaptiveCappoStartingEnergy energy[4]) {
+    if (!energy) return false;
+    uint8_t *module = NULL;
+    size_t size = 0u;
+    if (!captive_cappo_load_module_from_exe(packed_exe, packed_size,
+                                           &module, &size)) return false;
+    const size_t base = (size_t)CAPPO_NAVIGATION_DGROUP * 16u;
+    const size_t templates[2] = {0x9AF6u, 0x9B0Cu};
+    CaptiveCappoStartingEnergy decoded[2] = {{0}};
+    bool ok = base + 0x9BD0u <= size;
+    for (size_t t = 0; ok && t < 2u; ++t) {
+        bool found = false, terminated = false;
+        for (size_t i = 0; i <= 10u; ++i) {
+            uint16_t word = read_u16(module + base + templates[t] + i * 2u);
+            if (word == 0u) { terminated = true; break; }
+            unsigned first = word >> 8, second = word & 0xFFu;
+            if (first < 11u || first > 20u) continue;
+            /* CS:6239 decodes the second family. CS:5E43 obtains the
+             * scale and CS:5DC4 writes the two 8.8 energy values. */
+            unsigned index = first - 11u;
+            unsigned variant = index ? ((second << 3 | second >> 5) & 7u) : 0u;
+            unsigned scale = (module[base + 0x9BA8u + index * 4u + 3u] +
+                              variant) & 0xFFu;
+            unsigned factor = ((second & 31u) << 2) | 3u;
+            decoded[t].current_8_8 = factor * scale * 512u;
+            decoded[t].maximum_8_8 = scale << 16;
+            found = true;
+        }
+        ok = found && terminated && decoded[t].maximum_8_8 != 0u &&
+             decoded[t].maximum_8_8 <= 0x7FFF00u &&
+             decoded[t].current_8_8 <= decoded[t].maximum_8_8;
+    }
+    if (ok)
+        for (size_t i = 0; i < 4u; ++i) energy[i] = decoded[i % 2u];
+    free(module);
+    return ok;
+}
+
 bool captive_cappo_navigation_data_from_exe(
     const uint8_t *packed_exe, size_t packed_size, uint16_t *seed,
     CaptiveNavigationPoint b_displacements[

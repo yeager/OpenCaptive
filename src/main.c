@@ -92,6 +92,17 @@ static CaptiveDosNavigationCallbacks captive_navigation_set_a_callbacks;
 static CaptiveDosNavigationCallbacks captive_navigation_set_b_callbacks;
 static CaptiveCappoTransitTables captive_transit_tables;
 static bool captive_transit_tables_valid;
+static CaptiveCappoStartingEnergy captive_starting_energy[4];
+static bool captive_starting_energy_valid;
+
+static void captive_init_native_state(GameState *gs) {
+    game_state_init(gs, GAME_CAPTIVE, 1);
+    if (!captive_starting_energy_valid) return;
+    for (size_t i = 0; i < 4u; ++i) {
+        gs->droids[i].energy = (int16_t)(captive_starting_energy[i].current_8_8 >> 8);
+        gs->droids[i].energy_max = (int16_t)(captive_starting_energy[i].maximum_8_8 >> 8);
+    }
+}
 static CaptiveNavigationFlight captive_native_flight;
 static bool captive_native_flight_active;
 static uint32_t captive_native_flight_update_ms;
@@ -411,7 +422,7 @@ static bool captive_start_live_session(const char *data_path, GameState *gs) {
     captive_orbit_arrived = false;
     captive_flight_path_set = false;
     captive_landing_requested = false;
-    game_state_init(gs, GAME_CAPTIVE, 1);
+    captive_init_native_state(gs);
     gs->config = saved_config;
     gs->mode = STATE_HOLAMAP;
     captive_holamap_reset(1);
@@ -448,6 +459,7 @@ static void captive_holamap_reset(uint32_t mission_seed) {
 }
 
 static void captive_load_navigation_points(const DataVFS *vfs) {
+    captive_starting_energy_valid = false;
     captive_navigation_points_valid = false;
     captive_navigation_eight_pattern_valid = false;
     captive_navigation_six_pattern_valid = false;
@@ -468,6 +480,8 @@ static void captive_load_navigation_points(const DataVFS *vfs) {
     size_t exe_size = 0;
     uint8_t *exe = vfs_read_file(vfs, "CAPPO.EXE", &exe_size);
     if (!exe) return;
+    captive_starting_energy_valid = captive_cappo_starting_energy_from_exe(
+        exe, exe_size, captive_starting_energy);
     uint16_t seed = 0;
     CaptiveNavigationPoint displacements[
         CAPTIVE_NAVIGATION_POINT_B_VARIANT_COUNT];
@@ -4495,14 +4509,10 @@ int main(int argc, char *argv[]) {
                              * previous dungeon after returning from pause.
                              * Continue uses load_game() below and therefore
                              * deliberately does not take this path. */
-                            game_state_init(&gs, GAME_CAPTIVE, 1);
-                            captive_holamap_reset(gs.mission);
                             combat_init(&creatures);
                             puzzle_init(&puzzles);
                             automap_init(&automap_state);
-                            gs.game_type = GAME_CAPTIVE;
                             apply_menu_config(&config, &menu, &custom);
-                            gs.config = config;
                             renderer_set_effects(&renderer, config.bilinear,
                                                  config.scanlines,
                                                  config.crt_curvature,
@@ -4516,6 +4526,8 @@ int main(int argc, char *argv[]) {
                              * validation fails; the loader clears any cached
                              * values before attempting to read CAPPO.EXE. */
                             captive_load_navigation_points(&vfs);
+                            captive_init_native_state(&gs);
+                            gs.config = config;
                             if (!validate_data_path(&vfs)) {
                                 show_missing_data_dialog(config.data_path);
                                 break;
@@ -4622,7 +4634,7 @@ int main(int argc, char *argv[]) {
                                      * before loading. Do not let the droid
                                      * configuration continue with a stale
                                      * dungeon from the previous session. */
-                                    game_state_init(&gs, GAME_CAPTIVE, 1);
+                                    captive_init_native_state(&gs);
                                     gs.config = config;
                                     combat_init(&creatures);
                                     puzzle_init(&puzzles);

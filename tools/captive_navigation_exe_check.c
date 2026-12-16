@@ -230,7 +230,22 @@ static int report_flight_route(const char *path) {
     return matched_2160_tick ? 0 : 1;
 }
 
+static int report_starting_energy(const char *path) {
+    size_t size = 0u;
+    uint8_t *exe = read_file(path, &size);
+    CaptiveCappoStartingEnergy energy[4];
+    bool ok = exe && captive_cappo_starting_energy_from_exe(exe, size, energy);
+    free(exe);
+    if (!ok) return 1;
+    for (size_t i = 0; i < 4u; ++i)
+        printf("%u %u\n", (unsigned)energy[i].current_8_8,
+               (unsigned)energy[i].maximum_8_8);
+    return 0;
+}
+
 int main(int argc, char **argv) {
+    if (argc == 3 && strcmp(argv[1], "--starting-energy") == 0)
+        return report_starting_energy(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--styles") == 0)
         return report_exe_styles(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--transit-tables") == 0)
@@ -242,7 +257,9 @@ int main(int argc, char **argv) {
                 "usage: %s CAPPO.EXE MEMDUMP.BIN [navigation-DS-hex]\n"
                 "       %s --styles CAPPO.EXE\n"
                 "       %s --transit-tables CAPPO.EXE\n"
+                "       %s --starting-energy CAPPO.EXE\n"
                 "       %s --flight-route CAPPO.EXE\n",
+                argv[0],
                 argv[0],
                 argv[0],
                 argv[0],

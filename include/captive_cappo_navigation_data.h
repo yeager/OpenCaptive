@@ -23,6 +23,17 @@ typedef struct {
 } CaptiveCappoTransitTables;
 
 typedef struct {
+    uint32_t current_8_8;
+    uint32_t maximum_8_8;
+} CaptiveCappoStartingEnergy;
+
+/* Decode the four initial energy pairs from the authenticated local EXE.
+ * Values retain CAPPO's eight fractional bits. */
+bool captive_cappo_starting_energy_from_exe(
+    const uint8_t *packed_exe, size_t packed_size,
+    CaptiveCappoStartingEnergy energy[4]);
+
+typedef struct {
     char glyph;
     bool valid;
     size_t point_count;

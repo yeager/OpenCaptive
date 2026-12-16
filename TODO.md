@@ -115,6 +115,9 @@
       the chip and name together, preserve the chip on cancellation and save
       the connection in version 13. The existing native panel provides the
       controls while CAPPO's exact panel geometry remains to be verified.
+- [x] Decode starting energy from the authenticated local CAPPO templates.
+      All four current and maximum pairs match the original constructor in
+      a local 16-bit Unicorn run. No template values are stored in the repo.
 - [x] Verify the native first-base iris through the real SDL input path. The
       flow check clicks TL, BL, TR, BR, opens the iris, moves through the cell,
       saves while standing in it, moves away, reloads it, and confirms the open

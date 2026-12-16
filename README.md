@@ -251,8 +251,9 @@ cancels name entry without consuming the chip. The native panel currently uses
 the existing configuration layout. CAPPO's exact hit regions and presentation
 remain unverified. The name-derived values and initial Robotics and Brawling
 grades are applied and the connection is saved in native save version 13.
-Starting body, health, energy and other component values still require mapping
-to the original records. The campaign remains incomplete.
+Starting energy is decoded from the verified local CAPPO executable. Body,
+health and other component values still require mapping to the original records.
+The campaign remains incomplete.
 
 To verify save discovery and Continue across two separate processes using an
 isolated temporary home directory, run:

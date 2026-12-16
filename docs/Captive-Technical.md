@@ -2112,6 +2112,14 @@ copied into this repository. This field mapping alone does not establish HP,
 name, skill or equipment semantics and is not enough to activate the native
 party.
 
+The native startup now reads the two source templates and their scale table
+from the hash-verified local executable. It decodes the second component
+family using the `CS:6239`, `CS:5E43` and `CS:5DC4` arithmetic. The four
+resulting 8.8 pairs were compared with a local Unicorn execution of
+`CS:49C8` and `CS:4B83` and matched. Initial values have no fractional bits
+that the native integer energy fields would lose. The original table values
+are neither stored in source nor included in the repository.
+
 Do not treat `+0x26` or `+0x28` as native HP based only on their adjacency to
 the energy fields. CAPPO's `CS:A4DC` and `CS:A526` populate these words through
 separate item/component calculations, and `CS:A529`/`CS:A534` display them as
