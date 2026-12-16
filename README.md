@@ -157,7 +157,18 @@ ninja -C build
 ctest --test-dir build -j4 --output-on-failure
 ```
 
-74 tests covering format decoders, game logic, combat, save/load, map generation, audio, rendering, UI, localization catalogs, and release-version consistency.
+The test suite covers format decoders, game logic, combat, save/load, map generation, audio, rendering, UI, localization catalogs, and release-version consistency.
+
+For an additional memory and undefined-behavior check with Clang:
+
+```bash
+cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug \
+  -DCMAKE_C_COMPILER=clang \
+  -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
+  -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+cmake --build build-sanitize -j4
+UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build-sanitize --output-on-failure
+```
 
 ## Running
 

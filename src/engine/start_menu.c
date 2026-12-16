@@ -271,7 +271,11 @@ static void draw_border(uint32_t *pixels, int pw, int ph,
 }
 
 static uint32_t hash_pixel(int x, int y, int seed) {
-    uint32_t h = (uint32_t)(x * 374761393 + y * 668265263 + seed * 1274126177);
+    /* Pixel hashing intentionally wraps modulo 2^32. Convert before
+     * multiplying so the result is defined for every coordinate and seed. */
+    uint32_t h = (uint32_t)x * UINT32_C(374761393) +
+                 (uint32_t)y * UINT32_C(668265263) +
+                 (uint32_t)seed * UINT32_C(1274126177);
     h = (h ^ (h >> 13)) * 1103515245;
     return h ^ (h >> 16);
 }
