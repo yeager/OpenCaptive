@@ -1731,9 +1731,10 @@ static void test_captive_waypoint_round_trip(void) {
     test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(!game_state_captive_return_ready(&loaded));
+    int landing_x = saved.party_x, landing_y = saved.party_y;
     assert(game_state_relocate_party(&saved, 22, 22));
     assert(game_state_captive_return_ready(&saved));
-    assert(game_state_relocate_party(&saved, 22, 23));
+    assert(game_state_relocate_party(&saved, landing_x, landing_y));
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(game_state_captive_return_ready(&loaded));
