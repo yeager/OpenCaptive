@@ -49,6 +49,8 @@ yet route every frame through this helper.
 
 The original-mode band selection now follows forward distance from the party.
 Synthetic tests cover wall, floor and ceiling selection at all four depths.
+The farthest row also selects distinct front and floor panels for its five
+horizontal positions. The selection follows the decoded panel destinations.
 This verifies band ordering, while full CAPPO draw-order and pixel parity
 remain unverified.
 

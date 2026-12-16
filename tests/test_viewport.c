@@ -131,6 +131,30 @@ static void test_original_descriptor_depth_bands(const TextureAtlas *atlas,
                    atlas->gfx.textures[kind == 0 ? 0 : 1].pixels[0]);
         }
     }
+    /* Each of the five far-row positions has its own front and floor panel. */
+    for (int lateral = -2; lateral <= 2; ++lateral) {
+        for (int floor_panel = 0; floor_panel <= 1; ++floor_panel) {
+            memset(captive_cappo_descriptors, 0, sizeof(saved));
+            int id = (floor_panel ? 50 : 40) + (lateral + 2) * 2;
+            captive_cappo_descriptors[id].width_bytes = 1;
+            captive_cappo_descriptors[id].height = 1;
+            captive_cappo_descriptors[id].source_bank = floor_panel ? 4 : 0;
+            CaptiveViewWindow window = {0};
+            for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
+                window.hidden[i] = true;
+                if (captive_visible_cell_positions[i].forward == 4 &&
+                    captive_visible_cell_positions[i].lateral == lateral) {
+                    window.hidden[i] = false;
+                    window.visible[i].type = floor_panel ? CELL_FLOOR : CELL_WALL;
+                }
+            }
+            viewport_render_original_descriptors(&window, &test_atlas, framebuffer,
+                CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+            assert(framebuffer[CAPTIVE_VIEWPORT_Y * CAPTIVE_ORIGINAL_WIDTH +
+                               CAPTIVE_VIEWPORT_X] ==
+                   atlas->gfx.textures[floor_panel ? 1 : 0].pixels[0]);
+        }
+    }
     memcpy(captive_cappo_descriptors, saved, sizeof(saved));
 }
 

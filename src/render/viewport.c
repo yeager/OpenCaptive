@@ -493,6 +493,9 @@ static int original_wall_descriptor(int range, int lateral) {
         {{2, 3}, {4, 5}, {6, 7}},
         {{40, 41}, {44, 45}, {48, 49}},
     };
+    /* The farthest row has five distinct front panels across the view. */
+    if (range == 4 && lateral >= -2 && lateral <= 2)
+        return 40 + (lateral + 2) * 2;
     int band = range - 1;
     if (band < 0 || band >= 4) return -1;
     int side = lateral < 0 ? 0 : lateral > 0 ? 2 : 1;
@@ -506,6 +509,8 @@ static int original_floor_descriptor(int range, int lateral, bool ceiling) {
     static const int ceiling_groups[4][3] = {
         {78, 82, 86}, {88, 90, 92}, {94, 96, 98}, {100, 102, 104}
     };
+    if (range == 4 && !ceiling && lateral >= -2 && lateral <= 2)
+        return 50 + (lateral + 2) * 2;
     int band = range - 1;
     if (band < 0 || band >= 4) return -1;
     int side = lateral < 0 ? 0 : lateral > 0 ? 2 : 1;
