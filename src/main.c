@@ -1897,6 +1897,13 @@ static bool captive_can_recover_landing(const GameState *gs) {
             : game_state_captive_near_landing(gs));
 }
 
+/* Route zero is the reserved destination when the GM selector is one. */
+static bool captive_native_landing_orbit_available(const GameState *gs) {
+    return gs && captive_native_flight.active && captive_native_flight.phase == 6u &&
+        captive_native_flight.route_index == gs->captive_route_index &&
+        (gs->captive_route_index || gs->captive_gm_cx == 1u);
+}
+
 /* Translate the left-click in CAPPO's command area into its 1B command.
  * The selected map cell is the cell directly ahead of the party. */
 static bool captive_native_start_carving(GameState *gs, int canvas_x, int canvas_y) {
@@ -3406,11 +3413,14 @@ static bool captive_native_route_check(GameState *gs,
                 for (unsigned d = 0u; reserved_ok && !moved && d < 4u; ++d)
                     moved = game_state_move_party(&check->game, dx[d], dy[d]);
                 if (reserved_ok && moved) {
+                    /* Moving within a reserved landing must retain its orbit
+                     * recovery token, even though its route index is zero. */
+                    reserved_ok = captive_native_landing_orbit_available(&check->game);
                     uint16_t old_seed = (uint16_t)check->game.mission_seed;
                     check->game.captive_runtime.navigation_dirty = 0xffu;
                     check->game.captive_runtime.special_counter = 40u;
                     bool reentered = false;
-                    reserved_ok = captive_native_dispatch_special(&check->game, &check->actors,
+                    reserved_ok = reserved_ok && captive_native_dispatch_special(&check->game, &check->actors,
                         &check->puzzles, &check->map, &reentered) && !reentered &&
                         check->game.mission_seed == (uint16_t)(old_seed + 1u) &&
                         !check->game.captive_marked_count &&
@@ -7065,9 +7075,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             int landed_x = gs->party_x;
             int landed_y = gs->party_y;
             if (gs->game_type == GAME_CAPTIVE && !captive_live_session_active) {
-                bool orbit_available = captive_native_flight.active &&
-                    captive_native_flight.phase == 6u && gs->captive_route_index != 0u &&
-                    captive_native_flight.route_index == gs->captive_route_index;
+                bool orbit_available = captive_native_landing_orbit_available(gs);
                 captive_update_landing_recovery(gs, &creatures, orbit_available);
                 if (captive_isolated_landing)
                     msg_push(_("No passage available. Pause to return."), 0xFFFFFF44);
