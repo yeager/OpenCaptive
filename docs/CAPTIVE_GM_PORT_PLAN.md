@@ -956,3 +956,11 @@ The native UI writes the preview into the same temporary file as the game
 state before replacing the destination. Dungeon and navigation saves therefore
 publish their state and preview together. Saves without previews and the
 standalone thumbnail API remain supported.
+
+### Flight checkpoint validation
+
+Flight saves validate phase-specific initialization. Phase 1 must retain its
+initial target and empty transit schedule, and an active orbit leg is only
+valid in phase 6. The checkpoint test saves and resumes each of the six phases
+for both point sets and compares the next model update. Its tables are
+synthetic, so it checks state continuity rather than original flight timing.

@@ -184,12 +184,20 @@ static bool valid_droid_runtime_state(const ItemDatabase *db, const Droid *d) {
 }
 
 static bool valid_saved_orbit(const CaptiveNavigationFlight *flight) {
-    return flight->active && flight->phase >= 1u && flight->phase <= 6u &&
-        flight->route_index >= 1u &&
-        flight->route_index <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT &&
-        ((flight->phase == 1u && flight->schedule.step_count == 0u) ||
-         (flight->schedule.step_count >= 1u &&
-          flight->schedule.step_count <= CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT));
+    if (!flight || !flight->active || flight->phase < 1u || flight->phase > 6u ||
+        flight->route_index < 1u ||
+        flight->route_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT ||
+        (flight->orbit_leg_active && flight->phase != 6u)) return false;
+    /* Phase 1 is initialized by flight_start_from before a transit vector
+     * exists. All later phases retain a prepared transit schedule. */
+    if (flight->phase == 1u)
+        return flight->schedule.step_count == 0u &&
+            flight->schedule.remaining == 0u && flight->schedule.step_delay == 0u &&
+            flight->vector.x == 0u && flight->vector.y == 0u &&
+            flight->vector.magnitude == 0u && flight->target_x == flight->point_x &&
+            flight->target_y == flight->point_y;
+    return flight->schedule.step_count >= 1u &&
+        flight->schedule.step_count <= CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT;
 }
 
 static bool valid_saved_orbit_context(const GameState *gs,

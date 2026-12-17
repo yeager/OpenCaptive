@@ -411,6 +411,12 @@ static void test_captive_transit_round_trip(void) {
             .vector = {0xffff1234u, 0x12345678u, 123u},
             .schedule = {123u, phase == 1u ? 0u : 12u, 9u}
         };
+        if (phase == 1u) {
+            flight->target_x = flight->point_x;
+            flight->target_y = flight->point_y;
+            flight->vector = (CaptiveNavigationFixedVector){0};
+            flight->schedule = (CaptiveNavigationTransitSchedule){0};
+        }
         assert(save_game(&saved, &creatures, &puzzles, save_path));
         assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
         const CaptiveNavigationFlight *result = &loaded.captive_saved_orbit;
@@ -422,8 +428,70 @@ static void test_captive_transit_round_trip(void) {
                result->schedule.step_count == flight->schedule.step_count &&
                result->schedule.remaining == flight->schedule.remaining);
     }
+    saved.captive_saved_orbit.orbit_leg_active = true;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    saved.captive_saved_orbit.orbit_leg_active = false;
+    saved.captive_saved_orbit.phase = 1u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
     saved.captive_saved_orbit.phase = 0u;
     assert(!save_game(&saved, &creatures, &puzzles, save_path));
+}
+
+static void test_flight_checkpoints_resume(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    uint16_t directions[CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT];
+    uint16_t steps[CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT];
+    uint16_t orbit[CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT] = {0};
+    for (unsigned i = 0; i < CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT; ++i)
+        directions[i] = (uint16_t)((i + 1u) * 4096u);
+    for (unsigned i = 0; i < CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT; ++i)
+        steps[i] = (uint16_t)((i + 1u) * 200u);
+    CaptiveNavigationPointSets points = {0};
+    points.set_a[0] = (CaptiveNavigationPoint){-512, -4608};
+    points.set_b[0] = (CaptiveNavigationPoint){-512, -4608};
+    for (unsigned route = 1u; route <= 51u; route += 50u) {
+        test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+        saved.mode = STATE_HOLAMAP;
+        saved.captive_saved_orbit_valid = 1u;
+        CaptiveNavigationFlight *flight = &saved.captive_saved_orbit;
+        assert(captive_navigation_flight_start(flight, (uint16_t)route, &points, directions));
+        unsigned seen = 0u;
+        for (unsigned tick = 0u; tick < 10000u; ++tick) {
+            unsigned bit = 1u << flight->phase;
+            if (!(seen & bit)) {
+                seen |= bit;
+                assert(save_game(&saved, &creatures, &puzzles, save_path));
+                assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+                CaptiveNavigationFlight original = *flight;
+                CaptiveNavigationFlight restored = loaded.captive_saved_orbit;
+                assert(captive_navigation_flight_update(&original, directions, steps, orbit));
+                assert(captive_navigation_flight_update(&restored, directions, steps, orbit));
+                assert(original.phase == restored.phase &&
+                    original.heading == restored.heading &&
+                    original.target_heading == restored.target_heading &&
+                    original.orbit_angle == restored.orbit_angle &&
+                    original.orbit_leg_active == restored.orbit_leg_active &&
+                    original.ship_x_16_16 == restored.ship_x_16_16 &&
+                    original.ship_y_16_16 == restored.ship_y_16_16 &&
+                    original.target_x == restored.target_x && original.target_y == restored.target_y &&
+                    original.schedule.remaining == restored.schedule.remaining &&
+                    original.schedule.step_count == restored.schedule.step_count &&
+                    original.schedule.step_delay == restored.schedule.step_delay &&
+                    original.vector.x == restored.vector.x && original.vector.y == restored.vector.y &&
+                    original.vector.magnitude == restored.vector.magnitude);
+            }
+            if (seen == 0x7Eu) break;
+            assert(captive_navigation_flight_update(flight, directions, steps, orbit));
+        }
+        assert(seen == 0x7Eu);
+        assert(captive_navigation_flight_update(flight, directions, steps, orbit));
+        assert(flight->phase == 6u && flight->orbit_leg_active);
+        assert(save_game(&saved, &creatures, &puzzles, save_path));
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        assert(loaded.captive_saved_orbit.orbit_leg_active);
+    }
 }
 
 static void test_captive_dungeon_orbit_checkpoint(void) {
@@ -1959,6 +2027,7 @@ int main(void) {
     test_captive_holomap_round_trip();
     test_captive_orbit_round_trip();
     test_captive_transit_round_trip();
+    test_flight_checkpoints_resume();
     test_captive_dungeon_orbit_checkpoint();
     test_captive_v14_dungeon_compatibility();
     test_captive_step_records_round_trip();
