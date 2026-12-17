@@ -1,4 +1,5 @@
 import os
+import json
 from pathlib import Path
 import struct
 import subprocess
@@ -8,6 +9,27 @@ import unittest
 
 
 class NavigationProbeTest(unittest.TestCase):
+    def test_return_state_keeps_segments_separate(self):
+        root = Path(__file__).resolve().parents[1]
+        memory = bytearray(0x100000)
+        for segment, phase, counter, dirty in ((0x1663, 3, 17, 255), (0x0E3F, 1, 4, 0)):
+            base = segment * 16
+            struct.pack_into("<H", memory, base + 0x8CFD, phase)
+            struct.pack_into("<H", memory, base + 0x92F4, counter)
+            memory[base + 0x9297] = dirty
+        with tempfile.TemporaryDirectory() as directory:
+            dump = Path(directory) / "memory.bin"
+            dump.write_bytes(memory)
+            env = dict(os.environ, CAPPO_NAVIGATION_DS="1663", CAPPO_DGROUP_DS="0E3F")
+            result = subprocess.run([sys.executable, str(root / "tools/check_captive_navigation_phase.py"),
+                                     "--return-state", str(dump)], env=env,
+                                    capture_output=True, text=True, check=True)
+            state = json.loads(result.stdout)
+            self.assertEqual((state["navigation"]["phase"], state["navigation"]["counter"],
+                              state["navigation"]["dirty"]), (3, 17, 255))
+            self.assertEqual((state["dgroup"]["phase"], state["dgroup"]["counter"],
+                              state["dgroup"]["dirty"]), (1, 4, 0))
+
     def test_compact_reports_live_dungeon_fields(self):
         root = Path(__file__).resolve().parents[1]
         memory = bytearray(0x100000)

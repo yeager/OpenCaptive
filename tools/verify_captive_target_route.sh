@@ -1696,6 +1696,10 @@ PY
             if [ -n "$post_land_scans$post_land_hwscans$post_land_mouse" ]; then
                 printf 'TICKS:%s\n' "$post_land_scan_ticks" >&3
             fi
+            if [ "${CAPPO_REPORT_RETURN_STATE:-0}" = 1 ]; then
+                python3 tools/check_captive_navigation_phase.py --return-state \
+                    "$tmp_dir/out/MEMDUMP.BIN"
+            fi
             if [ -n "$post_land_steps" ]; then
                 if [ "$landed_runtime" -ne 1 ] && \
                    "$build_dir/captive_map_dump" --dungeon-handoff-at \
@@ -1735,6 +1739,10 @@ PY
                                 exit 2
                                 ;;
                         esac
+                        if [ "${CAPPO_REPORT_RETURN_STATE:-0}" = 1 ]; then
+                            python3 tools/check_captive_navigation_phase.py --return-state \
+                                "$tmp_dir/out/MEMDUMP.BIN"
+                        fi
                         if [ "${CAPPO_COMPACT_POST_LAND:-0}" = 1 ]; then
                             land_state_line=$(python3 tools/check_captive_navigation_phase.py \
                                 --compact "$tmp_dir/out/MEMDUMP.BIN")

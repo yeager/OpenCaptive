@@ -2,6 +2,7 @@
 """Read CAPPO's original navigation phase from a DOSBox-X memory dump."""
 
 from pathlib import Path
+import json
 import os
 import struct
 import sys
@@ -65,16 +66,52 @@ TRANSIT_STEP_DELAY_OFFSET = 0x98EE
 
 def main() -> int:
     compact = "--compact" in sys.argv[1:]
+    return_state = "--return-state" in sys.argv[1:]
+    if return_state:
+        sys.argv.remove("--return-state")
     if compact:
         sys.argv.remove("--compact")
+    if compact and return_state:
+        print("Choose either --compact or --return-state", file=sys.stderr)
+        return 2
     if len(sys.argv) not in (2, 3):
-        print(f"usage: {sys.argv[0]} [--compact] MEMDUMP.BIN [EXPECTED_PHASE]",
+        print(f"usage: {sys.argv[0]} [--compact | --return-state] MEMDUMP.BIN [EXPECTED_PHASE]",
               file=sys.stderr)
+        return 2
+    if return_state and len(sys.argv) != 2:
+        print("--return-state does not accept EXPECTED_PHASE", file=sys.stderr)
         return 2
     memory = Path(sys.argv[1]).read_bytes()
     if len(memory) != DOS_MEMORY_SIZE:
         print("CAPPO dump must be exactly 1048576 bytes", file=sys.stderr)
         return 2
+
+    if return_state:
+        # The active navigation segment and the dungeon DGROUP can differ.
+        # Report each independently so a post-LAND capture cannot silently
+        # substitute navigation words for the dungeon's return state.
+        if any(segment < 0 or segment * 16 + 0x9322 > len(memory)
+               for segment in (NAVIGATION_DS, DGROUP_DS)):
+            print("Return-state segment is outside the dump", file=sys.stderr)
+            return 2
+
+        def read_return_state(segment):
+            base = segment * 16
+            words = {"phase": 0x8CFD, "return_phase": 0x931E, "context": 0x8D75,
+                     "selector": 0x9320, "counter": 0x92F4, "point": 0x92E4,
+                     "marked_count": 0x92F0, "seed": 0x92E0, "result": 0x92F6,
+                     "route_aux": 0x92E2, "pending": 0x92EA, "target_x": 0x5E7E,
+                     "player_x": 0x5E80, "player_y": 0x5E82}
+            values = {name: struct.unpack_from("<H", memory, base + offset)[0]
+                      for name, offset in words.items()}
+            values.update(dirty=memory[base + 0x9297], facing=memory[base + 0x5E84])
+            return values
+
+        print(json.dumps({"navigation_ds": NAVIGATION_DS,
+                          "navigation": read_return_state(NAVIGATION_DS),
+                          "dgroup_ds": DGROUP_DS,
+                          "dgroup": read_return_state(DGROUP_DS)}, sort_keys=True))
+        return 0
 
     at = NAVIGATION_DS * 16 + PHASE_OFFSET
     phase = struct.unpack_from("<H", memory, at)[0]
