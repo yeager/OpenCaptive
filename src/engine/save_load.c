@@ -1259,7 +1259,6 @@ static bool valid_gm_source_metadata(const MapCell *cell, bool carving) {
         ((baseline & 0x7Eu) == 0x22u && current == baseline - 2u &&
          cell->type == CELL_FLOOR) ||
         (carving && (current == 0x26u ||
-         (current == 0u && (baseline == 0x20u || baseline == 0x36u)) ||
          ((baseline & 0x7Eu) == 0x28u && current == baseline - 2u) ||
          (baseline == 0x1Bu && current == 0x20u) ||
          ((baseline == 0x48u || baseline == 0x4Bu || baseline == 0x40u ||
@@ -1278,12 +1277,15 @@ static bool valid_gm_cell_for_save(const GameState *gs, int level, int x, int y)
     if (!gs->captive_runtime_active || !gs->captive_runtime.map_carved || level != 0 ||
         cell->gm_source_type == UINT16_MAX || (cell->captive_code & 0x7fu) != 0u ||
         cell->type != CELL_FLOOR) return false;
-    uint8_t original = captive_gm_translate_cell((uint8_t)cell->gm_source_type,
-        (uint8_t)(cell->gm_source_type >> 8u), cell->gm_selector) & 0x7fu;
     for (unsigned i = 0u; i < 16u; ++i) {
         const uint8_t *link = gs->captive_runtime.links + i * 6u;
-        if (link[0] == 0xffu && link[1] == original && link[2] == x && link[3] == y)
-            return true;
+        if (link[0] != 0xffu || link[1] > 0x7fu || link[2] != x || link[3] != y)
+            continue;
+        /* A link records the live value at entry, which can already differ
+         * from the generated value after a verified map change. */
+        MapCell before = *cell;
+        before.captive_code = link[1];
+        if (valid_gm_source_metadata(&before, true)) return true;
     }
     return false;
 }

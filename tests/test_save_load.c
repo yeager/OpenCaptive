@@ -2737,6 +2737,35 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(loaded.levels[0].cells[carved_y][carved_x].captive_code == 0u);
     link[1] = 0x1cu;
     assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    /* A cleared floor or link tile also needs a matching retired record.
+     * The record may retain a value produced by an earlier map change. */
+    for (unsigned variant = 0u; variant < 2u; ++variant) {
+        uint8_t expected = variant ? 0x36u : 0x20u;
+        bool found = false;
+        for (unsigned source = 0u; source < 256u && !found; ++source)
+            for (unsigned selector = 0u; selector < 256u; ++selector)
+                if ((captive_gm_translate_cell((uint8_t)source, 0u, (uint16_t)selector) & 0x7fu) == expected) {
+                    carved->gm_source_type = (uint16_t)source;
+                    carved->gm_selector = (uint16_t)selector;
+                    found = true;
+                    break;
+                }
+        assert(found);
+        memset(saved.captive_runtime.links, 0xff, sizeof(saved.captive_runtime.links));
+        assert(!save_game(&saved, &creatures, &puzzles, save_path));
+        link[1] = expected;
+        link[2] = (uint8_t)carved_x;
+        link[3] = (uint8_t)carved_y;
+        assert(save_game(&saved, &creatures, &puzzles, save_path));
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    }
+    carved->gm_source_type = 0x0016u;
+    carved->gm_selector = 1u;
+    link[1] = 0x20u; /* The original 1B had already been carved to 20. */
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    link[1] = 0x7eu;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
     free(work);
 }
 
