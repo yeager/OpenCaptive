@@ -9696,19 +9696,25 @@ int main(int argc, char *argv[]) {
                     captive_flow_retarget_game_mask = gs.captive_discovery_mask;
                     gs.captive_discovery_mask = 0x07ffu;
                     holamap_set_discovery_mask(&captive_holamap, 0x07ffu);
-                    if (!holamap_focus_next_route(&captive_holamap, route, false,
-                            &captive_flow_retarget_index) || captive_flow_retarget_index == route) {
-                        fprintf(stderr, "Native orbit retarget fixture unavailable\n");
-                        running = false; exit_status = 1; break;
-                    }
-                    const SDL_Keycode keys[] = {SDLK_O};
+                    const SDL_Keycode keys[] = {SDLK_TAB};
                     pushed = captive_flow_push_keys(keys, 1u);
-                    if (pushed) captive_flow_check_stage = 231u;
+                    if (pushed) captive_flow_check_stage = 235u;
                 } else {
                     const SDL_Keycode keys[] = {SDLK_H};
                     pushed = captive_flow_push_keys(keys, 1u);
                     if (pushed) captive_flow_check_stage = 142u;
                 }
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 235u && gs.mode == STATE_ORBIT) {
+                if (!holamap_route_point_under_cursor(&captive_holamap,
+                        &captive_flow_retarget_index) ||
+                    captive_flow_retarget_index == captive_native_flight.route_index) {
+                    fprintf(stderr, "Native orbit destination browse failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_O};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 231u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 231u && gs.mode == STATE_SPACE_FLIGHT) {
                 if (captive_native_flight.route_index != captive_flow_retarget_index) {
@@ -12487,9 +12493,23 @@ int main(int argc, char *argv[]) {
                                             _("Landing point cannot be focused"), 0xFFFFAA44);
                                 }
                                 break;
+                            case SDLK_TAB:
+                                if (!captive_live_session_active && !event.key.repeat) {
+                                    uint16_t current = 0u, next;
+                                    (void)holamap_landing_target_under_cursor(
+                                        &captive_holamap, &current);
+                                    if (!holamap_focus_next_route(&captive_holamap, current,
+                                            (event.key.mod & SDL_KMOD_SHIFT) != 0, &next))
+                                        captive_show_notice(_("No discovered landing point available"),
+                                                            0xFFFFFF44);
+                                }
+                                break;
                             case SDLK_O: case SDLK_KP_7:
-                                if (!event.key.repeat)
-                                    (void)captive_native_retarget_orbit(&gs);
+                                if (!event.key.repeat && !captive_live_session_active &&
+                                    !captive_native_retarget_orbit(&gs))
+                                    captive_show_notice(gs.num_levels
+                                        ? _("Leave the dungeon before starting another flight.")
+                                        : _("Select another destination first."), 0xFFFFFF44);
                                 break;
                             case SDLK_LEFT: case SDLK_A: case SDLK_KP_4:
                                 if (captive_live_session_active)
@@ -13903,6 +13923,8 @@ int main(int argc, char *argv[]) {
                             CAPTIVE_ORIGINAL_HEIGHT, 160, 65, _("Arrows: pan"), 0xffccccccu, 1);
                         draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                             CAPTIVE_ORIGINAL_HEIGHT, 160, 80, _("L: find route"), 0xffccccccu, 1);
+                        draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                            CAPTIVE_ORIGINAL_HEIGHT, 160, 95, _("Tab: browse  O: orbit"), 0xffccccccu, 1);
                         captive_draw_native_route_hint(framebuffer);
                     }
                     /* Use the same gate as the LAND input path. */
@@ -14030,9 +14052,10 @@ int main(int argc, char *argv[]) {
                         _("Arrows / WASD: Pan"),
                         _("+ / - or KP3 / KP1: Zoom"),
                         _("Click marker: Focus route"),
-                        _("Drag map: Pan"),
-                        _("Mouse wheel: Zoom"),
+                        _("Tab / Shift+Tab: Browse destinations"),
+                        _("Drag: Pan   Mouse wheel: Zoom"),
                         _("L: Focus landing point"),
+                        _("O / KP7: Travel to selected point"),
                         _("Enter / KP9: Land"),
                         _("F5: Save   F9: Load"),
                         _("Esc: Return to map"),

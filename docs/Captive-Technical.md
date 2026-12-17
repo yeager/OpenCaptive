@@ -4065,6 +4065,9 @@ existing return or abandon controls before starting another flight. The SDL
 flow check supplies additional discoveries temporarily and exercises flights
 to another route and back through the normal update path. It also saves and
 loads the retargeted flight and compares its complete state and ship position.
+Tab and Shift+Tab browse discovered destinations in orbit using the same
+selection rules as the holomap. The SDL flow check selects the next route
+through the Tab input before starting the retargeted flight.
 
 ### Placement clock updates and route coverage
 
