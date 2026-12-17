@@ -5,6 +5,7 @@
 #include "captive_spawn_dispatch.h"
 
 #define CAPTIVE_DUNGEON_RECORD_CAPACITY 0xFFCu
+#define CAPTIVE_DUNGEON_RECORD_START 0x3FE4u
 
 /* Runtime copy of GM's mutable group records. Offsets in the scan are relative
  * to records. Persist fields explicitly; the C struct is not a file format. */
@@ -17,6 +18,9 @@ typedef struct {
 
 bool captive_dungeon_schedule_init(CaptiveDungeonSchedule *schedule,
     const CaptiveGmWork *work, CaptiveSpawnClock clock);
+/* Resolve an absolute work-segment offset only at a record boundary. */
+bool captive_dungeon_schedule_group_at(const CaptiveDungeonSchedule *schedule,
+    uint16_t offset, CaptiveGmSpawnGroup *group, uint8_t *species);
 bool captive_dungeon_schedule_begin(CaptiveDungeonSchedule *schedule);
 CaptiveSpawnScheduleResult captive_dungeon_schedule_next(
     CaptiveDungeonSchedule *schedule, CaptiveGmSpawnGroup *group);

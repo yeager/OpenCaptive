@@ -25,7 +25,7 @@ typedef enum {
 /* Synchronize a represented actor with a verified group move. An absent
  * actor is allowed because not every group has a legacy presentation. */
 bool captive_dungeon_sync_actor_motion(CreatureList *actors, uint16_t from,
-                                       uint16_t to, uint8_t species);
+                                       uint16_t to, uint16_t group_offset, uint8_t species);
 
 /* As above, with transactional updates to represented actors. */
 CaptiveDungeonBridgeResult game_state_captive_runtime_scan_with_actors(GameState *gs,

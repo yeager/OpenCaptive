@@ -6512,6 +6512,7 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 90u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 90u && gs.mode == STATE_GAME &&
+                       gs.move_cooldown == 0u &&
                        strcmp(captive_save_notice, _("Game saved")) == 0) {
                 static const int vx[] = {0, 1, 0, -1}, vy[] = {-1, 0, 1, 0};
                 static const SDL_Keycode keys[] = {SDLK_W, SDLK_E, SDLK_S, SDLK_Q};

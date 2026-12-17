@@ -93,6 +93,9 @@ typedef struct {
 #define SAVE_STATE_BLOCK_SIZE 422L
 #define SAVE_RUNTIME_MAGIC 0x31524443u /* CDR1 */
 #define SAVE_RUNTIME_MARKERS_MAGIC 0x32524443u /* CDR2 */
+#define SAVE_RUNTIME_BINDINGS_MAGIC 0x33524443u /* CDR3 */
+#define SAVE_RUNTIME_BINDINGS_BYTES (MAX_CREATURES * 2u)
+#define SAVE_RUNTIME_BINDINGS_BLOCK_SIZE (SAVE_RUNTIME_MARKERS_BLOCK_SIZE + SAVE_RUNTIME_BINDINGS_BYTES)
 #define SAVE_RUNTIME_MARKER_BYTES (MAP_WIDTH * MAP_HEIGHT / 8u)
 #define SAVE_RUNTIME_MARKERS_BLOCK_SIZE (SAVE_RUNTIME_BLOCK_SIZE + SAVE_RUNTIME_MARKER_BYTES)
 #define SAVE_RUNTIME_BLOCK_SIZE (6L + CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES)
@@ -463,13 +466,56 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
 
 /* Optional fixed-size block following the current state extension. Older
  * saves remain unchanged when no dungeon runtime has been initialized. */
-static bool write_dungeon_runtime(FILE *f, const GameState *gs) {
+static bool runtime_actor_bindings_valid(const CaptiveDungeonSchedule *schedule,
+                                         const CreatureList *actors) {
+    if (!actors || actors->num_creatures < 0 || actors->num_creatures > MAX_CREATURES)
+        return false;
+    for (int i = 0; i < actors->num_creatures; ++i) {
+        const Creature *actor = &actors->creatures[i];
+        if (!actor->captive_group_offset) continue;
+        CaptiveGmSpawnGroup group;
+        uint8_t species;
+        if (!captive_dungeon_schedule_group_at(schedule, actor->captive_group_offset,
+                &group, &species) || group.instance_count != 1u ||
+            species != (unsigned)actor->type || actor->level != 0) return false;
+        for (int j = 0; j < i; ++j)
+            if (actors->creatures[j].captive_group_offset == actor->captive_group_offset)
+                return false;
+    }
+    return true;
+}
+
+/* Older runtime saves did not carry group identities. Recover a binding
+ * only when position and species uniquely identify a single-instance group. */
+static void runtime_bind_legacy_actors(const CaptiveDungeonSchedule *schedule,
+                                       CreatureList *actors) {
+    for (int i = 0; i < actors->num_creatures; ++i) {
+        Creature *actor = &actors->creatures[i];
+        uint16_t found = 0u;
+        for (size_t at = 0u; at + 4u < schedule->size;) {
+            const uint8_t *record = schedule->records + at;
+            unsigned length = record[2] | ((unsigned)record[3] << 8u);
+            if (length & 0x8000u) break;
+            if (length == 16u && actor->level == 0 &&
+                actor->x == record[0] && actor->y == record[1] &&
+                (unsigned)actor->type == (record[9] & 0x1Fu)) {
+                if (found) { found = 0u; break; }
+                found = (uint16_t)(CAPTIVE_DUNGEON_RECORD_START + at);
+            }
+            at += length;
+        }
+        actor->captive_group_offset = found;
+    }
+}
+
+static bool write_dungeon_runtime(FILE *f, const GameState *gs, const CreatureList *actors) {
     if (!gs->captive_runtime_active) return true;
     if (gs->captive_runtime_active != 1u || gs->game_type != GAME_CAPTIVE ||
         gs->num_levels != 1 || gs->current_level != 0) return false;
     uint8_t data[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES] = {0};
     size_t size = captive_dungeon_runtime_encode(&gs->captive_runtime, data, sizeof(data));
-    if (!size) return false;
+    if (!size || !runtime_actor_bindings_valid(&gs->captive_runtime.schedule, actors))
+        return false;
     /* A save must be readable against the same generated record layout. */
     CaptiveGmWork *generated = malloc(sizeof(*generated));
     if (!generated) return false;
@@ -478,7 +524,7 @@ static bool write_dungeon_runtime(FILE *f, const GameState *gs) {
     CaptiveDungeonRuntime checked;
     bool valid = captive_dungeon_runtime_decode(&checked, data, size, generated);
     free(generated);
-    if (!valid || size > UINT16_MAX || !write_u32_le(f, SAVE_RUNTIME_MARKERS_MAGIC) ||
+    if (!valid || size > UINT16_MAX || !write_u32_le(f, SAVE_RUNTIME_BINDINGS_MAGIC) ||
         !write_u16_le(f, (uint16_t)size) || fwrite(data, 1, sizeof(data), f) != sizeof(data))
         return false;
     /* The raw code retains GM's original high bit. Live occupancy changes
@@ -487,16 +533,22 @@ static bool write_dungeon_runtime(FILE *f, const GameState *gs) {
     for (size_t i = 0; i < MAP_WIDTH * MAP_HEIGHT; ++i)
         if (gs->levels[0].cells[i / MAP_WIDTH][i % MAP_WIDTH].flags & 0x80u)
             markers[i / 8u] |= (uint8_t)(1u << (i % 8u));
-    return fwrite(markers, 1, sizeof(markers), f) == sizeof(markers);
+    if (fwrite(markers, 1, sizeof(markers), f) != sizeof(markers)) return false;
+    for (int i = 0; i < MAX_CREATURES; ++i) {
+        uint16_t offset = i < actors->num_creatures ? actors->creatures[i].captive_group_offset : 0u;
+        if (!write_u16_le(f, offset)) return false;
+    }
+    return true;
 }
 
-static bool read_dungeon_runtime(FILE *f, GameState *gs) {
+static bool read_dungeon_runtime(FILE *f, GameState *gs, CreatureList *actors) {
     uint32_t magic;
     uint16_t size;
     uint8_t data[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
     if (gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
         gs->current_level != 0 || !read_u32_le(f, &magic) ||
-        (magic != SAVE_RUNTIME_MAGIC && magic != SAVE_RUNTIME_MARKERS_MAGIC) || !read_u16_le(f, &size) ||
+        (magic != SAVE_RUNTIME_MAGIC && magic != SAVE_RUNTIME_MARKERS_MAGIC &&
+         magic != SAVE_RUNTIME_BINDINGS_MAGIC) || !read_u16_le(f, &size) ||
         size > sizeof(data) || fread(data, 1, sizeof(data), f) != sizeof(data))
         return false;
     for (size_t i = size; i < sizeof(data); ++i) if (data[i]) return false;
@@ -507,7 +559,7 @@ static bool read_dungeon_runtime(FILE *f, GameState *gs) {
     bool ok = captive_dungeon_runtime_decode(&gs->captive_runtime, data, size, generated);
     free(generated);
     if (!ok) return false;
-    if (magic == SAVE_RUNTIME_MARKERS_MAGIC) {
+    if (magic == SAVE_RUNTIME_MARKERS_MAGIC || magic == SAVE_RUNTIME_BINDINGS_MAGIC) {
         uint8_t markers[SAVE_RUNTIME_MARKER_BYTES];
         if (fread(markers, 1, sizeof(markers), f) != sizeof(markers)) return false;
         for (size_t i = 0; i < MAP_WIDTH * MAP_HEIGHT; ++i) {
@@ -515,6 +567,16 @@ static bool read_dungeon_runtime(FILE *f, GameState *gs) {
             cell->flags = (uint8_t)((cell->flags & 0x7Fu) |
                 ((markers[i / 8u] & (1u << (i % 8u))) ? 0x80u : 0u));
         }
+    }
+    if (magic == SAVE_RUNTIME_BINDINGS_MAGIC) {
+        for (int i = 0; i < MAX_CREATURES; ++i) {
+            uint16_t offset;
+            if (!read_u16_le(f, &offset) || (i >= actors->num_creatures && offset)) return false;
+            if (i < actors->num_creatures) actors->creatures[i].captive_group_offset = offset;
+        }
+        if (!runtime_actor_bindings_valid(&gs->captive_runtime.schedule, actors)) return false;
+    } else {
+        runtime_bind_legacy_actors(&gs->captive_runtime.schedule, actors);
     }
     gs->captive_runtime_active = 1u;
     return true;
@@ -698,6 +760,7 @@ static bool read_creature_v5(FILE *f, Creature *c) {
         fread(&active, 1, 1, f) != 1 || fread(&alerted, 1, 1, f) != 1 ||
         !read_u16_le(f, &c->respawn_timer) || active > 1 || alerted > 1)
         return false;
+    c->captive_group_offset = 0u;
     c->type = (CreatureType)type;
     c->active = active != 0;
     c->alerted = alerted != 0;
@@ -1058,7 +1121,7 @@ bool save_game(const GameState *gs, const CreatureList *creatures,
     for (int i = 0; ok && i < puzzles->num_puzzles; ++i)
         ok = write_puzzle_v5(f, &puzzles->puzzles[i]);
     if (ok) ok = write_save_state_extension(f, gs, creatures);
-    if (ok) ok = write_dungeon_runtime(f, gs);
+    if (ok) ok = write_dungeon_runtime(f, gs, creatures);
 
     if (fclose(f) != 0) ok = false;
     if (!ok) {
@@ -1342,14 +1405,17 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         LOAD_FAIL();
     }
     long trailing = file_end - payload_end;
+    bool runtime_bindings = trailing == SAVE_STATE_BLOCK_SIZE + SAVE_RUNTIME_BINDINGS_BLOCK_SIZE ||
+        trailing == SAVE_STATE_BLOCK_SIZE + SAVE_RUNTIME_BINDINGS_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE;
     bool runtime_markers = trailing == SAVE_STATE_BLOCK_SIZE + SAVE_RUNTIME_MARKERS_BLOCK_SIZE ||
         trailing == SAVE_STATE_BLOCK_SIZE + SAVE_RUNTIME_MARKERS_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE;
-    bool has_runtime = runtime_markers ||
+    bool has_runtime = runtime_bindings || runtime_markers ||
         trailing == SAVE_STATE_BLOCK_SIZE + SAVE_RUNTIME_BLOCK_SIZE ||
         trailing == SAVE_STATE_BLOCK_SIZE + SAVE_RUNTIME_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE;
     long state_size = 0;
     if (has_runtime) state_size = SAVE_STATE_BLOCK_SIZE +
-        (runtime_markers ? SAVE_RUNTIME_MARKERS_BLOCK_SIZE : SAVE_RUNTIME_BLOCK_SIZE);
+        (runtime_bindings ? SAVE_RUNTIME_BINDINGS_BLOCK_SIZE :
+         runtime_markers ? SAVE_RUNTIME_MARKERS_BLOCK_SIZE : SAVE_RUNTIME_BLOCK_SIZE);
     else if (trailing == SAVE_STATE_V1_BLOCK_SIZE ||
         trailing == SAVE_STATE_V1_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE)
         state_size = SAVE_STATE_V1_BLOCK_SIZE;
@@ -1391,6 +1457,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         state_size = SAVE_STATE_BLOCK_SIZE;
     bool has_state = state_size != 0;
     bool has_thumb = trailing == SAVE_THUMB_BLOCK_SIZE ||
+                     trailing == SAVE_STATE_BLOCK_SIZE + SAVE_RUNTIME_BINDINGS_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_BLOCK_SIZE + SAVE_RUNTIME_MARKERS_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_BLOCK_SIZE + SAVE_RUNTIME_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_V1_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
@@ -1416,9 +1483,9 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     }
     if (has_runtime) {
         long runtime_start = ftell(f);
-        if (!read_dungeon_runtime(f, restored) ||
-            ftell(f) != runtime_start + (runtime_markers ? SAVE_RUNTIME_MARKERS_BLOCK_SIZE :
-                                                         SAVE_RUNTIME_BLOCK_SIZE)) LOAD_FAIL();
+        if (!read_dungeon_runtime(f, restored, &restored_creatures) ||
+            ftell(f) != runtime_start + (runtime_bindings ? SAVE_RUNTIME_BINDINGS_BLOCK_SIZE :
+                runtime_markers ? SAVE_RUNTIME_MARKERS_BLOCK_SIZE : SAVE_RUNTIME_BLOCK_SIZE)) LOAD_FAIL();
     }
     if (hdr.num_levels == 0 && state_size != SAVE_STATE_BLOCK_SIZE &&
         state_size != SAVE_STATE_V12_BLOCK_SIZE &&

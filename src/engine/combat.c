@@ -118,6 +118,7 @@ CaptiveImportResult combat_import_captive_gm_entities_checked(GameState *gs, Cre
 
         Creature *creature = &imported.creatures[imported.num_creatures++];
         memset(creature, 0, sizeof(*creature));
+        creature->captive_group_offset = group->record_offset;
         creature->type = (CreatureType)entity.species_code;
         creature->hp = (int16_t)entity.hit_points;
         creature->hp_max = (int16_t)entity.hit_points;

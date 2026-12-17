@@ -887,3 +887,12 @@ species, and conflicting destinations reject the scan without committing actor
 or map changes. Tests cover movement, missing actors, duplicate matches and
 occupied destinations. Groups without a legacy actor presentation still need
 a live placement handler.
+
+### Persistent actor bindings
+
+Represented actors now retain their group record offset. Movement checks the
+binding and the previous position, so actors of the same species cannot be
+confused after a group changes position. CDR3 saves the bindings and validates
+their record boundaries and species on load. CDR1 and CDR2 remain readable,
+with bindings recovered only where position and species uniquely identify a
+single-instance group. Tests cover legacy formats and invalid bindings.

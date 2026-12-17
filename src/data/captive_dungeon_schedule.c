@@ -2,7 +2,7 @@
 
 #include <string.h>
 
-#define RECORD_START 0x3FE4u
+#define RECORD_START CAPTIVE_DUNGEON_RECORD_START
 
 static unsigned word_at(const uint8_t *p) {
     return p[0] | ((unsigned)p[1] << 8u);
@@ -48,6 +48,27 @@ bool captive_dungeon_schedule_init(CaptiveDungeonSchedule *s,
     s->valid = true;
     if (!valid_chain(s)) { memset(s, 0, sizeof(*s)); return false; }
     return true;
+}
+
+bool captive_dungeon_schedule_group_at(const CaptiveDungeonSchedule *s,
+    uint16_t offset, CaptiveGmSpawnGroup *group, uint8_t *species) {
+    if (!group || !species || !valid_chain(s) || offset < RECORD_START) return false;
+    size_t wanted = (size_t)offset - RECORD_START;
+    for (size_t at = 0u; at + 4u < s->size;) {
+        unsigned length = word_at(s->records + at + 2u);
+        if (at == wanted) {
+            group->record_offset = offset;
+            group->packed_position = (uint16_t)word_at(s->records + at);
+            group->encoded_size = (uint16_t)length;
+            group->instance_count = (uint16_t)(length / 8u - 1u);
+            memcpy(group->header_bytes, s->records + at + 4u, 4u);
+            *species = s->records[at + 9u] & 0x1Fu;
+            return true;
+        }
+        if (length & 0x8000u) break;
+        at += length;
+    }
+    return false;
 }
 
 bool captive_dungeon_schedule_begin(CaptiveDungeonSchedule *s) {

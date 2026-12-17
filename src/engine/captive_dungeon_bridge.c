@@ -3,16 +3,17 @@
 #include <string.h>
 
 bool captive_dungeon_sync_actor_motion(CreatureList *actors, uint16_t from,
-                                       uint16_t to, uint8_t species) {
-    if (!actors || actors->num_creatures < 0 || actors->num_creatures > MAX_CREATURES ||
+                                       uint16_t to, uint16_t group_offset, uint8_t species) {
+    if (!group_offset || !actors || actors->num_creatures < 0 || actors->num_creatures > MAX_CREATURES ||
         (from & 255u) >= MAP_WIDTH || (from >> 8u) >= MAP_HEIGHT ||
         (to & 255u) >= MAP_WIDTH || (to >> 8u) >= MAP_HEIGHT) return false;
     int match = -1;
     for (int i = 0; i < actors->num_creatures; ++i) {
         const Creature *actor = &actors->creatures[i];
         if (!actor->active || actor->level != 0) continue;
-        if (actor->x == (from & 255u) && actor->y == (from >> 8u) &&
-            (unsigned)actor->type == species) {
+        if (actor->captive_group_offset == group_offset) {
+            if (actor->x != (from & 255u) || actor->y != (from >> 8u) ||
+                (unsigned)actor->type != species) return false;
             if (match >= 0) return false;
             match = i;
         }
@@ -73,7 +74,7 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_scan_with_actors(GameState
              * The selector's high bits are mutable CAPPO flags. */
             uint8_t species = bridge->work.b[step->group.record_offset + 9u] & 0x1Fu;
             if (!captive_dungeon_sync_actor_motion(&staged, step->previous_position,
-                    step->group.packed_position, species)) {
+                    step->group.packed_position, step->group.record_offset, species)) {
                 gs->captive_runtime = original;
                 return CAPTIVE_BRIDGE_INVALID;
             }

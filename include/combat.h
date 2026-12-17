@@ -64,6 +64,8 @@ typedef struct {
     uint16_t respawn_timer;
     uint8_t status_attack;
     bool    is_boss;
+    /* Zero for actors without a native Captive group. */
+    uint16_t captive_group_offset;
 } Creature;
 
 #define MAX_CREATURES 64
