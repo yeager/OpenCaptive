@@ -5828,8 +5828,8 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
     if (event->type == SDL_EVENT_MOUSE_MOTION && custom_feat_ptr &&
         custom_feat_ptr->mouse_look && gs->mode == STATE_GAME) {
         float dx = event->motion.xrel * custom_feat_ptr->mouse_sensitivity;
-        if (dx > 5.0f) gs->party_dir = (gs->party_dir + 1) % 4;
-        else if (dx < -5.0f) gs->party_dir = (gs->party_dir + 3) % 4;
+        if (dx > 5.0f) (void)game_state_turn_party(gs, 1);
+        else if (dx < -5.0f) (void)game_state_turn_party(gs, -1);
         return;
     }
     if (event->type != SDL_EVENT_KEY_DOWN) return;
@@ -5882,14 +5882,14 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             dy = (int[]){-1,0,1,0}[(gs->party_dir+1)%4];
             break;
         case SDLK_KP_7:
-            gs->party_dir = (gs->party_dir + 3) % 4;
+            (void)game_state_turn_party(gs, -1);
             return;
         case SDLK_KP_8:
             dx = (int[]){0,1,0,-1}[gs->party_dir];
             dy = (int[]){-1,0,1,0}[gs->party_dir];
             break;
         case SDLK_KP_9:
-            gs->party_dir = (gs->party_dir + 1) % 4;
+            (void)game_state_turn_party(gs, 1);
             return;
         case SDLK_W:
         case SDLK_UP:
@@ -5911,11 +5911,11 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             break;
         case SDLK_A:
         case SDLK_LEFT:
-            gs->party_dir = (gs->party_dir + 3) % 4;
+            (void)game_state_turn_party(gs, -1);
             return;
         case SDLK_D:
         case SDLK_RIGHT:
-            gs->party_dir = (gs->party_dir + 1) % 4;
+            (void)game_state_turn_party(gs, 1);
             return;
         case SDLK_M:
             gs->map_overlay = !gs->map_overlay;
@@ -10462,13 +10462,12 @@ int main(int argc, char *argv[]) {
                                sizeof(uint32_t));
                     else
                         memset(framebuffer, 0, sizeof(framebuffer));
-                    if (gs.captive_runtime.camera_preview &&
-                        (gs.captive_runtime.return_clock.phase != 4u ||
-                         (uint8_t)gs.party_dir != gs.captive_runtime.camera_preview_direction))
-                        gs.captive_runtime.camera_preview = false;
+                    bool show_preview = gs.captive_runtime.camera_preview &&
+                        gs.captive_runtime.return_clock.phase == 4u &&
+                        (uint8_t)gs.party_dir == gs.captive_runtime.camera_preview_direction;
                     int camera_x = gs.party_x, camera_y = gs.party_y;
                     uint16_t camera;
-                    if (gs.captive_runtime.camera_preview &&
+                    if (show_preview &&
                         captive_navigation_camera_step((uint16_t)((gs.party_y << 8u) | gs.party_x),
                             gs.captive_runtime.return_position, &camera)) {
                         camera_x = camera & 255u;

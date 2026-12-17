@@ -302,6 +302,8 @@ bool game_state_apply_captive_navigation_return(GameState *gs,
  * and is not a wall or closed door. The game loop handles creature and puzzle
  * effects around this shared movement gate. */
 /* Query the same movement gate without changing map flags or party state. */
+/* Turn the party and discard any camera preview tied to its old facing. */
+bool game_state_turn_party(GameState *gs, int quarter_turns);
 bool game_state_can_move_party(const GameState *gs, int dx, int dy);
 /* True for an adjacent native GM door openable from this side.
  * Occupancy is checked separately by the caller. */

@@ -3910,3 +3910,10 @@ comparison against the original object drawing routines. The party's own
 cell is not included in this sprite pass.
 
 The viewport test checks visible and hidden sprites with a synthetic sheet.
+
+### Camera preview and turning
+
+Turning the party clears a return-camera preview immediately in the
+game state. Movement already clears it. Rendering reads the preview
+state without modifying it, so a save taken before the next rendered
+frame has the same facing and preview state as one taken afterward.

@@ -2095,6 +2095,24 @@ static void test_setup_target_checkpoint(void) {
     assert(!game_state_captive_setup_pending(&loaded));
 }
 
+static void test_turn_clears_camera_preview(void) {
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    gs.captive_runtime_active = 1u;
+    gs.party_dir = DIR_NORTH;
+    gs.captive_runtime.return_clock.phase = 4u;
+    gs.captive_runtime.camera_preview = true;
+    gs.captive_runtime.camera_preview_direction = DIR_NORTH;
+    assert(game_state_turn_party(&gs, 4));
+    assert(gs.captive_runtime.camera_preview && gs.party_dir == DIR_NORTH);
+    assert(game_state_turn_party(&gs, -1));
+    assert(!gs.captive_runtime.camera_preview && gs.party_dir == DIR_WEST);
+    assert(gs.captive_runtime.return_clock.phase == 4u);
+    assert(game_state_turn_party(&gs, 1) && gs.party_dir == DIR_NORTH);
+    assert(!game_state_turn_party(NULL, 1));
+}
+
 static void test_live_passage_cell_round_trip(void) {
     static GameState saved, loaded;
     for (unsigned variant = 0u; variant < 4u; ++variant) {
@@ -2384,6 +2402,7 @@ int main(void) {
     test_captive_door_interaction_round_trip();
     test_mixed_group_binding_round_trip();
     test_setup_target_checkpoint();
+    test_turn_clears_camera_preview();
     test_live_passage_cell_round_trip();
     test_dungeon_runtime_round_trip();
     test_captive_waypoint_round_trip();

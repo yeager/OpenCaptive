@@ -443,6 +443,17 @@ bool game_state_relocate_party(GameState *gs, int x, int y) {
     return true;
 }
 
+bool game_state_turn_party(GameState *gs, int quarter_turns) {
+    if (!gs || gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST)
+        return false;
+    unsigned turn = (unsigned)quarter_turns & 3u;
+    if (!turn) return true;
+    gs->party_dir = (Direction)(((unsigned)gs->party_dir + turn) & 3u);
+    if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active)
+        gs->captive_runtime.camera_preview = false;
+    return true;
+}
+
 bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
     if (!gs || gs->current_level < 0 || gs->current_level >= gs->num_levels ||
         gs->num_levels > MAX_LEVELS || gs->party_x < 0 ||
