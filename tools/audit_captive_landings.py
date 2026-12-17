@@ -73,6 +73,7 @@ def audit_seed(args, seed):
     boundary_recoveries = []
     failed_edge_roundtrips = []
     boundaries = []
+    timed_out = False
     with tempfile.TemporaryDirectory(prefix="opencaptive-route-audit-") as save_dir:
         env["OPEN_CAPTIVE_SAVE_DIR"] = save_dir
         if args.check_saves:
@@ -84,7 +85,12 @@ def audit_seed(args, seed):
                     (["--captive-audit-seed", str(seed)] if seed is not None else []),
                     env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                     text=True, timeout=30, check=False)
-            except (OSError, subprocess.TimeoutExpired) as error:
+            except subprocess.TimeoutExpired:
+                # One slow route must not hide results for the remaining map.
+                outcomes["audit timed out"].append(index)
+                timed_out = True
+                continue
+            except OSError as error:
                 emit(f"Route {index}: audit could not run ({type(error).__name__})")
                 return 2, report
             lines = run.stdout.splitlines()
@@ -163,6 +169,8 @@ def audit_seed(args, seed):
               (" " + ", ".join(map(str, boundary_recoveries)) if boundary_recoveries else ""))
         emit(f"Failed edge round trips: {len(failed_edge_roundtrips)}" +
               (" " + ", ".join(map(str, failed_edge_roundtrips)) if failed_edge_roundtrips else ""))
+    if timed_out:
+        return 2, report
     return int(any(reason not in ("passed", "no landing marker") for reason in outcomes)), report
 
 

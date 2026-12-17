@@ -14,6 +14,25 @@ AUDIT = runpy.run_path(str(SCRIPT))['main']
 
 
 class LandingAuditTests(unittest.TestCase):
+    def test_timeout_does_not_skip_later_routes(self):
+        visited = []
+
+        def run(command, **kwargs):
+            index = int(command[-1])
+            visited.append(index)
+            if index == 1:
+                raise subprocess.TimeoutExpired(command, 30)
+            return subprocess.CompletedProcess(command, 1,
+                f'Native point {index} route audit: no landing marker\n')
+
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data']), \
+             patch('subprocess.run', side_effect=run), contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 2)
+        self.assertEqual(visited, list(range(1, 151)))
+        self.assertIn('audit timed out: 1 1', output.getvalue())
+        self.assertIn('no landing marker: 149', output.getvalue())
+
     def run_audit(self, check_saves, missing_save=False):
         directories = set()
 
