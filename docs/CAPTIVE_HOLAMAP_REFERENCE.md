@@ -653,6 +653,23 @@ seeds that exercise collisions. The unit test covers a collision seed.
 This verifies point generation for supplied seeds. The campaign transition
 still needs to supply the correct runtime seed for subsequent destinations.
 
+### Native zoom diagnostics
+
+Set `CAPTIVE_NATIVE_STYLE_DIAGNOSTICS=1` when running
+`tools/verify_captive_navigation_styles.sh` to compare native output with
+each open zoom level. The diagnostic reports whether point composition was
+active, live coordinate matches, visible point counts and VGA differences.
+It also reports palette indices for changed pixels. The sweep keeps its
+captures in a temporary local directory and removes them on exit.
+
+In the centered sweep, both generated point sets matched the live coordinates
+at all sampled levels. At scale 2 no point origins were inside the visible
+window, yet 1,375 pixels differed from the opening frame. Most changes used
+palette index 16, which is black. This evidence narrows the next investigation
+to the redraw and erasure of the work window. The full composition remains
+unverified. The optional diagnostic reports differences without failing the
+glyph sweep.
+
 ### Restoring navigation from a seed
 
 Native Captive stores the raw navigation seed in the existing save seed

@@ -147,6 +147,9 @@ void holamap_zoom_out(Holamap *hm);
 void holamap_reveal_base(Holamap *hm, int base_idx);
 void holamap_render(const Holamap *hm, uint32_t *framebuffer,
                     int fb_width, int fb_height);
+/* Returns false when the current callback composition is unsupported. */
+bool holamap_render_navigation_points(const Holamap *hm, uint32_t *framebuffer,
+                                      int fb_width, int fb_height);
 
 /* Render only the recovered CAPPO Mission 0001 point layers over the
  * original DOS VGA frame. Unsupported callback compositions fail closed. */

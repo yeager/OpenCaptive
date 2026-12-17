@@ -196,15 +196,42 @@ static int check_native_frame(const char *exe_path, const char *opening_path,
            labels.valid ? "ready" : "unavailable",
            hm.navigation_symbol_mode, hm.navigation_symbol_limit,
            labels.point_palette[0], labels.point_palette[1]);
+    printf("Native view scale=%u offset=(%u,%u)\n", state.scale, state.x, state.y);
+    for (unsigned set = 0; set < 2; ++set) {
+        CaptiveDosNavigationMapPoint live[CAPTIVE_DOS_NAV_POINT_SET_B_COUNT];
+        size_t count = 0, matched = 0, visible_count = 0;
+        if (!captive_dos_navigation_point_set_decode(dump, dump_size, 0x1663,
+                set ? CAPTIVE_DOS_NAV_POINTS_B : CAPTIVE_DOS_NAV_POINTS_A,
+                live, CAPTIVE_DOS_NAV_POINT_SET_B_COUNT, &count)) continue;
+        CaptiveDosNavigationScreenPoint projected_live[CAPTIVE_DOS_NAV_POINT_SET_B_COUNT];
+        if (!captive_dos_navigation_points_project(live, count, &state,
+                projected_live, CAPTIVE_DOS_NAV_POINT_SET_B_COUNT)) continue;
+        for (size_t i = 0; i < count; ++i) {
+            CaptiveNavigationPoint p = set ? points.set_b[i] : points.set_a[i];
+            if (live[i].world_x == p.x && live[i].world_y == p.y) ++matched;
+            if (projected_live[i].visible) ++visible_count;
+        }
+        printf("Native set %c coordinates match=%zu/%zu live visible=%zu\n",
+               set ? 'B' : 'A', matched, count, visible_count);
+    }
     memset(actual, 0, sizeof(actual));
-    holamap_render(&hm, actual, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+    bool composed = holamap_render_navigation_points(
+        &hm, actual, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+    printf("Native point composition=%s\n", composed ? "active" : "unsupported");
+    if (!composed)
+        holamap_render(&hm, actual, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
     size_t differences = 0, original_changes = 0, native_changes = 0;
     size_t missed = 0, extra = 0;
+    size_t original_palette[32] = {0};
     for (int y = 35; y < 147; ++y)
         for (int x = 3; x < 147; ++x) {
             size_t i = (size_t)y * DOS_VGA_FRAME_WIDTH + (size_t)x;
             uint32_t before = pl5_default_palette[opening[DOS_VGA_FRAME_OFFSET + i] & 31u];
-            if (expected[i] != before) ++original_changes;
+            if (expected[i] != before) {
+                ++original_changes;
+                unsigned index = dump[DOS_VGA_FRAME_OFFSET + i] & 31u;
+                ++original_palette[index];
+            }
             if (actual[i] != before) ++native_changes;
             if (actual[i] != expected[i]) {
                 ++differences;
@@ -214,6 +241,10 @@ static int check_native_frame(const char *exe_path, const char *opening_path,
         }
     printf("Native scale-%u differences=%zu original changes=%zu native changes=%zu missed=%zu extra=%zu\n",
            state.scale, differences, original_changes, native_changes, missed, extra);
+    printf("Changed VGA palette indices:");
+    for (unsigned index = 0; index < 32; ++index)
+        if (original_palette[index]) printf(" %u=%zu", index, original_palette[index]);
+    putchar('\n');
     result = differences ? 1 : 0;
 done:
     free(rgba);

@@ -769,7 +769,7 @@ static void holamap_draw_scale2_label(const Holamap *hm, uint32_t *framebuffer,
     }
 }
 
-static bool holamap_render_navigation_points(const Holamap *hm,
+bool holamap_render_navigation_points(const Holamap *hm,
                                              uint32_t *framebuffer,
                                              int fb_width, int fb_height) {
     bool scale0124 = hm && hm->symmetric_patterns_valid &&

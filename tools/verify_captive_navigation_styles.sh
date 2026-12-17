@@ -82,6 +82,7 @@ cp "$tmp_dir/out/MEMDUMP.BIN" "$tmp_dir/before-initial-frame.BIN"
 printf 'WAIT:8\n' >&3
 wait_for_changed_dump "$tmp_dir/out/MEMDUMP.BIN" \
     "$tmp_dir/before-initial-frame.BIN"
+cp "$tmp_dir/out/MEMDUMP.BIN" "$tmp_dir/opening.BIN"
 
 check_scale() {
     expected_scale=$1
@@ -104,6 +105,12 @@ check_scale() {
             ;;
         2|5|6|7|8)
             echo "CAPPO callback-frame parity remains open at scale $actual_scale"
+            if [ "${CAPTIVE_NATIVE_STYLE_DIAGNOSTICS:-0}" = 1 ]; then
+                # Differences are expected here and are reported for investigation.
+                "$build_dir/captive_holamap_pan_check" --native-frame \
+                    "$data_dir/CAPPO.EXE" "$tmp_dir/opening.BIN" \
+                    "$tmp_dir/out/MEMDUMP.BIN" || :
+            fi
             ;;
     esac
 }
