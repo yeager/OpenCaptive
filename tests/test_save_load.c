@@ -2041,6 +2041,33 @@ static void test_dungeon_runtime_round_trip(void) {
     loaded.gold = 123;
     assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.gold == 123 && loaded.captive_runtime_active == 1u);
+    /* A generated marker can be cleared before entering a record cell.
+     * Saving on that cell must use the live marker state. */
+    bool found_record_cell = false;
+    for (int y = 0; y < MAP_HEIGHT && !found_record_cell; ++y) {
+        for (int x = 0; x < MAP_WIDTH; ++x) {
+            MapCell *cell = &saved.levels[0].cells[y][x];
+            if (cell->type != CELL_WALL || cell->captive_iris_index) continue;
+            bool occupied = false;
+            for (int i = 0; i < creatures.num_creatures; ++i)
+                if (creatures.creatures[i].level == 0 && creatures.creatures[i].x == x &&
+                    creatures.creatures[i].y == y) occupied = true;
+            if (occupied) continue;
+            cell->gm_source_type = 0x1095u;
+            cell->gm_selector = 1u;
+            cell->captive_code = captive_gm_translate_cell(0x95u, 0x10u, 1u);
+            cell->flags &= (uint8_t)~0x80u;
+            if (saved.party_x == x && saved.party_y == y) continue;
+            assert(game_state_relocate_party(&saved, x, y));
+            assert(!saved.captive_runtime.party_marker_underlay);
+            assert(save_game(&saved, &creatures, &puzzles, save_path));
+            assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+            assert(loaded.party_x == x && loaded.party_y == y);
+            found_record_cell = true;
+            break;
+        }
+    }
+    assert(found_record_cell);
     free(work);
 }
 

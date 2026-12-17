@@ -1055,3 +1055,10 @@ cells and does not establish the behavior of opened doors or iris panels.
 Native dungeon turns on A/D, the arrow keys and keypad 7/9 now share the
 movement repeat clock. Keypad movement and turns are recorded using their
 corresponding replay actions. The SDL keyboard test covers held-key lookup.
+
+### Saving on record-dependent cells
+
+Party-position validation uses the live marker underlay for GM cells in an
+active dungeon. This permits restoring a party on a record-dependent wall cell
+whose original GM marker was cleared during play. A round-trip test covers
+this case using synthetic GM metadata.

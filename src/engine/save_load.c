@@ -911,6 +911,11 @@ static bool valid_party_position(const GameState *gs, int level, int x, int y) {
         x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return false;
     const MapCell *cell = &gs->levels[level].cells[y][x];
     uint8_t code = cell->captive_code;
+    /* A GM marker may have moved since generation. The party's own live
+     * marker is represented separately by party_marker_underlay. */
+    if (gs->captive_runtime_active && cell->gm_source_type != UINT16_MAX)
+        code = (uint8_t)((code & 0x7Fu) |
+            (gs->captive_runtime.party_marker_underlay ? 0x80u : 0u));
     if (cell->type != CELL_WALL || (code & 0x80u) ||
         (code != 0x1Bu && (code < 0x50u || code > 0x5Fu))) return false;
     const CaptiveStepRecord *records = code == 0x1Bu
