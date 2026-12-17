@@ -2343,28 +2343,53 @@ static bool captive_native_reenter(GameState *gs, CreatureList *actors,
 }
 
 /* CAPPO calls 6440 during the dungeon loop. A special group can set dirty
- * without an edge interaction. Advance its counter through the same dispatcher.
- * Only phase 3 has a verified selector-zero reentry handoff here. */
+ * without an edge interaction. Advance its counter through the same dispatcher. */
 static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
     PuzzleList *level_puzzles, Automap *map, bool *reentered) {
     if (!reentered) return false;
     *reentered = false;
-    if (!gs || !gs->captive_runtime_active || gs->captive_gm_cx != 0u ||
+    if (!gs || !gs->captive_runtime_active ||
         !gs->captive_runtime.navigation_dirty || !gs->captive_runtime.special_counter)
         return true;
+    uint16_t phase;
+    switch (gs->captive_gm_cx) {
+        case 0u: phase = 3u; break;
+        case 2u: phase = 1u; break;
+        case 6u: phase = 2u; break;
+        default: return true;
+    }
     if (!captive_holamap.navigation_points_valid || gs->mission_seed > UINT16_MAX)
         return false;
     CaptiveNavigationPointSets points = captive_holamap.navigation_points;
     CaptiveNavigationReturnState state = {
-        .dirty = gs->captive_runtime.navigation_dirty, .phase = 3u,
-        .return_phase = gs->captive_runtime.return_clock.phase, .selector = 0u,
+        .dirty = gs->captive_runtime.navigation_dirty, .phase = phase,
+        .return_phase = gs->captive_runtime.return_clock.phase,
+        .selector = gs->captive_gm_cx,
         .special_counter = gs->captive_runtime.special_counter,
         .point_index = gs->captive_route_index, .seed = (uint16_t)gs->mission_seed
     };
     CaptiveNavigationReturnBoundary boundary = captive_navigation_return_dispatch(&points, &state);
-    if (boundary == CAPTIVE_RETURN_SELECT) {
+    if (boundary == CAPTIVE_RETURN_SELECT || boundary == CAPTIVE_RETURN_REFRESH ||
+        boundary == CAPTIVE_RETURN_CLEAR_CONTEXT) {
+        /* The native frame redraw handles the refresh. These boundaries do
+         * not change the selected marker or seed. */
         gs->captive_runtime.navigation_dirty = state.dirty;
         gs->captive_runtime.special_counter = state.special_counter;
+        return true;
+    }
+    if (boundary == CAPTIVE_RETURN_RESET) {
+        uint16_t map_seed = gs->captive_navigation_snapshot.valid
+            ? gs->captive_navigation_snapshot.map_seed : (uint16_t)gs->mission_seed;
+        CaptiveNavigationPointSnapshot snapshot;
+        if (!captive_navigation_points_capture(&snapshot, map_seed, &points)) return false;
+        gs->captive_navigation_snapshot = snapshot;
+        gs->mission_seed = state.seed;
+        gs->captive_runtime.navigation_dirty = state.dirty;
+        gs->captive_runtime.special_counter = state.special_counter;
+        gs->captive_runtime.return_clock.phase = state.return_phase;
+        gs->captive_runtime.camera_preview = false;
+        captive_holamap.navigation_points = points;
+        captive_holamap.seed = state.seed;
         return true;
     }
     if (boundary != CAPTIVE_RETURN_REENTER ||
@@ -4074,6 +4099,33 @@ static bool captive_check_native_carving(const GameState *gs,
                                                         entered && special->captive_gm_cx == 2u &&
                                                         special->captive_runtime.special_counter == 41u &&
                                                         special->captive_runtime.navigation_dirty == 0u;
+                                                captive_holamap.navigation_points = saved_points;
+                                            }
+                                            if (ok) {
+                                                /* A nonzero selector advances the seed at the
+                                                 * counter boundary while retaining the point table. */
+                                                uint32_t old_seed = captive_holamap.seed;
+                                                *special = *probe;
+                                                CreatureList seed_actors = reentered_actors;
+                                                PuzzleList seed_puzzles = reentered_puzzles;
+                                                special->captive_runtime.navigation_dirty = 0xffu;
+                                                ok = captive_native_reenter(special, &seed_actors,
+                                                    &seed_puzzles, NULL);
+                                                if (ok) {
+                                                    special->captive_runtime.navigation_dirty = 0xffu;
+                                                    special->captive_runtime.special_counter = 40u;
+                                                    bool entered = false;
+                                                    uint16_t expected_seed = (uint16_t)(special->mission_seed + 1u);
+                                                    ok = captive_native_dispatch_special(special,
+                                                        &seed_actors, &seed_puzzles, NULL, &entered) &&
+                                                        !entered && special->mission_seed == expected_seed &&
+                                                        captive_holamap.seed == expected_seed &&
+                                                        special->captive_runtime.return_clock.phase == 0u &&
+                                                        special->captive_navigation_snapshot.valid &&
+                                                        captive_route_check_save_roundtrip(special,
+                                                            &seed_actors, &seed_puzzles, 1u);
+                                                }
+                                                captive_holamap.seed = old_seed;
                                                 captive_holamap.navigation_points = saved_points;
                                             }
                                             if (ok) {

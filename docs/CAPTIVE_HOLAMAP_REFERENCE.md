@@ -1217,8 +1217,15 @@ At the dispatcher reentry boundary, the next map is staged before publishing
 the transition. The route diagnostic checks the counter through 40 and
 the reentry at 41 using a synthetic dirty state.
 
+For selectors 2 and 6, the counter boundary advances the navigation seed and
+clears the return phase. The native loop retains the existing point table and
+captures its updated flags with the original table seed. A synthetic route
+check verifies the seed change and save/load. Intermediate refresh boundaries
+are represented by the native redraw.
+
 The dispatch cadence and the special event in a live original session remain
-unverified. Other selector branches still require integration.
+unverified. The original context and result words are not yet retained, so
+the intermediate refresh presentation remains approximate.
 
 ### Native reentry after carving
 
