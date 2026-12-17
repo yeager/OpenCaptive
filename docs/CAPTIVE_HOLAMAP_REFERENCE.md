@@ -1228,3 +1228,10 @@ Loading at the north edge restores the recovery UI only when the runtime
 snapshot already contains the dirty flag. Position and facing alone do not
 activate the interaction. The phase-three route diagnostic checks both
 unactivated and activated checkpoints before exercising recovery.
+
+### Restoring map input state
+
+Keyboard and button panning clear the cached map target just as mouse
+panning does. Restoring a saved transform also clears any previous focus
+and target before the caller restores the saved discovery focus. The
+holomap tests cover all four pan directions and view replacement.

@@ -513,6 +513,26 @@ static void test_probe_focus_prefers_selectable_point(void) {
     assert(holamap_landing_target_under_cursor(&hm, &resolved) && resolved == 3u);
 }
 
+static void test_pan_and_restore_clear_stale_target(void) {
+    Holamap hm;
+    holamap_init(&hm, 1u);
+    const CaptiveNavigationAction pans[] = {
+        CAPTIVE_NAV_ACTION_LEFT, CAPTIVE_NAV_ACTION_RIGHT,
+        CAPTIVE_NAV_ACTION_UP, CAPTIVE_NAV_ACTION_DOWN
+    };
+    for (size_t i = 0; i < sizeof(pans) / sizeof(pans[0]); ++i) {
+        hm.focused_discovery = 2u;
+        hm.flight_target_index = 51u;
+        holamap_apply_navigation_action(&hm, pans[i]);
+        assert(hm.focused_discovery == 0u && hm.flight_target_index == UINT16_MAX);
+    }
+    hm.focused_discovery = 2u;
+    hm.flight_target_index = 51u;
+    holamap_restore_view(&hm, 3u, 90u, 60u, false, 0u, 0u);
+    assert(hm.focused_discovery == 0u && hm.flight_target_index == UINT16_MAX);
+    assert(hm.navigation.scale == 3u && hm.navigation.x == 90u && hm.navigation.y == 60u);
+}
+
 static void test_rejected_route_clears_previous_target(void) {
     Holamap hm;
     CaptiveNavigationPointSets points = {0};
@@ -1274,6 +1294,7 @@ int main(int argc, char **argv) {
     test_landing_label_uses_discovery_and_point_index();
     test_probe_focus_follows_zoom_until_manual_pan();
     test_probe_focus_prefers_selectable_point();
+    test_pan_and_restore_clear_stale_target();
     test_rejected_route_clears_previous_target();
     test_zoom_is_clamped();
     test_restore_view_symbol_gate();

@@ -489,6 +489,8 @@ void holamap_restore_view(Holamap *hm, uint16_t scale, uint16_t x, uint16_t y,
     hm->navigation.scale = scale;
     hm->navigation.x = x;
     hm->navigation.y = y;
+    hm->focused_discovery = 0u;
+    hm->flight_target_index = UINT16_MAX;
     hm->navigation_symbol_mode = 0xFFu;
     hm->navigation_symbol_limit = 0x96u;
     holamap_set_observed_symbol_gate(hm);
@@ -503,8 +505,10 @@ void holamap_apply_navigation_action(Holamap *hm,
     if (!hm) return;
     CaptiveDosNavigationState *view = &hm->navigation;
     if (action == CAPTIVE_NAV_ACTION_LEFT || action == CAPTIVE_NAV_ACTION_RIGHT ||
-        action == CAPTIVE_NAV_ACTION_UP || action == CAPTIVE_NAV_ACTION_DOWN)
+        action == CAPTIVE_NAV_ACTION_UP || action == CAPTIVE_NAV_ACTION_DOWN) {
         hm->focused_discovery = 0u;
+        hm->flight_target_index = UINT16_MAX;
+    }
     switch (action) {
         /* CAPPO keeps its screen cursor fixed and pans the world transform in
          * the inverse direction. Same-session probes measured these signs. */
