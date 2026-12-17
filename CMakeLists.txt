@@ -1042,7 +1042,8 @@ target_link_libraries(test_captive_dungeon_runtime PRIVATE ${MATH_LIBRARY})
 add_test(NAME captive_dungeon_runtime COMMAND test_captive_dungeon_runtime)
 
 add_executable(captive_password_fingerprint
-    tools/captive_password_fingerprint.c src/data/captive_password.c)
+    tools/captive_password_fingerprint.c src/data/captive_password.c
+    src/engine/captive_landing_event.c src/engine/captive_landing_password.c)
 target_include_directories(captive_password_fingerprint PRIVATE ${CMAKE_SOURCE_DIR}/include)
 
 add_executable(test_captive_password tests/test_captive_password.c src/data/captive_password.c

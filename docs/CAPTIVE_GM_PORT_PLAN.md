@@ -1525,3 +1525,8 @@ positions, the selected password inputs and the probe transfer still need
 verification before the generator can be connected to the dungeon interaction.
 Run `python3 tools/verify_captive_password.py LOCAL_CAPPO_EXE BUILD_DIR/captive_password_fingerprint`
 with Unicorn installed. The verifier keeps the original module in memory.
+
+The landing-event password helper commits the selected record only after an
+exact text match. The local verifier also executes CAPPO's B5C3 comparison
+for 1,250 exact, altered, truncated and empty inputs across both modes, with
+zero differences in the event outcome. It supplies the runtime words explicitly.

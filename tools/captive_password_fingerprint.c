@@ -1,11 +1,34 @@
 #include "captive_password.h"
+#include "captive_landing_event.h"
 #include <stdio.h>
 #include <string.h>
 
-int main(void) {
+int main(int argc, char **argv) {
     CaptivePasswordTables tables;
     if (fread(&tables, sizeof(tables), 1, stdin) != 1) return 2;
     unsigned seed, index, alternate;
+    if (argc == 2 && strcmp(argv[1], "--compare") == 0) {
+        char hex[65];
+        while (scanf("%u %u %u %64s", &seed, &index, &alternate, hex) == 4) {
+            char entered[33] = {0};
+            if (seed > 65535u || index > 65535u || alternate > 1u) return 2;
+            if (strcmp(hex, "-") != 0) {
+                size_t length = strlen(hex);
+                if (length % 2u) return 2;
+                for (size_t i = 0; i < length / 2u; ++i) {
+                    unsigned byte;
+                    if (sscanf(hex + i * 2u, "%2x", &byte) != 1) return 2;
+                    entered[i] = (char)byte;
+                }
+            }
+            CaptiveLandingEventState event = {.position = 42u, .records = {42u, 99u}};
+            bool accepted = captive_landing_event_password(&event, &tables,
+                (uint16_t)seed, (uint16_t)index, alternate != 0u, entered);
+            printf("%d %u %u\n", accepted, event.records[0], event.event);
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
+    if (argc != 1) return 2;
     while (scanf("%u %u %u", &seed, &index, &alternate) == 3) {
         char result[CAPTIVE_PASSWORD_CAPACITY];
         if (seed > 65535u || index > 65535u || alternate > 1u ||

@@ -14,7 +14,7 @@ def main():
     parser.add_argument('native_helper', type=Path)
     args = parser.parse_args()
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
-    from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CX, UC_X86_REG_CS,
+    from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CX, UC_X86_REG_CS,
         UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS, UC_X86_REG_SP,
         UC_X86_REG_IP, UC_X86_REG_EFLAGS)
 
@@ -55,7 +55,36 @@ def main():
         actual = bytes.fromhex(line.decode()).split(b'\0', 1)[0]
         differences += actual != expected
     print(f'Password cases={len(cases)}, differences={differences}')
-    return int(differences != 0)
+
+    # B5C3 compares the entered text with the generated password. Exercise
+    # both branches with exact, altered, truncated and extended input.
+    comparisons = []
+    for (seed, index, mode), line in zip(cases[:250], lines[:250]):
+        password = bytes.fromhex(line.decode()).split(b'\0', 1)[0]
+        for entered in (password, password + b'X', password[:-1], b'', b'WRONG'):
+            comparisons.append((seed, index, mode, entered))
+    requests = b''.join(f'{seed} {index} {mode} {entered.hex() or "-"}\n'.encode()
+                        for seed, index, mode, entered in comparisons)
+    results = subprocess.check_output([str(args.native_helper.resolve()), '--compare'],
+                                      input=tables + requests).splitlines()
+    if len(results) != len(comparisons):
+        raise ValueError('unexpected comparison result count')
+    comparison_differences = 0
+    for (seed, index, mode, entered), result in zip(comparisons, results):
+        for offset, value in ((0xae52, mode), (0xae54, seed), (0x5e86, index)):
+            cpu.mem_write(0x30000 + offset, struct.pack('<H', value))
+        cpu.mem_write(0x30000 + 0xbe75, entered + b'\0')
+        cpu.reg_write(UC_X86_REG_SP, 0xfffc)
+        cpu.reg_write(UC_X86_REG_EFLAGS, 2)
+        cpu.mem_write(0x9fffc, struct.pack('<H', 0x7000))
+        cpu.emu_start(0x10000 + 0xb5c3, 0x17000, count=500)
+        if cpu.reg_read(UC_X86_REG_IP) != 0x7000:
+            raise ValueError('original comparison did not return')
+        accepted = cpu.reg_read(UC_X86_REG_BX) == 0
+        expected = (1, 65535, 0x5b) if accepted else (0, 42, 0)
+        comparison_differences += tuple(map(int, result.split())) != expected
+    print(f'Password comparisons={len(comparisons)}, differences={comparison_differences}')
+    return int(differences != 0 or comparison_differences != 0)
 
 
 if __name__ == '__main__':
