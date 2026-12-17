@@ -640,7 +640,28 @@ static void test_flight_tick_scheduling(void) {
     assert(captive_navigation_flight_ticks_due(NULL, 10u) == 0u);
 }
 
+static void test_failed_flight_update_preserves_checkpoint(void) {
+    uint16_t directions[CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT] = {0};
+    uint16_t steps[CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT] = {0};
+    uint16_t orbit[CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT] = {0};
+    CaptiveNavigationFlight flight = {
+        .active = true, .phase = 6u, .route_index = 1u,
+        .point_x = 100, .point_y = 100
+    };
+    /* A missing transit threshold fails after the orbit leg is prepared. */
+    assert(!captive_navigation_flight_update(&flight, directions, steps, orbit));
+    assert(flight.phase == 6u && !flight.orbit_leg_active &&
+           flight.orbit_angle == 0u && flight.target_x == 0 &&
+           flight.target_y == 0 && flight.schedule.step_count == 0u &&
+           flight.vector.x == 0u && flight.vector.y == 0u);
+    for (unsigned i = 0; i < CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT; ++i)
+        steps[i] = (uint16_t)((i + 1u) * 200u);
+    assert(captive_navigation_flight_update(&flight, directions, steps, orbit));
+    assert(flight.orbit_leg_active && flight.orbit_angle == 2u);
+}
+
 int main(void) {
+    test_failed_flight_update_preserves_checkpoint();
     test_wheel_zoom_steps();
     test_flight_tick_scheduling();
     test_landing_event_gate();

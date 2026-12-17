@@ -188,6 +188,7 @@ bool captive_navigation_flight_start_from(
     const CaptiveNavigationPointSets *points,
     const uint16_t direction_thresholds[CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT],
     uint32_t ship_x_16_16, uint32_t ship_y_16_16, uint16_t heading);
+/* A failed update leaves the flight checkpoint unchanged. */
 bool captive_navigation_flight_update(
     CaptiveNavigationFlight *flight,
     const uint16_t direction_thresholds[

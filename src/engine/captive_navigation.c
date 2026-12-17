@@ -365,7 +365,7 @@ bool captive_navigation_flight_start_from(
     return true;
 }
 
-bool captive_navigation_flight_update(
+static bool captive_navigation_flight_update_staged(
     CaptiveNavigationFlight *flight,
     const uint16_t direction_thresholds[
         CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT],
@@ -444,6 +444,22 @@ bool captive_navigation_flight_update(
         default:
             return false;
     }
+    return true;
+}
+
+bool captive_navigation_flight_update(
+    CaptiveNavigationFlight *flight,
+    const uint16_t direction_thresholds[
+        CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT],
+    const uint16_t step_thresholds[
+        CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT],
+    const uint16_t orbit_table[CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT]) {
+    if (!flight) return false;
+    CaptiveNavigationFlight next = *flight;
+    if (!captive_navigation_flight_update_staged(&next, direction_thresholds,
+                                                 step_thresholds, orbit_table))
+        return false;
+    *flight = next;
     return true;
 }
 
