@@ -263,6 +263,14 @@ static bool captive_flow_push_keys(const SDL_Keycode *keys, size_t count) {
     return true;
 }
 
+/* The text must remain valid until SDL has dispatched the event. */
+static bool captive_flow_push_text(const char *text) {
+    SDL_Event event = {0};
+    event.type = SDL_EVENT_TEXT_INPUT;
+    event.text.text = text;
+    return SDL_PushEvent(&event);
+}
+
 /* Push a canvas click through the same window scaling as real input. */
 static bool captive_flow_canvas_button_event(const OpenCaptiveRenderer *renderer,
                                              float canvas_x, float canvas_y,
@@ -6184,14 +6192,21 @@ static void draw_centered(uint32_t *fb, int pw, int ph,
 }
 
 /* Open only with position records supplied by the dungeon runtime. */
-static bool captive_native_password_open(const GameState *gs,
+static bool captive_native_password_open(SDL_Window *window, const GameState *gs,
                                         const CaptiveLandingEventState *event,
                                         uint16_t mission_word) {
     CaptivePasswordTables tables;
-    return gs && gs->game_type == GAME_CAPTIVE && gs->mode == STATE_GAME &&
+    if (!(window && gs && gs->game_type == GAME_CAPTIVE && gs->mode == STATE_GAME &&
         !gs->paused && !captive_live_session_active &&
+        captive_password_dialog.result != CAPTIVE_DIALOG_OPEN &&
         captive_password_tables(captive_runtime_module, captive_runtime_module_size, &tables) &&
-        captive_password_dialog_open(&captive_password_dialog, event, &tables, mission_word);
+        captive_password_dialog_open(&captive_password_dialog, event, &tables, mission_word)))
+        return false;
+    if (!SDL_StartTextInput(window)) {
+        memset(&captive_password_dialog, 0, sizeof(captive_password_dialog));
+        return false;
+    }
+    return true;
 }
 
 static void captive_password_handle_key(SDL_Keycode key) {
@@ -6199,11 +6214,22 @@ static void captive_password_handle_key(SDL_Keycode key) {
     if (key == SDLK_ESCAPE) input = 27u;
     else if (key == SDLK_BACKSPACE) input = 1u;
     else if (key == SDLK_RETURN || key == SDLK_KP_ENTER) input = 2u;
-    else if (key >= SDLK_A && key <= SDLK_Z) input = (uint8_t)('A' + key - SDLK_A);
-    else if (key >= SDLK_0 && key <= SDLK_9) input = (uint8_t)('0' + key - SDLK_0);
-    else if (key == SDLK_SPACE) input = ' ';
     (void)captive_password_dialog_key(&captive_password_dialog, input,
         (uint16_t)(captive_password_dialog.entry.length * 6u));
+}
+
+/* Password fragments use the original uppercase Latin alphabet. SDL supplies
+ * the characters produced by the active keyboard layout. */
+static void captive_password_handle_text(const char *text) {
+    if (!text) return;
+    for (const unsigned char *p = (const unsigned char *)text; *p; ++p) {
+        uint8_t c = *p;
+        if (c >= 'a' && c <= 'z') c = (uint8_t)(c - 'a' + 'A');
+        if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' '))
+            continue;
+        (void)captive_password_dialog_key(&captive_password_dialog, c,
+            (uint16_t)(captive_password_dialog.entry.length * 6u));
+    }
 }
 
 static void captive_password_render(uint32_t *fb, int w, int h) {
@@ -9647,12 +9673,12 @@ int main(int argc, char *argv[]) {
                        captive_flow_check_stage == 165u && gs.mode == STATE_GAME) {
                 printf("Native unsupported-event pause recovery verified\n");
                 CaptiveLandingEventState event = {.position = 42u, .records = {42u, 99u}};
-                if (!captive_native_password_open(&gs, &event, 123u)) {
+                if (!captive_native_password_open(renderer.window, &gs, &event, 123u)) {
                     fprintf(stderr, "Could not open diagnostic password dialog\n");
                     running = false; exit_status = 1; break;
                 }
-                const SDL_Keycode keys[] = {SDLK_X, SDLK_RETURN};
-                pushed = captive_flow_push_keys(keys, 2u);
+                const SDL_Keycode keys[] = {SDLK_RETURN};
+                pushed = captive_flow_push_text("X") && captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 166u;
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 166u) {
                 if (captive_password_dialog.result != CAPTIVE_DIALOG_REJECTED ||
@@ -9661,21 +9687,37 @@ int main(int argc, char *argv[]) {
                     running = false; exit_status = 1; break;
                 }
                 CaptiveLandingEventState event = {.position = 99u, .records = {42u, 99u}};
-                char password[CAPTIVE_PASSWORD_CAPACITY];
-                if (!captive_native_password_open(&gs, &event, 123u) ||
+                SDL_Event lost = {0};
+                lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+                if (!captive_native_password_open(renderer.window, &gs, &event, 123u) ||
+                    !SDL_PushEvent(&lost)) {
+                    fprintf(stderr, "Could not test password focus cancellation\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_check_stage = 168u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 168u) {
+                if (captive_password_dialog.result != CAPTIVE_DIALOG_CANCELLED ||
+                    captive_password_dialog.event.event != 0u || gs.mode != STATE_PAUSE) {
+                    fprintf(stderr, "Native password focus cancellation failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                SDL_Event gained = {0};
+                gained.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
+                const SDL_Keycode resume[] = {SDLK_ESCAPE};
+                pushed = SDL_PushEvent(&gained) && captive_flow_push_keys(resume, 1u);
+                if (pushed) captive_flow_check_stage = 169u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 169u &&
+                       gs.mode == STATE_GAME) {
+                CaptiveLandingEventState event = {.position = 99u, .records = {42u, 99u}};
+                static char password[CAPTIVE_PASSWORD_CAPACITY];
+                if (!captive_native_password_open(renderer.window, &gs, &event, 123u) ||
                     !captive_password_generate(&captive_password_dialog.tables, 1u, 123u,
                                                true, password)) {
                     fprintf(stderr, "Could not prepare diagnostic password\n");
                     running = false; exit_status = 1; break;
                 }
-                SDL_Keycode keys[CAPTIVE_PASSWORD_CAPACITY + 1u];
-                size_t count = 0u;
-                for (; password[count]; ++count) {
-                    char c = password[count];
-                    keys[count] = c == ' ' ? SDLK_SPACE : (SDL_Keycode)(SDLK_A + c - 'A');
-                }
-                keys[count++] = SDLK_RETURN;
-                pushed = captive_flow_push_keys(keys, count);
+                const SDL_Keycode keys[] = {SDLK_RETURN};
+                pushed = captive_flow_push_text(password) && captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 167u;
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 167u) {
                 if (captive_password_dialog.result != CAPTIVE_DIALOG_ACCEPTED ||
@@ -10323,17 +10365,26 @@ int main(int argc, char *argv[]) {
                 break;
             }
             if (captive_password_dialog.result == CAPTIVE_DIALOG_OPEN &&
-                (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
+                (event.type == SDL_EVENT_TEXT_INPUT ||
+                 event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
                  event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP ||
                  event.type == SDL_EVENT_MOUSE_WHEEL)) {
-                if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat)
+                if (event.type == SDL_EVENT_TEXT_INPUT)
+                    captive_password_handle_text(event.text.text);
+                else if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                     captive_password_handle_key(event.key.key);
+                    if (captive_password_dialog.result != CAPTIVE_DIALOG_OPEN)
+                        SDL_StopTextInput(renderer.window);
+                }
                 continue;
             }
             if ((event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
                  event.type == SDL_EVENT_WINDOW_MINIMIZED) &&
                 captive_password_dialog.result == CAPTIVE_DIALOG_OPEN)
+            {
                 (void)captive_password_dialog_key(&captive_password_dialog, 27u, 0u);
+                SDL_StopTextInput(renderer.window);
+            }
             if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
                 native_navigation_focus_lost = true;
             else if (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED)

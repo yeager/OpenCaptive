@@ -1,6 +1,10 @@
 # OpenCaptive — TODO
 
 ## Native Captive flow audit (2026-12-09)
+- [x] Use SDL text input for the native password dialog so keyboard layouts
+      produce the intended Latin characters. The SDL flow check exercises
+      rejection and acceptance with diagnostic records. The production source
+      of the two landing-event position records remains unverified.
 - [x] Correct E240's reserved route-word handling and derive the four GM
       handoff words from the selected surface action. A local Unicorn run
       compared 1,000 E240/C9F2 cases with the original code, including the
