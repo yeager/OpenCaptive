@@ -487,6 +487,8 @@ static bool captive_render_native_orbit(uint32_t *pixels, int width, int height)
     if (!captive_render_orbit_reference(pixels, width, height))
         captive_render_orbit_surround(pixels, width, height);
     Holamap map = captive_holamap;
+    /* A map without navigation points may leave the destination untouched. */
+    for (int i = 0; i < width * height; ++i) map_pixels[i] = 0xff000000u;
     if (!map.reference_rgba) {
         holamap_render(&map, map_pixels, width, height);
     } else if (!holamap_render_navigation_points(&map, map_pixels, width, height))
@@ -8705,6 +8707,17 @@ int main(int argc, char *argv[]) {
                             ? map_panel[at] : orbit_pixels[at];
                         if (composed[at] != expected) { panel_ok = false; break; }
                     }
+                /* An empty map must not reuse the previous panel. */
+                captive_holamap.reference_rgba = NULL;
+                captive_holamap.navigation_points_valid = false;
+                panel_ok = panel_ok && captive_render_native_orbit(composed,
+                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                for (int y = 35; panel_ok && y < 147; ++y)
+                    for (int x = 3; x < 147; ++x)
+                        if (composed[y * CAPTIVE_ORIGINAL_WIDTH + x] != 0xff000000u) {
+                            panel_ok = false;
+                            break;
+                        }
                 captive_holamap = saved_map;
                 if (!panel_ok) {
                     fprintf(stderr, "Native orbit map panel composition failed\n");
