@@ -112,6 +112,13 @@ void holamap_set_scale5_label(Holamap *hm, const CaptiveCappoScale5Label *label)
     hm->scale5_label = *label;
 }
 
+void holamap_set_scale4_label(Holamap *hm, const CaptiveCappoFixedLabel *label) {
+    if (!hm || !label || !label->valid || !label->advance_16_16 ||
+        !memchr(label->text, 0, sizeof(label->text)) ||
+        label->palette_index >= PL5_COLORS) return;
+    hm->scale4_label = *label;
+}
+
 void holamap_set_navigation_labels(Holamap *hm,
                                    const CaptiveCappoNavigationLabels *labels) {
     if (!hm) return;
@@ -852,10 +859,20 @@ static void holamap_draw_symmetric_symbol(
     }
 }
 
-static void holamap_draw_scale5_label(const Holamap *hm, uint32_t *framebuffer,
+static void holamap_draw_coordinate_symbol(const Holamap *hm,
+    uint32_t *framebuffer, int width, int height, uint16_t x, uint16_t y,
+    uint32_t color) {
+    int16_t sx = (int16_t)x, sy = (int16_t)y;
+    if (sx < -16 || sx > 159 || sy < -16 || sy > 127) return;
+    for (size_t p = 0; p < CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_PATTERN_COUNT; ++p)
+        holamap_draw_work_point(framebuffer, width, height,
+            (uint16_t)(x + hm->symmetric_patterns[3][2u * p]),
+            (uint16_t)(y + hm->symmetric_patterns[3][2u * p + 1u]), color);
+}
+
+static void holamap_draw_fixed_label(const CaptiveCappoFixedLabel *label, uint32_t *framebuffer,
                                       int width, int height,
                                       uint16_t x, uint16_t y) {
-    const CaptiveCappoScale5Label *label = &hm->scale5_label;
     uint32_t position = (uint32_t)(uint16_t)(x + label->offset_x) << 16u;
     uint16_t row = (uint16_t)(y + label->offset_y);
     uint32_t color = pl5_default_palette[label->palette_index];
@@ -930,7 +947,7 @@ bool holamap_render_navigation_points(const Holamap *hm,
                        (hm->navigation_symbol_limit == 0x1FU ||
                         hm->navigation_symbol_limit == 0x97U)) ||
                       (hm->navigation.scale == 4u &&
-                       hm->navigation_symbol_limit == 0x96U));
+                       hm->navigation_symbol_limit == 0x96U && hm->scale4_label.valid));
     bool scale3 = hm && hm->navigation.scale == 3u &&
                   hm->six_point_pattern_valid &&
                   hm->eight_point_pattern_valid &&
@@ -1095,10 +1112,21 @@ bool holamap_render_navigation_points(const Holamap *hm,
                 set = 3u;
                 count = CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_PATTERN_COUNT;
             }
-            holamap_draw_symmetric_symbol(
-                framebuffer, fb_width, fb_height,
-                (int16_t)current[i].x, (int16_t)current[i].y,
-                hm->symmetric_patterns[set], count, color);
+            if (hm->navigation.scale == 4u) {
+                /* D456 passes twenty consecutive coordinate pairs to D3DF.
+                 * The other symbol callbacks use D3F2's symmetry instead. */
+                int16_t x = (int16_t)current[i].x, y = (int16_t)current[i].y;
+                holamap_draw_coordinate_symbol(hm, framebuffer, fb_width, fb_height,
+                                               current[i].x, current[i].y, color);
+                if (x >= -16 && x <= 159 && y >= -16 && y <= 127)
+                    holamap_draw_fixed_label(&hm->scale4_label, framebuffer,
+                        fb_width, fb_height, current[i].x, current[i].y);
+            } else {
+                holamap_draw_symmetric_symbol(
+                    framebuffer, fb_width, fb_height,
+                    (int16_t)current[i].x, (int16_t)current[i].y,
+                    hm->symmetric_patterns[set], count, color);
+            }
             if (hm->navigation.scale == 2u &&
                 (int16_t)current[i].x >= -80 && (int16_t)current[i].x <= 223 &&
                 (int16_t)current[i].y >= -110 && (int16_t)current[i].y <= 181) {
@@ -1126,7 +1154,7 @@ bool holamap_render_navigation_points(const Holamap *hm,
                     (uint16_t)(current[i].x + hm->eight_point_pattern[vector].dx),
                     (uint16_t)(current[i].y + hm->eight_point_pattern[vector].dy),
                     color);
-            holamap_draw_scale5_label(hm, framebuffer, fb_width, fb_height,
+            holamap_draw_fixed_label(&hm->scale5_label, framebuffer, fb_width, fb_height,
                                       current[i].x, current[i].y);
             continue;
         }
@@ -1214,11 +1242,9 @@ bool holamap_render_navigation_points(const Holamap *hm,
                             CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT,
                             set_b_color);
                     } else if (hm->navigation.scale == 2u) {
-                        holamap_draw_symmetric_symbol(
-                            framebuffer, fb_width, fb_height,
-                            origin_x, origin_y, hm->symmetric_patterns[3],
-                            CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_PATTERN_COUNT,
-                            set_b_color);
+                        holamap_draw_coordinate_symbol(hm, framebuffer,
+                            fb_width, fb_height, projected_b[i].x,
+                            projected_b[i].y, set_b_color);
                         holamap_draw_scale2_label(hm, framebuffer, fb_width,
                             fb_height, projected_b[i].x, projected_b[i].y, 1u);
                     } else {

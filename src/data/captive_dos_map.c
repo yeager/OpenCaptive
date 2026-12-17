@@ -828,6 +828,11 @@ bool captive_dos_navigation_point_set_plot_covered(
                                continuation_limit <= 0x95U;
         bool symmetric_early_return = symmetric_symbol &&
                                       continuation_limit > 0x95U;
+        /* D456 enters D710 with BX=8. Its C442!=0 path only
+         * returns without a label when C444 is 0x97. */
+        if (callback == CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_CALLBACK)
+            symmetric_early_return = memory[continuation_mode_at] != 0U &&
+                                     continuation_limit == 0x97U;
         if ((callback == CAPTIVE_DOS_NAV_SYMMETRIC_POINT_CALLBACK &&
              !scale3_no_label && !symmetric_early_return) ||
             (callback == CAPTIVE_DOS_NAV_EIGHT_POINT_CALLBACK &&
@@ -857,6 +862,29 @@ bool captive_dos_navigation_point_set_plot_covered(
                             (uint16_t)(projected[i].y + dy), memory[color_at],
                             work_buffer, work_buffer_size, coverage_buffer,
                             coverage_buffer_size))
+                        return false;
+                }
+            }
+        } else if (callback == CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_CALLBACK) {
+            const size_t pattern_at = (size_t)ds_segment * 16U +
+                CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_PATTERN_OFFSET;
+            if (!range_inside(pattern_at,
+                    CAPTIVE_DOS_NAV_SCALE4_PATTERN_WORD_COUNT * 2U, memory_size))
+                return false;
+            for (size_t i = 0; i < point_count; ++i) {
+                int16_t x = (int16_t)projected[i].x, y = (int16_t)projected[i].y;
+                if (x < -16 || x > 159 || y < -16 || y > 127) continue;
+                for (size_t p = 0; p < CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_PATTERN_COUNT; ++p) {
+                    size_t at = pattern_at + p * 4U;
+                    uint16_t dx = (uint16_t)(memory[at] | ((uint16_t)memory[at + 1U] << 8));
+                    uint16_t dy = (uint16_t)(memory[at + 2U] | ((uint16_t)memory[at + 3U] << 8));
+                    uint16_t px = (uint16_t)(projected[i].x + dx);
+                    uint16_t py = (uint16_t)(projected[i].y + dy);
+                    if (px < CAPTIVE_DOS_NAV_WORK_WIDTH && py < CAPTIVE_DOS_NAV_WORK_HEIGHT &&
+                        !captive_dos_navigation_pixel_plot_covered(
+                            memory, memory_size, ds_segment, cs_segment, px, py,
+                            memory[color_at], work_buffer, work_buffer_size,
+                            coverage_buffer, coverage_buffer_size))
                         return false;
                 }
             }

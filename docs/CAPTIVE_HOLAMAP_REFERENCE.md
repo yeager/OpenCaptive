@@ -362,9 +362,10 @@ not a complete holomap composition.
 
 The remaining scale callbacks are not simple alternate pixel sizes. A fresh
 local DOSBox-X code-memory dump disassembles the set-A/set-B callback family:
-runtime offsets `D4BF`, `D4A4`, `D489`, `D46E`, and `D456` select symmetric
+runtime offsets `D4BF`, `D4A4`, `D489`, and `D46E` select symmetric
 symbol patterns from CAPPO DGROUP tables beginning at `C616`, `C5E8`, `C5D2`,
-`C5C6`, and `C576`; `D3C7` plots an eight-point pattern from `C556`. These
+and `C5C6`. D456 plots twenty coordinate pairs from `C576` through D3DF.
+`D3C7` plots an eight-point pattern from `C556`. These
 handlers then enter the shared `D710` continuation, which also reads live
 point metadata, map scale, and color state. The native port must reproduce
 that continuation and the table-driven patterns from the authenticated local
@@ -382,6 +383,10 @@ At scale 5 the callback table selects D3C7 for set A and D34C for set B.
 The set-B layer therefore plots one pixel per point without the eight-point
 pattern or label. A regression test checks that the pattern does not spill
 into the set-B layer.
+The native D456 renderer now reads both words of each coordinate pair.
+At scale 4 with C442=FF/C444=96 it also draws the fixed D710 label using
+the corresponding spacing and offsets from the local executable. The
+snapshot diagnostic rejects this label continuation until it can render it.
 The other scale-5 states remain gated. A local instruction-emulation check
 matched the label positions at six locations, including clipping boundaries.
 This verifies label geometry. The native background and point colors still

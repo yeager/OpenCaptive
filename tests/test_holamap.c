@@ -1051,6 +1051,7 @@ static void test_authentic_scale0124_symmetric_callbacks(void) {
     symmetric_patterns[0][0] = 2;
     symmetric_patterns[1][0] = 2;
     symmetric_patterns[3][0] = 2;
+    symmetric_patterns[3][1] = 3;
 
     holamap_init(&hm, 1);
     holamap_set_reference_frame(&hm, rgba, DOS_VGA_FRAME_WIDTH,
@@ -1059,6 +1060,11 @@ static void test_authentic_scale0124_symmetric_callbacks(void) {
     holamap_set_eight_point_pattern(&hm, eight_pattern);
     holamap_set_six_point_pattern(&hm, six_pattern);
     holamap_set_symmetric_patterns(&hm, symmetric_patterns);
+    CaptiveCappoFixedLabel scale4_label = {
+        .text = "A", .advance_16_16 = 0x10000u,
+        .offset_x = 4, .offset_y = 4, .palette_index = 8, .valid = true
+    };
+    holamap_set_scale4_label(&hm, &scale4_label);
     for (int i = 0; i < 8; ++i) holamap_zoom_in(&hm);
     assert(hm.navigation.scale == 0);
     assert(hm.navigation_symbol_mode == 0xFF &&
@@ -1090,8 +1096,11 @@ static void test_authentic_scale0124_symmetric_callbacks(void) {
            hm.navigation_symbol_limit == 0x96);
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH,
                    DOS_VGA_FRAME_HEIGHT);
-    assert(framebuffer[93U * DOS_VGA_FRAME_WIDTH + 75U] == 0xFF4488CCU);
+    /* Scale 4 uses (dx,dy) pairs, and set B remains a three-pixel callback. */
+    assert(framebuffer[94U * DOS_VGA_FRAME_WIDTH + 77U] == 0xFF4488CCU);
+    assert(framebuffer[93U * DOS_VGA_FRAME_WIDTH + 75U] == 0xFF000000U);
     assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 75U] == 0xFF4488CCU);
+    assert(framebuffer[95U * DOS_VGA_FRAME_WIDTH + 79U] == pl5_default_palette[8]);
 
     free(framebuffer);
     free(rgba);
@@ -1259,13 +1268,15 @@ static void test_cappo_point_layer_render(void) {
                  scale * 2U, scale_a_callbacks[scale]);
         put_word(memory, ds_base + CAPTIVE_DOS_NAV_POINT_SET_B_CALLBACKS_OFFSET +
                  scale * 2U, scale_b_callbacks[scale]);
-        put_word(memory, ds_base + 0xC444U, 0x96);
+        put_word(memory, ds_base + 0xC444U, scale == 2u || scale == 4u ? 0x97 : 0x96);
+        if (scale == 2u || scale == 4u) memory[ds_base + 0xC442U] = 0xFF;
         put_word(memory, ds_base + pattern_offsets[scale], 2);
         memset(framebuffer, 0, sizeof(framebuffer));
         assert(holamap_render_cappo_points(
             memory, DOS_VGA_MEMORY_SIZE, ds, cs, framebuffer,
             DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT));
-        assert(framebuffer[(35 + 58) * DOS_VGA_FRAME_WIDTH + 3 + 72] ==
+        assert(framebuffer[(35 + (scale == 4u ? 56 : 58)) * DOS_VGA_FRAME_WIDTH +
+                           3 + (scale == 4u ? 74 : 72)] ==
                pl5_default_palette[0x10]);
     }
     put_word(memory, ds_base + 0xC444U, 0x95);

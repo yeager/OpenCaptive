@@ -43,17 +43,20 @@ bool captive_cappo_starting_energy_from_exe(
     const uint8_t *packed_exe, size_t packed_size,
     CaptiveCappoStartingEnergy energy[4]);
 
-/* D710's scale-5 fixed label and D29B's fractional dot advance. */
+/* D710's fixed label and D29B's fractional dot advance. */
 typedef struct {
     char text[16];
     uint32_t advance_16_16;
     int16_t offset_x, offset_y;
     uint8_t palette_index;
     bool valid;
-} CaptiveCappoScale5Label;
+} CaptiveCappoFixedLabel;
+typedef CaptiveCappoFixedLabel CaptiveCappoScale5Label;
 
 bool captive_cappo_scale5_label_from_exe(
     const uint8_t *packed_exe, size_t packed_size, CaptiveCappoScale5Label *label);
+bool captive_cappo_scale4_label_from_exe(
+    const uint8_t *packed_exe, size_t packed_size, CaptiveCappoFixedLabel *label);
 
 bool captive_cappo_label_tables_from_exe(
     const uint8_t *packed_exe, size_t packed_size,

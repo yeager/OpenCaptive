@@ -97,6 +97,7 @@ static CaptiveNavigationPoint captive_navigation_displacements[
 static CaptiveDosNavigationRelativePoint captive_navigation_eight_pattern[8];
 static bool captive_navigation_eight_pattern_valid;
 static CaptiveCappoScale5Label captive_scale5_label;
+static CaptiveCappoFixedLabel captive_scale4_label;
 static CaptiveCappoNavigationLabels captive_navigation_labels;
 static uint16_t captive_navigation_six_pattern[
     CAPTIVE_DOS_NAV_SIX_POINT_PATTERN_COUNT];
@@ -721,6 +722,8 @@ static void captive_holamap_reset(GameState *gs) {
                                                 &captive_navigation_points);
     if (captive_scale5_label.valid)
         holamap_set_scale5_label(&captive_holamap, &captive_scale5_label);
+    if (captive_scale4_label.valid)
+        holamap_set_scale4_label(&captive_holamap, &captive_scale4_label);
     holamap_set_navigation_labels(&captive_holamap, &captive_navigation_labels);
     /* These drawing patterns are static CAPPO module data. */
     if (captive_navigation_eight_pattern_valid)
@@ -811,6 +814,7 @@ static void captive_load_navigation_points(const DataVFS *vfs) {
            sizeof(captive_navigation_displacements));
     captive_navigation_eight_pattern_valid = false;
     memset(&captive_scale5_label, 0, sizeof(captive_scale5_label));
+    memset(&captive_scale4_label, 0, sizeof(captive_scale4_label));
     memset(&captive_navigation_labels, 0, sizeof(captive_navigation_labels));
     captive_navigation_six_pattern_valid = false;
     captive_navigation_symmetric_patterns_valid = false;
@@ -875,6 +879,8 @@ static void captive_load_navigation_points(const DataVFS *vfs) {
         captive_transit_tables_valid = true;
         (void)captive_cappo_scale5_label_from_exe(exe, exe_size,
                                                  &captive_scale5_label);
+        (void)captive_cappo_scale4_label_from_exe(exe, exe_size,
+                                                 &captive_scale4_label);
         (void)captive_cappo_navigation_labels_from_exe(
             exe, exe_size, &captive_navigation_labels);
         printf("Loaded Mission 0001 navigation points and transit tables "

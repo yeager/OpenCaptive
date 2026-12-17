@@ -346,7 +346,7 @@ bool captive_cappo_navigation_render_data_from_exe(
         CAPTIVE_DOS_NAV_SYMMETRIC_SCALE0_PATTERN_COUNT,
         CAPTIVE_DOS_NAV_SYMMETRIC_SCALE1_PATTERN_COUNT,
         CAPTIVE_DOS_NAV_SYMMETRIC_SCALE2_PATTERN_COUNT,
-        CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_PATTERN_COUNT,
+        CAPTIVE_DOS_NAV_SCALE4_PATTERN_WORD_COUNT,
     };
     const size_t callback_bytes =
         CAPTIVE_DOS_NAV_CALLBACK_SCALE_COUNT * sizeof(uint16_t);
@@ -436,8 +436,9 @@ bool captive_cappo_navigation_transit_tables_from_exe(
     return ok;
 }
 
-bool captive_cappo_scale5_label_from_exe(
-    const uint8_t *packed_exe, size_t packed_size, CaptiveCappoScale5Label *label) {
+static bool captive_cappo_fixed_label_from_exe(
+    const uint8_t *packed_exe, size_t packed_size, unsigned scale_index,
+    CaptiveCappoScale5Label *label) {
     if (!label) return false;
     uint8_t *module = NULL;
     size_t size = 0u;
@@ -445,7 +446,8 @@ bool captive_cappo_scale5_label_from_exe(
                                            &module, &size)) return false;
     const size_t base = (size_t)CAPPO_NAVIGATION_DGROUP * 16u;
     CaptiveCappoScale5Label decoded = {0};
-    bool ok = base + 0xC842u + 4u <= size && base + 0xCA50u +
+    size_t advance_at = 0xC832u + 4u * scale_index;
+    bool ok = base + advance_at + 4u <= size && base + 0xCA50u +
               sizeof(decoded.text) <= size && 0x10ADu + 0x18u < size;
     size_t length = 0u;
     if (ok) {
@@ -457,15 +459,15 @@ bool captive_cappo_scale5_label_from_exe(
         ok = length > 0u && module[base + 0xCA50u + length] == 0u;
     }
     if (ok) {
-        /* D710 uses BX=8 after subtracting two from the callback's 10.
+        /* D710 subtracts two from the callback's label style.
          * D681 returns the fixed string and D78D centers its origin.
          * D29B uses the 16.16 advance and plots one dot per non-space
          * character at this style. */
-        uint16_t scale = read_u16(module + base + 0xC4C8u);
+        uint16_t scale = read_u16(module + base + 0xC4C0u + 2u * scale_index);
         decoded.offset_x = -(int16_t)(((length - 1u) * scale) >> 3u);
-        decoded.offset_y = (int16_t)read_u16(module + base + 0xC4DCu);
-        decoded.advance_16_16 = (uint32_t)read_u16(module + base + 0xC842u) |
-            ((uint32_t)read_u16(module + base + 0xC844u) << 16u);
+        decoded.offset_y = (int16_t)read_u16(module + base + 0xC4D4u + 2u * scale_index);
+        decoded.advance_16_16 = (uint32_t)read_u16(module + base + advance_at) |
+            ((uint32_t)read_u16(module + base + advance_at + 2u) << 16u);
         decoded.palette_index = (uint8_t)(module[0x10ADu + 0x18u] >> 4u);
         decoded.valid = decoded.advance_16_16 != 0u;
         ok = decoded.valid;
@@ -473,6 +475,16 @@ bool captive_cappo_scale5_label_from_exe(
     if (ok) *label = decoded;
     free(module);
     return ok;
+}
+
+bool captive_cappo_scale4_label_from_exe(
+    const uint8_t *packed_exe, size_t packed_size, CaptiveCappoScale5Label *label) {
+    return captive_cappo_fixed_label_from_exe(packed_exe, packed_size, 3u, label);
+}
+
+bool captive_cappo_scale5_label_from_exe(
+    const uint8_t *packed_exe, size_t packed_size, CaptiveCappoScale5Label *label) {
+    return captive_cappo_fixed_label_from_exe(packed_exe, packed_size, 4u, label);
 }
 
 bool captive_cappo_label_tables_from_exe(
