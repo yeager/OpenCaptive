@@ -4573,6 +4573,8 @@ static bool captive_check_native_carving(const GameState *gs,
                                                     (CaptiveNavigationReturnClock){0u, 0u};
                                                 special->captive_runtime.navigation_dirty = 0xffu;
                                                 special->captive_runtime.special_counter = 1u;
+                                                ok = captive_request_edge_recovery(special) &&
+                                                    captive_edge_recovery;
                                                 CreatureList auto_actors = reentered_actors;
                                                 PuzzleList auto_puzzles = reentered_puzzles;
                                                 bool entered = false;
@@ -4587,7 +4589,8 @@ static bool captive_check_native_carving(const GameState *gs,
                                                         &auto_actors, &auto_puzzles, NULL, &entered) &&
                                                         entered && special->captive_gm_cx == 2u &&
                                                         special->captive_runtime.special_counter == 41u &&
-                                                        special->captive_runtime.navigation_dirty == 0u;
+                                                        special->captive_runtime.navigation_dirty == 0u &&
+                                                        !captive_edge_recovery;
                                                 captive_holamap.navigation_points = saved_points;
                                             }
                                             if (ok) {
@@ -12024,7 +12027,9 @@ int main(int argc, char *argv[]) {
                     gs.captive_runtime.camera_preview_direction = (uint8_t)gs.party_dir;
                 }
                 captive_event_pause = false;
-                if (!captive_edge_recovery) {
+                /* The counter can complete a return even while the edge
+                 * interaction is waiting for the animation. */
+                if (!captive_edge_recovery || gs.captive_runtime.special_counter) {
                     bool reentered;
                     if (!captive_native_dispatch_special(&gs, &creatures, &puzzles,
                                                          &automap_state, &reentered)) {

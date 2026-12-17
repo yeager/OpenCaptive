@@ -4038,3 +4038,7 @@ animation gate when the phase exceeds one. Native edge reentry therefore
 accepts animation phase two as well as phase three. The edge interaction
 still rejects a new request during phase four. The local route diagnostic
 exercises the deferred phase-one and accepted phase-two paths.
+An active special counter continues through the dispatcher while an edge
+interaction is pending. Its completion can initiate reentry with an idle
+animation clock. The local diagnostic exercises that combination through
+the counter boundary.
