@@ -10,8 +10,50 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+#include <signal.h>
+#include <sys/resource.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 static const char save_path[] = "opencaptive-test-save.bin";
+
+#ifndef _WIN32
+static void test_failed_write_preserves_checkpoint(void) {
+    static GameState state;
+    CreatureList creatures = {0};
+    PuzzleList puzzles = {0};
+    test_game_state_init_with_droids(&state, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&state, 1, 0, 0, 2, 0));
+    assert(save_game(&state, &creatures, &puzzles, save_path));
+    FILE *f = fopen(save_path, "rb");
+    assert(f && fseek(f, 0, SEEK_END) == 0);
+    long length = ftell(f);
+    assert(length > 1024 && fseek(f, 0, SEEK_SET) == 0);
+    unsigned char *original = malloc((size_t)length);
+    unsigned char *actual = malloc((size_t)length);
+    assert(original && actual && fread(original, 1, (size_t)length, f) == (size_t)length);
+    assert(fclose(f) == 0);
+    pid_t child = fork();
+    assert(child >= 0);
+    if (child == 0) {
+        struct rlimit limit = {1024, 1024};
+        if (signal(SIGXFSZ, SIG_IGN) == SIG_ERR || setrlimit(RLIMIT_FSIZE, &limit) != 0)
+            _exit(2);
+        state.gold++;
+        _exit(save_game(&state, &creatures, &puzzles, save_path) ? 1 : 0);
+    }
+    int status;
+    assert(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    f = fopen(save_path, "rb");
+    assert(f && fread(actual, 1, (size_t)length, f) == (size_t)length &&
+           fgetc(f) == EOF && fclose(f) == 0);
+    assert(memcmp(original, actual, (size_t)length) == 0);
+    free(actual);
+    free(original);
+}
+#endif
 
 /* Build old-format fixtures from a current save without the iris index byte
  * appended to each cell in version 17. */
@@ -2223,6 +2265,9 @@ static void test_mixed_group_binding_round_trip(void) {
 }
 
 int main(void) {
+#ifndef _WIN32
+    test_failed_write_preserves_checkpoint();
+#endif
     test_captive_auxiliary_reveal_round_trip();
     test_captive_door_interaction_round_trip();
     test_mixed_group_binding_round_trip();

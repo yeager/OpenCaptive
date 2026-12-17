@@ -3,6 +3,12 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#ifndef _WIN32
+#include <signal.h>
+#include <sys/resource.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 int main(void) {
     assert(!save_file_sync(NULL));
@@ -49,6 +55,20 @@ int main(void) {
     assert(save_game_write_thumbnail(path, second, SAVE_THUMB_W, SAVE_THUMB_H));
     assert(save_read_thumbnail(path, result));
     assert(memcmp(second, result, sizeof(second)) == 0);
+#ifndef _WIN32
+    /* A real write failure must preserve the previous preview and payload. */
+    pid_t child = fork();
+    assert(child >= 0);
+    if (child == 0) {
+        struct rlimit limit = {1024, 1024};
+        if (signal(SIGXFSZ, SIG_IGN) == SIG_ERR || setrlimit(RLIMIT_FSIZE, &limit) != 0)
+            _exit(2);
+        _exit(save_game_write_thumbnail(path, first, SAVE_THUMB_W, SAVE_THUMB_H) ? 1 : 0);
+    }
+    int status;
+    assert(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    assert(save_read_thumbnail(path, result) && memcmp(second, result, sizeof(second)) == 0);
+#endif
     /* Exhausting temporary names must leave the existing preview intact. */
     char busy[128];
     for (unsigned i = 0; i < 128u; ++i) {
