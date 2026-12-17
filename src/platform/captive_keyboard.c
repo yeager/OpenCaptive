@@ -1,5 +1,23 @@
 #include "captive_keyboard.h"
 #include "opencaptive.h"
+#include <math.h>
+
+int captive_native_mouse_turn_steps(float *remainder, float delta) {
+    if (!remainder) return 0;
+    if (!isfinite(*remainder) || !isfinite(delta)) {
+        *remainder = 0.0f;
+        return 0;
+    }
+    /* Limit a single host event so a pointer warp cannot spin the view. */
+    if (delta > 48.0f) delta = 48.0f;
+    if (delta < -48.0f) delta = -48.0f;
+    float total = *remainder + delta;
+    if (total > 48.0f) total = 48.0f;
+    if (total < -48.0f) total = -48.0f;
+    int steps = (int)(total / 6.0f);
+    *remainder = total - (float)steps * 6.0f;
+    return steps;
+}
 
 bool captive_replay_encode_viewport(int x, int y, uint8_t *action, uint8_t *param) {
     if (!action || !param || x < CAPTIVE_VIEWPORT_X ||

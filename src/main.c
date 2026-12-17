@@ -8512,7 +8512,7 @@ int main(int argc, char *argv[]) {
     }
 
     custom_feat_ptr = &custom;
-    if (custom.mouse_look)
+    if (custom.mouse_look && gs.game_type != GAME_CAPTIVE)
         SDL_SetWindowRelativeMouseMode(renderer.window, true);
 
     bool running = true;
@@ -8585,6 +8585,7 @@ int main(int argc, char *argv[]) {
     bool native_wait_for_key_release = false;
     bool native_navigation_focus_lost = false;
     bool native_navigation_minimized = false;
+    float native_mouse_turn_remainder = 0.0f;
     struct {
         bool active, dragged;
         int x, y, applied_x, applied_y;
@@ -10441,6 +10442,15 @@ int main(int argc, char *argv[]) {
          * dispatching it. Compare against the state at dispatch time. */
         if (captive_flow_check_stage == 60u)
             captive_flow_saved_flight = captive_native_flight;
+        if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active) {
+            bool relative = custom.mouse_look && gs.mode == STATE_GAME && !gs.paused &&
+                !runtime_popup.open && !captive_disk_dialog.open &&
+                captive_password_dialog.result != CAPTIVE_DIALOG_OPEN &&
+                !native_navigation_focus_lost && !native_navigation_minimized;
+            if (SDL_GetWindowRelativeMouseMode(renderer.window) != relative)
+                (void)SDL_SetWindowRelativeMouseMode(renderer.window, relative);
+            if (!relative) native_mouse_turn_remainder = 0.0f;
+        }
         captive_droid_name_sync_input(renderer.window, &droid_ui, &gs, &droid_name_text_active);
         while (SDL_PollEvent(&event)) {
             captive_droid_name_sync_input(renderer.window, &droid_ui, &gs, &droid_name_text_active);
@@ -10493,6 +10503,9 @@ int main(int argc, char *argv[]) {
                 (void)captive_password_dialog_key(&captive_password_dialog, 27u, 0u);
                 SDL_StopTextInput(renderer.window);
             }
+            if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+                event.type == SDL_EVENT_WINDOW_MINIMIZED)
+                native_mouse_turn_remainder = 0.0f;
             if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
                 native_navigation_focus_lost = true;
             else if (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED)
@@ -11162,6 +11175,20 @@ int main(int argc, char *argv[]) {
                                event.type == SDL_EVENT_MOUSE_MOTION) {
                         captive_live_send_mouse_motion(event.motion.xrel,
                                                        event.motion.yrel);
+                    } else if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
+                               event.type == SDL_EVENT_MOUSE_MOTION && custom.mouse_look &&
+                               !gs.paused && !custom.replay_playback &&
+                               !runtime_popup.open && !captive_disk_dialog.open &&
+                               SDL_GetWindowRelativeMouseMode(renderer.window)) {
+                        int turns = captive_native_mouse_turn_steps(&native_mouse_turn_remainder,
+                            event.motion.xrel * custom.mouse_sensitivity);
+                        int direction = turns < 0 ? -1 : 1;
+                        while (turns) {
+                            if (custom.replay_record)
+                                replay_record_input(&replay, gs.tick, direction < 0 ? 5 : 6, 0u);
+                            (void)game_state_turn_party(&gs, direction);
+                            turns -= direction;
+                        }
                     } else if (gs.game_type == GAME_CAPTIVE &&
                                captive_live_session_active &&
                                (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||

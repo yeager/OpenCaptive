@@ -17,5 +17,7 @@ bool captive_replay_decode_viewport(uint8_t action, uint8_t param, int *x, int *
 /* Map and orbit use the same four pan directions. */
 CaptiveNavigationAction captive_native_pan_key(SDL_Keycode key);
 CaptiveNavigationAction captive_native_held_pan(const bool *state, int count);
+/* Accumulate scaled relative mouse motion into bounded quarter turns. */
+int captive_native_mouse_turn_steps(float *remainder, float delta);
 
 #endif

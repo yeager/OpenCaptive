@@ -1,9 +1,18 @@
 #include "captive_keyboard.h"
 #include "opencaptive.h"
 #include <assert.h>
+#include <math.h>
 
 int main(void) {
     assert(SDL_Init(SDL_INIT_EVENTS));
+    float turn = 0.0f;
+    assert(captive_native_mouse_turn_steps(&turn, 2.0f) == 0);
+    assert(captive_native_mouse_turn_steps(&turn, 3.0f) == 0);
+    assert(captive_native_mouse_turn_steps(&turn, 2.0f) == 1 && turn == 1.0f);
+    assert(captive_native_mouse_turn_steps(&turn, -8.0f) == -1 && turn == -1.0f);
+    assert(captive_native_mouse_turn_steps(&turn, 1000.0f) == 7 && turn == 5.0f);
+    assert(captive_native_mouse_turn_steps(&turn, INFINITY) == 0 && turn == 0.0f);
+    assert(captive_native_mouse_turn_steps(NULL, 1.0f) == 0);
     bool state[SDL_SCANCODE_COUNT] = {false};
     const SDL_Keycode keys[] = {
         SDLK_KP_8, SDLK_KP_2, SDLK_KP_4, SDLK_KP_6, SDLK_KP_7, SDLK_KP_9,

@@ -246,6 +246,10 @@ The settings panel contains 24 configurable items with vertical scrolling:
 | F8 | Minimap toggle |
 | F10 | Runtime Options: live display effects, overlays, and cheats |
 
+With `--mouse-look`, horizontal mouse movement turns the native dungeon view.
+Relative mouse capture is released in menus and while the window is unfocused.
+Mouse turns are included in native input replays.
+
 On the native holomap, in orbit or in the dungeon, right-click the disk icon
 to open the save dialog.
 Left-click it to open the load dialog. Use the arrow keys, mouse wheel, number
