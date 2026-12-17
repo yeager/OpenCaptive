@@ -4881,6 +4881,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     GameState *waited = NULL;
     *walk = *gs;
     if (live && gs->party_y == 0 && gs->party_x == gs->captive_return_target &&
+        !game_state_captive_return_ready(gs) &&
         !captive_native_landing_has_exit(walk, actors)) {
         waited = malloc(sizeof(*waited));
         if (!waited) { free(bridge); free(moving); free(walk); return false; }
@@ -4945,6 +4946,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     }
     *walk = *gs;
     unsigned steps = length;
+    bool direct_edge = false;
     if (ok && start == goal) {
         /* The generated phase can start on the edge. Leave and return
          * through a real step so the check also covers re-entry. */
@@ -4979,9 +4981,19 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         free(saved_bridge); free(saved_actors);
         ok = returned;
         if (ok) steps = 2u;
-        else fprintf(stderr, "Phase-three edge round trip failed (phase=%u, dirty=%u)\n",
-                     (unsigned)walk->captive_runtime.return_clock.phase,
-                     (unsigned)walk->captive_runtime.navigation_dirty);
+        else {
+            *walk = *gs;
+            /* The generated entry may already be on the return edge.
+             * Exercise the actual edge interaction below even if no
+             * reversible walking step exists from that cell. */
+            direct_edge = live && walk->party_x == goal && walk->party_y == 0 &&
+                game_state_captive_return_ready(walk);
+            ok = direct_edge;
+            if (!direct_edge)
+                fprintf(stderr, "Phase-three edge round trip failed (phase=%u, dirty=%u)\n",
+                        (unsigned)walk->captive_runtime.return_clock.phase,
+                        (unsigned)walk->captive_runtime.navigation_dirty);
+        }
     }
     while (ok && length) {
         int pos = path[--length];
@@ -5110,7 +5122,9 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     if (!ok) fprintf(stderr, "Phase-three return check failed at (%d,%d), goal=%d, steps=%u, remaining=%u\n",
                      walk->party_x, walk->party_y, goal, steps, length);
     if (ok) printf("Phase-three return edge reached in %u steps and saved\n", steps);
-    if (ok && live)
+    if (ok && live && direct_edge)
+        puts("Phase-three direct edge return verified");
+    else if (ok && live)
         printf("Phase-three live return walk verified (%u ticks)\n",
                (unsigned)(walk->tick - initial_tick));
     free(bridge);

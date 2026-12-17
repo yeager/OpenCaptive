@@ -49,6 +49,7 @@ def main():
     saves = []
     setup_walks = []
     return_walks = []
+    direct_returns = []
     boundary_recoveries = []
     failed_edge_roundtrips = []
     boundaries = []
@@ -75,6 +76,8 @@ def main():
                 line.startswith("Phase-three live return walk verified (") for line in lines
             ):
                 return_walks.append(index)
+            if args.check_return and "Phase-three direct edge return verified" in lines:
+                direct_returns.append(index)
             if args.check_return and f"Native point {index} boundary recovery: passed" in lines:
                 boundary_recoveries.append(index)
             if args.check_return and any(
@@ -125,6 +128,8 @@ def main():
     if args.check_return:
         print(f"Live return walks verified: {len(return_walks)}" +
               (" " + ", ".join(map(str, return_walks)) if return_walks else ""))
+        print(f"Direct edge returns verified: {len(direct_returns)}" +
+              (" " + ", ".join(map(str, direct_returns)) if direct_returns else ""))
         print(f"Boundary recoveries verified: {len(boundary_recoveries)}" +
               (" " + ", ".join(map(str, boundary_recoveries)) if boundary_recoveries else ""))
         print(f"Failed edge round trips: {len(failed_edge_roundtrips)}" +

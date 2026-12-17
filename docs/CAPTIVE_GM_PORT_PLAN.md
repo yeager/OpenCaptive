@@ -1430,3 +1430,12 @@ for a live actor whose group, instance, species and position match the native
 schedule and whose cell retains valid GM provenance. This brought seed 1
 return verification to nine of ten routes. Route 44 still fails during setup.
 The seed 0 audit remains at seven of ten live return walks.
+
+### Direct return at the generated edge
+
+When a generated phase starts on the return edge and return is already
+available, the audit now exercises the edge interaction directly. A reversible
+step is still required for the separate walking result. Seed 0 verifies seven
+walks and three direct edge returns (68, 108, 136). Seed 1 verifies nine walks
+and one setup failure at route 44. Direct returns exercise the same interaction,
+checkpoint and orbit recovery checks as walked returns.
