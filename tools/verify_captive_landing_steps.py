@@ -10,7 +10,8 @@ from collections import Counter
 from pathlib import Path
 import struct
 import subprocess
-from verify_captive_gm_map import original_map_bytes, unpack_lzexe
+from verify_captive_gm_map import (load_gm_image, original_map_bytes,
+                                   read_dos_executable, unpack_lzexe)
 
 
 def main():
@@ -26,6 +27,8 @@ def main():
     args = parser.parse_args()
     if args.setup_connectivity and not args.all_cells:
         parser.error("--setup-connectivity requires --all-cells")
+    if args.setup_connectivity and args.params[2] != 2:
+        parser.error("--setup-connectivity requires GM selector 2")
     if any(not 0 <= p <= 65535 for p in args.params):
         parser.error("parameters must be 16-bit words")
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
@@ -33,7 +36,7 @@ def main():
         UC_X86_REG_CX, UC_X86_REG_DX, UC_X86_REG_DI, UC_X86_REG_SI,
         UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_SS, UC_X86_REG_SP,
         UC_X86_REG_EFLAGS, UC_X86_REG_IP)
-    gm = unpack_lzexe(args.gm_exe.read_bytes())
+    gm = load_gm_image(read_dos_executable(args.gm_exe, "GM.EXE"))
     map_state = original_map_bytes(gm, args.params, args.setup_connectivity)
     cells, x, y = map_state[:3]
     waypoint = map_state[3:] if args.setup_connectivity else None
@@ -42,11 +45,12 @@ def main():
     landing = (x, y)
     native = list(map(int, subprocess.check_output(
         [str(args.native_helper.resolve()),
+         "--generated-setup-steps" if args.setup_connectivity else
          "--generated-map-steps" if args.all_cells else "--generated-landing",
          *map(str, args.params)]).split()))
     if len(native) != (64 * 32 * 4 if args.all_cells else 4) or any(n not in (0, 1) for n in native):
         raise ValueError("invalid native landing classification")
-    image = bytearray(unpack_lzexe(args.cappo_exe.read_bytes()))
+    image = bytearray(unpack_lzexe(read_dos_executable(args.cappo_exe, "CAPPO.EXE")))
     if image[0x6284:0x6288] != bytes.fromhex("53518aeb"):
         raise ValueError("unexpected CAPPO movement helper")
     if image[0x233f:0x2342] != bytes.fromhex("b83f0e"):
@@ -60,7 +64,7 @@ def main():
     cpu.mem_write(0x10000, bytes(image))
     data = 0x30000
     cpu.mem_write(data + 0x5e97, bytes([0xff]) * 80)
-    cpu.mem_write(data + 0x8CFD, struct.pack("<H", 3))
+    cpu.mem_write(data + 0x8CFD, struct.pack("<H", 1 if args.setup_connectivity else 3))
     cpu.mem_write(data + 0x7CB3, cells)
     for reg, value in ((UC_X86_REG_CS, 0x1000), (UC_X86_REG_DS, 0x3000),
                        (UC_X86_REG_SS, 0x9000), (UC_X86_REG_EFLAGS, 2)):

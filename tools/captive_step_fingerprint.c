@@ -183,7 +183,8 @@ int main(int argc, char **argv) {
     static const int dx[4] = {0, 1, 0, -1};
     static const int dy[4] = {-1, 0, 1, 0};
     if (argc == 6 && (!strcmp(argv[1], "--generated-landing") ||
-                      !strcmp(argv[1], "--generated-map-steps"))) {
+                      !strcmp(argv[1], "--generated-map-steps") ||
+                      !strcmp(argv[1], "--generated-setup-steps"))) {
         uint16_t params[4];
         for (int i = 0; i < 4; ++i) {
             char *end = NULL;
@@ -199,7 +200,16 @@ int main(int argc, char **argv) {
                 &gs, 1, params[0], params[1], params[2], params[3])) return 2;
         /* Print in CAPPO direction order, matching --landing. */
         static const int map_dx[4] = {0, -1, 0, 1};
-        if (!strcmp(argv[1], "--generated-map-steps")) {
+        bool setup_steps = !strcmp(argv[1], "--generated-setup-steps");
+        if (setup_steps && params[2] != 2u) return 2;
+        if (setup_steps) {
+            gs.captive_runtime_active = 1u;
+            /* The probe visits every origin independently. Restore the
+             * generated landing cell's marker before comparing the map. */
+            MapCell *entry = &gs.levels[0].cells[gs.party_y][gs.party_x];
+            entry->flags = (uint8_t)((entry->flags & 0x7fu) | (entry->captive_code & 0x80u));
+        }
+        if (!strcmp(argv[1], "--generated-map-steps") || setup_steps) {
             for (int y = 0; y < MAP_HEIGHT; ++y) {
                 for (int x = 0; x < MAP_WIDTH; ++x) {
                     gs.party_x = x;

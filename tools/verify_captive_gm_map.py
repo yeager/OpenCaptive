@@ -11,6 +11,7 @@ import hashlib
 from pathlib import Path
 import struct
 import subprocess
+import zipfile
 
 
 def unpack_lzexe(packed):
@@ -74,6 +75,14 @@ def unpack_lzexe(packed):
     raise ValueError("unpacked module exceeds limit")
 
 
+
+
+def read_dos_executable(path, member):
+    """Read an executable directly from the local DOS archive or a file."""
+    if path.suffix.lower() == ".zip":
+        with zipfile.ZipFile(path) as archive:
+            return archive.read("captive/" + member)
+    return path.read_bytes()
 
 def load_gm_image(executable):
     """Read a packed or unpacked local GM executable as a load module."""
@@ -144,7 +153,7 @@ def main():
         parser.error("sweep parameters must be 16-bit words")
     if any(not 0 <= p <= 65535 for p in args.params):
         parser.error("parameters must be 16-bit words")
-    image = load_gm_image(args.gm_exe.read_bytes())
+    image = load_gm_image(read_dos_executable(args.gm_exe, "GM.EXE"))
     if args.landing_sweep:
         mismatches = 0
         for ax in range(10):

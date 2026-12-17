@@ -1472,3 +1472,19 @@ passed eight. Route 59 has an unreachable setup waypoint in the current
 movement model and route 113 stops at a pending runtime event. These cases
 remain open. The record scanner also rejects malformed lengths or terminators
 within its bounded buffer.
+
+### Setup movement comparison
+
+The local DOS ZIP can be supplied for both executable arguments to the
+landing-step verifier. Executables are read in memory.
+
+```sh
+python3 tools/verify_captive_landing_steps.py LOCAL_DOS_ZIP LOCAL_DOS_ZIP BUILD_DIR/captive_step_fingerprint --all-cells --setup-connectivity AX BX 2 DX
+```
+
+With setup connectivity enabled, both implementations use the phase-one
+movement rules. This compares static walking before interactions or runtime
+updates. It does not establish that the setup waypoint is reachable in live
+play. For seed 65535 routes 59 and 113, 8,000 in-bounds directional checks per
+route matched CAPPO with identical reachable regions. Both original static
+graphs exclude the waypoint. Live behavior remains unverified for these routes.
