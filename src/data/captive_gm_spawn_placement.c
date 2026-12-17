@@ -125,6 +125,33 @@ bool captive_gm_spawn_dispatch_group(
     uint16_t rng = *random_word;
     uint8_t flags = group->header_bytes[1];
     uint8_t timer = group->header_bytes[2];
+    uint8_t x = (uint8_t)group->packed_position;
+    uint8_t y = (uint8_t)(group->packed_position >> 8u);
+    uint8_t target = x != player_x ? (x > player_x ? 1u : 3u)
+                                   : (y > player_y ? 0u : 2u);
+    uint8_t pending = 0u;
+    if (result.boundary == CAPTIVE_SPAWN_DIAGONAL ||
+        result.boundary == CAPTIVE_SPAWN_RANGE) {
+        uint8_t auxiliary = work->b[CAPTIVE_GM_SECOND_MAP + (size_t)y * 64u + x];
+        CaptiveSpawnProximity proximity = captive_spawn_proximity_continue(
+            result.boundary, flags, x, y, player_x, player_y, 3u,
+            auxiliary, result.dispatch_state);
+        result.boundary = proximity.boundary;
+        result.dispatch_state = proximity.dispatch_state;
+        flags = proximity.flags;
+        pending = proximity.pending;
+        target = proximity.target_direction;
+    }
+    if (result.boundary == CAPTIVE_SPAWN_DIRECTION_MISMATCH) {
+        CaptiveSpawnDirectionChange change = captive_spawn_direction_change(
+            flags, target, rng, module[table + first.candidate_index],
+            group->header_bytes[2], group->header_bytes[3], pending);
+        flags = change.flags;
+        timer = change.timer;
+        result.direction = flags & 3u;
+        result.boundary = change.update ? CAPTIVE_SPAWN_UPDATE :
+            change.place ? CAPTIVE_SPAWN_PLACE : CAPTIVE_SPAWN_DIRECTION_TURNED;
+    }
     if (result.boundary == CAPTIVE_SPAWN_RANDOM) {
         CaptiveSpawnRandomStep step = captive_spawn_random_step(rng, flags, result.direction);
         rng = step.random_word;
@@ -132,19 +159,6 @@ bool captive_gm_spawn_dispatch_group(
         result.boundary = step.check_position ? CAPTIVE_SPAWN_CHECK_POSITION
                                               : CAPTIVE_SPAWN_UPDATE;
         result.check_direction_word = step.direction_word;
-    }
-    if (result.boundary == CAPTIVE_SPAWN_DIRECTION_MISMATCH) {
-        uint8_t x = (uint8_t)group->packed_position;
-        uint8_t y = (uint8_t)(group->packed_position >> 8u);
-        uint8_t target = x != player_x ? (x > player_x ? 1u : 3u)
-                                       : (y > player_y ? 0u : 2u);
-        CaptiveSpawnDirectionChange change = captive_spawn_direction_change(
-            flags, target, rng, module[table + first.candidate_index],
-            group->header_bytes[2], group->header_bytes[3]);
-        flags = change.flags;
-        result.direction = flags & 3u;
-        result.boundary = change.place ? CAPTIVE_SPAWN_PLACE : CAPTIVE_SPAWN_DIRECTION_TURNED;
-        timer = change.timer;
     }
     CaptiveCappoPlacementSlots next_slots = *slots;
     CaptiveCappoPlacementWrites next_writes = {0u, 0u};
@@ -196,5 +210,36 @@ bool captive_gm_spawn_place_group(
     if (!captive_cappo_placement_write_group(slots, group->packed_position,
             source_high, instances, group->instance_count, writes)) return false;
     *random_word = rng;
+    return true;
+}
+
+bool captive_gm_spawn_continue_motion(
+    const uint8_t *module, size_t module_size, CaptiveGmWork *work,
+    CaptiveGmSpawnGroup *group, uint8_t *map, size_t map_size,
+    uint8_t player_x, uint8_t player_y, const CaptiveStepRecords *records,
+    const CaptiveSpawnDispatchResult *dispatch, uint16_t random_word,
+    CaptiveSpawnPositionResult *position, CaptiveSpawnUpdate *update) {
+    if (!work || !group || !dispatch || !position || !update ||
+        (dispatch->boundary != CAPTIVE_SPAWN_CHECK_POSITION &&
+         dispatch->boundary != CAPTIVE_SPAWN_UPDATE)) return false;
+    CaptiveGmSpawnGroup original = *group;
+    CaptiveSpawnDispatchResult continuation = *dispatch;
+    CaptiveSpawnPositionResult check = {0};
+    if (dispatch->boundary == CAPTIVE_SPAWN_CHECK_POSITION) {
+        if (!captive_gm_spawn_complete_position(module, module_size, work, group,
+                map, map_size, player_x, player_y, records, dispatch, &check))
+            return false;
+        continuation.boundary = CAPTIVE_SPAWN_UPDATE;
+        if (check.accepted) continuation.direction = dispatch->check_direction_word & 3u;
+    }
+    if (!captive_gm_spawn_update_group(module, module_size, work, group, map,
+            map_size, player_x, player_y, records, &continuation, random_word, update)) {
+        if (dispatch->boundary == CAPTIVE_SPAWN_CHECK_POSITION) {
+            work->b[original.record_offset + 5u] = original.header_bytes[1];
+            *group = original;
+        }
+        return false;
+    }
+    *position = check;
     return true;
 }

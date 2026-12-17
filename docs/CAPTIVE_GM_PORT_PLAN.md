@@ -762,3 +762,16 @@ the opposite-direction path. The local Unicorn verifier covers every
 direction pair and threshold cases through the return or placement call.
 The placement adapter has separate tests for both outcomes. Other
 proximity branches and live event processing remain open.
+
+### Diagonal, range and motion continuations
+
+The group adapter now follows 9571/9597 using the second map's auxiliary byte,
+including the pending flag and dispatch-state changes. The direction
+continuation handles the pending path through 9610. The local oracle checks
+these branches against CAPPO with varied modes, distances, flags and auxiliary
+values. The motion adapter also follows the 95F7 fallthrough into 9610, with
+rollback if the continuation cannot be evaluated.
+
+The placement diagnostic exercises these combined paths over multiple scans.
+The generated second map is used in the diagnostic; a live session must supply
+its current auxiliary map and implement the remaining event effects.

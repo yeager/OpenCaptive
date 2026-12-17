@@ -51,4 +51,12 @@ bool captive_gm_spawn_update_group(
     const CaptiveSpawnDispatchResult *dispatch, uint16_t random_word,
     CaptiveSpawnUpdate *update);
 
+/* Complete the 95F7/9610 fallthrough as a single motion step. A failed
+ * check leaves the work and map unchanged. Event actions remain explicit. */
+bool captive_gm_spawn_continue_motion(
+    const uint8_t *module, size_t module_size, CaptiveGmWork *work,
+    CaptiveGmSpawnGroup *group, uint8_t *map, size_t map_size,
+    uint8_t player_x, uint8_t player_y, const CaptiveStepRecords *records,
+    const CaptiveSpawnDispatchResult *dispatch, uint16_t random_word,
+    CaptiveSpawnPositionResult *position, CaptiveSpawnUpdate *update);
 #endif

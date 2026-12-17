@@ -104,23 +104,26 @@ int main(int argc, char **argv) {
                     CAPTIVE_SPAWN_PLACE};
                 for (size_t k = 0; k < 7u; ++k)
                     if ((int)dispatch.boundary == codes[k]) ++boundaries[k];
-                if (dispatch.boundary == CAPTIVE_SPAWN_CHECK_POSITION) {
+                if (dispatch.boundary == CAPTIVE_SPAWN_CHECK_POSITION ||
+                    dispatch.boundary == CAPTIVE_SPAWN_UPDATE) {
                     CaptiveSpawnPositionResult position;
-                    if (!captive_gm_spawn_complete_position(module, module_size, work,
-                            group, work->b + CAPTIVE_GM_OUTPUT_MAP, 2048u,
-                            (uint8_t)player_x, (uint8_t)player_y, &records,
-                            &dispatch, &position)) ++position_unavailable;
-                    else if (position.accepted) ++position_accepted;
-                    else ++position_rejected;
-                } else if (dispatch.boundary == CAPTIVE_SPAWN_UPDATE) {
                     CaptiveSpawnUpdate update;
-                    if (!captive_gm_spawn_update_group(module, module_size, work, group,
+                    bool checked = dispatch.boundary == CAPTIVE_SPAWN_CHECK_POSITION;
+                    if (!captive_gm_spawn_continue_motion(module, module_size, work, group,
                             work->b + CAPTIVE_GM_OUTPUT_MAP, 2048u, (uint8_t)player_x,
-                            (uint8_t)player_y, &records, &dispatch, random_word, &update))
-                        ++update_unavailable;
-                    else if (update.action == CAPTIVE_SPAWN_MOVED) ++moved;
-                    else if (update.action == CAPTIVE_SPAWN_EVENT) ++events;
-                    else ++turned;
+                            (uint8_t)player_y, &records, &dispatch, random_word,
+                            &position, &update)) {
+                        if (checked) ++position_unavailable;
+                        else ++update_unavailable;
+                    } else {
+                        if (checked) {
+                            if (position.accepted) ++position_accepted;
+                            else ++position_rejected;
+                        }
+                        if (update.action == CAPTIVE_SPAWN_MOVED) ++moved;
+                        else if (update.action == CAPTIVE_SPAWN_EVENT) ++events;
+                        else ++turned;
+                    }
                 }
             }
         } else {

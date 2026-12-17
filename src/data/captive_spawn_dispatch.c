@@ -239,11 +239,14 @@ CaptiveSpawnSpecial captive_spawn_special_begin(uint16_t position,
 
 CaptiveSpawnDirectionChange captive_spawn_direction_change(uint8_t flags,
     uint8_t target_direction, uint16_t random_word, uint8_t candidate_table_byte,
-    uint8_t timer, uint8_t timer_source) {
+    uint8_t timer, uint8_t timer_source, uint8_t pending) {
     unsigned direction = flags & 3u;
     unsigned difference = (direction - target_direction) & 3u;
-    CaptiveSpawnDirectionChange result = {flags, timer, false};
-    if (!difference) return result;
+    CaptiveSpawnDirectionChange result = {flags, timer, false, false};
+    if (!difference || (difference == 2u && pending)) {
+        result.update = true;
+        return result;
+    }
     if (difference == 2u) {
         result.timer = timer_source >> 1u;
         direction += (random_word & 0x40u) ? 1u : 3u;
@@ -254,5 +257,33 @@ CaptiveSpawnDirectionChange captive_spawn_direction_change(uint8_t flags,
         direction += difference == 3u ? 1u : 3u;
     }
     result.flags = (uint8_t)((result.flags & 0xFCu) | (direction & 3u));
+    return result;
+}
+
+CaptiveSpawnProximity captive_spawn_proximity_continue(
+    CaptiveSpawnDispatchBoundary boundary, uint8_t flags, uint8_t x, uint8_t y,
+    uint8_t player_x, uint8_t player_y, uint16_t dungeon_mode,
+    uint8_t auxiliary, uint8_t dispatch_state) {
+    CaptiveSpawnProximity result = {CAPTIVE_SPAWN_RANDOM, flags & 3u,
+                                   dispatch_state, 0u, flags};
+    if (boundary != CAPTIVE_SPAWN_DIAGONAL && boundary != CAPTIVE_SPAWN_RANGE)
+        return result;
+    if (boundary == CAPTIVE_SPAWN_DIAGONAL) {
+        uint8_t dx = byte_distance(x, player_x), dy = byte_distance(y, player_y);
+        if (dx <= 6u && dy <= 6u) {
+            result.pending = 0xffu;
+            uint8_t state = (dx == 1u || dy == 1u) ? 3u : 2u;
+            if (result.dispatch_state < state) result.dispatch_state = state;
+        }
+    }
+    if (dungeon_mode == 3u && !(flags & 0x40u)) {
+        uint8_t direction = (auxiliary >> 3u) & 7u;
+        if (direction <= 3u) {
+            result.target_direction = direction;
+            result.boundary = CAPTIVE_SPAWN_DIRECTION_MISMATCH;
+        } else {
+            result.flags &= (uint8_t)~8u;
+        }
+    }
     return result;
 }

@@ -402,6 +402,24 @@ int main(void) {
         group->instance_count, &writes, &dispatch));
     assert(dispatch.boundary == CAPTIVE_SPAWN_PLACE && dispatch.direction == target &&
            (group->header_bytes[1] & 3u) == target);
+    /* The check-position branch falls through to the movement update. */
+    captive_gm_generate(work, 1u, 0u, 0u, 0u);
+    assert(captive_gm_spawn_groups_decode(work, groups, 512u, &group_count));
+    group = &groups[0];
+    gx = group->packed_position & 255u;
+    gy = group->packed_position >> 8u;
+    uint8_t motion_direction = gx < 63u ? 3u : 1u;
+    work->b[group->record_offset + 8u] = 7u;
+    module[base + 0xA227u + 14u] = module[base + 0xA227u + 15u] = 0u;
+    memset(map, 0x24, sizeof(map));
+    map[gy * 64u + gx] |= 0x80u;
+    dispatch = (CaptiveSpawnDispatchResult){CAPTIVE_SPAWN_CHECK_POSITION,
+        motion_direction, 0u, motion_direction};
+    CaptiveSpawnUpdate motion;
+    assert(captive_gm_spawn_continue_motion(module, size, work, group, map,
+        sizeof(map), 10u, 10u, &step_records, &dispatch, 0u, &position_result, &motion));
+    assert(position_result.accepted && motion.action == CAPTIVE_SPAWN_MOVED);
+    assert(group->packed_position == ((gy << 8u) | (gx < 63u ? gx + 1u : gx - 1u)));
     free(group_results);
     free(work);
     free(module);

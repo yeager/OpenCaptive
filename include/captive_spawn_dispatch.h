@@ -93,8 +93,20 @@ CaptiveSpawnUpdate captive_spawn_update(uint16_t position, uint16_t target,
     CaptiveSpawnPositionResult check);
 
 typedef struct {
+    CaptiveSpawnDispatchBoundary boundary;
+    uint8_t target_direction, dispatch_state, pending, flags;
+} CaptiveSpawnProximity;
+
+/* Continue the diagonal/range gate at 9571/9597. auxiliary is the second
+ * map byte at the group position. */
+CaptiveSpawnProximity captive_spawn_proximity_continue(
+    CaptiveSpawnDispatchBoundary boundary, uint8_t flags, uint8_t x, uint8_t y,
+    uint8_t player_x, uint8_t player_y, uint16_t dungeon_mode,
+    uint8_t auxiliary, uint8_t dispatch_state);
+
+typedef struct {
     uint8_t flags, timer;
-    bool place;
+    bool place, update;
 } CaptiveSpawnDirectionChange;
 
 /* CS:9532..956E and the 9636/964A turn continuations. Called after
@@ -102,7 +114,7 @@ typedef struct {
  * the direction toward the party. */
 CaptiveSpawnDirectionChange captive_spawn_direction_change(uint8_t flags,
     uint8_t target_direction, uint16_t random_word, uint8_t candidate_table_byte,
-    uint8_t timer, uint8_t timer_source);
+    uint8_t timer, uint8_t timer_source, uint8_t pending);
 
 typedef enum {
     CAPTIVE_SPECIAL_RETURN,
