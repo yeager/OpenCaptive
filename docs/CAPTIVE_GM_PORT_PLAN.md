@@ -169,7 +169,9 @@ CAPPO behavior or other generated state. No executable or map bytes are written.
 Use `captive_map_dump --compare-gm DUMP DS-hex AX BX CX DX` on a local
 post-LAND dump to compare map cells and report both landing positions. The
 command exits successfully when all low-seven-bit cells match and reports
-full-byte matches separately.
+full-byte matches separately. It also counts marker bits added and removed
+relative to GM's output. These counts describe the supplied checkpoint and
+do not establish when the markers changed.
 
 For the original route verifier, set `CAPPO_COMPARE_GM_PARAMS` to four
 space-separated GM input words to run the same comparison on the live local

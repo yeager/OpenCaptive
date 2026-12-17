@@ -53,11 +53,14 @@ static int compare_gm_map(int argc, char **argv) {
     }
     captive_gm_generate(work, words[0], words[1], words[2], words[3]);
     size_t low_matches = 0u, exact_matches = 0u;
+    size_t marker_added = 0u, marker_removed = 0u;
     for (size_t i = 0; i < CAPTIVE_DOS_MAP_SIZE; ++i) {
         uint8_t actual = memory[base + CAPTIVE_DOS_MAP_OFFSET + i];
         uint8_t generated = work->b[CAPTIVE_GM_OUTPUT_MAP + i];
         low_matches += (actual & 0x7Fu) == (generated & 0x7Fu);
         exact_matches += actual == generated;
+        marker_added += !(generated & 0x80u) && (actual & 0x80u);
+        marker_removed += (generated & 0x80u) && !(actual & 0x80u);
     }
     unsigned x = memory[base + CAPTIVE_DOS_POSITION_X_OFFSET] |
                  ((unsigned)memory[base + CAPTIVE_DOS_POSITION_X_OFFSET + 1u] << 8);
@@ -68,6 +71,8 @@ static int compare_gm_map(int argc, char **argv) {
            low_matches, CAPTIVE_DOS_MAP_SIZE, exact_matches, CAPTIVE_DOS_MAP_SIZE,
            x, y, (unsigned)captive_gm_wget(work, 0x306Cu),
            (unsigned)captive_gm_wget(work, 0x306Eu));
+    printf("CAPPO/GM marker differences: added=%zu removed=%zu\n",
+           marker_added, marker_removed);
     free(memory);
     free(work);
     return low_matches == CAPTIVE_DOS_MAP_SIZE ? 0 : 1;
