@@ -10217,6 +10217,30 @@ int main(int argc, char *argv[]) {
             for (uint32_t i = 0u; i < elapsed_ticks; ++i) {
                 if (!captive_dungeon_bridge)
                     captive_dungeon_bridge = calloc(1u, sizeof(*captive_dungeon_bridge));
+                /* Carving can fail after a successful scan. Preserve the whole
+                 * tick while a transition is running so retrying cannot advance
+                 * the dungeon twice at the same carving position. */
+                typedef struct {
+                    GameState game;
+                    CreatureList actors;
+                    CaptiveDungeonBridge bridge;
+                } CaptiveTransitionCheckpoint;
+                unsigned phase = gs.captive_runtime.return_clock.phase;
+                CaptiveTransitionCheckpoint *checkpoint = NULL;
+                if (phase == 1u || phase == 2u || phase == 4u) {
+                    if (captive_dungeon_bridge) checkpoint = malloc(sizeof(*checkpoint));
+                    if (!checkpoint) {
+                        memcpy(pause_background, framebuffer, sizeof(pause_background));
+                        pause_cursor = 0;
+                        gs.mode = STATE_PAUSE;
+                        gs.paused = true;
+                        msg_push(_("Dungeon transition could not allocate a checkpoint."), 0xFFFFFF44);
+                        break;
+                    }
+                    checkpoint->game = gs;
+                    checkpoint->actors = creatures;
+                    checkpoint->bridge = *captive_dungeon_bridge;
+                }
                 if (custom.replay_playback) {
                     const ReplayInput *input;
                     while ((input = replay_next(&replay, gs.tick)) != NULL) {
@@ -10239,6 +10263,12 @@ int main(int argc, char *argv[]) {
                         captive_runtime_module, captive_runtime_module_size,
                         captive_runtime_module[scratch], &step, &creatures);
                 if (result != CAPTIVE_BRIDGE_DONE) {
+                    if (checkpoint) {
+                        gs = checkpoint->game;
+                        creatures = checkpoint->actors;
+                        *captive_dungeon_bridge = checkpoint->bridge;
+                    }
+                    free(checkpoint);
                     /* The scan was rolled back. The last safe state can
                      * still be saved while the unsupported event is paused. */
                     memcpy(pause_background, framebuffer, sizeof(pause_background));
@@ -10252,9 +10282,14 @@ int main(int argc, char *argv[]) {
                         : _("Dungeon runtime could not advance."), 0xFFFFFF44);
                     break;
                 }
-                game_state_tick_move_cooldown(&gs);
                 uint16_t view_frame;
                 if (!captive_native_carving_tick(&gs, &view_frame)) {
+                    if (checkpoint) {
+                        gs = checkpoint->game;
+                        creatures = checkpoint->actors;
+                        *captive_dungeon_bridge = checkpoint->bridge;
+                    }
+                    free(checkpoint);
                     memcpy(pause_background, framebuffer, sizeof(pause_background));
                     pause_cursor = 0;
                     gs.mode = STATE_PAUSE;
@@ -10262,6 +10297,8 @@ int main(int argc, char *argv[]) {
                     msg_push(_("Dungeon map transition could not advance."), 0xFFFFFF44);
                     break;
                 }
+                free(checkpoint);
+                game_state_tick_move_cooldown(&gs);
                 if (view_frame) {
                     uint16_t player = (uint16_t)((gs.party_y << 8u) | gs.party_x), camera;
                     gs.captive_runtime.camera_preview = captive_navigation_camera_step(player,

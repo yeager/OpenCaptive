@@ -961,6 +961,11 @@ successful scan. If a scan encounters an unsupported event or fails, both
 counters return to their previous values. Earlier successful scans in the same
 host frame remain committed. Tests cover both outcomes.
 
+During a return transition, the live loop also checkpoints the game, actors
+and bridge before each tick. A failed carving step restores that checkpoint
+before pausing, so retrying the transition starts from the same simulation
+state. The checkpoint is released after each tick.
+
 ### Indexed iris activation
 
 Native panel activation requires a valid combination index imported from
