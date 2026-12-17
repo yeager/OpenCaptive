@@ -5343,6 +5343,10 @@ uses the map buttons during flight and verifies the arrival cursor.
 The disk dialog only displays previews for saves accepted by the full loader.
 The start menu also checks that the preview path was resolved successfully.
 
+Losing window focus or minimizing now cancels the disk dialog and any pending
+overwrite confirmation. The native dungeon pauses on focus loss. The SDL flow
+check verifies cancellation and resumes from the pause screen.
+
 The landing audit can compare failed static setup paths against the local
 original movement graph. A multi-seed audit found both a matching unreachable
 static waypoint and separate live-event boundaries. These remain unverified

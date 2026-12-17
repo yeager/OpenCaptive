@@ -10283,6 +10283,23 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                SDL_Event lost = {0};
+                lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+                pushed = SDL_PushEvent(&lost);
+                if (pushed) captive_flow_check_stage = 210u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 210u && native_navigation_focus_lost) {
+                if (captive_disk_dialog.open || captive_disk_dialog.confirm_overwrite ||
+                    gs.mode != STATE_PAUSE || !gs.paused) {
+                    fprintf(stderr, "Native disk focus cancellation failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                SDL_Event gained = {0};
+                gained.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
+                pushed = SDL_PushEvent(&gained);
+                if (pushed) captive_flow_check_stage = 211u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 211u && !native_navigation_focus_lost) {
                 const SDL_Keycode keys[] = {SDLK_ESCAPE};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 51u;
@@ -10694,6 +10711,16 @@ int main(int argc, char *argv[]) {
                 native_navigation_minimized = true;
             else if (event.type == SDL_EVENT_WINDOW_RESTORED)
                 native_navigation_minimized = false;
+
+            /* Discard pending disk actions when focus is lost. The dungeon
+             * focus handler below can then pause the underlying game. */
+            if ((event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+                 event.type == SDL_EVENT_WINDOW_MINIMIZED) && captive_disk_dialog.open) {
+                captive_disk_dialog.open = false;
+                captive_disk_dialog.confirm_overwrite = false;
+                captive_disk_wheel_remainder = 0.0f;
+                gs.paused = false;
+            }
 
             /* A native dungeon must stop immediately when its window loses
              * focus. Release held controls before the next simulation frame. */
