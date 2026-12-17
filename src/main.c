@@ -2710,6 +2710,7 @@ static bool captive_check_probe_flight_save(const GameState *gs) {
     bool ok = restored && actors && puzzles && captive_save_holomap(gs, path) &&
         load_game(restored, actors, puzzles, path) &&
         restored->captive_discovery_mask == gs->captive_discovery_mask &&
+        restored->captive_marked_count == gs->captive_marked_count &&
         restored->captive_reveal_mask == captive_reveal_destination.discovery_mask &&
         restored->captive_saved_reveal.active &&
         restored->captive_saved_reveal.x == captive_native_reveal.x &&
@@ -4121,11 +4122,18 @@ static bool captive_check_native_carving(const GameState *gs,
                                                 *special = *probe;
                                                 special->captive_runtime.navigation_dirty = 0xffu;
                                                 special->captive_runtime.special_counter = counters[i];
+                                                special->captive_marked_count = 9u;
+                                                CaptiveNavigationPointSets expected_points = saved_points;
+                                                uint16_t expected_count = 9u, expected_seed = (uint16_t)special->mission_seed;
+                                                captive_navigation_apply_return(&expected_points,
+                                                    special->captive_route_index, 0u, counters[i],
+                                                    &expected_count, &expected_seed);
                                                 CreatureList special_actors = reentered_actors;
                                                 PuzzleList special_puzzles = reentered_puzzles;
                                                 ok = captive_native_reenter(special, &special_actors,
                                                     &special_puzzles, NULL) &&
                                                     special->captive_gm_cx == 2u &&
+                                                    special->captive_marked_count == expected_count &&
                                                     special->captive_runtime.special_counter == counters[i] + 1u &&
                                                     special->captive_runtime.navigation_dirty ==
                                                         (i ? 0u : 0xffu) &&
@@ -4170,11 +4178,13 @@ static bool captive_check_native_carving(const GameState *gs,
                                                 if (ok) {
                                                     special->captive_runtime.navigation_dirty = 0xffu;
                                                     special->captive_runtime.special_counter = 40u;
+                                                    special->captive_marked_count = 9u;
                                                     bool entered = false;
                                                     uint16_t expected_seed = (uint16_t)(special->mission_seed + 1u);
                                                     ok = captive_native_dispatch_special(special,
                                                         &seed_actors, &seed_puzzles, NULL, &entered) &&
                                                         !entered && special->mission_seed == expected_seed &&
+                                                        special->captive_marked_count == 0u &&
                                                         captive_holamap.seed == expected_seed &&
                                                         special->captive_runtime.return_clock.phase == 0u &&
                                                         special->captive_navigation_snapshot.valid &&
