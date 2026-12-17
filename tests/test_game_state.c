@@ -617,6 +617,29 @@ static void test_move_cooldown_advances_by_game_tick(void) {
     game_state_tick_move_cooldown(NULL);
 }
 
+static void test_native_floor_marker_underlay(void) {
+    static GameState gs;
+    game_state_init(&gs, GAME_CAPTIVE, 1);
+    gs.num_levels = 2;
+    gs.current_level = 0;
+    gs.party_x = gs.party_y = 4;
+    gs.captive_runtime_active = 1u;
+    MapCell *down = &gs.levels[0].cells[4][4];
+    MapCell *up = &gs.levels[1].cells[6][5];
+    down->type = CELL_STAIRS_DOWN;
+    up->type = CELL_STAIRS_UP;
+    down->gm_source_type = up->gm_source_type = UINT16_MAX;
+    down->captive_code = up->captive_code = 0u;
+    down->flags = up->flags = 0x80u;
+    gs.captive_runtime.party_marker_underlay = false;
+    assert(game_state_change_floor(&gs, 1));
+    assert(!(down->flags & 0x80u) && (up->flags & 0x80u));
+    assert(gs.captive_runtime.party_marker_underlay);
+    assert(game_state_change_floor(&gs, -1));
+    assert((down->flags & 0x80u) && (up->flags & 0x80u));
+    assert(!gs.captive_runtime.party_marker_underlay);
+}
+
 static void test_native_party_marker_underlay(void) {
     static GameState gs;
     game_state_init(&gs, GAME_CAPTIVE, 1);
@@ -2764,6 +2787,7 @@ int main(void) {
     test_import_live_captive_dungeon_snapshot();
     test_import_live_snapshot_recovers_verified_gm_provenance();
     test_move_cooldown_advances_by_game_tick();
+    test_native_floor_marker_underlay();
     test_native_party_marker_underlay();
     test_native_ticks_use_active_play_time();
     test_native_move_cooldown_uses_host_clock();

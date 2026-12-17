@@ -823,10 +823,18 @@ bool game_state_change_floor(GameState *gs, int direction) {
     if (gs->game_type == GAME_CAPTIVE) {
         MapCell *origin = &gs->levels[gs->current_level].cells[gs->party_y][gs->party_x];
         MapCell *arrival = &gs->levels[level].cells[y][x];
-        if (origin->gm_source_type != UINT16_MAX)
+        if (gs->captive_runtime_active) {
+            bool underlay = (arrival->flags & 0x80u) != 0u;
             origin->flags = (uint8_t)((origin->flags & (uint8_t)~0x80u) |
-                                      (origin->captive_code & 0x80u));
-        if (arrival->gm_source_type != UINT16_MAX) arrival->flags |= 0x80u;
+                (gs->captive_runtime.party_marker_underlay ? 0x80u : 0u));
+            gs->captive_runtime.party_marker_underlay = underlay;
+            arrival->flags |= 0x80u;
+        } else {
+            if (origin->gm_source_type != UINT16_MAX)
+                origin->flags = (uint8_t)((origin->flags & (uint8_t)~0x80u) |
+                                          (origin->captive_code & 0x80u));
+            if (arrival->gm_source_type != UINT16_MAX) arrival->flags |= 0x80u;
+        }
         origin->flags |= MAP_CELL_FLAG_VISITED;
         arrival->flags |= MAP_CELL_FLAG_VISITED;
     }
