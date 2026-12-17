@@ -1100,3 +1100,11 @@ rejected checkpoint leaves the current game unchanged.
 Flight checkpoints also validate the target coordinates in phases 1–5.
 The first leg targets the route point and the approach leg targets its
 route-dependent vertical offset. Orbit targets can change each leg.
+
+### Phase-three return-edge walk
+
+The first-base route check now walks off the generated phase-three entry
+and back, faces north and sends the normal interaction input. It verifies
+the recovery prompt and a save round trip at that position. This confirms
+the native recovery interaction, while the original campaign dispatch
+after the edge flag remains unverified.

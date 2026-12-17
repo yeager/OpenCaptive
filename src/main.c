@@ -2796,6 +2796,100 @@ static bool captive_route_check_orbit_roundtrip(GameState *orbit) {
 
 /* Walk the first base using ordinary movement, then open and enter its iris.
  * The diagnostic uses a copy so it cannot change the route's saved state. */
+/* Walk the generated second map using ordinary movement. This checks access
+ * to the return edge, without assuming the subsequent campaign dispatch. */
+static bool captive_check_phase_three_edge(const GameState *gs,
+    const CreatureList *actors, const PuzzleList *puzzles) {
+    if (!gs || !actors || !puzzles || gs->captive_gm_cx != 0u ||
+        gs->captive_return_target >= MAP_WIDTH) return false;
+    GameState *walk = malloc(sizeof(*walk));
+    if (!walk) return false;
+    *walk = *gs;
+    int parent[MAP_WIDTH * MAP_HEIGHT], queue[MAP_WIDTH * MAP_HEIGHT];
+    int path[MAP_WIDTH * MAP_HEIGHT];
+    for (unsigned i = 0; i < MAP_WIDTH * MAP_HEIGHT; ++i) parent[i] = -1;
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    int start = gs->party_y * MAP_WIDTH + gs->party_x;
+    int goal = gs->captive_return_target;
+    unsigned head = 0u, tail = 0u, length = 0u;
+    queue[tail++] = start;
+    parent[start] = start;
+    while (head < tail && parent[goal] < 0) {
+        int pos = queue[head++];
+        walk->party_x = pos % MAP_WIDTH;
+        walk->party_y = pos / MAP_WIDTH;
+        for (unsigned d = 0; d < 4u; ++d) {
+            int x = walk->party_x + dx[d], y = walk->party_y + dy[d];
+            if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
+            int next = y * MAP_WIDTH + x;
+            if (parent[next] >= 0 || combat_cell_occupied(actors, 0, x, y) ||
+                !game_state_can_move_party(walk, dx[d], dy[d])) continue;
+            parent[next] = pos;
+            queue[tail++] = next;
+        }
+    }
+    bool ok = parent[goal] >= 0;
+    if (!ok) fprintf(stderr, "Phase-three return edge (%d,0) unreachable in %u cells\n",
+                     goal, tail);
+    for (int pos = goal; ok && pos != start; pos = parent[pos]) {
+        if (pos < 0 || length >= MAP_WIDTH * MAP_HEIGHT) { ok = false; break; }
+        path[length++] = pos;
+    }
+    *walk = *gs;
+    unsigned steps = length;
+    if (ok && start == goal) {
+        /* The generated phase can start on the edge. Leave and return
+         * through a real step so the check also covers re-entry. */
+        bool returned = false;
+        for (unsigned d = 0; d < 4u && !returned; ++d) {
+            int x = walk->party_x + dx[d], y = walk->party_y + dy[d];
+            if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
+                combat_cell_occupied(actors, 0, x, y)) continue;
+            *walk = *gs;
+            returned = game_state_move_party(walk, dx[d], dy[d]) &&
+                game_state_move_party(walk, -dx[d], -dy[d]);
+        }
+        ok = returned;
+        if (ok) steps = 2u;
+        else fprintf(stderr, "Phase-three edge cannot be re-entered after a step\n");
+    }
+    while (ok && length) {
+        int pos = path[--length];
+        ok = game_state_move_party(walk, pos % MAP_WIDTH - walk->party_x,
+                                   pos / MAP_WIDTH - walk->party_y);
+    }
+    if (ok) {
+        uint8_t dirty = 0u;
+        walk->party_dir = DIR_NORTH;
+        captive_landing_check_return_edge((uint16_t)walk->party_x,
+            (uint16_t)walk->party_y, captive_raw_direction(walk->party_dir),
+            walk->captive_return_target, 3u, &dirty);
+        ok = walk->party_x == goal && walk->party_y == 0 && dirty &&
+            game_state_captive_return_ready(walk) &&
+            captive_route_check_save_roundtrip(walk, actors, puzzles, 1u);
+        if (ok) {
+            bool old_landing = captive_isolated_landing;
+            bool old_orbit = captive_isolated_orbit_available;
+            bool old_edge = captive_edge_recovery;
+            int old_x = captive_isolated_x, old_y = captive_isolated_y;
+            uint32_t old_seed = captive_isolated_seed;
+            SDL_Event interaction = {0};
+            interaction.type = SDL_EVENT_KEY_DOWN;
+            interaction.key.key = SDLK_RETURN;
+            game_handle_input(walk, &interaction, NULL);
+            ok = captive_can_recover_landing(walk) && captive_edge_recovery;
+            captive_isolated_landing = old_landing;
+            captive_isolated_orbit_available = old_orbit;
+            captive_edge_recovery = old_edge;
+            captive_isolated_x = old_x; captive_isolated_y = old_y;
+            captive_isolated_seed = old_seed;
+        }
+    }
+    if (ok) printf("Phase-three return edge reached in %u steps and saved\n", steps);
+    free(walk);
+    return ok;
+}
+
 static bool captive_check_first_base_walk(const GameState *gs,
                                           const CreatureList *actors,
                                           const PuzzleList *puzzles) {
@@ -2961,7 +3055,8 @@ static bool captive_check_first_base_walk(const GameState *gs,
                     ok = captive_native_advance_setup(next, &next_actors, &next_puzzles, NULL) &&
                         next->captive_gm_cx == 0u &&
                         next->captive_route_index == walk->captive_route_index &&
-                        captive_route_check_save_roundtrip(next, &next_actors, &next_puzzles, 1u);
+                        captive_route_check_save_roundtrip(next, &next_actors, &next_puzzles, 1u) &&
+                        captive_check_phase_three_edge(next, &next_actors, &next_puzzles);
                 }
                 free(next);
                 if (ok) printf("First-base setup handoff and phase-three save verified\n");
