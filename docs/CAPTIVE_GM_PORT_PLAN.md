@@ -1577,10 +1577,12 @@ Run `opencaptive --data LOCAL_DATA --captive-flight-sweep --captive-audit-seed N
 to check every generated route using the local transit tables. The sweep
 validates targets during transit and a complete orbit, then starts the next
 route from the resulting ship position. The reserved route is included when
-available. This checks native flight consistency and does not verify landing
-or original-frame parity. Six seeds passed 906 routes in the local run.
+available. Routes are visited in both directions. This checks native flight
+consistency and does not verify landing or original-frame parity. Six seeds
+passed 1,812 route visits in the local run.
 
 Set `OPEN_CAPTIVE_FLIGHT_SWEEP_SAVE_DIR` to an empty local temporary directory
-to also save and reload the first state of each flight phase. Each restored
-state is compared through 32 further updates. Temporary files are removed
-after each checkpoint. Six seeds passed 5,436 checkpoints locally.
+to also save and reload the first state of each flight phase and two active
+orbit positions. Each restored state is compared through 32 further updates.
+Temporary files are removed after each checkpoint. Six seeds passed 14,496
+checkpoints locally.

@@ -253,7 +253,9 @@ static bool captive_native_flight_sweep(const GameState *gs,
     uint32_t ship_x = 0x00008000u, ship_y = 0x00008000u;
     uint16_t heading = 0x0040u;
     unsigned routes = 0u, updates = 0u;
-    for (uint16_t route = 0u; route <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT; ++route) {
+    for (unsigned visit = 0u; visit < 2u * (CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT + 1u); ++visit) {
+        uint16_t route = (uint16_t)(visit <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT
+            ? visit : 2u * CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT + 1u - visit);
         if (!route && !captive_holamap.navigation_points.reserved_valid) continue;
         CaptiveNavigationFlight flight;
         if (!captive_navigation_flight_start_from(&flight, route,
@@ -288,6 +290,7 @@ static bool captive_native_flight_sweep(const GameState *gs,
         /* Verify a complete orbit before using the ship as the next origin. */
         unsigned orbit_tick = 0u;
         bool wrapped = false;
+        bool saved_orbit_leg = false, saved_orbit_midpoint = false;
         for (; orbit_tick < 10000u && !wrapped; ++orbit_tick) {
             uint16_t previous_angle = flight.orbit_angle;
             if (!captive_navigation_flight_update(&flight, captive_transit_tables.direction_thresholds,
@@ -296,10 +299,23 @@ static bool captive_native_flight_sweep(const GameState *gs,
                 fprintf(stderr, "Flight sweep orbit failed at route %u\n", route);
                 return false;
             }
+            if (save_directory && *save_directory && flight.orbit_leg_active) {
+                bool *saved = flight.orbit_angle >= 0x80u ? &saved_orbit_midpoint : &saved_orbit_leg;
+                if (!*saved) {
+                    if (!captive_flight_save_check(gs, &flight, actors, puzzles, route, save_directory))
+                        return false;
+                    *saved = true;
+                    ++checkpoints;
+                }
+            }
             wrapped = flight.orbit_angle < previous_angle;
         }
         if (!wrapped) {
             fprintf(stderr, "Flight sweep orbit timed out at route %u\n", route);
+            return false;
+        }
+        if (save_directory && *save_directory && (!saved_orbit_leg || !saved_orbit_midpoint)) {
+            fprintf(stderr, "Flight sweep missed orbit checkpoints at route %u\n", route);
             return false;
         }
         ship_x = flight.ship_x_16_16;
@@ -308,10 +324,10 @@ static bool captive_native_flight_sweep(const GameState *gs,
         ++routes;
         updates += tick + orbit_tick;
     }
-    printf("Native flight sweep passed: %u routes, %u updates, %u save checkpoints\n",
+    printf("Native flight sweep passed: %u route visits, %u updates, %u save checkpoints\n",
            routes, updates, checkpoints);
-    return routes == CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT +
-        (captive_holamap.navigation_points.reserved_valid ? 1u : 0u);
+    return routes == 2u * (CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT +
+        (captive_holamap.navigation_points.reserved_valid ? 1u : 0u));
 }
 
 static bool captive_native_route_check(GameState *gs,
