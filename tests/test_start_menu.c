@@ -380,6 +380,7 @@ int main(void) {
     navigation.captive_saved_orbit_valid = 1u;
     navigation.captive_saved_orbit.active = true;
     navigation.captive_saved_orbit.phase = 6u;
+    navigation.captive_saved_orbit.target_heading = 0x40u;
     navigation.captive_saved_orbit.route_index = 42u;
     navigation.captive_saved_orbit.schedule.step_count = 10u;
     navigation.captive_saved_orbit.schedule.step_delay = 1u;

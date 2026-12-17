@@ -190,6 +190,14 @@ static bool valid_saved_orbit(const CaptiveNavigationFlight *flight) {
         flight->route_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT ||
         (flight->target_heading & 1u) ||
         (flight->orbit_leg_active && flight->phase != 6u)) return false;
+    /* E0AD initializes the orbit angle to zero before phase 5. Each
+     * subsequent leg advances its low byte by two and derives the heading
+     * from that angle. Reject checkpoints that cannot follow this sequence. */
+    if (flight->phase == 5u &&
+        (flight->orbit_angle != 0u || flight->target_heading != 0x40u)) return false;
+    if (flight->phase == 6u &&
+        (flight->orbit_angle > 0xFEu || (flight->orbit_angle & 1u) ||
+         flight->target_heading != (uint8_t)(flight->orbit_angle + 0x40u))) return false;
     /* Turning advances in two-unit steps and clears bit zero. An odd
      * target cannot be reached by the native flight update. */
     /* Before orbit begins, the first transit targets the route point and

@@ -403,8 +403,8 @@ static void test_captive_orbit_round_trip(void) {
     CaptiveNavigationFlight *flight = &saved.captive_saved_orbit;
     *flight = (CaptiveNavigationFlight){
         .active = true, .orbit_leg_active = true, .phase = 6u,
-        .route_index = 149u, .orbit_angle = 254u, .heading = 320u,
-        .target_heading = 64u, .point_x = -123, .point_y = 456,
+        .route_index = 149u, .orbit_angle = 254u, .heading = 62u,
+        .target_heading = 62u, .point_x = -123, .point_y = 456,
         .target_x = -321, .target_y = 654,
         .ship_x_16_16 = 0xfffe1234u, .ship_y_16_16 = 0x12345678u,
         .vector = {0xffff1234u, 0x12345678u, 123u},
@@ -415,14 +415,20 @@ static void test_captive_orbit_round_trip(void) {
     const CaptiveNavigationFlight *result = &loaded.captive_saved_orbit;
     assert(loaded.captive_saved_orbit_valid && result->active && result->orbit_leg_active);
     assert(result->phase == 6u && result->route_index == 149u &&
-           result->orbit_angle == 254u && result->heading == 320u &&
-           result->target_heading == 64u && result->point_x == -123 &&
+           result->orbit_angle == 254u && result->heading == 62u &&
+           result->target_heading == 62u && result->point_x == -123 &&
            result->point_y == 456 && result->target_x == -321 && result->target_y == 654);
     assert(result->ship_x_16_16 == flight->ship_x_16_16 &&
            result->ship_y_16_16 == flight->ship_y_16_16 &&
            result->vector.x == flight->vector.x && result->vector.y == flight->vector.y &&
            result->vector.magnitude == 123u && result->schedule.remaining == 123u &&
            result->schedule.step_count == 12u && result->schedule.step_delay == 9u);
+    flight->target_heading = 64u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    flight->target_heading = 62u;
+    flight->orbit_angle = 255u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    flight->orbit_angle = 254u;
     /* A v9 save retains the orbit checkpoint without the symbol gate. */
     FILE *file = fopen(save_path, "rb");
     assert(file && fseek(file, 0, SEEK_END) == 0);
@@ -481,7 +487,7 @@ static void test_captive_transit_round_trip(void) {
             .active = true, .phase = phase, .route_index = 1u,
             .point_x = -123, .point_y = 456, .target_x = -123,
             .target_y = phase >= 3u ? 376 : 456,
-            .heading = 64u, .target_heading = 128u,
+            .heading = 64u, .target_heading = phase == 5u ? 64u : 128u,
             .ship_x_16_16 = 0xfffe1234u, .ship_y_16_16 = 0x12345678u,
             .vector = {0xffff1234u, 0x12345678u, 123u},
             .schedule = {123u, phase == 1u ? 0u : 12u, 9u}
@@ -514,6 +520,12 @@ static void test_captive_transit_round_trip(void) {
     saved.captive_saved_orbit.target_heading |= 1u;
     assert(!save_game(&saved, &creatures, &puzzles, save_path));
     saved.captive_saved_orbit.target_heading &= (uint16_t)~1u;
+    saved.captive_saved_orbit.target_heading = 66u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    saved.captive_saved_orbit.target_heading = 64u;
+    saved.captive_saved_orbit.orbit_angle = 2u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    saved.captive_saved_orbit.orbit_angle = 0u;
     const uint16_t delays[] = {0u, 11u, UINT16_MAX};
     uint16_t valid_delay = saved.captive_saved_orbit.schedule.step_delay;
     for (size_t i = 0; i < sizeof(delays) / sizeof(delays[0]); ++i) {
@@ -525,7 +537,7 @@ static void test_captive_transit_round_trip(void) {
     assert(damaged && fseek(damaged, -422L, SEEK_END) == 0);
     unsigned char state_bytes[422];
     assert(fread(state_bytes, 1, sizeof(state_bytes), damaged) == sizeof(state_bytes));
-    const unsigned char prefix[] = {1, 1, 0, 5, 0, 1, 0, 0, 0, 64, 0, 128, 0};
+    const unsigned char prefix[] = {1, 1, 0, 5, 0, 1, 0, 0, 0, 64, 0, 64, 0};
     size_t found = sizeof(state_bytes);
     for (size_t i = 0; i + sizeof(prefix) <= sizeof(state_bytes); ++i)
         if (!memcmp(state_bytes + i, prefix, sizeof(prefix))) {
@@ -622,6 +634,7 @@ static void test_captive_dungeon_orbit_checkpoint(void) {
     saved.captive_saved_orbit_valid = 1u;
     saved.captive_saved_orbit = (CaptiveNavigationFlight){
         .active = true, .phase = 6u, .route_index = 136u,
+        .target_heading = 0x40u,
         .point_x = 123, .point_y = -456, .schedule = {.step_count = 1u, .step_delay = 1u}
     };
     assert(save_game(&saved, &creatures, &puzzles, save_path));
