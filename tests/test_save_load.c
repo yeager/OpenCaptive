@@ -444,6 +444,12 @@ static void test_captive_orbit_round_trip(void) {
            result->vector.x == flight->vector.x && result->vector.y == flight->vector.y &&
            result->vector.magnitude == 123u && result->schedule.remaining == 123u &&
            result->schedule.step_count == 12u && result->schedule.step_delay == 9u);
+    flight->route_index = 0u;
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.captive_saved_orbit_valid && loaded.captive_saved_orbit.route_index == 0u);
+    flight->route_index = 149u;
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
     flight->target_heading = 64u;
     assert(!save_game(&saved, &creatures, &puzzles, save_path));
     flight->target_heading = 62u;

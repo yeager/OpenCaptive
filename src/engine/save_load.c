@@ -193,7 +193,6 @@ static bool valid_droid_runtime_state(const ItemDatabase *db, const Droid *d) {
 
 static bool valid_saved_orbit(const CaptiveNavigationFlight *flight) {
     if (!flight || !flight->active || flight->phase < 1u || flight->phase > 6u ||
-        flight->route_index < 1u ||
         flight->route_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT ||
         (flight->target_heading & 1u) ||
         (flight->orbit_leg_active && flight->phase != 6u)) return false;
@@ -213,7 +212,7 @@ static bool valid_saved_orbit(const CaptiveNavigationFlight *flight) {
         uint16_t expected_y = (uint16_t)flight->point_y;
         if (flight->phase >= 3u)
             expected_y = (uint16_t)(expected_y -
-                (flight->route_index <= 50u ? 0x50u : 0x20u));
+                (flight->route_index && flight->route_index <= 50u ? 0x50u : 0x20u));
         if (flight->target_x != flight->point_x ||
             (uint16_t)flight->target_y != expected_y) return false;
     }

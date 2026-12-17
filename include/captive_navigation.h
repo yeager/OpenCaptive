@@ -88,6 +88,10 @@ bool captive_navigation_surface_selection(
     uint16_t seed, uint16_t point_index, uint16_t surface_ordinal,
     uint16_t marker_type, uint8_t point_flags, CaptiveNavigationSurfaceSelection *out);
 
+/* E2B5 accepts the reserved destination after ten marked returns. */
+bool captive_navigation_reserved_world(uint16_t seed, uint16_t marked_count,
+                                       uint16_t *world_id);
+
 /* CAPPO 64A2..64D2 runs after the caller has passed the return-state
  * gates. The selector and special counter are the raw words at 9320/92F4.
  * Returns whether the navigation seed advanced. Point indices are one-based.

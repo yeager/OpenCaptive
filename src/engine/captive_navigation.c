@@ -357,6 +357,13 @@ CaptiveNavigationReturnStep captive_navigation_return_map_step(
     return CAPTIVE_RETURN_STEP_MOVED;
 }
 
+bool captive_navigation_reserved_world(uint16_t seed, uint16_t marked_count,
+                                       uint16_t *world_id) {
+    if (!world_id || marked_count <= 9u) return false;
+    *world_id = (uint16_t)((uint32_t)seed * 11u + 10u);
+    return true;
+}
+
 bool captive_navigation_surface_selection(
     uint16_t seed, uint16_t point_index, uint16_t surface_ordinal,
     uint16_t marker_type, uint8_t point_flags, CaptiveNavigationSurfaceSelection *out) {
@@ -499,6 +506,7 @@ bool captive_navigation_handoff_route(
 
 static CaptiveNavigationPoint route_point_at(
     const CaptiveNavigationPointSets *points, uint16_t route_index) {
+    if (!route_index) return points->reserved;
     if (route_index <= CAPTIVE_NAVIGATION_POINT_A_COUNT)
         return points->set_a[route_index - 1u];
     return points->set_b[route_index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u];
@@ -612,7 +620,7 @@ bool captive_navigation_flight_start_from(
     const CaptiveNavigationPointSets *points,
     const uint16_t direction_thresholds[CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT],
     uint32_t ship_x_16_16, uint32_t ship_y_16_16, uint16_t heading) {
-    if (!flight || !points || !direction_thresholds || route_index == 0u ||
+    if (!flight || !points || !direction_thresholds || (!route_index && !points->reserved_valid) ||
         route_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT)
         return false;
 
@@ -665,7 +673,7 @@ static bool captive_navigation_flight_update_staged(
             if (arrived && flight->phase == 2u) {
                 flight->target_x = flight->point_x;
                 flight->target_y = (int16_t)(flight->point_y -
-                    (flight->route_index <= 50u ? 0x50 : 0x20));
+                    (flight->route_index && flight->route_index <= 50u ? 0x50 : 0x20));
                 flight->phase = 3u;
                 flight_set_heading(flight, direction_thresholds);
             } else if (arrived && flight->phase == 4u) {

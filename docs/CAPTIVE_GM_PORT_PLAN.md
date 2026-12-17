@@ -1284,8 +1284,11 @@ marker types. Native probe launch now uses the reserved point for this
 last animation and saves its completion bit. The flow check exercises
 launch, saving mid-animation, restoration and completion. Ordinary route
 lookup now distinguishes point zero from a missing point, matching CAPPO.
-Native flight still excludes point zero. The original special selection
-checks the marked counter against ten before entering its special path.
+Native flight and flight checkpoints support the reserved point. CAPPO's
+special selection checks the marked counter against ten and derives the
+world ID from the seed. The local execution verifier checks this gate and
+the world ID against 1,000 CAPPO cases. The native orbit status reports
+whether the special destination is locked or its landing is unavailable.
 The special destination's landing and subsequent campaign transition remain
 unimplemented.
 

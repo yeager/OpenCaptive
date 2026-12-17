@@ -274,7 +274,11 @@ static void test_route_quantization_and_reserved_index(void) {
     assert(holamap_route_point_under_cursor(&hm, &index) && index == 0u);
     assert(!holamap_landing_target_under_cursor(&hm, &index));
     assert(index == 0u);
-    assert(!holamap_set_flight_target(&hm) && hm.flight_target_index == UINT16_MAX);
+    assert(holamap_set_flight_target(&hm) && hm.flight_target_index == 0u);
+    hm.navigation.x = 72u;
+    hm.navigation.y = 56u;
+    assert(holamap_focus_landing_route(&hm, 0u));
+    assert(holamap_route_point_under_cursor(&hm, &index) && index == 0u);
 }
 
 static void test_landing_gate_uses_cappo_ddef_projection(void) {

@@ -136,6 +136,14 @@ static void test_landing_event_gate(void) {
     assert(!captive_landing_event_prepare(&state, &record));
 }
 
+static void test_reserved_world(void) {
+    uint16_t world = 123u;
+    assert(!captive_navigation_reserved_world(0u, 9u, &world) && world == 123u);
+    assert(!captive_navigation_reserved_world(0u, 10u, NULL));
+    assert(captive_navigation_reserved_world(0u, 10u, &world) && world == 10u);
+    assert(captive_navigation_reserved_world(UINT16_MAX, UINT16_MAX, &world) && world == 65535u);
+}
+
 static void test_return_marker_and_seed(void) {
     CaptiveNavigationPointSets points = {0};
     uint16_t seed = UINT16_MAX, count = UINT16_MAX;
@@ -706,6 +714,18 @@ static void test_authentic_linked_flight_route(void) {
     assert(flight.target_x == -512 && flight.target_y == -4608);
     assert(!captive_navigation_flight_start(&flight, 0u, &points,
                                             direction_thresholds));
+    points.reserved_valid = true;
+    points.reserved = (CaptiveNavigationPoint){123, 456};
+    assert(captive_navigation_flight_start(&flight, 0u, &points, direction_thresholds));
+    assert(flight.route_index == 0u && flight.target_x == 123 && flight.target_y == 456);
+    for (unsigned tick = 0u; tick < 10000u && flight.phase != 6u; ++tick) {
+        assert(captive_navigation_flight_update(&flight, direction_thresholds,
+                                               step_thresholds, orbit_table));
+        if (flight.phase >= 3u && flight.phase <= 5u)
+            assert(flight.target_x == 123 && flight.target_y == 456 - 0x20);
+    }
+    assert(flight.phase == 6u && flight.route_index == 0u);
+    assert(captive_navigation_flight_start(&flight, 1u, &points, direction_thresholds));
 
     /* Reach the source-backed phase 2 checkpoint after aligning the initial
      * heading. Keep time advancement explicit and fail on unexpected phases. */
@@ -920,6 +940,7 @@ int main(int argc, char **argv) {
     test_wheel_zoom_steps();
     test_flight_tick_scheduling();
     test_landing_event_gate();
+    test_reserved_world();
     test_return_marker_and_seed();
     test_return_dispatch_boundaries();
     test_special_counter_sequence();

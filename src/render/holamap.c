@@ -363,8 +363,34 @@ bool holamap_focus_discovery(Holamap *hm, uint8_t marker_type) {
 
 bool holamap_focus_landing_route(Holamap *hm, uint16_t point_index) {
     if (!hm || !hm->navigation_points_valid || hm->navigation.scale > 8u ||
-        !point_index || point_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT)
+        point_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT)
         return false;
+    if (!point_index) {
+        if (!hm->navigation_points.reserved_valid) return false;
+        Holamap candidate = *hm;
+        candidate.focused_discovery = 0u;
+        while (candidate.navigation.scale) holamap_zoom_in(&candidate);
+        bool found_x = false, found_y = false;
+        for (int32_t w = -0x2800; w <= 0x2800 && (!found_x || !found_y); ++w) {
+            uint16_t x = (uint16_t)(CAPPO_NAVIGATION_CURSOR_X + w);
+            uint16_t y = (uint16_t)(CAPPO_NAVIGATION_CURSOR_Y + w);
+            if (!found_x && holamap_cappo_point_coordinate(x, CAPPO_NAVIGATION_CURSOR_X, 0u) ==
+                candidate.navigation_points.reserved.x) {
+                candidate.navigation.x = x;
+                found_x = true;
+            }
+            if (!found_y && holamap_cappo_point_coordinate(y, CAPPO_NAVIGATION_CURSOR_Y, 0u) ==
+                candidate.navigation_points.reserved.y) {
+                candidate.navigation.y = y;
+                found_y = true;
+            }
+        }
+        uint16_t resolved;
+        if (!found_x || !found_y || !holamap_lookup_point(&candidate, &resolved) || resolved)
+            return false;
+        *hm = candidate;
+        return true;
+    }
     bool a = point_index <= CAPTIVE_NAVIGATION_POINT_A_COUNT;
     size_t i = a ? point_index - 1u
                  : point_index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u;
@@ -436,7 +462,7 @@ bool holamap_set_flight_target(Holamap *hm) {
      * active after the player has panned the cursor away from its point. */
     hm->flight_target_index = UINT16_MAX;
     uint16_t point_index;
-    if (!holamap_route_point_under_cursor(hm, &point_index) || !point_index) return false;
+    if (!holamap_route_point_under_cursor(hm, &point_index)) return false;
     hm->flight_target_index = point_index;
     hm->focused_discovery = 0u;
     return true;

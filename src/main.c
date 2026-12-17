@@ -654,13 +654,16 @@ static void captive_holamap_reset(GameState *gs) {
         gs->captive_saved_orbit_valid = 0u;
         gs->mode = STATE_HOLAMAP; /* Fall back safely if the route cannot be restored. */
         if (captive_transit_tables_valid && captive_holamap.navigation_points_valid &&
-            flight.active && flight.phase >= 1u && flight.phase <= 6u && flight.route_index >= 1u &&
+            flight.active && flight.phase >= 1u && flight.phase <= 6u &&
             flight.route_index <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT) {
-            unsigned index = flight.route_index - 1u;
-            CaptiveNavigationPoint point = index < CAPTIVE_NAVIGATION_POINT_A_COUNT
-                ? captive_holamap.navigation_points.set_a[index]
-                : captive_holamap.navigation_points.set_b[index - CAPTIVE_NAVIGATION_POINT_A_COUNT];
-            if (point.x == flight.point_x && point.y == flight.point_y) {
+            unsigned index = flight.route_index ? flight.route_index - 1u : 0u;
+            CaptiveNavigationPoint point = !flight.route_index
+                ? captive_holamap.navigation_points.reserved
+                : index < CAPTIVE_NAVIGATION_POINT_A_COUNT
+                    ? captive_holamap.navigation_points.set_a[index]
+                    : captive_holamap.navigation_points.set_b[index - CAPTIVE_NAVIGATION_POINT_A_COUNT];
+            if ((flight.route_index || captive_holamap.navigation_points.reserved_valid) &&
+                point.x == flight.point_x && point.y == flight.point_y) {
                 captive_native_flight = flight;
                 captive_holamap.flight_target_index = flight.route_index;
                 captive_native_flight_update_ms = SDL_GetTicks();
@@ -1849,7 +1852,9 @@ typedef enum {
     CAPTIVE_LAND_READY,
     CAPTIVE_LAND_UNAVAILABLE,
     CAPTIVE_LAND_SELECT_POINT,
-    CAPTIVE_LAND_OTHER_ROUTE
+    CAPTIVE_LAND_OTHER_ROUTE,
+    CAPTIVE_LAND_RESERVED_LOCKED,
+    CAPTIVE_LAND_RESERVED_PENDING
 } CaptiveLandingStatus;
 
 static CaptiveLandingStatus captive_native_landing_status(
@@ -1863,6 +1868,14 @@ static CaptiveLandingStatus captive_native_landing_status(
         captive_holamap.seed != gs->mission_seed ||
         !captive_holamap.navigation_points_valid)
         return CAPTIVE_LAND_UNAVAILABLE;
+    if (captive_holamap.navigation.scale == 0u &&
+        holamap_route_point_under_cursor(&captive_holamap, landing_index) &&
+        *landing_index == 0u && captive_native_flight.route_index == 0u) {
+        uint16_t world;
+        return captive_navigation_reserved_world((uint16_t)gs->mission_seed,
+            gs->captive_marked_count, &world)
+            ? CAPTIVE_LAND_RESERVED_PENDING : CAPTIVE_LAND_RESERVED_LOCKED;
+    }
     if (captive_holamap.navigation.scale != 0u ||
         !holamap_landing_handoff_under_cursor(&captive_holamap, landing_index,
                                               &selection, handoff))
@@ -12048,6 +12061,8 @@ int main(int argc, char *argv[]) {
                     CaptiveLandingStatus status = captive_native_landing_status(
                         &gs, &landing_index, &handoff);
                     const char *label = status == CAPTIVE_LAND_READY ? _("KP9: LAND") :
+                        status == CAPTIVE_LAND_RESERVED_LOCKED ? _("Special destination locked") :
+                        status == CAPTIVE_LAND_RESERVED_PENDING ? _("Special landing unavailable") :
                         status == CAPTIVE_LAND_SELECT_POINT ? _("L: FIND LANDING POINT") :
                         status == CAPTIVE_LAND_OTHER_ROUTE ? _("L: FIND SELECTED ROUTE") :
                         _("Landing data unavailable");

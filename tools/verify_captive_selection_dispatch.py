@@ -21,7 +21,7 @@ def main():
     args = parser.parse_args()
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
     from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS,
-        UC_X86_REG_EFLAGS, UC_X86_REG_BX, UC_X86_REG_IP)
+        UC_X86_REG_EFLAGS, UC_X86_REG_BX, UC_X86_REG_IP, UC_X86_REG_SS, UC_X86_REG_SP)
 
     image = unpack_lzexe(args.cappo_exe.read_bytes())
     if image[0x6524:0x6529] != bytes.fromhex("a1ea920bc0"):
@@ -84,7 +84,34 @@ def main():
            (actual_phase, actual_selector) != (native_phase.value, native_selector.value) or \
            machine.reg_read(UC_X86_REG_BX) != native_selector.value:
             raise AssertionError(("GM mode", phase, point))
-    print("Selection dispatch cases=1000, GM mode cases=1000, differences=0")
+    reserved = c.CDLL(str(args.native_library.resolve())).captive_navigation_reserved_world
+    reserved.argtypes = [c.c_uint16, c.c_uint16, c.POINTER(c.c_uint16)]
+    reserved.restype = c.c_bool
+    machine.reg_write(UC_X86_REG_SS, 0x9000)
+    def reject_reserved(uc, address, size, _):
+        if address == 0x1CD90:
+            uc.emu_stop()
+    machine.hook_add(UC_HOOK_CODE, reject_reserved)
+    for i in range(1000):
+        seed = rng.randrange(65536)
+        marked = i if i < 12 else rng.randrange(65536)
+        for offset, value in ((0x98DE, 0), (0x92F0, marked), (0x92E0, seed),
+                              (0x92EA, 0), (0x5E86, 0x1234)):
+            machine.mem_write(0x30000 + offset, value.to_bytes(2, "little"))
+        machine.mem_write(0x9FFFC, b"\x00\x70")
+        machine.reg_write(UC_X86_REG_SP, 0xFFFC)
+        machine.emu_start(0x1E240, 0x17000, count=50)
+        ip = machine.reg_read(UC_X86_REG_IP)
+        world = c.c_uint16(0x1234)
+        accepted = reserved(seed, marked, c.byref(world))
+        if accepted != (ip == 0x7000) or (not accepted and ip != 0xCD90):
+            raise AssertionError(("reserved gate", seed, marked, ip))
+        if accepted:
+            mode = int.from_bytes(machine.mem_read(0x392EA, 2), "little")
+            original = int.from_bytes(machine.mem_read(0x35E86, 2), "little")
+            if mode != 4 or original != world.value:
+                raise AssertionError(("reserved world", seed, marked, mode, original, world.value))
+    print("Selection dispatch, GM mode and reserved world: 1000 cases each, differences=0")
 
 
 if __name__ == "__main__":
