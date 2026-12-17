@@ -352,6 +352,16 @@ checkpoint. It also checks the first native movement step. Droid chip/name
 activation, the first-base iris, other mission entry states, CAPPO save
 compatibility and DOS pixel parity remain open.
 
+To verify both the native flow and saving during flight across a process
+restart with local media, run the following command from the project root.
+
+```sh
+python3 tools/verify_captive_local_flow.py ~/.opencaptive build
+```
+
+The check uses temporary save directories and reads the supplied media in
+place. The temporary saves are removed when the check exits.
+
 For a full headless integration check, including the start menu and the
 native dungeon's movement and F5/F9 save round-trip, set `OPEN_CAPTIVE_SAVE_DIR`
 so SDL's platform preference path cannot select a real user save. The route
