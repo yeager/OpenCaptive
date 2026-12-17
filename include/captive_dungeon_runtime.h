@@ -20,6 +20,8 @@ typedef struct {
     uint16_t return_position;
     bool event_pending;
     bool party_marker_underlay;
+    bool camera_preview;
+    uint8_t camera_preview_direction;
 } CaptiveDungeonRuntime;
 
 typedef enum {

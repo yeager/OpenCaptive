@@ -1160,8 +1160,8 @@ a complete carve. It positions the party at the edge directly. The
 phase-4 frame timing now selects a temporary viewport at the setup position.
 The camera and creature projection leave the party position unchanged.
 The original 8933 scrolling effect, exact frame composition and live timing
-of the edge interaction remain unverified. Loading clears the temporary
-camera until the next frame event. Other dispatcher branches and campaign
+of the edge interaction remain unverified. The temporary camera selection
+survives save/load and is cleared by movement or rotation. Other dispatcher branches and campaign
 progression still need integration.
 
 The phase-4 redraw also runs the 985C camera-cell mutation. Raw codes 22
@@ -1180,3 +1180,7 @@ original byte differences. It skips drawing when neither difference selects
 a neighbor. `tools/verify_captive_camera_step.py` compares 5,117 cases with
 local CAPPO instructions using Unicorn. The 8933 pixel composition and
 8D79 interpolation still require verification.
+
+Runtime snapshot version 5 stores the preview flag and facing in previously
+unused bits of the marker byte. Versions 1–4 remain readable. A preview is
+valid only in return phase 4.

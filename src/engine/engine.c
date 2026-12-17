@@ -438,6 +438,7 @@ bool game_state_relocate_party(GameState *gs, int x, int y) {
         MapCell *origin = &gs->levels[gs->current_level].cells[gs->party_y][gs->party_x];
         MapCell *target = &gs->levels[gs->current_level].cells[y][x];
         if (gs->captive_runtime_active) {
+            gs->captive_runtime.camera_preview = false;
             bool underlay = (target->flags & 0x80u) != 0u;
             origin->flags = (uint8_t)((origin->flags & (uint8_t)~0x80u) |
                 (gs->captive_runtime.party_marker_underlay ? 0x80u : 0u));

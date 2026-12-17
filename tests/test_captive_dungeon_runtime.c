@@ -186,11 +186,21 @@ static void test_level_initialization(void) {
     assert(restored.return_clock.phase == 2u && restored.return_clock.countdown == 9u &&
            restored.return_position == 0x0a0bu);
     runtime.return_clock = (CaptiveNavigationReturnClock){4u, 201u};
+    runtime.camera_preview = true;
+    runtime.camera_preview_direction = 3u;
     snapshot_size = captive_dungeon_runtime_encode(&runtime, snapshot, sizeof(snapshot));
     assert(snapshot_size && captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     assert(restored.return_clock.phase == 4u && restored.return_clock.countdown == 201u);
-    snapshot[5] |= 1u;
+    assert(restored.camera_preview && restored.camera_preview_direction == 3u);
+    snapshot[5] |= 8u;
     assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
+    snapshot[5] = 0x80u;
+    snapshot[0] = 4u;
+    assert(captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
+    assert(!restored.camera_preview && restored.return_clock.phase == 4u);
+    runtime.return_clock.phase = 3u;
+    assert(!captive_dungeon_runtime_encode(&runtime, snapshot, sizeof(snapshot)));
+    runtime.return_clock.phase = 4u;
     /* Older runtime blocks have no navigation state between the slots and schedule. */
     snapshot[0] = 3u;
     snapshot[5] = 0x80u;

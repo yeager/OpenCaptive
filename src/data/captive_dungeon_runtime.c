@@ -142,11 +142,12 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
 }
 
 enum { RUNTIME_OLD_HEADER = 262, RUNTIME_V3_HEADER = 265,
-       RUNTIME_HEADER = 271, RUNTIME_VERSION = 4 };
+       RUNTIME_HEADER = 271, RUNTIME_VERSION = 5 };
 
 size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     uint8_t *output, size_t capacity) {
     if (!r || r->event_pending || !output || capacity < RUNTIME_HEADER ||
+        (r->camera_preview && (r->return_clock.phase != 4u || r->camera_preview_direction > 3u)) ||
         r->return_clock.phase > 4u ||
         (r->return_clock.phase && ((r->return_position & 255u) >= 64u ||
                                   (r->return_position >> 8u) >= 32u)) ||
@@ -162,7 +163,8 @@ size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     output[4] = (uint8_t)r->slots.cursor;
     /* The ring cursor is below 256. Preserve the marker beneath the party
      * in the high byte without changing the snapshot size. */
-    output[5] = r->party_marker_underlay ? 0x80u : 0u;
+    output[5] = (uint8_t)((r->party_marker_underlay ? 0x80u : 0u) |
+        (r->camera_preview ? (1u | (r->camera_preview_direction << 1u)) : 0u));
     memcpy(output + 6u, r->slots.slots, sizeof(r->slots.slots));
     output[262] = (uint8_t)r->special_counter;
     output[263] = (uint8_t)(r->special_counter >> 8u);
@@ -181,10 +183,11 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     if (!r || !input || size < RUNTIME_OLD_HEADER ||
         (input[0] < 1u || input[0] > RUNTIME_VERSION))
         return false;
-    size_t header = input[0] == RUNTIME_VERSION ? RUNTIME_HEADER :
+    size_t header = input[0] >= 4u ? RUNTIME_HEADER :
         input[0] == 3u ? RUNTIME_V3_HEADER : RUNTIME_OLD_HEADER;
     if (size < header || (input[0] == 1u && input[5]) ||
-        (input[0] >= 2u && (input[5] & 0x7Fu)))
+        (input[0] >= 2u && (input[5] & (input[0] >= 5u ? 0x78u : 0x7Fu))) ||
+        (input[0] >= 5u && !(input[5] & 1u) && (input[5] & 6u)))
         return false;
     unsigned cursor = input[4];
     if (cursor >= 256u || (cursor & 7u)) return false;
@@ -195,6 +198,8 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     candidate.selector_random = (uint16_t)(input[2] | ((unsigned)input[3] << 8u));
     candidate.slots.cursor = (uint16_t)cursor;
     candidate.party_marker_underlay = input[0] >= 2u && (input[5] & 0x80u) != 0u;
+    candidate.camera_preview = input[0] >= 5u && (input[5] & 1u) != 0u;
+    candidate.camera_preview_direction = (uint8_t)((input[5] >> 1u) & 3u);
     if (input[0] >= 3u) {
         candidate.special_counter = (uint16_t)(input[262] | ((uint16_t)input[263] << 8u));
         candidate.navigation_dirty = input[264];
@@ -203,7 +208,9 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
         candidate.return_clock.phase = (uint16_t)(input[265] | ((unsigned)input[266] << 8u));
         candidate.return_clock.countdown = (uint16_t)(input[267] | ((unsigned)input[268] << 8u));
         candidate.return_position = (uint16_t)(input[269] | ((unsigned)input[270] << 8u));
-        if (candidate.return_clock.phase > 4u || (candidate.return_clock.phase &&
+        if (candidate.return_clock.phase > 4u ||
+            (candidate.camera_preview && candidate.return_clock.phase != 4u) ||
+            (candidate.return_clock.phase &&
             ((candidate.return_position & 255u) >= 64u || (candidate.return_position >> 8u) >= 32u)))
             return false;
     }

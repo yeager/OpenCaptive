@@ -191,10 +191,6 @@ static void captive_native_clear_flight(void) {
  * tick, but its movement throttle still needs a real 60 Hz clock. */
 static GameMoveCooldownClock captive_native_move_clock;
 static GameNativeTickClock captive_native_tick_clock;
-static bool captive_return_preview;
-static uint16_t captive_preview_camera;
-static int captive_preview_party_x, captive_preview_party_y;
-static Direction captive_preview_party_dir;
 /* Authenticated local CAPPO module and transient dungeon workspace. */
 static uint8_t *captive_runtime_module;
 static size_t captive_runtime_module_size;
@@ -2308,7 +2304,6 @@ static void restore_loaded_game_presentation(GameState *gs,
     CreatureList *actors, PuzzleList *level_puzzles, Automap *automap_state) {
     /* Input repeats and pause diagnostics belong to the previous session. */
     ++captive_input_reset_generation;
-    captive_return_preview = false;
     captive_event_pause = false;
     captive_event_pause_position = 0u;
     /* Restore and validate the route before using it for a setup handoff.
@@ -3069,6 +3064,10 @@ static bool captive_route_check_save_roundtrip(
             restored->captive_runtime.return_clock.phase == gs->captive_runtime.return_clock.phase &&
             restored->captive_runtime.return_clock.countdown == gs->captive_runtime.return_clock.countdown &&
             restored->captive_runtime.return_position == gs->captive_runtime.return_position &&
+            restored->captive_runtime.camera_preview == gs->captive_runtime.camera_preview &&
+            (!gs->captive_runtime.camera_preview ||
+             restored->captive_runtime.camera_preview_direction ==
+                 gs->captive_runtime.camera_preview_direction) &&
             restored->captive_navigation_snapshot.valid ==
                 gs->captive_navigation_snapshot.valid &&
             (!gs->captive_navigation_snapshot.valid ||
@@ -3480,9 +3479,14 @@ static bool captive_check_native_carving(const GameState *gs,
                                         probe->captive_runtime.return_clock.countdown = 195u;
                                         ok = captive_native_carving_tick(probe, &frame) &&
                                             frame == 1u &&
-                                            probe->captive_runtime.return_clock.countdown == 196u &&
-                                            captive_route_check_save_roundtrip(probe,
+                                            probe->captive_runtime.return_clock.countdown == 196u;
+                                        if (ok) {
+                                            /* Exercise the saved preview state after a camera frame. */
+                                            probe->captive_runtime.camera_preview = true;
+                                            probe->captive_runtime.camera_preview_direction = (uint8_t)probe->party_dir;
+                                            ok = captive_route_check_save_roundtrip(probe,
                                                 &reentered_actors, &reentered_puzzles, 1u);
+                                        }
                                     }
                                     captive_holamap.navigation_points = saved_points;
                                     captive_isolated_landing = saved_landing;
@@ -9651,12 +9655,10 @@ int main(int argc, char *argv[]) {
                     break;
                 }
                 if (view_frame) {
-                    uint16_t player = (uint16_t)((gs.party_y << 8u) | gs.party_x);
-                    captive_return_preview = captive_navigation_camera_step(player,
-                        gs.captive_runtime.return_position, &captive_preview_camera);
-                    captive_preview_party_x = gs.party_x;
-                    captive_preview_party_y = gs.party_y;
-                    captive_preview_party_dir = gs.party_dir;
+                    uint16_t player = (uint16_t)((gs.party_y << 8u) | gs.party_x), camera;
+                    gs.captive_runtime.camera_preview = captive_navigation_camera_step(player,
+                        gs.captive_runtime.return_position, &camera);
+                    gs.captive_runtime.camera_preview_direction = (uint8_t)gs.party_dir;
                 }
                 captive_event_pause = false;
             }
@@ -9746,7 +9748,6 @@ int main(int argc, char *argv[]) {
                 }
             }
         }
-        if (gs.mode != STATE_GAME) captive_return_preview = false;
         switch (gs.mode) {
             case STATE_MENU:
                 menu_idle_ticks++;
@@ -9838,16 +9839,17 @@ int main(int argc, char *argv[]) {
                                sizeof(uint32_t));
                     else
                         memset(framebuffer, 0, sizeof(framebuffer));
-                    if (captive_return_preview &&
+                    if (gs.captive_runtime.camera_preview &&
                         (gs.captive_runtime.return_clock.phase != 4u ||
-                         gs.party_x != captive_preview_party_x ||
-                         gs.party_y != captive_preview_party_y ||
-                         gs.party_dir != captive_preview_party_dir))
-                        captive_return_preview = false;
+                         (uint8_t)gs.party_dir != gs.captive_runtime.camera_preview_direction))
+                        gs.captive_runtime.camera_preview = false;
                     int camera_x = gs.party_x, camera_y = gs.party_y;
-                    if (captive_return_preview) {
-                        camera_x = captive_preview_camera & 255u;
-                        camera_y = captive_preview_camera >> 8u;
+                    uint16_t camera;
+                    if (gs.captive_runtime.camera_preview &&
+                        captive_navigation_camera_step((uint16_t)((gs.party_y << 8u) | gs.party_x),
+                            gs.captive_runtime.return_position, &camera)) {
+                        camera_x = camera & 255u;
+                        camera_y = camera >> 8u;
                     }
                     CaptiveViewWindow vw;
                     captive_view_window_build_at(&gs, camera_x, camera_y, &vw);
