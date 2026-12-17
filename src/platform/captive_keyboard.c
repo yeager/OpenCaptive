@@ -49,3 +49,41 @@ CaptiveNavigationAction captive_native_held_pan(const bool *state, int count) {
     }
     return CAPTIVE_NAV_ACTION_NONE;
 }
+
+/* Replay actions use a stable byte code rather than SDL keycode values,
+ * which are not guaranteed to be identical across platforms. */
+bool captive_replay_encode_key(SDL_Keycode key, uint8_t *action) {
+    if (!action) return false;
+    switch (key) {
+        case SDLK_W: case SDLK_UP: case SDLK_KP_8: *action = 1; return true;
+        case SDLK_S: case SDLK_DOWN: case SDLK_KP_2: *action = 2; return true;
+        case SDLK_Q: case SDLK_LEFT: case SDLK_KP_4: *action = 3; return true;
+        case SDLK_E: case SDLK_RIGHT: case SDLK_KP_6: *action = 4; return true;
+        case SDLK_A: case SDLK_KP_7: *action = 5; return true;
+        case SDLK_D: case SDLK_KP_9: *action = 6; return true;
+        case SDLK_M: *action = 7; return true;
+        case SDLK_I: *action = 8; return true;
+        case SDLK_T: *action = 9; return true;
+        case SDLK_1: *action = 10; return true;
+        case SDLK_2: *action = 11; return true;
+        case SDLK_3: *action = 12; return true;
+        case SDLK_4: *action = 13; return true;
+        case SDLK_SPACE: *action = 14; return true;
+        case SDLK_F:
+        case SDLK_RETURN:
+        case SDLK_KP_ENTER: *action = 15; return true;
+        case SDLK_PERIOD: *action = 16; return true;
+        case SDLK_COMMA: *action = 17; return true;
+        case SDLK_H: *action = 18; return true;
+        default: return false;
+    }
+}
+
+SDL_Keycode captive_replay_decode_key(uint8_t action) {
+    static const SDL_Keycode keys[] = {
+        SDLK_UNKNOWN, SDLK_W, SDLK_S, SDLK_Q, SDLK_E, SDLK_A, SDLK_D,
+        SDLK_M, SDLK_I, SDLK_T, SDLK_1, SDLK_2, SDLK_3, SDLK_4,
+        SDLK_SPACE, SDLK_F, SDLK_PERIOD, SDLK_COMMA, SDLK_H
+    };
+    return action < sizeof(keys) / sizeof(keys[0]) ? keys[action] : SDLK_UNKNOWN;
+}

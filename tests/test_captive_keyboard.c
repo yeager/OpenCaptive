@@ -42,6 +42,22 @@ int main(void) {
     assert(captive_native_held_pan(NULL, 0) == CAPTIVE_NAV_ACTION_NONE);
     assert(captive_native_pan_key(SDLK_KP_7) == CAPTIVE_NAV_ACTION_NONE);
     assert(captive_native_pan_key(SDLK_Q) == CAPTIVE_NAV_ACTION_NONE);
+    /* The arrow keys strafe in a native dungeon, while A/D turn. */
+    const SDL_Keycode replay_keys[] = {
+        SDLK_UP, SDLK_KP_8, SDLK_DOWN, SDLK_KP_2,
+        SDLK_LEFT, SDLK_KP_4, SDLK_Q, SDLK_RIGHT, SDLK_KP_6, SDLK_E,
+        SDLK_A, SDLK_KP_7, SDLK_D, SDLK_KP_9
+    };
+    const uint8_t expected[] = {1, 1, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 6, 6};
+    for (size_t i = 0; i < sizeof(expected) / sizeof(expected[0]); ++i) {
+        uint8_t action = 0, roundtrip = 0;
+        assert(captive_replay_encode_key(replay_keys[i], &action));
+        assert(action == expected[i]);
+        assert(captive_replay_encode_key(captive_replay_decode_key(action), &roundtrip));
+        assert(roundtrip == action);
+    }
+    assert(captive_replay_decode_key(255) == SDLK_UNKNOWN);
+    assert(!captive_replay_encode_key(SDLK_F5, &(uint8_t){0}));
     SDL_Quit();
     return 0;
 }

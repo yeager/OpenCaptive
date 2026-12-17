@@ -8,6 +8,9 @@
 bool captive_native_movement_key(SDL_Keycode key);
 /* Resolve a held movement key using the current SDL keyboard layout. */
 SDL_Keycode captive_native_held_movement(const bool *state, int count);
+/* Replay codes preserve native dungeon movement semantics across layouts. */
+bool captive_replay_encode_key(SDL_Keycode key, uint8_t *action);
+SDL_Keycode captive_replay_decode_key(uint8_t action);
 /* Map and orbit use the same four pan directions. */
 CaptiveNavigationAction captive_native_pan_key(SDL_Keycode key);
 CaptiveNavigationAction captive_native_held_pan(const bool *state, int count);

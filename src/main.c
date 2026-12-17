@@ -1363,44 +1363,6 @@ static bool parse_resolution_option(const char *text, int *width, int *height) {
            parse_int_option(right, 200, INT_MAX, height);
 }
 
-/* Replay actions use a stable byte code rather than SDL keycode values,
- * which are not guaranteed to be identical across platforms. */
-static bool replay_encode_key(SDL_Keycode key, uint8_t *action) {
-    if (!action) return false;
-    switch (key) {
-        case SDLK_W: case SDLK_UP: case SDLK_KP_8: *action = 1; return true;
-        case SDLK_S: case SDLK_DOWN: case SDLK_KP_2: *action = 2; return true;
-        case SDLK_Q: case SDLK_KP_4: *action = 3; return true;
-        case SDLK_E: case SDLK_KP_6: *action = 4; return true;
-        case SDLK_A: case SDLK_LEFT: case SDLK_KP_7: *action = 5; return true;
-        case SDLK_D: case SDLK_RIGHT: case SDLK_KP_9: *action = 6; return true;
-        case SDLK_M: *action = 7; return true;
-        case SDLK_I: *action = 8; return true;
-        case SDLK_T: *action = 9; return true;
-        case SDLK_1: *action = 10; return true;
-        case SDLK_2: *action = 11; return true;
-        case SDLK_3: *action = 12; return true;
-        case SDLK_4: *action = 13; return true;
-        case SDLK_SPACE: *action = 14; return true;
-        case SDLK_F:
-        case SDLK_RETURN:
-        case SDLK_KP_ENTER: *action = 15; return true;
-        case SDLK_PERIOD: *action = 16; return true;
-        case SDLK_COMMA: *action = 17; return true;
-        case SDLK_H: *action = 18; return true;
-        default: return false;
-    }
-}
-
-static SDL_Keycode replay_decode_key(uint8_t action) {
-    static const SDL_Keycode keys[] = {
-        SDLK_UNKNOWN, SDLK_W, SDLK_S, SDLK_Q, SDLK_E, SDLK_A, SDLK_D,
-        SDLK_M, SDLK_I, SDLK_T, SDLK_1, SDLK_2, SDLK_3, SDLK_4,
-        SDLK_SPACE, SDLK_F, SDLK_PERIOD, SDLK_COMMA, SDLK_H
-    };
-    return action < sizeof(keys) / sizeof(keys[0]) ? keys[action] : SDLK_UNKNOWN;
-}
-
 static void get_default_data_path(char *buf, size_t bufsize) {
 #ifdef _WIN32
     // Windows: <exe_dir>\data
@@ -8337,7 +8299,7 @@ int main(int argc, char *argv[]) {
             if (custom.replay_record && gs.game_type == GAME_CAPTIVE &&
                 gs.mode == STATE_GAME && event.type == SDL_EVENT_KEY_DOWN) {
                 uint8_t action;
-                if (replay_encode_key(event.key.key, &action))
+                if (captive_replay_encode_key(event.key.key, &action))
                     replay_record_input(&replay, gs.tick, action, 0);
             }
 
@@ -9817,7 +9779,7 @@ int main(int argc, char *argv[]) {
                 control.key.key = key;
                 if (custom.replay_record) {
                     uint8_t action;
-                    if (replay_encode_key(key, &action))
+                    if (captive_replay_encode_key(key, &action))
                         replay_record_input(&replay, gs.tick, action, 0);
                 }
                 game_handle_input(&gs, &control, &automap_state);
@@ -9854,6 +9816,17 @@ int main(int argc, char *argv[]) {
             for (uint32_t i = 0u; i < elapsed_ticks; ++i) {
                 if (!captive_dungeon_bridge)
                     captive_dungeon_bridge = calloc(1u, sizeof(*captive_dungeon_bridge));
+                if (custom.replay_playback) {
+                    const ReplayInput *input;
+                    while ((input = replay_next(&replay, gs.tick)) != NULL) {
+                        SDL_Event control = {0};
+                        control.type = SDL_EVENT_KEY_DOWN;
+                        control.key.key = captive_replay_decode_key(input->action);
+                        if (control.key.key != SDLK_UNKNOWN)
+                            game_handle_input(&gs, &control, &automap_state);
+                    }
+                    if (gs.mode != STATE_GAME || gs.paused) break;
+                }
                 CaptiveDungeonRuntimeStep step;
                 /* The normal placement scratch byte in the authenticated
                  * module is retained by CAPPO's 99C5 path. */
@@ -10354,7 +10327,7 @@ int main(int argc, char *argv[]) {
                             SDL_Event replay_event;
                             memset(&replay_event, 0, sizeof(replay_event));
                             replay_event.type = SDL_EVENT_KEY_DOWN;
-                            replay_event.key.key = replay_decode_key(input->action);
+                            replay_event.key.key = captive_replay_decode_key(input->action);
                             if (replay_event.key.key != SDLK_UNKNOWN)
                                 game_handle_input(&gs, &replay_event, &automap_state);
                             popup_apply_cheats(&gs);
