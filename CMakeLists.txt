@@ -46,6 +46,7 @@ set(OPENCAPTIVE_SOURCES
     src/main.c
     src/platform/captive_keyboard.c
     src/engine/engine.c
+    src/engine/captive_dungeon_bridge.c
     src/engine/map_gen.c
     src/engine/captive_view_window.c
     src/engine/captive_navigation.c
@@ -1005,6 +1006,7 @@ target_link_libraries(test_captive_keyboard PRIVATE SDL3::SDL3)
 add_test(NAME captive_keyboard COMMAND test_captive_keyboard)
 
 add_executable(test_captive_dungeon_runtime tests/test_captive_dungeon_runtime.c
+    src/engine/captive_dungeon_bridge.c
     src/data/captive_dungeon_runtime.c src/data/captive_dungeon_schedule.c
     src/data/captive_spawn_dispatch.c src/data/captive_cappo_spawn_data.c
     src/data/captive_gm_spawn_placement.c

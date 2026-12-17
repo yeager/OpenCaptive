@@ -804,3 +804,13 @@ current game. Saving while an external effect is pending is rejected.
 The save/load test exercises a mid-scan round trip, thumbnail handling and
 corruption rejection. Runtime initialization and event effects still need
 connection to the native landing and game loop.
+
+### Game-state bridge
+
+The bridge converts the current level's raw map and auxiliary bytes into the
+runtime workspace and applies changed occupancy bits back to the level.
+An invalid scan restores the runtime state and leaves the level unchanged.
+An event returns its group and placement results for handling before the scan
+resumes. Tests cover event suspension, resumption and rollback with synthetic
+inputs. The bridge is available to the game loop once authentic initialization
+and event handling are connected.
