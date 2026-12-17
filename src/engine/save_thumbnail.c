@@ -30,6 +30,21 @@ static bool read_u32_le(FILE *f, uint32_t *value) {
     return true;
 }
 
+bool save_thumbnail_write_stream(FILE *stream, const uint32_t *framebuffer,
+                                 int fb_width, int fb_height) {
+    if (!stream || !framebuffer || fb_width <= 0 || fb_height <= 0) return false;
+    if (!write_u32_le(stream, SAVE_THUMB_MAGIC)) return false;
+    for (int y = 0; y < SAVE_THUMB_H; ++y) {
+        size_t sy = (size_t)y * (size_t)fb_height / SAVE_THUMB_H;
+        for (int x = 0; x < SAVE_THUMB_W; ++x) {
+            size_t sx = (size_t)x * (size_t)fb_width / SAVE_THUMB_W;
+            if (!write_u32_le(stream, framebuffer[sy * (size_t)fb_width + sx]))
+                return false;
+        }
+    }
+    return true;
+}
+
 bool save_game_write_thumbnail(const char *path, const uint32_t *framebuffer,
                                int fb_width, int fb_height) {
     if (!path || !framebuffer || fb_width <= 0 || fb_height <= 0) return false;
@@ -48,17 +63,6 @@ bool save_game_write_thumbnail(const char *path, const uint32_t *framebuffer,
         if (fseek(f, maybe_trailer, SEEK_SET) == 0 &&
             read_u32_le(f, &existing_magic) && existing_magic == SAVE_THUMB_MAGIC) {
             file_end = maybe_trailer;
-        }
-    }
-
-    uint32_t pixels[SAVE_THUMB_PIXELS];
-    for (int ty = 0; ty < SAVE_THUMB_H; ty++) {
-        int sy = ty * fb_height / SAVE_THUMB_H;
-        if (sy >= fb_height) sy = fb_height - 1;
-        for (int tx = 0; tx < SAVE_THUMB_W; tx++) {
-            int sx = tx * fb_width / SAVE_THUMB_W;
-            if (sx >= fb_width) sx = fb_width - 1;
-            pixels[ty * SAVE_THUMB_W + tx] = framebuffer[sy * fb_width + sx];
         }
     }
 
@@ -85,9 +89,7 @@ bool save_game_write_thumbnail(const char *path, const uint32_t *framebuffer,
         remaining -= (long)count;
     }
     if (fclose(f) != 0) ok = false;
-    if (ok) ok = write_u32_le(out, SAVE_THUMB_MAGIC);
-    for (int i = 0; ok && i < SAVE_THUMB_PIXELS; i++)
-        ok = write_u32_le(out, pixels[i]);
+    if (ok) ok = save_thumbnail_write_stream(out, framebuffer, fb_width, fb_height);
     if (fclose(out) != 0) ok = false;
     if (ok) {
 #ifdef _WIN32

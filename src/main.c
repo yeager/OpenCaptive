@@ -1948,7 +1948,8 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
     snapshot->captive_gm_cx = snapshot->captive_gm_dx = 0;
     CreatureList no_creatures = {0};
     PuzzleList no_puzzles = {0};
-    bool saved = save_game(snapshot, &no_creatures, &no_puzzles, path);
+    bool saved = save_game_with_thumbnail(snapshot, &no_creatures, &no_puzzles, path,
+        framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
     free(snapshot);
     return saved;
 }
@@ -2122,9 +2123,6 @@ static void captive_navigation_quick_io(GameState *gs, CreatureList *creatures,
           captive_save_holomap(gs, path)
         : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
           load_game(gs, creatures, puzzles, path);
-    if (ok && saving)
-        (void)save_game_write_thumbnail(path, framebuffer,
-            CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
     if (ok && !saving)
         restore_loaded_game_presentation(gs, creatures, automap);
     captive_show_save_notice(ok
@@ -4689,16 +4687,13 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             else
                 snprintf(leaf, sizeof(leaf), "opencaptive.sav");
             if (!save_path_for_write(app_save_directory, leaf, path, sizeof(path)) ||
-                !save_game(gs, &creatures, &puzzles, path)) {
+                !save_game_with_thumbnail(gs, &creatures, &puzzles, path, framebuffer,
+                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT)) {
                 fprintf(stderr, "Could not write Captive save\n");
                 captive_show_save_notice(_("Could not save game"), 0xFFFF4444);
                 return;
             }
             captive_show_save_notice(_("Game saved"), 0xFFFFFF44);
-            if (!save_game_write_thumbnail(path, framebuffer,
-                                           CAPTIVE_ORIGINAL_WIDTH,
-                                           CAPTIVE_ORIGINAL_HEIGHT))
-                fprintf(stderr, "Could not write Captive save thumbnail: %s\n", path);
             if (custom_feat_ptr && custom_feat_ptr->cross_save) {
                 if (numbered)
                     snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.ocsv", quicksave_slot);
@@ -8030,9 +8025,6 @@ int main(int argc, char *argv[]) {
                               captive_save_holomap(&gs, path)
                             : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
                               load_game(&gs, &creatures, &puzzles, path);
-                        if (ok && saving)
-                            (void)save_game_write_thumbnail(path, framebuffer,
-                                CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                         if (ok && !saving) {
                             restore_loaded_game_presentation(&gs, &creatures, &automap_state);
                         }

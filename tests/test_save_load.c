@@ -59,6 +59,24 @@ static void test_save_preserves_other_writers_temporary_file(void) {
     assert(remove(busy) == 0);
 }
 
+static void test_atomic_save_thumbnail(void) {
+    static GameState state, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    static uint32_t frame[160 * 100], preview[SAVE_THUMB_PIXELS];
+    for (unsigned i = 0; i < 160u * 100u; ++i) frame[i] = 0xff000000u | i;
+    test_game_state_init_with_droids(&state, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&state, 1, 0, 0, 2, 0));
+    assert(save_game_with_thumbnail(&state, &creatures, &puzzles, save_path, frame, 160, 100));
+    assert(save_read_thumbnail(save_path, preview));
+    for (unsigned y = 0; y < SAVE_THUMB_H; ++y)
+        for (unsigned x = 0; x < SAVE_THUMB_W; ++x)
+            assert(preview[y * SAVE_THUMB_W + x] == frame[(y * 2u) * 160u + x * 2u]);
+    assert(!save_game_with_thumbnail(&state, &creatures, &puzzles, save_path, frame, 0, 100));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(save_read_thumbnail(save_path, preview) && preview[1] == frame[2]);
+}
+
 static void test_round_trip(void) {
     static GameState saved, loaded;
     static CreatureList saved_creatures, loaded_creatures;
@@ -1933,6 +1951,7 @@ int main(void) {
     test_captive_waypoint_round_trip();
     test_captive_setup_phase_round_trip();
     test_save_preserves_other_writers_temporary_file();
+    test_atomic_save_thumbnail();
     test_v13_save_compatibility();
     test_save_header_identifies_dungeon_continue();
     test_round_trip();

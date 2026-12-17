@@ -949,3 +949,10 @@ the generated GM iris table. A matching translated tile without a table
 entry remains a wall. Reapplying activation preserves partial input and open
 panels. The generated index and activation test covers all 150 landing
 parameter sets for Mission 0001.
+
+### Atomic save previews
+
+The native UI writes the preview into the same temporary file as the game
+state before replacing the destination. Dungeon and navigation saves therefore
+publish their state and preview together. Saves without previews and the
+standalone thumbnail API remain supported.

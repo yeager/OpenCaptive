@@ -8,6 +8,9 @@
 
 bool save_game(const GameState *gs, const CreatureList *creatures,
                const PuzzleList *puzzles, const char *path);
+bool save_game_with_thumbnail(const GameState *gs, const CreatureList *creatures,
+                              const PuzzleList *puzzles, const char *path,
+                              const uint32_t *framebuffer, int width, int height);
 bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                const char *path);
 /* Validate a complete Captive save, including navigation checkpoints. */

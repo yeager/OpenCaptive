@@ -1019,8 +1019,9 @@ static bool valid_gm_source_metadata(const MapCell *cell) {
     return (original & 0x7Fu) == (cell->captive_code & 0x7Fu);
 }
 
-bool save_game(const GameState *gs, const CreatureList *creatures,
-               const PuzzleList *puzzles, const char *path) {
+static bool save_game_internal(const GameState *gs, const CreatureList *creatures,
+    const PuzzleList *puzzles, const char *path, const uint32_t *framebuffer,
+    int width, int height) {
     bool navigation = gs && gs->num_levels == 0 && gs->mode == STATE_HOLAMAP &&
                       gs->current_level == 0 && creatures && puzzles &&
                       creatures->num_creatures == 0 && puzzles->num_puzzles == 0;
@@ -1167,6 +1168,8 @@ bool save_game(const GameState *gs, const CreatureList *creatures,
         ok = write_puzzle_v5(f, &puzzles->puzzles[i]);
     if (ok) ok = write_save_state_extension(f, gs, creatures);
     if (ok) ok = write_dungeon_runtime(f, gs, creatures);
+    if (ok && framebuffer)
+        ok = save_thumbnail_write_stream(f, framebuffer, width, height);
 
     if (fclose(f) != 0) ok = false;
     if (!ok) {
@@ -1178,6 +1181,18 @@ bool save_game(const GameState *gs, const CreatureList *creatures,
     if (!ok) remove(temporary_path);
     free(temporary_path);
     return ok;
+}
+
+bool save_game(const GameState *gs, const CreatureList *creatures,
+               const PuzzleList *puzzles, const char *path) {
+    return save_game_internal(gs, creatures, puzzles, path, NULL, 0, 0);
+}
+
+bool save_game_with_thumbnail(const GameState *gs, const CreatureList *creatures,
+                              const PuzzleList *puzzles, const char *path,
+                              const uint32_t *framebuffer, int width, int height) {
+    if (!framebuffer || width <= 0 || height <= 0) return false;
+    return save_game_internal(gs, creatures, puzzles, path, framebuffer, width, height);
 }
 
 bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
