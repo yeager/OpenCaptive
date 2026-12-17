@@ -109,6 +109,13 @@ The local comparison checks 1,632 synthetic cases across both lists and all
 directions. The harness relocates the lookup segment to the caller's segment.
 Live snapshot imports now copy both lists from the snapshot's DGROUP and
 preserve them across native saves. Movement uses them when available.
+The fourth byte of each record is also retained by the current state extension.
+Older saves lack that byte and restore it as `0xFF` until a source-backed
+effect handler is available. The native tick now advances the idle branch of
+the `0x1B` updater. Records requiring an effect remain pending for future work.
+`verify_captive_idle_records.py LOCAL_CAPPO_EXE BUILD_DIR/captive_step_fingerprint`
+compares that branch with CAPPO using synthetic records and skips drawing.
+The lookup comparison verifies the position and state bytes used for collision.
 Fresh native levels initialize both lists to the FFFF state written by
 CAPPO at CS:4B8A. Unlisted 0x50 cells are therefore clear, while unlisted
 0x1B cells remain blocked. The local Unicorn verifier also compares this

@@ -105,6 +105,16 @@ static void test_wall_predicate(void) {
     assert(captive_gm_cell_blocks_step(0x39u, 1, 0));
     assert(captive_gm_cell_blocks_step(0x39u, -1, 0));
     assert(captive_gm_cell_blocks_step(0xB8u, 1, 0));
+    CaptiveStepRecord idle = {0x1020u, 2u, 0u};
+    captive_step_record_idle_tick(&idle);
+    assert(idle.state == 3u && idle.flags == 0u);
+    captive_step_record_idle_tick(&idle);
+    assert(idle.state == 0x32u && idle.flags == 0x10u);
+    captive_step_record_idle_tick(&idle);
+    assert(idle.state == 0x32u && idle.flags == 0x10u);
+    idle = (CaptiveStepRecord){0x1080u, 2u, 0u};
+    captive_step_record_idle_tick(&idle);
+    assert(idle.state == 2u && idle.flags == 0u);
     CaptiveStepRecord records[4] = {
         {0x1020u, 2u}, {0x1020u, 0u}, {0x1021u, 1u}, {0x1022u, 255u}
     };

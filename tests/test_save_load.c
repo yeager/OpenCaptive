@@ -19,6 +19,32 @@
 
 static const char save_path[] = "opencaptive-test-save.bin";
 
+/* Historical fixtures retain the v16 state extension without record flags. */
+static void strip_step_flags(unsigned char *bytes, size_t *length) {
+    size_t found = *length;
+    for (size_t i = 0; i + 455u <= *length; ++i)
+        if (memcmp(bytes + i, "OST1", 4) == 0 && bytes[i + 4] == 16u &&
+            bytes[i + 5] == 0u && bytes[i + 6] == 0xC7u && bytes[i + 7] == 1u)
+            return;
+    for (size_t i = 0; i + 463u <= *length; ++i) {
+        if (memcmp(bytes + i, "OST1", 4) == 0 && bytes[i + 4] == 17u &&
+            bytes[i + 5] == 0u && bytes[i + 6] == 0xCFu && bytes[i + 7] == 1u) {
+            assert(found == *length);
+            found = i;
+        }
+    }
+    if (found == *length) {
+        /* A fixture may already have been downgraded further. */
+        for (size_t i = 0; i + 8u <= *length; ++i)
+            if (memcmp(bytes + i, "OST1", 4) == 0 && bytes[i + 4] <= 16u) return;
+        assert(false);
+    }
+    bytes[found + 4u] = 16u;
+    bytes[found + 6u] = 0xC7u;
+    memmove(bytes + found + 455u, bytes + found + 463u, *length - found - 463u);
+    *length -= 8u;
+}
+
 /* Byte-editing compatibility tests use a v17 fixture. Write it through the
  * current serializer first, then remove the v18 checksum and change the
  * version so those tests still exercise the legacy reader. */
@@ -34,8 +60,10 @@ static bool save_game_v17_fixture(const GameState *state, const CreatureList *cr
     assert(fclose(f) == 0 && bytes[4] == 18 &&
            memcmp(bytes + length - 8, "CRC1", 4) == 0);
     bytes[4] = 17;
+    size_t size = (size_t)length - 8u;
+    strip_step_flags(bytes, &size);
     f = fopen(path, "wb");
-    assert(f && fwrite(bytes, 1, (size_t)length - 8u, f) == (size_t)length - 8u &&
+    assert(f && fwrite(bytes, 1, size, f) == size &&
            fclose(f) == 0);
     free(bytes);
     return true;
@@ -117,6 +145,7 @@ static void strip_iris_indices(unsigned char *bytes, size_t *length) {
         *length -= 8u;
         bytes[4] = 17;
     }
+    strip_step_flags(bytes, length);
     const size_t start = 88u + 4u * 72u;
     const size_t count = (size_t)bytes[40] * MAP_WIDTH * MAP_HEIGHT;
     assert(bytes[4] == 17 && *length >= start + count * 9u);
@@ -874,11 +903,15 @@ static void test_captive_step_records_round_trip(void) {
     }
     assert(game_state_can_move_party(&saved, 1, 0));
     saved.captive_step_records.code_50[1] = (CaptiveStepRecord){0x0A0Bu, 1u};
+    saved.captive_step_records.code_50[1].flags = 0x31u;
+    saved.captive_step_records.code_1b[0].flags = 0x12u;
     assert(!game_state_can_move_party(&saved, 1, 0));
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_step_records.valid);
+    assert(loaded.captive_step_records.code_50[1].flags == 0x31u &&
+           loaded.captive_step_records.code_1b[0].flags == 0x12u);
     assert(!game_state_can_move_party(&loaded, 1, 0));
     loaded.captive_step_records.code_50[1].state = 2u;
     assert(game_state_can_move_party(&loaded, 1, 0));

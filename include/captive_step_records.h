@@ -12,6 +12,7 @@
 typedef struct {
     uint16_t position;
     uint8_t state;
+    uint8_t flags; /* CAPPO record byte +3, used by its per-tick updater. */
 } CaptiveStepRecord;
 
 typedef struct {
@@ -37,6 +38,20 @@ static inline int captive_step_record_blocks(
         if (records[i].position == position)
             return records[i].state <= 1u;
     return value == 0x1Bu;
+}
+
+/* CAPPO CS:5374 advances the idle portion of the 0x1B record animation.
+ * Records with bit 4 set enter an effect handler and must be left to that
+ * handler. Drawing is performed separately by the native renderer. */
+static inline void captive_step_record_idle_tick(CaptiveStepRecord *record) {
+    if (!record || (record->position & 0x0080u) || (record->flags & 0x10u)) return;
+    uint8_t next = (uint8_t)(record->state + 1u);
+    if (next <= 3u) {
+        record->state = next;
+        return;
+    }
+    record->flags ^= 0x10u;
+    if (!(record->flags & 0x20u)) record->state = 0x32u;
 }
 
 #endif

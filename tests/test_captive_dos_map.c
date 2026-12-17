@@ -17,12 +17,15 @@ int main(void) {
     CaptiveStepRecords records;
     put_word(memory, base + 0x5EA3u, 0x1020u);
     memory[base + 0x5EA5u] = 2u;
+    memory[base + 0x5EA6u] = 0x31u;
     put_word(memory, base + 0x5EABu, 0x1021u);
     memory[base + 0x5EADu] = 1u;
+    memory[base + 0x5EAEu] = 0x12u;
     assert(captive_dos_step_records_decode(memory, 0x100000u, ds, &records));
     assert(records.valid && records.code_1b[0].position == 0x1020u &&
-           records.code_1b[0].state == 2u);
-    assert(records.code_50[2].position == 0x1021u && records.code_50[2].state == 1u);
+           records.code_1b[0].state == 2u && records.code_1b[0].flags == 0x31u);
+    assert(records.code_50[2].position == 0x1021u && records.code_50[2].state == 1u &&
+           records.code_50[2].flags == 0x12u);
     assert(!captive_dos_step_records_decode(memory, base + 0x5EB2u, ds, &records));
     assert(records.code_50[2].position == 0x1021u);
     memory[base + CAPTIVE_DOS_POSITION_X_OFFSET] = 4;

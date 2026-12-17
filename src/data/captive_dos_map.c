@@ -30,8 +30,10 @@ bool captive_dos_step_records_decode(const uint8_t *memory, size_t memory_size,
         size_t b = base + 0x5EB3U - 4U * i;
         result.code_1b[i].position = (uint16_t)(memory[a] | (memory[a+1] << 8));
         result.code_1b[i].state = memory[a+2];
+        result.code_1b[i].flags = memory[a+3];
         result.code_50[i].position = (uint16_t)(memory[b] | (memory[b+1] << 8));
         result.code_50[i].state = memory[b+2];
+        result.code_50[i].flags = memory[b+3];
     }
     result.valid = 1u;
     *out = result;
