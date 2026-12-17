@@ -48,6 +48,11 @@ bool captive_navigation_reveal_tick(CaptiveNavigationReveal *reveal);
 bool captive_navigation_reveal_project(const CaptiveNavigationReveal *reveal,
     uint8_t scale, uint16_t offset_x, uint16_t offset_y,
     uint16_t style_x, uint16_t style_y, uint16_t *pixel_x, uint16_t *pixel_y);
+/* CAPPO E2E4 scans the typed point records. Index zero denotes the
+ * reserved point for the final mask entry. */
+bool captive_navigation_reveal_target(const CaptiveNavigationPointSets *points,
+    uint16_t mask, uint8_t *marker_type, uint16_t *point_index,
+    uint16_t *encoded_index);
 
 typedef struct {
     /* Raw signed 16.16 deltas as used by CAPPO's transit loop. */

@@ -67,6 +67,34 @@ bool captive_navigation_reveal_project(const CaptiveNavigationReveal *reveal,
     return true;
 }
 
+bool captive_navigation_reveal_target(const CaptiveNavigationPointSets *points,
+    uint16_t mask, uint8_t *marker_type, uint16_t *point_index,
+    uint16_t *encoded_index) {
+    if (!points || !marker_type || !point_index || !encoded_index) return false;
+    unsigned type = 0u;
+    while (type <= 10u && (mask & (1u << type))) ++type;
+    if (type > 10u) return false;
+    if (type == 10u) {
+        if (!points->reserved_valid) return false;
+        *marker_type = 11u;
+        *point_index = 0u;
+        *encoded_index = 0u;
+        return true;
+    }
+    /* E33C advances DI by four bytes and E345 advances AX once. */
+    for (unsigned index = 1u; index <= CAPTIVE_NAVIGATION_POINT_COUNT; ++index) {
+        uint8_t marker = index <= CAPTIVE_NAVIGATION_POINT_A_COUNT
+            ? points->metadata_a[index - 1u].type
+            : points->metadata_b[index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u].type;
+        if (marker != type + 1u) continue;
+        *marker_type = marker;
+        *point_index = (uint16_t)index;
+        *encoded_index = (uint16_t)index;
+        return true;
+    }
+    return false;
+}
+
 
 bool captive_navigation_apply_return(
     CaptiveNavigationPointSets *points, uint16_t point_index,

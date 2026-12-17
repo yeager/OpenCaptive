@@ -3875,3 +3875,17 @@ with Unicorn installed. Supply the original executable locally.
 The helper is not yet connected to the visible probe animation. Style table
 iteration, drawing cadence and saving during the animation remain to be
 verified before enabling it in the native map.
+
+### Probe target selection
+
+The native probe path now checks the CAPPO E2E4 target scan before consuming
+an inventory item. The scan selects the first missing mask bit and searches
+all 150 typed records. The final mask entry uses the reserved point. The
+current native game supports ten marker types, so it leaves the probe in
+inventory when only that final entry remains.
+
+`tools/verify_captive_reveal_target.py` compares the scan against local CAPPO
+instructions with synthetic marker records at every index. The test covers
+3,171 cases, including missing targets and the reserved point. The native UI
+still centers the view immediately and does not yet draw the original reveal
+animation.

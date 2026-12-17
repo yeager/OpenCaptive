@@ -2402,8 +2402,11 @@ static void captive_navigation_quick_io(GameState *gs, CreatureList *creatures,
 static bool captive_native_drop_probe(GameState *gs, Holamap *map,
                                       unsigned droid, unsigned slot) {
     uint8_t type, dropped;
-    if (!gs || !map || !captive_navigation_next_discovery(
-            gs->captive_discovery_mask, &type)) return false;
+    uint16_t point_index, encoded_index;
+    if (!gs || !map || !map->navigation_points_valid ||
+        !captive_navigation_reveal_target(&map->navigation_points,
+            gs->captive_discovery_mask, &type, &point_index, &encoded_index) ||
+        type > 10u || !point_index || point_index != encoded_index) return false;
     Holamap candidate = *map;
     holamap_set_discovery_mask(&candidate,
         (uint16_t)(gs->captive_discovery_mask | (1u << (type - 1u))));

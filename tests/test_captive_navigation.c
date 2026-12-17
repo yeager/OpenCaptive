@@ -44,6 +44,37 @@ static int reveal_project_stream(void) {
     return ferror(stdin) ? 1 : 0;
 }
 
+static void test_reveal_target(void) {
+    CaptiveNavigationPointSets p = {.reserved_valid = true};
+    uint8_t type = 0;
+    uint16_t index = 0, encoded = 0;
+    p.metadata_b[24].type = 2u;
+    assert(captive_navigation_reveal_target(&p, 1u, &type, &index, &encoded));
+    assert(type == 2u && index == 75u && encoded == 75u);
+    p.metadata_b[24].type = 0u;
+    p.metadata_b[25].type = 2u;
+    assert(captive_navigation_reveal_target(&p, 1u, &type, &index, &encoded));
+    assert(index == 76u && encoded == 76u);
+    assert(captive_navigation_reveal_target(&p, 0x3ffu, &type, &index, &encoded));
+    assert(type == 11u && index == 0u && encoded == 0u);
+    assert(!captive_navigation_reveal_target(&p, 0x7ffu, &type, &index, &encoded));
+}
+
+static int reveal_target_stream(void) {
+    unsigned mask, position, marker;
+    while (scanf("%u %u %u", &mask, &position, &marker) == 3) {
+        if (mask > 65535u || position > 150u || marker > 255u) return 1;
+        CaptiveNavigationPointSets p = {.reserved_valid = true};
+        if (position && position <= 50u) p.metadata_a[position - 1u].type = (uint8_t)marker;
+        else if (position) p.metadata_b[position - 51u].type = (uint8_t)marker;
+        uint8_t type = 0;
+        uint16_t index = 0, encoded = 0;
+        bool ok = captive_navigation_reveal_target(&p, (uint16_t)mask, &type, &index, &encoded);
+        printf("%u %u %u %u\n", (unsigned)ok, (unsigned)type, (unsigned)index, (unsigned)encoded);
+    }
+    return ferror(stdin) ? 1 : 0;
+}
+
 /* Stream interface for comparison with the local CAPPO instruction oracle. */
 static int reveal_stream(void) {
     unsigned x, y, tx, ty, ticks;
@@ -831,7 +862,9 @@ static void test_return_map_step(void) {
 int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "--reveal") == 0) return reveal_stream();
     if (argc == 2 && strcmp(argv[1], "--reveal-project") == 0) return reveal_project_stream();
+    if (argc == 2 && strcmp(argv[1], "--reveal-target") == 0) return reveal_target_stream();
     test_reveal_interpolation();
+    test_reveal_target();
     test_return_map_step();
     test_return_entry_map();
     test_return_view_open();
