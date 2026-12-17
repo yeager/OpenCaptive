@@ -2,33 +2,51 @@
 #include "captive_dos_descriptor.h"
 #include "opencaptive.h"
 
+/* Intersect the requested interval with both source and destination bounds.
+ * Widen coordinates before subtracting so off-screen descriptors cannot
+ * overflow or cause work proportional to their unclipped extent. */
+static void clip_axis(int source, int destination, int length, int source_limit,
+                      int destination_limit, int64_t *first, int64_t *last) {
+    int64_t lo = 0, hi = length;
+    if (-(int64_t)source > lo) lo = -(int64_t)source;
+    if (-(int64_t)destination > lo) lo = -(int64_t)destination;
+    if ((int64_t)source_limit - source < hi) hi = (int64_t)source_limit - source;
+    if ((int64_t)destination_limit - destination < hi)
+        hi = (int64_t)destination_limit - destination;
+    *first = lo;
+    *last = hi;
+}
+
+static bool view_stride_valid(int stride, unsigned minimum) {
+    return stride >= 0 && (unsigned)stride >= minimum &&
+           (size_t)stride <= SIZE_MAX / sizeof(uint32_t) / CAPTIVE_VIEWPORT_HEIGHT;
+}
+
 bool captive_compositor_blit(uint32_t *view, int stride,
                              const CaptivePanelBlit *panel) {
     if (!view || !panel || !panel->pixels || !panel->mask ||
-        stride < CAPTIVE_VIEWPORT_WIDTH ||
+        !view_stride_valid(stride, CAPTIVE_VIEWPORT_WIDTH) ||
         panel->source_width <= 0 || panel->source_height <= 0 ||
+        (size_t)panel->source_width > SIZE_MAX / sizeof(uint32_t) /
+                                        (size_t)panel->source_height ||
         panel->width < 0 || panel->height < 0) {
         return false;
     }
 
-    for (int y = 0; y < panel->height; ++y) {
-        const int sy = panel->source_y + y;
-        const int dy = panel->destination_y + y;
-        if (sy < 0 || sy >= panel->source_height ||
-            dy < 0 || dy >= CAPTIVE_VIEWPORT_HEIGHT) {
-            continue;
-        }
-        for (int x = 0; x < panel->width; ++x) {
-            const int sx = panel->source_x + x;
-            const int dx = panel->destination_x + x;
-            if (sx < 0 || sx >= panel->source_width ||
-                dx < 0 || dx >= CAPTIVE_VIEWPORT_WIDTH) {
-                continue;
-            }
-            const size_t source = (size_t)sy * (size_t)panel->source_width +
-                                  (size_t)sx;
+    int64_t x0, x1, y0, y1;
+    clip_axis(panel->source_x, panel->destination_x, panel->width,
+              panel->source_width, CAPTIVE_VIEWPORT_WIDTH, &x0, &x1);
+    clip_axis(panel->source_y, panel->destination_y, panel->height,
+              panel->source_height, CAPTIVE_VIEWPORT_HEIGHT, &y0, &y1);
+    for (int64_t y = y0; y < y1; ++y) {
+        size_t sy = (size_t)((int64_t)panel->source_y + y);
+        size_t dy = (size_t)((int64_t)panel->destination_y + y);
+        for (int64_t x = x0; x < x1; ++x) {
+            size_t sx = (size_t)((int64_t)panel->source_x + x);
+            size_t dx = (size_t)((int64_t)panel->destination_x + x);
+            size_t source = sy * (size_t)panel->source_width + sx;
             if (panel->mask[source])
-                view[dy * stride + dx] = panel->pixels[source];
+                view[dy * (size_t)stride + dx] = panel->pixels[source];
         }
     }
     return true;
@@ -37,7 +55,7 @@ bool captive_compositor_blit(uint32_t *view, int stride,
 bool captive_compositor_blit_all(uint32_t *view, int stride,
                                  const CaptivePanelBlit *panels,
                                  int panel_count) {
-    if (!view || stride < CAPTIVE_VIEWPORT_WIDTH || panel_count < 0 ||
+    if (!view || !view_stride_valid(stride, CAPTIVE_VIEWPORT_WIDTH) || panel_count < 0 ||
         (panel_count > 0 && !panels)) {
         return false;
     }
@@ -56,23 +74,29 @@ bool captive_compositor_blit_indices(
     int destination_x = 0;
     int destination_y = 0;
     if (!view || !indices || !palette ||
-        stride < (int)CAPTIVE_DOS_VIEW_STRIDE ||
+        !view_stride_valid(stride, CAPTIVE_DOS_VIEW_STRIDE) ||
         source_width <= 0 || source_height <= 0 ||
+        (size_t)source_width > SIZE_MAX / (size_t)source_height ||
         !captive_dos_descriptor_destination_xy(destination_offset,
                                                 &destination_x,
                                                 &destination_y))
         return false;
 
-    for (int y = 0; y < source_height; ++y) {
-        int dy = destination_y + y;
-        if (dy < 0 || dy >= (int)CAPTIVE_DOS_VIEW_HEIGHT) continue;
-        for (int x = 0; x < source_width; ++x) {
+    int rows = source_height;
+    int columns = source_width;
+    if (rows > (int)CAPTIVE_DOS_VIEW_HEIGHT - destination_y)
+        rows = (int)CAPTIVE_DOS_VIEW_HEIGHT - destination_y;
+    if (columns > CAPTIVE_VIEWPORT_WIDTH - destination_x)
+        columns = CAPTIVE_VIEWPORT_WIDTH - destination_x;
+    for (int y = 0; y < rows; ++y) {
+        size_t dy = (size_t)(destination_y + y);
+        for (int x = 0; x < columns; ++x) {
             int source_x = (flags & 0x01U) ? source_width - 1 - x : x;
-            uint8_t index = indices[y * source_width + source_x];
+            size_t source = (size_t)y * (size_t)source_width + (size_t)source_x;
+            uint8_t index = indices[source];
             if ((flags & 0x04U) && index == 0) continue;
-            int dx = destination_x + x;
-            if (dx < 0 || dx >= CAPTIVE_VIEWPORT_WIDTH) continue;
-            view[dy * stride + dx] = palette[index &
+            size_t dx = (size_t)(destination_x + x);
+            view[dy * (size_t)stride + dx] = palette[index &
                                               (CAPTIVE_COMPOSITOR_PALETTE_SIZE - 1)];
         }
     }

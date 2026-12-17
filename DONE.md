@@ -5355,3 +5355,9 @@ The landing audit can compare failed static setup paths against the local
 original movement graph. A multi-seed audit found both a matching unreachable
 static waypoint and separate live-event boundaries. These remain unverified
 for full campaign progression.
+
+### Viewport clipping
+
+Panel copies intersect source and viewport bounds before iterating.
+Wide coordinate arithmetic handles extreme off-screen rectangles safely.
+Synthetic tests cover large rectangles and mirrored copies at the right edge.

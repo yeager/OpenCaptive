@@ -3,6 +3,7 @@
 #include "opencaptive.h"
 
 #include <assert.h>
+#include <limits.h>
 #include <string.h>
 
 int main(void) {
@@ -30,6 +31,17 @@ int main(void) {
     assert(!captive_compositor_blit(NULL, CAPTIVE_VIEWPORT_WIDTH, &panels[0]));
     assert(!captive_compositor_blit(view, CAPTIVE_VIEWPORT_WIDTH - 1, &panels[0]));
 
+    /* Clip before iterating even when the requested rectangle is enormous. */
+    CaptivePanelBlit clipped = {first_pixels, first_mask, 2, 2,
+                                -1, -1, INT_MAX, INT_MAX, -1, -1};
+    memset(view, 0, sizeof(view));
+    assert(captive_compositor_blit(view, CAPTIVE_VIEWPORT_WIDTH, &clipped));
+    assert(view[0] == first_pixels[0] && view[CAPTIVE_VIEWPORT_WIDTH + 1] == first_pixels[3]);
+    clipped.source_x = INT_MIN;
+    clipped.destination_x = INT_MAX;
+    assert(captive_compositor_blit(view, CAPTIVE_VIEWPORT_WIDTH, &clipped));
+    assert(view[0] == first_pixels[0]);
+
     uint8_t indices[] = {0, 16, 18, 3};
     uint32_t palette[CAPTIVE_COMPOSITOR_PALETTE_SIZE] = {0};
     palette[3] = 0xFF123456;
@@ -46,5 +58,10 @@ int main(void) {
     assert(view[2 * CAPTIVE_DOS_VIEW_STRIDE + 3] == 0);
     assert(!captive_compositor_blit_indices(view, CAPTIVE_VIEWPORT_WIDTH,
                                             indices, 4, 1, palette, 0, 0));
+    memset(view, 0, sizeof(view));
+    assert(captive_compositor_blit_indices(view, CAPTIVE_DOS_VIEW_STRIDE,
+        indices, 4, 1, palette, CAPTIVE_VIEWPORT_WIDTH - 2, 1));
+    assert(view[CAPTIVE_VIEWPORT_WIDTH - 2] == palette[3] &&
+           view[CAPTIVE_VIEWPORT_WIDTH - 1] == palette[18]);
     return 0;
 }
