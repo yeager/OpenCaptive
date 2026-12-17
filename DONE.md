@@ -5296,3 +5296,9 @@ The SDL menu-to-save flow check now sends Tab and verifies that the cursor
 lands on the next discovered route. It restores the prior map view before
 checking save and load behavior. This checks the native input path with
 locally supplied navigation data.
+
+### Setup route validation
+
+Native setup transitions now verify the saved or generated surface route
+before replacing the dungeon. The first-base route check also confirms
+that an inconsistent handoff leaves the current state intact.

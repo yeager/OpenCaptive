@@ -1997,12 +1997,29 @@ static bool captive_native_prepare_dungeon_runtime(GameState *next,
     return ready;
 }
 
+/* Authenticate the original surface handoff before generating another map. */
+static bool captive_native_setup_route_valid(const GameState *gs) {
+    if (!gs || !captive_navigation_points_valid || gs->mission_seed > UINT16_MAX)
+        return false;
+    CaptiveNavigationPointSets points;
+    CaptiveNavigationGmHandoff handoff = {gs->captive_gm_ax, gs->captive_gm_bx,
+        gs->captive_gm_cx, gs->captive_gm_dx};
+    bool have_points = gs->captive_navigation_snapshot.valid
+        ? captive_navigation_points_restore(&gs->captive_navigation_snapshot,
+            captive_navigation_displacements, &points)
+        : captive_navigation_points_generate((uint16_t)gs->mission_seed,
+            captive_navigation_displacements, &points);
+    return have_points && captive_navigation_handoff_matches_route(
+        &points, &handoff, gs->captive_route_index);
+}
+
 /* Stage the new map and its runtime before replacing any live state.
  * This also permits retrying a failed handoff while standing on the target. */
 static bool captive_native_advance_setup(GameState *gs, CreatureList *actors,
                                         PuzzleList *level_puzzles, Automap *map) {
     if (!gs || !actors || !level_puzzles || captive_live_session_active ||
-        !game_state_captive_setup_pending(gs)) return false;
+        !game_state_captive_setup_pending(gs) || !captive_native_setup_route_valid(gs))
+        return false;
     GameState *next = malloc(sizeof(*next));
     if (!next) return false;
     *next = *gs;
@@ -2166,18 +2183,7 @@ static void restore_loaded_game_presentation(GameState *gs,
      * Resume the same staged transition that movement normally triggers. */
     if (gs && gs->mode == STATE_GAME && !captive_live_session_active &&
         game_state_captive_setup_pending(gs)) {
-        CaptiveNavigationPointSets points;
-        CaptiveNavigationGmHandoff handoff = {
-            gs->captive_gm_ax, gs->captive_gm_bx, gs->captive_gm_cx, gs->captive_gm_dx
-        };
-        bool have_points = captive_navigation_points_valid && gs->mission_seed <= UINT16_MAX &&
-            (gs->captive_navigation_snapshot.valid
-                ? captive_navigation_points_restore(&gs->captive_navigation_snapshot,
-                    captive_navigation_displacements, &points)
-                : captive_navigation_points_generate((uint16_t)gs->mission_seed,
-                    captive_navigation_displacements, &points));
-        if (!have_points || !captive_navigation_handoff_matches_route(
-                &points, &handoff, gs->captive_route_index)) {
+        if (!captive_native_setup_route_valid(gs)) {
             gs->captive_route_index = 0u;
             msg_push(_("Unable to verify the loaded route."), 0xFFFFFF44);
         } else if (captive_native_advance_setup(gs, actors, level_puzzles, automap_state))
@@ -3363,7 +3369,17 @@ static bool captive_check_first_base_walk(const GameState *gs,
                     *next = *walk;
                     PuzzleList next_puzzles = *puzzles;
                     next_actors = *actors;
-                    ok = captive_native_advance_setup(next, &next_actors, &next_puzzles, NULL) &&
+                    next->captive_gm_ax ^= 1u;
+                    GameState *invalid = malloc(sizeof(*invalid));
+                    ok = invalid != NULL;
+                    if (invalid) {
+                        *invalid = *next;
+                        ok = !captive_native_advance_setup(next, &next_actors,
+                            &next_puzzles, NULL) && memcmp(next, invalid, sizeof(*next)) == 0;
+                        free(invalid);
+                    }
+                    *next = *walk;
+                    ok = ok && captive_native_advance_setup(next, &next_actors, &next_puzzles, NULL) &&
                         next->captive_gm_cx == 0u &&
                         next->captive_route_index == walk->captive_route_index &&
                         captive_route_check_save_roundtrip(next, &next_actors, &next_puzzles, 1u) &&
