@@ -1930,8 +1930,7 @@ static bool captive_front_interaction_at(const GameState *gs, int x, int y) {
 }
 
 /* CAPPO's north-edge interaction sets a dirty flag at the GM return
- * coordinate. The subsequent campaign dispatch is still unresolved, so
- * expose only the existing explicit recovery option at this boundary. */
+ * coordinate. Keep the recovery option available until reentry succeeds. */
 static bool captive_request_edge_recovery(GameState *gs) {
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->mode != STATE_GAME ||
         gs->num_levels != 1 || gs->current_level != 0 ||
@@ -2212,6 +2211,16 @@ static bool captive_native_reenter(GameState *gs, CreatureList *actors,
     }
     free(next);
     return ready;
+}
+
+/* A return interaction can arrive while the map transition is still running.
+ * Resume it once phase three is reached and the party remains at the edge. */
+static bool captive_native_finish_pending_edge(GameState *gs, CreatureList *actors,
+    PuzzleList *level_puzzles, Automap *map) {
+    return gs && captive_edge_recovery && captive_can_recover_landing(gs) &&
+        gs->captive_runtime_active && gs->captive_runtime.navigation_dirty &&
+        gs->captive_runtime.return_clock.phase == 3u &&
+        captive_native_reenter(gs, actors, level_puzzles, map);
 }
 
 /* Probe the indexed iris on a temporary cell, then restore it exactly.
@@ -3681,6 +3690,24 @@ static bool captive_check_native_carving(const GameState *gs,
                                                     special->mission_seed == probe->mission_seed &&
                                                     captive_route_check_save_roundtrip(special,
                                                         &special_actors, &special_puzzles, 1u);
+                                                captive_holamap.navigation_points = saved_points;
+                                            }
+                                            if (ok) {
+                                                *special = *probe;
+                                                CreatureList edge_actors = reentered_actors;
+                                                PuzzleList edge_puzzles = reentered_puzzles;
+                                                ok = captive_request_edge_recovery(special);
+                                                if (ok) {
+                                                    special->captive_runtime.return_clock.phase = 2u;
+                                                    ok = !captive_native_finish_pending_edge(special,
+                                                        &edge_actors, &edge_puzzles, NULL);
+                                                    special->captive_runtime.return_clock.phase = 3u;
+                                                }
+                                                if (ok)
+                                                    ok = captive_native_finish_pending_edge(special,
+                                                        &edge_actors, &edge_puzzles, NULL) &&
+                                                        special->captive_gm_cx == 2u &&
+                                                        special->captive_runtime.return_clock.phase == 4u;
                                                 captive_holamap.navigation_points = saved_points;
                                             }
                                             free(special);
@@ -10239,6 +10266,21 @@ int main(int argc, char *argv[]) {
                     gs.captive_runtime.camera_preview_direction = (uint8_t)gs.party_dir;
                 }
                 captive_event_pause = false;
+                if (captive_edge_recovery && captive_can_recover_landing(&gs) &&
+                    gs.captive_runtime.return_clock.phase == 3u &&
+                    gs.captive_runtime.navigation_dirty) {
+                    if (captive_native_finish_pending_edge(&gs, &creatures, &puzzles,
+                                                          &automap_state)) {
+                        msg_push(_("Dungeon reentry complete."), 0xFFFFFF44);
+                        break;
+                    }
+                    memcpy(pause_background, framebuffer, sizeof(pause_background));
+                    pause_cursor = 0;
+                    gs.mode = STATE_PAUSE;
+                    gs.paused = true;
+                    msg_push(_("Unable to resume the dungeon. Pause to recover."), 0xFFFFFF44);
+                    break;
+                }
             }
         }
 

@@ -3730,11 +3730,10 @@ Run `CAPTIVE_EXHAUSTIVE_ROUTES=1 tools/verify_captive_routes.sh DATA_DIR BUILD_D
 to audit all 150 Mission 0001 point-table entries. The script checks marked
 routes separately and verifies that unmarked routes cannot be selected.
 
-After deploying a probe, the native holomap focuses on the discovered marker
-using offsets reachable by the four-pixel pan controls. The native focus
-follows the marker across zoom changes until the player pans, centers the
-ship, or selects a flight route. The route diagnostic checks this zoom path
-against the locally loaded Mission 0001 markers.
+The native probe animation leaves the holomap view unchanged and publishes
+the discovery bit on completion. Route browsing can separately focus a
+discovered marker using offsets reachable by the four-pixel pan controls.
+The route diagnostic checks that focus path against local Mission 0001 markers.
 
 Press P on the holomap to select a carried probe. Tab cycles through probes
 by droid and inventory slot, and the hint identifies the current selection.
@@ -3891,3 +3890,11 @@ instructions with synthetic marker records at every index. The test covers
 3,171 cases, including missing targets and the reserved point. The native UI
 retains the current view and sets the discovery bit when the animation ends.
 The SDL flow check verifies launch, completion and a save/load during flight.
+
+### Pending return interaction
+
+When a valid north-edge interaction is recorded during a map transition, the
+native tick now resumes the verified reentry handoff when the transition
+reaches phase three. The party must remain at the recorded edge. Failed
+handoffs retain the recovery option and pause the game. The route diagnostic
+checks the phase-two rejection and phase-three handoff.
