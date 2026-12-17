@@ -699,7 +699,8 @@ static void captive_holamap_reset(GameState *gs) {
         if (generated)
             holamap_set_navigation_points(&captive_holamap, &points);
     }
-    if ((gs->mode == STATE_HOLAMAP || gs->mode == STATE_ORBIT) && gs->num_levels == 0 &&
+    if ((gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT ||
+         gs->mode == STATE_ORBIT) && gs->num_levels == 0 &&
         gs->captive_view_valid && captive_holamap.navigation_points_valid &&
         captive_navigation_marker_discovered(discovery_mask,
                                              gs->captive_view_focused_discovery))
