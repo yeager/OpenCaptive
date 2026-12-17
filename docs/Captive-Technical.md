@@ -3779,3 +3779,16 @@ next generated map and party position as the original state. The remaining
 movement checks reload the original checkpoint. This verifies the native
 handoff across serialization and does not establish original campaign
 dispatch parity.
+
+### Isolated landing movement oracle
+
+Run `tools/verify_captive_isolated_oracle.py GAME DATA GM_EXE CAPPO_EXE STEP_HELPER`
+with local paths and the Python Unicorn package installed. The checker obtains
+the handoff parameters from the native route diagnostic and compares the
+static movement graph against local GM and CAPPO execution. It writes no
+game files or memory dumps.
+
+For the four isolated or dead-end routes, the local comparison matched
+8,000 in-bounds steps per route and the reachable sets agreed. The setup
+waypoint was outside each static reachable set. Runtime events, dialog
+choices and subsequent campaign transitions remain outside this comparison.

@@ -3385,6 +3385,19 @@ static bool captive_native_additional_route_check(
     for (int i = 0; i < 4; ++i)
         if (game_state_can_enter_after_opening_door(gs, dx[i], dy[i]))
             return captive_route_check_failure(index, "landing requires opening an adjacent door");
+    /* Report the immediate boundary without exporting map data. This makes
+     * an isolated landing distinguishable from a failed movement probe. */
+    for (unsigned d = 0u; d < 4u; ++d) {
+        int x = gs->party_x + dx[d], y = gs->party_y + dy[d];
+        if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) {
+            printf("Native point %u neighbor %u: outside map\n", index, d);
+            continue;
+        }
+        const MapCell *cell = &gs->levels[gs->current_level].cells[y][x];
+        printf("Native point %u neighbor %u: type=%u code=%02x live-marker=%u\n",
+               index, d, (unsigned)cell->type, (unsigned)(cell->captive_code & 0x7Fu),
+               (unsigned)((cell->flags & 0x80u) != 0u));
+    }
     /* An isolated checkpoint must offer an explicit way back to orbit.
      * Verify the recovery transaction without changing the map geometry. */
     if (!captive_can_recover_landing(gs) ||
