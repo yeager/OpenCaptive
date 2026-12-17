@@ -11,6 +11,7 @@
 #include "combat.h"
 #include "map_gen.h"
 #include "save_load.h"
+#include "save_thumbnail.h"
 #include "save_paths.h"
 #include "texture_atlas.h"
 #include "captive_data.h"
@@ -5784,7 +5785,9 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             else
                 snprintf(leaf, sizeof(leaf), "opencaptive.sav");
             if (!save_path_for_write(app_save_directory, leaf, path, sizeof(path)) ||
-                !save_game_with_thumbnail(gs, &creatures, &puzzles, path, framebuffer,
+                !save_game_with_thumbnail(gs, &creatures, &puzzles, path,
+                    gs->game_type == GAME_CAPTIVE && gs->mode == STATE_PAUSE
+                        ? pause_background : framebuffer,
                     CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT)) {
                 fprintf(stderr, "Could not write Captive save\n");
                 captive_show_save_notice(_("Could not save game"), 0xFFFF4444);
@@ -7705,6 +7708,31 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 94u && gs.mode == STATE_PAUSE &&
                        strcmp(captive_save_notice, _("Game saved")) == 0) {
+                char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+                uint32_t thumbnail[SAVE_THUMB_PIXELS];
+                if (quicksave_slot >= 0)
+                    snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
+                else
+                    snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+                bool thumbnail_ok = save_path_for_read(app_save_directory, leaf, path,
+                                                       sizeof(path)) &&
+                                    save_read_thumbnail(path, thumbnail);
+                for (int y = 0; thumbnail_ok && y < SAVE_THUMB_H; ++y)
+                    for (int x = 0; x < SAVE_THUMB_W; ++x) {
+                        size_t sy = (size_t)y * CAPTIVE_ORIGINAL_HEIGHT / SAVE_THUMB_H;
+                        size_t sx = (size_t)x * CAPTIVE_ORIGINAL_WIDTH / SAVE_THUMB_W;
+                        if (thumbnail[y * SAVE_THUMB_W + x] !=
+                            pause_background[sy * CAPTIVE_ORIGINAL_WIDTH + sx]) {
+                            thumbnail_ok = false;
+                            break;
+                        }
+                    }
+                if (!thumbnail_ok) {
+                    fprintf(stderr, "Paused dungeon save preview differs from game frame\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
                 const SDL_Keycode keys[] = {SDLK_F9};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 95u;
