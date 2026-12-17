@@ -112,3 +112,9 @@ and iris artwork using the same projected bounds and transparent palette
 index as the artwork renderer. Open irises retain their opaque border.
 The viewport test covers opaque and transparent synthetic artwork. Creature
 subcell projection and original pixel parity remain unverified.
+
+### Hidden cell lookups
+
+Viewport lookups now respect the view window's hidden flags when locating
+ornament source cells. A framebuffer regression test checks that an ornament
+on an occluded cell cannot appear on a visible wall.

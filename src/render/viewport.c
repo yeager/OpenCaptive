@@ -335,7 +335,7 @@ static const MapCell *visible_cell_at(const CaptiveViewWindow *window,
     for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; i++) {
         if (captive_visible_cell_positions[i].forward == forward &&
             captive_visible_cell_positions[i].lateral == lateral)
-            return &window->visible[i];
+            return window->hidden[i] ? NULL : &window->visible[i];
     }
     return NULL;
 }

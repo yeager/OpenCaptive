@@ -353,6 +353,30 @@ int main(void) {
     atlas.object_sheet = 0;
     for (int i = 0; i < 6; ++i) atlas.alien_sheets[i] = 0;
 
+    /* A hidden floor cell cannot supply an ornament to a visible wall. */
+    CaptiveViewWindow ornament_window = {0};
+    ornament_window.facing = DIR_NORTH;
+    for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i)
+        ornament_window.hidden[i] = true;
+    ornament_window.hidden[11] = false; /* two forward, center wall */
+    ornament_window.visible[11].type = CELL_WALL;
+    ornament_window.visible[14].type = CELL_FLOOR; /* one forward, center */
+    viewport_render(&ornament_window, &atlas, framebuffer,
+                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    memcpy(depth_sorted, framebuffer, sizeof(framebuffer));
+    ornament_window.visible[14].ornament[DIR_NORTH] = ORNAMENT_BUTTON;
+    viewport_render(&ornament_window, &atlas, framebuffer,
+                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(memcmp(depth_sorted, framebuffer, sizeof(framebuffer)) == 0);
+    ornament_window.hidden[14] = false;
+    viewport_render(&ornament_window, &atlas, framebuffer,
+                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    memcpy(depth_sorted, framebuffer, sizeof(framebuffer));
+    ornament_window.visible[14].ornament[DIR_NORTH] = ORNAMENT_NONE;
+    viewport_render(&ornament_window, &atlas, framebuffer,
+                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(memcmp(depth_sorted, framebuffer, sizeof(framebuffer)) != 0);
+
     /* A distant iris must be covered by a nearer wall in both renderers.
      * The same fixture without the wall confirms the sprite was drawn. */
     CaptiveViewWindow depth_window;
