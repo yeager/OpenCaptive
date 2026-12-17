@@ -113,8 +113,8 @@ CaptiveSpawnPositionResult captive_spawn_position_result(
     return result;
 }
 
-bool captive_spawn_step_status(uint8_t source, uint8_t target,
-    uint8_t direction, uint16_t target_position,
+bool captive_spawn_step_status_mode(uint8_t source, uint8_t target,
+    uint8_t direction, uint16_t target_position, uint16_t dungeon_mode,
     const CaptiveStepRecords *records, uint8_t *status) {
     if (!status || direction >= 4u) return false;
     if (direction == 1u || direction == 2u) source = target;
@@ -138,6 +138,15 @@ bool captive_spawn_step_status(uint8_t source, uint8_t target,
             records->code_50) ? 0xFCu : 0u;
         return true;
     }
+    if (dungeon_mode != 3u) {
+        if (feature == 0x1Eu) *status = 1u;
+        else if (target_code == 0x1Bu) {
+            if (!records || !records->valid) return false;
+            *status = captive_step_record_blocks(target_code, target_position,
+                records->code_1b) ? 0xFFu : 0u;
+        } else *status = target_code > 0x1Bu ? 0u : 0xFFu;
+        return true;
+    }
     if (feature == 0x2Eu || feature == 0x2Au || feature == 0x2Cu) *status = 0xFFu;
     else if (feature == 0x26u) *status = 0xFEu;
     else if (feature == 0x1Eu) *status = 1u;
@@ -150,6 +159,13 @@ bool captive_spawn_step_status(uint8_t source, uint8_t target,
             records->code_1b) ? 0xFFu : 0u;
     } else *status = target_code > 0x1Bu ? 0u : 0xFFu;
     return true;
+}
+
+bool captive_spawn_step_status(uint8_t source, uint8_t target,
+    uint8_t direction, uint16_t target_position,
+    const CaptiveStepRecords *records, uint8_t *status) {
+    return captive_spawn_step_status_mode(source, target, direction,
+        target_position, 3u, records, status);
 }
 
 CaptiveSpawnUpdate captive_spawn_update(uint16_t position, uint16_t target,
@@ -173,12 +189,12 @@ CaptiveSpawnUpdate captive_spawn_update(uint16_t position, uint16_t target,
 bool captive_spawn_check_position(uint8_t source, uint16_t target_position,
     uint16_t direction_word, const CaptiveStepRecords *records,
     const CaptiveSpawnPositionInput *input, CaptiveSpawnPositionResult *result) {
-    if (!input || !result || input->dungeon_mode != 3u ||
+    if (!input || !result ||
         input->target_x != (uint8_t)target_position ||
         input->target_y != (uint8_t)(target_position >> 8u)) return false;
     CaptiveSpawnPositionInput state = *input;
-    if (!captive_spawn_step_status(source, state.cell, (uint8_t)(direction_word & 3u),
-            target_position, records, &state.step_status)) return false;
+    if (!captive_spawn_step_status_mode(source, state.cell, (uint8_t)(direction_word & 3u),
+            target_position, state.dungeon_mode, records, &state.step_status)) return false;
     CaptiveSpawnPositionResult next = captive_spawn_position_result(&state);
     if (next.accepted)
         next.group_flags = (uint8_t)((next.group_flags & 0xFCu) | (direction_word & 3u));

@@ -865,3 +865,16 @@ Mission 0001 route 1 passes this menu-to-dungeon check with local reference
 frames. The separate route checks still report unsupported multiple-instance
 imports for some landing points. Live placement and special-effect handling
 remain incomplete.
+
+### Setup-mode scheduling
+
+LAND now initializes the group schedule for setup modes as well as the final
+dungeon. The bridge passes the CAPPO mode into proximity and cell checks.
+The 6284 oracle covers modes 0 through 3. The old single-instance actor
+presentation is retained when it can be imported, and the complete generated
+schedule is retained in every case. Actor presentation and live placement
+effects still need a unified implementation.
+
+Navigation-only saves discard the dungeon runtime along with the map.
+The route verifier covers multiple-instance landings 60 and 128, isolated
+landing 140, and all 150 Mission 0001 point-table entries in exhaustive mode.

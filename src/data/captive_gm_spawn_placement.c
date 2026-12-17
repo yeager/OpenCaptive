@@ -16,7 +16,7 @@ bool captive_gm_spawn_update_group(
     CaptiveGmSpawnGroup *group, uint8_t *map, size_t map_size,
     uint8_t player_x, uint8_t player_y, const CaptiveStepRecords *records,
     const CaptiveSpawnDispatchResult *dispatch, uint16_t random_word,
-    CaptiveSpawnUpdate *update) {
+    CaptiveSpawnUpdate *update, uint16_t dungeon_mode) {
     static const int dx[4] = {0, -1, 0, 1};
     static const int dy[4] = {-1, 0, 1, 0};
     CaptiveGmSpawnInstance first;
@@ -40,15 +40,15 @@ bool captive_gm_spawn_update_group(
     if (table > module_size || module_size - table < 2u) return false;
     uint16_t target = (uint16_t)(((uint16_t)(uint8_t)ty << 8u) | (uint8_t)tx);
     uint8_t status;
-    if (!captive_spawn_step_status(map[y * 64 + x], target_cell,
-            dispatch->direction, target, records, &status)) return false;
+    if (!captive_spawn_step_status_mode(map[y * 64 + x], target_cell,
+            dispatch->direction, target, dungeon_mode, records, &status)) return false;
     CaptiveSpawnPositionInput input = {
         .cell = target_cell, .step_status = status,
         .group_header = group->header_bytes[0], .group_flags = group->header_bytes[1],
         .candidate = first.candidate_index, .player_x = player_x, .player_y = player_y,
         .target_x = (uint8_t)tx, .target_y = (uint8_t)ty,
         .candidate_flags = (uint16_t)(module[table] | (module[table + 1u] << 8u)),
-        .dungeon_mode = 3u
+        .dungeon_mode = dungeon_mode
     };
     CaptiveSpawnPositionResult check = captive_spawn_position_result(&input);
     CaptiveSpawnUpdate next = captive_spawn_update(group->packed_position, target,
@@ -70,7 +70,7 @@ bool captive_gm_spawn_complete_position(
     const uint8_t *module, size_t module_size, CaptiveGmWork *work,
     CaptiveGmSpawnGroup *group, const uint8_t *map, size_t map_size,
     uint8_t player_x, uint8_t player_y, const CaptiveStepRecords *records,
-    const CaptiveSpawnDispatchResult *dispatch, CaptiveSpawnPositionResult *result) {
+    const CaptiveSpawnDispatchResult *dispatch, CaptiveSpawnPositionResult *result, uint16_t dungeon_mode) {
     static const int dx[4] = {0, -1, 0, 1};
     static const int dy[4] = {-1, 0, 1, 0};
     CaptiveGmSpawnInstance first;
@@ -97,7 +97,7 @@ bool captive_gm_spawn_complete_position(
         .player_x = player_x, .player_y = player_y,
         .target_x = (uint8_t)tx, .target_y = (uint8_t)ty,
         .candidate_flags = (uint16_t)(module[table] | (module[table + 1u] << 8u)),
-        .dungeon_mode = 3u
+        .dungeon_mode = dungeon_mode
     };
     CaptiveSpawnPositionResult next;
     uint16_t target = (uint16_t)(((uint16_t)(uint8_t)ty << 8u) | (uint8_t)tx);
@@ -115,7 +115,7 @@ bool captive_gm_spawn_dispatch_group(
     uint8_t *dispatch_state,
     CaptiveCappoPlacementSlots *slots, CaptiveCappoSpawnInstanceResult *instances,
     size_t capacity, CaptiveCappoPlacementWrites *writes,
-    CaptiveSpawnDispatchResult *dispatch) {
+    CaptiveSpawnDispatchResult *dispatch, uint16_t dungeon_mode) {
     const size_t table = 0x0E3Fu * 16u + 0xA2CFu;
     CaptiveGmSpawnInstance first;
     if (!module || !work || !group || !random_word || !selector_random || !dispatch_state ||
@@ -154,7 +154,7 @@ bool captive_gm_spawn_dispatch_group(
         result.boundary == CAPTIVE_SPAWN_RANGE) {
         uint8_t auxiliary = work->b[CAPTIVE_GM_SECOND_MAP + (size_t)y * 64u + x];
         CaptiveSpawnProximity proximity = captive_spawn_proximity_continue(
-            result.boundary, flags, x, y, player_x, player_y, 3u,
+            result.boundary, flags, x, y, player_x, player_y, dungeon_mode,
             auxiliary, result.dispatch_state);
         result.boundary = proximity.boundary;
         result.dispatch_state = proximity.dispatch_state;
@@ -238,7 +238,7 @@ bool captive_gm_spawn_continue_motion(
     CaptiveGmSpawnGroup *group, uint8_t *map, size_t map_size,
     uint8_t player_x, uint8_t player_y, const CaptiveStepRecords *records,
     const CaptiveSpawnDispatchResult *dispatch, uint16_t random_word,
-    CaptiveSpawnPositionResult *position, CaptiveSpawnUpdate *update) {
+    CaptiveSpawnPositionResult *position, CaptiveSpawnUpdate *update, uint16_t dungeon_mode) {
     if (!work || !group || !dispatch || !position || !update ||
         (dispatch->boundary != CAPTIVE_SPAWN_CHECK_POSITION &&
          dispatch->boundary != CAPTIVE_SPAWN_UPDATE)) return false;
@@ -247,13 +247,13 @@ bool captive_gm_spawn_continue_motion(
     CaptiveSpawnPositionResult check = {0};
     if (dispatch->boundary == CAPTIVE_SPAWN_CHECK_POSITION) {
         if (!captive_gm_spawn_complete_position(module, module_size, work, group,
-                map, map_size, player_x, player_y, records, dispatch, &check))
+                map, map_size, player_x, player_y, records, dispatch, &check, dungeon_mode))
             return false;
         continuation.boundary = CAPTIVE_SPAWN_UPDATE;
         if (check.accepted) continuation.direction = dispatch->check_direction_word & 3u;
     }
     if (!captive_gm_spawn_update_group(module, module_size, work, group, map,
-            map_size, player_x, player_y, records, &continuation, random_word, update)) {
+            map_size, player_x, player_y, records, &continuation, random_word, update, dungeon_mode)) {
         if (dispatch->boundary == CAPTIVE_SPAWN_CHECK_POSITION) {
             work->b[original.record_offset + 5u] = original.header_bytes[1];
             *group = original;

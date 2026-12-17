@@ -387,8 +387,8 @@ def compare_edge_steps(module, library):
 
 
 def compare_steps(module, library):
-    fn = library.captive_spawn_step_status
-    fn.argtypes = [c.c_uint8, c.c_uint8, c.c_uint8, c.c_uint16,
+    fn = library.captive_spawn_step_status_mode
+    fn.argtypes = [c.c_uint8, c.c_uint8, c.c_uint8, c.c_uint16, c.c_uint16,
                    c.POINTER(StepRecords), c.POINTER(c.c_uint8)]
     fn.restype = c.c_bool
     rng = random.Random(6291)
@@ -407,8 +407,9 @@ def compare_steps(module, library):
             for record in bank:
                 record.position = rng.choice((0xffff, position, rng.randrange(2048)))
                 record.state = rng.randrange(256)
+        mode = rng.choice((0, 1, 2, 3, 3))
         status = c.c_uint8()
-        assert fn(source, target, direction, position, c.byref(records), c.byref(status))
+        assert fn(source, target, direction, position, mode, c.byref(records), c.byref(status))
         cpu = Uc(UC_ARCH_X86, UC_MODE_16)
         cpu.mem_map(0, 0x100000)
         cpu.mem_write(cs * 16, module)
@@ -417,7 +418,7 @@ def compare_steps(module, library):
         target_ptr = 0x7cb3 + ty * 64 + tx
         cpu.mem_write(base + source_ptr, bytes((source,)))
         cpu.mem_write(base + target_ptr, bytes((target,)))
-        cpu.mem_write(base + 0x8cfd, b"\x03\x00")
+        cpu.mem_write(base + 0x8cfd, mode.to_bytes(2, "little"))
         for offset, bank in ((0x5ea3, records.code_1b), (0x5eb3, records.code_50)):
             for i, record in enumerate(bank):
                 cpu.mem_write(base + offset - i * 4,

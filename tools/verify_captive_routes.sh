@@ -36,22 +36,23 @@ for expected in 'Native point 136 stranded recovery to orbit passed' \
 done
 echo 'Route 136 dead-end recovery and save/load verified'
 
-# Unsupported landings must fail before replacing the current game state.
-# These are diagnostic route indices for the local Mission 0001 data.
-for route in 60 128 140; do
-    case "$route" in
-        *) reason='GM multiple-instance placement unavailable' ;;
-    esac
-    if output=$(SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
-        "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check "$route" 2>&1); then
-        echo "Unexpectedly accepted unsupported route $route" >&2
-        exit 1
-    fi
-    if ! printf '%s\n' "$output" | grep -F "Native point $route landing: $reason"; then
-        echo "Unexpected failure for route $route" >&2
-        exit 1
-    fi
+# Multiple-instance groups now enter through the runtime schedule.
+for route in 60 128; do
+    OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR="$save_dir" \
+        SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+        "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check "$route"
 done
+
+# Route 140 has an isolated landing and still supports recovery and saving.
+output=$(OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR="$save_dir" \
+    SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+    "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check 140 2>&1) && {
+    echo 'Unexpected immediate passage for route 140' >&2
+    exit 1
+}
+printf '%s\n' "$output" | grep -qF 'Native point 140 save/load round trip passed' || exit 1
+printf '%s\n' "$output" | grep -qF 'Native point 140 route audit: landing has no immediate passage' || exit 1
+echo 'Route 140 isolated landing and save/load verified'
 
 # These original GM maps have no immediately traversable neighbor. LAND and
 # saving must succeed while the movement audit continues to report the gap.

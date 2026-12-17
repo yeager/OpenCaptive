@@ -34,7 +34,7 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_scan(GameState *gs,
             &gs->captive_runtime, module, module_size, &bridge->work, bridge->map,
             sizeof(bridge->map), (uint8_t)gs->party_x, (uint8_t)gs->party_y,
             source_high, &gs->captive_step_records, bridge->instances,
-            sizeof(bridge->instances) / sizeof(bridge->instances[0]), step);
+            sizeof(bridge->instances) / sizeof(bridge->instances[0]), step, gs->captive_gm_cx == 2u ? 1u : gs->captive_gm_cx == 6u ? 2u : 3u);
         if (next == CAPTIVE_RUNTIME_INVALID) {
             gs->captive_runtime = original;
             return CAPTIVE_BRIDGE_INVALID;

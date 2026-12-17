@@ -1928,6 +1928,9 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
     }
     snapshot->mode = STATE_HOLAMAP;
     snapshot->num_levels = 0;
+    /* Navigation saves omit the dungeon and its runtime schedule. */
+    snapshot->captive_runtime_active = 0u;
+    memset(&snapshot->captive_runtime, 0, sizeof(snapshot->captive_runtime));
     snapshot->captive_route_index = 0u;
     snapshot->captive_view_valid = 1u;
     snapshot->captive_view_scale = captive_holamap.navigation.scale;
@@ -2167,19 +2170,15 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     }
     if (!prepared && failure) *failure = "GM map or landing marker rejected";
     if (prepared) {
-        CaptiveImportResult result = combat_import_captive_gm_entities_checked(
-            candidate, &candidate_creatures);
-        prepared = result == CAPTIVE_IMPORT_OK;
-        if (!prepared && failure) {
-            switch (result) {
-                case CAPTIVE_IMPORT_MAP_MISMATCH: *failure = "GM map mismatch"; break;
-                case CAPTIVE_IMPORT_GROUP_TABLE: *failure = "GM group table rejected"; break;
-                case CAPTIVE_IMPORT_MULTIPLE_INSTANCES: *failure = "GM multiple-instance placement unavailable"; break;
-                case CAPTIVE_IMPORT_INSTANCE: *failure = "GM instance rejected"; break;
-                case CAPTIVE_IMPORT_PLACEMENT: *failure = "GM placement rejected"; break;
-                default: *failure = "GM entity records rejected"; break;
-            }
-        }
+        /* Setup groups have variable instance counts. Retain the complete
+         * generated schedule and run it in the corresponding CAPPO mode. */
+        prepared = captive_native_prepare_dungeon_runtime(candidate, NULL);
+        if (!prepared && failure) *failure = "native dungeon runtime initialization failed";
+        /* Preserve the existing single-instance actor presentation where
+         * available. The runtime schedule remains authoritative for all groups,
+         * including groups the legacy presentation cannot represent. */
+        if (prepared)
+            (void)combat_import_captive_gm_entities_checked(candidate, &candidate_creatures);
     }
     if (prepared) {
         DungeonLevel *level = &candidate->levels[0];
@@ -2472,7 +2471,8 @@ static bool captive_native_route_check(GameState *gs,
                            gs->captive_gm_bx == 0u &&
                            gs->captive_gm_cx == 2u &&
                            gs->captive_gm_dx == 0u &&
-                           creatures->num_creatures > 0;
+                           gs->captive_runtime_active &&
+                           gs->captive_runtime.schedule.valid;
     if (entered_mission) {
         unsigned reachable = 0u;
         bool iris_reachable = false;
@@ -3025,7 +3025,7 @@ static bool captive_native_additional_route_check(
         gs->mode != STATE_GAME || gs->party_dir != DIR_SOUTH ||
         gs->captive_gm_ax != handoff.ax || gs->captive_gm_bx != handoff.bx ||
         gs->captive_gm_cx != handoff.cx || gs->captive_gm_dx != handoff.dx ||
-        creatures->num_creatures <= 0)
+        !gs->captive_runtime_active || !gs->captive_runtime.schedule.valid)
         return false;
     if (!captive_native_view_check(gs, atlas, false))
         return captive_route_check_failure(index, "native viewport check failed");
@@ -5002,7 +5002,7 @@ int main(int argc, char *argv[]) {
                 "  --captive-route-43-check Verify the second native landing route\n"
                 "  --captive-route-index-check N Verify an additional native route\n\n"
                 "  --captive-flow-check  Drive the real menu-to-dungeon input path and save/load\n\n"
-                "  --captive-continue-check  Verify Continue from a prior process save at (22,21)\n\n"
+                "  --captive-continue-check  Verify Continue from a prior native dungeon save\n\n"
                 "  --extract-dos-vga <dump> <ppm>  Extract a 320x200 DOS VGA reference frame\n\n"
                 "  --captive-dos-dump <dump>  Decode/reload a real DOSBox-X CAPPO memory image\n"
                 "  --captive-dos-ds <hex>     CAPPO data segment for the dump (default 0E3F)\n"
@@ -5825,6 +5825,15 @@ int main(int argc, char *argv[]) {
                 for (unsigned i = 0; i < 4u; ++i)
                     roster_ok = roster_ok && gs.droids[i].chip_installed &&
                         strcmp(gs.droids[i].name, captive_flow_check_names[i]) == 0;
+                if (roster_ok && gs.num_levels == 1 && gs.current_level == 0 &&
+                    gs.captive_runtime_active && gs.captive_runtime.schedule.valid &&
+                    gs.captive_gm_cx == 0u && gs.captive_route_index == 1u) {
+                    printf("Captive Continue restored native dungeon runtime at (%d,%d)\n",
+                           gs.party_x, gs.party_y);
+                    running = false;
+                    exit_status = 0;
+                    break;
+                }
                 if (gs.num_levels > 0 && gs.current_level == 0 &&
                     gs.party_x == 22 && gs.party_y == 22 &&
                     automap_is_visited(&automap_state, 0, 23, 18) &&
@@ -6524,6 +6533,15 @@ int main(int argc, char *argv[]) {
                 }
                 pushed = captive_flow_push_keys(&keys[direction], 1u);
                 if (pushed) captive_flow_check_stage = 91u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 91u &&
+                       (gs.paused || gs.mode != STATE_GAME)) {
+                fprintf(stderr, "Native dungeon movement interrupted: mode=%d paused=%d "
+                        "runtime_event=%d position=(%d,%d)\n", gs.mode, gs.paused,
+                        gs.captive_runtime.event_pending, gs.party_x, gs.party_y);
+                running = false;
+                exit_status = 1;
+                break;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 91u &&
                        (gs.party_x != captive_flow_check_saved_x ||

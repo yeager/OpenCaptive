@@ -39,7 +39,7 @@ static int check_runtime(const uint8_t *module, size_t module_size,
             CaptiveDungeonRuntimeStep step;
             CaptiveDungeonRuntimeResult result = captive_dungeon_runtime_next(
                 &runtime, module, module_size, work, work->b + CAPTIVE_GM_OUTPUT_MAP,
-                2048u, x, y, 0u, &records, instances, 512u, &step);
+                2048u, x, y, 0u, &records, instances, 512u, &step, 3u);
             if (result == CAPTIVE_RUNTIME_DONE) break;
             if (result == CAPTIVE_RUNTIME_INVALID || result == CAPTIVE_RUNTIME_EVENT) {
                 fprintf(stderr, "Runtime stopped at tick %u after %zu groups (%s)\n",
@@ -156,7 +156,7 @@ int main(int argc, char **argv) {
             ok = captive_gm_spawn_dispatch_group(module, module_size, work, group,
                 (uint8_t)player_x, (uint8_t)player_y, 0u, &random_word,
                 &selector_random, &dispatch_state, &slots, instances, 512u,
-                &writes, &dispatch);
+                &writes, &dispatch, 3u);
             if (ok) {
                 static const int codes[] = {CAPTIVE_SPAWN_SPECIAL, CAPTIVE_SPAWN_CHECK_POSITION,
                     CAPTIVE_SPAWN_DIAGONAL, CAPTIVE_SPAWN_RANGE,
@@ -172,7 +172,7 @@ int main(int argc, char **argv) {
                     if (!captive_gm_spawn_continue_motion(module, module_size, work, group,
                             work->b + CAPTIVE_GM_OUTPUT_MAP, 2048u, (uint8_t)player_x,
                             (uint8_t)player_y, &records, &dispatch, random_word,
-                            &position, &update)) {
+                            &position, &update, 3u)) {
                         if (checked) ++position_unavailable;
                         else ++update_unavailable;
                     } else {

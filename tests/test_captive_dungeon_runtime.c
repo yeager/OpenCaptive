@@ -125,7 +125,7 @@ int main(void) {
     for (;;) {
         CaptiveDungeonRuntimeResult result = captive_dungeon_runtime_next(&runtime,
             module, 0x19000u, work, work->b + CAPTIVE_GM_OUTPUT_MAP, 2048u,
-            20u, 10u, 0u, &records, instances, 512u, &step);
+            20u, 10u, 0u, &records, instances, 512u, &step, 3u);
         if (result == CAPTIVE_RUNTIME_DONE) break;
         assert(result == CAPTIVE_RUNTIME_EVENT);
         uint8_t snapshot[CAPTIVE_DUNGEON_RECORD_CAPACITY + 300u];
@@ -136,7 +136,7 @@ int main(void) {
         assert(step.group.record_offset == groups[events].record_offset);
         assert(captive_dungeon_runtime_next(&runtime, module, 0x19000u, work,
             work->b + CAPTIVE_GM_OUTPUT_MAP, 2048u, 20u, 10u, 0u,
-            &records, instances, 512u, &step) == CAPTIVE_RUNTIME_INVALID);
+            &records, instances, 512u, &step, 3u) == CAPTIVE_RUNTIME_INVALID);
         assert(captive_dungeon_runtime_acknowledge(&runtime));
         assert(!captive_dungeon_runtime_acknowledge(&runtime));
         if (events == 0u) {
@@ -159,7 +159,7 @@ int main(void) {
     assert(captive_dungeon_runtime_begin(&runtime));
     assert(captive_dungeon_runtime_next(&runtime, module, 0x19000u, work,
         work->b + CAPTIVE_GM_OUTPUT_MAP, 2048u, 20u, 10u, 0u,
-        &records, instances, 512u, &step) == CAPTIVE_RUNTIME_DONE);
+        &records, instances, 512u, &step, 3u) == CAPTIVE_RUNTIME_DONE);
     free(module);
     free(work);
     return 0;

@@ -66,6 +66,10 @@ CaptiveSpawnPositionResult captive_spawn_position_result(
 
 /* CAPPO 6291 in dungeon mode 3. Source and target are the raw map bytes
  * before masking. The record position is the target's y:x word. */
+/* CAPPO 6284 uses a separate cell classification outside dungeon mode 3. */
+bool captive_spawn_step_status_mode(uint8_t source, uint8_t target,
+    uint8_t direction, uint16_t target_position, uint16_t dungeon_mode,
+    const CaptiveStepRecords *records, uint8_t *status);
 bool captive_spawn_step_status(uint8_t source, uint8_t target,
     uint8_t direction, uint16_t target_position,
     const CaptiveStepRecords *records, uint8_t *status);

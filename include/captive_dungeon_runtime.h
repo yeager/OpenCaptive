@@ -59,7 +59,7 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
     CaptiveGmWork *work, uint8_t *map, size_t map_size,
     uint8_t player_x, uint8_t player_y, uint8_t source_high,
     const CaptiveStepRecords *records, CaptiveCappoSpawnInstanceResult *instances,
-    size_t capacity, CaptiveDungeonRuntimeStep *step);
+    size_t capacity, CaptiveDungeonRuntimeStep *step, uint16_t dungeon_mode);
 /* Snapshot only between external effects. The live map is saved separately.
  * Decode validates group layout against the regenerated level. */
 size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *runtime,

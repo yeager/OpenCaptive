@@ -67,7 +67,7 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
     CaptiveGmWork *work, uint8_t *map, size_t map_size,
     uint8_t player_x, uint8_t player_y, uint8_t source_high,
     const CaptiveStepRecords *records, CaptiveCappoSpawnInstanceResult *instances,
-    size_t capacity, CaptiveDungeonRuntimeStep *step) {
+    size_t capacity, CaptiveDungeonRuntimeStep *step, uint16_t dungeon_mode) {
     if (!r || r->event_pending || !module || !work || !map || map_size < 2048u || !records ||
         !instances || !step || player_x >= 64u || player_y >= 32u)
         return CAPTIVE_RUNTIME_INVALID;
@@ -80,7 +80,7 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
         !captive_gm_spawn_dispatch_group(module, module_size, work, &next.group,
             player_x, player_y, source_high, &r->schedule.clock.random_word,
             &r->selector_random, &r->dispatch_state, &r->slots, instances,
-            capacity, &next.writes, &next.dispatch))
+            capacity, &next.writes, &next.dispatch, dungeon_mode))
         return CAPTIVE_RUNTIME_INVALID;
     bool event = next.writes.written != 0u;
     if (next.dispatch.boundary == CAPTIVE_SPAWN_SPECIAL) {
@@ -104,7 +104,7 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
         next.dispatch.boundary == CAPTIVE_SPAWN_UPDATE) {
         if (!captive_gm_spawn_continue_motion(module, module_size, work, &next.group,
                 map, map_size, player_x, player_y, records, &next.dispatch,
-                r->schedule.clock.random_word, &next.position, &next.motion))
+                r->schedule.clock.random_word, &next.position, &next.motion, dungeon_mode))
             return CAPTIVE_RUNTIME_INVALID;
         next.has_motion = true;
         /* 962A jumps to the same 9666 group finalization as a move or turn. */
