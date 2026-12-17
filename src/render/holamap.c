@@ -361,6 +361,31 @@ bool holamap_focus_discovery(Holamap *hm, uint8_t marker_type) {
     return true;
 }
 
+/* Select a scale-zero cursor position on the current keyboard pan lattice
+ * where possible. CAPPO quantizes world coordinates into point cells. */
+static bool holamap_focus_reserved_axis(uint16_t center, uint16_t old,
+                                       int16_t point, uint16_t *result) {
+    if (!result || point == INT16_MIN) return false;
+    for (unsigned pass = 0u; pass < 2u; ++pass) {
+        bool found = false;
+        int32_t best_distance = INT32_MAX;
+        for (int32_t world = -0x2800; world <= 0x2800; ++world) {
+            uint16_t cursor = (uint16_t)(center + world);
+            if (pass == 0u && ((uint16_t)(cursor - old) & 3u)) continue;
+            if (holamap_cappo_point_coordinate(cursor, center, 0u) != point) continue;
+            int32_t distance = world + (int32_t)point;
+            if (distance < 0) distance = -distance;
+            if (distance < best_distance) {
+                best_distance = distance;
+                *result = cursor;
+                found = true;
+            }
+        }
+        if (found) return true;
+    }
+    return false;
+}
+
 bool holamap_focus_landing_route(Holamap *hm, uint16_t point_index) {
     if (!hm || !hm->navigation_points_valid || hm->navigation.scale > 8u ||
         point_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT)
@@ -370,23 +395,12 @@ bool holamap_focus_landing_route(Holamap *hm, uint16_t point_index) {
         Holamap candidate = *hm;
         candidate.focused_discovery = 0u;
         while (candidate.navigation.scale) holamap_zoom_in(&candidate);
-        bool found_x = false, found_y = false;
-        for (int32_t w = -0x2800; w <= 0x2800 && (!found_x || !found_y); ++w) {
-            uint16_t x = (uint16_t)(CAPPO_NAVIGATION_CURSOR_X + w);
-            uint16_t y = (uint16_t)(CAPPO_NAVIGATION_CURSOR_Y + w);
-            if (!found_x && holamap_cappo_point_coordinate(x, CAPPO_NAVIGATION_CURSOR_X, 0u) ==
-                candidate.navigation_points.reserved.x) {
-                candidate.navigation.x = x;
-                found_x = true;
-            }
-            if (!found_y && holamap_cappo_point_coordinate(y, CAPPO_NAVIGATION_CURSOR_Y, 0u) ==
-                candidate.navigation_points.reserved.y) {
-                candidate.navigation.y = y;
-                found_y = true;
-            }
-        }
         uint16_t resolved;
-        if (!found_x || !found_y || !holamap_lookup_point(&candidate, &resolved) || resolved)
+        if (!holamap_focus_reserved_axis(CAPPO_NAVIGATION_CURSOR_X, candidate.navigation.x,
+                candidate.navigation_points.reserved.x, &candidate.navigation.x) ||
+            !holamap_focus_reserved_axis(CAPPO_NAVIGATION_CURSOR_Y, candidate.navigation.y,
+                candidate.navigation_points.reserved.y, &candidate.navigation.y) ||
+            !holamap_lookup_point(&candidate, &resolved) || resolved)
             return false;
         *hm = candidate;
         return true;

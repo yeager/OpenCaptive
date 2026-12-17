@@ -407,6 +407,30 @@ static void test_focus_landing_at_pan_lattice_boundary(void) {
     assert(holamap_landing_point_under_cursor(&hm, 1u));
 }
 
+static void test_reserved_focus_preserves_pan_lattice(void) {
+    Holamap hm;
+    CaptiveNavigationPointSets points = {0};
+    holamap_init(&hm, 1u);
+    hm.navigation.scale = 0u;
+    hm.navigation.x = 73u;
+    hm.navigation.y = 58u;
+    points.reserved = (CaptiveNavigationPoint){-512, -4608};
+    points.reserved_valid = true;
+    holamap_set_navigation_points(&hm, &points);
+    assert(holamap_focus_landing_route(&hm, 0u));
+    assert((hm.navigation.x & 3u) == 1u && (hm.navigation.y & 3u) == 2u);
+    uint16_t index = UINT16_MAX;
+    assert(holamap_route_point_under_cursor(&hm, &index) && index == 0u);
+    holamap_apply_navigation_action(&hm, CAPTIVE_NAV_ACTION_RIGHT);
+    holamap_apply_navigation_action(&hm, CAPTIVE_NAV_ACTION_LEFT);
+    assert(holamap_route_point_under_cursor(&hm, &index) && index == 0u);
+    points.reserved.x = INT16_MIN;
+    holamap_set_navigation_points(&hm, &points);
+    uint16_t x = hm.navigation.x, y = hm.navigation.y;
+    assert(!holamap_focus_landing_route(&hm, 0u));
+    assert(hm.navigation.x == x && hm.navigation.y == y);
+}
+
 static void test_browse_discovered_routes(void) {
     Holamap hm;
     CaptiveNavigationPointSets points = {0};
@@ -1303,6 +1327,7 @@ int main(int argc, char **argv) {
     test_landing_target_resolves_set_b_and_duplicate_precedence();
     test_focus_selected_landing_route();
     test_focus_landing_at_pan_lattice_boundary();
+    test_reserved_focus_preserves_pan_lattice();
     test_browse_discovered_routes();
     test_landing_label_uses_discovery_and_point_index();
     test_probe_focus_follows_zoom_until_manual_pan();
