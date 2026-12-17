@@ -5335,3 +5335,7 @@ selected.
 
 Dungeon exit checks now require enough party power to cross an opened door.
 An exhausted party no longer counts that door as an immediately usable exit.
+
+When a native flight reaches orbit, the map returns to the selected landing
+route if the player panned or zoomed away during transit. The SDL flow check
+uses the map buttons during flight and verifies the arrival cursor.

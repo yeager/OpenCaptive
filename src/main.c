@@ -8701,7 +8701,16 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
-                /* Click the native status line to focus the selected route. */
+                /* Move away first so the status line must focus the route. */
+                pushed = captive_flow_push_canvas_click(&renderer, 201.5f, 114.5f);
+                if (pushed) captive_flow_check_stage = 204u;
+            } else if (captive_continue_check_requested &&
+                       captive_flow_check_stage == 204u && gs.mode == STATE_ORBIT) {
+                if (!captive_holamap.navigation.scale) {
+                    fprintf(stderr, "Could not zoom away from the landing route\n");
+                    running = false; exit_status = 1; break;
+                }
+                /* The first status click focuses the selected route. */
                 pushed = captive_flow_push_canvas_click(&renderer, 160.5f, 193.5f);
                 if (pushed) captive_flow_check_stage = 62u;
             } else if (captive_continue_check_requested &&
@@ -9397,10 +9406,35 @@ int main(int argc, char *argv[]) {
                 }
                 const SDL_Keycode keys[] = {SDLK_KP_7};
                 pushed = captive_flow_push_keys(keys, 1u);
-                if (pushed) captive_flow_check_stage = 21u;
+                if (pushed) captive_flow_check_stage = 202u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 202u && gs.mode == STATE_SPACE_FLIGHT) {
+                captive_flow_flight_view_scale = captive_holamap.navigation.scale;
+                pushed = captive_flow_push_canvas_button(&renderer,
+                                                         captive_flow_flight_view_scale ? 251.5f : 201.5f, 114.5f,
+                                                         SDL_BUTTON_LEFT) &&
+                         captive_flow_push_canvas_button(&renderer, 201.5f, 94.5f,
+                                                         SDL_BUTTON_LEFT);
+                if (pushed) captive_flow_check_stage = 203u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 203u && gs.mode == STATE_SPACE_FLIGHT) {
+                if (captive_holamap.navigation.scale == captive_flow_flight_view_scale ||
+                    captive_native_flight.route_index != 1u) {
+                    fprintf(stderr, "Native flight pointer navigation failed: scale=%u route=%u\n",
+                            captive_holamap.navigation.scale, captive_native_flight.route_index);
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_check_stage = 21u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 21u && gs.mode == STATE_ORBIT &&
                        !captive_flow_help_orbit_checked) {
+                uint16_t route;
+                if (captive_holamap.navigation.scale != 0u ||
+                    !holamap_route_point_under_cursor(&captive_holamap, &route) ||
+                    route != captive_native_flight.route_index) {
+                    fprintf(stderr, "Native arrival failed to refocus the landing route\n");
+                    running = false; exit_status = 1; break;
+                }
                 const SDL_Keycode keys[] = {SDLK_H};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 142u;
@@ -9613,6 +9647,7 @@ int main(int argc, char *argv[]) {
                 keys[count++] = SDLK_A;
                 for (unsigned i = 0; i < 5u; ++i)
                     keys[count++] = SDLK_W;
+                keys[count++] = SDLK_L;
                 keys[count++] = SDLK_RETURN;
                 if (pushed) pushed = captive_flow_push_keys(keys, count);
                 if (pushed) {
@@ -10528,6 +10563,15 @@ int main(int argc, char *argv[]) {
                     captive_native_flight_active = false;
                     captive_orbit_arrived = true;
                     gs.mode = STATE_ORBIT;
+                    /* Panning during transit can move the cursor away from
+                     * the destination. Restore the landing view on arrival. */
+                    uint16_t cursor_route;
+                    if (captive_holamap.navigation.scale != 0u ||
+                        !holamap_route_point_under_cursor(&captive_holamap, &cursor_route) ||
+                        cursor_route != captive_native_flight.route_index)
+                        (void)holamap_focus_landing_route(&captive_holamap,
+                                                         captive_native_flight.route_index);
+                    captive_holamap.flight_target_index = captive_native_flight.route_index;
                     printf("Native CAPPO flight reached verified orbit phase "
                            "for route %u\n",
                            captive_native_flight.route_index);
