@@ -411,6 +411,54 @@ static void test_captive_holomap_round_trip(void) {
     assert(!save_game(&saved, &creatures, &puzzles, save_path));
 }
 
+static void test_captive_reveal_checkpoint(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    saved.mode = STATE_HOLAMAP;
+    saved.num_levels = 0;
+    saved.captive_view_valid = 1u;
+    saved.captive_reveal_mask = (uint16_t)(saved.captive_discovery_mask | 2u);
+    saved.captive_reveal_symbol_mode = 0xffu;
+    saved.captive_reveal_symbol_limit = 0x97u;
+    saved.captive_reveal_focus = 2u;
+    CaptiveNavigationReveal *reveal = &saved.captive_saved_reveal;
+    captive_navigation_reveal_start(reveal, 65530u, 50u, 100u, 140u);
+    assert(!captive_navigation_reveal_tick(reveal));
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    CaptiveNavigationReveal restored = loaded.captive_saved_reveal;
+    CaptiveNavigationReveal expected = *reveal;
+    for (unsigned tick = 0; tick < 200u; ++tick) {
+        bool a = captive_navigation_reveal_tick(&expected);
+        bool b = captive_navigation_reveal_tick(&restored);
+        assert(a == b && expected.active == restored.active &&
+               expected.x == restored.x && expected.y == restored.y &&
+               expected.remaining == restored.remaining);
+        if (a) break;
+        assert(tick < 199u);
+    }
+    /* Include zero distance and the signed-word boundary in both axes. */
+    static const uint16_t targets[][2] = {{0u, 0u}, {0x8000u, 0u},
+        {0u, 0x8000u}, {0x7fffu, 0xffffu}, {1u, 0x7fffu}};
+    for (size_t i = 0; i < sizeof(targets) / sizeof(targets[0]); ++i) {
+        captive_navigation_reveal_start(reveal, 0u, 0u, targets[i][0], targets[i][1]);
+        assert(save_game(&saved, &creatures, &puzzles, save_path));
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        assert(loaded.captive_saved_reveal.remaining == reveal->remaining &&
+               loaded.captive_saved_reveal.step_x == reveal->step_x &&
+               loaded.captive_saved_reveal.step_y == reveal->step_y);
+    }
+    reveal->remaining = 0x8001u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    reveal->remaining = 0u;
+    reveal->step_x = 0x10001u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    reveal->step_x = reveal->step_y = 0u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+}
+
 static void test_captive_orbit_round_trip(void) {
     static GameState saved, loaded;
     CreatureList creatures = {0}, loaded_creatures = {0};
@@ -2443,6 +2491,7 @@ int main(void) {
     test_round_trip();
     test_native_captive_landing_round_trip();
     test_captive_holomap_round_trip();
+    test_captive_reveal_checkpoint();
     test_captive_orbit_round_trip();
     test_captive_transit_round_trip();
     test_flight_checkpoints_resume();

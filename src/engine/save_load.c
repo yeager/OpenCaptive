@@ -299,8 +299,16 @@ static bool read_saved_orbit(FILE *f, GameState *gs) {
 /* A reveal destination differs from the current map only in its view and mask. */
 static bool valid_saved_reveal(const GameState *gs) {
     const CaptiveNavigationReveal *r = &gs->captive_saved_reveal;
+    /* Each active reveal starts with a signed 16-bit distance and advances
+     * along its dominant axis by exactly one 16.16 unit per substep. */
+    bool x_dominant = r->step_x == 0x10000u || r->step_x == 0xffff0000u;
+    bool y_dominant = r->step_y == 0x10000u || r->step_y == 0xffff0000u;
+    bool x_bounded = r->step_x <= 0x10000u || r->step_x >= 0xffff0000u;
+    bool y_bounded = r->step_y <= 0x10000u || r->step_y >= 0xffff0000u;
     return !r->active ||
-        (gs->game_type == GAME_CAPTIVE && gs->num_levels == 0 &&
+        (r->remaining <= 0x8000u && x_bounded && y_bounded &&
+         (x_dominant || y_dominant) &&
+         gs->game_type == GAME_CAPTIVE && gs->num_levels == 0 &&
          gs->captive_view_valid && gs->captive_reveal_scale <= 8u &&
          gs->captive_reveal_mask <= 0x07FFu &&
          (gs->captive_reveal_mask & gs->captive_discovery_mask) == gs->captive_discovery_mask &&
