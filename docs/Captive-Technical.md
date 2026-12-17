@@ -4001,3 +4001,5 @@ focuses that route at landing zoom. Other clicks retain the normal centering
 behavior. Dragging continues to pan. Focusing a marker does not start a flight
 or land the party. Overlapping markers use the nearest selectable origin and
 table order breaks ties.
+The SDL flow check clicks a projected route marker and verifies the resulting
+landing cursor through the normal event handler.

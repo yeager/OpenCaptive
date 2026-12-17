@@ -7996,6 +7996,8 @@ int main(int argc, char *argv[]) {
     bool captive_flow_focus_checked = false;
     uint32_t captive_flow_focus_tick = 0u;
     uint16_t captive_flow_expected_browse = 0u;
+    uint16_t captive_flow_expected_click = 0u;
+    bool captive_flow_click_checked = false;
     Holamap captive_flow_before_browse;
     CaptiveDosNavigationState captive_flow_saved_navigation = {0};
     uint16_t captive_flow_saved_discovery = 0u;
@@ -8440,6 +8442,30 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                if (!captive_flow_click_checked) {
+                    unsigned index = captive_flow_expected_browse;
+                    if (!index || index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT) {
+                        fprintf(stderr, "Native route marker index is invalid\n");
+                        running = false; exit_status = 1; break;
+                    }
+                    bool a = index <= CAPTIVE_NAVIGATION_POINT_A_COUNT;
+                    size_t i = a ? index - 1u : index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u;
+                    CaptiveNavigationPoint p = a ? captive_holamap.navigation_points.set_a[i]
+                                                 : captive_holamap.navigation_points.set_b[i];
+                    CaptiveDosNavigationMapPoint point = {.world_x = p.x, .world_y = p.y};
+                    CaptiveDosNavigationScreenPoint projected;
+                    if (!captive_dos_navigation_points_project(&point, 1u,
+                            &captive_holamap.navigation, &projected, 1u) || !projected.visible ||
+                        !holamap_pick_landing_route(&captive_holamap, 3 + projected.x,
+                            35 + projected.y, &captive_flow_expected_click)) {
+                        fprintf(stderr, "Native route marker cannot be clicked\n");
+                        running = false; exit_status = 1; break;
+                    }
+                    pushed = captive_flow_push_canvas_click(&renderer,
+                        3.5f + projected.x, 35.5f + projected.y);
+                    if (pushed) captive_flow_check_stage = 146u;
+                    continue;
+                }
                 captive_holamap = captive_flow_before_browse;
                 /* Exercise probe-focus persistence through the real save
                  * path without changing the later route diagnostic. */
@@ -8460,6 +8486,15 @@ int main(int argc, char *argv[]) {
                 pushed = captive_flow_push_canvas_button(
                     &renderer, 275.5f, 114.5f, SDL_BUTTON_RIGHT);
                 if (pushed) captive_flow_check_stage = 55u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 146u && gs.mode == STATE_HOLAMAP) {
+                if (!holamap_landing_point_under_cursor(&captive_holamap,
+                                                       captive_flow_expected_click)) {
+                    fprintf(stderr, "Native route marker click failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_click_checked = true;
+                captive_flow_check_stage = 46u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 55u && captive_disk_dialog.open) {
                 captive_flow_disk_open_ms = SDL_GetTicks();
