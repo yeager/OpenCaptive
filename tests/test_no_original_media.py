@@ -11,7 +11,8 @@ class MediaGuardTests(unittest.TestCase):
     def test_paths(self):
         for path in ("data/CAPPO.ExE", "assets/captive/frame.png",
                      "local/reference-frames/frame.png", "saves/game.SAV",
-                     ".opencaptive/anything", "assets/menu/game-cover.png"):
+                     ".opencaptive/anything", "assets/menu/game-cover.png",
+                     "docs/screenshot.PNG", "recordings/game.MP4", "audio/local.wav"):
             self.assertTrue(is_local_media_path(path), path)
         for path in ("src/main.c", "assets/icon.svg", "docs/Game-Preservation.md"):
             self.assertFalse(is_local_media_path(path), path)

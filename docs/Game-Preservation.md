@@ -4,7 +4,8 @@
 
 Before pushing, run `python3 tools/check_no_original_media.py` from the
 repository root. It checks paths in the Git index for local media, saves and
-reference captures. CI runs the same check. It cannot recognize original data
+reference captures, including common image, audio and video formats anywhere
+in the tree. CI runs the same check. Path checks cannot recognize original data
 renamed to an unrelated filename, so review staged changes as well.
 For a local comparison against owned files, add
 `--local-data /path/to/local/data`. This compares SHA-256 hashes of regular

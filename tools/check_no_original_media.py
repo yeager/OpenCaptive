@@ -12,7 +12,8 @@ import sys
 
 MEDIA_SUFFIXES = frozenset(
     ".adf .anm .bat .bin .ctv .dat .dms .dsk .exe .img .iso .lha .lzh "
-    ".mid .ocsv .pl4 .pl5 .ppm .rom .sav .save .st .zip .7z".split()
+    ".mid .ocsv .pl4 .pl5 .ppm .rom .sav .save .st .zip .7z "
+    ".png .jpg .jpeg .bmp .gif .tif .tiff .webp .wav .ogg .mp3 .flac .mp4 .mov .avi .mkv".split()
 )
 LOCAL_DIRECTORIES = frozenset(
     {".opencaptive", "reference-frames", "gamedata", "captivedebug", "captive-save-work"}
