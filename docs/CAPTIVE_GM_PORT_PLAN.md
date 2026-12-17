@@ -1049,3 +1049,9 @@ The local movement oracle checks all direct codes, directions and baseline
 marker combinations. Legacy maps without a live runtime retain their
 previous marked-floor compatibility behavior. The comparison uses floor
 cells and does not establish the behavior of opened doors or iris panels.
+
+### Held dungeon controls
+
+Native dungeon turns on A/D, the arrow keys and keypad 7/9 now share the
+movement repeat clock. Keypad movement and turns are recorded using their
+corresponding replay actions. The SDL keyboard test covers held-key lookup.

@@ -1361,12 +1361,12 @@ static bool parse_resolution_option(const char *text, int *width, int *height) {
 static bool replay_encode_key(SDL_Keycode key, uint8_t *action) {
     if (!action) return false;
     switch (key) {
-        case SDLK_W: case SDLK_UP: *action = 1; return true;
-        case SDLK_S: case SDLK_DOWN: *action = 2; return true;
-        case SDLK_Q: *action = 3; return true;
-        case SDLK_E: *action = 4; return true;
-        case SDLK_A: case SDLK_LEFT: *action = 5; return true;
-        case SDLK_D: case SDLK_RIGHT: *action = 6; return true;
+        case SDLK_W: case SDLK_UP: case SDLK_KP_8: *action = 1; return true;
+        case SDLK_S: case SDLK_DOWN: case SDLK_KP_2: *action = 2; return true;
+        case SDLK_Q: case SDLK_KP_4: *action = 3; return true;
+        case SDLK_E: case SDLK_KP_6: *action = 4; return true;
+        case SDLK_A: case SDLK_LEFT: case SDLK_KP_7: *action = 5; return true;
+        case SDLK_D: case SDLK_RIGHT: case SDLK_KP_9: *action = 6; return true;
         case SDLK_M: *action = 7; return true;
         case SDLK_I: *action = 8; return true;
         case SDLK_T: *action = 9; return true;

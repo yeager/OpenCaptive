@@ -5,9 +5,9 @@ int main(void) {
     assert(SDL_Init(SDL_INIT_EVENTS));
     bool state[SDL_SCANCODE_COUNT] = {false};
     const SDL_Keycode keys[] = {
-        SDLK_KP_8, SDLK_KP_2, SDLK_KP_4, SDLK_KP_6,
+        SDLK_KP_8, SDLK_KP_2, SDLK_KP_4, SDLK_KP_6, SDLK_KP_7, SDLK_KP_9,
         SDLK_UP, SDLK_DOWN, SDLK_LEFT, SDLK_RIGHT,
-        SDLK_W, SDLK_S, SDLK_Q, SDLK_E
+        SDLK_W, SDLK_S, SDLK_Q, SDLK_E, SDLK_A, SDLK_D
     };
     assert(!captive_native_held_movement(NULL, 0));
     assert(!captive_native_held_movement(state, SDL_SCANCODE_COUNT));
@@ -20,7 +20,7 @@ int main(void) {
         assert(!captive_native_held_movement(state, (int)scan));
         state[scan] = false;
     }
-    assert(!captive_native_movement_key(SDLK_KP_7));
+    assert(!captive_native_movement_key(SDLK_KP_5));
     assert(!captive_native_movement_key(SDLK_F5));
     const SDL_Keycode pan_keys[] = {
         SDLK_UP, SDLK_W, SDLK_KP_8, SDLK_DOWN, SDLK_S, SDLK_KP_2,
