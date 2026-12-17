@@ -2398,6 +2398,13 @@ static void test_captive_openable_door_exit(void) {
                 assert(game_state_can_enter_after_opening_door(gs, dx[direction], dy[direction]) ==
                        ((code & 3u) == ((4u - direction) & 3u)));
                 assert(adjacent->type == CELL_DOOR && gs->party_x == 10 && gs->party_y == 10);
+                gs->party_dir = (Direction)direction;
+                bool expected = (code & 3u) == ((4u - direction) & 3u);
+                assert(game_state_captive_open_door(gs) == expected);
+                assert(adjacent->type == (expected ? CELL_FLOOR : CELL_DOOR));
+                assert(adjacent->captive_code == (uint8_t)(code | marker));
+                if (expected) assert(game_state_can_move_party(gs, dx[direction], dy[direction]));
+                adjacent->type = CELL_DOOR;
             }
         }
     }
@@ -2409,7 +2416,7 @@ static void test_captive_openable_door_exit(void) {
     door->captive_code = 0x93u;
     assert(game_state_can_enter_after_opening_door(gs, 1, 0));
     gs->party_dir = DIR_EAST;
-    combat_interact(gs, NULL);
+    assert(game_state_captive_open_door(gs));
     assert(door->type == CELL_FLOOR && door->captive_code == 0x93u);
     assert(game_state_can_move_party(gs, 1, 0));
     door->type = CELL_DOOR;

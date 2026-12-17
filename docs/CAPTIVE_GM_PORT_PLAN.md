@@ -1009,3 +1009,11 @@ The optional minimap uses the native visited-cell flags even when the
 custom automap option is disabled. Unvisited cells remain hidden unless
 `reveal_map` is enabled. Loading reconstructs the automap from saved flags
 and clears stale entries from the previous session.
+
+### Native GM door interaction
+
+Adjacent GM doors open only from their encoded direction. The native cell
+retains its original code and provenance while its runtime type becomes
+floor. Tests cover each facing and marker combination. Additional original
+return-phase checks and location-record side effects remain to be verified
+and implemented.

@@ -4739,6 +4739,15 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                     open_captive_shop(gs, gs->current_level);
                     return;
                 }
+                if (gs->game_type == GAME_CAPTIVE && cell_before == CELL_DOOR &&
+                    cur->cells[ty][tx].gm_source_type != UINT16_MAX &&
+                    (cur->cells[ty][tx].gm_source_type & 0xFFu) == 0x22u) {
+                    if (game_state_captive_open_door(gs)) {
+                        sfx_play(&sfx, SFX_DOOR_OPEN);
+                        door_flash_ttl = 4;
+                    }
+                    return;
+                }
                 combat_interact(gs, &item_db);
                 if (gs->generators_destroyed > gen_before) {
                     sfx_play(&sfx, SFX_GENERATOR);

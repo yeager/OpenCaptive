@@ -497,6 +497,17 @@ bool game_state_can_enter_after_opening_door(const GameState *gs, int dx, int dy
            (cell->captive_code & 3u) == captive_raw_direction(facing);
 }
 
+bool game_state_captive_open_door(GameState *gs) {
+    if (!gs || gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST)
+        return false;
+    static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+    int sx = dx[gs->party_dir], sy = dy[gs->party_dir];
+    if (!game_state_can_enter_after_opening_door(gs, sx, sy)) return false;
+    gs->levels[gs->current_level].cells[gs->party_y + sy][gs->party_x + sx].type =
+        CELL_FLOOR;
+    return true;
+}
+
 bool game_state_move_party(GameState *gs, int dx, int dy) {
     if (!game_state_can_move_party(gs, dx, dy)) return false;
     return game_state_relocate_party(gs, gs->party_x + dx, gs->party_y + dy);

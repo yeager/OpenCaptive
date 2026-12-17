@@ -306,6 +306,8 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy);
 /* True for an adjacent native GM door openable from this side.
  * Occupancy is checked separately by the caller. */
 bool game_state_can_enter_after_opening_door(const GameState *gs, int dx, int dy);
+/* Open the adjacent GM door only from its encoded facing. */
+bool game_state_captive_open_door(GameState *gs);
 bool game_state_move_party(GameState *gs, int dx, int dy);
 /* Relocate after the caller validates a teleport or rollback destination.
  * Keeps Captive's live map marker synchronized with the party position. */
