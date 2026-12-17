@@ -1171,7 +1171,7 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
                     return false;
                 if (!valid_gm_source_metadata(&gs->levels[level].cells[y][x],
                         gs->captive_runtime_active && gs->captive_runtime.return_clock.phase >= 2u &&
-                        gs->captive_runtime.return_clock.phase <= 3u))
+                        gs->captive_runtime.return_clock.phase <= 4u))
                     return false;
             }
         }
@@ -1655,7 +1655,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                 if (!valid_gm_source_metadata(&restored->levels[level].cells[y][x],
                         restored->captive_runtime_active &&
                         restored->captive_runtime.return_clock.phase >= 2u &&
-                        restored->captive_runtime.return_clock.phase <= 3u)) LOAD_FAIL();
+                        restored->captive_runtime.return_clock.phase <= 4u)) LOAD_FAIL();
     for (int i = 0; i < restored_creatures.num_creatures; ++i)
         if (!valid_creature_position(restored, restored_creatures.creatures[i].level,
                 restored_creatures.creatures[i].x, restored_creatures.creatures[i].y) ||

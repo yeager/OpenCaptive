@@ -1238,3 +1238,10 @@ The committed 0x22/0x23 passage change also updates the native cell type
 to floor. Previously a generated wall could retain its collision type after
 its raw code changed to 0x20/0x21. The transactional runtime test now checks
 both representations after the tick.
+
+### Saving during the return camera phase
+
+The carved map remains live during return phase four. Save validation
+accepts the same recorded map changes in that phase as in phases two
+and three. The save test checks a round trip during phase four and still
+rejects changes outside the accepted set.
