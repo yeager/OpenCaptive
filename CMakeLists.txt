@@ -460,6 +460,8 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_captive_navigation_probe.py)
     add_test(NAME captive_landing_candidates
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_captive_landing_candidates.py)
+    add_test(NAME captive_gm_image
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_captive_gm_image.py)
     add_test(NAME captive_landing_audit
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_audit_captive_landings.py)
     add_test(NAME po_catalogs

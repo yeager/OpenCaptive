@@ -172,6 +172,9 @@ run the following with a local GM executable and four handoff words.
 python3 tools/verify_captive_gm_map.py LOCAL_GM_EXE BUILD_DIR/captive_gm_map_fingerprint AX BX CX DX
 ```
 
+The verifier accepts both LZEXE-packed and unpacked MZ GM executables. It checks
+the unpacked startup before running the local comparison.
+
 The native route checker can print the handoff words locally when
 `OPEN_CAPTIVE_LANDING_PARAMETERS=1` is set. The oracle compares the complete
 translated map and landing position in memory. It does not verify subsequent

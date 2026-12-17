@@ -74,6 +74,23 @@ def unpack_lzexe(packed):
     raise ValueError("unpacked module exceeds limit")
 
 
+
+def load_gm_image(executable):
+    """Read a packed or unpacked local GM executable as a load module."""
+    if len(executable) < 32 or executable[:2] != b"MZ":
+        raise ValueError("expected an MZ executable")
+    if executable[28:32] == b"LZ91":
+        return unpack_lzexe(executable)
+    header_size = struct.unpack_from("<H", executable, 8)[0] * 16
+    if header_size < 32 or header_size + 0x28 > len(executable):
+        raise ValueError("invalid MZ load-module header")
+    image = executable[header_size:]
+    if image[0x25:0x28] != bytes.fromhex("b8cf02"):
+        raise ValueError("unexpected unpacked GM startup")
+    if len(image) > 2 * 1024 * 1024:
+        raise ValueError("unpacked module exceeds limit")
+    return image
+
 def original_map_bytes(image, params, include_waypoint=False, include_links=False, include_boundary=False):
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
     from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS,
@@ -127,7 +144,7 @@ def main():
         parser.error("sweep parameters must be 16-bit words")
     if any(not 0 <= p <= 65535 for p in args.params):
         parser.error("parameters must be 16-bit words")
-    image = unpack_lzexe(args.gm_exe.read_bytes())
+    image = load_gm_image(args.gm_exe.read_bytes())
     if args.landing_sweep:
         mismatches = 0
         for ax in range(10):
