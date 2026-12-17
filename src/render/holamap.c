@@ -1240,7 +1240,13 @@ bool holamap_render_navigation_points(const Holamap *hm,
                     }
                     continue;
                 }
-                if (scale3) {
+                if (scale5) {
+                    /* At scale 5 set B selects D34C, the single-pixel
+                     * callback. Only set A uses D3C7's eight-point pattern. */
+                    holamap_draw_work_point(framebuffer, fb_width, fb_height,
+                                            projected_b[i].x, projected_b[i].y,
+                                            set_b_color);
+                } else if (scale3) {
                     int16_t origin_x = (int16_t)projected_b[i].x;
                     int16_t origin_y = (int16_t)projected_b[i].y;
                     if (origin_x < -16 || origin_x > 159 ||

@@ -966,8 +966,10 @@ static void test_scale5_label_and_callback_gate(void) {
     assert(framebuffer[93U * DOS_VGA_FRAME_WIDTH + 80U] == pl5_default_palette[8]);
     assert(framebuffer[93U * DOS_VGA_FRAME_WIDTH + 81U] == pl5_default_palette[8]);
     assert(framebuffer[93U * DOS_VGA_FRAME_WIDTH + 82U] == pl5_default_palette[8]);
-    /* Set B uses the single-pixel callback at this scale. */
+    /* Set B uses D34C's single-pixel callback. The nonzero offset in
+     * the set-A pattern must not be applied to the set-B point. */
     assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 91U] == 0xFF4488CCU);
+    assert(framebuffer[92U * DOS_VGA_FRAME_WIDTH + 93U] == 0xFF000000U);
 
     hm.navigation_symbol_mode = 1u;
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH,

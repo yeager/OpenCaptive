@@ -378,6 +378,10 @@ through point-metadata, pattern, or label handling. The native scale-5 path now 
 C444=0x96` continuation. D710 selects the fixed label, and D29B plots
 one dot per non-space character at this style. The label, spacing,
 offsets and color mapping are read from the authenticated local executable.
+At scale 5 the callback table selects D3C7 for set A and D34C for set B.
+The set-B layer therefore plots one pixel per point without the eight-point
+pattern or label. A regression test checks that the pattern does not spill
+into the set-B layer.
 The other scale-5 states remain gated. A local instruction-emulation check
 matched the label positions at six locations, including clipping boundaries.
 This verifies label geometry. The native background and point colors still
