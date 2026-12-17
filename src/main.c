@@ -2787,6 +2787,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     *walk = *gs;
     int parent[MAP_WIDTH * MAP_HEIGHT], queue[MAP_WIDTH * MAP_HEIGHT];
     int path[MAP_WIDTH * MAP_HEIGHT];
+    bool live_walk = getenv("OPEN_CAPTIVE_VERIFY_LIVE_WALK") != NULL;
     for (unsigned i = 0; i < MAP_WIDTH * MAP_HEIGHT; ++i) parent[i] = -1;
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     int start = gs->party_y * MAP_WIDTH + gs->party_x;
@@ -2802,7 +2803,8 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
             int x = walk->party_x + dx[d], y = walk->party_y + dy[d];
             if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
             int next = y * MAP_WIDTH + x;
-            if (parent[next] >= 0 || combat_cell_occupied(actors, 0, x, y)) continue;
+            /* In a live walk an actor can leave its initial cell before arrival. */
+            if (parent[next] >= 0 || (!live_walk && combat_cell_occupied(actors, 0, x, y))) continue;
             if (!game_state_can_move_party(walk, dx[d], dy[d]) &&
                 !game_state_can_enter_after_opening_door(walk, dx[d], dy[d]) &&
                 !captive_native_can_pass_iris(walk, dx[d], dy[d])) continue;
@@ -2833,14 +2835,36 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     *walk = *gs;
     unsigned steps = 0u, opened = 0u, replans = 0u;
     bool ok = true;
-    bool live_walk = getenv("OPEN_CAPTIVE_VERIFY_LIVE_WALK") != NULL;
     unsigned live_ticks = 0u;
     CaptiveDungeonBridge *walk_bridge = live_walk ? calloc(1u, sizeof(*walk_bridge)) : NULL;
     size_t scratch = 0x0e3fu * 16u + 0xa16cu;
     if (live_walk && (!walk_bridge || !captive_runtime_module ||
                       scratch >= captive_runtime_module_size)) ok = false;
-    if (live_walk && ok)
-        ok = captive_check_replan(walk, &creatures, goal, path, &length, true);
+    if (live_walk && ok && captive_is_first_base_fixture(gs) && length) {
+        /* Verify that a temporary blocker is excluded from a newly planned path,
+         * then verify the route is restored when the blocker is removed. */
+        CreatureList blocked = creatures;
+        if (blocked.num_creatures < 0 || blocked.num_creatures >= MAX_CREATURES) {
+            ok = false;
+        } else {
+            int blocked_pos = path[length - 1u];
+            Creature *actor = &blocked.creatures[blocked.num_creatures++];
+            *actor = (Creature){.x = blocked_pos % MAP_WIDTH,
+                                .y = blocked_pos / MAP_WIDTH, .level = 0, .active = true};
+            int alternate[MAP_WIDTH * MAP_HEIGHT];
+            unsigned alternate_length = 0u;
+            bool detour = captive_check_replan(walk, &blocked, goal, alternate,
+                                                &alternate_length, true);
+            for (unsigned i = 0u; detour && i < alternate_length; ++i)
+                if (alternate[i] == blocked_pos) ok = false;
+            actor->active = false;
+            if (!captive_check_replan(walk, &blocked, goal, alternate,
+                                      &alternate_length, true) || !alternate_length)
+                ok = false;
+            if (ok) printf("First-base blocked-cell replan verified (%s)\n",
+                           detour ? "detour" : "wait required");
+        }
+    }
     if (!length) {
         SDL_Event enter = {0};
         enter.type = SDL_EVENT_KEY_DOWN;

@@ -973,6 +973,10 @@ The live setup walk replans around occupied cells using the same movement,
 door and indexed-iris checks as the initial search. When no detour exists it
 waits for the actor to move, with a bounded retry count. The report includes
 the number of replanning attempts. The first-base run currently needs none.
+The initial live path can include an occupied cell because the actor may
+move before the party reaches it. A separate first-base check inserts a
+temporary blocker, verifies the detour excludes it and checks the path again
+after removing the blocker.
 The same option advances the simulation on the phase-three return walk,
 including turns and movement cooldown. The route script requires a positive
 tick count for both first-base walks.

@@ -45,6 +45,10 @@ for route in 1 43 108 124; do
             echo 'Native live setup walk was not verified' >&2
             exit 1
         }
+        printf '%s\n' "$output" | grep -qF 'First-base blocked-cell replan verified' || {
+            echo 'Blocked-cell replanning was not verified' >&2
+            exit 1
+        }
         printf '%s\n' "$output" | grep -qF 'Native transition failure rollback verified' || {
             echo 'Native transition rollback was not verified' >&2
             exit 1
