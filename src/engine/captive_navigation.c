@@ -161,6 +161,22 @@ bool captive_navigation_return_view_open(uint8_t *map, size_t size,
     return true;
 }
 
+bool captive_navigation_camera_step(uint16_t player, uint16_t target,
+                                    uint16_t *camera) {
+    if (!camera) return false;
+    uint8_t x = (uint8_t)target, y = (uint8_t)(target >> 8u);
+    uint8_t dx = (uint8_t)((uint8_t)player - x);
+    uint8_t dy = (uint8_t)((uint8_t)(player >> 8u) - y);
+    /* The original tests the horizontal difference first, then vertical. */
+    if (dx == 0xffu) --x;
+    else if (dx == 1u) ++x;
+    else if (dy == 0xffu) --y;
+    else if (dy == 1u) ++y;
+    else return false;
+    *camera = (uint16_t)(((uint16_t)y << 8u) | x);
+    return true;
+}
+
 CaptiveNavigationReturnStep captive_navigation_return_map_step(
     uint8_t *map, size_t map_size, const uint8_t *aux, size_t aux_size,
     const uint16_t direction_words[12], const uint8_t quadrant[16],

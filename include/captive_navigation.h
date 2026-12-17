@@ -147,6 +147,9 @@ bool captive_navigation_return_entry_map(uint8_t *map, size_t size, uint16_t tar
  * The caller performs the subsequent drawing and interaction callbacks. */
 bool captive_navigation_return_view_open(uint8_t *map, size_t size,
                                          uint16_t target, bool *opened);
+/* CAPPO 98E3 selects a neighboring camera position before drawing. */
+bool captive_navigation_camera_step(uint16_t player, uint16_t target,
+                                    uint16_t *camera);
 
 typedef enum {
     CAPTIVE_RETURN_STEP_INVALID,

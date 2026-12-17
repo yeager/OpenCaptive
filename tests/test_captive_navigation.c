@@ -734,6 +734,24 @@ static void test_return_view_open(void) {
     assert(!captive_navigation_return_view_open(map, sizeof(map) - 1u, 0u, &opened));
 }
 
+static void test_camera_step(void) {
+    uint16_t camera = 0xffffu;
+    assert(!captive_navigation_camera_step(0x0a0bu, 0x0a0bu, &camera));
+    assert(camera == 0xffffu);
+    assert(captive_navigation_camera_step(0x140au, 0x0a0bu, &camera));
+    assert(camera == 0x0a0au);
+    assert(captive_navigation_camera_step(0x140cu, 0x0a0bu, &camera));
+    assert(camera == 0x0a0cu);
+    assert(captive_navigation_camera_step(0x090fu, 0x0a0bu, &camera));
+    assert(camera == 0x090bu);
+    assert(captive_navigation_camera_step(0x0b0fu, 0x0a0bu, &camera));
+    assert(camera == 0x0b0bu);
+    assert(!captive_navigation_camera_step(0x0d0fu, 0x0a0bu, &camera));
+    assert(captive_navigation_camera_step(0x0000u, 0x00ffu, &camera));
+    assert(camera == 0x0000u);
+    assert(!captive_navigation_camera_step(0u, 0u, NULL));
+}
+
 static void test_return_map_step(void) {
     uint8_t map[2048] = {0}, aux[2080] = {0}, quadrant[16];
     uint16_t directions[12] = {1u}, special[8] = {0};
@@ -762,6 +780,7 @@ int main(void) {
     test_return_map_step();
     test_return_entry_map();
     test_return_view_open();
+    test_camera_step();
     test_return_clock();
     test_failed_flight_update_preserves_checkpoint();
     test_wheel_zoom_steps();

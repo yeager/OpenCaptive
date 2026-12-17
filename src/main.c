@@ -192,6 +192,7 @@ static void captive_native_clear_flight(void) {
 static GameMoveCooldownClock captive_native_move_clock;
 static GameNativeTickClock captive_native_tick_clock;
 static bool captive_return_preview;
+static uint16_t captive_preview_camera;
 static int captive_preview_party_x, captive_preview_party_y;
 static Direction captive_preview_party_dir;
 /* Authenticated local CAPPO module and transient dungeon workspace. */
@@ -9650,7 +9651,9 @@ int main(int argc, char *argv[]) {
                     break;
                 }
                 if (view_frame) {
-                    captive_return_preview = true;
+                    uint16_t player = (uint16_t)((gs.party_y << 8u) | gs.party_x);
+                    captive_return_preview = captive_navigation_camera_step(player,
+                        gs.captive_runtime.return_position, &captive_preview_camera);
                     captive_preview_party_x = gs.party_x;
                     captive_preview_party_y = gs.party_y;
                     captive_preview_party_dir = gs.party_dir;
@@ -9843,8 +9846,8 @@ int main(int argc, char *argv[]) {
                         captive_return_preview = false;
                     int camera_x = gs.party_x, camera_y = gs.party_y;
                     if (captive_return_preview) {
-                        camera_x = gs.captive_runtime.return_position & 255u;
-                        camera_y = gs.captive_runtime.return_position >> 8u;
+                        camera_x = captive_preview_camera & 255u;
+                        camera_y = captive_preview_camera >> 8u;
                     }
                     CaptiveViewWindow vw;
                     captive_view_window_build_at(&gs, camera_x, camera_y, &vw);

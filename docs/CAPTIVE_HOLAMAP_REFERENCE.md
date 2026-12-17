@@ -1174,3 +1174,9 @@ The return-edge check rejects phase 4 even when the setup waypoint has
 already been visited. This follows the 4520 phase gate and prevents an
 immediate second return during reentry. A game-state regression test covers
 the visited waypoint and the dirty flag.
+
+The 98E3 camera selection now chooses a neighboring position using the
+original byte differences. It skips drawing when neither difference selects
+a neighbor. `tools/verify_captive_camera_step.py` compares 5,117 cases with
+local CAPPO instructions using Unicorn. The 8933 pixel composition and
+8D79 interpolation still require verification.
