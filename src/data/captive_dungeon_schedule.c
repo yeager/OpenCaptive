@@ -44,6 +44,10 @@ bool captive_dungeon_schedule_init(CaptiveDungeonSchedule *s,
     s->size = 0xFF8u - remaining + 4u;
     if (s->size > sizeof(s->records)) return false;
     memcpy(s->records, work->b + RECORD_START, s->size);
+    for (size_t i = 0u; i < count; ++i) {
+        size_t at = (size_t)groups[i].record_offset - RECORD_START;
+        s->initial_selectors[at / 8u] = s->records[at + 9u] & 0x1Fu;
+    }
     s->clock = clock;
     s->valid = true;
     if (!valid_chain(s)) { memset(s, 0, sizeof(*s)); return false; }
@@ -62,7 +66,7 @@ bool captive_dungeon_schedule_group_at(const CaptiveDungeonSchedule *s,
             group->encoded_size = (uint16_t)length;
             group->instance_count = (uint16_t)(length / 8u - 1u);
             memcpy(group->header_bytes, s->records + at + 4u, 4u);
-            *species = s->records[at + 9u] & 0x1Fu;
+            *species = s->initial_selectors[at / 8u];
             return true;
         }
         if (length & 0x8000u) break;

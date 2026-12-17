@@ -1806,6 +1806,11 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(captive_dungeon_runtime_init(&saved.captive_runtime, work, clock,
                                         &slots, 17u, 1u));
     saved.captive_runtime_active = 1u;
+    /* A live CAPPO selector can change while the imported actor retains
+     * its original identity. Saving must preserve the binding. */
+    size_t bound_at = creatures.creatures[0].captive_group_offset -
+                      CAPTIVE_DUNGEON_RECORD_START;
+    saved.captive_runtime.schedule.records[bound_at + 9u] ^= 1u;
     /* Live marker bits may differ from the original GM code after movement. */
     saved.levels[0].cells[3][4].flags ^= 0x80u;
     saved.levels[0].cells[7][8].flags ^= 0x80u;

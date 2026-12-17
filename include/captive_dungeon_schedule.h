@@ -11,6 +11,9 @@
  * to records. Persist fields explicitly; the C struct is not a file format. */
 typedef struct {
     uint8_t records[CAPTIVE_DUNGEON_RECORD_CAPACITY];
+    /* Initial first-instance selector, indexed by record offset / 8.
+     * Rebuilt from GM on load; CAPPO may change the live selector. */
+    uint8_t initial_selectors[(CAPTIVE_DUNGEON_RECORD_CAPACITY + 7u) / 8u];
     size_t size, cursor;
     CaptiveSpawnClock clock;
     bool valid, scanning;
@@ -18,7 +21,8 @@ typedef struct {
 
 bool captive_dungeon_schedule_init(CaptiveDungeonSchedule *schedule,
     const CaptiveGmWork *work, CaptiveSpawnClock clock);
-/* Resolve an absolute work-segment offset only at a record boundary. */
+/* Resolve an absolute work-segment offset only at a record boundary.
+ * species is the initial selector's low five bits, used for actor bindings. */
 bool captive_dungeon_schedule_group_at(const CaptiveDungeonSchedule *schedule,
     uint16_t offset, CaptiveGmSpawnGroup *group, uint8_t *species);
 bool captive_dungeon_schedule_begin(CaptiveDungeonSchedule *schedule);

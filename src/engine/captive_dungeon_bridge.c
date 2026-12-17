@@ -70,9 +70,15 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_scan_with_actors(GameState
         }
         if (actors && next != CAPTIVE_RUNTIME_DONE && step->has_motion &&
             step->motion.action == CAPTIVE_SPAWN_MOVED && step->group.instance_count == 1u) {
-            /* The legacy presentation imports only single-instance groups.
-             * The selector's high bits are mutable CAPPO flags. */
-            uint8_t species = bridge->work.b[step->group.record_offset + 9u] & 0x1Fu;
+            /* Bindings refer to the imported actor's initial selector.
+             * CAPPO can replace the live selector during group updates. */
+            uint8_t species;
+            CaptiveGmSpawnGroup bound_group;
+            if (!captive_dungeon_schedule_group_at(&gs->captive_runtime.schedule,
+                    step->group.record_offset, &bound_group, &species)) {
+                gs->captive_runtime = original;
+                return CAPTIVE_BRIDGE_INVALID;
+            }
             if (!captive_dungeon_sync_actor_motion(&staged, step->previous_position,
                     step->group.packed_position, step->group.record_offset, species)) {
                 gs->captive_runtime = original;

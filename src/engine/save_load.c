@@ -498,7 +498,7 @@ static void runtime_bind_legacy_actors(const CaptiveDungeonSchedule *schedule,
             if (length & 0x8000u) break;
             if (length == 16u && actor->level == 0 &&
                 actor->x == record[0] && actor->y == record[1] &&
-                (unsigned)actor->type == (record[9] & 0x1Fu)) {
+                (unsigned)actor->type == schedule->initial_selectors[at / 8u]) {
                 if (found) { found = 0u; break; }
                 found = (uint16_t)(CAPTIVE_DUNGEON_RECORD_START + at);
             }
