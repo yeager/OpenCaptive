@@ -3384,21 +3384,30 @@ static bool captive_route_check_runtime_continuity(const GameState *original,
     GameState *a = malloc(sizeof(*a)), *b = malloc(sizeof(*b));
     CreatureList *ca = malloc(sizeof(*ca)), *cb = malloc(sizeof(*cb));
     CaptiveDungeonBridge *bridge = calloc(1u, sizeof(*bridge));
-    bool ok = a && b && ca && cb && bridge;
+    CaptiveDungeonBridge *loaded_bridge = calloc(1u, sizeof(*loaded_bridge));
+    bool ok = a && b && ca && cb && bridge && loaded_bridge;
     if (ok) {
         *a = *original; *b = *restored;
         *ca = *actors; *cb = *restored_actors;
         uint8_t high = captive_runtime_module[scratch];
+        /* Simulate loading over an already running session with the same GM
+         * parameters. The transient bridge must not leak its previous scan. */
+        for (unsigned warm = 0u; warm < 8u; ++warm) {
+            CaptiveDungeonRuntimeStep step = {0};
+            if (game_state_captive_runtime_advance_tick(b, loaded_bridge,
+                    captive_runtime_module, captive_runtime_module_size,
+                    high, &step, cb) != CAPTIVE_BRIDGE_DONE) break;
+        }
+        *b = *restored;
+        *cb = *restored_actors;
         /* Compare a sustained run as well as the first tick. Stop at the
          * same unsupported boundary that would pause interactive play. */
         for (unsigned tick = 0u; ok && tick < 64u; ++tick) {
             CaptiveDungeonRuntimeStep sa = {0}, sb = {0};
-            memset(bridge, 0, sizeof(*bridge));
             CaptiveDungeonBridgeResult ra = game_state_captive_runtime_advance_tick(
                 a, bridge, captive_runtime_module, captive_runtime_module_size, high, &sa, ca);
-            memset(bridge, 0, sizeof(*bridge));
             CaptiveDungeonBridgeResult rb = game_state_captive_runtime_advance_tick(
-                b, bridge, captive_runtime_module, captive_runtime_module_size, high, &sb, cb);
+                b, loaded_bridge, captive_runtime_module, captive_runtime_module_size, high, &sb, cb);
             ok = ra != CAPTIVE_BRIDGE_INVALID && ra == rb && a->tick == b->tick &&
                 (ra != CAPTIVE_BRIDGE_EVENT ||
                  (sa.group.record_offset == sb.group.record_offset &&
@@ -3430,7 +3439,7 @@ static bool captive_route_check_runtime_continuity(const GameState *original,
             if (ra != CAPTIVE_BRIDGE_DONE) break;
         }
     }
-    free(bridge); free(cb); free(ca); free(b); free(a);
+    free(loaded_bridge); free(bridge); free(cb); free(ca); free(b); free(a);
     return ok;
 }
 
@@ -3500,9 +3509,12 @@ static bool captive_route_check_save_roundtrip(
                 const MapCell *a = &gs->levels[0].cells[y][x];
                 const MapCell *b = &restored->levels[0].cells[y][x];
                 ok = a->type == b->type && a->captive_code == b->captive_code &&
+                    a->captive_aux == b->captive_aux &&
+                    a->captive_iris_index == b->captive_iris_index &&
                     a->gm_source_type == b->gm_source_type &&
                     a->gm_selector == b->gm_selector &&
-                    (a->flags & 0x80u) == (b->flags & 0x80u);
+                    (a->flags & (0x80u | MAP_CELL_FLAG_VISITED)) ==
+                        (b->flags & (0x80u | MAP_CELL_FLAG_VISITED));
                 if (!ok) fprintf(stderr, "Native point %u map mismatch at %d,%d\n", index, x, y);
             }
         for (int i = 0; ok && i < creatures->num_creatures; ++i) {
@@ -7529,6 +7541,7 @@ int main(int argc, char *argv[]) {
     uint64_t captive_flow_move_attempt_ms = 0u;
     CaptiveNavigationFlight captive_flow_saved_flight = {0};
     int captive_flow_check_saved_x = -1;
+    Direction captive_flow_pause_direction = DIR_NORTH;
     int captive_flow_check_saved_y = -1;
     int captive_flow_check_next_x = -1, captive_flow_check_next_y = -1;
     SDL_Keycode captive_flow_check_reverse_key = 0;
@@ -8912,10 +8925,46 @@ int main(int argc, char *argv[]) {
                        gs.mode == STATE_GAME && !gs.paused &&
                        gs.party_x == captive_flow_check_saved_x &&
                        gs.party_y == captive_flow_check_saved_y) {
+                captive_flow_pause_direction = gs.party_dir;
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 70u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 70u && gs.mode == STATE_PAUSE) {
+                const SDL_Keycode keys[] = {SDLK_F5};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 71u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 71u && gs.mode == STATE_PAUSE &&
+                       strcmp(captive_save_notice, _("Game saved")) == 0) {
+                const SDL_Keycode keys[] = {SDLK_ESCAPE, SDLK_D};
+                pushed = captive_flow_push_keys(keys, 2u);
+                if (pushed) captive_flow_check_stage = 72u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 72u && gs.mode == STATE_GAME &&
+                       gs.party_dir != captive_flow_pause_direction) {
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 73u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 73u && gs.mode == STATE_PAUSE) {
+                const SDL_Keycode keys[] = {SDLK_F9};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 74u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 74u && gs.mode == STATE_GAME) {
+                if (gs.paused || gs.party_x != captive_flow_check_saved_x ||
+                    gs.party_y != captive_flow_check_saved_y ||
+                    gs.party_dir != captive_flow_pause_direction ||
+                    strcmp(captive_save_notice, _("Game loaded")) != 0) {
+                    fprintf(stderr, "Native pause save/load failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
                 printf("Native menu-to-dungeon flow check passed: route, orbit, "
-                       "LAND, iris clicks, passage and save/load beyond the iris; "
-                       "returned to (%d,%d)\n",
-                       gs.party_x, gs.party_y);
+                       "LAND, iris clicks, passage and save/load from pause; "
+                       "returned to (%d,%d)\n", gs.party_x, gs.party_y);
                 running = false;
                 exit_status = 0;
                 break;
