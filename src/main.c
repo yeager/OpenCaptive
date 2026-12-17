@@ -2628,6 +2628,40 @@ static bool captive_route_check_failure(uint16_t index, const char *reason) {
 /* A restored runtime must produce the same next scan, including when the
  * scan encounters an unsupported event and rolls back. Work on copies so
  * the route diagnostic retains its original state. */
+/* Local diagnostics run on copies and report only the event category. */
+static void captive_route_audit_runtime(const GameState *original,
+                                        const CreatureList *actors, uint16_t index) {
+    const char *selected = getenv("OPEN_CAPTIVE_RUNTIME_AUDIT_ROUTE");
+    if (!selected || strtoul(selected, NULL, 10) != index) return;
+    GameState *state = malloc(sizeof(*state));
+    CreatureList *staged = malloc(sizeof(*staged));
+    CaptiveDungeonBridge *bridge = calloc(1u, sizeof(*bridge));
+    size_t scratch = 0x0E3Fu * 16u + 0xA16Cu;
+    if (!state || !staged || !bridge || !captive_runtime_module ||
+        scratch >= captive_runtime_module_size) {
+        fprintf(stderr, "Runtime audit could not initialize\n");
+        goto cleanup;
+    }
+    *state = *original;
+    *staged = *actors;
+    for (unsigned tick = 0u; tick < 600u; ++tick) {
+        CaptiveDungeonRuntimeStep step = {0};
+        CaptiveDungeonBridgeResult result = game_state_captive_runtime_advance_tick(
+            state, bridge, captive_runtime_module, captive_runtime_module_size,
+            captive_runtime_module[scratch], &step, staged);
+        if (result != CAPTIVE_BRIDGE_DONE) {
+            const char *category = result == CAPTIVE_BRIDGE_INVALID ? "invalid" :
+                step.has_special ? "special" : step.writes.written ? "placement" : "other";
+            printf("Runtime audit route %u: %u completed ticks, boundary=%s\n",
+                   (unsigned)index, tick, category);
+            goto cleanup;
+        }
+    }
+    printf("Runtime audit route %u: 600 completed ticks\n", (unsigned)index);
+cleanup:
+    free(bridge); free(staged); free(state);
+}
+
 static bool captive_route_check_next_tick(const GameState *original,
     const GameState *restored, const CreatureList *actors,
     const CreatureList *restored_actors) {
@@ -3467,6 +3501,7 @@ static bool captive_native_additional_route_check(
         return false;
     if (!captive_native_view_check(gs, atlas, false))
         return captive_route_check_failure(index, "native viewport check failed");
+    captive_route_audit_runtime(gs, creatures, index);
     if (index == 1u && !captive_check_first_base_walk(gs, creatures, puzzles))
         return captive_route_check_failure(index, "first-base walk to iris failed");
     unsigned reachable = 0u;

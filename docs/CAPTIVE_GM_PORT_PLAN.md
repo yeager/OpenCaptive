@@ -1136,3 +1136,12 @@ Dungeon input now checks destination occupancy before a puzzle teleports the
 party, for both step triggers and interaction. A blocked destination leaves
 its visited and auxiliary flags unchanged. The game-state test covers both
 blocked triggers and a successful subsequent teleport.
+
+### Local runtime boundary audit
+
+Set `OPEN_CAPTIVE_RUNTIME_AUDIT_ROUTE` to a route index when running
+`--captive-route-index-check N` to advance a copy of the freshly landed
+state for up to 600 ticks. The diagnostic reports the number of completed
+ticks and the first boundary category. It leaves the route check state
+unchanged and does not export map or module bytes. The audit stops at the
+first unsupported boundary and does not prove continuous gameplay beyond it.
