@@ -3346,6 +3346,29 @@ static bool captive_check_native_carving(const GameState *gs,
                                     probe->captive_runtime.return_clock.phase == 3u) &&
                             probe->captive_runtime.return_clock.countdown == 0u &&
                             captive_route_check_save_roundtrip(probe, actors, puzzles, 1u);
+                        if (ok) {
+                            bool visited[MAP_WIDTH * MAP_HEIGHT] = {false};
+                            unsigned steps = 1u;
+                            while (ok && probe->captive_runtime.return_clock.phase == 2u) {
+                                uint16_t pos = probe->captive_runtime.return_position;
+                                unsigned at = (pos >> 8u) * MAP_WIDTH + (pos & 255u);
+                                if (at >= MAP_WIDTH * MAP_HEIGHT || visited[at]) {
+                                    fprintf(stderr, "Native carving sequence repeated or left the map at step %u\n", steps);
+                                    ok = false;
+                                    break;
+                                }
+                                visited[at] = true;
+                                for (unsigned tick = 0u; tick < 14u && ok; ++tick)
+                                    ok = captive_native_carving_tick(probe);
+                                if (!ok) fprintf(stderr, "Native carving sequence stopped at step %u, position %04x\n", steps, pos);
+                                ++steps;
+                            }
+                            if (ok) {
+                                ok = probe->captive_runtime.return_clock.phase == 3u &&
+                                    captive_route_check_save_roundtrip(probe, actors, puzzles, 1u);
+                                if (ok) printf("Native carving sequence completed in %u steps\n", steps);
+                            }
+                        }
                         captive_dungeon_bridge = previous;
                         free(local);
                     }

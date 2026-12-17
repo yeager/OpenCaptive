@@ -1140,3 +1140,9 @@ already occupied cell to become blocked by a verified carving change when
 the original GM cell was traversable. The movement gate remains unchanged.
 The diagnostic positions the party beside a real map marker directly and
 does not establish that the marker is reachable through ordinary play.
+
+The route-1 diagnostic also runs the copied map's complete carving walk
+until phase 3, checking for repeated positions and save/load at completion.
+The route verification script requires the completion report. This checks the
+native sequence from a directly positioned party and does not establish a
+live campaign departure.
