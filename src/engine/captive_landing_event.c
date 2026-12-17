@@ -1,5 +1,24 @@
 #include "captive_landing_event.h"
 
+bool captive_landing_link_enter(uint16_t source, uint8_t records[96],
+                                uint8_t *map, size_t map_size,
+                                uint16_t *position) {
+    if (!records || !map || map_size < 2048u || !position) return false;
+    *position = source;
+    for (unsigned i = 0u; i < 16u; ++i) {
+        uint8_t *record = records + i * 6u;
+        if (((uint16_t)record[1] << 8u | record[0]) != source) continue;
+        *position = (uint16_t)((uint16_t)record[3] << 8u | record[2]);
+        unsigned x = record[2], y = record[3];
+        uint8_t target = x < 64u && y < 32u ? map[y * 64u + x] : 0u;
+        record[0] = 0xffu;
+        record[1] = target & 0x7fu;
+        if (x < 64u && y < 32u) map[y * 64u + x] = 0u;
+        return true;
+    }
+    return false;
+}
+
 bool captive_landing_event_forward_position(uint8_t x, uint8_t y,
                                             unsigned direction,
                                             uint16_t *position) {

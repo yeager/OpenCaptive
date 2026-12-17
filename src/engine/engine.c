@@ -572,7 +572,40 @@ bool game_state_captive_open_door(GameState *gs) {
 
 bool game_state_move_party(GameState *gs, int dx, int dy) {
     if (!game_state_can_move_party(gs, dx, dy)) return false;
-    return game_state_relocate_party(gs, gs->party_x + dx, gs->party_y + dy);
+    if (!game_state_relocate_party(gs, gs->party_x + dx, gs->party_y + dy))
+        return false;
+    if (gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active) return true;
+    DungeonLevel *level = &gs->levels[gs->current_level];
+    if ((level->cells[gs->party_y][gs->party_x].captive_code & 0x7fu) != 0x36u)
+        return true;
+    uint8_t map[2048], links[96];
+    for (unsigned i = 0u; i < 2048u; ++i) {
+        const MapCell *cell = &level->cells[i / 64u][i % 64u];
+        map[i] = (uint8_t)((cell->captive_code & 0x7fu) | (cell->flags & 0x80u));
+    }
+    memcpy(links, gs->captive_runtime.links, sizeof(links));
+    uint16_t source = (uint16_t)((unsigned)gs->party_y << 8u | (unsigned)gs->party_x);
+    uint16_t target;
+    if (!captive_landing_link_enter(source, links, map, sizeof(map), &target))
+        return true;
+    unsigned x = target & 255u, y = target >> 8u;
+    /* A malformed destination addresses CAPPO's dummy cell. Keep the
+     * native party on the source while retaining the retired record. */
+    memcpy(gs->captive_runtime.links, links, sizeof(links));
+    if (x >= 64u || y >= 32u) return true;
+    MapCell *destination = &level->cells[y][x];
+    destination->captive_code = 0u;
+    destination->flags &= 0x7fu;
+    destination->type = CELL_FLOOR;
+    destination->captive_iris_index = 0u;
+    gs->captive_runtime.map_carved = true;
+    if (x == (unsigned)gs->party_x && y == (unsigned)gs->party_y) {
+        gs->captive_runtime.party_marker_underlay = false;
+        destination->flags |= 0x80u;
+    } else {
+        (void)game_state_relocate_party(gs, (int)x, (int)y);
+    }
+    return true;
 }
 
 bool game_state_captive_droid_active(const Droid *droid) {

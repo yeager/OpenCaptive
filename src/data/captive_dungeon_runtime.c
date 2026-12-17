@@ -11,6 +11,10 @@ bool captive_dungeon_runtime_init(CaptiveDungeonRuntime *r,
     if (!slots || slots->cursor >= sizeof(slots->slots) || (slots->cursor & 7u) ||
         !captive_dungeon_schedule_init(&r->schedule, generated, clock)) return false;
     r->slots = *slots;
+    /* GM copy descriptor 13 maps its 0x3592 buffer to CAPPO 0x7C2F. */
+    uint16_t links = captive_gm_wget(generated, 0x3592u);
+    if ((size_t)links + sizeof(r->links) > sizeof(generated->b)) return false;
+    memcpy(r->links, generated->b + links, sizeof(r->links));
     r->selector_random = selector_random;
     r->dispatch_state = dispatch_state;
     return true;
@@ -143,7 +147,7 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
 }
 
 enum { RUNTIME_OLD_HEADER = 262, RUNTIME_V3_HEADER = 265,
-       RUNTIME_HEADER = 271, RUNTIME_VERSION = 7 };
+       RUNTIME_V4_HEADER = 271, RUNTIME_HEADER = 367, RUNTIME_VERSION = 8 };
 
 size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     uint8_t *output, size_t capacity) {
@@ -178,6 +182,7 @@ size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     output[268] = (uint8_t)(r->return_clock.countdown >> 8u);
     output[269] = (uint8_t)r->return_position;
     output[270] = (uint8_t)(r->return_position >> 8u);
+    memcpy(output + RUNTIME_V4_HEADER, r->links, sizeof(r->links));
     return RUNTIME_HEADER + schedule_size;
 }
 
@@ -186,7 +191,8 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     if (!r || !input || size < RUNTIME_OLD_HEADER ||
         (input[0] < 1u || input[0] > RUNTIME_VERSION))
         return false;
-    size_t header = input[0] >= 4u ? RUNTIME_HEADER :
+    size_t header = input[0] >= 8u ? RUNTIME_HEADER :
+        input[0] >= 4u ? RUNTIME_V4_HEADER :
         input[0] == 3u ? RUNTIME_V3_HEADER : RUNTIME_OLD_HEADER;
     if (size < header || (input[0] == 1u && input[5]) ||
         (input[0] >= 2u && (input[5] & (input[0] >= 7u ? 0x70u :
@@ -198,6 +204,10 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     CaptiveDungeonRuntime candidate = {0};
     if (!captive_dungeon_schedule_decode(&candidate.schedule,
             input + header, size - header, generated)) return false;
+    uint16_t links = captive_gm_wget(generated, 0x3592u);
+    if ((size_t)links + sizeof(candidate.links) > sizeof(generated->b)) return false;
+    memcpy(candidate.links, input[0] >= 8u ? input + RUNTIME_V4_HEADER :
+           generated->b + links, sizeof(candidate.links));
     candidate.dispatch_state = input[1];
     candidate.selector_random = (uint16_t)(input[2] | ((unsigned)input[3] << 8u));
     candidate.slots.cursor = (uint16_t)cursor;

@@ -182,12 +182,15 @@ static void test_level_initialization(void) {
            runtime.slots.cursor == 24u && runtime.dispatch_state == 0x80u);
     uint8_t snapshot[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
     runtime.party_marker_underlay = true;
+    runtime.links[0] = 0xffu;
+    runtime.links[1] = 0x37u;
     runtime.return_clock = (CaptiveNavigationReturnClock){2u, 9u};
     runtime.return_position = 0x0a0bu;
     size_t snapshot_size = captive_dungeon_runtime_encode(&runtime, snapshot, sizeof(snapshot));
     CaptiveDungeonRuntime restored;
     assert(snapshot_size && captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     assert(restored.party_marker_underlay && restored.slots.cursor == 24u);
+    assert(!memcmp(restored.links, runtime.links, sizeof(runtime.links)));
     assert(restored.return_clock.phase == 2u && restored.return_clock.countdown == 9u &&
            restored.return_position == 0x0a0bu);
     runtime.return_clock = (CaptiveNavigationReturnClock){4u, 201u};
@@ -209,6 +212,9 @@ static void test_level_initialization(void) {
     snapshot[5] = 8u;
     assert(captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     assert(restored.map_carved && !restored.camera_preview);
+    /* Rebuild the old header before testing legacy versions. */
+    memmove(snapshot + 271u, snapshot + 367u, snapshot_size - 367u);
+    snapshot_size -= 96u;
     snapshot[0] = 6u;
     assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     snapshot[5] = 0x80u;

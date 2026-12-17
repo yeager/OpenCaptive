@@ -1040,3 +1040,19 @@ The first-base route check now dispatches the native right and up keys for
 the five locally observed DOS scan codes. It advances the movement cooldown
 between inputs and checks position and facing after each attempt, including
 the two blocked attempts at the closed iris.
+
+### Generated dungeon links
+
+CAPPO's copy descriptor at DS:1204 maps GM's fourteenth output buffer to
+DS:7C2F. GM's source pointer at 3592 identifies the 96-byte buffer. The native
+runtime copies these sixteen six-byte records at each level handoff.
+Entering raw tile 36 now runs the first-match handler at CS:47F0, retires the
+source record and clears the destination cell before relocating the party.
+Invalid destinations leave the native party on the source cell.
+
+Runtime snapshot version 8 and save extension CDR6 retain the mutable link
+records. Older snapshots rebuild the initial records from the generated level.
+The local `verify_captive_landing_links.py` comparison exercises the handler
+against CAPPO, including duplicate sources and out-of-map destinations.
+Native movement and save/load have separate regression tests. Continuous
+campaign traversal remains unverified.

@@ -5,12 +5,13 @@
 #include "captive_gm_spawn_placement.h"
 #include "captive_navigation.h"
 
-#define CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES (271u + 16u + CAPTIVE_DUNGEON_RECORD_CAPACITY)
+#define CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES (367u + 16u + CAPTIVE_DUNGEON_RECORD_CAPACITY)
 
 /* Mutable CAPPO group state. Clock and slot initialization must come from
  * the caller's handoff. The placement ring is retained across scans. */
 typedef struct {
     CaptiveDungeonSchedule schedule;
+    uint8_t links[96]; /* CAPPO DS:7C2F, sixteen six-byte records. */
     CaptiveCappoPlacementSlots slots;
     uint16_t selector_random;
     uint16_t special_counter;

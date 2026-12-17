@@ -1,8 +1,25 @@
 #include "captive_landing_event.h"
 #include <assert.h>
 #include <stddef.h>
+#include <string.h>
 
 int main(void) {
+    uint8_t links[96], map[2048];
+    memset(links, 0xff, sizeof(links));
+    memset(map, 0, sizeof(map));
+    links[6] = 3; links[7] = 2; links[8] = 7; links[9] = 4;
+    links[12] = 3; links[13] = 2;
+    map[4 * 64 + 7] = 0xb6;
+    uint16_t link_position = 0;
+    assert(captive_landing_link_enter(0x0203, links, map, sizeof(map), &link_position));
+    assert(link_position == 0x0407 && links[6] == 0xff && links[7] == 0x36);
+    assert(map[4 * 64 + 7] == 0 && links[12] == 3);
+    assert(!captive_landing_link_enter(0x1234, links, map, sizeof(map), &link_position));
+    assert(link_position == 0x1234);
+    links[14] = 255; links[15] = 255;
+    assert(captive_landing_link_enter(0x0203, links, map, sizeof(map), &link_position));
+    assert(link_position == 0xffff && links[12] == 0xff && links[13] == 0);
+    assert(!captive_landing_link_enter(0, links, map, 1, &link_position));
     uint16_t panels[9] = {11u, 22u, 33u, 44u, 55u, 66u, 77u, 88u, 99u};
     unsigned panel = 0u;
     for (unsigned i = 0; i < 9u; ++i) {

@@ -25,6 +25,33 @@ static int generator_count(const GameState *gs) {
     return count;
 }
 
+static void test_captive_generated_link_step(void) {
+    GameState *gs = calloc(1u, sizeof(*gs));
+    assert(gs);
+    test_game_state_init_with_droids(gs, GAME_CAPTIVE, 1);
+    gs->num_levels = 1;
+    gs->current_level = 0;
+    gs->captive_runtime_active = 1u;
+    gs->party_x = 10;
+    gs->party_y = 10;
+    memset(gs->captive_runtime.links, 0xff, sizeof(gs->captive_runtime.links));
+    uint8_t record[] = {11, 10, 20, 12, 21, 12};
+    memcpy(gs->captive_runtime.links, record, sizeof(record));
+    MapCell *source = &gs->levels[0].cells[10][11];
+    MapCell *destination = &gs->levels[0].cells[12][20];
+    source->type = destination->type = CELL_FLOOR;
+    source->captive_code = 0x36u;
+    destination->captive_code = 0x20u;
+    source->flags = destination->flags = 0u;
+    assert(game_state_move_party(gs, 1, 0));
+    assert(gs->party_x == 20 && gs->party_y == 12);
+    assert(destination->captive_code == 0u && (destination->flags & 0x80u));
+    assert(gs->captive_runtime.links[0] == 0xffu &&
+           gs->captive_runtime.links[1] == 0x20u && gs->captive_runtime.map_carved);
+    assert(!(source->flags & 0x80u));
+    free(gs);
+}
+
 static void test_captive_probe_discovery(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs);
@@ -2964,6 +2991,7 @@ static void test_optional_local_cappo_handoff(void) {
 }
 
 int main(void) {
+    test_captive_generated_link_step();
     test_live_steps_without_gm_provenance();
     test_optional_local_cappo_handoff();
     test_captive_probe_discovery();

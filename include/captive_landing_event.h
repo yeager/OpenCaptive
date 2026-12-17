@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 
 /* CAPPO's dungeon cell-0x2E interaction uses a position word and two
  * records. These are runtime words, not inferred map coordinates. */
@@ -33,6 +34,14 @@ bool captive_landing_event_commit(CaptiveLandingEventState *state, bool confirme
  * subsequent state changes. */
 bool captive_panel_selection(uint16_t phase, uint16_t forward_position,
                              const uint16_t positions[9], unsigned *selection);
+
+/* CAPPO 47F0 processes the 16 six-byte link records when entering tile 36.
+ * position is updated even when no record matches. The destination byte is
+ * cleared on a match, and the source record is retired. Out-of-map targets
+ * follow CAPPO's dummy-cell behavior without writing outside the map. */
+bool captive_landing_link_enter(uint16_t source, uint8_t records[96],
+                                uint8_t *map, size_t map_size,
+                                uint16_t *position);
 
 /* CAPPO 6F5F..6F6D and 700E..7023 set the return-dispatch dirty
  * byte at the north edge. target_x is the runtime word at DS:5E7E.

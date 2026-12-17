@@ -5,6 +5,31 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--link")) {
+        unsigned source, seed;
+        while (scanf("%u %u", &source, &seed) == 2) {
+            uint8_t records[96], map[2048];
+            if (source > 65535u || seed > 255u) return 2;
+            for (unsigned i = 0; i < 2048u; ++i) map[i] = (uint8_t)(i * 37u + seed);
+            for (unsigned i = 0; i < 16u; ++i) {
+                unsigned from, to, extra;
+                if (scanf("%u %u %u", &from, &to, &extra) != 3 ||
+                    from > 65535u || to > 65535u || extra > 65535u) return 2;
+                records[i*6] = (uint8_t)from; records[i*6+1] = (uint8_t)(from >> 8);
+                records[i*6+2] = (uint8_t)to; records[i*6+3] = (uint8_t)(to >> 8);
+                records[i*6+4] = (uint8_t)extra; records[i*6+5] = (uint8_t)(extra >> 8);
+            }
+            uint16_t position = 0;
+            int matched = captive_landing_link_enter((uint16_t)source, records, map,
+                                                     sizeof(map), &position);
+            unsigned sum = 0;
+            for (unsigned i = 0; i < 2048u; ++i) sum += map[i];
+            printf("%d %u %u", matched, (unsigned)position, sum);
+            for (unsigned i = 0; i < 96u; ++i) printf(" %u", (unsigned)records[i]);
+            putchar('\n');
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--panel")) {
         unsigned phase, position;
         while (scanf("%u %u", &phase, &position) == 2) {

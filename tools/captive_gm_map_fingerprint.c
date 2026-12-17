@@ -13,7 +13,8 @@ int main(int argc, char **argv) {
     int waypoint_only = argc == 6 && !strcmp(argv[1], "--waypoint");
     int masked_map = argc == 6 && !strcmp(argv[1], "--map-masks");
     int wall_rows = argc == 6 && !strcmp(argv[1], "--wall-rows");
-    if (target_only || iris_only || waypoint_only || masked_map || wall_rows) { ++argv; --argc; }
+    int links_only = argc == 6 && !strcmp(argv[1], "--links-digest");
+    if (target_only || iris_only || waypoint_only || masked_map || wall_rows || links_only) { ++argv; --argc; }
     if (argc != 5) return 2;
     for (unsigned i = 0; i < 4; ++i) {
         char *end = NULL;
@@ -25,6 +26,12 @@ int main(int argc, char **argv) {
     static CaptiveGmWork work;
     uint8_t digest[32];
     captive_gm_generate(&work, params[0], params[1], params[2], params[3]);
+    if (links_only) {
+        sha256_digest(work.b + captive_gm_wget(&work, 0x3592u), 96u, digest);
+        for (unsigned i = 0; i < sizeof(digest); ++i) printf("%02x", digest[i]);
+        putchar('\n');
+        return 0;
+    }
     if (wall_rows) {
         uint8_t row[64];
         for (unsigned y = 0; y < 32u; ++y) {
