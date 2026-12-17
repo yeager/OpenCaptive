@@ -11,3 +11,11 @@ bool captive_landing_event_password(CaptiveLandingEventState *state,
         strcmp(expected, entered) != 0) return false;
     return captive_landing_event_commit(state, true);
 }
+
+bool captive_landing_event_confirm(CaptiveLandingEventState *state,
+    const CaptivePasswordTables *tables, uint16_t mission_word, const char *entered) {
+    unsigned record;
+    if (!captive_landing_event_prepare(state, &record)) return false;
+    return captive_landing_event_password(state, tables, (uint16_t)record,
+                                          mission_word, true, entered);
+}

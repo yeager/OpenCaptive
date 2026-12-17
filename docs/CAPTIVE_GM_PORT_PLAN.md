@@ -1530,3 +1530,10 @@ The landing-event password helper commits the selected record only after an
 exact text match. The local verifier also executes CAPPO's B5C3 comparison
 for 1,250 exact, altered, truncated and empty inputs across both modes, with
 zero differences in the event outcome. It supplies the runtime words explicitly.
+
+The 7811 landing gate passes mode 1 to B444 and the zero-based matching
+record index as its password seed. The mission word at DS:5E86 supplies the
+other input. `captive_landing_event_confirm` now derives these arguments from
+the matching record. A further 400 original gate executions with the dialog
+result substituted matched the native record retirement and event output.
+The producer of the live record positions remains unverified.

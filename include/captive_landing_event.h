@@ -34,6 +34,10 @@ bool captive_landing_event_commit(CaptiveLandingEventState *state, bool confirme
 bool captive_landing_event_password(CaptiveLandingEventState *state,
     const CaptivePasswordTables *tables, uint16_t seed, uint16_t index,
     bool alternate, const char *entered);
+/* CS:7831 passes the matched zero-based record index as the password
+ * seed and uses B444 mode 1 with the mission word at DS:5E86. */
+bool captive_landing_event_confirm(CaptiveLandingEventState *state,
+    const CaptivePasswordTables *tables, uint16_t mission_word, const char *entered);
 
 /* CAPPO 7855 scans nine position words before opening its selection dialog.
  * The returned selection is one-based. The caller owns the dialog and its

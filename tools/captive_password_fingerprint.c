@@ -7,7 +7,8 @@ int main(int argc, char **argv) {
     CaptivePasswordTables tables;
     if (fread(&tables, sizeof(tables), 1, stdin) != 1) return 2;
     unsigned seed, index, alternate;
-    if (argc == 2 && strcmp(argv[1], "--compare") == 0) {
+    bool landing = argc == 2 && strcmp(argv[1], "--landing") == 0;
+    if (landing || (argc == 2 && strcmp(argv[1], "--compare") == 0)) {
         char hex[65];
         while (scanf("%u %u %u %64s", &seed, &index, &alternate, hex) == 4) {
             char entered[33] = {0};
@@ -21,10 +22,14 @@ int main(int argc, char **argv) {
                     entered[i] = (char)byte;
                 }
             }
-            CaptiveLandingEventState event = {.position = 42u, .records = {42u, 99u}};
-            bool accepted = captive_landing_event_password(&event, &tables,
-                (uint16_t)seed, (uint16_t)index, alternate != 0u, entered);
-            printf("%d %u %u\n", accepted, event.records[0], event.event);
+            if (landing && (seed > 1u || alternate != 1u)) return 2;
+            CaptiveLandingEventState event = {.position = landing && seed ? 99u : 42u,
+                                              .records = {42u, 99u}};
+            bool accepted = landing
+                ? captive_landing_event_confirm(&event, &tables, (uint16_t)index, entered)
+                : captive_landing_event_password(&event, &tables,
+                    (uint16_t)seed, (uint16_t)index, alternate != 0u, entered);
+            printf("%d %u %u\n", accepted, event.records[landing ? seed : 0u], event.event);
         }
         return ferror(stdin) ? 2 : 0;
     }

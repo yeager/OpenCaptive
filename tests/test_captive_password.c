@@ -17,6 +17,16 @@ int main(void) {
     assert(captive_landing_event_password(&event, &tables, 0, 0, false, output));
     assert(event.records[0] == 65535 && event.event == 0x5b);
     assert(!captive_landing_event_password(&event, &tables, 0, 0, false, output));
+    for (unsigned i = 0; i < 64; ++i) tables.fragments[0][i] = (uint8_t)('A' + i / 4);
+    char first[CAPTIVE_PASSWORD_CAPACITY], second[CAPTIVE_PASSWORD_CAPACITY];
+    assert(captive_password_generate(&tables, 0, 123, true, first));
+    assert(captive_password_generate(&tables, 1, 123, true, second));
+    assert(strcmp(first, second) != 0);
+    event = (CaptiveLandingEventState){.position = 99, .records = {42, 99}};
+    assert(!captive_landing_event_confirm(&event, &tables, 123, first));
+    assert(captive_landing_event_confirm(&event, &tables, 123, second));
+    assert(event.records[0] == 42 && event.records[1] == 65535 && event.event == 0x5b);
+    memset(tables.fragments[0], 'A', 64);
     assert(captive_password_generate(&tables, 65535, 65535, true, output));
     assert(strcmp(output, "AAAABBBBCCCCDDDD") == 0);
     memset(tables.fragments[0], ' ', 64);

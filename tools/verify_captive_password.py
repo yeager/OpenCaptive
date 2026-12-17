@@ -13,7 +13,7 @@ def main():
     parser.add_argument('cappo_exe', type=Path)
     parser.add_argument('native_helper', type=Path)
     args = parser.parse_args()
-    from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
+    from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
     from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CX, UC_X86_REG_CS,
         UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS, UC_X86_REG_SP,
         UC_X86_REG_IP, UC_X86_REG_EFLAGS)
@@ -84,7 +84,62 @@ def main():
         expected = (1, 65535, 0x5b) if accepted else (0, 42, 0)
         comparison_differences += tuple(map(int, result.split())) != expected
     print(f'Password comparisons={len(comparisons)}, differences={comparison_differences}')
-    return int(differences != 0 or comparison_differences != 0)
+    # At 7831 CAPPO passes mode 1 and the matched record index to B444.
+    # Verify the full 7811 gate, substituting only the dialog result.
+    landing_cases = [(record, rng.randrange(65536)) for record in (0, 1) for _ in range(100)]
+    generated = subprocess.check_output([str(args.native_helper.resolve())], input=tables +
+        ''.join(f'{record} {mission} 1\n' for record, mission in landing_cases).encode()).splitlines()
+    landing_requests = []
+    for (record, mission), line in zip(landing_cases, generated):
+        password = bytes.fromhex(line.decode()).split(b'\0', 1)[0]
+        for entered in (password, password + b'X'):
+            landing_requests.append((record, mission, entered))
+    request_bytes = b''.join(f'{record} {mission} 1 {entered.hex() or "-"}\n'.encode()
+                             for record, mission, entered in landing_requests)
+    native_events = subprocess.check_output([str(args.native_helper.resolve()), '--landing'],
+                                            input=tables + request_bytes).splitlines()
+    if len(native_events) != len(landing_requests):
+        raise ValueError('unexpected landing result count')
+    dialog = {}
+    def gate_hook(uc, address, size, _):
+        if address == 0x1b444:
+            if uc.reg_read(UC_X86_REG_AX) != 1 or uc.reg_read(UC_X86_REG_CX) != dialog['record']:
+                raise ValueError('unexpected landing dialog arguments')
+            sp = uc.reg_read(UC_X86_REG_SP)
+            ret = struct.unpack('<H', uc.mem_read(0x90000 + sp, 2))[0]
+            flags = uc.reg_read(UC_X86_REG_EFLAGS)
+            uc.reg_write(UC_X86_REG_EFLAGS, flags | 0x40 if dialog['accepted'] else flags & ~0x40)
+            uc.reg_write(UC_X86_REG_SP, (sp + 2) & 0xffff)
+            uc.reg_write(UC_X86_REG_IP, ret)
+        elif address == 0x171a1:
+            dialog['committed'] = True
+            uc.emu_stop()
+    hook = cpu.hook_add(UC_HOOK_CODE, gate_hook)
+    landing_differences = 0
+    for (record, mission, entered), result in zip(landing_requests, native_events):
+        # Evaluate the original text comparison with the same arguments.
+        for offset, value in ((0xae52, 1), (0xae54, record), (0x5e86, mission)):
+            cpu.mem_write(0x30000 + offset, struct.pack('<H', value))
+        cpu.mem_write(0x30000 + 0xbe75, entered + b'\0')
+        cpu.reg_write(UC_X86_REG_SP, 0xfffc)
+        cpu.reg_write(UC_X86_REG_EFLAGS, 2)
+        cpu.mem_write(0x9fffc, struct.pack('<H', 0x7000))
+        cpu.emu_start(0x1b5c3, 0x17000, count=500)
+        accepted = cpu.reg_read(UC_X86_REG_BX) == 0
+        for offset, value in ((0x931e, 0), (0x5e95, 42 if record == 0 else 99),
+                              (0x601d, 42), (0x601f, 99), (0x92d6, 0), (0x92d8, 0)):
+            cpu.mem_write(0x30000 + offset, struct.pack('<H', value))
+        cpu.reg_write(UC_X86_REG_SP, 0xfffc)
+        cpu.reg_write(UC_X86_REG_EFLAGS, 2)
+        cpu.mem_write(0x9fffc, struct.pack('<H', 0x7000))
+        dialog.update(record=record, accepted=accepted, committed=False)
+        cpu.emu_start(0x17811, 0x17000, count=200)
+        word = lambda offset: struct.unpack('<H', cpu.mem_read(0x30000 + offset, 2))[0]
+        expected = (int(dialog['committed']), word(0x601d + record * 2), word(0x92d6))
+        landing_differences += tuple(map(int, result.split())) != expected
+    cpu.hook_del(hook)
+    print(f'Landing confirmations={len(landing_requests)}, differences={landing_differences}')
+    return int(differences != 0 or comparison_differences != 0 or landing_differences != 0)
 
 
 if __name__ == '__main__':
