@@ -4102,3 +4102,7 @@ The local carving check also verifies rollback on an idle-clock scan failure.
 Losing window focus while dungeon settings are open closes the settings
 popup before pausing. The SDL flow check verifies that the pause menu
 remains usable when focus returns.
+
+The native game-over screen supports F9 to load, F6 to cycle numbered
+quick slots when enabled, and Home to select the default slot. The SDL flow
+check verifies slot selection and loading after defeat.

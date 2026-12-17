@@ -10993,6 +10993,29 @@ int main(int argc, char *argv[]) {
                 captive_flow_check_stage = 76u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 76u && gs.mode == STATE_GAMEOVER) {
+                captive_flow_previous_slot = quicksave_slot;
+                captive_flow_previous_quicksave = custom.quicksave;
+                custom.quicksave = true;
+                const SDL_Keycode keys[] = {SDLK_F6};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 241u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 241u && gs.mode == STATE_GAMEOVER) {
+                if (quicksave_slot != (captive_flow_previous_slot + 1) % 10) {
+                    fprintf(stderr, "Game over slot selection failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_HOME};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 242u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 242u && gs.mode == STATE_GAMEOVER) {
+                if (quicksave_slot != -1) {
+                    fprintf(stderr, "Game over default slot selection failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                quicksave_slot = captive_flow_previous_slot;
+                custom.quicksave = captive_flow_previous_quicksave;
                 const SDL_Keycode keys[] = {SDLK_F9};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 77u;
@@ -11348,7 +11371,7 @@ int main(int argc, char *argv[]) {
             if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
                 event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F6 &&
                 (gs.mode == STATE_HOLAMAP || gs.mode == STATE_SPACE_FLIGHT ||
-                 gs.mode == STATE_ORBIT ||
+                 gs.mode == STATE_ORBIT || gs.mode == STATE_GAMEOVER ||
                  (gs.mode == STATE_PAUSE && gs.captive_runtime_active))) {
                 if (!event.key.repeat) captive_cycle_quicksave_slot();
                 continue;
@@ -12855,6 +12878,10 @@ int main(int argc, char *argv[]) {
                 case STATE_VICTORY:
                     if (gs.mode == STATE_GAMEOVER && gs.game_type == GAME_CAPTIVE &&
                         event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
+                        event.key.key == SDLK_HOME) {
+                        quicksave_slot = -1;
+                    } else if (gs.mode == STATE_GAMEOVER && gs.game_type == GAME_CAPTIVE &&
+                        event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
                         event.key.key == SDLK_F9) {
                         captive_navigation_quick_io(&gs, &creatures, &puzzles,
                                                    &automap_state, false);
@@ -13940,11 +13967,23 @@ int main(int argc, char *argv[]) {
                 draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
                               100, _("ALL DROIDS DESTROYED"), 0xFFAAAAAA, 1);
                 draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
-                              130, gs.game_type == GAME_CAPTIVE ? _("F9 LOAD GAME") : _("PRESS ESCAPE"),
+                              gs.game_type == GAME_CAPTIVE ? 116 : 130,
+                              gs.game_type == GAME_CAPTIVE ? _("F9 LOAD GAME") : _("PRESS ESCAPE"),
                               0xFF888888, 1);
                 if (gs.game_type == GAME_CAPTIVE)
                     draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
-                                  148, _("ESCAPE TO MENU"), 0xFF888888, 1);
+                                  164, _("ESCAPE TO MENU"), 0xFF888888, 1);
+                if (gs.game_type == GAME_CAPTIVE) {
+                    char slot[48];
+                    if (quicksave_slot < 0) snprintf(slot, sizeof(slot), "%s", _("DEFAULT SLOT"));
+                    else snprintf(slot, sizeof(slot), _("SLOT %d"), quicksave_slot + 1);
+                    draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                                  132, slot, 0xFFAAAAAA, 1);
+                    draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                                  148, custom_feat_ptr && custom_feat_ptr->quicksave
+                                      ? _("F6: NEXT  HOME: DEFAULT") : _("HOME: DEFAULT"),
+                                  0xFF888888, 1);
+                }
                 break;
 
             case STATE_HOLAMAP: {
