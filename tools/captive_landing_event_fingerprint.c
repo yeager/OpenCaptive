@@ -1,9 +1,22 @@
 #include "captive_landing_event.h"
 #include "captive_direction.h"
+#include "captive_map_reveal.h"
 #include <stdio.h>
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--reveal")) {
+        int x, y;
+        unsigned code;
+        while (scanf("%d %d %u", &x, &y, &code) == 3) {
+            unsigned indices[5];
+            unsigned count = captive_map_reveal_indices(x, y, (uint8_t)code, indices);
+            printf("%u", count);
+            for (unsigned i = 0; i < count; ++i) printf(" %u", indices[i]);
+            putchar('\n');
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--return-edge")) {
         unsigned x, y, facing, target, phase, dirty;
         while (scanf("%u %u %u %u %u %u", &x, &y, &facing, &target,

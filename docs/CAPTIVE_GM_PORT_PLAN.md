@@ -1021,3 +1021,17 @@ and implemented.
 A save/load regression test exercises all four door facings before and after
 opening and stepping through the door. It uses synthetic, internally consistent
 GM metadata to isolate persistence from procedural placement.
+
+### Auxiliary map marking during movement
+
+CAPPO at 659F marks the auxiliary byte under the party and its in-bounds
+cardinal neighbors with bit 7, except on cells whose masked code is 0x60.
+The native movement and landing paths now preserve those marks in the
+auxiliary map passed to the dungeon runtime and stored in saves. This is
+separate from the native minimap's visited-cell flag.
+
+The local `verify_captive_map_reveal.py CAPPO.EXE NATIVE_HELPER` compares
+all 2,048 positions with six representative codes against the original
+instructions. Tests also cover movement at the map edge and save/load of
+the auxiliary plane. Exact timing of the original frame-level marking
+and imported DOS snapshot auxiliary state remain unverified.

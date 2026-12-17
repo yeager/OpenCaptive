@@ -7,9 +7,20 @@
 #include "captive_gm_translate.h"
 #include "captive_iris.h"
 #include "captive_navigation.h"
+#include "captive_map_reveal.h"
 #include "inventory.h"
 #include <stdlib.h>
 #include <string.h>
+
+static void captive_reveal_auxiliary(DungeonLevel *level, int x, int y) {
+    if (!level || x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return;
+    const MapCell *cell = &level->cells[y][x];
+    if (cell->gm_source_type == UINT16_MAX) return;
+    unsigned indices[5];
+    unsigned count = captive_map_reveal_indices(x, y, cell->captive_code, indices);
+    for (unsigned i = 0; i < count; ++i)
+        level->cells[indices[i] / MAP_WIDTH][indices[i] % MAP_WIDTH].captive_aux |= 0x80u;
+}
 
 static void mark_gm_source_unknown(DungeonLevel *level) {
     if (!level) return;
@@ -243,6 +254,7 @@ static bool new_captive_mission_with_gm(
     gs->party_x = entry_x;
     gs->party_y = entry_y;
     gs->levels[0].cells[entry_y][entry_x].flags |= MAP_CELL_FLAG_VISITED;
+    captive_reveal_auxiliary(&gs->levels[0], entry_x, entry_y);
     /* The verified CAPPO landing checkpoints face south. */
     gs->party_dir = DIR_SOUTH;
     gs->mode = STATE_GAME;
@@ -412,6 +424,7 @@ bool game_state_relocate_party(GameState *gs, int x, int y) {
         if (target->gm_source_type != UINT16_MAX) target->flags |= 0x80u;
         origin->flags |= MAP_CELL_FLAG_VISITED;
         target->flags |= MAP_CELL_FLAG_VISITED;
+        captive_reveal_auxiliary(&gs->levels[gs->current_level], x, y);
     }
     gs->party_x = x;
     gs->party_y = y;

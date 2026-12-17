@@ -912,6 +912,27 @@ static void test_captive_runtime_marker_round_trip(void) {
     assert(!save_game(&saved, &creatures, &puzzles, save_path));
 }
 
+static void test_captive_auxiliary_reveal_round_trip(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    bool moved = false;
+    for (unsigned d = 0; d < 4u && !moved; ++d)
+        moved = game_state_move_party(&saved, dx[d], dy[d]);
+    assert(moved);
+    assert(saved.levels[0].cells[saved.party_y][saved.party_x].captive_aux & 0x80u);
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    for (int y = 0; y < MAP_HEIGHT; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x)
+            assert(saved.levels[0].cells[y][x].captive_aux ==
+                   loaded.levels[0].cells[y][x].captive_aux);
+}
+
 static void test_additional_native_bases_round_trip(void) {
     static GameState saved, loaded;
     static CreatureList creatures, loaded_creatures;
@@ -2062,6 +2083,7 @@ static void test_mixed_group_binding_round_trip(void) {
 }
 
 int main(void) {
+    test_captive_auxiliary_reveal_round_trip();
     test_captive_door_interaction_round_trip();
     test_mixed_group_binding_round_trip();
     test_dungeon_runtime_round_trip();

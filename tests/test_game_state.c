@@ -2380,6 +2380,33 @@ static void test_captive_party_marker_follows_successful_steps(void) {
     free(gs);
 }
 
+static void test_captive_auxiliary_reveal_follows_movement(void) {
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(gs);
+    game_state_init(gs, GAME_CAPTIVE, 1);
+    gs->num_levels = 1;
+    gs->party_x = 1;
+    gs->party_y = 0;
+    DungeonLevel *level = &gs->levels[0];
+    level->cells[0][0].type = CELL_FLOOR;
+    level->cells[0][0].gm_source_type = 0;
+    level->cells[0][0].captive_code = 0x20u;
+    level->cells[0][0].captive_aux = 0x13u;
+    level->cells[0][1].captive_aux = 0x24u;
+    level->cells[1][0].captive_aux = 0x35u;
+    level->cells[1][1].captive_aux = 0x46u;
+    assert(game_state_move_party(gs, -1, 0));
+    assert(level->cells[0][0].captive_aux == 0x93u);
+    assert(level->cells[0][1].captive_aux == 0xA4u);
+    assert(level->cells[1][0].captive_aux == 0xB5u);
+    assert(level->cells[1][1].captive_aux == 0x46u);
+    level->cells[0][1].gm_source_type = 0;
+    level->cells[0][1].captive_code = 0x60u;
+    assert(game_state_relocate_party(gs, 1, 0));
+    assert(level->cells[1][1].captive_aux == 0x46u);
+    free(gs);
+}
+
 static void test_captive_openable_door_exit(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs);
@@ -2655,6 +2682,7 @@ int main(void) {
     test_captive_landing_uses_gm_marker();
     test_captive_landing_preserves_campaign_and_handoff();
     test_captive_party_marker_follows_successful_steps();
+    test_captive_auxiliary_reveal_follows_movement();
     test_captive_openable_door_exit();
     test_captive_directional_cell_steps();
     test_captive_teleport_and_rollback_markers();
