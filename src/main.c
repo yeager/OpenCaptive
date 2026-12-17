@@ -3859,6 +3859,50 @@ static bool captive_check_native_carving(const GameState *gs,
                                                 &reentered_actors, &reentered_puzzles, 1u);
                                         }
                                     }
+                                    if (ok && getenv("OPEN_CAPTIVE_VERIFY_REENTRY_TICKS")) {
+                                        GameState *continuation = malloc(sizeof(*continuation));
+                                        size_t scratch = 0x0e3fu * 16u + 0xa16cu;
+                                        ok = continuation && captive_runtime_module &&
+                                            scratch < captive_runtime_module_size;
+                                        if (ok) {
+                                            *continuation = *probe;
+                                            continuation->captive_runtime.return_clock.countdown = 0u;
+                                            continuation->captive_runtime.camera_preview = false;
+                                            CreatureList moving = reentered_actors;
+                                            unsigned frames = 0u;
+                                            uint16_t last_frame = 0u;
+                                            for (unsigned tick = 0u; tick < 452u && ok; ++tick) {
+                                                CaptiveDungeonRuntimeStep event;
+                                                uint16_t frame;
+                                                bool failed;
+                                                CaptiveDungeonBridgeResult result = captive_native_transition_tick(
+                                                    continuation, local, &moving, &event,
+                                                    captive_runtime_module[scratch], &frame, &failed);
+                                                if (result != CAPTIVE_BRIDGE_DONE) {
+                                                    fprintf(stderr, "Native reentry stopped at tick %u, result %d\n",
+                                                            tick, result);
+                                                    ok = false;
+                                                }
+                                                if (ok && frame) {
+                                                    uint16_t player = (uint16_t)((continuation->party_y << 8u) |
+                                                                                continuation->party_x), camera;
+                                                    continuation->captive_runtime.camera_preview =
+                                                        captive_navigation_camera_step(player,
+                                                            continuation->captive_runtime.return_position, &camera);
+                                                    continuation->captive_runtime.camera_preview_direction =
+                                                        (uint8_t)continuation->party_dir;
+                                                    ++frames;
+                                                    last_frame = frame;
+                                                }
+                                                if (ok && tick == 223u)
+                                                    ok = captive_route_check_save_roundtrip(continuation,
+                                                        &moving, &reentered_puzzles, 1u);
+                                            }
+                                            ok = ok && frames == 33u && last_frame == 17u;
+                                            if (ok) puts("Native reentry simulation verified for 452 ticks");
+                                        }
+                                        free(continuation);
+                                    }
                                     captive_holamap.navigation_points = saved_points;
                                     captive_isolated_landing = saved_landing;
                                     captive_isolated_orbit_available = saved_orbit;

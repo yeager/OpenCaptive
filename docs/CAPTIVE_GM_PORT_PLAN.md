@@ -965,6 +965,10 @@ to enable this check in the route-index diagnostic.
 The same option advances the simulation on the phase-three return walk,
 including turns and movement cooldown. The route script requires a positive
 tick count for both first-base walks.
+With `OPEN_CAPTIVE_VERIFY_REENTRY_TICKS=1`, the first-base check also advances
+452 ticks after reentry, checks the camera-frame cadence and round-trips a
+save during the transition. The route script enables this check. Pixel parity
+of the original scrolling composition remains unverified.
 
 The live loop commits the game tick and spawn mode word together with each
 successful scan. If a scan encounters an unsupported event or fails, both
