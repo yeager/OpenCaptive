@@ -78,6 +78,14 @@ initializes the reveal coordinates, sets `DS:98F0=1`, and enters the normal
 point-lookup path at `CS:D5C6`. This identifies what the animation routine
 does, but not which player control supplies the required `0x5B` event.
 
+The native reveal interpolation now ports `E1A1/E386`. It computes signed
+16.16 steps from the wrapped coordinate differences and advances up to 30
+substeps per update. Completion occurs on the decrement after the final
+substep. The optional local check
+`python3 tools/verify_captive_reveal.py LOCAL_CAPPO_EXE BUILD/test_captive_navigation`
+compares initialization and updates with the original instructions using
+Unicorn. The player-facing reveal drawing and input timing are still pending.
+
 At authentic orbit phase 6, IRQ1 scan probes of Space, Tab, keypad 0, the
 four cursor arrows, and zoom in/out left `DS:92CF`, `DS:92CE`, `DS:92F2`, `DS:98F0/98F2`,
 and the landing coordinates unchanged. A guest-I/O mouse click aimed at a

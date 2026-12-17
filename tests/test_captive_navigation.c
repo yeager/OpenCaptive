@@ -8,6 +8,38 @@
 #include <stdio.h>
 #include <string.h>
 
+static void test_reveal_interpolation(void) {
+    CaptiveNavigationReveal r;
+    captive_navigation_reveal_start(&r, 40u, 60u, 70u, 100u);
+    assert(r.active && r.remaining == 40u);
+    assert(r.step_x == 0xffff4000u && r.step_y == 0xffff0000u);
+    assert(!captive_navigation_reveal_tick(&r));
+    assert(r.remaining == 10u && r.x == (62u << 16u) + 0x8000u && r.y == (90u << 16u));
+    assert(captive_navigation_reveal_tick(&r) && !r.active && r.remaining == UINT16_MAX);
+    assert(r.x == (70u << 16u) && r.y == (100u << 16u));
+    assert(!captive_navigation_reveal_tick(&r));
+    captive_navigation_reveal_start(&r, 10u, 20u, 10u, 20u);
+    assert(r.remaining == 0u && captive_navigation_reveal_tick(&r));
+    assert(r.x == (10u << 16u) && r.y == (20u << 16u));
+    assert(!captive_navigation_reveal_tick(NULL));
+}
+
+/* Stream interface for comparison with the local CAPPO instruction oracle. */
+static int reveal_stream(void) {
+    unsigned x, y, tx, ty, ticks;
+    while (scanf("%u %u %u %u %u", &x, &y, &tx, &ty, &ticks) == 5) {
+        if (x > 65535u || y > 65535u || tx > 65535u || ty > 65535u || ticks > 1200u)
+            return 1;
+        CaptiveNavigationReveal r;
+        captive_navigation_reveal_start(&r, (uint16_t)x, (uint16_t)y,
+                                         (uint16_t)tx, (uint16_t)ty);
+        while (ticks-- && r.active) (void)captive_navigation_reveal_tick(&r);
+        printf("%u %u %u %u %u %u\n", r.x, r.y, r.step_x, r.step_y,
+               (unsigned)r.remaining, (unsigned)r.active);
+    }
+    return ferror(stdin) ? 1 : 0;
+}
+
 static void test_landing_event_gate(void) {
     CaptiveLandingEventState state = {
         .position = 42u, .records = {17u, 42u}, .event = 7u, .event_aux = 9u
@@ -776,7 +808,9 @@ static void test_return_map_step(void) {
         directions, quadrant, special, &position) == CAPTIVE_RETURN_STEP_INVALID);
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--reveal") == 0) return reveal_stream();
+    test_reveal_interpolation();
     test_return_map_step();
     test_return_entry_map();
     test_return_view_open();

@@ -33,6 +33,18 @@ static inline bool captive_navigation_next_discovery(uint16_t mask, uint8_t *mar
     return false;
 }
 
+/* CAPPO E1A1/E386 reveal interpolation. Coordinates are raw 16.16 words. */
+typedef struct {
+    uint32_t x, y, step_x, step_y;
+    uint16_t remaining;
+    bool active;
+} CaptiveNavigationReveal;
+
+void captive_navigation_reveal_start(CaptiveNavigationReveal *reveal,
+    uint16_t start_x, uint16_t start_y, uint16_t target_x, uint16_t target_y);
+/* One original update performs up to 30 substeps. True signals completion. */
+bool captive_navigation_reveal_tick(CaptiveNavigationReveal *reveal);
+
 typedef struct {
     /* Raw signed 16.16 deltas as used by CAPPO's transit loop. */
     uint32_t x;

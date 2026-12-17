@@ -4,6 +4,48 @@
 #include <string.h>
 #include <math.h>
 
+static int32_t captive_reveal_delta(uint16_t start, uint16_t target) {
+    uint16_t delta = (uint16_t)(start - target);
+    return delta < 0x8000u ? (int32_t)delta : (int32_t)delta - 0x10000;
+}
+
+static uint32_t captive_reveal_step(int32_t delta, uint32_t magnitude) {
+    if (!magnitude) return 0x00010000u;
+    uint32_t absolute = (uint32_t)(delta < 0 ? -delta : delta);
+    uint32_t step = (uint32_t)(((uint64_t)absolute << 16u) / magnitude);
+    return delta < 0 ? 0u - step : step;
+}
+
+void captive_navigation_reveal_start(CaptiveNavigationReveal *reveal,
+    uint16_t start_x, uint16_t start_y, uint16_t target_x, uint16_t target_y) {
+    if (!reveal) return;
+    int32_t dx = captive_reveal_delta(start_x, target_x);
+    int32_t dy = captive_reveal_delta(start_y, target_y);
+    uint32_t ax = (uint32_t)(dx < 0 ? -dx : dx);
+    uint32_t ay = (uint32_t)(dy < 0 ? -dy : dy);
+    uint32_t magnitude = ax > ay ? ax : ay;
+    *reveal = (CaptiveNavigationReveal){
+        .x = (uint32_t)start_x << 16u, .y = (uint32_t)start_y << 16u,
+        .step_x = captive_reveal_step(dx, magnitude),
+        .step_y = captive_reveal_step(dy, magnitude),
+        .remaining = (uint16_t)magnitude, .active = true
+    };
+}
+
+bool captive_navigation_reveal_tick(CaptiveNavigationReveal *reveal) {
+    if (!reveal || !reveal->active) return false;
+    for (unsigned i = 0; i < 30u; ++i) {
+        reveal->remaining = (uint16_t)(reveal->remaining - 1u);
+        if (reveal->remaining & 0x8000u) {
+            reveal->active = false;
+            return true;
+        }
+        reveal->x -= reveal->step_x;
+        reveal->y -= reveal->step_y;
+    }
+    return false;
+}
+
 
 bool captive_navigation_apply_return(
     CaptiveNavigationPointSets *points, uint16_t point_index,
