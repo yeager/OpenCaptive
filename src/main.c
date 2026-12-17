@@ -227,6 +227,9 @@ static bool captive_native_request_land(GameState *gs, Automap *automap_state,
                                         CreatureList *creatures, PuzzleList *puzzles);
 static void game_handle_input(GameState *gs, const SDL_Event *event,
                               Automap *automap_state);
+static bool captive_route_check_save_roundtrip(
+    const GameState *gs, const CreatureList *creatures, const PuzzleList *puzzles,
+    uint16_t index);
 static bool captive_native_route_check(GameState *gs,
                                        Automap *automap_state,
                                        CreatureList *creatures,
@@ -2874,6 +2877,9 @@ static bool captive_native_route_check(GameState *gs,
             game->captive_route_index == selected_index &&
             game->captive_runtime_active && game->captive_runtime.schedule.valid &&
             (game->levels[0].cells[game->party_y][game->party_x].captive_code & 0x7Fu) == 0x2Eu;
+        if (alternate_ok)
+            alternate_ok = captive_route_check_save_roundtrip(game, &alternate->actors,
+                &alternate->puzzles, selected_index);
     }
     if (!alternate_ok)
         fprintf(stderr, "Alternate native landing failed: %s\n",
