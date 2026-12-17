@@ -5697,6 +5697,7 @@ static void liberation_restore_nav_position(int saved_x, int saved_y,
 }
 
 static int pause_cursor;
+static bool captive_abandon_confirmation;
 static int droid_config_cursor;
 static bool droid_config_renaming;
 static int droid_config_name_pos;
@@ -8164,6 +8165,7 @@ int main(int argc, char *argv[]) {
 
     while (running) {
         uint64_t frame_started = SDL_GetTicks();
+        if (gs.mode != STATE_PAUSE) captive_abandon_confirmation = false;
         if (captive_native_flow_check_requested ||
             captive_continue_check_requested) {
             uint64_t elapsed = frame_started - captive_flow_check_start_ms;
@@ -11474,7 +11476,10 @@ int main(int argc, char *argv[]) {
                         if (!window_to_canvas(&renderer, event.motion.x, event.motion.y, &canvas_x, &my))
                             break;
                         int row = pause_option_at_y(my, captive_pause_option_count(&gs));
-                        if (row >= 0) pause_cursor = row;
+                        if (row >= 0) {
+                            if (row != 3) captive_abandon_confirmation = false;
+                            pause_cursor = row;
+                        }
                     } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                                event.button.button == SDL_BUTTON_LEFT) {
                         int canvas_height = (gs.game_type == GAME_LIBERATION && !lib_in_dungeon)
@@ -11490,13 +11495,19 @@ int main(int argc, char *argv[]) {
                     } else if (event.type == SDL_EVENT_KEY_DOWN) {
                         switch (event.key.key) {
                             case SDLK_ESCAPE:
+                                if (captive_abandon_confirmation) {
+                                    captive_abandon_confirmation = false;
+                                    break;
+                                }
                                 gs.mode = STATE_GAME;
                                 gs.paused = false;
                                 break;
                             case SDLK_UP:
+                                captive_abandon_confirmation = false;
                                 if (pause_cursor > 0) pause_cursor--;
                                 break;
                             case SDLK_DOWN:
+                                captive_abandon_confirmation = false;
                                 if (pause_cursor < captive_pause_option_count(&gs) - 1)
                                     pause_cursor++;
                                 break;
@@ -11504,6 +11515,8 @@ int main(int argc, char *argv[]) {
                             case SDLK_KP_ENTER:
                             case SDLK_RETURN2:
                             pause_activate:
+                                if (event.type == SDL_EVENT_KEY_DOWN && event.key.repeat) break;
+                                if (pause_cursor != 3) captive_abandon_confirmation = false;
                                 if (pause_cursor == 0) {
                                     gs.mode = STATE_GAME;
                                     gs.paused = false;
@@ -11523,9 +11536,15 @@ int main(int argc, char *argv[]) {
                                 } else if (pause_cursor == 3) {
                                     if (captive_can_recover_landing(&gs))
                                         captive_recover_isolated_landing(&gs);
-                                    else if (captive_can_abandon_dungeon(&gs) &&
-                                             !captive_abandon_dungeon_to_orbit(&gs))
-                                        msg_push(_("Unable to verify the landing."), 0xFFFFFF44);
+                                    else if (captive_can_abandon_dungeon(&gs)) {
+                                        if (!captive_abandon_confirmation)
+                                            captive_abandon_confirmation = true;
+                                        else {
+                                            captive_abandon_confirmation = false;
+                                            if (!captive_abandon_dungeon_to_orbit(&gs))
+                                                msg_push(_("Unable to verify the landing."), 0xFFFFFF44);
+                                        }
+                                    }
                                 } else if (pause_cursor == 2) {
                                     captive_isolated_landing = false;
                                     gs.mode = STATE_MENU;
@@ -12753,6 +12772,9 @@ int main(int argc, char *argv[]) {
                              (i == pause_cursor) ? ">" : " ", opts[i]);
                     draw_centered(framebuffer, pw, ph, 90 + i * 20, buf, c, 1);
                 }
+                if (captive_abandon_confirmation)
+                    draw_centered(framebuffer, pw, ph, 70,
+                        _("Progress will be lost. Select again to confirm."), 0xFFFFFF44, 1);
                 if (gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active) {
                     if (captive_event_pause) {
                         char event_text[64];

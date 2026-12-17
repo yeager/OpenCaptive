@@ -82,6 +82,8 @@ return-to-ship flow remain unfinished.
 Leaving native orbit for the holomap clears the abandoned dungeon state while
 preserving live navigation flags. This also applies after stranded-landing
 recovery.
+The pause menu asks for a second selection before abandoning a dungeon.
+Escape cancels the confirmation.
 The original emulator route remains available as a local reference; its
 save/load round trip still needs verification.
 
