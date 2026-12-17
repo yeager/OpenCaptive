@@ -5436,3 +5436,8 @@ landing or subsequent campaign progression.
 The isolated flight checkpoint verifier accepts repeated `--seed` arguments.
 Seeds 0, 1, 22, 30, 42 and 65535 passed 1812 route visits and 14496 save
 checkpoints locally. Landing and campaign progression remain separate checks.
+
+Native group scans now commit placement-ring writes without treating the
+write itself as an external event. The following slot pass still stops at
+unimplemented effects. A synthetic regression test verifies the distinction.
+Local route audits now identify the deferred ring offset explicitly.

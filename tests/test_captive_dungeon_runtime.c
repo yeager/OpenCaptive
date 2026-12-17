@@ -334,6 +334,28 @@ static void test_special_template_continues_scan(void) {
     runtime.schedule.scanning = false;
     assert(captive_dungeon_runtime_enter_level(&runtime, work));
     assert(runtime.special_counter == 1u && runtime.navigation_dirty == 0xffu);
+    /* A ring write is synchronous. Its later effects belong to the next
+     * placement pass, so the group must not request an external event. */
+    captive_gm_generate(work, 1u, 0u, 0u, 0u);
+    assert(captive_gm_spawn_groups_decode(work, groups, 256u, &count) && count);
+    for (size_t i = 0u; i < count; ++i) {
+        work->b[groups[i].record_offset + 6u] = 0u;
+        work->b[groups[i].record_offset + 7u] = 255u;
+    }
+    at = groups[0].record_offset;
+    captive_gm_wset(work, (uint16_t)at, 0x0a15u);
+    work->b[at + 5u] = 0x19u;
+    work->b[at + 6u] = 1u;
+    work->b[at + 7u] = 0u;
+    work->b[at + 8u] = work->b[at + 9u] = 0u;
+    work->b[at + 13u] = 255u;
+    module[base + 0xa3afu] = 1u;
+    assert(captive_dungeon_runtime_init(&runtime, work, (CaptiveSpawnClock){0}, &slots, 0u, 0u));
+    assert(captive_dungeon_runtime_begin(&runtime));
+    assert(captive_dungeon_runtime_next(&runtime, module, size, work,
+        work->b + CAPTIVE_GM_OUTPUT_MAP, 2048u, 20u, 10u, 0u, &records,
+        instances, 512u, &step, 3u) == CAPTIVE_RUNTIME_GROUP);
+    assert(step.writes.written > 0u && !runtime.event_pending && runtime.slots.cursor != 0u);
     free(module); free(work);
 }
 

@@ -100,7 +100,10 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
             &r->selector_random, &r->dispatch_state, &r->slots, instances,
             capacity, &next.writes, &next.dispatch, dungeon_mode))
         return CAPTIVE_RUNTIME_INVALID;
-    bool event = next.writes.written != 0u;
+    /* CS:4FD1 writes the placement ring synchronously. The dispatch has
+     * already committed those writes to r->slots; the next slot pass handles
+     * their effects. A successful write alone needs no external handler. */
+    bool event = false;
     if (next.dispatch.boundary == CAPTIVE_SPAWN_SPECIAL) {
         size_t at = (size_t)(next.group.packed_position >> 8u) * 64u +
                     (uint8_t)next.group.packed_position;
