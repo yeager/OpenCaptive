@@ -5426,3 +5426,9 @@ movement cooldown.
 Dungeon loads now reject mismatched outer block and runtime header versions.
 The save/load test checks rejection leaves the current game unchanged and
 continues to exercise the supported legacy formats.
+
+The local native flight sweep is now reproducible with
+`tools/verify_captive_flight_sweep.py`. The current mission seed passed 302
+route visits, 267652 updates and 2416 save checkpoints. Each checkpoint
+compares resumed updates with uninterrupted flight. This does not verify
+landing or subsequent campaign progression.

@@ -367,6 +367,15 @@ python3 tools/verify_captive_local_flow.py ~/.opencaptive build
 The check uses temporary save directories and reads the supplied media in
 place. The temporary saves are removed when the check exits.
 
+To check flight checkpoints across all destinations in both visit orders, run
+
+```sh
+python3 tools/verify_captive_flight_sweep.py build/opencaptive ~/.opencaptive
+```
+
+This checks the current mission seed and compares resumed flight updates with
+uninterrupted flight. It uses an isolated temporary save directory.
+
 `OPEN_CAPTIVE_SAVE_DIR` selects a save directory. Missing directories are
 created automatically. If the requested directory cannot be created, startup
 stops with an error so saves cannot be written to the working directory.
