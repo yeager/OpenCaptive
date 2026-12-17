@@ -46,6 +46,7 @@ def main():
     setup_walks = []
     return_walks = []
     boundary_recoveries = []
+    failed_edge_roundtrips = []
     boundaries = []
     directory = tempfile.TemporaryDirectory(prefix="opencaptive-route-audit-") if args.check_saves else nullcontext(None)
     with directory as save_dir:
@@ -71,6 +72,10 @@ def main():
                 return_walks.append(index)
             if args.check_return and f"Native point {index} boundary recovery: passed" in lines:
                 boundary_recoveries.append(index)
+            if args.check_return and any(
+                line.startswith("Phase-three edge round trip failed (") for line in lines
+            ):
+                failed_edge_roundtrips.append(index)
             for line in lines:
                 if line.startswith(f"Native point {index} terrain:"):
                     terrain.append(line)
@@ -115,6 +120,8 @@ def main():
               (" " + ", ".join(map(str, return_walks)) if return_walks else ""))
         print(f"Boundary recoveries verified: {len(boundary_recoveries)}" +
               (" " + ", ".join(map(str, boundary_recoveries)) if boundary_recoveries else ""))
+        print(f"Failed edge round trips: {len(failed_edge_roundtrips)}" +
+              (" " + ", ".join(map(str, failed_edge_roundtrips)) if failed_edge_roundtrips else ""))
     return int(any(reason not in ("passed", "no landing marker") for reason in outcomes))
 
 

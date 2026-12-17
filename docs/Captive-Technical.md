@@ -4015,3 +4015,17 @@ New v18 saves include a CRC-32 of the serialized game payload. Loading rejects
 payloads with an invalid checksum before replacing the active state. The
 optional thumbnail follows the checksum and can be replaced independently.
 Older save versions remain readable without a checksum.
+
+### Landing return audit
+
+The strict `audit_captive_landings.py --check-saves --check-setup --check-return`
+run against the local installation verified saves, setup walks and explicit
+boundary recovery for all ten marked routes. Seven routes also passed the live
+return walk. Routes 68, 108 and 136 started the final map at the return edge
+without a reversible step. Their return clock was still in phase zero. The
+audit reports these failed edge round trips separately and retains a failing
+exit status. The pause recovery does not establish a normal return handoff.
+
+The live walk probe restores the runtime bridge and actor state before trying
+another direction after a failed edge round trip. This prevents a failed probe
+from changing the conditions of the next attempt.

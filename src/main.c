@@ -4928,6 +4928,14 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         /* The generated phase can start on the edge. Leave and return
          * through a real step so the check also covers re-entry. */
         bool returned = false;
+        CaptiveDungeonBridge *saved_bridge = live ? malloc(sizeof(*saved_bridge)) : NULL;
+        CreatureList *saved_actors = live ? malloc(sizeof(*saved_actors)) : NULL;
+        if (live && (!saved_bridge || !saved_actors)) {
+            free(saved_bridge); free(saved_actors); free(bridge); free(moving);
+            free(walk); free(waited);
+            return false;
+        }
+        if (live) { *saved_bridge = *bridge; *saved_actors = *moving; }
         for (unsigned d = 0; d < 4u && !returned; ++d) {
             int x = walk->party_x + dx[d], y = walk->party_y + dy[d];
             if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
@@ -4943,11 +4951,16 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                             live ? moving : NULL) &&
                 captive_check_native_step(walk, -dx[d], -dy[d], bridge,
                             live ? moving : NULL);
-            if (live) break;
+            /* A failed live attempt may have advanced the simulation.
+             * Retry the next direction from the same checkpoint. */
+            if (live && !returned) { *bridge = *saved_bridge; *moving = *saved_actors; }
         }
+        free(saved_bridge); free(saved_actors);
         ok = returned;
         if (ok) steps = 2u;
-        else fprintf(stderr, "Phase-three edge cannot be re-entered after a step\n");
+        else fprintf(stderr, "Phase-three edge round trip failed (phase=%u, dirty=%u)\n",
+                     (unsigned)walk->captive_runtime.return_clock.phase,
+                     (unsigned)walk->captive_runtime.navigation_dirty);
     }
     while (ok && length) {
         int pos = path[--length];
