@@ -4589,6 +4589,11 @@ static void liberation_handle_input(GameState *gs, const SDL_Event *event) {
     }
 }
 
+static void captive_cycle_quicksave_slot(void) {
+    if (custom_feat_ptr && custom_feat_ptr->quicksave)
+        quicksave_slot = (quicksave_slot + 1) % 10;
+}
+
 static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *automap_state) {
     if (!gs || !event || gs->current_level < 0 ||
         gs->current_level >= gs->num_levels || gs->num_levels > MAX_LEVELS ||
@@ -4843,8 +4848,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             return;
         }
         case SDLK_F6:
-            if (!event->key.repeat && custom_feat_ptr && custom_feat_ptr->quicksave)
-                quicksave_slot = (quicksave_slot + 1) % 10;
+            if (!event->key.repeat) captive_cycle_quicksave_slot();
             return;
         case SDLK_F9:
         {
@@ -5841,6 +5845,8 @@ int main(int argc, char *argv[]) {
     int captive_flow_check_next_x = -1, captive_flow_check_next_y = -1;
     SDL_Keycode captive_flow_check_reverse_key = 0;
     int captive_flow_disk_slot = -1;
+    int captive_flow_previous_slot = -1;
+    bool captive_flow_previous_quicksave = false;
     int captive_flow_check_entry_x = -1;
     int captive_flow_check_entry_y = -1;
     uint32_t captive_flow_check_orbit_x = 0u;
@@ -6353,6 +6359,17 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                captive_flow_previous_slot = quicksave_slot;
+                captive_flow_previous_quicksave = custom.quicksave;
+                custom.quicksave = true;
+                const SDL_Keycode keys[] = {SDLK_F6};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 96u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 96u && gs.mode == STATE_ORBIT &&
+                       quicksave_slot == (captive_flow_previous_slot + 1) % 10) {
+                quicksave_slot = captive_flow_previous_slot;
+                custom.quicksave = captive_flow_previous_quicksave;
                 pushed = captive_flow_push_canvas_button(
                     &renderer, 275.5f, 114.5f, SDL_BUTTON_RIGHT);
                 if (pushed) captive_flow_check_stage = 52u;
@@ -7077,6 +7094,14 @@ int main(int argc, char *argv[]) {
             }
 
             /* Live CAPPO sessions retain their own mouse input. */
+            if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
+                event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F6 &&
+                (gs.mode == STATE_HOLAMAP || gs.mode == STATE_SPACE_FLIGHT ||
+                 gs.mode == STATE_ORBIT ||
+                 (gs.mode == STATE_PAUSE && gs.captive_runtime_active))) {
+                if (!event.key.repeat) captive_cycle_quicksave_slot();
+                continue;
+            }
             if (gs.game_type == GAME_CAPTIVE &&
                 ((gs.mode == STATE_GAME && gs.num_levels > 0) ||
                  gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT) &&

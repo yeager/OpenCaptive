@@ -1083,3 +1083,9 @@ Native dungeon pause now accepts F9 as well as F5. Loading from pause can
 restore a previous save even when the current runtime paused on an unsupported
 event. The SDL flow check saves and loads from pause and verifies the return
 to gameplay.
+
+### Quick slot selection across views
+
+When multiple quicksave slots are enabled, F6 cycles the selected slot in
+the holomap, transit, orbit and native dungeon pause as well as in gameplay.
+The SDL flow check exercises the orbit shortcut.
