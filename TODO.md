@@ -863,6 +863,15 @@
       checked-in BUTRE orbit reference; do not use that frame as a substitute.
       Continue by recovering the original held-item/drop producer and capture
       that action with a paired read-only memory observation.
+
+- [ ] Trace the planet-probe computer and clipboard/password handoff. The
+      [item reference](https://captive.atari.org/Tools/Items/Items.php) describes
+      a clipboard as access to a probe computer, and the
+      [bug reference](https://captive.atari.org/Miscellaneous/Bugs/Bugs.php)
+      describes two computer locations and a free cell in front of each for
+      the password holder. Confirm the DOS generator records, password match,
+      and inventory transfer locally before implementing the interaction.
+      The public description does not establish the CAPPO event encoding.
       Static inspection also found a separate `CS:90C8` event dispatch: when
       the selected record byte `[SI+1]` is `0x5B` and `DS:92C5=1`, it clears
       that record's coordinates and marks the first undiscovered enabled type
