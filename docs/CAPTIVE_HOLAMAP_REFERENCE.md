@@ -1184,3 +1184,10 @@ local CAPPO instructions using Unicorn. The 8933 pixel composition and
 Runtime snapshot version 5 stores the preview flag and facing in previously
 unused bits of the marker byte. Versions 1–4 remain readable. A preview is
 valid only in return phase 4.
+
+### Restoring return interaction
+
+Loading at the north edge restores the recovery UI only when the runtime
+snapshot already contains the dirty flag. Position and facing alone do not
+activate the interaction. The phase-three route diagnostic checks both
+unactivated and activated checkpoints before exercising recovery.

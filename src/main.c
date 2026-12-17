@@ -2310,9 +2310,10 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
         }
     }
     captive_update_landing_recovery(gs, actors, orbit_available);
-    /* A save at the north return point must retain access to the same
-     * recovery action after loading. The transient UI flag is not saved. */
-    if (!captive_isolated_landing)
+    /* Restore the recovery UI only for an interaction already recorded in
+     * the save. Standing at the edge alone must not set the dirty byte. */
+    if (!captive_isolated_landing && gs && gs->captive_runtime_active &&
+        gs->captive_runtime.navigation_dirty)
         (void)captive_request_edge_recovery(gs);
 }
 
@@ -3614,6 +3615,52 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         ok = walk->party_x == goal && walk->party_y == 0 && dirty &&
             game_state_captive_return_ready(walk) &&
             captive_route_check_save_roundtrip(walk, actors, puzzles, 1u);
+        if (ok) {
+            /* Restoring an edge checkpoint must preserve whether the
+             * interaction occurred. Isolate the presentation globals. */
+            Holamap saved_map = captive_holamap;
+            CaptiveNavigationFlight saved_flight = captive_native_flight;
+            bool saved_active = captive_native_flight_active;
+            bool saved_arrived = captive_orbit_arrived;
+            bool saved_path = captive_flight_path_set;
+            bool saved_requested = captive_landing_requested;
+            uint64_t saved_time = captive_native_flight_update_ms;
+            uint64_t saved_failure = captive_landing_failure_until_ms;
+            GameMoveCooldownClock saved_move = captive_native_move_clock;
+            GameNativeTickClock saved_tick = captive_native_tick_clock;
+            bool saved_landing = captive_isolated_landing;
+            bool saved_orbit = captive_isolated_orbit_available;
+            bool saved_edge = captive_edge_recovery;
+            int saved_x = captive_isolated_x, saved_y = captive_isolated_y;
+            uint32_t saved_seed = captive_isolated_seed;
+            int saved_probe_droid = captive_probe_droid, saved_probe_slot = captive_probe_slot;
+            uint8_t saved_dirty = walk->captive_runtime.navigation_dirty;
+            walk->captive_runtime.navigation_dirty = 0u;
+            captive_restore_landing_recovery(walk, actors);
+            ok = !captive_edge_recovery && !walk->captive_runtime.navigation_dirty;
+            if (ok) ok = game_state_captive_mark_return_edge(walk);
+            if (ok) {
+                captive_restore_landing_recovery(walk, actors);
+                ok = captive_edge_recovery && walk->captive_runtime.navigation_dirty == 0xFFu;
+            }
+            walk->captive_runtime.navigation_dirty = saved_dirty;
+            captive_holamap = saved_map;
+            captive_native_flight = saved_flight;
+            captive_native_flight_active = saved_active;
+            captive_orbit_arrived = saved_arrived;
+            captive_flight_path_set = saved_path;
+            captive_landing_requested = saved_requested;
+            captive_native_flight_update_ms = saved_time;
+            captive_landing_failure_until_ms = saved_failure;
+            captive_native_move_clock = saved_move;
+            captive_native_tick_clock = saved_tick;
+            captive_isolated_landing = saved_landing;
+            captive_isolated_orbit_available = saved_orbit;
+            captive_edge_recovery = saved_edge;
+            captive_isolated_x = saved_x; captive_isolated_y = saved_y;
+            captive_isolated_seed = saved_seed;
+            captive_probe_droid = saved_probe_droid; captive_probe_slot = saved_probe_slot;
+        }
         if (ok) {
             int hit_x = -1, hit_y = -1;
             for (int y = 0; y < CAPTIVE_ORIGINAL_HEIGHT && hit_x < 0; ++y)
