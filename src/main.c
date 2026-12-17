@@ -241,8 +241,15 @@ static void game_handle_input(GameState *gs, const SDL_Event *event,
 static bool captive_route_check_save_roundtrip(
     const GameState *gs, const CreatureList *creatures, const PuzzleList *puzzles,
     uint16_t index);
-static bool captive_native_flight_sweep(void) {
+static bool captive_flight_save_check(const GameState *gs,
+    const CaptiveNavigationFlight *flight, const CreatureList *actors,
+    const PuzzleList *puzzles, uint16_t index, const char *directory);
+
+static bool captive_native_flight_sweep(const GameState *gs,
+    const CreatureList *actors, const PuzzleList *puzzles) {
     if (!captive_navigation_points_valid || !captive_transit_tables_valid) return false;
+    const char *save_directory = getenv("OPEN_CAPTIVE_FLIGHT_SWEEP_SAVE_DIR");
+    unsigned checkpoints = 0u;
     uint32_t ship_x = 0x00008000u, ship_y = 0x00008000u;
     uint16_t heading = 0x0040u;
     unsigned routes = 0u, updates = 0u;
@@ -253,7 +260,14 @@ static bool captive_native_flight_sweep(void) {
                 &captive_holamap.navigation_points, captive_transit_tables.direction_thresholds,
                 ship_x, ship_y, heading)) return false;
         unsigned tick = 0u;
+        unsigned saved_phases = 0u;
         for (; flight.phase != 6u && tick < 10000u; ++tick) {
+            if (save_directory && *save_directory && !(saved_phases & (1u << flight.phase))) {
+                if (!captive_flight_save_check(gs, &flight, actors, puzzles, route, save_directory))
+                    return false;
+                saved_phases |= 1u << flight.phase;
+                ++checkpoints;
+            }
             if (!captive_navigation_flight_matches_points(&flight, &captive_holamap.navigation_points) ||
                 !captive_navigation_flight_matches_target(&flight, captive_transit_tables.orbit_table) ||
                 !captive_navigation_flight_update(&flight, captive_transit_tables.direction_thresholds,
@@ -265,6 +279,11 @@ static bool captive_native_flight_sweep(void) {
         if (flight.phase != 6u) {
             fprintf(stderr, "Flight sweep timed out at route %u\n", route);
             return false;
+        }
+        if (save_directory && *save_directory) {
+            if (!captive_flight_save_check(gs, &flight, actors, puzzles, route, save_directory))
+                return false;
+            ++checkpoints;
         }
         /* Verify a complete orbit before using the ship as the next origin. */
         unsigned orbit_tick = 0u;
@@ -289,7 +308,8 @@ static bool captive_native_flight_sweep(void) {
         ++routes;
         updates += tick + orbit_tick;
     }
-    printf("Native flight sweep passed: %u routes, %u updates\n", routes, updates);
+    printf("Native flight sweep passed: %u routes, %u updates, %u save checkpoints\n",
+           routes, updates, checkpoints);
     return routes == CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT +
         (captive_holamap.navigation_points.reserved_valid ? 1u : 0u);
 }
@@ -4017,13 +4037,10 @@ static bool captive_route_check_abandoned_orbit_save(const GameState *gs,
 
 /* Optional local checkpoint audit. Reserve a new file in the isolated
  * directory and remove it after comparing the resumed flight. */
-static bool captive_route_check_flight_checkpoint(const GameState *gs,
+static bool captive_flight_save_check(const GameState *gs,
     const CaptiveNavigationFlight *flight, const CreatureList *actors,
-    const PuzzleList *puzzles, uint16_t index) {
-    const char *route = getenv("OPEN_CAPTIVE_FLIGHT_CHECKPOINT_ROUTE");
-    const char *directory = getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR");
-    if (!route || strtoul(route, NULL, 10) != index || !directory || !*directory)
-        return true;
+    const PuzzleList *puzzles, uint16_t index, const char *directory) {
+    if (!gs || !flight || !actors || !puzzles || !directory || !*directory) return false;
     char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
     snprintf(leaf, sizeof(leaf), "flight-%u-phase-%u.sav", (unsigned)index, flight->phase);
     if (!save_path_for_write(directory, leaf, path, sizeof(path))) return false;
@@ -4048,7 +4065,11 @@ static bool captive_route_check_flight_checkpoint(const GameState *gs,
     }
     if (ok) {
         CaptiveNavigationFlight a = *flight, b = loaded->captive_saved_orbit;
-        ok = loaded->captive_saved_orbit_valid && captive_flight_states_equal(&a, &b);
+        ok = loaded->captive_saved_orbit_valid &&
+            loaded->mode == (flight->phase < 6u ? STATE_SPACE_FLIGHT : STATE_ORBIT) &&
+            captive_navigation_flight_matches_points(&b, &captive_holamap.navigation_points) &&
+            captive_navigation_flight_matches_target(&b, captive_transit_tables.orbit_table) &&
+            captive_flight_states_equal(&a, &b);
         for (unsigned i = 0u; ok && i < 32u; ++i)
             ok = captive_navigation_flight_update(&a, captive_transit_tables.direction_thresholds,
                     captive_transit_tables.step_thresholds, captive_transit_tables.orbit_table) &&
@@ -4059,6 +4080,16 @@ static bool captive_route_check_flight_checkpoint(const GameState *gs,
     free(loaded_puzzles); free(loaded_actors); free(loaded); free(snapshot);
     if (remove(path) != 0) ok = false;
     return ok;
+}
+
+static bool captive_route_check_flight_checkpoint(const GameState *gs,
+    const CaptiveNavigationFlight *flight, const CreatureList *actors,
+    const PuzzleList *puzzles, uint16_t index) {
+    const char *route = getenv("OPEN_CAPTIVE_FLIGHT_CHECKPOINT_ROUTE");
+    const char *directory = getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR");
+    if (!route || strtoul(route, NULL, 10) != index || !directory || !*directory)
+        return true;
+    return captive_flight_save_check(gs, flight, actors, puzzles, index, directory);
 }
 
 /* Local diagnostics run on copies and report only the event category. */
@@ -8654,7 +8685,7 @@ int main(int argc, char *argv[]) {
         exit_status = 1;
     }
     if (captive_flight_sweep_requested) {
-        bool sweep_ok = captive_native_flight_sweep();
+        bool sweep_ok = captive_native_flight_sweep(&gs, &creatures, &puzzles);
         if (!sweep_ok) fprintf(stderr, "Native flight sweep failed\n");
         running = false;
         exit_status = sweep_ok ? 0 : 1;
