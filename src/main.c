@@ -3722,14 +3722,20 @@ static bool captive_check_first_base_walk(const GameState *gs,
     /* Local CAPPO point-1 checkpoints after scans 4D,48,48,48,48.
      * The last two attempts remain against the closed iris. */
     *walk = *gs;
-    static const int step_x[5] = {-1, 0, 0, 0, 0};
-    static const int step_y[5] = {0, 1, 1, 1, 1};
+    static const SDL_Keycode keys[5] = {
+        SDLK_RIGHT, SDLK_UP, SDLK_UP, SDLK_UP, SDLK_UP
+    };
     static const int expected_x[5] = {22, 22, 22, 22, 22};
     static const int expected_y[5] = {18, 19, 20, 20, 20};
     bool matches_original = walk->party_x == 23 && walk->party_y == 18 &&
         walk->party_dir == DIR_SOUTH;
     for (unsigned i = 0u; matches_original && i < 5u; ++i) {
-        (void)game_state_move_party(walk, step_x[i], step_y[i]);
+        while (walk->move_cooldown > 0u)
+            game_state_tick_move_cooldown(walk);
+        SDL_Event input = {0};
+        input.type = SDL_EVENT_KEY_DOWN;
+        input.key.key = keys[i];
+        game_handle_input(walk, &input, NULL);
         matches_original = walk->party_x == expected_x[i] &&
             walk->party_y == expected_y[i] && walk->party_dir == DIR_SOUTH;
     }
