@@ -7228,7 +7228,8 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 int leg_damage = 0;
                 for (int di = 0; di < 4; di++) {
                     Droid *dd = &gs->droids[di];
-                    if (dd->hp <= 0) continue;
+                    if (gs->game_type == GAME_CAPTIVE
+                            ? !game_state_captive_droid_active(dd) : dd->hp <= 0) continue;
                     if (dd->energy > 0) dd->energy--;
                     for (int si = 0; si < 10; si++)
                         if (dd->items[si] != 0) total_weight += 2;

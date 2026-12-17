@@ -717,6 +717,21 @@ static void test_native_party_marker_underlay(void) {
     assert(!(unknown->flags & 0x80u));
 }
 
+static void test_captive_active_droid_without_mapped_health(void) {
+    GameState gs;
+    game_state_init(&gs, GAME_CAPTIVE, 1);
+    Droid *d = &gs.droids[0];
+    assert(!game_state_captive_droid_active(NULL));
+    assert(!game_state_captive_droid_active(d));
+    assert(captive_droid_connect_chip(d, 0, "BOSSE"));
+    assert(game_state_captive_droid_active(d));
+    d->hp_max = 100;
+    d->hp = 0;
+    assert(!game_state_captive_droid_active(d));
+    d->hp = 1;
+    assert(game_state_captive_droid_active(d));
+}
+
 static void test_native_ticks_use_active_play_time(void) {
     GameState gs;
     GameNativeTickClock clock = {0};
@@ -2958,6 +2973,7 @@ int main(void) {
     test_move_cooldown_advances_by_game_tick();
     test_native_floor_marker_underlay();
     test_native_party_marker_underlay();
+    test_captive_active_droid_without_mapped_health();
     test_native_ticks_use_active_play_time();
     test_native_move_cooldown_uses_host_clock();
     test_new_mission_rejects_null_state();

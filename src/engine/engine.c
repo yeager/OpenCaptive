@@ -573,6 +573,12 @@ bool game_state_move_party(GameState *gs, int dx, int dy) {
     return game_state_relocate_party(gs, gs->party_x + dx, gs->party_y + dy);
 }
 
+bool game_state_captive_droid_active(const Droid *droid) {
+    if (!droid) return false;
+    if (droid->hp_max > 0) return droid->hp > 0;
+    return droid->chip_installed;
+}
+
 void game_state_tick_move_cooldown(GameState *gs) {
     if (gs && gs->move_cooldown > 0) gs->move_cooldown--;
 }

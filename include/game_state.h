@@ -317,6 +317,9 @@ bool game_state_can_enter_after_opening_door(const GameState *gs, int dx, int dy
 /* Open the adjacent GM door only from its encoded facing. */
 bool game_state_captive_open_door(GameState *gs);
 bool game_state_move_party(GameState *gs, int dx, int dy);
+/* Until Captive's health fields are mapped, a connected chip identifies an
+ * active droid when no health capacity is available. */
+bool game_state_captive_droid_active(const Droid *droid);
 /* Relocate after the caller validates a teleport or rollback destination.
  * Keeps Captive's live map marker synchronized with the party position. */
 bool game_state_relocate_party(GameState *gs, int x, int y);
