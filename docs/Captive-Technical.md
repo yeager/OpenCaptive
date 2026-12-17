@@ -7,9 +7,8 @@ the mask table at `DS:1456`. `CS:E3C8` sets the selected bit after the
 reveal animation. The native path retains the ten marker bits in save
 state extension version 4, with older saves starting at the first marker.
 Landing selection checks the mask as in `CS:D62B`. A carried probe can be
-selected with P and dropped by clicking the native map. The native view centers on
-the revealed marker after the probe animation. The original drag interaction
-and base-computer retrieval remain to be implemented. The
+selected with P and dropped by clicking the native map. The native view stays in place during and after the probe animation. The
+original drag interaction and base-computer retrieval remain to be implemented. The
 route-43 diagnostic supplies two probes explicitly to test the discovery
 transaction before entering that route.
 
@@ -3890,5 +3889,5 @@ inventory when only that final entry remains.
 `tools/verify_captive_reveal_target.py` compares the scan against local CAPPO
 instructions with synthetic marker records at every index. The test covers
 3,171 cases, including missing targets and the reserved point. The native UI
-centers the view after the animation as a convenience. This camera behavior
-remains different from the original CAPPO reveal.
+retains the current view and sets the discovery bit when the animation ends.
+The SDL flow check verifies launch, completion and a save/load during flight.

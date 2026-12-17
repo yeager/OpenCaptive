@@ -2028,9 +2028,11 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
     snapshot->mode = STATE_HOLAMAP;
     /* Navigation saves omit the dungeon and its runtime schedule. */
     captive_clear_dungeon_for_navigation(snapshot);
-    /* A save during the probe flight resumes at its committed destination. */
+    /* A save during probe flight resumes after discovery at the same view. */
     const Holamap *saved_map = captive_native_reveal.active
         ? &captive_reveal_destination : &captive_holamap;
+    if (captive_native_reveal.active)
+        snapshot->captive_discovery_mask = saved_map->discovery_mask;
     snapshot->captive_view_valid = 1u;
     snapshot->captive_view_scale = saved_map->navigation.scale;
     snapshot->captive_view_x = saved_map->navigation.x;
@@ -2409,8 +2411,7 @@ static void captive_navigation_quick_io(GameState *gs, CreatureList *creatures,
         ok ? 0xFFFFFF44 : 0xFFFF4444);
 }
 
-/* Prepare the visible destination before consuming a probe. A missing map
- * must leave both the inventory and discovery mask untouched. */
+/* A missing map must leave both the inventory and discovery mask untouched. */
 static bool captive_native_drop_probe(GameState *gs, Holamap *map,
                                       unsigned droid, unsigned slot,
                                       int canvas_x, int canvas_y) {
@@ -2418,14 +2419,18 @@ static bool captive_native_drop_probe(GameState *gs, Holamap *map,
     uint16_t point_index, encoded_index;
     if (!gs || !map || captive_native_reveal.active ||
         captive_reveal_style.point_count < 2u || !map->navigation_points_valid ||
+        map->navigation.scale > 8u ||
         !captive_navigation_reveal_target(&map->navigation_points,
             gs->captive_discovery_mask, &type, &point_index, &encoded_index) ||
         type > 10u || !point_index || point_index != encoded_index) return false;
     Holamap candidate = *map;
     holamap_set_discovery_mask(&candidate,
         (uint16_t)(gs->captive_discovery_mask | (1u << (type - 1u))));
-    if (!holamap_focus_discovery(&candidate, type) ||
-        !game_state_drop_planet_probe(gs, droid, slot, &dropped)) return false;
+    candidate.focused_discovery = 0u;
+    uint16_t previous_mask = gs->captive_discovery_mask;
+    if (!game_state_drop_planet_probe(gs, droid, slot, &dropped)) return false;
+    /* CAPPO sets the discovery bit at E3D8 when the flight ends. */
+    gs->captive_discovery_mask = previous_mask;
     bool a = point_index <= CAPTIVE_NAVIGATION_POINT_A_COUNT;
     size_t index = a ? point_index - 1u : point_index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u;
     CaptiveNavigationPoint target = a ? map->navigation_points.set_a[index]
@@ -2440,16 +2445,48 @@ static bool captive_native_drop_probe(GameState *gs, Holamap *map,
     return true;
 }
 
-static void captive_native_reveal_update(void) {
+static void captive_native_reveal_update(GameState *gs) {
     if (!captive_native_reveal.active) return;
     unsigned ticks = captive_navigation_flight_ticks_due(&captive_reveal_update_ms,
                                                           SDL_GetTicks());
     while (ticks-- && captive_native_reveal.active) {
         if (captive_navigation_reveal_tick(&captive_native_reveal)) {
             captive_holamap = captive_reveal_destination;
+            gs->captive_discovery_mask = captive_reveal_destination.discovery_mask;
             msg_push(_("Probe reveals a base"), 0xFFFFFF44);
         }
     }
+}
+
+/* Exercise the real save format while the reveal is still in flight. */
+static bool captive_check_probe_flight_save(const GameState *gs) {
+    if (!gs || !captive_native_reveal.active) return false;
+    char leaf[80], path[SAVE_DIRECTORY_MAX + 64];
+    bool reserved = false;
+    for (unsigned attempt = 0u; attempt < 128u; ++attempt) {
+        snprintf(leaf, sizeof(leaf), "probe-flight-check-%u.sav", attempt);
+        if (!save_path_for_write(app_save_directory, leaf, path, sizeof(path))) return false;
+        FILE *file = fopen(path, "wbx");
+        if (file) { fclose(file); reserved = true; break; }
+        if (errno != EEXIST) return false;
+    }
+    if (!reserved) return false;
+    GameState *restored = calloc(1u, sizeof(*restored));
+    CreatureList *actors = calloc(1u, sizeof(*actors));
+    PuzzleList *puzzles = calloc(1u, sizeof(*puzzles));
+    bool ok = restored && actors && puzzles && captive_save_holomap(gs, path) &&
+        load_game(restored, actors, puzzles, path) &&
+        restored->captive_discovery_mask == captive_reveal_destination.discovery_mask &&
+        restored->captive_view_x == captive_holamap.navigation.x &&
+        restored->captive_view_y == captive_holamap.navigation.y &&
+        restored->captive_view_scale == captive_holamap.navigation.scale &&
+        memcmp(restored->droids[2].items, gs->droids[2].items,
+               sizeof(gs->droids[2].items)) == 0;
+    free(puzzles);
+    free(actors);
+    free(restored);
+    remove(path);
+    return ok;
 }
 
 static bool captive_native_land(GameState *gs, Automap *automap_state,
@@ -7274,12 +7311,27 @@ int main(int argc, char *argv[]) {
                 pushed = captive_flow_push_canvas_click(&renderer, 80.5f, 90.5f);
                 if (pushed) captive_flow_check_stage = 114u;
             } else if (!captive_continue_check_requested &&
-                       captive_flow_check_stage == 114u && gs.mode == STATE_HOLAMAP &&
+                       captive_flow_check_stage == 114u && gs.mode == STATE_HOLAMAP) {
+                if (!captive_native_reveal.active || gs.droids[2].items[4] != 0u ||
+                    gs.captive_discovery_mask != captive_flow_saved_discovery ||
+                    captive_holamap.navigation.x != captive_flow_before_browse.navigation.x ||
+                    captive_holamap.navigation.y != captive_flow_before_browse.navigation.y ||
+                    !captive_check_probe_flight_save(&gs)) {
+                    fprintf(stderr, "Native probe launch changed discovery or view early\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                captive_flow_check_stage = 116u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 116u && gs.mode == STATE_HOLAMAP &&
                        !captive_native_reveal.active) {
                 if (captive_probe_droid != -1 || captive_probe_slot != -1 ||
                     gs.droids[2].items[4] != 0u ||
                     gs.captive_discovery_mask == captive_flow_saved_discovery ||
-                    captive_holamap.focused_discovery == 0u) {
+                    captive_holamap.navigation.x != captive_flow_before_browse.navigation.x ||
+                    captive_holamap.navigation.y != captive_flow_before_browse.navigation.y ||
+                    captive_holamap.discovery_mask != gs.captive_discovery_mask) {
                     fprintf(stderr, "Native probe commit failed\n");
                     running = false;
                     exit_status = 1;
@@ -10041,7 +10093,7 @@ int main(int argc, char *argv[]) {
                 runtime_popup.open)
                 captive_reveal_update_ms = SDL_GetTicks();
             else
-                captive_native_reveal_update();
+                captive_native_reveal_update(&gs);
         }
         if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
             !captive_native_reveal.active &&
