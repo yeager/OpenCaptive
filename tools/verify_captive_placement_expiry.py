@@ -2,6 +2,7 @@
 """Compare effect-free slot expiration with local CAPPO code in Unicorn."""
 import argparse
 from pathlib import Path
+import random
 import subprocess
 
 from verify_captive_gm_map import unpack_lzexe
@@ -59,6 +60,39 @@ def main():
             raise ValueError("slot expiration differs from CAPPO")
         compared += 1
     print(f"Effect-free expirations compared={compared}, differences=0")
+    # Compare complete passes whose records all have known effects. Relocate
+    # the DS immediate as the DOS loader would when loading at 1000h.
+    cpu.mem_write(0x15036, b"\x3f\x1e")
+    rng = random.Random(42)
+    for trial in range(64):
+        gate = trial % 2
+        ring = bytearray()
+        for _ in range(32):
+            record = bytearray(rng.randrange(256) for _ in range(8))
+            if rng.randrange(2):
+                record[0] |= 0x80
+            else:
+                record[0] &= 0x7f
+                record[2] = rng.randrange(0x67, 256)
+                record[6] = 1
+            ring.extend(record)
+        payload = " ".join(f"{b:02x}" for b in bytes([gate]) + ring)
+        line = subprocess.run([str(args.helper.resolve()), "--expire-pass"],
+            input=payload, text=True, capture_output=True, check=True).stdout.split()
+        if line[:2] != ["1", "256"]:
+            raise ValueError("unexpected pass classification")
+        actual = bytes.fromhex(" ".join(line[2:]))
+        base = 0x1E3F0
+        cpu.mem_write(base + 0x5EF5, bytes(ring))
+        cpu.mem_write(base + 0x92C4, bytes([gate]))
+        cpu.mem_write(0x9FFFC, b"\x00\x70")
+        cpu.reg_write(UC_X86_REG_SP, 0xFFFC)
+        cpu.emu_start(0x15035, 0x17000 if gate else 0x15063, count=2000)
+        if gate and cpu.reg_read(UC_X86_REG_IP) != 0x7000:
+            raise ValueError("gated pass did not return")
+        if bytes(cpu.mem_read(base + 0x5EF5, 256)) != actual:
+            raise ValueError("slot pass differs from CAPPO")
+    print("Complete effect-free passes compared=64, differences=0")
 
 
 if __name__ == "__main__":

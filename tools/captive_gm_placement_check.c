@@ -63,6 +63,27 @@ static int check_runtime(const uint8_t *module, size_t module_size,
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--expire-pass") == 0) {
+        unsigned value;
+        if (scanf("%x", &value) != 1 || value > 255u) return 2;
+        uint8_t gate = (uint8_t)value;
+        CaptiveCappoPlacementSlots slots = {0};
+        while (scanf("%x", &value) == 1) {
+            if (value > 255u) return 2;
+            slots.slots[0] = (uint8_t)value;
+            for (size_t i = 1u; i < sizeof(slots.slots); ++i) {
+                if (scanf("%x", &value) != 1 || value > 255u) return 2;
+                slots.slots[i] = (uint8_t)value;
+            }
+            size_t offset;
+            bool done = captive_cappo_placement_expire_pass(&slots, gate, &offset);
+            printf("%u %zu", (unsigned)done, offset);
+            for (size_t i = 0u; i < sizeof(slots.slots); ++i) printf(" %02x", slots.slots[i]);
+            putchar('\n');
+            return 0;
+        }
+        return 2;
+    }
     if (argc == 2 && strcmp(argv[1], "--expire") == 0) {
         unsigned value;
         while (scanf("%x", &value) == 1) {

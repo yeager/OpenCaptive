@@ -17,6 +17,23 @@ CaptivePlacementExpiry captive_cappo_placement_expire(uint8_t record[8]) {
     return CAPTIVE_PLACEMENT_EXPIRED;
 }
 
+bool captive_cappo_placement_expire_pass(CaptiveCappoPlacementSlots *slots,
+                                         uint8_t gate, size_t *deferred_offset) {
+    if (!slots) return false;
+    if (deferred_offset) *deferred_offset = sizeof(slots->slots);
+    if (gate) return true;
+    CaptiveCappoPlacementSlots staged = *slots;
+    for (size_t offset = 0u; offset < sizeof(staged.slots); offset += 8u) {
+        if (captive_cappo_placement_expire(staged.slots + offset) ==
+            CAPTIVE_PLACEMENT_DEFERRED) {
+            if (deferred_offset) *deferred_offset = offset;
+            return false;
+        }
+    }
+    *slots = staged;
+    return true;
+}
+
 bool captive_cappo_spawn_prepare_selectors(uint8_t group_flags,
     uint8_t *instances, size_t count, uint16_t *selector_random) {
     if (!selector_random || !instances || !count || count > 511u) return false;

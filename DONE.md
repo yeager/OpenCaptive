@@ -5403,3 +5403,8 @@ CAPPO placement expiration now has a standalone implementation for the
 verified effect-free branch. A local Unicorn comparison checked 612 synthetic
 records with zero differences. Other expiration branches and integration into
 the live dungeon slot pass still require verification.
+
+The placement expiration helper can now stage a complete effect-free slot
+pass atomically, including the CAPPO gate. A local Unicorn comparison checked
+64 complete passes with zero differences. A deferred slot leaves the ring
+unchanged. The live runtime still needs the gate and external effects wired in.

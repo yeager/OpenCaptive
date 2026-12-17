@@ -7,6 +7,25 @@
 #include <string.h>
 
 int main(void) {
+    CaptiveCappoPlacementSlots ring = {0};
+    memset(ring.slots, 0x80, sizeof(ring.slots));
+    ring.cursor = 24u;
+    ring.slots[0] = 4u;
+    ring.slots[2] = 0x67u;
+    ring.slots[3] = 0x81u;
+    ring.slots[6] = 1u;
+    ring.slots[8] = 2u;
+    CaptiveCappoPlacementSlots before = ring;
+    size_t deferred = 0u;
+    assert(captive_cappo_placement_expire_pass(&ring, 1u, &deferred));
+    assert(deferred == sizeof(ring.slots) && memcmp(&ring, &before, sizeof(ring)) == 0);
+    assert(!captive_cappo_placement_expire_pass(&ring, 0u, &deferred));
+    assert(deferred == 8u && memcmp(&ring, &before, sizeof(ring)) == 0);
+    ring.slots[8] = 0x80u;
+    assert(captive_cappo_placement_expire_pass(&ring, 0u, &deferred));
+    assert(deferred == sizeof(ring.slots) && ring.cursor == 24u);
+    assert(ring.slots[0] == 0xc0u && ring.slots[1] == 0xc0u &&
+           ring.slots[3] == 1u && ring.slots[6] == 0u);
     assert(captive_cappo_placement_expire(NULL) == CAPTIVE_PLACEMENT_DEFERRED);
     for (unsigned source = 0u; source < 256u; ++source) {
         for (unsigned timer = 0u; timer < 256u; ++timer) {
