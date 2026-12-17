@@ -720,6 +720,20 @@ static void test_return_entry_map(void) {
     assert(map[0] == 0xa0u && map[1] == 0xd3u && map[2] == 0x28u);
 }
 
+static void test_return_view_open(void) {
+    uint8_t map[2048] = {0};
+    bool opened;
+    for (unsigned code = 0u; code < 256u; ++code) {
+        map[10u * 64u + 11u] = (uint8_t)code;
+        assert(captive_navigation_return_view_open(map, sizeof(map), 0x0a0bu, &opened));
+        bool expected = (code & 0x7eu) == 0x22u;
+        assert(opened == expected);
+        assert(map[10u * 64u + 11u] == (uint8_t)(expected ? code - 2u : code));
+    }
+    assert(!captive_navigation_return_view_open(map, sizeof(map), 0x2040u, &opened));
+    assert(!captive_navigation_return_view_open(map, sizeof(map) - 1u, 0u, &opened));
+}
+
 static void test_return_map_step(void) {
     uint8_t map[2048] = {0}, aux[2080] = {0}, quadrant[16];
     uint16_t directions[12] = {1u}, special[8] = {0};
@@ -747,6 +761,7 @@ static void test_return_map_step(void) {
 int main(void) {
     test_return_map_step();
     test_return_entry_map();
+    test_return_view_open();
     test_return_clock();
     test_failed_flight_update_preserves_checkpoint();
     test_wheel_zoom_steps();

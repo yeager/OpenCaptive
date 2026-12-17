@@ -1163,3 +1163,9 @@ The original 8933 scrolling effect, exact frame composition and live timing
 of the edge interaction remain unverified. Loading clears the temporary
 camera until the next frame event. Other dispatcher branches and campaign
 progression still need integration.
+
+The phase-4 redraw also runs the 985C camera-cell mutation. Raw codes 22
+and 23 become 20 and 21 respectively, preserving the marker bit. The
+local return-clock verifier compares all 256 byte values with CAPPO while
+intercepting drawing and interaction callbacks. The subsequent 6EA3
+interaction and the original scrolling composition remain unverified.

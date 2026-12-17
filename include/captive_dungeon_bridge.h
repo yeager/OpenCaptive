@@ -8,6 +8,7 @@
 /* Apply verified return-map operations to the active native dungeon. The
  * animation position is separate from the party position. */
 bool game_state_captive_return_entry_map(GameState *gs, uint16_t target);
+bool game_state_captive_return_view_open(GameState *gs, uint16_t target, bool *opened);
 CaptiveNavigationReturnStep game_state_captive_return_map_step(GameState *gs,
     const uint8_t aux_tail[32], const uint16_t directions[12],
     const uint8_t quadrant[16], const uint16_t special[8], uint16_t *position);

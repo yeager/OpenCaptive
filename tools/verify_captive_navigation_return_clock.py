@@ -20,7 +20,7 @@ def main():
     args = parser.parse_args()
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
     from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_AX,
-                                   UC_X86_REG_SS, UC_X86_REG_SP)
+                                   UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_SI)
 
     image = unpack_lzexe(args.cappo_exe.read_bytes())
     if image[0x4610:0x4613] != bytes.fromhex("a11e93"):
@@ -137,7 +137,39 @@ def main():
         if result != expected or pos.value != actual_pos or bytes(native) != bytes(cpu.mem_read(0x37cb3, 2048)):
             raise AssertionError(("map step", i, result, expected, pos.value, actual_pos))
         checked += 1
-    print(f"CAPPO return clock cases={len(cases)}, entry maps=100, map steps={checked}, differences=0")
+    view_open = c.CDLL(str(args.native_library.resolve())).captive_navigation_return_view_open
+    view_open.argtypes = [c.POINTER(c.c_uint8), c.c_size_t, c.c_uint16, c.POINTER(c.c_bool)]
+    view_open.restype = c.c_bool
+    # Drawing and interaction callbacks are external to the cell mutation.
+    cpu.mem_write(0x19881, b"\xc3")
+    cpu.mem_write(0x16ea3, b"\xc3")
+    view_boundary = []
+
+    def stop_after_view(uc, address, size, _):
+        if address in (0x19878, 0x19880):
+            view_boundary.append(address)
+            uc.emu_stop()
+
+    cpu.hook_add(UC_HOOK_CODE, stop_after_view)
+    for code in range(256):
+        x, y = rng.randrange(64), rng.randrange(32)
+        raw = bytearray(rng.randrange(256) for _ in range(2048))
+        raw[y * 64 + x] = code
+        native = (c.c_uint8 * 2048).from_buffer_copy(raw)
+        opened = c.c_bool()
+        assert view_open(native, 2048, (y << 8) | x, c.byref(opened))
+        cpu.mem_write(0x37cb3, bytes(raw))
+        cpu.mem_write(0x35e95, struct.pack("<H", (y << 8) | x))
+        cpu.mem_write(0x3929b, b"\x00")
+        cpu.reg_write(UC_X86_REG_SI, 0x5e95)
+        cpu.reg_write(UC_X86_REG_SP, 0xfffe)
+        view_boundary.clear()
+        cpu.emu_start(0x1985c, 0, count=100)
+        if view_boundary != [0x19878 if opened.value else 0x19880] or \
+                bytes(native) != bytes(cpu.mem_read(0x37cb3, 2048)):
+            raise AssertionError(("return view cell", code, view_boundary, opened.value))
+    print(f"CAPPO return clock cases={len(cases)}, entry maps=100, map steps={checked}, "
+          "view cells=256, differences=0")
 
 
 if __name__ == "__main__":

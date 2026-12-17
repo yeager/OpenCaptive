@@ -39,6 +39,15 @@ bool game_state_captive_return_entry_map(GameState *gs, uint16_t target) {
     return true;
 }
 
+bool game_state_captive_return_view_open(GameState *gs, uint16_t target, bool *opened) {
+    if (!return_map_available(gs)) return false;
+    uint8_t map[2048];
+    return_map_read(gs, map);
+    if (!captive_navigation_return_view_open(map, sizeof(map), target, opened)) return false;
+    if (*opened) return_map_commit(gs, map);
+    return true;
+}
+
 CaptiveNavigationReturnStep game_state_captive_return_map_step(GameState *gs,
     const uint8_t aux_tail[32], const uint16_t directions[12],
     const uint8_t quadrant[16], const uint16_t special[8], uint16_t *position) {

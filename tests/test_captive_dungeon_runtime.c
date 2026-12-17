@@ -292,6 +292,13 @@ static void test_return_map_bridge(void) {
     assert(position == 0x0a0bu && gs->party_x == 0 && gs->party_y == 0);
     assert(gs->levels[0].cells[10][11].captive_code == 0x26u);
     assert(cell->flags == 0x81u);
+    cell->captive_code = 0xa3u;
+    cell->type = CELL_WALL;
+    bool opened = false;
+    assert(game_state_captive_return_view_open(gs, 0x0a0au, &opened) && opened);
+    assert(cell->captive_code == 0xa1u && cell->type == CELL_FLOOR &&
+           cell->flags == 0x81u && cell->gm_source_type == 123u);
+    assert(game_state_captive_return_view_open(gs, 0x0a0au, &opened) && !opened);
     gs->captive_runtime_active = 0u;
     assert(!game_state_captive_return_entry_map(gs, 0x0a0au));
     assert(game_state_captive_return_map_step(gs, tail, directions, quadrant,

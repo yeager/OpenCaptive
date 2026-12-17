@@ -143,6 +143,10 @@ bool captive_navigation_return_start(CaptiveNavigationReturnClock *clock,
 /* Apply the raw map changes at the return-entry boundary (462E..4687).
  * Rendering remains the caller's responsibility. The map is 64 by 32 bytes. */
 bool captive_navigation_return_entry_map(uint8_t *map, size_t size, uint16_t target);
+/* CAPPO 985C opens the camera cell when its raw code is 22 or 23.
+ * The caller performs the subsequent drawing and interaction callbacks. */
+bool captive_navigation_return_view_open(uint8_t *map, size_t size,
+                                         uint16_t target, bool *opened);
 
 typedef enum {
     CAPTIVE_RETURN_STEP_INVALID,

@@ -151,6 +151,16 @@ bool captive_navigation_return_entry_map(uint8_t *map, size_t size, uint16_t tar
     return true;
 }
 
+bool captive_navigation_return_view_open(uint8_t *map, size_t size,
+                                         uint16_t target, bool *opened) {
+    if (!map || size < 2048u || !opened ||
+        (target & 255u) >= 64u || (target >> 8u) >= 32u) return false;
+    size_t at = (size_t)(target >> 8u) * 64u + (target & 255u);
+    *opened = (map[at] & 0x7eu) == 0x22u;
+    if (*opened) map[at] = (uint8_t)(map[at] - 2u);
+    return true;
+}
+
 CaptiveNavigationReturnStep captive_navigation_return_map_step(
     uint8_t *map, size_t map_size, const uint8_t *aux, size_t aux_size,
     const uint16_t direction_words[12], const uint8_t quadrant[16],

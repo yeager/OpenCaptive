@@ -1906,8 +1906,11 @@ static bool captive_native_carving_tick(GameState *gs, uint16_t *view_frame) {
             }
         }
     } else if (tick == CAPTIVE_RETURN_TICK_FRAME) {
-        if (view_frame) *view_frame = frame;
-        return true;
+        bool opened;
+        if (game_state_captive_return_view_open(gs, runtime->return_position, &opened)) {
+            if (view_frame) *view_frame = frame;
+            return true;
+        }
     } else if (tick == CAPTIVE_RETURN_TICK_IDLE) return true;
     /* Keep the last safe clock if the next original table entry is unavailable. */
     runtime->return_clock = previous;
