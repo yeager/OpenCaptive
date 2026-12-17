@@ -7,6 +7,28 @@ int main(int argc, char **argv) {
     CaptivePasswordTables tables;
     if (fread(&tables, sizeof(tables), 1, stdin) != 1) return 2;
     unsigned seed, index, alternate;
+    if (argc == 2 && strcmp(argv[1], "--edit") == 0) {
+        char hex[43];
+        while (scanf("%u %u %42s", &index, &seed, hex) == 3) {
+            CaptivePasswordEntry entry;
+            captive_password_entry_init(&entry);
+            if (index > 65535u || seed > 255u) return 2;
+            if (strcmp(hex, "-") != 0) {
+                size_t length = strlen(hex);
+                if (length % 2u) return 2;
+                for (size_t i = 0; i < length / 2u; ++i) {
+                    unsigned byte;
+                    if (sscanf(hex + i * 2u, "%2x", &byte) != 1) return 2;
+                    entry.text[entry.length++] = (char)byte;
+                }
+            }
+            unsigned result = captive_password_entry_key(&entry, (uint8_t)seed, (uint16_t)index);
+            printf("%u ", result);
+            for (size_t i = 0; i < entry.length; ++i) printf("%02x", (unsigned char)entry.text[i]);
+            puts("");
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
     bool landing = argc == 2 && strcmp(argv[1], "--landing") == 0;
     if (landing || (argc == 2 && strcmp(argv[1], "--compare") == 0)) {
         char hex[65];

@@ -139,7 +139,41 @@ def main():
         landing_differences += tuple(map(int, result.split())) != expected
     cpu.hook_del(hook)
     print(f'Landing confirmations={len(landing_requests)}, differences={landing_differences}')
-    return int(differences != 0 or comparison_differences != 0 or landing_differences != 0)
+    edit_cases = []
+    for length in range(22):
+        for width in (0, 0x70, 0x71, 0x72, 0xffff):
+            for key in (0, 1, 2, ord('A'), ord(' ')):
+                edit_cases.append((bytes(rng.choice(b'ABCXYZ ') for _ in range(length)), width, key))
+    edit_requests = b''.join(f'{width} {key} {initial.hex() or "-"}\n'.encode()
+                            for initial, width, key in edit_cases)
+    edited = subprocess.check_output([str(args.native_helper.resolve()), '--edit'],
+                                     input=tables + edit_requests).splitlines()
+    if len(edited) != len(edit_cases):
+        raise ValueError('unexpected editor result count')
+    boundary = {}
+    def edit_hook(uc, address, size, _):
+        if address in (0x1b4e0, 0x1b5b9):
+            boundary['submitted'] = address == 0x1b5b9
+            uc.emu_stop()
+    hook = cpu.hook_add(UC_HOOK_CODE, edit_hook)
+    edit_differences = 0
+    for (initial, width, key), result in zip(edit_cases, edited):
+        cpu.mem_write(0x30000 + 0xbe75, initial + b'\0' * 24)
+        for offset, value in ((0xae56, width), (0xae5a, len(initial))):
+            cpu.mem_write(0x30000 + offset, struct.pack('<H', value))
+        cpu.reg_write(UC_X86_REG_AX, key)
+        cpu.reg_write(UC_X86_REG_EFLAGS, 2)
+        boundary.clear()
+        cpu.emu_start(0x1b56c, 0x17000, count=100)
+        if 'submitted' not in boundary:
+            raise ValueError('original editor did not reach a boundary')
+        text = bytes(cpu.mem_read(0x30000 + 0xbe75, 24)).split(b'\0', 1)[0]
+        status, _, hex_text = result.partition(b' ')
+        edit_differences += (int(status), bytes.fromhex(hex_text.decode())) != (
+            int(boundary['submitted']), text)
+    cpu.hook_del(hook)
+    print(f'Editor steps={len(edit_cases)}, differences={edit_differences}')
+    return int(any((differences, comparison_differences, landing_differences, edit_differences)))
 
 
 if __name__ == '__main__':

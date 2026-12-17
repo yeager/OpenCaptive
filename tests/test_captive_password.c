@@ -5,6 +5,18 @@
 #include <string.h>
 
 int main(void) {
+    CaptivePasswordEntry entry;
+    captive_password_entry_init(&entry);
+    assert(captive_password_entry_key(&entry, 'A', 0x71) == CAPTIVE_PASSWORD_EDITING);
+    assert(captive_password_entry_key(&entry, 'B', 0x72) == CAPTIVE_PASSWORD_EDITING);
+    assert(strcmp(entry.text, "A") == 0);
+    assert(captive_password_entry_key(&entry, 1, 0xffff) == CAPTIVE_PASSWORD_EDITING);
+    assert(entry.length == 0 && entry.text[0] == 0);
+    for (unsigned i = 0; i < CAPTIVE_PASSWORD_ENTRY_MAX + 1; ++i)
+        (void)captive_password_entry_key(&entry, 'A', 0);
+    assert(entry.length == CAPTIVE_PASSWORD_ENTRY_MAX);
+    assert(captive_password_entry_key(&entry, 2, 0) == CAPTIVE_PASSWORD_SUBMITTED);
+    assert(captive_password_entry_key(&entry, 27, 0) == CAPTIVE_PASSWORD_CANCELLED);
     CaptivePasswordTables tables;
     memset(&tables, 'A', sizeof(tables));
     for (unsigned i = 0; i < 4; ++i) memset(tables.fragments[i], 'A' + i, 64);
@@ -24,7 +36,12 @@ int main(void) {
     assert(strcmp(first, second) != 0);
     event = (CaptiveLandingEventState){.position = 99, .records = {42, 99}};
     assert(!captive_landing_event_confirm(&event, &tables, 123, first));
-    assert(captive_landing_event_confirm(&event, &tables, 123, second));
+    captive_password_entry_init(&entry);
+    for (size_t i = 0; second[i]; ++i)
+        assert(captive_password_entry_key(&entry, (uint8_t)second[i], 0) == CAPTIVE_PASSWORD_EDITING);
+    assert(!captive_landing_event_submit(&event, &tables, 123, &entry, CAPTIVE_PASSWORD_CANCELLED));
+    assert(!captive_landing_event_submit(&event, &tables, 123, &entry, CAPTIVE_PASSWORD_EDITING));
+    assert(captive_landing_event_submit(&event, &tables, 123, &entry, CAPTIVE_PASSWORD_SUBMITTED));
     assert(event.records[0] == 42 && event.records[1] == 65535 && event.event == 0x5b);
     memset(tables.fragments[0], 'A', 64);
     assert(captive_password_generate(&tables, 65535, 65535, true, output));

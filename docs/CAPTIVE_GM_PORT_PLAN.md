@@ -1537,3 +1537,10 @@ other input. `captive_landing_event_confirm` now derives these arguments from
 the matching record. A further 400 original gate executions with the dialog
 result substituted matched the native record retirement and event output.
 The producer of the live record positions remains unverified.
+
+The B444 editor now supports insertion, backspace, submission and cancellation.
+The caller supplies the current rendered width before each key. The original
+B56C path was compared for 550 length/width/key combinations with zero
+differences. Submitting a cancelled or unfinished entry leaves the landing
+record unchanged. The live dialog still needs authenticated position records
+and the corresponding display/input integration.

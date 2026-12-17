@@ -39,3 +39,22 @@ bool captive_password_generate(const CaptivePasswordTables *tables, uint16_t see
     }
     return true;
 }
+
+void captive_password_entry_init(CaptivePasswordEntry *entry) {
+    if (entry) memset(entry, 0, sizeof(*entry));
+}
+
+CaptivePasswordEditResult captive_password_entry_key(CaptivePasswordEntry *entry,
+    uint8_t key, uint16_t current_width) {
+    if (!entry || entry->length > CAPTIVE_PASSWORD_ENTRY_MAX ||
+        entry->text[entry->length] != '\0') return CAPTIVE_PASSWORD_CANCELLED;
+    if (key == 27u) return CAPTIVE_PASSWORD_CANCELLED;
+    if (key == 2u) return CAPTIVE_PASSWORD_SUBMITTED;
+    if (key == 1u) {
+        if (entry->length) entry->text[--entry->length] = '\0';
+    } else if (key && entry->length < CAPTIVE_PASSWORD_ENTRY_MAX && current_width <= 0x71u) {
+        entry->text[entry->length++] = (char)key;
+        entry->text[entry->length] = '\0';
+    }
+    return CAPTIVE_PASSWORD_EDITING;
+}
