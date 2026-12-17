@@ -684,6 +684,11 @@ field. Reset regenerates the point sets from that word and the authenticated
 local displacement table. Flight uses the same point set as selection.
 The opening reference's point coordinates are retained separately so that
 the renderer can remove the correct source pixels when the seed changes.
+
+New native maps initialize the symbol mode and limit to the observed opening
+values `FF/96`. Zoom levels 6–8 retain that state until a zoom style writes
+new values. Restoring a view without saved symbol fields uses the same
+defaults; explicitly saved, valid older values are retained.
 The static reference background and incomplete zoom rendering remain
 limitations. The campaign transition still needs to update the seed from
 CAPPO's verified transition conditions and authenticate each landing handoff.

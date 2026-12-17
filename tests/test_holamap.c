@@ -16,6 +16,12 @@ static void test_init(void) {
     assert(hm.cursor_y == HOLAMAP_HEIGHT / 2);
     assert(hm.navigation.scale == 8);
     assert(hm.navigation.x == 0x48 && hm.navigation.y == 0x38);
+    assert(hm.navigation_symbol_mode == 0xFFu && hm.navigation_symbol_limit == 0x96u);
+    holamap_zoom_in(&hm);
+    assert(hm.navigation.scale == 7u && hm.navigation_symbol_mode == 0xFFu &&
+           hm.navigation_symbol_limit == 0x96u);
+    holamap_zoom_out(&hm);
+    assert(hm.navigation.scale == 8u && hm.navigation_symbol_limit == 0x96u);
 }
 
 static void test_zoom_is_clamped(void) {
@@ -41,8 +47,10 @@ static void test_restore_view_symbol_gate(void) {
     assert(hm.navigation_symbol_mode == 0xFFu && hm.navigation_symbol_limit == 0x1Fu);
     holamap_restore_view(&hm, 8u, 72u, 56u, true, 0u, 0x95u);
     assert(hm.navigation_symbol_mode == 0u && hm.navigation_symbol_limit == 0x95u);
+    holamap_restore_view(&hm, 7u, 72u, 56u, false, 0u, 0u);
+    assert(hm.navigation_symbol_mode == 0xFFu && hm.navigation_symbol_limit == 0x96u);
     holamap_restore_view(&hm, 9u, 0u, 0u, true, 0xFFu, 0x97u);
-    assert(hm.navigation.scale == 8u && hm.navigation.x == 72u);
+    assert(hm.navigation.scale == 7u && hm.navigation.x == 72u);
 }
 
 static void test_center_map_pixel(void) {

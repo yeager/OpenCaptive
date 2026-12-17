@@ -31,8 +31,10 @@ void holamap_init(Holamap *hm, uint32_t mission_seed) {
     hm->cursor_x = HOLAMAP_WIDTH / 2;
     hm->cursor_y = HOLAMAP_HEIGHT / 2;
     hm->flight_target_index = UINT16_MAX;
-    hm->navigation_symbol_mode = 0u;
-    hm->navigation_symbol_limit = 0x95u;
+    /* The opening CAPPO map has C442=FF and C444=96. Zooms 6–8
+     * retain these values until another style writes them. */
+    hm->navigation_symbol_mode = 0xFFu;
+    hm->navigation_symbol_limit = 0x96u;
     /* CAPPO initializes each 16.16 ship coordinate to 0x00008000. */
     hm->ship_world_x_16_16 = 0x00008000u;
     hm->ship_world_y_16_16 = 0x00008000u;
@@ -487,8 +489,8 @@ void holamap_restore_view(Holamap *hm, uint16_t scale, uint16_t x, uint16_t y,
     hm->navigation.scale = scale;
     hm->navigation.x = x;
     hm->navigation.y = y;
-    hm->navigation_symbol_mode = 0u;
-    hm->navigation_symbol_limit = 0x95u;
+    hm->navigation_symbol_mode = 0xFFu;
+    hm->navigation_symbol_limit = 0x96u;
     holamap_set_observed_symbol_gate(hm);
     if (symbols_valid && captive_navigation_symbol_gate_valid(symbol_mode, symbol_limit)) {
         hm->navigation_symbol_mode = symbol_mode;
