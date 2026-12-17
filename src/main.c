@@ -2818,11 +2818,9 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
         (void)captive_request_edge_recovery(gs);
 }
 
-/* Loading can cross between navigation and dungeon views. Restore the
- * presentation for the loaded state regardless of the originating view. */
-static void restore_loaded_game_presentation(GameState *gs,
-    CreatureList *actors, PuzzleList *level_puzzles, Automap *automap_state) {
-    if (!gs || !actors || !level_puzzles) return;
+/* Host input and timing belong to the previous session when starting or
+ * loading a game. The map and any saved flight are restored separately. */
+static void captive_reset_session_presentation(void) {
     memset(&captive_password_dialog, 0, sizeof(captive_password_dialog));
     /* Input repeats and pause diagnostics belong to the previous session. */
     ++captive_input_reset_generation;
@@ -2830,6 +2828,16 @@ static void restore_loaded_game_presentation(GameState *gs,
     memset(&captive_native_reveal, 0, sizeof(captive_native_reveal));
     captive_event_pause = false;
     captive_event_pause_position = 0u;
+    memset(&captive_native_move_clock, 0, sizeof(captive_native_move_clock));
+    memset(&captive_native_tick_clock, 0, sizeof(captive_native_tick_clock));
+}
+
+/* Loading can cross between navigation and dungeon views. Restore the
+ * presentation for the loaded state regardless of the originating view. */
+static void restore_loaded_game_presentation(GameState *gs,
+    CreatureList *actors, PuzzleList *level_puzzles, Automap *automap_state) {
+    if (!gs || !actors || !level_puzzles) return;
+    captive_reset_session_presentation();
     /* Restore and validate the route before using it for a setup handoff.
      * A stale route index must not advance a loaded dungeon. */
     captive_restore_landing_recovery(gs, actors);
@@ -10874,6 +10882,7 @@ int main(int argc, char *argv[]) {
                             }
                             /* Starting from mission 1 resets the holomap
                              * view after binding its decoded points. */
+                            captive_reset_session_presentation();
                             captive_holamap_reset(&gs);
                             /* Captive renders natively, reading its assets
                              * directly from the archive (zip/ADF/ISO) via the
