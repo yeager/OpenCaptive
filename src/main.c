@@ -9969,6 +9969,20 @@ int main(int argc, char *argv[]) {
                 custom.replay_playback = false;
                 replay_init(&replay);
                 printf("Flow check: native movement replay verified\n");
+                const SDL_Keycode keys[] = {SDLK_RIGHT};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 215u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 215u && gs.move_cooldown == 0u &&
+                       gs.party_x == captive_flow_check_saved_x - 1 &&
+                       gs.party_y == captive_flow_check_saved_y) {
+                const SDL_Keycode keys[] = {SDLK_LEFT};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 216u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 216u && gs.move_cooldown == 0u &&
+                       gs.party_x == captive_flow_check_saved_x &&
+                       gs.party_y == captive_flow_check_saved_y && gs.party_dir == DIR_SOUTH) {
                 const SDL_Keycode keys[] = {SDLK_F9};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 7u;
@@ -13799,8 +13813,8 @@ int main(int argc, char *argv[]) {
                     _("Press any key"),
                 };
                 if (gs.game_type == GAME_CAPTIVE) {
-                    help[2] = _("A/D, LEFT/RIGHT or KP7/KP9: Turn");
-                    help[3] = _("Q/E or KP4/KP6: Sidestep");
+                    help[2] = _("A/D or KP7/KP9: Turn");
+                    help[3] = _("LEFT/RIGHT or Q/E: Sidestep");
                     help[6] = _("1-4: Select droid  F1-F4: Droid panel");
                     help[8] = _("PERIOD/KP3: Stairs down");
                     help[9] = _("COMMA/KP1: Stairs up");

@@ -5366,6 +5366,6 @@ Native flight now opens contextual controls with H. Help suspends the flight
 clock and restores the flight view on the next key press. The SDL flow check
 verifies the flight remains unchanged while help is open.
 
-Native dungeon Left/Right turn the party. Replay recording now preserves
-those turns, and the controls help lists the correct sidestep keys. Existing
-replay action codes retain their meanings.
+Native dungeon Left/Right are normalized to keypad sidesteps before input
+handling. Replay encoding follows that mapping. The SDL flow now checks
+actual arrow-key movement in both directions alongside replay playback.
