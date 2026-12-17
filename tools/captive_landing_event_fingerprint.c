@@ -5,6 +5,23 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--panel")) {
+        unsigned phase, position;
+        while (scanf("%u %u", &phase, &position) == 2) {
+            uint16_t positions[9];
+            if (phase > 65535u || position > 65535u) return 2;
+            for (unsigned i = 0u; i < 9u; ++i) {
+                unsigned value;
+                if (scanf("%u", &value) != 1 || value > 65535u) return 2;
+                positions[i] = (uint16_t)value;
+            }
+            unsigned selection = 0u;
+            (void)captive_panel_selection((uint16_t)phase, (uint16_t)position,
+                                          positions, &selection);
+            printf("%u\n", selection);
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--reveal")) {
         int x, y;
         unsigned code;

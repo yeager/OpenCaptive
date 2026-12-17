@@ -33,6 +33,17 @@ bool captive_landing_event_commit(CaptiveLandingEventState *state, bool confirme
     return true;
 }
 
+bool captive_panel_selection(uint16_t phase, uint16_t forward_position,
+                             const uint16_t positions[9], unsigned *selection) {
+    if (phase != 3u || !positions || !selection) return false;
+    for (unsigned i = 0u; i < 9u; ++i) {
+        if (positions[i] != forward_position) continue;
+        *selection = i + 1u;
+        return true;
+    }
+    return false;
+}
+
 void captive_landing_check_return_edge(uint16_t player_x, uint16_t player_y,
                                        uint8_t raw_facing, uint16_t target_x,
                                        uint16_t phase, uint8_t *dirty) {

@@ -28,6 +28,12 @@ bool captive_landing_event_prepare(const CaptiveLandingEventState *state,
  * The caller must handle the subsequent 71A1 boundary. */
 bool captive_landing_event_commit(CaptiveLandingEventState *state, bool confirmed);
 
+/* CAPPO 7855 scans nine position words before opening its selection dialog.
+ * The returned selection is one-based. The caller owns the dialog and its
+ * subsequent state changes. */
+bool captive_panel_selection(uint16_t phase, uint16_t forward_position,
+                             const uint16_t positions[9], unsigned *selection);
+
 /* CAPPO 6F5F..6F6D and 700E..7023 set the return-dispatch dirty
  * byte at the north edge. target_x is the runtime word at DS:5E7E.
  * The caller owns that word and the surrounding dispatcher. */

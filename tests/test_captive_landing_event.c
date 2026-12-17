@@ -1,7 +1,19 @@
 #include "captive_landing_event.h"
 #include <assert.h>
+#include <stddef.h>
 
 int main(void) {
+    uint16_t panels[9] = {11u, 22u, 33u, 44u, 55u, 66u, 77u, 88u, 99u};
+    unsigned panel = 0u;
+    for (unsigned i = 0; i < 9u; ++i) {
+        assert(captive_panel_selection(3u, panels[i], panels, &panel));
+        assert(panel == i + 1u);
+        assert(!captive_panel_selection(2u, panels[i], panels, &panel));
+    }
+    panels[1] = panels[0];
+    assert(captive_panel_selection(3u, panels[0], panels, &panel) && panel == 1u);
+    assert(!captive_panel_selection(3u, 0xffffu, panels, &panel));
+    assert(!captive_panel_selection(3u, 11u, NULL, &panel));
     uint8_t dirty = 17u;
     captive_landing_check_return_edge(23u, 1u, 0u, 23u, 3u, &dirty);
     captive_landing_check_return_edge(23u, 0u, 1u, 23u, 3u, &dirty);
