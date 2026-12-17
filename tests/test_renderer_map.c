@@ -9,6 +9,57 @@
 #include <math.h>
 #include <stdio.h>
 
+static SDL_malloc_func original_malloc;
+static size_t fail_allocation_size;
+static unsigned failed_allocations;
+
+static void *SDLCALL test_malloc(size_t size) {
+    if (fail_allocation_size && size == fail_allocation_size) {
+        fail_allocation_size = 0u;
+        ++failed_allocations;
+        return NULL;
+    }
+    return original_malloc(size);
+}
+
+static void test_present_allocation_failure(void) {
+    SDL_calloc_func calloc_fn;
+    SDL_realloc_func realloc_fn;
+    SDL_free_func free_fn;
+    SDL_GetOriginalMemoryFunctions(&original_malloc, &calloc_fn, &realloc_fn, &free_fn);
+    assert(SDL_SetMemoryFunctions(test_malloc, calloc_fn, realloc_fn, free_fn));
+    assert(SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy"));
+    assert(SDL_Init(SDL_INIT_VIDEO));
+    OpenCaptiveRenderer r = {0};
+    r.window = SDL_CreateWindow("renderer test", 320, 200, SDL_WINDOW_HIDDEN);
+    assert(r.window);
+    r.renderer = SDL_CreateRenderer(r.window, "software");
+    assert(r.renderer);
+    static uint32_t pixels[320 * 200];
+    r.canvas_width = 320; r.canvas_height = 200;
+    r.texture_width = 960; r.texture_height = 600;
+    r.hd_upscale = true; r.upscale_factor = 3;
+    r.framebuffer = SDL_CreateTexture(r.renderer, SDL_PIXELFORMAT_ARGB8888,
+                                      SDL_TEXTUREACCESS_STREAMING, 960, 600);
+    assert(r.framebuffer);
+    fail_allocation_size = 960u * 600u * sizeof(uint32_t);
+    renderer_present(&r, pixels);
+    assert(failed_allocations == 1u && fail_allocation_size == 0u);
+    renderer_present(&r, pixels);
+    SDL_DestroyTexture(r.framebuffer);
+    r.hd_upscale = false; r.widescreen = true;
+    r.texture_width = 384; r.texture_height = 200;
+    r.framebuffer = SDL_CreateTexture(r.renderer, SDL_PIXELFORMAT_ARGB8888,
+                                      SDL_TEXTUREACCESS_STREAMING, 384, 200);
+    assert(r.framebuffer);
+    fail_allocation_size = 384u * 200u * sizeof(uint32_t);
+    renderer_present(&r, pixels);
+    assert(failed_allocations == 2u && fail_allocation_size == 0u);
+    renderer_present(&r, pixels);
+    renderer_shutdown(&r);
+    SDL_Quit();
+}
+
 static int near(float a, float b) { return fabsf(a - b) < 0.5f; }
 
 /* Retina, integer-scaled game canvas: 1280x800-point window, 2560x1600-pixel
@@ -125,6 +176,7 @@ int main(void) {
     test_hd_upscale_maps_to_canvas();
     test_crt_sampling_maps_visible_pixels();
     test_nonfinite_pointer_positions_are_rejected();
+    test_present_allocation_failure();
     printf("All renderer_map tests passed\n");
     return 0;
 }
