@@ -62,6 +62,10 @@ void minimap_render(uint32_t *fb, int fb_w, int fb_h,
                     const void *level, int party_x, int party_y,
                     int party_dir, const bool *visited,
                     const CustomFeatures *feat);
+/* Render a full level using discovery flags for that level, or null to reveal all. */
+void dungeon_map_overlay_render(uint32_t *fb, int width, int height,
+                                const DungeonLevel *level, int party_x, int party_y,
+                                Direction direction, const bool *visited);
 
 // --- Debug HUD ---
 

@@ -16,6 +16,33 @@ static uint32_t alpha_blend(uint32_t bg, uint32_t fg, float opacity) {
     return 0xFF000000 | ((uint32_t)r << 16) | ((uint32_t)g << 8) | b;
 }
 
+static uint32_t minimap_cell_color(CellType type) {
+    CellType ct = type;
+    if (ct >= CELL_IRIS_INVALID_1 && ct <= CELL_IRIS_INVALID_14)
+        ct = CELL_IRIS_LOCKED_0;
+    switch (ct) {
+        case CELL_WALL:        return 0xFF404040;
+        case CELL_FLOOR:       return 0xFF808080;
+        case CELL_DOOR:        return 0xFF8B4513;
+        case CELL_DOOR_LOCKED: return 0xFFFF4500;
+        case CELL_IRIS_LOCKED_0:
+        case CELL_IRIS_LOCKED_1:
+        case CELL_IRIS_LOCKED_2:
+        case CELL_IRIS_LOCKED_3: return 0xFF146B55;
+        case CELL_IRIS_OPEN:     return 0xFF00CC88;
+        case CELL_STAIRS_UP:   return 0xFF00FF00;
+        case CELL_STAIRS_DOWN: return 0xFF00CC00;
+        case CELL_SHOP:        return 0xFFFFD700;
+        case CELL_TELEPORTER:  return 0xFF8A2BE2;
+        case CELL_GENERATOR:   return 0xFFFF0000;
+        case CELL_TERMINAL:    return 0xFF00BFFF;
+        case CELL_ELEVATOR:    return 0xFF00FF88;
+        case CELL_PRESSURE_PLATE: return 0xFF888844;
+        case CELL_PIT:         return 0xFF330000;
+    }
+    return 0xFF101010;
+}
+
 void minimap_render(uint32_t *fb, int fb_w, int fb_h,
                     const void *level_ptr, int party_x, int party_y,
                     int party_dir, const bool *visited,
@@ -53,29 +80,7 @@ void minimap_render(uint32_t *fb, int fb_w, int fb_h,
                 }
 
                 if (show) {
-                    CellType ct = level->cells[my][mx].type;
-                    if (ct >= CELL_IRIS_INVALID_1 && ct <= CELL_IRIS_INVALID_14)
-                        ct = CELL_IRIS_LOCKED_0;
-                    switch (ct) {
-                        case CELL_WALL:        color = 0xFF404040; break;
-                        case CELL_FLOOR:       color = 0xFF808080; break;
-                        case CELL_DOOR:        color = 0xFF8B4513; break;
-                        case CELL_DOOR_LOCKED: color = 0xFFFF4500; break;
-                        case CELL_IRIS_LOCKED_0:
-                        case CELL_IRIS_LOCKED_1:
-                        case CELL_IRIS_LOCKED_2:
-                        case CELL_IRIS_LOCKED_3: color = 0xFF146B55; break;
-                        case CELL_IRIS_OPEN:     color = 0xFF00CC88; break;
-                        case CELL_STAIRS_UP:   color = 0xFF00FF00; break;
-                        case CELL_STAIRS_DOWN: color = 0xFF00CC00; break;
-                        case CELL_SHOP:        color = 0xFFFFD700; break;
-                        case CELL_TELEPORTER:  color = 0xFF8A2BE2; break;
-                        case CELL_GENERATOR:   color = 0xFFFF0000; break;
-                        case CELL_TERMINAL:    color = 0xFF00BFFF; break;
-                        case CELL_ELEVATOR:    color = 0xFF00FF88; break;
-                        case CELL_PRESSURE_PLATE: color = 0xFF888844; break;
-                        case CELL_PIT:         color = 0xFF330000; break;
-                    }
+                    color = minimap_cell_color(level->cells[my][mx].type);
                 }
 
                 if (mx == party_x && my == party_y) {
@@ -104,4 +109,40 @@ void minimap_render(uint32_t *fb, int fb_w, int fb_h,
         if (ax >= 0 && ax < fb_w && ay >= 0 && ay < fb_h)
             fb[ay * fb_w + ax] = 0xFFFFFF00;
     }
+}
+
+/* Full-level map requested by the player's map toggle. The caller supplies
+ * one level of discovery flags; a null pointer explicitly reveals the map. */
+void dungeon_map_overlay_render(uint32_t *fb, int width, int height,
+                                const DungeonLevel *level, int party_x, int party_y,
+                                Direction direction, const bool *visited) {
+    if (!fb || !level || width < MAP_WIDTH + 4 || height < MAP_HEIGHT + 4)
+        return;
+    int scale_x = (width - 4) / MAP_WIDTH;
+    int scale_y = (height - 4) / MAP_HEIGHT;
+    int scale = scale_x < scale_y ? scale_x : scale_y;
+    if (scale > 8) scale = 8;
+    int left = (width - MAP_WIDTH * scale) / 2;
+    int top = (height - MAP_HEIGHT * scale) / 2;
+    for (int y = -1; y <= MAP_HEIGHT * scale; ++y) {
+        for (int x = -1; x <= MAP_WIDTH * scale; ++x) {
+            uint32_t color = 0xFFCCCCCCu;
+            if (x >= 0 && y >= 0 && x < MAP_WIDTH * scale && y < MAP_HEIGHT * scale) {
+                int mx = x / scale, my = y / scale;
+                color = !visited || visited[my * MAP_WIDTH + mx]
+                    ? minimap_cell_color(level->cells[my][mx].type) : 0xFF101010u;
+                if (mx == party_x && my == party_y) color = 0xFFFFFFFFu;
+            }
+            fb[(size_t)(top + y) * (size_t)width + (size_t)(left + x)] = color;
+        }
+    }
+    if (party_x < 0 || party_x >= MAP_WIDTH || party_y < 0 || party_y >= MAP_HEIGHT ||
+        direction < DIR_NORTH || direction > DIR_WEST) return;
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    int cx = left + party_x * scale + (scale - 1) / 2;
+    int cy = top + party_y * scale + (scale - 1) / 2;
+    int distance = (scale - 1) / 2;
+    for (int i = 0; i <= distance; ++i)
+        fb[(size_t)(cy + dy[direction] * i) * (size_t)width +
+           (size_t)(cx + dx[direction] * i)] = 0xFFFFFF00u;
 }

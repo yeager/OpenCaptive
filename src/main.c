@@ -11951,21 +11951,27 @@ int main(int argc, char *argv[]) {
 
         if (gs.mode == STATE_GAME) {
             if (gs.current_level >= 0 && gs.current_level < gs.num_levels &&
-                gs.num_levels <= MAX_LEVELS &&
-                custom.automap)
+                gs.num_levels <= MAX_LEVELS && gs.game_type != GAME_CAPTIVE)
                 automap_mark(&automap_state, gs.current_level, gs.party_x, gs.party_y);
 
-        if (custom.minimap && gs.current_level >= 0 &&
+            if ((gs.map_overlay || custom.minimap) && gs.current_level >= 0 &&
                 gs.current_level < gs.num_levels && gs.num_levels <= MAX_LEVELS) {
                 const DungeonLevel *mlvl = &gs.levels[gs.current_level];
                 if (gs.game_type == GAME_CAPTIVE)
                     automap_sync_captive_level(&automap_state, mlvl);
-                minimap_render(framebuffer, frame_width, frame_height,
-                               mlvl, gs.party_x, gs.party_y, gs.party_dir,
-                               custom.reveal_map ? NULL :
-                               ((custom.automap || gs.game_type == GAME_CAPTIVE)
-                                   ? automap_state.visited : NULL),
-                               &custom);
+                if (gs.map_overlay) {
+                    const bool *visited = custom.reveal_map ? NULL :
+                        automap_state.visited + gs.current_level * MAP_WIDTH * MAP_HEIGHT;
+                    dungeon_map_overlay_render(framebuffer, frame_width, frame_height,
+                        mlvl, gs.party_x, gs.party_y, gs.party_dir, visited);
+                } else {
+                    minimap_render(framebuffer, frame_width, frame_height,
+                                   mlvl, gs.party_x, gs.party_y, gs.party_dir,
+                                   custom.reveal_map ? NULL :
+                                   ((custom.automap || gs.game_type == GAME_CAPTIVE)
+                                       ? automap_state.visited : NULL),
+                                   &custom);
+                }
             }
 
             if (custom.debug_hud)

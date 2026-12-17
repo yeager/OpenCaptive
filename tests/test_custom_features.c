@@ -779,6 +779,28 @@ static void test_debug_hud_render(void) {
     assert(has_content);
 }
 
+static void test_dungeon_map_overlay(void) {
+    static DungeonLevel level;
+    static bool visited[MAP_WIDTH * MAP_HEIGHT];
+    static uint32_t fb[320 * 200];
+    memset(&level, 0, sizeof(level));
+    memset(visited, 0, sizeof(visited));
+    for (size_t i = 0; i < sizeof(fb) / sizeof(fb[0]); ++i) fb[i] = 0x12345678u;
+    level.cells[1][1].type = CELL_FLOOR;
+    level.cells[1][2].type = CELL_DOOR;
+    visited[MAP_WIDTH + 1] = true;
+    dungeon_map_overlay_render(fb, 320, 200, &level, 3, 1, DIR_EAST, visited);
+    int left = (320 - MAP_WIDTH * 4) / 2, top = (200 - MAP_HEIGHT * 4) / 2;
+    assert(fb[0] == 0x12345678u);
+    assert(fb[(top + 4) * 320 + left + 4] == 0xFF808080u);
+    assert(fb[(top + 4) * 320 + left + 8] == 0xFF101010u);
+    assert(fb[(top + 5) * 320 + left + 13] == 0xFFFFFF00u);
+    dungeon_map_overlay_render(fb, 320, 200, &level, -1, -1, DIR_NORTH, NULL);
+    assert(fb[(top + 4) * 320 + left + 8] == 0xFF8B4513u);
+    dungeon_map_overlay_render(NULL, 320, 200, &level, 0, 0, DIR_NORTH, NULL);
+    dungeon_map_overlay_render(fb, 2, 2, &level, 0, 0, DIR_NORTH, NULL);
+}
+
 int main(void) {
     test_defaults();
     test_save_load();
@@ -792,6 +814,7 @@ int main(void) {
     test_replay();
     test_cross_save();
     test_minimap_render();
+    test_dungeon_map_overlay();
     test_debug_hud_render();
     printf("All custom feature tests passed\n");
     return 0;

@@ -62,7 +62,9 @@ to focus the selected route's landing point, then Enter to land. Keypad 9
 also lands when the cursor selects a valid landing point.
 On the ground, the control cluster can be clicked for movement, turning and
 floor changes. Hold an arrow to keep moving. Iris controls are clicked on
-the projected door.
+the projected door. Press M to toggle the full-level map overlay. It shows
+visited cells only, unless the reveal-map option is enabled. The overlay is
+an OpenCaptive convenience.
 The native dungeon tracks active play time at 60 ticks per second. Menus and
 pauses suspend the clock, and long host stalls are capped on resume. Movement
 cooldown advances with committed dungeon ticks, including during replay.
@@ -286,7 +288,7 @@ Place your game data files (ZIP archives, loose files, ADF disk images) in the d
 | F5 | Save game (also exports `.ocsv` when cross-save export is enabled) |
 | F9 | Load game |
 | F6 | Cycle save slots |
-| M | Minimap |
+| M | Toggle dungeon map overlay |
 | Shift+M | City map (Liberation) |
 | H | Help screen |
 | ESC | Pause menu |
