@@ -287,7 +287,8 @@ bool renderer_map_point_with_curvature(int window_w, int window_h, int output_w,
                         float *canvas_x, float *canvas_y) {
     if (!canvas_x || !canvas_y || window_w <= 0 || window_h <= 0 ||
         output_w <= 0 || output_h <= 0 || texture_w <= 0 || texture_h <= 0 ||
-        canvas_w <= 0 || canvas_h <= 0) return false;
+        canvas_w <= 0 || canvas_h <= 0 || !isfinite(window_x) ||
+        !isfinite(window_y)) return false;
 
     float scale_x = (float)output_w / texture_w;
     float scale_y = (float)output_h / texture_h;
@@ -417,6 +418,14 @@ void renderer_present(OpenCaptiveRenderer *r, const uint32_t *pixels) {
                 render_width = r->texture_width;
             }
         }
+        /* An allocation failure can leave the source at its original size.
+         * SDL_UpdateTexture reads the entire texture using the supplied pitch,
+         * so uploading a smaller buffer would read past its end. */
+        if (render_width != r->texture_width || render_height != r->texture_height) {
+            SDL_free(widened);
+            SDL_free(upscaled);
+            goto present_previous;
+        }
         bool apply_curvature = renderer_crt_curvature &&
                                render_width > 1 && render_height > 1;
         if (renderer_scanlines || apply_curvature ||
@@ -459,6 +468,7 @@ void renderer_present(OpenCaptiveRenderer *r, const uint32_t *pixels) {
         if (upscaled) SDL_free(upscaled);
     }
 
+present_previous:
     SDL_SetRenderDrawColor(r->renderer, 0, 0, 0, 255);
     SDL_RenderClear(r->renderer);
     int output_width = r->texture_width;

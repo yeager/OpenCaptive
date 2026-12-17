@@ -105,6 +105,18 @@ static void test_crt_sampling_maps_visible_pixels(void) {
     assert(!ok);
 }
 
+static void test_nonfinite_pointer_positions_are_rejected(void) {
+    float x = 12.0f, y = 34.0f;
+    const float invalid[] = {NAN, INFINITY, -INFINITY};
+    for (unsigned i = 0u; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+        assert(!renderer_map_point(640, 400, 640, 400, 320, 200, 320, 200,
+                                   true, invalid[i], 100.0f, &x, &y));
+        assert(!renderer_map_point_with_curvature(640, 400, 640, 400,
+            320, 200, 320, 200, true, true, 100.0f, invalid[i], &x, &y));
+        assert(x == 12.0f && y == 34.0f);
+    }
+}
+
 int main(void) {
     test_retina_integer_scaled_game_canvas();
     test_letterbox_integer_scale_offset();
@@ -112,6 +124,7 @@ int main(void) {
     test_widescreen_texture_maps_to_canvas();
     test_hd_upscale_maps_to_canvas();
     test_crt_sampling_maps_visible_pixels();
+    test_nonfinite_pointer_positions_are_rejected();
     printf("All renderer_map tests passed\n");
     return 0;
 }
