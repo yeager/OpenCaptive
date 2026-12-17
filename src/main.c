@@ -2770,6 +2770,9 @@ static bool captive_native_terrain_reachable(const GameState *gs,
 
 /* Replay a static setup route with the normal movement and panel operations.
  * This search keeps actors at their initial positions and does not tick time. */
+static bool captive_check_replan(const GameState *walk, const CreatureList *actors,
+    int goal, int path[MAP_WIDTH * MAP_HEIGHT], unsigned *length, bool allow_openings);
+
 static bool captive_check_setup_walk(const GameState *gs, const CreatureList *actors,
                                      const PuzzleList *level_puzzles) {
     if (!gs || !actors || level_puzzles != &puzzles || gs->captive_gm_cx != 2u ||
@@ -2828,7 +2831,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     *saved_actors = creatures;
     *saved_puzzles = puzzles;
     *walk = *gs;
-    unsigned steps = length, opened = 0u;
+    unsigned steps = 0u, opened = 0u, replans = 0u;
     bool ok = true;
     bool live_walk = getenv("OPEN_CAPTIVE_VERIFY_LIVE_WALK") != NULL;
     unsigned live_ticks = 0u;
@@ -2836,6 +2839,8 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     size_t scratch = 0x0e3fu * 16u + 0xa16cu;
     if (live_walk && (!walk_bridge || !captive_runtime_module ||
                       scratch >= captive_runtime_module_size)) ok = false;
+    if (live_walk && ok)
+        ok = captive_check_replan(walk, &creatures, goal, path, &length, true);
     if (!length) {
         SDL_Event enter = {0};
         enter.type = SDL_EVENT_KEY_DOWN;
@@ -2863,6 +2868,16 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
             if (!ok) break;
         }
         int pos = path[--length], x = pos % MAP_WIDTH, y = pos / MAP_WIDTH;
+        if (live_walk && combat_cell_occupied(&creatures, 0, x, y)) {
+            if (++replans > 256u) { ok = false; break; }
+            unsigned pending_length = length;
+            if (!captive_check_replan(walk, &creatures, goal, path, &length, true)) {
+                /* The actor may move on a later tick. Keep the pending step. */
+                length = pending_length;
+                path[length++] = pos;
+            }
+            continue;
+        }
         int sx = x - walk->party_x, sy = y - walk->party_y;
         unsigned d = 0u;
         while (d < 4u && (dx[d] != sx || dy[d] != sy)) ++d;
@@ -2901,6 +2916,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                 ok = walk->party_x == x && walk->party_y == y;
             else
                 ok = length == 0u && pos == goal;
+            if (ok) ++steps;
         }
     }
     if (ok) {
@@ -2909,8 +2925,8 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     printf("Native point %u setup walk: %s (%u steps, %u openings)\n",
            gs->captive_route_index, ok ? "handoff passed" : "replay failed", steps, opened);
     if (live_walk && ok)
-        printf("Native point %u live setup walk verified (%u ticks)\n",
-               gs->captive_route_index, live_ticks);
+        printf("Native point %u live setup walk verified (%u ticks, %u replans)\n",
+               gs->captive_route_index, live_ticks, replans);
     creatures = *saved_actors;
     puzzles = *saved_puzzles;
     free(walk_bridge);
@@ -3966,7 +3982,7 @@ static bool captive_check_native_step(GameState *walk, int dx, int dy,
 
 /* Replan a diagnostic walk when a moving actor occupies the next cell. */
 static bool captive_check_replan(const GameState *walk, const CreatureList *actors,
-    int goal, int path[MAP_WIDTH * MAP_HEIGHT], unsigned *length) {
+    int goal, int path[MAP_WIDTH * MAP_HEIGHT], unsigned *length, bool allow_openings) {
     GameState *probe = malloc(sizeof(*probe));
     if (!probe) return false;
     *probe = *walk;
@@ -3985,8 +4001,11 @@ static bool captive_check_replan(const GameState *walk, const CreatureList *acto
             int x = probe->party_x + dx[d], y = probe->party_y + dy[d];
             if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
             int next = y * MAP_WIDTH + x;
-            if (parent[next] >= 0 || combat_cell_occupied(actors, 0, x, y) ||
-                !game_state_can_move_party(probe, dx[d], dy[d])) continue;
+            if (parent[next] >= 0 || combat_cell_occupied(actors, 0, x, y)) continue;
+            if (!game_state_can_move_party(probe, dx[d], dy[d]) &&
+                !(allow_openings &&
+                  (game_state_can_enter_after_opening_door(probe, dx[d], dy[d]) ||
+                   captive_native_can_pass_iris(probe, dx[d], dy[d])))) continue;
             parent[next] = pos;
             queue[tail++] = next;
         }
@@ -4450,7 +4469,7 @@ static bool captive_check_first_base_walk(const GameState *gs,
             if (!ok && live_interior && replans < 256u &&
                 combat_cell_occupied(interior_actors, 0, x, y)) {
                 ++replans;
-                ok = captive_check_replan(walk, interior_actors, farthest, path, &length);
+                ok = captive_check_replan(walk, interior_actors, farthest, path, &length, false);
                 continue;
             }
             if (ok) ++completed;

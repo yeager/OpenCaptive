@@ -41,7 +41,7 @@ for route in 1 43 108 124; do
             echo 'Native live return walk was not verified' >&2
             exit 1
         }
-        printf '%s\n' "$output" | grep -Eq 'Native point 1 live setup walk verified \([1-9][0-9]* ticks\)' || {
+        printf '%s\n' "$output" | grep -Eq 'Native point 1 live setup walk verified \([1-9][0-9]* ticks, [0-9]+ replans\)' || {
             echo 'Native live setup walk was not verified' >&2
             exit 1
         }

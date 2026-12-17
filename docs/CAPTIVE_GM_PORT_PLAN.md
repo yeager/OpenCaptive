@@ -969,6 +969,10 @@ number of ticks and fails on an unsupported runtime event. Other routes
 without a static path remain reported as such. Set
 `OPEN_CAPTIVE_VERIFY_LIVE_WALK=1` alongside `OPEN_CAPTIVE_VERIFY_SETUP_WALK=1`
 to enable this check in the route-index diagnostic.
+The live setup walk replans around occupied cells using the same movement,
+door and indexed-iris checks as the initial search. When no detour exists it
+waits for the actor to move, with a bounded retry count. The report includes
+the number of replanning attempts. The first-base run currently needs none.
 The same option advances the simulation on the phase-three return walk,
 including turns and movement cooldown. The route script requires a positive
 tick count for both first-base walks.
