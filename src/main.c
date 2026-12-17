@@ -11290,6 +11290,7 @@ int main(int argc, char *argv[]) {
                         } else {
                             switch (event.key.key) {
                                 case SDLK_ESCAPE:
+                                    if (droid_ui_cancel_probe(&droid_ui)) break;
                                     if (droid_ui.chip_slot >= 0) {
                                         droid_ui.chip_slot = -1;
                                         break;
@@ -11309,7 +11310,7 @@ int main(int argc, char *argv[]) {
                                 case SDLK_3: case SDLK_4: {
                                     int droid_idx = (int)(event.key.key - SDLK_1);
                                     gs.selected_droid = droid_idx;
-                                    droid_ui_init(&droid_ui, droid_idx);
+                                    droid_ui_select_droid(&droid_ui, droid_idx);
                                     break;
                                 }
                                 case SDLK_RETURN:

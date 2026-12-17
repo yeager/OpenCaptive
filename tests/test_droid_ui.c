@@ -232,7 +232,42 @@ static void test_malformed_shield_durability_is_rejected(void) {
     assert(gs.droids[0].shield_hp == 9);
 }
 
+static void test_captive_probe_transfer(void) {
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    gs.droids[0].items[2] = ITEM_ID_PLANET_PROBE;
+    gs.droids[2].items[1] = ITEM_ID_DROID_CHIP;
+    ItemDatabase db;
+    item_db_init(&db);
+    DroidUIState ui;
+    droid_ui_init(&ui, 0);
+    ui.ui_mode = DROID_UI_INVENTORY;
+    ui.cursor = 2;
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(ui.probe_droid == 0 && ui.probe_slot == 2);
+    assert(gs.droids[0].items[2] == ITEM_ID_PLANET_PROBE);
+    assert(droid_ui_handle_click(&ui, &gs, &db, 24 + 2 * 68 + 7, 158, 320, 200));
+    assert(ui.droid_idx == 2 && ui.ui_mode == DROID_UI_INVENTORY);
+    ui.cursor = 1;
+    assert(!droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(gs.droids[2].items[1] == ITEM_ID_DROID_CHIP);
+    ui.cursor = 4;
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(gs.droids[0].items[2] == 0 && gs.droids[2].items[4] == ITEM_ID_PLANET_PROBE);
+    assert(ui.probe_droid == -1 && ui.probe_slot == -1);
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(droid_ui_cancel_probe(&ui));
+    assert(gs.droids[2].items[4] == ITEM_ID_PLANET_PROBE);
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    gs.droids[2].items[4] = 0;
+    ui.cursor = 5;
+    assert(!droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(ui.probe_droid == -1 && gs.droids[2].items[5] == 0);
+}
+
 int main(void) {
+    test_captive_probe_transfer();
     test_droid_selector_clicks();
     test_captive_chip_name_commit_and_cancel();
     test_pending_chip_removed_before_socket_selection();

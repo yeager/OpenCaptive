@@ -68,6 +68,22 @@ void droid_ui_init(DroidUIState *ui, int droid_idx) {
     ui->droid_idx = droid_idx;
     ui->active = true;
     ui->chip_slot = -1;
+    ui->probe_droid = ui->probe_slot = -1;
+}
+
+void droid_ui_select_droid(DroidUIState *ui, int droid_idx) {
+    if (!ui || droid_idx < 0 || droid_idx >= 4) return;
+    int source_droid = ui->probe_droid, source_slot = ui->probe_slot;
+    droid_ui_init(ui, droid_idx);
+    ui->probe_droid = source_droid;
+    ui->probe_slot = source_slot;
+    if (source_droid >= 0) ui->ui_mode = DROID_UI_INVENTORY;
+}
+
+bool droid_ui_cancel_probe(DroidUIState *ui) {
+    if (!ui || ui->probe_droid < 0) return false;
+    ui->probe_droid = ui->probe_slot = -1;
+    return true;
 }
 
 static const char *body_part_names[] = {
@@ -188,6 +204,9 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
     if (ui->entering_name) {
         snprintf(buf, sizeof(buf), "NAME YOUR CHARACTER: %s_", ui->name_entry);
         draw_txt(pixels, width, height, px + 8, py + ph - 12, buf, 0xFFFFFF00);
+    } else if (ui->probe_droid >= 0) {
+        draw_txt(pixels, width, height, px + 8, py + ph - 12,
+                 _("SELECT EMPTY SLOT TO MOVE PROBE"), 0xFFFFFF00);
     } else if (ui->chip_slot >= 0) {
         draw_txt(pixels, width, height, px + 8, py + ph - 12,
                  "SELECT HEAD SOCKET", 0xFFFFFF00);
@@ -278,6 +297,28 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
             return true;
         case 0x0D: {
             Droid *d = &gs->droids[ui->droid_idx];
+            if (gs->game_type == GAME_CAPTIVE && ui->probe_droid >= 0) {
+                if (ui->probe_droid >= 4 || ui->probe_slot < 0 ||
+                    ui->probe_slot >= (int)sizeof(d->items) ||
+                    gs->droids[ui->probe_droid].items[ui->probe_slot] != ITEM_ID_PLANET_PROBE) {
+                    droid_ui_cancel_probe(ui);
+                    return false;
+                }
+                if (ui->ui_mode != DROID_UI_INVENTORY) return false;
+                if (ui->probe_droid == ui->droid_idx && ui->probe_slot == ui->cursor)
+                    return droid_ui_cancel_probe(ui);
+                if (d->items[ui->cursor] != 0) return false;
+                d->items[ui->cursor] = ITEM_ID_PLANET_PROBE;
+                gs->droids[ui->probe_droid].items[ui->probe_slot] = 0;
+                droid_ui_cancel_probe(ui);
+                return true;
+            }
+            if (gs->game_type == GAME_CAPTIVE && ui->ui_mode == DROID_UI_INVENTORY &&
+                d->items[ui->cursor] == ITEM_ID_PLANET_PROBE) {
+                ui->probe_droid = ui->droid_idx;
+                ui->probe_slot = ui->cursor;
+                return true;
+            }
             /* Keep the pending chip transaction intact until the head
              * socket is selected or the player cancels it. */
             if (gs->game_type == GAME_CAPTIVE && ui->chip_slot >= 0) {
@@ -412,7 +453,7 @@ bool droid_ui_handle_click(DroidUIState *ui, GameState *gs, const ItemDatabase *
         if ((mx - DROID_TABS_X) % DROID_TAB_WIDTH >= DROID_TAB_WIDTH - 2)
             return false;
         gs->selected_droid = di;
-        droid_ui_init(ui, di);
+        droid_ui_select_droid(ui, di);
         return true;
     }
 

@@ -1503,3 +1503,12 @@ Landing, setup and reentry rebuild the automap from the generated level's
 visibility bytes. Movement updates it even when the overlay is hidden. The
 SDL flow check verifies the visited cells before opening the minimap and
 continues through save/load with the overlay enabled.
+
+### Planet Probe inventory selection
+
+In the native droid panel, select a Planet Probe in the inventory and then
+select an empty slot to move it. Droid tabs and number keys preserve the
+pending selection. Escape cancels it. The item stays in its original slot
+until the destination is accepted. On the Holamap, P selects a carried probe
+and Tab cycles through available probes before the map click launches it.
+Acquisition from an authentic base computer remains unverified.
