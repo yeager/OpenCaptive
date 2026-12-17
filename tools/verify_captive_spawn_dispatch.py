@@ -55,6 +55,49 @@ class Clock(c.Structure):
                 ("random_word", "rotated_word", "latched_word", "active_word", "mode_word")]
 
 
+class Special(c.Structure):
+    _fields_ = [("position", c.c_uint16), ("flags", c.c_uint8),
+                ("cell", c.c_uint8), ("action", c.c_int)]
+
+
+def compare_special(module, library):
+    fn = library.captive_spawn_special_begin
+    fn.argtypes = [c.c_uint16, c.c_uint8, c.c_uint8, c.c_uint8]
+    fn.restype = Special
+    cs, ds, ss, sp, si = 0x1000, 0x1e3f, 0x8000, 0xff00, 0x6a4f
+    for cell in range(256):
+        for pending in (0, 1):
+            flags, x, y = 0xff, 21, 12
+            expected = fn(x | y << 8, flags, cell, pending)
+            cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+            cpu.mem_map(0, 0x100000)
+            cpu.mem_write(cs * 16, module)
+            base = ds * 16
+            cpu.mem_write(base + si, bytes((x, y, 0, 0, 0, flags, 0, 0)))
+            cpu.mem_write(base + 0x7cb3 + y * 64 + x, bytes((cell,)))
+            cpu.mem_write(base + 0x929b, bytes((pending,)))
+            for reg, value in ((UC_X86_REG_CS, cs), (UC_X86_REG_DS, ds),
+                               (UC_X86_REG_SS, ss), (UC_X86_REG_SP, sp),
+                               (UC_X86_REG_SI, si)):
+                cpu.reg_write(reg, value)
+            reached = []
+            def hook(machine, address, _size, _user):
+                offset = address - cs * 16
+                if offset in (0x9880, 0x9881):
+                    reached.append(offset)
+                    machine.emu_stop()
+            cpu.hook_add(UC_HOOK_CODE, hook)
+            cpu.emu_start(cs * 16 + 0x9853, 0, count=200)
+            actual_position = int.from_bytes(cpu.mem_read(base + 0x5e95, 2), "little")
+            actual_flags = cpu.mem_read(base + si + 5, 1)[0]
+            actual_cell = cpu.mem_read(base + 0x7cb3 + y * 64 + x, 1)[0]
+            action = 1 if cell & 0x7e == 0x22 else 2 if pending else 0
+            if (not reached or reached[0] != (0x9880 if action == 0 else 0x9881)
+                or (actual_position, actual_flags, actual_cell, action) !=
+                   (expected.position, expected.flags, expected.cell, expected.action)):
+                raise AssertionError(f"special mismatch for {cell=}, {pending=}")
+
+
 def compare_scheduler(module, library):
     begin = library.captive_spawn_schedule_begin
     begin.argtypes, begin.restype = [c.POINTER(Clock)], None
@@ -373,6 +416,7 @@ def main():
         compare_steps(module, native)
         compare_updates(module, native)
         compare_scheduler(module, native)
+        compare_special(module, native)
         fn = native.captive_spawn_dispatch_gate
         fn.argtypes, fn.restype = [c.POINTER(Input)], Result
         rng = random.Random(9463)

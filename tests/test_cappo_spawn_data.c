@@ -7,6 +7,13 @@
 #include <string.h>
 
 int main(void) {
+    CaptiveSpawnSpecial special_result = captive_spawn_special_begin(0x1234u, 0xFFu, 0xA3u, 0u);
+    assert(special_result.position == 0x1234u && special_result.group_flags == 0xDFu &&
+           special_result.cell == 0xA1u && special_result.action == CAPTIVE_SPECIAL_EFFECT_THEN_FINALIZE);
+    special_result = captive_spawn_special_begin(0u, 0x20u, 0x24u, 1u);
+    assert(special_result.cell == 0x24u && special_result.action == CAPTIVE_SPECIAL_EFFECT_THEN_RECHECK);
+    special_result = captive_spawn_special_begin(0u, 0x20u, 0x24u, 0u);
+    assert(special_result.action == CAPTIVE_SPECIAL_RETURN);
     CaptiveSpawnClock clock = {.random_word = 0u, .latched_word = 123u};
     captive_spawn_schedule_begin(&clock);
     assert(clock.random_word == 0x29u && clock.active_word == 123u);

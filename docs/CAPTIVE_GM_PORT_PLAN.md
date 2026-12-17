@@ -744,3 +744,12 @@ scheduler and transfers each due group through the dispatch adapter. Its
 200-scan local run for GM parameters 1/0/0/0 matched the previous diagnostic
 counts, including movement and unavailable continuations. This comparison uses
 fixed diagnostic inputs and does not verify live CAPPO initialization.
+
+### Special group dispatch
+
+The 9853 entry now models clearing the group flag, recording the position,
+and the map-byte change before the first effect call. It distinguishes the
+finalization path, the pending-effect recheck and an immediate return.
+The effect itself and its subsequent finalization still require integration.
+The local Unicorn verifier checks all 256 map bytes with both pending states
+and stops before the effect call.

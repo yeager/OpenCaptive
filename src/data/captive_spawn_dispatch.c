@@ -223,3 +223,16 @@ CaptiveSpawnDispatchResult captive_spawn_dispatch_gate(
     result.dispatch_state = 3u;
     return result;
 }
+
+CaptiveSpawnSpecial captive_spawn_special_begin(uint16_t position,
+    uint8_t group_flags, uint8_t cell, uint8_t pending) {
+    CaptiveSpawnSpecial result = {position, (uint8_t)(group_flags & ~0x20u),
+                                  cell, CAPTIVE_SPECIAL_RETURN};
+    if ((cell & 0x7Eu) == 0x22u) {
+        result.cell = (uint8_t)(cell - 2u);
+        result.action = CAPTIVE_SPECIAL_EFFECT_THEN_FINALIZE;
+    } else if (pending) {
+        result.action = CAPTIVE_SPECIAL_EFFECT_THEN_RECHECK;
+    }
+    return result;
+}

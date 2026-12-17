@@ -91,6 +91,23 @@ CaptiveSpawnUpdate captive_spawn_update(uint16_t position, uint16_t target,
     uint8_t timer, uint8_t timer_source, uint8_t direction, uint16_t random_word,
     CaptiveSpawnPositionResult check);
 
+typedef enum {
+    CAPTIVE_SPECIAL_RETURN,
+    CAPTIVE_SPECIAL_EFFECT_THEN_FINALIZE,
+    CAPTIVE_SPECIAL_EFFECT_THEN_RECHECK
+} CaptiveSpawnSpecialAction;
+
+typedef struct {
+    uint16_t position;
+    uint8_t group_flags, cell;
+    CaptiveSpawnSpecialAction action;
+} CaptiveSpawnSpecial;
+
+/* CS:9853 through the first effect call or return. The caller handles the
+ * effect and its continuation, including rechecking the pending byte. */
+CaptiveSpawnSpecial captive_spawn_special_begin(uint16_t position,
+    uint8_t group_flags, uint8_t cell, uint8_t pending);
+
 typedef struct {
     uint16_t random_word, rotated_word, latched_word, active_word, mode_word;
 } CaptiveSpawnClock;
