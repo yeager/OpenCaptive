@@ -4080,3 +4080,7 @@ The strict landing audit passed all ten marked routes for the default seed.
 For seeds 22, 30 and 65535, setup walks still stopped on pending placement
 events at routes 23, 8 and 113 respectively. Seed 65535 route 59 also lacked a
 static setup path. These results leave full campaign reachability unverified.
+
+The SDL check also simulates an unsupported-event pause, confirms resume is
+blocked, and saves and reloads through a separate quick slot. It verifies
+that the pause flag clears and the party position is restored.

@@ -8814,6 +8814,8 @@ int main(int argc, char *argv[]) {
     SDL_Keycode captive_flow_check_reverse_key = 0;
     int captive_flow_disk_slot = -1;
     int captive_flow_previous_slot = -1;
+    int captive_flow_pause_slot = -1;
+    int captive_flow_pause_x = 0, captive_flow_pause_y = 0;
     bool captive_flow_previous_quicksave = false;
     int captive_flow_check_entry_x = -1;
     int captive_flow_check_entry_y = -1;
@@ -10288,10 +10290,23 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Unsupported event allowed an unsafe resume\n");
                     running = false; exit_status = 1; break;
                 }
-                captive_event_pause = false;
-                const SDL_Keycode keys[] = {SDLK_ESCAPE};
-                pushed = captive_flow_push_keys(keys, 1u);
-                if (pushed) captive_flow_check_stage = 165u;
+                captive_flow_pause_slot = quicksave_slot;
+                quicksave_slot = 9;
+                captive_flow_pause_x = gs.party_x;
+                captive_flow_pause_y = gs.party_y;
+                const SDL_Keycode keys[] = {SDLK_F5, SDLK_F9};
+                pushed = captive_flow_push_keys(keys, 2u);
+                if (pushed) captive_flow_check_stage = 236u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 236u && gs.mode == STATE_GAME) {
+                if (gs.paused || captive_event_pause ||
+                    gs.party_x != captive_flow_pause_x || gs.party_y != captive_flow_pause_y ||
+                    strcmp(captive_save_notice, _("Game loaded")) != 0) {
+                    fprintf(stderr, "Unsupported-event save did not restore playable state\n");
+                    running = false; exit_status = 1; break;
+                }
+                quicksave_slot = captive_flow_pause_slot;
+                captive_flow_check_stage = 165u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 165u && gs.mode == STATE_GAME) {
                 printf("Native unsupported-event pause recovery verified\n");
