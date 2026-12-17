@@ -213,3 +213,73 @@ bool captive_cappo_placement_reset(CaptiveCappoPlacementSlots *slots,
     slots->cursor = cursor;
     return true;
 }
+
+bool captive_cappo_spawn_finish_group(const uint8_t *module, size_t size,
+    uint8_t *group, size_t group_size, uint8_t direction, uint16_t random_word) {
+    const size_t base = 0x0E3Fu * 16u;
+    if (!module || !group || direction >= 4u || group_size < 16u ||
+        (group_size & 7u) ||
+        (size_t)(group[2] | ((unsigned)group[3] << 8u)) != group_size)
+        return false;
+    if (!(group[5] & 4u)) return true;
+    uint8_t flags = group[5] & (uint8_t)~4u;
+    size_t count = group_size / 8u - 1u;
+    uint8_t selectors[7];
+    size_t changes = 0u;
+    if (group_size == 16u) {
+        selectors[0] = (uint8_t)((group[9] & 0xE0u) | 0x14u);
+        changes = 1u;
+    } else if (group_size != 0x50u && !(group[9] & 0x10u)) {
+        if (random_word <= 0xAFC8u && count <= 7u) {
+            uint16_t mask = 0u;
+            size_t table = base + 0x1456u;
+            if (table > size || size - table < 32u) return false;
+            for (size_t i = 0; i < count; ++i) {
+                unsigned index = group[9u + i * 8u] & 15u;
+                mask |= (uint16_t)(module[table + index * 2u] |
+                                    ((unsigned)module[table + index * 2u + 1u] << 8u));
+                selectors[i] = group[9u + i * 8u];
+            }
+            size_t first = base + 0xA525u + ((size_t)direction * 16u + count - 2u) * 8u;
+            if (first > size || size - first < count) return false;
+            unsigned chosen = 256u;
+            for (size_t i = 0; i < count; ++i) {
+                unsigned index = module[first + i];
+                if (table + index * 2u + 1u >= size) return false;
+                unsigned value = module[table + index * 2u] |
+                    ((unsigned)module[table + index * 2u + 1u] << 8u);
+                if (!(value & mask)) { chosen = index; break; }
+            }
+            if (chosen < 256u) {
+                size_t second = base + 0xA55Du +
+                    ((size_t)direction * 16u + chosen) * 8u;
+                if (second > size || size - second < 8u) return false;
+                for (unsigned i = 0; i < 8u; ++i) {
+                    unsigned index = module[second + i];
+                    if (table + index * 2u + 1u >= size) return false;
+                    unsigned value = module[table + index * 2u] |
+                        ((unsigned)module[table + index * 2u + 1u] << 8u);
+                    if (value & mask) {
+                        for (size_t j = 0; j < count; ++j) {
+                            if ((selectors[j] & 15u) == index) {
+                                selectors[j] = (uint8_t)((selectors[j] & 0xF0u) | chosen);
+                                changes = count;
+                                break;
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    } else if (group_size == 0x18u) {
+        size_t table = base + 0xA725u + (size_t)direction * 2u;
+        if (table > size || size - table < 2u) return false;
+        for (size_t i = 0; i < 2u; ++i)
+            selectors[i] = (uint8_t)((group[9u + i * 8u] & 0xE0u) | module[table + i]);
+        changes = 2u;
+    }
+    group[5] = flags;
+    for (size_t i = 0; i < changes; ++i) group[9u + i * 8u] = selectors[i];
+    return true;
+}

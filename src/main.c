@@ -57,6 +57,7 @@
 #include "captive_cappo_descriptors.h"
 #include "captive_dos_runtime.h"
 #include "captive_cappo_navigation_data.h"
+#include "captive_dungeon_bridge.h"
 #include "captive_emulator.h"
 #include "viewport.h"
 #include "frame_compare.h"
@@ -190,6 +191,10 @@ static void captive_native_clear_flight(void) {
  * tick, but its movement throttle still needs a real 60 Hz clock. */
 static GameMoveCooldownClock captive_native_move_clock;
 static GameNativeTickClock captive_native_tick_clock;
+/* Authenticated local CAPPO module and transient dungeon workspace. */
+static uint8_t *captive_runtime_module;
+static size_t captive_runtime_module_size;
+static CaptiveDungeonBridge *captive_dungeon_bridge;
 /* Keep the original CAPPO timer moving after ORBIT has been requested.  The
  * timer belongs to DOSBox-X; this timestamp only throttles WAIT commands so
  * the host UI does not flood the live FIFO. */
@@ -631,6 +636,9 @@ static void captive_load_audio_tables(const DataVFS *vfs) {
 static void captive_load_reference_frames(const char *data_path);
 
 static void captive_load_navigation_points(const DataVFS *vfs) {
+    free(captive_runtime_module);
+    captive_runtime_module = NULL;
+    captive_runtime_module_size = 0u;
     if (vfs) captive_load_reference_frames(vfs->data_path);
     captive_load_audio_tables(vfs);
     captive_starting_energy_valid = false;
@@ -667,11 +675,13 @@ static void captive_load_navigation_points(const DataVFS *vfs) {
     }
     uint8_t *module = NULL;
     size_t module_size = 0u;
-    if (captive_cappo_load_module_from_exe(exe, exe_size, &module, &module_size))
+    if (captive_cappo_load_module_from_exe(exe, exe_size, &module, &module_size)) {
         (void)captive_cappo_descriptors_load(module, module_size);
-    else
+        captive_runtime_module = module;
+        captive_runtime_module_size = module_size;
+    } else {
         (void)captive_cappo_descriptors_load(NULL, 0u);
-    free(module);
+    }
     captive_starting_energy_valid = captive_cappo_starting_energy_from_exe(
         exe, exe_size, captive_starting_energy);
     uint16_t seed = 0;
@@ -1961,6 +1971,28 @@ static bool captive_recover_isolated_landing(GameState *gs) {
     }
     music_play_for_game(gs, MUSIC_HOLOMAP);
     return true;
+}
+
+/* Prepare the generated group schedule before committing a setup handoff.
+ * A previously active runtime carries its clocks through the level change. */
+static bool captive_native_prepare_dungeon_runtime(GameState *next,
+    const GameState *previous) {
+    if (!next || !captive_runtime_module) return false;
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    if (!work) return false;
+    captive_gm_generate(work, next->captive_gm_ax, next->captive_gm_bx,
+                        next->captive_gm_cx, next->captive_gm_dx);
+    bool ready;
+    if (previous && previous->captive_runtime_active) {
+        next->captive_runtime = previous->captive_runtime;
+        ready = captive_dungeon_runtime_enter_level(&next->captive_runtime, work);
+    } else {
+        ready = captive_dungeon_runtime_cold_start(&next->captive_runtime, work,
+            captive_runtime_module, captive_runtime_module_size);
+    }
+    free(work);
+    next->captive_runtime_active = ready ? 1u : 0u;
+    return ready;
 }
 
 static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *creatures) {
@@ -4783,9 +4815,13 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 bool ready = next != NULL;
                 if (ready) {
                     *next = *gs;
-                    ready = game_state_captive_advance_setup(next) &&
-                        combat_import_captive_gm_entities_checked(next, &next_creatures) ==
-                            CAPTIVE_IMPORT_OK;
+                    ready = game_state_captive_advance_setup(next);
+                    if (ready && next->captive_gm_cx == 0u) {
+                        ready = captive_native_prepare_dungeon_runtime(next, gs);
+                    } else if (ready) {
+                        ready = combat_import_captive_gm_entities_checked(next,
+                            &next_creatures) == CAPTIVE_IMPORT_OK;
+                    }
                 }
                 if (ready) {
                     *gs = *next;
@@ -8305,9 +8341,39 @@ int main(int argc, char *argv[]) {
 
         game_state_update_native_move_cooldown(
             &gs, &captive_native_move_clock, SDL_GetTicks());
+        uint32_t previous_native_tick = gs.tick;
         if (!captive_live_session_active)
             game_state_update_native_ticks(&gs, &captive_native_tick_clock,
                                            SDL_GetTicks());
+        if (!captive_live_session_active && gs.captive_runtime_active &&
+            gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME && !gs.paused) {
+            uint32_t elapsed_ticks = gs.tick - previous_native_tick;
+            for (uint32_t i = 0u; i < elapsed_ticks; ++i) {
+                if (!captive_dungeon_bridge)
+                    captive_dungeon_bridge = calloc(1u, sizeof(*captive_dungeon_bridge));
+                CaptiveDungeonRuntimeStep step;
+                ++gs.captive_runtime.schedule.clock.mode_word;
+                /* The normal placement scratch byte in the authenticated
+                 * module is retained by CAPPO's 99C5 path. */
+                size_t scratch = 0x0E3Fu * 16u + 0xA16Cu;
+                CaptiveDungeonBridgeResult result = CAPTIVE_BRIDGE_INVALID;
+                if (captive_dungeon_bridge && captive_runtime_module &&
+                    scratch < captive_runtime_module_size)
+                    result = game_state_captive_runtime_scan(&gs, captive_dungeon_bridge,
+                        captive_runtime_module, captive_runtime_module_size,
+                        captive_runtime_module[scratch], &step);
+                if (result != CAPTIVE_BRIDGE_DONE) {
+                    /* Preserve the pending effect for inspection. Never
+                     * advance past an unhandled CAPPO continuation. */
+                    gs.mode = STATE_PAUSE;
+                    gs.paused = true;
+                    msg_push(result == CAPTIVE_BRIDGE_EVENT
+                        ? _("Dungeon event requires an unsupported effect.")
+                        : _("Dungeon runtime could not advance."), 0xFFFFFF44);
+                    break;
+                }
+            }
+        }
 
         /* Liberation is a PAL CD32 presentation and therefore uses a taller
          * canvas than Captive's 320x200 shell.  Switch at the game boundary,
@@ -9488,6 +9554,8 @@ int main(int argc, char *argv[]) {
     if (captive_live_session_active)
         captive_emulator_session_stop(&captive_live_session);
     free(captive_dos_memory);
+    free(captive_runtime_module);
+    free(captive_dungeon_bridge);
     renderer_shutdown(&renderer);
     i18n_free();
     SDL_Quit();

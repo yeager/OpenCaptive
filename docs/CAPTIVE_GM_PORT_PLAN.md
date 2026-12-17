@@ -828,3 +828,21 @@ session. Live handoffs must carry their current state. The runtime also handles
 the no-effect 9853 path directly. For an effect it returns the proposed cell
 change in the step, which the caller must apply before acknowledging it.
 Placement writes also require an external handler.
+
+### Native loop integration and group finalization
+
+The native phase-three handoff now initializes the dungeon runtime and drives
+the bridge on native ticks. The authenticated module is retained in memory
+for table lookups. A pending effect or invalid continuation pauses the game
+with a diagnostic message. Earlier setup phases still use the existing
+entity importer.
+
+The 9666 continuation clears the pending flag and updates instance selectors
+after placement, movement or turning. The local Unicorn comparison checks
+2,500 generated group continuations against CAPPO. The boot diagnostic also
+runs 200 scans on several generated levels.
+
+The first dungeon handoff currently starts the runtime from module boot
+words. Random draws made during preceding navigation and setup are still
+missing from that initialization. Placement and special effects require
+live handlers, and the complete interactive campaign remains unverified.

@@ -107,7 +107,20 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
                 r->schedule.clock.random_word, &next.position, &next.motion))
             return CAPTIVE_RUNTIME_INVALID;
         next.has_motion = true;
-        event = next.motion.action == CAPTIVE_SPAWN_EVENT;
+        /* 962A jumps to the same 9666 group finalization as a move or turn. */
+        event = false;
+    }
+    if (next.dispatch.boundary == CAPTIVE_SPAWN_PLACE ||
+        next.dispatch.boundary == CAPTIVE_SPAWN_DIRECTION_TURNED ||
+        next.has_motion) {
+        uint8_t direction = next.dispatch.direction;
+        if (next.has_motion && next.position.accepted)
+            direction = (uint8_t)(next.dispatch.check_direction_word & 3u);
+        uint8_t *record = work->b + next.group.record_offset;
+        if (!captive_cappo_spawn_finish_group(module, module_size, record,
+                next.group.encoded_size, direction, r->schedule.clock.random_word))
+            return CAPTIVE_RUNTIME_INVALID;
+        memcpy(next.group.header_bytes, record + 4u, 4u);
     }
     if (!captive_dungeon_schedule_capture_work(&r->schedule, work))
         return CAPTIVE_RUNTIME_INVALID;

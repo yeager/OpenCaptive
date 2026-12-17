@@ -568,6 +568,48 @@ def compare_selectors(module, library):
     print("1000 selector updates matched")
 
 
+def compare_finish_group(module, library):
+    fn = library.captive_cappo_spawn_finish_group
+    fn.argtypes = [c.c_void_p, c.c_size_t, c.c_void_p, c.c_size_t,
+                   c.c_uint8, c.c_uint16]
+    fn.restype = c.c_bool
+    rng = random.Random(9666)
+    mod = c.create_string_buffer(module)
+    cs, ds, si, ss, sp = 0x1000, 0x1e3f, 0x7000, 0x8000, 0xff00
+    for case in range(2500):
+        size = rng.choice((16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96))
+        initial = bytearray(rng.randbytes(size))
+        initial[2:4] = size.to_bytes(2, "little")
+        initial[5] |= 4
+        direction = rng.randrange(4)
+        seed = rng.choice((rng.randrange(65536), rng.randrange(0xafc9)))
+        data = c.create_string_buffer(bytes(initial), size)
+        assert fn(mod, len(module), data, size, direction, seed)
+        cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+        cpu.mem_map(0, 0x100000)
+        cpu.mem_write(cs * 16, module)
+        base = ds * 16
+        cpu.mem_write(base + si, bytes(initial))
+        cpu.mem_write(base + 0x9308, seed.to_bytes(2, "little"))
+        cpu.mem_write(ss * 16 + sp, b"\x00\x01")
+        for reg, value in ((UC_X86_REG_CS, cs), (UC_X86_REG_DS, ds),
+                           (UC_X86_REG_SS, ss), (UC_X86_REG_SP, sp),
+                           (UC_X86_REG_SI, si), (UC_X86_REG_BP, size),
+                           (UC_X86_REG_DX, direction)):
+            cpu.reg_write(reg, value)
+        def hook(machine, address, _size, _user):
+            if address == cs * 16 + 0x100:
+                machine.emu_stop()
+        cpu.hook_add(UC_HOOK_CODE, hook)
+        cpu.emu_start(cs * 16 + 0x9666, 0, count=2000)
+        actual = bytes(cpu.mem_read(base + si, size))
+        if actual != data.raw:
+            raise AssertionError(f"Finish group {case}: size={size}, direction={direction}, "
+                                 f"seed={seed:#x}, initial={initial.hex()}, "
+                                 f"actual={actual.hex()}, native={data.raw.hex()}")
+    print("2500 group continuations matched")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("module", type=Path, help="Local unpacked CAPPO load module")
@@ -581,6 +623,7 @@ def main():
                         str(root / "src/data/captive_cappo_spawn_data.c"),
                         "-o", str(library)], check=True)
         native = c.CDLL(str(library))
+        compare_finish_group(module, native)
         compare_selectors(module, native)
         compare_random_steps(module, native)
         compare_positions(module, native)

@@ -79,6 +79,11 @@ typedef struct {
     uint16_t cursor;
 } CaptiveCappoPlacementSlots;
 
+/* Finish CS:9666..972C on a packed group. Direction is the live DL
+ * direction, and random_word is DS:9308. Mutations are atomic on failure. */
+bool captive_cappo_spawn_finish_group(const uint8_t *module, size_t module_size,
+    uint8_t *group, size_t group_size, uint8_t direction, uint16_t random_word);
+
 /* CAPPO 4B83 clears each slot to 8888/0000/0000/0000. The ring
  * cursor survives a level change and is supplied as a byte offset. */
 bool captive_cappo_placement_reset(CaptiveCappoPlacementSlots *slots,
