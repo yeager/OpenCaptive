@@ -182,6 +182,11 @@ low-seven-bit cells and 2,019 full bytes. Both landing positions were (23,18).
 The ordered scans `4D,48,48` then produced (22,18), (22,19), and (22,20).
 The navigation phase remained 1 and the return phase remained 0 at each
 checkpoint. This run does not establish a completed dungeon return.
+The first-base native route check now replays the corresponding five movement
+attempts on a copy of the landed state. It checks the three positions above
+and two further blocked attempts at (22,20), preserving the south facing.
+This compares movement state through the game-state API, without checking
+SDL key translation or iris activation.
 
 ## GM spawn-group buffer (selected runtime mapping integrated)
 
