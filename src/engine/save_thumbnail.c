@@ -1,4 +1,5 @@
 #include "save_thumbnail.h"
+#include "save_file_sync.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -90,6 +91,7 @@ bool save_game_write_thumbnail(const char *path, const uint32_t *framebuffer,
     }
     if (fclose(f) != 0) ok = false;
     if (ok) ok = save_thumbnail_write_stream(out, framebuffer, fb_width, fb_height);
+    if (ok) ok = save_file_sync(out);
     if (fclose(out) != 0) ok = false;
     if (ok) {
 #ifdef _WIN32

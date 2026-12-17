@@ -1,9 +1,22 @@
 #include "save_thumbnail.h"
+#include "save_file_sync.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
 
 int main(void) {
+    assert(!save_file_sync(NULL));
+    FILE *temporary_stream = tmpfile();
+    assert(temporary_stream && fputc('X', temporary_stream) == 'X');
+    assert(save_file_sync(temporary_stream) && fclose(temporary_stream) == 0);
+#ifdef __linux__
+    FILE *full = fopen("/dev/full", "wb");
+    if (full) {
+        (void)fputc('X', full);
+        assert(!save_file_sync(full));
+        (void)fclose(full);
+    }
+#endif
     const char *path = "opencaptive-thumbnail-test.sav";
     const char *temporary = "opencaptive-thumbnail-test.sav.thumb.tmp.0";
     const char payload[] = "save payload";

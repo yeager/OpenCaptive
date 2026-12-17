@@ -3855,3 +3855,10 @@ Loaded setup handoffs validate the route against regenerated navigation
 points before advancing. A mismatched route is cleared during presentation
 restoration. The local first-base route check also supplies a mismatched
 route and confirms that the dungeon phase remains unchanged.
+
+### Save replacement durability
+
+Save and thumbnail updates flush and sync their temporary file before
+replacing the previous checkpoint. A flush or sync failure leaves the
+previous file in place. Directory metadata durability across sudden power
+loss remains dependent on the filesystem.

@@ -1,5 +1,6 @@
 #include "save_load.h"
 #include "save_thumbnail.h"
+#include "save_file_sync.h"
 #include "inventory.h"
 #include "captive_gm_translate.h"
 #include "captive_iris.h"
@@ -1204,6 +1205,7 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
     if (ok && framebuffer)
         ok = save_thumbnail_write_stream(f, framebuffer, width, height);
 
+    if (ok) ok = save_file_sync(f);
     if (fclose(f) != 0) ok = false;
     if (!ok) {
         remove(temporary_path);
