@@ -9,6 +9,15 @@ CaptivePlacementExpiry captive_cappo_placement_expire(uint8_t record[8]) {
      * The caller at 5054 then clears bit 7 of byte 3 for those entries.
      * Other paths call external effects and remain the caller's responsibility. */
     if (record[0] & 0x80u) return CAPTIVE_PLACEMENT_SKIPPED;
+    /* These non-expiring paths return at CS:4CD0 without external calls.
+     * The caller still clears bit 7 of byte 3 for these source values. */
+    if (!(record[5] & 0x10u) && record[6] != 1u &&
+        (record[2] == 0x6Fu || record[2] == 0x71u ||
+         (record[2] == 0x6Au && record[4] != 0u))) {
+        --record[6];
+        record[3] &= 0x7Fu;
+        return CAPTIVE_PLACEMENT_UPDATED;
+    }
     if (record[6] != 1u || record[2] <= 0x66u)
         return CAPTIVE_PLACEMENT_DEFERRED;
     record[6] = 0u;

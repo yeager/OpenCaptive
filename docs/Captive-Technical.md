@@ -4052,3 +4052,15 @@ the pending handoff, then reloads again to verify explicit orbit recovery.
 Keypad 1 and 3 record the same floor-transition actions as comma and period.
 Playback uses the existing actions, so keypad input survives recording across
 keyboard layouts.
+
+### Placement clock updates and route coverage
+
+The slot pass now handles three non-expiring paths which return without
+external calls. The timer wraps at zero and the caller clears the high bit of
+byte three. The original-code comparison covered 1,530 updates, 618 expirations
+and 64 complete passes with zero differences.
+
+The strict landing audit passed all ten marked routes for the default seed.
+For seeds 22, 30 and 65535, setup walks still stopped on pending placement
+events at routes 23, 8 and 113 respectively. Seed 65535 route 59 also lacked a
+static setup path. These results leave full campaign reachability unverified.

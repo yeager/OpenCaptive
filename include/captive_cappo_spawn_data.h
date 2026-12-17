@@ -82,10 +82,11 @@ typedef struct {
 typedef enum {
     CAPTIVE_PLACEMENT_SKIPPED,
     CAPTIVE_PLACEMENT_EXPIRED,
-    CAPTIVE_PLACEMENT_DEFERRED
+    CAPTIVE_PLACEMENT_DEFERRED,
+    CAPTIVE_PLACEMENT_UPDATED
 } CaptivePlacementExpiry;
 
-/* Handle only the effect-free expiration branch of the CAPPO slot pass.
+/* Handle the effect-free expiration and countdown branches of the CAPPO slot pass.
  * Deferred records are unchanged and require the remaining runtime effects. */
 CaptivePlacementExpiry captive_cappo_placement_expire(uint8_t record[8]);
 

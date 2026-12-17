@@ -3592,9 +3592,16 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                 if (result != CAPTIVE_BRIDGE_DONE) {
                     fprintf(stderr, "Native live walk stopped at (%d,%d), tick %u, result %d\n",
                             walk->party_x, walk->party_y, (unsigned)walk->tick, result);
-                    if (result == CAPTIVE_BRIDGE_EVENT && event.placement_deferred)
-                        fprintf(stderr, "Pending placement pass at ring offset %zu\n",
-                                event.deferred_placement_offset);
+                    if (result == CAPTIVE_BRIDGE_EVENT && event.placement_deferred) {
+                        size_t at = event.deferred_placement_offset;
+                        fprintf(stderr, "Pending placement pass at ring offset %zu", at);
+                        if (at + 8u <= sizeof(walk->captive_runtime.slots.slots)) {
+                            const uint8_t *slot = walk->captive_runtime.slots.slots + at;
+                            fprintf(stderr, " (source=%02x flags=%02x timer=%02x)",
+                                    slot[2], slot[5], slot[6]);
+                        }
+                        fputc('\n', stderr);
+                    }
                     else if (result == CAPTIVE_BRIDGE_EVENT)
                         fprintf(stderr, "Pending group offset=%u position=%04x boundary=%u "
                                 "writes=%u special=%u action=%u\n",

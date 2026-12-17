@@ -30,6 +30,26 @@ int main(void) {
     for (unsigned source = 0u; source < 256u; ++source) {
         for (unsigned timer = 0u; timer < 256u; ++timer) {
             uint8_t record[8] = {23u, 17u, (uint8_t)source, 0x81u,
+                                 4u, 0u, (uint8_t)timer, 9u};
+            uint8_t expected[8];
+            memcpy(expected, record, sizeof(expected));
+            CaptivePlacementExpiry result = captive_cappo_placement_expire(record);
+            if (timer != 1u && (source == 0x6fu || source == 0x71u || source == 0x6au)) {
+                expected[3] = 1u;
+                expected[6] = (uint8_t)(timer - 1u);
+                assert(result == CAPTIVE_PLACEMENT_UPDATED);
+            } else if (timer == 1u && source > 0x66u) {
+                expected[0] = expected[1] = 0xc0u;
+                expected[3] = 1u;
+                expected[6] = 0u;
+                assert(result == CAPTIVE_PLACEMENT_EXPIRED);
+            } else assert(result == CAPTIVE_PLACEMENT_DEFERRED);
+            assert(memcmp(record, expected, sizeof(expected)) == 0);
+        }
+    }
+    for (unsigned source = 0u; source < 256u; ++source) {
+        for (unsigned timer = 0u; timer < 256u; ++timer) {
+            uint8_t record[8] = {23u, 17u, (uint8_t)source, 0x81u,
                                  4u, 0x10u, (uint8_t)timer, 9u};
             uint8_t original[8];
             memcpy(original, record, sizeof(record));

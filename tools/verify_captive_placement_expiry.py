@@ -40,10 +40,12 @@ def main():
         status = int(fields[0])
         actual = bytes.fromhex(" ".join(fields[1:]))
         expected_status = 0 if record[0] & 0x80 else (
-            1 if record[6] == 1 and record[2] > 0x66 else 2)
+            1 if record[6] == 1 and record[2] > 0x66 else
+            3 if not record[5] & 0x10 and record[6] != 1 and
+            (record[2] in (0x6F, 0x71) or record[2] == 0x6A and record[4]) else 2)
         if status != expected_status:
             raise ValueError("unexpected native classification")
-        if status != 1:
+        if status not in (1, 3):
             if actual != record:
                 raise ValueError("deferred slot changed")
             continue
@@ -60,6 +62,31 @@ def main():
             raise ValueError("slot expiration differs from CAPPO")
         compared += 1
     print(f"Effect-free expirations compared={compared}, differences=0")
+    # Compare non-expiring paths which return without invoking another routine.
+    updates = [bytes((23, 17, source, high, value, flags, timer, 9))
+               for source in (0x6A, 0x6F, 0x71)
+               for high, value, flags in ((0x81, 4, 0), (0xFF, 1, 0xEF))
+               for timer in range(256) if timer != 1]
+    result = subprocess.run([str(args.helper.resolve()), "--expire"],
+        input="".join(" ".join(f"{b:02x}" for b in r) + "\n" for r in updates),
+        text=True, capture_output=True, check=True).stdout.splitlines()
+    if len(result) != len(updates):
+        raise ValueError("invalid update result count")
+    for record, line in zip(updates, result):
+        fields = line.split()
+        if fields[0] != "3":
+            raise ValueError("unexpected update classification")
+        cpu.mem_write(0x35EF5, record)
+        cpu.mem_write(0x9FFFC, b"\x00\x70")
+        cpu.reg_write(UC_X86_REG_SP, 0xFFFC)
+        cpu.reg_write(UC_X86_REG_SI, 0x5EF5)
+        cpu.emu_start(0x14C96, 0x17000, count=100)
+        if cpu.reg_read(UC_X86_REG_IP) != 0x7000:
+            raise ValueError("slot update did not return")
+        cpu.emu_start(0x15054, 0x1505E, count=30)
+        if bytes(cpu.mem_read(0x35EF5, 8)) != bytes.fromhex(" ".join(fields[1:])):
+            raise ValueError("non-expiring update differs from CAPPO")
+    print(f"Effect-free updates compared={len(updates)}, differences=0")
     # Compare complete passes whose records all have known effects. Relocate
     # the DS immediate as the DOS loader would when loading at 1000h.
     cpu.mem_write(0x15036, b"\x3f\x1e")
@@ -73,8 +100,14 @@ def main():
                 record[0] |= 0x80
             else:
                 record[0] &= 0x7f
-                record[2] = rng.randrange(0x67, 256)
-                record[6] = 1
+                if rng.randrange(2):
+                    record[2] = rng.choice((0x6A, 0x6F, 0x71))
+                    record[4] = 1
+                    record[5] &= ~0x10
+                    record[6] = rng.choice((0, *range(2, 256)))
+                else:
+                    record[2] = rng.randrange(0x67, 256)
+                    record[6] = 1
             ring.extend(record)
         payload = " ".join(f"{b:02x}" for b in bytes([gate]) + ring)
         line = subprocess.run([str(args.helper.resolve()), "--expire-pass"],
