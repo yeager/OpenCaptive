@@ -2168,6 +2168,11 @@ static void test_dungeon_runtime_round_trip(void) {
     saved.levels[0].cells[3][4].flags ^= 0x80u;
     saved.levels[0].cells[7][8].flags ^= 0x80u;
     assert(captive_dungeon_runtime_begin(&saved.captive_runtime));
+    /* A live actor detached from its group cannot resume safely. */
+    int16_t original_x = creatures.creatures[0].x;
+    creatures.creatures[0].x = (original_x + 1) % MAP_WIDTH;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    creatures.creatures[0].x = original_x;
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     /* Older runtime blocks omit bindings, and CDR1 also omits markers. */
     FILE *legacy = fopen(save_path, "rb");
@@ -2182,6 +2187,23 @@ static void test_dungeon_runtime_round_trip(void) {
     size_t magic = (size_t)length - binding_bytes - marker_bytes -
                    CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES - 6u;
     assert(memcmp(bytes + magic, "CDR4", 4u) == 0);
+    /* A structurally valid group position can still disagree with its actor. */
+    size_t runtime_size = bytes[magic + 4u] | ((size_t)bytes[magic + 5u] << 8u);
+    assert(runtime_size >= 16u + saved.captive_runtime.schedule.size);
+    size_t runtime_header = runtime_size - (16u + saved.captive_runtime.schedule.size);
+    size_t group_x = magic + 6u + runtime_header + 16u + bound_at;
+    unsigned char original_group_x = bytes[group_x];
+    bytes[group_x] = (unsigned char)((original_group_x + 1u) % MAP_WIDTH);
+    legacy = fopen(save_path, "wb");
+    assert(legacy && fwrite(bytes, 1, (size_t)length, legacy) == (size_t)length &&
+           fclose(legacy) == 0);
+    loaded.gold = 123;
+    assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.gold == 123);
+    bytes[group_x] = original_group_x;
+    legacy = fopen(save_path, "wb");
+    assert(legacy && fwrite(bytes, 1, (size_t)length, legacy) == (size_t)length &&
+           fclose(legacy) == 0);
     bytes[magic + 3u] = '3';
     legacy = fopen(save_path, "wb");
     assert(legacy && fwrite(bytes, 1, (size_t)length, legacy) == (size_t)length &&

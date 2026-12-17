@@ -1187,3 +1187,8 @@ live campaign integration is still unverified.
 The local placement oracle checks the dirty byte on the special branch.
 Synthetic runtime tests cover scan continuation, save decoding and level
 handoff persistence.
+
+Runtime saves also validate the position of each active bound actor against
+its scheduled group on both write and read. Inactive actors may retain their
+last position. A damaged save with a valid record layout but a mismatched
+active actor is rejected without replacing the current game state.

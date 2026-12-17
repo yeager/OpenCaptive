@@ -512,6 +512,17 @@ static bool runtime_actor_bindings_valid(const CaptiveDungeonSchedule *schedule,
         if (!captive_dungeon_schedule_instance_species(schedule, actor->captive_group_offset,
                 actor->captive_group_instance, &species) ||
             species != (unsigned)actor->type || actor->level != 0) return false;
+        /* Live actors move with their scheduled group. A mismatched save
+         * would otherwise fail on the next group-motion continuation. Dead
+         * actors may retain their last position after the group moves. */
+        if (actor->active) {
+            CaptiveGmSpawnGroup group;
+            uint8_t first_species;
+            if (!captive_dungeon_schedule_group_at(schedule, actor->captive_group_offset,
+                    &group, &first_species) ||
+                actor->x != (group.packed_position & 255u) ||
+                actor->y != (group.packed_position >> 8u)) return false;
+        }
         for (int j = 0; j < i; ++j)
             if (actors->creatures[j].captive_group_offset == actor->captive_group_offset &&
                 actors->creatures[j].captive_group_instance == actor->captive_group_instance)
