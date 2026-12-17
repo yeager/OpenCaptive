@@ -7411,6 +7411,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             (void)game_state_turn_party(gs, 1);
             return;
         case SDLK_M:
+            if (gs->game_type == GAME_CAPTIVE && event->key.repeat) return;
             gs->map_overlay = !gs->map_overlay;
             return;
         case SDLK_I:
@@ -10348,6 +10349,23 @@ int main(int argc, char *argv[]) {
                     gs.party_dir != captive_flow_pause_direction ||
                     strcmp(captive_save_notice, _("Game loaded")) != 0) {
                     fprintf(stderr, "Native pause save/load failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                bool original_overlay = gs.map_overlay;
+                SDL_Event map_key = {0};
+                map_key.type = SDL_EVENT_KEY_DOWN;
+                map_key.key.key = SDLK_M;
+                game_handle_input(&gs, &map_key, &automap_state);
+                bool toggled_overlay = gs.map_overlay != original_overlay;
+                map_key.key.repeat = true;
+                game_handle_input(&gs, &map_key, &automap_state);
+                bool repeat_ignored = gs.map_overlay != original_overlay;
+                map_key.key.repeat = false;
+                game_handle_input(&gs, &map_key, &automap_state);
+                if (!toggled_overlay || !repeat_ignored || gs.map_overlay != original_overlay) {
+                    fprintf(stderr, "Native dungeon map toggle failed\n");
                     running = false;
                     exit_status = 1;
                     break;

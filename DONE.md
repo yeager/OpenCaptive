@@ -5315,3 +5315,7 @@ This keeps a successful audit from skipping a transition failure.
 Native setup transitions now verify the saved or generated surface route
 before replacing the dungeon. The first-base route check also confirms
 that an inconsistent handoff leaves the current state intact.
+
+Native dungeon map toggling now ignores host key repeats. The menu-to-dungeon
+flow check verifies that holding the map key preserves the overlay state and
+that a subsequent press restores it.
