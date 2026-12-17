@@ -2562,13 +2562,25 @@ static bool captive_native_iris_click(GameState *gs, int canvas_x, int canvas_y,
 }
 
 /* Replay the same viewport hit test as a real click in the current state. */
-static void captive_replay_apply(GameState *gs, Automap *map, const ReplayInput *input) {
+static void captive_replay_apply(GameState *gs, Automap *map, PuzzleList *level_puzzles,
+                                 const CreatureList *actors, const ReplayInput *input) {
     int x, y, map_x, map_y;
     unsigned corner;
-    if (captive_replay_decode_iris(input->action, input->param, &x, &y)) {
+    int face;
+    if (captive_replay_decode_viewport(input->action, input->param, &x, &y)) {
         bool accepted;
-        if (viewport_iris_button_at(gs, x, y, &map_x, &map_y, &corner))
+        if (viewport_iris_button_at(gs, x, y, &map_x, &map_y, &corner)) {
             (void)captive_native_iris_click(gs, x, y, map_x, map_y, corner, &accepted);
+        } else if (level_puzzles && actors &&
+                   viewport_wall_control_at(gs, x, y, &map_x, &map_y, &face)) {
+            (void)puzzle_interact_guarded(level_puzzles, gs, map_x, map_y, face,
+                                         puzzle_destination_occupied, actors);
+        } else if (captive_front_interaction_at(gs, x, y)) {
+            SDL_Event interaction = {0};
+            interaction.type = SDL_EVENT_KEY_DOWN;
+            interaction.key.key = SDLK_RETURN;
+            game_handle_input(gs, &interaction, map);
+        }
         return;
     }
     SDL_Event control = {0};
@@ -4948,9 +4960,9 @@ static bool captive_check_first_base_walk(const GameState *gs,
                                       &accepted) && accepted;
         ReplayInput input = {0};
         if (ok) {
-            ok = captive_replay_encode_iris(canvas_x, canvas_y, &input.action, &input.param);
+            ok = captive_replay_encode_viewport(canvas_x, canvas_y, &input.action, &input.param);
             if (ok) {
-                captive_replay_apply(replayed, NULL, &input);
+                captive_replay_apply(replayed, NULL, NULL, NULL, &input);
                 ok = memcmp(&walk->levels[0].cells[iris_y][iris_x],
                             &replayed->levels[0].cells[iris_y][iris_x], sizeof(MapCell)) == 0;
             }
@@ -10482,7 +10494,7 @@ int main(int argc, char *argv[]) {
                                     (int)canvas_y, map_x, map_y, corner, &accepted);
                                 if (clicked && custom.replay_record) {
                                     uint8_t action, param;
-                                    if (captive_replay_encode_iris((int)canvas_x, (int)canvas_y,
+                                    if (captive_replay_encode_viewport((int)canvas_x, (int)canvas_y,
                                                                   &action, &param))
                                         replay_record_input(&replay, gs.tick, action, param);
                                 }
@@ -10505,7 +10517,15 @@ int main(int argc, char *argv[]) {
                                        (int)canvas_y, &map_x, &map_y, &face)) {
                             if (puzzle_interact_guarded(&puzzles, &gs, map_x, map_y, face,
                                     puzzle_destination_occupied, &creatures))
+                            {
                                 sfx_play(&sfx, SFX_BUTTON);
+                                if (custom.replay_record) {
+                                    uint8_t action, param;
+                                    if (captive_replay_encode_viewport((int)canvas_x, (int)canvas_y,
+                                                                  &action, &param))
+                                        replay_record_input(&replay, gs.tick, action, param);
+                                }
+                            }
                         } else if (window_to_canvas(&renderer, event.button.x,
                                                     event.button.y,
                                                     &canvas_x, &canvas_y) &&
@@ -10515,6 +10535,12 @@ int main(int argc, char *argv[]) {
                             interaction.type = SDL_EVENT_KEY_DOWN;
                             interaction.key.key = SDLK_RETURN;
                             game_handle_input(&gs, &interaction, &automap_state);
+                            if (custom.replay_record) {
+                                uint8_t action, param;
+                                if (captive_replay_encode_viewport((int)canvas_x, (int)canvas_y,
+                                                                   &action, &param))
+                                    replay_record_input(&replay, gs.tick, action, param);
+                            }
                         } else {
                             CaptiveNavigationAction action;
                             if (captive_navigation_mouse_action(&renderer, &event.button,
@@ -11587,7 +11613,7 @@ int main(int argc, char *argv[]) {
                 if (custom.replay_playback) {
                     const ReplayInput *input;
                     while ((input = replay_next(&replay, gs.tick)) != NULL) {
-                        captive_replay_apply(&gs, &automap_state, input);
+                        captive_replay_apply(&gs, &automap_state, &puzzles, &creatures, input);
                     }
                     if (gs.mode != STATE_GAME || gs.paused) break;
                 }
@@ -12107,7 +12133,7 @@ int main(int argc, char *argv[]) {
                         gs.mode == STATE_GAME) {
                         const ReplayInput *input;
                         while ((input = replay_next(&replay, gs.tick)) != NULL) {
-                            captive_replay_apply(&gs, &automap_state, input);
+                            captive_replay_apply(&gs, &automap_state, &puzzles, &creatures, input);
                             popup_apply_cheats(&gs);
                         }
                     }

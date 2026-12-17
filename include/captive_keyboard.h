@@ -11,9 +11,9 @@ SDL_Keycode captive_native_held_movement(const bool *state, int count);
 /* Replay codes preserve native dungeon movement semantics across layouts. */
 bool captive_replay_encode_key(SDL_Keycode key, uint8_t *action);
 SDL_Keycode captive_replay_decode_key(uint8_t action);
-/* Iris clicks use the reserved 0x80..0xBF action range and one parameter byte. */
-bool captive_replay_encode_iris(int x, int y, uint8_t *action, uint8_t *param);
-bool captive_replay_decode_iris(uint8_t action, uint8_t param, int *x, int *y);
+/* Viewport clicks use the reserved 0x80..0xBF action range and one parameter byte. */
+bool captive_replay_encode_viewport(int x, int y, uint8_t *action, uint8_t *param);
+bool captive_replay_decode_viewport(uint8_t action, uint8_t param, int *x, int *y);
 /* Map and orbit use the same four pan directions. */
 CaptiveNavigationAction captive_native_pan_key(SDL_Keycode key);
 CaptiveNavigationAction captive_native_held_pan(const bool *state, int count);

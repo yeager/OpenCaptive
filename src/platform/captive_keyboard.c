@@ -1,7 +1,7 @@
 #include "captive_keyboard.h"
 #include "opencaptive.h"
 
-bool captive_replay_encode_iris(int x, int y, uint8_t *action, uint8_t *param) {
+bool captive_replay_encode_viewport(int x, int y, uint8_t *action, uint8_t *param) {
     if (!action || !param || x < CAPTIVE_VIEWPORT_X ||
         x >= CAPTIVE_VIEWPORT_X + CAPTIVE_VIEWPORT_WIDTH || y < CAPTIVE_VIEWPORT_Y ||
         y >= CAPTIVE_VIEWPORT_Y + CAPTIVE_VIEWPORT_HEIGHT) return false;
@@ -12,7 +12,7 @@ bool captive_replay_encode_iris(int x, int y, uint8_t *action, uint8_t *param) {
     return true;
 }
 
-bool captive_replay_decode_iris(uint8_t action, uint8_t param, int *x, int *y) {
+bool captive_replay_decode_viewport(uint8_t action, uint8_t param, int *x, int *y) {
     if (!x || !y || (action & 0xC0u) != 0x80u) return false;
     unsigned offset = ((unsigned)(action & 0x3Fu) << 8u) | param;
     if (offset >= CAPTIVE_VIEWPORT_WIDTH * CAPTIVE_VIEWPORT_HEIGHT) return false;

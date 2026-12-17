@@ -72,9 +72,9 @@ cooldown advances with committed dungeon ticks, including during replay.
 Native dungeon movement replay dispatches recorded movement on the active tick
 clock. The left and right arrow keys strafe, while A/D and keypad 7/9 turn.
 Older recordings made with arrow keys may contain turn actions because of
-the earlier encoding. Indexed iris clicks are recorded with their viewport
-coordinates and replayed through the native hit test. Other mouse actions
-remain unverified in native play.
+the earlier encoding. Indexed iris clicks, accepted wall controls and front interactions are recorded
+with their viewport coordinates and replayed through the native hit tests.
+Other mouse actions remain unverified in native play.
 The original drag interface, animated reveal, base-computer retrieval and
 return-to-ship flow remain unfinished.
 Leaving native orbit for the holomap clears the abandoned dungeon state while
