@@ -8765,6 +8765,13 @@ int main(int argc, char *argv[]) {
                        captive_flow_check_stage == 30u &&
                        gs.mode == STATE_SPACE_FLIGHT &&
                        SDL_GetTicks() - captive_flow_check_cancel_start_ms >= 250u) {
+                /* Preserve a valid discovery focus across an in-flight load. */
+                if (!captive_navigation_marker_discovered(gs.captive_discovery_mask,
+                                                          captive_flow_saved_focus)) {
+                    fprintf(stderr, "Native flight focus fixture unavailable\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_holamap.focused_discovery = captive_flow_saved_focus;
                 const SDL_Keycode keys[] = {SDLK_F5, SDLK_F9};
                 pushed = captive_flow_push_keys(keys,
                     getenv("OPEN_CAPTIVE_TRANSIT_CHECK") ? 1u : 2u);
@@ -8792,6 +8799,7 @@ int main(int argc, char *argv[]) {
                     captive_native_flight.ship_y_16_16 != saved->ship_y_16_16 ||
                     captive_native_flight.heading != saved->heading ||
                     captive_native_flight.schedule.remaining != saved->schedule.remaining ||
+                    captive_holamap.focused_discovery != captive_flow_saved_focus ||
                     strcmp(captive_save_notice, _("Game loaded")) != 0) {
                     fprintf(stderr, "Native in-flight save/load failed\n");
                     running = false;
