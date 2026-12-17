@@ -3917,3 +3917,11 @@ Turning the party clears a return-camera preview immediately in the
 game state. Movement already clears it. Rendering reads the preview
 state without modifying it, so a save taken before the next rendered
 frame has the same facing and preview state as one taken afterward.
+
+### Native memory checks
+
+Run `sh tools/verify_captive_sanitizers.sh` to build and run the holomap,
+viewport, save/load and dungeon runtime tests with AddressSanitizer and
+UndefinedBehaviorSanitizer. The script removes its temporary build directory
+on exit. Leak detection is disabled for compatibility with Apple platforms.
+These tests use synthetic fixtures and do not require original game media.
