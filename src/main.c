@@ -3211,9 +3211,8 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         printf("Native point %u setup walk: no static path (%u cells)\n",
                gs->captive_route_index, tail);
         free(walk);
-        /* The first-base fixture must remain traversable. Other routes
-         * report their unresolved static connectivity without hiding it. */
-        return gs->captive_route_index != 1u;
+        /* A requested setup walk must reach its waypoint on every route. */
+        return false;
     }
     for (int pos = goal; pos != start && length < MAP_WIDTH * MAP_HEIGHT;
          pos = parent[pos]) path[length++] = pos;

@@ -55,6 +55,24 @@ class LandingAuditTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn('save/load not verified: 1 1', output)
 
+    def test_unreachable_setup_is_reported_even_when_process_fails(self):
+        def run(command, **kwargs):
+            index = int(command[-1])
+            if index == 1:
+                return subprocess.CompletedProcess(command, 1,
+                    'Native point 1 setup walk: no static path (7 cells)\n'
+                    'Native point 1 route audit: static setup walk failed\n')
+            return subprocess.CompletedProcess(command, 1,
+                f'Native point {index} route audit: no landing marker\n')
+
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--check-setup']), \
+             patch('subprocess.run', side_effect=run), contextlib.redirect_stdout(output):
+            status = AUDIT()
+        self.assertEqual(status, 1)
+        self.assertIn('setup waypoint unreachable: 1 1', output.getvalue())
+        self.assertIn('Live setup walks verified: 0', output.getvalue())
+
     def test_default_does_not_inherit_save_directory(self):
         status, output, directories = self.run_audit(False)
         self.assertEqual(status, 1)

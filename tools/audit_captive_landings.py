@@ -52,19 +52,22 @@ def main():
                     terrain.append(line)
             if args.check_saves and f"Native point {index} save/load round trip passed" in lines:
                 saves.append(index)
-            if run.returncode == 0:
+            no_setup_path = args.check_setup and any(
+                line.startswith(f"Native point {index} setup walk: no static path")
+                for line in lines)
+            if no_setup_path:
+                reason = "setup waypoint unreachable"
+            elif run.returncode == 0:
                 reason = ("save/load not verified" if args.check_saves and index not in saves
                           else "passed")
-                if args.check_setup:
-                    if any(line.startswith(f"Native point {index} setup walk: no static path")
+                if args.check_setup and any(
+                    line.startswith(f"Native point {index} setup walk:") for line in lines
+                ):
+                    if any(line.startswith(f"Native point {index} live setup walk verified (")
                            for line in lines):
-                        reason = "setup waypoint unreachable"
-                    elif any(line.startswith(f"Native point {index} setup walk:") for line in lines):
-                        if any(line.startswith(f"Native point {index} live setup walk verified (")
-                               for line in lines):
-                            setup_walks.append(index)
-                        else:
-                            reason = "live setup walk not verified"
+                        setup_walks.append(index)
+                    else:
+                        reason = "live setup walk not verified"
             else:
                 prefix = f"Native point {index} route audit: "
                 reason = next((line[len(prefix):] for line in lines
