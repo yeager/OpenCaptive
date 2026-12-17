@@ -1442,3 +1442,7 @@ step is still required for the separate walking result. Seed 0 verifies seven
 walks and three direct edge returns (68, 108, 136). Seed 1 verifies nine walks
 and one setup failure at route 44. Direct returns exercise the same interaction,
 checkpoint and orbit recovery checks as walked returns.
+
+The unpacked local GM executable also matched native map geometry and landing
+positions for all 1,500 combinations of AX 0–9 and BX 0–149 with CX 0 and DX 1.
+This comparison does not cover runtime schedules or subsequent movement.
