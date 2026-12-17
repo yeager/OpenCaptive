@@ -1206,3 +1206,9 @@ Runtime saves also validate the position of each active bound actor against
 its scheduled group on both write and read. Inactive actors may retain their
 last position. A damaged save with a valid record layout but a mismatched
 active actor is rejected without replacing the current game state.
+
+### Navigation restoration without an orbit token
+
+Dungeon loads rebuild the holomap point set from the saved navigation snapshot
+even when no orbit token is present. The setup-resume route check clears the
+previous UI point set and verifies that the restored route remains valid.

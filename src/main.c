@@ -2265,7 +2265,7 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
     memset(&captive_native_move_clock, 0, sizeof(captive_native_move_clock));
     memset(&captive_native_tick_clock, 0, sizeof(captive_native_tick_clock));
     if (gs && gs->game_type == GAME_CAPTIVE && gs->num_levels == 1 &&
-        gs->captive_saved_orbit_valid)
+        (gs->captive_saved_orbit_valid || gs->captive_navigation_snapshot.valid))
         captive_holamap_reset(gs);
     if (gs) {
         if (gs->game_type == GAME_CAPTIVE && gs->num_levels == 1 &&
@@ -3198,8 +3198,20 @@ static bool captive_route_check_save_roundtrip(
                                     restored->captive_gm_cx == handoff.cx;
                             } else ok = false;
                             if (ok) ok = load_game(restored, actors, restored_puzzles, path);
-                            if (ok)
+                            if (ok) {
+                                /* A dungeon save can retain navigation without
+                                 * an orbit token. Simulate a different UI session. */
+                                ok = restored->captive_navigation_snapshot.valid;
+                                restored->captive_saved_orbit_valid = 0u;
+                                captive_holamap.navigation_points_valid = false;
+                                memset(&captive_holamap.navigation_points, 0,
+                                       sizeof(captive_holamap.navigation_points));
+                            }
+                            if (ok) {
                                 restore_loaded_game_presentation(restored, actors, restored_puzzles, NULL);
+                                ok = captive_holamap.navigation_points_valid &&
+                                    captive_native_setup_route_valid(restored);
+                            }
                             captive_holamap = *saved_map;
                             captive_native_flight = saved_flight;
                             captive_native_flight_active = flight_active;
