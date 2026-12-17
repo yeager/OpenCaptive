@@ -66,10 +66,13 @@ def audit_seed(args, seed):
     env.pop("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR", None)
     for key in ("OPEN_CAPTIVE_VERIFY_SETUP_WALK", "OPEN_CAPTIVE_VERIFY_LIVE_WALK",
                 "OPEN_CAPTIVE_VERIFY_REENTRY_TICKS", "OPEN_CAPTIVE_VERIFY_INTERIOR_TICKS",
-                "OPEN_CAPTIVE_VERIFY_RETURN_WALK"):
+                "OPEN_CAPTIVE_VERIFY_RETURN_WALK", "OPEN_CAPTIVE_TRACE_SETUP_PATH",
+                "OPEN_CAPTIVE_TRACE_SETUP_WAIT"):
         env.pop(key, None)
     if args.check_setup:
         env.update(OPEN_CAPTIVE_VERIFY_SETUP_WALK="1", OPEN_CAPTIVE_VERIFY_LIVE_WALK="1")
+    if args.explain_setup:
+        env["OPEN_CAPTIVE_TRACE_SETUP_WAIT"] = "1"
     if args.compare_static_original:
         env["OPEN_CAPTIVE_LANDING_PARAMETERS"] = "1"
     if args.check_return:
@@ -125,6 +128,8 @@ def audit_seed(args, seed):
                     terrain.append(line)
                 if args.explain_setup and line.startswith(f"Native point {index} setup boundary:"):
                     boundaries.append(line)
+                if args.explain_setup and line.startswith("Setup path after wait:"):
+                    boundaries.append(f"Route {index} {line}")
             if args.check_saves and f"Native point {index} save/load round trip passed" in lines:
                 saves.append(index)
             no_setup_path = args.check_setup and any(

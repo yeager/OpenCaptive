@@ -3511,7 +3511,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     if (parent[goal] < 0) {
         printf("Native point %u setup walk: no static path (%u cells)\n",
                gs->captive_route_index, tail);
-        if (getenv("OPEN_CAPTIVE_TRACE_SETUP_PATH")) {
+        if (getenv("OPEN_CAPTIVE_TRACE_SETUP_PATH") || getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT")) {
             const MapCell *target = &gs->levels[0].cells[gs->captive_setup_y][gs->captive_setup_x];
             printf("Setup target: type=%u code=%02x flags=%02x source=%04x occupied=%u\n",
                    (unsigned)target->type, target->captive_code, target->flags,
@@ -3526,18 +3526,24 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                 *timed = *gs;
                 *moving = *actors;
                 unsigned tick = 0u;
-                for (; tick < 256u; ++tick) {
+                unsigned path_length = 0u;
+                int timed_path[MAP_WIDTH * MAP_HEIGHT];
+                bool path_available = captive_check_replan(timed, moving, goal,
+                    timed_path, &path_length, true);
+                CaptiveDungeonBridgeResult result = CAPTIVE_BRIDGE_DONE;
+                for (; tick < 256u && !path_available; ++tick) {
                     CaptiveDungeonRuntimeStep event = {0};
                     uint16_t frame = 0u;
                     bool failed;
-                    if (captive_native_transition_tick(timed, bridge, moving, &event,
-                            captive_runtime_module[scratch], &frame, &failed) != CAPTIVE_BRIDGE_DONE)
+                    result = captive_native_transition_tick(timed, bridge, moving, &event,
+                            captive_runtime_module[scratch], &frame, &failed);
+                    if (result != CAPTIVE_BRIDGE_DONE)
                         break;
-                    if (!(timed->levels[0].cells[gs->captive_setup_y][gs->captive_setup_x].flags & 0x80u))
-                        break;
+                    path_available = captive_check_replan(timed, moving, goal,
+                        timed_path, &path_length, true);
                 }
-                printf("Setup target after wait: ticks=%u flags=%02x\n", tick,
-                       timed->levels[0].cells[gs->captive_setup_y][gs->captive_setup_x].flags);
+                printf("Setup path after wait: ticks=%u available=%u length=%u result=%d\n",
+                       tick, path_available ? 1u : 0u, path_length, result);
             }
             free(bridge); free(moving); free(timed);
         }

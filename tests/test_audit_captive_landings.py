@@ -190,8 +190,10 @@ class LandingAuditTests(unittest.TestCase):
             index = int(command[-1])
             if index == 1:
                 self.assertEqual(kwargs['env']['OPEN_CAPTIVE_VERIFY_SETUP_WALK'], '1')
+                self.assertEqual(kwargs['env']['OPEN_CAPTIVE_TRACE_SETUP_WAIT'], '1')
                 return subprocess.CompletedProcess(command, 1,
                     'Native point 1 setup walk: no static path (7 cells)\n'
+                    'Setup path after wait: ticks=4 available=0 length=0 result=1\n'
                     'Native point 1 setup boundary: occupied=0 20=3\n'
                     'Native point 1 route audit: static setup walk failed\n')
             return subprocess.CompletedProcess(command, 1,
@@ -202,6 +204,7 @@ class LandingAuditTests(unittest.TestCase):
              patch('subprocess.run', side_effect=run), contextlib.redirect_stdout(output):
             self.assertEqual(AUDIT(), 1)
         self.assertIn('Native point 1 setup boundary: occupied=0 20=3', output.getvalue())
+        self.assertIn('Route 1 Setup path after wait: ticks=4 available=0', output.getvalue())
 
     def test_return_requires_evidence(self):
         def run(command, **kwargs):
