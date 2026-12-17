@@ -2302,6 +2302,30 @@ static void test_dungeon_runtime_round_trip(void) {
         }
     }
     assert(found_record_cell);
+    /* A carving change must round-trip with its original GM provenance.
+     * The same change is rejected when the carving clock is inactive. */
+    MapCell *carved = NULL;
+    int carved_x = -1, carved_y = -1;
+    for (int y = 0; y < MAP_HEIGHT && !carved; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x) {
+            MapCell *cell = &saved.levels[0].cells[y][x];
+            if (cell->type == CELL_FLOOR && x != saved.party_x && y != saved.party_y) {
+                carved = cell; carved_x = x; carved_y = y; break;
+            }
+        }
+    assert(carved);
+    carved->gm_source_type = 0x0016u;
+    carved->gm_selector = 1u;
+    carved->captive_code = 0x20u;
+    assert(captive_gm_translate_cell(0x16u, 0u, 1u) == 0x1Bu);
+    saved.captive_runtime.return_clock.phase = 0u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    saved.captive_runtime.return_clock.phase = 2u;
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.levels[0].cells[carved_y][carved_x].captive_code == 0x20u);
+    carved->captive_code = 0x7Eu;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
     free(work);
 }
 

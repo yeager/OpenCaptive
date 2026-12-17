@@ -1125,3 +1125,10 @@ Map steps requiring auxiliary bytes beyond the dungeon map pause safely
 because the native runtime does not retain those bytes. Completion of
 carving leaves the return clock in phase 3. The subsequent campaign
 departure and its live input cadence remain unverified.
+
+Save validation now accepts the specific low-bit transformations made by
+the carving entry and brush while the saved clock is in phase 2 or 3.
+The original GM provenance is retained. Loading validates the cells after
+reading the clock, and rejects unrelated mutations. The brush value 26
+is permitted wherever the live brush has stamped a cell. Its exact footprint
+is not authenticated by this validation.

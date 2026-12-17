@@ -1061,7 +1061,7 @@ static bool replace_save_file(const char *temporary_path, const char *path) {
 #endif
 }
 
-static bool valid_gm_source_metadata(const MapCell *cell) {
+static bool valid_gm_source_metadata(const MapCell *cell, bool carving) {
     if (!cell) return false;
     if (cell->gm_source_type == UINT16_MAX)
         return cell->gm_selector == UINT16_MAX;
@@ -1075,7 +1075,12 @@ static bool valid_gm_source_metadata(const MapCell *cell) {
      * authenticated GM inputs while accepting that one live map mutation. */
     return baseline == current ||
         ((baseline & 0x7Eu) == 0x22u && current == baseline - 2u &&
-         cell->type == CELL_FLOOR);
+         cell->type == CELL_FLOOR) ||
+        (carving && (current == 0x26u ||
+         ((baseline & 0x7Eu) == 0x28u && current == baseline - 2u) ||
+         (baseline == 0x1Bu && current == 0x20u) ||
+         ((baseline == 0x48u || baseline == 0x4Bu || baseline == 0x40u ||
+           baseline == 0x43u) && current == (baseline | 0x10u))));
 }
 
 static bool save_game_internal(const GameState *gs, const CreatureList *creatures,
@@ -1144,7 +1149,8 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
                     return false;
                 if (!valid_item_id(&item_db, gs->levels[level].cells[y][x].item_id))
                     return false;
-                if (!valid_gm_source_metadata(&gs->levels[level].cells[y][x]))
+                if (!valid_gm_source_metadata(&gs->levels[level].cells[y][x],
+                        gs->captive_runtime_active && gs->captive_runtime.return_clock.phase >= 2u))
                     return false;
             }
         }
@@ -1469,9 +1475,8 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                     (captive_iris_is_locked(restored_cell->type) ||
                      captive_iris_is_open(restored_cell->type)))
                     restored_cell->captive_iris_index = generated_cell.captive_iris_index;
-                if (!valid_gm_source_metadata(
-                        &restored->levels[i].cells[y][x]))
-                    LOAD_FAIL();
+                /* Validate provenance after reading the runtime trailer, which
+                 * determines whether CAPPO's map transformations are active. */
             }
         }
     }
@@ -1625,6 +1630,12 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                 runtime_bindings ? SAVE_RUNTIME_BINDINGS_BLOCK_SIZE :
                 runtime_markers ? SAVE_RUNTIME_MARKERS_BLOCK_SIZE : SAVE_RUNTIME_BLOCK_SIZE)) LOAD_FAIL();
     }
+    for (int level = 0; level < restored->num_levels; ++level)
+        for (int y = 0; y < MAP_HEIGHT; ++y)
+            for (int x = 0; x < MAP_WIDTH; ++x)
+                if (!valid_gm_source_metadata(&restored->levels[level].cells[y][x],
+                        restored->captive_runtime_active &&
+                        restored->captive_runtime.return_clock.phase >= 2u)) LOAD_FAIL();
     for (int i = 0; i < restored_creatures.num_creatures; ++i)
         if (!valid_creature_placement(&restored_creatures, i, restored->current_level,
                 restored->party_x, restored->party_y, restored->captive_runtime_active == 1u))
