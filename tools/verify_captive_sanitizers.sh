@@ -14,9 +14,9 @@ cmake -S "$root" -B "$build" -DCMAKE_BUILD_TYPE=Debug \
     '-DCMAKE_C_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer' \
     '-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined'
 cmake --build "$build" --target test_holamap test_viewport test_save_load \
-    test_captive_dungeon_runtime --parallel 8
+    test_captive_dungeon_runtime test_renderer_map --parallel 8
 
 # LeakSanitizer is unavailable on some Apple platforms.
 UBSAN_OPTIONS=halt_on_error=1 ASAN_OPTIONS=detect_leaks=0 \
-    ctest --test-dir "$build" -R '^(holamap|viewport|save_load|captive_dungeon_runtime)$' \
+    ctest --test-dir "$build" -R '^(holamap|viewport|save_load|captive_dungeon_runtime|renderer_map)$' \
     --output-on-failure

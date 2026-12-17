@@ -71,8 +71,14 @@ static void test_present_allocation_failure(void) {
     renderer_present(&r, pixels);
     assert(r.wide_buffer && r.wide_capacity == 384u * 200u);
     uint32_t *wide_buffer = r.wide_buffer;
+    pixels[0] = 0xff123456u;
+    pixels[319] = 0xffabcdefu;
     renderer_present(&r, pixels);
     assert(r.wide_buffer == wide_buffer);
+    assert(r.wide_buffer[0] == pixels[0] && r.wide_buffer[383] == pixels[319]);
+    pixels[0] = 0xff654321u;
+    renderer_present(&r, pixels);
+    assert(r.wide_buffer[0] == pixels[0]);
     renderer_shutdown(&r);
     assert(!r.upscale_buffer && !r.wide_buffer && !r.effects_buffer);
     SDL_Quit();
