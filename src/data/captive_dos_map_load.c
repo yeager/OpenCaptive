@@ -92,8 +92,11 @@ static int build_level_with_positions(DungeonLevel *out,
         if ((!pos && !record) || ix >= MAP_WIDTH || iy >= MAP_HEIGHT || index >= 24u)
             continue;
         MapCell *cell = &out->cells[iy][ix];
-        if ((cell->captive_code & 0x7Fu) == 0x44u &&
-            cell->gm_source_type == 0x0415u && cell->gm_selector == 1u) {
+        uint8_t code = cell->captive_code & 0x7fu;
+        if ((code == 0x44u || code == 0x4cu) &&
+            (cell->gm_source_type & 0xffu) == 0x15u &&
+            code == (uint8_t)(0x40u + (cell->gm_source_type >> 8u)) &&
+            cell->gm_selector == 1u) {
             cell->type = CELL_IRIS_LOCKED_0;
             cell->captive_iris_index = (uint8_t)(index + 1u);
         }

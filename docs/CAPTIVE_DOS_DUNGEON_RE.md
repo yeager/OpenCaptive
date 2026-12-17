@@ -1063,3 +1063,20 @@ original cardinal input. Searches use the current link records without
 retiring them. The replay applies retirement to the actual game state.
 Routes requiring a previously cleared destination to be revisited still need
 live verification.
+
+### Setup-phase movement
+
+The setup selector uses CAPPO's non-dungeon movement classification. The
+native movement gate now applies it during selector 2, retaining the live
+marker and directional checks. The local `verify_captive_setup_steps.py`
+comparison checks 4,096 cases against CAPPO.
+
+Generated iris records can reference both 0x44 and 0x4C cells. Import now
+retains the combination for both codes when the source and table agree.
+Older saves with an indexed 0x4C panel stored as a wall recover its index
+from the regenerated map after checking provenance.
+
+The Mission 0001 landing audit verified live setup walks and save/load for
+all ten marked routes. Its static terrain report excludes temporary actor
+vacancies and unopened panels, so some waypoints can still appear unreachable
+there. The live walk is the authoritative check for those cases.

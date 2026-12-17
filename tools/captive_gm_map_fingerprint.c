@@ -14,7 +14,8 @@ int main(int argc, char **argv) {
     int masked_map = argc == 6 && !strcmp(argv[1], "--map-masks");
     int wall_rows = argc == 6 && !strcmp(argv[1], "--wall-rows");
     int links_only = argc == 6 && !strcmp(argv[1], "--links-digest");
-    if (target_only || iris_only || waypoint_only || masked_map || wall_rows || links_only) { ++argv; --argc; }
+    int iris_counts = argc == 6 && !strcmp(argv[1], "--iris-counts");
+    if (target_only || iris_only || waypoint_only || masked_map || wall_rows || links_only || iris_counts) { ++argv; --argc; }
     if (argc != 5) return 2;
     for (unsigned i = 0; i < 4; ++i) {
         char *end = NULL;
@@ -26,6 +27,26 @@ int main(int argc, char **argv) {
     static CaptiveGmWork work;
     uint8_t digest[32];
     captive_gm_generate(&work, params[0], params[1], params[2], params[3]);
+    if (iris_counts) {
+        unsigned counts[2] = {0};
+        uint16_t table = captive_gm_wget(&work, 0x3584u);
+        for (unsigned i = 0; i < 8u; ++i) {
+            uint16_t pos = captive_gm_wget(&work, (uint16_t)(table + i * 4u));
+            uint16_t record = captive_gm_wget(&work, (uint16_t)(table + i * 4u + 2u));
+            unsigned x = pos & 255u, y = pos >> 8u;
+            if ((!pos && !record) || x >= 64u || y >= 32u) continue;
+            unsigned index = y * 64u + x;
+            uint16_t source = captive_gm_wget(&work, (uint16_t)(0x1048u + index * 2u));
+            uint16_t selector = captive_gm_wget(&work, (uint16_t)(0x0038u + index * 2u));
+            uint8_t code = work.b[CAPTIVE_GM_OUTPUT_MAP + index] & 0x7fu;
+            if ((source & 255u) == 0x15u && selector == 1u) {
+                if (code == 0x44u) ++counts[0];
+                if (code == 0x4cu) ++counts[1];
+            }
+        }
+        printf("%u %u\n", counts[0], counts[1]);
+        return 0;
+    }
     if (links_only) {
         sha256_digest(work.b + captive_gm_wget(&work, 0x3592u), 96u, digest);
         for (unsigned i = 0; i < sizeof(digest); ++i) printf("%02x", digest[i]);

@@ -73,7 +73,10 @@ bool captive_iris_restore_record(MapCell *cell, uint16_t record, bool open) {
 }
 
 bool captive_iris_mark_locked(MapCell *cell) {
-    if (!cell || (cell->captive_code & 0x7Fu) != 0x44u ||
+    if (!cell || ((cell->captive_code & 0x7Fu) != 0x44u &&
+        !((cell->captive_code & 0x7fu) == 0x4cu &&
+          cell->gm_source_type == 0x0c15u && cell->gm_selector == 1u &&
+          cell->captive_iris_index && cell->captive_iris_index <= 24u)) ||
         cell->gm_source_type == UINT16_MAX ||
         cell->gm_selector == UINT16_MAX)
         return false;
@@ -90,7 +93,7 @@ unsigned captive_iris_mark_level(DungeonLevel *level) {
             MapCell *cell = &level->cells[y][x];
             /* A translated tile alone does not establish a panel. The GM
              * iris table supplies the combination index during level import. */
-            if (cell->gm_source_type != 0x0415u || cell->gm_selector != 1u ||
+            if ((cell->gm_source_type & 0xffu) != 0x15u || cell->gm_selector != 1u ||
                 !cell->captive_iris_index || cell->captive_iris_index > 24u)
                 continue;
             if (captive_iris_is_locked(cell->type) || captive_iris_is_open(cell->type))

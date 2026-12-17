@@ -234,6 +234,8 @@ static void test_multiple_iris_records(void) {
                        .gm_source_type = 0x0415u, .gm_selector = 1u,
                        .captive_iris_index = 9u};
     *second = *first;
+    second->captive_code = 0x4cu;
+    second->gm_source_type = 0x0c15u;
     *other = *first;
     other->gm_selector = 2u;
     *unindexed = *first;

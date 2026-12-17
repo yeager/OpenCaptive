@@ -3184,6 +3184,22 @@ static bool captive_native_terrain_reachable(const GameState *gs,
 static bool captive_check_replan(const GameState *walk, const CreatureList *actors,
     int goal, int path[MAP_WIDTH * MAP_HEIGHT], unsigned *length, bool allow_openings);
 
+/* A live actor may vacate its marked cell before the party reaches it.
+ * Plan through that cell, then wait or replan using the committed map. */
+static bool captive_check_setup_step(GameState *walk, const CreatureList *actors,
+                                      int dx, int dy, bool live) {
+    int x = walk->party_x + dx, y = walk->party_y + dy;
+    MapCell *cell = &walk->levels[walk->current_level].cells[y][x];
+    uint8_t flags = cell->flags;
+    if (live && combat_cell_occupied(actors, walk->current_level, x, y))
+        cell->flags &= 0x7fu;
+    bool pass = game_state_can_move_party(walk, dx, dy) ||
+        game_state_can_enter_after_opening_door(walk, dx, dy) ||
+        captive_native_can_pass_iris(walk, dx, dy);
+    cell->flags = flags;
+    return pass;
+}
+
 static bool captive_check_setup_walk(const GameState *gs, const CreatureList *actors,
                                      const PuzzleList *level_puzzles) {
     if (!gs || !actors || level_puzzles != &puzzles || gs->captive_gm_cx != 2u ||
@@ -3217,9 +3233,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
             int entered = y * MAP_WIDTH + x;
             /* In a live walk an actor can leave its initial cell before arrival. */
             if (!live_walk && combat_cell_occupied(actors, 0, x, y)) continue;
-            if (!game_state_can_move_party(walk, dx[d], dy[d]) &&
-                !game_state_can_enter_after_opening_door(walk, dx[d], dy[d]) &&
-                !captive_native_can_pass_iris(walk, dx[d], dy[d])) continue;
+            if (!captive_check_setup_step(walk, actors, dx[d], dy[d], live_walk)) continue;
             int ex, ey;
             game_state_captive_step_endpoint(walk, x, y, &ex, &ey);
             int next = ey * MAP_WIDTH + ex;

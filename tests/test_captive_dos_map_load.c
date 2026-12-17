@@ -170,9 +170,10 @@ static void test_landing_iris_records(void) {
     DungeonLevel level;
     CaptiveGmWork *work = malloc(sizeof(*work));
     assert(work);
-    unsigned indexed = 0u;
-    for (unsigned route = 0; route < 150u; ++route) {
-        CaptiveDosGmParams params = {0u, (uint16_t)route, 2u, 0u};
+    unsigned indexed = 0u, indexed_alternate = 0u;
+    for (unsigned route = 0; route < 300u; ++route) {
+        CaptiveDosGmParams params = {(uint16_t)(route / 150u),
+                                     (uint16_t)(route % 150u), 2u, 0u};
         assert(captive_gm_build_level_with_params(&level, &params, NULL, NULL) == 0);
         captive_gm_generate(work, params.ax, params.bx, params.cx, params.dx);
         for (int y = 0; y < MAP_HEIGHT; ++y)
@@ -191,15 +192,18 @@ static void test_landing_iris_records(void) {
             if ((!pos && !record) || x >= MAP_WIDTH || y >= MAP_HEIGHT || index >= 24u)
                 continue;
             const MapCell *cell = &level.cells[y][x];
-            if ((cell->captive_code & 0x7Fu) != 0x44u ||
-                cell->gm_source_type != 0x0415u || cell->gm_selector != 1u)
+            uint8_t code = cell->captive_code & 0x7fu;
+            if ((code != 0x44u && code != 0x4cu) ||
+                (cell->gm_source_type & 0xffu) != 0x15u ||
+                cell->gm_selector != 1u)
                 continue;
             assert(cell->type == CELL_IRIS_LOCKED_0);
             assert(cell->captive_iris_index == index + 1u);
             ++indexed;
+            if (code == 0x4cu) ++indexed_alternate;
         }
     }
-    assert(indexed > 1u);
+    assert(indexed > 1u && indexed_alternate > 0u);
     free(work);
 }
 

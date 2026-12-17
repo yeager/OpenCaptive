@@ -1106,6 +1106,15 @@ static bool valid_carved_position(const GameState *gs, int level, int x, int y) 
 static bool valid_party_position(const GameState *gs, int level, int x, int y) {
     if (valid_runtime_position(gs, level, x, y)) return true;
     if (valid_carved_position(gs, level, x, y)) return true;
+    if (gs && gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+        gs->captive_gm_cx == 2u && level == 0 && x >= 0 && x < MAP_WIDTH &&
+        y >= 0 && y < MAP_HEIGHT && gs->num_levels > 0) {
+        const MapCell *cell = &gs->levels[0].cells[y][x];
+        uint8_t code = cell->captive_code & 0x7fu;
+        if (cell->gm_source_type != UINT16_MAX && cell->type == CELL_WALL &&
+            !gs->captive_runtime.party_marker_underlay && code > 0x1bu &&
+            !(code >= 0x40u && code <= 0x5fu)) return true;
+    }
     if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_step_records.valid ||
         level < 0 || level >= gs->num_levels || level >= MAX_LEVELS ||
         x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return false;
@@ -1643,6 +1652,19 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                     (captive_iris_is_locked(restored_cell->type) ||
                      captive_iris_is_open(restored_cell->type)))
                     restored_cell->captive_iris_index = generated_cell.captive_iris_index;
+                /* Earlier builds stored indexed 0x4C panels as walls.
+                 * Restore their generated combination only when provenance
+                 * and the original cell byte both agree. */
+                if (generated_cell.captive_iris_index &&
+                    (generated_cell.captive_code & 0x7fu) == 0x4cu &&
+                    restored_cell->type == CELL_WALL &&
+                    restored_cell->captive_iris_index == 0u &&
+                    generated_cell.gm_source_type == restored_cell->gm_source_type &&
+                    generated_cell.gm_selector == restored_cell->gm_selector &&
+                    (restored_cell->captive_code & 0x7fu) == 0x4cu) {
+                    restored_cell->type = CELL_IRIS_LOCKED_0;
+                    restored_cell->captive_iris_index = generated_cell.captive_iris_index;
+                }
                 /* Validate provenance after reading the runtime trailer, which
                  * determines whether CAPPO's map transformations are active. */
             }

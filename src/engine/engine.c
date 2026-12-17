@@ -479,6 +479,29 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
     CellType destination = destination_cell->type;
     uint8_t raw = destination_cell->captive_code;
     uint8_t value = (uint8_t)(raw & 0x7Fu);
+    if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+        gs->captive_gm_cx == 2u && destination_cell->gm_source_type != UINT16_MAX) {
+        /* CAPPO 6284 uses a different classifier in setup phase 1.
+         * Its negative statuses still block movement, while 2A/2C/2E
+         * remain traversable until the phase-3 handoff. */
+        raw = (uint8_t)((raw & 0x7fu) | (destination_cell->flags & 0x80u));
+        if (raw & 0x80u) return false;
+        unsigned direction = dx > 0 ? 3u : dx < 0 ? 1u : dy > 0 ? 2u : 0u;
+        const MapCell *origin = &gs->levels[gs->current_level].cells[gs->party_y][gs->party_x];
+        uint8_t source = (direction == 1u || direction == 2u) ? value :
+                         (uint8_t)(origin->captive_code & 0x7fu);
+        if (source == 0x3au || source == 0x38u + (direction & 1u)) return false;
+        if (destination == CELL_DOOR || destination == CELL_DOOR_LOCKED ||
+            captive_iris_is_locked(destination)) return false;
+        if (captive_iris_is_open(destination)) return true;
+        if (value != 0x1bu && !(value >= 0x50u && value <= 0x5fu)) {
+            uint8_t feature = value & 0x7eu;
+            if (feature == 0x20u || feature == 0x60u || feature == 0x1eu) return true;
+            if (value >= 0x40u && value <= 0x4fu) return false;
+            return value > 0x1bu;
+        }
+        /* Position-dependent records are handled by the shared gate below. */
+    }
     if (gs->game_type == GAME_CAPTIVE && gs->captive_step_records.valid &&
         (value == 0x1Bu || (value >= 0x50u && value <= 0x5Fu))) {
         /* CAPPO 7DC0 checks the live marker before consulting the position
