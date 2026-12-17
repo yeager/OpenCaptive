@@ -1024,6 +1024,12 @@ synthetic, so it checks state continuity rather than original flight timing.
 
 ### Setup route connectivity
 
+The pause menu offers **Abandon landing** during the initial selector-two
+phase when the saved orbit token matches the route. This discards the current
+landing on the next LAND and restores the selected orbit. It does not advance
+the setup phase or resolve disconnected terrain. The route verifier checks
+the transition for point 43 and rejects a missing orbit token.
+
 The route diagnostic now checks static connectivity to the generated setup
 waypoint with indexed iris panels opened using their decoded sequences.
 The first-base walk also executes the native setup handoff, initializes the

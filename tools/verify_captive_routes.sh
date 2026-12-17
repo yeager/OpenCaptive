@@ -119,6 +119,9 @@ for route in 68 88; do
     }
     printf '%s\n' "$output" | grep -qF "Native point $route save/load round trip passed" || exit 1
     printf '%s\n' "$output" | grep -qF "Native point $route route audit: landing has no immediate passage" || exit 1
+    if [ "$route" = 43 ]; then
+        printf '%s\n' "$output" | grep -qF 'Native setup landing abandonment verified' || exit 1
+    fi
     echo "Route $route landed and saved without an immediate passage"
 done
 

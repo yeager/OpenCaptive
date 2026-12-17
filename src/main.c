@@ -2170,6 +2170,42 @@ static bool captive_native_setup_route_valid(const GameState *gs) {
         &points, &handoff, gs->captive_route_index);
 }
 
+/* An unadvanced landing can be abandoned only with its authenticated orbit
+ * token. The player explicitly discards this dungeon on the next LAND. */
+static bool captive_can_abandon_setup(const GameState *gs) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || captive_live_session_active ||
+        gs->num_levels != 1 || gs->current_level != 0 || gs->captive_gm_cx != 2u ||
+        !gs->captive_saved_orbit_valid || !captive_holamap.navigation_points_valid)
+        return false;
+    const CaptiveNavigationFlight *flight = &gs->captive_saved_orbit;
+    if (!flight->active || flight->phase != 6u || !flight->route_index ||
+        flight->route_index != gs->captive_route_index ||
+        flight->route_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT) return false;
+    unsigned index = flight->route_index - 1u;
+    CaptiveNavigationPoint point = index < CAPTIVE_NAVIGATION_POINT_A_COUNT
+        ? captive_holamap.navigation_points.set_a[index]
+        : captive_holamap.navigation_points.set_b[index - CAPTIVE_NAVIGATION_POINT_A_COUNT];
+    return point.x == flight->point_x && point.y == flight->point_y;
+}
+
+static bool captive_abandon_setup_to_orbit(GameState *gs) {
+    if (!captive_can_abandon_setup(gs) || gs->mode != STATE_PAUSE ||
+        !captive_native_setup_route_valid(gs)) return false;
+    captive_native_flight = gs->captive_saved_orbit;
+    captive_native_flight_active = false;
+    captive_orbit_arrived = true;
+    captive_holamap.flight_target_index = captive_native_flight.route_index;
+    captive_native_publish_flight_position(gs);
+    captive_native_flight_update_ms = SDL_GetTicks();
+    captive_isolated_landing = false;
+    captive_isolated_orbit_available = false;
+    captive_edge_recovery = false;
+    gs->paused = false;
+    gs->mode = STATE_ORBIT;
+    music_play_for_game(gs, MUSIC_HOLOMAP);
+    return true;
+}
+
 /* Stage the new map and its runtime before replacing any live state.
  * This also permits retrying a failed handoff while standing on the target. */
 static bool captive_native_advance_setup(GameState *gs, CreatureList *actors,
@@ -4641,6 +4677,38 @@ static bool captive_native_additional_route_check(
         return false;
     if (!captive_native_view_check(gs, atlas, false))
         return captive_route_check_failure(index, "native viewport check failed");
+    if (index == 43u && gs->captive_gm_cx == 2u) {
+        GameState *abandoned = malloc(sizeof(*abandoned));
+        if (!abandoned) return captive_route_check_failure(index, "abandon test allocation failed");
+        *abandoned = *gs;
+        abandoned->mode = STATE_PAUSE;
+        abandoned->paused = true;
+        abandoned->captive_saved_orbit_valid = 0u;
+        bool ok = !captive_abandon_setup_to_orbit(abandoned);
+        abandoned->captive_saved_orbit_valid = gs->captive_saved_orbit_valid;
+        CaptiveNavigationFlight flight = captive_native_flight;
+        uint16_t target = captive_holamap.flight_target_index;
+        uint64_t update = captive_native_flight_update_ms;
+        bool active = captive_native_flight_active, arrived = captive_orbit_arrived;
+        bool isolated = captive_isolated_landing, orbit = captive_isolated_orbit_available;
+        bool edge = captive_edge_recovery;
+        ok = ok && captive_abandon_setup_to_orbit(abandoned) &&
+            abandoned->mode == STATE_ORBIT && !abandoned->paused &&
+            captive_orbit_arrived && !captive_native_flight_active &&
+            captive_native_flight.route_index == index &&
+            captive_holamap.flight_target_index == index;
+        captive_native_flight = flight;
+        captive_holamap.flight_target_index = target;
+        captive_native_flight_update_ms = update;
+        captive_native_flight_active = active;
+        captive_orbit_arrived = arrived;
+        captive_isolated_landing = isolated;
+        captive_isolated_orbit_available = orbit;
+        captive_edge_recovery = edge;
+        free(abandoned);
+        if (!ok) return captive_route_check_failure(index, "landing abandonment failed");
+        printf("Native setup landing abandonment verified\n");
+    }
     captive_route_audit_runtime(gs, creatures, index);
     if (getenv("OPEN_CAPTIVE_VERIFY_SETUP_WALK") && gs->captive_gm_cx == 2u &&
         !captive_check_setup_walk(gs, creatures, puzzles))
@@ -10409,7 +10477,8 @@ int main(int argc, char *argv[]) {
                         float canvas_x, my;
                         if (!window_to_canvas(&renderer, event.motion.x, event.motion.y, &canvas_x, &my))
                             break;
-                        for (int i = 0; i < (captive_can_recover_landing(&gs) ? 4 : 3); i++) {
+                        for (int i = 0; i < (captive_can_recover_landing(&gs) ||
+                                               captive_can_abandon_setup(&gs) ? 4 : 3); i++) {
                             int iy = 90 + i * 20;
                             if (my >= iy - 4 && my < iy + 14) {
                                 pause_cursor = i;
@@ -10445,7 +10514,8 @@ int main(int argc, char *argv[]) {
                                 if (pause_cursor > 0) pause_cursor--;
                                 break;
                             case SDLK_DOWN:
-                                if (pause_cursor < (captive_can_recover_landing(&gs) ? 3 : 2))
+                                if (pause_cursor < (captive_can_recover_landing(&gs) ||
+                                                    captive_can_abandon_setup(&gs) ? 3 : 2))
                                     pause_cursor++;
                                 break;
                             case SDLK_RETURN:
@@ -10469,7 +10539,11 @@ int main(int argc, char *argv[]) {
                                     menu.settings_cursor = 0;
                                     gs.paused = true;
                                 } else if (pause_cursor == 3) {
-                                    captive_recover_isolated_landing(&gs);
+                                    if (captive_can_recover_landing(&gs))
+                                        captive_recover_isolated_landing(&gs);
+                                    else if (captive_can_abandon_setup(&gs) &&
+                                             !captive_abandon_setup_to_orbit(&gs))
+                                        msg_push(_("Unable to verify the landing."), 0xFFFFFF44);
                                 } else if (pause_cursor == 2) {
                                     captive_isolated_landing = false;
                                     gs.mode = STATE_MENU;
@@ -11649,8 +11723,11 @@ int main(int argc, char *argv[]) {
                         | ((framebuffer[i] & 0xFEFEFE) >> 1);
                 draw_centered(framebuffer, pw, ph, 40, _("PAUSED"), 0xFFFFFFFF, 3);
                 const char *opts[] = {_("RESUME"), _("SETTINGS"), _("QUIT"),
-                    captive_isolated_orbit_available ? _("RETURN TO ORBIT") : _("RETURN TO HOLOMAP")};
-                for (int i = 0; i < (captive_can_recover_landing(&gs) ? 4 : 3); i++) {
+                    captive_can_recover_landing(&gs)
+                        ? (captive_isolated_orbit_available ? _("RETURN TO ORBIT") : _("RETURN TO HOLOMAP"))
+                        : _("ABANDON LANDING")};
+                for (int i = 0; i < (captive_can_recover_landing(&gs) ||
+                                     captive_can_abandon_setup(&gs) ? 4 : 3); i++) {
                     uint32_t c = (i == pause_cursor) ? 0xFFFFFF44 : 0xFF888888;
                     char buf[32];
                     snprintf(buf, sizeof(buf), "%s %s",
