@@ -3800,3 +3800,10 @@ sidestep. A/D and keypad 7/9 turn. Keypad 8/2 move forward and backward,
 and keypad 4/6 sidestep. Use F or Enter to interact, H for the controls
 screen, and F5/F9 for save/load. The Captive help screen now lists the
 native movement bindings.
+
+### Input after loading
+
+A successful load clears native mouse repeat state, keyboard repeat timers and
+the previous runtime pause notice. A direction held across the load must be
+released before automatic keyboard repetition resumes. The SDL flow check
+seeds stale repeat and pause state before loading and checks that it is cleared.

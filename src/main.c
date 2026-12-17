@@ -1740,6 +1740,7 @@ static char captive_save_notice[64];
 static uint32_t captive_save_notice_color;
 static uint64_t captive_save_notice_until;
 static bool captive_event_pause;
+static uint64_t captive_input_reset_generation;
 static uint16_t captive_event_pause_position;
 
 static struct {
@@ -2123,6 +2124,10 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
  * presentation for the loaded state regardless of the originating view. */
 static void restore_loaded_game_presentation(GameState *gs,
     const CreatureList *actors, Automap *automap_state) {
+    /* Input repeats and pause diagnostics belong to the previous session. */
+    ++captive_input_reset_generation;
+    captive_event_pause = false;
+    captive_event_pause_position = 0u;
     captive_restore_landing_recovery(gs, actors);
     if (gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT) {
         captive_holamap_reset(gs);
@@ -6019,6 +6024,8 @@ int main(int argc, char *argv[]) {
     CaptiveNavigationAction native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
     uint64_t native_keyboard_next_ms = 0u;
     uint64_t native_dungeon_next_ms = 0;
+    uint64_t native_input_generation = captive_input_reset_generation;
+    bool native_wait_for_key_release = false;
     static const char *const captive_flow_check_names[4] = {
         "BOSSE", "ANNA", "ERIK", "LIV"
     };
@@ -6327,6 +6334,9 @@ int main(int argc, char *argv[]) {
                 captive_landing_requested = true;
                 captive_native_move_clock.remainder_ms = 9u;
                 captive_native_tick_clock.tick_millis = 999u;
+                native_pan_held = CAPTIVE_NAV_ACTION_UP;
+                native_dungeon_held = CAPTIVE_NAV_ACTION_UP;
+                captive_event_pause = true;
                 const SDL_Keycode keys[] = {SDLK_RETURN};
                 pushed = captive_flow_push_canvas_button(
                     &renderer, 275.5f, 114.5f, SDL_BUTTON_LEFT) &&
@@ -6340,6 +6350,9 @@ int main(int argc, char *argv[]) {
                     captive_flight_path_set || captive_landing_requested ||
                     captive_native_move_clock.remainder_ms != 0u ||
                     captive_native_tick_clock.tick_millis != 0u ||
+                    native_pan_held != CAPTIVE_NAV_ACTION_NONE ||
+                    native_dungeon_held != CAPTIVE_NAV_ACTION_NONE ||
+                    captive_event_pause ||
                     captive_holamap.focused_discovery != captive_flow_saved_focus ||
                     captive_holamap.navigation_symbol_mode != 0xFFu ||
                     captive_holamap.navigation_symbol_limit != 0x1Fu ||
@@ -8679,6 +8692,21 @@ int main(int argc, char *argv[]) {
             }
         }
 
+        if (native_input_generation != captive_input_reset_generation) {
+            native_input_generation = captive_input_reset_generation;
+            native_pan_held = CAPTIVE_NAV_ACTION_NONE;
+            native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
+            native_pan_next_ms = native_pan_keyboard_next_ms = 0u;
+            native_keyboard_next_ms = native_dungeon_next_ms = 0u;
+            native_wait_for_key_release = true;
+        }
+        if (native_wait_for_key_release) {
+            int key_count = 0;
+            const bool *keys = SDL_GetKeyboardState(&key_count);
+            if (!captive_native_held_movement(keys, key_count) &&
+                captive_native_held_pan(keys, key_count) == CAPTIVE_NAV_ACTION_NONE)
+                native_wait_for_key_release = false;
+        }
         if (native_pan_held != CAPTIVE_NAV_ACTION_NONE) {
             float mouse_x, mouse_y, canvas_x, canvas_y;
             SDL_MouseButtonFlags buttons = SDL_GetMouseState(&mouse_x, &mouse_y);
@@ -8699,6 +8727,7 @@ int main(int argc, char *argv[]) {
         }
         if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
             (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT) &&
+            !native_wait_for_key_release &&
             !gs.paused && !captive_disk_dialog.open && !runtime_popup.open &&
             native_pan_held == CAPTIVE_NAV_ACTION_NONE &&
             SDL_GetKeyboardFocus() == renderer.window &&
@@ -8732,6 +8761,7 @@ int main(int argc, char *argv[]) {
         }
 
         if (gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME &&
+            !native_wait_for_key_release &&
             !gs.paused && !captive_live_session_active && !runtime_popup.open &&
             !custom.replay_playback && native_dungeon_held == CAPTIVE_NAV_ACTION_NONE &&
             SDL_GetKeyboardFocus() == renderer.window && gs.move_cooldown == 0 &&
