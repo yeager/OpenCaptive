@@ -3962,6 +3962,11 @@ composition has not been verified against a complete original orbit frame
 sequence. The native flow check compares the panel and surrounding pixels
 against their respective inputs.
 
+When the optional orbit frame is absent, a native border and information
+panel surround the independently rendered map. The status and route controls
+remain available. This fallback is a functional interface and has not been
+verified as a pixel match to the original orbit frame.
+
 ### Native flight sweep
 
 Run `captive_navigation_exe_check --flight-sweep CAPPO.EXE` from the build

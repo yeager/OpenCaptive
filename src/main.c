@@ -448,21 +448,49 @@ static bool captive_render_orbit_reference(uint32_t *pixels, int width, int heig
     return true;
 }
 
+/* Draw a native surround when the optional orbit frame is unavailable. */
+static void captive_render_orbit_surround(uint32_t *pixels, int width, int height) {
+    const uint32_t background = 0xff080c10u, border = 0xff405060u;
+    for (int i = 0; i < width * height; ++i) pixels[i] = background;
+    for (int x = 1; x < width - 1; ++x) {
+        pixels[width + x] = border;
+        pixels[(height - 2) * width + x] = border;
+    }
+    for (int y = 1; y < height - 1; ++y) {
+        pixels[y * width + 1] = border;
+        pixels[y * width + width - 2] = border;
+    }
+    for (int x = 155; x < width - 5; ++x) {
+        pixels[34 * width + x] = border;
+        pixels[147 * width + x] = border;
+    }
+    for (int y = 35; y < 147; ++y) {
+        pixels[y * width + 155] = border;
+        pixels[y * width + width - 6] = border;
+    }
+    for (int x = 2; x <= 147; ++x) {
+        pixels[34 * width + x] = border;
+        pixels[147 * width + x] = border;
+    }
+    for (int y = 35; y < 147; ++y) {
+        pixels[y * width + 2] = border;
+        pixels[y * width + 147] = border;
+    }
+}
+
 /* Orbit accepts the same map pan and zoom controls as the holomap. Refresh
  * its interactive map panel while retaining the surrounding orbit frame. */
 static bool captive_render_native_orbit(uint32_t *pixels, int width, int height) {
     static uint32_t map_pixels[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
     if (!pixels || width != CAPTIVE_ORIGINAL_WIDTH || height != CAPTIVE_ORIGINAL_HEIGHT)
         return false;
-    if (!captive_render_orbit_reference(pixels, width, height)) {
-        holamap_render(&captive_holamap, pixels, width, height);
-        return true;
-    }
+    if (!captive_render_orbit_reference(pixels, width, height))
+        captive_render_orbit_surround(pixels, width, height);
     Holamap map = captive_holamap;
     if (!map.reference_rgba) {
         holamap_render(&map, map_pixels, width, height);
     } else if (!holamap_render_navigation_points(&map, map_pixels, width, height))
-        return true;
+        holamap_render(&map, map_pixels, width, height);
     for (int y = 35; y < 147; ++y)
         memcpy(pixels + y * width + 3, map_pixels + y * width + 3,
                144u * sizeof(*pixels));
@@ -8673,8 +8701,7 @@ int main(int argc, char *argv[]) {
                 for (int y = 0; panel_ok && y < CAPTIVE_ORIGINAL_HEIGHT; ++y)
                     for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x) {
                         int at = y * CAPTIVE_ORIGINAL_WIDTH + x;
-                        uint32_t expected = !captive_orbit_reference ||
-                            (x >= 3 && x < 147 && y >= 35 && y < 147)
+                        uint32_t expected = (x >= 3 && x < 147 && y >= 35 && y < 147)
                             ? map_panel[at] : orbit_pixels[at];
                         if (composed[at] != expected) { panel_ok = false; break; }
                     }
