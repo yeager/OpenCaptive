@@ -19,12 +19,12 @@ static inline bool captive_navigation_symbol_gate_valid(uint8_t mode, uint16_t l
 
 /* CAPPO's reveal routine selects the first undiscovered marker type. */
 static inline bool captive_navigation_marker_discovered(uint16_t mask, uint8_t marker_type) {
-    return marker_type >= 1u && marker_type <= 10u &&
+    return marker_type >= 1u && marker_type <= 11u &&
            (mask & (uint16_t)(1u << (marker_type - 1u))) != 0u;
 }
 static inline bool captive_navigation_next_discovery(uint16_t mask, uint8_t *marker_type) {
     if (!marker_type) return false;
-    for (uint8_t type = 1u; type <= 10u; ++type) {
+    for (uint8_t type = 1u; type <= 11u; ++type) {
         if (!captive_navigation_marker_discovered(mask, type)) {
             *marker_type = type;
             return true;

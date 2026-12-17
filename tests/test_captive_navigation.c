@@ -57,6 +57,8 @@ static void test_reveal_target(void) {
     assert(index == 76u && encoded == 76u);
     assert(captive_navigation_reveal_target(&p, 0x3ffu, &type, &index, &encoded));
     assert(type == 11u && index == 0u && encoded == 0u);
+    assert(captive_navigation_marker_discovered(0x0400u, 11u));
+    assert(!captive_navigation_next_discovery(0x07FFu, &type));
     assert(!captive_navigation_reveal_target(&p, 0x7ffu, &type, &index, &encoded));
 }
 

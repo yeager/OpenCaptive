@@ -298,7 +298,7 @@ static bool valid_saved_reveal(const GameState *gs) {
     return !r->active ||
         (gs->game_type == GAME_CAPTIVE && gs->num_levels == 0 &&
          gs->captive_view_valid && gs->captive_reveal_scale <= 8u &&
-         gs->captive_reveal_mask <= 0x03FFu &&
+         gs->captive_reveal_mask <= 0x07FFu &&
          (gs->captive_reveal_mask & gs->captive_discovery_mask) == gs->captive_discovery_mask &&
          gs->captive_reveal_mask != gs->captive_discovery_mask &&
          captive_navigation_symbol_gate_valid(gs->captive_reveal_symbol_mode,
@@ -372,7 +372,7 @@ static bool write_save_state_extension(FILE *f, const GameState *gs,
         if (fwrite(&status, 1, 1, f) != 1 ||
             fwrite(&boss, 1, 1, f) != 1) return false;
     }
-    if (gs->captive_discovery_mask > 0x03FFu ||
+    if (gs->captive_discovery_mask > 0x07FFu ||
         fwrite(&gs->difficulty, 1, 1, f) != 1 ||
         !write_u16_le(f, gs->captive_discovery_mask) ||
         gs->move_cooldown > CAPTIVE_MOVE_COOLDOWN_MAX ||
@@ -484,7 +484,7 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
     }
     if (version >= SAVE_STATE_V4_VERSION &&
         (!read_u16_le(f, &gs->captive_discovery_mask) ||
-         gs->captive_discovery_mask > 0x03FFu)) return false;
+         gs->captive_discovery_mask > 0x07FFu)) return false;
     if (version >= SAVE_STATE_V5_VERSION &&
         (!read_u32_le(f, &gs->move_cooldown) ||
          gs->move_cooldown > CAPTIVE_MOVE_COOLDOWN_MAX)) return false;

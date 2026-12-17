@@ -82,7 +82,7 @@ bool holamap_drag_pan(Holamap *hm, int dx, int dy) {
 
 void holamap_set_discovery_mask(Holamap *hm, uint16_t mask) {
     if (!hm) return;
-    hm->discovery_mask = (uint16_t)(mask & 0x03FFu);
+    hm->discovery_mask = (uint16_t)(mask & 0x07FFu);
     if (hm->focused_discovery &&
         !captive_navigation_marker_discovered(hm->discovery_mask,
                                               hm->focused_discovery))

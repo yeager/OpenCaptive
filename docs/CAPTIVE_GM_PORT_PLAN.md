@@ -1277,6 +1277,16 @@ Returning from an isolated landing to the holomap now clears the abandoned
 dungeon runtime, route and orbit token. Navigation saves share the same
 cleanup. The route checks cover the no-orbit recovery state.
 
+### Final reserved reveal
+
+CAPPO's reveal target lookup returns point zero after the ten ordinary
+marker types. Native probe launch now uses the reserved point for this
+last animation and saves its completion bit. The flow check exercises
+launch, saving mid-animation, restoration and completion. Ordinary route
+selection still excludes point zero, as the recovered lookup does. The
+special destination's landing and subsequent campaign transition remain
+unimplemented.
+
 ### Native defeat recovery
 
 When every droid is dead in a native dungeon, the game shows a recovery

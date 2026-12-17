@@ -52,6 +52,9 @@ static void test_captive_probe_discovery(void) {
     assert(gs->captive_discovery_mask == 3u && gs->droids[2].items[4] == 0u);
     gs->captive_discovery_mask = 0x03FFu;
     gs->droids[2].items[4] = ITEM_ID_PLANET_PROBE;
+    assert(game_state_drop_planet_probe(gs, 2, 4, &type) && type == 11u);
+    assert(gs->captive_discovery_mask == 0x07FFu && gs->droids[2].items[4] == 0u);
+    gs->droids[2].items[4] = ITEM_ID_PLANET_PROBE;
     assert(!game_state_drop_planet_probe(gs, 2, 4, &type));
     assert(gs->droids[2].items[4] == ITEM_ID_PLANET_PROBE);
     free(gs);

@@ -2647,7 +2647,9 @@ static bool captive_native_drop_probe(GameState *gs, Holamap *map,
         map->navigation.scale > 8u ||
         !captive_navigation_reveal_target(&map->navigation_points,
             gs->captive_discovery_mask, &type, &point_index, &encoded_index) ||
-        type > 10u || !point_index || point_index != encoded_index) return false;
+        type > 11u || point_index != encoded_index ||
+        (type == 11u ? (point_index != 0u || !map->navigation_points.reserved_valid)
+                     : point_index == 0u)) return false;
     Holamap candidate = *map;
     holamap_set_discovery_mask(&candidate,
         (uint16_t)(gs->captive_discovery_mask | (1u << (type - 1u))));
@@ -2656,10 +2658,12 @@ static bool captive_native_drop_probe(GameState *gs, Holamap *map,
     if (!game_state_drop_planet_probe(gs, droid, slot, &dropped)) return false;
     /* CAPPO sets the discovery bit at E3D8 when the flight ends. */
     gs->captive_discovery_mask = previous_mask;
-    bool a = point_index <= CAPTIVE_NAVIGATION_POINT_A_COUNT;
-    size_t index = a ? point_index - 1u : point_index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u;
-    CaptiveNavigationPoint target = a ? map->navigation_points.set_a[index]
-                                      : map->navigation_points.set_b[index];
+    CaptiveNavigationPoint target = map->navigation_points.reserved;
+    if (point_index) {
+        bool a = point_index <= CAPTIVE_NAVIGATION_POINT_A_COUNT;
+        size_t index = a ? point_index - 1u : point_index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u;
+        target = a ? map->navigation_points.set_a[index] : map->navigation_points.set_b[index];
+    }
     uint32_t scale = 1u << map->navigation.scale;
     uint16_t start_x = (uint16_t)((uint32_t)(canvas_x - 3 - map->navigation.x) * scale);
     uint16_t start_y = (uint16_t)((uint32_t)(canvas_y - 35 - map->navigation.y) * scale);
@@ -8107,6 +8111,29 @@ int main(int argc, char *argv[]) {
                     captive_holamap.navigation.y != captive_flow_before_browse.navigation.y ||
                     captive_holamap.discovery_mask != gs.captive_discovery_mask) {
                     fprintf(stderr, "Native probe commit failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                /* The final reveal uses CAPPO's reserved point zero. */
+                gs.captive_discovery_mask = 0x03FFu;
+                holamap_set_discovery_mask(&captive_holamap, gs.captive_discovery_mask);
+                gs.droids[2].items[4] = ITEM_ID_PLANET_PROBE;
+                if (!captive_native_drop_probe(&gs, &captive_holamap, 2u, 4u, 80, 90) ||
+                    captive_reveal_destination.discovery_mask != 0x07FFu ||
+                    !captive_check_probe_flight_save(&gs)) {
+                    fprintf(stderr, "Native reserved-point reveal failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                captive_flow_check_stage = 117u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 117u && gs.mode == STATE_HOLAMAP &&
+                       !captive_native_reveal.active) {
+                if (gs.captive_discovery_mask != 0x07FFu ||
+                    captive_holamap.discovery_mask != 0x07FFu || gs.droids[2].items[4] != 0u) {
+                    fprintf(stderr, "Native reserved-point reveal did not commit\n");
                     running = false;
                     exit_status = 1;
                     break;
