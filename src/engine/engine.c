@@ -1,4 +1,5 @@
 #include "captive_direction.h"
+#include "captive_landing_event.h"
 #include "game_state.h"
 #include "captive_data.h"
 #include "map_gen.h"
@@ -378,6 +379,20 @@ bool game_state_captive_return_ready(const GameState *gs) {
          gs->party_y >= 0 && gs->party_y < MAP_HEIGHT &&
          captive_navigation_arrived(1u, 0u, (uint16_t)gs->party_x,
              (uint16_t)gs->party_y, (uint16_t)x, (uint16_t)y));
+}
+
+bool game_state_captive_mark_return_edge(GameState *gs) {
+    if (!gs || gs->mode != STATE_GAME || gs->paused ||
+        !gs->captive_route_index || !game_state_captive_return_ready(gs) ||
+        gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return false;
+    uint8_t dirty = 0u;
+    captive_landing_check_return_edge((uint16_t)gs->party_x,
+        (uint16_t)gs->party_y, captive_raw_direction(gs->party_dir),
+        gs->captive_return_target, 3u, &dirty);
+    if (!dirty) return false;
+    if (gs->captive_runtime_active) gs->captive_runtime.navigation_dirty = dirty;
+    return true;
 }
 
 bool game_state_captive_setup_pending(const GameState *gs) {

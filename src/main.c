@@ -1859,15 +1859,11 @@ static bool captive_can_recover_landing(const GameState *gs) {
  * coordinate. The subsequent campaign dispatch is still unresolved, so
  * expose only the existing explicit recovery option at this boundary. */
 static bool captive_request_edge_recovery(GameState *gs) {
-    uint8_t dirty = 0u;
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->mode != STATE_GAME ||
         gs->num_levels != 1 || gs->current_level != 0 ||
         !gs->captive_route_index || captive_live_session_active)
         return false;
-    captive_landing_check_return_edge((uint16_t)gs->party_x,
-        (uint16_t)gs->party_y, captive_raw_direction(gs->party_dir),
-        gs->captive_return_target, 3u, &dirty);
-    if (!dirty || !game_state_captive_return_ready(gs)) return false;
+    if (!game_state_captive_mark_return_edge(gs)) return false;
     captive_edge_recovery = true;
     captive_isolated_landing = true;
     captive_isolated_orbit_available = captive_native_flight.active &&

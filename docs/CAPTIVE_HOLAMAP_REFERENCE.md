@@ -906,6 +906,9 @@ At the GM return coordinate on row zero, facing north, the native
 interaction now offers an explicit pause-menu recovery to the saved orbit
 or holomap. CAPPO's corresponding interaction sets a dirty flag at this
 boundary. The subsequent original campaign dispatch is still unverified.
+The native interaction now records that flag in the active dungeon runtime,
+so it is retained by runtime snapshots. It does not yet execute the campaign
+dispatcher. Paused and invalid interactions leave the flag unchanged.
 This recovery does not advance the mission, change the navigation seed or
 claim that the base has been completed. Moving away or turning away disables
 the option. Loading a dungeon save at the matching position and facing restores the recovery option.

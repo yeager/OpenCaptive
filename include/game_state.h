@@ -314,6 +314,8 @@ bool game_state_move_party(GameState *gs, int dx, int dy);
 bool game_state_relocate_party(GameState *gs, int x, int y);
 /* Whether the generated dungeon's first waypoint has been visited. */
 bool game_state_captive_return_ready(const GameState *gs);
+/* Record CAPPO's north-edge dirty flag when the live return gate is reached. */
+bool game_state_captive_mark_return_edge(GameState *gs);
 /* Advance the phase-1 setup at its target using the next GM handoff. */
 bool game_state_captive_setup_pending(const GameState *gs);
 bool game_state_captive_advance_setup(GameState *gs);
