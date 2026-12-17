@@ -4029,3 +4029,12 @@ exit status. The pause recovery does not establish a normal return handoff.
 The live walk probe restores the runtime bridge and actor state before trying
 another direction after a failed edge round trip. This prevents a failed probe
 from changing the conditions of the next attempt.
+
+### Return dispatch and animation phases
+
+CAPPO's `CS:6440` checks the map mode at `DS:8CFD` separately from the
+animation phase at `DS:931E`. In map mode three it proceeds past the
+animation gate when the phase exceeds one. Native edge reentry therefore
+accepts animation phase two as well as phase three. The edge interaction
+still rejects a new request during phase four. The local route diagnostic
+exercises the deferred phase-one and accepted phase-two paths.

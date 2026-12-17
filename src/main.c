@@ -2470,14 +2470,15 @@ static bool captive_native_commit_reentry(GameState *gs, CreatureList *actors,
 static bool captive_native_reenter(GameState *gs, CreatureList *actors,
     PuzzleList *level_puzzles, Automap *map) {
     if (!gs || !actors || !level_puzzles || !gs->captive_runtime_active ||
-        gs->captive_runtime.return_clock.phase != 3u ||
+        gs->captive_runtime.return_clock.phase < 2u ||
+        gs->captive_runtime.return_clock.phase > 4u ||
         !gs->captive_runtime.navigation_dirty ||
         gs->captive_gm_cx != 0u || !captive_holamap.navigation_points_valid ||
         !captive_native_setup_route_valid(gs)) return false;
     CaptiveNavigationPointSets points = captive_holamap.navigation_points;
     CaptiveNavigationReturnState state = {
         .dirty = gs->captive_runtime.navigation_dirty,
-        .phase = 3u, .return_phase = 3u, .selector = 0u,
+        .phase = 3u, .return_phase = gs->captive_runtime.return_clock.phase, .selector = 0u,
         .special_counter = gs->captive_runtime.special_counter,
         .marked_count = gs->captive_marked_count,
         .point_index = gs->captive_route_index,
@@ -2548,12 +2549,13 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
 }
 
 /* A return interaction can arrive while the map transition is still running.
- * Resume it once phase three is reached and the party remains at the edge. */
+ * Resume it once the return clock passes phase one and the party remains at the edge. */
 static bool captive_native_finish_pending_edge(GameState *gs, CreatureList *actors,
     PuzzleList *level_puzzles, Automap *map) {
     return gs && captive_edge_recovery && captive_can_recover_landing(gs) &&
         gs->captive_runtime_active && gs->captive_runtime.navigation_dirty &&
-        gs->captive_runtime.return_clock.phase == 3u &&
+        gs->captive_runtime.return_clock.phase >= 2u &&
+        gs->captive_runtime.return_clock.phase <= 4u &&
         captive_native_reenter(gs, actors, level_puzzles, map);
 }
 
@@ -4631,10 +4633,10 @@ static bool captive_check_native_carving(const GameState *gs,
                                                 PuzzleList edge_puzzles = reentered_puzzles;
                                                 ok = captive_request_edge_recovery(special);
                                                 if (ok) {
-                                                    special->captive_runtime.return_clock.phase = 2u;
+                                                    special->captive_runtime.return_clock.phase = 1u;
                                                     ok = !captive_native_finish_pending_edge(special,
                                                         &edge_actors, &edge_puzzles, NULL);
-                                                    special->captive_runtime.return_clock.phase = 3u;
+                                                    special->captive_runtime.return_clock.phase = 2u;
                                                 }
                                                 if (ok)
                                                     ok = captive_native_finish_pending_edge(special,
@@ -7243,7 +7245,8 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 return;
             }
             if (captive_request_edge_recovery(gs)) {
-                if (gs->captive_runtime.return_clock.phase == 3u) {
+                if (gs->captive_runtime.return_clock.phase >= 2u &&
+                    gs->captive_runtime.return_clock.phase <= 4u) {
                     if (captive_native_reenter(gs, &creatures, &puzzles, automap_state))
                         msg_push(_("Dungeon reentry complete."), 0xFFFFFF44);
                     else
@@ -12035,7 +12038,8 @@ int main(int argc, char *argv[]) {
                     if (reentered) break;
                 }
                 if (captive_edge_recovery && captive_can_recover_landing(&gs) &&
-                    gs.captive_runtime.return_clock.phase == 3u &&
+                    gs.captive_runtime.return_clock.phase >= 2u &&
+                    gs.captive_runtime.return_clock.phase <= 4u &&
                     gs.captive_runtime.navigation_dirty) {
                     if (captive_native_finish_pending_edge(&gs, &creatures, &puzzles,
                                                           &automap_state)) {
