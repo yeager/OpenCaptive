@@ -1372,3 +1372,12 @@ to the window does not replay elapsed background time. The SDL flow check
 injects focus loss during flight, verifies the flight state remains unchanged,
 then restores focus and continues through landing. Timing within the measured
 74 ms cadence remains an approximation of the original runtime.
+
+### Waiting at the phase-three entry
+
+The live return-walk diagnostic now advances up to 256 dungeon ticks when
+the entry has no available exit. It stops on an unsupported runtime event
+and reports the elapsed ticks and bridge result. In the local data, point 68
+stopped at an event after 33 ticks. Points 108 and 136 remained blocked
+through 256 ticks. These bounded observations leave the three return walks
+unverified. The diagnostic uses a copy of the game state.

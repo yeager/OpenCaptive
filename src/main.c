@@ -4857,6 +4857,34 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         *moving = *actors;
         actors = moving;
     }
+    GameState *waited = NULL;
+    *walk = *gs;
+    if (live && gs->party_y == 0 && gs->party_x == gs->captive_return_target &&
+        !captive_native_landing_has_exit(walk, actors)) {
+        waited = malloc(sizeof(*waited));
+        if (!waited) { free(bridge); free(moving); free(walk); return false; }
+        *waited = *gs;
+        size_t scratch = 0x0e3fu * 16u + 0xa16cu;
+        unsigned ticks = 0u;
+        CaptiveDungeonBridgeResult result = CAPTIVE_BRIDGE_DONE;
+        while (ticks < 256u && !captive_native_landing_has_exit(waited, actors)) {
+            if (!captive_runtime_module || scratch >= captive_runtime_module_size) {
+                result = CAPTIVE_BRIDGE_INVALID;
+                break;
+            }
+            CaptiveDungeonRuntimeStep event;
+            result = game_state_captive_runtime_advance_tick(waited, bridge,
+                captive_runtime_module, captive_runtime_module_size,
+                captive_runtime_module[scratch], &event, moving);
+            if (result != CAPTIVE_BRIDGE_DONE) break;
+            ++ticks;
+            game_state_tick_move_cooldown(waited);
+        }
+        printf("Native point %u boundary wait: %u ticks, passage=%s, result=%d\n",
+               gs->captive_route_index, ticks,
+               captive_native_landing_has_exit(waited, actors) ? "available" : "blocked", result);
+        gs = waited;
+    }
     *walk = *gs;
     int parent[MAP_WIDTH * MAP_HEIGHT], queue[MAP_WIDTH * MAP_HEIGHT];
     int via[MAP_WIDTH * MAP_HEIGHT];
@@ -5041,6 +5069,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     free(bridge);
     free(moving);
     free(walk);
+    free(waited);
     return ok;
 }
 
