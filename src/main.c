@@ -3637,6 +3637,22 @@ static bool captive_check_phase_three_edge(const GameState *gs,
             interaction.key.key = SDLK_RETURN;
             game_handle_input(walk, &interaction, NULL);
             ok = captive_can_recover_landing(walk) && captive_edge_recovery;
+            if (ok) {
+                Holamap saved_map = captive_holamap;
+                CaptiveNavigationFlight saved_flight = captive_native_flight;
+                bool saved_active = captive_native_flight_active;
+                bool saved_arrived = captive_orbit_arrived;
+                uint64_t saved_time = captive_native_flight_update_ms;
+                ok = captive_recover_isolated_landing(walk) &&
+                    walk->mode == STATE_ORBIT &&
+                    captive_native_flight.route_index == walk->captive_route_index;
+                if (ok) ok = captive_route_check_orbit_roundtrip(walk);
+                captive_holamap = saved_map;
+                captive_native_flight = saved_flight;
+                captive_native_flight_active = saved_active;
+                captive_orbit_arrived = saved_arrived;
+                captive_native_flight_update_ms = saved_time;
+            }
             captive_isolated_landing = old_landing;
             captive_isolated_orbit_available = old_orbit;
             captive_edge_recovery = old_edge;
@@ -3835,7 +3851,8 @@ static bool captive_check_first_base_walk(const GameState *gs,
                                  next % MAP_WIDTH, next / MAP_WIDTH, walk->party_x, walk->party_y);
             }
             if (ok) {
-                ok = game_state_captive_return_ready(walk) &&
+                ok = game_state_captive_setup_pending(walk) &&
+                    !game_state_captive_return_ready(walk) &&
                     captive_route_check_save_roundtrip(walk, actors, puzzles, 1u);
                 if (!ok) fprintf(stderr, "First-base waypoint visit or save not verified\n");
             }
@@ -3890,74 +3907,12 @@ static bool captive_check_first_base_walk(const GameState *gs,
         if (ok) {
             printf("First-base interior walk: %u reachable cells, %u steps to (%d,%d)\n",
                    tail, onward_steps, walk->party_x, walk->party_y);
-            ok = game_state_captive_return_ready(walk);
+            /* This walk remains on the original setup map. The staged
+             * handoff above checks the return edge on the phase-three map. */
+            ok = !game_state_captive_return_ready(walk);
         }
         if (ok) {
             ok = captive_route_check_save_roundtrip(walk, actors, puzzles, 1u);
-        }
-        if (ok) {
-            unsigned target = walk->captive_return_target;
-            bool reachable = target < MAP_WIDTH && parent[target] >= 0;
-            printf("First-base north return point %u: %s\n", target,
-                   reachable ? "reachable" : "unreachable");
-            if (reachable) {
-                walk->party_x = start % MAP_WIDTH;
-                walk->party_y = start / MAP_WIDTH;
-                length = 0u;
-                for (int pos = (int)target; pos != start && length < MAP_WIDTH * MAP_HEIGHT;
-                     pos = parent[pos]) {
-                    if (pos < 0) { ok = false; break; }
-                    path[length++] = pos;
-                }
-                while (ok && length) {
-                    int next = path[--length];
-                    ok = game_state_move_party(walk, next % MAP_WIDTH - walk->party_x,
-                                               next / MAP_WIDTH - walk->party_y);
-                }
-                walk->party_dir = DIR_SOUTH;
-                if (ok && captive_request_edge_recovery(walk)) ok = false;
-                walk->party_dir = DIR_NORTH;
-                if (ok) ok = captive_route_check_save_roundtrip(walk, actors, puzzles, 1u);
-                if (ok) {
-                    SDL_Event interaction = {0};
-                    interaction.type = SDL_EVENT_KEY_DOWN;
-                    interaction.key.key = SDLK_RETURN;
-                    game_handle_input(walk, &interaction, NULL);
-                    ok = captive_can_recover_landing(walk) && captive_edge_recovery;
-                    if (ok) {
-                        Holamap saved_map = captive_holamap;
-                        CaptiveNavigationFlight saved_flight = captive_native_flight;
-                        bool saved_active = captive_native_flight_active;
-                        bool saved_arrived = captive_orbit_arrived;
-                        uint64_t saved_time = captive_native_flight_update_ms;
-                        ok = captive_route_check_save_roundtrip(walk, actors, puzzles, 1u);
-                        captive_holamap = saved_map;
-                        captive_native_flight = saved_flight;
-                        captive_native_flight_active = saved_active;
-                        captive_orbit_arrived = saved_arrived;
-                        captive_native_flight_update_ms = saved_time;
-                        if (ok) ok = captive_request_edge_recovery(walk);
-                    }
-                }
-                if (ok) {
-                    Holamap saved_map = captive_holamap;
-                    CaptiveNavigationFlight saved_flight = captive_native_flight;
-                    bool saved_active = captive_native_flight_active;
-                    bool saved_arrived = captive_orbit_arrived;
-                    uint64_t saved_time = captive_native_flight_update_ms;
-                    ok = captive_recover_isolated_landing(walk) &&
-                        walk->mode == STATE_ORBIT &&
-                        captive_native_flight.route_index == walk->captive_route_index;
-                    if (ok) ok = captive_route_check_orbit_roundtrip(walk);
-                    captive_holamap = saved_map;
-                    captive_native_flight = saved_flight;
-                    captive_native_flight_active = saved_active;
-                    captive_orbit_arrived = saved_arrived;
-                    captive_native_flight_update_ms = saved_time;
-                    if (ok) printf("First-base north-edge orbit recovery verified\n");
-                }
-                captive_update_landing_recovery(NULL, NULL, false);
-            }
         }
     }
     free(walk);

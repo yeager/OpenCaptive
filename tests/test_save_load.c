@@ -2015,12 +2015,15 @@ static void test_captive_waypoint_round_trip(void) {
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(!game_state_captive_return_ready(&loaded));
     int landing_x = saved.party_x, landing_y = saved.party_y;
+    saved.captive_route_index = 1u;
     assert(game_state_relocate_party(&saved, 22, 22));
-    assert(game_state_captive_return_ready(&saved));
+    assert(game_state_captive_setup_pending(&saved));
+    assert(!game_state_captive_return_ready(&saved));
     assert(game_state_relocate_party(&saved, landing_x, landing_y));
+    assert(!game_state_captive_setup_pending(&saved));
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
-    assert(game_state_captive_return_ready(&loaded));
+    assert(!game_state_captive_return_ready(&loaded));
 }
 
 static void test_captive_setup_phase_round_trip(void) {

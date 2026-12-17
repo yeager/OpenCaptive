@@ -365,23 +365,9 @@ bool game_state_captive_return_ready(const GameState *gs) {
     /* CAPPO 4520 rejects the return edge during phase 4 reentry. */
     if (gs->captive_runtime_active && gs->captive_runtime.return_clock.phase == 4u)
         return false;
-    /* Phase 3 is entered by the setup handoff and can reach the return edge. */
-    if (gs->captive_gm_cx == 0u) return gs->captive_route_index != 0u;
-    if (gs->captive_gm_cx != 2u) return false;
-    /* CAPPO 4520 promotes setup phase 1 (GM selector 2) to phase 3
-     * only after reaching its target. The visited flag survives saves.
-     * Other setup modes require their own transition events. */
-    CaptiveDosGmParams params = {gs->captive_gm_ax, gs->captive_gm_bx,
-                                 gs->captive_gm_cx, gs->captive_gm_dx};
-    int x, y;
-    if (!captive_gm_dungeon_waypoint(&params, &x, &y)) return false;
-    /* The visited target records the earlier phase-1 to phase-3 transition.
-     * Also handle an arrival before the movement flags have been updated. */
-    return (gs->levels[0].cells[y][x].flags & MAP_CELL_FLAG_VISITED) != 0 ||
-        (gs->party_x >= 0 && gs->party_x < MAP_WIDTH &&
-         gs->party_y >= 0 && gs->party_y < MAP_HEIGHT &&
-         captive_navigation_arrived(1u, 0u, (uint16_t)gs->party_x,
-             (uint16_t)gs->party_y, (uint16_t)x, (uint16_t)y));
+    /* A visited target does not prove that the setup handoff succeeded.
+     * Selector zero is published only after the native phase-three map is built. */
+    return gs->captive_gm_cx == 0u && gs->captive_route_index != 0u;
 }
 
 bool game_state_captive_mark_return_edge(GameState *gs) {

@@ -1042,11 +1042,11 @@ entering setup at 54FD. The local point-1 run reported phase 1, return
 phase 0, selector 2 and target (22,22) after landing. The compact probe
 now reports the return context, selector, counter, point and seed.
 
-The native return eligibility check records the first-mode target visit
-and requires selector 2. Other setup modes can have different transition
-events and remain unverified. The native visited flag is a reconstruction
-of this transition for the supported mode. Full campaign dispatch is still
-pending.
+The native setup handoff builds the phase-three map when selector 2 reaches
+the target. Return eligibility requires the resulting selector 0. A visited
+target alone cannot authorize return, including after a failed handoff or
+save/load. Other setup modes can have different transition events and remain
+unverified. Full campaign dispatch is still pending.
 
 `tools/verify_captive_navigation_arrival.py LOCAL_CAPPO_EXE NATIVE_LIBRARY`
 compares the gate and phase write against 1,000 local CPU cases. Build the

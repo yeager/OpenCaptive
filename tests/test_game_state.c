@@ -2681,11 +2681,16 @@ static void test_captive_return_requires_waypoint(void) {
     assert(captive_gm_dungeon_waypoint(&params, &x, &y));
     assert(x == 22 && y == 22);
     assert(!game_state_captive_return_ready(gs));
+    gs->captive_route_index = 1u;
     assert(game_state_relocate_party(gs, x, y));
+    assert(game_state_captive_setup_pending(gs));
+    assert(!game_state_captive_return_ready(gs));
+    assert(game_state_relocate_party(gs, 1, 0));
+    assert(!game_state_captive_return_ready(gs));
+    assert(game_state_relocate_party(gs, x, y));
+    assert(game_state_captive_advance_setup(gs));
     assert(game_state_captive_return_ready(gs));
     assert(game_state_relocate_party(gs, 1, 0));
-    assert(game_state_captive_return_ready(gs));
-    gs->captive_route_index = 1u;
     gs->captive_return_target = 1u;
     gs->captive_runtime_active = 1u;
     gs->captive_runtime.navigation_dirty = 0u;
