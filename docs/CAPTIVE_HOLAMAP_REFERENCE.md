@@ -1008,6 +1008,16 @@ the orbit base surface with the loaded reference before UI labels are drawn.
 This checks the static surface, while continuous orbit image parity remains
 unverified.
 
+### Saving during probe reveal
+
+Save-state extension version 15 retains the reveal's fixed-point position,
+step vector, remaining updates and destination view and discovery mask.
+Loading resumes the animation with a fresh host clock. The discovery becomes
+visible when the animation finishes. Versions 13 and 14 remain readable.
+
+The local flow check saves during reveal, rebuilds the holomap, advances the
+restored animation and verifies the final discovery mask.
+
 ### Saving during transit
 
 F5 and F9 now work during native flight. Save-state extension version 14

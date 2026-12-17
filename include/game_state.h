@@ -216,6 +216,11 @@ typedef struct {
     /* Optional native orbit checkpoint, restored after rebuilding the holomap. */
     uint8_t     captive_saved_orbit_valid;
     CaptiveNavigationFlight captive_saved_orbit;
+    /* Optional checkpoint for a probe reveal in progress. */
+    CaptiveNavigationReveal captive_saved_reveal;
+    uint16_t captive_reveal_mask, captive_reveal_scale, captive_reveal_x, captive_reveal_y;
+    uint8_t captive_reveal_symbol_mode, captive_reveal_focus;
+    uint16_t captive_reveal_symbol_limit;
     int         generators_total;
     int         generators_destroyed;
     int         gold;

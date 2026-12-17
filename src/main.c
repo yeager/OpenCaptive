@@ -635,6 +635,18 @@ static void captive_holamap_reset(GameState *gs) {
                                     captive_holamap_reference_width,
                                     captive_holamap_reference_height);
     }
+    if (gs->mode == STATE_HOLAMAP && gs->num_levels == 0 &&
+        gs->captive_saved_reveal.active && captive_holamap.navigation_points_valid) {
+        captive_native_reveal = gs->captive_saved_reveal;
+        captive_reveal_destination = captive_holamap;
+        holamap_set_discovery_mask(&captive_reveal_destination, gs->captive_reveal_mask);
+        holamap_restore_view(&captive_reveal_destination, gs->captive_reveal_scale,
+            gs->captive_reveal_x, gs->captive_reveal_y, true,
+            gs->captive_reveal_symbol_mode, gs->captive_reveal_symbol_limit);
+        captive_reveal_destination.focused_discovery = gs->captive_reveal_focus;
+        captive_reveal_update_ms = SDL_GetTicks();
+    }
+    memset(&gs->captive_saved_reveal, 0, sizeof(gs->captive_saved_reveal));
     if ((gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT ||
          gs->mode == STATE_ORBIT) && gs->num_levels == 0 &&
         gs->captive_saved_orbit_valid) {
@@ -2080,11 +2092,19 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
     snapshot->mode = STATE_HOLAMAP;
     /* Navigation saves omit the dungeon and its runtime schedule. */
     captive_clear_dungeon_for_navigation(snapshot);
-    /* A save during probe flight resumes after discovery at the same view. */
-    const Holamap *saved_map = captive_native_reveal.active
-        ? &captive_reveal_destination : &captive_holamap;
-    if (captive_native_reveal.active)
-        snapshot->captive_discovery_mask = saved_map->discovery_mask;
+    const Holamap *saved_map = &captive_holamap;
+    memset(&snapshot->captive_saved_reveal, 0, sizeof(snapshot->captive_saved_reveal));
+    if (captive_native_reveal.active) {
+        const Holamap *destination = &captive_reveal_destination;
+        snapshot->captive_saved_reveal = captive_native_reveal;
+        snapshot->captive_reveal_mask = destination->discovery_mask;
+        snapshot->captive_reveal_scale = destination->navigation.scale;
+        snapshot->captive_reveal_x = destination->navigation.x;
+        snapshot->captive_reveal_y = destination->navigation.y;
+        snapshot->captive_reveal_symbol_mode = destination->navigation_symbol_mode;
+        snapshot->captive_reveal_symbol_limit = destination->navigation_symbol_limit;
+        snapshot->captive_reveal_focus = destination->focused_discovery;
+    }
     snapshot->captive_view_valid = 1u;
     snapshot->captive_view_scale = saved_map->navigation.scale;
     snapshot->captive_view_x = saved_map->navigation.x;
@@ -2590,12 +2610,46 @@ static bool captive_check_probe_flight_save(const GameState *gs) {
     PuzzleList *puzzles = calloc(1u, sizeof(*puzzles));
     bool ok = restored && actors && puzzles && captive_save_holomap(gs, path) &&
         load_game(restored, actors, puzzles, path) &&
-        restored->captive_discovery_mask == captive_reveal_destination.discovery_mask &&
+        restored->captive_discovery_mask == gs->captive_discovery_mask &&
+        restored->captive_reveal_mask == captive_reveal_destination.discovery_mask &&
+        restored->captive_saved_reveal.active &&
+        restored->captive_saved_reveal.x == captive_native_reveal.x &&
+        restored->captive_saved_reveal.y == captive_native_reveal.y &&
+        restored->captive_saved_reveal.remaining == captive_native_reveal.remaining &&
+        restored->captive_saved_reveal.step_x == captive_native_reveal.step_x &&
+        restored->captive_saved_reveal.step_y == captive_native_reveal.step_y &&
         restored->captive_view_x == captive_holamap.navigation.x &&
         restored->captive_view_y == captive_holamap.navigation.y &&
         restored->captive_view_scale == captive_holamap.navigation.scale &&
         memcmp(restored->droids[2].items, gs->droids[2].items,
                sizeof(gs->droids[2].items)) == 0;
+    if (ok) {
+        Holamap original_map = captive_holamap;
+        Holamap original_destination = captive_reveal_destination;
+        CaptiveNavigationReveal original_reveal = captive_native_reveal;
+        uint32_t original_clock = captive_reveal_update_ms;
+        CaptiveNavigationReveal expected = original_reveal;
+        captive_holamap_reset(restored);
+        ok = captive_native_reveal.active &&
+            captive_reveal_destination.discovery_mask == original_destination.discovery_mask;
+        bool done = captive_navigation_reveal_tick(&expected);
+        if (!done) {
+            (void)captive_navigation_reveal_tick(&captive_native_reveal);
+            ok = ok && captive_native_reveal.x == expected.x &&
+                captive_native_reveal.y == expected.y &&
+                captive_native_reveal.remaining == expected.remaining;
+        }
+        while (captive_native_reveal.active)
+            if (captive_navigation_reveal_tick(&captive_native_reveal)) {
+                captive_holamap = captive_reveal_destination;
+                restored->captive_discovery_mask = captive_reveal_destination.discovery_mask;
+            }
+        ok = ok && restored->captive_discovery_mask == original_destination.discovery_mask;
+        captive_holamap = original_map;
+        captive_reveal_destination = original_destination;
+        captive_native_reveal = original_reveal;
+        captive_reveal_update_ms = original_clock;
+    }
     free(puzzles);
     free(actors);
     free(restored);

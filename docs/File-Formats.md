@@ -366,6 +366,11 @@ movement cooldown as a little-endian 32-bit value. Version 4 and earlier
 extensions load with a zero cooldown. Values above the native maximum are
 rejected before the active game state is replaced.
 
+OST1 version 15 appends an optional 31-byte probe reveal checkpoint to
+version 14. It stores the animation position, step vector, remaining count,
+destination viewport, symbol selection and discovery mask in little-endian
+fields. Older OST1 versions remain readable.
+
 OCSV version 14 uses bit 7 of the cell-type byte to retain Captive's
 host-side visited-cell state. The remaining bits hold the cell type. Earlier
 versions have no visited-cell bit and remain readable. Continue and quickload
