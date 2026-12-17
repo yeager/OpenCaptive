@@ -735,6 +735,30 @@ static void test_flight_matches_restored_points(void) {
     assert(!captive_navigation_flight_matches_points(&flight, NULL));
 }
 
+static void test_flight_target_validation(void) {
+    uint16_t orbit[CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT] = {0};
+    orbit[32] = 0x4000u;
+    CaptiveNavigationFlight flight = {.active = true, .phase = 1u, .route_index = 1u,
+        .point_x = 100, .point_y = 200, .target_x = 100, .target_y = 200};
+    assert(captive_navigation_flight_matches_target(&flight, orbit));
+    flight.phase = 4u;
+    flight.target_y = 120;
+    assert(captive_navigation_flight_matches_target(&flight, orbit));
+    flight.phase = 6u;
+    assert(captive_navigation_flight_matches_target(&flight, orbit));
+    flight.orbit_leg_active = true;
+    flight.orbit_angle = 0x40u;
+    flight.target_x = 20;
+    flight.target_y = 200;
+    assert(captive_navigation_flight_matches_target(&flight, orbit));
+    ++flight.target_x;
+    assert(!captive_navigation_flight_matches_target(&flight, orbit));
+    --flight.target_x;
+    flight.orbit_angle = 0x41u;
+    assert(!captive_navigation_flight_matches_target(&flight, orbit));
+    assert(!captive_navigation_flight_matches_target(NULL, orbit));
+}
+
 static void test_authentic_linked_flight_route(void) {
     uint16_t direction_thresholds[CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT];
     uint16_t step_thresholds[CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT];
@@ -1006,6 +1030,7 @@ int main(int argc, char **argv) {
     test_generated_point_sets();
     test_navigation_seed_inventory();
     test_flight_matches_restored_points();
+    test_flight_target_validation();
     test_authentic_linked_flight_route();
     puts("All Captive navigation tests passed.");
     return 0;

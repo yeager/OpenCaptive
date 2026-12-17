@@ -762,7 +762,8 @@ static void captive_holamap_reset(GameState *gs) {
         gs->captive_saved_orbit_valid = 0u;
         gs->mode = STATE_HOLAMAP; /* Fall back safely if the route cannot be restored. */
         if (captive_transit_tables_valid && captive_holamap.navigation_points_valid &&
-            captive_navigation_flight_matches_points(&flight, &captive_holamap.navigation_points)) {
+            captive_navigation_flight_matches_points(&flight, &captive_holamap.navigation_points) &&
+            captive_navigation_flight_matches_target(&flight, captive_transit_tables.orbit_table)) {
             captive_native_flight = flight;
             captive_holamap.flight_target_index = flight.route_index;
             captive_native_flight_update_ms = SDL_GetTicks();
@@ -2357,7 +2358,9 @@ static bool captive_can_abandon_dungeon(const GameState *gs) {
         return false;
     const CaptiveNavigationFlight *flight = &gs->captive_saved_orbit;
     if (flight->phase != 6u || flight->route_index != gs->captive_route_index ||
-        !captive_navigation_flight_matches_points(flight, &captive_holamap.navigation_points))
+        !captive_transit_tables_valid ||
+        !captive_navigation_flight_matches_points(flight, &captive_holamap.navigation_points) ||
+        !captive_navigation_flight_matches_target(flight, captive_transit_tables.orbit_table))
         return false;
     return flight->route_index != 0u || gs->captive_gm_cx == 1u;
 }
@@ -2789,7 +2792,9 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
         CaptiveNavigationFlight flight = gs->captive_saved_orbit;
         if (flight.active && flight.phase == 6u &&
             (gs->captive_route_index || gs->captive_gm_cx == 1u) &&
-            captive_navigation_flight_matches_points(&flight, &captive_holamap.navigation_points)) {
+            captive_transit_tables_valid &&
+            captive_navigation_flight_matches_points(&flight, &captive_holamap.navigation_points) &&
+            captive_navigation_flight_matches_target(&flight, captive_transit_tables.orbit_table)) {
             captive_native_flight = flight;
             orbit_available = true;
         }
@@ -5541,6 +5546,9 @@ static bool captive_native_additional_route_check(
     unsigned updates = 0;
     uint16_t checked_phase = 0u;
     while (updates++ < 10000u) {
+        if (!captive_navigation_flight_matches_target(&captive_native_flight,
+                captive_transit_tables.orbit_table))
+            return captive_route_check_failure(index, "flight target mismatch");
         if (checked_phase != captive_native_flight.phase) {
             checked_phase = captive_native_flight.phase;
             if (!captive_route_check_flight_checkpoint(gs, &captive_native_flight,
@@ -5563,6 +5571,7 @@ static bool captive_native_additional_route_check(
         if (!captive_navigation_flight_update(&orbit, captive_transit_tables.direction_thresholds,
                 captive_transit_tables.step_thresholds, captive_transit_tables.orbit_table) ||
             !orbit.orbit_leg_active ||
+            !captive_navigation_flight_matches_target(&orbit, captive_transit_tables.orbit_table) ||
             !captive_route_check_flight_checkpoint(gs, &orbit, creatures, puzzles, index))
             return captive_route_check_failure(index, "orbit leg checkpoint continuity failed");
     }

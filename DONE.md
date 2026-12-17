@@ -5323,3 +5323,7 @@ that a subsequent press restores it.
 Current-format save previews now require a valid payload checksum. Updating a
 preview also refuses a damaged current-format save, preserving the file for
 recovery. Legacy saves remain supported by the full loader.
+
+Flight restoration now checks the target position against the route point and
+the local orbit table. The route audit checks each transit phase and an active
+orbit leg against the same calculation.

@@ -564,6 +564,25 @@ static int16_t flight_orbit_component(
     return navigation_signed_word((uint16_t)(product >> 16u));
 }
 
+bool captive_navigation_flight_matches_target(const CaptiveNavigationFlight *flight,
+    const uint16_t orbit_table[CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT]) {
+    if (!flight || !orbit_table || !flight->active || flight->phase < 1u ||
+        flight->phase > 6u || flight->route_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT)
+        return false;
+    uint16_t x = (uint16_t)flight->point_x, y = (uint16_t)flight->point_y;
+    if (flight->phase >= 3u && !flight->orbit_leg_active)
+        y = (uint16_t)(y - (flight->route_index && flight->route_index <= 50u ? 0x50u : 0x20u));
+    if (flight->orbit_leg_active) {
+        if (flight->phase != 6u || flight->orbit_angle > 0xFEu ||
+            (flight->orbit_angle & 1u)) return false;
+        uint16_t radius = flight->route_index && flight->route_index <= 50u ? 0x50u : 0x20u;
+        x = (uint16_t)(x - (uint16_t)flight_orbit_component(orbit_table, flight->orbit_angle, radius));
+        y = (uint16_t)(y - (uint16_t)flight_orbit_component(orbit_table,
+            (uint16_t)(flight->orbit_angle + 0x40u), radius));
+    }
+    return (uint16_t)flight->target_x == x && (uint16_t)flight->target_y == y;
+}
+
 static void flight_begin_orbit_leg(
     CaptiveNavigationFlight *flight,
     const uint16_t orbit_table[CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT]) {

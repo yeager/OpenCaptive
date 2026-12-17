@@ -276,6 +276,9 @@ bool captive_navigation_flight_start_from(
 /* Confirm that a saved flight belongs to the restored point table. */
 bool captive_navigation_flight_matches_points(const CaptiveNavigationFlight *flight,
     const CaptiveNavigationPointSets *points);
+/* Check the target against the orbit table after validating the route point. */
+bool captive_navigation_flight_matches_target(const CaptiveNavigationFlight *flight,
+    const uint16_t orbit_table[CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT]);
 /* A failed update leaves the flight checkpoint unchanged. */
 bool captive_navigation_flight_update(
     CaptiveNavigationFlight *flight,
