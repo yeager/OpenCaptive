@@ -10307,9 +10307,23 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native dungeon advanced while settings were open\n");
                     running = false; exit_status = 1; break;
                 }
-                const SDL_Keycode keys[] = {SDLK_F10};
-                pushed = captive_flow_push_keys(keys, 1u);
-                if (pushed) captive_flow_check_stage = 162u;
+                SDL_Event lost = {0};
+                lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+                pushed = SDL_PushEvent(&lost);
+                if (pushed) captive_flow_check_stage = 239u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 239u) {
+                if (gs.mode != STATE_PAUSE || !gs.paused || runtime_popup.open) {
+                    fprintf(stderr, "Focus loss left a hidden settings modal\n");
+                    running = false; exit_status = 1; break;
+                }
+                SDL_Event gained = {0};
+                gained.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = SDL_PushEvent(&gained) && captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 240u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 240u && gs.mode == STATE_GAME) {
+                captive_flow_check_stage = 162u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 162u && !runtime_popup.open) {
                 printf("Native dungeon settings suspension verified\n");
@@ -11220,6 +11234,9 @@ int main(int argc, char *argv[]) {
                  event.type == SDL_EVENT_WINDOW_MINIMIZED) &&
                 gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active &&
                 gs.mode == STATE_GAME && !gs.paused && !captive_live_session_active) {
+                /* The settings popup is only visible in gameplay. Close it
+                 * before pausing so it cannot consume the pause menu input. */
+                runtime_popup.open = false;
                 memcpy(pause_background, framebuffer, sizeof(pause_background));
                 pause_cursor = 0;
                 gs.mode = STATE_PAUSE;

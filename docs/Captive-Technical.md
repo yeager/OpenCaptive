@@ -4098,3 +4098,7 @@ resume a stopped runtime and that loading a checkpoint still recovers it.
 Idle return-clock ticks now preserve only bridge scratch space for rollback.
 The full game checkpoint is retained for ticks that can change the map.
 The local carving check also verifies rollback on an idle-clock scan failure.
+
+Losing window focus while dungeon settings are open closes the settings
+popup before pausing. The SDL flow check verifies that the pause menu
+remains usable when focus returns.
