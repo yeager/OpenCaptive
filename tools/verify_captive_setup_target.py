@@ -26,6 +26,8 @@ def main():
     parser.add_argument("dump", type=Path)
     parser.add_argument("segment", type=lambda s: int(s, 16))
     parser.add_argument("native_helper", type=Path)
+    parser.add_argument("--map-helper", type=Path,
+                        help="also compare the complete live map with native GM output")
     args = parser.parse_args()
     phase, params, target = read_setup_target(args.dump.read_bytes(), args.segment)
     if phase != 1 or params[2] != 2:
@@ -35,7 +37,13 @@ def main():
         [str(args.native_helper.resolve()), "--waypoint", *map(str, params)], text=True)
     native = tuple(map(int, result.split()))
     print(f"CAPPO setup target={target}, native waypoint={native}, GM words={params}")
-    return int(target != native)
+    if target != native:
+        return 1
+    if args.map_helper:
+        return subprocess.run([str(args.map_helper.resolve()), "--compare-gm",
+                               str(args.dump), f"{args.segment:X}", *map(str, params)],
+                              check=False).returncode
+    return 0
 
 
 if __name__ == "__main__":

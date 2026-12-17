@@ -1644,15 +1644,11 @@ PY
                 python3 tools/check_captive_navigation_phase.py --return-state \
                     "$tmp_dir/before-land.BIN"
             fi
-            send_live_scan 49
-            tools/check_captive_runtime_transition.py \
-                "$tmp_dir/before-land.BIN" "$tmp_dir/out/MEMDUMP.BIN" "keypad-9 land input"
-            land_state_line=$(python3 tools/check_captive_navigation_phase.py \
-                "$tmp_dir/out/MEMDUMP.BIN")
-            echo "$land_state_line"
-            land_action_state=$(read_land_action_state "$land_state_line")
+            # Install the breakpoint before sending the key. The input helper
+            # advances the guest timer, so the continuation can run before it
+            # returns to this shell.
             if [ "$trace_landing_transition" -eq 1 ]; then
-                echo "Arming CAPPO landing continuation at CS:0824:$landing_transition_offset after LAND acceptance"
+                echo "Arming CAPPO landing continuation at CS:0824:$landing_transition_offset before LAND input"
                 printf 'LANDTRACE:0824:%s\n' "$landing_transition_offset" >&3
                 for _ in $(seq 1 60); do
                     rg -qi "CAPPO landing-state breakpoint armed at 0824:$landing_transition_offset" \
@@ -1669,6 +1665,13 @@ PY
                     exit 1
                 }
             fi
+            send_live_scan 49
+            tools/check_captive_runtime_transition.py \
+                "$tmp_dir/before-land.BIN" "$tmp_dir/out/MEMDUMP.BIN" "keypad-9 land input"
+            land_state_line=$(python3 tools/check_captive_navigation_phase.py \
+                "$tmp_dir/out/MEMDUMP.BIN")
+            echo "$land_state_line"
+            land_action_state=$(read_land_action_state "$land_state_line")
             observed_post_land_ticks=0
             while [ "$observed_post_land_ticks" -lt "$post_land_ticks" ]; do
                 case "$land_action_state" in
@@ -2068,6 +2071,14 @@ PY
                     echo "CAPPO has no decodable active map and no authenticated GM dungeon handoff"
                 fi
             fi
+            if [ -n "${CAPPO_PRESERVE_LANDED_DUMP:-}" ]; then
+                if [ "$landed_runtime" -ne 1 ]; then
+                    echo "Cannot preserve a landed dump without an authenticated handoff" >&2
+                    exit 1
+                fi
+                preserve_runtime_snapshot "$tmp_dir/out/MEMDUMP.BIN" \
+                    "$CAPPO_PRESERVE_LANDED_DUMP"
+            fi
             if [ "${CAPPO_VERIFY_SETUP_TARGET:-0}" = 1 ]; then
                 if [ "$landed_runtime" -ne 1 ]; then
                     echo "Cannot verify setup target without an authenticated handoff" >&2
@@ -2075,7 +2086,8 @@ PY
                 fi
                 python3 tools/verify_captive_setup_target.py \
                     "$tmp_dir/out/MEMDUMP.BIN" "$navigation_ds" \
-                    "$build_dir/captive_gm_map_fingerprint"
+                    "$build_dir/captive_gm_map_fingerprint" \
+                    --map-helper "$build_dir/captive_map_dump"
             fi
             if [ -n "${CAPPO_PROBE_LANDED_SCANS:-}" ]; then
                 if [ "$landed_runtime" -ne 1 ]; then

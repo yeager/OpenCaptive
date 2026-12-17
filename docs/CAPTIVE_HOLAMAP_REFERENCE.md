@@ -1033,9 +1033,22 @@ and does not establish parity for every route or later mission.
 Set `CAPPO_REQUIRE_LANDING=1 CAPPO_VERIFY_SETUP_TARGET=1` when running
 `tools/verify_captive_target_route.sh` with a transit tick budget of
 3000 to compare the active phase-1 setup target after an authenticated
-handoff. The check fails for unsupported phases and selectors.
+handoff. The check also compares the live map's low seven bits with the
+native GM output using the observed handoff parameters. It fails for
+unsupported phases and selectors or a map mismatch.
+Set `CAPPO_PRESERVE_LANDED_DUMP` to an absolute path outside the repository
+to retain the authenticated checkpoint locally. The script refuses to retain
+it when the handoff gate has not passed. `CAPPO_TRACE_LANDING_TRANSITION=1`
+arms the configured breakpoint before sending LAND, since input pacing can
+otherwise pass the breakpoint before it is installed.
+
+A local point-1 run matched all 2,048 low-seven-bit cells, 2,019 full bytes,
+the landing position (23,18), and the setup target (22,22). The landing
+action still reported active, so this checkpoint does not verify campaign
+return or subsequent dungeon events.
 `tools/verify_captive_setup_target.py` can also inspect a local dump
-with its data segment and the built GM fingerprint helper.
+with its data segment and the built GM fingerprint helper. Supply
+`--map-helper` with the built `captive_map_dump` to compare map cells too.
 
 ### Chained return checks
 
