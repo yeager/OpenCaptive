@@ -8911,6 +8911,8 @@ int main(int argc, char *argv[]) {
                     break;
                 }
                 pushed = captive_flow_push_canvas_wheel(&renderer, 90.5f, 80.5f, 1.0f);
+                pushed = pushed && captive_flow_push_canvas_button(&renderer, 275.5f, 114.5f,
+                                                                  SDL_BUTTON_RIGHT);
                 if (pushed) captive_flow_check_stage = 118u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 118u && gs.mode == STATE_HOLAMAP) {
@@ -8922,6 +8924,15 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                if (!captive_disk_dialog.open || !captive_disk_dialog.saving || !gs.paused) {
+                    fprintf(stderr, "Native probe disk dialog failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 173u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 173u && !captive_disk_dialog.open) {
                 captive_flow_check_stage = 116u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 116u && gs.mode == STATE_HOLAMAP &&
@@ -10684,12 +10695,13 @@ int main(int argc, char *argv[]) {
                 event = key;
             }
 
-            /* Keep all navigation input out of the in-flight reveal, including
-             * wheel and drag handlers that run before the holomap switch.
-             * Disk shortcuts remain available for saving or loading. */
+            /* Suspend navigation during the reveal. Disk shortcuts remain
+             * available through the keyboard and the visible disk icon. */
             if (gs.mode == STATE_HOLAMAP && captive_native_reveal.active &&
                 !(event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
-                  (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)))
+                  (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)) &&
+                !(event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                  captive_disk_mouse_shortcut(&renderer, &event.button)))
                 continue;
             if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
                 event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F6 &&
