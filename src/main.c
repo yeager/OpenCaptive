@@ -2189,6 +2189,19 @@ static bool captive_can_abandon_dungeon(const GameState *gs) {
     return point.x == flight->point_x && point.y == flight->point_y;
 }
 
+/* Keep the visible pause rows and their mouse hit areas in sync. */
+static int captive_pause_option_count(const GameState *gs) {
+    return captive_can_recover_landing(gs) || captive_can_abandon_dungeon(gs) ? 4 : 3;
+}
+
+static int pause_option_at_y(float y, int count) {
+    for (int i = 0; i < count; ++i) {
+        int row_y = 90 + i * 20;
+        if (y >= row_y - 4 && y < row_y + 14) return i;
+    }
+    return -1;
+}
+
 static bool captive_abandon_dungeon_to_orbit(GameState *gs) {
     if (!captive_can_abandon_dungeon(gs) || gs->mode != STATE_PAUSE ||
         !captive_native_setup_route_valid(gs)) return false;
@@ -8290,7 +8303,10 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 144u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 144u && gs.mode == STATE_PAUSE) {
-                if (!gs.paused || gs.tick != captive_flow_focus_tick) {
+                if (!gs.paused || gs.tick != captive_flow_focus_tick ||
+                    pause_option_at_y(150.0f, 4) != 3 ||
+                    pause_option_at_y(150.0f, 3) != -1 ||
+                    pause_option_at_y(164.0f, 4) != -1) {
                     fprintf(stderr, "Native focus pause advanced the dungeon\n");
                     running = false; exit_status = 1; break;
                 }
@@ -10579,14 +10595,8 @@ int main(int argc, char *argv[]) {
                         float canvas_x, my;
                         if (!window_to_canvas(&renderer, event.motion.x, event.motion.y, &canvas_x, &my))
                             break;
-                        for (int i = 0; i < (captive_can_recover_landing(&gs) ||
-                                               captive_can_abandon_dungeon(&gs) ? 4 : 3); i++) {
-                            int iy = 90 + i * 20;
-                            if (my >= iy - 4 && my < iy + 14) {
-                                pause_cursor = i;
-                                break;
-                            }
-                        }
+                        int row = pause_option_at_y(my, captive_pause_option_count(&gs));
+                        if (row >= 0) pause_cursor = row;
                     } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                                event.button.button == SDL_BUTTON_LEFT) {
                         int canvas_height = (gs.game_type == GAME_LIBERATION && !lib_in_dungeon)
@@ -10594,14 +10604,7 @@ int main(int argc, char *argv[]) {
                         float canvas_x, my;
                         if (!window_to_canvas(&renderer, event.button.x, event.button.y, &canvas_x, &my))
                             break;
-                        int clicked = -1;
-                        for (int i = 0; i < (captive_can_recover_landing(&gs) ? 4 : 3); i++) {
-                            int iy = 90 + i * 20;
-                            if (my >= iy - 4 && my < iy + 14) {
-                                clicked = i;
-                                break;
-                            }
-                        }
+                        int clicked = pause_option_at_y(my, captive_pause_option_count(&gs));
                         if (clicked >= 0) {
                             pause_cursor = clicked;
                             goto pause_activate;
@@ -10616,8 +10619,7 @@ int main(int argc, char *argv[]) {
                                 if (pause_cursor > 0) pause_cursor--;
                                 break;
                             case SDLK_DOWN:
-                                if (pause_cursor < (captive_can_recover_landing(&gs) ||
-                                                    captive_can_abandon_dungeon(&gs) ? 3 : 2))
+                                if (pause_cursor < captive_pause_option_count(&gs) - 1)
                                     pause_cursor++;
                                 break;
                             case SDLK_RETURN:
@@ -11829,8 +11831,7 @@ int main(int argc, char *argv[]) {
                     captive_can_recover_landing(&gs)
                         ? (captive_isolated_orbit_available ? _("RETURN TO ORBIT") : _("RETURN TO HOLOMAP"))
                         : (gs.captive_gm_cx == 2u ? _("ABANDON LANDING") : _("ABANDON DUNGEON"))};
-                for (int i = 0; i < (captive_can_recover_landing(&gs) ||
-                                     captive_can_abandon_dungeon(&gs) ? 4 : 3); i++) {
+                for (int i = 0; i < captive_pause_option_count(&gs); i++) {
                     uint32_t c = (i == pause_cursor) ? 0xFFFFFF44 : 0xFF888888;
                     char buf[32];
                     snprintf(buf, sizeof(buf), "%s %s",
