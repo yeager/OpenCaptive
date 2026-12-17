@@ -11989,7 +11989,11 @@ int main(int argc, char *argv[]) {
                 captive_navigation_action_at((int)canvas_x, (int)canvas_y) !=
                     native_dungeon_held) {
                 native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
-            } else if (SDL_GetTicks() >= native_dungeon_next_ms) {
+            } else if (SDL_GetTicks() >= native_dungeon_next_ms &&
+                       gs.move_cooldown == 0u) {
+                /* A held movement button waits for the same committed
+                 * cooldown as a held keyboard key. Keep the deadline due
+                 * while waiting so the next step can run immediately. */
                 SDL_Event control = {0};
                 control.type = SDL_EVENT_KEY_DOWN;
                 control.key.key = captive_dungeon_control_key(native_dungeon_held);
