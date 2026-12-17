@@ -1057,6 +1057,17 @@ static void test_authentic_scale3_symbol_and_eight_point_callbacks(void) {
     assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 73U] == 0xFF4488CCU);
     assert(framebuffer[93U * DOS_VGA_FRAME_WIDTH + 76U] == 0xFF4488CCU);
 
+    /* Each set retains its decoded callback when the other table is absent. */
+    hm.eight_point_pattern_valid = false;
+    holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+    assert(framebuffer[93U * DOS_VGA_FRAME_WIDTH + 75U] == 0xFF4488CCU);
+    assert(framebuffer[93U * DOS_VGA_FRAME_WIDTH + 76U] == 0xFF000000U);
+    hm.eight_point_pattern_valid = true;
+    hm.six_point_pattern_valid = false;
+    holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+    assert(framebuffer[93U * DOS_VGA_FRAME_WIDTH + 75U] == 0xFF000000U);
+    assert(framebuffer[93U * DOS_VGA_FRAME_WIDTH + 76U] == 0xFF4488CCU);
+
     free(framebuffer);
     free(rgba);
 }

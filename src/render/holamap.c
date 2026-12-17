@@ -973,8 +973,7 @@ bool holamap_render_navigation_points(const Holamap *hm,
                       (hm->navigation.scale == 4u &&
                        hm->navigation_symbol_limit == 0x96U));
     bool scale3 = hm && hm->navigation.scale == 3u &&
-                  hm->six_point_pattern_valid &&
-                  hm->eight_point_pattern_valid &&
+                  (hm->six_point_pattern_valid || hm->eight_point_pattern_valid) &&
                   hm->navigation_symbol_mode != 0u &&
                   hm->navigation_symbol_limit == 0x97u;
     bool scale5 = hm && hm->navigation.scale == 5u &&
@@ -1184,6 +1183,11 @@ bool holamap_render_navigation_points(const Holamap *hm,
             continue;
         }
         if (scale3) {
+            if (!hm->six_point_pattern_valid) {
+                holamap_draw_work_point(framebuffer, fb_width, fb_height,
+                                        current[i].x, current[i].y, color);
+                continue;
+            }
             int16_t origin_x = (int16_t)current[i].x;
             int16_t origin_y = (int16_t)current[i].y;
             if (origin_x < -16 || origin_x > 159 ||
@@ -1298,6 +1302,11 @@ bool holamap_render_navigation_points(const Holamap *hm,
                                             projected_b[i].x, projected_b[i].y,
                                             set_b_color);
                 } else if (scale3) {
+                    if (!hm->eight_point_pattern_valid) {
+                        holamap_draw_work_point(framebuffer, fb_width, fb_height,
+                            projected_b[i].x, projected_b[i].y, set_b_color);
+                        continue;
+                    }
                     int16_t origin_x = (int16_t)projected_b[i].x;
                     int16_t origin_y = (int16_t)projected_b[i].y;
                     if (origin_x < -16 || origin_x > 159 ||

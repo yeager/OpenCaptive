@@ -1347,3 +1347,6 @@ does not reproduce the missing symbol shapes or labels.
 When symbol patterns are available, scales 2, 4 and 5 retain their decoded
 symbols even if the corresponding label data is unavailable. The missing
 labels are omitted until their tables are loaded.
+At scale 3 the two point sets use separate pattern tables. Each available
+pattern is drawn independently, with a single projected pixel for a set whose
+pattern is missing.
