@@ -1557,3 +1557,9 @@ Seeds 6–17 each passed all ten marked routes with save/load, live setup,
 phase-three return or direct edge return, and boundary recovery. This adds
 120 verified route cases. The separate seed 65535 failures remain open.
 These runs cover Mission 0001 and do not establish full campaign completion.
+
+Seeds 18–33 exposed a landing-audit classification error. Seed 22 route 123
+starts beside a locked iris. The audit now opens the panel through the native
+click handler and verifies movement on a copy before declaring a landing
+isolated. Its save/load and setup checks pass. Pending runtime events remain
+open for seed 22 route 23 and seed 30 route 8.

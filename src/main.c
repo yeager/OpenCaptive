@@ -5765,9 +5765,47 @@ static bool captive_native_additional_route_check(
             return true;
         }
     }
-    for (int i = 0; i < 4; ++i)
-        if (game_state_can_enter_after_opening_door(gs, dx[i], dy[i]))
-            return captive_route_check_failure(index, "landing requires opening an adjacent door");
+    /* Doors and irises can provide an exit after interaction. Exercise the
+     * interaction and movement on a copy before classifying a landing as
+     * isolated. The original checkpoint remains unchanged. */
+    for (unsigned d = 0u; d < 4u; ++d) {
+        int x = gs->party_x + dx[d], y = gs->party_y + dy[d];
+        if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
+            combat_cell_occupied(creatures, 0, x, y)) continue;
+        bool door = game_state_can_enter_after_opening_door(gs, dx[d], dy[d]);
+        if (!door && !captive_native_can_pass_iris(gs, dx[d], dy[d])) continue;
+        GameState *opened = malloc(sizeof(*opened));
+        if (!opened) return captive_route_check_failure(index, "iris probe allocation failed");
+        *opened = *gs;
+        game_state_turn_party(opened, (int)d - (int)opened->party_dir);
+        bool ok;
+        if (door) ok = game_state_captive_open_door(opened);
+        else {
+            unsigned iris = opened->levels[0].cells[y][x].captive_iris_index - 1u;
+            uint16_t record = (uint16_t)(((iris & 15u) << 12u) | (iris >> 4u));
+            uint8_t sequence[4];
+            ok = captive_iris_sequence_from_record(record, sequence);
+            for (unsigned i = 0u; ok && i < 4u; ++i) {
+                int canvas_x, canvas_y;
+                bool accepted = false;
+                ok = captive_iris_canvas_point(opened, x, y, sequence[i], &canvas_x, &canvas_y) &&
+                    captive_native_iris_click(opened, canvas_x, canvas_y, x, y, sequence[i],
+                                              &accepted) && accepted;
+            }
+        }
+        if (ok) ok = game_state_move_party_guarded(opened, dx[d], dy[d],
+                          puzzle_destination_occupied, creatures) &&
+                     opened->party_x == x && opened->party_y == y;
+        free(opened);
+        if (!ok) return captive_route_check_failure(index, "landing panel passage failed");
+        if (setup_check_failed) return captive_route_check_failure(index, "static setup walk failed");
+        if (!captive_route_check_save_roundtrip(gs, creatures, puzzles, index))
+            return captive_route_check_failure(index, "save/load round trip failed");
+        if (getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR"))
+            printf("Native point %u save/load round trip passed\n", index);
+        printf("Native point %u landing panel passage verified\n", index);
+        return true;
+    }
     /* Report the immediate boundary without exporting map data. This makes
      * an isolated landing distinguishable from a failed movement probe. */
     for (unsigned d = 0u; d < 4u; ++d) {
