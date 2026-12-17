@@ -104,6 +104,7 @@ typedef struct {
 typedef struct {
     uint64_t last_update_ms;
     uint32_t remainder_ms;
+    bool initialized;
 } GameMoveCooldownClock;
 
 typedef struct {

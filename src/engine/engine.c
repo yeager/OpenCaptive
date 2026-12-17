@@ -726,13 +726,16 @@ void game_state_update_native_move_cooldown(GameState *gs,
     if (!clock) return;
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->mode != STATE_GAME ||
         gs->paused || gs->num_levels <= 0 || gs->move_cooldown == 0) {
+        clock->initialized = false;
         clock->last_update_ms = now_ms;
         clock->remainder_ms = 0;
         return;
     }
 
-    if (clock->last_update_ms == 0 || now_ms < clock->last_update_ms) {
+    if (!clock->initialized || now_ms < clock->last_update_ms) {
+        clock->initialized = true;
         clock->last_update_ms = now_ms;
+        clock->remainder_ms = 0u;
         return;
     }
 
@@ -745,7 +748,10 @@ void game_state_update_native_move_cooldown(GameState *gs,
         game_state_tick_move_cooldown(gs);
         clock->remainder_ms -= 16u;
     }
-    if (gs->move_cooldown == 0) clock->remainder_ms = 0;
+    if (gs->move_cooldown == 0) {
+        clock->remainder_ms = 0;
+        clock->initialized = false;
+    }
 }
 
 static bool restore_captive_iris_records(DungeonLevel *level,

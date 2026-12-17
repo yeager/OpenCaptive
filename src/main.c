@@ -12888,6 +12888,7 @@ int main(int argc, char *argv[]) {
                 captive_password_dialog.result == CAPTIVE_DIALOG_OPEN)) {
                 captive_native_move_clock.last_update_ms = SDL_GetTicks();
                 captive_native_move_clock.remainder_ms = 0u;
+                captive_native_move_clock.initialized = false;
             } else {
                 game_state_update_native_move_cooldown(
                     &gs, &captive_native_move_clock, SDL_GetTicks());

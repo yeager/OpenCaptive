@@ -5418,3 +5418,7 @@ effects and changes to the gate outside level entry still need implementation.
 Save/load integration now verifies the placement gate in a real dungeon save
 and checks the clear default when loading a legacy snapshot. Runtime continuity
 checks also compare deferred placement boundaries after loading.
+
+The host movement cooldown clock now reanchors after pause, idle and clock
+rewind. Tests cover a zero timestamp and ensure paused time cannot advance
+movement cooldown.
