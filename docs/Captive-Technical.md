@@ -3830,3 +3830,10 @@ between 1 and 10. Native transit initialization sets it to 1 and the
 adaptive update resets it to 10 or decrements it. Invalid delays can hold
 the adaptive cadence for thousands of updates. Save/load tests cover
 rejection on write and on reading a damaged checkpoint.
+
+### Movement on cells without GM provenance
+
+An active native dungeon now applies the CAPPO cell-code movement gate even
+when a cell has no GM provenance. This includes directional codes and live
+markers. Legacy maps without an active runtime retain their previous behavior.
+The movement tests cover both modes.

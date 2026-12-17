@@ -474,7 +474,8 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
          * dispatching its cell status. */
         if (raw & 0x80u) return false;
     }
-    if (destination_cell->gm_source_type != UINT16_MAX &&
+    if ((destination_cell->gm_source_type != UINT16_MAX ||
+         (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active)) &&
         (gs->game_type == GAME_CAPTIVE
             ? captive_gm_cell_blocks_step(raw, dx, dy)
             : captive_gm_cell_is_blocked(destination_cell->captive_code))) {

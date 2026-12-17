@@ -667,7 +667,7 @@ static void test_native_party_marker_underlay(void) {
     MapCell *unknown = &gs.levels[0].cells[3][5];
     unknown->gm_source_type = UINT16_MAX;
     unknown->type = CELL_FLOOR;
-    unknown->captive_code = 0u;
+    unknown->captive_code = 0x20u;
     c->type = CELL_FLOOR;
     c->captive_code = 0x20u;
     unknown->flags |= 0x80u;
@@ -2491,6 +2491,32 @@ static void test_captive_direct_steps_use_live_marker(void) {
     }
 }
 
+static void test_live_steps_without_gm_provenance(void) {
+    static GameState gs;
+    game_state_init(&gs, GAME_CAPTIVE, 1);
+    gs.num_levels = 1;
+    gs.party_x = gs.party_y = 10;
+    MapCell *target = &gs.levels[0].cells[10][11];
+    target->type = CELL_FLOOR;
+    target->gm_source_type = UINT16_MAX;
+    target->flags = 0u;
+    gs.captive_runtime_active = 1u;
+    target->captive_code = 0x2Eu;
+    assert(!game_state_can_move_party(&gs, 1, 0));
+    target->captive_code = 0x20u;
+    assert(game_state_can_move_party(&gs, 1, 0));
+    target->captive_code = 0x39u;
+    assert(!game_state_can_move_party(&gs, 1, 0));
+    target->captive_code = 0x38u;
+    assert(game_state_can_move_party(&gs, 1, 0));
+    target->flags = 0x80u;
+    assert(!game_state_can_move_party(&gs, 1, 0));
+    gs.captive_runtime_active = 0u;
+    target->captive_code = 0x2Eu;
+    target->flags = 0u;
+    assert(game_state_can_move_party(&gs, 1, 0));
+}
+
 static void test_captive_openable_door_exit(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs);
@@ -2759,6 +2785,7 @@ static void test_optional_local_cappo_handoff(void) {
 }
 
 int main(void) {
+    test_live_steps_without_gm_provenance();
     test_optional_local_cappo_handoff();
     test_captive_probe_discovery();
     test_captive_landing_recovery_uses_generated_position();
