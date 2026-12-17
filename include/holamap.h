@@ -153,6 +153,10 @@ void holamap_reveal_base(Holamap *hm, int base_idx);
 void holamap_render(const Holamap *hm, uint32_t *framebuffer,
                     int fb_width, int fb_height);
 /* Overlay the CAPPO probe polyline on the already rendered map. */
+/* Draw CFDE's ship and optional phase-1/2 destination on the map work area. */
+void holamap_render_flight_markers(const Holamap *hm,
+    const CaptiveCappoFlightStyle *style, const CaptiveNavigationFlight *flight,
+    uint32_t *framebuffer, int width, int height);
 void holamap_render_probe_reveal(const Holamap *hm,
     const CaptiveNavigationReveal *reveal, const CaptiveCappoRevealStyle *style,
     uint32_t *framebuffer, int fb_width, int fb_height);

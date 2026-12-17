@@ -130,6 +130,7 @@ static bool captive_native_flight_active;
 static uint64_t captive_native_flight_update_ms;
 static CaptiveNavigationReveal captive_native_reveal;
 static CaptiveCappoRevealStyle captive_reveal_style;
+static CaptiveCappoFlightStyle captive_flight_style;
 static Holamap captive_reveal_destination;
 static uint64_t captive_reveal_update_ms;
 static unsigned char *captive_holamap_reference;
@@ -805,6 +806,7 @@ static void captive_load_navigation_points(const DataVFS *vfs) {
     captive_runtime_module = NULL;
     captive_runtime_module_size = 0u;
     memset(&captive_reveal_style, 0, sizeof(captive_reveal_style));
+    memset(&captive_flight_style, 0, sizeof(captive_flight_style));
     if (vfs) captive_load_reference_frames(vfs->data_path);
     captive_load_audio_tables(vfs);
     captive_starting_energy_valid = false;
@@ -848,6 +850,8 @@ static void captive_load_navigation_points(const DataVFS *vfs) {
         captive_runtime_module_size = module_size;
         (void)captive_cappo_reveal_style_from_module(module, module_size,
                                                      &captive_reveal_style);
+        (void)captive_cappo_flight_style_from_module(module, module_size,
+                                                     &captive_flight_style);
     } else {
         (void)captive_cappo_descriptors_load(NULL, 0u);
     }
@@ -13065,6 +13069,9 @@ int main(int argc, char *argv[]) {
                 else
                     holamap_render(&captive_holamap, framebuffer,
                                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                if (!captive_live_session_active)
+                    holamap_render_flight_markers(&captive_holamap, &captive_flight_style,
+                        NULL, framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                 if (!captive_live_session_active && !captive_holamap_reference) {
                     draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                         CAPTIVE_ORIGINAL_HEIGHT, 160, 45, _("NAVIGATION"), 0xffccccccu, 1);
@@ -13105,13 +13112,14 @@ int main(int argc, char *argv[]) {
                             framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                             CAPTIVE_ORIGINAL_HEIGHT);
                     else if (captive_native_flight_active) {
-                        /* CAPPO holds the Holomap surface while the route is
-                         * in transit. Keep that real reference visible and
-                         * publish its original route-accepted message; do not
-                         * invent a moving ship or intermediate VGA frames. */
+                        /* CFDE plots the live ship and the initial destination
+                         * on the holomap while the route is in transit. */
                         holamap_render(&captive_holamap, framebuffer,
                                        CAPTIVE_ORIGINAL_WIDTH,
                                        CAPTIVE_ORIGINAL_HEIGHT);
+                        holamap_render_flight_markers(&captive_holamap, &captive_flight_style,
+                            &captive_native_flight, framebuffer,
+                            CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                         draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                                          CAPTIVE_ORIGINAL_HEIGHT, 64, 179,
                                          "FLIGHT PATH SET", 0xFF00FF00, 1);

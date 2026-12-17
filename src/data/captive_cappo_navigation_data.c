@@ -40,6 +40,25 @@ static uint16_t read_u16(const uint8_t *bytes) {
     return (uint16_t)(bytes[0] | ((uint16_t)bytes[1] << 8));
 }
 
+bool captive_cappo_flight_style_from_module(const uint8_t *module, size_t size,
+    CaptiveCappoFlightStyle *style) {
+    const size_t at = (size_t)CAPPO_NAVIGATION_DGROUP * 16u + 0xC532u;
+    if (!module || !style || at > size || size - at < 9u * 4u ||
+        size <= 0x10ADu + 0x0Au) return false;
+    CaptiveCappoFlightStyle result = {0};
+    result.ship = (CaptiveNavigationPoint){(int16_t)read_u16(module + at),
+        (int16_t)read_u16(module + at + 2u)};
+    for (size_t i = 0; i < 8u; ++i) {
+        const uint8_t *p = module + at + 4u + i * 4u;
+        result.target[i] = (CaptiveNavigationPoint){(int16_t)read_u16(p),
+            (int16_t)read_u16(p + 2u)};
+    }
+    result.palette_index = (uint8_t)(16u + (module[0x10ADu + 0x0Au] >> 4u));
+    result.valid = true;
+    *style = result;
+    return true;
+}
+
 bool captive_cappo_reveal_style_from_module(const uint8_t *module, size_t size,
     CaptiveCappoRevealStyle *style) {
     const size_t at = (size_t)CAPPO_NAVIGATION_DGROUP * 16u + 0xC79Au;

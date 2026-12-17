@@ -37,6 +37,17 @@ typedef struct {
 bool captive_cappo_reveal_style_from_module(const uint8_t *module, size_t size,
     CaptiveCappoRevealStyle *style);
 
+typedef struct {
+    CaptiveNavigationPoint ship;
+    CaptiveNavigationPoint target[8];
+    uint8_t palette_index;
+    bool valid;
+} CaptiveCappoFlightStyle;
+
+/* CFDE draws the ship and, during phases 1 and 2, the target from C532/C536. */
+bool captive_cappo_flight_style_from_module(const uint8_t *module, size_t size,
+    CaptiveCappoFlightStyle *style);
+
 /* Decode the four initial energy pairs from the authenticated local EXE.
  * Values retain CAPPO's eight fractional bits. */
 bool captive_cappo_starting_energy_from_exe(

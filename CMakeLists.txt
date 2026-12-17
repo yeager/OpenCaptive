@@ -581,6 +581,7 @@ add_test(NAME captive_landing_event COMMAND test_captive_landing_event)
 
 add_executable(test_holamap tests/test_holamap.c
     src/engine/captive_landing.c src/engine/captive_navigation.c
+    src/data/captive_cappo_navigation_data.c src/data/sha256.c
     src/engine/captive_navigation_labels.c
     src/render/holamap.c src/engine/captive_data.c
     src/data/captive_dos_map.c src/data/dos_vga_reference.c

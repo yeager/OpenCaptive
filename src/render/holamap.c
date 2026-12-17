@@ -774,6 +774,33 @@ static void holamap_draw_work_point(uint32_t *framebuffer, int fb_width,
                 (size_t)frame_x] = color;
 }
 
+static void holamap_draw_flight_shape(const Holamap *hm,
+    const CaptiveNavigationPoint *shape, size_t count, int16_t world_x,
+    int16_t world_y, uint32_t color, uint32_t *framebuffer, int width, int height) {
+    uint16_t x = (uint16_t)(holamap_arithmetic_shift(world_x, hm->navigation.scale) +
+                            hm->navigation.x);
+    uint16_t y = (uint16_t)(holamap_arithmetic_shift(world_y, hm->navigation.scale) +
+                            hm->navigation.y);
+    for (size_t i = 0; i < count; ++i)
+        holamap_draw_work_point(framebuffer, width, height,
+            (uint16_t)(x + shape[i].x), (uint16_t)(y + shape[i].y), color);
+}
+
+void holamap_render_flight_markers(const Holamap *hm,
+    const CaptiveCappoFlightStyle *style, const CaptiveNavigationFlight *flight,
+    uint32_t *framebuffer, int width, int height) {
+    if (!hm || !style || !style->valid || style->palette_index >= PL5_COLORS ||
+        !framebuffer || width != DOS_VGA_FRAME_WIDTH || height != DOS_VGA_FRAME_HEIGHT ||
+        hm->navigation.scale > 8u) return;
+    uint32_t color = pl5_default_palette[style->palette_index];
+    holamap_draw_flight_shape(hm, &style->ship, 1u,
+        (int16_t)(hm->ship_world_x_16_16 >> 16u),
+        (int16_t)(hm->ship_world_y_16_16 >> 16u), color, framebuffer, width, height);
+    if (flight && flight->active && (flight->phase == 1u || flight->phase == 2u))
+        holamap_draw_flight_shape(hm, style->target, 8u, flight->target_x,
+            flight->target_y, color, framebuffer, width, height);
+}
+
 static void holamap_native_background(uint32_t *framebuffer, int width, int height) {
     for (size_t i = 0; i < (size_t)width * (size_t)height; ++i)
         framebuffer[i] = 0xff000000u;

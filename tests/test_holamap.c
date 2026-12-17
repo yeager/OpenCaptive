@@ -6,6 +6,41 @@
 #include <stdlib.h>
 #include <string.h>
 
+static void test_flight_markers(void) {
+    const size_t at = 0x0e3fu * 16u + 0xc532u;
+    uint8_t *module = calloc(at + 36u, 1u);
+    assert(module);
+    module[at] = 2u;
+    module[at + 2u] = 0xffu;
+    module[at + 3u] = 0xffu;
+    module[at + 4u] = 1u;
+    module[at + 6u] = 2u;
+    CaptiveCappoFlightStyle style;
+    assert(!captive_cappo_flight_style_from_module(module, at + 35u, &style));
+    assert(captive_cappo_flight_style_from_module(module, at + 36u, &style));
+    assert(style.ship.x == 2 && style.ship.y == -1);
+    assert(style.target[0].x == 1 && style.target[0].y == 2);
+    free(module);
+    static uint32_t frame[320 * 200];
+    memset(frame, 0, sizeof(frame));
+    style.palette_index = 2;
+    for (size_t i = 1; i < 8; ++i) style.target[i] = (CaptiveNavigationPoint){1000, 1000};
+    Holamap hm;
+    holamap_init(&hm, 0);
+    hm.navigation.scale = 2;
+    hm.ship_world_x_16_16 = 0xfffc0000u;
+    hm.ship_world_y_16_16 = 0;
+    CaptiveNavigationFlight flight = {.active = true, .phase = 2, .target_x = 8, .target_y = 4};
+    holamap_render_flight_markers(&hm, &style, &flight, frame, 320, 200);
+    assert(frame[90 * 320 + 76] == pl5_default_palette[2]);
+    assert(frame[94 * 320 + 78] == pl5_default_palette[2]);
+    memset(frame, 0, sizeof(frame));
+    flight.phase = 3;
+    holamap_render_flight_markers(&hm, &style, &flight, frame, 320, 200);
+    assert(frame[90 * 320 + 76] == pl5_default_palette[2]);
+    assert(frame[94 * 320 + 78] == 0);
+}
+
 static void test_probe_reveal_overlay(void) {
     Holamap hm;
     holamap_init(&hm, 0u);
@@ -1392,6 +1427,7 @@ static int lookup_rows(void) {
 }
 
 int main(int argc, char **argv) {
+    test_flight_markers();
     test_probe_reveal_overlay();
     if (argc == 2 && strcmp(argv[1], "--lookup") == 0) return lookup_rows();
     if (argc != 1) return 2;
