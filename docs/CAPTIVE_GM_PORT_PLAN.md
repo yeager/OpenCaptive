@@ -934,3 +934,10 @@ a fallback because the previous format omitted the underlay.
 The route save check compares the live marker plane and instance bindings
 after loading. It also compares the marker plane after the same movement
 on the original and restored states.
+
+### Native tick transactions
+
+The live loop commits the game tick and spawn mode word together with each
+successful scan. If a scan encounters an unsupported event or fails, both
+counters return to their previous values. Earlier successful scans in the same
+host frame remain committed. Tests cover both outcomes.

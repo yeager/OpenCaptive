@@ -156,3 +156,20 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_scan(GameState *gs,
     return game_state_captive_runtime_scan_with_actors(gs, bridge, module,
         module_size, source_high, step, NULL);
 }
+
+CaptiveDungeonBridgeResult game_state_captive_runtime_advance_tick(GameState *gs,
+    CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
+    uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors) {
+    if (!gs) return CAPTIVE_BRIDGE_INVALID;
+    uint16_t mode_word = gs->captive_runtime.schedule.clock.mode_word;
+    uint32_t tick = gs->tick;
+    ++gs->tick;
+    ++gs->captive_runtime.schedule.clock.mode_word;
+    CaptiveDungeonBridgeResult result = game_state_captive_runtime_scan_recoverable(
+        gs, bridge, module, module_size, source_high, step, actors);
+    if (result != CAPTIVE_BRIDGE_DONE) {
+        gs->tick = tick;
+        gs->captive_runtime.schedule.clock.mode_word = mode_word;
+    }
+    return result;
+}

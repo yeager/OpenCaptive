@@ -8488,18 +8488,18 @@ int main(int argc, char *argv[]) {
         if (!captive_live_session_active && gs.captive_runtime_active &&
             gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME && !gs.paused) {
             uint32_t elapsed_ticks = gs.tick - previous_native_tick;
+            gs.tick = previous_native_tick;
             for (uint32_t i = 0u; i < elapsed_ticks; ++i) {
                 if (!captive_dungeon_bridge)
                     captive_dungeon_bridge = calloc(1u, sizeof(*captive_dungeon_bridge));
                 CaptiveDungeonRuntimeStep step;
-                ++gs.captive_runtime.schedule.clock.mode_word;
                 /* The normal placement scratch byte in the authenticated
                  * module is retained by CAPPO's 99C5 path. */
                 size_t scratch = 0x0E3Fu * 16u + 0xA16Cu;
                 CaptiveDungeonBridgeResult result = CAPTIVE_BRIDGE_INVALID;
                 if (captive_dungeon_bridge && captive_runtime_module &&
                     scratch < captive_runtime_module_size)
-                    result = game_state_captive_runtime_scan_recoverable(&gs, captive_dungeon_bridge,
+                    result = game_state_captive_runtime_advance_tick(&gs, captive_dungeon_bridge,
                         captive_runtime_module, captive_runtime_module_size,
                         captive_runtime_module[scratch], &step, &creatures);
                 if (result != CAPTIVE_BRIDGE_DONE) {

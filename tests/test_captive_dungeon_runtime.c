@@ -116,6 +116,13 @@ static void test_game_state_bridge(void) {
     assert(memcmp(&original, &gs->captive_runtime, sizeof(original)) == 0);
     assert(memcmp(&original_level, &gs->levels[0], sizeof(original_level)) == 0);
     assert(memcmp(&original_actors, &actors, sizeof(actors)) == 0);
+    uint32_t original_tick = gs->tick;
+    assert(game_state_captive_runtime_advance_tick(gs, bridge, module, 0x19000u,
+        0u, &step, &actors) == CAPTIVE_BRIDGE_EVENT);
+    assert(gs->tick == original_tick);
+    assert(memcmp(&original, &gs->captive_runtime, sizeof(original)) == 0);
+    assert(memcmp(&original_level, &gs->levels[0], sizeof(original_level)) == 0);
+    assert(memcmp(&original_actors, &actors, sizeof(actors)) == 0);
     uint8_t snapshot[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
     assert(captive_dungeon_runtime_encode(&gs->captive_runtime, snapshot, sizeof(snapshot)));
     size_t events = 0u;
@@ -128,6 +135,14 @@ static void test_game_state_bridge(void) {
         assert(captive_dungeon_runtime_acknowledge(&gs->captive_runtime));
     }
     assert(events == count && !gs->captive_runtime.schedule.scanning);
+    /* Finish an already scanned schedule to exercise a committed tick. */
+    gs->captive_runtime.schedule.scanning = true;
+    gs->captive_runtime.schedule.cursor = gs->captive_runtime.schedule.size - 4u;
+    uint16_t mode_word = gs->captive_runtime.schedule.clock.mode_word;
+    assert(game_state_captive_runtime_advance_tick(gs, bridge, module, 0x19000u,
+        0u, &step, &actors) == CAPTIVE_BRIDGE_DONE);
+    assert(gs->tick == original_tick + 1u);
+    assert(gs->captive_runtime.schedule.clock.mode_word == (uint16_t)(mode_word + 1u));
     free(module); free(work); free(bridge); free(gs);
 }
 
