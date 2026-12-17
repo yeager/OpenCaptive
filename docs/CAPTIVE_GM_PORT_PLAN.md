@@ -1294,6 +1294,11 @@ orbit. The previous surface route word is retained across navigation saves.
 The special base's original endgame sequence and uninterrupted campaign
 completion still require verification and implementation.
 
+The reserved base also handles the selector-one special-counter seed advance.
+Its generated world retains the original GM seed after navigation advances.
+The route check exercises the counter boundary and saves and restores the
+older orbit token with the newer navigation seed.
+
 ### Navigation return counter
 
 The native return path retains CAPPO's marked counter across reentry and

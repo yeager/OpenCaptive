@@ -20,6 +20,10 @@ printf '%s\n' "$output" | grep -qF 'Alternate native landing transaction verifie
     echo 'Alternate native landing was not verified' >&2
     exit 1
 }
+printf '%s\n' "$output" | grep -qF 'Reserved landing, seed advance and saved orbit verified' || {
+    echo 'Reserved destination seed transition was not verified' >&2
+    exit 1
+}
 for route in 1 43 108 124; do
     output=$(OPEN_CAPTIVE_VERIFY_SETUP_WALK=1 OPEN_CAPTIVE_VERIFY_LIVE_WALK=1 \
     OPEN_CAPTIVE_VERIFY_REENTRY_TICKS=1 \

@@ -2198,10 +2198,9 @@ static bool captive_native_setup_route_valid(const GameState *gs) {
     if (!gs || !captive_navigation_points_valid || gs->mission_seed > UINT16_MAX)
         return false;
     if (!gs->captive_route_index && gs->captive_gm_cx == 1u) {
-        CaptiveNavigationGmHandoff reserved;
-        return captive_navigation_reserved_handoff((uint16_t)gs->mission_seed,
-            gs->captive_marked_count, gs->captive_gm_bx, &reserved) &&
-            reserved.ax == gs->captive_gm_ax && reserved.dx == gs->captive_gm_dx;
+        /* The generated base retains its original seed even when the
+         * navigation seed advances during a special return. */
+        return gs->captive_gm_ax == (uint16_t)(gs->captive_gm_dx * 11u + 10u);
     }
     CaptiveNavigationPointSets points;
     CaptiveNavigationGmHandoff handoff = {gs->captive_gm_ax, gs->captive_gm_bx,
@@ -2385,6 +2384,7 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
     uint16_t phase;
     switch (gs->captive_gm_cx) {
         case 0u: phase = 3u; break;
+        case 1u: phase = 3u; break;
         case 2u: phase = 1u; break;
         case 6u: phase = 2u; break;
         default: return true;
@@ -3280,6 +3280,8 @@ static bool captive_native_view_check(const GameState *gs, const TextureAtlas *a
     return false;
 }
 
+static bool captive_route_check_abandoned_orbit_save(const GameState *gs, uint16_t index);
+
 /* End-to-end native Mission 0001 check. This diagnostic deliberately drives
  * the same recovered transform, route resolver, flight update and LAND gate
  * used by the interactive event loop. Every map move below is a normal
@@ -3403,10 +3405,25 @@ static bool captive_native_route_check(GameState *gs,
                 bool moved = false;
                 for (unsigned d = 0u; reserved_ok && !moved && d < 4u; ++d)
                     moved = game_state_move_party(&check->game, dx[d], dy[d]);
+                if (reserved_ok && moved) {
+                    uint16_t old_seed = (uint16_t)check->game.mission_seed;
+                    check->game.captive_runtime.navigation_dirty = 0xffu;
+                    check->game.captive_runtime.special_counter = 40u;
+                    bool reentered = false;
+                    reserved_ok = captive_native_dispatch_special(&check->game, &check->actors,
+                        &check->puzzles, &check->map, &reentered) && !reentered &&
+                        check->game.mission_seed == (uint16_t)(old_seed + 1u) &&
+                        !check->game.captive_marked_count &&
+                        check->game.captive_gm_dx == old_seed &&
+                        captive_native_setup_route_valid(&check->game) &&
+                        captive_route_check_save_roundtrip(&check->game, &check->actors,
+                            &check->puzzles, 0u);
+                }
                 check->game.mode = STATE_PAUSE;
                 check->game.paused = true;
                 reserved_ok = reserved_ok && moved && captive_abandon_dungeon_to_orbit(&check->game) &&
-                    check->game.mode == STATE_ORBIT && !check->game.paused;
+                    check->game.mode == STATE_ORBIT && !check->game.paused &&
+                    captive_route_check_abandoned_orbit_save(&check->game, 0u);
             }
             if (!reserved_ok) fprintf(stderr, "Reserved landing check failed: %s\n",
                 failure ? failure : "state or save validation");
@@ -3418,6 +3435,7 @@ static bool captive_native_route_check(GameState *gs,
         captive_native_flight_update_ms = saved_time;
         free(check);
         if (!reserved_ok) return false;
+        printf("Reserved landing, seed advance and saved orbit verified\n");
     }
     captive_native_flight.route_index = 43u;
     CaptiveLandingStatus status = captive_native_landing_status(
@@ -3555,6 +3573,7 @@ static bool captive_route_check_abandoned_orbit_save(const GameState *gs,
         load_game(loaded, actors, puzzles, path) &&
         loaded->mode == STATE_ORBIT && loaded->num_levels == 0 &&
         !loaded->captive_runtime_active && !loaded->captive_route_index &&
+        loaded->mission_seed == gs->mission_seed && loaded->captive_gm_bx == gs->captive_gm_bx &&
         loaded->captive_navigation_snapshot.valid && loaded->captive_saved_orbit_valid &&
         captive_flight_states_equal(&loaded->captive_saved_orbit, &captive_native_flight);
     free(puzzles); free(actors); free(loaded);

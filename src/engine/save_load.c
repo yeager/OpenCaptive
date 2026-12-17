@@ -236,8 +236,8 @@ static bool valid_saved_orbit_context(const GameState *gs,
          (flight->phase == 6u && gs->game_type == GAME_CAPTIVE && gs->num_levels == 1 &&
           gs->captive_route_index == flight->route_index &&
           (flight->route_index ||
-           (gs->captive_gm_cx == 1u && gs->captive_gm_dx == gs->mission_seed &&
-            gs->captive_gm_ax == (uint16_t)(gs->mission_seed * 11u + 10u)))));
+           (gs->captive_gm_cx == 1u &&
+            gs->captive_gm_ax == (uint16_t)(gs->captive_gm_dx * 11u + 10u)))));
 }
 
 static bool write_saved_orbit(FILE *f, const GameState *gs) {

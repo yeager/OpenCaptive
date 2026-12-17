@@ -181,7 +181,7 @@ def verify_dispatch(module, lib, rng):
     print(f"CAPPO return dispatcher matched 1000 states and {len(edge_cases)} edge continuations")
 
 
-def verify_special_counter_sequence(module, lib):
+def verify_special_counter_sequence(module, lib, reserved=False):
     """Compare successive dirty dispatches through the counter boundary.
 
     External refresh routines are intercepted at the existing dispatcher
@@ -190,8 +190,10 @@ def verify_special_counter_sequence(module, lib):
     dispatch = lib.captive_navigation_return_dispatch
     dispatch.argtypes = [c.POINTER(Points), c.POINTER(ReturnState)]
     dispatch.restype = c.c_int
-    state = ReturnState(dirty=0xFF, phase=1, selector=2, special_counter=1,
-                        point_index=1, marked_count=9, seed=65535, route_aux=77)
+    state = ReturnState(dirty=0xFF, phase=3 if reserved else 1,
+                        selector=1 if reserved else 2, special_counter=1,
+                        point_index=0 if reserved else 1, marked_count=9,
+                        seed=65535, route_aux=77)
     points = Points()
     points.ma[0].type = 1
     cs, ds = 0x1000, 0x5000
@@ -227,12 +229,13 @@ def verify_special_counter_sequence(module, lib):
             assert getattr(state, name) == actual, (tick, name, getattr(state, name), actual)
         if result == 0x64ee:
             assert tick == 39 and state.seed == 0 and state.marked_count == 0
-            assert points.ma[0].flags & 2
-            assert machine.mem_read(base + 0x9652, 1)[0] == points.ma[0].flags
+            if not reserved:
+                assert points.ma[0].flags & 2
+                assert machine.mem_read(base + 0x9652, 1)[0] == points.ma[0].flags
             break
     else:
         raise AssertionError("Special counter did not reach the reset boundary")
-    print("CAPPO special counter matched 40 successive dispatcher calls")
+    print(f"CAPPO special counter matched 40 successive calls (reserved={reserved})")
 
 
 def main():
@@ -312,6 +315,7 @@ def main():
     print("CAPPO return update matched 500 local instruction comparisons")
     verify_dispatch(module, lib, rng)
     verify_special_counter_sequence(module, lib)
+    verify_special_counter_sequence(module, lib, reserved=True)
 
 
 if __name__ == "__main__":
