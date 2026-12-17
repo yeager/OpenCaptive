@@ -4090,3 +4090,7 @@ that a failed load preserves the active party position and gameplay state.
 After a linked movement, floor puzzles now resolve at the committed party
 position. A regression test covers distinct events at the link source and
 destination.
+
+Runtime transition failures now block resume in the pause menu, including
+failed reentry. The SDL flow check verifies that Escape and Enter cannot
+resume a stopped runtime and that loading a checkpoint still recovers it.

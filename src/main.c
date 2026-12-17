@@ -2003,6 +2003,13 @@ static uint64_t captive_save_notice_until;
 static bool captive_event_pause;
 static uint64_t captive_input_reset_generation;
 static uint16_t captive_event_pause_position;
+enum { CAPTIVE_PAUSE_PLACEMENT = UINT16_MAX, CAPTIVE_PAUSE_RUNTIME_FAILURE = UINT16_MAX - 1u };
+
+/* A failed runtime transition cannot safely be resumed by dismissing pause. */
+static void captive_stop_runtime_at(uint16_t position) {
+    captive_event_pause = true;
+    captive_event_pause_position = position;
+}
 
 static struct {
     bool open, saving, has_thumbnail, has_save, slot_exists, confirm_overwrite;
@@ -10289,6 +10296,17 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Unsupported event allowed an unsafe resume\n");
                     running = false; exit_status = 1; break;
                 }
+                captive_stop_runtime_at(CAPTIVE_PAUSE_RUNTIME_FAILURE);
+                const SDL_Keycode retry[] = {SDLK_ESCAPE, SDLK_RETURN};
+                pushed = captive_flow_push_keys(retry, 2u);
+                if (pushed) captive_flow_check_stage = 238u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 238u) {
+                if (gs.mode != STATE_PAUSE || !gs.paused || !captive_event_pause ||
+                    captive_event_pause_position != CAPTIVE_PAUSE_RUNTIME_FAILURE) {
+                    fprintf(stderr, "Failed runtime allowed an unsafe resume\n");
+                    running = false; exit_status = 1; break;
+                }
                 if (!getenv("OPEN_CAPTIVE_ISOLATED_FLOW_CHECK")) {
                     captive_event_pause = false;
                     const SDL_Keycode keys[] = {SDLK_ESCAPE};
@@ -13112,9 +13130,9 @@ int main(int argc, char *argv[]) {
                 if (result != CAPTIVE_BRIDGE_DONE) {
                     memcpy(pause_background, framebuffer, sizeof(pause_background));
                     pause_cursor = 0;
-                    captive_event_pause = result == CAPTIVE_BRIDGE_EVENT;
-                    if (captive_event_pause) captive_event_pause_position = step.placement_deferred
-                        ? UINT16_MAX : step.group.packed_position;
+                    captive_stop_runtime_at(result != CAPTIVE_BRIDGE_EVENT
+                        ? CAPTIVE_PAUSE_RUNTIME_FAILURE : step.placement_deferred
+                        ? CAPTIVE_PAUSE_PLACEMENT : step.group.packed_position);
                     gs.mode = STATE_PAUSE;
                     gs.paused = true;
                     captive_show_notice(transition_failed
@@ -13135,6 +13153,7 @@ int main(int argc, char *argv[]) {
                                                          &automap_state, &reentered)) {
                         memcpy(pause_background, framebuffer, sizeof(pause_background));
                         pause_cursor = 0;
+                        captive_stop_runtime_at(CAPTIVE_PAUSE_RUNTIME_FAILURE);
                         gs.mode = STATE_PAUSE;
                         gs.paused = true;
                         captive_show_notice(_("Unable to resume the dungeon. Pause to recover."), 0xFFFFFF44);
@@ -13153,6 +13172,7 @@ int main(int argc, char *argv[]) {
                     }
                     memcpy(pause_background, framebuffer, sizeof(pause_background));
                     pause_cursor = 0;
+                    captive_stop_runtime_at(CAPTIVE_PAUSE_RUNTIME_FAILURE);
                     gs.mode = STATE_PAUSE;
                     gs.paused = true;
                     msg_push(_("Unable to resume the dungeon. Pause to recover."), 0xFFFFFF44);
@@ -14182,7 +14202,9 @@ int main(int argc, char *argv[]) {
                 if (gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active) {
                     if (captive_event_pause) {
                         char event_text[64];
-                        if (captive_event_pause_position == UINT16_MAX)
+                        if (captive_event_pause_position == CAPTIVE_PAUSE_RUNTIME_FAILURE)
+                            snprintf(event_text, sizeof(event_text), "%s", _("Dungeon runtime stopped"));
+                        else if (captive_event_pause_position == CAPTIVE_PAUSE_PLACEMENT)
                             snprintf(event_text, sizeof(event_text), "%s", _("Unsupported placement effect"));
                         else snprintf(event_text, sizeof(event_text), _("Unsupported event at (%u,%u)"),
                             captive_event_pause_position & 255u, captive_event_pause_position >> 8u);
