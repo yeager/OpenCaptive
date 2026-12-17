@@ -539,7 +539,7 @@ static void test_import_validated_captive_handoff(void) {
     /* DOS relocates CAPPO's data segment when loading the executable. */
     const uint16_t relocated_ds = 0x1663;
     const size_t relocated_base = (size_t)relocated_ds * 16u;
-    memcpy(memory + relocated_base, memory + base, 0x10000u);
+    memmove(memory + relocated_base, memory + base, 0x10000u);
     memory[base + CAPTIVE_DOS_MAP_OFFSET + entry_x] = 0x1f;
     assert(!game_state_new_captive_dos_handoff(gs, memory, memory_size));
     assert(game_state_new_captive_dos_handoff_at(
