@@ -5565,8 +5565,14 @@ static void liberation_handle_input(GameState *gs, const SDL_Event *event) {
 }
 
 static void captive_cycle_quicksave_slot(void) {
-    if (custom_feat_ptr && custom_feat_ptr->quicksave)
-        quicksave_slot = (quicksave_slot + 1) % 10;
+    if (!custom_feat_ptr || !custom_feat_ptr->quicksave) {
+        captive_show_save_notice(_("Multiple quicksave slots are disabled"), 0xFFFFAA44);
+        return;
+    }
+    quicksave_slot = (quicksave_slot + 1) % 10;
+    char notice[64];
+    snprintf(notice, sizeof(notice), _("Quicksave slot %d"), quicksave_slot + 1);
+    captive_show_save_notice(notice, 0xFFFFFF44);
 }
 
 static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *automap_state) {
@@ -7733,6 +7739,14 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 97u && gs.mode == STATE_PAUSE &&
                        quicksave_slot == (captive_flow_previous_slot + 1) % 10) {
+                char notice[64];
+                snprintf(notice, sizeof(notice), _("Quicksave slot %d"), quicksave_slot + 1);
+                if (strcmp(captive_save_notice, notice) != 0) {
+                    fprintf(stderr, "Quicksave slot selection notice missing\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
                 const SDL_Keycode keys[] = {SDLK_F5};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 94u;
@@ -9258,8 +9272,7 @@ int main(int argc, char *argv[]) {
                     break;
                 case STATE_ORBIT:
                     if (event.type == SDL_EVENT_KEY_DOWN &&
-                        (event.key.key == SDLK_F5 || event.key.key == SDLK_F6 ||
-                         event.key.key == SDLK_F9)) {
+                        (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)) {
                         if (event.key.repeat || captive_live_session_active) break;
                         char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
                         if (quicksave_slot >= 0)
@@ -10924,10 +10937,13 @@ int main(int argc, char *argv[]) {
                 replay.seed = gs.mission_seed;
         }
 
-        if (gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME &&
-            !captive_live_session_active &&
+        if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
+            (gs.mode == STATE_GAME || gs.mode == STATE_HOLAMAP ||
+             gs.mode == STATE_SPACE_FLIGHT || gs.mode == STATE_ORBIT ||
+             gs.mode == STATE_PAUSE) &&
             SDL_GetTicks() < captive_save_notice_until) {
-            draw_centered(framebuffer, frame_width, frame_height, frame_height - 10,
+            int notice_y = gs.mode == STATE_GAME ? frame_height - 10 : frame_height - 35;
+            draw_centered(framebuffer, frame_width, frame_height, notice_y,
                           captive_save_notice, captive_save_notice_color, 1);
         }
 
