@@ -42,15 +42,24 @@ bool game_state_captive_return_entry_map(GameState *gs, uint16_t target) {
 CaptiveNavigationReturnStep game_state_captive_return_map_step(GameState *gs,
     const uint8_t aux_tail[32], const uint16_t directions[12],
     const uint8_t quadrant[16], const uint16_t special[8], uint16_t *position) {
-    if (!return_map_available(gs) || !aux_tail) return CAPTIVE_RETURN_STEP_INVALID;
+    if (!return_map_available(gs) || !position) return CAPTIVE_RETURN_STEP_INVALID;
+    unsigned at = (*position >> 8u) * 64u + (*position & 255u);
+    if (!aux_tail && at + 32u >= 2048u) return CAPTIVE_RETURN_STEP_INVALID;
     uint8_t map[2048], aux[2080];
     return_map_read(gs, map);
     for (unsigned i = 0u; i < 2048u; ++i)
         aux[i] = gs->levels[0].cells[i / 64u][i % 64u].captive_aux;
-    memcpy(aux + 2048u, aux_tail, 32u);
+    if (aux_tail) memcpy(aux + 2048u, aux_tail, 32u);
+    else memset(aux + 2048u, 0, 32u);
+    uint16_t next = *position;
     CaptiveNavigationReturnStep result = captive_navigation_return_map_step(map,
-        sizeof(map), aux, sizeof(aux), directions, quadrant, special, position);
-    if (result == CAPTIVE_RETURN_STEP_MOVED) return_map_commit(gs, map);
+        sizeof(map), aux, sizeof(aux), directions, quadrant, special, &next);
+    if (result == CAPTIVE_RETURN_STEP_MOVED) {
+        if ((next & 255u) >= 64u || (next >> 8u) >= 32u)
+            return CAPTIVE_RETURN_STEP_INVALID;
+        return_map_commit(gs, map);
+        *position = next;
+    }
     return result;
 }
 

@@ -141,11 +141,15 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
     return event ? CAPTIVE_RUNTIME_EVENT : CAPTIVE_RUNTIME_GROUP;
 }
 
-enum { RUNTIME_OLD_HEADER = 262, RUNTIME_HEADER = 265, RUNTIME_VERSION = 3 };
+enum { RUNTIME_OLD_HEADER = 262, RUNTIME_V3_HEADER = 265,
+       RUNTIME_HEADER = 271, RUNTIME_VERSION = 4 };
 
 size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     uint8_t *output, size_t capacity) {
     if (!r || r->event_pending || !output || capacity < RUNTIME_HEADER ||
+        r->return_clock.phase > 3u ||
+        (r->return_clock.phase && ((r->return_position & 255u) >= 64u ||
+                                  (r->return_position >> 8u) >= 32u)) ||
         r->slots.cursor >= sizeof(r->slots.slots) || (r->slots.cursor & 7u))
         return 0u;
     size_t schedule_size = captive_dungeon_schedule_encode(&r->schedule,
@@ -163,15 +167,22 @@ size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     output[262] = (uint8_t)r->special_counter;
     output[263] = (uint8_t)(r->special_counter >> 8u);
     output[264] = r->navigation_dirty;
+    output[265] = (uint8_t)r->return_clock.phase;
+    output[266] = (uint8_t)(r->return_clock.phase >> 8u);
+    output[267] = (uint8_t)r->return_clock.countdown;
+    output[268] = (uint8_t)(r->return_clock.countdown >> 8u);
+    output[269] = (uint8_t)r->return_position;
+    output[270] = (uint8_t)(r->return_position >> 8u);
     return RUNTIME_HEADER + schedule_size;
 }
 
 bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     const uint8_t *input, size_t size, const CaptiveGmWork *generated) {
     if (!r || !input || size < RUNTIME_OLD_HEADER ||
-        (input[0] != 1u && input[0] != 2u && input[0] != RUNTIME_VERSION))
+        (input[0] < 1u || input[0] > RUNTIME_VERSION))
         return false;
-    size_t header = input[0] == RUNTIME_VERSION ? RUNTIME_HEADER : RUNTIME_OLD_HEADER;
+    size_t header = input[0] == RUNTIME_VERSION ? RUNTIME_HEADER :
+        input[0] == 3u ? RUNTIME_V3_HEADER : RUNTIME_OLD_HEADER;
     if (size < header || (input[0] == 1u && input[5]) ||
         (input[0] >= 2u && (input[5] & 0x7Fu)))
         return false;
@@ -184,9 +195,17 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     candidate.selector_random = (uint16_t)(input[2] | ((unsigned)input[3] << 8u));
     candidate.slots.cursor = (uint16_t)cursor;
     candidate.party_marker_underlay = input[0] >= 2u && (input[5] & 0x80u) != 0u;
-    if (input[0] == RUNTIME_VERSION) {
+    if (input[0] >= 3u) {
         candidate.special_counter = (uint16_t)(input[262] | ((uint16_t)input[263] << 8u));
         candidate.navigation_dirty = input[264];
+    }
+    if (input[0] >= 4u) {
+        candidate.return_clock.phase = (uint16_t)(input[265] | ((unsigned)input[266] << 8u));
+        candidate.return_clock.countdown = (uint16_t)(input[267] | ((unsigned)input[268] << 8u));
+        candidate.return_position = (uint16_t)(input[269] | ((unsigned)input[270] << 8u));
+        if (candidate.return_clock.phase > 3u || (candidate.return_clock.phase &&
+            ((candidate.return_position & 255u) >= 64u || (candidate.return_position >> 8u) >= 32u)))
+            return false;
     }
     memcpy(candidate.slots.slots, input + 6u, sizeof(candidate.slots.slots));
     *r = candidate;

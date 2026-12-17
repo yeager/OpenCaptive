@@ -680,6 +680,14 @@ static void test_failed_flight_update_preserves_checkpoint(void) {
 static void test_return_clock(void) {
     CaptiveNavigationReturnClock clock = {1u, 1u};
     uint16_t frame = 99u;
+    assert(!captive_navigation_return_start(&clock, 2u, 0x1bu, 82, 93, 0x28u));
+    assert(!captive_navigation_return_start(&clock, 3u, 0u, 82, 93, 0x28u));
+    assert(!captive_navigation_return_start(&clock, 3u, 0x1bu, 81, 93, 0x28u));
+    assert(!captive_navigation_return_start(&clock, 3u, 0x1bu, 82, 119, 0x28u));
+    assert(!captive_navigation_return_start(&clock, 3u, 0x1bu, 82, 93, 0x26u));
+    assert(captive_navigation_return_start(&clock, 3u, 0x1bu, 124, 118, 0xa9u));
+    assert(clock.phase == 1u && clock.countdown == 100u);
+    clock = (CaptiveNavigationReturnClock){1u, 1u};
     assert(captive_navigation_return_tick(&clock, &frame) == CAPTIVE_RETURN_TICK_ENTRY);
     assert(clock.phase == 2u && clock.countdown == 0u && frame == 0u);
     clock.phase = 4u;

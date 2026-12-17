@@ -135,6 +135,10 @@ typedef enum {
 
 CaptiveNavigationReturnTick captive_navigation_return_tick(
     CaptiveNavigationReturnClock *clock, uint16_t *frame);
+/* CAPPO's forward-cell click gate at 6F53..7151. The input adapter supplies
+ * the original command byte and canvas coordinates. */
+bool captive_navigation_return_start(CaptiveNavigationReturnClock *clock,
+    uint16_t phase, uint8_t command, int canvas_x, int canvas_y, uint8_t cell);
 
 /* Apply the raw map changes at the return-entry boundary (462E..4687).
  * Rendering remains the caller's responsibility. The map is 64 by 32 bytes. */

@@ -119,6 +119,15 @@ CaptiveNavigationReturnTick captive_navigation_return_tick(
     }
 }
 
+bool captive_navigation_return_start(CaptiveNavigationReturnClock *clock,
+    uint16_t phase, uint8_t command, int canvas_x, int canvas_y, uint8_t cell) {
+    if (!clock || phase != 3u || command != 0x1bu ||
+        canvas_x < 0x52 || canvas_x > 0x7c || canvas_y < 0x5d || canvas_y > 0x76 ||
+        (cell & 0x7eu) != 0x28u) return false;
+    *clock = (CaptiveNavigationReturnClock){1u, 100u};
+    return true;
+}
+
 bool captive_navigation_return_entry_map(uint8_t *map, size_t size, uint16_t target) {
     if (!map || size < 64u * 32u || (target & 255u) >= 64u || (target >> 8u) >= 32u)
         return false;

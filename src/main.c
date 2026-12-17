@@ -1855,6 +1855,58 @@ static bool captive_can_recover_landing(const GameState *gs) {
             : game_state_captive_near_landing(gs));
 }
 
+/* Translate the left-click in CAPPO's command area into its 1B command.
+ * The selected map cell is the cell directly ahead of the party. */
+static bool captive_native_start_carving(GameState *gs, int canvas_x, int canvas_y) {
+    static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+    if (!gs || captive_live_session_active || gs->game_type != GAME_CAPTIVE ||
+        gs->mode != STATE_GAME || gs->paused || !gs->captive_runtime_active ||
+        gs->num_levels != 1 || gs->current_level != 0 || gs->captive_gm_cx != 0u ||
+        gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST ||
+        (gs->captive_runtime.return_clock.phase && gs->captive_runtime.return_clock.phase != 3u))
+        return false;
+    int x = gs->party_x + dx[gs->party_dir], y = gs->party_y + dy[gs->party_dir];
+    if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return false;
+    const MapCell *cell = &gs->levels[0].cells[y][x];
+    if (!captive_navigation_return_start(&gs->captive_runtime.return_clock, 3u, 0x1bu,
+                                         canvas_x, canvas_y, cell->captive_code)) return false;
+    gs->captive_runtime.return_position = (uint16_t)((y << 8) | x);
+    return true;
+}
+
+static bool captive_native_carving_tick(GameState *gs) {
+    CaptiveDungeonRuntime *runtime = &gs->captive_runtime;
+    CaptiveNavigationReturnClock previous = runtime->return_clock;
+    uint16_t frame;
+    CaptiveNavigationReturnTick tick = captive_navigation_return_tick(&runtime->return_clock, &frame);
+    if (tick == CAPTIVE_RETURN_TICK_ENTRY) {
+        if (game_state_captive_return_entry_map(gs, runtime->return_position)) return true;
+    } else if (tick == CAPTIVE_RETURN_TICK_STEP) {
+        size_t base = 0x0e3fu * 16u + 0x5e18u;
+        if (captive_dungeon_bridge && captive_dungeon_bridge->initialized &&
+            captive_runtime_module && base + 24u <= captive_runtime_module_size) {
+            uint16_t directions[12], special[8];
+            for (unsigned i = 0u; i < 12u; ++i)
+                directions[i] = (uint16_t)(captive_runtime_module[base + 2u*i] |
+                    ((uint16_t)captive_runtime_module[base + 2u*i + 1u] << 8u));
+            const uint8_t *header = captive_dungeon_bridge->work.b;
+            for (unsigned i = 0u; i < 8u; ++i)
+                special[i] = (uint16_t)(header[16u + 2u*i] |
+                    ((uint16_t)header[17u + 2u*i] << 8u));
+            CaptiveNavigationReturnStep step = game_state_captive_return_map_step(gs,
+                NULL, directions, header, special, &runtime->return_position);
+            if (step == CAPTIVE_RETURN_STEP_MOVED) return true;
+            if (step == CAPTIVE_RETURN_STEP_FINISHED) {
+                runtime->return_clock.phase = 3u;
+                return true;
+            }
+        }
+    } else if (tick == CAPTIVE_RETURN_TICK_IDLE) return true;
+    /* Keep the last safe clock if the next original table entry is unavailable. */
+    runtime->return_clock = previous;
+    return false;
+}
+
 /* A click on the cell ahead can request the same north-edge recovery as Enter.
  * Hit testing must leave the runtime untouched. */
 static bool captive_front_interaction_at(const GameState *gs, int x, int y) {
@@ -8255,6 +8307,10 @@ int main(int argc, char *argv[]) {
                         int map_x, map_y, face;
                         unsigned corner;
                         if (window_to_canvas(&renderer, event.button.x,
+                                             event.button.y, &canvas_x, &canvas_y) &&
+                            captive_native_start_carving(&gs, (int)canvas_x, (int)canvas_y)) {
+                            /* The original command starts the timed map operation. */
+                        } else if (window_to_canvas(&renderer, event.button.x,
                                              event.button.y,
                                              &canvas_x, &canvas_y) &&
                             viewport_iris_button_at(
@@ -9343,6 +9399,14 @@ int main(int argc, char *argv[]) {
                     msg_push(result == CAPTIVE_BRIDGE_EVENT
                         ? _("Dungeon event requires an unsupported effect.")
                         : _("Dungeon runtime could not advance."), 0xFFFFFF44);
+                    break;
+                }
+                if (!captive_native_carving_tick(&gs)) {
+                    memcpy(pause_background, framebuffer, sizeof(pause_background));
+                    pause_cursor = 0;
+                    gs.mode = STATE_PAUSE;
+                    gs.paused = true;
+                    msg_push(_("Dungeon map transition could not advance."), 0xFFFFFF44);
                     break;
                 }
                 captive_event_pause = false;

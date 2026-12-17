@@ -2159,6 +2159,8 @@ static void test_dungeon_runtime_round_trip(void) {
                                         &slots, 17u, 1u));
     saved.captive_runtime_active = 1u;
     saved.captive_runtime.party_marker_underlay = true;
+    saved.captive_runtime.return_clock = (CaptiveNavigationReturnClock){2u, 9u};
+    saved.captive_runtime.return_position = 0x0a0bu;
     /* A live CAPPO selector can change while the imported actor retains
      * its original identity. Saving must preserve the binding. */
     size_t bound_at = creatures.creatures[0].captive_group_offset -
@@ -2186,7 +2188,20 @@ static void test_dungeon_runtime_round_trip(void) {
     size_t marker_bytes = MAP_WIDTH * MAP_HEIGHT / 8u;
     size_t magic = (size_t)length - binding_bytes - marker_bytes -
                    CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES - 6u;
-    assert(memcmp(bytes + magic, "CDR4", 4u) == 0);
+    assert(memcmp(bytes + magic, "CDR5", 4u) == 0);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.captive_runtime.return_clock.phase == 2u &&
+           loaded.captive_runtime.return_clock.countdown == 9u &&
+           loaded.captive_runtime.return_position == 0x0a0bu);
+    /* Convert the current block to the old fixed-size CDR4 layout. */
+    size_t old_size = (bytes[magic + 4u] | ((size_t)bytes[magic + 5u] << 8u)) - 6u;
+    memmove(bytes + magic + 6u + 265u, bytes + magic + 6u + 271u,
+            (size_t)length - (magic + 6u + 271u));
+    length -= 6;
+    bytes[magic + 3u] = '4';
+    bytes[magic + 6u] = 3u;
+    bytes[magic + 4u] = (unsigned char)old_size;
+    bytes[magic + 5u] = (unsigned char)(old_size >> 8u);
     /* A structurally valid group position can still disagree with its actor. */
     size_t runtime_size = bytes[magic + 4u] | ((size_t)bytes[magic + 5u] << 8u);
     assert(runtime_size >= 16u + saved.captive_runtime.schedule.size);

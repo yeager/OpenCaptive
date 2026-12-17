@@ -1111,3 +1111,17 @@ words and the `7811` pre-dialog gate. A later authenticated point-1 handoff
 and scans `4D,48,48` showed both records as `FFFF` at all four checkpoints.
 The gate therefore remained closed throughout that movement. This does not
 establish how a record is populated during later dungeon events.
+
+### Native timed map carving
+
+The native dungeon command area starts the CAPPO map operation when the
+forward cell and command gate match. The countdown and map position are
+saved in CDR5. Older runtime blocks remain readable. The clock applies the
+entry change and subsequent map steps using the local CAPPO direction table
+and generated map header.
+
+The left-click translation to command 1B is an input mapping assumption.
+Map steps requiring auxiliary bytes beyond the dungeon map pause safely
+because the native runtime does not retain those bytes. Completion of
+carving leaves the return clock in phase 3. The subsequent campaign
+departure and its live input cadence remain unverified.

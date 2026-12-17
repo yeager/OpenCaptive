@@ -177,15 +177,24 @@ static void test_level_initialization(void) {
            runtime.slots.cursor == 24u && runtime.dispatch_state == 0x80u);
     uint8_t snapshot[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
     runtime.party_marker_underlay = true;
+    runtime.return_clock = (CaptiveNavigationReturnClock){2u, 9u};
+    runtime.return_position = 0x0a0bu;
     size_t snapshot_size = captive_dungeon_runtime_encode(&runtime, snapshot, sizeof(snapshot));
     CaptiveDungeonRuntime restored;
     assert(snapshot_size && captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     assert(restored.party_marker_underlay && restored.slots.cursor == 24u);
+    assert(restored.return_clock.phase == 2u && restored.return_clock.countdown == 9u &&
+           restored.return_position == 0x0a0bu);
     snapshot[5] |= 1u;
     assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     /* Older runtime blocks have no navigation state between the slots and schedule. */
-    snapshot[0] = 2u;
+    snapshot[0] = 3u;
     snapshot[5] = 0x80u;
+    memmove(snapshot + 265u, snapshot + 271u, snapshot_size - 271u);
+    snapshot_size -= 6u;
+    assert(captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
+    assert(!restored.return_clock.phase);
+    snapshot[0] = 2u;
     memmove(snapshot + 262u, snapshot + 265u, snapshot_size - 265u);
     snapshot_size -= 3u;
     assert(captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
