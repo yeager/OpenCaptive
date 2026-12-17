@@ -2011,6 +2011,9 @@ static bool captive_native_start_carving(GameState *gs, int canvas_x, int canvas
     const MapCell *cell = &gs->levels[0].cells[y][x];
     if (!captive_navigation_return_start(&gs->captive_runtime.return_clock, 3u, 0x1bu,
                                          canvas_x, canvas_y, cell->captive_code)) return false;
+    /* A new animation supersedes the camera frame from the previous return.
+     * Keeping it would make the phase-1 runtime invalid for saving. */
+    gs->captive_runtime.camera_preview = false;
     gs->captive_runtime.return_position = (uint16_t)((y << 8) | x);
     return true;
 }
@@ -4309,9 +4312,14 @@ static bool captive_check_native_carving(const GameState *gs,
                 /* CAPPO 711E gates on setup phase and command, independently
                  * of the previous return animation phase. Exercise reentry. */
                 probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){4u, 196u};
+                probe->captive_runtime.camera_preview = true;
+                probe->captive_runtime.camera_preview_direction = (uint8_t)d;
                 if (!captive_native_start_carving(probe, 0x52, 0x5d) ||
+                    probe->captive_runtime.camera_preview ||
                     probe->captive_runtime.return_clock.phase != 1u ||
                     probe->captive_runtime.return_clock.countdown != 100u) continue;
+                if (!captive_route_check_save_roundtrip(probe, actors, level_puzzles, 1u))
+                    continue;
                 uint8_t expected[MAP_WIDTH * MAP_HEIGHT];
                 for (int cy = 0; cy < MAP_HEIGHT; ++cy)
                     for (int cx = 0; cx < MAP_WIDTH; ++cx) {

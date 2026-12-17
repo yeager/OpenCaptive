@@ -954,6 +954,13 @@ Both native DOS handoff and live-snapshot import now convert the raw CAPPO
 facing to native coordinates. The raw decoder retains the original code for
 CAPPO-specific analysis. The import test exercises all four raw headings.
 
+### Carving animation and saves
+
+Starting a new carving animation clears the previous camera preview.
+This keeps the runtime snapshot valid during phase one. The native route
+check exercises a new animation with an existing preview and verifies a
+save/load round trip immediately after starting it.
+
 ### Runtime markers in saves
 
 CAPPO can change bit 7 of a map byte after GM generation. Live imports retain
