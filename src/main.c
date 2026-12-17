@@ -8626,11 +8626,14 @@ int main(int argc, char *argv[]) {
                        captive_flow_check_stage == 21u &&
                        gs.mode == STATE_ORBIT) {
                 static uint32_t orbit_pixels[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
-                bool orbit_surface_ok = captive_orbit_reference_width == CAPTIVE_ORIGINAL_WIDTH &&
-                    captive_orbit_reference_height == CAPTIVE_ORIGINAL_HEIGHT &&
-                    captive_render_orbit_reference(orbit_pixels, CAPTIVE_ORIGINAL_WIDTH,
-                                                   CAPTIVE_ORIGINAL_HEIGHT);
-                for (size_t i = 0; orbit_surface_ok &&
+                bool orbit_surface_ok = captive_orbit_reference
+                    ? captive_orbit_reference_width == CAPTIVE_ORIGINAL_WIDTH &&
+                      captive_orbit_reference_height == CAPTIVE_ORIGINAL_HEIGHT &&
+                      captive_render_orbit_reference(orbit_pixels, CAPTIVE_ORIGINAL_WIDTH,
+                                                     CAPTIVE_ORIGINAL_HEIGHT)
+                    : captive_render_native_orbit(orbit_pixels, CAPTIVE_ORIGINAL_WIDTH,
+                                                 CAPTIVE_ORIGINAL_HEIGHT);
+                for (size_t i = 0; captive_orbit_reference && orbit_surface_ok &&
                      i < CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT; ++i) {
                     const uint8_t *p = captive_orbit_reference + i * 4u;
                     uint32_t expected = ((uint32_t)p[3] << 24) | ((uint32_t)p[0] << 16) |
@@ -8649,14 +8652,20 @@ int main(int argc, char *argv[]) {
                 static uint32_t map_panel[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
                 Holamap saved_map = captive_holamap;
                 while (captive_holamap.navigation.scale) holamap_zoom_in(&captive_holamap);
-                bool panel_ok = holamap_render_navigation_points(&captive_holamap, map_panel,
+                Holamap panel_map = captive_holamap;
+                if (!panel_map.reference_rgba) {
+                    panel_map.reference_width = CAPTIVE_ORIGINAL_WIDTH;
+                    panel_map.reference_height = CAPTIVE_ORIGINAL_HEIGHT;
+                }
+                bool panel_ok = holamap_render_navigation_points(&panel_map, map_panel,
                         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT) &&
                     captive_render_native_orbit(composed, CAPTIVE_ORIGINAL_WIDTH,
                                                 CAPTIVE_ORIGINAL_HEIGHT);
                 for (int y = 0; panel_ok && y < CAPTIVE_ORIGINAL_HEIGHT; ++y)
                     for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x) {
                         int at = y * CAPTIVE_ORIGINAL_WIDTH + x;
-                        uint32_t expected = x >= 3 && x < 147 && y >= 35 && y < 147
+                        uint32_t expected = !captive_orbit_reference ||
+                            (x >= 3 && x < 147 && y >= 35 && y < 147)
                             ? map_panel[at] : orbit_pixels[at];
                         if (composed[at] != expected) { panel_ok = false; break; }
                     }

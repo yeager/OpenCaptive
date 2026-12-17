@@ -3965,3 +3965,12 @@ seed and 12 additional seeds. Each subsequent flight starts from the previous
 orbit's position and heading. It checks arrival at phase six within a bounded
 number of updates. This is a native state-machine reachability check. Original
 per-frame parity and landing handoffs require their separate verifiers.
+
+### Flow without reference captures
+
+`python3 tools/verify_captive_no_references.py DATA_DIR BUILD_DIR` runs the
+native SDL menu-to-dungeon flow and a fresh-process Continue with the
+`reference-frames` directory absent. The script links local inputs into a
+temporary directory and uses the existing isolated save-profile verifier.
+It checks gameplay and saving with the native navigation fallback. Pixel
+parity with the original navigation and landing screens is outside this check.
