@@ -20,6 +20,19 @@ int main(void) {
     assert(save_path_for_write(nested, "slot.sav", output, sizeof(output)));
     assert(!save_path_for_read(nested, NULL, output, sizeof(output)));
 
+    /* A legacy file must not leak into an explicitly isolated profile. */
+    char legacy_leaf[160], preferred[256];
+    snprintf(legacy_leaf, sizeof(legacy_leaf), "%s.sav", root);
+    FILE *legacy = fopen(legacy_leaf, "wbx");
+    assert(legacy && fclose(legacy) == 0);
+    assert(save_path_for_write(nested, legacy_leaf, preferred, sizeof(preferred)));
+    assert(save_path_for_read(nested, legacy_leaf, output, sizeof(output)));
+    assert(strcmp(output, preferred) == 0);
+    assert(SDL_setenv_unsafe("OPEN_CAPTIVE_SAVE_DIR", "", 1) == 0);
+    assert(save_path_for_read(nested, legacy_leaf, output, sizeof(output)));
+    assert(strcmp(output, legacy_leaf) == 0);
+    assert(remove(legacy_leaf) == 0);
+
     snprintf(invalid, sizeof(invalid), "%s/file", root);
     FILE *file = fopen(invalid, "wb");
     assert(file && fclose(file) == 0);

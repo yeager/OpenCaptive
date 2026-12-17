@@ -59,6 +59,11 @@ bool save_path_for_read(const char *directory, const char *leaf,
             return path_join(directory, leaf, path, capacity);
     }
 
+    /* An explicit save directory also isolates reads from legacy CWD files. */
+    const char *override = getenv("OPEN_CAPTIVE_SAVE_DIR");
+    if (directory && override && override[0] && strcmp(directory, override) == 0)
+        return path_join(directory, leaf, path, capacity);
+
     struct stat legacy;
     if (stat(leaf, &legacy) == 0 && S_ISREG(legacy.st_mode))
         return path_join(NULL, leaf, path, capacity);

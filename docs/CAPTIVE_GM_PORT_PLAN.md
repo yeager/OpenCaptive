@@ -1423,6 +1423,8 @@ Use `--seed N` with `tools/audit_captive_landings.py` to select a navigation see
 
 Repeat `--seed N` to audit multiple seeds and use `--jobs N` to run them concurrently. Reports retain the requested order. Each seed receives a separate temporary save directory, including when save checks are disabled. The directories are removed after the audit.
 
+An explicit `OPEN_CAPTIVE_SAVE_DIR` also disables the legacy working-directory read fallback, so isolated runs cannot pick up an unrelated save.
+
 The initial local seed 1 audit found ten landing markers. All ten passed save/load,
 nine passed the live setup walk and five passed the live return walk.
 Route 44 failed setup and routes 55, 83, 127 and 140 failed the live return
