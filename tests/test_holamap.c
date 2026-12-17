@@ -413,6 +413,15 @@ static void test_pick_visible_landing_route(void) {
     assert(hm.navigation.x == 580 && hm.navigation.y == 4660);
     assert(holamap_focus_landing_route(&hm, index));
     assert(holamap_landing_point_under_cursor(&hm, index));
+    points = (CaptiveNavigationPointSets){0};
+    points.reserved = (CaptiveNavigationPoint){-512, -4608};
+    points.reserved_valid = true;
+    holamap_set_navigation_points(&hm, &points);
+    holamap_set_discovery_mask(&hm, 0x7ffu);
+    hm.navigation.scale = 0;
+    hm.navigation.x = 580;
+    hm.navigation.y = 4660;
+    assert(!holamap_pick_landing_route(&hm, 71, 87, &index));
 }
 
 static void test_focus_landing_at_pan_lattice_boundary(void) {

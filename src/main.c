@@ -9784,8 +9784,8 @@ int main(int argc, char *argv[]) {
                 }
             }
 
-            /* Map clicks center on release. A drag pans on the same lattice
-             * as keyboard navigation and never also triggers centering. */
+            /* Map clicks focus a discovered route or center the view.
+             * A drag pans without also triggering a click. */
             if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
                 (native_map_drag.active && (gs.mode != native_map_drag.mode ||
                  gs.paused || captive_live_session_active || captive_probe_droid >= 0)))
@@ -12426,8 +12426,10 @@ int main(int argc, char *argv[]) {
                     const char *map_help[] = {
                         _("Arrows / WASD: Pan"),
                         _("+ / - or KP3 / KP1: Zoom"),
-                        _("Click map: Center"),
+                        _("Click marker: Focus route"),
+                        _("Click elsewhere: Center"),
                         _("Drag map: Pan"),
+                        _("Mouse wheel: Zoom"),
                         _("Tab / Shift+Tab: Browse destinations"),
                         _("P: Select planet probe"),
                         _("O / KP7: Travel to selected point"),
@@ -12438,6 +12440,9 @@ int main(int argc, char *argv[]) {
                     const char *orbit_help[] = {
                         _("Arrows / WASD: Pan"),
                         _("+ / - or KP3 / KP1: Zoom"),
+                        _("Click marker: Focus route"),
+                        _("Drag map: Pan"),
+                        _("Mouse wheel: Zoom"),
                         _("L: Focus landing point"),
                         _("Enter / KP9: Land"),
                         _("F5: Save   F9: Load"),

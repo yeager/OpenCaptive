@@ -459,22 +459,14 @@ bool holamap_pick_landing_route(const Holamap *hm, int canvas_x, int canvas_y,
         return false;
     int best_distance = 26;
     uint16_t best = UINT16_MAX;
-    for (unsigned n = 1u; n <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT + 1u; ++n) {
-        unsigned index = n <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT ? n : 0u;
+    /* The reserved destination has no drawn marker and is browsed with Tab. */
+    for (unsigned index = 1u; index <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT; ++index) {
         bool a = index <= CAPTIVE_NAVIGATION_POINT_A_COUNT;
-        size_t i = a ? (index ? index - 1u : 0u)
+        size_t i = a ? index - 1u
                      : index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u;
-        CaptiveNavigationPoint p;
-        uint8_t type;
-        if (!index) {
-            if (!hm->navigation_points.reserved_valid) continue;
-            p = hm->navigation_points.reserved;
-            type = 11u;
-        } else {
-            p = a ? hm->navigation_points.set_a[i] : hm->navigation_points.set_b[i];
-            type = a ? hm->navigation_points.metadata_a[i].type
-                     : hm->navigation_points.metadata_b[i].type;
-        }
+        CaptiveNavigationPoint p = a ? hm->navigation_points.set_a[i] : hm->navigation_points.set_b[i];
+        uint8_t type = a ? hm->navigation_points.metadata_a[i].type
+                         : hm->navigation_points.metadata_b[i].type;
         if (!captive_navigation_marker_discovered(hm->discovery_mask, type)) continue;
         CaptiveDosNavigationMapPoint point = {.world_x = p.x, .world_y = p.y};
         CaptiveDosNavigationScreenPoint projected;
