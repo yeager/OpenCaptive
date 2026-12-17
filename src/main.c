@@ -341,6 +341,32 @@ static bool captive_flow_push_canvas_wheel(const OpenCaptiveRenderer *renderer,
     return SDL_PushEvent(&event);
 }
 
+/* Exercise marker picking over the actual mission table without changing play. */
+static bool captive_flow_check_marker_picks(const Holamap *map) {
+    if (!map || !map->navigation_points_valid) return false;
+    unsigned checked = 0u;
+    for (unsigned index = 1u; index <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT; ++index) {
+        Holamap view = *map;
+        if (!holamap_focus_landing_route(&view, (uint16_t)index)) continue;
+        bool a = index <= CAPTIVE_NAVIGATION_POINT_A_COUNT;
+        size_t i = a ? index - 1u : index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u;
+        CaptiveNavigationPoint p = a ? view.navigation_points.set_a[i]
+                                     : view.navigation_points.set_b[i];
+        CaptiveDosNavigationMapPoint point = {.world_x = p.x, .world_y = p.y};
+        CaptiveDosNavigationScreenPoint projected;
+        if (!captive_dos_navigation_points_project(&point, 1u, &view.navigation,
+                &projected, 1u)) return false;
+        if (!projected.visible) continue;
+        uint16_t picked;
+        if (!holamap_pick_landing_route(&view, 3 + projected.x, 35 + projected.y,
+                &picked) || !holamap_focus_landing_route(&view, picked) ||
+            !holamap_landing_point_under_cursor(&view, picked)) return false;
+        ++checked;
+    }
+    if (checked) printf("Native marker picking checked %u visible routes\n", checked);
+    return checked != 0u;
+}
+
 static bool captive_flow_push_canvas_drag(const OpenCaptiveRenderer *renderer,
                                           float x0, float y0, float x1, float y1) {
     SDL_Event start, end, motion = {0};
@@ -8442,6 +8468,10 @@ int main(int argc, char *argv[]) {
                 captive_flow_saved_discovery = gs.captive_discovery_mask;
                 gs.captive_discovery_mask = 0x03FFu;
                 holamap_set_discovery_mask(&captive_holamap, gs.captive_discovery_mask);
+                if (!captive_flow_check_marker_picks(&captive_holamap)) {
+                    fprintf(stderr, "Native mission marker picking sweep failed\n");
+                    running = false; exit_status = 1; break;
+                }
                 captive_flow_before_browse = captive_holamap;
                 Holamap expected = captive_holamap;
                 uint16_t current = 0u;

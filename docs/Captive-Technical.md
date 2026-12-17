@@ -4003,6 +4003,9 @@ or land the party. Overlapping markers use the nearest selectable origin and
 table order breaks ties.
 The SDL flow check clicks a projected route marker and verifies the resulting
 landing cursor through the normal event handler.
+It also checks marker picking for every focused mission route whose projected
+origin is visible. Routes without a visible origin are excluded from this
+click-specific check.
 
 The native save and load dialog accepts keypad 8/2, Home/End and the mouse
 wheel over the slot list. The SDL flow check exercises keypad and wheel
