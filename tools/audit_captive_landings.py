@@ -6,7 +6,7 @@ indices and outcomes. Exit status is nonzero if a marked route fails.
 """
 import argparse
 from collections import defaultdict
-from contextlib import nullcontext
+from concurrent.futures import ThreadPoolExecutor
 import os
 import subprocess
 import tempfile
@@ -16,8 +16,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game", help="path to the native opencaptive executable")
     parser.add_argument("data", help="local game data directory")
-    parser.add_argument("--seed", type=int, default=None,
-                        help="navigation seed to audit, from 0 to 65535")
+    parser.add_argument("--seed", type=int, action="append",
+                        help="navigation seed to audit, from 0 to 65535; repeat for multiple seeds")
+    parser.add_argument("--jobs", type=int, default=1,
+                        help="number of seeds to audit concurrently")
     parser.add_argument("--check-saves", action="store_true",
                         help="verify save/load in an isolated temporary directory")
     parser.add_argument("--check-setup", action="store_true",
@@ -27,12 +29,30 @@ def main():
     parser.add_argument("--explain-setup", action="store_true",
                         help="report raw cell-code counts at unreachable setup boundaries")
     args = parser.parse_args()
-    if args.seed is not None and not 0 <= args.seed <= 65535:
+    if args.seed and any(not 0 <= seed <= 65535 for seed in args.seed):
         parser.error("--seed must be from 0 to 65535")
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
     if args.explain_setup:
         args.check_setup = True
     if args.check_return:
         args.check_setup = True
+    seeds = args.seed or [None]
+    if args.jobs == 1 or len(seeds) == 1:
+        results = [audit_seed(args, seed) for seed in seeds]
+    else:
+        with ThreadPoolExecutor(max_workers=min(args.jobs, len(seeds))) as pool:
+            results = list(pool.map(lambda seed: audit_seed(args, seed), seeds))
+    for _, report in results:
+        print("\n".join(report))
+    return max(status for status, _ in results)
+
+
+def audit_seed(args, seed):
+    report = []
+    def emit(line):
+        report.append(line)
+
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
     # Never inherit a caller's save directory for an audit.
     env.pop("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR", None)
@@ -53,20 +73,20 @@ def main():
     boundary_recoveries = []
     failed_edge_roundtrips = []
     boundaries = []
-    directory = tempfile.TemporaryDirectory(prefix="opencaptive-route-audit-") if args.check_saves else nullcontext(None)
-    with directory as save_dir:
-        if save_dir is not None:
+    with tempfile.TemporaryDirectory(prefix="opencaptive-route-audit-") as save_dir:
+        env["OPEN_CAPTIVE_SAVE_DIR"] = save_dir
+        if args.check_saves:
             env["OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR"] = save_dir
         for index in range(1, 151):
             try:
                 run = subprocess.run(
                     [args.game, "--data", args.data, "--captive-route-index-check", str(index)] +
-                    (["--captive-audit-seed", str(args.seed)] if args.seed is not None else []),
+                    (["--captive-audit-seed", str(seed)] if seed is not None else []),
                     env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                     text=True, timeout=30, check=False)
             except (OSError, subprocess.TimeoutExpired) as error:
-                print(f"Route {index}: audit could not run ({type(error).__name__})")
-                return 2
+                emit(f"Route {index}: audit could not run ({type(error).__name__})")
+                return 2, report
             lines = run.stdout.splitlines()
             if args.check_setup and any(
                 line.startswith(f"Native point {index} live setup walk verified (") for line in lines
@@ -119,31 +139,31 @@ def main():
                 reason = next((line[len(prefix):] for line in lines
                                if line.startswith(prefix)), "unclassified failure")
             outcomes[reason].append(index)
-    if args.seed is not None:
-        print(f"Navigation seed: {args.seed}")
+    if seed is not None:
+        emit(f"Navigation seed: {seed}")
     for reason, indices in sorted(outcomes.items()):
         detail = "" if reason == "no landing marker" else " " + ", ".join(map(str, indices))
-        print(f"{reason}: {len(indices)}{detail}")
+        emit(f"{reason}: {len(indices)}{detail}")
     for line in terrain:
-        print(line)
+        emit(line)
     for line in boundaries:
-        print(line)
+        emit(line)
     if args.check_saves:
-        print(f"Save/load verified: {len(saves)}" +
+        emit(f"Save/load verified: {len(saves)}" +
               (" " + ", ".join(map(str, saves)) if saves else ""))
     if args.check_setup:
-        print(f"Live setup walks verified: {len(setup_walks)}" +
+        emit(f"Live setup walks verified: {len(setup_walks)}" +
               (" " + ", ".join(map(str, setup_walks)) if setup_walks else ""))
     if args.check_return:
-        print(f"Live return walks verified: {len(return_walks)}" +
+        emit(f"Live return walks verified: {len(return_walks)}" +
               (" " + ", ".join(map(str, return_walks)) if return_walks else ""))
-        print(f"Direct edge returns verified: {len(direct_returns)}" +
+        emit(f"Direct edge returns verified: {len(direct_returns)}" +
               (" " + ", ".join(map(str, direct_returns)) if direct_returns else ""))
-        print(f"Boundary recoveries verified: {len(boundary_recoveries)}" +
+        emit(f"Boundary recoveries verified: {len(boundary_recoveries)}" +
               (" " + ", ".join(map(str, boundary_recoveries)) if boundary_recoveries else ""))
-        print(f"Failed edge round trips: {len(failed_edge_roundtrips)}" +
+        emit(f"Failed edge round trips: {len(failed_edge_roundtrips)}" +
               (" " + ", ".join(map(str, failed_edge_roundtrips)) if failed_edge_roundtrips else ""))
-    return int(any(reason not in ("passed", "no landing marker") for reason in outcomes))
+    return int(any(reason not in ("passed", "no landing marker") for reason in outcomes)), report
 
 
 if __name__ == "__main__":

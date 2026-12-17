@@ -1421,6 +1421,8 @@ and original cell value. The save test also rejects a mismatched record.
 
 Use `--seed N` with `tools/audit_captive_landings.py` to select a navigation seed (0–65535). The default retains the existing fixture. Combine it with `--check-saves --check-setup --check-return` for live checks. Seed selection affects the diagnostic route check only. Results can fail for other seeds, and the audit covers Mission 0001 routes only. Keep local game data and diagnostic output private.
 
+Repeat `--seed N` to audit multiple seeds and use `--jobs N` to run them concurrently. Reports retain the requested order. Each seed receives a separate temporary save directory, including when save checks are disabled. The directories are removed after the audit.
+
 The initial local seed 1 audit found ten landing markers. All ten passed save/load,
 nine passed the live setup walk and five passed the live return walk.
 Route 44 failed setup and routes 55, 83, 127 and 140 failed the live return

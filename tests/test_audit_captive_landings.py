@@ -19,6 +19,9 @@ class LandingAuditTests(unittest.TestCase):
 
         def run(command, **kwargs):
             index = int(command[-1])
+            isolated = kwargs['env']['OPEN_CAPTIVE_SAVE_DIR']
+            self.assertTrue(os.path.isdir(isolated))
+            self.assertNotEqual(isolated, '/unused')
             directory = kwargs['env'].get('OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR')
             if directory:
                 self.assertTrue(os.path.isdir(directory))
@@ -36,7 +39,8 @@ class LandingAuditTests(unittest.TestCase):
         argv = ['audit', 'game', 'data'] + (['--check-saves'] if check_saves else [])
         output = io.StringIO()
         with patch.object(sys, 'argv', argv), patch('subprocess.run', side_effect=run), \
-             patch.dict(os.environ, {'OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR': '/unused'}), \
+             patch.dict(os.environ, {'OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR': '/unused',
+                                     'OPEN_CAPTIVE_SAVE_DIR': '/unused'}), \
              contextlib.redirect_stdout(output):
             status = AUDIT()
         for directory in directories:
@@ -130,6 +134,28 @@ class LandingAuditTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertFalse(directories)
         self.assertNotIn('Save/load verified:', output)
+
+    def test_multiple_seeds_are_isolated_and_reported_in_order(self):
+        directories = {}
+
+        def run(command, **kwargs):
+            index = int(command[4])
+            seed = int(command[6])
+            directory = kwargs['env']['OPEN_CAPTIVE_SAVE_DIR']
+            self.assertTrue(os.path.isdir(directory))
+            directories[seed] = directory
+            reason = 'landing has no immediate passage' if seed == 7 and index == 1 else 'no landing marker'
+            return subprocess.CompletedProcess(command, 1, f'Native point {index} route audit: {reason}\n')
+
+        output = io.StringIO()
+        argv = ['audit', 'game', 'data', '--seed', '8', '--seed', '7', '--jobs', '2']
+        with patch.object(sys, 'argv', argv), patch('subprocess.run', side_effect=run), \
+             contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        self.assertNotEqual(directories[7], directories[8])
+        self.assertTrue(all(not os.path.exists(path) for path in directories.values()))
+        self.assertLess(output.getvalue().index('Navigation seed: 8'),
+                        output.getvalue().index('Navigation seed: 7'))
 
 
 if __name__ == '__main__':
