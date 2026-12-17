@@ -9001,9 +9001,25 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                captive_flow_saved_discovery = gs.captive_discovery_mask;
                 /* Supply two probes only for this input diagnostic. */
                 gs.droids[0].items[1] = ITEM_ID_PLANET_PROBE;
                 gs.droids[2].items[4] = ITEM_ID_PLANET_PROBE;
+                gs.captive_discovery_mask = 0x07FFu;
+                const SDL_Keycode keys[] = {SDLK_P};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 115u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 115u && gs.mode == STATE_HOLAMAP) {
+                if (captive_probe_droid != -1 || captive_probe_slot != -1 ||
+                    gs.droids[0].items[1] != ITEM_ID_PLANET_PROBE ||
+                    gs.captive_discovery_mask != 0x07FFu) {
+                    fprintf(stderr, "Native exhausted discovery selection failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                gs.captive_discovery_mask = captive_flow_saved_discovery;
                 const SDL_Keycode keys[] = {SDLK_P};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 36u;
@@ -12058,6 +12074,12 @@ int main(int argc, char *argv[]) {
                                 if (!captive_live_session_active && !event.key.repeat) {
                                     if (captive_probe_droid >= 0) {
                                         captive_probe_droid = captive_probe_slot = -1;
+                                        break;
+                                    }
+                                    uint8_t next_marker;
+                                    if (!captive_navigation_next_discovery(
+                                            gs.captive_discovery_mask, &next_marker)) {
+                                        msg_push(_("All destinations discovered"), 0xFFFFFF44);
                                         break;
                                     }
                                     if (!game_state_next_planet_probe(

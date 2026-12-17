@@ -5375,3 +5375,7 @@ The SDL flow records actual arrow-key sidesteps and checks their action codes.
 
 Starting a native flight clears a pending planet probe selection,
 so map dragging remains available after returning. The SDL flow checks this.
+
+When every destination is discovered, the holomap now reports that state
+before selecting a probe. The SDL flow checks selection and inventory remain
+unchanged when P is pressed in this state.
