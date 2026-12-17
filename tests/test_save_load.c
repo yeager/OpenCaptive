@@ -1788,7 +1788,47 @@ static void test_v13_save_compatibility(void) {
              MAP_CELL_FLAG_VISITED));
 }
 
+static void test_dungeon_runtime_round_trip(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    assert(work);
+    captive_gm_generate(work, 0u, 0u, 2u, 0u);
+    CaptiveCappoPlacementSlots slots;
+    memset(&slots, 0xff, sizeof(slots));
+    slots.cursor = 16u;
+    CaptiveSpawnClock clock = {.random_word = 42u, .mode_word = 1u};
+    assert(captive_dungeon_runtime_init(&saved.captive_runtime, work, clock,
+                                        &slots, 17u, 1u));
+    saved.captive_runtime_active = 1u;
+    assert(captive_dungeon_runtime_begin(&saved.captive_runtime));
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    uint32_t pixel = 0xff123456u;
+    assert(save_game_write_thumbnail(save_path, &pixel, 1, 1));
+    assert(save_game_is_captive_dungeon(save_path));
+    test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.captive_runtime_active == 1u);
+    uint8_t a[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES], b[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
+    size_t na = captive_dungeon_runtime_encode(&saved.captive_runtime, a, sizeof(a));
+    size_t nb = captive_dungeon_runtime_encode(&loaded.captive_runtime, b, sizeof(b));
+    assert(na && na == nb && memcmp(a, b, na) == 0);
+    /* A damaged runtime block must leave the current game untouched. */
+    FILE *f = fopen(save_path, "r+b");
+    assert(f && fseek(f, -(long)(6u + CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES +
+                                4u + SAVE_THUMB_PIXELS * 4u), SEEK_END) == 0);
+    assert(fputc('X', f) == 'X' && fclose(f) == 0);
+    loaded.gold = 123;
+    assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.gold == 123 && loaded.captive_runtime_active == 1u);
+    free(work);
+}
+
 int main(void) {
+    test_dungeon_runtime_round_trip();
     test_captive_waypoint_round_trip();
     test_captive_setup_phase_round_trip();
     test_save_preserves_other_writers_temporary_file();

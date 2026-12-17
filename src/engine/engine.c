@@ -107,6 +107,8 @@ bool game_state_new_mission_seeded(GameState *gs, int mission, uint32_t seed) {
     gs->mission = mission;
     gs->mission_seed = seed;
     memset(&gs->captive_navigation_snapshot, 0, sizeof(gs->captive_navigation_snapshot));
+    gs->captive_runtime_active = 0u;
+    memset(&gs->captive_runtime, 0, sizeof(gs->captive_runtime));
     gs->captive_gm_ax = 0;
     gs->captive_gm_bx = 0;
     gs->captive_gm_cx = 0;
@@ -228,6 +230,8 @@ static bool new_captive_mission_with_gm(
     gs->captive_setup_y = (int16_t)setup_y;
     gs->captive_route_index = 0u;
     captive_step_records_init(&gs->captive_step_records);
+    gs->captive_runtime_active = 0u;
+    memset(&gs->captive_runtime, 0, sizeof(gs->captive_runtime));
 
     gs->generators_total = 0;
     for (int y = 0; y < MAP_HEIGHT; y++)

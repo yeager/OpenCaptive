@@ -792,3 +792,15 @@ It stops when an external effect is required. A local 200-scan run for
 1/0/0/0 completed 927 groups with fixed diagnostic inputs. This does not
 verify the live CAPPO initialization or event handlers. The game loop and
 save-file format still need integration with the runtime driver.
+
+### Runtime save integration
+
+An initialized dungeon runtime is saved in an optional CDR1 block after the
+existing state extension and before the thumbnail. Saves without an initialized
+runtime retain the previous layout. Loading validates the record layout against
+the regenerated GM level and rejects damaged blocks without replacing the
+current game. Saving while an external effect is pending is rejected.
+
+The save/load test exercises a mid-scan round trip, thumbnail handling and
+corruption rejection. Runtime initialization and event effects still need
+connection to the native landing and game loop.

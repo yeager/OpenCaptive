@@ -91,6 +91,8 @@ typedef struct {
 #define SAVE_STATE_V11_BLOCK_SIZE 268L
 #define SAVE_STATE_V12_BLOCK_SIZE 421L
 #define SAVE_STATE_BLOCK_SIZE 422L
+#define SAVE_RUNTIME_MAGIC 0x31524443u /* CDR1 */
+#define SAVE_RUNTIME_BLOCK_SIZE (6L + CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES)
 
 typedef struct {
     uint32_t magic;
@@ -454,6 +456,47 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
                                                  gs->captive_view_focused_discovery)))))
         return false;
     return true;
+}
+
+/* Optional fixed-size block following the current state extension. Older
+ * saves remain unchanged when no dungeon runtime has been initialized. */
+static bool write_dungeon_runtime(FILE *f, const GameState *gs) {
+    if (!gs->captive_runtime_active) return true;
+    if (gs->captive_runtime_active != 1u || gs->game_type != GAME_CAPTIVE ||
+        gs->num_levels != 1 || gs->current_level != 0) return false;
+    uint8_t data[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES] = {0};
+    size_t size = captive_dungeon_runtime_encode(&gs->captive_runtime, data, sizeof(data));
+    if (!size) return false;
+    /* A save must be readable against the same generated record layout. */
+    CaptiveGmWork *generated = malloc(sizeof(*generated));
+    if (!generated) return false;
+    captive_gm_generate(generated, gs->captive_gm_ax, gs->captive_gm_bx,
+                        gs->captive_gm_cx, gs->captive_gm_dx);
+    CaptiveDungeonRuntime checked;
+    bool valid = captive_dungeon_runtime_decode(&checked, data, size, generated);
+    free(generated);
+    return valid && size <= UINT16_MAX && write_u32_le(f, SAVE_RUNTIME_MAGIC) &&
+        write_u16_le(f, (uint16_t)size) && fwrite(data, 1, sizeof(data), f) == sizeof(data);
+}
+
+static bool read_dungeon_runtime(FILE *f, GameState *gs) {
+    uint32_t magic;
+    uint16_t size;
+    uint8_t data[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
+    if (gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
+        gs->current_level != 0 || !read_u32_le(f, &magic) ||
+        magic != SAVE_RUNTIME_MAGIC || !read_u16_le(f, &size) ||
+        size > sizeof(data) || fread(data, 1, sizeof(data), f) != sizeof(data))
+        return false;
+    for (size_t i = size; i < sizeof(data); ++i) if (data[i]) return false;
+    CaptiveGmWork *generated = malloc(sizeof(*generated));
+    if (!generated) return false;
+    captive_gm_generate(generated, gs->captive_gm_ax, gs->captive_gm_bx,
+                        gs->captive_gm_cx, gs->captive_gm_dx);
+    bool ok = captive_dungeon_runtime_decode(&gs->captive_runtime, data, size, generated);
+    free(generated);
+    if (ok) gs->captive_runtime_active = 1u;
+    return ok;
 }
 
 static bool write_header_current(FILE *f, const SaveHeader *hdr) {
@@ -994,6 +1037,7 @@ bool save_game(const GameState *gs, const CreatureList *creatures,
     for (int i = 0; ok && i < puzzles->num_puzzles; ++i)
         ok = write_puzzle_v5(f, &puzzles->puzzles[i]);
     if (ok) ok = write_save_state_extension(f, gs, creatures);
+    if (ok) ok = write_dungeon_runtime(f, gs);
 
     if (fclose(f) != 0) ok = false;
     if (!ok) {
@@ -1277,8 +1321,11 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         LOAD_FAIL();
     }
     long trailing = file_end - payload_end;
+    bool has_runtime = trailing == SAVE_STATE_BLOCK_SIZE + SAVE_RUNTIME_BLOCK_SIZE ||
+        trailing == SAVE_STATE_BLOCK_SIZE + SAVE_RUNTIME_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE;
     long state_size = 0;
-    if (trailing == SAVE_STATE_V1_BLOCK_SIZE ||
+    if (has_runtime) state_size = SAVE_STATE_BLOCK_SIZE + SAVE_RUNTIME_BLOCK_SIZE;
+    else if (trailing == SAVE_STATE_V1_BLOCK_SIZE ||
         trailing == SAVE_STATE_V1_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE)
         state_size = SAVE_STATE_V1_BLOCK_SIZE;
     else if (trailing == SAVE_STATE_V2_BLOCK_SIZE ||
@@ -1319,6 +1366,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         state_size = SAVE_STATE_BLOCK_SIZE;
     bool has_state = state_size != 0;
     bool has_thumb = trailing == SAVE_THUMB_BLOCK_SIZE ||
+                     trailing == SAVE_STATE_BLOCK_SIZE + SAVE_RUNTIME_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_V1_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_V2_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_V3_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
@@ -1340,6 +1388,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
          !read_save_state_extension(f, restored, &restored_creatures))) {
         LOAD_FAIL();
     }
+    if (has_runtime && !read_dungeon_runtime(f, restored)) LOAD_FAIL();
     if (hdr.num_levels == 0 && state_size != SAVE_STATE_BLOCK_SIZE &&
         state_size != SAVE_STATE_V12_BLOCK_SIZE &&
         state_size != SAVE_STATE_V11_BLOCK_SIZE &&

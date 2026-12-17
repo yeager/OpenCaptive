@@ -3,6 +3,7 @@
 
 #include "opencaptive.h"
 #include "captive_step_records.h"
+#include "captive_dungeon_runtime.h"
 #include "captive_navigation.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -192,6 +193,8 @@ typedef struct {
     int16_t     captive_setup_x, captive_setup_y;
     uint16_t    captive_route_index; /* Recovered from GM words on load. */
     CaptiveStepRecords captive_step_records;
+    uint8_t captive_runtime_active;
+    CaptiveDungeonRuntime captive_runtime;
 
     // Dungeon
     DungeonLevel levels[MAX_LEVELS];
