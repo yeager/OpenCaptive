@@ -91,13 +91,20 @@ CaptiveNavigationAction captive_native_held_pan(const bool *state, int count) {
 
 /* Replay actions use a stable byte code rather than SDL keycode values,
  * which are not guaranteed to be identical across platforms. */
+SDL_Keycode captive_native_dungeon_key(SDL_Keycode key) {
+    if (key == SDLK_LEFT) return SDLK_KP_4;
+    if (key == SDLK_RIGHT) return SDLK_KP_6;
+    return key;
+}
+
 bool captive_replay_encode_key(SDL_Keycode key, uint8_t *action) {
     if (!action) return false;
+    key = captive_native_dungeon_key(key);
     switch (key) {
         case SDLK_W: case SDLK_UP: case SDLK_KP_8: *action = 1; return true;
         case SDLK_S: case SDLK_DOWN: case SDLK_KP_2: *action = 2; return true;
-        case SDLK_Q: case SDLK_LEFT: case SDLK_KP_4: *action = 3; return true;
-        case SDLK_E: case SDLK_RIGHT: case SDLK_KP_6: *action = 4; return true;
+        case SDLK_Q: case SDLK_KP_4: *action = 3; return true;
+        case SDLK_E: case SDLK_KP_6: *action = 4; return true;
         case SDLK_A: case SDLK_KP_7: *action = 5; return true;
         case SDLK_D: case SDLK_KP_9: *action = 6; return true;
         case SDLK_M: *action = 7; return true;

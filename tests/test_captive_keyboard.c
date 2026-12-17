@@ -32,6 +32,16 @@ int main(void) {
     }
     assert(!captive_native_movement_key(SDLK_KP_5));
     assert(!captive_native_movement_key(SDLK_F5));
+    assert(captive_native_dungeon_key(SDLK_LEFT) == SDLK_KP_4);
+    assert(captive_native_dungeon_key(SDLK_RIGHT) == SDLK_KP_6);
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i) {
+        SDL_Keycode normalized = captive_native_dungeon_key(keys[i]);
+        uint8_t original_action, normalized_action;
+        assert(captive_native_dungeon_key(normalized) == normalized);
+        assert(captive_replay_encode_key(keys[i], &original_action));
+        assert(captive_replay_encode_key(normalized, &normalized_action));
+        assert(original_action == normalized_action);
+    }
     const SDL_Keycode pan_keys[] = {
         SDLK_UP, SDLK_W, SDLK_KP_8, SDLK_DOWN, SDLK_S, SDLK_KP_2,
         SDLK_LEFT, SDLK_A, SDLK_KP_4, SDLK_RIGHT, SDLK_D, SDLK_KP_6

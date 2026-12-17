@@ -5369,3 +5369,6 @@ verifies the flight remains unchanged while help is open.
 Native dungeon Left/Right are normalized to keypad sidesteps before input
 handling. Replay encoding follows that mapping. The SDL flow now checks
 actual arrow-key movement in both directions alongside replay playback.
+
+Native dungeon input and replay encoding share cursor-key normalization.
+The SDL flow records actual arrow-key sidesteps and checks their action codes.

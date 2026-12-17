@@ -7482,10 +7482,8 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
     /* The CAPPO bridge sends cursor Left/Right as keypad 4/6 in the
      * dungeon. Keep native input consistent with those original scans.
      * Keypad 7/9 remain the turn controls. */
-    if (gs->game_type == GAME_CAPTIVE) {
-        if (movement_key == SDLK_LEFT) movement_key = SDLK_KP_4;
-        else if (movement_key == SDLK_RIGHT) movement_key = SDLK_KP_6;
-    }
+    if (gs->game_type == GAME_CAPTIVE)
+        movement_key = captive_native_dungeon_key(movement_key);
     switch (movement_key) {
         /* CAPTIVE's original help table uses the numeric keypad for the
          * dungeon viewport. Keep these distinct from the number-row droid
@@ -9969,6 +9967,8 @@ int main(int argc, char *argv[]) {
                 custom.replay_playback = false;
                 replay_init(&replay);
                 printf("Flow check: native movement replay verified\n");
+                replay.recording = true;
+                custom.replay_record = true;
                 const SDL_Keycode keys[] = {SDLK_RIGHT};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 215u;
@@ -9983,6 +9983,14 @@ int main(int argc, char *argv[]) {
                        captive_flow_check_stage == 216u && gs.move_cooldown == 0u &&
                        gs.party_x == captive_flow_check_saved_x &&
                        gs.party_y == captive_flow_check_saved_y && gs.party_dir == DIR_SOUTH) {
+                if (replay.count != 2 || replay.inputs[0].action != 4u ||
+                    replay.inputs[1].action != 3u ||
+                    replay.inputs[1].tick < replay.inputs[0].tick) {
+                    fprintf(stderr, "Native arrow recording failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                custom.replay_record = false;
+                replay_init(&replay);
                 const SDL_Keycode keys[] = {SDLK_F9};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 7u;

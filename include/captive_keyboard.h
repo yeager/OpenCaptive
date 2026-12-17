@@ -6,6 +6,8 @@
 #include "captive_navigation.h"
 
 bool captive_native_movement_key(SDL_Keycode key);
+/* Normalize native dungeon cursor keys to their keypad movement equivalents. */
+SDL_Keycode captive_native_dungeon_key(SDL_Keycode key);
 /* Resolve a held movement key using the current SDL keyboard layout. */
 SDL_Keycode captive_native_held_movement(const bool *state, int count);
 /* Replay codes preserve native dungeon movement semantics across layouts. */
