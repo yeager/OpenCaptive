@@ -1749,6 +1749,8 @@ static int msg_scroll_offset;
 static char captive_save_notice[64];
 static uint32_t captive_save_notice_color;
 static uint64_t captive_save_notice_until;
+static bool captive_event_pause;
+static uint16_t captive_event_pause_position;
 
 static struct {
     bool open, saving, has_thumbnail, has_save, slot_exists, confirm_overwrite;
@@ -6570,7 +6572,23 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
-                printf("Flow check: setup handoff, dungeon movement and save/load verified\n");
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 93u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 93u && gs.mode == STATE_PAUSE) {
+                const SDL_Keycode keys[] = {SDLK_F5};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 94u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 94u && gs.mode == STATE_PAUSE &&
+                       strcmp(captive_save_notice, _("Game saved")) == 0) {
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 95u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 95u && gs.mode == STATE_GAME) {
+                printf("Flow check: setup handoff, dungeon movement, save/load and pause save verified\n");
                 running = false;
                 exit_status = 0;
                 break;
@@ -7407,6 +7425,7 @@ int main(int argc, char *argv[]) {
                         } else {
                             memcpy(pause_background, framebuffer,
                                    sizeof(pause_background));
+                            captive_event_pause = false;
                             pause_cursor = 0;
                             gs.mode = STATE_PAUSE;
                             gs.paused = true;
@@ -8266,6 +8285,11 @@ int main(int argc, char *argv[]) {
                 case STATE_LOADING:
                     break;
                 case STATE_PAUSE:
+                    if (gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active &&
+                        event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F5) {
+                        game_handle_input(&gs, &event, &automap_state);
+                        break;
+                    }
                     if (event.type == SDL_EVENT_MOUSE_MOTION) {
                         int canvas_height = (gs.game_type == GAME_LIBERATION && !lib_in_dungeon)
                             ? LIBERATION_SCREEN_HEIGHT : CAPTIVE_ORIGINAL_HEIGHT;
@@ -8461,12 +8485,16 @@ int main(int argc, char *argv[]) {
                 CaptiveDungeonBridgeResult result = CAPTIVE_BRIDGE_INVALID;
                 if (captive_dungeon_bridge && captive_runtime_module &&
                     scratch < captive_runtime_module_size)
-                    result = game_state_captive_runtime_scan_with_actors(&gs, captive_dungeon_bridge,
+                    result = game_state_captive_runtime_scan_recoverable(&gs, captive_dungeon_bridge,
                         captive_runtime_module, captive_runtime_module_size,
                         captive_runtime_module[scratch], &step, &creatures);
                 if (result != CAPTIVE_BRIDGE_DONE) {
-                    /* Preserve the pending effect for inspection. Never
-                     * advance past an unhandled CAPPO continuation. */
+                    /* The scan was rolled back. The last safe state can
+                     * still be saved while the unsupported event is paused. */
+                    memcpy(pause_background, framebuffer, sizeof(pause_background));
+                    pause_cursor = 0;
+                    captive_event_pause = result == CAPTIVE_BRIDGE_EVENT;
+                    if (captive_event_pause) captive_event_pause_position = step.group.packed_position;
                     gs.mode = STATE_PAUSE;
                     gs.paused = true;
                     msg_push(result == CAPTIVE_BRIDGE_EVENT
@@ -8474,6 +8502,7 @@ int main(int argc, char *argv[]) {
                         : _("Dungeon runtime could not advance."), 0xFFFFFF44);
                     break;
                 }
+                captive_event_pause = false;
             }
         }
 
@@ -9403,8 +9432,17 @@ int main(int argc, char *argv[]) {
                              (i == pause_cursor) ? ">" : " ", opts[i]);
                     draw_centered(framebuffer, pw, ph, 90 + i * 20, buf, c, 1);
                 }
-                draw_centered(framebuffer, pw, ph, ph - 20,
-                              _("ESC: RESUME"), 0xFF666666, 1);
+                if (gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active) {
+                    if (captive_event_pause) {
+                        char event_text[64];
+                        snprintf(event_text, sizeof(event_text), _("Unsupported event at (%u,%u)"),
+                            captive_event_pause_position & 255u, captive_event_pause_position >> 8u);
+                        draw_centered(framebuffer, pw, ph, 70, event_text, 0xFFFFFF44, 1);
+                    }
+                    draw_centered(framebuffer, pw, ph, ph - 20,
+                                  _("ESC: RESUME  F5: SAVE"), 0xFFAAAAAA, 1);
+                } else draw_centered(framebuffer, pw, ph, ph - 20,
+                                     _("ESC: RESUME"), 0xFF666666, 1);
                 break;
             }
 

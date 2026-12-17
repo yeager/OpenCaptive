@@ -913,3 +913,13 @@ only for distinct instances of the same bound group.
 
 The presentation currently draws instances on the same tile. Authentic
 subcell rendering and live placement effects remain unverified.
+
+### Recoverable event pause
+
+The live UI rolls back a dungeon scan when an unsupported event is encountered.
+The diagnostic step remains available to the caller, while the last safe
+runtime, map and actor state can be saved. Resuming without an event handler
+can encounter the same event again. The lower-level bridge retains its
+acknowledge-and-resume interface for handlers under development.
+The pause screen shows the event position and supports F5 for saving.
+The interactive flow check exercises saving from pause and restarting.

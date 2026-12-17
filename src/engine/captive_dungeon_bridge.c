@@ -70,9 +70,10 @@ bool captive_dungeon_sync_group_motion(CreatureList *actors, const CaptiveDungeo
     return true;
 }
 
-CaptiveDungeonBridgeResult game_state_captive_runtime_scan_with_actors(GameState *gs,
+static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
     CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
-    uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors) {
+    uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors,
+    bool rollback_event) {
     if (!gs || !bridge || !module || !step || gs->game_type != GAME_CAPTIVE ||
         gs->captive_runtime_active != 1u || gs->num_levels != 1 ||
         gs->current_level != 0 || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
@@ -118,7 +119,14 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_scan_with_actors(GameState
             }
         }
         if (next == CAPTIVE_RUNTIME_DONE) { result = CAPTIVE_BRIDGE_DONE; break; }
-        if (next == CAPTIVE_RUNTIME_EVENT) { result = CAPTIVE_BRIDGE_EVENT; break; }
+        if (next == CAPTIVE_RUNTIME_EVENT) {
+            if (rollback_event) {
+                gs->captive_runtime = original;
+                return CAPTIVE_BRIDGE_EVENT;
+            }
+            result = CAPTIVE_BRIDGE_EVENT;
+            break;
+        }
     }
     for (int y = 0; y < MAP_HEIGHT; ++y)
         for (int x = 0; x < MAP_WIDTH; ++x) {
@@ -128,6 +136,18 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_scan_with_actors(GameState
         }
     if (actors) *actors = staged;
     return result;
+}
+
+CaptiveDungeonBridgeResult game_state_captive_runtime_scan_with_actors(GameState *gs,
+    CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
+    uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors) {
+    return scan_with_actors(gs, bridge, module, module_size, source_high, step, actors, false);
+}
+
+CaptiveDungeonBridgeResult game_state_captive_runtime_scan_recoverable(GameState *gs,
+    CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
+    uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors) {
+    return scan_with_actors(gs, bridge, module, module_size, source_high, step, actors, true);
 }
 
 CaptiveDungeonBridgeResult game_state_captive_runtime_scan(GameState *gs,

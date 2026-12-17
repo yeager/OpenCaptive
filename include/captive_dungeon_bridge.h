@@ -34,6 +34,12 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_scan_with_actors(GameState
     CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
     uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors);
 
+/* Live UI variant. An unsupported event rolls back the entire scan, leaving
+ * the last safe state available for saving. The event is returned in step. */
+CaptiveDungeonBridgeResult game_state_captive_runtime_scan_recoverable(GameState *gs,
+    CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
+    uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors);
+
 CaptiveDungeonBridgeResult game_state_captive_runtime_scan(GameState *gs,
     CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
     uint8_t source_high, CaptiveDungeonRuntimeStep *step);

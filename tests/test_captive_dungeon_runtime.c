@@ -105,6 +105,19 @@ static void test_game_state_bridge(void) {
     assert(game_state_captive_runtime_scan(gs, bridge, module, 1u, 0u, &step) ==
            CAPTIVE_BRIDGE_INVALID);
     assert(memcmp(&original, &gs->captive_runtime, sizeof(original)) == 0);
+    CreatureList actors = {0};
+    actors.num_creatures = 1;
+    actors.creatures[0] = (Creature){.x = 2, .y = 3, .active = true};
+    CreatureList original_actors = actors;
+    DungeonLevel original_level = gs->levels[0];
+    assert(game_state_captive_runtime_scan_recoverable(gs, bridge, module, 0x19000u,
+        0u, &step, &actors) == CAPTIVE_BRIDGE_EVENT);
+    assert(step.has_special && !gs->captive_runtime.event_pending);
+    assert(memcmp(&original, &gs->captive_runtime, sizeof(original)) == 0);
+    assert(memcmp(&original_level, &gs->levels[0], sizeof(original_level)) == 0);
+    assert(memcmp(&original_actors, &actors, sizeof(actors)) == 0);
+    uint8_t snapshot[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
+    assert(captive_dungeon_runtime_encode(&gs->captive_runtime, snapshot, sizeof(snapshot)));
     size_t events = 0u;
     for (;;) {
         CaptiveDungeonBridgeResult result = game_state_captive_runtime_scan(
