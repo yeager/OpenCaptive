@@ -968,18 +968,17 @@ bool holamap_render_navigation_points(const Holamap *hm,
                       (hm->navigation.scale == 1u &&
                        hm->navigation_symbol_limit == 0x97U) ||
                       (hm->navigation.scale == 2u &&
-                       hm->navigation_labels &&
                        (hm->navigation_symbol_limit == 0x1FU ||
                         hm->navigation_symbol_limit == 0x97U)) ||
                       (hm->navigation.scale == 4u &&
-                       hm->navigation_symbol_limit == 0x96U && hm->scale4_label.valid));
+                       hm->navigation_symbol_limit == 0x96U));
     bool scale3 = hm && hm->navigation.scale == 3u &&
                   hm->six_point_pattern_valid &&
                   hm->eight_point_pattern_valid &&
                   hm->navigation_symbol_mode != 0u &&
                   hm->navigation_symbol_limit == 0x97u;
     bool scale5 = hm && hm->navigation.scale == 5u &&
-                  hm->eight_point_pattern_valid && hm->scale5_label.valid &&
+                  hm->eight_point_pattern_valid &&
                   hm->navigation_symbol_mode == 0xFFu &&
                   hm->navigation_symbol_limit == 0x96u;
     if (!hm || !framebuffer || !hm->navigation_points_valid ||
@@ -1143,7 +1142,7 @@ bool holamap_render_navigation_points(const Holamap *hm,
                 int16_t x = (int16_t)current[i].x, y = (int16_t)current[i].y;
                 holamap_draw_coordinate_symbol(hm, framebuffer, fb_width, fb_height,
                                                current[i].x, current[i].y, color);
-                if (x >= -16 && x <= 159 && y >= -16 && y <= 127)
+                if (hm->scale4_label.valid && x >= -16 && x <= 159 && y >= -16 && y <= 127)
                     holamap_draw_fixed_label(&hm->scale4_label, framebuffer,
                         fb_width, fb_height, current[i].x, current[i].y);
             } else {
@@ -1179,8 +1178,9 @@ bool holamap_render_navigation_points(const Holamap *hm,
                     (uint16_t)(current[i].x + hm->eight_point_pattern[vector].dx),
                     (uint16_t)(current[i].y + hm->eight_point_pattern[vector].dy),
                     color);
-            holamap_draw_fixed_label(&hm->scale5_label, framebuffer, fb_width, fb_height,
-                                      current[i].x, current[i].y);
+            if (hm->scale5_label.valid)
+                holamap_draw_fixed_label(&hm->scale5_label, framebuffer, fb_width, fb_height,
+                                          current[i].x, current[i].y);
             continue;
         }
         if (scale3) {

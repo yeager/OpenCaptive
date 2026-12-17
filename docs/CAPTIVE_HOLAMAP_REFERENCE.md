@@ -1344,3 +1344,6 @@ now projects the current points over a black background while retaining the
 surrounding controls from the local reference frame. The opening frame stays
 unchanged at its original view. The fallback uses single-pixel points and
 does not reproduce the missing symbol shapes or labels.
+When symbol patterns are available, scales 2, 4 and 5 retain their decoded
+symbols even if the corresponding label data is unavailable. The missing
+labels are omitted until their tables are loaded.

@@ -988,10 +988,9 @@ static void test_scale5_label_and_callback_gate(void) {
     assert(hm.navigation_symbol_limit == 0x96);
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH,
                    DOS_VGA_FRAME_HEIGHT);
-    /* Missing label data uses the live projected fallback. */
+    /* Missing label data leaves the authenticated symbol available. */
     assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 76U] == 0xFF000000U);
-    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 83U] != 0xFF000000U);
-    assert(framebuffer[92U * DOS_VGA_FRAME_WIDTH + 85U] == 0xFF000000U);
+    assert(framebuffer[92U * DOS_VGA_FRAME_WIDTH + 85U] == 0xFF4488CCU);
     CaptiveCappoScale5Label label = {
         .text = "ABC", .advance_16_16 = 0x14000u,
         .offset_x = -3, .offset_y = 2, .palette_index = 8, .valid = true
@@ -1122,7 +1121,8 @@ static void test_authentic_scale0124_symmetric_callbacks(void) {
     assert(hm.navigation_symbol_limit == 0x1F);
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH,
                    DOS_VGA_FRAME_HEIGHT);
-    assert(framebuffer[93U * DOS_VGA_FRAME_WIDTH + 75U] == 0xFF000000U);
+    /* The symbol remains available without the optional label table. */
+    assert(framebuffer[93U * DOS_VGA_FRAME_WIDTH + 75U] == 0xFF4488CCU);
     assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 75U] == 0xFF4488CCU);
 
     holamap_zoom_out(&hm);
