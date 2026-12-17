@@ -726,3 +726,15 @@ The local CPU oracle compares the copied table with the native buffer using
 parameters (0, route, 2, 0). Other generator parameter combinations are not
 covered by this iris comparison. Some synthetic combinations differ, so
 general GM iris parity remains unverified.
+
+### Persistent group scheduling
+
+`CaptiveDungeonSchedule` keeps the mutable GM group records, scan cursor and
+CAPPO clock across scans. Its versioned snapshot validates record boundaries
+against the regenerated level before accepting a restore. Dispatch can transfer
+the records to and from the GM work segment without changing their layout.
+
+The scheduler is currently a standalone component. Native dungeon entry still
+requires integration of live dispatch, event handling and save-file state.
+The scheduler test compares 200 scans with the CAPPO scan primitive and
+checks resuming partway through a scan and rejecting damaged snapshots.

@@ -1,0 +1,155 @@
+#include "captive_dungeon_schedule.h"
+
+#include <string.h>
+
+#define RECORD_START 0x3FE4u
+
+static unsigned word_at(const uint8_t *p) {
+    return p[0] | ((unsigned)p[1] << 8u);
+}
+
+/* Check the complete record chain and the scan boundary before any mutation. */
+static bool valid_chain(const CaptiveDungeonSchedule *s) {
+    if (!s || !s->valid || s->size < 4u ||
+        s->size > CAPTIVE_DUNGEON_RECORD_CAPACITY || s->cursor > s->size)
+        return false;
+    size_t at = 0u;
+    bool boundary = s->cursor == 0u;
+    while (s->size - at >= 4u) {
+        if (at == s->cursor) boundary = true;
+        unsigned length = word_at(s->records + at + 2u);
+        if (length & 0x8000u)
+            return boundary && at + 4u == s->size &&
+                word_at(s->records + at) == 0x8882u && length == 0x8881u;
+        if (length < 16u || (length & 7u) || length > s->size - at ||
+            s->records[at] >= 64u || s->records[at + 1u] >= 32u)
+            return false;
+        for (size_t i = at + 8u; i < at + length; i += 8u)
+            if (word_at(s->records + i + 6u)) return false;
+        at += length;
+    }
+    return false;
+}
+
+bool captive_dungeon_schedule_init(CaptiveDungeonSchedule *s,
+    const CaptiveGmWork *work, CaptiveSpawnClock clock) {
+    if (!s) return false;
+    memset(s, 0, sizeof(*s));
+    CaptiveGmSpawnGroup groups[CAPTIVE_DUNGEON_RECORD_CAPACITY / 16u];
+    size_t count;
+    if (!work || !captive_gm_spawn_groups_decode(work, groups,
+            sizeof(groups) / sizeof(groups[0]), &count)) return false;
+    unsigned remaining = captive_gm_wget(work, 0x3FE2u);
+    if (remaining > 0xFF8u) return false;
+    s->size = 0xFF8u - remaining + 4u;
+    if (s->size > sizeof(s->records)) return false;
+    memcpy(s->records, work->b + RECORD_START, s->size);
+    s->clock = clock;
+    s->valid = true;
+    if (!valid_chain(s)) { memset(s, 0, sizeof(*s)); return false; }
+    return true;
+}
+
+bool captive_dungeon_schedule_begin(CaptiveDungeonSchedule *s) {
+    if (!valid_chain(s) || s->scanning) return false;
+    captive_spawn_schedule_begin(&s->clock);
+    s->cursor = 0u;
+    s->scanning = true;
+    return true;
+}
+
+CaptiveSpawnScheduleResult captive_dungeon_schedule_next(
+    CaptiveDungeonSchedule *s, CaptiveGmSpawnGroup *group) {
+    if (!group || !valid_chain(s) || !s->scanning) return CAPTIVE_SCHEDULE_INVALID;
+    size_t due = 0u;
+    CaptiveSpawnScheduleResult result = captive_spawn_schedule_next(
+        s->records, s->size, &s->cursor, &due);
+    if (result != CAPTIVE_SCHEDULE_DUE) {
+        s->scanning = false;
+        return result;
+    }
+    unsigned length = word_at(s->records + due + 2u);
+    group->record_offset = (uint16_t)(RECORD_START + due);
+    group->packed_position = (uint16_t)word_at(s->records + due);
+    group->encoded_size = (uint16_t)length;
+    group->instance_count = (uint16_t)(length / 8u - 1u);
+    memcpy(group->header_bytes, s->records + due + 4u, 4u);
+    return result;
+}
+
+bool captive_dungeon_schedule_restore_work(const CaptiveDungeonSchedule *s,
+    CaptiveGmWork *work) {
+    if (!work || !valid_chain(s)) return false;
+    memcpy(work->b + RECORD_START, s->records, s->size);
+    captive_gm_wset(work, 0x3FE2u, (uint16_t)(0xFFCu - s->size));
+    return true;
+}
+
+bool captive_dungeon_schedule_capture_work(CaptiveDungeonSchedule *s,
+    const CaptiveGmWork *work) {
+    if (!work || !valid_chain(s) ||
+        captive_gm_wget(work, 0x3FE2u) != 0xFFCu - s->size) return false;
+    CaptiveDungeonSchedule candidate = *s;
+    memcpy(candidate.records, work->b + RECORD_START, s->size);
+    /* Dispatch may move groups, but must not change their encoded sizes. */
+    for (size_t at = 0u; at + 4u < s->size;) {
+        unsigned length = word_at(s->records + at + 2u);
+        if (word_at(candidate.records + at + 2u) != length) return false;
+        at += length;
+    }
+    if (!valid_chain(&candidate)) return false;
+    *s = candidate;
+    return true;
+}
+
+enum { SNAPSHOT_HEADER = 16, SNAPSHOT_VERSION = 1 };
+
+static void put_word(uint8_t *p, unsigned value) {
+    p[0] = (uint8_t)value;
+    p[1] = (uint8_t)(value >> 8u);
+}
+
+size_t captive_dungeon_schedule_encode(const CaptiveDungeonSchedule *s,
+    uint8_t *output, size_t capacity) {
+    if (!valid_chain(s) || !output || capacity < SNAPSHOT_HEADER + s->size)
+        return 0u;
+    output[0] = SNAPSHOT_VERSION;
+    output[1] = s->scanning ? 1u : 0u;
+    put_word(output + 2u, (unsigned)s->size);
+    put_word(output + 4u, (unsigned)s->cursor);
+    put_word(output + 6u, s->clock.random_word);
+    put_word(output + 8u, s->clock.rotated_word);
+    put_word(output + 10u, s->clock.latched_word);
+    put_word(output + 12u, s->clock.active_word);
+    put_word(output + 14u, s->clock.mode_word);
+    memcpy(output + SNAPSHOT_HEADER, s->records, s->size);
+    return SNAPSHOT_HEADER + s->size;
+}
+
+bool captive_dungeon_schedule_decode(CaptiveDungeonSchedule *s,
+    const uint8_t *input, size_t size, const CaptiveGmWork *generated) {
+    if (!s || !input || size < SNAPSHOT_HEADER ||
+        input[0] != SNAPSHOT_VERSION || input[1] > 1u) return false;
+    CaptiveDungeonSchedule candidate;
+    CaptiveSpawnClock clock = {
+        (uint16_t)word_at(input + 6u), (uint16_t)word_at(input + 8u),
+        (uint16_t)word_at(input + 10u), (uint16_t)word_at(input + 12u),
+        (uint16_t)word_at(input + 14u)
+    };
+    if (!captive_dungeon_schedule_init(&candidate, generated, clock) ||
+        word_at(input + 2u) != candidate.size ||
+        size != SNAPSHOT_HEADER + candidate.size) return false;
+    size_t cursor = word_at(input + 4u);
+    /* Compare against the generated layout before accepting mutable bytes. */
+    for (size_t at = 0u; at + 4u < candidate.size;) {
+        unsigned length = word_at(candidate.records + at + 2u);
+        if (word_at(input + SNAPSHOT_HEADER + at + 2u) != length) return false;
+        at += length;
+    }
+    memcpy(candidate.records, input + SNAPSHOT_HEADER, candidate.size);
+    candidate.cursor = cursor;
+    candidate.scanning = input[1] != 0u;
+    if (!valid_chain(&candidate)) return false;
+    *s = candidate;
+    return true;
+}

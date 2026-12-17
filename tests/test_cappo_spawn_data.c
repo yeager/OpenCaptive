@@ -1,4 +1,5 @@
 #include "captive_cappo_spawn_data.h"
+#include "captive_dungeon_schedule.h"
 #include "captive_gm_spawn_placement.h"
 
 #include <assert.h>
@@ -168,6 +169,76 @@ int main(void) {
     CaptiveGmSpawnGroup groups[512];
     size_t group_count = 0u, index = 0u;
     assert(captive_gm_spawn_groups_decode(work, groups, 512u, &group_count));
+    /* Compare the persistent wrapper with the verified CAPPO scan over
+     * independent mutable copies, including a mid-scan round trip. */
+    CaptiveDungeonSchedule runtime_schedule;
+    CaptiveSpawnClock initial_clock = {.random_word = 42u, .mode_word = 1u};
+    assert(captive_dungeon_schedule_init(&runtime_schedule, work, initial_clock));
+    uint8_t reference[CAPTIVE_DUNGEON_RECORD_CAPACITY];
+    memcpy(reference, runtime_schedule.records, runtime_schedule.size);
+    for (unsigned tick = 0; tick < 200u; ++tick) {
+        size_t ref_cursor = 0u, ref_due;
+        captive_spawn_schedule_begin(&initial_clock);
+        assert(captive_dungeon_schedule_begin(&runtime_schedule));
+        assert(!captive_dungeon_schedule_begin(&runtime_schedule));
+        for (;;) {
+            CaptiveGmSpawnGroup due_group;
+            CaptiveSpawnScheduleResult expected = captive_spawn_schedule_next(
+                reference, runtime_schedule.size, &ref_cursor, &ref_due);
+            CaptiveSpawnScheduleResult actual = captive_dungeon_schedule_next(
+                &runtime_schedule, &due_group);
+            assert(actual == expected && runtime_schedule.cursor == ref_cursor);
+            assert(memcmp(reference, runtime_schedule.records, runtime_schedule.size) == 0);
+            if (actual == CAPTIVE_SCHEDULE_DONE) break;
+            assert(actual == CAPTIVE_SCHEDULE_DUE);
+            assert(due_group.record_offset == 0x3FE4u + ref_due);
+            assert(captive_dungeon_schedule_restore_work(&runtime_schedule, work));
+            assert(captive_dungeon_schedule_capture_work(&runtime_schedule, work));
+        }
+        assert(runtime_schedule.clock.random_word == initial_clock.random_word &&
+               runtime_schedule.clock.active_word == initial_clock.active_word);
+    }
+    /* Snapshot a scan after a due record, then resume both copies. */
+    captive_gm_generate(work, 1u, 0u, 0u, 0u);
+    assert(captive_dungeon_schedule_begin(&runtime_schedule));
+    CaptiveGmSpawnGroup snapshot_group;
+    assert(captive_dungeon_schedule_next(&runtime_schedule, &snapshot_group) ==
+           CAPTIVE_SCHEDULE_DUE);
+    uint8_t snapshot[CAPTIVE_DUNGEON_RECORD_CAPACITY + 16u];
+    size_t snapshot_size = captive_dungeon_schedule_encode(&runtime_schedule,
+        snapshot, sizeof(snapshot));
+    assert(snapshot_size == runtime_schedule.size + 16u);
+    assert(!captive_dungeon_schedule_encode(&runtime_schedule, snapshot, 1u));
+    CaptiveDungeonSchedule resumed;
+    assert(captive_dungeon_schedule_decode(&resumed, snapshot, snapshot_size, work));
+    assert(!captive_dungeon_schedule_decode(&resumed, snapshot, snapshot_size - 1u, work));
+    snapshot[4] ^= 1u;
+    assert(!captive_dungeon_schedule_decode(&resumed, snapshot, snapshot_size, work));
+    snapshot[4] ^= 1u;
+    snapshot[18] ^= 8u;
+    assert(!captive_dungeon_schedule_decode(&resumed, snapshot, snapshot_size, work));
+    snapshot[18] ^= 8u;
+    for (;;) {
+        CaptiveGmSpawnGroup a, b;
+        CaptiveSpawnScheduleResult ra = captive_dungeon_schedule_next(&runtime_schedule, &a);
+        CaptiveSpawnScheduleResult rb = captive_dungeon_schedule_next(&resumed, &b);
+        assert(ra == rb && runtime_schedule.cursor == resumed.cursor);
+        assert(memcmp(runtime_schedule.records, resumed.records, runtime_schedule.size) == 0);
+        if (ra == CAPTIVE_SCHEDULE_DONE) break;
+        assert(ra == CAPTIVE_SCHEDULE_DUE && a.record_offset == b.record_offset);
+    }
+    CaptiveDungeonSchedule corrupt = runtime_schedule;
+    corrupt.cursor = 1u;
+    assert(!captive_dungeon_schedule_begin(&corrupt));
+    corrupt = runtime_schedule;
+    corrupt.records[2] ^= 1u;
+    assert(!captive_dungeon_schedule_begin(&corrupt));
+    assert(captive_dungeon_schedule_restore_work(&runtime_schedule, work));
+    work->b[0x3FE6u] ^= 8u;
+    assert(!captive_dungeon_schedule_capture_work(&runtime_schedule, work));
+    assert(captive_dungeon_schedule_restore_work(&runtime_schedule, work));
+
+    captive_gm_generate(work, 1u, 0u, 0u, 0u);
     while (index < group_count && groups[index].instance_count < 2u) ++index;
     assert(index < group_count);
     CaptiveGmSpawnGroup *group = &groups[index];

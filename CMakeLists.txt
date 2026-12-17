@@ -92,6 +92,7 @@ set(OPENCAPTIVE_SOURCES
     src/data/captive_gm_generator.c
     src/data/captive_cappo_spawn_data.c
     src/data/captive_spawn_dispatch.c
+    src/data/captive_dungeon_schedule.c
     src/data/captive_gm_spawn_placement.c
     src/data/captive_dos_map_load.c
     src/data/captive_dos_descriptor.c
@@ -512,6 +513,7 @@ add_test(NAME save_thumbnail COMMAND test_save_thumbnail)
 
 add_executable(test_cappo_spawn_data tests/test_cappo_spawn_data.c
     src/data/captive_spawn_dispatch.c
+    src/data/captive_dungeon_schedule.c
     src/data/captive_cappo_spawn_data.c src/data/captive_gm_spawn_placement.c
     src/data/captive_gm_generator.c src/data/captive_gm_translate.c)
 target_include_directories(test_cappo_spawn_data PRIVATE ${CMAKE_SOURCE_DIR}/include)
@@ -519,6 +521,7 @@ add_test(NAME cappo_spawn_data COMMAND test_cappo_spawn_data)
 
 add_executable(captive_gm_placement_check tools/captive_gm_placement_check.c
     src/data/captive_spawn_dispatch.c
+    src/data/captive_dungeon_schedule.c
     src/data/captive_cappo_spawn_data.c src/data/captive_gm_spawn_placement.c
     src/data/captive_gm_generator.c src/data/captive_gm_translate.c
     src/data/captive_cappo_navigation_data.c src/data/sha256.c
