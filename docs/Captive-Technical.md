@@ -3979,3 +3979,8 @@ The flight sweep also captures and restores each sampled point table with
 alternating visited flags. It compares all coordinates, marker metadata and
 the reserved point, then runs the flights using the restored table. This
 exercises the original map seed independently of the current navigation seed.
+
+When optional symbol patterns for a zoom level are unavailable, the standalone
+map draws projected navigation points with simple symbols. The fixed cursor
+and discovered-point highlighting remain available. This fallback uses the
+same coordinate projection as the detailed view.

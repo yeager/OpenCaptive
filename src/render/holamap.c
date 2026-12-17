@@ -731,6 +731,31 @@ static void holamap_draw_work_point(uint32_t *framebuffer, int fb_width,
                 (size_t)frame_x] = color;
 }
 
+static void holamap_native_background(uint32_t *framebuffer, int width, int height) {
+    for (size_t i = 0; i < (size_t)width * (size_t)height; ++i)
+        framebuffer[i] = 0xff000000u;
+    const uint32_t border = 0xff405060u;
+    for (int x = 2; x <= 147; ++x) {
+        framebuffer[34 * width + x] = border;
+        framebuffer[147 * width + x] = border;
+    }
+    for (int y = 35; y < 147; ++y) {
+        framebuffer[y * width + 2] = border;
+        framebuffer[y * width + 147] = border;
+    }
+}
+
+static void holamap_native_cursor(uint32_t *framebuffer, int width) {
+    const uint32_t cursor = 0xffffff44u;
+    for (int d = 3; d <= 6; ++d) {
+        const int positions[4] = {91 * width + 75 - d, 91 * width + 75 + d,
+            (91 - d) * width + 75, (91 + d) * width + 75};
+        for (unsigned i = 0u; i < 4u; ++i)
+            if (framebuffer[positions[i]] == 0xff000000u)
+                framebuffer[positions[i]] = cursor;
+    }
+}
+
 typedef struct {
     uint32_t *framebuffer;
     int width, height;
@@ -975,16 +1000,7 @@ bool holamap_render_navigation_points(const Holamap *hm,
                                        fb_width, fb_height);
     } else {
         /* Native navigation remains usable without an optional capture. */
-        for (int i = 0; i < fb_width * fb_height; ++i) framebuffer[i] = 0xff000000u;
-        const uint32_t border = 0xff405060u;
-        for (int x = 2; x <= 147; ++x) {
-            framebuffer[34 * fb_width + x] = border;
-            framebuffer[147 * fb_width + x] = border;
-        }
-        for (int y = 35; y < 147; ++y) {
-            framebuffer[y * fb_width + 2] = border;
-            framebuffer[y * fb_width + 147] = border;
-        }
+        holamap_native_background(framebuffer, fb_width, fb_height);
     }
 
     /* Remove known opening points as a group. Adjacent points of the same
@@ -1219,16 +1235,40 @@ bool holamap_render_navigation_points(const Holamap *hm,
     if (!hm->reference_rgba) {
         /* The native view keeps CAPPO's cursor at a fixed map position.
          * Leave the center clear so the selected point remains visible. */
-        const uint32_t cursor = 0xffffff44u;
-        for (int d = 3; d <= 6; ++d) {
-            const int positions[4] = {91 * fb_width + 75 - d, 91 * fb_width + 75 + d,
-                (91 - d) * fb_width + 75, (91 + d) * fb_width + 75};
-            for (unsigned i = 0u; i < 4u; ++i)
-                if (framebuffer[positions[i]] == 0xff000000u)
-                    framebuffer[positions[i]] = cursor;
-        }
+        holamap_native_cursor(framebuffer, fb_width);
     }
     return true;
+}
+
+/* A usable native map when a zoom's optional symbol patterns are missing.
+ * Projection and discovery still use the decoded navigation state. */
+static void holamap_render_native_points(const Holamap *hm, uint32_t *fb,
+                                        int width, int height) {
+    if (width != DOS_VGA_FRAME_WIDTH || height != DOS_VGA_FRAME_HEIGHT) return;
+    holamap_native_background(fb, width, height);
+    if (hm->navigation.scale <= 8u) {
+        for (unsigned set = 0u; set < 2u; ++set) {
+            size_t count = set ? CAPTIVE_NAVIGATION_POINT_B_COUNT : CAPTIVE_NAVIGATION_POINT_A_COUNT;
+            CaptiveDosNavigationMapPoint points[CAPTIVE_NAVIGATION_POINT_B_COUNT];
+            CaptiveDosNavigationScreenPoint projected[CAPTIVE_NAVIGATION_POINT_B_COUNT];
+            for (size_t i = 0; i < count; ++i) {
+                CaptiveNavigationPoint p = set ? hm->navigation_points.set_b[i]
+                                               : hm->navigation_points.set_a[i];
+                points[i] = (CaptiveDosNavigationMapPoint){.world_x = p.x, .world_y = p.y};
+            }
+            if (!captive_dos_navigation_points_project(points, count, &hm->navigation,
+                                                        projected, count)) continue;
+            for (size_t i = 0; i < count; ++i) {
+                if (!projected[i].visible) continue;
+                uint8_t type = set ? hm->navigation_points.metadata_b[i].type
+                                   : hm->navigation_points.metadata_a[i].type;
+                uint32_t color = captive_navigation_marker_discovered(hm->discovery_mask, type)
+                    ? pl5_default_palette[31] : 0xffaaaaaau;
+                holamap_draw_work_point(fb, width, height, projected[i].x, projected[i].y, color);
+            }
+        }
+    }
+    holamap_native_cursor(fb, width);
 }
 
 void holamap_render(const Holamap *hm, uint32_t *framebuffer,
@@ -1242,8 +1282,7 @@ void holamap_render(const Holamap *hm, uint32_t *framebuffer,
         native.reference_width = DOS_VGA_FRAME_WIDTH;
         native.reference_height = DOS_VGA_FRAME_HEIGHT;
         if (!holamap_render_navigation_points(&native, framebuffer, fb_width, fb_height))
-            for (size_t i = 0; i < (size_t)fb_width * (size_t)fb_height; ++i)
-                framebuffer[i] = 0xff000000u;
+            holamap_render_native_points(hm, framebuffer, fb_width, fb_height);
         return;
     }
     if (hm->reference_width <= 0 || hm->reference_height <= 0) return;

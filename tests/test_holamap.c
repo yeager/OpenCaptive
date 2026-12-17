@@ -671,6 +671,15 @@ static void test_navigation_without_reference_frame(void) {
     assert(framebuffer[91u * DOS_VGA_FRAME_WIDTH + 79u] == 0xffaaaaaau);
     assert(framebuffer[91u * DOS_VGA_FRAME_WIDTH + 72u] == 0xffffff44u);
     assert(framebuffer[91u * DOS_VGA_FRAME_WIDTH + 75u] == 0xff000000u);
+    /* A missing zoom symbol pattern still leaves the projected points usable. */
+    hm.navigation.scale = 0u;
+    hm.navigation.x = 72u;
+    hm.navigation.y = 56u;
+    points.metadata_a[0].type = 1u;
+    holamap_set_navigation_points(&hm, &points);
+    holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+    assert(framebuffer[91u * DOS_VGA_FRAME_WIDTH + 75u] == pl5_default_palette[31]);
+    assert(framebuffer[91u * DOS_VGA_FRAME_WIDTH + 72u] == 0xffffff44u);
     free(framebuffer);
 }
 

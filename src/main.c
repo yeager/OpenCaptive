@@ -460,10 +460,8 @@ static bool captive_render_native_orbit(uint32_t *pixels, int width, int height)
     }
     Holamap map = captive_holamap;
     if (!map.reference_rgba) {
-        map.reference_width = width;
-        map.reference_height = height;
-    }
-    if (!holamap_render_navigation_points(&map, map_pixels, width, height))
+        holamap_render(&map, map_pixels, width, height);
+    } else if (!holamap_render_navigation_points(&map, map_pixels, width, height))
         return true;
     for (int y = 35; y < 147; ++y)
         memcpy(pixels + y * width + 3, map_pixels + y * width + 3,
