@@ -4106,3 +4106,7 @@ remains usable when focus returns.
 The native game-over screen supports F9 to load, F6 to cycle numbered
 quick slots when enabled, and Home to select the default slot. The SDL flow
 check verifies slot selection and loading after defeat.
+
+Dungeon interactions that relocate the party now refresh automap memory
+immediately. The SDL flow check exercises a floor relocation while the map
+is hidden and checks the destination discovery flag.
