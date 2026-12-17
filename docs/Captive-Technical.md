@@ -4046,3 +4046,9 @@ the counter boundary.
 The route save audit also serializes pending edge interactions in animation
 phases zero through three. For phases two and three it reloads and executes
 the pending handoff, then reloads again to verify explicit orbit recovery.
+
+### Keypad floor transitions in replays
+
+Keypad 1 and 3 record the same floor-transition actions as comma and period.
+Playback uses the existing actions, so keypad input survives recording across
+keyboard layouts.
