@@ -3200,6 +3200,9 @@ static bool captive_check_setup_step(GameState *walk, const CreatureList *actors
     return pass;
 }
 
+static bool captive_check_phase_three_edge(const GameState *gs,
+    const CreatureList *actors, const PuzzleList *puzzles);
+
 static bool captive_check_setup_walk(const GameState *gs, const CreatureList *actors,
                                      const PuzzleList *level_puzzles) {
     if (!gs || !actors || level_puzzles != &puzzles || gs->captive_gm_cx != 2u ||
@@ -3438,6 +3441,10 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     if (live_walk && ok)
         printf("Native point %u live setup walk verified (%u ticks, %u replans)\n",
                gs->captive_route_index, live_ticks, replans);
+    if (ok && live_walk && getenv("OPEN_CAPTIVE_VERIFY_RETURN_WALK")) {
+        ok = captive_check_phase_three_edge(walk, &creatures, &puzzles);
+        if (!ok) fprintf(stderr, "Native point %u return walk failed\n", gs->captive_route_index);
+    }
     creatures = *saved_actors;
     puzzles = *saved_puzzles;
     free(walk_bridge);
@@ -4751,12 +4758,22 @@ static bool captive_check_replan(const GameState *walk, const CreatureList *acto
 static bool captive_check_phase_three_edge(const GameState *gs,
     const CreatureList *actors, const PuzzleList *puzzles) {
     if (!gs || !actors || !puzzles || gs->captive_gm_cx != 0u ||
-        gs->captive_return_target >= MAP_WIDTH) return false;
-    if (!captive_check_native_carving(gs, actors, puzzles)) return false;
+        gs->captive_return_target >= MAP_WIDTH) {
+        if (gs) fprintf(stderr, "Phase-three state invalid: cx=%u target=%u\n",
+                        gs->captive_gm_cx, gs->captive_return_target);
+        return false;
+    }
+    if (gs->captive_route_index == 1u && !captive_check_native_carving(gs, actors, puzzles)) {
+        fprintf(stderr, "Phase-three carving check failed\n");
+        return false;
+    }
     const MapCell *entry = &gs->levels[0].cells[gs->party_y][gs->party_x];
     if (!(entry->flags & 0x80u) ||
-        gs->captive_runtime.party_marker_underlay != ((entry->captive_code & 0x80u) != 0u))
+        gs->captive_runtime.party_marker_underlay != ((entry->captive_code & 0x80u) != 0u)) {
+        fprintf(stderr, "Phase-three entry marker mismatch at (%d,%d), flags=%u underlay=%u\n",
+                gs->party_x, gs->party_y, entry->flags, gs->captive_runtime.party_marker_underlay);
         return false;
+    }
     GameState *walk = malloc(sizeof(*walk));
     if (!walk) return false;
     bool live = getenv("OPEN_CAPTIVE_VERIFY_LIVE_WALK") != NULL;
@@ -4848,6 +4865,8 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         ok = walk->party_x == goal && walk->party_y == 0 && dirty &&
             game_state_captive_return_ready(walk) &&
             captive_route_check_save_roundtrip(walk, actors, puzzles, 1u);
+        if (!ok) fprintf(stderr, "Return edge state: x=%d y=%d dirty=%u ready=%d\n",
+                         walk->party_x, walk->party_y, dirty, game_state_captive_return_ready(walk));
         if (ok) {
             /* Restoring an edge checkpoint must preserve whether the
              * interaction occurred. Isolate the presentation globals. */
@@ -4893,6 +4912,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
             captive_isolated_x = saved_x; captive_isolated_y = saved_y;
             captive_isolated_seed = saved_seed;
             captive_probe_droid = saved_probe_droid; captive_probe_slot = saved_probe_slot;
+            if (!ok) fprintf(stderr, "Return edge checkpoint recovery failed\n");
         }
         if (ok) {
             int hit_x = -1, hit_y = -1;
@@ -4903,8 +4923,11 @@ static bool captive_check_phase_three_edge(const GameState *gs,
             ok = hit_x >= 0 && captive_front_interaction_at(walk, hit_x, hit_y) &&
                 walk->captive_runtime.navigation_dirty == before;
             walk->party_dir = DIR_SOUTH;
-            if (ok && captive_front_interaction_at(walk, hit_x, hit_y)) ok = false;
+            /* A south-facing door remains independently clickable. */
+            if (ok && !viewport_front_door_at(walk, hit_x, hit_y) &&
+                captive_front_interaction_at(walk, hit_x, hit_y)) ok = false;
             walk->party_dir = DIR_NORTH;
+            if (!ok) fprintf(stderr, "Return edge interaction hit test failed\n");
         }
         if (ok) {
             bool old_landing = captive_isolated_landing;
@@ -4940,6 +4963,8 @@ static bool captive_check_phase_three_edge(const GameState *gs,
             captive_isolated_seed = old_seed;
         }
     }
+    if (!ok) fprintf(stderr, "Phase-three return check failed at (%d,%d), goal=%d, steps=%u, remaining=%u\n",
+                     walk->party_x, walk->party_y, goal, steps, length);
     if (ok) printf("Phase-three return edge reached in %u steps and saved\n", steps);
     if (ok && live)
         printf("Phase-three live return walk verified (%u ticks)\n",

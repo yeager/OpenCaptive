@@ -1036,6 +1036,13 @@ events pause the game while retaining the last safe state. The setup handoff
 and save/load checks cover the transition, but continuous play through the
 original campaign remains unverified.
 
+For a stricter local check, run `tools/audit_captive_landings.py` with
+`--check-return` in addition to the game and local data paths. This includes
+the live setup walk, phase-three movement, return-edge interaction and save
+round trips. A party starting on the return edge is also required to leave
+and re-enter it. Some generated routes currently fail that extra requirement.
+The failure alone does not establish that immediate return is impossible.
+
 The first-base route check now dispatches the native right and up keys for
 the five locally observed DOS scan codes. It advances the movement cooldown
 between inputs and checks position and facing after each attempt, including

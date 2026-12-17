@@ -20,23 +20,31 @@ def main():
                         help="verify save/load in an isolated temporary directory")
     parser.add_argument("--check-setup", action="store_true",
                         help="require a live walk to each generated setup waypoint")
+    parser.add_argument("--check-return", action="store_true",
+                        help="also require a live phase-three return walk after setup")
     parser.add_argument("--explain-setup", action="store_true",
                         help="report raw cell-code counts at unreachable setup boundaries")
     args = parser.parse_args()
     if args.explain_setup:
         args.check_setup = True
+    if args.check_return:
+        args.check_setup = True
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
     # Never inherit a caller's save directory for an audit.
     env.pop("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR", None)
     for key in ("OPEN_CAPTIVE_VERIFY_SETUP_WALK", "OPEN_CAPTIVE_VERIFY_LIVE_WALK",
-                "OPEN_CAPTIVE_VERIFY_REENTRY_TICKS", "OPEN_CAPTIVE_VERIFY_INTERIOR_TICKS"):
+                "OPEN_CAPTIVE_VERIFY_REENTRY_TICKS", "OPEN_CAPTIVE_VERIFY_INTERIOR_TICKS",
+                "OPEN_CAPTIVE_VERIFY_RETURN_WALK"):
         env.pop(key, None)
     if args.check_setup:
         env.update(OPEN_CAPTIVE_VERIFY_SETUP_WALK="1", OPEN_CAPTIVE_VERIFY_LIVE_WALK="1")
+    if args.check_return:
+        env["OPEN_CAPTIVE_VERIFY_RETURN_WALK"] = "1"
     outcomes = defaultdict(list)
     terrain = []
     saves = []
     setup_walks = []
+    return_walks = []
     boundaries = []
     directory = tempfile.TemporaryDirectory(prefix="opencaptive-route-audit-") if args.check_saves else nullcontext(None)
     with directory as save_dir:
@@ -52,6 +60,14 @@ def main():
                 print(f"Route {index}: audit could not run ({type(error).__name__})")
                 return 2
             lines = run.stdout.splitlines()
+            if args.check_setup and any(
+                line.startswith(f"Native point {index} live setup walk verified (") for line in lines
+            ):
+                setup_walks.append(index)
+            if args.check_return and any(
+                line.startswith("Phase-three live return walk verified (") for line in lines
+            ):
+                return_walks.append(index)
             for line in lines:
                 if line.startswith(f"Native point {index} terrain:"):
                     terrain.append(line)
@@ -62,17 +78,16 @@ def main():
             no_setup_path = args.check_setup and any(
                 line.startswith(f"Native point {index} setup walk: no static path")
                 for line in lines)
-            if no_setup_path and (run.returncode == 0 or
+            if args.check_return and f"Native point {index} return walk failed" in lines:
+                reason = "phase-three return walk failed"
+            elif no_setup_path and (run.returncode == 0 or
                 f"Native point {index} route audit: static setup walk failed" in lines):
                 reason = "setup waypoint unreachable"
             elif run.returncode == 0:
                 reason = ("save/load not verified" if args.check_saves and index not in saves
                           else "passed")
                 if args.check_setup:
-                    if any(line.startswith(f"Native point {index} live setup walk verified (")
-                           for line in lines):
-                        setup_walks.append(index)
-                    elif f"Native point {index} setup walk: not applicable" not in lines:
+                    if index not in setup_walks and f"Native point {index} setup walk: not applicable" not in lines:
                         reason = "live setup walk not verified"
             else:
                 prefix = f"Native point {index} route audit: "
@@ -92,6 +107,9 @@ def main():
     if args.check_setup:
         print(f"Live setup walks verified: {len(setup_walks)}" +
               (" " + ", ".join(map(str, setup_walks)) if setup_walks else ""))
+    if args.check_return:
+        print(f"Live return walks verified: {len(return_walks)}" +
+              (" " + ", ".join(map(str, return_walks)) if return_walks else ""))
     return int(any(reason not in ("passed", "no landing marker") for reason in outcomes))
 
 
