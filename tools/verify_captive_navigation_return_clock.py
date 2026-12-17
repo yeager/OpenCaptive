@@ -93,7 +93,51 @@ def main():
         cpu.emu_start(0x1462e, 0, count=50000)
         if not finished or bytes(cpu.mem_read(0x37cb3, 2048)) != bytes(native):
             raise AssertionError(("entry map mismatch", target))
-    print(f"CAPPO return clock cases={len(cases)}, entry maps=100, differences=0")
+    step = c.CDLL(str(args.native_library.resolve())).captive_navigation_return_map_step
+    step.argtypes = [c.POINTER(c.c_uint8), c.c_size_t, c.POINTER(c.c_uint8), c.c_size_t,
+                     c.POINTER(c.c_uint16), c.POINTER(c.c_uint8),
+                     c.POINTER(c.c_uint16), c.POINTER(c.c_uint16)]
+    step.restype = c.c_int
+    step_boundary = []
+
+    def stop_after_step(uc, address, size, _):
+        if address in (0x14733, 0x146f3):
+            step_boundary.append(address)
+            uc.emu_stop()
+
+    cpu.hook_add(UC_HOOK_CODE, stop_after_step)
+    checked = 0
+    for i in range(1000):
+        x, y = rng.randrange(64), rng.randrange(32)
+        if i < 128:
+            x, y = i % 64, (i // 4) % 32
+        pos = c.c_uint16((y << 8) | x)
+        raw = bytes(rng.randrange(256) for _ in range(2048))
+        aux = bytearray(rng.randrange(256) for _ in range(2080))
+        aux[y * 64 + x + 32] = i % 8
+        directions = (c.c_uint16 * 12)(*(rng.choice((0xffff, 0, 1)) for _ in range(12)))
+        quadrant = (c.c_uint8 * 16)(*(rng.randrange(2, 5) for _ in range(16)))
+        special = (c.c_uint16 * 8)(*(rng.choice((0xffff, 0, 1)) for _ in range(8)))
+        native = (c.c_uint8 * 2048).from_buffer_copy(raw)
+        native_aux = (c.c_uint8 * 2080).from_buffer_copy(aux)
+        result = step(native, 2048, native_aux, 2080, directions, quadrant, special, c.byref(pos))
+        if result == 0:  # A raw write would leave the supplied map.
+            continue
+        cpu.mem_write(0x37cb3, raw)
+        cpu.mem_write(0x384b3, bytes(aux))
+        cpu.mem_write(0x35e18, bytes(directions))
+        cpu.mem_write(0x37c8f, bytes(quadrant))
+        cpu.mem_write(0x37c9f, bytes(special))
+        cpu.mem_write(0x3931a, struct.pack("<H", (y << 8) | x))
+        cpu.reg_write(UC_X86_REG_SP, 0xfffe)
+        step_boundary.clear()
+        cpu.emu_start(0x146dd, 0, count=500)
+        expected = 1 if step_boundary == [0x14733] else 2 if step_boundary == [0x146f3] else 0
+        actual_pos = int.from_bytes(cpu.mem_read(0x3931a, 2), "little")
+        if result != expected or pos.value != actual_pos or bytes(native) != bytes(cpu.mem_read(0x37cb3, 2048)):
+            raise AssertionError(("map step", i, result, expected, pos.value, actual_pos))
+        checked += 1
+    print(f"CAPPO return clock cases={len(cases)}, entry maps=100, map steps={checked}, differences=0")
 
 
 if __name__ == "__main__":

@@ -142,6 +142,55 @@ bool captive_navigation_return_entry_map(uint8_t *map, size_t size, uint16_t tar
     return true;
 }
 
+CaptiveNavigationReturnStep captive_navigation_return_map_step(
+    uint8_t *map, size_t map_size, const uint8_t *aux, size_t aux_size,
+    const uint16_t direction_words[12], const uint8_t quadrant[16],
+    const uint16_t special_words[8], uint16_t *position) {
+    if (!map || map_size < 2048u || !aux || aux_size < 2080u ||
+        !direction_words || !quadrant || !special_words || !position)
+        return CAPTIVE_RETURN_STEP_INVALID;
+    uint16_t x = *position & 255u, y = *position >> 8u;
+    if (x >= 64u || y >= 32u) return CAPTIVE_RETURN_STEP_INVALID;
+    unsigned direction = aux[(size_t)y * 64u + x + 32u] & 7u;
+    if (direction == 4u || direction == 5u) {
+        unsigned region = ((((unsigned)y & 0x18u) << 3u) + x) >> 4u;
+        unsigned choice = quadrant[region];
+        unsigned offset = direction == 4u ? 1u : 2u;
+        if (choice < offset || choice - offset >= 4u) return CAPTIVE_RETURN_STEP_INVALID;
+        unsigned index = choice - offset;
+        if (direction == 4u) {
+            x = (uint16_t)(x + special_words[index]);
+            y = (uint16_t)(y + special_words[index + 4u]);
+        } else {
+            x = (uint16_t)(x - special_words[index]);
+            y = (uint16_t)(y - special_words[index + 4u]);
+        }
+    } else {
+        x = (uint16_t)(x + direction_words[direction]);
+        y = (uint16_t)(y + direction_words[direction + 4u]);
+    }
+    /* 46E3 tests the sign of the full Y word before storing its low byte. */
+    if (y & 0x8000u) return CAPTIVE_RETURN_STEP_FINISHED;
+    uint8_t px = (uint8_t)x, py = (uint8_t)y;
+    static const int dx[5] = {0, -1, 1, 0, 0};
+    static const int dy[5] = {0, 0, 0, -1, 1};
+    static const int offset[5] = {0, -1, 1, -64, 64};
+    int indices[5];
+    for (unsigned i = 0u; i < 5u; ++i) {
+        uint8_t cx = (uint8_t)(px + dx[i]), cy = (uint8_t)(py + dy[i]);
+        indices[i] = -1;
+        if (cx >= 64u || cy >= 32u) continue;
+        /* CAPPO advances the linear index separately from the byte checks. */
+        int at = (int)py * 64 + px + offset[i];
+        if (at < 0 || at >= 2048) return CAPTIVE_RETURN_STEP_INVALID;
+        indices[i] = at;
+    }
+    *position = (uint16_t)((uint16_t)py << 8u) | px;
+    for (unsigned i = 0u; i < 5u; ++i)
+        if (indices[i] >= 0) map[indices[i]] = (uint8_t)((map[indices[i]] & 0x80u) | 0x26u);
+    return CAPTIVE_RETURN_STEP_MOVED;
+}
+
 bool captive_navigation_surface_selection(
     uint16_t seed, uint16_t point_index, uint16_t surface_ordinal,
     uint16_t marker_type, uint8_t point_flags, CaptiveNavigationSurfaceSelection *out) {

@@ -257,7 +257,37 @@ static void test_special_template_continues_scan(void) {
     free(module); free(work);
 }
 
+static void test_return_map_bridge(void) {
+    GameState *gs = calloc(1u, sizeof(*gs));
+    assert(gs);
+    gs->game_type = GAME_CAPTIVE;
+    gs->num_levels = 1;
+    gs->captive_runtime_active = 1u;
+    MapCell *cell = &gs->levels[0].cells[10][10];
+    cell->captive_code = 0x28u;
+    cell->flags = 0x81u;
+    cell->gm_source_type = 123u;
+    assert(game_state_captive_return_entry_map(gs, 0x0a0au));
+    assert(cell->captive_code == 0x26u && cell->flags == 0x81u &&
+           cell->gm_source_type == 123u && cell->type == CELL_WALL);
+    uint8_t tail[32] = {0}, quadrant[16];
+    uint16_t directions[12] = {1u}, special[8] = {0};
+    memset(quadrant, 2, sizeof(quadrant));
+    uint16_t position = 0x0a0au;
+    assert(game_state_captive_return_map_step(gs, tail, directions, quadrant,
+        special, &position) == CAPTIVE_RETURN_STEP_MOVED);
+    assert(position == 0x0a0bu && gs->party_x == 0 && gs->party_y == 0);
+    assert(gs->levels[0].cells[10][11].captive_code == 0x26u);
+    assert(cell->flags == 0x81u);
+    gs->captive_runtime_active = 0u;
+    assert(!game_state_captive_return_entry_map(gs, 0x0a0au));
+    assert(game_state_captive_return_map_step(gs, tail, directions, quadrant,
+        special, &position) == CAPTIVE_RETURN_STEP_INVALID);
+    free(gs);
+}
+
 int main(void) {
+    test_return_map_bridge();
     test_actor_motion_sync();
     test_group_motion_sync();
     test_game_state_bridge();

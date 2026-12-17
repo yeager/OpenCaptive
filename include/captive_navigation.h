@@ -140,6 +140,20 @@ CaptiveNavigationReturnTick captive_navigation_return_tick(
  * Rendering remains the caller's responsibility. The map is 64 by 32 bytes. */
 bool captive_navigation_return_entry_map(uint8_t *map, size_t size, uint16_t target);
 
+typedef enum {
+    CAPTIVE_RETURN_STEP_INVALID,
+    CAPTIVE_RETURN_STEP_MOVED,
+    CAPTIVE_RETURN_STEP_FINISHED
+} CaptiveNavigationReturnStep;
+
+/* CAPPO 46DD..4733. Tables are the live words at 5E18 (12 words),
+ * 7C8F (16 bytes), and 7C9F (8 words). Auxiliary data includes the
+ * 32-byte offset used by 4764. Rendering is performed by the caller. */
+CaptiveNavigationReturnStep captive_navigation_return_map_step(
+    uint8_t *map, size_t map_size, const uint8_t *aux, size_t aux_size,
+    const uint16_t direction_words[12], const uint8_t quadrant[16],
+    const uint16_t special_words[8], uint16_t *position);
+
 typedef struct {
     uint16_t ax, bx, cx, dx;
 } CaptiveNavigationGmHandoff;

@@ -1,6 +1,58 @@
 #include "captive_dungeon_bridge.h"
+#include "captive_dos_map_load.h"
+#include "captive_direction.h"
 
 #include <string.h>
+
+static bool return_map_available(const GameState *gs) {
+    return gs && gs->game_type == GAME_CAPTIVE && gs->num_levels == 1 &&
+        gs->current_level == 0 && gs->captive_runtime_active;
+}
+
+static void return_map_read(const GameState *gs, uint8_t map[2048]) {
+    for (unsigned i = 0u; i < 2048u; ++i) {
+        const MapCell *cell = &gs->levels[0].cells[i / 64u][i % 64u];
+        map[i] = (uint8_t)((cell->captive_code & 0x7fu) | (cell->flags & 0x80u));
+    }
+}
+
+static void return_map_commit(GameState *gs, const uint8_t map[2048]) {
+    for (unsigned i = 0u; i < 2048u; ++i) {
+        MapCell *cell = &gs->levels[0].cells[i / 64u][i % 64u];
+        uint8_t code = map[i] & 0x7fu;
+        if ((cell->captive_code & 0x7fu) != code) {
+            cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) | code);
+            cell->type = captive_is_door_code(code) ? CELL_DOOR :
+                captive_gm_output_cell_is_blocked(code) ? CELL_WALL : CELL_FLOOR;
+            cell->captive_iris_index = 0u;
+        }
+        cell->flags = (uint8_t)((cell->flags & 0x7fu) | (map[i] & 0x80u));
+    }
+}
+
+bool game_state_captive_return_entry_map(GameState *gs, uint16_t target) {
+    if (!return_map_available(gs)) return false;
+    uint8_t map[2048];
+    return_map_read(gs, map);
+    if (!captive_navigation_return_entry_map(map, sizeof(map), target)) return false;
+    return_map_commit(gs, map);
+    return true;
+}
+
+CaptiveNavigationReturnStep game_state_captive_return_map_step(GameState *gs,
+    const uint8_t aux_tail[32], const uint16_t directions[12],
+    const uint8_t quadrant[16], const uint16_t special[8], uint16_t *position) {
+    if (!return_map_available(gs) || !aux_tail) return CAPTIVE_RETURN_STEP_INVALID;
+    uint8_t map[2048], aux[2080];
+    return_map_read(gs, map);
+    for (unsigned i = 0u; i < 2048u; ++i)
+        aux[i] = gs->levels[0].cells[i / 64u][i % 64u].captive_aux;
+    memcpy(aux + 2048u, aux_tail, 32u);
+    CaptiveNavigationReturnStep result = captive_navigation_return_map_step(map,
+        sizeof(map), aux, sizeof(aux), directions, quadrant, special, position);
+    if (result == CAPTIVE_RETURN_STEP_MOVED) return_map_commit(gs, map);
+    return result;
+}
 
 bool captive_dungeon_sync_actor_motion(CreatureList *actors, uint16_t from,
                                        uint16_t to, uint16_t group_offset, uint8_t species) {

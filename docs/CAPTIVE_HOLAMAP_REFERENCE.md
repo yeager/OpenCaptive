@@ -1017,13 +1017,21 @@ original intervals. The caller must implement the map operations at the
 returned boundaries. The entry operation is implemented by
 `captive_navigation_return_entry_map`, including the local 5 by 5 update and
 the full-map byte transformation. The native dungeon does not yet start this
-clock from an authenticated campaign return event. The subsequent map-step
-and rendering operations remain to be integrated.
+clock from an authenticated campaign return event. The map-step operation at
+46DD..4733 is implemented by `captive_navigation_return_map_step`. It uses
+the live direction, quadrant and auxiliary tables supplied by the caller.
+Rendering and integration with the dungeon remain outstanding. The helper
+rejects writes outside its supplied map and invalid table indices.
+The dungeon bridge can apply entry and step changes to a native game state,
+preserving cell provenance and the party position. It requires the caller to
+provide the live auxiliary tail and direction tables. The return event and
+clock still need to be connected to the interactive dungeon.
 
 Run `python3 tools/verify_captive_navigation_return_clock.py LOCAL_CAPPO_EXE
 NATIVE_LIBRARY` with the same library as the reentry check. The comparison
 checks clock words and frame values against local CAPPO instructions and
-compares 100 entry-map transformations with rendering intercepted.
+compares 100 entry-map transformations and 1,000 map steps with rendering
+intercepted. The map-step comparison uses synthetic tables and map bytes.
 
 ### Setup arrival and return eligibility
 

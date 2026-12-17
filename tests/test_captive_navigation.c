@@ -712,7 +712,32 @@ static void test_return_entry_map(void) {
     assert(map[0] == 0xa0u && map[1] == 0xd3u && map[2] == 0x28u);
 }
 
+static void test_return_map_step(void) {
+    uint8_t map[2048] = {0}, aux[2080] = {0}, quadrant[16];
+    uint16_t directions[12] = {1u}, special[8] = {0};
+    memset(quadrant, 2, sizeof(quadrant));
+    uint16_t position = (10u << 8u) | 10u;
+    map[10u * 64u + 11u] = 0x80u;
+    assert(captive_navigation_return_map_step(map, sizeof(map), aux, sizeof(aux),
+        directions, quadrant, special, &position) == CAPTIVE_RETURN_STEP_MOVED);
+    assert(position == ((10u << 8u) | 11u));
+    assert(map[10u * 64u + 11u] == 0xa6u && map[9u * 64u + 11u] == 0x26u);
+    aux[10u * 64u + 11u + 32u] = 4u;
+    special[1] = 2u;
+    assert(captive_navigation_return_map_step(map, sizeof(map), aux, sizeof(aux),
+        directions, quadrant, special, &position) == CAPTIVE_RETURN_STEP_MOVED);
+    assert(position == ((10u << 8u) | 13u));
+    position = 1u;
+    directions[4] = UINT16_MAX;
+    assert(captive_navigation_return_map_step(map, sizeof(map), aux, sizeof(aux),
+        directions, quadrant, special, &position) == CAPTIVE_RETURN_STEP_FINISHED);
+    assert(position == 1u);
+    assert(captive_navigation_return_map_step(map, sizeof(map), aux, 2048u,
+        directions, quadrant, special, &position) == CAPTIVE_RETURN_STEP_INVALID);
+}
+
 int main(void) {
+    test_return_map_step();
     test_return_entry_map();
     test_return_clock();
     test_failed_flight_update_preserves_checkpoint();
