@@ -140,7 +140,10 @@ def audit_seed(args, seed):
                 for line in lines):
                 placement = any(line.startswith("Pending group ") and
                     re.search(r"\bwrites=[1-9][0-9]*\b", line) for line in lines)
-                reason = ("live setup stopped at pending placement" if placement else
+                placement_pass = any(line.startswith("Pending placement pass at ring offset ")
+                                     for line in lines)
+                reason = ("live setup stopped at pending placement pass" if placement_pass else
+                          "live setup stopped at pending placement" if placement else
                           "live setup stopped at pending event")
             elif no_setup_path and (run.returncode == 0 or
                 f"Native point {index} route audit: static setup walk failed" in lines):

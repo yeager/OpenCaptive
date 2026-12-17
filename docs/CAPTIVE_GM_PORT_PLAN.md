@@ -1586,3 +1586,7 @@ to also save and reload the first state of each flight phase and two active
 orbit positions. Each restored state is compared through 32 further updates.
 Temporary files are removed after each checkpoint. Six seeds passed 14,496
 checkpoints locally.
+
+The landing audit distinguishes a deferred placement-clock pass from a pending
+group placement or other runtime event. A deferred pass remains a failed live
+setup check. The report retains the ring offset in the local process output.

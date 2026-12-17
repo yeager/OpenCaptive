@@ -147,6 +147,24 @@ class LandingAuditTests(unittest.TestCase):
             self.assertEqual(AUDIT(), 1)
         self.assertIn('live setup stopped at pending placement: 1 1', output.getvalue())
 
+    def test_pending_placement_pass_has_its_own_category(self):
+        def run(command, **kwargs):
+            index = int(command[-1])
+            if index == 1:
+                return subprocess.CompletedProcess(command, 1,
+                    'Native live walk stopped at (2,3), tick 4, result 1\n'
+                    'Pending placement pass at ring offset 16\n'
+                    'Native point 1 route audit: static setup walk failed\n')
+            return subprocess.CompletedProcess(command, 1,
+                f'Native point {index} route audit: no landing marker\n')
+
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--check-setup']), \
+             patch('subprocess.run', side_effect=run), contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        self.assertIn('live setup stopped at pending placement pass: 1 1', output.getvalue())
+        self.assertNotIn('live setup stopped at pending event:', output.getvalue())
+
     def test_explain_setup_reports_only_requested_boundaries(self):
         def run(command, **kwargs):
             index = int(command[-1])
