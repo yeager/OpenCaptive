@@ -1634,6 +1634,8 @@ static char captive_reference_data_path[512];
  * bundled with the executable or loaded from the source checkout. */
 static unsigned char *load_verified_captive_frame(const char *relative,
                                                   int *width, int *height) {
+    if (width) *width = 0;
+    if (height) *height = 0;
     if (!relative || !captive_reference_data_path[0]) return NULL;
     const char *name = strrchr(relative, '/');
     name = name ? name + 1 : relative;
@@ -1655,6 +1657,10 @@ static unsigned char *load_verified_captive_frame(const char *relative,
     int written = snprintf(path, sizeof(path), "%s/reference-frames/%s",
                            captive_reference_data_path, name);
     if (written < 0 || (size_t)written >= sizeof(path)) return NULL;
+    /* Captures are optional for native rendering. Report damaged files when
+     * present, and leave absent captures to the aggregate status message. */
+    struct stat info;
+    if (stat(path, &info) != 0 && errno == ENOENT) return NULL;
     unsigned char *pixels = load_verified_reference_png(path, digest, width, height);
     if (!pixels) fprintf(stderr, "Captive reference missing or invalid: %s\n", name);
     return pixels;
