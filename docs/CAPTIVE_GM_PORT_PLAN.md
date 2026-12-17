@@ -1277,6 +1277,13 @@ Returning from an isolated landing to the holomap now clears the abandoned
 dungeon runtime, route and orbit token. Navigation saves share the same
 cleanup. The route checks cover the no-orbit recovery state.
 
+### Loading with a selected probe
+
+Loading clears the transient holomap probe selection even when the save opens
+in a dungeon. The dungeon presentation check seeds a stale selection and
+verifies that it is cleared during restoration. Inventory contents remain
+part of the loaded save.
+
 ### Sustained save continuity check
 
 Route save checks compare up to 64 runtime ticks after loading, including

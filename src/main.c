@@ -2570,6 +2570,7 @@ static void restore_loaded_game_presentation(GameState *gs,
     if (!gs || !actors || !level_puzzles) return;
     /* Input repeats and pause diagnostics belong to the previous session. */
     ++captive_input_reset_generation;
+    captive_probe_droid = captive_probe_slot = -1;
     memset(&captive_native_reveal, 0, sizeof(captive_native_reveal));
     captive_event_pause = false;
     captive_event_pause_position = 0u;
@@ -2701,7 +2702,7 @@ static bool captive_check_probe_flight_save(const GameState *gs) {
         Holamap original_map = captive_holamap;
         Holamap original_destination = captive_reveal_destination;
         CaptiveNavigationReveal original_reveal = captive_native_reveal;
-        uint32_t original_clock = captive_reveal_update_ms;
+        uint64_t original_clock = captive_reveal_update_ms;
         CaptiveNavigationReveal expected = original_reveal;
         captive_holamap_reset(restored);
         ok = captive_native_reveal.active &&
@@ -3725,6 +3726,7 @@ static bool captive_route_check_save_roundtrip(
                             uint64_t input_generation = captive_input_reset_generation;
                             bool event_pause = captive_event_pause;
                             uint16_t event_position = captive_event_pause_position;
+                            int probe_droid = captive_probe_droid, probe_slot = captive_probe_slot;
                             /* A mismatched route must be cleared before the
                              * loaded setup target can trigger a handoff. */
                             uint16_t wrong_route = 0u;
@@ -3755,9 +3757,14 @@ static bool captive_route_check_save_roundtrip(
                                        sizeof(captive_holamap.navigation_points));
                             }
                             if (ok) {
+                                /* A pending holomap selection belongs to the old
+                                 * session and must not survive a dungeon load. */
+                                captive_probe_droid = 0;
+                                captive_probe_slot = 0;
                                 restore_loaded_game_presentation(restored, actors, restored_puzzles, NULL);
                                 ok = captive_holamap.navigation_points_valid &&
-                                    captive_native_setup_route_valid(restored);
+                                    captive_native_setup_route_valid(restored) &&
+                                    captive_probe_droid == -1 && captive_probe_slot == -1;
                             }
                             captive_holamap = *saved_map;
                             captive_native_flight = saved_flight;
@@ -3778,6 +3785,8 @@ static bool captive_route_check_save_roundtrip(
                             captive_input_reset_generation = input_generation;
                             captive_event_pause = event_pause;
                             captive_event_pause_position = event_position;
+                            captive_probe_droid = probe_droid;
+                            captive_probe_slot = probe_slot;
                             free(saved_map);
                         }
                         ok = ok && restored->captive_gm_cx == expected->captive_gm_cx &&
