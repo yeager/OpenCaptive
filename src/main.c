@@ -9907,8 +9907,17 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native focus pause advanced the dungeon\n");
                     running = false; exit_status = 1; break;
                 }
-                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                const SDL_Keycode keys[] = {SDLK_KP_2};
                 pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 230u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 230u && gs.mode == STATE_PAUSE) {
+                if (pause_cursor != 1) {
+                    fprintf(stderr, "Native keypad pause selection failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_KP_8, SDLK_KP_ENTER};
+                pushed = captive_flow_push_keys(keys, 2u);
                 if (pushed) captive_flow_check_stage = 145u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 145u && gs.mode == STATE_GAME && !gs.paused) {
@@ -12693,11 +12702,11 @@ int main(int argc, char *argv[]) {
                                 gs.mode = STATE_GAME;
                                 gs.paused = false;
                                 break;
-                            case SDLK_UP:
+                            case SDLK_UP: case SDLK_W: case SDLK_KP_8:
                                 captive_abandon_confirmation = false;
                                 if (pause_cursor > 0) pause_cursor--;
                                 break;
-                            case SDLK_DOWN:
+                            case SDLK_DOWN: case SDLK_S: case SDLK_KP_2:
                                 captive_abandon_confirmation = false;
                                 if (pause_cursor < captive_pause_option_count(&gs) - 1)
                                     pause_cursor++;

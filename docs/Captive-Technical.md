@@ -4053,6 +4053,9 @@ Keypad 1 and 3 record the same floor-transition actions as comma and period.
 Playback uses the existing actions, so keypad input survives recording across
 keyboard layouts.
 
+The pause menu also accepts keypad 8/2 and W/S for selection. The SDL flow
+check selects a row with keypad 2 and resumes with keypad 8 and Enter.
+
 ### Placement clock updates and route coverage
 
 The slot pass now handles three non-expiring paths which return without
