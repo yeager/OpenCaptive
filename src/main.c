@@ -10592,6 +10592,11 @@ int main(int argc, char *argv[]) {
                                     SDL_Event control = {0};
                                     control.type = SDL_EVENT_KEY_DOWN;
                                     control.key.key = key;
+                                    if (custom.replay_record) {
+                                        uint8_t recorded_action;
+                                        if (captive_replay_encode_key(key, &recorded_action))
+                                            replay_record_input(&replay, gs.tick, recorded_action, 0u);
+                                    }
                                     game_handle_input(&gs, &control, &automap_state);
                                 }
                                 if (action == CAPTIVE_NAV_ACTION_UP ||
@@ -11587,6 +11592,11 @@ int main(int argc, char *argv[]) {
                 SDL_Event control = {0};
                 control.type = SDL_EVENT_KEY_DOWN;
                 control.key.key = captive_dungeon_control_key(native_dungeon_held);
+                if (custom.replay_record) {
+                    uint8_t action;
+                    if (captive_replay_encode_key(control.key.key, &action))
+                        replay_record_input(&replay, gs.tick, action, 0u);
+                }
                 game_handle_input(&gs, &control, &automap_state);
                 native_dungeon_next_ms = SDL_GetTicks() + 75u;
             }
