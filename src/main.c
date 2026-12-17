@@ -1893,8 +1893,7 @@ static bool captive_native_start_carving(GameState *gs, int canvas_x, int canvas
     if (!gs || captive_live_session_active || gs->game_type != GAME_CAPTIVE ||
         gs->mode != STATE_GAME || gs->paused || !gs->captive_runtime_active ||
         gs->num_levels != 1 || gs->current_level != 0 || gs->captive_gm_cx != 0u ||
-        gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST ||
-        (gs->captive_runtime.return_clock.phase && gs->captive_runtime.return_clock.phase != 3u))
+        gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST)
         return false;
     int x = gs->party_x + dx[gs->party_dir], y = gs->party_y + dy[gs->party_dir];
     if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return false;
@@ -3876,6 +3875,9 @@ static bool captive_check_native_carving(const GameState *gs,
                 *probe = *gs;
                 if (!game_state_relocate_party(probe, px, py)) continue;
                 probe->party_dir = (Direction)d;
+                /* CAPPO 711E gates on setup phase and command, independently
+                 * of the previous return animation phase. Exercise reentry. */
+                probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){4u, 196u};
                 if (!captive_native_start_carving(probe, 0x52, 0x5d) ||
                     probe->captive_runtime.return_clock.phase != 1u ||
                     probe->captive_runtime.return_clock.countdown != 100u) continue;

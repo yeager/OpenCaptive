@@ -1008,6 +1008,13 @@ the orbit base surface with the loaded reference before UI labels are drawn.
 This checks the static surface, while continuous orbit image parity remains
 unverified.
 
+### Restarting a carve after reentry
+
+CAPPO 711E checks the setup phase and command before starting the timed
+operation. The native input path now permits starting it while the previous
+return animation is in phase 4. The route diagnostic exercises that state
+before checking the complete carve sequence.
+
 ### Saving during probe reveal
 
 Save-state extension version 15 retains the reveal's fixed-point position,
