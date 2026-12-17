@@ -3932,7 +3932,7 @@ static bool captive_check_native_carving(const GameState *gs,
 }
 
 /* Walk the generated second map to the return edge. */
-static bool captive_check_phase_three_step(GameState *walk, int dx, int dy,
+static bool captive_check_native_step(GameState *walk, int dx, int dy,
     CaptiveDungeonBridge *bridge, CreatureList *actors) {
     if (!bridge) return game_state_move_party(walk, dx, dy);
     size_t scratch = 0x0e3fu * 16u + 0xa16cu;
@@ -3942,7 +3942,7 @@ static bool captive_check_phase_three_step(GameState *walk, int dx, int dy,
         if (game_state_captive_runtime_advance_tick(walk, bridge, captive_runtime_module,
                 captive_runtime_module_size, captive_runtime_module[scratch], &event, actors)
             != CAPTIVE_BRIDGE_DONE) {
-            fprintf(stderr, "Phase-three live walk stopped at (%d,%d), tick %u\n",
+            fprintf(stderr, "Native live walk stopped at (%d,%d), tick %u\n",
                     walk->party_x, walk->party_y, (unsigned)walk->tick);
             return false;
         }
@@ -3962,6 +3962,41 @@ static bool captive_check_phase_three_step(GameState *walk, int dx, int dy,
     game_handle_input(walk, &input, NULL);
     creatures = saved;
     return walk->party_x == x && walk->party_y == y;
+}
+
+/* Replan a diagnostic walk when a moving actor occupies the next cell. */
+static bool captive_check_replan(const GameState *walk, const CreatureList *actors,
+    int goal, int path[MAP_WIDTH * MAP_HEIGHT], unsigned *length) {
+    GameState *probe = malloc(sizeof(*probe));
+    if (!probe) return false;
+    *probe = *walk;
+    int parent[MAP_WIDTH * MAP_HEIGHT], queue[MAP_WIDTH * MAP_HEIGHT];
+    for (unsigned i = 0u; i < MAP_WIDTH * MAP_HEIGHT; ++i) parent[i] = -1;
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    int start = walk->party_y * MAP_WIDTH + walk->party_x;
+    unsigned head = 0u, tail = 0u;
+    queue[tail++] = start;
+    parent[start] = start;
+    while (head < tail && parent[goal] < 0) {
+        int pos = queue[head++];
+        probe->party_x = pos % MAP_WIDTH;
+        probe->party_y = pos / MAP_WIDTH;
+        for (unsigned d = 0u; d < 4u; ++d) {
+            int x = probe->party_x + dx[d], y = probe->party_y + dy[d];
+            if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
+            int next = y * MAP_WIDTH + x;
+            if (parent[next] >= 0 || combat_cell_occupied(actors, 0, x, y) ||
+                !game_state_can_move_party(probe, dx[d], dy[d])) continue;
+            parent[next] = pos;
+            queue[tail++] = next;
+        }
+    }
+    bool found = parent[goal] >= 0;
+    *length = 0u;
+    if (found)
+        for (int pos = goal; pos != start; pos = parent[pos]) path[(*length)++] = pos;
+    free(probe);
+    return found;
 }
 
 static bool captive_check_phase_three_edge(const GameState *gs,
@@ -4035,9 +4070,9 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                 *walk = *gs;
                 if (!reversible) continue;
             }
-            returned = captive_check_phase_three_step(walk, dx[d], dy[d], bridge,
+            returned = captive_check_native_step(walk, dx[d], dy[d], bridge,
                             live ? moving : NULL) &&
-                captive_check_phase_three_step(walk, -dx[d], -dy[d], bridge,
+                captive_check_native_step(walk, -dx[d], -dy[d], bridge,
                             live ? moving : NULL);
             if (live) break;
         }
@@ -4047,7 +4082,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     }
     while (ok && length) {
         int pos = path[--length];
-        ok = captive_check_phase_three_step(walk, pos % MAP_WIDTH - walk->party_x,
+        ok = captive_check_native_step(walk, pos % MAP_WIDTH - walk->party_x,
             pos / MAP_WIDTH - walk->party_y, bridge, moving);
     }
     if (ok) {
@@ -4400,22 +4435,45 @@ static bool captive_check_first_base_walk(const GameState *gs,
         }
         unsigned onward_steps = length;
         if (!onward_steps) ok = false;
+        bool live_interior = getenv("OPEN_CAPTIVE_VERIFY_INTERIOR_TICKS") != NULL;
+        CaptiveDungeonBridge *interior_bridge = live_interior ? calloc(1u, sizeof(*interior_bridge)) : NULL;
+        CreatureList *interior_actors = live_interior ? malloc(sizeof(*interior_actors)) : NULL;
+        if (live_interior && (!interior_bridge || !interior_actors)) ok = false;
+        if (interior_actors) *interior_actors = *actors;
+        unsigned replans = 0u, completed = 0u;
         while (ok && length) {
             int next = path[--length];
             int x = next % MAP_WIDTH, y = next / MAP_WIDTH;
-            ok = game_state_move_party(walk, x - walk->party_x, y - walk->party_y) &&
+            ok = captive_check_native_step(walk, x - walk->party_x, y - walk->party_y,
+                    interior_bridge, interior_actors) &&
                 walk->party_x == x && walk->party_y == y;
+            if (!ok && live_interior && replans < 256u &&
+                combat_cell_occupied(interior_actors, 0, x, y)) {
+                ++replans;
+                ok = captive_check_replan(walk, interior_actors, farthest, path, &length);
+                continue;
+            }
+            if (ok) ++completed;
+            if (!ok && live_interior)
+                fprintf(stderr, "Native interior walk stopped before (%d,%d), at (%d,%d), selector %u\n",
+                        x, y, walk->party_x, walk->party_y, walk->captive_gm_cx);
         }
         if (ok) {
             printf("First-base interior walk: %u reachable cells, %u steps to (%d,%d)\n",
                    tail, onward_steps, walk->party_x, walk->party_y);
+            if (live_interior)
+                printf("First-base live interior walk verified (%u steps, %u replans, %u ticks)\n",
+                       completed, replans, (unsigned)(walk->tick - gs->tick));
             /* This walk remains on the original setup map. The staged
              * handoff above checks the return edge on the phase-three map. */
             ok = !game_state_captive_return_ready(walk);
         }
         if (ok) {
-            ok = captive_route_check_save_roundtrip(walk, actors, puzzles, 1u);
+            ok = captive_route_check_save_roundtrip(walk,
+                live_interior ? interior_actors : actors, puzzles, 1u);
         }
+        free(interior_bridge);
+        free(interior_actors);
     }
     free(walk);
     return ok;
