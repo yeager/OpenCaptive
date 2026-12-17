@@ -131,10 +131,17 @@ at (22,21), so matching generator parameters alone cannot unlock another iris.
 
 Run `python3 tools/audit_captive_landings.py GAME_EXECUTABLE LOCAL_DATA_DIR`
 to exercise all 150 Mission 0001 route indices. The audit exits nonzero while
-any marked route fails. The current local run passed points 1, 43, 108, 124
-and 136. Points 60, 128 and 140 were rejected by entity import. Points
-68 and 88 now land and save, but lack an immediate passage. The other 140
-points had no landing marker.
+any marked route fails. Add `--check-setup` to require the live setup walk
+where a setup waypoint is generated. This enables simulation ticks during the
+walk and separates an unreachable setup waypoint from a successful landing.
+The audit reports verified live walks independently.
+
+The local run with `--check-saves --check-setup` passed point 1. Points
+43, 60, 108, 124 and 128 had unreachable setup waypoints. Points 68, 88 and
+140 had no immediate passage, and point 136 led to a dead end on its first
+step. The other 140 points had no landing marker. All ten landed points
+passed save/load. Only point 1 verified a live setup walk.
+
 This checks native reachability and movement. It does not establish original
 CAPPO parity for the additional routes.
 

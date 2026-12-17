@@ -18,13 +18,21 @@ def main():
     parser.add_argument("data", help="local game data directory")
     parser.add_argument("--check-saves", action="store_true",
                         help="verify save/load in an isolated temporary directory")
+    parser.add_argument("--check-setup", action="store_true",
+                        help="require a live walk to each generated setup waypoint")
     args = parser.parse_args()
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
     # Never inherit a caller's save directory for an audit.
     env.pop("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR", None)
+    for key in ("OPEN_CAPTIVE_VERIFY_SETUP_WALK", "OPEN_CAPTIVE_VERIFY_LIVE_WALK",
+                "OPEN_CAPTIVE_VERIFY_REENTRY_TICKS", "OPEN_CAPTIVE_VERIFY_INTERIOR_TICKS"):
+        env.pop(key, None)
+    if args.check_setup:
+        env.update(OPEN_CAPTIVE_VERIFY_SETUP_WALK="1", OPEN_CAPTIVE_VERIFY_LIVE_WALK="1")
     outcomes = defaultdict(list)
     terrain = []
     saves = []
+    setup_walks = []
     directory = tempfile.TemporaryDirectory(prefix="opencaptive-route-audit-") if args.check_saves else nullcontext(None)
     with directory as save_dir:
         if save_dir is not None:
@@ -47,6 +55,16 @@ def main():
             if run.returncode == 0:
                 reason = ("save/load not verified" if args.check_saves and index not in saves
                           else "passed")
+                if args.check_setup:
+                    if any(line.startswith(f"Native point {index} setup walk: no static path")
+                           for line in lines):
+                        reason = "setup waypoint unreachable"
+                    elif any(line.startswith(f"Native point {index} setup walk:") for line in lines):
+                        if any(line.startswith(f"Native point {index} live setup walk verified (")
+                               for line in lines):
+                            setup_walks.append(index)
+                        else:
+                            reason = "live setup walk not verified"
             else:
                 prefix = f"Native point {index} route audit: "
                 reason = next((line[len(prefix):] for line in lines
@@ -60,6 +78,9 @@ def main():
     if args.check_saves:
         print(f"Save/load verified: {len(saves)}" +
               (" " + ", ".join(map(str, saves)) if saves else ""))
+    if args.check_setup:
+        print(f"Live setup walks verified: {len(setup_walks)}" +
+              (" " + ", ".join(map(str, setup_walks)) if setup_walks else ""))
     return int(any(reason not in ("passed", "no landing marker") for reason in outcomes))
 
 
