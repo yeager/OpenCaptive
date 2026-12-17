@@ -5289,3 +5289,10 @@ Host key-repeat events are ignored for these keys, and generated repeats
 are recorded when replay recording is enabled. A keyboard mapping test
 covers the supported movement keys and released state. Physical keyboard
 hold behavior remains dependent on the host SDL input backend.
+
+### Native holomap route browsing
+
+The SDL menu-to-save flow check now sends Tab and verifies that the cursor
+lands on the next discovered route. It restores the prior map view before
+checking save and load behavior. This checks the native input path with
+locally supplied navigation data.

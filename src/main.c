@@ -6265,6 +6265,8 @@ int main(int argc, char *argv[]) {
     float native_map_wheel_remainder = 0.0f;
     GameStateMode native_map_wheel_mode = STATE_MENU;
     unsigned captive_flow_check_stage = 0;
+    uint16_t captive_flow_expected_browse = 0u;
+    Holamap captive_flow_before_browse;
     CaptiveDosNavigationState captive_flow_saved_navigation = {0};
     uint16_t captive_flow_saved_discovery = 0u;
     uint8_t captive_flow_saved_focus = 0u;
@@ -6546,11 +6548,37 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
-                /* Exercise probe-focus persistence through the real save
-                 * path without changing the later route diagnostic. */
+                /* Check the actual Tab input against the discovered route
+                 * selector before testing focus persistence. */
                 captive_flow_saved_discovery = gs.captive_discovery_mask;
                 gs.captive_discovery_mask = 0x03FFu;
                 holamap_set_discovery_mask(&captive_holamap, gs.captive_discovery_mask);
+                captive_flow_before_browse = captive_holamap;
+                Holamap expected = captive_holamap;
+                uint16_t current = 0u;
+                (void)holamap_landing_target_under_cursor(&expected, &current);
+                if (!holamap_focus_next_route(&expected, current, false,
+                                               &captive_flow_expected_browse)) {
+                    fprintf(stderr, "Native route browse unavailable\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                const SDL_Keycode browse_keys[] = {SDLK_TAB};
+                pushed = captive_flow_push_keys(browse_keys, 1u);
+                if (pushed) captive_flow_check_stage = 46u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 46u && gs.mode == STATE_HOLAMAP) {
+                if (!holamap_landing_point_under_cursor(&captive_holamap,
+                                                        captive_flow_expected_browse)) {
+                    fprintf(stderr, "Native Tab route browse failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                captive_holamap = captive_flow_before_browse;
+                /* Exercise probe-focus persistence through the real save
+                 * path without changing the later route diagnostic. */
                 captive_flow_saved_focus = 0u;
                 for (uint8_t type = 1u; type <= 10u; ++type) {
                     if (holamap_focus_discovery(&captive_holamap, type)) {
