@@ -5445,3 +5445,7 @@ Local route audits now identify the deferred ring offset explicitly.
 Linked-cell saves now require a matching retired link when a generated floor
 or link tile was cleared. The saved link may retain a value from a verified
 earlier map change. Tests cover both original tile kinds and layered changes.
+
+The inventory battery action now preserves the battery when the selected
+unit is already at its energy limit. Tests cover partial recharge, full
+energy and a zero-capacity unit. The existing recharge amount is unchanged.

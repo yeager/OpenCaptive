@@ -114,6 +114,17 @@ static void test_battery_rejects_invalid_energy_state(void) {
     assert(!droid_ui_handle_key(&ui, &gs, &db, 0x0D));
     assert(gs.droids[0].energy == 101);
     assert(gs.droids[0].items[0] == 8);
+    gs.game_type = GAME_CAPTIVE;
+    gs.droids[0].energy = 100;
+    assert(!droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(gs.droids[0].energy == 100 && gs.droids[0].items[0] == 8);
+    gs.droids[0].energy = 90;
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(gs.droids[0].energy == 100 && gs.droids[0].items[0] == 0);
+    gs.droids[0].items[0] = 8;
+    gs.droids[0].energy = gs.droids[0].energy_max = 0;
+    assert(!droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(gs.droids[0].items[0] == 8);
 }
 
 static void test_unknown_inventory_item_is_not_equipped(void) {

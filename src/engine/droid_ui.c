@@ -347,7 +347,7 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
                 if (!use_item) return false;
                 if (use_item && use_item->category == ITEM_BATTERY) {
                     if (d->energy < 0 || d->energy_max < 0 ||
-                        d->energy > d->energy_max) return false;
+                        d->energy >= d->energy_max) return false;
                     int charged = (int)d->energy + 50;
                     if (charged > d->energy_max) charged = d->energy_max;
                     if (charged > INT16_MAX) charged = INT16_MAX;
