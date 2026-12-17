@@ -135,6 +135,10 @@ any marked route fails. Add `--check-setup` to require the live setup walk
 where a setup waypoint is generated. This enables simulation ticks during the
 walk and separates an unreachable setup waypoint from a successful landing.
 The audit reports verified live walks independently.
+Use `--explain-setup` to include counts of distinct raw cell codes bordering
+each reachable region when no setup path exists. This also enables the live
+setup check. Counts describe the boundary and do not establish which cells
+can be opened or traversed in CAPPO. Keep audit output local.
 
 The local run with `--check-saves --check-setup` passed point 1. Points
 43, 60, 108, 124 and 128 had unreachable setup waypoints. Points 68, 88 and

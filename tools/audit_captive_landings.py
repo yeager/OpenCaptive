@@ -20,7 +20,11 @@ def main():
                         help="verify save/load in an isolated temporary directory")
     parser.add_argument("--check-setup", action="store_true",
                         help="require a live walk to each generated setup waypoint")
+    parser.add_argument("--explain-setup", action="store_true",
+                        help="report raw cell-code counts at unreachable setup boundaries")
     args = parser.parse_args()
+    if args.explain_setup:
+        args.check_setup = True
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
     # Never inherit a caller's save directory for an audit.
     env.pop("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR", None)
@@ -33,6 +37,7 @@ def main():
     terrain = []
     saves = []
     setup_walks = []
+    boundaries = []
     directory = tempfile.TemporaryDirectory(prefix="opencaptive-route-audit-") if args.check_saves else nullcontext(None)
     with directory as save_dir:
         if save_dir is not None:
@@ -50,6 +55,8 @@ def main():
             for line in lines:
                 if line.startswith(f"Native point {index} terrain:"):
                     terrain.append(line)
+                if args.explain_setup and line.startswith(f"Native point {index} setup boundary:"):
+                    boundaries.append(line)
             if args.check_saves and f"Native point {index} save/load round trip passed" in lines:
                 saves.append(index)
             no_setup_path = args.check_setup and any(
@@ -76,6 +83,8 @@ def main():
         detail = "" if reason == "no landing marker" else " " + ", ".join(map(str, indices))
         print(f"{reason}: {len(indices)}{detail}")
     for line in terrain:
+        print(line)
+    for line in boundaries:
         print(line)
     if args.check_saves:
         print(f"Save/load verified: {len(saves)}" +

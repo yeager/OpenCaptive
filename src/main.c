@@ -3221,6 +3221,26 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     if (parent[goal] < 0) {
         printf("Native point %u setup walk: no static path (%u cells)\n",
                gs->captive_route_index, tail);
+        /* Count distinct cells bordering the reachable region. This is a
+         * diagnostic, not a claim that every boundary cell is traversable. */
+        bool seen[MAP_WIDTH * MAP_HEIGHT] = {false};
+        unsigned codes[256] = {0u}, occupied = 0u;
+        for (unsigned i = 0; i < tail; ++i) {
+            int x = queue[i] % MAP_WIDTH, y = queue[i] / MAP_WIDTH;
+            for (unsigned d = 0; d < 4u; ++d) {
+                int nx = x + dx[d], ny = y + dy[d];
+                if (nx < 0 || nx >= MAP_WIDTH || ny < 0 || ny >= MAP_HEIGHT) continue;
+                int at = ny * MAP_WIDTH + nx;
+                if (parent[at] >= 0 || seen[at]) continue;
+                seen[at] = true;
+                ++codes[gs->levels[0].cells[ny][nx].captive_code];
+                if (!live_walk && combat_cell_occupied(actors, 0, nx, ny)) ++occupied;
+            }
+        }
+        printf("Native point %u setup boundary: occupied=%u", gs->captive_route_index, occupied);
+        for (unsigned code = 0; code < 256u; ++code)
+            if (codes[code]) printf(" %02X=%u", code, codes[code]);
+        putchar('\n');
         free(walk);
         /* A requested setup walk must reach its waypoint on every route. */
         return false;

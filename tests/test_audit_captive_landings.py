@@ -92,6 +92,24 @@ class LandingAuditTests(unittest.TestCase):
         self.assertIn('live setup walk not verified: 1 1', output.getvalue())
         self.assertIn('passed: 1 2', output.getvalue())
 
+    def test_explain_setup_reports_only_requested_boundaries(self):
+        def run(command, **kwargs):
+            index = int(command[-1])
+            if index == 1:
+                self.assertEqual(kwargs['env']['OPEN_CAPTIVE_VERIFY_SETUP_WALK'], '1')
+                return subprocess.CompletedProcess(command, 1,
+                    'Native point 1 setup walk: no static path (7 cells)\n'
+                    'Native point 1 setup boundary: occupied=0 20=3\n'
+                    'Native point 1 route audit: static setup walk failed\n')
+            return subprocess.CompletedProcess(command, 1,
+                f'Native point {index} route audit: no landing marker\n')
+
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--explain-setup']), \
+             patch('subprocess.run', side_effect=run), contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        self.assertIn('Native point 1 setup boundary: occupied=0 20=3', output.getvalue())
+
     def test_default_does_not_inherit_save_directory(self):
         status, output, directories = self.run_audit(False)
         self.assertEqual(status, 1)
