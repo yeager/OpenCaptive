@@ -1108,3 +1108,10 @@ and back, faces north and sends the normal interaction input. It verifies
 the recovery prompt and a save round trip at that position. This confirms
 the native recovery interaction, while the original campaign dispatch
 after the edge flag remains unverified.
+
+### Landing import failure
+
+Landing now aborts the staged transaction if native entity import fails.
+The previous navigation state remains active so the player can retry.
+Successful imports retain the existing runtime schedule for groups without
+a legacy presentation.

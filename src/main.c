@@ -2197,9 +2197,11 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
             size_t unrepresented_groups = 0u;
             CaptiveImportResult imported = combat_import_captive_native_groups(
                 candidate, &candidate_creatures, &unrepresented_groups);
-            if (imported != CAPTIVE_IMPORT_OK)
+            if (imported != CAPTIVE_IMPORT_OK) {
+                prepared = false;
+                if (failure) *failure = "native entity import failed";
                 fprintf(stderr, "Captive actor import rejected (%d)\n", (int)imported);
-            else if (unrepresented_groups && getenv("OPEN_CAPTIVE_LANDING_PARAMETERS"))
+            } else if (unrepresented_groups && getenv("OPEN_CAPTIVE_LANDING_PARAMETERS"))
                 fprintf(stderr, "Captive: %zu groups await presentation\n",
                         unrepresented_groups);
         }
