@@ -49,6 +49,43 @@ class MediaGuardTests(unittest.TestCase):
                                     cwd=root, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_outgoing_history_includes_removed_media(self):
+        script = pathlib.Path(__file__).resolve().parents[1] / "tools/check_no_original_media.py"
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+            git("init", "-q")
+            git("config", "user.name", "Test")
+            git("config", "user.email", "test@example.invalid")
+            (root / "readme.txt").write_text("initial", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-qm", "initial")
+            base = git("rev-parse", "HEAD")
+            (root / "original.EXE").write_bytes(b"synthetic media")
+            git("add", "-f", "original.EXE")
+            git("commit", "-qm", "add")
+            git("rm", "original.EXE")
+            git("commit", "-qm", "remove")
+            command = [sys.executable, str(script)]
+            self.assertEqual(subprocess.run(command, cwd=root, capture_output=True).returncode, 0)
+            result = subprocess.run(command + ["--range", base + "..HEAD"], cwd=root,
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("original.EXE", result.stderr)
+
+    def test_local_media_symlink_is_rejected(self):
+        script = pathlib.Path(__file__).resolve().parents[1] / "tools/check_no_original_media.py"
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            (root / "shortcut").symlink_to("../.opencaptive/local-file")
+            subprocess.run(["git", "add", "shortcut"], cwd=root, check=True)
+            result = subprocess.run([sys.executable, str(script)], cwd=root,
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("shortcut", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -12,6 +12,11 @@ files with Git index blobs without writing the data or hashes to the repository.
 It detects exact copies, including renamed files, and cannot detect transformed
 or extracted content absent from the local directory.
 
+For an outgoing branch, also inspect its commit history before pushing with
+`python3 tools/check_no_original_media.py --local-data /path/to/local/data --range origin/main..HEAD`.
+The range check includes files removed by later commits and rejects links to
+local media. The local-data comparison stays on the machine.
+
 This page documents the original Captive and Liberation releases, their platform variants, and preservation considerations.
 
 ## Captive (1990)

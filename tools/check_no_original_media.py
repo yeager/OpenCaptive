@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import os
 import pathlib
+import posixpath
 import subprocess
 import sys
 
@@ -72,10 +73,44 @@ def matching_index_blobs(entries, hashes):
                 yield name
 
 
+def git_tree_entries(revision_range):
+    commits = subprocess.check_output(
+        ["git", "rev-list", revision_range], text=True).splitlines()
+    seen = set()
+    for commit in commits:
+        tree = subprocess.check_output(["git", "ls-tree", "-r", "-z", commit])
+        for entry in tree.split(b"\0"):
+            if not entry:
+                continue
+            metadata, raw_name = entry.split(b"\t", 1)
+            mode, kind, oid = metadata.split()
+            name = raw_name.decode("utf-8", "surrogateescape")
+            item = (mode, oid, name)
+            if kind == b"blob" and item not in seen:
+                seen.add(item)
+                yield item
+
+
+def local_media_link(oid, name, local_data):
+    target = os.fsdecode(subprocess.check_output(["git", "cat-file", "blob", oid]))
+    if is_local_media_path(target):
+        return True
+    resolved = posixpath.normpath(posixpath.join(posixpath.dirname(name), target))
+    if is_local_media_path(resolved):
+        return True
+    if local_data:
+        root = pathlib.Path.cwd().resolve()
+        destination = pathlib.Path(os.path.abspath(root / resolved))
+        return destination.is_relative_to(local_data.resolve())
+    return False
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--local-data", type=pathlib.Path,
                         help="also compare index blobs with local files by SHA-256")
+    parser.add_argument("--range", dest="revision_range",
+                        help="also inspect every tree in the outgoing Git revision range")
     args = parser.parse_args()
     result = subprocess.run(["git", "ls-files", "--stage", "-z"],
                             check=True, stdout=subprocess.PIPE)
@@ -87,17 +122,21 @@ def main() -> int:
         mode, oid, stage = metadata.split()
         if stage != b"0":
             raise ValueError("Resolve unmerged index entries before checking")
-        if mode in (b"100644", b"100755"):
-            entries.append((oid, raw_name.decode("utf-8", "surrogateescape")))
-    names = [name for _, name in entries]
-    rejected = [name for name in names if is_local_media_path(name)]
+        if mode in (b"100644", b"100755", b"120000"):
+            entries.append((mode, oid, raw_name.decode("utf-8", "surrogateescape")))
+    if args.revision_range:
+        entries.extend(git_tree_entries(args.revision_range))
+    rejected = {name for mode, oid, name in entries
+                if is_local_media_path(name) or
+                (mode == b"120000" and local_media_link(oid, name, args.local_data))}
     if args.local_data:
-        rejected.extend(matching_index_blobs(entries, local_file_hashes(args.local_data)))
-    for name in rejected:
+        blobs = [(oid, name) for _, oid, name in entries]
+        rejected.update(matching_index_blobs(blobs, local_file_hashes(args.local_data)))
+    for name in sorted(rejected):
         print(f"Local media must stay outside Git: {name}", file=sys.stderr)
     if rejected:
         return 1
-    print("Git index contains no paths matching local media rules.")
+    print("Checked Git entries contain no local media matching the guard rules.")
     return 0
 
 
