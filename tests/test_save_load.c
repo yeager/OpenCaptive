@@ -328,6 +328,7 @@ static void test_captive_holomap_round_trip(void) {
     saved.mission_seed = 65535u;
     saved.captive_discovery_mask = 0x0201u;
     saved.captive_marked_count = 123u;
+    saved.captive_gm_bx = 4321u;
     saved.captive_ship_x_16_16 = 0x12345678u;
     saved.captive_ship_y_16_16 = 0xabcdef01u;
     saved.captive_ship_heading = 0x1234u;
@@ -345,6 +346,7 @@ static void test_captive_holomap_round_trip(void) {
     assert(loaded.mission_seed == saved.mission_seed);
     assert(loaded.captive_discovery_mask == saved.captive_discovery_mask);
     assert(loaded.captive_marked_count == 123u);
+    assert(loaded.captive_gm_bx == 4321u);
     assert(loaded.captive_ship_x_16_16 == saved.captive_ship_x_16_16);
     assert(loaded.captive_ship_y_16_16 == saved.captive_ship_y_16_16);
     assert(loaded.captive_ship_heading == saved.captive_ship_heading);

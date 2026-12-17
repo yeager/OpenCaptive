@@ -204,6 +204,10 @@ typedef struct {
     uint16_t ax, bx, cx, dx;
 } CaptiveNavigationGmHandoff;
 
+/* Reserved selection leaves CAPPO's previous route word unchanged. */
+bool captive_navigation_reserved_handoff(uint16_t seed, uint16_t marked_count,
+    uint16_t previous_route_word, CaptiveNavigationGmHandoff *handoff);
+
 /* CAPPO 4520 promotes a phase-1 setup at its target and invokes GM again.
  * The selected point and world words remain unchanged during this handoff. */
 bool captive_navigation_setup_handoff(

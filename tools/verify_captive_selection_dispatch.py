@@ -21,7 +21,8 @@ def main():
     args = parser.parse_args()
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
     from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS,
-        UC_X86_REG_EFLAGS, UC_X86_REG_BX, UC_X86_REG_IP, UC_X86_REG_SS, UC_X86_REG_SP)
+        UC_X86_REG_EFLAGS, UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CX,
+        UC_X86_REG_DX, UC_X86_REG_IP, UC_X86_REG_SS, UC_X86_REG_SP)
 
     image = unpack_lzexe(args.cappo_exe.read_bytes())
     if image[0x6524:0x6529] != bytes.fromhex("a1ea920bc0"):
@@ -111,7 +112,37 @@ def main():
             original = int.from_bytes(machine.mem_read(0x35E86, 2), "little")
             if mode != 4 or original != world.value:
                 raise AssertionError(("reserved world", seed, marked, mode, original, world.value))
-    print("Selection dispatch, GM mode and reserved world: 1000 cases each, differences=0")
+    class Handoff(c.Structure):
+        _fields_ = [(name, c.c_uint16) for name in ("ax", "bx", "cx", "dx")]
+    handoff = c.CDLL(str(args.native_library.resolve())).captive_navigation_reserved_handoff
+    handoff.argtypes = [c.c_uint16, c.c_uint16, c.c_uint16, c.POINTER(Handoff)]
+    handoff.restype = c.c_bool
+    machine.reg_write(UC_X86_REG_DS, 0x0E3F)
+    data = 0x0E3F0
+    reached_handoff = []
+    def observe_handoff(uc, address, size, _):
+        if address in (0x1C9E9, 0x1C9EC, 0x1C9EF):
+            # Graphics and DOS allocation calls precede the child invocation.
+            uc.reg_write(UC_X86_REG_IP, (address - 0x10000 + 3) & 0xFFFF)
+        elif address == 0x1CA36:
+            reached_handoff.append(tuple(uc.reg_read(reg) for reg in
+                (UC_X86_REG_AX, UC_X86_REG_CX, UC_X86_REG_BX, UC_X86_REG_DX)))
+            uc.emu_stop()
+    machine.hook_add(UC_HOOK_CODE, observe_handoff)
+    for _ in range(1000):
+        seed, previous = rng.randrange(65536), rng.randrange(65536)
+        native = Handoff()
+        if not handoff(seed, 10, previous, c.byref(native)):
+            raise AssertionError("reserved handoff rejected")
+        for offset, value in ((0x8CFD, 3), (0x92E4, 0), (0x5E86, native.ax),
+                              (0x92EC, previous), (0x92E0, seed)):
+            machine.mem_write(data + offset, value.to_bytes(2, "little"))
+        reached_handoff.clear()
+        machine.reg_write(UC_X86_REG_SP, 0xFFFC)
+        machine.emu_start(0x1C9D9, 0x1CA40, count=100)
+        if reached_handoff != [(native.ax, native.bx, native.cx, native.dx)]:
+            raise AssertionError(("reserved handoff", reached_handoff))
+    print("Selection, GM mode, reserved world and handoff: 1000 cases each, differences=0")
 
 
 if __name__ == "__main__":

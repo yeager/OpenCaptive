@@ -1287,10 +1287,12 @@ lookup now distinguishes point zero from a missing point, matching CAPPO.
 Native flight and flight checkpoints support the reserved point. CAPPO's
 special selection checks the marked counter against ten and derives the
 world ID from the seed. The local execution verifier checks this gate and
-the world ID against 1,000 CAPPO cases. The native orbit status reports
-whether the special destination is locked or its landing is unavailable.
-The special destination's landing and subsequent campaign transition remain
-unimplemented.
+the world ID and GM handoff against 1,000 CAPPO cases each. The native
+landing stages selector-one generation at the generated boundary. The route
+check exercises the locked gate, landing, movement, save/load and return to
+orbit. The previous surface route word is retained across navigation saves.
+The special base's original endgame sequence and uninterrupted campaign
+completion still require verification and implementation.
 
 ### Navigation return counter
 

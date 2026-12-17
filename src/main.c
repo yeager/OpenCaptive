@@ -1853,8 +1853,7 @@ typedef enum {
     CAPTIVE_LAND_UNAVAILABLE,
     CAPTIVE_LAND_SELECT_POINT,
     CAPTIVE_LAND_OTHER_ROUTE,
-    CAPTIVE_LAND_RESERVED_LOCKED,
-    CAPTIVE_LAND_RESERVED_PENDING
+    CAPTIVE_LAND_RESERVED_LOCKED
 } CaptiveLandingStatus;
 
 static CaptiveLandingStatus captive_native_landing_status(
@@ -1871,10 +1870,9 @@ static CaptiveLandingStatus captive_native_landing_status(
     if (captive_holamap.navigation.scale == 0u &&
         holamap_route_point_under_cursor(&captive_holamap, landing_index) &&
         *landing_index == 0u && captive_native_flight.route_index == 0u) {
-        uint16_t world;
-        return captive_navigation_reserved_world((uint16_t)gs->mission_seed,
-            gs->captive_marked_count, &world)
-            ? CAPTIVE_LAND_RESERVED_PENDING : CAPTIVE_LAND_RESERVED_LOCKED;
+        return captive_navigation_reserved_handoff((uint16_t)gs->mission_seed,
+            gs->captive_marked_count, gs->captive_gm_bx, handoff)
+            ? CAPTIVE_LAND_READY : CAPTIVE_LAND_RESERVED_LOCKED;
     }
     if (captive_holamap.navigation.scale != 0u ||
         !holamap_landing_handoff_under_cursor(&captive_holamap, landing_index,
@@ -2039,7 +2037,8 @@ static void captive_clear_dungeon_for_navigation(GameState *gs) {
     gs->captive_runtime_active = 0u;
     memset(&gs->captive_runtime, 0, sizeof(gs->captive_runtime));
     gs->captive_route_index = 0u;
-    gs->captive_gm_ax = gs->captive_gm_bx = 0u;
+    /* CAPPO retains 92EC across navigation and reserved selections. */
+    gs->captive_gm_ax = 0u;
     gs->captive_gm_cx = gs->captive_gm_dx = 0u;
 }
 
@@ -2198,6 +2197,12 @@ static bool captive_native_prepare_dungeon_runtime(GameState *next,
 static bool captive_native_setup_route_valid(const GameState *gs) {
     if (!gs || !captive_navigation_points_valid || gs->mission_seed > UINT16_MAX)
         return false;
+    if (!gs->captive_route_index && gs->captive_gm_cx == 1u) {
+        CaptiveNavigationGmHandoff reserved;
+        return captive_navigation_reserved_handoff((uint16_t)gs->mission_seed,
+            gs->captive_marked_count, gs->captive_gm_bx, &reserved) &&
+            reserved.ax == gs->captive_gm_ax && reserved.dx == gs->captive_gm_dx;
+    }
     CaptiveNavigationPointSets points;
     CaptiveNavigationGmHandoff handoff = {gs->captive_gm_ax, gs->captive_gm_bx,
         gs->captive_gm_cx, gs->captive_gm_dx};
@@ -2215,13 +2220,18 @@ static bool captive_native_setup_route_valid(const GameState *gs) {
 static bool captive_can_abandon_dungeon(const GameState *gs) {
     if (!gs || gs->game_type != GAME_CAPTIVE || captive_live_session_active ||
         gs->num_levels != 1 || gs->current_level != 0 ||
-        (gs->captive_gm_cx != 0u && gs->captive_gm_cx != 2u && gs->captive_gm_cx != 6u) ||
+        (gs->captive_gm_cx != 0u && gs->captive_gm_cx != 1u &&
+         gs->captive_gm_cx != 2u && gs->captive_gm_cx != 6u) ||
         !gs->captive_saved_orbit_valid || !captive_holamap.navigation_points_valid)
         return false;
     const CaptiveNavigationFlight *flight = &gs->captive_saved_orbit;
-    if (!flight->active || flight->phase != 6u || !flight->route_index ||
+    if (!flight->active || flight->phase != 6u ||
         flight->route_index != gs->captive_route_index ||
         flight->route_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT) return false;
+    if (!flight->route_index)
+        return gs->captive_gm_cx == 1u && captive_holamap.navigation_points.reserved_valid &&
+            flight->point_x == captive_holamap.navigation_points.reserved.x &&
+            flight->point_y == captive_holamap.navigation_points.reserved.y;
     unsigned index = flight->route_index - 1u;
     CaptiveNavigationPoint point = index < CAPTIVE_NAVIGATION_POINT_A_COUNT
         ? captive_holamap.navigation_points.set_a[index]
@@ -2575,14 +2585,17 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
     if (gs && gs->captive_saved_orbit_valid && captive_navigation_points_valid &&
         captive_holamap.navigation_points_valid &&
         gs->captive_route_index == gs->captive_saved_orbit.route_index &&
-        gs->captive_route_index >= 1u &&
         gs->captive_route_index <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT) {
-        unsigned index = gs->captive_route_index - 1u;
-        CaptiveNavigationPoint point = index < CAPTIVE_NAVIGATION_POINT_A_COUNT
-            ? captive_holamap.navigation_points.set_a[index]
-            : captive_holamap.navigation_points.set_b[index - CAPTIVE_NAVIGATION_POINT_A_COUNT];
+        unsigned index = gs->captive_route_index ? gs->captive_route_index - 1u : 0u;
+        CaptiveNavigationPoint point = !gs->captive_route_index
+            ? captive_holamap.navigation_points.reserved
+            : index < CAPTIVE_NAVIGATION_POINT_A_COUNT
+                ? captive_holamap.navigation_points.set_a[index]
+                : captive_holamap.navigation_points.set_b[index - CAPTIVE_NAVIGATION_POINT_A_COUNT];
         CaptiveNavigationFlight flight = gs->captive_saved_orbit;
         if (flight.active && flight.phase == 6u &&
+            (gs->captive_route_index || (gs->captive_gm_cx == 1u &&
+             captive_holamap.navigation_points.reserved_valid)) &&
             point.x == flight.point_x && point.y == flight.point_y) {
             captive_native_flight = flight;
             orbit_available = true;
@@ -2793,8 +2806,13 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
                 handoff.ax, handoff.bx, handoff.cx, handoff.dx);
     CreatureList candidate_creatures;
     combat_init(&candidate_creatures);
-    bool prepared = game_state_new_captive_mission_at_landing(
-        candidate, gs->mission, handoff.ax, handoff.bx, handoff.cx, handoff.dx);
+    /* Selector one enters the generated boundary directly. It has no
+     * surface landing marker or selector-two setup waypoint. */
+    bool prepared = landing_index == 0u
+        ? game_state_new_captive_mission_with_gm_params(candidate, gs->mission,
+            handoff.ax, handoff.bx, handoff.cx, handoff.dx)
+        : game_state_new_captive_mission_at_landing(candidate, gs->mission,
+            handoff.ax, handoff.bx, handoff.cx, handoff.dx);
     if (prepared) {
         candidate->captive_route_index = landing_index;
         uint16_t map_seed = candidate->captive_navigation_snapshot.valid
@@ -2831,7 +2849,10 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     if (prepared) {
         DungeonLevel *level = &candidate->levels[0];
         MapCell *player_cell = &level->cells[candidate->party_y][candidate->party_x];
-        prepared = (player_cell->captive_code & 0x7Fu) == 0x2Eu;
+        prepared = landing_index == 0u
+            ? candidate->party_y == 0 && candidate->party_x == candidate->captive_return_target &&
+              player_cell->type == CELL_FLOOR
+            : (player_cell->captive_code & 0x7Fu) == 0x2Eu;
         unsigned iris_count = prepared ? captive_iris_mark_level(level) : 0u;
         if (landing_index == 1u && captive_is_first_base_fixture(candidate))
             prepared = prepared && iris_count == 1u &&
@@ -3332,6 +3353,72 @@ static bool captive_native_route_check(GameState *gs,
     CaptiveNavigationGmHandoff selected_handoff;
     if (captive_native_landing_status(gs, &selected_index, &selected_handoff) !=
         CAPTIVE_LAND_READY) return false;
+    /* Exercise the reserved destination with the real generated point and
+     * transit tables, keeping the ordinary route's state intact. */
+    {
+        struct ReservedCheck {
+            GameState game;
+            Automap map;
+            CreatureList actors;
+            PuzzleList puzzles;
+        } *check = calloc(1u, sizeof(*check));
+        if (!check) return false;
+        Holamap saved_map = captive_holamap;
+        CaptiveNavigationFlight saved_flight = captive_native_flight;
+        bool saved_active = captive_native_flight_active, saved_arrived = captive_orbit_arrived;
+        uint64_t saved_time = captive_native_flight_update_ms;
+        check->game = *gs;
+        check->game.mode = STATE_HOLAMAP;
+        check->game.captive_marked_count = 10u;
+        check->game.captive_gm_bx = selected_handoff.bx;
+        bool reserved_ok = holamap_focus_landing_route(&captive_holamap, 0u) &&
+            captive_holamap_orbit(&check->game);
+        for (unsigned tick = 0u; reserved_ok && captive_native_flight.phase != 6u && tick < 10000u; ++tick)
+            reserved_ok = captive_navigation_flight_update(&captive_native_flight,
+                captive_transit_tables.direction_thresholds, captive_transit_tables.step_thresholds,
+                captive_transit_tables.orbit_table);
+        reserved_ok = reserved_ok && captive_native_flight.phase == 6u &&
+            captive_native_flight.route_index == 0u;
+        if (reserved_ok) {
+            captive_native_flight_active = false;
+            captive_orbit_arrived = true;
+            check->game.mode = STATE_ORBIT;
+            captive_native_publish_flight_position(&check->game);
+            uint16_t index;
+            CaptiveNavigationGmHandoff handoff;
+            check->game.captive_marked_count = 9u;
+            reserved_ok = captive_native_landing_status(&check->game, &index, &handoff) ==
+                CAPTIVE_LAND_RESERVED_LOCKED;
+            check->game.captive_marked_count = 10u;
+            const char *failure = NULL;
+            reserved_ok = reserved_ok && captive_native_land(&check->game, &check->map,
+                &check->actors, &check->puzzles, &failure) && check->game.captive_gm_cx == 1u &&
+                captive_route_check_save_roundtrip(&check->game, &check->actors, &check->puzzles, 0u);
+            if (reserved_ok) {
+                captive_restore_landing_recovery(&check->game, &check->actors);
+                reserved_ok = captive_can_abandon_dungeon(&check->game) &&
+                    captive_native_setup_route_valid(&check->game) &&
+                    captive_native_flight.active && captive_native_flight.route_index == 0u;
+                static const int dx[] = {0, 1, 0, -1}, dy[] = {1, 0, -1, 0};
+                bool moved = false;
+                for (unsigned d = 0u; reserved_ok && !moved && d < 4u; ++d)
+                    moved = game_state_move_party(&check->game, dx[d], dy[d]);
+                check->game.mode = STATE_PAUSE;
+                check->game.paused = true;
+                reserved_ok = reserved_ok && moved && captive_abandon_dungeon_to_orbit(&check->game) &&
+                    check->game.mode == STATE_ORBIT && !check->game.paused;
+            }
+            if (!reserved_ok) fprintf(stderr, "Reserved landing check failed: %s\n",
+                failure ? failure : "state or save validation");
+        }
+        captive_holamap = saved_map;
+        captive_native_flight = saved_flight;
+        captive_native_flight_active = saved_active;
+        captive_orbit_arrived = saved_arrived;
+        captive_native_flight_update_ms = saved_time;
+        free(check);
+        if (!reserved_ok) return false;
+    }
     captive_native_flight.route_index = 43u;
     CaptiveLandingStatus status = captive_native_landing_status(
         gs, &selected_index, &selected_handoff);
@@ -3930,6 +4017,11 @@ static bool captive_route_check_save_roundtrip(
             }
         }
         if (!ok) fprintf(stderr, "Native point %u restored movement or recovery mismatch\n", index);
+    }
+    if (ok && index == 0u) {
+        /* Verify that a loaded reserved base restores its orbit token. */
+        captive_restore_landing_recovery(restored, actors);
+        ok = captive_can_abandon_dungeon(restored) && captive_native_setup_route_valid(restored);
     }
     free(restored_puzzles);
     free(actors);
@@ -12062,7 +12154,6 @@ int main(int argc, char *argv[]) {
                         &gs, &landing_index, &handoff);
                     const char *label = status == CAPTIVE_LAND_READY ? _("KP9: LAND") :
                         status == CAPTIVE_LAND_RESERVED_LOCKED ? _("Special destination locked") :
-                        status == CAPTIVE_LAND_RESERVED_PENDING ? _("Special landing unavailable") :
                         status == CAPTIVE_LAND_SELECT_POINT ? _("L: FIND LANDING POINT") :
                         status == CAPTIVE_LAND_OTHER_ROUTE ? _("L: FIND SELECTED ROUTE") :
                         _("Landing data unavailable");

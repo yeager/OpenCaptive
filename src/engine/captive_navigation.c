@@ -364,6 +364,15 @@ bool captive_navigation_reserved_world(uint16_t seed, uint16_t marked_count,
     return true;
 }
 
+bool captive_navigation_reserved_handoff(uint16_t seed, uint16_t marked_count,
+    uint16_t previous_route_word, CaptiveNavigationGmHandoff *handoff) {
+    uint16_t world;
+    if (!handoff || !captive_navigation_reserved_world(seed, marked_count, &world))
+        return false;
+    *handoff = (CaptiveNavigationGmHandoff){world, previous_route_word, 1u, seed};
+    return true;
+}
+
 bool captive_navigation_surface_selection(
     uint16_t seed, uint16_t point_index, uint16_t surface_ordinal,
     uint16_t marker_type, uint8_t point_flags, CaptiveNavigationSurfaceSelection *out) {

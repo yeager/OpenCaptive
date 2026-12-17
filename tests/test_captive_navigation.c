@@ -138,10 +138,14 @@ static void test_landing_event_gate(void) {
 
 static void test_reserved_world(void) {
     uint16_t world = 123u;
+    CaptiveNavigationGmHandoff handoff = {0};
     assert(!captive_navigation_reserved_world(0u, 9u, &world) && world == 123u);
     assert(!captive_navigation_reserved_world(0u, 10u, NULL));
     assert(captive_navigation_reserved_world(0u, 10u, &world) && world == 10u);
     assert(captive_navigation_reserved_world(UINT16_MAX, UINT16_MAX, &world) && world == 65535u);
+    assert(!captive_navigation_reserved_handoff(10u, 9u, 456u, &handoff));
+    assert(captive_navigation_reserved_handoff(10u, 10u, 456u, &handoff));
+    assert(handoff.ax == 120u && handoff.bx == 456u && handoff.cx == 1u && handoff.dx == 10u);
 }
 
 static void test_return_marker_and_seed(void) {

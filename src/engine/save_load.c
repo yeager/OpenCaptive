@@ -234,7 +234,10 @@ static bool valid_saved_orbit_context(const GameState *gs,
     return valid_saved_orbit(flight) &&
         (gs->num_levels == 0 ||
          (flight->phase == 6u && gs->game_type == GAME_CAPTIVE && gs->num_levels == 1 &&
-          gs->captive_route_index == flight->route_index));
+          gs->captive_route_index == flight->route_index &&
+          (flight->route_index ||
+           (gs->captive_gm_cx == 1u && gs->captive_gm_dx == gs->mission_seed &&
+            gs->captive_gm_ax == (uint16_t)(gs->mission_seed * 11u + 10u)))));
 }
 
 static bool write_saved_orbit(FILE *f, const GameState *gs) {
@@ -1392,6 +1395,8 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
      * and cannot load this save shape. */
     if (hdr.num_levels == 0) {
         restored->mission_seed = hdr.mission_seed;
+        /* CAPPO retains the last surface route word in navigation. */
+        restored->captive_gm_bx = (uint16_t)hdr.captive_gm_bx;
     } else if (hdr.num_levels == 1 && hdr.current_level == 0) {
         if (!game_state_new_captive_mission_with_gm_params(
                 restored, (int)hdr.mission, (uint16_t)hdr.captive_gm_ax,
