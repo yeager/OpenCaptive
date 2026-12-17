@@ -1,5 +1,6 @@
 #include "captive_cappo_navigation_data.h"
 #include "captive_gm_spawn_placement.h"
+#include "captive_dungeon_schedule.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -59,38 +60,40 @@ int main(int argc, char **argv) {
     size_t moved = 0u, events = 0u, turned = 0u, update_unavailable = 0u;
     CaptiveStepRecords records;
     captive_step_records_init(&records);
+    CaptiveDungeonSchedule schedule;
     CaptiveSpawnClock clock = {.random_word = random_word, .mode_word = mode_word};
+    if (schedule_mode && !captive_dungeon_schedule_init(&schedule, work, clock)) ok = false;
     size_t dispatches = 0u;
     for (unsigned tick = 0; ok && tick < ticks; ++tick) {
       if (schedule_mode) {
-          clock.random_word = random_word;
-          captive_spawn_schedule_begin(&clock);
-          random_word = clock.random_word;
+          schedule.clock.random_word = random_word;
+          if (!captive_dungeon_schedule_begin(&schedule)) { ok = false; break; }
+          random_word = schedule.clock.random_word;
       }
-      size_t cursor = 0u, index = 0u;
+      size_t index = 0u;
       while (ok) {
         size_t i;
+        CaptiveGmSpawnGroup scheduled_group;
+        CaptiveGmSpawnGroup *group;
         if (schedule_mode) {
-            if (!count) break;
-            size_t base = groups[0].record_offset, due = 0u;
-            CaptiveSpawnScheduleResult result = captive_spawn_schedule_next(work->b + base,
-                sizeof(work->b) - base, &cursor, &due);
+            CaptiveSpawnScheduleResult result = captive_dungeon_schedule_next(
+                &schedule, &scheduled_group);
             if (result == CAPTIVE_SCHEDULE_DONE) break;
-            if (result != CAPTIVE_SCHEDULE_DUE) { ok = false; break; }
-            for (i = 0u; i < count && groups[i].record_offset != base + due; ++i) {}
-            if (i == count) { ok = false; break; }
-            memcpy(groups[i].header_bytes, work->b + groups[i].record_offset + 4u, 4u);
+            if (result != CAPTIVE_SCHEDULE_DUE ||
+                !captive_dungeon_schedule_restore_work(&schedule, work)) { ok = false; break; }
+            group = &scheduled_group;
         } else {
             if (index >= count) break;
             i = index++;
+            group = &groups[i];
         }
         ++dispatches;
         CaptiveCappoSpawnInstanceResult instances[512];
         CaptiveCappoPlacementWrites writes;
-        if (groups[i].instance_count > 512u) { ok = false; break; }
+        if (group->instance_count > 512u) { ok = false; break; }
         if (dispatch_mode) {
             CaptiveSpawnDispatchResult dispatch;
-            ok = captive_gm_spawn_dispatch_group(module, module_size, work, &groups[i],
+            ok = captive_gm_spawn_dispatch_group(module, module_size, work, group,
                 (uint8_t)player_x, (uint8_t)player_y, 0u, &random_word,
                 &selector_random, &dispatch_state, &slots, instances, 512u,
                 &writes, &dispatch);
@@ -104,14 +107,14 @@ int main(int argc, char **argv) {
                 if (dispatch.boundary == CAPTIVE_SPAWN_CHECK_POSITION) {
                     CaptiveSpawnPositionResult position;
                     if (!captive_gm_spawn_complete_position(module, module_size, work,
-                            &groups[i], work->b + CAPTIVE_GM_OUTPUT_MAP, 2048u,
+                            group, work->b + CAPTIVE_GM_OUTPUT_MAP, 2048u,
                             (uint8_t)player_x, (uint8_t)player_y, &records,
                             &dispatch, &position)) ++position_unavailable;
                     else if (position.accepted) ++position_accepted;
                     else ++position_rejected;
                 } else if (dispatch.boundary == CAPTIVE_SPAWN_UPDATE) {
                     CaptiveSpawnUpdate update;
-                    if (!captive_gm_spawn_update_group(module, module_size, work, &groups[i],
+                    if (!captive_gm_spawn_update_group(module, module_size, work, group,
                             work->b + CAPTIVE_GM_OUTPUT_MAP, 2048u, (uint8_t)player_x,
                             (uint8_t)player_y, &records, &dispatch, random_word, &update))
                         ++update_unavailable;
@@ -121,14 +124,16 @@ int main(int argc, char **argv) {
                 }
             }
         } else {
-            ok = captive_gm_spawn_place_group(module, module_size, work, &groups[i],
+            ok = captive_gm_spawn_place_group(module, module_size, work, group,
                 (uint8_t)args[4], &random_word, 0u, &slots, instances, 512u, &writes);
         }
+        if (ok && schedule_mode)
+            ok = captive_dungeon_schedule_capture_work(&schedule, work);
         if (!ok) break;
         written += writes.written;
         rejected += writes.rejected;
         if (!dispatch_mode)
-            for (size_t j = 0; j < groups[i].instance_count; ++j)
+            for (size_t j = 0; j < group->instance_count; ++j)
                 if (instances[j].special_path) ++special;
       }
     }

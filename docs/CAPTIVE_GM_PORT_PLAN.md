@@ -738,3 +738,9 @@ The scheduler is currently a standalone component. Native dungeon entry still
 requires integration of live dispatch, event handling and save-file state.
 The scheduler test compares 200 scans with the CAPPO scan primitive and
 checks resuming partway through a scan and rejecting damaged snapshots.
+
+The placement diagnostic's `--schedule` mode now exercises the persistent
+scheduler and transfers each due group through the dispatch adapter. Its
+200-scan local run for GM parameters 1/0/0/0 matched the previous diagnostic
+counts, including movement and unavailable continuations. This comparison uses
+fixed diagnostic inputs and does not verify live CAPPO initialization.
