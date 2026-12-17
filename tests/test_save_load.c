@@ -460,6 +460,28 @@ static void test_captive_transit_round_trip(void) {
                result->schedule.step_count == flight->schedule.step_count &&
                result->schedule.remaining == flight->schedule.remaining);
     }
+    /* Reject a target angle that can never be reached by two-unit turns,
+     * both before writing and when reading a damaged checkpoint. */
+    saved.captive_saved_orbit.target_heading |= 1u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    saved.captive_saved_orbit.target_heading &= (uint16_t)~1u;
+    FILE *damaged = fopen(save_path, "r+b");
+    assert(damaged && fseek(damaged, -422L, SEEK_END) == 0);
+    unsigned char state_bytes[422];
+    assert(fread(state_bytes, 1, sizeof(state_bytes), damaged) == sizeof(state_bytes));
+    const unsigned char prefix[] = {1, 1, 0, 5, 0, 1, 0, 0, 0, 64, 0, 128, 0};
+    size_t found = sizeof(state_bytes);
+    for (size_t i = 0; i + sizeof(prefix) <= sizeof(state_bytes); ++i)
+        if (!memcmp(state_bytes + i, prefix, sizeof(prefix))) {
+            assert(found == sizeof(state_bytes));
+            found = i;
+        }
+    assert(found < sizeof(state_bytes));
+    assert(fseek(damaged, -(long)sizeof(state_bytes) + (long)found + 11L, SEEK_END) == 0);
+    assert(fputc(129, damaged) == 129 && fclose(damaged) == 0);
+    loaded.gold = 123;
+    assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.gold == 123);
     saved.captive_saved_orbit.orbit_leg_active = true;
     assert(!save_game(&saved, &creatures, &puzzles, save_path));
     saved.captive_saved_orbit.orbit_leg_active = false;

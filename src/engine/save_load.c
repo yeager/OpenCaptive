@@ -187,7 +187,10 @@ static bool valid_saved_orbit(const CaptiveNavigationFlight *flight) {
     if (!flight || !flight->active || flight->phase < 1u || flight->phase > 6u ||
         flight->route_index < 1u ||
         flight->route_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT ||
+        (flight->target_heading & 1u) ||
         (flight->orbit_leg_active && flight->phase != 6u)) return false;
+    /* Turning advances in two-unit steps and clears bit zero. An odd
+     * target cannot be reached by the native flight update. */
     /* Phase 1 is initialized by flight_start_from before a transit vector
      * exists. All later phases retain a prepared transit schedule. */
     if (flight->phase == 1u)

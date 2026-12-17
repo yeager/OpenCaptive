@@ -1089,3 +1089,10 @@ to gameplay.
 When multiple quicksave slots are enabled, F6 cycles the selected slot in
 the holomap, transit, orbit and native dungeon pause as well as in gameplay.
 The SDL flow check exercises the orbit shortcut.
+
+### Flight checkpoint target validation
+
+The save reader and writer reject odd target headings. Native turns clear
+the low bit after each step, so an odd target could leave a damaged
+checkpoint turning indefinitely. A regression test also verifies that a
+rejected checkpoint leaves the current game unchanged.
