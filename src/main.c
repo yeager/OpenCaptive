@@ -7572,17 +7572,38 @@ int main(int argc, char *argv[]) {
                     break;
                 }
                 replay_record_input(&replay, gs.tick, action, 0u);
+                if (!captive_replay_encode_key(SDLK_LEFT, &action)) {
+                    fprintf(stderr, "Native movement replay timing failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                replay_record_input(&replay, gs.tick + CAPTIVE_MOVE_COOLDOWN_MAX,
+                                    action, 0u);
                 replay.recording = false;
                 replay.playing = true;
                 custom.replay_playback = true;
                 captive_flow_check_stage = 6u;
             } else if (!captive_continue_check_requested &&
-                       captive_flow_check_stage == 6u &&
-                       gs.party_x == captive_flow_check_saved_x - 1 &&
-                       gs.party_y == captive_flow_check_saved_y &&
-                       gs.party_dir == DIR_SOUTH) {
-                if (!custom.replay_playback || replay.playback_pos != 1) {
-                    fprintf(stderr, "Native movement replay was not dispatched\n");
+                       captive_flow_check_stage == 6u && replay.playback_pos >= 1) {
+                if (!custom.replay_playback ||
+                    (replay.playback_pos == 1 &&
+                     (gs.party_x != captive_flow_check_saved_x - 1 ||
+                      gs.party_y != captive_flow_check_saved_y))) {
+                    fprintf(stderr, "Native movement replay first step failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                captive_flow_check_stage = 110u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 110u && replay.playback_pos == 2 &&
+                       gs.move_cooldown == 0u) {
+                if (gs.party_x != captive_flow_check_saved_x ||
+                    gs.party_y != captive_flow_check_saved_y || gs.party_dir != DIR_SOUTH) {
+                    fprintf(stderr, "Native movement replay return step failed: position %d,%d expected %d,%d\n",
+                            gs.party_x, gs.party_y, captive_flow_check_saved_x,
+                            captive_flow_check_saved_y);
                     running = false;
                     exit_status = 1;
                     break;
@@ -9825,8 +9846,12 @@ int main(int argc, char *argv[]) {
             gs.mode = STATE_HOLAMAP;
         }
 
-        game_state_update_native_move_cooldown(
-            &gs, &captive_native_move_clock, SDL_GetTicks());
+        /* The native dungeon advances movement and replay on the same
+         * committed ticks as the dungeon runtime. Other modes retain the
+         * host-clock adapter. */
+        if (!gs.captive_runtime_active)
+            game_state_update_native_move_cooldown(
+                &gs, &captive_native_move_clock, SDL_GetTicks());
         uint32_t previous_native_tick = gs.tick;
         if (!captive_live_session_active)
             game_state_update_native_ticks(&gs, &captive_native_tick_clock,
@@ -9873,6 +9898,7 @@ int main(int argc, char *argv[]) {
                         : _("Dungeon runtime could not advance."), 0xFFFFFF44);
                     break;
                 }
+                game_state_tick_move_cooldown(&gs);
                 uint16_t view_frame;
                 if (!captive_native_carving_tick(&gs, &view_frame)) {
                     memcpy(pause_background, framebuffer, sizeof(pause_background));

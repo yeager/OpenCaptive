@@ -56,7 +56,8 @@ On the ground, the control cluster can be clicked for movement, turning and
 floor changes. Hold an arrow to keep moving. Iris controls are clicked on
 the projected door.
 The native dungeon tracks active play time at 60 ticks per second. Menus and
-pauses suspend the clock, and long host stalls are capped on resume.
+pauses suspend the clock, and long host stalls are capped on resume. Movement
+cooldown advances with committed dungeon ticks, including during replay.
 
 Native dungeon movement replay dispatches recorded movement on the active tick
 clock. The left and right arrow keys strafe, while A/D and keypad 7/9 turn.
