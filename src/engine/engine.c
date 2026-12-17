@@ -409,8 +409,12 @@ bool game_state_captive_advance_setup(GameState *gs) {
             (uint16_t)gs->captive_setup_y, gs->captive_route_index, &current, &next))
         return false;
     uint16_t route = gs->captive_route_index;
+    Direction facing = gs->party_dir;
     if (!new_captive_mission_with_gm(gs, gs->mission, next.ax, next.bx,
                                      next.cx, next.dx, false)) return false;
+    /* Setup relocates the party into the next generated map. Only a
+     * surface landing establishes the initial south-facing direction. */
+    gs->party_dir = facing;
     gs->captive_route_index = route;
     return true;
 }
