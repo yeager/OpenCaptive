@@ -846,3 +846,10 @@ The first dungeon handoff currently starts the runtime from module boot
 words. Random draws made during preceding navigation and setup are still
 missing from that initialization. Placement and special effects require
 live handlers, and the complete interactive campaign remains unverified.
+
+### Live marker persistence
+
+CDR2 adds a 2,048-bit live marker plane to the dungeon runtime trailer.
+The original GM code bytes remain available as baseline metadata while the
+marker plane records the current map state. CDR1 saves remain readable with
+their original baseline behavior. Tests cover both formats and thumbnails.

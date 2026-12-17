@@ -1804,7 +1804,30 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(captive_dungeon_runtime_init(&saved.captive_runtime, work, clock,
                                         &slots, 17u, 1u));
     saved.captive_runtime_active = 1u;
+    /* Live marker bits may differ from the original GM code after movement. */
+    saved.levels[0].cells[3][4].flags ^= 0x80u;
+    saved.levels[0].cells[7][8].flags ^= 0x80u;
     assert(captive_dungeon_runtime_begin(&saved.captive_runtime));
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    /* A CDR1 file has the same runtime payload without the marker plane. */
+    FILE *legacy = fopen(save_path, "rb");
+    assert(legacy && fseek(legacy, 0, SEEK_END) == 0);
+    long length = ftell(legacy);
+    assert(length > 0 && fseek(legacy, 0, SEEK_SET) == 0);
+    unsigned char *bytes = malloc((size_t)length);
+    assert(bytes && fread(bytes, 1, (size_t)length, legacy) == (size_t)length);
+    assert(fclose(legacy) == 0);
+    size_t magic = (size_t)length - MAP_WIDTH * MAP_HEIGHT / 8u -
+                   CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES - 6u;
+    assert(memcmp(bytes + magic, "CDR2", 4u) == 0);
+    bytes[magic + 3u] = '1';
+    legacy = fopen(save_path, "wb");
+    size_t legacy_size = (size_t)length - MAP_WIDTH * MAP_HEIGHT / 8u;
+    assert(legacy && fwrite(bytes, 1, legacy_size, legacy) == legacy_size &&
+           fclose(legacy) == 0);
+    free(bytes);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.captive_runtime_active == 1u);
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     uint32_t pixel = 0xff123456u;
     assert(save_game_write_thumbnail(save_path, &pixel, 1, 1));
@@ -1812,6 +1835,10 @@ static void test_dungeon_runtime_round_trip(void) {
     test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_runtime_active == 1u);
+    for (int y = 0; y < MAP_HEIGHT; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x)
+            assert((loaded.levels[0].cells[y][x].flags & 0x80u) ==
+                   (saved.levels[0].cells[y][x].flags & 0x80u));
     uint8_t a[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES], b[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
     size_t na = captive_dungeon_runtime_encode(&saved.captive_runtime, a, sizeof(a));
     size_t nb = captive_dungeon_runtime_encode(&loaded.captive_runtime, b, sizeof(b));
@@ -1819,7 +1846,7 @@ static void test_dungeon_runtime_round_trip(void) {
     /* A damaged runtime block must leave the current game untouched. */
     FILE *f = fopen(save_path, "r+b");
     assert(f && fseek(f, -(long)(6u + CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES +
-                                4u + SAVE_THUMB_PIXELS * 4u), SEEK_END) == 0);
+                                MAP_WIDTH * MAP_HEIGHT / 8u + 4u + SAVE_THUMB_PIXELS * 4u), SEEK_END) == 0);
     assert(fputc('X', f) == 'X' && fclose(f) == 0);
     loaded.gold = 123;
     assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
