@@ -6685,7 +6685,7 @@ int main(int argc, char *argv[]) {
                 keys[count++] = SDLK_A;
                 for (unsigned i = 0; i < 9u; ++i)
                     keys[count++] = SDLK_W;
-                keys[count++] = SDLK_KP_7;
+                keys[count++] = SDLK_O;
                 pushed = captive_flow_push_keys(keys, count);
                 if (pushed) {
                     captive_flow_check_stage = 2u;
@@ -6893,7 +6893,7 @@ int main(int argc, char *argv[]) {
                 keys[count++] = SDLK_A;
                 for (unsigned i = 0; i < 5u; ++i)
                     keys[count++] = SDLK_W;
-                keys[count++] = SDLK_KP_9;
+                keys[count++] = SDLK_RETURN;
                 if (pushed) pushed = captive_flow_push_keys(keys, count);
                 if (pushed) {
                     captive_flow_check_stage = 3u;
@@ -8585,6 +8585,10 @@ int main(int argc, char *argv[]) {
                             case SDLK_KP_7:
                                 (void)captive_holamap_orbit(&gs);
                                 break;
+                            case SDLK_O:
+                                if (!captive_live_session_active && !event.key.repeat)
+                                    (void)captive_holamap_orbit(&gs);
+                                break;
                             case SDLK_KP_1:
                                 if (captive_live_session_active)
                                     (void)captive_live_send_action(CAPTIVE_NAV_ACTION_ZOOM_OUT);
@@ -8742,10 +8746,15 @@ int main(int argc, char *argv[]) {
                                 else
                                     holamap_zoom_in(&captive_holamap);
                                 break;
-                            /* CAPPO help: keypad 9 is LAND in space.  ENTER
-                             * is the ship/pyramid command, not a landing
-                             * command, so it must not bypass the white
-                             * landing-point control. */
+                            /* Native Enter activates the displayed LAND action
+                             * through the same gate as keypad 9. Live CAPPO
+                             * retains its original key handling. */
+                            case SDLK_RETURN:
+                            case SDLK_KP_ENTER:
+                                if (!captive_live_session_active && !event.key.repeat)
+                                    (void)captive_native_request_land(
+                                        &gs, &automap_state, &creatures, &puzzles);
+                                break;
                             case SDLK_KP_9:
                                 if (event.key.repeat) break;
                                 if (captive_live_session_active) {
