@@ -4094,3 +4094,7 @@ destination.
 Runtime transition failures now block resume in the pause menu, including
 failed reentry. The SDL flow check verifies that Escape and Enter cannot
 resume a stopped runtime and that loading a checkpoint still recovers it.
+
+Idle return-clock ticks now preserve only bridge scratch space for rollback.
+The full game checkpoint is retained for ticks that can change the map.
+The local carving check also verifies rollback on an idle-clock scan failure.

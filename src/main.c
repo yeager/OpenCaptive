@@ -2218,9 +2218,15 @@ static CaptiveDungeonBridgeResult captive_native_transition_tick(GameState *gs,
     if (!gs || !bridge || !actors || !step || !view_frame || !transition_failed)
         return CAPTIVE_BRIDGE_INVALID;
     *transition_failed = false;
-    unsigned phase = gs->captive_runtime.return_clock.phase;
+    /* The scan leaves the return clock unchanged. Idle clock ticks only
+     * advance its counter and cannot fail or modify the map, so they do not
+     * need a copy of the complete game state. */
+    CaptiveNavigationReturnClock preview = gs->captive_runtime.return_clock;
+    uint16_t preview_frame;
+    CaptiveNavigationReturnTick next_tick = captive_navigation_return_tick(&preview, &preview_frame);
     Checkpoint *checkpoint = NULL;
-    if (phase == 1u || phase == 2u || phase == 4u) {
+    CaptiveDungeonBridge *idle_bridge = NULL;
+    if (next_tick != CAPTIVE_RETURN_TICK_IDLE) {
         checkpoint = malloc(sizeof(*checkpoint));
         if (!checkpoint) {
             *transition_failed = true;
@@ -2229,6 +2235,17 @@ static CaptiveDungeonBridgeResult captive_native_transition_tick(GameState *gs,
         checkpoint->game = *gs;
         checkpoint->actors = *actors;
         checkpoint->bridge = *bridge;
+    } else if (gs->captive_runtime.return_clock.phase == 1u ||
+               gs->captive_runtime.return_clock.phase == 2u ||
+               gs->captive_runtime.return_clock.phase == 4u) {
+        /* A failed scan rolls back game state and actors, but can change the
+         * bridge scratch space. Preserve that smaller object for rollback. */
+        idle_bridge = malloc(sizeof(*idle_bridge));
+        if (!idle_bridge) {
+            *transition_failed = true;
+            return CAPTIVE_BRIDGE_INVALID;
+        }
+        *idle_bridge = *bridge;
     }
     CaptiveDungeonBridgeResult result = game_state_captive_runtime_advance_tick(gs, bridge,
         captive_runtime_module, captive_runtime_module_size, source_high, step, actors);
@@ -2240,7 +2257,8 @@ static CaptiveDungeonBridgeResult captive_native_transition_tick(GameState *gs,
         *gs = checkpoint->game;
         *actors = checkpoint->actors;
         *bridge = checkpoint->bridge;
-    }
+    } else if (result != CAPTIVE_BRIDGE_DONE && idle_bridge) *bridge = *idle_bridge;
+    free(idle_bridge);
     free(checkpoint);
     return result;
 }
@@ -4755,6 +4773,21 @@ static bool captive_check_native_carving(const GameState *gs,
                                     !memcmp(local, bridge_before, sizeof(*local)) &&
                                     !memcmp(&test_actors, actors, sizeof(test_actors));
                                 if (ok) puts("Native transition failure rollback verified");
+                                /* An idle clock still needs rollback if the scan fails. */
+                                if (ok) {
+                                    *probe = *carve;
+                                    probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){1u, 2u};
+                                    probe->captive_runtime.event_pending = true;
+                                    *before = *probe;
+                                    *bridge_before = *local;
+                                    failed = false;
+                                    result = captive_native_transition_tick(probe, local, &test_actors, &step,
+                                        captive_runtime_module[0x0e3fu * 16u + 0xa16cu], &frame, &failed);
+                                    ok = result == CAPTIVE_BRIDGE_INVALID && !failed &&
+                                        !memcmp(probe, before, sizeof(*probe)) &&
+                                        !memcmp(local, bridge_before, sizeof(*local)) &&
+                                        !memcmp(&test_actors, actors, sizeof(test_actors));
+                                }
                                 *probe = *carve;
                                 free(carve);
                             }
