@@ -1942,7 +1942,7 @@ static void music_play_for_game(const GameState *gs, MusicTrack track) {
 
 static bool captive_is_first_base_fixture(const GameState *gs) {
     return gs && gs->game_type == GAME_CAPTIVE && gs->mission == 1 &&
-           gs->captive_route_index == 1u &&
+           gs->mission_seed == 0u && gs->captive_route_index == 1u &&
            gs->captive_gm_ax == 0u && gs->captive_gm_bx == 0u &&
            gs->captive_gm_cx == 2u && gs->captive_gm_dx == 0u;
 }
@@ -4853,7 +4853,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                         gs->captive_gm_cx, gs->captive_return_target);
         return false;
     }
-    if (gs->captive_route_index == 1u && !captive_check_native_carving(gs, actors, puzzles)) {
+    if (gs->mission_seed == 0u && gs->captive_route_index == 1u && !captive_check_native_carving(gs, actors, puzzles)) {
         fprintf(stderr, "Phase-three carving check failed\n");
         return false;
     }
@@ -5548,7 +5548,7 @@ static bool captive_native_additional_route_check(
         return false;
     if (!captive_native_view_check(gs, atlas, false))
         return captive_route_check_failure(index, "native viewport check failed");
-    if (index == 43u && gs->captive_gm_cx == 2u) {
+    if (gs->mission_seed == 0u && index == 43u && gs->captive_gm_cx == 2u) {
         GameState *abandoned = malloc(sizeof(*abandoned));
         if (!abandoned) return captive_route_check_failure(index, "abandon test allocation failed");
         *abandoned = *gs;
@@ -5604,7 +5604,7 @@ static bool captive_native_additional_route_check(
         else
             printf("Native point %u setup walk: not applicable\n", index);
     }
-    if (index == 1u && !captive_check_first_base_walk(gs, creatures, puzzles))
+    if (gs->mission_seed == 0u && index == 1u && !captive_check_first_base_walk(gs, creatures, puzzles))
         return captive_route_check_failure(index, "first-base walk to iris failed");
     unsigned reachable = 0u;
     bool iris_reachable = false;
@@ -5632,7 +5632,7 @@ static bool captive_native_additional_route_check(
                setup_reachable ? "reachable" : "unreachable", target->type,
                target->captive_code);
     }
-    if (index == 43u &&
+    if (gs->mission_seed == 0u && index == 43u &&
         (gs->party_x != 25 || gs->party_y != 0 || creatures->num_creatures != 16 ||
          !captive_iris_is_locked(gs->levels[0].cells[8][21].type) ||
          captive_is_first_base_fixture(gs)))
@@ -7591,6 +7591,7 @@ int main(int argc, char *argv[]) {
     bool captive_dungeon_requested = false;
     bool captive_native_route_check_requested = false;
     uint16_t captive_native_additional_route_index = 0u;
+    int captive_audit_seed = -1;
     bool captive_native_flow_check_requested = false;
     bool captive_continue_check_requested = false;
     bool captive_runtime_map_import_requested = false;
@@ -7667,7 +7668,8 @@ int main(int argc, char *argv[]) {
                 "  --capture-frame <ppm> Save one unscaled native game frame, then exit\n\n"
                 "  --captive-route-check Verify native Mission 0001 navigation through LAND\n"
                 "  --captive-route-43-check Verify the second native landing route\n"
-                "  --captive-route-index-check N Verify an additional native route\n\n"
+                "  --captive-route-index-check N Verify an additional native route\n"
+                "  --captive-audit-seed N  Set navigation seed for a route audit\n\n"
                 "  --captive-flow-check  Drive the real menu-to-dungeon input path and save/load\n\n"
                 "  --captive-continue-check  Verify Continue from a prior native dungeon save\n\n"
                 "  --extract-dos-vga <dump> <ppm>  Extract a 320x200 DOS VGA reference frame\n\n"
@@ -7872,6 +7874,11 @@ int main(int argc, char *argv[]) {
             requested_game = GAME_CAPTIVE;
             start_directly = true;
             captive_native_additional_route_index = (uint16_t)index;
+        } else if (strcmp(argv[i], "--captive-audit-seed") == 0 && i + 1 < argc) {
+            if (!parse_int_option(argv[++i], 0, 65535, &captive_audit_seed)) {
+                fprintf(stderr, "Audit seed must be from 0 to 65535\n");
+                return 2;
+            }
         } else if (strcmp(argv[i], "--captive-flow-check") == 0) {
             requested_game = GAME_CAPTIVE;
             captive_native_flow_check_requested = true;
@@ -7965,6 +7972,11 @@ int main(int argc, char *argv[]) {
             fprintf(stderr, "Unknown option: %s\n", argv[i]);
             return 2;
         }
+    }
+
+    if (captive_audit_seed >= 0 && !captive_native_additional_route_index) {
+        fprintf(stderr, "Audit seed requires --captive-route-index-check\n");
+        return 2;
     }
 
     /* A frame capture is a headless game operation, not a launcher screenshot.
@@ -8081,6 +8093,7 @@ int main(int argc, char *argv[]) {
      * renderer has even started. */
     static GameState gs;
     game_state_init(&gs, GAME_CAPTIVE, 1);
+    if (captive_audit_seed >= 0) gs.mission_seed = (uint32_t)captive_audit_seed;
     captive_holamap_reset(&gs);
     gs.config = config;
     gs.difficulty = (uint8_t)cmd_difficulty;

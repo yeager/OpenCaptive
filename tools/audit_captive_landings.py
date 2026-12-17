@@ -16,6 +16,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game", help="path to the native opencaptive executable")
     parser.add_argument("data", help="local game data directory")
+    parser.add_argument("--seed", type=int, default=None,
+                        help="navigation seed to audit, from 0 to 65535")
     parser.add_argument("--check-saves", action="store_true",
                         help="verify save/load in an isolated temporary directory")
     parser.add_argument("--check-setup", action="store_true",
@@ -25,6 +27,8 @@ def main():
     parser.add_argument("--explain-setup", action="store_true",
                         help="report raw cell-code counts at unreachable setup boundaries")
     args = parser.parse_args()
+    if args.seed is not None and not 0 <= args.seed <= 65535:
+        parser.error("--seed must be from 0 to 65535")
     if args.explain_setup:
         args.check_setup = True
     if args.check_return:
@@ -55,7 +59,8 @@ def main():
         for index in range(1, 151):
             try:
                 run = subprocess.run(
-                    [args.game, "--data", args.data, "--captive-route-index-check", str(index)],
+                    [args.game, "--data", args.data, "--captive-route-index-check", str(index)] +
+                    (["--captive-audit-seed", str(args.seed)] if args.seed is not None else []),
                     env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                     text=True, timeout=30, check=False)
             except (OSError, subprocess.TimeoutExpired) as error:
@@ -102,6 +107,8 @@ def main():
                 reason = next((line[len(prefix):] for line in lines
                                if line.startswith(prefix)), "unclassified failure")
             outcomes[reason].append(index)
+    if args.seed is not None:
+        print(f"Navigation seed: {args.seed}")
     for reason, indices in sorted(outcomes.items()):
         detail = "" if reason == "no landing marker" else " " + ", ".join(map(str, indices))
         print(f"{reason}: {len(indices)}{detail}")
