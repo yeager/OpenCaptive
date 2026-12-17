@@ -229,9 +229,13 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
             uint8_t live = bridge->map[(size_t)y * MAP_WIDTH + x];
             /* Only the verified passage transition may change the low bits. */
             if ((cell->captive_code & 0x7Eu) == 0x22u &&
-                (live & 0x7Fu) == ((cell->captive_code & 0x7Fu) - 2u))
+                (live & 0x7Fu) == ((cell->captive_code & 0x7Fu) - 2u)) {
                 cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) |
                                                (live & 0x7Fu));
+                /* Keep the native collision and rendering type in sync with
+                 * the newly opened raw passage. Preserve cell metadata. */
+                cell->type = CELL_FLOOR;
+            }
             cell->flags = (uint8_t)((cell->flags & 0x7Fu) | (live & 0x80u));
         }
     if (actors) *actors = staged;

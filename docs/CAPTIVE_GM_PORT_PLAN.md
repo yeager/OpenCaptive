@@ -1231,3 +1231,10 @@ The selector-zero reentry path passes the live special counter to the
 return dispatcher. The route check covers both a pending counter and its
 40-to-41 boundary, including the resulting dirty flag and save/load.
 Other campaign dispatch branches remain unverified.
+
+### Open passage cell state
+
+The committed 0x22/0x23 passage change also updates the native cell type
+to floor. Previously a generated wall could retain its collision type after
+its raw code changed to 0x20/0x21. The transactional runtime test now checks
+both representations after the tick.

@@ -108,6 +108,10 @@ static void test_game_state_bridge(void) {
     slots.cursor = 0u;
     assert(captive_dungeon_runtime_init(&gs->captive_runtime, work,
         (CaptiveSpawnClock){.random_word = 42u}, &slots, 17u, 0u));
+    for (size_t i = 0u; i < count; ++i) {
+        unsigned pos = groups[i].packed_position;
+        gs->levels[0].cells[pos >> 8u][pos & 255u].type = CELL_WALL;
+    }
     CaptiveDungeonRuntime original = gs->captive_runtime;
     CaptiveDungeonRuntimeStep step;
     assert(game_state_captive_runtime_scan(gs, bridge, module, 1u, 0u, &step) ==
@@ -131,6 +135,7 @@ static void test_game_state_bridge(void) {
     for (size_t i = 0u; i < count; ++i) {
         unsigned pos = groups[i].packed_position;
         assert(gs->levels[0].cells[pos >> 8u][pos & 255u].captive_code == 0x20u);
+        assert(gs->levels[0].cells[pos >> 8u][pos & 255u].type == CELL_FLOOR);
     }
     /* Restore the fixture to exercise the lower-level event interface. */
     gs->tick = original_tick;
