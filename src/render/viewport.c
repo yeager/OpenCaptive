@@ -47,7 +47,7 @@ static void blit_object_scaled(const TextureAtlas *atlas, int frame_idx,
         dst_w <= 0 || dst_h <= 0 || frame_idx < 0 ||
         atlas->object_sheet < 0) return;
     const Texture *tex = gfx_get(&atlas->gfx, atlas->object_sheet);
-    if (!tex) return;
+    if (!tex || !tex->indices || !tex->pixels) return;
     int col = frame_idx % OBJECT_COLS;
     int row = frame_idx / OBJECT_COLS;
     int src_x0 = col * OBJECT_FRAME_W;
@@ -658,6 +658,109 @@ static void render_original_side_panels(const CaptiveViewWindow *window,
     }
 }
 
+/* Compatibility projection for the existing OBJECTS.PL5 frame mapping.
+ * The native descriptor pass shares it until object placement is recovered. */
+static void render_cell_objects(const MapCell *cell, const RangeParams *rp,
+                                int cell_left, int cell_w,
+                                const TextureAtlas *atlas, uint32_t *framebuffer,
+                                int fb_width, int fb_height, int vp_x, int vp_y) {
+    /* Special cell objects — use OBJECTS.PL5 sprites when loaded */
+    bool has_obj = atlas->object_sheet >= 0;
+
+    if (cell->type == CELL_STAIRS_UP || cell->type == CELL_STAIRS_DOWN) {
+        int obj_w = cell_w / 2;
+        int obj_h = rp->wall_height / 3;
+        if (obj_w < 4) obj_w = 4;
+        if (obj_h < 4) obj_h = 4;
+        int obj_x = cell_left + (cell_w - obj_w) / 2;
+        int obj_y = rp->bottom_y - obj_h - 2;
+        int fi = cell->type == CELL_STAIRS_UP ? OBJ_STAIRS_UP : OBJ_STAIRS_DOWN;
+        if (has_obj) {
+            blit_object_scaled(atlas, fi, framebuffer, fb_width, fb_height,
+                               vp_x + obj_x, vp_y + obj_y, obj_w, obj_h);
+        }
+    }
+
+    if (cell->type == CELL_TELEPORTER) {
+        int obj_w = cell_w / 3;
+        int obj_h = rp->wall_height;
+        int obj_x = cell_left + (cell_w - obj_w) / 2;
+        if (has_obj) {
+            blit_object_scaled(atlas, OBJ_TELEPORTER, framebuffer, fb_width, fb_height,
+                               vp_x + obj_x, vp_y + rp->top_y, obj_w, obj_h);
+        }
+    }
+
+    if (cell->type == CELL_GENERATOR) {
+        int obj_w = cell_w / 3;
+        int obj_h = rp->wall_height / 2;
+        int obj_x = cell_left + (cell_w - obj_w) / 2;
+        int obj_y = rp->top_y + rp->wall_height / 4;
+        if (has_obj) {
+            blit_object_scaled(atlas, OBJ_GENERATOR, framebuffer, fb_width, fb_height,
+                               vp_x + obj_x, vp_y + obj_y, obj_w, obj_h);
+        }
+    }
+
+    if (cell->type == CELL_SHOP) {
+        int obj_w = cell_w / 2;
+        int obj_h = rp->wall_height / 4;
+        int obj_x = cell_left + (cell_w - obj_w) / 2;
+        int obj_y = rp->top_y + 4;
+        if (has_obj) {
+            blit_object_scaled(atlas, OBJ_SHOP_SIGN, framebuffer, fb_width, fb_height,
+                               vp_x + obj_x, vp_y + obj_y, obj_w, obj_h);
+        }
+    }
+
+    if (cell->type == CELL_TERMINAL) {
+        int obj_w = cell_w / 3;
+        int obj_h = rp->wall_height / 3;
+        int obj_x = cell_left + (cell_w - obj_w) / 2;
+        int obj_y = rp->top_y + rp->wall_height / 4;
+        if (has_obj) {
+            blit_object_scaled(atlas, OBJ_TERMINAL, framebuffer, fb_width, fb_height,
+                               vp_x + obj_x, vp_y + obj_y, obj_w, obj_h);
+        }
+    }
+
+    if (cell->type == CELL_PIT) {
+        int obj_w = cell_w * 2 / 3;
+        int obj_h = rp->wall_height / 4;
+        int obj_x = cell_left + (cell_w - obj_w) / 2;
+        int obj_y = rp->top_y + rp->wall_height - obj_h;
+        if (has_obj) {
+            blit_object_scaled(atlas, OBJ_PIT, framebuffer, fb_width, fb_height,
+                               vp_x + obj_x, vp_y + obj_y, obj_w, obj_h);
+        }
+    }
+
+    if (cell->type == CELL_PRESSURE_PLATE) {
+        int obj_w = cell_w / 3;
+        int obj_h = rp->wall_height / 6;
+        if (obj_h < 2) obj_h = 2;
+        int obj_x = cell_left + (cell_w - obj_w) / 2;
+        int obj_y = rp->top_y + rp->wall_height - obj_h;
+        if (has_obj) {
+            blit_object_scaled(atlas, OBJ_PRESSURE, framebuffer, fb_width, fb_height,
+                               vp_x + obj_x, vp_y + obj_y, obj_w, obj_h);
+        }
+    }
+
+    if (cell->item_id > 0) {
+        int obj_w = cell_w / 4;
+        int obj_h = rp->wall_height / 4;
+        if (obj_w < 4) obj_w = 4;
+        if (obj_h < 4) obj_h = 4;
+        int obj_x = cell_left + (cell_w - obj_w) / 2;
+        int obj_y = rp->bottom_y - obj_h - 1;
+        if (has_obj) {
+            blit_object_scaled(atlas, OBJ_FLOOR_ITEM, framebuffer, fb_width, fb_height,
+                               vp_x + obj_x, vp_y + obj_y, obj_w, obj_h);
+        }
+    }
+}
+
 void viewport_render_original_descriptors(const CaptiveViewWindow *window,
                                           const TextureAtlas *atlas,
                                           uint32_t *framebuffer,
@@ -717,6 +820,13 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
                                   x, y, w, h, 0, 0);
                 }
             }
+            const RangeParams *rp = &range_params[range];
+            int columns = range >= 3 ? 5 : 3;
+            int cell_w = (rp->right_x - rp->left_x + 1) / columns;
+            int cell_left = rp->left_x + (lateral + columns / 2) * cell_w;
+            if (cell->type != CELL_WALL && !captive_iris_is_locked(cell->type))
+                render_cell_objects(cell, rp, cell_left, cell_w, atlas, work,
+                                    CAPTIVE_DOS_VIEW_STRIDE, CAPTIVE_DOS_VIEW_HEIGHT, 0, 0);
             render_iris_cell(window, cell_index, atlas, work,
                              CAPTIVE_DOS_VIEW_STRIDE, CAPTIVE_DOS_VIEW_HEIGHT, 0, 0);
         }
@@ -969,101 +1079,8 @@ void viewport_render(const CaptiveViewWindow *window,
 
             }
 
-            /* Special cell objects — use OBJECTS.PL5 sprites when loaded */
-            bool has_obj = atlas->object_sheet >= 0;
-
-            if (cell->type == CELL_STAIRS_UP || cell->type == CELL_STAIRS_DOWN) {
-                int obj_w = cell_w / 2;
-                int obj_h = rp->wall_height / 3;
-                if (obj_w < 4) obj_w = 4;
-                if (obj_h < 4) obj_h = 4;
-                int obj_x = cell_left + (cell_w - obj_w) / 2;
-                int obj_y = rp->bottom_y - obj_h - 2;
-                int fi = cell->type == CELL_STAIRS_UP ? OBJ_STAIRS_UP : OBJ_STAIRS_DOWN;
-                if (has_obj) {
-                    blit_object_scaled(atlas, fi, framebuffer, fb_width, fb_height,
-                                       vp_x + obj_x, vp_y + obj_y, obj_w, obj_h);
-                }
-            }
-
-            if (cell->type == CELL_TELEPORTER) {
-                int obj_w = cell_w / 3;
-                int obj_h = rp->wall_height;
-                int obj_x = cell_left + (cell_w - obj_w) / 2;
-                if (has_obj) {
-                    blit_object_scaled(atlas, OBJ_TELEPORTER, framebuffer, fb_width, fb_height,
-                                       vp_x + obj_x, vp_y + rp->top_y, obj_w, obj_h);
-                }
-            }
-
-            if (cell->type == CELL_GENERATOR) {
-                int obj_w = cell_w / 3;
-                int obj_h = rp->wall_height / 2;
-                int obj_x = cell_left + (cell_w - obj_w) / 2;
-                int obj_y = rp->top_y + rp->wall_height / 4;
-                if (has_obj) {
-                    blit_object_scaled(atlas, OBJ_GENERATOR, framebuffer, fb_width, fb_height,
-                                       vp_x + obj_x, vp_y + obj_y, obj_w, obj_h);
-                }
-            }
-
-            if (cell->type == CELL_SHOP) {
-                int obj_w = cell_w / 2;
-                int obj_h = rp->wall_height / 4;
-                int obj_x = cell_left + (cell_w - obj_w) / 2;
-                int obj_y = rp->top_y + 4;
-                if (has_obj) {
-                    blit_object_scaled(atlas, OBJ_SHOP_SIGN, framebuffer, fb_width, fb_height,
-                                       vp_x + obj_x, vp_y + obj_y, obj_w, obj_h);
-                }
-            }
-
-            if (cell->type == CELL_TERMINAL) {
-                int obj_w = cell_w / 3;
-                int obj_h = rp->wall_height / 3;
-                int obj_x = cell_left + (cell_w - obj_w) / 2;
-                int obj_y = rp->top_y + rp->wall_height / 4;
-                if (has_obj) {
-                    blit_object_scaled(atlas, OBJ_TERMINAL, framebuffer, fb_width, fb_height,
-                                       vp_x + obj_x, vp_y + obj_y, obj_w, obj_h);
-                }
-            }
-
-            if (cell->type == CELL_PIT) {
-                int obj_w = cell_w * 2 / 3;
-                int obj_h = rp->wall_height / 4;
-                int obj_x = cell_left + (cell_w - obj_w) / 2;
-                int obj_y = rp->top_y + rp->wall_height - obj_h;
-                if (has_obj) {
-                    blit_object_scaled(atlas, OBJ_PIT, framebuffer, fb_width, fb_height,
-                                       vp_x + obj_x, vp_y + obj_y, obj_w, obj_h);
-                }
-            }
-
-            if (cell->type == CELL_PRESSURE_PLATE) {
-                int obj_w = cell_w / 3;
-                int obj_h = rp->wall_height / 6;
-                if (obj_h < 2) obj_h = 2;
-                int obj_x = cell_left + (cell_w - obj_w) / 2;
-                int obj_y = rp->top_y + rp->wall_height - obj_h;
-                if (has_obj) {
-                    blit_object_scaled(atlas, OBJ_PRESSURE, framebuffer, fb_width, fb_height,
-                                       vp_x + obj_x, vp_y + obj_y, obj_w, obj_h);
-                }
-            }
-
-            if (cell->item_id > 0) {
-                int obj_w = cell_w / 4;
-                int obj_h = rp->wall_height / 4;
-                if (obj_w < 4) obj_w = 4;
-                if (obj_h < 4) obj_h = 4;
-                int obj_x = cell_left + (cell_w - obj_w) / 2;
-                int obj_y = rp->bottom_y - obj_h - 1;
-                if (has_obj) {
-                    blit_object_scaled(atlas, OBJ_FLOOR_ITEM, framebuffer, fb_width, fb_height,
-                                       vp_x + obj_x, vp_y + obj_y, obj_w, obj_h);
-                }
-            }
+            render_cell_objects(cell, rp, cell_left, cell_w, atlas,
+                                framebuffer, fb_width, fb_height, vp_x, vp_y);
         }
         render_iris_cell(window, i, atlas, framebuffer, fb_width, fb_height,
                          vp_x, vp_y);

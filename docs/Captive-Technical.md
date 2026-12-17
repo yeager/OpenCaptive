@@ -3898,3 +3898,15 @@ native tick now resumes the verified reentry handoff when the transition
 reaches phase three. The party must remain at the recorded edge. Failed
 handoffs retain the recovery option and pause the game. The route diagnostic
 checks the phase-two rejection and phase-three handoff.
+
+### Cell sprites in the descriptor compositor
+
+Visible stair, teleporter, generator, shop, terminal, pit, pressure plate
+and floor-item cells now use the existing OBJECTS.PL5 sprite mapping in the
+native descriptor pass. Hidden cells are skipped. The pass shares the
+compatibility projection and draws into the same depth-ordered work buffer
+as the walls. The sprite indices and projected placement still require
+comparison against the original object drawing routines. The party's own
+cell is not included in this sprite pass.
+
+The viewport test checks visible and hidden sprites with a synthetic sheet.

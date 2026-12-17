@@ -7569,7 +7569,6 @@ int main(int argc, char *argv[]) {
                        captive_flow_check_stage == 30u &&
                        gs.mode == STATE_SPACE_FLIGHT &&
                        SDL_GetTicks() - captive_flow_check_cancel_start_ms >= 250u) {
-                captive_flow_saved_flight = captive_native_flight;
                 const SDL_Keycode keys[] = {SDLK_F5, SDLK_F9};
                 pushed = captive_flow_push_keys(keys,
                     getenv("OPEN_CAPTIVE_TRANSIT_CHECK") ? 1u : 2u);
@@ -8474,6 +8473,10 @@ int main(int argc, char *argv[]) {
             SDL_SetWindowRelativeMouseMode(renderer.window, false);
             SDL_ShowCursor();
         }
+        /* The flight clock may advance between queuing the check input and
+         * dispatching it. Compare against the state at dispatch time. */
+        if (captive_flow_check_stage == 60u)
+            captive_flow_saved_flight = captive_native_flight;
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_EVENT_QUIT) {
                 running = false;

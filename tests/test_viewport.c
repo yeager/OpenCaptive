@@ -497,6 +497,34 @@ int main(void) {
                                          CAPTIVE_ORIGINAL_HEIGHT);
     assert(viewport_changed(framebuffer));
 
+    /* The descriptor compositor must include visible cell sprites and
+     * disregard hidden cells. Use a distinct synthetic sheet. */
+    CaptiveViewWindow object_window = {0};
+    object_window.facing = DIR_NORTH;
+    for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i)
+        object_window.hidden[i] = true;
+    object_window.hidden[14] = false; /* one forward, center */
+    object_window.visible[14].type = CELL_FLOOR;
+    TextureAtlas object_atlas = atlas;
+    object_atlas.object_sheet = 1;
+    viewport_render_original_descriptors(&object_window, &object_atlas, framebuffer,
+                                         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    memcpy(depth_sorted, framebuffer, sizeof(framebuffer));
+    object_window.visible[14].type = CELL_STAIRS_UP;
+    viewport_render_original_descriptors(&object_window, &object_atlas, framebuffer,
+                                         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(memcmp(depth_sorted, framebuffer, sizeof(framebuffer)) != 0);
+    object_window.hidden[14] = true;
+    viewport_render_original_descriptors(&object_window, &object_atlas, framebuffer,
+                                         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    memcpy(depth_sorted, framebuffer, sizeof(framebuffer));
+    object_window.visible[14].type = CELL_FLOOR;
+    viewport_render_original_descriptors(&object_window, &object_atlas, framebuffer,
+                                         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(memcmp(depth_sorted, framebuffer, sizeof(framebuffer)) == 0);
+
+    viewport_render_original_descriptors(&window, &atlas, framebuffer,
+                                         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
     /* A door must be visible in the original descriptor renderer too. */
     memcpy(depth_sorted, framebuffer, sizeof(framebuffer));
     gs.levels[0].cells[9][10].type = CELL_DOOR;
