@@ -2446,6 +2446,92 @@ static bool captive_native_terrain_reachable(const GameState *gs,
     return true;
 }
 
+/* Replay a static setup route with the normal movement and panel operations.
+ * This search keeps actors at their initial positions and does not tick time. */
+static bool captive_check_setup_walk(const GameState *gs, const CreatureList *actors,
+                                     const PuzzleList *puzzles) {
+    if (!gs || !actors || !puzzles || gs->captive_gm_cx != 2u ||
+        gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT ||
+        gs->captive_setup_x < 0 || gs->captive_setup_x >= MAP_WIDTH ||
+        gs->captive_setup_y < 0 || gs->captive_setup_y >= MAP_HEIGHT) return false;
+    GameState *walk = malloc(sizeof(*walk));
+    if (!walk) return false;
+    *walk = *gs;
+    int parent[MAP_WIDTH * MAP_HEIGHT], queue[MAP_WIDTH * MAP_HEIGHT];
+    int path[MAP_WIDTH * MAP_HEIGHT];
+    for (unsigned i = 0; i < MAP_WIDTH * MAP_HEIGHT; ++i) parent[i] = -1;
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    int start = gs->party_y * MAP_WIDTH + gs->party_x;
+    int goal = gs->captive_setup_y * MAP_WIDTH + gs->captive_setup_x;
+    unsigned head = 0u, tail = 0u, length = 0u;
+    queue[tail++] = start;
+    parent[start] = start;
+    while (head < tail && parent[goal] < 0) {
+        int pos = queue[head++];
+        walk->party_x = pos % MAP_WIDTH;
+        walk->party_y = pos / MAP_WIDTH;
+        for (unsigned d = 0; d < 4u; ++d) {
+            int x = walk->party_x + dx[d], y = walk->party_y + dy[d];
+            if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
+            int next = y * MAP_WIDTH + x;
+            if (parent[next] >= 0 || combat_cell_occupied(actors, 0, x, y)) continue;
+            if (!game_state_can_move_party(walk, dx[d], dy[d]) &&
+                !game_state_can_enter_after_opening_door(walk, dx[d], dy[d]) &&
+                !captive_native_can_pass_iris(walk, dx[d], dy[d])) continue;
+            parent[next] = pos;
+            queue[tail++] = next;
+        }
+    }
+    if (parent[goal] < 0) {
+        printf("Native point %u setup walk: no static path (%u cells)\n",
+               gs->captive_route_index, tail);
+        free(walk);
+        /* The first-base fixture must remain traversable. Other routes
+         * report their unresolved static connectivity without hiding it. */
+        return gs->captive_route_index != 1u;
+    }
+    for (int pos = goal; pos != start && length < MAP_WIDTH * MAP_HEIGHT;
+         pos = parent[pos]) path[length++] = pos;
+    *walk = *gs;
+    unsigned steps = length, opened = 0u;
+    bool ok = true;
+    while (ok && length) {
+        int pos = path[--length], x = pos % MAP_WIDTH, y = pos / MAP_WIDTH;
+        int sx = x - walk->party_x, sy = y - walk->party_y;
+        unsigned d = 0u;
+        while (d < 4u && (dx[d] != sx || dy[d] != sy)) ++d;
+        if (d == 4u) { ok = false; break; }
+        walk->party_dir = (Direction)d;
+        if (!game_state_can_move_party(walk, sx, sy)) {
+            MapCell *cell = &walk->levels[0].cells[y][x];
+            if (captive_iris_is_locked(cell->type) && cell->captive_iris_index &&
+                cell->captive_iris_index <= 24u) {
+                unsigned index = cell->captive_iris_index - 1u;
+                uint16_t record = (uint16_t)(((index & 15u) << 12u) | (index >> 4u));
+                uint8_t sequence[4];
+                ok = captive_iris_sequence_from_record(record, sequence);
+                for (unsigned i = 0u; ok && i < 4u; ++i)
+                    ok = captive_iris_press_at(walk, x, y, sequence[i]);
+                if (ok) ++opened;
+            } else if (game_state_captive_open_door(walk)) ++opened;
+            else ok = false;
+        }
+        if (ok) ok = game_state_move_party(walk, sx, sy);
+    }
+    if (ok) {
+        CreatureList next_actors = *actors;
+        PuzzleList next_puzzles = *puzzles;
+        ok = game_state_captive_setup_pending(walk) &&
+            captive_native_advance_setup(walk, &next_actors, &next_puzzles, NULL) &&
+            walk->captive_gm_cx == 0u && walk->captive_runtime_active;
+    }
+    printf("Native point %u setup walk: %s (%u steps, %u openings)\n",
+           gs->captive_route_index, ok ? "handoff passed" : "replay failed", steps, opened);
+    free(walk);
+    return ok;
+}
+
 /* Exercise the same native descriptor compositor used by the game with the
  * locally loaded panels. No frame or source media is written to disk. */
 static bool captive_native_view_check(const GameState *gs, const TextureAtlas *atlas,
@@ -3641,6 +3727,9 @@ static bool captive_native_additional_route_check(
     if (!captive_native_view_check(gs, atlas, false))
         return captive_route_check_failure(index, "native viewport check failed");
     captive_route_audit_runtime(gs, creatures, index);
+    if (getenv("OPEN_CAPTIVE_VERIFY_SETUP_WALK") && gs->captive_gm_cx == 2u &&
+        !captive_check_setup_walk(gs, creatures, puzzles))
+        return captive_route_check_failure(index, "static setup walk failed");
     if (index == 1u && !captive_check_first_base_walk(gs, creatures, puzzles))
         return captive_route_check_failure(index, "first-base walk to iris failed");
     unsigned reachable = 0u;

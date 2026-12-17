@@ -996,6 +996,14 @@ For Mission 0001, route 1 reaches the waypoint in this check. Routes 43, 60,
 Some landing components are small and disconnected from the waypoint.
 The cause and original transition behavior remain unresolved.
 
+Set `OPEN_CAPTIVE_VERIFY_SETUP_WALK=1` when running
+`tools/verify_captive_routes.sh` to replay static paths through native movement,
+indexed panels and doors, then stage the actual setup handoff. The first-base
+fixture must reach the handoff. Other routes report when no static path exists.
+The check holds actors fixed and does not advance dungeon time. On the sampled
+routes, point 1 reached the handoff in five steps with one panel opening.
+Points 43, 60, 108, 124 and 128 had no static path to the setup waypoint.
+
 ### Setup handoff retry and original movement comparison
 
 The native setup handoff stages the next map, runtime and actors before
