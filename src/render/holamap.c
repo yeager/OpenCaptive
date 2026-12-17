@@ -441,11 +441,14 @@ bool holamap_focus_next_route(Holamap *hm, uint16_t after, bool reverse,
     if (!hm || !point_index || after > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT)
         return false;
     unsigned index = after;
-    for (unsigned count = 0u; count < CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT; ++count) {
+    for (unsigned count = 0u; count <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT; ++count) {
         if (reverse)
-            index = index <= 1u ? CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT : index - 1u;
+            index = index == 0u ? CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT : index - 1u;
         else
-            index = index >= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT ? 1u : index + 1u;
+            index = index >= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT ? 0u : index + 1u;
+        /* Point zero is the final discovery and has no ordinary marker record. */
+        if (!index && !captive_navigation_marker_discovered(hm->discovery_mask, 11u))
+            continue;
         if (holamap_focus_landing_route(hm, (uint16_t)index)) {
             hm->flight_target_index = UINT16_MAX;
             *point_index = (uint16_t)index;

@@ -426,6 +426,14 @@ static void test_browse_discovered_routes(void) {
     assert(holamap_landing_point_under_cursor(&hm, index));
     assert(holamap_focus_next_route(&hm, index, false, &index) && index == 1u);
     assert(holamap_focus_next_route(&hm, index, true, &index) && index == 51u);
+    points.reserved = (CaptiveNavigationPoint){-2048, 1024};
+    points.reserved_valid = true;
+    holamap_set_navigation_points(&hm, &points);
+    holamap_set_discovery_mask(&hm, 0x403u);
+    assert(holamap_focus_next_route(&hm, 1u, true, &index) && index == 0u);
+    assert(holamap_route_point_under_cursor(&hm, &index) && index == 0u);
+    assert(holamap_focus_next_route(&hm, 0u, false, &index) && index == 1u);
+    assert(holamap_focus_next_route(&hm, 51u, false, &index) && index == 0u);
     holamap_set_discovery_mask(&hm, 1u);
     assert(holamap_focus_next_route(&hm, 1u, false, &index) && index == 1u);
     holamap_set_discovery_mask(&hm, 0u);
