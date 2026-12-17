@@ -5379,3 +5379,11 @@ so map dragging remains available after returning. The SDL flow checks this.
 When every destination is discovered, the holomap now reports that state
 before selecting a probe. The SDL flow checks selection and inventory remain
 unchanged when P is pressed in this state.
+
+The landing audit now distinguishes a pending placement from other runtime
+events and reports the pending group boundary. A local sweep of seeds 0, 1,
+42 and 65535 verified saves for all ten landing routes per seed. Seed 65535
+still has a pending placement on route 113 and an unreachable static setup
+waypoint on route 59. The original and native static graphs for route 59
+matched with zero differences and both reported the waypoint unreachable.
+Live placement processing and campaign progression remain unverified.

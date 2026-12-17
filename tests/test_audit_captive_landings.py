@@ -130,6 +130,23 @@ class LandingAuditTests(unittest.TestCase):
         self.assertIn('live setup walk not verified: 1 1', output.getvalue())
         self.assertIn('passed: 1 2', output.getvalue())
 
+    def test_pending_placement_is_distinguished_from_unreachable_waypoint(self):
+        def run(command, **kwargs):
+            index = int(command[-1])
+            if index == 1:
+                return subprocess.CompletedProcess(command, 1,
+                    'Native live walk stopped at (2,3), tick 4, result 1\n'
+                    'Pending group offset=12 position=0302 boundary=38175 writes=1 special=0 action=0\n'
+                    'Native point 1 route audit: static setup walk failed\n')
+            return subprocess.CompletedProcess(command, 1,
+                f'Native point {index} route audit: no landing marker\n')
+
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--check-setup']), \
+             patch('subprocess.run', side_effect=run), contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        self.assertIn('live setup stopped at pending placement: 1 1', output.getvalue())
+
     def test_explain_setup_reports_only_requested_boundaries(self):
         def run(command, **kwargs):
             index = int(command[-1])

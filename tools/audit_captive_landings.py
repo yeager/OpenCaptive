@@ -138,7 +138,10 @@ def audit_seed(args, seed):
             elif args.check_setup and any(
                 line.startswith("Native live walk stopped at (") and line.endswith("result 1")
                 for line in lines):
-                reason = "live setup stopped at pending event"
+                placement = any(line.startswith("Pending group ") and
+                    re.search(r"\bwrites=[1-9][0-9]*\b", line) for line in lines)
+                reason = ("live setup stopped at pending placement" if placement else
+                          "live setup stopped at pending event")
             elif no_setup_path and (run.returncode == 0 or
                 f"Native point {index} route audit: static setup walk failed" in lines):
                 reason = "setup waypoint unreachable"
