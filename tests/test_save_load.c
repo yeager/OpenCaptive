@@ -437,7 +437,8 @@ static void test_captive_transit_round_trip(void) {
         CaptiveNavigationFlight *flight = &saved.captive_saved_orbit;
         *flight = (CaptiveNavigationFlight){
             .active = true, .phase = phase, .route_index = 1u,
-            .point_x = -123, .point_y = 456, .target_x = -321, .target_y = 654,
+            .point_x = -123, .point_y = 456, .target_x = -123,
+            .target_y = phase >= 3u ? 376 : 456,
             .heading = 64u, .target_heading = 128u,
             .ship_x_16_16 = 0xfffe1234u, .ship_y_16_16 = 0x12345678u,
             .vector = {0xffff1234u, 0x12345678u, 123u},
@@ -462,6 +463,12 @@ static void test_captive_transit_round_trip(void) {
     }
     /* Reject a target angle that can never be reached by two-unit turns,
      * both before writing and when reading a damaged checkpoint. */
+    ++saved.captive_saved_orbit.target_x;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    --saved.captive_saved_orbit.target_x;
+    ++saved.captive_saved_orbit.target_y;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    --saved.captive_saved_orbit.target_y;
     saved.captive_saved_orbit.target_heading |= 1u;
     assert(!save_game(&saved, &creatures, &puzzles, save_path));
     saved.captive_saved_orbit.target_heading &= (uint16_t)~1u;

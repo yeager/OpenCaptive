@@ -1096,3 +1096,7 @@ The save reader and writer reject odd target headings. Native turns clear
 the low bit after each step, so an odd target could leave a damaged
 checkpoint turning indefinitely. A regression test also verifies that a
 rejected checkpoint leaves the current game unchanged.
+
+Flight checkpoints also validate the target coordinates in phases 1–5.
+The first leg targets the route point and the approach leg targets its
+route-dependent vertical offset. Orbit targets can change each leg.

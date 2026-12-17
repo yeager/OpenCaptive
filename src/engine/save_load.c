@@ -191,6 +191,16 @@ static bool valid_saved_orbit(const CaptiveNavigationFlight *flight) {
         (flight->orbit_leg_active && flight->phase != 6u)) return false;
     /* Turning advances in two-unit steps and clears bit zero. An odd
      * target cannot be reached by the native flight update. */
+    /* Before orbit begins, the first transit targets the route point and
+     * the second targets the approach point directly above it. */
+    if (flight->phase <= 5u) {
+        uint16_t expected_y = (uint16_t)flight->point_y;
+        if (flight->phase >= 3u)
+            expected_y = (uint16_t)(expected_y -
+                (flight->route_index <= 50u ? 0x50u : 0x20u));
+        if (flight->target_x != flight->point_x ||
+            (uint16_t)flight->target_y != expected_y) return false;
+    }
     /* Phase 1 is initialized by flight_start_from before a transit vector
      * exists. All later phases retain a prepared transit schedule. */
     if (flight->phase == 1u)
