@@ -166,6 +166,7 @@ static bool captive_orbit_arrived;
  * OpenCaptive changes phase. */
 static bool captive_landing_requested;
 static uint64_t captive_landing_failure_until_ms;
+static const char *captive_landing_failure_label;
 /* CAPPO's pyramid control centers on the live 98C6:98C8 / 98CA:98CC
  * position words used by the transit routine. Keep the map view in sync. */
 static void captive_native_publish_flight_position(GameState *gs) {
@@ -3015,7 +3016,6 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     }
     if (!prepared) {
         free(candidate);
-        msg_push(_("This base contains unsupported map records"), 0xFFFFFF44);
         return false;
     }
     /* GM can generate a landing with no immediately traversable neighbor.
@@ -3049,7 +3049,18 @@ static bool captive_native_request_land(GameState *gs, Automap *automap_state,
     const char *failure = NULL;
     bool landed = captive_native_land(gs, automap_state, creatures, puzzles, &failure);
     captive_landing_failure_until_ms = landed ? 0u : SDL_GetTicks() + 3000u;
-    if (!landed && failure) fprintf(stderr, "Native LAND failed: %s\n", failure);
+    captive_landing_failure_label = NULL;
+    if (!landed && failure) {
+        fprintf(stderr, "Native LAND failed: %s\n", failure);
+        if (strcmp(failure, "map staging allocation failed") == 0)
+            captive_landing_failure_label = _("Insufficient memory for landing");
+        else if (strcmp(failure, "GM map or landing marker rejected") == 0)
+            captive_landing_failure_label = _("Landing map validation failed");
+        else if (strcmp(failure, "iris or landing cell validation failed") == 0)
+            captive_landing_failure_label = _("Landing entry validation failed");
+        else
+            captive_landing_failure_label = _("Landing runtime unavailable");
+    }
     return landed;
 }
 
@@ -12565,7 +12576,8 @@ int main(int argc, char *argv[]) {
                         _("Landing data unavailable");
                     if (status == CAPTIVE_LAND_READY &&
                         SDL_GetTicks() < captive_landing_failure_until_ms)
-                        label = _("Landing failed. Check the log.");
+                        label = captive_landing_failure_label
+                            ? captive_landing_failure_label : _("Landing failed");
                     if (status == CAPTIVE_LAND_READY) {
                         char planet[16], detail[48];
                         uint8_t level;
