@@ -6259,6 +6259,27 @@ static void captive_password_handle_text(const char *text) {
     }
 }
 
+/* SDL supplies characters using the active keyboard layout. Keep control
+ * keys separate so a key event cannot enter the same character twice. */
+static void captive_droid_name_handle_text(DroidUIState *ui, GameState *gs,
+                                           const char *text) {
+    if (!text) return;
+    for (const unsigned char *p = (const unsigned char *)text; *p; ++p) {
+        if (*p >= 32u && *p < 127u) (void)droid_ui_name_key(ui, gs, *p);
+    }
+}
+
+static void captive_droid_name_sync_input(SDL_Window *window, const DroidUIState *ui,
+                                         const GameState *gs, bool *active) {
+    bool wanted = gs->game_type == GAME_CAPTIVE && gs->mode == STATE_INVENTORY &&
+                  ui->entering_name && captive_password_dialog.result != CAPTIVE_DIALOG_OPEN;
+    if (wanted && !*active) *active = SDL_StartTextInput(window);
+    else if (!wanted && *active) {
+        SDL_StopTextInput(window);
+        *active = false;
+    }
+}
+
 static void captive_password_render(uint32_t *fb, int w, int h) {
     if (captive_password_dialog.result != CAPTIVE_DIALOG_OPEN || !fb || w < 220 || h < 90)
         return;
@@ -8482,6 +8503,7 @@ int main(int argc, char *argv[]) {
         SDL_SetWindowRelativeMouseMode(renderer.window, true);
 
     bool running = true;
+    bool droid_name_text_active = false;
     if (capture_failed) {
         running = false;
         exit_status = 1;
@@ -9525,15 +9547,9 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 17u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 17u && droid_ui.entering_name) {
-                SDL_Keycode keys[DROID_NAME_CAPACITY + 1];
                 const char *name = captive_flow_check_names[captive_flow_check_droid];
-                size_t count = 0;
-                while (name[count] && count < DROID_NAME_MAX_LENGTH) {
-                    keys[count] = (SDL_Keycode)(name[count] - 'A' + 'a');
-                    ++count;
-                }
-                keys[count++] = SDLK_RETURN;
-                pushed = captive_flow_push_keys(keys, count);
+                const SDL_Keycode submit[] = {SDLK_RETURN};
+                pushed = captive_flow_push_text(name) && captive_flow_push_keys(submit, 1u);
                 if (pushed) captive_flow_check_stage = 18u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 18u &&
@@ -10386,10 +10402,36 @@ int main(int argc, char *argv[]) {
          * dispatching it. Compare against the state at dispatch time. */
         if (captive_flow_check_stage == 60u)
             captive_flow_saved_flight = captive_native_flight;
+        captive_droid_name_sync_input(renderer.window, &droid_ui, &gs, &droid_name_text_active);
         while (SDL_PollEvent(&event)) {
+            captive_droid_name_sync_input(renderer.window, &droid_ui, &gs, &droid_name_text_active);
             if (event.type == SDL_EVENT_QUIT) {
                 running = false;
                 break;
+            }
+            if (droid_name_text_active) {
+                if (event.type == SDL_EVENT_TEXT_INPUT) {
+                    captive_droid_name_handle_text(&droid_ui, &gs, event.text.text);
+                    continue;
+                }
+                if (event.type == SDL_EVENT_KEY_DOWN) {
+                    SDL_Keycode key = event.key.key;
+                    if (key == SDLK_ESCAPE || key == SDLK_BACKSPACE ||
+                        key == SDLK_RETURN || key == SDLK_KP_ENTER) {
+                        int input = key == SDLK_ESCAPE ? 0x1b :
+                            key == SDLK_BACKSPACE ? 0x08 : 0x0d;
+                        (void)droid_ui_name_key(&droid_ui, &gs, input);
+                        captive_droid_name_sync_input(renderer.window, &droid_ui, &gs,
+                                                      &droid_name_text_active);
+                    }
+                    continue;
+                }
+                if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+                    event.type == SDL_EVENT_WINDOW_MINIMIZED) {
+                    (void)droid_ui_name_key(&droid_ui, &gs, 0x1b);
+                    captive_droid_name_sync_input(renderer.window, &droid_ui, &gs,
+                                                  &droid_name_text_active);
+                }
             }
             if (captive_password_dialog.result == CAPTIVE_DIALOG_OPEN &&
                 (event.type == SDL_EVENT_TEXT_INPUT ||
