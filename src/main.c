@@ -196,6 +196,7 @@ static void captive_native_clear_flight(void) {
  * tick, but its movement throttle still needs a real 60 Hz clock. */
 static GameMoveCooldownClock captive_native_move_clock;
 static GameNativeTickClock captive_native_tick_clock;
+static GameStateMode help_return_mode = STATE_GAME;
 /* Authenticated local CAPPO module and transient dungeon workspace. */
 static uint8_t *captive_runtime_module;
 static size_t captive_runtime_module_size;
@@ -6245,6 +6246,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             return;
         }
         case SDLK_H:
+            help_return_mode = STATE_GAME;
             gs->mode = STATE_HELP;
             return;
         case SDLK_PAGEUP:
@@ -9662,6 +9664,12 @@ int main(int argc, char *argv[]) {
                                                          &captive_holamap, &gs);
                     } else if (event.type == SDL_EVENT_KEY_DOWN) {
                         switch (event.key.key) {
+                            case SDLK_H:
+                                if (!captive_live_session_active && !event.key.repeat) {
+                                    help_return_mode = STATE_HOLAMAP;
+                                    gs.mode = STATE_HELP;
+                                }
+                                break;
                             case SDLK_F5:
                             case SDLK_F9:
                                 if (!event.key.repeat && !captive_live_session_active)
@@ -9849,6 +9857,12 @@ int main(int argc, char *argv[]) {
                             &puzzles);
                     } else if (event.type == SDL_EVENT_KEY_DOWN) {
                         switch (event.key.key) {
+                            case SDLK_H:
+                                if (!captive_live_session_active && !event.key.repeat) {
+                                    help_return_mode = STATE_ORBIT;
+                                    gs.mode = STATE_HELP;
+                                }
+                                break;
                             case SDLK_L:
                                 if (!event.key.repeat && !captive_live_session_active &&
                                     captive_orbit_arrived) {
@@ -10070,7 +10084,7 @@ int main(int argc, char *argv[]) {
                     break;
                 case STATE_HELP:
                     if (event.type == SDL_EVENT_KEY_DOWN) {
-                        gs.mode = STATE_GAME;
+                        if (!event.key.repeat) gs.mode = help_return_mode;
                     }
                     break;
                 case STATE_CITY_MAP:
@@ -11267,6 +11281,39 @@ int main(int argc, char *argv[]) {
                             | ((framebuffer[i] & 0xFEFEFE) >> 1);
                 } else {
                     memset(framebuffer, 0, (size_t)pw * ph * sizeof(uint32_t));
+                }
+                if (gs.game_type == GAME_CAPTIVE && help_return_mode != STATE_GAME) {
+                    const char *map_help[] = {
+                        _("Arrows / WASD: Pan"),
+                        _("+ / - or KP3 / KP1: Zoom"),
+                        _("Click map: Center"),
+                        _("Drag map: Pan"),
+                        _("Tab / Shift+Tab: Browse destinations"),
+                        _("P: Select planet probe"),
+                        _("O / KP7: Travel to selected point"),
+                        _("F5: Save   F9: Load"),
+                        _("Esc: Return to menu"),
+                        _("Press any key to return")
+                    };
+                    const char *orbit_help[] = {
+                        _("Arrows / WASD: Pan"),
+                        _("+ / - or KP3 / KP1: Zoom"),
+                        _("L: Focus landing point"),
+                        _("Enter / KP9: Land"),
+                        _("F5: Save   F9: Load"),
+                        _("Esc: Return to map"),
+                        _("Press any key to return")
+                    };
+                    bool orbit = help_return_mode == STATE_ORBIT;
+                    const char **lines = orbit ? orbit_help : map_help;
+                    size_t count = orbit ? sizeof(orbit_help) / sizeof(*orbit_help)
+                                         : sizeof(map_help) / sizeof(*map_help);
+                    draw_centered(framebuffer, pw, ph, 5,
+                        orbit ? _("ORBIT CONTROLS") : _("HOLOMAP CONTROLS"), 0xFFFFFF44, 2);
+                    for (size_t i = 0; i < count; ++i)
+                        draw_simple_text(framebuffer, pw, ph, 8, 30 + (int)i * 14,
+                                         lines[i], 0xFFCCCCCC, 1);
+                    break;
                 }
                 draw_centered(framebuffer, pw, ph, 5, _("CONTROLS"), 0xFFFFFF44, 2);
                 const char *help[] = {

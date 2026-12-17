@@ -46,6 +46,8 @@ The mouse wheel also zooms when the pointer is over the native map.
 Press Tab or Shift+Tab to cycle through discovered landing points. This native
 convenience zooms to a selectable point. During probe selection, Tab still
 cycles the carried probes.
+Press H in the native holomap or orbit view for controls. Press any key to
+return to the same view.
 Native flight advances at the measured 74 ms cadence. After a long host stall,
 it discards excess pending ticks to keep the interface responsive.
 Press P in the native holomap to select a carried planet probe, then
