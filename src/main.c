@@ -305,32 +305,35 @@ static bool captive_flow_push_canvas_click(const OpenCaptiveRenderer *renderer,
  * center back through the same letterbox/HiDPI transform used for real mouse
  * input.  The flow verifier therefore exercises the SDL event path rather
  * than calling the iris state machine directly. */
+static bool captive_iris_canvas_point(const GameState *gs, int target_x, int target_y,
+                                      unsigned target_corner, int *canvas_x, int *canvas_y) {
+    if (!gs || !canvas_x || !canvas_y || target_corner >= 4u) return false;
+    for (int y = 0; y < CAPTIVE_ORIGINAL_HEIGHT; ++y) {
+        for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x) {
+            int map_x, map_y;
+            unsigned corner;
+            if (!captive_iris_corner_at(x, y, &corner) || corner != target_corner) continue;
+            if (viewport_iris_button_at(gs, x, y, &map_x, &map_y, &corner) &&
+                map_x == target_x && map_y == target_y &&
+                corner == target_corner) {
+                *canvas_x = x;
+                *canvas_y = y;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 static bool captive_flow_push_iris_click(const OpenCaptiveRenderer *renderer,
                                          const GameState *gs,
                                          int target_x, int target_y,
                                          unsigned target_corner) {
-    if (!renderer || !renderer->window || !renderer->renderer || !gs ||
-        target_corner >= 4u) return false;
-
-    float canvas_x = -1.0f, canvas_y = -1.0f;
-    bool found = false;
-    for (int y = 0; y < CAPTIVE_ORIGINAL_HEIGHT && !found; ++y) {
-        for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x) {
-            int map_x, map_y;
-            unsigned corner;
-            if (viewport_iris_button_at(gs, x, y, &map_x, &map_y, &corner) &&
-                map_x == target_x && map_y == target_y &&
-                corner == target_corner) {
-                canvas_x = (float)x + 0.5f;
-                canvas_y = (float)y + 0.5f;
-                found = true;
-                break;
-            }
-        }
-    }
-    if (!found) return false;
-
-    return captive_flow_push_canvas_click(renderer, canvas_x, canvas_y);
+    int x, y;
+    if (!renderer || !renderer->window || !renderer->renderer ||
+        !captive_iris_canvas_point(gs, target_x, target_y, target_corner, &x, &y))
+        return false;
+    return captive_flow_push_canvas_click(renderer, (float)x + 0.5f, (float)y + 0.5f);
 }
 
 static uint64_t captive_dos_dump_stamp(const struct stat *st) {
@@ -2177,6 +2180,21 @@ static bool puzzle_destination_occupied(const void *context, int level, int x, i
     return combat_cell_occupied((const CreatureList *)context, level, x, y);
 }
 
+static bool captive_native_iris_click(GameState *gs, int canvas_x, int canvas_y,
+                                      int expected_x, int expected_y, unsigned expected_corner,
+                                      bool *accepted) {
+    int x, y;
+    unsigned corner;
+    if (!gs || !accepted || gs->current_level < 0 || gs->current_level >= gs->num_levels ||
+        gs->num_levels > MAX_LEVELS ||
+        !viewport_iris_button_at(gs, canvas_x, canvas_y, &x, &y, &corner) ||
+        x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
+        x != expected_x || y != expected_y || corner != expected_corner ||
+        !gs->levels[gs->current_level].cells[y][x].captive_iris_index) return false;
+    *accepted = captive_iris_press_at(gs, x, y, corner);
+    return true;
+}
+
 static bool captive_native_can_pass_iris(GameState *gs, int dx, int dy) {
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->current_level < 0 ||
         gs->current_level >= gs->num_levels || gs->current_level >= MAX_LEVELS ||
@@ -2659,8 +2677,13 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                 uint16_t record = (uint16_t)(((index & 15u) << 12u) | (index >> 4u));
                 uint8_t sequence[4];
                 ok = captive_iris_sequence_from_record(record, sequence);
-                for (unsigned i = 0u; ok && i < 4u; ++i)
-                    ok = captive_iris_press_at(walk, x, y, sequence[i]);
+                for (unsigned i = 0u; ok && i < 4u; ++i) {
+                    int canvas_x, canvas_y;
+                    bool accepted = false;
+                    ok = captive_iris_canvas_point(walk, x, y, sequence[i], &canvas_x, &canvas_y) &&
+                        captive_native_iris_click(walk, canvas_x, canvas_y, x, y, sequence[i],
+                                                  &accepted) && accepted;
+                }
                 if (ok) ++opened;
             } else if (game_state_captive_open_door(walk)) ++opened;
             else ok = false;
@@ -3719,6 +3742,14 @@ static bool captive_check_first_base_walk(const GameState *gs,
             walk->party_x == x && walk->party_y == y;
     }
     int iris_dx = iris_x - walk->party_x, iris_dy = iris_y - walk->party_y;
+    Direction facing = iris_dx == 1 ? DIR_EAST : iris_dx == -1 ? DIR_WEST :
+                       iris_dy == 1 ? DIR_SOUTH : DIR_NORTH;
+    SDL_Event turn = {0};
+    turn.type = SDL_EVENT_KEY_DOWN;
+    turn.key.key = SDLK_D;
+    for (unsigned i = 0u; walk->party_dir != facing && i < 4u; ++i)
+        game_handle_input(walk, &turn, NULL);
+    ok = ok && walk->party_dir == facing;
     MapCell before_probe = walk->levels[0].cells[iris_y][iris_x];
     ok = ok && captive_native_can_pass_iris(walk, iris_dx, iris_dy) &&
         memcmp(&before_probe, &walk->levels[0].cells[iris_y][iris_x],
@@ -3728,8 +3759,13 @@ static bool captive_check_first_base_walk(const GameState *gs,
     uint16_t record = index ? (uint16_t)((((index - 1u) & 15u) << 12u) |
                                          ((index - 1u) >> 4u)) : 0u;
     ok = ok && index && captive_iris_sequence_from_record(record, code);
-    for (unsigned i = 0; ok && i < 4u; ++i)
-        ok = captive_iris_press_at(walk, iris_x, iris_y, code[i]);
+    for (unsigned i = 0; ok && i < 4u; ++i) {
+        int canvas_x, canvas_y;
+        bool accepted = false;
+        ok = captive_iris_canvas_point(walk, iris_x, iris_y, code[i], &canvas_x, &canvas_y) &&
+            captive_native_iris_click(walk, canvas_x, canvas_y, iris_x, iris_y, code[i],
+                                      &accepted) && accepted;
+    }
     int entry_dx = iris_x - walk->party_x, entry_dy = iris_y - walk->party_y;
     if (ok)
         ok = game_state_move_party(walk, entry_dx, entry_dy) &&
@@ -8563,8 +8599,9 @@ int main(int argc, char *argv[]) {
                             map_x >= 0 && map_x < MAP_WIDTH &&
                             map_y >= 0 && map_y < MAP_HEIGHT) {
                             if (gs.levels[gs.current_level].cells[map_y][map_x].captive_iris_index) {
-                                bool accepted = captive_iris_press_at(
-                                    &gs, map_x, map_y, corner);
+                                bool accepted = false;
+                                (void)captive_native_iris_click(&gs, (int)canvas_x,
+                                    (int)canvas_y, map_x, map_y, corner, &accepted);
                                 const MapCell *iris =
                                     &gs.levels[gs.current_level].cells[map_y][map_x];
                                 if (!accepted)

@@ -140,6 +140,12 @@ from both a wrong facing and its matching facing, then verifies movement after
 opening. This ports the recovered door gate, not the rest of CAPPO's cell
 interaction dispatcher or a live landed-runtime trace.
 
+The setup and first-base walk diagnostics now resolve each iris corner
+through the same canvas hit test and press handler used by mouse input.
+They turn to face the iris before resolving the controls. The route
+diagnostic supplies canvas coordinates directly, while the menu flow check
+also exercises SDL window-to-canvas conversion.
+
 The post-LAND CAPPO viewport at active-map position `(22,20)` visually shows
 an iris door with four corner buttons, and the adjacent cell in the inspected
 view was `0x44`. Earlier scans appeared to leave the player at that position,
