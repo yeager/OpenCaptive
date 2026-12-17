@@ -1035,3 +1035,14 @@ all 2,048 positions with six representative codes against the original
 instructions. Tests also cover movement at the map edge and save/load of
 the auxiliary plane. Exact timing of the original frame-level marking
 and imported DOS snapshot auxiliary state remain unverified.
+
+### Live markers for record-dependent steps
+
+For the 0x1B and 0x50–0x5F record-dependent cells, the movement gate now
+uses the current map marker when GM provenance is available. The original
+GM byte remains available for provenance and save validation. The local
+step-record oracle compares both baseline and live marker combinations
+against the CAPPO status and its subsequent marker gate.
+
+Direct-status cells still use the existing native passability rules. Their
+live-marker behavior requires a separate integration audit.

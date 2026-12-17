@@ -451,6 +451,10 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
     uint8_t value = (uint8_t)(raw & 0x7Fu);
     if (gs->game_type == GAME_CAPTIVE && gs->captive_step_records.valid &&
         (value == 0x1Bu || (value >= 0x50u && value <= 0x5Fu))) {
+        /* CAPPO 7DC0 checks the live marker before consulting the position
+         * records. GM's original byte can retain a marker that has moved. */
+        if (destination_cell->gm_source_type != UINT16_MAX)
+            raw = (uint8_t)((raw & 0x7Fu) | (destination_cell->flags & 0x80u));
         if ((raw & 0x80u) || destination == CELL_DOOR ||
             destination == CELL_DOOR_LOCKED || captive_iris_is_locked(destination))
             return false;

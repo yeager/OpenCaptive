@@ -52,6 +52,8 @@ def main():
     rng = random.Random(6284)
     cases = []
     observed = []
+    live_cases = []
+    live_observed = []
     for code in [0x1b, *range(0x50, 0x60)]:
         for case in range(24):
             x, y = rng.randrange(2, 62), rng.randrange(2, 30)
@@ -87,6 +89,12 @@ def main():
                 observed.append(int(bool(cpu.reg_read(UC_X86_REG_CX) & 0x8000)))
                 cases.append(" ".join(map(str, [code, target, *(
                     v for record in selected_records for v in record)])))
+                for baseline in (0, 0x80):
+                    for marker in (0, 1):
+                        live_cases.append(" ".join(map(str, [code | baseline,
+                            marker, target, *(v for record in selected_records
+                                              for v in record)])))
+                        live_observed.append(int(bool(observed[-1] or marker)))
     result = subprocess.run([str(args.native_helper.resolve()), "--record-cases"],
                             input="\n".join(cases) + "\n", text=True,
                             capture_output=True, check=True)
@@ -95,7 +103,15 @@ def main():
         raise ValueError("invalid native result length")
     differences = sum(a != b for a, b in zip(native, observed))
     print(f"Record movement cases checked={len(observed)}, differences={differences}")
-    return int(differences != 0)
+    result = subprocess.run([str(args.native_helper.resolve()), "--live-record-steps"],
+                            input="\n".join(live_cases) + "\n", text=True,
+                            capture_output=True, check=True)
+    live_native = list(map(int, result.stdout.split()))
+    if len(live_native) != len(live_observed):
+        raise ValueError("invalid live movement result length")
+    live_differences = sum(a != b for a, b in zip(live_native, live_observed))
+    print(f"Live marker movement cases={len(live_observed)}, differences={live_differences}")
+    return int(differences != 0 or live_differences != 0)
 
 
 if __name__ == "__main__":

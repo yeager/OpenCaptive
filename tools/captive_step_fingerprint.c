@@ -7,6 +7,35 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--live-record-steps")) {
+        static GameState gs;
+        game_state_init(&gs, GAME_CAPTIVE, 1);
+        gs.num_levels = 1;
+        captive_step_records_init(&gs.captive_step_records);
+        unsigned code, marker, position;
+        while (scanf("%u %u %u", &code, &marker, &position) == 3) {
+            if (code > 255u || marker > 1u || position > 65535u) return 2;
+            unsigned x = position & 255u, y = position >> 8u;
+            if (x == 0u || x >= MAP_WIDTH || y >= MAP_HEIGHT) return 2;
+            gs.party_x = (int)x - 1;
+            gs.party_y = (int)y;
+            MapCell *cell = &gs.levels[0].cells[y][x];
+            cell->type = CELL_FLOOR;
+            cell->gm_source_type = 0;
+            cell->captive_code = (uint8_t)code;
+            cell->flags = marker ? 0x80u : 0u;
+            CaptiveStepRecord *records = (code & 0x7Fu) == 0x1Bu
+                ? gs.captive_step_records.code_1b : gs.captive_step_records.code_50;
+            for (unsigned i = 0; i < 4u; ++i) {
+                unsigned key, state;
+                if (scanf("%u %u", &key, &state) != 2 || key > 65535u || state > 255u)
+                    return 2;
+                records[i] = (CaptiveStepRecord){(uint16_t)key, (uint8_t)state};
+            }
+            printf("%d\n", !game_state_can_move_party(&gs, 1, 0));
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
     static const int dx[4] = {0, 1, 0, -1};
     static const int dy[4] = {-1, 0, 1, 0};
     if (argc == 6 && (!strcmp(argv[1], "--generated-landing") ||
