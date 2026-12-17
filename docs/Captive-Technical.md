@@ -3948,6 +3948,9 @@ cell values, marker bits and wall geometry, and reports differing wall rows.
 Of the 21 differing maps in the current 64-case sweep, all differ in cell
 values, 10 in marker bits and 9 in wall geometry. Keep all original executables
 and game data outside the repository.
+Add `--cross-check-copy` to independently execute GM and compare its output
+with the CAPPO copy. All 64 copies matched the independent execution in the
+local sweep.
 
 ### Native orbit map panel
 

@@ -7,7 +7,7 @@ import random
 import struct
 import subprocess
 
-from verify_captive_gm_map import unpack_lzexe
+from verify_captive_gm_map import original_map_bytes, unpack_lzexe
 
 
 def main():
@@ -23,6 +23,8 @@ def main():
                         help="GM selector for the first-world sweep (default: 2)")
     parser.add_argument("--all-iris", action="store_true",
                         help="also compare iris tables outside the landing domain")
+    parser.add_argument("--cross-check-copy", action="store_true",
+                        help="independently compare copied maps with the GM output")
     args = parser.parse_args()
     if not 0 <= args.sweep_cx <= 65535:
         parser.error("sweep selector must be a 16-bit word")
@@ -31,7 +33,8 @@ def main():
         UC_X86_REG_ES, UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_EFLAGS,
         UC_X86_REG_IP)
 
-    gm = bytearray(unpack_lzexe(args.gm_exe.read_bytes()))
+    gm_image = unpack_lzexe(args.gm_exe.read_bytes())
+    gm = bytearray(gm_image)
     cappo = unpack_lzexe(args.cappo_exe.read_bytes())
     # CAPPO's descriptor table starts with map and header copies. Relocate
     # their destination segments to an isolated emulated data segment.
@@ -86,6 +89,10 @@ def main():
         mismatches += target != native
         if args.reserved_sweep:
             copied = cpu.mem_read(0x50000 + 0x7CB3, 2048)
+            if args.cross_check_copy:
+                generated, _, _ = original_map_bytes(gm_image, params)
+                if copied != generated:
+                    raise ValueError(f"GM output and CAPPO copy disagree for {params}")
             copied_map = hashlib.sha256(copied).hexdigest()
             native_map = subprocess.check_output(
                 [str(args.native_helper.resolve()), *map(str, params)], text=True).split()[0]
