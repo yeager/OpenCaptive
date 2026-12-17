@@ -250,6 +250,22 @@ bool renderer_set_widescreen(OpenCaptiveRenderer *r, bool enabled, int width) {
     return true;
 }
 
+/* Integer scaling is measured in original canvas pixels, even when the
+ * uploaded texture was enlarged by xBRZ. */
+static float renderer_fit_scale(int output_w, int output_h, int texture_w, int texture_h,
+                                int canvas_w, int canvas_h, bool integer_scaling) {
+    float sx = (float)output_w / texture_w;
+    float sy = (float)output_h / texture_h;
+    float scale = sx < sy ? sx : sy;
+    if (integer_scaling && canvas_w <= 640 && canvas_h <= 400) {
+        float texture_factor = (float)texture_h / canvas_h;
+        float logical_scale = scale * texture_factor;
+        if (logical_scale >= 1.0f)
+            scale = floorf(logical_scale) / texture_factor;
+    }
+    return scale;
+}
+
 /* Compute the on-screen destination rectangle for the framebuffer texture, in
  * render-output pixels.  renderer_present() and the mouse mapping below must
  * agree on this exactly, or hit-testing drifts from what is drawn. */
@@ -257,13 +273,8 @@ static void renderer_destination_rect(const OpenCaptiveRenderer *r,
                                       int output_w, int output_h,
                                       float *out_scale,
                                       float *out_x, float *out_y) {
-    float scale_x = (float)output_w / r->texture_width;
-    float scale_y = (float)output_h / r->texture_height;
-    float scale = scale_x < scale_y ? scale_x : scale_y;
-    if (r->integer_scaling && scale >= 1.0f &&
-        r->canvas_width <= 640 && r->canvas_height <= 400) {
-        scale = (float)(int)scale;
-    }
+    float scale = renderer_fit_scale(output_w, output_h, r->texture_width,
+        r->texture_height, r->canvas_width, r->canvas_height, r->integer_scaling);
     if (out_scale) *out_scale = scale;
     if (out_x) *out_x = (output_w - r->texture_width * scale) / 2.0f;
     if (out_y) *out_y = (output_h - r->texture_height * scale) / 2.0f;
@@ -290,11 +301,8 @@ bool renderer_map_point_with_curvature(int window_w, int window_h, int output_w,
         canvas_w <= 0 || canvas_h <= 0 || !isfinite(window_x) ||
         !isfinite(window_y)) return false;
 
-    float scale_x = (float)output_w / texture_w;
-    float scale_y = (float)output_h / texture_h;
-    float scale = scale_x < scale_y ? scale_x : scale_y;
-    if (integer_scaling && scale >= 1.0f && canvas_w <= 640 && canvas_h <= 400)
-        scale = (float)(int)scale;
+    float scale = renderer_fit_scale(output_w, output_h, texture_w, texture_h,
+                                     canvas_w, canvas_h, integer_scaling);
     if (!(scale > 0.0f)) return false;
     float off_x = (output_w - texture_w * scale) / 2.0f;
     float off_y = (output_h - texture_h * scale) / 2.0f;

@@ -80,6 +80,14 @@ static void test_retina_integer_scaled_game_canvas(void) {
                             true, 908.0f, 296.0f, &cx, &cy);
     assert(ok);
     assert(cx >= 218.0f && cx < 236.0f && cy >= 65.0f && cy < 83.0f);
+    /* HD and native textures must occupy the same integer-sized canvas. */
+    float native_x, native_y;
+    assert(renderer_map_point(1360, 840, 1360, 840, 320, 200, 320, 200,
+                              true, 440.0f, 316.0f, &native_x, &native_y));
+    assert(renderer_map_point(1360, 840, 1360, 840, 960, 600, 320, 200,
+                              true, 440.0f, 316.0f, &cx, &cy));
+    assert(near(cx, native_x) && near(cy, native_y));
+    assert(near(cx, 100.0f) && near(cy, 74.0f));
 }
 
 /* Non-integer window: 1000x700-point window, same in pixels (no HiDPI), 320x200
@@ -121,10 +129,10 @@ static void test_widescreen_texture_maps_to_canvas(void) {
     ok = renderer_map_point(1536, 800, 3072, 1600, 384, 200, 320, 200,
                             false, 288.0f, 296.0f, &cx, &cy);
     assert(ok && near(cx, 60.0f) && near(cy, 74.0f));
-    /* At 3x upload the integer scale is 2, with bars at (192,100)
-     * window points and 3.6 by 3 points per canvas pixel. */
+    /* The 3x upload fits at 8x per canvas pixel. Widescreen stretches
+     * horizontally to the full window, with 8x vertical scaling. */
     ok = renderer_map_point(1536, 800, 3072, 1600, 1152, 600, 320, 200,
-                            true, 408.0f, 322.0f, &cx, &cy);
+                            true, 288.0f, 296.0f, &cx, &cy);
     assert(ok && near(cx, 60.0f) && near(cy, 74.0f));
     ok = renderer_map_point(1536, 800, 3072, 1600, 384, 200, 320, 200,
                             false, 768.0f, -1.0f, &cx, &cy);
