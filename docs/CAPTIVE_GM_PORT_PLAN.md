@@ -1017,3 +1017,7 @@ retains its original code and provenance while its runtime type becomes
 floor. Tests cover each facing and marker combination. Additional original
 return-phase checks and location-record side effects remain to be verified
 and implemented.
+
+A save/load regression test exercises all four door facings before and after
+opening and stepping through the door. It uses synthetic, internally consistent
+GM metadata to isolate persistence from procedural placement.

@@ -229,6 +229,38 @@ static void test_solved_lever_and_door_survive_round_trip(void) {
     assert(loaded.levels[0].cells[10][11].ornament[DIR_EAST] == ORNAMENT_PANEL);
 }
 
+static void test_captive_door_interaction_round_trip(void) {
+    static GameState saved, loaded;
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    for (unsigned dir = 0; dir < 4; ++dir) {
+        test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+        assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
+        saved.party_x = saved.party_y = 10;
+        saved.party_dir = (Direction)dir;
+        MapCell *origin = &saved.levels[0].cells[10][10];
+        origin->type = CELL_FLOOR;
+        origin->gm_source_type = origin->gm_selector = UINT16_MAX;
+        origin->captive_code = 0;
+        MapCell *door = &saved.levels[0].cells[10 + dy[dir]][10 + dx[dir]];
+        unsigned raw = (0u - dir) & 3u;
+        door->type = CELL_DOOR;
+        door->gm_source_type = (uint16_t)(((raw * 2u) << 8u) | 0x22u);
+        door->gm_selector = 1u;
+        door->captive_code = (uint8_t)(0x10u + raw);
+        assert(save_game(&saved, &creatures, &puzzles, save_path));
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        assert(game_state_captive_open_door(&loaded));
+        assert(game_state_move_party(&loaded, dx[dir], dy[dir]));
+        assert(save_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        assert(load_game(&saved, &creatures, &puzzles, save_path));
+        door = &saved.levels[0].cells[10 + dy[dir]][10 + dx[dir]];
+        assert(door->type == CELL_FLOOR && door->captive_code == 0x10u + raw);
+        assert(game_state_can_move_party(&saved, -dx[dir], -dy[dir]));
+    }
+}
+
 static void test_native_captive_landing_round_trip(void) {
     GameState saved, loaded;
     CreatureList creatures = {0}, loaded_creatures = {0};
@@ -2030,6 +2062,7 @@ static void test_mixed_group_binding_round_trip(void) {
 }
 
 int main(void) {
+    test_captive_door_interaction_round_trip();
     test_mixed_group_binding_round_trip();
     test_dungeon_runtime_round_trip();
     test_captive_waypoint_round_trip();
