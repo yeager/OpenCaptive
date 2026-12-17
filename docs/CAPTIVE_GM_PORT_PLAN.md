@@ -941,3 +941,11 @@ The live loop commits the game tick and spawn mode word together with each
 successful scan. If a scan encounters an unsupported event or fails, both
 counters return to their previous values. Earlier successful scans in the same
 host frame remain committed. Tests cover both outcomes.
+
+### Indexed iris activation
+
+Native panel activation requires a valid combination index imported from
+the generated GM iris table. A matching translated tile without a table
+entry remains a wall. Reapplying activation preserves partial input and open
+panels. The generated index and activation test covers all 150 landing
+parameter sets for Mission 0001.

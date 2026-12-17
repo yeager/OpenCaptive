@@ -8,8 +8,8 @@
  * verified button sequence. */
 bool captive_iris_mark_locked(MapCell *cell);
 
-/* Mark the GM iris records whose provenance matches the verified iris type.
- * Returns the number of cells marked. */
+/* Activate indexed GM iris records with matching provenance. Existing input
+ * and open states are preserved. Returns the number of matching panels. */
 unsigned captive_iris_mark_level(DungeonLevel *level);
 
 bool captive_iris_is_locked(CellType type);

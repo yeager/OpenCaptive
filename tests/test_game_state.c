@@ -4,6 +4,7 @@
 #include "captive_dos_map.h"
 #include "captive_dos_map_load.h"
 #include "captive_iris.h"
+#include "captive_gm_generator.h"
 #include "combat.h"
 #include "puzzle.h"
 #include "xp_level.h"
@@ -185,19 +186,54 @@ static void test_multiple_iris_records(void) {
     MapCell *first = &level->cells[2][3];
     MapCell *second = &level->cells[5][7];
     MapCell *other = &level->cells[6][8];
+    MapCell *unindexed = &level->cells[7][9];
     *first = (MapCell){.type = CELL_WALL, .captive_code = 0x44u,
-                       .gm_source_type = 0x0415u, .gm_selector = 1u};
+                       .gm_source_type = 0x0415u, .gm_selector = 1u,
+                       .captive_iris_index = 9u};
     *second = *first;
     *other = *first;
     other->gm_selector = 2u;
+    *unindexed = *first;
+    unindexed->captive_iris_index = 0u;
     assert(captive_iris_mark_level(NULL) == 0u);
     assert(captive_iris_mark_level(level) == 2u);
     assert(first->type == CELL_IRIS_LOCKED_0);
     assert(second->type == CELL_IRIS_LOCKED_0);
-    assert(other->type == CELL_WALL);
+    assert(other->type == CELL_WALL && unindexed->type == CELL_WALL);
     assert(captive_iris_press(first, 0u));
-    assert(second->type == CELL_IRIS_LOCKED_0);
+    CellType partial = first->type;
+    second->type = CELL_IRIS_OPEN;
+    assert(captive_iris_mark_level(level) == 2u);
+    assert(first->type == partial && second->type == CELL_IRIS_OPEN);
     free(level);
+}
+
+static void test_generated_landing_iris_indices(void) {
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    DungeonLevel *level = malloc(sizeof(*level));
+    assert(work && level);
+    for (unsigned route = 1u; route <= 150u; ++route) {
+        CaptiveDosGmParams params = {0u, (uint16_t)route, 2u, 0u};
+        captive_gm_generate(work, params.ax, params.bx, params.cx, params.dx);
+        assert(captive_gm_build_level_with_params(level, &params, NULL, NULL) == 0);
+        uint16_t table = captive_gm_wget(work, 0x3584u);
+        unsigned panels = 0u;
+        for (unsigned i = 0; i < 8u; ++i) {
+            uint16_t pos = captive_gm_wget(work, (uint16_t)(table + i * 4u));
+            uint16_t record = captive_gm_wget(work, (uint16_t)(table + i * 4u + 2u));
+            if (!pos && !record) continue;
+            unsigned x = pos & 255u, y = pos >> 8u;
+            unsigned index = ((record >> 12u) & 15u) | ((record & 1u) << 4u);
+            assert(x < MAP_WIDTH && y < MAP_HEIGHT && index < 24u);
+            MapCell *cell = &level->cells[y][x];
+            assert(cell->captive_iris_index == index + 1u);
+            assert(captive_iris_is_locked(cell->type));
+            ++panels;
+        }
+        assert(captive_iris_mark_level(level) == panels);
+    }
+    free(level);
+    free(work);
 }
 
 static void test_iris_supplied_sequences(void) {
@@ -2616,6 +2652,7 @@ int main(void) {
     test_liberation_init_keeps_compatibility_roster();
     test_first_base_iris_native_sequence();
     test_multiple_iris_records();
+    test_generated_landing_iris_indices();
     test_iris_supplied_sequences();
     test_generated_gm_door_requires_its_facing();
     test_import_validated_captive_handoff();

@@ -88,8 +88,14 @@ unsigned captive_iris_mark_level(DungeonLevel *level) {
     for (int y = 0; y < MAP_HEIGHT; ++y) {
         for (int x = 0; x < MAP_WIDTH; ++x) {
             MapCell *cell = &level->cells[y][x];
-            if (cell->gm_source_type == 0x0415u && cell->gm_selector == 1u &&
-                captive_iris_mark_locked(cell))
+            /* A translated tile alone does not establish a panel. The GM
+             * iris table supplies the combination index during level import. */
+            if (cell->gm_source_type != 0x0415u || cell->gm_selector != 1u ||
+                !cell->captive_iris_index || cell->captive_iris_index > 24u)
+                continue;
+            if (captive_iris_is_locked(cell->type) || captive_iris_is_open(cell->type))
+                ++count;
+            else if (captive_iris_mark_locked(cell))
                 ++count;
         }
     }
