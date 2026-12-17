@@ -46,11 +46,22 @@ bool captive_dungeon_schedule_init(CaptiveDungeonSchedule *s,
     memcpy(s->records, work->b + RECORD_START, s->size);
     for (size_t i = 0u; i < count; ++i) {
         size_t at = (size_t)groups[i].record_offset - RECORD_START;
-        s->initial_selectors[at / 8u] = s->records[at + 9u] & 0x1Fu;
+        for (size_t j = 0u; j < groups[i].instance_count; ++j)
+            s->initial_selectors[at / 8u + j] = s->records[at + 9u + j * 8u] & 0x1Fu;
     }
     s->clock = clock;
     s->valid = true;
     if (!valid_chain(s)) { memset(s, 0, sizeof(*s)); return false; }
+    return true;
+}
+
+bool captive_dungeon_schedule_instance_species(const CaptiveDungeonSchedule *s,
+    uint16_t offset, uint16_t instance, uint8_t *species) {
+    CaptiveGmSpawnGroup group;
+    uint8_t first;
+    if (!species || !captive_dungeon_schedule_group_at(s, offset, &group, &first) ||
+        instance >= group.instance_count) return false;
+    *species = s->initial_selectors[((size_t)offset - RECORD_START) / 8u + instance];
     return true;
 }
 

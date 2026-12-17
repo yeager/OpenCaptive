@@ -2178,7 +2178,7 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
          * The runtime retains the complete schedule for the remaining groups. */
         if (prepared) {
             size_t unrepresented_groups = 0u;
-            CaptiveImportResult imported = combat_import_captive_single_groups(
+            CaptiveImportResult imported = combat_import_captive_native_groups(
                 candidate, &candidate_creatures, &unrepresented_groups);
             if (imported != CAPTIVE_IMPORT_OK)
                 fprintf(stderr, "Captive actor import rejected (%d)\n", (int)imported);
@@ -4828,7 +4828,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                     }
                     if (ready) {
                         size_t unrepresented_groups = 0u;
-                        ready = combat_import_captive_single_groups(next,
+                        ready = combat_import_captive_native_groups(next,
                             &next_creatures, &unrepresented_groups) == CAPTIVE_IMPORT_OK;
                     }
                 }

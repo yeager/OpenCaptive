@@ -29,6 +29,40 @@ static void test_actor_motion_sync(void) {
     assert(!captive_dungeon_sync_actor_motion(&actors, from, to, 100u, CREATURE_ALIEN1));
 }
 
+static void test_group_motion_sync(void) {
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    assert(work);
+    captive_gm_generate(work, 1u, 0u, 0u, 0u);
+    CaptiveDungeonSchedule schedule;
+    assert(captive_dungeon_schedule_init(&schedule, work, (CaptiveSpawnClock){0}));
+    CaptiveGmSpawnGroup groups[256];
+    size_t count = 0u;
+    assert(captive_gm_spawn_groups_decode(work, groups, 256u, &count));
+    bool tested = false;
+    for (size_t g = 0; g < count && !tested; ++g) {
+        uint8_t first, second;
+        if (groups[g].instance_count < 2u ||
+            !captive_dungeon_schedule_instance_species(&schedule, groups[g].record_offset, 0u, &first) ||
+            !captive_dungeon_schedule_instance_species(&schedule, groups[g].record_offset, 1u, &second))
+            continue;
+        CreatureList actors = {0};
+        actors.num_creatures = 3;
+        uint16_t offset = groups[g].record_offset;
+        actors.creatures[0] = (Creature){.type = first, .x = 4, .y = 3, .active = true,
+                                         .captive_group_offset = offset};
+        actors.creatures[1] = (Creature){.type = second, .x = 4, .y = 3, .active = true,
+                                         .captive_group_offset = offset, .captive_group_instance = 1u};
+        actors.creatures[2] = (Creature){.x = 5, .y = 3, .active = true};
+        assert(!captive_dungeon_sync_group_motion(&actors, &schedule, 0x0304u, 0x0305u, offset));
+        assert(actors.creatures[0].x == 4 && actors.creatures[1].x == 4);
+        assert(captive_dungeon_sync_group_motion(&actors, &schedule, 0x0304u, 0x0404u, offset));
+        assert(actors.creatures[0].y == 4 && actors.creatures[1].y == 4);
+        tested = true;
+    }
+    assert(tested);
+    free(work);
+}
+
 static void test_game_state_bridge(void) {
     GameState *gs = calloc(1u, sizeof(*gs));
     CaptiveDungeonBridge *bridge = calloc(1u, sizeof(*bridge));
@@ -116,6 +150,7 @@ static void test_level_initialization(void) {
 
 int main(void) {
     test_actor_motion_sync();
+    test_group_motion_sync();
     test_game_state_bridge();
     test_level_initialization();
     CaptiveGmWork *work = malloc(sizeof(*work));

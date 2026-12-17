@@ -92,25 +92,10 @@ static CaptiveImportResult import_captive_groups(GameState *gs, CreatureList *cl
     size_t skipped = 0u;
     for (size_t i = 0; i < group_count; ++i) {
         CaptiveGmSpawnGroup *group = &groups[i];
-        CaptiveGmSpawnInstance entity;
-        if (group->instance_count != 1u) {
-            if (unrepresented_groups) { ++skipped; continue; }
+        if (group->instance_count != 1u && !unrepresented_groups) {
             free(work);
             return CAPTIVE_IMPORT_MULTIPLE_INSTANCES;
         }
-        if (imported.num_creatures >= MAX_CREATURES) {
-            free(work);
-            return CAPTIVE_IMPORT_GROUP_TABLE;
-        }
-        if (!captive_gm_spawn_instance_decode(work, group, 0u, &entity) ||
-            entity.species_code < 1u ||
-            entity.species_code > CREATURE_TYPE_COUNT ||
-            entity.hit_points == 0u || entity.hit_points > INT16_MAX) {
-            if (unrepresented_groups) { ++skipped; continue; }
-            free(work);
-            return CAPTIVE_IMPORT_INSTANCE;
-        }
-
         int x = group->packed_position & 0x3Fu;
         int y = group->packed_position >> 8u;
         MapCell *cell = &gs->levels[0].cells[y][x];
@@ -125,32 +110,54 @@ static CaptiveImportResult import_captive_groups(GameState *gs, CreatureList *cl
             return CAPTIVE_IMPORT_PLACEMENT;
         }
 
-        int actor_index = imported.num_creatures++;
-        Creature *creature = &imported.creatures[actor_index];
-        memset(creature, 0, sizeof(*creature));
-        creature->captive_group_offset = group->record_offset;
-        creature->type = (CreatureType)entity.species_code;
-        creature->hp = (int16_t)entity.hit_points;
-        creature->hp_max = (int16_t)entity.hit_points;
-        creature->speed = creature_types[entity.species_code - 1u].speed;
-        creature->x = x;
-        creature->y = y;
-        creature->level = gs->current_level;
-        creature->active = true;
+        bool incomplete = false;
+        for (uint16_t instance = 0u; instance < group->instance_count; ++instance) {
+            CaptiveGmSpawnInstance entity;
+            if (imported.num_creatures >= MAX_CREATURES) {
+                if (unrepresented_groups) { incomplete = true; break; }
+                free(work);
+                return CAPTIVE_IMPORT_GROUP_TABLE;
+            }
+            if (!captive_gm_spawn_instance_decode(work, group, instance, &entity)) {
+                free(work);
+                return CAPTIVE_IMPORT_INSTANCE;
+            }
+            if (unrepresented_groups) entity.species_code &= 0x1Fu;
+            if (entity.species_code < 1u || entity.species_code > CREATURE_TYPE_COUNT ||
+                entity.hit_points == 0u || entity.hit_points > INT16_MAX) {
+                if (unrepresented_groups) { incomplete = true; continue; }
+                free(work);
+                return CAPTIVE_IMPORT_INSTANCE;
+            }
+            int actor_index = imported.num_creatures++;
+            Creature *creature = &imported.creatures[actor_index];
+            memset(creature, 0, sizeof(*creature));
+            creature->captive_group_offset = group->record_offset;
+            creature->captive_group_instance = instance;
+            creature->type = (CreatureType)entity.species_code;
+            creature->hp = (int16_t)entity.hit_points;
+            creature->hp_max = (int16_t)entity.hit_points;
+            creature->speed = creature_types[entity.species_code - 1u].speed;
+            creature->x = x;
+            creature->y = y;
+            creature->level = gs->current_level;
+            creature->active = true;
 
-        /* Enemy attack details remain the existing documented approximation;
-         * GM's raw HP and type are imported without recomputation. */
-        int category = creature_types[entity.species_code - 1u].category;
-        int base = 2 + category + gs->current_level;
-        if (base > 20) base = 20;
-        int low = (base >> 1) | 1;
-        creature->damage_min = (int16_t)(low * base);
-        creature->damage_max = (int16_t)(low * base + base);
-        creature->defense = (int16_t)(category * 2 + gs->current_level);
-        creature->range = (uint8_t)((category >= 4) ? 4 + category - 4
-                                                      : 1 + category / 3);
-        open_x[actor_index] = wall_spawn ? -1 : x;
-        open_y[actor_index] = y;
+            /* Enemy attack details remain the existing documented approximation;
+             * GM's raw HP and type are imported without recomputation. */
+            int category = creature_types[entity.species_code - 1u].category;
+            int base = 2 + category + gs->current_level;
+            if (base > 20) base = 20;
+            int low = (base >> 1) | 1;
+            creature->damage_min = (int16_t)(low * base);
+            creature->damage_max = (int16_t)(low * base + base);
+            creature->defense = (int16_t)(category * 2 + gs->current_level);
+            creature->range = (uint8_t)((category >= 4) ? 4 + category - 4
+                                                          : 1 + category / 3);
+            open_x[actor_index] = wall_spawn ? -1 : x;
+            open_y[actor_index] = y;
+        }
+        if (incomplete) ++skipped;
     }
 
     free(work);
@@ -166,7 +173,7 @@ CaptiveImportResult combat_import_captive_gm_entities_checked(GameState *gs, Cre
     return import_captive_groups(gs, cl, NULL);
 }
 
-CaptiveImportResult combat_import_captive_single_groups(GameState *gs,
+CaptiveImportResult combat_import_captive_native_groups(GameState *gs,
     CreatureList *cl, size_t *unrepresented_groups) {
     if (!unrepresented_groups) return CAPTIVE_IMPORT_INVALID_STATE;
     *unrepresented_groups = 0u;
@@ -721,7 +728,8 @@ void combat_tick(CreatureList *cl, GameState *gs) {
             cl->last_attack_damage = damage;
             cl->last_attack_target = target;
             cl->attack_occurred = true;
-        } else {
+        } else if (!(gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+                     c->captive_group_offset)) {
             int move_dx = 0, move_dy = 0;
             int dx_to_party = gs->party_x - c->x;
             int dy_to_party = gs->party_y - c->y;

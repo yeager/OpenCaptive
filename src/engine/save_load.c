@@ -94,6 +94,7 @@ typedef struct {
 #define SAVE_RUNTIME_MAGIC 0x31524443u /* CDR1 */
 #define SAVE_RUNTIME_MARKERS_MAGIC 0x32524443u /* CDR2 */
 #define SAVE_RUNTIME_BINDINGS_MAGIC 0x33524443u /* CDR3 */
+#define SAVE_RUNTIME_INSTANCES_MAGIC 0x34524443u /* CDR4 */
 #define SAVE_RUNTIME_BINDINGS_BYTES (MAX_CREATURES * 2u)
 #define SAVE_RUNTIME_BINDINGS_BLOCK_SIZE (SAVE_RUNTIME_MARKERS_BLOCK_SIZE + SAVE_RUNTIME_BINDINGS_BYTES)
 #define SAVE_RUNTIME_MARKER_BYTES (MAP_WIDTH * MAP_HEIGHT / 8u)
@@ -472,17 +473,39 @@ static bool runtime_actor_bindings_valid(const CaptiveDungeonSchedule *schedule,
         return false;
     for (int i = 0; i < actors->num_creatures; ++i) {
         const Creature *actor = &actors->creatures[i];
-        if (!actor->captive_group_offset) continue;
-        CaptiveGmSpawnGroup group;
+        if (!actor->captive_group_offset) {
+            if (actor->captive_group_instance) return false;
+            continue;
+        }
         uint8_t species;
-        if (!captive_dungeon_schedule_group_at(schedule, actor->captive_group_offset,
-                &group, &species) || group.instance_count != 1u ||
+        if (!captive_dungeon_schedule_instance_species(schedule, actor->captive_group_offset,
+                actor->captive_group_instance, &species) ||
             species != (unsigned)actor->type || actor->level != 0) return false;
         for (int j = 0; j < i; ++j)
-            if (actors->creatures[j].captive_group_offset == actor->captive_group_offset)
+            if (actors->creatures[j].captive_group_offset == actor->captive_group_offset &&
+                actors->creatures[j].captive_group_instance == actor->captive_group_instance)
                 return false;
     }
     return true;
+}
+
+/* CDR4 stores the group's first instance token plus eight bytes per instance.
+ * The token must resolve inside a record, never into its header or terminator. */
+static bool runtime_decode_instance_token(const CaptiveDungeonSchedule *schedule,
+    uint16_t token, uint16_t *offset, uint16_t *instance) {
+    for (size_t at = 0u; at + 4u < schedule->size;) {
+        const uint8_t *record = schedule->records + at;
+        unsigned length = record[2] | ((unsigned)record[3] << 8u);
+        if (length & 0x8000u) break;
+        unsigned start = (unsigned)(CAPTIVE_DUNGEON_RECORD_START + at);
+        if (token >= start && token < start + length && !((token - start) & 7u)) {
+            *offset = (uint16_t)start;
+            *instance = (uint16_t)((token - start) / 8u);
+            return true;
+        }
+        at += length;
+    }
+    return false;
 }
 
 /* Older runtime saves did not carry group identities. Recover a binding
@@ -505,6 +528,7 @@ static void runtime_bind_legacy_actors(const CaptiveDungeonSchedule *schedule,
             at += length;
         }
         actor->captive_group_offset = found;
+        actor->captive_group_instance = 0u;
     }
 }
 
@@ -524,7 +548,7 @@ static bool write_dungeon_runtime(FILE *f, const GameState *gs, const CreatureLi
     CaptiveDungeonRuntime checked;
     bool valid = captive_dungeon_runtime_decode(&checked, data, size, generated);
     free(generated);
-    if (!valid || size > UINT16_MAX || !write_u32_le(f, SAVE_RUNTIME_BINDINGS_MAGIC) ||
+    if (!valid || size > UINT16_MAX || !write_u32_le(f, SAVE_RUNTIME_INSTANCES_MAGIC) ||
         !write_u16_le(f, (uint16_t)size) || fwrite(data, 1, sizeof(data), f) != sizeof(data))
         return false;
     /* The raw code retains GM's original high bit. Live occupancy changes
@@ -535,7 +559,10 @@ static bool write_dungeon_runtime(FILE *f, const GameState *gs, const CreatureLi
             markers[i / 8u] |= (uint8_t)(1u << (i % 8u));
     if (fwrite(markers, 1, sizeof(markers), f) != sizeof(markers)) return false;
     for (int i = 0; i < MAX_CREATURES; ++i) {
-        uint16_t offset = i < actors->num_creatures ? actors->creatures[i].captive_group_offset : 0u;
+        uint16_t offset = 0u;
+        if (i < actors->num_creatures && actors->creatures[i].captive_group_offset)
+            offset = (uint16_t)(actors->creatures[i].captive_group_offset +
+                                8u * actors->creatures[i].captive_group_instance);
         if (!write_u16_le(f, offset)) return false;
     }
     return true;
@@ -548,7 +575,7 @@ static bool read_dungeon_runtime(FILE *f, GameState *gs, CreatureList *actors) {
     if (gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
         gs->current_level != 0 || !read_u32_le(f, &magic) ||
         (magic != SAVE_RUNTIME_MAGIC && magic != SAVE_RUNTIME_MARKERS_MAGIC &&
-         magic != SAVE_RUNTIME_BINDINGS_MAGIC) || !read_u16_le(f, &size) ||
+         magic != SAVE_RUNTIME_BINDINGS_MAGIC && magic != SAVE_RUNTIME_INSTANCES_MAGIC) || !read_u16_le(f, &size) ||
         size > sizeof(data) || fread(data, 1, sizeof(data), f) != sizeof(data))
         return false;
     for (size_t i = size; i < sizeof(data); ++i) if (data[i]) return false;
@@ -559,7 +586,8 @@ static bool read_dungeon_runtime(FILE *f, GameState *gs, CreatureList *actors) {
     bool ok = captive_dungeon_runtime_decode(&gs->captive_runtime, data, size, generated);
     free(generated);
     if (!ok) return false;
-    if (magic == SAVE_RUNTIME_MARKERS_MAGIC || magic == SAVE_RUNTIME_BINDINGS_MAGIC) {
+    if (magic == SAVE_RUNTIME_MARKERS_MAGIC || magic == SAVE_RUNTIME_BINDINGS_MAGIC ||
+        magic == SAVE_RUNTIME_INSTANCES_MAGIC) {
         uint8_t markers[SAVE_RUNTIME_MARKER_BYTES];
         if (fread(markers, 1, sizeof(markers), f) != sizeof(markers)) return false;
         for (size_t i = 0; i < MAP_WIDTH * MAP_HEIGHT; ++i) {
@@ -568,11 +596,18 @@ static bool read_dungeon_runtime(FILE *f, GameState *gs, CreatureList *actors) {
                 ((markers[i / 8u] & (1u << (i % 8u))) ? 0x80u : 0u));
         }
     }
-    if (magic == SAVE_RUNTIME_BINDINGS_MAGIC) {
+    if (magic == SAVE_RUNTIME_BINDINGS_MAGIC || magic == SAVE_RUNTIME_INSTANCES_MAGIC) {
         for (int i = 0; i < MAX_CREATURES; ++i) {
             uint16_t offset;
             if (!read_u16_le(f, &offset) || (i >= actors->num_creatures && offset)) return false;
-            if (i < actors->num_creatures) actors->creatures[i].captive_group_offset = offset;
+            if (i < actors->num_creatures) {
+                Creature *actor = &actors->creatures[i];
+                actor->captive_group_instance = 0u;
+                actor->captive_group_offset = offset;
+                if (offset && magic == SAVE_RUNTIME_INSTANCES_MAGIC &&
+                    !runtime_decode_instance_token(&gs->captive_runtime.schedule, offset,
+                        &actor->captive_group_offset, &actor->captive_group_instance)) return false;
+            }
         }
         if (!runtime_actor_bindings_valid(&gs->captive_runtime.schedule, actors)) return false;
     } else {
@@ -761,6 +796,7 @@ static bool read_creature_v5(FILE *f, Creature *c) {
         !read_u16_le(f, &c->respawn_timer) || active > 1 || alerted > 1)
         return false;
     c->captive_group_offset = 0u;
+    c->captive_group_instance = 0u;
     c->type = (CreatureType)type;
     c->active = active != 0;
     c->alerted = alerted != 0;
@@ -886,7 +922,8 @@ static bool valid_creature_runtime_state(const Creature *c) {
 }
 
 static bool valid_creature_placement(const CreatureList *creatures, int index,
-                                     int party_level, int party_x, int party_y) {
+                                     int party_level, int party_x, int party_y,
+                                     bool native_groups) {
     if (!creatures || index < 0 || index >= creatures->num_creatures)
         return false;
     const Creature *current = &creatures->creatures[index];
@@ -897,7 +934,10 @@ static bool valid_creature_placement(const CreatureList *creatures, int index,
     for (int other_index = 0; other_index < index; other_index++) {
         const Creature *other = &creatures->creatures[other_index];
         if (other->active && other->level == current->level &&
-            other->x == current->x && other->y == current->y)
+            other->x == current->x && other->y == current->y &&
+            !(native_groups && current->captive_group_offset &&
+              current->captive_group_offset == other->captive_group_offset &&
+              current->captive_group_instance != other->captive_group_instance))
             return false;
     }
     return true;
@@ -1006,7 +1046,8 @@ bool save_game(const GameState *gs, const CreatureList *creatures,
             !valid_creature_position(gs, c->level, c->x, c->y) ||
             !valid_creature_runtime_state(c) ||
             !valid_creature_placement(creatures, i, gs->current_level,
-                                       gs->party_x, gs->party_y))
+                                       gs->party_x, gs->party_y,
+                                       gs->captive_runtime_active == 1u))
             return false;
     }
     for (int i = 0; i < puzzles->num_puzzles; i++) {
@@ -1370,10 +1411,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
             creature->defense < 0 ||
             !valid_creature_position(restored, creature->level,
                                     creature->x, creature->y) ||
-            !valid_creature_runtime_state(creature) ||
-            !valid_creature_placement(&restored_creatures, i,
-                                       restored->current_level,
-                                       restored->party_x, restored->party_y)) {
+            !valid_creature_runtime_state(creature)) {
             LOAD_FAIL();
         }
     }
@@ -1487,6 +1525,10 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
             ftell(f) != runtime_start + (runtime_bindings ? SAVE_RUNTIME_BINDINGS_BLOCK_SIZE :
                 runtime_markers ? SAVE_RUNTIME_MARKERS_BLOCK_SIZE : SAVE_RUNTIME_BLOCK_SIZE)) LOAD_FAIL();
     }
+    for (int i = 0; i < restored_creatures.num_creatures; ++i)
+        if (!valid_creature_placement(&restored_creatures, i, restored->current_level,
+                restored->party_x, restored->party_y, restored->captive_runtime_active == 1u))
+            LOAD_FAIL();
     if (hdr.num_levels == 0 && state_size != SAVE_STATE_BLOCK_SIZE &&
         state_size != SAVE_STATE_V12_BLOCK_SIZE &&
         state_size != SAVE_STATE_V11_BLOCK_SIZE &&

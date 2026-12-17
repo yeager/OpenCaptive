@@ -1828,7 +1828,13 @@ static void test_dungeon_runtime_round_trip(void) {
     size_t marker_bytes = MAP_WIDTH * MAP_HEIGHT / 8u;
     size_t magic = (size_t)length - binding_bytes - marker_bytes -
                    CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES - 6u;
-    assert(memcmp(bytes + magic, "CDR3", 4u) == 0);
+    assert(memcmp(bytes + magic, "CDR4", 4u) == 0);
+    bytes[magic + 3u] = '3';
+    legacy = fopen(save_path, "wb");
+    assert(legacy && fwrite(bytes, 1, (size_t)length, legacy) == (size_t)length &&
+           fclose(legacy) == 0);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded_creatures.creatures[0].captive_group_instance == 0u);
     bytes[magic + 3u] = '2';
     legacy = fopen(save_path, "wb");
     size_t legacy_size = (size_t)length - binding_bytes;
@@ -1881,7 +1887,46 @@ static void test_dungeon_runtime_round_trip(void) {
     free(work);
 }
 
+static void test_mixed_group_binding_round_trip(void) {
+    static GameState saved, loaded;
+    CreatureList actors = {0}, restored = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission(&saved, 1));
+    size_t omitted = 0u;
+    assert(combat_import_captive_native_groups(&saved, &actors, &omitted) == CAPTIVE_IMPORT_OK);
+    bool multiple = false;
+    for (int i = 0; i < actors.num_creatures; ++i)
+        if (actors.creatures[i].captive_group_instance) multiple = true;
+    assert(multiple);
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    assert(work);
+    captive_gm_generate(work, saved.captive_gm_ax, saved.captive_gm_bx,
+                        saved.captive_gm_cx, saved.captive_gm_dx);
+    CaptiveCappoPlacementSlots slots;
+    assert(captive_cappo_placement_reset(&slots, 0u));
+    assert(captive_dungeon_runtime_init(&saved.captive_runtime, work,
+        (CaptiveSpawnClock){0}, &slots, 0u, 0u));
+    saved.captive_runtime_active = 1u;
+    assert(save_game(&saved, &actors, &puzzles, save_path));
+    test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+    assert(load_game(&loaded, &restored, &loaded_puzzles, save_path));
+    assert(restored.num_creatures == actors.num_creatures);
+    for (int i = 0; i < actors.num_creatures; ++i) {
+        assert(restored.creatures[i].captive_group_offset == actors.creatures[i].captive_group_offset);
+        assert(restored.creatures[i].captive_group_instance == actors.creatures[i].captive_group_instance);
+    }
+    for (int i = 0; i < actors.num_creatures; ++i) {
+        if (!actors.creatures[i].captive_group_instance) continue;
+        actors.creatures[i].captive_group_instance = 0u;
+        assert(!save_game(&saved, &actors, &puzzles, save_path));
+        break;
+    }
+    free(work);
+}
+
 int main(void) {
+    test_mixed_group_binding_round_trip();
     test_dungeon_runtime_round_trip();
     test_captive_waypoint_round_trip();
     test_captive_setup_phase_round_trip();

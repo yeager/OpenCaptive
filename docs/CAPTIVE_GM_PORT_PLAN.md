@@ -904,7 +904,12 @@ change. The live selector remains in the runtime snapshot.
 
 ### Mixed group presentation
 
-Native landing and setup handoffs import individually representable
-single-instance groups on mixed levels. Groups with unsupported instance data,
-placement or multiple instances remain in the CAPPO schedule. The importer
-reports their count. Their live presentation still requires a handler.
+Native landing and setup handoffs import representable instances on mixed
+levels. Instances share their group's tile and move together with the CAPPO
+group. The importer reports groups with unsupported instances or placement.
+The actor limit remains 64. CDR4 stores instance bindings in the existing
+binding table and reads CDR1–CDR3 saves. Save validation permits shared tiles
+only for distinct instances of the same bound group.
+
+The presentation currently draws instances on the same tile. Authentic
+subcell rendering and live placement effects remain unverified.

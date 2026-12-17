@@ -29,6 +29,47 @@ bool captive_dungeon_sync_actor_motion(CreatureList *actors, uint16_t from,
     return true;
 }
 
+bool captive_dungeon_sync_group_motion(CreatureList *actors, const CaptiveDungeonSchedule *schedule,
+                              uint16_t from, uint16_t to, uint16_t offset) {
+    if (!actors || actors->num_creatures < 0 || actors->num_creatures > MAX_CREATURES ||
+        (from & 255u) >= MAP_WIDTH || (from >> 8u) >= MAP_HEIGHT ||
+        (to & 255u) >= MAP_WIDTH || (to >> 8u) >= MAP_HEIGHT) return false;
+    for (int i = 0; i < actors->num_creatures; ++i) {
+        const Creature *actor = &actors->creatures[i];
+        if (!actor->active || actor->level != 0) continue;
+        if (actor->captive_group_offset == offset) {
+            uint8_t species;
+            if (actor->x != (from & 255u) || actor->y != (from >> 8u) ||
+                !captive_dungeon_schedule_instance_species(schedule, offset,
+                    actor->captive_group_instance, &species) || species != (unsigned)actor->type)
+                return false;
+            for (int j = 0; j < i; ++j)
+                if (actors->creatures[j].active &&
+                    actors->creatures[j].captive_group_offset == offset &&
+                    actors->creatures[j].captive_group_instance == actor->captive_group_instance)
+                    return false;
+        }
+    }
+    bool moving = false;
+    for (int i = 0; i < actors->num_creatures; ++i)
+        if (actors->creatures[i].active && actors->creatures[i].level == 0 &&
+            actors->creatures[i].captive_group_offset == offset) moving = true;
+    if (!moving) return true;
+    for (int i = 0; i < actors->num_creatures; ++i) {
+        const Creature *actor = &actors->creatures[i];
+        if (actor->active && actor->level == 0 && actor->captive_group_offset != offset &&
+            actor->x == (to & 255u) && actor->y == (to >> 8u)) return false;
+    }
+    for (int i = 0; i < actors->num_creatures; ++i) {
+        Creature *actor = &actors->creatures[i];
+        if (actor->active && actor->level == 0 && actor->captive_group_offset == offset) {
+            actor->x = to & 255u;
+            actor->y = to >> 8u;
+        }
+    }
+    return true;
+}
+
 CaptiveDungeonBridgeResult game_state_captive_runtime_scan_with_actors(GameState *gs,
     CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
     uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors) {
@@ -69,18 +110,9 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_scan_with_actors(GameState
             return CAPTIVE_BRIDGE_INVALID;
         }
         if (actors && next != CAPTIVE_RUNTIME_DONE && step->has_motion &&
-            step->motion.action == CAPTIVE_SPAWN_MOVED && step->group.instance_count == 1u) {
-            /* Bindings refer to the imported actor's initial selector.
-             * CAPPO can replace the live selector during group updates. */
-            uint8_t species;
-            CaptiveGmSpawnGroup bound_group;
-            if (!captive_dungeon_schedule_group_at(&gs->captive_runtime.schedule,
-                    step->group.record_offset, &bound_group, &species)) {
-                gs->captive_runtime = original;
-                return CAPTIVE_BRIDGE_INVALID;
-            }
-            if (!captive_dungeon_sync_actor_motion(&staged, step->previous_position,
-                    step->group.packed_position, step->group.record_offset, species)) {
+            step->motion.action == CAPTIVE_SPAWN_MOVED) {
+            if (!captive_dungeon_sync_group_motion(&staged, &gs->captive_runtime.schedule, step->previous_position,
+                    step->group.packed_position, step->group.record_offset)) {
                 gs->captive_runtime = original;
                 return CAPTIVE_BRIDGE_INVALID;
             }

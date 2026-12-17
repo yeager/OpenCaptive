@@ -2853,12 +2853,18 @@ int main(void) {
             assert(memcmp(&ordinary->levels[0], &before_level,
                           sizeof(before_level)) == 0);
             size_t unrepresented_groups = 0u;
-            CaptiveImportResult single_result = combat_import_captive_single_groups(
+            CaptiveImportResult single_result = combat_import_captive_native_groups(
                 ordinary, ordinary_entities, &unrepresented_groups);
             assert(single_result == CAPTIVE_IMPORT_OK);
             assert(unrepresented_groups > 0u && ordinary_entities->num_creatures > 0);
+            bool found_multiple = false;
             for (int i = 0; i < ordinary_entities->num_creatures; ++i)
+            {
                 assert(ordinary_entities->creatures[i].captive_group_offset != 0u);
+                if (ordinary_entities->creatures[i].captive_group_instance > 0u)
+                    found_multiple = true;
+            }
+            assert(found_multiple);
             free(ordinary_entities);
             free(ordinary);
         }

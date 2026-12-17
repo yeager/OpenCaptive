@@ -25,6 +25,8 @@ bool captive_dungeon_schedule_init(CaptiveDungeonSchedule *schedule,
  * species is the initial selector's low five bits, used for actor bindings. */
 bool captive_dungeon_schedule_group_at(const CaptiveDungeonSchedule *schedule,
     uint16_t offset, CaptiveGmSpawnGroup *group, uint8_t *species);
+bool captive_dungeon_schedule_instance_species(const CaptiveDungeonSchedule *schedule,
+    uint16_t offset, uint16_t instance, uint8_t *species);
 bool captive_dungeon_schedule_begin(CaptiveDungeonSchedule *schedule);
 CaptiveSpawnScheduleResult captive_dungeon_schedule_next(
     CaptiveDungeonSchedule *schedule, CaptiveGmSpawnGroup *group);
