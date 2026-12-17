@@ -1058,6 +1058,14 @@ current dungeon and does not establish a playable passage. When a setup
 handoff has no available adjacent passage and its orbit token is valid, the
 game now displays the pause-menu recovery hint.
 
+`verify_captive_setup_execution.py` executes the local CAPPO setup transition
+and runs local GM at the DOS EXEC boundary. It compares the final position,
+facing and map digest with the native generator. Run it with `--reentry` to
+exercise the return continuation at `6500` as well. The native continuation
+also resets facing south after GM, as the original does. Graphics allocation
+and display initialization are skipped by the oracle. Both paths matched for
+the ten marked routes in the local Mission 0001 audit.
+
 The first-base route check now dispatches the native right and up keys for
 the five locally observed DOS scan codes. It advances the movement cooldown
 between inputs and checks position and facing after each attempt, including

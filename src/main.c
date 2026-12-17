@@ -2430,7 +2430,8 @@ static bool captive_native_commit_reentry(GameState *gs, CreatureList *actors,
         captive_navigation_finish_reentry(&continuation, (uint16_t)next->captive_setup_x,
                                           (uint16_t)next->captive_setup_y);
         ready = game_state_relocate_party(next, continuation.player_x, continuation.player_y);
-        next->party_dir = gs->party_dir;
+        /* CAPPO 6500 calls 54FD, whose GM return resets facing at 0DBC. */
+        next->party_dir = DIR_SOUTH;
         next->captive_runtime.return_clock = (CaptiveNavigationReturnClock){
             continuation.return_phase, continuation.countdown};
         next->captive_runtime.return_position =
@@ -4654,6 +4655,7 @@ static bool captive_check_native_carving(const GameState *gs,
                                     }
                                     ok = ok &&
                                         probe->captive_gm_cx == 2u &&
+                                        probe->party_dir == DIR_SOUTH &&
                                         probe->captive_runtime.return_clock.phase == 4u &&
                                         probe->party_x == probe->captive_setup_x &&
                                         probe->party_y == probe->captive_setup_y &&

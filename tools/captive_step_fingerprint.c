@@ -1,12 +1,46 @@
 /* Native movement classifications for the optional local CAPPO oracle. */
 #include "captive_gm_translate.h"
 #include "game_state.h"
+#include "sha256.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 5 && (!strcmp(argv[1], "--setup-result") ||
+                      !strcmp(argv[1], "--reentry-result"))) {
+        bool reentry = !strcmp(argv[1], "--reentry-result");
+        uint16_t params[3];
+        for (unsigned i = 0u; i < 3u; ++i) {
+            char *end = NULL;
+            errno = 0;
+            unsigned long value = strtoul(argv[i + 2], &end, 0);
+            if (errno || !end || end == argv[i + 2] || *end || value > UINT16_MAX) return 2;
+            params[i] = (uint16_t)value;
+        }
+        static GameState gs;
+        game_state_init(&gs, GAME_CAPTIVE, 1);
+        if (reentry) {
+            if (!game_state_new_captive_mission_with_gm_params(
+                    &gs, 1, params[0], params[1], 2u, params[2]) ||
+                !game_state_relocate_party(&gs, gs.captive_setup_x, gs.captive_setup_y)) return 2;
+        } else {
+            if (!game_state_new_captive_mission_at_landing(
+                    &gs, 1, params[0], params[1], 2u, params[2])) return 2;
+            gs.captive_route_index = 1u;
+            if (!game_state_relocate_party(&gs, gs.captive_setup_x, gs.captive_setup_y) ||
+                !game_state_captive_advance_setup(&gs)) return 2;
+        }
+        uint8_t map[2048], digest[32];
+        for (unsigned i = 0u; i < sizeof(map); ++i)
+            map[i] = gs.levels[0].cells[i / 64u][i % 64u].captive_code;
+        sha256_digest(map, sizeof(map), digest);
+        printf("%d %d %u %u ", gs.party_x, gs.party_y, (unsigned)gs.party_dir, gs.captive_gm_cx);
+        for (unsigned i = 0u; i < sizeof(digest); ++i) printf("%02x", digest[i]);
+        putchar('\n');
+        return 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--setup-facing")) {
         static GameState gs;
         for (unsigned facing = 0u; facing < 4u; ++facing) {
