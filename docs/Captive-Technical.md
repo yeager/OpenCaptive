@@ -3995,3 +3995,9 @@ When optional symbol patterns for a zoom level are unavailable, the standalone
 map draws projected navigation points with simple symbols. The fixed cursor
 and discovered-point highlighting remain available. This fallback uses the
 same coordinate projection as the detailed view.
+
+A click within five canvas pixels of a discovered, selectable route marker
+focuses that route at landing zoom. Other clicks retain the normal centering
+behavior. Dragging continues to pan. Focusing a marker does not start a flight
+or land the party. Overlapping markers use the nearest selectable origin and
+table order breaks ties.

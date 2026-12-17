@@ -147,6 +147,8 @@ void holamap_set_symmetric_patterns(
 }
 
 static bool holamap_lookup_point(const Holamap *hm, uint16_t *point_index);
+static bool holamap_projected_pixel(const CaptiveDosNavigationScreenPoint *p,
+                                    int *x, int *y);
 
 bool holamap_route_point_under_cursor(const Holamap *hm,
                                       uint16_t *point_index) {
@@ -448,6 +450,48 @@ bool holamap_focus_landing_route(Holamap *hm, uint16_t point_index) {
         }
     }
     return false;
+}
+
+bool holamap_pick_landing_route(const Holamap *hm, int canvas_x, int canvas_y,
+                                uint16_t *point_index) {
+    if (!hm || !point_index || !hm->navigation_points_valid ||
+        !holamap_contains_map_pixel(canvas_x, canvas_y) || hm->navigation.scale > 8u)
+        return false;
+    int best_distance = 26;
+    uint16_t best = UINT16_MAX;
+    for (unsigned n = 1u; n <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT + 1u; ++n) {
+        unsigned index = n <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT ? n : 0u;
+        bool a = index <= CAPTIVE_NAVIGATION_POINT_A_COUNT;
+        size_t i = a ? (index ? index - 1u : 0u)
+                     : index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u;
+        CaptiveNavigationPoint p;
+        uint8_t type;
+        if (!index) {
+            if (!hm->navigation_points.reserved_valid) continue;
+            p = hm->navigation_points.reserved;
+            type = 11u;
+        } else {
+            p = a ? hm->navigation_points.set_a[i] : hm->navigation_points.set_b[i];
+            type = a ? hm->navigation_points.metadata_a[i].type
+                     : hm->navigation_points.metadata_b[i].type;
+        }
+        if (!captive_navigation_marker_discovered(hm->discovery_mask, type)) continue;
+        CaptiveDosNavigationMapPoint point = {.world_x = p.x, .world_y = p.y};
+        CaptiveDosNavigationScreenPoint projected;
+        int x, y;
+        if (!captive_dos_navigation_points_project(&point, 1u, &hm->navigation,
+                &projected, 1u) || !holamap_projected_pixel(&projected, &x, &y)) continue;
+        int dx = x - canvas_x, dy = y - canvas_y;
+        int distance = dx * dx + dy * dy;
+        if (distance >= best_distance) continue;
+        Holamap candidate = *hm;
+        if (!holamap_focus_landing_route(&candidate, (uint16_t)index)) continue;
+        best_distance = distance;
+        best = (uint16_t)index;
+    }
+    if (best == UINT16_MAX) return false;
+    *point_index = best;
+    return true;
 }
 
 bool holamap_focus_next_route(Holamap *hm, uint16_t after, bool reverse,

@@ -391,6 +391,30 @@ static void test_focus_selected_landing_route(void) {
     assert(!holamap_focus_landing_route(&hm, 151));
 }
 
+static void test_pick_visible_landing_route(void) {
+    Holamap hm;
+    CaptiveNavigationPointSets points = {0};
+    holamap_init(&hm, 1);
+    points.set_b[0] = (CaptiveNavigationPoint){-512, -4608};
+    points.metadata_b[0] = (CaptiveNavigationPointMetadata){
+        .marker_x = 15, .marker_y = 15, .type = 2
+    };
+    holamap_set_navigation_points(&hm, &points);
+    hm.navigation.scale = 0;
+    hm.navigation.x = 580;
+    hm.navigation.y = 4660;
+    uint16_t index = UINT16_MAX;
+    assert(!holamap_pick_landing_route(&hm, 71, 87, &index));
+    holamap_set_discovery_mask(&hm, 3u);
+    assert(holamap_pick_landing_route(&hm, 71, 87, &index) && index == 51u);
+    assert(holamap_pick_landing_route(&hm, 75, 87, &index) && index == 51u);
+    assert(!holamap_pick_landing_route(&hm, 77, 87, &index));
+    assert(!holamap_pick_landing_route(&hm, 2, 87, &index));
+    assert(hm.navigation.x == 580 && hm.navigation.y == 4660);
+    assert(holamap_focus_landing_route(&hm, index));
+    assert(holamap_landing_point_under_cursor(&hm, index));
+}
+
 static void test_focus_landing_at_pan_lattice_boundary(void) {
     Holamap hm;
     CaptiveNavigationPointSets points = {0};
@@ -1361,6 +1385,7 @@ int main(int argc, char **argv) {
     test_landing_gate_uses_cappo_ddef_projection();
     test_landing_target_resolves_set_b_and_duplicate_precedence();
     test_focus_selected_landing_route();
+    test_pick_visible_landing_route();
     test_focus_landing_at_pan_lattice_boundary();
     test_reserved_focus_preserves_pan_lattice();
     test_browse_discovered_routes();

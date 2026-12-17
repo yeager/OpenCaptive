@@ -9826,9 +9826,14 @@ int main(int argc, char *argv[]) {
                         }
                     }
                     if (release) {
-                        if (!native_map_drag.dragged)
-                            (void)holamap_center_map_pixel(&captive_holamap,
-                                native_map_drag.x, native_map_drag.y);
+                        if (!native_map_drag.dragged) {
+                            uint16_t route;
+                            if (!holamap_pick_landing_route(&captive_holamap,
+                                    native_map_drag.x, native_map_drag.y, &route) ||
+                                !holamap_focus_landing_route(&captive_holamap, route))
+                                (void)holamap_center_map_pixel(&captive_holamap,
+                                    native_map_drag.x, native_map_drag.y);
+                        }
                         native_map_drag.active = false;
                     }
                     continue;
