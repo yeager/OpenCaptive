@@ -6628,7 +6628,7 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
-                const SDL_Keycode keys[] = {SDLK_RETURN, SDLK_KP_1};
+                const SDL_Keycode keys[] = {SDLK_RETURN, SDLK_MINUS};
                 pushed = captive_flow_push_keys(keys, 2u);
                 if (pushed) captive_flow_check_stage = 33u;
             } else if (!captive_continue_check_requested &&
@@ -6697,7 +6697,7 @@ int main(int argc, char *argv[]) {
                        gs.mode == STATE_HOLAMAP) {
                 SDL_Keycode keys[13];
                 size_t count = 0;
-                keys[count++] = SDLK_KP_3;
+                keys[count++] = SDLK_EQUALS;
                 keys[count++] = SDLK_A;
                 for (unsigned i = 0; i < 9u; ++i)
                     keys[count++] = SDLK_W;
@@ -6899,7 +6899,7 @@ int main(int argc, char *argv[]) {
                 SDL_Keycode keys[15];
                 size_t count = 0;
                 for (unsigned i = 0; i < 7u; ++i)
-                    keys[count++] = SDLK_KP_3;
+                    keys[count++] = i == 0u ? SDLK_EQUALS : SDLK_KP_3;
                 pushed = captive_flow_push_keys(keys, count);
                 /* Exercise the orbit arrow control through SDL as well as
                  * keyboard navigation. The click follows the zoom events. */
@@ -8605,6 +8605,15 @@ int main(int argc, char *argv[]) {
                                 if (!captive_live_session_active && !event.key.repeat)
                                     (void)captive_holamap_orbit(&gs);
                                 break;
+                            case SDLK_MINUS:
+                                if (!captive_live_session_active)
+                                    holamap_zoom_out(&captive_holamap);
+                                break;
+                            case SDLK_EQUALS:
+                            case SDLK_PLUS:
+                                if (!captive_live_session_active)
+                                    holamap_zoom_in(&captive_holamap);
+                                break;
                             case SDLK_KP_1:
                                 if (captive_live_session_active)
                                     (void)captive_live_send_action(CAPTIVE_NAV_ACTION_ZOOM_OUT);
@@ -8747,6 +8756,15 @@ int main(int argc, char *argv[]) {
                                     holamap_apply_navigation_action(
                                         &captive_holamap,
                                         CAPTIVE_NAV_ACTION_DOWN);
+                                break;
+                            case SDLK_MINUS:
+                                if (!captive_live_session_active)
+                                    holamap_zoom_out(&captive_holamap);
+                                break;
+                            case SDLK_EQUALS:
+                            case SDLK_PLUS:
+                                if (!captive_live_session_active)
+                                    holamap_zoom_in(&captive_holamap);
                                 break;
                             case SDLK_KP_1:
                                 if (captive_live_session_active)
