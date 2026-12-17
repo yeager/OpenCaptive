@@ -670,6 +670,13 @@ to the redraw and erasure of the work window. The full composition remains
 unverified. The optional diagnostic reports differences without failing the
 glyph sweep.
 
+The diagnostic also bins changed pixels by their distance from the nearest
+projected origin, using both the opening and target views. At scale 2, 955
+changed pixels lie within 16 pixels of an opening origin and 420 lie farther
+away. All 1,375 lie farther than 16 pixels from a target origin. These counts
+describe the sampled frame pair and do not establish which drawing operation
+caused each change.
+
 ### Restoring navigation from a seed
 
 Native Captive stores the raw navigation seed in the existing save seed

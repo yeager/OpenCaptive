@@ -8,6 +8,7 @@
 #include "stb_image.h"
 
 #include <stdio.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -109,6 +110,20 @@ static void report_map_translation(const uint8_t *opening, const uint8_t *panned
         printf("Live map palette transition %u->%u: %zu\n", from, to, count);
         transitions[from][to] = 0u;
     }
+}
+
+static unsigned nearest_projected_origin(
+    const CaptiveDosNavigationScreenPoint *points, size_t count, int x, int y) {
+    unsigned nearest = UINT_MAX;
+    for (size_t i = 0; i < count; ++i) {
+        int dx = (int16_t)points[i].x - x;
+        int dy = (int16_t)points[i].y - y;
+        unsigned ax = (unsigned)(dx < 0 ? -dx : dx);
+        unsigned ay = (unsigned)(dy < 0 ? -dy : dy);
+        unsigned distance = ax > ay ? ax : ay;
+        if (distance < nearest) nearest = distance;
+    }
+    return nearest;
 }
 
 /* Compare native projection with a paired live VGA capture. Use the opening
@@ -223,6 +238,21 @@ static int check_native_frame(const char *exe_path, const char *opening_path,
     size_t differences = 0, original_changes = 0, native_changes = 0;
     size_t missed = 0, extra = 0;
     size_t original_palette[32] = {0};
+    CaptiveDosNavigationMapPoint all_points[CAPTIVE_DOS_NAV_POINT_SET_B_COUNT +
+                                          CAPTIVE_DOS_NAV_POINT_SET_A_COUNT];
+    CaptiveDosNavigationScreenPoint old_origins[sizeof(all_points) / sizeof(all_points[0])];
+    CaptiveDosNavigationScreenPoint new_origins[sizeof(all_points) / sizeof(all_points[0])];
+    size_t origin_count = sizeof(all_points) / sizeof(all_points[0]);
+    for (size_t i = 0; i < origin_count; ++i) {
+        CaptiveNavigationPoint p = i < CAPTIVE_NAVIGATION_POINT_A_COUNT
+            ? points.set_a[i] : points.set_b[i - CAPTIVE_NAVIGATION_POINT_A_COUNT];
+        all_points[i] = (CaptiveDosNavigationMapPoint){.world_x = p.x, .world_y = p.y};
+    }
+    if (!captive_dos_navigation_points_project(all_points, origin_count, &opening_state,
+            old_origins, origin_count) ||
+        !captive_dos_navigation_points_project(all_points, origin_count, &state,
+            new_origins, origin_count)) goto done;
+    size_t old_distance[4] = {0}, new_distance[4] = {0};
     for (int y = 35; y < 147; ++y)
         for (int x = 3; x < 147; ++x) {
             size_t i = (size_t)y * DOS_VGA_FRAME_WIDTH + (size_t)x;
@@ -231,6 +261,10 @@ static int check_native_frame(const char *exe_path, const char *opening_path,
                 ++original_changes;
                 unsigned index = dump[DOS_VGA_FRAME_OFFSET + i] & 31u;
                 ++original_palette[index];
+                unsigned old_d = nearest_projected_origin(old_origins, origin_count, x - 3, y - 35);
+                unsigned new_d = nearest_projected_origin(new_origins, origin_count, x - 3, y - 35);
+                ++old_distance[old_d <= 4 ? 0 : old_d <= 8 ? 1 : old_d <= 16 ? 2 : 3];
+                ++new_distance[new_d <= 4 ? 0 : new_d <= 8 ? 1 : new_d <= 16 ? 2 : 3];
             }
             if (actual[i] != before) ++native_changes;
             if (actual[i] != expected[i]) {
@@ -245,6 +279,9 @@ static int check_native_frame(const char *exe_path, const char *opening_path,
     for (unsigned index = 0; index < 32; ++index)
         if (original_palette[index]) printf(" %u=%zu", index, original_palette[index]);
     putchar('\n');
+    printf("Changed pixel distance to origins (<=4/8/16/>16): old=%zu/%zu/%zu/%zu new=%zu/%zu/%zu/%zu\n",
+           old_distance[0], old_distance[1], old_distance[2], old_distance[3],
+           new_distance[0], new_distance[1], new_distance[2], new_distance[3]);
     result = differences ? 1 : 0;
 done:
     free(rgba);
