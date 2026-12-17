@@ -4042,3 +4042,7 @@ An active special counter continues through the dispatcher while an edge
 interaction is pending. Its completion can initiate reentry with an idle
 animation clock. The local diagnostic exercises that combination through
 the counter boundary.
+
+The route save audit also serializes pending edge interactions in animation
+phases zero through three. For phases two and three it reloads and executes
+the pending handoff, then reloads again to verify explicit orbit recovery.

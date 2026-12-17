@@ -4281,7 +4281,17 @@ static bool captive_route_check_save_roundtrip(
         if (ok && captive_can_recover_landing(gs) && captive_edge_recovery) {
             captive_restore_landing_recovery(restored, actors);
             ok = captive_can_recover_landing(restored) && captive_edge_recovery &&
-                captive_isolated_orbit_available &&
+                captive_isolated_orbit_available;
+            if (ok && restored->captive_runtime.return_clock.phase >= 2u &&
+                restored->captive_runtime.return_clock.phase <= 3u) {
+                /* The loaded pending interaction must resume the handoff. Reload
+                 * the same checkpoint afterwards to test explicit orbit recovery. */
+                ok = captive_native_finish_pending_edge(restored, actors, restored_puzzles, NULL) &&
+                    restored->captive_gm_cx == 2u && !captive_edge_recovery &&
+                    load_game(restored, actors, restored_puzzles, path);
+                if (ok) captive_restore_landing_recovery(restored, actors);
+            }
+            ok = ok && captive_can_recover_landing(restored) && captive_edge_recovery &&
                 captive_recover_isolated_landing(restored) &&
                 restored->mode == STATE_ORBIT &&
                 captive_native_flight.route_index == gs->captive_route_index;
@@ -5016,6 +5026,18 @@ static bool captive_check_phase_three_edge(const GameState *gs,
             if (ok) {
                 captive_restore_landing_recovery(walk, actors);
                 ok = captive_edge_recovery && walk->captive_runtime.navigation_dirty == 0xFFu;
+            }
+            if (ok) {
+                /* Pending edge interactions must survive a real save/load at
+                 * each waiting or dispatchable animation phase. */
+                CaptiveNavigationReturnClock clock = walk->captive_runtime.return_clock;
+                for (uint16_t phase = 0u; ok && phase <= 3u; ++phase) {
+                    walk->captive_runtime.return_clock.phase = phase;
+                    captive_restore_landing_recovery(walk, actors);
+                    ok = captive_can_recover_landing(walk) && captive_edge_recovery &&
+                        captive_route_check_save_roundtrip(walk, actors, puzzles, 1u);
+                }
+                walk->captive_runtime.return_clock = clock;
             }
             walk->captive_runtime.navigation_dirty = saved_dirty;
             captive_holamap = saved_map;
