@@ -55,18 +55,17 @@ def main():
             no_setup_path = args.check_setup and any(
                 line.startswith(f"Native point {index} setup walk: no static path")
                 for line in lines)
-            if no_setup_path:
+            if no_setup_path and (run.returncode == 0 or
+                f"Native point {index} route audit: static setup walk failed" in lines):
                 reason = "setup waypoint unreachable"
             elif run.returncode == 0:
                 reason = ("save/load not verified" if args.check_saves and index not in saves
                           else "passed")
-                if args.check_setup and any(
-                    line.startswith(f"Native point {index} setup walk:") for line in lines
-                ):
+                if args.check_setup:
                     if any(line.startswith(f"Native point {index} live setup walk verified (")
                            for line in lines):
                         setup_walks.append(index)
-                    else:
+                    elif f"Native point {index} setup walk: not applicable" not in lines:
                         reason = "live setup walk not verified"
             else:
                 prefix = f"Native point {index} route audit: "

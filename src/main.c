@@ -5339,9 +5339,13 @@ static bool captive_native_additional_route_check(
         printf("Native setup landing abandonment verified with re-landing\n");
     }
     captive_route_audit_runtime(gs, creatures, index);
-    if (getenv("OPEN_CAPTIVE_VERIFY_SETUP_WALK") && gs->captive_gm_cx == 2u &&
-        !captive_check_setup_walk(gs, creatures, puzzles))
-        return captive_route_check_failure(index, "static setup walk failed");
+    bool setup_check_failed = false;
+    if (getenv("OPEN_CAPTIVE_VERIFY_SETUP_WALK")) {
+        if (gs->captive_gm_cx == 2u)
+            setup_check_failed = !captive_check_setup_walk(gs, creatures, puzzles);
+        else
+            printf("Native point %u setup walk: not applicable\n", index);
+    }
     if (index == 1u && !captive_check_first_base_walk(gs, creatures, puzzles))
         return captive_route_check_failure(index, "first-base walk to iris failed");
     unsigned reachable = 0u;
@@ -5419,6 +5423,8 @@ static bool captive_native_additional_route_check(
                 printf("Native point %u save/load round trip passed\n", index);
             if (onward_step < 0)
                 return captive_route_check_failure(index, "first step leads to a dead end");
+            if (setup_check_failed)
+                return captive_route_check_failure(index, "static setup walk failed");
             printf("Native point %u route check passed at (%d,%d)\n", index, x, y);
             return true;
         }
