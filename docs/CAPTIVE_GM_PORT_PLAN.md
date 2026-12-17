@@ -1224,3 +1224,10 @@ map codes, auxiliary bytes, markers, actor bindings and encoded runtime.
 The comparison stops at the first unsupported event and checks that both
 states reach the same boundary. This checks save continuity and does not
 establish uninterrupted campaign play.
+
+### Reentry with an active counter
+
+The selector-zero reentry path passes the live special counter to the
+return dispatcher. The route check covers both a pending counter and its
+40-to-41 boundary, including the resulting dirty flag and save/load.
+Other campaign dispatch branches remain unverified.

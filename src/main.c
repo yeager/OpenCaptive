@@ -2124,13 +2124,14 @@ static bool captive_native_reenter(GameState *gs, CreatureList *actors,
     PuzzleList *level_puzzles, Automap *map) {
     if (!gs || !actors || !level_puzzles || !gs->captive_runtime_active ||
         gs->captive_runtime.return_clock.phase != 3u ||
-        !gs->captive_runtime.navigation_dirty || gs->captive_runtime.special_counter ||
+        !gs->captive_runtime.navigation_dirty ||
         gs->captive_gm_cx != 0u || !captive_holamap.navigation_points_valid ||
         !captive_native_setup_route_valid(gs)) return false;
     CaptiveNavigationPointSets points = captive_holamap.navigation_points;
     CaptiveNavigationReturnState state = {
         .dirty = gs->captive_runtime.navigation_dirty,
         .phase = 3u, .return_phase = 3u, .selector = 0u,
+        .special_counter = gs->captive_runtime.special_counter,
         .point_index = gs->captive_route_index,
         .seed = (uint16_t)gs->mission_seed
     };
@@ -3520,6 +3521,33 @@ static bool captive_check_native_carving(const GameState *gs,
                                     PuzzleList saved_puzzles = puzzles, reentered_puzzles = *level_puzzles;
                                     ok = game_state_relocate_party(probe, probe->captive_return_target, 0);
                                     probe->party_dir = DIR_NORTH;
+                                    if (ok) {
+                                        /* The return dispatcher also permits
+                                         * reentry with a live special counter. */
+                                        GameState *special = malloc(sizeof(*special));
+                                        ok = special != NULL;
+                                        if (special) {
+                                            static const uint16_t counters[] = {1u, 40u};
+                                            for (unsigned i = 0u; ok && i < 2u; ++i) {
+                                                *special = *probe;
+                                                special->captive_runtime.navigation_dirty = 0xffu;
+                                                special->captive_runtime.special_counter = counters[i];
+                                                CreatureList special_actors = reentered_actors;
+                                                PuzzleList special_puzzles = reentered_puzzles;
+                                                ok = captive_native_reenter(special, &special_actors,
+                                                    &special_puzzles, NULL) &&
+                                                    special->captive_gm_cx == 2u &&
+                                                    special->captive_runtime.special_counter == counters[i] + 1u &&
+                                                    special->captive_runtime.navigation_dirty ==
+                                                        (i ? 0u : 0xffu) &&
+                                                    special->mission_seed == probe->mission_seed &&
+                                                    captive_route_check_save_roundtrip(special,
+                                                        &special_actors, &special_puzzles, 1u);
+                                                captive_holamap.navigation_points = saved_points;
+                                            }
+                                            free(special);
+                                        }
+                                    }
                                     if (ok) {
                                         creatures = reentered_actors;
                                         puzzles = reentered_puzzles;
