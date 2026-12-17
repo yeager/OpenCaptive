@@ -4010,3 +4010,8 @@ click-specific check.
 The native save and load dialog accepts keypad 8/2, Home/End and the mouse
 wheel over the slot list. The SDL flow check exercises keypad and wheel
 selection through the normal dialog handler.
+
+New v18 saves include a CRC-32 of the serialized game payload. Loading rejects
+payloads with an invalid checksum before replacing the active state. The
+optional thumbnail follows the checksum and can be replaced independently.
+Older save versions remain readable without a checksum.

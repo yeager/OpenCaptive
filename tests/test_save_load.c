@@ -19,6 +19,55 @@
 
 static const char save_path[] = "opencaptive-test-save.bin";
 
+/* Byte-editing compatibility tests use a v17 fixture. Write it through the
+ * current serializer first, then remove the v18 checksum and change the
+ * version so those tests still exercise the legacy reader. */
+static bool save_game_v17_fixture(const GameState *state, const CreatureList *creatures,
+                                  const PuzzleList *puzzles, const char *path) {
+    if (!save_game(state, creatures, puzzles, path)) return false;
+    FILE *f = fopen(path, "rb");
+    assert(f && fseek(f, 0, SEEK_END) == 0);
+    long length = ftell(f);
+    assert(length > 16 && fseek(f, 0, SEEK_SET) == 0);
+    unsigned char *bytes = malloc((size_t)length);
+    assert(bytes && fread(bytes, 1, (size_t)length, f) == (size_t)length);
+    assert(fclose(f) == 0 && bytes[4] == 18 &&
+           memcmp(bytes + length - 8, "CRC1", 4) == 0);
+    bytes[4] = 17;
+    f = fopen(path, "wb");
+    assert(f && fwrite(bytes, 1, (size_t)length - 8u, f) == (size_t)length - 8u &&
+           fclose(f) == 0);
+    free(bytes);
+    return true;
+}
+
+static void test_current_save_integrity(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    saved.mode = STATE_HOLAMAP;
+    saved.gold = 10;
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.gold == 10);
+    /* A changed gold value remains structurally valid. */
+    FILE *f = fopen(save_path, "r+b");
+    assert(f && fseek(f, 13 * 4, SEEK_SET) == 0 && fputc(11, f) == 11 && fclose(f) == 0);
+    assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.gold == 10);
+    uint32_t pixel = 0xff123456u;
+    assert(save_game_with_thumbnail(&saved, &creatures, &puzzles, save_path, &pixel, 1, 1));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(save_game_write_thumbnail(save_path, &pixel, 1, 1));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    f = fopen(save_path, "r+b");
+    assert(f && fseek(f, 13 * 4, SEEK_SET) == 0 && fputc(11, f) == 11 && fclose(f) == 0);
+    assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+}
+
+#define save_game save_game_v17_fixture
+
 #ifndef _WIN32
 static void test_failed_write_preserves_checkpoint(void) {
     static GameState state;
@@ -2521,6 +2570,7 @@ int main(void) {
     test_setup_target_checkpoint();
     test_turn_clears_camera_preview();
     test_live_passage_cell_round_trip();
+    test_current_save_integrity();
     test_dungeon_runtime_round_trip();
     test_captive_waypoint_round_trip();
     test_captive_setup_phase_round_trip();

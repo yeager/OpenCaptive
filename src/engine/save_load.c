@@ -15,8 +15,10 @@
 #include <string.h>
 
 #define SAVE_MAGIC 0x4F435356  // "OCSV" - OpenCaptive Save
-#define SAVE_VERSION 17
+#define SAVE_VERSION 18
 #define SAVE_VERSION_IRIS_INDEX 17
+#define SAVE_INTEGRITY_MAGIC 0x31435243u /* "CRC1" */
+#define SAVE_INTEGRITY_SIZE 8L
 #define SAVE_VERSION_IRIS_MASK 16
 #define SAVE_VERSION_NAVIGATION 15
 #define SAVE_VERSION_PREVIOUS_NAV 14
@@ -166,6 +168,43 @@ static bool read_u32_le(FILE *f, uint32_t *value) {
     *value = (uint32_t)bytes[0] | ((uint32_t)bytes[1] << 8) |
              ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 24);
     return true;
+}
+
+/* CRC-32 over the serialized payload, excluding the optional preview. */
+static bool save_payload_crc(FILE *f, long length, uint32_t *result) {
+    if (!f || !result || length < 0 || fseek(f, 0, SEEK_SET) != 0) return false;
+    uint32_t crc = UINT32_MAX;
+    uint8_t bytes[8192];
+    while (length > 0) {
+        size_t count = length > (long)sizeof(bytes) ? sizeof(bytes) : (size_t)length;
+        if (fread(bytes, 1, count, f) != count) return false;
+        for (size_t i = 0; i < count; ++i) {
+            crc ^= bytes[i];
+            for (unsigned bit = 0; bit < 8u; ++bit)
+                crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+        }
+        length -= (long)count;
+    }
+    *result = ~crc;
+    return true;
+}
+
+static bool verify_save_payload_crc(FILE *f) {
+    long position = ftell(f);
+    if (position < 0 || fseek(f, 0, SEEK_END) != 0) return false;
+    long end = ftell(f);
+    if (end < SAVE_INTEGRITY_SIZE) return false;
+    uint32_t magic = 0, stored = 0, actual = 0;
+    if (end >= SAVE_THUMB_BLOCK_SIZE + SAVE_INTEGRITY_SIZE &&
+        fseek(f, end - SAVE_THUMB_BLOCK_SIZE, SEEK_SET) == 0 &&
+        read_u32_le(f, &magic) && magic == SAVE_THUMB_MAGIC)
+        end -= SAVE_THUMB_BLOCK_SIZE;
+    if (fseek(f, end - SAVE_INTEGRITY_SIZE, SEEK_SET) != 0 ||
+        !read_u32_le(f, &magic) || magic != SAVE_INTEGRITY_MAGIC ||
+        !read_u32_le(f, &stored) ||
+        !save_payload_crc(f, end - SAVE_INTEGRITY_SIZE, &actual) || actual != stored)
+        return false;
+    return fseek(f, position, SEEK_SET) == 0;
 }
 
 static bool read_i16_le(FILE *f, int16_t *value) {
@@ -759,7 +798,8 @@ static bool read_header(FILE *f, SaveHeader *hdr) {
     if (!read_u32_le(f, &first[0]) || !read_u32_le(f, &first[1])) return false;
     hdr->magic = first[0];
     hdr->version = first[1];
-    if (hdr->version == SAVE_VERSION || hdr->version == SAVE_VERSION_IRIS_MASK ||
+    if (hdr->version == SAVE_VERSION || hdr->version == SAVE_VERSION_IRIS_INDEX ||
+        hdr->version == SAVE_VERSION_IRIS_MASK ||
         hdr->version == SAVE_VERSION_NAVIGATION ||
         hdr->version == SAVE_VERSION_PREVIOUS_NAV ||
         hdr->version == SAVE_VERSION_COOLDOWN ||
@@ -1241,7 +1281,7 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
     FILE *f = NULL;
     for (unsigned attempt = 0; attempt < 128u; ++attempt) {
         snprintf(temporary_path, path_length + 16u, "%s.tmp.%u", path, attempt);
-        f = fopen(temporary_path, "wbx");
+        f = fopen(temporary_path, "w+bx");
         if (f || errno != EEXIST) break;
     }
     if (!f) {
@@ -1309,6 +1349,13 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
         ok = write_puzzle_v5(f, &puzzles->puzzles[i]);
     if (ok) ok = write_save_state_extension(f, gs, creatures);
     if (ok) ok = write_dungeon_runtime(f, gs, creatures);
+    if (ok) {
+        long length = ftell(f);
+        uint32_t crc;
+        ok = length >= 0 && fflush(f) == 0 && save_payload_crc(f, length, &crc) &&
+             fseek(f, length, SEEK_SET) == 0 && write_u32_le(f, SAVE_INTEGRITY_MAGIC) &&
+             write_u32_le(f, crc);
+    }
     if (ok && framebuffer)
         ok = save_thumbnail_write_stream(f, framebuffer, width, height);
 
@@ -1350,7 +1397,8 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     SaveHeader hdr;
     if (!read_header(f, &hdr)) { fclose(f); return false; }
     if (hdr.magic != SAVE_MAGIC ||
-        (hdr.version != SAVE_VERSION && hdr.version != SAVE_VERSION_IRIS_MASK &&
+        (hdr.version != SAVE_VERSION && hdr.version != SAVE_VERSION_IRIS_INDEX &&
+         hdr.version != SAVE_VERSION_IRIS_MASK &&
          hdr.version != SAVE_VERSION_NAVIGATION &&
          hdr.version != SAVE_VERSION_PREVIOUS_NAV &&
          hdr.version != SAVE_VERSION_COOLDOWN &&
@@ -1379,6 +1427,10 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         hdr.num_creatures < 0 || hdr.num_creatures > MAX_CREATURES ||
         hdr.num_puzzles < 0 || hdr.num_puzzles > MAX_PUZZLES ||
         hdr.selected_droid < 0 || hdr.selected_droid >= 4) {
+        fclose(f);
+        return false;
+    }
+    if (hdr.version == SAVE_VERSION && !verify_save_payload_crc(f)) {
         fclose(f);
         return false;
     }
@@ -1615,6 +1667,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         LOAD_FAIL();
     }
     long file_end = ftell(f);
+    if (hdr.version == SAVE_VERSION) file_end -= SAVE_INTEGRITY_SIZE;
     if (file_end < 0) {
         LOAD_FAIL();
     }
@@ -1757,7 +1810,8 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         if (!valid_droid_runtime_state(&item_db, &restored->droids[i])) LOAD_FAIL();
     if (has_thumb) {
         uint32_t thumb_magic;
-        long thumb_offset = payload_end + state_size + state_growth;
+        long thumb_offset = payload_end + state_size + state_growth +
+                            (hdr.version == SAVE_VERSION ? SAVE_INTEGRITY_SIZE : 0L);
         if (fseek(f, thumb_offset, SEEK_SET) != 0 ||
             !read_u32_le(f, &thumb_magic) || thumb_magic != SAVE_THUMB_MAGIC) {
             LOAD_FAIL();
