@@ -130,9 +130,10 @@ def audit_seed(args, seed):
             no_setup_path = args.check_setup and any(
                 line.startswith(f"Native point {index} setup walk: no static path")
                 for line in lines)
+            static_comparison = None
             if no_setup_path and args.compare_static_original:
-                emit(f"Route {index} static comparison: " + compare_static_original(
-                    args.compare_static_original, run.stdout))
+                static_comparison = compare_static_original(args.compare_static_original, run.stdout)
+                emit(f"Route {index} static comparison: " + static_comparison)
             if args.check_return and f"Native point {index} return walk failed" in lines:
                 reason = "phase-three return walk failed"
             elif args.check_setup and any(
@@ -147,7 +148,10 @@ def audit_seed(args, seed):
                           "live setup stopped at pending event")
             elif no_setup_path and (run.returncode == 0 or
                 f"Native point {index} route audit: static setup walk failed" in lines):
-                reason = "setup waypoint unreachable"
+                reason = ("setup waypoint statically unreachable in original and native maps"
+                    if static_comparison == "original reachable=False, native reachable=False, "
+                                            "graph differences=0, verifier exit=0"
+                    else "setup waypoint unreachable")
             elif run.returncode == 0:
                 reason = ("save/load not verified" if args.check_saves and index not in saves
                           else "passed")
