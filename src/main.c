@@ -9566,7 +9566,28 @@ int main(int argc, char *argv[]) {
                             captive_holamap.navigation.scale, captive_native_flight.route_index);
                     running = false; exit_status = 1; break;
                 }
-                captive_flow_check_stage = 21u;
+                const SDL_Keycode keys[] = {SDLK_H};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 213u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 213u && gs.mode == STATE_HELP) {
+                if (help_return_mode != STATE_SPACE_FLIGHT || !captive_flow_help_pixels(framebuffer)) {
+                    fprintf(stderr, "Native flight help failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_saved_flight = captive_native_flight;
+                captive_flow_check_cancel_start_ms = SDL_GetTicks();
+                captive_flow_check_stage = 214u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 214u && gs.mode == STATE_HELP &&
+                       SDL_GetTicks() - captive_flow_check_cancel_start_ms >= 250u) {
+                if (!captive_flight_states_equal(&captive_flow_saved_flight, &captive_native_flight)) {
+                    fprintf(stderr, "Native flight advanced while help was open\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_H};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 21u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 21u && gs.mode == STATE_ORBIT &&
                        !captive_flow_help_orbit_checked) {
@@ -12346,6 +12367,12 @@ int main(int argc, char *argv[]) {
                     }
                     if (event.type == SDL_EVENT_KEY_DOWN) {
                         if (gs.game_type == GAME_CAPTIVE) {
+                            if (event.key.key == SDLK_H && !event.key.repeat &&
+                                !captive_live_session_active) {
+                                help_return_mode = STATE_SPACE_FLIGHT;
+                                gs.mode = STATE_HELP;
+                                break;
+                            }
                             /* Captive flight uses CAPPO's live state when an
                              * emulator is active, or the recovered native
                              * route model otherwise. Neither path uses
@@ -13704,6 +13731,16 @@ int main(int argc, char *argv[]) {
                     memset(framebuffer, 0, (size_t)pw * ph * sizeof(uint32_t));
                 }
                 if (gs.game_type == GAME_CAPTIVE && help_return_mode != STATE_GAME) {
+                    const char *flight_help[] = {
+                        _("Arrows / WASD: Pan"),
+                        _("+ / - or KP3 / KP1: Zoom"),
+                        _("Drag map: Pan"),
+                        _("Mouse wheel: Zoom"),
+                        _("F5: Save   F9: Load"),
+                        _("Esc: Cancel flight"),
+                        _("Flight pauses while help is open"),
+                        _("Press any key to return")
+                    };
                     const char *map_help[] = {
                         _("Arrows / WASD: Pan"),
                         _("+ / - or KP3 / KP1: Zoom"),
@@ -13731,11 +13768,13 @@ int main(int argc, char *argv[]) {
                         _("Press any key to return")
                     };
                     bool orbit = help_return_mode == STATE_ORBIT;
-                    const char **lines = orbit ? orbit_help : map_help;
-                    size_t count = orbit ? sizeof(orbit_help) / sizeof(*orbit_help)
-                                         : sizeof(map_help) / sizeof(*map_help);
+                    bool flight = help_return_mode == STATE_SPACE_FLIGHT;
+                    const char **lines = flight ? flight_help : orbit ? orbit_help : map_help;
+                    size_t count = flight ? sizeof(flight_help) / sizeof(*flight_help) :
+                        orbit ? sizeof(orbit_help) / sizeof(*orbit_help) : sizeof(map_help) / sizeof(*map_help);
                     draw_centered(framebuffer, pw, ph, 5,
-                        orbit ? _("ORBIT CONTROLS") : _("HOLOMAP CONTROLS"), 0xFFFFFF44, 2);
+                        flight ? _("FLIGHT CONTROLS") : orbit ? _("ORBIT CONTROLS") : _("HOLOMAP CONTROLS"),
+                        0xFFFFFF44, 2);
                     for (size_t i = 0; i < count; ++i)
                         draw_simple_text(framebuffer, pw, ph, 8, 30 + (int)i * 14,
                                          lines[i], 0xFFCCCCCC, 1);

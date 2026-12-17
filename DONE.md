@@ -5361,3 +5361,7 @@ for full campaign progression.
 Panel copies intersect source and viewport bounds before iterating.
 Wide coordinate arithmetic handles extreme off-screen rectangles safely.
 Synthetic tests cover large rectangles and mirrored copies at the right edge.
+
+Native flight now opens contextual controls with H. Help suspends the flight
+clock and restores the flight view on the next key press. The SDL flow check
+verifies the flight remains unchanged while help is open.
