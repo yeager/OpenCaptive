@@ -104,3 +104,11 @@ presentation options; they do not change the verified source assets.
 - Explosion/death: 2 bitmaps, pixel-level combination
 - Font: 40 chars, bold = draw twice offset 1px right
 - Radar: 28 distance-banded tiles (brown/white/red)
+
+## Foreground sprite occlusion
+
+The original-descriptor creature pass masks pixels covered by nearer door
+and iris artwork using the same projected bounds and transparent palette
+index as the artwork renderer. Open irises retain their opaque border.
+The viewport test covers opaque and transparent synthetic artwork. Creature
+subcell projection and original pixel parity remain unverified.

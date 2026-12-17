@@ -805,6 +805,26 @@ int main(void) {
     }
 
     gs.party_dir = DIR_NORTH;
+    /* An open iris still has opaque artwork around its opening. The
+     * foreground mask must follow the sheet's indices, including index zero. */
+    creatures.num_creatures = 1;
+    creatures.creatures[0] = (Creature){.type = CREATURE_ALIEN1, .active = true,
+        .level = 0, .x = 10, .y = 8};
+    gs.levels[0].cells[9][10].type = CELL_IRIS_OPEN;
+    atlas.door_sheet = 0;
+    for (size_t i = 0; i < sizeof(framebuffer) / sizeof(framebuffer[0]); ++i)
+        framebuffer[i] = 0xFF010203;
+    viewport_render_creatures_original(&gs, &creatures, &atlas, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(!viewport_changed(framebuffer));
+    for (int y = 0; y < 64; ++y)
+        for (int x = 256; x < 320; ++x) texture_indices[y * 320 + x] = 0;
+    viewport_render_creatures_original(&gs, &creatures, &atlas, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(viewport_changed(framebuffer));
+    for (int y = 0; y < 64; ++y)
+        for (int x = 256; x < 320; ++x) texture_indices[y * 320 + x] = 1;
+    gs.levels[0].cells[9][10].type = CELL_FLOOR;
     /* Overlapping sprites must be depth-stable rather than dependent on the
      * order in CreatureList.  The nearer creature is drawn last. */
     for (int i = 0; i < 6; ++i) atlas.alien_sheets[i] = -1;

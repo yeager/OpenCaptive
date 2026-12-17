@@ -1127,6 +1127,49 @@ static bool foreground_panel_covers(const ForegroundPanel *panels, int count,
     return false;
 }
 
+typedef struct {
+    const Texture *texture;
+    int x, y, width, height, source_x, source_height, forward;
+} ForegroundSprite;
+
+/* Use the same projected rectangle and indexed transparency as the door
+ * artwork. Open irises can still cover pixels of a more distant creature. */
+static int foreground_sprites(const CaptiveViewWindow *window, const TextureAtlas *atlas,
+                               ForegroundSprite sprites[CAPTIVE_VISIBLE_CELL_COUNT]) {
+    if (!atlas) return 0;
+    const Texture *tex = gfx_get(&atlas->gfx, atlas->door_sheet);
+    if (!tex || !tex->indices || tex->width < 320 || tex->height < 80) return 0;
+    int count = 0;
+    for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
+        int forward = captive_visible_cell_positions[i].forward;
+        if (window->hidden[i] || forward < 1) continue;
+        CellType type = window->visible[i].type;
+        bool iris_open = captive_iris_is_open(type);
+        bool iris = iris_open || captive_iris_is_locked(type);
+        if (!iris && type != CELL_DOOR && type != CELL_DOOR_LOCKED) continue;
+        ForegroundSprite sprite = {.texture = tex, .forward = forward,
+            .source_x = iris ? (iris_open ? 256 : 128) : 0,
+            .source_height = iris ? 64 : 80};
+        if (!projected_cell_bounds(forward, captive_visible_cell_positions[i].lateral,
+                &sprite.x, &sprite.y, &sprite.width, &sprite.height)) continue;
+        sprites[count++] = sprite;
+    }
+    return count;
+}
+
+static bool foreground_sprite_covers(const ForegroundSprite *sprites, int count,
+                                     int forward, int x, int y) {
+    for (int i = 0; i < count; ++i) {
+        const ForegroundSprite *s = &sprites[i];
+        if (s->forward >= forward || x < s->x || y < s->y ||
+            x >= s->x + s->width || y >= s->y + s->height) continue;
+        int sx = s->source_x + (x - s->x) * 64 / s->width;
+        int sy = (y - s->y) * s->source_height / s->height;
+        if (s->texture->indices[(size_t)sy * s->texture->width + sx]) return true;
+    }
+    return false;
+}
+
 static void render_creatures(const GameState *gs, const CreatureList *cl,
                              const TextureAtlas *atlas, uint32_t *framebuffer,
                              int fb_width, int fb_height, bool original) {
@@ -1136,6 +1179,8 @@ static void render_creatures(const GameState *gs, const CreatureList *cl,
     captive_view_window_build(gs, &view_window);
     ForegroundPanel panels[CAPTIVE_FOREGROUND_PANEL_COUNT];
     int panel_count = original ? foreground_panels(&view_window, atlas, panels) : 0;
+    ForegroundSprite sprites[CAPTIVE_VISIBLE_CELL_COUNT];
+    int sprite_count = original ? foreground_sprites(&view_window, atlas, sprites) : 0;
 
     int vp_x = CAPTIVE_VIEWPORT_X;
     int vp_y = CAPTIVE_VIEWPORT_Y;
@@ -1241,7 +1286,9 @@ static void render_creatures(const GameState *gs, const CreatureList *cl,
                 int src_y = frame_y + py * CREATURE_FRAME_H / sprite_h;
                 for (int px = 0; px < sprite_w; px++) {
                     if (foreground_panel_covers(panels, panel_count, forward,
-                                                sx + px, sy + py)) continue;
+                                                sx + px, sy + py) ||
+                        foreground_sprite_covers(sprites, sprite_count, forward,
+                                                 sx + px, sy + py)) continue;
                     int src_x = frame_x + px * CREATURE_FRAME_W / sprite_w;
                     uint32_t pixel = sample_sheet(atlas, sheet, src_x, src_y);
                     if (sample_sheet_index(atlas, sheet, src_x, src_y) == 0)
