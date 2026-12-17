@@ -64,6 +64,12 @@ static void test_current_save_integrity(void) {
     f = fopen(save_path, "r+b");
     assert(f && fseek(f, 13 * 4, SEEK_SET) == 0 && fputc(11, f) == 11 && fclose(f) == 0);
     assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    f = fopen(save_path, "r+b");
+    size_t max_size = sizeof(GameState) + sizeof(CreatureList) + sizeof(PuzzleList) +
+                      4u + SAVE_THUMB_PIXELS * 4u + 4096u;
+    assert(f && fseek(f, (long)max_size, SEEK_SET) == 0 && fputc(0, f) == 0 && fclose(f) == 0);
+    assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
 }
 
 #define save_game save_game_v17_fixture

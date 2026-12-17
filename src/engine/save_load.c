@@ -193,18 +193,25 @@ static bool verify_save_payload_crc(FILE *f) {
     long position = ftell(f);
     if (position < 0 || fseek(f, 0, SEEK_END) != 0) return false;
     long end = ftell(f);
-    if (end < SAVE_INTEGRITY_SIZE) return false;
-    uint32_t magic = 0, stored = 0, actual = 0;
-    if (end >= SAVE_THUMB_BLOCK_SIZE + SAVE_INTEGRITY_SIZE &&
-        fseek(f, end - SAVE_THUMB_BLOCK_SIZE, SEEK_SET) == 0 &&
-        read_u32_le(f, &magic) && magic == SAVE_THUMB_MAGIC)
-        end -= SAVE_THUMB_BLOCK_SIZE;
-    if (fseek(f, end - SAVE_INTEGRITY_SIZE, SEEK_SET) != 0 ||
-        !read_u32_le(f, &magic) || magic != SAVE_INTEGRITY_MAGIC ||
-        !read_u32_le(f, &stored) ||
-        !save_payload_crc(f, end - SAVE_INTEGRITY_SIZE, &actual) || actual != stored)
-        return false;
-    return fseek(f, position, SEEK_SET) == 0;
+    size_t max_size = sizeof(GameState) + sizeof(CreatureList) + sizeof(PuzzleList) +
+                      (size_t)SAVE_THUMB_BLOCK_SIZE + 4096u;
+    if (end < SAVE_INTEGRITY_SIZE || (unsigned long)end > max_size) return false;
+    /* A payload can itself contain the thumbnail magic at the position where
+     * a preview would start. Try the unadorned footer first. */
+    for (unsigned preview = 0; preview < 2u; ++preview) {
+        long footer_end = end - (preview ? SAVE_THUMB_BLOCK_SIZE : 0L);
+        uint32_t magic, stored, actual;
+        if (footer_end < SAVE_INTEGRITY_SIZE) continue;
+        if (preview && (fseek(f, footer_end, SEEK_SET) != 0 ||
+            !read_u32_le(f, &magic) || magic != SAVE_THUMB_MAGIC)) continue;
+        if (fseek(f, footer_end - SAVE_INTEGRITY_SIZE, SEEK_SET) != 0 ||
+            !read_u32_le(f, &magic) || magic != SAVE_INTEGRITY_MAGIC ||
+            !read_u32_le(f, &stored) ||
+            !save_payload_crc(f, footer_end - SAVE_INTEGRITY_SIZE, &actual) ||
+            actual != stored) continue;
+        return fseek(f, position, SEEK_SET) == 0;
+    }
+    return false;
 }
 
 static bool read_i16_le(FILE *f, int16_t *value) {
