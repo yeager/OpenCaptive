@@ -7,6 +7,17 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--idle-records-50")) {
+        static const uint8_t states[] = {0, 1, 2, 3, 4, 0x1e, 0x7f, 0x80, 0xfe, 0xff};
+        for (size_t s = 0; s < sizeof(states); ++s)
+            for (unsigned flags = 0; flags < 256u; ++flags) {
+                if (!(flags & 0x10u)) continue;
+                CaptiveStepRecord record = {0x1020u, states[s], (uint8_t)flags};
+                captive_step_record_50_idle_tick(&record);
+                printf("%u %u %u\n", record.position, record.state, record.flags);
+            }
+        return 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--idle-records")) {
         static const uint8_t states[] = {0, 1, 2, 3, 4, 0x1e, 0x7f, 0x80, 0xfe, 0xff};
         for (size_t s = 0; s < sizeof(states); ++s)

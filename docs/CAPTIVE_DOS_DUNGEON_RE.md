@@ -115,12 +115,16 @@ effect handler is available. The native tick now advances the idle branch of
 the `0x1B` updater. Records requiring an effect remain pending for future work.
 `verify_captive_idle_records.py LOCAL_CAPPO_EXE BUILD_DIR/captive_step_fingerprint`
 compares that branch with CAPPO using synthetic records and skips drawing.
+The native tick also advances the record-only animation and expiration
+branches of the `0x50–0x5F` updater. Branches with map or event effects
+remain pending. Compare the supported branches locally with
+`verify_captive_idle_records_50.py LOCAL_CAPPO_EXE BUILD_DIR/captive_step_fingerprint`.
 The lookup comparison verifies the position and state bytes used for collision.
 Fresh native levels initialize both lists to the FFFF state written by
 CAPPO at CS:4B8A. Unlisted 0x50 cells are therefore clear, while unlisted
 0x1B cells remain blocked. The local Unicorn verifier also compares this
-initialization against CAPPO. Runtime updates to these lists remain
-unimplemented, so later changes to those records are not yet verified.
+initialization against CAPPO. Runtime effects and creation of new records
+remain incomplete.
 Use the following with a local CAPPO executable and the built helper.
 
 ```sh

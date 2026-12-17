@@ -275,8 +275,10 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_advance_tick(GameState *gs
         gs->tick = tick;
         gs->captive_runtime.schedule.clock.mode_word = mode_word;
     } else if (gs->captive_step_records.valid) {
-        for (unsigned i = 0; i < 4u; ++i)
+        for (unsigned i = 0; i < 4u; ++i) {
             captive_step_record_idle_tick(&gs->captive_step_records.code_1b[i]);
+            captive_step_record_50_idle_tick(&gs->captive_step_records.code_50[i]);
+        }
     }
     return result;
 }

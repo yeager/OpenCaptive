@@ -54,4 +54,30 @@ static inline void captive_step_record_idle_tick(CaptiveStepRecord *record) {
     if (!(record->flags & 0x20u)) record->state = 0x32u;
 }
 
+/* CAPPO CS:5277. The flagged animation and expiration branches only change
+ * the record. Other branches require map and event handling. */
+static inline void captive_step_record_50_idle_tick(CaptiveStepRecord *record) {
+    if (!record || (record->position & 0x0080u)) return;
+    if (record->flags == 0xffu) {
+        uint8_t next = (uint8_t)(record->state + 1u);
+        if (next <= 3u) record->state = next;
+        else record->position = 0xffffu;
+        return;
+    }
+    if (!(record->flags & 0x10u)) return;
+    uint8_t next = (uint8_t)(record->state + 1u);
+    if (next <= 3u) {
+        record->state = next;
+        return;
+    }
+    if (!(record->flags & 0x20u)) {
+        if ((record->flags & 7u) > 1u) {
+            record->position = 0xffffu;
+            return;
+        }
+        record->state = 0x1eu;
+    }
+    record->flags ^= 0x10u;
+}
+
 #endif
