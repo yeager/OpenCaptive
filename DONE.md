@@ -5398,3 +5398,8 @@ contain a simultaneous flight checkpoint. Rejected saves preserve the prior file
 Landing recovery now checks physical passages independently of current droid
 energy. Exhaustion no longer offers a false stranded-landing recovery. The SDL
 flow checks the last powered move, the blocked next move and passage detection.
+
+CAPPO placement expiration now has a standalone implementation for the
+verified effect-free branch. A local Unicorn comparison checked 612 synthetic
+records with zero differences. Other expiration branches and integration into
+the live dungeon slot pass still require verification.

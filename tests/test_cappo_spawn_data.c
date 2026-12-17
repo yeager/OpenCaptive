@@ -7,6 +7,27 @@
 #include <string.h>
 
 int main(void) {
+    assert(captive_cappo_placement_expire(NULL) == CAPTIVE_PLACEMENT_DEFERRED);
+    for (unsigned source = 0u; source < 256u; ++source) {
+        for (unsigned timer = 0u; timer < 256u; ++timer) {
+            uint8_t record[8] = {23u, 17u, (uint8_t)source, 0x81u,
+                                 4u, 0x10u, (uint8_t)timer, 9u};
+            uint8_t original[8];
+            memcpy(original, record, sizeof(record));
+            CaptivePlacementExpiry result = captive_cappo_placement_expire(record);
+            if (source > 0x66u && timer == 1u) {
+                assert(result == CAPTIVE_PLACEMENT_EXPIRED);
+                original[0] = original[1] = 0xC0u;
+                original[3] = 1u;
+                original[6] = 0u;
+            } else assert(result == CAPTIVE_PLACEMENT_DEFERRED);
+            assert(memcmp(record, original, sizeof(record)) == 0);
+            record[0] = 0x80u;
+            memcpy(original, record, sizeof(record));
+            assert(captive_cappo_placement_expire(record) == CAPTIVE_PLACEMENT_SKIPPED);
+            assert(memcmp(record, original, sizeof(record)) == 0);
+        }
+    }
     CaptiveSpawnSpecial special_result = captive_spawn_special_begin(0x1234u, 0xFFu, 0xA3u, 0u);
     assert(special_result.position == 0x1234u && special_result.group_flags == 0xDFu &&
            special_result.cell == 0xA1u && special_result.action == CAPTIVE_SPECIAL_EFFECT_THEN_FINALIZE);

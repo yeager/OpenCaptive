@@ -63,6 +63,22 @@ static int check_runtime(const uint8_t *module, size_t module_size,
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--expire") == 0) {
+        unsigned value;
+        while (scanf("%x", &value) == 1) {
+            uint8_t record[8];
+            if (value > 255u) return 2;
+            record[0] = (uint8_t)value;
+            for (unsigned i = 1u; i < 8u; ++i) {
+                if (scanf("%x", &value) != 1 || value > 255u) return 2;
+                record[i] = (uint8_t)value;
+            }
+            printf("%u", (unsigned)captive_cappo_placement_expire(record));
+            for (unsigned i = 0u; i < 8u; ++i) printf(" %02x", record[i]);
+            putchar('\n');
+        }
+        return ferror(stdin) ? 1 : 0;
+    }
     uint16_t args[6];
     bool boot_mode = argc == 10 && strcmp(argv[6], "--runtime-boot") == 0;
     bool runtime_mode = boot_mode || (argc == 13 && strcmp(argv[6], "--runtime") == 0);

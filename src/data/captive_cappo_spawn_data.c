@@ -2,6 +2,21 @@
 
 #include <string.h>
 
+CaptivePlacementExpiry captive_cappo_placement_expire(uint8_t record[8]) {
+    if (!record) return CAPTIVE_PLACEMENT_DEFERRED;
+    /* CS:5048 skips slots with the sign bit in the first byte. CS:4C96
+     * decrements byte 6, and 4E1D clears the position for entries above 66h.
+     * The caller at 5054 then clears bit 7 of byte 3 for those entries.
+     * Other paths call external effects and remain the caller's responsibility. */
+    if (record[0] & 0x80u) return CAPTIVE_PLACEMENT_SKIPPED;
+    if (record[6] != 1u || record[2] <= 0x66u)
+        return CAPTIVE_PLACEMENT_DEFERRED;
+    record[6] = 0u;
+    record[0] = record[1] = 0xC0u;
+    record[3] &= 0x7Fu;
+    return CAPTIVE_PLACEMENT_EXPIRED;
+}
+
 bool captive_cappo_spawn_prepare_selectors(uint8_t group_flags,
     uint8_t *instances, size_t count, uint16_t *selector_random) {
     if (!selector_random || !instances || !count || count > 511u) return false;

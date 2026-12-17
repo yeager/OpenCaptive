@@ -79,6 +79,16 @@ typedef struct {
     uint16_t cursor;
 } CaptiveCappoPlacementSlots;
 
+typedef enum {
+    CAPTIVE_PLACEMENT_SKIPPED,
+    CAPTIVE_PLACEMENT_EXPIRED,
+    CAPTIVE_PLACEMENT_DEFERRED
+} CaptivePlacementExpiry;
+
+/* Handle only the effect-free expiration branch of the CAPPO slot pass.
+ * Deferred records are unchanged and require the remaining runtime effects. */
+CaptivePlacementExpiry captive_cappo_placement_expire(uint8_t record[8]);
+
 /* Finish CS:9666..972C on a packed group. Direction is the live DL
  * direction, and random_word is DS:9308. Mutations are atomic on failure. */
 bool captive_cappo_spawn_finish_group(const uint8_t *module, size_t module_size,
