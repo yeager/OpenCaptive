@@ -2989,6 +2989,9 @@ static bool captive_route_check_save_roundtrip(
             restored->captive_setup_x == gs->captive_setup_x &&
             restored->captive_setup_y == gs->captive_setup_y &&
             restored->captive_return_target == gs->captive_return_target &&
+            restored->captive_runtime.return_clock.phase == gs->captive_runtime.return_clock.phase &&
+            restored->captive_runtime.return_clock.countdown == gs->captive_runtime.return_clock.countdown &&
+            restored->captive_runtime.return_position == gs->captive_runtime.return_position &&
             restored->captive_navigation_snapshot.valid ==
                 gs->captive_navigation_snapshot.valid &&
             (!gs->captive_navigation_snapshot.valid ||
@@ -3279,12 +3282,94 @@ static bool captive_route_check_orbit_roundtrip(GameState *orbit) {
 
 /* Walk the first base using ordinary movement, then open and enter its iris.
  * The diagnostic uses a copy so it cannot change the route's saved state. */
-/* Walk the generated second map using ordinary movement. This checks access
- * to the return edge, without assuming the subsequent campaign dispatch. */
+/* Exercise carving on a copy of the generated map, including save/resume. */
+static bool captive_check_native_carving(const GameState *gs,
+    const CreatureList *actors, const PuzzleList *puzzles) {
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    GameState *probe = malloc(sizeof(*probe));
+    if (!probe) return false;
+    bool ok = false;
+    for (int y = 0; y < MAP_HEIGHT && !ok; ++y) {
+        for (int x = 0; x < MAP_WIDTH && !ok; ++x) {
+            if ((gs->levels[0].cells[y][x].captive_code & 0x7eu) != 0x28u) continue;
+            for (unsigned d = 0; d < 4u && !ok; ++d) {
+                int px = x - dx[d], py = y - dy[d];
+                if (px < 0 || px >= MAP_WIDTH || py < 0 || py >= MAP_HEIGHT ||
+                    gs->levels[0].cells[py][px].type != CELL_FLOOR ||
+                    combat_cell_occupied(actors, 0, px, py)) continue;
+                *probe = *gs;
+                if (!game_state_relocate_party(probe, px, py)) continue;
+                probe->party_dir = (Direction)d;
+                if (!captive_native_start_carving(probe, 0x52, 0x5d) ||
+                    probe->captive_runtime.return_clock.phase != 1u ||
+                    probe->captive_runtime.return_clock.countdown != 100u) continue;
+                uint8_t expected[MAP_WIDTH * MAP_HEIGHT];
+                for (int cy = 0; cy < MAP_HEIGHT; ++cy)
+                    for (int cx = 0; cx < MAP_WIDTH; ++cx) {
+                        const MapCell *cell = &probe->levels[0].cells[cy][cx];
+                        expected[cy * MAP_WIDTH + cx] =
+                            (uint8_t)((cell->captive_code & 0x7fu) | (cell->flags & 0x80u));
+                    }
+                if (!captive_navigation_return_entry_map(expected, sizeof(expected),
+                        probe->captive_runtime.return_position)) continue;
+                ok = true;
+                for (unsigned tick = 0u; tick < 100u && ok; ++tick)
+                    ok = captive_native_carving_tick(probe);
+                ok = ok && probe->captive_runtime.return_clock.phase == 2u &&
+                    probe->captive_runtime.return_clock.countdown == 0u;
+                for (int cy = 0; cy < MAP_HEIGHT && ok; ++cy)
+                    for (int cx = 0; cx < MAP_WIDTH && ok; ++cx) {
+                        const MapCell *cell = &probe->levels[0].cells[cy][cx];
+                        ok = expected[cy * MAP_WIDTH + cx] ==
+                            (uint8_t)((cell->captive_code & 0x7fu) | (cell->flags & 0x80u));
+                    }
+                if (ok) {
+                    ok = captive_route_check_save_roundtrip(probe, actors, puzzles, 1u);
+                    if (!ok) {
+                        const MapCell *at = &probe->levels[0].cells[probe->party_y][probe->party_x];
+                        fprintf(stderr, "Carving entry save failed at party %d,%d type=%d code=%02x source=%04x\n",
+                            probe->party_x, probe->party_y, at->type, at->captive_code, at->gm_source_type);
+                    }
+                }
+                if (ok) {
+                    CaptiveDungeonBridge *local = calloc(1u, sizeof(*local));
+                    CaptiveDungeonBridge *previous = captive_dungeon_bridge;
+                    if (!local) ok = false;
+                    else {
+                        captive_gm_generate(&local->work, probe->captive_gm_ax,
+                            probe->captive_gm_bx, probe->captive_gm_cx, probe->captive_gm_dx);
+                        local->initialized = true;
+                        captive_dungeon_bridge = local;
+                        for (unsigned tick = 0u; tick < 14u && ok; ++tick)
+                            ok = captive_native_carving_tick(probe);
+                        ok = ok && (probe->captive_runtime.return_clock.phase == 2u ||
+                                    probe->captive_runtime.return_clock.phase == 3u) &&
+                            probe->captive_runtime.return_clock.countdown == 0u &&
+                            captive_route_check_save_roundtrip(probe, actors, puzzles, 1u);
+                        captive_dungeon_bridge = previous;
+                        free(local);
+                    }
+                }
+                if (!ok) {
+                    fprintf(stderr, "Native carving probe failed at %d,%d\n", x, y);
+                    free(probe);
+                    return false;
+                }
+            }
+        }
+    }
+    free(probe);
+    if (ok) puts("Native carving entry, first step and save clock verified");
+    else fprintf(stderr, "Native carving entry could not be verified on this map\n");
+    return ok;
+}
+
+/* Walk the generated second map to the return edge. */
 static bool captive_check_phase_three_edge(const GameState *gs,
     const CreatureList *actors, const PuzzleList *puzzles) {
     if (!gs || !actors || !puzzles || gs->captive_gm_cx != 0u ||
         gs->captive_return_target >= MAP_WIDTH) return false;
+    if (!captive_check_native_carving(gs, actors, puzzles)) return false;
     const MapCell *entry = &gs->levels[0].cells[gs->party_y][gs->party_x];
     if (!(entry->flags & 0x80u) ||
         gs->captive_runtime.party_marker_underlay != ((entry->captive_code & 0x80u) != 0u))

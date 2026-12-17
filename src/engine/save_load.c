@@ -944,8 +944,26 @@ static bool valid_runtime_position(const GameState *gs, int level,
            type != CELL_DOOR_LOCKED && !captive_iris_is_locked(type);
 }
 
+static bool valid_gm_source_metadata(const MapCell *cell, bool carving);
+
+/* A brush can change the cell beneath an already placed party or actor.
+ * Preserve that position across saves even when the new code blocks entry. */
+static bool valid_carved_position(const GameState *gs, int level, int x, int y) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
+        gs->captive_runtime.return_clock.phase < 2u || level != 0 ||
+        x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return false;
+    const MapCell *cell = &gs->levels[level].cells[y][x];
+    if (cell->gm_source_type == UINT16_MAX || !valid_gm_source_metadata(cell, true))
+        return false;
+    uint8_t original = captive_gm_translate_cell((uint8_t)cell->gm_source_type,
+        (uint8_t)(cell->gm_source_type >> 8u), cell->gm_selector) & 0x7fu;
+    return original != (cell->captive_code & 0x7fu) &&
+        !captive_gm_output_cell_is_blocked(original);
+}
+
 static bool valid_party_position(const GameState *gs, int level, int x, int y) {
     if (valid_runtime_position(gs, level, x, y)) return true;
+    if (valid_carved_position(gs, level, x, y)) return true;
     if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_step_records.valid ||
         level < 0 || level >= gs->num_levels || level >= MAX_LEVELS ||
         x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return false;
@@ -965,6 +983,7 @@ static bool valid_party_position(const GameState *gs, int level, int x, int y) {
 
 static bool valid_creature_position(const GameState *gs, int level, int x, int y) {
     if (valid_runtime_position(gs, level, x, y)) return true;
+    if (valid_carved_position(gs, level, x, y)) return true;
     return gs && level >= 0 && level < gs->num_levels && level < MAX_LEVELS &&
            x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT &&
            captive_gm_is_wall_spawn_cell(&gs->levels[level].cells[y][x]);
@@ -1509,8 +1528,6 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
             creature->hp > creature->hp_max || creature->damage_min < 0 ||
             creature->damage_max < creature->damage_min ||
             creature->defense < 0 ||
-            !valid_creature_position(restored, creature->level,
-                                    creature->x, creature->y) ||
             !valid_creature_runtime_state(creature)) {
             LOAD_FAIL();
         }
@@ -1637,7 +1654,9 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                         restored->captive_runtime_active &&
                         restored->captive_runtime.return_clock.phase >= 2u)) LOAD_FAIL();
     for (int i = 0; i < restored_creatures.num_creatures; ++i)
-        if (!valid_creature_placement(&restored_creatures, i, restored->current_level,
+        if (!valid_creature_position(restored, restored_creatures.creatures[i].level,
+                restored_creatures.creatures[i].x, restored_creatures.creatures[i].y) ||
+            !valid_creature_placement(&restored_creatures, i, restored->current_level,
                 restored->party_x, restored->party_y, restored->captive_runtime_active == 1u))
             LOAD_FAIL();
     if (hdr.num_levels == 0 && state_size != SAVE_STATE_BLOCK_SIZE &&

@@ -1132,3 +1132,11 @@ The original GM provenance is retained. Loading validates the cells after
 reading the clock, and rejects unrelated mutations. The brush value 26
 is permitted wherever the live brush has stamped a cell. Its exact footprint
 is not authenticated by this validation.
+
+The phase-three route diagnostic exercises the native click gate, entry
+countdown and first brush step on a copied generated map. With an isolated
+save directory it round-trips both checkpoints. Save validation permits an
+already occupied cell to become blocked by a verified carving change when
+the original GM cell was traversable. The movement gate remains unchanged.
+The diagnostic positions the party beside a real map marker directly and
+does not establish that the marker is reachable through ordinary play.
