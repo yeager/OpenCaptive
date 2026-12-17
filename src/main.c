@@ -2018,7 +2018,8 @@ static bool captive_native_start_carving(GameState *gs, int canvas_x, int canvas
     return true;
 }
 
-static bool captive_native_carving_tick(GameState *gs, uint16_t *view_frame) {
+static bool captive_native_carving_tick(GameState *gs, const CaptiveDungeonBridge *bridge,
+                                         uint16_t *view_frame) {
     if (view_frame) *view_frame = 0u;
     CaptiveDungeonRuntime *runtime = &gs->captive_runtime;
     CaptiveNavigationReturnClock previous = runtime->return_clock;
@@ -2032,14 +2033,14 @@ static bool captive_native_carving_tick(GameState *gs, uint16_t *view_frame) {
          * Use the authenticated module's adjacent bytes for boundary reads.
          * Live changes to this adjacent region remain to be verified. */
         size_t tail = 0x0e3fu * 16u + 0x8cb3u;
-        if (captive_dungeon_bridge && captive_dungeon_bridge->initialized &&
+        if (bridge && bridge->initialized &&
             captive_runtime_module && base + 24u <= captive_runtime_module_size &&
             tail + 32u <= captive_runtime_module_size) {
             uint16_t directions[12], special[8];
             for (unsigned i = 0u; i < 12u; ++i)
                 directions[i] = (uint16_t)(captive_runtime_module[base + 2u*i] |
                     ((uint16_t)captive_runtime_module[base + 2u*i + 1u] << 8u));
-            const uint8_t *header = captive_dungeon_bridge->work.b;
+            const uint8_t *header = bridge->work.b;
             for (unsigned i = 0u; i < 8u; ++i)
                 special[i] = (uint16_t)(header[16u + 2u*i] |
                     ((uint16_t)header[17u + 2u*i] << 8u));
@@ -2090,7 +2091,7 @@ static CaptiveDungeonBridgeResult captive_native_transition_tick(GameState *gs,
     }
     CaptiveDungeonBridgeResult result = game_state_captive_runtime_advance_tick(gs, bridge,
         captive_runtime_module, captive_runtime_module_size, source_high, step, actors);
-    if (result == CAPTIVE_BRIDGE_DONE && !captive_native_carving_tick(gs, view_frame)) {
+    if (result == CAPTIVE_BRIDGE_DONE && !captive_native_carving_tick(gs, bridge, view_frame)) {
         *transition_failed = true;
         result = CAPTIVE_BRIDGE_INVALID;
     }
@@ -4431,7 +4432,7 @@ static bool captive_check_native_carving(const GameState *gs,
                         probe->captive_runtime.return_position)) continue;
                 ok = true;
                 for (unsigned tick = 0u; tick < 100u && ok; ++tick)
-                    ok = captive_native_carving_tick(probe, NULL);
+                    ok = captive_native_carving_tick(probe, NULL, NULL);
                 ok = ok && probe->captive_runtime.return_clock.phase == 2u &&
                     probe->captive_runtime.return_clock.countdown == 0u;
                 for (int cy = 0; cy < MAP_HEIGHT && ok; ++cy)
@@ -4450,13 +4451,11 @@ static bool captive_check_native_carving(const GameState *gs,
                 }
                 if (ok) {
                     CaptiveDungeonBridge *local = calloc(1u, sizeof(*local));
-                    CaptiveDungeonBridge *previous = captive_dungeon_bridge;
                     if (!local) ok = false;
                     else {
                         captive_gm_generate(&local->work, probe->captive_gm_ax,
                             probe->captive_gm_bx, probe->captive_gm_cx, probe->captive_gm_dx);
                         local->initialized = true;
-                        captive_dungeon_bridge = local;
                         /* Force an invalid entry target after a normal scan.
                          * The live tick must restore all three state objects. */
                         GameState *before = malloc(sizeof(*before));
@@ -4491,7 +4490,7 @@ static bool captive_check_native_carving(const GameState *gs,
                         free(before);
                         free(bridge_before);
                         for (unsigned tick = 0u; tick < 14u && ok; ++tick)
-                            ok = captive_native_carving_tick(probe, NULL);
+                            ok = captive_native_carving_tick(probe, local, NULL);
                         ok = ok && (probe->captive_runtime.return_clock.phase == 2u ||
                                     probe->captive_runtime.return_clock.phase == 3u) &&
                             probe->captive_runtime.return_clock.countdown == 0u &&
@@ -4509,7 +4508,7 @@ static bool captive_check_native_carving(const GameState *gs,
                                 }
                                 visited[at] = true;
                                 for (unsigned tick = 0u; tick < 14u && ok; ++tick)
-                                    ok = captive_native_carving_tick(probe, NULL);
+                                    ok = captive_native_carving_tick(probe, local, NULL);
                                 if (!ok) fprintf(stderr, "Native carving sequence stopped at step %u, position %04x\n", steps, pos);
                                 ++steps;
                             }
@@ -4664,7 +4663,7 @@ static bool captive_check_native_carving(const GameState *gs,
                                     if (ok) {
                                         uint16_t frame = 0u;
                                         probe->captive_runtime.return_clock.countdown = 195u;
-                                        ok = captive_native_carving_tick(probe, &frame) &&
+                                        ok = captive_native_carving_tick(probe, local, &frame) &&
                                             frame == 1u &&
                                             probe->captive_runtime.return_clock.countdown == 196u;
                                         if (ok) {
@@ -4729,7 +4728,6 @@ static bool captive_check_native_carving(const GameState *gs,
                                 }
                             }
                         }
-                        captive_dungeon_bridge = previous;
                         free(local);
                     }
                 }
@@ -4755,8 +4753,10 @@ static bool captive_check_native_step(GameState *walk, int dx, int dy,
     if (!captive_runtime_module || scratch >= captive_runtime_module_size) return false;
     do {
         CaptiveDungeonRuntimeStep event;
-        if (game_state_captive_runtime_advance_tick(walk, bridge, captive_runtime_module,
-                captive_runtime_module_size, captive_runtime_module[scratch], &event, actors)
+        uint16_t frame;
+        bool transition_failed;
+        if (captive_native_transition_tick(walk, bridge, actors, &event,
+                captive_runtime_module[scratch], &frame, &transition_failed)
             != CAPTIVE_BRIDGE_DONE) {
             fprintf(stderr, "Native live walk stopped at (%d,%d), tick %u\n",
                     walk->party_x, walk->party_y, (unsigned)walk->tick);
@@ -4873,9 +4873,10 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                 break;
             }
             CaptiveDungeonRuntimeStep event;
-            result = game_state_captive_runtime_advance_tick(waited, bridge,
-                captive_runtime_module, captive_runtime_module_size,
-                captive_runtime_module[scratch], &event, moving);
+            uint16_t frame;
+            bool transition_failed;
+            result = captive_native_transition_tick(waited, bridge, moving, &event,
+                captive_runtime_module[scratch], &frame, &transition_failed);
             if (result != CAPTIVE_BRIDGE_DONE) break;
             ++ticks;
             game_state_tick_move_cooldown(waited);

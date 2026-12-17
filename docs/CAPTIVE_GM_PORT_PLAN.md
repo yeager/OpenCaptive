@@ -1381,3 +1381,8 @@ and reports the elapsed ticks and bridge result. In the local data, point 68
 stopped at an event after 33 ticks. Points 108 and 136 remained blocked
 through 256 ticks. These bounded observations leave the three return walks
 unverified. The diagnostic uses a copy of the game state.
+
+The live walk now uses the same transactional transition tick as the game.
+Carving reads the bridge supplied to that tick, so isolated diagnostics use
+their own generated map header without changing the live bridge. The
+first-base carving check verifies rollback and a 452-tick reentry simulation.
