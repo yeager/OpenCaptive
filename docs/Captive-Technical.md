@@ -3837,3 +3837,11 @@ An active native dungeon now applies the CAPPO cell-code movement gate even
 when a cell has no GM provenance. This includes directional codes and live
 markers. Legacy maps without an active runtime retain their previous behavior.
 The movement tests cover both modes.
+
+### Loading at the setup target
+
+When a native dungeon checkpoint is loaded on the phase-one setup target,
+presentation restoration attempts the same staged handoff used on movement.
+A failed handoff retains the loaded state and can be retried with Enter.
+The save/load test checks the target and resulting generated map on both
+sides of a round trip.

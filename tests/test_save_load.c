@@ -1987,6 +1987,27 @@ static void test_v13_save_compatibility(void) {
              MAP_CELL_FLAG_VISITED));
 }
 
+static void test_setup_target_checkpoint(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
+    saved.captive_route_index = 1u;
+    assert(game_state_relocate_party(&saved, saved.captive_setup_x, saved.captive_setup_y));
+    assert(game_state_captive_setup_pending(&saved));
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(game_state_captive_setup_pending(&loaded));
+    assert(game_state_captive_advance_setup(&saved));
+    assert(game_state_captive_advance_setup(&loaded));
+    assert(saved.captive_gm_cx == 0u && loaded.captive_gm_cx == 0u);
+    assert(saved.party_x == loaded.party_x && saved.party_y == loaded.party_y);
+    assert(memcmp(&saved.levels[0], &loaded.levels[0], sizeof(saved.levels[0])) == 0);
+    assert(!game_state_captive_setup_pending(&loaded));
+}
+
 static void test_live_passage_cell_round_trip(void) {
     static GameState saved, loaded;
     for (unsigned variant = 0u; variant < 4u; ++variant) {
@@ -2205,6 +2226,7 @@ int main(void) {
     test_captive_auxiliary_reveal_round_trip();
     test_captive_door_interaction_round_trip();
     test_mixed_group_binding_round_trip();
+    test_setup_target_checkpoint();
     test_live_passage_cell_round_trip();
     test_dungeon_runtime_round_trip();
     test_captive_waypoint_round_trip();

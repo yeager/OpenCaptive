@@ -2150,11 +2150,18 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
 /* Loading can cross between navigation and dungeon views. Restore the
  * presentation for the loaded state regardless of the originating view. */
 static void restore_loaded_game_presentation(GameState *gs,
-    const CreatureList *actors, Automap *automap_state) {
+    CreatureList *actors, PuzzleList *level_puzzles, Automap *automap_state) {
     /* Input repeats and pause diagnostics belong to the previous session. */
     ++captive_input_reset_generation;
     captive_event_pause = false;
     captive_event_pause_position = 0u;
+    /* A checkpoint can be saved on the setup target before the handoff.
+     * Resume the same staged transition that movement normally triggers. */
+    if (gs && gs->mode == STATE_GAME && !captive_live_session_active &&
+        game_state_captive_setup_pending(gs) &&
+        !captive_native_advance_setup(gs, actors, level_puzzles, automap_state))
+        msg_push(_("Unable to load the next dungeon phase. Press Enter to retry."),
+                 0xFFFFFF44);
     captive_restore_landing_recovery(gs, actors);
     if (gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT) {
         captive_holamap_reset(gs);
@@ -2178,7 +2185,7 @@ static void captive_navigation_quick_io(GameState *gs, CreatureList *creatures,
         : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
           load_game(gs, creatures, puzzles, path);
     if (ok && !saving)
-        restore_loaded_game_presentation(gs, creatures, automap);
+        restore_loaded_game_presentation(gs, creatures, puzzles, automap);
     captive_show_save_notice(ok
         ? (saving ? _("Game saved") : _("Game loaded"))
         : (saving ? _("Could not save game") : _("Could not load game")),
@@ -5059,7 +5066,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 captive_show_save_notice(_("Could not load game"), 0xFFFF4444);
                 return;
             }
-            restore_loaded_game_presentation(gs, &creatures, automap_state);
+            restore_loaded_game_presentation(gs, &creatures, &puzzles, automap_state);
             captive_show_save_notice(_("Game loaded"), 0xFFFFFF44);
             return;
         }
@@ -7558,7 +7565,7 @@ int main(int argc, char *argv[]) {
                                     &menu, &gs, &creatures, &puzzles,
                                     &continue_slot, &used_fallback);
                                 if (loaded) {
-                                    restore_loaded_game_presentation(&gs, &creatures, &automap_state);
+                                    restore_loaded_game_presentation(&gs, &creatures, &puzzles, &automap_state);
                                     quicksave_slot = continue_slot;
                                     if (used_fallback)
                                         captive_show_save_notice(_("Another valid save loaded"), 0xFFFFFF44);
@@ -8368,7 +8375,7 @@ int main(int argc, char *argv[]) {
                             : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
                               load_game(&gs, &creatures, &puzzles, path);
                         if (ok && !saving) {
-                            restore_loaded_game_presentation(&gs, &creatures, &automap_state);
+                            restore_loaded_game_presentation(&gs, &creatures, &puzzles, &automap_state);
                         }
                         captive_show_save_notice(ok
                             ? (saving ? _("Game saved") : _("Game loaded"))
