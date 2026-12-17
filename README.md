@@ -41,6 +41,9 @@ Holomap saves restore the ship, discoveries, and map view.
 Click within the map to center that location on the nearest keyboard
 pan step. Use the arrow keys to refine the position and keypad 1/3 to zoom.
 The mouse wheel also zooms when the pointer is over the native map.
+Press Tab or Shift+Tab to cycle through discovered landing points. This native
+convenience zooms to a selectable point. During probe selection, Tab still
+cycles the carried probes.
 Native flight advances at the measured 74 ms cadence. After a long host stall,
 it discards excess pending ticks to keep the interface responsive.
 Press P in the native holomap to select a carried planet probe, then

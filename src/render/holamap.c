@@ -394,6 +394,25 @@ bool holamap_focus_landing_route(Holamap *hm, uint16_t point_index) {
     return false;
 }
 
+bool holamap_focus_next_route(Holamap *hm, uint16_t after, bool reverse,
+                              uint16_t *point_index) {
+    if (!hm || !point_index || after > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT)
+        return false;
+    unsigned index = after;
+    for (unsigned count = 0u; count < CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT; ++count) {
+        if (reverse)
+            index = index <= 1u ? CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT : index - 1u;
+        else
+            index = index >= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT ? 1u : index + 1u;
+        if (holamap_focus_landing_route(hm, (uint16_t)index)) {
+            hm->flight_target_index = UINT16_MAX;
+            *point_index = (uint16_t)index;
+            return true;
+        }
+    }
+    return false;
+}
+
 
 bool holamap_set_flight_target(Holamap *hm) {
     if (!hm) return false;

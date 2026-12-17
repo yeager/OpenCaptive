@@ -77,6 +77,10 @@ bool holamap_focus_discovery(Holamap *hm, uint8_t marker_type);
 /* Zoom and pan to a specific discovered landing point. Leaves the view
  * unchanged if the point cannot pass CAPPO's landing gate. */
 bool holamap_focus_landing_route(Holamap *hm, uint16_t point_index);
+/* Browse discovered, selectable landing points in either direction. A zero
+ * starting index begins at the corresponding end of the point table. */
+bool holamap_focus_next_route(Holamap *hm, uint16_t after, bool reverse,
+                              uint16_t *point_index);
 void holamap_set_reference_navigation_points(
     Holamap *hm, const CaptiveNavigationPointSets *points);
 /* Restore the view and its rendering state. Older saves lack the symbol gate

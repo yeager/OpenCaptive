@@ -360,6 +360,35 @@ static void test_focus_landing_at_pan_lattice_boundary(void) {
     assert(holamap_landing_point_under_cursor(&hm, 1u));
 }
 
+static void test_browse_discovered_routes(void) {
+    Holamap hm;
+    CaptiveNavigationPointSets points = {0};
+    holamap_init(&hm, 1u);
+    points.set_a[0] = (CaptiveNavigationPoint){-512, -4608};
+    points.metadata_a[0] = (CaptiveNavigationPointMetadata){
+        .marker_x = 15, .marker_y = 15, .type = 1};
+    points.set_b[0] = (CaptiveNavigationPoint){-1024, -4608};
+    points.metadata_b[0] = (CaptiveNavigationPointMetadata){
+        .marker_x = 15, .marker_y = 15, .type = 2};
+    holamap_set_navigation_points(&hm, &points);
+    holamap_set_discovery_mask(&hm, 3u);
+    uint16_t index = 0u;
+    assert(holamap_focus_next_route(&hm, 0u, false, &index) && index == 1u);
+    assert(holamap_landing_point_under_cursor(&hm, index));
+    assert(holamap_focus_next_route(&hm, index, false, &index) && index == 51u);
+    assert(holamap_landing_point_under_cursor(&hm, index));
+    assert(holamap_focus_next_route(&hm, index, false, &index) && index == 1u);
+    assert(holamap_focus_next_route(&hm, index, true, &index) && index == 51u);
+    holamap_set_discovery_mask(&hm, 1u);
+    assert(holamap_focus_next_route(&hm, 1u, false, &index) && index == 1u);
+    holamap_set_discovery_mask(&hm, 0u);
+    CaptiveDosNavigationState before = hm.navigation;
+    assert(!holamap_focus_next_route(&hm, 1u, false, &index));
+    assert(hm.navigation.x == before.x && hm.navigation.y == before.y &&
+           hm.navigation.scale == before.scale);
+    assert(!holamap_focus_next_route(&hm, 151u, false, &index));
+}
+
 static void test_landing_label_uses_discovery_and_point_index(void) {
     Holamap hm;
     CaptiveNavigationPointSets points = {0};
@@ -1197,6 +1226,7 @@ int main(int argc, char **argv) {
     test_landing_target_resolves_set_b_and_duplicate_precedence();
     test_focus_selected_landing_route();
     test_focus_landing_at_pan_lattice_boundary();
+    test_browse_discovered_routes();
     test_landing_label_uses_discovery_and_point_index();
     test_probe_focus_follows_zoom_until_manual_pan();
     test_probe_focus_prefers_selectable_point();

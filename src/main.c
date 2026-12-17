@@ -3549,6 +3549,12 @@ static bool captive_native_additional_route_check(
         focused_route.navigation.scale != 0u ||
         !holamap_landing_point_under_cursor(&focused_route, index))
         return captive_route_check_failure(index, "selected landing focus failed");
+    Holamap browsed_route = captive_holamap;
+    uint16_t browsed_index = 0u;
+    if (!holamap_focus_next_route(&browsed_route, (uint16_t)(index - 1u), false,
+                                  &browsed_index) || browsed_index != index ||
+        !holamap_landing_point_under_cursor(&browsed_route, index))
+        return captive_route_check_failure(index, "discovered route browse failed");
     bool selected = false;
     int factor = a ? 2 : 1;
     for (int rx = 0; rx <= 8 && !selected; ++rx) {
@@ -8496,6 +8502,15 @@ int main(int argc, char *argv[]) {
                                 if (captive_probe_droid >= 0 && !event.key.repeat)
                                     (void)game_state_next_planet_probe(
                                         &gs, &captive_probe_droid, &captive_probe_slot);
+                                else if (!captive_live_session_active && !event.key.repeat) {
+                                    uint16_t current = 0u, next;
+                                    (void)holamap_landing_target_under_cursor(
+                                        &captive_holamap, &current);
+                                    if (!holamap_focus_next_route(&captive_holamap, current,
+                                            (event.key.mod & SDL_KMOD_SHIFT) != 0, &next))
+                                        msg_push(_("No discovered landing point available"),
+                                                 0xFFFFFF44);
+                                }
                                 break;
                             case SDLK_UP:
                             case SDLK_W:
