@@ -46,19 +46,26 @@ def main():
          *map(str, args.params)]).split()))
     if len(native) != (64 * 32 * 4 if args.all_cells else 4) or any(n not in (0, 1) for n in native):
         raise ValueError("invalid native landing classification")
-    image = unpack_lzexe(args.cappo_exe.read_bytes())
+    image = bytearray(unpack_lzexe(args.cappo_exe.read_bytes()))
     if image[0x6284:0x6288] != bytes.fromhex("53518aeb"):
         raise ValueError("unexpected CAPPO movement helper")
+    if image[0x233f:0x2342] != bytes.fromhex("b83f0e"):
+        raise ValueError("unexpected CAPPO record segment load")
+    if image[0x4b8a:0x4b95] != bytes.fromhex("bf975eb92800b8fffff3ab"):
+        raise ValueError("unexpected CAPPO record initialization")
+    # Relocate the record segment to DS and reproduce its fresh FFFF fill.
+    image[0x2340:0x2342] = bytes.fromhex("0030")
     cpu = Uc(UC_ARCH_X86, UC_MODE_16)
     cpu.mem_map(0, 0x200000)
-    cpu.mem_write(0x10000, image)
+    cpu.mem_write(0x10000, bytes(image))
     data = 0x30000
+    cpu.mem_write(data + 0x5e97, bytes([0xff]) * 80)
     cpu.mem_write(data + 0x8CFD, struct.pack("<H", 3))
     cpu.mem_write(data + 0x7CB3, cells)
     for reg, value in ((UC_X86_REG_CS, 0x1000), (UC_X86_REG_DS, 0x3000),
                        (UC_X86_REG_SS, 0x9000), (UC_X86_REG_EFLAGS, 2)):
         cpu.reg_write(reg, value)
-    differences = passages = unresolved = checked = landing_differences = 0
+    differences = passages = record_steps = checked = landing_differences = 0
     differing_codes = Counter()
     original_blocks = [True] * (64 * 32 * 4) if args.setup_connectivity else None
     origins = ((px, py) for py in range(32) for px in range(64)) if args.all_cells else [(x, y)]
@@ -70,8 +77,7 @@ def main():
         if 0 <= nx < 64 and 0 <= ny < 32:
             code = cells[ny * 64 + nx] & 0x7F
             if code == 0x1B or 0x50 <= code <= 0x5F:
-                unresolved += 1
-                continue
+                record_steps += 1
         cpu.mem_write(0x9FFFC, b"\x00\x70")
         for reg, value in ((UC_X86_REG_SP, 0xFFFC), (UC_X86_REG_CX, x),
                            (UC_X86_REG_BX, y), (UC_X86_REG_DX, direction),
@@ -96,7 +102,7 @@ def main():
             differing_codes[code] += 1
         checked += 1
     print(f"{'Map' if args.all_cells else 'Landing'} directions checked={checked}, original passages={passages}, "
-          f"differences={differences}, unresolved={unresolved}")
+          f"differences={differences}, fresh-record steps={record_steps}")
     connectivity_difference = False
     if original_blocks is not None:
         if not (0 <= waypoint[0] < 64 and 0 <= waypoint[1] < 32):
@@ -129,7 +135,7 @@ def main():
         print("Differing destination codes: " + ", ".join(
             f"{code:02x}={count}" for code, count in sorted(differing_codes.items())))
         print(f"Differences entering the GM landing marker: {landing_differences}")
-    return int(differences != 0 or unresolved != 0 or connectivity_difference)
+    return int(differences != 0 or connectivity_difference)
 
 
 if __name__ == "__main__":

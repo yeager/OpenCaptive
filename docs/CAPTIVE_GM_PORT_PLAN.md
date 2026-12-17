@@ -1062,3 +1062,9 @@ Party-position validation uses the live marker underlay for GM cells in an
 active dungeon. This permits restoring a party on a record-dependent wall cell
 whose original GM marker was cleared during play. A round-trip test covers
 this case using synthetic GM metadata.
+
+The landing-step comparison now initializes CAPPO's relocated position
+records with the original fresh-state FFFF fill. Record-dependent cells
+are included in the comparison instead of being skipped. The sampled
+generated maps contained no such destination steps; the separate
+`verify_captive_step_records.py` check exercises synthetic record states.
