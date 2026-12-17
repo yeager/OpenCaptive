@@ -7747,10 +7747,45 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 95u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 95u && gs.mode == STATE_GAME &&
+                       gs.move_cooldown == 0u &&
                        strcmp(captive_save_notice, _("Game loaded")) == 0) {
+                if (gs.paused || gs.party_x != captive_flow_check_saved_x ||
+                    gs.party_y != captive_flow_check_saved_y) {
+                    fprintf(stderr, "Paused save did not restore playable position\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                static const int vx[] = {0, 1, 0, -1}, vy[] = {-1, 0, 1, 0};
+                static const SDL_Keycode keys[] = {SDLK_W, SDLK_E, SDLK_S, SDLK_Q};
+                int direction = -1;
+                for (int d = 0; d < 4; ++d) {
+                    int absolute = (gs.party_dir + d) & 3;
+                    int x = gs.party_x + vx[absolute], y = gs.party_y + vy[absolute];
+                    if (game_state_can_move_party(&gs, vx[absolute], vy[absolute]) &&
+                        !combat_cell_occupied(&creatures, gs.current_level, x, y)) {
+                        direction = d;
+                        captive_flow_check_next_x = x;
+                        captive_flow_check_next_y = y;
+                        break;
+                    }
+                }
+                if (direction < 0) {
+                    fprintf(stderr, "Loaded dungeon has no traversable neighbor\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                pushed = captive_flow_push_keys(&keys[direction], 1u);
+                if (pushed) captive_flow_check_stage = 98u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 98u && gs.mode == STATE_GAME &&
+                       !gs.paused && gs.party_x == captive_flow_check_next_x &&
+                       gs.party_y == captive_flow_check_next_y) {
                 quicksave_slot = captive_flow_previous_slot;
                 custom.quicksave = captive_flow_previous_quicksave;
-                printf("Flow check: setup handoff, dungeon movement and pause save/load verified\n");
+                printf("Flow check: setup handoff, dungeon movement and pause save/load "
+                       "with resumed movement verified\n");
                 running = false;
                 exit_status = 0;
                 break;
