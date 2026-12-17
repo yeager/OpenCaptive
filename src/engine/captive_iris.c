@@ -146,15 +146,11 @@ bool captive_iris_press_code(MapCell *cell, unsigned corner,
 }
 
 bool captive_iris_press(MapCell *cell, unsigned corner) {
-    /* Index 8 corresponds to the documented first-base walkthrough order.
-     * The index for other bases must come from their runtime records. */
+    if (!cell || !cell->captive_iris_index || cell->captive_iris_index > 24u)
+        return false;
+    unsigned index = cell->captive_iris_index - 1u;
+    uint16_t record = (uint16_t)(((index & 15u) << 12u) | (index >> 4u));
     uint8_t sequence[4];
-    uint16_t record = 0x8000u;
-    if (cell && cell->captive_iris_index) {
-        unsigned index = cell->captive_iris_index - 1u;
-        if (index >= 24u) return false;
-        record = (uint16_t)(((index & 15u) << 12u) | (index >> 4u));
-    }
     return captive_iris_sequence_from_record(record, sequence) &&
            captive_iris_press_code(cell, corner, sequence);
 }

@@ -998,3 +998,7 @@ cell provenance, the loader restores an index from the regenerated map only
 when the saved cell has matching source, selector and raw code and remains
 an iris. Other cells retain no index. A version-16 fixture verifies that a
 partially entered panel can be completed after loading.
+
+The iris input API also requires a valid imported index. An unindexed panel
+cannot silently use the first-base combination. Callers with an explicitly
+supplied sequence can use the separate sequence API.

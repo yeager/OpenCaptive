@@ -145,6 +145,11 @@ static void test_first_base_iris_native_sequence(void) {
         .gm_selector = 0u,
     };
     assert(captive_iris_mark_locked(&cell));
+    CellType before = cell.type;
+    assert(!captive_iris_press(&cell, 0u) && cell.type == before);
+    cell.captive_iris_index = 25u;
+    assert(!captive_iris_press(&cell, 0u) && cell.type == before);
+    cell.captive_iris_index = 9u;
     assert(captive_iris_is_locked(cell.type));
 
     /* A repeated corner clears the panel before the valid sequence. */
@@ -171,6 +176,7 @@ static void test_first_base_iris_native_sequence(void) {
     gs->party_y = 4;
     MapCell *iris = &gs->levels[0].cells[4][3];
     iris->type = CELL_IRIS_OPEN;
+    iris->captive_iris_index = 9u;
     assert(!captive_iris_press_at(gs, 3, 4, 0));
     assert(captive_iris_is_open(iris->type));
     gs->party_x = 2;

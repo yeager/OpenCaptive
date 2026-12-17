@@ -25,7 +25,7 @@ bool captive_iris_restore_record(MapCell *cell, uint16_t record, bool open);
 
 /* corner order is the original game's row-major button numbering:
  * top-left=0, top-right=1, bottom-left=2, bottom-right=3. The Mission 0001
- * code is TL, BL, TR, BR. */
+ * code is TL, BL, TR, BR. The panel must have a valid imported index. */
 bool captive_iris_press(MapCell *cell, unsigned corner);
 
 /* Apply a supplied four-corner permutation. The caller must provide the
