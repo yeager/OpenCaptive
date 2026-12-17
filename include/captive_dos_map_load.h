@@ -74,6 +74,12 @@ int captive_gm_build_level_with_return_target(DungeonLevel *out,
     const CaptiveDosGmParams *params, bool at_landing, int *x, int *y,
     uint16_t *return_target);
 
+/* Read the setup waypoint from the same GM work buffer as the map.
+ * Rejects an out-of-bounds waypoint before the caller publishes the map. */
+int captive_gm_build_level_with_waypoint(DungeonLevel *out,
+    const CaptiveDosGmParams *params, bool at_landing, int *x, int *y,
+    uint16_t *return_target, int *waypoint_x, int *waypoint_y);
+
 /* CAPPO's first dungeon waypoint comes from the GM header words at
  * 3068/306A. It is distinct from the landing marker and north boundary. */
 bool captive_gm_dungeon_waypoint(const CaptiveDosGmParams *params, int *x, int *y);

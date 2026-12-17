@@ -1245,3 +1245,11 @@ The carved map remains live during return phase four. Save validation
 accepts the same recorded map changes in that phase as in phases two
 and three. The save test checks a round trip during phase four and still
 rejects changes outside the accepted set.
+
+### Setup waypoint handoff
+
+The selector-two map and its setup waypoint now come from the same
+generated GM work buffer. An invalid waypoint or allocation failure rejects
+the staged handoff before the active map changes. Tests compare the map,
+entry, return target and waypoint with the separate query for both landing
+and ordinary entry.

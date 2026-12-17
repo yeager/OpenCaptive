@@ -55,7 +55,8 @@ static int build_level_with_positions(DungeonLevel *out,
                                        const CaptiveDosGmParams *params,
                                        int *entry_x, int *entry_y,
                                        int *landing_x, int *landing_y,
-                                       uint16_t *return_target) {
+                                       uint16_t *return_target,
+                                       int *waypoint_x, int *waypoint_y) {
     if (!out || !params)
         return -1;
     CaptiveGmWork *w = (CaptiveGmWork *)malloc(sizeof(*w));
@@ -119,6 +120,16 @@ static int build_level_with_positions(DungeonLevel *out,
         if (landing_x) *landing_x = (int)lx;
         if (landing_y) *landing_y = (int)ly;
     }
+    if (waypoint_x && waypoint_y) {
+        unsigned wx = captive_gm_wget(w, 0x3068u);
+        unsigned wy = captive_gm_wget(w, 0x306Au);
+        if (wx >= MAP_WIDTH || wy >= MAP_HEIGHT) {
+            free(w);
+            return -1;
+        }
+        *waypoint_x = (int)wx;
+        *waypoint_y = (int)wy;
+    }
     if (return_target) *return_target = captive_gm_wget(w, 0x0020u);
     free(w);
     return 0;
@@ -127,14 +138,14 @@ static int build_level_with_positions(DungeonLevel *out,
 int captive_gm_build_level_with_params(DungeonLevel *out,
                                        const CaptiveDosGmParams *params,
                                        int *entry_x, int *entry_y) {
-    return build_level_with_positions(out, params, entry_x, entry_y, NULL, NULL, NULL);
+    return build_level_with_positions(out, params, entry_x, entry_y, NULL, NULL, NULL, NULL, NULL);
 }
 
 int captive_gm_build_level_with_landing(DungeonLevel *out,
                                         const CaptiveDosGmParams *params,
                                         int *landing_x, int *landing_y) {
     if (!landing_x || !landing_y) return -1;
-    return build_level_with_positions(out, params, NULL, NULL, landing_x, landing_y, NULL);
+    return build_level_with_positions(out, params, NULL, NULL, landing_x, landing_y, NULL, NULL, NULL);
 }
 
 int captive_gm_build_level_with_return_target(DungeonLevel *out,
@@ -142,8 +153,19 @@ int captive_gm_build_level_with_return_target(DungeonLevel *out,
     uint16_t *return_target) {
     if (!x || !y || !return_target) return -1;
     return at_landing
-        ? build_level_with_positions(out, params, NULL, NULL, x, y, return_target)
-        : build_level_with_positions(out, params, x, y, NULL, NULL, return_target);
+        ? build_level_with_positions(out, params, NULL, NULL, x, y, return_target, NULL, NULL)
+        : build_level_with_positions(out, params, x, y, NULL, NULL, return_target, NULL, NULL);
+}
+
+int captive_gm_build_level_with_waypoint(DungeonLevel *out,
+    const CaptiveDosGmParams *params, bool at_landing, int *x, int *y,
+    uint16_t *return_target, int *waypoint_x, int *waypoint_y) {
+    if (!x || !y || !return_target || !waypoint_x || !waypoint_y) return -1;
+    return at_landing
+        ? build_level_with_positions(out, params, NULL, NULL, x, y, return_target,
+                                     waypoint_x, waypoint_y)
+        : build_level_with_positions(out, params, x, y, NULL, NULL, return_target,
+                                     waypoint_x, waypoint_y);
 }
 
 static bool captive_gm_header_position(const CaptiveDosGmParams *params,

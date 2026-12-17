@@ -2671,6 +2671,31 @@ static void test_captive_landing_preserves_campaign_and_handoff(void) {
     free(gs);
 }
 
+static void test_captive_generated_waypoint_matches_map(void) {
+    DungeonLevel *a = malloc(sizeof(*a)), *b = malloc(sizeof(*b));
+    assert(a && b);
+    const CaptiveDosGmParams params = {0u, 0u, 2u, 0u};
+    int expected_x, expected_y;
+    assert(captive_gm_dungeon_waypoint(&params, &expected_x, &expected_y));
+    for (unsigned landing = 0u; landing < 2u; ++landing) {
+        int ax, ay, bx, by, wx, wy;
+        uint16_t at, bt;
+        assert(captive_gm_build_level_with_return_target(a, &params, landing != 0u,
+            &ax, &ay, &at) == 0);
+        assert(captive_gm_build_level_with_waypoint(b, &params, landing != 0u,
+            &bx, &by, &bt, &wx, &wy) == 0);
+        assert(ax == bx && ay == by && at == bt);
+        assert(wx == expected_x && wy == expected_y);
+        assert(memcmp(a, b, sizeof(*a)) == 0);
+    }
+    int x, y, wx, wy;
+    uint16_t target;
+    assert(captive_gm_build_level_with_waypoint(a, &params, true, &x, &y,
+        &target, NULL, &wy) != 0);
+    free(a);
+    free(b);
+}
+
 static void test_captive_return_requires_waypoint(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs);
@@ -2680,6 +2705,7 @@ static void test_captive_return_requires_waypoint(void) {
     int x, y;
     assert(captive_gm_dungeon_waypoint(&params, &x, &y));
     assert(x == 22 && y == 22);
+    assert(gs->captive_setup_x == x && gs->captive_setup_y == y);
     assert(!game_state_captive_return_ready(gs));
     gs->captive_route_index = 1u;
     assert(game_state_relocate_party(gs, x, y));
@@ -2854,6 +2880,7 @@ int main(void) {
     test_optional_local_cappo_handoff();
     test_captive_probe_discovery();
     test_captive_landing_recovery_uses_generated_position();
+    test_captive_generated_waypoint_matches_map();
     test_captive_return_requires_waypoint();
     test_captive_setup_transition();
     test_captive_landing_uses_gm_marker();

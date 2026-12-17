@@ -210,8 +210,12 @@ static bool new_captive_mission_with_gm(
     int entry_x = -1, entry_y = -1;
     uint16_t return_target;
     CaptiveDosGmParams params = {ax, bx, cx, dx};
-    int result = captive_gm_build_level_with_return_target(
-        generated, &params, at_landing, &entry_x, &entry_y, &return_target);
+    int setup_x = -1, setup_y = -1;
+    int result = cx == 2u
+        ? captive_gm_build_level_with_waypoint(generated, &params, at_landing,
+            &entry_x, &entry_y, &return_target, &setup_x, &setup_y)
+        : captive_gm_build_level_with_return_target(
+            generated, &params, at_landing, &entry_x, &entry_y, &return_target);
     if (result == 0 && at_landing && entry_x >= 0 && entry_x < MAP_WIDTH &&
         entry_y >= 0 && entry_y < MAP_HEIGHT) {
         generated->cells[entry_y][entry_x].type = CELL_FLOOR;
@@ -224,9 +228,6 @@ static bool new_captive_mission_with_gm(
         free(generated);
         return false;
     }
-    int setup_x = -1, setup_y = -1;
-    if (cx == 2u)
-        (void)captive_gm_dungeon_waypoint(&params, &setup_x, &setup_y);
     gs->levels[0] = *generated;
     free(generated);
     gs->num_levels = 1;
