@@ -334,6 +334,14 @@ static void test_replay(void) {
     unordered_state.inputs[1].tick = 5;
     assert(!replay_save(&unordered_state, path));
 
+    /* An exactly full recording is valid until another input is dropped. */
+    replay_init(&unordered_state);
+    unordered_state.recording = true;
+    unordered_state.count = REPLAY_MAX_INPUTS;
+    replay_record_input(&unordered_state, 1u, 1u, 0u);
+    assert(unordered_state.overflowed && unordered_state.count == REPLAY_MAX_INPUTS);
+    assert(!replay_save(&unordered_state, path));
+
     assert(replay_save(&rs, path));
     FILE *trailing = fopen(path, "ab");
     assert(trailing && fputc(0xA5, trailing) != EOF);

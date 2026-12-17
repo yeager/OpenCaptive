@@ -75,6 +75,8 @@ Older recordings made with arrow keys may contain turn actions because of
 the earlier encoding. Indexed iris clicks, accepted wall controls and front interactions are recorded
 with their viewport coordinates and replayed through the native hit tests.
 Other mouse actions remain unverified in native play.
+Recordings hold up to 65,536 inputs. If further inputs are dropped, the
+program reports the limit on exit and leaves any existing replay file intact.
 The original drag interface, animated reveal, base-computer retrieval and
 return-to-ship flow remain unfinished.
 Leaving native orbit for the holomap clears the abandoned dungeon state while

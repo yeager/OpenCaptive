@@ -35,7 +35,11 @@ void replay_init(ReplaySystem *rs) {
 
 void replay_record_input(ReplaySystem *rs, uint32_t tick, uint8_t action, uint8_t param) {
     if (!rs) return;
-    if (!rs->recording || rs->count >= REPLAY_MAX_INPUTS) return;
+    if (!rs->recording) return;
+    if (rs->count >= REPLAY_MAX_INPUTS) {
+        rs->overflowed = true;
+        return;
+    }
     rs->inputs[rs->count].tick = tick;
     rs->inputs[rs->count].action = action;
     rs->inputs[rs->count].param = param;
@@ -43,7 +47,8 @@ void replay_record_input(ReplaySystem *rs, uint32_t tick, uint8_t action, uint8_
 }
 
 bool replay_save(const ReplaySystem *rs, const char *path) {
-    if (!rs || !path || rs->count < 0 || rs->count > REPLAY_MAX_INPUTS) return false;
+    if (!rs || !path || rs->overflowed ||
+        rs->count < 0 || rs->count > REPLAY_MAX_INPUTS) return false;
     for (int i = 1; i < rs->count; i++) {
         if (rs->inputs[i].tick < rs->inputs[i - 1].tick) return false;
     }

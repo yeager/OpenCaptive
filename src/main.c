@@ -13009,7 +13009,10 @@ int main(int argc, char *argv[]) {
 
     vfs_free(&vfs);
     if (custom.replay_record && !replay_save(&replay, replay_output_path)) {
-        fprintf(stderr, "Could not write replay: %s\n", replay_output_path);
+        if (replay.overflowed)
+            fprintf(stderr, "Replay input limit reached; previous recording preserved.\n");
+        else
+            fprintf(stderr, "Could not write replay: %s\n", replay_output_path);
         exit_status = 1;
     }
     liberation_data_close(&liberation_data);

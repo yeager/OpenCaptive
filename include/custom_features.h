@@ -108,6 +108,7 @@ typedef struct {
     uint32_t    seed;
     bool        recording;
     bool        playing;
+    bool        overflowed;
 } ReplaySystem;
 
 void replay_init(ReplaySystem *rs);
