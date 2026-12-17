@@ -204,7 +204,12 @@ static void test_level_initialization(void) {
     assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     snapshot[265] = 4u;
     snapshot[266] = 0u;
-    snapshot[5] |= 8u;
+    snapshot[5] |= 0x10u;
+    assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
+    snapshot[5] = 8u;
+    assert(captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
+    assert(restored.map_carved && !restored.camera_preview);
+    snapshot[0] = 6u;
     assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     snapshot[5] = 0x80u;
     snapshot[0] = 4u;
@@ -303,6 +308,7 @@ static void test_return_map_bridge(void) {
     cell->flags = 0x81u;
     cell->gm_source_type = 123u;
     assert(game_state_captive_return_entry_map(gs, 0x0a0au));
+    assert(gs->captive_runtime.map_carved);
     assert(cell->captive_code == 0x26u && cell->flags == 0x81u &&
            cell->gm_source_type == 123u && cell->type == CELL_WALL);
     uint8_t tail[32] = {0}, quadrant[16];

@@ -22,6 +22,7 @@ typedef struct {
     bool event_pending;
     bool party_marker_underlay;
     bool camera_preview;
+    bool map_carved; /* Return-map changes survive the animation clock. */
     uint8_t camera_preview_direction;
 } CaptiveDungeonRuntime;
 

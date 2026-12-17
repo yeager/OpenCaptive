@@ -21,6 +21,7 @@ static void return_map_commit(GameState *gs, const uint8_t map[2048]) {
         MapCell *cell = &gs->levels[0].cells[i / 64u][i % 64u];
         uint8_t code = map[i] & 0x7fu;
         if ((cell->captive_code & 0x7fu) != code) {
+            gs->captive_runtime.map_carved = true;
             cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) | code);
             cell->type = captive_is_door_code(code) ? CELL_DOOR :
                 captive_gm_output_cell_is_blocked(code) ? CELL_WALL : CELL_FLOOR;

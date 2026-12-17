@@ -2576,6 +2576,13 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_runtime.return_clock.phase == 4u);
     assert(loaded.levels[0].cells[carved_y][carved_x].captive_code == 0x20u);
+    /* The map remains changed after the animation has stopped. */
+    saved.captive_runtime.map_carved = true;
+    saved.captive_runtime.return_clock.phase = 0u;
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.captive_runtime.map_carved);
+    assert(loaded.levels[0].cells[carved_y][carved_x].captive_code == 0x20u);
     carved->captive_code = 0x7Eu;
     assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     free(work);

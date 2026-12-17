@@ -143,7 +143,7 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
 }
 
 enum { RUNTIME_OLD_HEADER = 262, RUNTIME_V3_HEADER = 265,
-       RUNTIME_HEADER = 271, RUNTIME_VERSION = 6 };
+       RUNTIME_HEADER = 271, RUNTIME_VERSION = 7 };
 
 size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     uint8_t *output, size_t capacity) {
@@ -165,6 +165,7 @@ size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     /* The ring cursor is below 256. Preserve the marker beneath the party
      * in the high byte without changing the snapshot size. */
     output[5] = (uint8_t)((r->party_marker_underlay ? 0x80u : 0u) |
+        (r->map_carved ? 8u : 0u) |
         (r->camera_preview ? (1u | (r->camera_preview_direction << 1u)) : 0u));
     memcpy(output + 6u, r->slots.slots, sizeof(r->slots.slots));
     output[262] = (uint8_t)r->special_counter;
@@ -188,7 +189,8 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     size_t header = input[0] >= 4u ? RUNTIME_HEADER :
         input[0] == 3u ? RUNTIME_V3_HEADER : RUNTIME_OLD_HEADER;
     if (size < header || (input[0] == 1u && input[5]) ||
-        (input[0] >= 2u && (input[5] & (input[0] >= 5u ? 0x78u : 0x7Fu))) ||
+        (input[0] >= 2u && (input[5] & (input[0] >= 7u ? 0x70u :
+                                      input[0] >= 5u ? 0x78u : 0x7Fu))) ||
         (input[0] >= 5u && !(input[5] & 1u) && (input[5] & 6u)))
         return false;
     unsigned cursor = input[4];
@@ -201,6 +203,7 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     candidate.slots.cursor = (uint16_t)cursor;
     candidate.party_marker_underlay = input[0] >= 2u && (input[5] & 0x80u) != 0u;
     candidate.camera_preview = input[0] >= 5u && (input[5] & 1u) != 0u;
+    candidate.map_carved = input[0] >= 7u && (input[5] & 8u) != 0u;
     candidate.camera_preview_direction = (uint8_t)((input[5] >> 1u) & 3u);
     if (input[0] >= 3u) {
         candidate.special_counter = (uint16_t)(input[262] | ((uint16_t)input[263] << 8u));
@@ -222,6 +225,11 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
             ((candidate.return_position & 255u) >= 64u || (candidate.return_position >> 8u) >= 32u)))
             return false;
     }
+    /* Earlier snapshots only authenticated carved cells while the return
+     * animation was active. Retain that permission after resuming it. */
+    if (input[0] < 7u && candidate.return_clock.phase >= 2u &&
+        candidate.return_clock.phase <= 4u)
+        candidate.map_carved = true;
     memcpy(candidate.slots.slots, input + 6u, sizeof(candidate.slots.slots));
     *r = candidate;
     return true;

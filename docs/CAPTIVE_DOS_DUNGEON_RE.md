@@ -954,6 +954,13 @@ Both native DOS handoff and live-snapshot import now convert the raw CAPPO
 facing to native coordinates. The raw decoder retains the original code for
 CAPPO-specific analysis. The import test exercises all four raw headings.
 
+### Persistent return-map changes
+
+The runtime snapshot retains whether a return-map operation changed cell codes.
+This permits validated GM-derived changes to survive saving after the animation
+clock has returned to idle. Older snapshots restore this marker from their
+active return phase. A regression test covers the idle save/load case.
+
 ### Carving animation and saves
 
 Starting a new carving animation clears the previous camera preview.
