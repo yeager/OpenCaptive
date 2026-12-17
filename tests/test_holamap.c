@@ -1306,6 +1306,8 @@ static void test_scale2_procedural_labels(void) {
     labels.glyphs[0].point_count = 1;
     labels.advance[0] = 2u << 16;
     labels.offset_y[0] = 5;
+    labels.advance[1] = 4u << 16;
+    labels.offset_y[1] = 9;
     labels.palette_index = 2;
     labels.point_palette[0] = 1;
     labels.valid = true;
@@ -1316,6 +1318,7 @@ static void test_scale2_procedural_labels(void) {
     for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i)
         points.set_b[i] = (CaptiveNavigationPoint){32767, 32767};
     points.set_a[0] = (CaptiveNavigationPoint){0, 0};
+    points.set_b[0] = (CaptiveNavigationPoint){0, 0};
     Holamap hm;
     holamap_init(&hm, 0);
     holamap_set_reference_frame(&hm, reference, 320, 200);
@@ -1327,6 +1330,11 @@ static void test_scale2_procedural_labels(void) {
     holamap_render(&hm, framebuffer, 320, 200);
     for (int i = 0; i < 4; ++i)
         assert(framebuffer[96 * 320 + 75 + i * 2] == pl5_default_palette[2]);
+    /* D338 draws three pixels for each non-space style-6 character. */
+    assert(framebuffer[100 * 320 + 75] == pl5_default_palette[2]);
+    assert(framebuffer[100 * 320 + 74] == pl5_default_palette[2]);
+    assert(framebuffer[99 * 320 + 74] == pl5_default_palette[2]);
+    assert(framebuffer[99 * 320 + 75] != pl5_default_palette[2]);
     hm.navigation_symbol_limit = 0x97;
     holamap_render(&hm, framebuffer, 320, 200);
     /* The final frame's C444 is overwritten by later drawing passes.

@@ -537,7 +537,7 @@ bool captive_cappo_navigation_labels_from_exe(
             if (!labels->advance[i])
                 ok = false;
         }
-        /* Style 4 uses vector glyphs. Style 6 uses D338's four-pixel
+        /* Style 4 uses vector glyphs. Style 6 uses D338's three-pixel
          * primitive and advances the row for each non-space character. */
         if (!captive_cappo_navigation_glyphs_from_exe(
                 packed_exe, packed_size, 4u, labels->glyphs)) ok = false;

@@ -912,8 +912,6 @@ static void holamap_draw_scale2_label(const Holamap *hm, uint32_t *framebuffer,
                 holamap_draw_work_point(framebuffer, width, height,
                                         (uint16_t)(column - 1u),
                                         (uint16_t)(row - 1u), color);
-                holamap_draw_work_point(framebuffer, width, height, column,
-                                        (uint16_t)(row - 1u), color);
             } else {
                 for (size_t g = 0; g < CAPTIVE_CAPPO_NAV_GLYPH_COUNT; ++g) {
                     const CaptiveCappoNavigationGlyph *glyph = &labels->glyphs[g];
