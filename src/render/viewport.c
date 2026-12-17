@@ -74,7 +74,7 @@ static void blit_object_scaled(const TextureAtlas *atlas, int frame_idx,
 static uint32_t sample_sheet(const TextureAtlas *atlas, int sheet,
                               int sx, int sy) {
     const Texture *tex = gfx_get(&atlas->gfx, sheet);
-    if (!tex || sx < 0 || sx >= tex->width || sy < 0 || sy >= tex->height)
+    if (!tex || !tex->pixels || sx < 0 || sx >= tex->width || sy < 0 || sy >= tex->height)
         return 0xFF000000;
     return tex->pixels[sy * tex->width + sx];
 }
@@ -84,7 +84,8 @@ static uint32_t sample_sheet(const TextureAtlas *atlas, int sheet,
 static uint8_t sample_sheet_index(const TextureAtlas *atlas, int sheet,
                                   int sx, int sy) {
     const Texture *tex = atlas ? gfx_get(&atlas->gfx, sheet) : NULL;
-    if (!tex || sx < 0 || sx >= tex->width || sy < 0 || sy >= tex->height)
+    if (!tex || !tex->indices || !tex->pixels ||
+        sx < 0 || sx >= tex->width || sy < 0 || sy >= tex->height)
         return 0;
     return tex->indices[sy * tex->width + sx];
 }
@@ -159,7 +160,7 @@ static void draw_iris_sprite(const TextureAtlas *atlas, uint32_t *framebuffer,
     if (!atlas || !framebuffer || atlas->door_sheet < 0 ||
         width <= 0 || height <= 0) return;
     const Texture *tex = gfx_get(&atlas->gfx, atlas->door_sheet);
-    if (!tex || !tex->indices || tex->width < 320 || tex->height < 64) return;
+    if (!tex || !tex->indices || !tex->pixels || tex->width < 320 || tex->height < 64) return;
 
     /* DOORS1.PL5 contains the green iris states in its top row. Use its
      * closed and open artwork directly; the alternate middle frame is kept
@@ -537,7 +538,7 @@ static void descriptor_blit_sheet(const CaptiveDosDescriptor *desc,
         : viewport_descriptor_source_sheet(atlas, desc->source_bank);
     if (sheet < 0) return;
     const Texture *tex = gfx_get(&atlas->gfx, sheet);
-    if (!tex || !tex->indices) return;
+    if (!tex || !tex->indices || !tex->pixels) return;
 
     int src_row = (int)(desc->source_offset / 200U);
     int src_col = (int)((desc->source_offset % 200U) * 8 / 5);

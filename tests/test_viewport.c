@@ -204,6 +204,30 @@ static void test_original_descriptor_depth_bands(const TextureAtlas *atlas,
     memcpy(captive_cappo_descriptors, saved, sizeof(saved));
 }
 
+static void test_incomplete_viewport_sheets(const TextureAtlas *atlas,
+                                             uint32_t *framebuffer) {
+    TextureAtlas incomplete = *atlas;
+    CaptiveDosDescriptor saved = captive_cappo_descriptors[0];
+    captive_cappo_descriptors[0] = (CaptiveDosDescriptor){
+        .width_bytes = 1, .height = 1, .source_bank = 4
+    };
+    incomplete.roof_sheet = 0;
+    CaptiveViewWindow window = {0};
+    for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) window.hidden[i] = true;
+    for (unsigned missing = 0; missing < 2; ++missing) {
+        incomplete.gfx.textures[0] = atlas->gfx.textures[0];
+        if (missing == 0) incomplete.gfx.textures[0].pixels = NULL;
+        else incomplete.gfx.textures[0].indices = NULL;
+        viewport_render_original_descriptors(&window, &incomplete, framebuffer,
+            CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+        assert(framebuffer[CAPTIVE_VIEWPORT_Y * CAPTIVE_ORIGINAL_WIDTH +
+                           CAPTIVE_VIEWPORT_X] == 0u);
+        viewport_render(&window, &incomplete, framebuffer,
+            CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    }
+    captive_cappo_descriptors[0] = saved;
+}
+
 static void test_adjacent_wall_controls(void) {
     static GameState gs;
     memset(&gs, 0, sizeof(gs));
@@ -920,6 +944,7 @@ int main(void) {
                .source_offset == 0x5678u);
 
     test_original_descriptor_depth_bands(&atlas, framebuffer);
+    test_incomplete_viewport_sheets(&atlas, framebuffer);
 
     return 0;
 }

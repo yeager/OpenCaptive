@@ -133,3 +133,8 @@ Movement updates visibility from the live cell code even when GM provenance
 is unavailable.
 A successful DOS import clears native runtime and navigation checkpoints from
 the previous dungeon. A rejected import leaves the active state unchanged.
+
+Viewport sheet sampling and descriptor blits tolerate missing pixel or index
+planes. Incomplete sheets are skipped by the descriptor pass. A synthetic
+regression test exercises both missing-plane cases under the viewport renderer.
+This resilience check does not establish original-frame pixel parity.
