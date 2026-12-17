@@ -718,6 +718,13 @@ the built unpacker, and a shared library compiled from
 `src/engine/captive_navigation.c` with the project include directory and math
 library. Temporary unpacked data is removed after the comparison.
 
+For a captured local state, add `--live-dump /absolute/path/to/dump` and
+`--live-ds HEX` to the same command. Supply the navigation DS observed for
+that checkpoint. The verifier compares the next dispatcher boundary, state
+words and selected marker flags against CAPPO instructions. It stops before
+external routines. A matching idle checkpoint does not prove that the live
+campaign return was reached. Dumps must remain outside the repository.
+
 The dispatcher at 6440 now also models the preceding dirty flag, counter,
 phase and context checks. It returns the next original code boundary so
 external calls can be handled explicitly. The local oracle compares all

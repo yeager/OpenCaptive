@@ -40,6 +40,69 @@ OFFSETS = {"dirty": 0x9297, "phase": 0x8cfd, "context": 0x8d75,
            "result": 0x92f6, "route_aux": 0x92e2}
 
 
+def read_live_return_state(memory, segment):
+    """Read one explicitly identified DS from a local DOSBox-X dump."""
+    base = segment * 16
+    if len(memory) != 0x100000 or segment < 0 or base + 0x10000 > len(memory):
+        raise ValueError("Expected a 1 MiB dump and a bounded real-mode DS")
+    state = ReturnState()
+    for name, offset in OFFSETS.items():
+        size = 1 if name == "dirty" else 2
+        setattr(state, name, int.from_bytes(memory[base + offset:base + offset + size], "little"))
+    if state.point_index > 150:
+        raise ValueError("Live point index is outside the navigation tables")
+    return state
+
+
+def verify_live_dump(module, lib, path, segment):
+    """Replay live words through the native and original return dispatchers."""
+    memory = Path(path).read_bytes()
+    state = read_live_return_state(memory, segment)
+    base = segment * 16
+    points = Points()
+    index = state.point_index
+    if index:
+        at = base + 0x9652 + 4 * (index - 1)
+        marker = points.ma[index - 1] if index <= 50 else points.mb[index - 51]
+        marker.flags, marker.type = memory[at:at + 2]
+    dispatch = lib.captive_navigation_return_dispatch
+    dispatch.argtypes = [c.POINTER(Points), c.POINTER(ReturnState)]
+    dispatch.restype = c.c_int
+    expected = dispatch(c.byref(points), c.byref(state))
+
+    cs, ds = 0x1000, 0x5000
+    machine = Uc(UC_ARCH_X86, UC_MODE_16)
+    machine.mem_map(0, 0x100000)
+    machine.mem_write(cs * 16, module[:0x10000])
+    machine.mem_write(ds * 16, memory[base:base + 0x10000])
+    machine.reg_write(UC_X86_REG_CS, cs)
+    machine.reg_write(UC_X86_REG_DS, ds)
+    machine.reg_write(UC_X86_REG_EFLAGS, 2)
+    boundaries = {0x6524, 0x6483, 0x6480, 0x64ee, 0x64ff, 0x6506}
+    reached = []
+
+    def stop(uc, address, size, user):
+        offset = address - cs * 16
+        if offset in boundaries:
+            reached.append(0x64f9 if offset == 0x64ff else 0x6500 if offset == 0x6506 else offset)
+            uc.emu_stop()
+
+    machine.hook_add(UC_HOOK_CODE, stop)
+    machine.emu_start(cs * 16 + 0x6440, 0, count=150)
+    if reached != [expected]:
+        raise AssertionError(f"Live dispatcher boundary mismatch: {reached} versus {expected:#x}")
+    for name, offset in OFFSETS.items():
+        size = 1 if name == "dirty" else 2
+        actual = int.from_bytes(machine.mem_read(ds * 16 + offset, size), "little")
+        if actual != getattr(state, name):
+            raise AssertionError(f"Live dispatcher mismatch in {name}")
+    if index:
+        actual = machine.mem_read(ds * 16 + 0x9652 + 4 * (index - 1), 1)[0]
+        if actual != marker.flags:
+            raise AssertionError("Live dispatcher marker flags differ")
+    print(f"Live DS:{segment:04X} dispatcher matched through boundary {expected:04X}")
+
+
 def verify_dispatch(module, lib, rng):
     dispatch = lib.captive_navigation_return_dispatch
     dispatch.argtypes = [c.POINTER(Points), c.POINTER(ReturnState)]
@@ -177,13 +240,21 @@ def main():
     parser.add_argument("exe", help="local authenticated CAPPO.EXE")
     parser.add_argument("unpacker", help="built captive_cappo_unpack executable")
     parser.add_argument("library", help="shared library built from captive_navigation.c")
+    parser.add_argument("--live-dump", type=Path, help="local 1 MiB DOSBox-X dump to replay")
+    parser.add_argument("--live-ds", type=lambda value: int(value, 16),
+                        help="observed navigation data segment in hexadecimal")
     args = parser.parse_args()
+    if (args.live_dump is None) != (args.live_ds is None):
+        parser.error("--live-dump and --live-ds must be supplied together")
     with tempfile.TemporaryDirectory() as directory:
         module_path = Path(directory) / "module.bin"
         subprocess.run([args.unpacker, args.exe, str(module_path)], check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         module = module_path.read_bytes()
     lib = c.CDLL(args.library)
+    if args.live_dump is not None:
+        verify_live_dump(module, lib, args.live_dump, args.live_ds)
+        return
     update = lib.captive_navigation_apply_return
     update.argtypes = [c.POINTER(Points), c.c_uint16, c.c_uint16, c.c_uint16,
                        c.POINTER(c.c_uint16), c.POINTER(c.c_uint16)]
