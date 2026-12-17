@@ -977,7 +977,14 @@ The initial live path can include an occupied cell because the actor may
 move before the party reaches it. A separate first-base check inserts a
 temporary blocker, verifies the detour excludes it and checks the path again
 after removing the blocker.
-The same option advances the simulation on the phase-three return walk,
+The setup verifier uses forward, backward and strafe inputs without changing
+facing while walking. It temporarily turns toward an opening for interaction
+and restores the previous facing afterward. Set
+`OPEN_CAPTIVE_TRACE_SETUP_PATH=1` to print the local path and facing before
+each step. A local original run matched the first three positions and facing.
+The attempted host clicks did not establish that the original iris opened.
+The original interaction and the subsequent setup handoff remain unverified.
+`OPEN_CAPTIVE_VERIFY_LIVE_WALK=1` also advances the simulation on the phase-three return walk,
 including turns and movement cooldown. The route script requires a positive
 tick count for both first-base walks.
 With `OPEN_CAPTIVE_VERIFY_REENTRY_TICKS=1`, the first-base check also advances

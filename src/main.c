@@ -3088,14 +3088,20 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         unsigned d = 0u;
         while (d < 4u && (dx[d] != sx || dy[d] != sy)) ++d;
         if (d == 4u) { ok = false; break; }
-        /* Turn through the same input handler used by the dungeon. */
+        if (getenv("OPEN_CAPTIVE_TRACE_SETUP_PATH"))
+            printf("Native setup path: (%d,%d) -> (%d,%d), direction=%u, facing=%u, opening=%u\n",
+                   walk->party_x, walk->party_y, x, y, d, (unsigned)walk->party_dir,
+                   !game_state_can_move_party(walk, sx, sy));
         SDL_Event input = {0};
         input.type = SDL_EVENT_KEY_DOWN;
-        input.key.key = SDLK_D;
-        for (unsigned turns = 0u; walk->party_dir != (Direction)d && turns < 4u; ++turns)
-            game_handle_input(walk, &input, NULL);
-        if (walk->party_dir != (Direction)d) { ok = false; break; }
+        Direction facing = walk->party_dir;
         if (!game_state_can_move_party(walk, sx, sy)) {
+            /* Door and iris interaction requires facing the target. Restore
+             * the walking orientation before issuing the movement input. */
+            input.key.key = SDLK_D;
+            for (unsigned turns = 0u; walk->party_dir != (Direction)d && turns < 4u; ++turns)
+                game_handle_input(walk, &input, NULL);
+            if (walk->party_dir != (Direction)d) { ok = false; break; }
             MapCell *cell = &walk->levels[0].cells[y][x];
             if (captive_iris_is_locked(cell->type) && cell->captive_iris_index &&
                 cell->captive_iris_index <= 24u) {
@@ -3113,13 +3119,19 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                 if (ok) ++opened;
             } else if (game_state_captive_open_door(walk)) ++opened;
             else ok = false;
+            for (unsigned turns = 0u; walk->party_dir != facing && turns < 4u; ++turns)
+                game_handle_input(walk, &input, NULL);
+            if (walk->party_dir != facing) ok = false;
         }
         if (ok) {
-            input.key.key = SDLK_W;
+            /* Use the normal strafe and backward inputs so walking around a
+             * corner leaves the party facing unchanged, as in CAPPO. */
+            static const SDL_Keycode movement_keys[4] = {SDLK_W, SDLK_E, SDLK_S, SDLK_Q};
+            input.key.key = movement_keys[(d + 4u - (unsigned)facing) % 4u];
             walk->move_cooldown = 0u; /* Advance the input repeat clock. */
             game_handle_input(walk, &input, NULL);
             if (walk->captive_gm_cx != 0u)
-                ok = walk->party_x == x && walk->party_y == y;
+                ok = walk->party_x == x && walk->party_y == y && walk->party_dir == facing;
             else
                 ok = length == 0u && pos == goal;
             if (ok) ++steps;
