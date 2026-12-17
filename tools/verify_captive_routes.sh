@@ -27,6 +27,10 @@ for route in 1 43 108 124; do
         "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check "$route")
     printf '%s\n' "$output"
     if [ "$route" = 1 ]; then
+        printf '%s\n' "$output" | grep -qF 'Native transition failure rollback verified' || {
+            echo 'Native transition rollback was not verified' >&2
+            exit 1
+        }
         printf '%s\n' "$output" | grep -qF 'Native carving sequence completed in ' || {
             echo 'Native carving sequence was not verified' >&2
             exit 1
