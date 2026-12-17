@@ -1285,6 +1285,18 @@ static bool captive_holamap_orbit(GameState *gs) {
     return true;
 }
 
+/* A ship already in orbit can select another destination. A live dungeon
+ * must first be left through the existing pause or return controls. */
+static bool captive_native_retarget_orbit(GameState *gs) {
+    uint16_t route;
+    if (!gs || gs->mode != STATE_ORBIT || captive_live_session_active ||
+        !captive_orbit_arrived || gs->num_levels != 0 ||
+        !holamap_route_point_under_cursor(&captive_holamap, &route) ||
+        route == captive_native_flight.route_index)
+        return false;
+    return captive_holamap_orbit(gs);
+}
+
 static bool captive_holamap_center_click(const OpenCaptiveRenderer *r,
                                         const SDL_MouseButtonEvent *button) {
     float x, y;
@@ -1354,6 +1366,8 @@ static bool captive_orbit_mouse_move(const OpenCaptiveRenderer *r,
         holamap_center_cursor(&captive_holamap);
         return true;
     }
+    if (action == CAPTIVE_NAV_ACTION_ORBIT && !captive_live_session_active)
+        return captive_native_retarget_orbit(gs);
     if (action == CAPTIVE_NAV_ACTION_LAND && captive_orbit_arrived &&
         captive_live_session_active) {
         /* The white point is the original landing target.  CAPPO changes
@@ -8773,6 +8787,9 @@ int main(int argc, char *argv[]) {
     GameStateMode native_map_wheel_mode = STATE_MENU;
     unsigned captive_flow_check_stage = 0;
     bool captive_flow_help_orbit_checked = false;
+    bool captive_flow_retarget_checked = false;
+    uint16_t captive_flow_retarget_index = UINT16_MAX;
+    uint16_t captive_flow_retarget_mask = 0u;
     bool captive_flow_focus_checked = false;
     uint32_t captive_flow_focus_tick = 0u;
     uint16_t captive_flow_expected_browse = 0u;
@@ -9671,9 +9688,43 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native arrival failed to refocus the landing route\n");
                     running = false; exit_status = 1; break;
                 }
-                const SDL_Keycode keys[] = {SDLK_H};
+                if (!captive_flow_retarget_checked) {
+                    /* Supply additional discovered destinations for this
+                     * isolated input test, then restore the original mask. */
+                    captive_flow_retarget_mask = captive_holamap.discovery_mask;
+                    holamap_set_discovery_mask(&captive_holamap, 0x07ffu);
+                    if (!holamap_focus_next_route(&captive_holamap, route, false,
+                            &captive_flow_retarget_index) || captive_flow_retarget_index == route) {
+                        fprintf(stderr, "Native orbit retarget fixture unavailable\n");
+                        running = false; exit_status = 1; break;
+                    }
+                    const SDL_Keycode keys[] = {SDLK_O};
+                    pushed = captive_flow_push_keys(keys, 1u);
+                    if (pushed) captive_flow_check_stage = 231u;
+                } else {
+                    const SDL_Keycode keys[] = {SDLK_H};
+                    pushed = captive_flow_push_keys(keys, 1u);
+                    if (pushed) captive_flow_check_stage = 142u;
+                }
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 231u && gs.mode == STATE_ORBIT) {
+                if (captive_native_flight.route_index != captive_flow_retarget_index ||
+                    !holamap_focus_landing_route(&captive_holamap, 1u)) {
+                    fprintf(stderr, "Native orbit retarget failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_O};
                 pushed = captive_flow_push_keys(keys, 1u);
-                if (pushed) captive_flow_check_stage = 142u;
+                if (pushed) captive_flow_check_stage = 232u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 232u && gs.mode == STATE_ORBIT) {
+                if (captive_native_flight.route_index != 1u) {
+                    fprintf(stderr, "Native orbit return retarget failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                holamap_set_discovery_mask(&captive_holamap, captive_flow_retarget_mask);
+                captive_flow_retarget_checked = true;
+                captive_flow_check_stage = 21u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 142u && gs.mode == STATE_HELP) {
                 if (help_return_mode != STATE_ORBIT || !captive_flow_help_pixels(framebuffer)) {
@@ -10886,6 +10937,13 @@ int main(int argc, char *argv[]) {
              * replay their elapsed time when the navigation view returns. */
             captive_native_flight_update_ms = SDL_GetTicks();
         } else if (native_flight_surface) {
+            /* The input check exercises two extra real flights. Advance
+             * their normal update budget without waiting for wall time. */
+            if (captive_native_flow_check_requested && gs.mode == STATE_SPACE_FLIGHT &&
+                (captive_flow_check_stage == 231u || captive_flow_check_stage == 232u)) {
+                uint64_t now = SDL_GetTicks();
+                if (now >= 592u) captive_native_flight_update_ms = now - 592u;
+            }
             unsigned ticks = captive_navigation_flight_ticks_due(
                 &captive_native_flight_update_ms, SDL_GetTicks());
             while (ticks-- > 0u) {
@@ -12394,6 +12452,10 @@ int main(int argc, char *argv[]) {
                                         captive_show_notice(
                                             _("Landing point cannot be focused"), 0xFFFFAA44);
                                 }
+                                break;
+                            case SDLK_O: case SDLK_KP_7:
+                                if (!event.key.repeat)
+                                    (void)captive_native_retarget_orbit(&gs);
                                 break;
                             case SDLK_LEFT: case SDLK_A: case SDLK_KP_4:
                                 if (captive_live_session_active)

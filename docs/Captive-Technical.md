@@ -4056,6 +4056,15 @@ keyboard layouts.
 The pause menu also accepts keypad 8/2 and W/S for selection. The SDL flow
 check selects a row with keypad 2 and resumes with keypad 8 and Enter.
 
+### Selecting another orbit destination
+
+From a native orbit with no active dungeon, move the cursor to another route
+and press O or keypad 7 to start a new flight from the current ship position.
+The orbit control also accepts a click. A dungeon must be left through its
+existing return or abandon controls before starting another flight. The SDL
+flow check supplies additional discoveries temporarily and exercises flights
+to another route and back through the normal update path.
+
 ### Placement clock updates and route coverage
 
 The slot pass now handles three non-expiring paths which return without
