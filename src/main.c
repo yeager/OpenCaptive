@@ -2556,6 +2556,50 @@ static bool captive_route_check_failure(uint16_t index, const char *reason) {
     return false;
 }
 
+/* A restored runtime must produce the same next scan, including when the
+ * scan encounters an unsupported event and rolls back. Work on copies so
+ * the route diagnostic retains its original state. */
+static bool captive_route_check_next_tick(const GameState *original,
+    const GameState *restored, const CreatureList *actors,
+    const CreatureList *restored_actors) {
+    if (!original->captive_runtime_active) return !restored->captive_runtime_active;
+    size_t scratch = 0x0E3Fu * 16u + 0xA16Cu;
+    if (!restored->captive_runtime_active || !captive_runtime_module ||
+        scratch >= captive_runtime_module_size) return false;
+    GameState *a = malloc(sizeof(*a)), *b = malloc(sizeof(*b));
+    CreatureList *ca = malloc(sizeof(*ca)), *cb = malloc(sizeof(*cb));
+    CaptiveDungeonBridge *bridge = calloc(1u, sizeof(*bridge));
+    bool ok = a && b && ca && cb && bridge;
+    if (ok) {
+        *a = *original; *b = *restored;
+        *ca = *actors; *cb = *restored_actors;
+        CaptiveDungeonRuntimeStep sa = {0}, sb = {0};
+        uint8_t high = captive_runtime_module[scratch];
+        CaptiveDungeonBridgeResult ra = game_state_captive_runtime_advance_tick(
+            a, bridge, captive_runtime_module, captive_runtime_module_size, high, &sa, ca);
+        memset(bridge, 0, sizeof(*bridge));
+        CaptiveDungeonBridgeResult rb = game_state_captive_runtime_advance_tick(
+            b, bridge, captive_runtime_module, captive_runtime_module_size, high, &sb, cb);
+        ok = ra != CAPTIVE_BRIDGE_INVALID && ra == rb && a->tick == b->tick &&
+            (ra != CAPTIVE_BRIDGE_EVENT ||
+             sa.group.record_offset == sb.group.record_offset) &&
+            ca->num_creatures == cb->num_creatures;
+        uint8_t ea[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES], eb[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
+        size_t na = captive_dungeon_runtime_encode(&a->captive_runtime, ea, sizeof(ea));
+        size_t nb = captive_dungeon_runtime_encode(&b->captive_runtime, eb, sizeof(eb));
+        ok = ok && na && na == nb && memcmp(ea, eb, na) == 0;
+        for (int y = 0; ok && y < MAP_HEIGHT; ++y)
+            for (int x = 0; ok && x < MAP_WIDTH; ++x)
+                ok = a->levels[0].cells[y][x].flags == b->levels[0].cells[y][x].flags;
+        for (int i = 0; ok && i < ca->num_creatures; ++i)
+            ok = ca->creatures[i].x == cb->creatures[i].x &&
+                ca->creatures[i].y == cb->creatures[i].y &&
+                ca->creatures[i].active == cb->creatures[i].active;
+    }
+    free(bridge); free(cb); free(ca); free(b); free(a);
+    return ok;
+}
+
 /* Optional route diagnostics use an explicitly isolated directory. Reserve
  * the destination exclusively so an existing save can never be replaced. */
 static bool captive_route_check_save_roundtrip(
@@ -2615,6 +2659,10 @@ static bool captive_route_check_save_roundtrip(
                 a->captive_group_offset == b->captive_group_offset &&
                 a->captive_group_instance == b->captive_group_instance;
             if (!ok) fprintf(stderr, "Native point %u actor mismatch at %d\n", index, i);
+        }
+        if (ok && !captive_route_check_next_tick(gs, restored, creatures, actors)) {
+            fprintf(stderr, "Native point %u restored runtime tick mismatch\n", index);
+            ok = false;
         }
         /* A restored dungeon must retain its movement rules as well as its
          * coordinates. Exercise one available step on the restored state. */

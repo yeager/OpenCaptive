@@ -1068,3 +1068,11 @@ records with the original fresh-state FFFF fill. Record-dependent cells
 are included in the comparison instead of being skipped. The sampled
 generated maps contained no such destination steps; the separate
 `verify_captive_step_records.py` check exercises synthetic record states.
+
+### Runtime continuity after loading
+
+The route save diagnostic now advances one native runtime tick on copies of
+the original and restored states. It compares the result, serialized runtime,
+map flags and represented actor positions, including rolled-back event scans.
+This checks continuity across a save boundary and does not establish support
+for effects that pause the runtime.
