@@ -3231,6 +3231,31 @@ static bool captive_flight_states_equal(const CaptiveNavigationFlight *a,
         a->schedule.step_delay == b->schedule.step_delay;
 }
 
+/* Exercise the real navigation save after abandoning a landing. */
+static bool captive_route_check_abandoned_orbit_save(const GameState *gs,
+                                                      uint16_t index) {
+    const char *directory = getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR");
+    if (!directory || !*directory) return true;
+    char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+    snprintf(leaf, sizeof(leaf), "abandoned-orbit-%u.sav", (unsigned)index);
+    if (!save_path_for_write(directory, leaf, path, sizeof(path))) return false;
+    FILE *reservation = fopen(path, "wbx");
+    if (!reservation) return false;
+    if (fclose(reservation) != 0) { remove(path); return false; }
+    GameState *loaded = calloc(1u, sizeof(*loaded));
+    CreatureList *actors = calloc(1u, sizeof(*actors));
+    PuzzleList *puzzles = calloc(1u, sizeof(*puzzles));
+    bool ok = loaded && actors && puzzles && captive_save_holomap(gs, path) &&
+        load_game(loaded, actors, puzzles, path) &&
+        loaded->mode == STATE_HOLAMAP && loaded->num_levels == 0 &&
+        !loaded->captive_runtime_active && !loaded->captive_route_index &&
+        loaded->captive_navigation_snapshot.valid && loaded->captive_saved_orbit_valid &&
+        captive_flight_states_equal(&loaded->captive_saved_orbit, &captive_native_flight);
+    free(puzzles); free(actors); free(loaded);
+    if (remove(path) != 0) ok = false;
+    return ok;
+}
+
 /* Optional local checkpoint audit. Reserve a new file in the isolated
  * directory and remove it after comparing the resumed flight. */
 static bool captive_route_check_flight_checkpoint(const GameState *gs,
@@ -4697,6 +4722,9 @@ static bool captive_native_additional_route_check(
             captive_orbit_arrived && !captive_native_flight_active &&
             captive_native_flight.route_index == index &&
             captive_holamap.flight_target_index == index;
+        if (ok) {
+            ok = captive_route_check_abandoned_orbit_save(abandoned, index);
+        }
         if (ok) {
             CreatureList relanded_actors = *creatures;
             PuzzleList relanded_puzzles = *puzzles;
