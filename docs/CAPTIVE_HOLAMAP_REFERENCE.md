@@ -1208,6 +1208,18 @@ The route verification script requires the completion report. This checks the
 native sequence from a directly positioned party and does not establish a
 live campaign departure.
 
+### Special-counter dispatch in the native loop
+
+When a group sets the navigation dirty flag and special counter in the
+selector-zero dungeon, the native loop now advances the return dispatcher.
+The counter and dirty flag persist while the dispatcher selects input.
+At the dispatcher reentry boundary, the next map is staged before publishing
+the transition. The route diagnostic checks the counter through 40 and
+the reentry at 41 using a synthetic dirty state.
+
+The dispatch cadence and the special event in a live original session remain
+unverified. Other selector branches still require integration.
+
 ### Native reentry after carving
 
 For a completed carve and a dirty return edge with selector zero and no

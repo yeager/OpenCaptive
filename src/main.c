@@ -2269,27 +2269,14 @@ static bool captive_native_advance_setup(GameState *gs, CreatureList *actors,
     return ready;
 }
 
-/* Resume CAPPO 6500 after the completed carve and a dirty return edge.
- * Stage the 54FD handoff before publishing the new map or marker flags. */
-static bool captive_native_reenter(GameState *gs, CreatureList *actors,
-    PuzzleList *level_puzzles, Automap *map) {
-    if (!gs || !actors || !level_puzzles || !gs->captive_runtime_active ||
-        gs->captive_runtime.return_clock.phase != 3u ||
-        !gs->captive_runtime.navigation_dirty ||
-        gs->captive_gm_cx != 0u || !captive_holamap.navigation_points_valid ||
+/* Publish the 6500 continuation only after the generated map is ready. */
+static bool captive_native_commit_reentry(GameState *gs, CreatureList *actors,
+    PuzzleList *level_puzzles, Automap *map, const CaptiveNavigationPointSets *points,
+    const CaptiveNavigationReturnState *state) {
+    if (!gs || !actors || !level_puzzles || !points || !state ||
         !captive_native_setup_route_valid(gs)) return false;
-    CaptiveNavigationPointSets points = captive_holamap.navigation_points;
-    CaptiveNavigationReturnState state = {
-        .dirty = gs->captive_runtime.navigation_dirty,
-        .phase = 3u, .return_phase = 3u, .selector = 0u,
-        .special_counter = gs->captive_runtime.special_counter,
-        .point_index = gs->captive_route_index,
-        .seed = (uint16_t)gs->mission_seed
-    };
-    if (captive_navigation_return_dispatch(&points, &state) != CAPTIVE_RETURN_REENTER)
-        return false;
     uint16_t phase, selector;
-    if (!captive_navigation_gm_mode(state.phase, state.point_index, &phase, &selector) ||
+    if (!captive_navigation_gm_mode(state->phase, state->point_index, &phase, &selector) ||
         phase != 1u || selector != 2u) return false;
     GameState *next = malloc(sizeof(*next));
     if (!next) return false;
@@ -2313,26 +2300,78 @@ static bool captive_native_reenter(GameState *gs, CreatureList *actors,
             continuation.return_phase, continuation.countdown};
         next->captive_runtime.return_position =
             (uint16_t)((continuation.player_y << 8u) | continuation.player_x);
-        next->captive_runtime.navigation_dirty = state.dirty;
-        next->captive_runtime.special_counter = state.special_counter;
+        next->captive_runtime.navigation_dirty = state->dirty;
+        next->captive_runtime.special_counter = state->special_counter;
     }
     if (ready)
         ready = captive_navigation_points_capture(&next->captive_navigation_snapshot,
             gs->captive_navigation_snapshot.valid ? gs->captive_navigation_snapshot.map_seed :
-                (uint16_t)gs->mission_seed, &points) &&
+                (uint16_t)gs->mission_seed, points) &&
             combat_import_captive_native_groups(next, &next_actors, &skipped) == CAPTIVE_IMPORT_OK;
     if (ready) {
         *gs = *next;
         *actors = next_actors;
         puzzle_init(level_puzzles);
         if (map) automap_init(map);
-        captive_holamap.navigation_points = points;
+        captive_holamap.navigation_points = *points;
         captive_isolated_landing = false;
         captive_isolated_orbit_available = false;
         captive_edge_recovery = false;
     }
     free(next);
     return ready;
+}
+
+/* Resume CAPPO 6500 after the completed carve and a dirty return edge. */
+static bool captive_native_reenter(GameState *gs, CreatureList *actors,
+    PuzzleList *level_puzzles, Automap *map) {
+    if (!gs || !actors || !level_puzzles || !gs->captive_runtime_active ||
+        gs->captive_runtime.return_clock.phase != 3u ||
+        !gs->captive_runtime.navigation_dirty ||
+        gs->captive_gm_cx != 0u || !captive_holamap.navigation_points_valid ||
+        !captive_native_setup_route_valid(gs)) return false;
+    CaptiveNavigationPointSets points = captive_holamap.navigation_points;
+    CaptiveNavigationReturnState state = {
+        .dirty = gs->captive_runtime.navigation_dirty,
+        .phase = 3u, .return_phase = 3u, .selector = 0u,
+        .special_counter = gs->captive_runtime.special_counter,
+        .point_index = gs->captive_route_index,
+        .seed = (uint16_t)gs->mission_seed
+    };
+    return captive_navigation_return_dispatch(&points, &state) == CAPTIVE_RETURN_REENTER &&
+        captive_native_commit_reentry(gs, actors, level_puzzles, map, &points, &state);
+}
+
+/* CAPPO calls 6440 during the dungeon loop. A special group can set dirty
+ * without an edge interaction. Advance its counter through the same dispatcher.
+ * Only phase 3 has a verified selector-zero reentry handoff here. */
+static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
+    PuzzleList *level_puzzles, Automap *map, bool *reentered) {
+    if (!reentered) return false;
+    *reentered = false;
+    if (!gs || !gs->captive_runtime_active || gs->captive_gm_cx != 0u ||
+        !gs->captive_runtime.navigation_dirty || !gs->captive_runtime.special_counter)
+        return true;
+    if (!captive_holamap.navigation_points_valid || gs->mission_seed > UINT16_MAX)
+        return false;
+    CaptiveNavigationPointSets points = captive_holamap.navigation_points;
+    CaptiveNavigationReturnState state = {
+        .dirty = gs->captive_runtime.navigation_dirty, .phase = 3u,
+        .return_phase = gs->captive_runtime.return_clock.phase, .selector = 0u,
+        .special_counter = gs->captive_runtime.special_counter,
+        .point_index = gs->captive_route_index, .seed = (uint16_t)gs->mission_seed
+    };
+    CaptiveNavigationReturnBoundary boundary = captive_navigation_return_dispatch(&points, &state);
+    if (boundary == CAPTIVE_RETURN_SELECT) {
+        gs->captive_runtime.navigation_dirty = state.dirty;
+        gs->captive_runtime.special_counter = state.special_counter;
+        return true;
+    }
+    if (boundary != CAPTIVE_RETURN_REENTER ||
+        !captive_native_commit_reentry(gs, actors, level_puzzles, map, &points, &state))
+        return false;
+    *reentered = true;
+    return true;
 }
 
 /* A return interaction can arrive while the map transition is still running.
@@ -4012,6 +4051,29 @@ static bool captive_check_native_carving(const GameState *gs,
                                                     special->mission_seed == probe->mission_seed &&
                                                     captive_route_check_save_roundtrip(special,
                                                         &special_actors, &special_puzzles, 1u);
+                                                captive_holamap.navigation_points = saved_points;
+                                            }
+                                            if (ok) {
+                                                *special = *probe;
+                                                special->captive_runtime.return_clock =
+                                                    (CaptiveNavigationReturnClock){0u, 0u};
+                                                special->captive_runtime.navigation_dirty = 0xffu;
+                                                special->captive_runtime.special_counter = 1u;
+                                                CreatureList auto_actors = reentered_actors;
+                                                PuzzleList auto_puzzles = reentered_puzzles;
+                                                bool entered = false;
+                                                for (unsigned tick = 0u; tick < 39u && ok; ++tick) {
+                                                    ok = captive_native_dispatch_special(special,
+                                                        &auto_actors, &auto_puzzles, NULL, &entered) &&
+                                                        !entered && special->captive_runtime.special_counter == tick + 2u &&
+                                                        special->captive_runtime.navigation_dirty == 0xffu;
+                                                }
+                                                if (ok)
+                                                    ok = captive_native_dispatch_special(special,
+                                                        &auto_actors, &auto_puzzles, NULL, &entered) &&
+                                                        entered && special->captive_gm_cx == 2u &&
+                                                        special->captive_runtime.special_counter == 41u &&
+                                                        special->captive_runtime.navigation_dirty == 0u;
                                                 captive_holamap.navigation_points = saved_points;
                                             }
                                             if (ok) {
@@ -10952,6 +11014,19 @@ int main(int argc, char *argv[]) {
                     gs.captive_runtime.camera_preview_direction = (uint8_t)gs.party_dir;
                 }
                 captive_event_pause = false;
+                if (!captive_edge_recovery) {
+                    bool reentered;
+                    if (!captive_native_dispatch_special(&gs, &creatures, &puzzles,
+                                                         &automap_state, &reentered)) {
+                        memcpy(pause_background, framebuffer, sizeof(pause_background));
+                        pause_cursor = 0;
+                        gs.mode = STATE_PAUSE;
+                        gs.paused = true;
+                        msg_push(_("Unable to resume the dungeon. Pause to recover."), 0xFFFFFF44);
+                        break;
+                    }
+                    if (reentered) break;
+                }
                 if (captive_edge_recovery && captive_can_recover_landing(&gs) &&
                     gs.captive_runtime.return_clock.phase == 3u &&
                     gs.captive_runtime.navigation_dirty) {
