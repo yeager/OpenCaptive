@@ -4337,7 +4337,7 @@ static bool captive_route_check_save_roundtrip(
             ok = captive_can_recover_landing(restored) && captive_edge_recovery &&
                 captive_isolated_orbit_available;
             if (ok && restored->captive_runtime.return_clock.phase >= 2u &&
-                restored->captive_runtime.return_clock.phase <= 3u) {
+                restored->captive_runtime.return_clock.phase <= 4u) {
                 /* The loaded pending interaction must resume the handoff. Reload
                  * the same checkpoint afterwards to test explicit orbit recovery. */
                 ok = captive_native_finish_pending_edge(restored, actors, restored_puzzles, NULL) &&
@@ -5097,7 +5097,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                 /* Pending edge interactions must survive a real save/load at
                  * each waiting or dispatchable animation phase. */
                 CaptiveNavigationReturnClock clock = walk->captive_runtime.return_clock;
-                for (uint16_t phase = 0u; ok && phase <= 3u; ++phase) {
+                for (uint16_t phase = 0u; ok && phase <= 4u; ++phase) {
                     walk->captive_runtime.return_clock.phase = phase;
                     captive_restore_landing_recovery(walk, actors);
                     ok = captive_can_recover_landing(walk) && captive_edge_recovery &&

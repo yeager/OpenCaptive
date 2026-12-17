@@ -1293,6 +1293,8 @@ The 4520 setup-waypoint check rejects return-clock phase 4. The separate
 6F5F/700E north-edge interaction checks position, facing and phase 3 without
 testing the return clock. Native return readiness therefore follows the
 published phase-three map selector. A regression test covers both gates.
+The live return-walk audit also saves and restores pending edge interactions
+in phases 0–4. Dispatchable checkpoints resume the staged handoff after load.
 
 The 98E3 camera selection now chooses a neighboring position using the
 original byte differences. It skips drawing when neither difference selects
