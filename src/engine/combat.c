@@ -53,7 +53,8 @@ void combat_init(CreatureList *cl) {
     memset(cl, 0, sizeof(*cl));
 }
 
-CaptiveImportResult combat_import_captive_gm_entities_checked(GameState *gs, CreatureList *cl) {
+static CaptiveImportResult import_captive_groups(GameState *gs, CreatureList *cl,
+                                                size_t *unrepresented_groups) {
     if (!gs || !cl || gs->game_type != GAME_CAPTIVE ||
         gs->num_levels != 1 || gs->current_level != 0 ||
         cl->num_creatures != 0)
@@ -80,7 +81,7 @@ CaptiveImportResult combat_import_captive_gm_entities_checked(GameState *gs, Cre
     CaptiveGmSpawnGroup groups[512];
     size_t group_count = 0;
     if (!captive_gm_spawn_groups_decode(work, groups, 512u, &group_count) ||
-        group_count > MAX_CREATURES) {
+        (!unrepresented_groups && group_count > MAX_CREATURES)) {
         free(work);
         return CAPTIVE_IMPORT_GROUP_TABLE;
     }
@@ -88,17 +89,24 @@ CaptiveImportResult combat_import_captive_gm_entities_checked(GameState *gs, Cre
     CreatureList imported = {0};
     int open_x[MAX_CREATURES];
     int open_y[MAX_CREATURES];
+    size_t skipped = 0u;
     for (size_t i = 0; i < group_count; ++i) {
         CaptiveGmSpawnGroup *group = &groups[i];
         CaptiveGmSpawnInstance entity;
         if (group->instance_count != 1u) {
+            if (unrepresented_groups) { ++skipped; continue; }
             free(work);
             return CAPTIVE_IMPORT_MULTIPLE_INSTANCES;
+        }
+        if (imported.num_creatures >= MAX_CREATURES) {
+            free(work);
+            return CAPTIVE_IMPORT_GROUP_TABLE;
         }
         if (!captive_gm_spawn_instance_decode(work, group, 0u, &entity) ||
             entity.species_code < 1u ||
             entity.species_code > CREATURE_TYPE_COUNT ||
             entity.hit_points == 0u || entity.hit_points > INT16_MAX) {
+            if (unrepresented_groups) { ++skipped; continue; }
             free(work);
             return CAPTIVE_IMPORT_INSTANCE;
         }
@@ -112,11 +120,13 @@ CaptiveImportResult combat_import_captive_gm_entities_checked(GameState *gs, Cre
             (captive_gm_cell_is_blocked(base_code) && !wall_spawn) ||
             (x == gs->party_x && y == gs->party_y) ||
             combat_cell_occupied(&imported, gs->current_level, x, y)) {
+            if (unrepresented_groups) { ++skipped; continue; }
             free(work);
             return CAPTIVE_IMPORT_PLACEMENT;
         }
 
-        Creature *creature = &imported.creatures[imported.num_creatures++];
+        int actor_index = imported.num_creatures++;
+        Creature *creature = &imported.creatures[actor_index];
         memset(creature, 0, sizeof(*creature));
         creature->captive_group_offset = group->record_offset;
         creature->type = (CreatureType)entity.species_code;
@@ -139,16 +149,28 @@ CaptiveImportResult combat_import_captive_gm_entities_checked(GameState *gs, Cre
         creature->defense = (int16_t)(category * 2 + gs->current_level);
         creature->range = (uint8_t)((category >= 4) ? 4 + category - 4
                                                       : 1 + category / 3);
-        open_x[i] = wall_spawn ? -1 : x;
-        open_y[i] = y;
+        open_x[actor_index] = wall_spawn ? -1 : x;
+        open_y[actor_index] = y;
     }
 
     free(work);
     *cl = imported;
-    for (size_t i = 0; i < group_count; ++i)
+    if (unrepresented_groups) *unrepresented_groups = skipped;
+    for (int i = 0; i < imported.num_creatures; ++i)
         if (open_x[i] >= 0)
             gs->levels[0].cells[open_y[i]][open_x[i]].type = CELL_FLOOR;
     return CAPTIVE_IMPORT_OK;
+}
+
+CaptiveImportResult combat_import_captive_gm_entities_checked(GameState *gs, CreatureList *cl) {
+    return import_captive_groups(gs, cl, NULL);
+}
+
+CaptiveImportResult combat_import_captive_single_groups(GameState *gs,
+    CreatureList *cl, size_t *unrepresented_groups) {
+    if (!unrepresented_groups) return CAPTIVE_IMPORT_INVALID_STATE;
+    *unrepresented_groups = 0u;
+    return import_captive_groups(gs, cl, unrepresented_groups);
 }
 
 bool combat_import_captive_gm_entities(GameState *gs, CreatureList *cl) {

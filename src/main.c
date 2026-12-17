@@ -2174,11 +2174,18 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
          * generated schedule and run it in the corresponding CAPPO mode. */
         prepared = captive_native_prepare_dungeon_runtime(candidate, NULL);
         if (!prepared && failure) *failure = "native dungeon runtime initialization failed";
-        /* Preserve the existing single-instance actor presentation where
-         * available. The runtime schedule remains authoritative for all groups,
-         * including groups the legacy presentation cannot represent. */
-        if (prepared)
-            (void)combat_import_captive_gm_entities_checked(candidate, &candidate_creatures);
+        /* Import individually representable groups even on mixed levels.
+         * The runtime retains the complete schedule for the remaining groups. */
+        if (prepared) {
+            size_t unrepresented_groups = 0u;
+            CaptiveImportResult imported = combat_import_captive_single_groups(
+                candidate, &candidate_creatures, &unrepresented_groups);
+            if (imported != CAPTIVE_IMPORT_OK)
+                fprintf(stderr, "Captive actor import rejected (%d)\n", (int)imported);
+            else if (unrepresented_groups && getenv("OPEN_CAPTIVE_LANDING_PARAMETERS"))
+                fprintf(stderr, "Captive: %zu groups await presentation\n",
+                        unrepresented_groups);
+        }
     }
     if (prepared) {
         DungeonLevel *level = &candidate->levels[0];
@@ -4818,9 +4825,11 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                     ready = game_state_captive_advance_setup(next);
                     if (ready && next->captive_gm_cx == 0u) {
                         ready = captive_native_prepare_dungeon_runtime(next, gs);
-                    } else if (ready) {
-                        ready = combat_import_captive_gm_entities_checked(next,
-                            &next_creatures) == CAPTIVE_IMPORT_OK;
+                    }
+                    if (ready) {
+                        size_t unrepresented_groups = 0u;
+                        ready = combat_import_captive_single_groups(next,
+                            &next_creatures, &unrepresented_groups) == CAPTIVE_IMPORT_OK;
                     }
                 }
                 if (ready) {

@@ -901,3 +901,10 @@ Actor bindings use the initial GM selector, reconstructed from the generated
 level on load. CAPPO may change the live selector during group processing.
 Movement and save validation retain the imported actor's binding across that
 change. The live selector remains in the runtime snapshot.
+
+### Mixed group presentation
+
+Native landing and setup handoffs import individually representable
+single-instance groups on mixed levels. Groups with unsupported instance data,
+placement or multiple instances remain in the CAPPO schedule. The importer
+reports their count. Their live presentation still requires a handler.

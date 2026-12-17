@@ -95,6 +95,11 @@ typedef enum {
 } CaptiveImportResult;
 CaptiveImportResult combat_import_captive_gm_entities_checked(GameState *gs,
                                                              CreatureList *cl);
+/* Import the representable single-instance groups for native presentation.
+ * Other groups remain in the native schedule. The caller receives the count
+ * of groups without a presentation. Structural failures leave map and actors unchanged. */
+CaptiveImportResult combat_import_captive_single_groups(GameState *gs,
+    CreatureList *cl, size_t *unrepresented_groups);
 void combat_spawn_for_level(CreatureList *cl, const DungeonLevel *lvl,
                             int level_num, uint32_t seed);
 /* Spawn a level's encounters without placing an active creature on the
