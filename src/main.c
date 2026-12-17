@@ -7702,6 +7702,15 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 93u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 93u && gs.mode == STATE_PAUSE) {
+                captive_flow_previous_slot = quicksave_slot;
+                captive_flow_previous_quicksave = custom.quicksave;
+                custom.quicksave = true;
+                const SDL_Keycode keys[] = {SDLK_F6};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 97u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 97u && gs.mode == STATE_PAUSE &&
+                       quicksave_slot == (captive_flow_previous_slot + 1) % 10) {
                 const SDL_Keycode keys[] = {SDLK_F5};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 94u;
@@ -7739,6 +7748,8 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 95u && gs.mode == STATE_GAME &&
                        strcmp(captive_save_notice, _("Game loaded")) == 0) {
+                quicksave_slot = captive_flow_previous_slot;
+                custom.quicksave = captive_flow_previous_quicksave;
                 printf("Flow check: setup handoff, dungeon movement and pause save/load verified\n");
                 running = false;
                 exit_status = 0;
@@ -9190,7 +9201,8 @@ int main(int argc, char *argv[]) {
                     break;
                 case STATE_ORBIT:
                     if (event.type == SDL_EVENT_KEY_DOWN &&
-                        (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)) {
+                        (event.key.key == SDLK_F5 || event.key.key == SDLK_F6 ||
+                         event.key.key == SDLK_F9)) {
                         if (event.key.repeat || captive_live_session_active) break;
                         char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
                         if (quicksave_slot >= 0)
@@ -10685,8 +10697,10 @@ int main(int argc, char *argv[]) {
                             captive_event_pause_position & 255u, captive_event_pause_position >> 8u);
                         draw_centered(framebuffer, pw, ph, 70, event_text, 0xFFFFFF44, 1);
                     }
-                    draw_centered(framebuffer, pw, ph, ph - 20,
-                                  _("ESC: RESUME  F5: SAVE  F9: LOAD"), 0xFFAAAAAA, 1);
+                    draw_centered(framebuffer, pw, ph, ph - 30,
+                                  _("ESC: RESUME  F6: SLOT"), 0xFFAAAAAA, 1);
+                    draw_centered(framebuffer, pw, ph, ph - 15,
+                                  _("F5: SAVE  F9: LOAD"), 0xFFAAAAAA, 1);
                 } else draw_centered(framebuffer, pw, ph, ph - 20,
                                      _("ESC: RESUME"), 0xFF666666, 1);
                 break;
