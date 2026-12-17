@@ -73,7 +73,7 @@ bool captive_dungeon_sync_group_motion(CreatureList *actors, const CaptiveDungeo
 static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
     CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
     uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors,
-    bool rollback_event) {
+    bool rollback_event, bool apply_passage_effects) {
     if (!gs || !bridge || !module || !step || gs->game_type != GAME_CAPTIVE ||
         gs->captive_runtime_active != 1u || gs->num_levels != 1 ||
         gs->current_level != 0 || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
@@ -120,6 +120,27 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
         }
         if (next == CAPTIVE_RUNTIME_DONE) { result = CAPTIVE_BRIDGE_DONE; break; }
         if (next == CAPTIVE_RUNTIME_EVENT) {
+            /* CAPPO 9853 changes a 0x22/0x23 passage cell to 0x20/0x21
+             * before its redraw. Apply it to the staged map so later groups
+             * in this scan see the change. Other effects remain pending. */
+            if (apply_passage_effects && step->has_special &&
+                step->special.action == CAPTIVE_SPECIAL_EFFECT_THEN_FINALIZE) {
+                unsigned x = step->special.position & 255u;
+                unsigned y = step->special.position >> 8u;
+                if (x >= MAP_WIDTH || y >= MAP_HEIGHT) {
+                    gs->captive_runtime = original;
+                    return CAPTIVE_BRIDGE_INVALID;
+                }
+                size_t at = (size_t)y * MAP_WIDTH + x;
+                if ((bridge->map[at] & 0x7Eu) != 0x22u ||
+                    step->special.cell != (uint8_t)(bridge->map[at] - 2u) ||
+                    !captive_dungeon_runtime_acknowledge(&gs->captive_runtime)) {
+                    gs->captive_runtime = original;
+                    return CAPTIVE_BRIDGE_INVALID;
+                }
+                bridge->map[at] = step->special.cell;
+                continue;
+            }
             if (rollback_event) {
                 gs->captive_runtime = original;
                 return CAPTIVE_BRIDGE_EVENT;
@@ -131,8 +152,13 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
     for (int y = 0; y < MAP_HEIGHT; ++y)
         for (int x = 0; x < MAP_WIDTH; ++x) {
             MapCell *cell = &gs->levels[0].cells[y][x];
-            cell->flags = (uint8_t)((cell->flags & 0x7Fu) |
-                (bridge->map[(size_t)y * MAP_WIDTH + x] & 0x80u));
+            uint8_t live = bridge->map[(size_t)y * MAP_WIDTH + x];
+            /* Only the verified passage transition may change the low bits. */
+            if ((cell->captive_code & 0x7Eu) == 0x22u &&
+                (live & 0x7Fu) == ((cell->captive_code & 0x7Fu) - 2u))
+                cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) |
+                                               (live & 0x7Fu));
+            cell->flags = (uint8_t)((cell->flags & 0x7Fu) | (live & 0x80u));
         }
     if (actors) *actors = staged;
     return result;
@@ -141,13 +167,13 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
 CaptiveDungeonBridgeResult game_state_captive_runtime_scan_with_actors(GameState *gs,
     CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
     uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors) {
-    return scan_with_actors(gs, bridge, module, module_size, source_high, step, actors, false);
+    return scan_with_actors(gs, bridge, module, module_size, source_high, step, actors, false, false);
 }
 
 CaptiveDungeonBridgeResult game_state_captive_runtime_scan_recoverable(GameState *gs,
     CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
     uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors) {
-    return scan_with_actors(gs, bridge, module, module_size, source_high, step, actors, true);
+    return scan_with_actors(gs, bridge, module, module_size, source_high, step, actors, true, false);
 }
 
 CaptiveDungeonBridgeResult game_state_captive_runtime_scan(GameState *gs,
@@ -165,8 +191,8 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_advance_tick(GameState *gs
     uint32_t tick = gs->tick;
     ++gs->tick;
     ++gs->captive_runtime.schedule.clock.mode_word;
-    CaptiveDungeonBridgeResult result = game_state_captive_runtime_scan_recoverable(
-        gs, bridge, module, module_size, source_high, step, actors);
+    CaptiveDungeonBridgeResult result = scan_with_actors(
+        gs, bridge, module, module_size, source_high, step, actors, true, true);
     if (result != CAPTIVE_BRIDGE_DONE) {
         gs->tick = tick;
         gs->captive_runtime.schedule.clock.mode_word = mode_word;

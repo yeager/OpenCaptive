@@ -118,11 +118,17 @@ static void test_game_state_bridge(void) {
     assert(memcmp(&original_actors, &actors, sizeof(actors)) == 0);
     uint32_t original_tick = gs->tick;
     assert(game_state_captive_runtime_advance_tick(gs, bridge, module, 0x19000u,
-        0u, &step, &actors) == CAPTIVE_BRIDGE_EVENT);
-    assert(gs->tick == original_tick);
-    assert(memcmp(&original, &gs->captive_runtime, sizeof(original)) == 0);
-    assert(memcmp(&original_level, &gs->levels[0], sizeof(original_level)) == 0);
-    assert(memcmp(&original_actors, &actors, sizeof(actors)) == 0);
+        0u, &step, &actors) == CAPTIVE_BRIDGE_DONE);
+    assert(gs->tick == original_tick + 1u);
+    for (size_t i = 0u; i < count; ++i) {
+        unsigned pos = groups[i].packed_position;
+        assert(gs->levels[0].cells[pos >> 8u][pos & 255u].captive_code == 0x20u);
+    }
+    /* Restore the fixture to exercise the lower-level event interface. */
+    gs->tick = original_tick;
+    gs->captive_runtime = original;
+    gs->levels[0] = original_level;
+    actors = original_actors;
     uint8_t snapshot[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
     assert(captive_dungeon_runtime_encode(&gs->captive_runtime, snapshot, sizeof(snapshot)));
     size_t events = 0u;

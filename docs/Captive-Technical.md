@@ -3814,3 +3814,11 @@ The immediate-passage check now considers an indexed locked iris when its
 verified sequence opens a cell that the normal movement gate permits.
 The check restores the original cell after probing. An unindexed iris or
 a cell that remains blocked does not qualify as a passage.
+
+### Passage changes during a runtime tick
+
+The native tick applies the CAPPO 9853 passage change to the staged map.
+Later groups in the same scan see the changed cell. A failed scan leaves
+the live map unchanged. Saves preserve the GM inputs and accept the
+corresponding passage change on reload. The redraw and sound effects
+associated with this event remain unverified.

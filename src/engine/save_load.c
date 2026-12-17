@@ -1042,7 +1042,13 @@ static bool valid_gm_source_metadata(const MapCell *cell) {
         (uint8_t)(cell->gm_source_type >> 8), cell->gm_selector);
     /* CAPPO mutates bit 7 during play. The low seven bits retain the GM
      * translation and are the part authenticated by this provenance. */
-    return (original & 0x7Fu) == (cell->captive_code & 0x7Fu);
+    uint8_t baseline = original & 0x7Fu;
+    uint8_t current = cell->captive_code & 0x7Fu;
+    /* CAPPO 9853 opens this passage by subtracting two. Preserve the
+     * authenticated GM inputs while accepting that one live map mutation. */
+    return baseline == current ||
+        ((baseline & 0x7Eu) == 0x22u && current == baseline - 2u &&
+         cell->type == CELL_FLOOR);
 }
 
 static bool save_game_internal(const GameState *gs, const CreatureList *creatures,
