@@ -853,3 +853,15 @@ CDR2 adds a 2,048-bit live marker plane to the dungeon runtime trailer.
 The original GM code bytes remain available as baseline metadata while the
 marker plane records the current map state. CDR1 saves remain readable with
 their original baseline behavior. Tests cover both formats and thumbnails.
+
+### Interactive flow verification
+
+The SDL flow check now recognizes the setup waypoint's actual level handoff.
+It verifies a move and a save/load round trip on the newly generated dungeon
+instead of waiting for coordinates from the previous map. The original
+same-map branch remains available for routes without a handoff.
+
+Mission 0001 route 1 passes this menu-to-dungeon check with local reference
+frames. The separate route checks still report unsupported multiple-instance
+imports for some landing points. Live placement and special-effect handling
+remain incomplete.

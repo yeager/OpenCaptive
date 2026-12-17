@@ -5701,6 +5701,7 @@ int main(int argc, char *argv[]) {
     static uint32_t captive_flow_pause_frame[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
     uint64_t captive_flow_check_start_ms = SDL_GetTicks();
     uint64_t captive_flow_check_cancel_start_ms = 0u;
+    uint64_t captive_flow_move_attempt_ms = 0u;
     CaptiveNavigationFlight captive_flow_saved_flight = {0};
     int captive_flow_check_saved_x = -1;
     int captive_flow_check_saved_y = -1;
@@ -6485,7 +6486,80 @@ int main(int argc, char *argv[]) {
                 }
                 const SDL_Keycode keys[] = {forward[direction]};
                 pushed = captive_flow_push_keys(keys, 1u);
-                if (pushed) captive_flow_check_stage = 32u;
+                if (pushed) {
+                    captive_flow_check_stage = 32u;
+                    captive_flow_move_attempt_ms = SDL_GetTicks();
+                }
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 32u &&
+                       captive_flow_move_attempt_ms && gs.captive_runtime_active &&
+                       gs.captive_gm_cx == 0u && gs.mode == STATE_GAME) {
+                /* Reaching the setup waypoint regenerates the dungeon.
+                 * The new entry has its own coordinates and runtime. */
+                captive_flow_check_saved_x = gs.party_x;
+                captive_flow_check_saved_y = gs.party_y;
+                const SDL_Keycode keys[] = {SDLK_F5};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 90u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 90u && gs.mode == STATE_GAME &&
+                       strcmp(captive_save_notice, _("Game saved")) == 0) {
+                static const int vx[] = {0, 1, 0, -1}, vy[] = {-1, 0, 1, 0};
+                static const SDL_Keycode keys[] = {SDLK_W, SDLK_E, SDLK_S, SDLK_Q};
+                int direction = -1;
+                for (int d = 0; d < 4; ++d) {
+                    int absolute = (gs.party_dir + d) & 3;
+                    int x = gs.party_x + vx[absolute], y = gs.party_y + vy[absolute];
+                    if (game_state_can_move_party(&gs, vx[absolute], vy[absolute]) &&
+                        !combat_cell_occupied(&creatures, gs.current_level, x, y)) {
+                        direction = d;
+                        break;
+                    }
+                }
+                if (direction < 0) {
+                    fprintf(stderr, "Native dungeon entry has no traversable neighbor\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                pushed = captive_flow_push_keys(&keys[direction], 1u);
+                if (pushed) captive_flow_check_stage = 91u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 91u &&
+                       (gs.party_x != captive_flow_check_saved_x ||
+                        gs.party_y != captive_flow_check_saved_y)) {
+                const SDL_Keycode keys[] = {SDLK_F9};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 92u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 92u && gs.mode == STATE_GAME &&
+                       strcmp(captive_save_notice, _("Game loaded")) == 0) {
+                if (!gs.captive_runtime_active || gs.captive_gm_cx != 0u ||
+                    gs.party_x != captive_flow_check_saved_x ||
+                    gs.party_y != captive_flow_check_saved_y) {
+                    fprintf(stderr, "Native dungeon phase save/load failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                printf("Flow check: setup handoff, dungeon movement and save/load verified\n");
+                running = false;
+                exit_status = 0;
+                break;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 32u &&
+                       captive_flow_move_attempt_ms &&
+                       SDL_GetTicks() - captive_flow_move_attempt_ms > 2000u &&
+                       (gs.party_x != captive_flow_check_next_x ||
+                        gs.party_y != captive_flow_check_next_y)) {
+                fprintf(stderr, "Native iris passage failed: at (%d,%d), expected (%d,%d), "
+                        "direction=%d mode=%d cooldown=%u\n",
+                        gs.party_x, gs.party_y, captive_flow_check_next_x,
+                        captive_flow_check_next_y, gs.party_dir, gs.mode,
+                        (unsigned)gs.move_cooldown);
+                running = false;
+                exit_status = 1;
+                break;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 32u &&
                        gs.party_x == captive_flow_check_next_x &&
