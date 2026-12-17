@@ -4697,6 +4697,19 @@ static bool captive_native_additional_route_check(
             captive_orbit_arrived && !captive_native_flight_active &&
             captive_native_flight.route_index == index &&
             captive_holamap.flight_target_index == index;
+        if (ok) {
+            CreatureList relanded_actors = *creatures;
+            PuzzleList relanded_puzzles = *puzzles;
+            Automap relanded_map;
+            ok = captive_native_request_land(abandoned, &relanded_map,
+                    &relanded_actors, &relanded_puzzles) &&
+                abandoned->mode == STATE_GAME &&
+                abandoned->captive_route_index == index &&
+                abandoned->party_x == gs->party_x && abandoned->party_y == gs->party_y &&
+                abandoned->captive_gm_cx == gs->captive_gm_cx &&
+                abandoned->captive_runtime_active &&
+                relanded_actors.num_creatures == creatures->num_creatures;
+        }
         captive_native_flight = flight;
         captive_holamap.flight_target_index = target;
         captive_native_flight_update_ms = update;
@@ -4707,7 +4720,7 @@ static bool captive_native_additional_route_check(
         captive_edge_recovery = edge;
         free(abandoned);
         if (!ok) return captive_route_check_failure(index, "landing abandonment failed");
-        printf("Native setup landing abandonment verified\n");
+        printf("Native setup landing abandonment verified with re-landing\n");
     }
     captive_route_audit_runtime(gs, creatures, index);
     if (getenv("OPEN_CAPTIVE_VERIFY_SETUP_WALK") && gs->captive_gm_cx == 2u &&
