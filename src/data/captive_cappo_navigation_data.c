@@ -40,6 +40,23 @@ static uint16_t read_u16(const uint8_t *bytes) {
     return (uint16_t)(bytes[0] | ((uint16_t)bytes[1] << 8));
 }
 
+bool captive_cappo_reveal_style_from_module(const uint8_t *module, size_t size,
+    CaptiveCappoRevealStyle *style) {
+    const size_t at = (size_t)CAPPO_NAVIGATION_DGROUP * 16u + 0xC79Au;
+    if (!module || !style || at > size || size - at < 2u) return false;
+    size_t count = (size_t)read_u16(module + at) + 2u;
+    if (count > CAPTIVE_CAPPO_REVEAL_STYLE_MAX_POINTS ||
+        count * 4u > size - at - 2u || count * 4u + 2u > 0x3Au) return false;
+    CaptiveCappoRevealStyle result = {.point_count = count};
+    for (size_t i = 0; i < count; ++i) {
+        const uint8_t *p = module + at + 2u + i * 4u;
+        result.points[i].x = (int16_t)read_u16(p);
+        result.points[i].y = (int16_t)read_u16(p + 2u);
+    }
+    *style = result;
+    return true;
+}
+
 static bool read_byte(const uint8_t *bytes, size_t size, size_t *position,
                       uint8_t *value) {
     if (*position >= size) return false;

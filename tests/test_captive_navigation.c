@@ -75,6 +75,25 @@ static int reveal_target_stream(void) {
     return ferror(stdin) ? 1 : 0;
 }
 
+typedef struct { uint32_t hash, count; } RevealLineDigest;
+static void reveal_line_digest(uint16_t x, uint16_t y, void *context) {
+    RevealLineDigest *digest = context;
+    digest->hash = (digest->hash ^ ((uint32_t)y * 160u + x)) * 16777619u;
+    ++digest->count;
+}
+
+static int reveal_line_stream(void) {
+    unsigned x0, y0, x1, y1;
+    while (scanf("%u %u %u %u", &x0, &y0, &x1, &y1) == 4) {
+        if (x0 > 65535u || y0 > 65535u || x1 > 65535u || y1 > 65535u) return 1;
+        RevealLineDigest digest = {.hash = 2166136261u};
+        captive_navigation_reveal_line((uint16_t)x0, (uint16_t)y0,
+            (uint16_t)x1, (uint16_t)y1, reveal_line_digest, &digest);
+        printf("%u %u\n", digest.hash, digest.count);
+    }
+    return ferror(stdin) ? 1 : 0;
+}
+
 /* Stream interface for comparison with the local CAPPO instruction oracle. */
 static int reveal_stream(void) {
     unsigned x, y, tx, ty, ticks;
@@ -863,6 +882,7 @@ int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "--reveal") == 0) return reveal_stream();
     if (argc == 2 && strcmp(argv[1], "--reveal-project") == 0) return reveal_project_stream();
     if (argc == 2 && strcmp(argv[1], "--reveal-target") == 0) return reveal_target_stream();
+    if (argc == 2 && strcmp(argv[1], "--reveal-line") == 0) return reveal_line_stream();
     test_reveal_interpolation();
     test_reveal_target();
     test_return_map_step();

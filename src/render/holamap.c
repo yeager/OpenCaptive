@@ -680,6 +680,37 @@ static void holamap_draw_work_point(uint32_t *framebuffer, int fb_width,
                 (size_t)frame_x] = color;
 }
 
+typedef struct {
+    uint32_t *framebuffer;
+    int width, height;
+} HolamapRevealSurface;
+
+static void holamap_reveal_pixel(uint16_t x, uint16_t y, void *context) {
+    HolamapRevealSurface *surface = context;
+    holamap_draw_work_point(surface->framebuffer, surface->width, surface->height,
+                            x, y, pl5_default_palette[31]);
+}
+
+void holamap_render_probe_reveal(const Holamap *hm,
+    const CaptiveNavigationReveal *reveal, const CaptiveCappoRevealStyle *style,
+    uint32_t *framebuffer, int fb_width, int fb_height) {
+    if (!hm || !reveal || !reveal->active || !style || style->point_count < 2u ||
+        style->point_count > CAPTIVE_CAPPO_REVEAL_STYLE_MAX_POINTS || !framebuffer ||
+        fb_width <= 0 || fb_height <= 0 || hm->navigation.scale > 8u) return;
+    HolamapRevealSurface surface = {framebuffer, fb_width, fb_height};
+    uint16_t last_x = 0u, last_y = 0u;
+    for (size_t i = 0; i < style->point_count; ++i) {
+        uint16_t x, y;
+        if (!captive_navigation_reveal_project(reveal, (uint8_t)hm->navigation.scale,
+                hm->navigation.x, hm->navigation.y, (uint16_t)style->points[i].x,
+                (uint16_t)style->points[i].y, &x, &y)) return;
+        if (i) captive_navigation_reveal_line(last_x, last_y, x, y,
+                                              holamap_reveal_pixel, &surface);
+        last_x = x;
+        last_y = y;
+    }
+}
+
 static void holamap_draw_symmetric_symbol(
     uint32_t *framebuffer, int fb_width, int fb_height,
     int32_t origin_x, int32_t origin_y, const uint16_t *pattern,

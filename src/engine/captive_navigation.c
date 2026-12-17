@@ -95,6 +95,26 @@ bool captive_navigation_reveal_target(const CaptiveNavigationPointSets *points,
     return false;
 }
 
+void captive_navigation_reveal_line(uint16_t x0, uint16_t y0,
+    uint16_t x1, uint16_t y1, CaptiveNavigationPixelWriter write_pixel, void *context) {
+    if (!write_pixel) return;
+    int32_t dx = captive_reveal_delta(x1, x0), dy = captive_reveal_delta(y1, y0);
+    uint32_t ax = (uint32_t)(dx < 0 ? -dx : dx);
+    uint32_t ay = (uint32_t)(dy < 0 ? -dy : dy);
+    uint32_t count = ax > ay ? ax : ay;
+    if (!count) return;
+    uint32_t sx = (uint32_t)(((uint64_t)ax << 16u) / count);
+    uint32_t sy = (uint32_t)(((uint64_t)ay << 16u) / count);
+    if (dx < 0) sx = 0u - sx;
+    if (dy < 0) sy = 0u - sy;
+    uint32_t x = ((uint32_t)x0 << 16u) | 0x8000u;
+    uint32_t y = ((uint32_t)y0 << 16u) | 0x8000u;
+    for (uint32_t i = 0; i < count; ++i, x += sx, y += sy) {
+        uint16_t px = (uint16_t)(x >> 16u), py = (uint16_t)(y >> 16u);
+        if (px < 144u && py < 112u) write_pixel(px, py, context);
+    }
+}
+
 
 bool captive_navigation_apply_return(
     CaptiveNavigationPointSets *points, uint16_t point_index,

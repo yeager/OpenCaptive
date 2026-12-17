@@ -7,9 +7,9 @@ the mask table at `DS:1456`. `CS:E3C8` sets the selected bit after the
 reveal animation. The native path retains the ten marker bits in save
 state extension version 4, with older saves starting at the first marker.
 Landing selection checks the mask as in `CS:D62B`. A carried probe can be
-selected with P and dropped by clicking the native map. The view centers on
-the revealed marker at the current zoom. The original animated pan, drag
-interaction and base-computer retrieval remain to be implemented. The
+selected with P and dropped by clicking the native map. The native view centers on
+the revealed marker after the probe animation. The original drag interaction
+and base-computer retrieval remain to be implemented. The
 route-43 diagnostic supplies two probes explicitly to test the discovery
 transaction before entering that route.
 
@@ -3872,9 +3872,12 @@ and wrapping map and style offsets. The local instruction comparison covers
 Run `python3 tools/verify_captive_reveal_projection.py /path/to/CAPPO.EXE /path/to/test_captive_navigation`
 with Unicorn installed. Supply the original executable locally.
 
-The helper is not yet connected to the visible probe animation. Style table
-iteration, drawing cadence and saving during the animation remain to be
-verified before enabling it in the native map.
+The native map now draws the probe polyline using the local CAPPO style
+table, DCF7 projection and DDC6 line plotting.
+`tools/verify_captive_reveal_line.py` compares 505 line cases against CAPPO.
+The animation uses the existing 74 ms navigation cadence. Its exact timing
+against the original probe flow remains unverified. A save during flight
+records the committed destination and resumes after the animation.
 
 ### Probe target selection
 
@@ -3887,5 +3890,5 @@ inventory when only that final entry remains.
 `tools/verify_captive_reveal_target.py` compares the scan against local CAPPO
 instructions with synthetic marker records at every index. The test covers
 3,171 cases, including missing targets and the reserved point. The native UI
-still centers the view immediately and does not yet draw the original reveal
-animation.
+centers the view after the animation as a convenience. This camera behavior
+remains different from the original CAPPO reveal.

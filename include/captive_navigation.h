@@ -53,6 +53,10 @@ bool captive_navigation_reveal_project(const CaptiveNavigationReveal *reveal,
 bool captive_navigation_reveal_target(const CaptiveNavigationPointSets *points,
     uint16_t mask, uint8_t *marker_type, uint16_t *point_index,
     uint16_t *encoded_index);
+/* CAPPO DDC6/DDEF plots a clipped sequence into the 144x112 work map. */
+typedef void (*CaptiveNavigationPixelWriter)(uint16_t x, uint16_t y, void *context);
+void captive_navigation_reveal_line(uint16_t x0, uint16_t y0,
+    uint16_t x1, uint16_t y1, CaptiveNavigationPixelWriter write_pixel, void *context);
 
 typedef struct {
     /* Raw signed 16.16 deltas as used by CAPPO's transit loop. */

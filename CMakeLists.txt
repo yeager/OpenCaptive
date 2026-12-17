@@ -569,6 +569,7 @@ add_test(NAME holamap COMMAND test_holamap)
 # unpacked game data into the repository.
 add_executable(captive_holamap_pan_check
     tools/captive_holamap_pan_check.c
+    src/engine/captive_navigation.c
     src/engine/captive_navigation_labels.c
     src/render/holamap.c src/engine/captive_data.c
     src/engine/captive_navigation_points.c
@@ -579,6 +580,7 @@ target_include_directories(captive_holamap_pan_check PRIVATE
     ${CMAKE_SOURCE_DIR}/include)
 
 add_executable(test_space_nav tests/test_space_nav.c
+    src/engine/captive_navigation.c
     src/engine/captive_navigation_labels.c
     src/engine/captive_space_nav.c src/engine/captive_data.c
     src/render/holamap.c src/data/captive_dos_map.c

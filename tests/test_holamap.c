@@ -6,6 +6,21 @@
 #include <stdlib.h>
 #include <string.h>
 
+static void test_probe_reveal_overlay(void) {
+    Holamap hm;
+    holamap_init(&hm, 0u);
+    CaptiveNavigationReveal reveal = {.active = true};
+    CaptiveCappoRevealStyle style = {.point_count = 2u, .points = {{0, 0}, {4, 0}}};
+    uint32_t frame[320 * 200] = {0};
+    holamap_render_probe_reveal(&hm, &reveal, &style, frame, 320, 200);
+    for (int x = 75; x < 79; ++x) assert(frame[91 * 320 + x] == pl5_default_palette[31]);
+    assert(frame[91 * 320 + 79] == 0u);
+    memset(frame, 0, sizeof(frame));
+    reveal.active = false;
+    holamap_render_probe_reveal(&hm, &reveal, &style, frame, 320, 200);
+    assert(frame[91 * 320 + 75] == 0u);
+}
+
 static void test_init(void) {
     Holamap hm;
     holamap_init(&hm, 12345);
@@ -1232,6 +1247,7 @@ static int lookup_rows(void) {
 }
 
 int main(int argc, char **argv) {
+    test_probe_reveal_overlay();
     if (argc == 2 && strcmp(argv[1], "--lookup") == 0) return lookup_rows();
     if (argc != 1) return 2;
     test_black_opening_points_do_not_disable_pan();

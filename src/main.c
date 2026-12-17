@@ -126,6 +126,10 @@ static void captive_init_native_state(GameState *gs) {
 static CaptiveNavigationFlight captive_native_flight;
 static bool captive_native_flight_active;
 static uint64_t captive_native_flight_update_ms;
+static CaptiveNavigationReveal captive_native_reveal;
+static CaptiveCappoRevealStyle captive_reveal_style;
+static Holamap captive_reveal_destination;
+static uint64_t captive_reveal_update_ms;
 static unsigned char *captive_holamap_reference;
 static int captive_holamap_reference_width;
 static int captive_holamap_reference_height;
@@ -561,6 +565,7 @@ static int captive_isolated_x, captive_isolated_y;
 static uint32_t captive_isolated_seed;
 
 static void captive_holamap_reset(GameState *gs) {
+    memset(&captive_native_reveal, 0, sizeof(captive_native_reveal));
     captive_isolated_landing = false;
     captive_isolated_orbit_available = false;
     captive_edge_recovery = false;
@@ -664,6 +669,7 @@ static void captive_load_navigation_points(const DataVFS *vfs) {
     free(captive_runtime_module);
     captive_runtime_module = NULL;
     captive_runtime_module_size = 0u;
+    memset(&captive_reveal_style, 0, sizeof(captive_reveal_style));
     if (vfs) captive_load_reference_frames(vfs->data_path);
     captive_load_audio_tables(vfs);
     captive_starting_energy_valid = false;
@@ -704,6 +710,8 @@ static void captive_load_navigation_points(const DataVFS *vfs) {
         (void)captive_cappo_descriptors_load(module, module_size);
         captive_runtime_module = module;
         captive_runtime_module_size = module_size;
+        (void)captive_cappo_reveal_style_from_module(module, module_size,
+                                                     &captive_reveal_style);
     } else {
         (void)captive_cappo_descriptors_load(NULL, 0u);
     }
@@ -2020,14 +2028,17 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
     snapshot->mode = STATE_HOLAMAP;
     /* Navigation saves omit the dungeon and its runtime schedule. */
     captive_clear_dungeon_for_navigation(snapshot);
+    /* A save during the probe flight resumes at its committed destination. */
+    const Holamap *saved_map = captive_native_reveal.active
+        ? &captive_reveal_destination : &captive_holamap;
     snapshot->captive_view_valid = 1u;
-    snapshot->captive_view_scale = captive_holamap.navigation.scale;
-    snapshot->captive_view_x = captive_holamap.navigation.x;
-    snapshot->captive_view_y = captive_holamap.navigation.y;
+    snapshot->captive_view_scale = saved_map->navigation.scale;
+    snapshot->captive_view_x = saved_map->navigation.x;
+    snapshot->captive_view_y = saved_map->navigation.y;
     snapshot->captive_view_symbols_valid = 1u;
-    snapshot->captive_view_symbol_mode = captive_holamap.navigation_symbol_mode;
-    snapshot->captive_view_symbol_limit = captive_holamap.navigation_symbol_limit;
-    snapshot->captive_view_focused_discovery = captive_holamap.focused_discovery;
+    snapshot->captive_view_symbol_mode = saved_map->navigation_symbol_mode;
+    snapshot->captive_view_symbol_limit = saved_map->navigation_symbol_limit;
+    snapshot->captive_view_focused_discovery = saved_map->focused_discovery;
     CreatureList no_creatures = {0};
     PuzzleList no_puzzles = {0};
     bool saved = save_game_with_thumbnail(snapshot, &no_creatures, &no_puzzles, path,
@@ -2350,6 +2361,7 @@ static void restore_loaded_game_presentation(GameState *gs,
     CreatureList *actors, PuzzleList *level_puzzles, Automap *automap_state) {
     /* Input repeats and pause diagnostics belong to the previous session. */
     ++captive_input_reset_generation;
+    memset(&captive_native_reveal, 0, sizeof(captive_native_reveal));
     captive_event_pause = false;
     captive_event_pause_position = 0u;
     /* Restore and validate the route before using it for a setup handoff.
@@ -2400,10 +2412,12 @@ static void captive_navigation_quick_io(GameState *gs, CreatureList *creatures,
 /* Prepare the visible destination before consuming a probe. A missing map
  * must leave both the inventory and discovery mask untouched. */
 static bool captive_native_drop_probe(GameState *gs, Holamap *map,
-                                      unsigned droid, unsigned slot) {
+                                      unsigned droid, unsigned slot,
+                                      int canvas_x, int canvas_y) {
     uint8_t type, dropped;
     uint16_t point_index, encoded_index;
-    if (!gs || !map || !map->navigation_points_valid ||
+    if (!gs || !map || captive_native_reveal.active ||
+        captive_reveal_style.point_count < 2u || !map->navigation_points_valid ||
         !captive_navigation_reveal_target(&map->navigation_points,
             gs->captive_discovery_mask, &type, &point_index, &encoded_index) ||
         type > 10u || !point_index || point_index != encoded_index) return false;
@@ -2412,8 +2426,30 @@ static bool captive_native_drop_probe(GameState *gs, Holamap *map,
         (uint16_t)(gs->captive_discovery_mask | (1u << (type - 1u))));
     if (!holamap_focus_discovery(&candidate, type) ||
         !game_state_drop_planet_probe(gs, droid, slot, &dropped)) return false;
-    *map = candidate;
+    bool a = point_index <= CAPTIVE_NAVIGATION_POINT_A_COUNT;
+    size_t index = a ? point_index - 1u : point_index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u;
+    CaptiveNavigationPoint target = a ? map->navigation_points.set_a[index]
+                                      : map->navigation_points.set_b[index];
+    uint32_t scale = 1u << map->navigation.scale;
+    uint16_t start_x = (uint16_t)((uint32_t)(canvas_x - 3 - map->navigation.x) * scale);
+    uint16_t start_y = (uint16_t)((uint32_t)(canvas_y - 35 - map->navigation.y) * scale);
+    captive_navigation_reveal_start(&captive_native_reveal, start_x, start_y,
+                                    (uint16_t)target.x, (uint16_t)target.y);
+    captive_reveal_destination = candidate;
+    captive_reveal_update_ms = SDL_GetTicks();
     return true;
+}
+
+static void captive_native_reveal_update(void) {
+    if (!captive_native_reveal.active) return;
+    unsigned ticks = captive_navigation_flight_ticks_due(&captive_reveal_update_ms,
+                                                          SDL_GetTicks());
+    while (ticks-- && captive_native_reveal.active) {
+        if (captive_navigation_reveal_tick(&captive_native_reveal)) {
+            captive_holamap = captive_reveal_destination;
+            msg_push(_("Probe reveals a base"), 0xFFFFFF44);
+        }
+    }
 }
 
 static bool captive_native_land(GameState *gs, Automap *automap_state,
@@ -7238,7 +7274,8 @@ int main(int argc, char *argv[]) {
                 pushed = captive_flow_push_canvas_click(&renderer, 80.5f, 90.5f);
                 if (pushed) captive_flow_check_stage = 114u;
             } else if (!captive_continue_check_requested &&
-                       captive_flow_check_stage == 114u && gs.mode == STATE_HOLAMAP) {
+                       captive_flow_check_stage == 114u && gs.mode == STATE_HOLAMAP &&
+                       !captive_native_reveal.active) {
                 if (captive_probe_droid != -1 || captive_probe_slot != -1 ||
                     gs.droids[2].items[4] != 0u ||
                     gs.captive_discovery_mask == captive_flow_saved_discovery ||
@@ -9404,6 +9441,10 @@ int main(int argc, char *argv[]) {
                     }
                     break;
                 case STATE_HOLAMAP:
+                    if (captive_native_reveal.active &&
+                        !(event.type == SDL_EVENT_KEY_DOWN &&
+                          (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)))
+                        break;
                     if (event.type == SDL_EVENT_MOUSE_MOTION) {
                         if (captive_live_session_active) {
                             captive_live_send_mouse_motion(event.motion.xrel,
@@ -9422,8 +9463,8 @@ int main(int argc, char *argv[]) {
                                 y >= 35 && y < 147) {
                                 if (captive_native_drop_probe(&gs, &captive_holamap,
                                         (unsigned)captive_probe_droid,
-                                        (unsigned)captive_probe_slot)) {
-                                    msg_push(_("Probe reveals a base"), 0xFFFFFF44);
+                                        (unsigned)captive_probe_slot, (int)x, (int)y)) {
+                                    msg_push(_("Probe launched"), 0xFFFFFF44);
                                     captive_probe_droid = captive_probe_slot = -1;
                                 } else
                                     msg_push(_("Cannot reveal a base here. Probe retained."),
@@ -9980,6 +10021,7 @@ int main(int argc, char *argv[]) {
             float mouse_x, mouse_y, canvas_x, canvas_y;
             SDL_MouseButtonFlags buttons = SDL_GetMouseState(&mouse_x, &mouse_y);
             if (gs.mode != native_pan_mode || gs.paused || captive_live_session_active ||
+                captive_native_reveal.active ||
                 SDL_GetMouseFocus() != renderer.window ||
                 !(buttons & SDL_BUTTON_LMASK) ||
                 !window_to_canvas(&renderer, mouse_x, mouse_y, &canvas_x, &canvas_y) ||
@@ -9994,7 +10036,15 @@ int main(int argc, char *argv[]) {
                 }
             }
         }
+        if (captive_native_reveal.active) {
+            if (gs.mode != STATE_HOLAMAP || gs.paused || captive_disk_dialog.open ||
+                runtime_popup.open)
+                captive_reveal_update_ms = SDL_GetTicks();
+            else
+                captive_native_reveal_update();
+        }
         if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
+            !captive_native_reveal.active &&
             (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT) &&
             !native_wait_for_key_release &&
             !gs.paused && !captive_disk_dialog.open && !runtime_popup.open &&
@@ -10868,9 +10918,7 @@ int main(int argc, char *argv[]) {
                 break;
 
             case STATE_HOLAMAP: {
-                /* The native holomap is still a static CAPPO reference frame.
-                 * Do not draw a local cursor or generated map in place of the
-                 * missing native projection and navigation state. */
+                /* Compose the native point layers over the reference frame. */
                 memset(framebuffer, 0, sizeof(framebuffer));
                 if (captive_live_session_active && captive_dos_memory_active)
                     (void)captive_dos_runtime_render(
@@ -10881,6 +10929,10 @@ int main(int argc, char *argv[]) {
                 else if (captive_holamap_reference)
                     holamap_render(&captive_holamap, framebuffer,
                                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                if (!captive_live_session_active && captive_native_reveal.active)
+                    holamap_render_probe_reveal(&captive_holamap, &captive_native_reveal,
+                        &captive_reveal_style, framebuffer,
+                        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                 if (captive_probe_droid >= 0) {
                     char probe_hint[80];
                     snprintf(probe_hint, sizeof(probe_hint),

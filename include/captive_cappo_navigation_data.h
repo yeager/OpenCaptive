@@ -27,6 +27,16 @@ typedef struct {
     uint32_t maximum_8_8;
 } CaptiveCappoStartingEnergy;
 
+#define CAPTIVE_CAPPO_REVEAL_STYLE_MAX_POINTS 32u
+typedef struct {
+    size_t point_count;
+    CaptiveNavigationPoint points[CAPTIVE_CAPPO_REVEAL_STYLE_MAX_POINTS];
+} CaptiveCappoRevealStyle;
+
+/* Decode DCF7's polyline offsets from the authenticated local load module. */
+bool captive_cappo_reveal_style_from_module(const uint8_t *module, size_t size,
+    CaptiveCappoRevealStyle *style);
+
 /* Decode the four initial energy pairs from the authenticated local EXE.
  * Values retain CAPPO's eight fractional bits. */
 bool captive_cappo_starting_energy_from_exe(
