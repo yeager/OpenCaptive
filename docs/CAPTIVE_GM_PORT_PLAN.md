@@ -171,6 +171,18 @@ post-LAND dump to compare map cells and report both landing positions. The
 command exits successfully when all low-seven-bit cells match and reports
 full-byte matches separately.
 
+For the original route verifier, set `CAPPO_COMPARE_GM_PARAMS` to four
+space-separated GM input words to run the same comparison on the live local
+snapshot. `CAPPO_REPORT_RETURN_STATE=1` reports the navigation state and
+`CAPPO_COMPACT_POST_LAND=1` keeps ordered-step reports compact. These options
+are diagnostic and leave the strict handoff gate in place.
+
+A local Mission 0001 point-1 run with GM inputs `0 0 2 0` matched all 2,048
+low-seven-bit cells and 2,019 full bytes. Both landing positions were (23,18).
+The ordered scans `4D,48,48` then produced (22,18), (22,19), and (22,20).
+The navigation phase remained 1 and the return phase remained 0 at each
+checkpoint. This run does not establish a completed dungeon return.
+
 ## GM spawn-group buffer (selected runtime mapping integrated)
 
 The pointer table entry `word[0x3588]` starts at work offset `0x3FE0`. Seed

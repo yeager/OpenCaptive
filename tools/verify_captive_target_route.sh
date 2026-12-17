@@ -1700,6 +1700,20 @@ PY
                 python3 tools/check_captive_navigation_phase.py --return-state \
                     "$tmp_dir/out/MEMDUMP.BIN"
             fi
+            if [ -n "${CAPPO_COMPARE_GM_PARAMS:-}" ]; then
+                # Compare only the map payload. A match does not authenticate
+                # the surrounding handoff or its runtime state.
+                (
+                    set -f
+                    set -- $CAPPO_COMPARE_GM_PARAMS
+                    if [ "$#" -ne 4 ]; then
+                        echo "CAPPO_COMPARE_GM_PARAMS requires four words" >&2
+                        exit 2
+                    fi
+                    "$build_dir/captive_map_dump" --compare-gm \
+                        "$tmp_dir/out/MEMDUMP.BIN" "$navigation_ds" "$@"
+                ) || echo "CAPPO/GM map comparison did not match"
+            fi
             if [ -n "$post_land_steps" ]; then
                 if [ "$landed_runtime" -ne 1 ] && \
                    "$build_dir/captive_map_dump" --dungeon-handoff-at \
