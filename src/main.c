@@ -13799,8 +13799,8 @@ int main(int argc, char *argv[]) {
                     _("Press any key"),
                 };
                 if (gs.game_type == GAME_CAPTIVE) {
-                    help[2] = _("A/D or KP7/KP9: Turn");
-                    help[3] = _("LEFT/RIGHT or Q/E: Sidestep");
+                    help[2] = _("A/D, LEFT/RIGHT or KP7/KP9: Turn");
+                    help[3] = _("Q/E or KP4/KP6: Sidestep");
                     help[6] = _("1-4: Select droid  F1-F4: Droid panel");
                     help[8] = _("PERIOD/KP3: Stairs down");
                     help[9] = _("COMMA/KP1: Stairs up");

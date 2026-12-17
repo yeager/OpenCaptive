@@ -5365,3 +5365,7 @@ Synthetic tests cover large rectangles and mirrored copies at the right edge.
 Native flight now opens contextual controls with H. Help suspends the flight
 clock and restores the flight view on the next key press. The SDL flow check
 verifies the flight remains unchanged while help is open.
+
+Native dungeon Left/Right turn the party. Replay recording now preserves
+those turns, and the controls help lists the correct sidestep keys. Existing
+replay action codes retain their meanings.

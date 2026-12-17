@@ -52,14 +52,14 @@ int main(void) {
     assert(captive_native_held_pan(NULL, 0) == CAPTIVE_NAV_ACTION_NONE);
     assert(captive_native_pan_key(SDLK_KP_7) == CAPTIVE_NAV_ACTION_NONE);
     assert(captive_native_pan_key(SDLK_Q) == CAPTIVE_NAV_ACTION_NONE);
-    /* The arrow keys strafe in a native dungeon, while A/D turn. */
+    /* Native Left/Right turn like A/D. Q/E and KP4/KP6 strafe. */
     const SDL_Keycode replay_keys[] = {
         SDLK_UP, SDLK_KP_8, SDLK_DOWN, SDLK_KP_2,
         SDLK_LEFT, SDLK_KP_4, SDLK_Q, SDLK_RIGHT, SDLK_KP_6, SDLK_E,
         SDLK_A, SDLK_KP_7, SDLK_D, SDLK_KP_9,
         SDLK_PERIOD, SDLK_KP_3, SDLK_COMMA, SDLK_KP_1
     };
-    const uint8_t expected[] = {1, 1, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 6, 6,
+    const uint8_t expected[] = {1, 1, 2, 2, 5, 3, 3, 6, 4, 4, 5, 5, 6, 6,
                                 16, 16, 17, 17};
     for (size_t i = 0; i < sizeof(expected) / sizeof(expected[0]); ++i) {
         uint8_t action = 0, roundtrip = 0;
