@@ -2523,7 +2523,7 @@ static bool captive_native_advance_setup(GameState *gs, CreatureList *actors,
         if (map) automap_restore_captive(map, gs);
         if (gs->captive_gm_cx == 0u && !captive_native_landing_has_exit(gs, actors) &&
             captive_can_abandon_dungeon(gs))
-            msg_push(_("Passage blocked. Pause to return to orbit."), 0xFFFFFF44);
+            captive_show_notice(_("Passage blocked. Pause to return to orbit."), 0xFFFFFF44);
     }
     free(next);
     return ready;
@@ -2808,6 +2808,18 @@ static bool captive_native_can_pass_iris(GameState *gs, int dx, int dy) {
 
 static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *creatures) {
     static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+    /* Recovery describes terrain connectivity. Exhausted power can be restored
+     * and must not turn an ordinary passage into a stranded landing. */
+    GameState *powered = NULL;
+    if (!game_state_captive_party_has_power(gs)) {
+        powered = malloc(sizeof(*powered));
+        if (!powered) return false;
+        *powered = *gs;
+        for (int i = 0; i < 4; ++i)
+            if (game_state_captive_droid_active(&powered->droids[i]))
+                powered->droids[i].energy = 1;
+        gs = powered;
+    }
     int x = gs->party_x, y = gs->party_y;
     for (unsigned i = 0; i < 4u; ++i) {
         int nx = x + dx[i], ny = y + dy[i];
@@ -2815,9 +2827,12 @@ static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *c
             combat_cell_occupied(creatures, gs->current_level, nx, ny)) continue;
         if (game_state_can_move_party(gs, dx[i], dy[i]) ||
             game_state_can_enter_after_opening_door(gs, dx[i], dy[i]) ||
-            captive_native_can_pass_iris(gs, dx[i], dy[i]))
+            captive_native_can_pass_iris(gs, dx[i], dy[i])) {
+            free(powered);
             return true;
+        }
     }
+    free(powered);
     return false;
 }
 
@@ -3187,7 +3202,7 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     music_play_for_game(gs, MUSIC_BASE);
     captive_update_landing_recovery(gs, creatures, true);
     if (!has_exit) {
-        msg_push(_("No passage available. Pause to return to orbit."), 0xFFFFFF44);
+        captive_show_notice(_("No passage available. Pause to return to orbit."), 0xFFFFFF44);
     }
     printf("Native LAND entered point %u at (%d,%d), facing south; %d GM entities loaded\n",
            (unsigned)landing_index, gs->party_x, gs->party_y, creatures->num_creatures);
@@ -7611,7 +7626,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
         case SDLK_KP_ENTER: {
             if (!captive_live_session_active && game_state_captive_setup_pending(gs)) {
                 if (!captive_native_advance_setup(gs, &creatures, &puzzles, automap_state))
-                    msg_push(_("Unable to load the next dungeon phase. Press Enter to retry."),
+                    captive_show_notice(_("Unable to load the next dungeon phase. Press Enter to retry."),
                              0xFFFFFF44);
                 return;
             }
@@ -7619,12 +7634,12 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 if (gs->captive_runtime.return_clock.phase >= 2u &&
                     gs->captive_runtime.return_clock.phase <= 4u) {
                     if (captive_native_reenter(gs, &creatures, &puzzles, automap_state))
-                        msg_push(_("Dungeon reentry complete."), 0xFFFFFF44);
+                        captive_show_notice(_("Dungeon reentry complete."), 0xFFFFFF44);
                     else
-                        msg_push(_("Unable to resume the dungeon. Pause to recover."), 0xFFFFFF44);
+                        captive_show_notice(_("Unable to resume the dungeon. Pause to recover."), 0xFFFFFF44);
                     return;
                 }
-                msg_push(_("Return point reached. Pause to recover."), 0xFFFFFF44);
+                captive_show_notice(_("Return point reached. Pause to recover."), 0xFFFFFF44);
                 return;
             }
             const DungeonLevel *cur = &gs->levels[gs->current_level];
@@ -7838,7 +7853,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 gs->move_cooldown = cd;
                 if (gs->game_type == GAME_CAPTIVE &&
                     !game_state_captive_party_has_power(gs))
-                    msg_push(_("Droids out of power. Recharge to move."), 0xFFFFAA44);
+                    captive_show_notice(_("Droids out of power. Recharge to move."), 0xFFFFAA44);
             }
             puzzle_check_step_guarded(&puzzles, gs, nx, ny,
                                       puzzle_destination_occupied, &creatures);
@@ -7846,7 +7861,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             if (!captive_live_session_active && game_state_captive_setup_pending(gs)) {
                 if (captive_native_advance_setup(gs, &creatures, &puzzles, automap_state))
                     return;
-                msg_push(_("Unable to load the next dungeon phase. Press Enter to retry."),
+                captive_show_notice(_("Unable to load the next dungeon phase. Press Enter to retry."),
                          0xFFFFFF44);
             }
             /* A teleporter may move the party while resolving the step.
@@ -7858,7 +7873,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 bool orbit_available = captive_native_landing_orbit_available(gs);
                 captive_update_landing_recovery(gs, &creatures, orbit_available);
                 if (captive_isolated_landing)
-                    msg_push(_("No passage available. Pause to return."), 0xFFFFFF44);
+                    captive_show_notice(_("No passage available. Pause to return."), 0xFFFFFF44);
             }
             CellType landed_cell =
                 gs->levels[gs->current_level].cells[landed_y][landed_x].type;
@@ -8771,6 +8786,9 @@ int main(int argc, char *argv[]) {
     bool captive_flow_previous_quicksave = false;
     int captive_flow_check_entry_x = -1;
     int captive_flow_check_entry_y = -1;
+    int captive_flow_power_x = -1, captive_flow_power_y = -1;
+    int16_t captive_flow_saved_energy[4] = {0};
+    int16_t captive_flow_saved_energy_max[4] = {0};
     uint32_t captive_flow_check_orbit_x = 0u;
     uint32_t captive_flow_check_orbit_y = 0u;
     uint64_t captive_flow_disk_open_ms = 0u;
@@ -9947,9 +9965,54 @@ int main(int argc, char *argv[]) {
                     captive_flow_check_stage = 16u;
                 } else {
                     keys[0] = SDLK_W;
-                    captive_flow_check_stage = 4u;
+                    /* Exercise the real movement gate at the last unit of power. */
+                    for (int i = 0; i < 4; ++i) {
+                        captive_flow_saved_energy[i] = gs.droids[i].energy;
+                        captive_flow_saved_energy_max[i] = gs.droids[i].energy_max;
+                        if (game_state_captive_droid_active(&gs.droids[i])) {
+                            gs.droids[i].energy = 1;
+                            gs.droids[i].energy_max = 1;
+                        }
+                    }
+                    captive_flow_check_stage = 220u;
                 }
                 pushed = captive_flow_push_keys(keys, 1u);
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 220u && gs.mode == STATE_GAME &&
+                       (gs.party_x != captive_flow_check_entry_x ||
+                        gs.party_y != captive_flow_check_entry_y)) {
+                bool exhausted_exit = captive_native_landing_has_exit(&gs, &creatures);
+                for (int i = 0; i < 4; ++i)
+                    if (game_state_captive_droid_active(&gs.droids[i])) gs.droids[i].energy = 1;
+                bool powered_exit = captive_native_landing_has_exit(&gs, &creatures);
+                for (int i = 0; i < 4; ++i)
+                    if (game_state_captive_droid_active(&gs.droids[i])) gs.droids[i].energy = 0;
+                if (game_state_captive_party_has_power(&gs) ||
+                    !exhausted_exit || exhausted_exit != powered_exit ||
+                    captive_isolated_landing ||
+                    strcmp(captive_save_notice, _("Droids out of power. Recharge to move.")) != 0) {
+                    fprintf(stderr, "Native movement power notice failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_power_x = gs.party_x;
+                captive_flow_power_y = gs.party_y;
+                captive_flow_check_stage = 221u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 221u && gs.move_cooldown == 0u) {
+                const SDL_Keycode keys[] = {SDLK_W};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 222u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 222u && gs.mode == STATE_GAME) {
+                if (gs.party_x != captive_flow_power_x || gs.party_y != captive_flow_power_y) {
+                    fprintf(stderr, "Native movement accepted an exhausted party\n");
+                    running = false; exit_status = 1; break;
+                }
+                for (int i = 0; i < 4; ++i) {
+                    gs.droids[i].energy = captive_flow_saved_energy[i];
+                    gs.droids[i].energy_max = captive_flow_saved_energy_max[i];
+                }
+                captive_flow_check_stage = 4u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 4u &&
                        (gs.party_x != captive_flow_check_entry_x ||
@@ -12867,7 +12930,7 @@ int main(int argc, char *argv[]) {
                     if (captive_event_pause) captive_event_pause_position = step.group.packed_position;
                     gs.mode = STATE_PAUSE;
                     gs.paused = true;
-                    msg_push(transition_failed
+                    captive_show_notice(transition_failed
                         ? _("Dungeon map transition could not advance.")
                         : result == CAPTIVE_BRIDGE_EVENT
                             ? _("Dungeon event requires an unsupported effect.")
@@ -12887,7 +12950,7 @@ int main(int argc, char *argv[]) {
                         pause_cursor = 0;
                         gs.mode = STATE_PAUSE;
                         gs.paused = true;
-                        msg_push(_("Unable to resume the dungeon. Pause to recover."), 0xFFFFFF44);
+                        captive_show_notice(_("Unable to resume the dungeon. Pause to recover."), 0xFFFFFF44);
                         break;
                     }
                     if (reentered) break;

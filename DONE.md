@@ -5394,3 +5394,7 @@ that holding Enter cannot advance the chip installation into name entry.
 Holomap probe and route messages now appear on the navigation screen.
 Saved reveal checkpoints must describe exactly the next discovery and cannot
 contain a simultaneous flight checkpoint. Rejected saves preserve the prior file.
+
+Landing recovery now checks physical passages independently of current droid
+energy. Exhaustion no longer offers a false stranded-landing recovery. The SDL
+flow checks the last powered move, the blocked next move and passage detection.
