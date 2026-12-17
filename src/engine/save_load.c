@@ -1360,6 +1360,12 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                 uint8_t max_cell_type = hdr.version >= SAVE_VERSION_IRIS_MASK
                     ? CELL_IRIS_INVALID_14 : hdr.version >= SAVE_VERSION_IRIS
                     ? CELL_IRIS_OPEN : CELL_PIT;
+                MapCell *restored_cell = &restored->levels[i].cells[y][x];
+                /* The generated map already contains iris indices. Older
+                 * payloads omit them, so retain one only after verifying the
+                 * saved cell matches the generated panel. */
+                MapCell generated_cell = *restored_cell;
+                restored_cell->captive_iris_index = 0u;
                 if (fread(&type, 1, 1, f) != 1) LOAD_FAIL();
                 bool visited = hdr.version >= SAVE_VERSION_VISITED &&
                                hdr.game_type == GAME_CAPTIVE && (type & 0x80u);
@@ -1401,6 +1407,16 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                         (cell->captive_iris_index && !captive_iris_is_locked(cell->type) &&
                          !captive_iris_is_open(cell->type))) LOAD_FAIL();
                 }
+                if (hdr.version < SAVE_VERSION_IRIS_INDEX &&
+                    hdr.version >= SAVE_VERSION_GM_SOURCE &&
+                    generated_cell.captive_iris_index &&
+                    generated_cell.gm_source_type == restored_cell->gm_source_type &&
+                    generated_cell.gm_selector == restored_cell->gm_selector &&
+                    (generated_cell.captive_code & 0x7Fu) ==
+                        (restored_cell->captive_code & 0x7Fu) &&
+                    (captive_iris_is_locked(restored_cell->type) ||
+                     captive_iris_is_open(restored_cell->type)))
+                    restored_cell->captive_iris_index = generated_cell.captive_iris_index;
                 if (!valid_gm_source_metadata(
                         &restored->levels[i].cells[y][x]))
                     LOAD_FAIL();

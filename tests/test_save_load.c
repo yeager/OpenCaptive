@@ -737,8 +737,24 @@ static void test_partial_iris_round_trip(void) {
     downgrade_current_save(16);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     second = &loaded.levels[0].cells[0][0];
+    iris = &loaded.levels[0].cells[21][22];
+    assert(iris->captive_iris_index == 9u && iris->type == CELL_IRIS_LOCKED_2);
+    assert(captive_iris_press_at(&loaded, 22, 21, 1));
+    assert(captive_iris_press_at(&loaded, 22, 21, 3));
+    assert(captive_iris_is_open(iris->type));
     assert(second->type == CELL_IRIS_INVALID_1 + 1 &&
            second->captive_iris_index == 0u);
+
+    /* A changed cell must not inherit the regenerated panel's index. */
+    iris = &saved.levels[0].cells[21][22];
+    iris->type = CELL_FLOOR;
+    iris->captive_iris_index = 0u;
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    downgrade_current_save(16);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    iris = &loaded.levels[0].cells[21][22];
+    assert(iris->type == CELL_FLOOR && iris->captive_iris_index == 0u);
+    assert(save_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
 }
 
 static void test_navigation_return_snapshot(void) {

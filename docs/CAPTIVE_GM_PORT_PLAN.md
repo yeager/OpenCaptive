@@ -990,3 +990,11 @@ handoff words for the selected route. The comparison excludes dynamic events,
 opening panels and actor motion. For routes 1, 43, 60, 108, 124 and 128 the
 8,000 in-bounds directed steps per map matched the local CAPPO instruction
 comparison. Static waypoint reachability was false in both graphs.
+
+### Legacy iris index restoration
+
+Saves before version 17 omit iris indices. When loading versions with GM
+cell provenance, the loader restores an index from the regenerated map only
+when the saved cell has matching source, selector and raw code and remains
+an iris. Other cells retain no index. A version-16 fixture verifies that a
+partially entered panel can be completed after loading.
