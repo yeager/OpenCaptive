@@ -22,6 +22,26 @@ static void test_reveal_interpolation(void) {
     assert(r.remaining == 0u && captive_navigation_reveal_tick(&r));
     assert(r.x == (10u << 16u) && r.y == (20u << 16u));
     assert(!captive_navigation_reveal_tick(NULL));
+    uint16_t x, y;
+    r.x = 0xfffd1234u;
+    r.y = 0x7fffabcdU;
+    assert(captive_navigation_reveal_project(&r, 1u, 72u, 56u, 3u, 4u, &x, &y));
+    assert(x == 73u && y == 16443u);
+    assert(!captive_navigation_reveal_project(&r, 16u, 0u, 0u, 0u, 0u, &x, &y));
+}
+
+static int reveal_project_stream(void) {
+    unsigned x, y, scale, ox, oy, sx, sy;
+    while (scanf("%u %u %u %u %u %u %u", &x, &y, &scale, &ox, &oy, &sx, &sy) == 7) {
+        if (x > 65535u || y > 65535u || scale > 15u || ox > 65535u ||
+            oy > 65535u || sx > 65535u || sy > 65535u) return 1;
+        CaptiveNavigationReveal r = {.x = x << 16u, .y = y << 16u};
+        uint16_t px, py;
+        if (!captive_navigation_reveal_project(&r, (uint8_t)scale, (uint16_t)ox,
+                (uint16_t)oy, (uint16_t)sx, (uint16_t)sy, &px, &py)) return 1;
+        printf("%u %u\n", (unsigned)px, (unsigned)py);
+    }
+    return ferror(stdin) ? 1 : 0;
 }
 
 /* Stream interface for comparison with the local CAPPO instruction oracle. */
@@ -810,6 +830,7 @@ static void test_return_map_step(void) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "--reveal") == 0) return reveal_stream();
+    if (argc == 2 && strcmp(argv[1], "--reveal-project") == 0) return reveal_project_stream();
     test_reveal_interpolation();
     test_return_map_step();
     test_return_entry_map();

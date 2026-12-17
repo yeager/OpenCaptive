@@ -46,6 +46,27 @@ bool captive_navigation_reveal_tick(CaptiveNavigationReveal *reveal) {
     return false;
 }
 
+static uint16_t captive_reveal_project_axis(uint16_t word, uint8_t scale,
+                                             uint16_t offset, uint16_t style) {
+    /* SAR on a DOS word, including sign extension and wrapping additions. */
+    int32_t signed_word = word < 0x8000u ? (int32_t)word : (int32_t)word - 65536;
+    int32_t divisor = (int32_t)1 << scale;
+    int32_t shifted = signed_word >= 0 ? signed_word / divisor
+        : -((-signed_word + divisor - 1) / divisor);
+    return (uint16_t)(shifted + offset + style);
+}
+
+bool captive_navigation_reveal_project(const CaptiveNavigationReveal *reveal,
+    uint8_t scale, uint16_t offset_x, uint16_t offset_y,
+    uint16_t style_x, uint16_t style_y, uint16_t *pixel_x, uint16_t *pixel_y) {
+    if (!reveal || !pixel_x || !pixel_y || scale > 15u) return false;
+    *pixel_x = captive_reveal_project_axis((uint16_t)(reveal->x >> 16u),
+                                           scale, offset_x, style_x);
+    *pixel_y = captive_reveal_project_axis((uint16_t)(reveal->y >> 16u),
+                                           scale, offset_y, style_y);
+    return true;
+}
+
 
 bool captive_navigation_apply_return(
     CaptiveNavigationPointSets *points, uint16_t point_index,

@@ -3862,3 +3862,16 @@ Save and thumbnail updates flush and sync their temporary file before
 replacing the previous checkpoint. A flush or sync failure leaves the
 previous file in place. Directory metadata durability across sudden power
 loss remains dependent on the filesystem.
+
+### Probe reveal projection
+
+The native reveal clock now has a projection helper for CAPPO DCF7. It
+uses the signed high words of the 16.16 coordinates, arithmetic shifts,
+and wrapping map and style offsets. The local instruction comparison covers
+1,400 cases, including signed boundaries and all supported shift counts.
+Run `python3 tools/verify_captive_reveal_projection.py /path/to/CAPPO.EXE /path/to/test_captive_navigation`
+with Unicorn installed. Supply the original executable locally.
+
+The helper is not yet connected to the visible probe animation. Style table
+iteration, drawing cadence and saving during the animation remain to be
+verified before enabling it in the native map.
