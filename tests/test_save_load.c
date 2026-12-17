@@ -101,6 +101,51 @@ static void test_current_save_integrity(void) {
 }
 
 
+static void test_current_dungeon_checkpoint_damage(void) {
+    static GameState saved, target, original;
+    static CreatureList creatures, target_creatures, original_creatures;
+    static PuzzleList puzzles, target_puzzles, original_puzzles;
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
+    uint32_t pixel = 0xff123456u;
+    assert(save_game_with_thumbnail(&saved, &creatures, &puzzles, save_path, &pixel, 1, 1));
+    FILE *f = fopen(save_path, "rb");
+    assert(f && fseek(f, 0, SEEK_END) == 0);
+    long length = ftell(f);
+    long footer = length - (4L + SAVE_THUMB_PIXELS * 4L) - 8L;
+    assert(footer > 1024 && fseek(f, 0, SEEK_SET) == 0);
+    unsigned char *bytes = malloc((size_t)length);
+    assert(bytes && fread(bytes, 1, (size_t)length, f) == (size_t)length);
+    assert(fclose(f) == 0 && memcmp(bytes + footer, "CRC1", 4) == 0);
+    test_game_state_init_with_droids(&target, GAME_CAPTIVE, 1);
+    target.mission = 99;
+    original = target;
+    original_creatures = target_creatures;
+    original_puzzles = target_puzzles;
+
+    /* Exercise current-format payload and checksum corruption with a preview.
+     * Each failed load must leave all three destinations untouched. */
+    for (unsigned sample = 0; sample < 24u; ++sample) {
+        size_t offset = sample < 16u ? 8u + (size_t)(footer - 9) * sample / 15u
+                                     : (size_t)footer + (sample - 16u);
+        bytes[offset] ^= 0x80u;
+        f = fopen(save_path, "wb");
+        assert(f && fwrite(bytes, 1, (size_t)length, f) == (size_t)length && fclose(f) == 0);
+        assert(!load_game(&target, &target_creatures, &target_puzzles, save_path));
+        assert(memcmp(&target, &original, sizeof(target)) == 0);
+        assert(memcmp(&target_creatures, &original_creatures, sizeof(target_creatures)) == 0);
+        assert(memcmp(&target_puzzles, &original_puzzles, sizeof(target_puzzles)) == 0);
+        bytes[offset] ^= 0x80u;
+    }
+    /* A damaged preview remains independent of the checkpoint payload. */
+    bytes[length - 1] ^= 0x80u;
+    f = fopen(save_path, "wb");
+    assert(f && fwrite(bytes, 1, (size_t)length, f) == (size_t)length && fclose(f) == 0);
+    assert(load_game(&target, &target_creatures, &target_puzzles, save_path));
+    free(bytes);
+}
+
+
 #ifndef _WIN32
 static void test_failed_write_preserves_checkpoint(void) {
     static GameState state;
@@ -2660,6 +2705,7 @@ int main(void) {
     test_turn_clears_camera_preview();
     test_live_passage_cell_round_trip();
     test_current_save_integrity();
+    test_current_dungeon_checkpoint_damage();
     test_dungeon_runtime_round_trip();
     test_captive_waypoint_round_trip();
     test_captive_setup_phase_round_trip();
