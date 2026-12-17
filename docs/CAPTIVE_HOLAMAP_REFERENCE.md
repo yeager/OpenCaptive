@@ -1350,3 +1350,5 @@ labels are omitted until their tables are loaded.
 At scale 3 the two point sets use separate pattern tables. Each available
 pattern is drawn independently, with a single projected pixel for a set whose
 pattern is missing.
+The single-pixel fallback uses the decoded point palette when available.
+Discovered markers are drawn last so overlapping points cannot hide them.

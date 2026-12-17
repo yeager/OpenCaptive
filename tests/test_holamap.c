@@ -1197,6 +1197,21 @@ static void test_reference_fallback_tracks_navigation(void) {
     assert(frame[91 * 320 + 87] == 0xff000000u);
     assert(frame[91 * 320 + 99] != 0xff000000u);
     assert(frame[50 * 320 + 200] == 0xff102030u);
+
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
+        points.metadata_a[i].type = 1u;
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i) {
+        points.set_b[i] = (CaptiveNavigationPoint){160, 0};
+        points.metadata_b[i].type = 2u;
+    }
+    points.set_b[0] = points.set_a[0]; /* An undiscovered point overlaps A. */
+    CaptiveCappoNavigationLabels labels = {.valid = true, .point_palette = {8u, 9u}};
+    holamap_set_navigation_points(&hm, &points);
+    holamap_set_navigation_labels(&hm, &labels);
+    hm.navigation.x = 72u;
+    holamap_render(&hm, frame, 320, 200);
+    assert(frame[91 * 320 + 87] == pl5_default_palette[31]);
+    assert(frame[91 * 320 + 95] == pl5_default_palette[9]);
 }
 
 static void test_cursor_does_not_select_an_unrelated_checkpoint(void) {

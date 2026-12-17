@@ -1357,6 +1357,8 @@ static void holamap_render_native_points(const Holamap *hm, uint32_t *fb,
         holamap_native_background(fb, width, height);
     }
     if (hm->navigation.scale <= 8u) {
+        /* Draw discovery markers last so coincident points cannot hide them. */
+        for (unsigned pass = 0u; pass < 2u; ++pass)
         for (unsigned set = 0u; set < 2u; ++set) {
             size_t count = set ? CAPTIVE_NAVIGATION_POINT_B_COUNT : CAPTIVE_NAVIGATION_POINT_A_COUNT;
             CaptiveDosNavigationMapPoint points[CAPTIVE_NAVIGATION_POINT_B_COUNT];
@@ -1372,9 +1374,13 @@ static void holamap_render_native_points(const Holamap *hm, uint32_t *fb,
                 if (!projected[i].visible) continue;
                 uint8_t type = set ? hm->navigation_points.metadata_b[i].type
                                    : hm->navigation_points.metadata_a[i].type;
-                uint32_t color = captive_navigation_marker_discovered(hm->discovery_mask, type)
-                    ? pl5_default_palette[31] : 0xffaaaaaau;
-                if (preserve_frame) {
+                bool discovered = captive_navigation_marker_discovered(hm->discovery_mask, type);
+                if (pass && !discovered) continue;
+                uint32_t color = 0xffaaaaaau;
+                if (hm->navigation_labels &&
+                    hm->navigation_labels->point_palette[set] < PL5_COLORS)
+                    color = pl5_default_palette[hm->navigation_labels->point_palette[set]];
+                else if (preserve_frame && !pass) {
                     const CaptiveNavigationPointSets *reference = hm->reference_navigation_points_valid
                         ? &hm->reference_navigation_points : &hm->navigation_points;
                     CaptiveNavigationPoint original = set ? reference->set_b[i] : reference->set_a[i];
@@ -1389,6 +1395,7 @@ static void holamap_render_native_points(const Holamap *hm, uint32_t *fb,
                         if (original_color & 0x00ffffffu) color = original_color;
                     }
                 }
+                if (pass) color = pl5_default_palette[31];
                 holamap_draw_work_point(fb, width, height, projected[i].x, projected[i].y, color);
             }
         }
