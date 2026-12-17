@@ -2471,6 +2471,7 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
  * presentation for the loaded state regardless of the originating view. */
 static void restore_loaded_game_presentation(GameState *gs,
     CreatureList *actors, PuzzleList *level_puzzles, Automap *automap_state) {
+    if (!gs || !actors || !level_puzzles) return;
     /* Input repeats and pause diagnostics belong to the previous session. */
     ++captive_input_reset_generation;
     memset(&captive_native_reveal, 0, sizeof(captive_native_reveal));
