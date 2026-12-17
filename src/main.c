@@ -2589,6 +2589,48 @@ static void captive_replay_apply(GameState *gs, Automap *map, PuzzleList *level_
     if (control.key.key != SDLK_UNKNOWN) game_handle_input(gs, &control, map);
 }
 
+/* Compare the recorded viewport path with a direct wall-button interaction. */
+static bool captive_check_wall_replay(void) {
+    GameState *direct = calloc(1u, sizeof(*direct));
+    GameState *played = calloc(1u, sizeof(*played));
+    if (!direct || !played) {
+        free(direct);
+        free(played);
+        return false;
+    }
+    static CreatureList actors;
+    PuzzleList expected = {0}, actual = {0};
+    direct->game_type = GAME_CAPTIVE;
+    direct->num_levels = 1;
+    direct->party_x = direct->party_y = 10;
+    direct->party_dir = DIR_NORTH;
+    direct->levels[0].cells[9][10].type = CELL_WALL;
+    direct->levels[0].cells[10][10].ornament[DIR_NORTH] = ORNAMENT_BUTTON;
+    direct->levels[0].cells[8][10].type = CELL_DOOR_LOCKED;
+    expected.num_puzzles = 1;
+    expected.puzzles[0] = (Puzzle){.type = PUZZLE_BUTTON, .x = 10, .y = 10,
+        .face = DIR_NORTH, .target_x = 10, .target_y = 8};
+    *played = *direct;
+    actual = expected;
+    ReplayInput input = {0};
+    int x = CAPTIVE_VIEWPORT_X + 72, y = CAPTIVE_VIEWPORT_Y + 50;
+    int mx, my, face;
+    bool ok = viewport_wall_control_at(direct, x, y, &mx, &my, &face) &&
+        captive_replay_encode_viewport(x, y, &input.action, &input.param) &&
+        puzzle_interact_guarded(&expected, direct, mx, my, face,
+                                puzzle_destination_occupied, &actors);
+    if (ok) {
+        captive_replay_apply(played, NULL, &actual, &actors, &input);
+        ok = actual.puzzles[0].state == expected.puzzles[0].state &&
+            actual.puzzles[0].solved == expected.puzzles[0].solved &&
+            played->levels[0].cells[8][10].type == CELL_DOOR &&
+            played->levels[0].cells[8][10].type == direct->levels[0].cells[8][10].type;
+    }
+    free(played);
+    free(direct);
+    return ok;
+}
+
 static bool captive_native_can_pass_iris(GameState *gs, int dx, int dy) {
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->current_level < 0 ||
         gs->current_level >= gs->num_levels || gs->current_level >= MAX_LEVELS ||
@@ -4910,7 +4952,7 @@ static bool captive_check_first_base_walk(const GameState *gs,
             queue[tail++] = next;
         }
     }
-    bool ok = approach >= 0;
+    bool ok = approach >= 0 && captive_check_wall_replay();
     unsigned length = 0u;
     for (int pos = approach; ok && pos != start; pos = parent[pos]) {
         if (pos < 0 || length >= MAP_WIDTH * MAP_HEIGHT) { ok = false; break; }
