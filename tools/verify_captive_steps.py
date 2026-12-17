@@ -36,6 +36,11 @@ def main():
                        (UC_X86_REG_SS, 0x9000), (UC_X86_REG_EFLAGS, 2)):
         cpu.reg_write(reg, value)
     checked = differences = 0
+    live = list(map(int, subprocess.check_output(
+        [str(args.native_helper.resolve()), "--live-direct"], text=True).split()))
+    if len(live) != 128 * 4 * 4:
+        raise ValueError("invalid live movement result")
+    live_checked = live_differences = 0
     for code in range(128):
         # These branches consult position records rather than returning a
         # classification from the cell alone.
@@ -57,8 +62,14 @@ def main():
             blocked = bool(cpu.reg_read(UC_X86_REG_CX) & 0x8000)
             differences += blocked != bool(native[code * 4 + direction])
             checked += 1
+            for baseline in range(2):
+                for marker in range(2):
+                    index = ((code * 4 + direction) * 2 + baseline) * 2 + marker
+                    live_differences += bool(live[index]) != (blocked or bool(marker))
+                    live_checked += 1
     print(f"Direct movement cases checked={checked}, differences={differences}")
-    return int(differences != 0)
+    print(f"Live direct movement cases={live_checked}, differences={live_differences}")
+    return int(differences != 0 or live_differences != 0)
 
 
 if __name__ == "__main__":

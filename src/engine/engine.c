@@ -465,21 +465,27 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
     if (destination == CELL_WALL || destination == CELL_DOOR ||
         destination == CELL_DOOR_LOCKED || captive_iris_is_locked(destination))
         return false;
+    if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+        destination_cell->gm_source_type != UINT16_MAX) {
+        raw = (uint8_t)((raw & 0x7Fu) | (destination_cell->flags & 0x80u));
+        /* The live CAPPO step gate rejects a marked destination before
+         * dispatching its cell status. */
+        if (raw & 0x80u) return false;
+    }
     if (destination_cell->gm_source_type != UINT16_MAX &&
         (gs->game_type == GAME_CAPTIVE
-            ? captive_gm_cell_blocks_step(destination_cell->captive_code, dx, dy)
+            ? captive_gm_cell_blocks_step(raw, dx, dy)
             : captive_gm_cell_is_blocked(destination_cell->captive_code))) {
         /* GM translates doors from source type 0x22 into raw 0x10..0x13.
          * Their CellType changes to FLOOR after the native interaction; keep
-         * that interaction state authoritative. Marked 0x1E/0x20/0x60 cells
-         * are also traversable when their native CellType is FLOOR; active
-         * creature occupancy is checked by the gameplay loop separately. */
+         * that interaction state authoritative. Legacy maps without a live
+         * runtime retain the marked-floor compatibility rule. */
         bool opened_gm_door = destination == CELL_FLOOR &&
             (uint8_t)destination_cell->gm_source_type == 0x22u &&
             captive_is_door_code(destination_cell->captive_code);
         uint8_t raw_cell = destination_cell->captive_code;
         uint8_t base_cell = (uint8_t)(raw_cell & 0x7Fu);
-        bool marked_passable_cell = destination == CELL_FLOOR &&
+        bool marked_passable_cell = !gs->captive_runtime_active && destination == CELL_FLOOR &&
             (raw_cell & 0x80u) != 0u &&
             (base_cell == 0x1Eu || base_cell == 0x20u ||
              base_cell == 0x60u);

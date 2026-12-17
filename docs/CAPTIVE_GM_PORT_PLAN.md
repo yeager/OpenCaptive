@@ -1044,5 +1044,8 @@ GM byte remains available for provenance and save validation. The local
 step-record oracle compares both baseline and live marker combinations
 against the CAPPO status and its subsequent marker gate.
 
-Direct-status cells still use the existing native passability rules. Their
-live-marker behavior requires a separate integration audit.
+Active dungeon runtimes also use live markers for direct-status cells.
+The local movement oracle checks all direct codes, directions and baseline
+marker combinations. Legacy maps without a live runtime retain their
+previous marked-floor compatibility behavior. The comparison uses floor
+cells and does not establish the behavior of opened doors or iris panels.

@@ -2429,6 +2429,26 @@ static void test_captive_record_steps_use_live_marker(void) {
     assert(game_state_can_move_party(&gs, 1, 0));
 }
 
+static void test_captive_direct_steps_use_live_marker(void) {
+    static GameState gs;
+    game_state_init(&gs, GAME_CAPTIVE, 1);
+    gs.num_levels = 1;
+    gs.captive_runtime_active = 1u;
+    gs.party_x = gs.party_y = 10;
+    MapCell *target = &gs.levels[0].cells[10][11];
+    target->type = CELL_FLOOR;
+    target->gm_source_type = 0;
+    const uint8_t codes[] = {0x1Eu, 0x20u, 0x60u};
+    for (unsigned i = 0; i < sizeof(codes); ++i) {
+        target->captive_code = (uint8_t)(codes[i] | 0x80u);
+        target->flags = 0;
+        assert(game_state_can_move_party(&gs, 1, 0));
+        target->captive_code = codes[i];
+        target->flags = 0x80u;
+        assert(!game_state_can_move_party(&gs, 1, 0));
+    }
+}
+
 static void test_captive_openable_door_exit(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs);
@@ -2706,6 +2726,7 @@ int main(void) {
     test_captive_party_marker_follows_successful_steps();
     test_captive_auxiliary_reveal_follows_movement();
     test_captive_record_steps_use_live_marker();
+    test_captive_direct_steps_use_live_marker();
     test_captive_openable_door_exit();
     test_captive_directional_cell_steps();
     test_captive_teleport_and_rollback_markers();

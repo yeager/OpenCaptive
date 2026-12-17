@@ -7,6 +7,26 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--live-direct")) {
+        static GameState gs;
+        game_state_init(&gs, GAME_CAPTIVE, 1);
+        gs.num_levels = 1;
+        gs.captive_runtime_active = 1u;
+        gs.party_x = gs.party_y = 10;
+        static const int vx[] = {0, 1, 0, -1}, vy[] = {-1, 0, 1, 0};
+        for (unsigned code = 0; code < 128u; ++code)
+            for (unsigned dir = 0; dir < 4u; ++dir)
+                for (unsigned baseline = 0; baseline < 2u; ++baseline)
+                    for (unsigned marker = 0; marker < 2u; ++marker) {
+                        MapCell *cell = &gs.levels[0].cells[10 + vy[dir]][10 + vx[dir]];
+                        cell->type = CELL_FLOOR;
+                        cell->gm_source_type = 0;
+                        cell->captive_code = (uint8_t)(code | (baseline << 7u));
+                        cell->flags = (uint8_t)(marker << 7u);
+                        printf("%d\n", !game_state_can_move_party(&gs, vx[dir], vy[dir]));
+                    }
+        return 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--live-record-steps")) {
         static GameState gs;
         game_state_init(&gs, GAME_CAPTIVE, 1);
