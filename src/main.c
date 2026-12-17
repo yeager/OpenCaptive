@@ -1925,6 +1925,30 @@ static void captive_clear_dungeon_for_navigation(GameState *gs) {
     gs->captive_gm_cx = gs->captive_gm_dx = 0u;
 }
 
+/* Leaving orbit abandons the current dungeon. Keep the navigation flags
+ * before discarding its runtime, including when recovery returned from a
+ * stranded landing. The live cursor remains in place. */
+static bool captive_leave_native_orbit(GameState *gs) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || gs->mode != STATE_ORBIT ||
+        captive_live_session_active) return false;
+    if (captive_holamap.navigation_points_valid) {
+        if (gs->mission_seed > UINT16_MAX) return false;
+        uint16_t map_seed = gs->captive_navigation_snapshot.valid
+            ? gs->captive_navigation_snapshot.map_seed : (uint16_t)gs->mission_seed;
+        if (!captive_navigation_points_capture(&gs->captive_navigation_snapshot,
+                map_seed, &captive_holamap.navigation_points)) return false;
+    }
+    captive_clear_dungeon_for_navigation(gs);
+    gs->captive_saved_orbit_valid = 0u;
+    memset(&gs->captive_saved_orbit, 0, sizeof(gs->captive_saved_orbit));
+    captive_native_clear_flight();
+    captive_isolated_landing = false;
+    captive_isolated_orbit_available = false;
+    captive_edge_recovery = false;
+    gs->mode = STATE_HOLAMAP;
+    return true;
+}
+
 /* A returned holomap may still have the last generated level in memory.
  * A navigation save contains only the ship and roster, as on a fresh map. */
 static bool captive_save_holomap(const GameState *gs, const char *path) {
@@ -4259,9 +4283,41 @@ static bool captive_native_additional_route_check(
      * Verify the recovery transaction without changing the map geometry. */
     if (!captive_can_recover_landing(gs) ||
         !captive_recover_isolated_landing(gs) || gs->mode != STATE_ORBIT ||
-        !captive_orbit_arrived || captive_can_recover_landing(gs) ||
-        !captive_native_request_land(gs, automap_state, creatures, puzzles))
+        !captive_orbit_arrived || captive_can_recover_landing(gs))
         return captive_route_check_failure(index, "isolated landing recovery failed");
+    /* Exiting a recovered orbit must release the abandoned dungeon while
+     * retaining the live map flags. Exercise it on a copy before re-landing. */
+    GameState *departed = malloc(sizeof(*departed));
+    if (!departed) return captive_route_check_failure(index, "departure allocation failed");
+    *departed = *gs;
+    CaptiveNavigationFlight saved_flight = captive_native_flight;
+    uint16_t saved_target = captive_holamap.flight_target_index;
+    uint64_t saved_update = captive_native_flight_update_ms;
+    bool saved_active = captive_native_flight_active;
+    bool saved_arrived = captive_orbit_arrived;
+    bool saved_path = captive_flight_path_set;
+    bool saved_requested = captive_landing_requested;
+    uint64_t saved_failure = captive_landing_failure_until_ms;
+    CaptiveNavigationPointSnapshot expected_flags;
+    bool departure_ok = captive_navigation_points_capture(&expected_flags,
+        gs->captive_navigation_snapshot.valid ? gs->captive_navigation_snapshot.map_seed :
+            (uint16_t)gs->mission_seed, &captive_holamap.navigation_points) &&
+        captive_leave_native_orbit(departed) && departed->mode == STATE_HOLAMAP &&
+        departed->num_levels == 0 && !departed->captive_runtime_active &&
+        !departed->captive_route_index && !departed->captive_saved_orbit_valid &&
+        memcmp(departed->captive_navigation_snapshot.flags, expected_flags.flags,
+               sizeof(expected_flags.flags)) == 0;
+    free(departed);
+    captive_native_flight = saved_flight;
+    captive_holamap.flight_target_index = saved_target;
+    captive_native_flight_update_ms = saved_update;
+    captive_native_flight_active = saved_active;
+    captive_orbit_arrived = saved_arrived;
+    captive_flight_path_set = saved_path;
+    captive_landing_requested = saved_requested;
+    captive_landing_failure_until_ms = saved_failure;
+    if (!departure_ok || !captive_native_request_land(gs, automap_state, creatures, puzzles))
+        return captive_route_check_failure(index, "isolated orbit departure or re-landing failed");
     if (!captive_route_check_save_roundtrip(gs, creatures, puzzles, index))
         return captive_route_check_failure(index, "isolated landing save/load failed");
     if (getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR"))
@@ -9497,9 +9553,14 @@ int main(int argc, char *argv[]) {
                                         &puzzles);
                                 break;
                             case SDLK_ESCAPE:
-                                if (!captive_live_session_active)
-                                    captive_native_clear_flight();
-                                gs.mode = STATE_HOLAMAP;
+                                if (!captive_live_session_active) {
+                                    bool had_dungeon = gs.num_levels > 0;
+                                    if (captive_leave_native_orbit(&gs) && had_dungeon) {
+                                        combat_init(&creatures);
+                                        puzzle_init(&puzzles);
+                                        automap_init(&automap_state);
+                                    }
+                                } else gs.mode = STATE_HOLAMAP;
                                 break;
                             default: break;
                         }

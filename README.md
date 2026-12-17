@@ -65,6 +65,9 @@ Older recordings made with arrow keys may contain turn actions because of
 the earlier encoding. Other replay actions remain unverified in native play.
 The original drag interface, animated reveal, base-computer retrieval and
 return-to-ship flow remain unfinished.
+Leaving native orbit for the holomap clears the abandoned dungeon state while
+preserving live navigation flags. This also applies after stranded-landing
+recovery.
 The original emulator route remains available as a local reference; its
 save/load round trip still needs verification.
 
