@@ -698,6 +698,43 @@ static void test_navigation_seed_inventory(void) {
     }
 }
 
+static void test_flight_matches_restored_points(void) {
+    CaptiveNavigationPointSets points = {0};
+    CaptiveNavigationFlight flight = {.active = true, .phase = 3u};
+    points.reserved = (CaptiveNavigationPoint){12, -34};
+    flight.point_x = 12;
+    flight.point_y = -34;
+    assert(!captive_navigation_flight_matches_points(&flight, &points));
+    points.reserved_valid = true;
+    assert(captive_navigation_flight_matches_points(&flight, &points));
+    points.set_a[49] = (CaptiveNavigationPoint){123, -456};
+    points.set_b[0] = (CaptiveNavigationPoint){789, -101};
+    points.set_b[99] = (CaptiveNavigationPoint){222, 333};
+    const uint16_t routes[] = {50u, 51u, 150u};
+    const CaptiveNavigationPoint expected[] = {
+        points.set_a[49], points.set_b[0], points.set_b[99]
+    };
+    for (size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); ++i) {
+        flight.route_index = routes[i];
+        flight.point_x = expected[i].x;
+        flight.point_y = expected[i].y;
+        assert(captive_navigation_flight_matches_points(&flight, &points));
+        ++flight.point_y;
+        assert(!captive_navigation_flight_matches_points(&flight, &points));
+    }
+    flight.route_index = 151u;
+    assert(!captive_navigation_flight_matches_points(&flight, &points));
+    flight.route_index = 150u;
+    flight.point_y = 333;
+    flight.phase = 7u;
+    assert(!captive_navigation_flight_matches_points(&flight, &points));
+    flight.phase = 6u;
+    flight.active = false;
+    assert(!captive_navigation_flight_matches_points(&flight, &points));
+    assert(!captive_navigation_flight_matches_points(NULL, &points));
+    assert(!captive_navigation_flight_matches_points(&flight, NULL));
+}
+
 static void test_authentic_linked_flight_route(void) {
     uint16_t direction_thresholds[CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT];
     uint16_t step_thresholds[CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT];
@@ -968,6 +1005,7 @@ int main(int argc, char **argv) {
     test_handoff_route();
     test_generated_point_sets();
     test_navigation_seed_inventory();
+    test_flight_matches_restored_points();
     test_authentic_linked_flight_route();
     puts("All Captive navigation tests passed.");
     return 0;

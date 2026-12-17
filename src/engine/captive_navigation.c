@@ -521,6 +521,15 @@ static CaptiveNavigationPoint route_point_at(
     return points->set_b[route_index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u];
 }
 
+bool captive_navigation_flight_matches_points(const CaptiveNavigationFlight *flight,
+    const CaptiveNavigationPointSets *points) {
+    if (!flight || !points || !flight->active || flight->phase < 1u ||
+        flight->phase > 6u || flight->route_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT ||
+        (!flight->route_index && !points->reserved_valid)) return false;
+    CaptiveNavigationPoint point = route_point_at(points, flight->route_index);
+    return point.x == flight->point_x && point.y == flight->point_y;
+}
+
 static void flight_set_heading(CaptiveNavigationFlight *flight,
                                const uint16_t *thresholds) {
     int16_t x = (int16_t)(flight->ship_x_16_16 >> 16u);

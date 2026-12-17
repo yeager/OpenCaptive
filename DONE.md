@@ -5267,6 +5267,11 @@ returns to pause and resumes at the same dungeon position.
 
 ### Interrupted native flights
 
+Loading a flight now checks its route index and coordinates against the
+restored point table through the same check used for dungeon orbit recovery.
+If the route cannot be verified, the game returns to the holomap and displays
+a warning. Tests cover the reserved point and both point-table boundaries.
+
 Cancelling a flight clears the selected map target together with the
 arrival and flight state. The published ship position remains available
 for the next route. The flow check now waits during transit before

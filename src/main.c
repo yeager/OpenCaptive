@@ -762,25 +762,16 @@ static void captive_holamap_reset(GameState *gs) {
         gs->captive_saved_orbit_valid = 0u;
         gs->mode = STATE_HOLAMAP; /* Fall back safely if the route cannot be restored. */
         if (captive_transit_tables_valid && captive_holamap.navigation_points_valid &&
-            flight.active && flight.phase >= 1u && flight.phase <= 6u &&
-            flight.route_index <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT) {
-            unsigned index = flight.route_index ? flight.route_index - 1u : 0u;
-            CaptiveNavigationPoint point = !flight.route_index
-                ? captive_holamap.navigation_points.reserved
-                : index < CAPTIVE_NAVIGATION_POINT_A_COUNT
-                    ? captive_holamap.navigation_points.set_a[index]
-                    : captive_holamap.navigation_points.set_b[index - CAPTIVE_NAVIGATION_POINT_A_COUNT];
-            if ((flight.route_index || captive_holamap.navigation_points.reserved_valid) &&
-                point.x == flight.point_x && point.y == flight.point_y) {
-                captive_native_flight = flight;
-                captive_holamap.flight_target_index = flight.route_index;
-                captive_native_flight_update_ms = SDL_GetTicks();
-                captive_native_publish_flight_position(gs);
-                captive_orbit_arrived = flight.phase == 6u;
-                captive_native_flight_active = flight.phase != 6u;
-                gs->mode = flight.phase == 6u ? STATE_ORBIT : STATE_SPACE_FLIGHT;
-            }
-        }
+            captive_navigation_flight_matches_points(&flight, &captive_holamap.navigation_points)) {
+            captive_native_flight = flight;
+            captive_holamap.flight_target_index = flight.route_index;
+            captive_native_flight_update_ms = SDL_GetTicks();
+            captive_native_publish_flight_position(gs);
+            captive_orbit_arrived = flight.phase == 6u;
+            captive_native_flight_active = flight.phase != 6u;
+            gs->mode = flight.phase == 6u ? STATE_ORBIT : STATE_SPACE_FLIGHT;
+        } else
+            msg_push(_("Unable to verify the loaded route."), 0xFFFFFF44);
     }
 }
 
@@ -2365,18 +2356,10 @@ static bool captive_can_abandon_dungeon(const GameState *gs) {
         !gs->captive_saved_orbit_valid || !captive_holamap.navigation_points_valid)
         return false;
     const CaptiveNavigationFlight *flight = &gs->captive_saved_orbit;
-    if (!flight->active || flight->phase != 6u ||
-        flight->route_index != gs->captive_route_index ||
-        flight->route_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT) return false;
-    if (!flight->route_index)
-        return gs->captive_gm_cx == 1u && captive_holamap.navigation_points.reserved_valid &&
-            flight->point_x == captive_holamap.navigation_points.reserved.x &&
-            flight->point_y == captive_holamap.navigation_points.reserved.y;
-    unsigned index = flight->route_index - 1u;
-    CaptiveNavigationPoint point = index < CAPTIVE_NAVIGATION_POINT_A_COUNT
-        ? captive_holamap.navigation_points.set_a[index]
-        : captive_holamap.navigation_points.set_b[index - CAPTIVE_NAVIGATION_POINT_A_COUNT];
-    return point.x == flight->point_x && point.y == flight->point_y;
+    if (flight->phase != 6u || flight->route_index != gs->captive_route_index ||
+        !captive_navigation_flight_matches_points(flight, &captive_holamap.navigation_points))
+        return false;
+    return flight->route_index != 0u || gs->captive_gm_cx == 1u;
 }
 
 /* Keep the visible pause rows and their mouse hit areas in sync. */
@@ -2803,17 +2786,10 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
         captive_holamap.navigation_points_valid &&
         gs->captive_route_index == gs->captive_saved_orbit.route_index &&
         gs->captive_route_index <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT) {
-        unsigned index = gs->captive_route_index ? gs->captive_route_index - 1u : 0u;
-        CaptiveNavigationPoint point = !gs->captive_route_index
-            ? captive_holamap.navigation_points.reserved
-            : index < CAPTIVE_NAVIGATION_POINT_A_COUNT
-                ? captive_holamap.navigation_points.set_a[index]
-                : captive_holamap.navigation_points.set_b[index - CAPTIVE_NAVIGATION_POINT_A_COUNT];
         CaptiveNavigationFlight flight = gs->captive_saved_orbit;
         if (flight.active && flight.phase == 6u &&
-            (gs->captive_route_index || (gs->captive_gm_cx == 1u &&
-             captive_holamap.navigation_points.reserved_valid)) &&
-            point.x == flight.point_x && point.y == flight.point_y) {
+            (gs->captive_route_index || gs->captive_gm_cx == 1u) &&
+            captive_navigation_flight_matches_points(&flight, &captive_holamap.navigation_points)) {
             captive_native_flight = flight;
             orbit_available = true;
         }
