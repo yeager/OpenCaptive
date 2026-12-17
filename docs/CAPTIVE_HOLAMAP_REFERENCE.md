@@ -1146,3 +1146,17 @@ until phase 3, checking for repeated positions and save/load at completion.
 The route verification script requires the completion report. This checks the
 native sequence from a directly positioned party and does not establish a
 live campaign departure.
+
+### Native reentry after carving
+
+For a completed carve and a dirty return edge with selector zero and no
+active special counter, Enter stages the 6500 reentry branch. The native
+dispatcher updates the selected marker, the phase-1 generator handoff
+builds the next map, and the party moves to the setup waypoint with return
+phase 4. The clock survives saving and loading.
+
+The route-1 diagnostic checks this handoff and its save checkpoint after
+a complete carve. It positions the party at the edge directly. The
+phase-4 frame drawing and the live timing of the edge interaction remain
+unverified. Other dispatcher branches and campaign progression still need
+integration.

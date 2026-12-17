@@ -398,6 +398,7 @@ bool game_state_captive_mark_return_edge(GameState *gs) {
 bool game_state_captive_setup_pending(const GameState *gs) {
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
         gs->current_level != 0 || !gs->captive_route_index ||
+        (gs->captive_runtime_active && gs->captive_runtime.return_clock.phase == 4u) ||
         gs->captive_setup_x < 0 || gs->captive_setup_x >= MAP_WIDTH ||
         gs->captive_setup_y < 0 || gs->captive_setup_y >= MAP_HEIGHT ||
         gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||

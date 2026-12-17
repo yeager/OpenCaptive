@@ -147,7 +147,7 @@ enum { RUNTIME_OLD_HEADER = 262, RUNTIME_V3_HEADER = 265,
 size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     uint8_t *output, size_t capacity) {
     if (!r || r->event_pending || !output || capacity < RUNTIME_HEADER ||
-        r->return_clock.phase > 3u ||
+        r->return_clock.phase > 4u ||
         (r->return_clock.phase && ((r->return_position & 255u) >= 64u ||
                                   (r->return_position >> 8u) >= 32u)) ||
         r->slots.cursor >= sizeof(r->slots.slots) || (r->slots.cursor & 7u))
@@ -203,7 +203,7 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
         candidate.return_clock.phase = (uint16_t)(input[265] | ((unsigned)input[266] << 8u));
         candidate.return_clock.countdown = (uint16_t)(input[267] | ((unsigned)input[268] << 8u));
         candidate.return_position = (uint16_t)(input[269] | ((unsigned)input[270] << 8u));
-        if (candidate.return_clock.phase > 3u || (candidate.return_clock.phase &&
+        if (candidate.return_clock.phase > 4u || (candidate.return_clock.phase &&
             ((candidate.return_position & 255u) >= 64u || (candidate.return_position >> 8u) >= 32u)))
             return false;
     }

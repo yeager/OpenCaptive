@@ -1901,7 +1901,7 @@ static bool captive_native_carving_tick(GameState *gs) {
                 return true;
             }
         }
-    } else if (tick == CAPTIVE_RETURN_TICK_IDLE) return true;
+    } else if (tick == CAPTIVE_RETURN_TICK_IDLE || tick == CAPTIVE_RETURN_TICK_FRAME) return true;
     /* Keep the last safe clock if the next original table entry is unavailable. */
     runtime->return_clock = previous;
     return false;
@@ -2094,6 +2094,71 @@ static bool captive_native_advance_setup(GameState *gs, CreatureList *actors,
         *actors = next_actors;
         puzzle_init(level_puzzles);
         if (map) automap_init(map);
+    }
+    free(next);
+    return ready;
+}
+
+/* Resume CAPPO 6500 after the completed carve and a dirty return edge.
+ * Stage the 54FD handoff before publishing the new map or marker flags. */
+static bool captive_native_reenter(GameState *gs, CreatureList *actors,
+    PuzzleList *level_puzzles, Automap *map) {
+    if (!gs || !actors || !level_puzzles || !gs->captive_runtime_active ||
+        gs->captive_runtime.return_clock.phase != 3u ||
+        !gs->captive_runtime.navigation_dirty || gs->captive_runtime.special_counter ||
+        gs->captive_gm_cx != 0u || !captive_holamap.navigation_points_valid ||
+        !captive_native_setup_route_valid(gs)) return false;
+    CaptiveNavigationPointSets points = captive_holamap.navigation_points;
+    CaptiveNavigationReturnState state = {
+        .dirty = gs->captive_runtime.navigation_dirty,
+        .phase = 3u, .return_phase = 3u, .selector = 0u,
+        .point_index = gs->captive_route_index,
+        .seed = (uint16_t)gs->mission_seed
+    };
+    if (captive_navigation_return_dispatch(&points, &state) != CAPTIVE_RETURN_REENTER)
+        return false;
+    uint16_t phase, selector;
+    if (!captive_navigation_gm_mode(state.phase, state.point_index, &phase, &selector) ||
+        phase != 1u || selector != 2u) return false;
+    GameState *next = malloc(sizeof(*next));
+    if (!next) return false;
+    *next = *gs;
+    CreatureList next_actors = {0};
+    size_t skipped = 0u;
+    bool ready = game_state_new_captive_mission_with_gm_params(next, gs->mission,
+        gs->captive_gm_ax, gs->captive_gm_bx, selector, gs->captive_gm_dx);
+    if (ready) {
+        next->captive_route_index = gs->captive_route_index;
+        ready = next->captive_setup_x >= 0 && next->captive_setup_y >= 0 &&
+            captive_native_prepare_dungeon_runtime(next, gs);
+    }
+    if (ready) {
+        CaptiveNavigationReentryState continuation = {0};
+        captive_navigation_finish_reentry(&continuation, (uint16_t)next->captive_setup_x,
+                                          (uint16_t)next->captive_setup_y);
+        ready = game_state_relocate_party(next, continuation.player_x, continuation.player_y);
+        next->party_dir = gs->party_dir;
+        next->captive_runtime.return_clock = (CaptiveNavigationReturnClock){
+            continuation.return_phase, continuation.countdown};
+        next->captive_runtime.return_position =
+            (uint16_t)((continuation.player_y << 8u) | continuation.player_x);
+        next->captive_runtime.navigation_dirty = state.dirty;
+        next->captive_runtime.special_counter = state.special_counter;
+    }
+    if (ready)
+        ready = captive_navigation_points_capture(&next->captive_navigation_snapshot,
+            gs->captive_navigation_snapshot.valid ? gs->captive_navigation_snapshot.map_seed :
+                (uint16_t)gs->mission_seed, &points) &&
+            combat_import_captive_native_groups(next, &next_actors, &skipped) == CAPTIVE_IMPORT_OK;
+    if (ready) {
+        *gs = *next;
+        *actors = next_actors;
+        puzzle_init(level_puzzles);
+        if (map) automap_init(map);
+        captive_holamap.navigation_points = points;
+        captive_isolated_landing = false;
+        captive_isolated_orbit_available = false;
+        captive_edge_recovery = false;
     }
     free(next);
     return ready;
@@ -3284,7 +3349,7 @@ static bool captive_route_check_orbit_roundtrip(GameState *orbit) {
  * The diagnostic uses a copy so it cannot change the route's saved state. */
 /* Exercise carving on a copy of the generated map, including save/resume. */
 static bool captive_check_native_carving(const GameState *gs,
-    const CreatureList *actors, const PuzzleList *puzzles) {
+    const CreatureList *actors, const PuzzleList *level_puzzles) {
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     GameState *probe = malloc(sizeof(*probe));
     if (!probe) return false;
@@ -3324,7 +3389,7 @@ static bool captive_check_native_carving(const GameState *gs,
                             (uint8_t)((cell->captive_code & 0x7fu) | (cell->flags & 0x80u));
                     }
                 if (ok) {
-                    ok = captive_route_check_save_roundtrip(probe, actors, puzzles, 1u);
+                    ok = captive_route_check_save_roundtrip(probe, actors, level_puzzles, 1u);
                     if (!ok) {
                         const MapCell *at = &probe->levels[0].cells[probe->party_y][probe->party_x];
                         fprintf(stderr, "Carving entry save failed at party %d,%d type=%d code=%02x source=%04x\n",
@@ -3345,7 +3410,7 @@ static bool captive_check_native_carving(const GameState *gs,
                         ok = ok && (probe->captive_runtime.return_clock.phase == 2u ||
                                     probe->captive_runtime.return_clock.phase == 3u) &&
                             probe->captive_runtime.return_clock.countdown == 0u &&
-                            captive_route_check_save_roundtrip(probe, actors, puzzles, 1u);
+                            captive_route_check_save_roundtrip(probe, actors, level_puzzles, 1u);
                         if (ok) {
                             bool visited[MAP_WIDTH * MAP_HEIGHT] = {false};
                             unsigned steps = 1u;
@@ -3365,8 +3430,47 @@ static bool captive_check_native_carving(const GameState *gs,
                             }
                             if (ok) {
                                 ok = probe->captive_runtime.return_clock.phase == 3u &&
-                                    captive_route_check_save_roundtrip(probe, actors, puzzles, 1u);
+                                    captive_route_check_save_roundtrip(probe, actors, level_puzzles, 1u);
                                 if (ok) printf("Native carving sequence completed in %u steps\n", steps);
+                                if (ok) {
+                                    CaptiveNavigationPointSets saved_points =
+                                        captive_holamap.navigation_points;
+                                    bool saved_landing = captive_isolated_landing;
+                                    bool saved_orbit = captive_isolated_orbit_available;
+                                    bool saved_edge = captive_edge_recovery;
+                                    int saved_x = captive_isolated_x, saved_y = captive_isolated_y;
+                                    uint32_t saved_seed = captive_isolated_seed;
+                                    CreatureList saved_actors = creatures, reentered_actors = *actors;
+                                    PuzzleList saved_puzzles = puzzles, reentered_puzzles = *level_puzzles;
+                                    ok = game_state_relocate_party(probe, probe->captive_return_target, 0);
+                                    probe->party_dir = DIR_NORTH;
+                                    if (ok) {
+                                        creatures = reentered_actors;
+                                        puzzles = reentered_puzzles;
+                                        SDL_Event enter = {0};
+                                        enter.type = SDL_EVENT_KEY_DOWN;
+                                        enter.key.key = SDLK_RETURN;
+                                        game_handle_input(probe, &enter, NULL);
+                                        reentered_actors = creatures;
+                                        reentered_puzzles = puzzles;
+                                        creatures = saved_actors;
+                                        puzzles = saved_puzzles;
+                                    }
+                                    ok = ok &&
+                                        probe->captive_gm_cx == 2u &&
+                                        probe->captive_runtime.return_clock.phase == 4u &&
+                                        probe->party_x == probe->captive_setup_x &&
+                                        probe->party_y == probe->captive_setup_y &&
+                                        captive_route_check_save_roundtrip(probe,
+                                            &reentered_actors, &reentered_puzzles, 1u);
+                                    captive_holamap.navigation_points = saved_points;
+                                    captive_isolated_landing = saved_landing;
+                                    captive_isolated_orbit_available = saved_orbit;
+                                    captive_edge_recovery = saved_edge;
+                                    captive_isolated_x = saved_x; captive_isolated_y = saved_y;
+                                    captive_isolated_seed = saved_seed;
+                                    if (ok) puts("Native carving reentry and save verified");
+                                }
                             }
                         }
                         captive_dungeon_bridge = previous;
@@ -5521,6 +5625,13 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 return;
             }
             if (captive_request_edge_recovery(gs)) {
+                if (gs->captive_runtime.return_clock.phase == 3u) {
+                    if (captive_native_reenter(gs, &creatures, &puzzles, automap_state))
+                        msg_push(_("Dungeon reentry complete."), 0xFFFFFF44);
+                    else
+                        msg_push(_("Unable to resume the dungeon. Pause to recover."), 0xFFFFFF44);
+                    return;
+                }
                 msg_push(_("Return point reached. Pause to recover."), 0xFFFFFF44);
                 return;
             }

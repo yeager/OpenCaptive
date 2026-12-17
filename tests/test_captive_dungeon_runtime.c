@@ -185,6 +185,10 @@ static void test_level_initialization(void) {
     assert(restored.party_marker_underlay && restored.slots.cursor == 24u);
     assert(restored.return_clock.phase == 2u && restored.return_clock.countdown == 9u &&
            restored.return_position == 0x0a0bu);
+    runtime.return_clock = (CaptiveNavigationReturnClock){4u, 201u};
+    snapshot_size = captive_dungeon_runtime_encode(&runtime, snapshot, sizeof(snapshot));
+    assert(snapshot_size && captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
+    assert(restored.return_clock.phase == 4u && restored.return_clock.countdown == 201u);
     snapshot[5] |= 1u;
     assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     /* Older runtime blocks have no navigation state between the slots and schedule. */

@@ -23,6 +23,10 @@ for route in 1 43 108 124; do
             echo 'Native carving sequence was not verified' >&2
             exit 1
         }
+        printf '%s\n' "$output" | grep -qF 'Native carving reentry and save verified' || {
+            echo 'Native carving reentry was not verified' >&2
+            exit 1
+        }
     fi
 done
 

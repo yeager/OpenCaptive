@@ -950,7 +950,8 @@ static bool valid_gm_source_metadata(const MapCell *cell, bool carving);
  * Preserve that position across saves even when the new code blocks entry. */
 static bool valid_carved_position(const GameState *gs, int level, int x, int y) {
     if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
-        gs->captive_runtime.return_clock.phase < 2u || level != 0 ||
+        gs->captive_runtime.return_clock.phase < 2u ||
+        gs->captive_runtime.return_clock.phase > 3u || level != 0 ||
         x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return false;
     const MapCell *cell = &gs->levels[level].cells[y][x];
     if (cell->gm_source_type == UINT16_MAX || !valid_gm_source_metadata(cell, true))
@@ -1169,7 +1170,8 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
                 if (!valid_item_id(&item_db, gs->levels[level].cells[y][x].item_id))
                     return false;
                 if (!valid_gm_source_metadata(&gs->levels[level].cells[y][x],
-                        gs->captive_runtime_active && gs->captive_runtime.return_clock.phase >= 2u))
+                        gs->captive_runtime_active && gs->captive_runtime.return_clock.phase >= 2u &&
+                        gs->captive_runtime.return_clock.phase <= 3u))
                     return false;
             }
         }
@@ -1652,7 +1654,8 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
             for (int x = 0; x < MAP_WIDTH; ++x)
                 if (!valid_gm_source_metadata(&restored->levels[level].cells[y][x],
                         restored->captive_runtime_active &&
-                        restored->captive_runtime.return_clock.phase >= 2u)) LOAD_FAIL();
+                        restored->captive_runtime.return_clock.phase >= 2u &&
+                        restored->captive_runtime.return_clock.phase <= 3u)) LOAD_FAIL();
     for (int i = 0; i < restored_creatures.num_creatures; ++i)
         if (!valid_creature_position(restored, restored_creatures.creatures[i].level,
                 restored_creatures.creatures[i].x, restored_creatures.creatures[i].y) ||
