@@ -302,6 +302,36 @@ static void test_iris_supplied_sequences(void) {
     assert(cell.type == CELL_IRIS_LOCKED_1);
 }
 
+static void test_iris_restore_all_partial_inputs(void) {
+    /* A saved panel contains the combination, pressed corners in order,
+     * and their mask. Exercise both correct and incorrect prefixes. */
+    for (unsigned index = 0; index < 24u; ++index) {
+        uint16_t record = (uint16_t)(((index & 15u) << 12u) | (index >> 4u));
+        uint8_t sequence[4];
+        assert(captive_iris_sequence_from_record(record, sequence));
+        for (unsigned a = 0; a < 4u; ++a)
+            for (unsigned b = 0; b < 4u; ++b)
+                for (unsigned c = 0; c < 4u; ++c) {
+                    unsigned corners[3] = {a, b, c};
+                    MapCell live = {.type = CELL_IRIS_LOCKED_0};
+                    uint16_t saved = record;
+                    unsigned mask = 0u;
+                    for (unsigned count = 0; count <= 3u; ++count) {
+                        MapCell restored = {0};
+                        assert(captive_iris_restore_record(&restored, saved, false));
+                        assert(restored.type == live.type);
+                        assert(restored.captive_iris_index == index + 1u);
+                        if (count == 3u || (mask & (1u << corners[count]))) break;
+                        unsigned corner = corners[count];
+                        assert(captive_iris_press_code(&live, corner, sequence));
+                        mask |= 1u << corner;
+                        saved |= (uint16_t)(corner << (2u * (count + 1u)));
+                        saved = (uint16_t)((saved & 0xF0FFu) | (mask << 8u));
+                    }
+                }
+    }
+}
+
 static void test_generated_gm_door_requires_its_facing(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs != NULL);
@@ -2920,6 +2950,7 @@ int main(void) {
     test_multiple_iris_records();
     test_generated_landing_iris_indices();
     test_iris_supplied_sequences();
+    test_iris_restore_all_partial_inputs();
     test_generated_gm_door_requires_its_facing();
     test_import_validated_captive_handoff();
     test_import_live_captive_dungeon_snapshot();
