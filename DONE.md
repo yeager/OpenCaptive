@@ -5408,3 +5408,9 @@ The placement expiration helper can now stage a complete effect-free slot
 pass atomically, including the CAPPO gate. A local Unicorn comparison checked
 64 complete passes with zero differences. A deferred slot leaves the ring
 unchanged. The live runtime still needs the gate and external effects wired in.
+
+The native bridge now runs the verified effect-free placement pass before
+starting a group scan. Unsupported slots leave the tick unchanged and pause
+with a placement notice. Snapshot version 10 retains the placement gate;
+older snapshots default it to clear, as on level entry. The remaining slot
+effects and changes to the gate outside level entry still need implementation.

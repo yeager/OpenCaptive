@@ -19,6 +19,7 @@ typedef struct {
     uint16_t return_result;  /* CAPPO 92F6 */
     uint16_t route_aux;      /* CAPPO 92E2 */
     uint8_t navigation_dirty;
+    bool placement_gate; /* CAPPO DS:92C4, nonzero skips the placement pass. */
     uint8_t dispatch_state;
     CaptiveNavigationReturnClock return_clock;
     uint16_t return_position;
@@ -45,7 +46,8 @@ typedef struct {
     CaptiveSpawnPositionResult position;
     CaptiveSpawnUpdate motion;
     CaptiveSpawnSpecial special;
-    bool has_motion, has_special;
+    size_t deferred_placement_offset;
+    bool has_motion, has_special, placement_deferred;
 } CaptiveDungeonRuntimeStep;
 
 bool captive_dungeon_runtime_init(CaptiveDungeonRuntime *runtime,

@@ -12927,7 +12927,8 @@ int main(int argc, char *argv[]) {
                     memcpy(pause_background, framebuffer, sizeof(pause_background));
                     pause_cursor = 0;
                     captive_event_pause = result == CAPTIVE_BRIDGE_EVENT;
-                    if (captive_event_pause) captive_event_pause_position = step.group.packed_position;
+                    if (captive_event_pause) captive_event_pause_position = step.placement_deferred
+                        ? UINT16_MAX : step.group.packed_position;
                     gs.mode = STATE_PAUSE;
                     gs.paused = true;
                     captive_show_notice(transition_failed
@@ -13992,7 +13993,9 @@ int main(int argc, char *argv[]) {
                 if (gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active) {
                     if (captive_event_pause) {
                         char event_text[64];
-                        snprintf(event_text, sizeof(event_text), _("Unsupported event at (%u,%u)"),
+                        if (captive_event_pause_position == UINT16_MAX)
+                            snprintf(event_text, sizeof(event_text), "%s", _("Unsupported placement effect"));
+                        else snprintf(event_text, sizeof(event_text), _("Unsupported event at (%u,%u)"),
                             captive_event_pause_position & 255u, captive_event_pause_position >> 8u);
                         draw_centered(framebuffer, pw, ph, 70, event_text, 0xFFFFFF44, 1);
                     }

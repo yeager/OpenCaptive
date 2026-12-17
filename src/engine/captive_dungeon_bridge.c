@@ -172,8 +172,23 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
     CaptiveDungeonRuntime original = gs->captive_runtime;
     CreatureList staged;
     if (actors) staged = *actors;
-    if (!gs->captive_runtime.schedule.scanning &&
-        !captive_dungeon_runtime_begin(&gs->captive_runtime)) return CAPTIVE_BRIDGE_INVALID;
+    if (!gs->captive_runtime.schedule.scanning) {
+        size_t offset;
+        if (!captive_cappo_placement_expire_pass(&gs->captive_runtime.slots,
+                gs->captive_runtime.placement_gate, &offset)) {
+            /* The pass is atomic. Keep the last safe state available for
+             * saving until this external placement effect is implemented. */
+            memset(step, 0, sizeof(*step));
+            step->placement_deferred = true;
+            step->deferred_placement_offset = offset;
+            gs->captive_runtime = original;
+            return CAPTIVE_BRIDGE_EVENT;
+        }
+        if (!captive_dungeon_runtime_begin(&gs->captive_runtime)) {
+            gs->captive_runtime = original;
+            return CAPTIVE_BRIDGE_INVALID;
+        }
+    }
     CaptiveDungeonBridgeResult result;
     for (;;) {
         CaptiveDungeonRuntimeResult next = captive_dungeon_runtime_next(

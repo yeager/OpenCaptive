@@ -129,9 +129,31 @@ static void test_game_state_bridge(void) {
     assert(memcmp(&original_level, &gs->levels[0], sizeof(original_level)) == 0);
     assert(memcmp(&original_actors, &actors, sizeof(actors)) == 0);
     uint32_t original_tick = gs->tick;
+    memset(gs->captive_runtime.slots.slots, 0x80, 8u);
+    gs->captive_runtime.slots.slots[0] = 3u;
+    gs->captive_runtime.slots.slots[6] = 2u;
+    CaptiveDungeonRuntime deferred_runtime = gs->captive_runtime;
+    assert(game_state_captive_runtime_advance_tick(gs, bridge, module, 0x19000u,
+        0u, &step, &actors) == CAPTIVE_BRIDGE_EVENT);
+    assert(step.placement_deferred && step.deferred_placement_offset == 0u);
+    assert(gs->tick == original_tick &&
+           !memcmp(&gs->captive_runtime, &deferred_runtime, sizeof(deferred_runtime)));
+    assert(!memcmp(&original_actors, &actors, sizeof(actors)));
+    gs->captive_runtime.placement_gate = true;
+    assert(game_state_captive_runtime_scan_recoverable(gs, bridge, module, 0x19000u,
+        0u, &step, &actors) == CAPTIVE_BRIDGE_EVENT);
+    assert(!step.placement_deferred && step.has_special);
+    gs->captive_runtime = original;
+    uint8_t *expiring = gs->captive_runtime.slots.slots + 248u;
+    expiring[0] = 3u;
+    expiring[2] = 0x67u;
+    expiring[3] = 0x81u;
+    expiring[6] = 1u;
     assert(game_state_captive_runtime_advance_tick(gs, bridge, module, 0x19000u,
         0u, &step, &actors) == CAPTIVE_BRIDGE_DONE);
     assert(gs->tick == original_tick + 1u);
+    assert(expiring[0] == 0xc0u && expiring[1] == 0xc0u &&
+           expiring[3] == 1u && expiring[6] == 0u);
     for (size_t i = 0u; i < count; ++i) {
         unsigned pos = groups[i].packed_position;
         assert(gs->levels[0].cells[pos >> 8u][pos & 255u].captive_code == 0x20u);
@@ -189,6 +211,7 @@ static void test_level_initialization(void) {
     runtime.return_context = 0x1234u;
     runtime.return_result = 0xfffeu;
     runtime.route_aux = 0x9876u;
+    runtime.placement_gate = true;
     size_t snapshot_size = captive_dungeon_runtime_encode(&runtime, snapshot, sizeof(snapshot));
     CaptiveDungeonRuntime restored;
     assert(snapshot_size && captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
@@ -198,6 +221,7 @@ static void test_level_initialization(void) {
            restored.return_position == 0x0a0bu);
     assert(restored.return_context == 0x1234u && restored.return_result == 0xfffeu &&
            restored.route_aux == 0x9876u);
+    assert(restored.placement_gate);
     runtime.return_clock = (CaptiveNavigationReturnClock){4u, 201u};
     runtime.camera_preview = true;
     runtime.camera_preview_direction = 3u;
@@ -212,7 +236,7 @@ static void test_level_initialization(void) {
     assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     snapshot[265] = 4u;
     snapshot[266] = 0u;
-    snapshot[5] |= 0x10u;
+    snapshot[5] |= 0x20u;
     assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     snapshot[5] = 8u;
     assert(captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));

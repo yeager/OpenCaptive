@@ -43,6 +43,7 @@ bool captive_dungeon_runtime_cold_start(CaptiveDungeonRuntime *r,
     r->return_result = module_word(module, 0x92f6u);
     r->route_aux = module_word(module, 0x92e2u);
     r->navigation_dirty = module[0x0E3Fu * 16u + 0x9297u];
+    r->placement_gate = module[0x0E3Fu * 16u + 0x92c4u] != 0u;
     return true;
 }
 
@@ -154,7 +155,7 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
 
 enum { RUNTIME_OLD_HEADER = 262, RUNTIME_V3_HEADER = 265,
        RUNTIME_V4_HEADER = 271, RUNTIME_V8_HEADER = 367,
-       RUNTIME_HEADER = 373, RUNTIME_VERSION = 9 };
+       RUNTIME_HEADER = 373, RUNTIME_VERSION = 10 };
 
 size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     uint8_t *output, size_t capacity) {
@@ -177,6 +178,7 @@ size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
      * in the high byte without changing the snapshot size. */
     output[5] = (uint8_t)((r->party_marker_underlay ? 0x80u : 0u) |
         (r->map_carved ? 8u : 0u) |
+        (r->placement_gate ? 16u : 0u) |
         (r->camera_preview ? (1u | (r->camera_preview_direction << 1u)) : 0u));
     memcpy(output + 6u, r->slots.slots, sizeof(r->slots.slots));
     output[262] = (uint8_t)r->special_counter;
@@ -208,7 +210,7 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
         input[0] >= 4u ? RUNTIME_V4_HEADER :
         input[0] == 3u ? RUNTIME_V3_HEADER : RUNTIME_OLD_HEADER;
     if (size < header || (input[0] == 1u && input[5]) ||
-        (input[0] >= 2u && (input[5] & (input[0] >= 7u ? 0x70u :
+        (input[0] >= 2u && (input[5] & (input[0] >= 10u ? 0x60u : input[0] >= 7u ? 0x70u :
                                       input[0] >= 5u ? 0x78u : 0x7Fu))) ||
         (input[0] >= 5u && !(input[5] & 1u) && (input[5] & 6u)))
         return false;
@@ -227,6 +229,7 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     candidate.party_marker_underlay = input[0] >= 2u && (input[5] & 0x80u) != 0u;
     candidate.camera_preview = input[0] >= 5u && (input[5] & 1u) != 0u;
     candidate.map_carved = input[0] >= 7u && (input[5] & 8u) != 0u;
+    candidate.placement_gate = input[0] >= 10u && (input[5] & 16u) != 0u;
     candidate.camera_preview_direction = (uint8_t)((input[5] >> 1u) & 3u);
     if (input[0] >= 9u) {
         candidate.return_context = (uint16_t)(input[367] | ((unsigned)input[368] << 8u));
