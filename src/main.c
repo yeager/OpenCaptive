@@ -8329,6 +8329,7 @@ int main(int argc, char *argv[]) {
     static uint32_t captive_flow_pause_frame[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
     uint64_t captive_flow_check_start_ms = SDL_GetTicks();
     uint64_t captive_flow_check_cancel_start_ms = 0u;
+    uint32_t captive_flow_popup_tick = 0u;
     uint64_t captive_flow_move_attempt_ms = 0u;
     CaptiveNavigationFlight captive_flow_saved_flight = {0};
     int captive_flow_check_saved_x = -1;
@@ -9451,6 +9452,27 @@ int main(int argc, char *argv[]) {
                        captive_flow_check_stage == 66u && gs.party_x == 22 &&
                        gs.party_y == 20 && gs.move_cooldown == 0u &&
                        gs.party_dir == DIR_SOUTH) {
+                const SDL_Keycode keys[] = {SDLK_F10};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 160u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 160u && runtime_popup.open) {
+                captive_flow_popup_tick = gs.tick;
+                captive_flow_check_cancel_start_ms = SDL_GetTicks();
+                captive_flow_check_stage = 161u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 161u &&
+                       SDL_GetTicks() - captive_flow_check_cancel_start_ms >= 250u) {
+                if (!runtime_popup.open || gs.tick != captive_flow_popup_tick) {
+                    fprintf(stderr, "Native dungeon advanced while settings were open\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_F10};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 162u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 162u && !runtime_popup.open) {
+                printf("Native dungeon settings suspension verified\n");
                 captive_flow_check_stage = 8u;
                 printf("Flow check: exercising first-base iris through SDL mouse input\n");
             } else if (!captive_continue_check_requested &&
@@ -11920,7 +11942,12 @@ int main(int argc, char *argv[]) {
             game_state_update_native_move_cooldown(
                 &gs, &captive_native_move_clock, SDL_GetTicks());
         uint32_t previous_native_tick = gs.tick;
-        if (!captive_live_session_active)
+        if (!captive_live_session_active && gs.game_type == GAME_CAPTIVE &&
+            gs.captive_runtime_active && runtime_popup.open) {
+            /* Keep the saved fractional tick and reanchor on closing settings. */
+            captive_native_tick_clock.initialized = false;
+            captive_native_tick_clock.last_update_ms = SDL_GetTicks();
+        } else if (!captive_live_session_active)
             game_state_update_native_ticks(&gs, &captive_native_tick_clock,
                                            SDL_GetTicks());
         if (!captive_live_session_active && gs.captive_runtime_active &&

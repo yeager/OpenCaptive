@@ -1400,3 +1400,10 @@ The preview writer checks the complete save checksum before treating a
 matching `CTMB` sequence as an existing preview. The reader also rejects a
 preview when that sequence belongs to an intact unadorned save. A regression
 test verifies that adding a preview preserves the original payload.
+
+### Dungeon settings suspension
+
+The F10 settings panel suspends native Captive dungeon ticks. Closing the
+panel reanchors the host clock while retaining the saved fractional tick.
+The SDL flow check opens the panel, verifies that the dungeon tick remains
+unchanged, then closes it and continues through the first iris.
