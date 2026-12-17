@@ -101,10 +101,15 @@ def main() -> int:
                      "selector": 0x9320, "counter": 0x92F4, "point": 0x92E4,
                      "marked_count": 0x92F0, "seed": 0x92E0, "result": 0x92F6,
                      "route_aux": 0x92E2, "pending": 0x92EA, "target_x": 0x5E7E,
-                     "player_x": 0x5E80, "player_y": 0x5E82}
+                     "player_x": 0x5E80, "player_y": 0x5E82,
+                     "interaction_position": 0x5E95, "landing_record_a": 0x601D,
+                     "landing_record_b": 0x601F, "event": 0x92D6, "event_aux": 0x92D8}
             values = {name: struct.unpack_from("<H", memory, base + offset)[0]
                       for name, offset in words.items()}
             values.update(dirty=memory[base + 0x9297], facing=memory[base + 0x5E84])
+            values["landing_gate"] = (values["return_phase"] <= 1 and
+                values["interaction_position"] in
+                (values["landing_record_a"], values["landing_record_b"]))
             return values
 
         print(json.dumps({"navigation_ds": NAVIGATION_DS,

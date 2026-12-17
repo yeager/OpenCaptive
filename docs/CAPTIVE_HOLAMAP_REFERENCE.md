@@ -1052,3 +1052,9 @@ The observed point-1 run did not pass that gate, so no movement steps ran.
 Its navigation segment and candidate DGROUP contained different state words.
 The candidate DGROUP must be authenticated before treating its words as a
 live dungeon return state.
+
+The report also includes the interaction position, both landing records, event
+words and the `7811` pre-dialog gate. A later authenticated point-1 handoff
+and scans `4D,48,48` showed both records as `FFFF` at all four checkpoints.
+The gate therefore remained closed throughout that movement. This does not
+establish how a record is populated during later dungeon events.

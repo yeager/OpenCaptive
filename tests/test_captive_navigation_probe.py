@@ -16,7 +16,11 @@ class NavigationProbeTest(unittest.TestCase):
             base = segment * 16
             struct.pack_into("<H", memory, base + 0x8CFD, phase)
             struct.pack_into("<H", memory, base + 0x92F4, counter)
+            for offset, value in ((0x5E95, phase + 1), (0x601D, counter),
+                                  (0x601F, counter + 1), (0x92D6, dirty)):
+                struct.pack_into("<H", memory, base + offset, value)
             memory[base + 0x9297] = dirty
+        struct.pack_into("<H", memory, 0x0E3F * 16 + 0x601F, 2)
         with tempfile.TemporaryDirectory() as directory:
             dump = Path(directory) / "memory.bin"
             dump.write_bytes(memory)
@@ -29,6 +33,13 @@ class NavigationProbeTest(unittest.TestCase):
                               state["navigation"]["dirty"]), (3, 17, 255))
             self.assertEqual((state["dgroup"]["phase"], state["dgroup"]["counter"],
                               state["dgroup"]["dirty"]), (1, 4, 0))
+            self.assertEqual((state["navigation"]["interaction_position"],
+                              state["navigation"]["landing_record_a"],
+                              state["navigation"]["landing_record_b"],
+                              state["navigation"]["event"]), (4, 17, 18, 255))
+            self.assertEqual(state["dgroup"]["landing_record_a"], 4)
+            self.assertFalse(state["navigation"]["landing_gate"])
+            self.assertTrue(state["dgroup"]["landing_gate"])
 
     def test_compact_reports_live_dungeon_fields(self):
         root = Path(__file__).resolve().parents[1]
