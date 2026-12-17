@@ -1216,6 +1216,18 @@ bool holamap_render_navigation_points(const Holamap *hm,
                 }
         }
     }
+    if (!hm->reference_rgba) {
+        /* The native view keeps CAPPO's cursor at a fixed map position.
+         * Leave the center clear so the selected point remains visible. */
+        const uint32_t cursor = 0xffffff44u;
+        for (int d = 3; d <= 6; ++d) {
+            const int positions[4] = {91 * fb_width + 75 - d, 91 * fb_width + 75 + d,
+                (91 - d) * fb_width + 75, (91 + d) * fb_width + 75};
+            for (unsigned i = 0u; i < 4u; ++i)
+                if (framebuffer[positions[i]] == 0xff000000u)
+                    framebuffer[positions[i]] = cursor;
+        }
+    }
     return true;
 }
 

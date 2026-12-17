@@ -5763,6 +5763,17 @@ static void draw_centered(uint32_t *fb, int pw, int ph,
     draw_simple_text(fb, pw, ph, (pw - tw) / 2, y, text, color, scale);
 }
 
+static void captive_draw_native_route_hint(uint32_t *fb) {
+    uint16_t index;
+    char text[48];
+    if (holamap_route_point_under_cursor(&captive_holamap, &index))
+        snprintf(text, sizeof(text), _("Point %u"), (unsigned)index);
+    else
+        snprintf(text, sizeof(text), "%s", _("No point at cursor"));
+    draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                     160, 130, text, 0xffffff44u, 1);
+}
+
 static void draw_rect(uint32_t *fb, int pw, int ph,
                       int x, int y, int w, int h, uint32_t color) {
     for (int py = y; py < y + h; py++) {
@@ -12197,6 +12208,7 @@ int main(int argc, char *argv[]) {
                         CAPTIVE_ORIGINAL_HEIGHT, 160, 95, _("Tab: select"), 0xffccccccu, 1);
                     draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                         CAPTIVE_ORIGINAL_HEIGHT, 160, 110, _("KP 7: orbit"), 0xffccccccu, 1);
+                    captive_draw_native_route_hint(framebuffer);
                 }
                 if (!captive_live_session_active && captive_native_reveal.active)
                     holamap_render_probe_reveal(&captive_holamap, &captive_native_reveal,
@@ -12262,6 +12274,7 @@ int main(int argc, char *argv[]) {
                             CAPTIVE_ORIGINAL_HEIGHT, 160, 65, _("Arrows: pan"), 0xffccccccu, 1);
                         draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                             CAPTIVE_ORIGINAL_HEIGHT, 160, 80, _("L: find route"), 0xffccccccu, 1);
+                        captive_draw_native_route_hint(framebuffer);
                     }
                     /* Use the same gate as the LAND input path. */
                     uint16_t landing_index;

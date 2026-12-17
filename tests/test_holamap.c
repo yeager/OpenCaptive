@@ -663,10 +663,13 @@ static void test_navigation_without_reference_frame(void) {
     holamap_set_navigation_points(&hm, &points);
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
     assert(framebuffer[91u * DOS_VGA_FRAME_WIDTH + 75u] == 0xffaaaaaau);
+    assert(framebuffer[91u * DOS_VGA_FRAME_WIDTH + 72u] == 0xffffff44u);
+    assert(framebuffer[88u * DOS_VGA_FRAME_WIDTH + 75u] == 0xffffff44u);
     assert(framebuffer[34u * DOS_VGA_FRAME_WIDTH + 2u] == 0xff405060u);
     holamap_apply_navigation_action(&hm, CAPTIVE_NAV_ACTION_LEFT);
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
     assert(framebuffer[91u * DOS_VGA_FRAME_WIDTH + 79u] == 0xffaaaaaau);
+    assert(framebuffer[91u * DOS_VGA_FRAME_WIDTH + 72u] == 0xffffff44u);
     assert(framebuffer[91u * DOS_VGA_FRAME_WIDTH + 75u] == 0xff000000u);
     free(framebuffer);
 }
