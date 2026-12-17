@@ -5327,3 +5327,8 @@ recovery. Legacy saves remain supported by the full loader.
 Flight restoration now checks the target position against the route point and
 the local orbit table. The route audit checks each transit phase and an active
 orbit leg against the same calculation.
+
+The native flight view now accepts map panning, zoom and pointer controls
+during transit. These actions change the view while the selected flight
+continues. The SDL flow check exercises zoom and verifies the route remains
+selected.

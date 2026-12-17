@@ -8601,6 +8601,7 @@ int main(int argc, char *argv[]) {
     uint32_t captive_flow_popup_tick = 0u;
     uint64_t captive_flow_move_attempt_ms = 0u;
     CaptiveNavigationFlight captive_flow_saved_flight = {0};
+    uint8_t captive_flow_flight_view_scale = 0u;
     int captive_flow_check_saved_x = -1;
     Direction captive_flow_pause_direction = DIR_NORTH;
     int captive_flow_check_saved_y = -1;
@@ -9298,6 +9299,26 @@ int main(int argc, char *argv[]) {
                        captive_flow_check_stage == 30u &&
                        gs.mode == STATE_SPACE_FLIGHT &&
                        SDL_GetTicks() - captive_flow_check_cancel_start_ms >= 250u) {
+                captive_flow_flight_view_scale = captive_holamap.navigation.scale;
+                const SDL_Keycode keys[] = {SDLK_MINUS};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 200u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 200u &&
+                       gs.mode == STATE_SPACE_FLIGHT) {
+                if (captive_holamap.navigation.scale == captive_flow_flight_view_scale ||
+                    captive_native_flight.route_index != captive_flow_saved_flight.route_index) {
+                    fprintf(stderr, "Native flight map zoom failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_EQUALS};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 201u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 201u &&
+                       gs.mode == STATE_SPACE_FLIGHT) {
+                if (captive_holamap.navigation.scale != captive_flow_flight_view_scale) {
+                    fprintf(stderr, "Native flight map zoom restore failed\n");
+                    running = false; exit_status = 1; break;
+                }
                 pushed = captive_flow_push_canvas_button(&renderer, 275.5f, 114.5f,
                                                          SDL_BUTTON_RIGHT);
                 if (pushed) captive_flow_check_stage = 170u;
@@ -10752,7 +10773,8 @@ int main(int argc, char *argv[]) {
                 native_map_drag.active = false;
             if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
                 !gs.paused && captive_probe_droid < 0 &&
-                (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT)) {
+                (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT ||
+                 gs.mode == STATE_SPACE_FLIGHT)) {
                 float mx, my;
                 if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                     event.button.button == SDL_BUTTON_LEFT &&
@@ -10794,7 +10816,8 @@ int main(int argc, char *argv[]) {
                 native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
             }
             if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
-                (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT) &&
+                (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT ||
+                 gs.mode == STATE_SPACE_FLIGHT) &&
                 event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                 event.button.button == SDL_BUTTON_LEFT) {
                 CaptiveNavigationAction action;
@@ -10820,7 +10843,8 @@ int main(int argc, char *argv[]) {
             }
 
             if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
-                (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT) &&
+                (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT ||
+                 gs.mode == STATE_SPACE_FLIGHT) &&
                 event.type == SDL_EVENT_KEY_DOWN &&
                 captive_native_pan_key(event.key.key) != CAPTIVE_NAV_ACTION_NONE) {
                 if (event.key.repeat) continue;
@@ -12093,11 +12117,17 @@ int main(int argc, char *argv[]) {
                         if (captive_navigation_mouse_action(&renderer,
                                                              &event.button,
                                                              &action)) {
-                            switch (action) {
-                                default:
-                                    (void)captive_live_send_action(action);
-                                    break;
-                            }
+                            if (captive_live_session_active)
+                                (void)captive_live_send_action(action);
+                            else if (action == CAPTIVE_NAV_ACTION_PYRAMID)
+                                holamap_center_cursor(&captive_holamap);
+                            else if (action == CAPTIVE_NAV_ACTION_UP ||
+                                     action == CAPTIVE_NAV_ACTION_DOWN ||
+                                     action == CAPTIVE_NAV_ACTION_LEFT ||
+                                     action == CAPTIVE_NAV_ACTION_RIGHT ||
+                                     action == CAPTIVE_NAV_ACTION_ZOOM_IN ||
+                                     action == CAPTIVE_NAV_ACTION_ZOOM_OUT)
+                                holamap_apply_navigation_action(&captive_holamap, action);
                         }
                         break;
                     }
@@ -12110,7 +12140,17 @@ int main(int argc, char *argv[]) {
                             /* CAPPO help: Turn Right (keypad 9) commences
                              * landing at the logged position. Arrival itself
                              * is a DOS runtime state, not a wall-clock timer. */
-                            if (captive_live_send_key(event.key.key)) {
+                            CaptiveNavigationAction pan = captive_native_pan_key(event.key.key);
+                            if (!captive_live_session_active && pan != CAPTIVE_NAV_ACTION_NONE) {
+                                holamap_apply_navigation_action(&captive_holamap, pan);
+                            } else if (!captive_live_session_active &&
+                                       (event.key.key == SDLK_MINUS || event.key.key == SDLK_KP_1)) {
+                                holamap_zoom_out(&captive_holamap);
+                            } else if (!captive_live_session_active &&
+                                       (event.key.key == SDLK_EQUALS || event.key.key == SDLK_PLUS ||
+                                        event.key.key == SDLK_KP_3)) {
+                                holamap_zoom_in(&captive_holamap);
+                            } else if (captive_live_send_key(event.key.key)) {
                                 /* The raw scan is now owned by CAPPO.  The
                                  * state changes only when its authentic VGA
                                  * frame is observed by the handoff below. */
@@ -12357,7 +12397,8 @@ int main(int argc, char *argv[]) {
         }
         if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
             !captive_native_reveal.active &&
-            (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT) &&
+            (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT ||
+             gs.mode == STATE_SPACE_FLIGHT) &&
             !native_wait_for_key_release &&
             !gs.paused && !captive_disk_dialog.open && !runtime_popup.open &&
             native_pan_held == CAPTIVE_NAV_ACTION_NONE &&
