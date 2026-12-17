@@ -586,6 +586,10 @@ static bool read_dungeon_runtime(FILE *f, GameState *gs, CreatureList *actors) {
     bool ok = captive_dungeon_runtime_decode(&gs->captive_runtime, data, size, generated);
     free(generated);
     if (!ok) return false;
+    /* Older runtime snapshots did not retain the party's underlying bit. */
+    if (data[0] == 1u)
+        gs->captive_runtime.party_marker_underlay =
+            (gs->levels[0].cells[gs->party_y][gs->party_x].captive_code & 0x80u) != 0u;
     if (magic == SAVE_RUNTIME_MARKERS_MAGIC || magic == SAVE_RUNTIME_BINDINGS_MAGIC ||
         magic == SAVE_RUNTIME_INSTANCES_MAGIC) {
         uint8_t markers[SAVE_RUNTIME_MARKER_BYTES];

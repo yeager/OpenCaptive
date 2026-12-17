@@ -923,3 +923,10 @@ can encounter the same event again. The lower-level bridge retains its
 acknowledge-and-resume interface for handlers under development.
 The pause screen shows the event position and supports F5 for saving.
 The interactive flow check exercises saving from pause and restarting.
+
+### Party marker underlay
+
+Native movement retains the live marker beneath the party when entering a
+tile and restores it on departure. Runtime snapshot version 2 stores this bit
+in the existing header. Version 1 loads use the generated cell's marker as
+a fallback because the previous format omitted the underlay.

@@ -575,6 +575,31 @@ static void test_move_cooldown_advances_by_game_tick(void) {
     game_state_tick_move_cooldown(NULL);
 }
 
+static void test_native_party_marker_underlay(void) {
+    static GameState gs;
+    game_state_init(&gs, GAME_CAPTIVE, 1);
+    gs.num_levels = 1;
+    gs.current_level = 0;
+    gs.party_x = 4;
+    gs.party_y = 3;
+    gs.captive_runtime_active = 1u;
+    MapCell *a = &gs.levels[0].cells[3][4];
+    MapCell *b = &gs.levels[0].cells[3][5];
+    MapCell *c = &gs.levels[0].cells[3][6];
+    a->gm_source_type = b->gm_source_type = c->gm_source_type = 0u;
+    a->captive_code = 0x80u; /* Original marker has already moved away. */
+    a->flags = 0x80u;
+    b->captive_code = 0u;
+    b->flags = 0x80u; /* A live marker absent from the original map. */
+    c->flags = 0u;
+    assert(game_state_relocate_party(&gs, 5, 3));
+    assert(!(a->flags & 0x80u) && (b->flags & 0x80u));
+    assert(game_state_relocate_party(&gs, 6, 3));
+    assert((b->flags & 0x80u) && (c->flags & 0x80u));
+    assert(game_state_relocate_party(&gs, 4, 3));
+    assert(!(c->flags & 0x80u));
+}
+
 static void test_native_ticks_use_active_play_time(void) {
     GameState gs;
     GameNativeTickClock clock = {0};
@@ -2597,6 +2622,7 @@ int main(void) {
     test_import_live_captive_dungeon_snapshot();
     test_import_live_snapshot_recovers_verified_gm_provenance();
     test_move_cooldown_advances_by_game_tick();
+    test_native_party_marker_underlay();
     test_native_ticks_use_active_play_time();
     test_native_move_cooldown_uses_host_clock();
     test_new_mission_rejects_null_state();

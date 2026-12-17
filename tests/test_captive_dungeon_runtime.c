@@ -146,6 +146,18 @@ static void test_level_initialization(void) {
     assert(captive_dungeon_runtime_cold_start(&runtime, work, module, size));
     assert(runtime.schedule.clock.random_word == 42u && runtime.selector_random == 17u &&
            runtime.slots.cursor == 24u && runtime.dispatch_state == 0x80u);
+    uint8_t snapshot[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
+    runtime.party_marker_underlay = true;
+    size_t snapshot_size = captive_dungeon_runtime_encode(&runtime, snapshot, sizeof(snapshot));
+    CaptiveDungeonRuntime restored;
+    assert(snapshot_size && captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
+    assert(restored.party_marker_underlay && restored.slots.cursor == 24u);
+    snapshot[5] |= 1u;
+    assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
+    snapshot[0] = 1u;
+    snapshot[5] = 0u;
+    assert(captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
+    assert(!restored.party_marker_underlay && restored.slots.cursor == 24u);
     assert(captive_dungeon_runtime_begin(&runtime));
     assert(runtime.dispatch_state == 1u);
     assert(!captive_dungeon_runtime_enter_level(&runtime, work));

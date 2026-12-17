@@ -14,6 +14,7 @@ typedef struct {
     uint16_t selector_random;
     uint8_t dispatch_state;
     bool event_pending;
+    bool party_marker_underlay;
 } CaptiveDungeonRuntime;
 
 typedef enum {

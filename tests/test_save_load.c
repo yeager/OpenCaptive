@@ -1806,6 +1806,7 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(captive_dungeon_runtime_init(&saved.captive_runtime, work, clock,
                                         &slots, 17u, 1u));
     saved.captive_runtime_active = 1u;
+    saved.captive_runtime.party_marker_underlay = true;
     /* A live CAPPO selector can change while the imported actor retains
      * its original identity. Saving must preserve the binding. */
     size_t bound_at = creatures.creatures[0].captive_group_offset -
@@ -1851,6 +1852,7 @@ static void test_dungeon_runtime_round_trip(void) {
     free(bytes);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_runtime_active == 1u);
+    assert(loaded.captive_runtime.party_marker_underlay);
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     /* Reject bindings that point inside a group or outside the schedule. */
     legacy = fopen(save_path, "r+b");

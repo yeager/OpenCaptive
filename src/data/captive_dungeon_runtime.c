@@ -130,7 +130,7 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
     return event ? CAPTIVE_RUNTIME_EVENT : CAPTIVE_RUNTIME_GROUP;
 }
 
-enum { RUNTIME_HEADER = 262, RUNTIME_VERSION = 1 };
+enum { RUNTIME_HEADER = 262, RUNTIME_VERSION = 2 };
 
 size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     uint8_t *output, size_t capacity) {
@@ -145,16 +145,20 @@ size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     output[2] = (uint8_t)r->selector_random;
     output[3] = (uint8_t)(r->selector_random >> 8u);
     output[4] = (uint8_t)r->slots.cursor;
-    output[5] = (uint8_t)(r->slots.cursor >> 8u);
+    /* The ring cursor is below 256. Preserve the marker beneath the party
+     * in the high byte without changing the snapshot size. */
+    output[5] = r->party_marker_underlay ? 0x80u : 0u;
     memcpy(output + 6u, r->slots.slots, sizeof(r->slots.slots));
     return RUNTIME_HEADER + schedule_size;
 }
 
 bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     const uint8_t *input, size_t size, const CaptiveGmWork *generated) {
-    if (!r || !input || size < RUNTIME_HEADER || input[0] != RUNTIME_VERSION)
+    if (!r || !input || size < RUNTIME_HEADER || (input[0] != 1u && input[0] != RUNTIME_VERSION))
         return false;
-    unsigned cursor = input[4] | ((unsigned)input[5] << 8u);
+    if ((input[0] == 1u && input[5]) || (input[0] == 2u && (input[5] & 0x7Fu)))
+        return false;
+    unsigned cursor = input[4];
     if (cursor >= 256u || (cursor & 7u)) return false;
     CaptiveDungeonRuntime candidate = {0};
     if (!captive_dungeon_schedule_decode(&candidate.schedule,
@@ -162,6 +166,7 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     candidate.dispatch_state = input[1];
     candidate.selector_random = (uint16_t)(input[2] | ((unsigned)input[3] << 8u));
     candidate.slots.cursor = (uint16_t)cursor;
+    candidate.party_marker_underlay = input[0] == 2u && (input[5] & 0x80u) != 0u;
     memcpy(candidate.slots.slots, input + 6u, sizeof(candidate.slots.slots));
     *r = candidate;
     return true;
