@@ -60,6 +60,7 @@ def main():
         cases = [((seed * 11 + 10) & 0xFFFF, rng.randrange(65536), 1, seed)
                  for seed in seeds]
     mismatches = 0
+    cell_differences = marker_differences = wall_differences = 0
     for params in cases:
         cpu = Uc(UC_ARCH_X86, UC_MODE_16)
         cpu.mem_map(0, 0x200000)
@@ -84,11 +85,37 @@ def main():
             print(f"Mismatch {params}: copied={target}, native={native}")
         mismatches += target != native
         if args.reserved_sweep:
-            copied_map = hashlib.sha256(cpu.mem_read(0x50000 + 0x7CB3, 2048)).hexdigest()
+            copied = cpu.mem_read(0x50000 + 0x7CB3, 2048)
+            copied_map = hashlib.sha256(copied).hexdigest()
             native_map = subprocess.check_output(
                 [str(args.native_helper.resolve()), *map(str, params)], text=True).split()[0]
             if copied_map != native_map:
-                print(f"Reserved map mismatch {params}")
+                masks = subprocess.check_output(
+                    [str(args.native_helper.resolve()), "--map-masks", *map(str, params)],
+                    text=True).split()
+                expected_masks = [hashlib.sha256(bytes(b & mask for b in copied)).hexdigest()
+                                  for mask in (0x7F, 0x80)]
+                expected_masks.append(hashlib.sha256(
+                    bytes((b & 0x7F) > 0x1A for b in copied)).hexdigest())
+                if len(masks) != len(expected_masks):
+                    raise ValueError("Invalid native map fingerprints")
+                cells, markers, walls = (a != b for a, b in zip(masks, expected_masks))
+                cell_differences += cells
+                marker_differences += markers
+                wall_differences += walls
+                rows = []
+                if walls:
+                    native_rows = subprocess.check_output(
+                        [str(args.native_helper.resolve()), "--wall-rows", *map(str, params)],
+                        text=True).split()
+                    if len(native_rows) != 32:
+                        raise ValueError("Invalid native wall rows")
+                    for y in range(32):
+                        row = bytes((b & 0x7F) > 0x1A for b in copied[y * 64:(y + 1) * 64])
+                        if hashlib.sha256(row).hexdigest() != native_rows[y]:
+                            rows.append(y)
+                print(f"Reserved map mismatch {params}: cells={cells}, markers={markers}, "
+                      f"walls={walls}, wall rows={rows}")
                 mismatches += 1
         # The default covers the native landing handoff domain. Other
         # selectors can be investigated explicitly without claiming parity.
@@ -102,6 +129,9 @@ def main():
             mismatches += iris_digest != native_iris
     label = "Reserved map and entry" if args.reserved_sweep else "Return target and iris"
     print(f"{label} cases={len(cases)}, differences={mismatches}")
+    if args.reserved_sweep:
+        print(f"Cell differences={cell_differences}, marker differences={marker_differences}, "
+              f"wall differences={wall_differences}")
     return int(mismatches != 0)
 
 

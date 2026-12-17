@@ -3943,7 +3943,10 @@ inputs include synthetic world identifiers and seeds, so they do not establish
 coverage of every campaign state. On the current implementation 21 map digests
 differ, while the return targets match. Basic wall geometry matched in the
 sample investigated. The completed-map differences remain unresolved. The
-command exits nonzero when differences occur. Keep all original executables
+command exits nonzero when differences occur. The sweep separately compares
+cell values, marker bits and wall geometry, and reports differing wall rows.
+Of the 21 differing maps in the current 64-case sweep, all differ in cell
+values, 10 in marker bits and 9 in wall geometry. Keep all original executables
 and game data outside the repository.
 
 ### Native orbit map panel

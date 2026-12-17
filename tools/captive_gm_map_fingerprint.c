@@ -11,7 +11,9 @@ int main(int argc, char **argv) {
     int target_only = argc == 6 && !strcmp(argv[1], "--return-target");
     int iris_only = argc == 6 && !strcmp(argv[1], "--iris-digest");
     int waypoint_only = argc == 6 && !strcmp(argv[1], "--waypoint");
-    if (target_only || iris_only || waypoint_only) { ++argv; --argc; }
+    int masked_map = argc == 6 && !strcmp(argv[1], "--map-masks");
+    int wall_rows = argc == 6 && !strcmp(argv[1], "--wall-rows");
+    if (target_only || iris_only || waypoint_only || masked_map || wall_rows) { ++argv; --argc; }
     if (argc != 5) return 2;
     for (unsigned i = 0; i < 4; ++i) {
         char *end = NULL;
@@ -23,6 +25,30 @@ int main(int argc, char **argv) {
     static CaptiveGmWork work;
     uint8_t digest[32];
     captive_gm_generate(&work, params[0], params[1], params[2], params[3]);
+    if (wall_rows) {
+        uint8_t row[64];
+        for (unsigned y = 0; y < 32u; ++y) {
+            for (unsigned x = 0; x < 64u; ++x)
+                row[x] = (work.b[0x5a68u + y * 64u + x] & 0x7Fu) > 0x1Au;
+            sha256_digest(row, sizeof(row), digest);
+            for (unsigned i = 0; i < sizeof(digest); ++i) printf("%02x", digest[i]);
+            putchar(y == 31u ? '\n' : ' ');
+        }
+        return 0;
+    }
+    if (masked_map) {
+        uint8_t values[2048];
+        const uint8_t masks[] = {0x7Fu, 0x80u};
+        for (unsigned m = 0; m < 3u; ++m) {
+            for (unsigned i = 0; i < sizeof(values); ++i)
+                values[i] = m < 2u ? work.b[0x5a68u + i] & masks[m]
+                                   : (work.b[0x5a68u + i] & 0x7Fu) > 0x1Au;
+            sha256_digest(values, sizeof(values), digest);
+            for (unsigned i = 0; i < sizeof(digest); ++i) printf("%02x", digest[i]);
+            putchar(m < 2u ? ' ' : '\n');
+        }
+        return 0;
+    }
     if (waypoint_only) {
         printf("%u %u\n", captive_gm_wget(&work, 0x3068u),
                captive_gm_wget(&work, 0x306Au));
