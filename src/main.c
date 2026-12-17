@@ -2818,6 +2818,12 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     *walk = *gs;
     unsigned steps = length, opened = 0u;
     bool ok = true;
+    bool live_walk = getenv("OPEN_CAPTIVE_VERIFY_LIVE_WALK") != NULL;
+    unsigned live_ticks = 0u;
+    CaptiveDungeonBridge *walk_bridge = live_walk ? calloc(1u, sizeof(*walk_bridge)) : NULL;
+    size_t scratch = 0x0e3fu * 16u + 0xa16cu;
+    if (live_walk && (!walk_bridge || !captive_runtime_module ||
+                      scratch >= captive_runtime_module_size)) ok = false;
     if (!length) {
         SDL_Event enter = {0};
         enter.type = SDL_EVENT_KEY_DOWN;
@@ -2825,6 +2831,25 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         game_handle_input(walk, &enter, NULL);
     }
     while (ok && length) {
+        if (live_walk) {
+            /* Run the same native scan between inputs, including the movement
+             * cooldown. Actors may move while the party waits. */
+            do {
+                CaptiveDungeonRuntimeStep event;
+                CaptiveDungeonBridgeResult result = game_state_captive_runtime_advance_tick(
+                    walk, walk_bridge, captive_runtime_module, captive_runtime_module_size,
+                    captive_runtime_module[scratch], &event, &creatures);
+                ++live_ticks;
+                if (result != CAPTIVE_BRIDGE_DONE) {
+                    fprintf(stderr, "Native live walk stopped at (%d,%d), tick %u, result %d\n",
+                            walk->party_x, walk->party_y, (unsigned)walk->tick, result);
+                    ok = false;
+                    break;
+                }
+                game_state_tick_move_cooldown(walk);
+            } while (walk->move_cooldown);
+            if (!ok) break;
+        }
         int pos = path[--length], x = pos % MAP_WIDTH, y = pos / MAP_WIDTH;
         int sx = x - walk->party_x, sy = y - walk->party_y;
         unsigned d = 0u;
@@ -2871,8 +2896,12 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     }
     printf("Native point %u setup walk: %s (%u steps, %u openings)\n",
            gs->captive_route_index, ok ? "handoff passed" : "replay failed", steps, opened);
+    if (live_walk && ok)
+        printf("Native point %u live setup walk verified (%u ticks)\n",
+               gs->captive_route_index, live_ticks);
     creatures = *saved_actors;
     puzzles = *saved_puzzles;
+    free(walk_bridge);
     free(saved_actors);
     free(saved_puzzles);
     free(walk);

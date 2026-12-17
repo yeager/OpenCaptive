@@ -956,6 +956,13 @@ on the original and restored states.
 
 ### Native tick transactions
 
+The route verifier now advances the native dungeon simulation between inputs
+on the first-base setup walk, including movement cooldown. It reports the
+number of ticks and fails on an unsupported runtime event. Other routes
+without a static path remain reported as such. Set
+`OPEN_CAPTIVE_VERIFY_LIVE_WALK=1` alongside `OPEN_CAPTIVE_VERIFY_SETUP_WALK=1`
+to enable this check in the route-index diagnostic.
+
 The live loop commits the game tick and spawn mode word together with each
 successful scan. If a scan encounters an unsupported event or fails, both
 counters return to their previous values. Earlier successful scans in the same

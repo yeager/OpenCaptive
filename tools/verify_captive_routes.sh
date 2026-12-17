@@ -21,12 +21,16 @@ printf '%s\n' "$output" | grep -qF 'Alternate native landing transaction verifie
     exit 1
 }
 for route in 1 43 108 124; do
-    output=$(OPEN_CAPTIVE_VERIFY_SETUP_WALK=1 \
+    output=$(OPEN_CAPTIVE_VERIFY_SETUP_WALK=1 OPEN_CAPTIVE_VERIFY_LIVE_WALK=1 \
     OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR="$save_dir" \
     SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
         "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check "$route")
     printf '%s\n' "$output"
     if [ "$route" = 1 ]; then
+        printf '%s\n' "$output" | grep -Eq 'Native point 1 live setup walk verified \([1-9][0-9]* ticks\)' || {
+            echo 'Native live setup walk was not verified' >&2
+            exit 1
+        }
         printf '%s\n' "$output" | grep -qF 'Native transition failure rollback verified' || {
             echo 'Native transition rollback was not verified' >&2
             exit 1
