@@ -1122,3 +1122,10 @@ Both landing and setup handoffs mark the party's entry cell in the live map.
 The native runtime retains the original GM marker bit as the underlay so
 moving away restores the underlying state. The first-base phase-three walk
 checks the entry marker and its underlay before leaving and returning.
+
+### Live markers on cells without GM provenance
+
+An active dungeon runtime now tracks and restores the party marker on every
+cell, including cells without GM provenance. Movement checks the live marker
+on those cells too. The regression test covers entering, leaving and revisiting
+such a cell with an existing marker beneath the party.

@@ -415,7 +415,7 @@ bool game_state_relocate_party(GameState *gs, int x, int y) {
     if (gs->game_type == GAME_CAPTIVE) {
         MapCell *origin = &gs->levels[gs->current_level].cells[gs->party_y][gs->party_x];
         MapCell *target = &gs->levels[gs->current_level].cells[y][x];
-        if (origin->gm_source_type != UINT16_MAX && gs->captive_runtime_active) {
+        if (gs->captive_runtime_active) {
             bool underlay = (target->flags & 0x80u) != 0u;
             origin->flags = (uint8_t)((origin->flags & (uint8_t)~0x80u) |
                 (gs->captive_runtime.party_marker_underlay ? 0x80u : 0u));
@@ -423,7 +423,8 @@ bool game_state_relocate_party(GameState *gs, int x, int y) {
         } else if (origin->gm_source_type != UINT16_MAX)
             origin->flags = (uint8_t)((origin->flags & (uint8_t)~0x80u) |
                                       (origin->captive_code & 0x80u));
-        if (target->gm_source_type != UINT16_MAX) target->flags |= 0x80u;
+        if (gs->captive_runtime_active || target->gm_source_type != UINT16_MAX)
+            target->flags |= 0x80u;
         origin->flags |= MAP_CELL_FLAG_VISITED;
         target->flags |= MAP_CELL_FLAG_VISITED;
         captive_reveal_auxiliary(&gs->levels[gs->current_level], x, y);
@@ -455,7 +456,7 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
         (value == 0x1Bu || (value >= 0x50u && value <= 0x5Fu))) {
         /* CAPPO 7DC0 checks the live marker before consulting the position
          * records. GM's original byte can retain a marker that has moved. */
-        if (destination_cell->gm_source_type != UINT16_MAX)
+        if (gs->captive_runtime_active || destination_cell->gm_source_type != UINT16_MAX)
             raw = (uint8_t)((raw & 0x7Fu) | (destination_cell->flags & 0x80u));
         if ((raw & 0x80u) || destination == CELL_DOOR ||
             destination == CELL_DOOR_LOCKED || captive_iris_is_locked(destination))
@@ -467,8 +468,7 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
     if (destination == CELL_WALL || destination == CELL_DOOR ||
         destination == CELL_DOOR_LOCKED || captive_iris_is_locked(destination))
         return false;
-    if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
-        destination_cell->gm_source_type != UINT16_MAX) {
+    if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active) {
         raw = (uint8_t)((raw & 0x7Fu) | (destination_cell->flags & 0x80u));
         /* The live CAPPO step gate rejects a marked destination before
          * dispatching its cell status. */

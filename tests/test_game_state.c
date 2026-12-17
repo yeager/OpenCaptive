@@ -640,6 +640,25 @@ static void test_native_party_marker_underlay(void) {
     assert((b->flags & 0x80u) && (c->flags & 0x80u));
     assert(game_state_relocate_party(&gs, 4, 3));
     assert(!(c->flags & 0x80u));
+    /* A live runtime also owns markers on cells without GM provenance. */
+    MapCell *unknown = &gs.levels[0].cells[3][5];
+    unknown->gm_source_type = UINT16_MAX;
+    unknown->type = CELL_FLOOR;
+    unknown->captive_code = 0u;
+    c->type = CELL_FLOOR;
+    c->captive_code = 0x20u;
+    unknown->flags |= 0x80u;
+    assert(!game_state_can_move_party(&gs, 1, 0));
+    assert(game_state_relocate_party(&gs, 5, 3));
+    assert(gs.captive_runtime.party_marker_underlay);
+    assert(game_state_relocate_party(&gs, 6, 3));
+    assert((unknown->flags & 0x80u) && !gs.captive_runtime.party_marker_underlay);
+    unknown->flags &= (uint8_t)~0x80u;
+    assert(game_state_can_move_party(&gs, -1, 0));
+    assert(game_state_move_party(&gs, -1, 0));
+    assert(unknown->flags & 0x80u);
+    assert(game_state_move_party(&gs, 1, 0));
+    assert(!(unknown->flags & 0x80u));
 }
 
 static void test_native_ticks_use_active_play_time(void) {

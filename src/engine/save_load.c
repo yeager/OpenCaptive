@@ -926,7 +926,7 @@ static bool valid_party_position(const GameState *gs, int level, int x, int y) {
     uint8_t code = cell->captive_code;
     /* A GM marker may have moved since generation. The party's own live
      * marker is represented separately by party_marker_underlay. */
-    if (gs->captive_runtime_active && cell->gm_source_type != UINT16_MAX)
+    if (gs->captive_runtime_active)
         code = (uint8_t)((code & 0x7Fu) |
             (gs->captive_runtime.party_marker_underlay ? 0x80u : 0u));
     if (cell->type != CELL_WALL || (code & 0x80u) ||
