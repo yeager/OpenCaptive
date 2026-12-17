@@ -399,3 +399,7 @@ Full documentation is available on the [wiki](https://github.com/yeager/OpenCapt
 ## License
 
 MIT License — see [LICENSE](LICENSE).
+
+The native route check also exercises the complete landing transaction with a
+synthetic visited flag and verifies the generated map and runtime. This probe
+does not establish the full original revisit sequence.

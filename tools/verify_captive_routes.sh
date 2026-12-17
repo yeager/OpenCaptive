@@ -12,6 +12,13 @@ cleanup() {
     rmdir "$save_dir" 2>/dev/null || echo "Route check directory remains: $save_dir" >&2
 }
 trap cleanup EXIT
+output=$(SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+    "$build_dir/opencaptive" --data "$data_dir" --captive-route-check)
+printf '%s\n' "$output"
+printf '%s\n' "$output" | grep -qF 'Alternate native landing transaction verified with visited flag' || {
+    echo 'Alternate native landing was not verified' >&2
+    exit 1
+}
 for route in 1 43 108 124; do
     output=$(OPEN_CAPTIVE_VERIFY_SETUP_WALK=1 \
     OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR="$save_dir" \

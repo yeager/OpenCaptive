@@ -2847,17 +2847,43 @@ static bool captive_native_route_check(GameState *gs,
     uint8_t flags = captive_holamap.navigation_points.metadata_a[0].flags;
     captive_holamap.navigation_points.metadata_a[0].flags |= 2u;
     status = captive_native_landing_status(gs, &selected_index, &selected_handoff);
-    captive_holamap.navigation_points.metadata_a[0].flags = flags;
-    if (status != CAPTIVE_LAND_READY || selected_handoff.cx != 6u) return false;
-    /* The alternate action must reach map construction with its own words. */
-    GameState *alternate = malloc(sizeof(*alternate));
-    if (!alternate) return false;
-    *alternate = *gs;
-    bool alternate_map = game_state_new_captive_mission_at_landing(
-        alternate, gs->mission, selected_handoff.ax, selected_handoff.bx,
-        selected_handoff.cx, selected_handoff.dx);
+    if (status != CAPTIVE_LAND_READY || selected_handoff.cx != 6u) {
+        captive_holamap.navigation_points.metadata_a[0].flags = flags;
+        return false;
+    }
+    /* Exercise the full alternate landing without changing the first route. */
+    struct AlternateLandingCheck {
+        GameState game;
+        Automap map;
+        CreatureList actors;
+        PuzzleList puzzles;
+    } *alternate = calloc(1, sizeof(*alternate));
+    if (!alternate) {
+        captive_holamap.navigation_points.metadata_a[0].flags = flags;
+        return false;
+    }
+    alternate->game = *gs;
+    bool saved_flight_active = captive_native_flight_active;
+    bool saved_orbit_arrived = captive_orbit_arrived;
+    const char *alternate_failure = NULL;
+    bool alternate_ok = captive_native_land(&alternate->game, &alternate->map,
+        &alternate->actors, &alternate->puzzles, &alternate_failure);
+    if (alternate_ok) {
+        GameState *game = &alternate->game;
+        alternate_ok = game->mode == STATE_GAME && game->captive_gm_cx == 6u &&
+            game->captive_route_index == selected_index &&
+            game->captive_runtime_active && game->captive_runtime.schedule.valid &&
+            (game->levels[0].cells[game->party_y][game->party_x].captive_code & 0x7Fu) == 0x2Eu;
+    }
+    if (!alternate_ok)
+        fprintf(stderr, "Alternate native landing failed: %s\n",
+                alternate_failure ? alternate_failure : "state validation");
     free(alternate);
-    if (!alternate_map) return false;
+    captive_native_flight_active = saved_flight_active;
+    captive_orbit_arrived = saved_orbit_arrived;
+    captive_holamap.navigation_points.metadata_a[0].flags = flags;
+    if (!alternate_ok) return false;
+    printf("Alternate native landing transaction verified with visited flag\n");
 
     /* Exercise the same authenticated native landing used by ordinary play. */
     if (!captive_native_request_land(gs, automap_state, creatures, puzzles))
