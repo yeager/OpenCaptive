@@ -214,7 +214,6 @@ static bool new_captive_mission_with_gm(
     if (result == 0 && at_landing && entry_x >= 0 && entry_x < MAP_WIDTH &&
         entry_y >= 0 && entry_y < MAP_HEIGHT) {
         generated->cells[entry_y][entry_x].type = CELL_FLOOR;
-        generated->cells[entry_y][entry_x].flags |= 0x80u;
     }
     bool valid = result == 0 &&
                  entry_x >= 0 && entry_x < MAP_WIDTH &&
@@ -253,6 +252,9 @@ static bool new_captive_mission_with_gm(
 
     gs->party_x = entry_x;
     gs->party_y = entry_y;
+    /* The live map marks the party on both landing and setup handoffs.
+     * Keep the original GM byte intact as provenance. */
+    gs->levels[0].cells[entry_y][entry_x].flags |= 0x80u;
     gs->levels[0].cells[entry_y][entry_x].flags |= MAP_CELL_FLAG_VISITED;
     captive_reveal_auxiliary(&gs->levels[0], entry_x, entry_y);
     /* The verified CAPPO landing checkpoints face south. */

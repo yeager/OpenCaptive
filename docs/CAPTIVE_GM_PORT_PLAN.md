@@ -1115,3 +1115,10 @@ Landing now aborts the staged transaction if native entity import fails.
 The previous navigation state remains active so the player can retry.
 Successful imports retain the existing runtime schedule for groups without
 a legacy presentation.
+
+### Party marker at generated entry
+
+Both landing and setup handoffs mark the party's entry cell in the live map.
+The native runtime retains the original GM marker bit as the underlay so
+moving away restores the underlying state. The first-base phase-three walk
+checks the entry marker and its underlay before leaving and returning.

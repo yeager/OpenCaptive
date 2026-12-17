@@ -1988,6 +1988,11 @@ static bool captive_native_prepare_dungeon_runtime(GameState *next,
     }
     free(work);
     next->captive_runtime_active = ready ? 1u : 0u;
+    if (ready) {
+        const MapCell *entry = &next->levels[next->current_level]
+            .cells[next->party_y][next->party_x];
+        next->captive_runtime.party_marker_underlay = (entry->captive_code & 0x80u) != 0u;
+    }
     return ready;
 }
 
@@ -2804,6 +2809,10 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     const CreatureList *actors, const PuzzleList *puzzles) {
     if (!gs || !actors || !puzzles || gs->captive_gm_cx != 0u ||
         gs->captive_return_target >= MAP_WIDTH) return false;
+    const MapCell *entry = &gs->levels[0].cells[gs->party_y][gs->party_x];
+    if (!(entry->flags & 0x80u) ||
+        gs->captive_runtime.party_marker_underlay != ((entry->captive_code & 0x80u) != 0u))
+        return false;
     GameState *walk = malloc(sizeof(*walk));
     if (!walk) return false;
     *walk = *gs;
