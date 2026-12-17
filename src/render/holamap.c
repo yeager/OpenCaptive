@@ -698,6 +698,7 @@ void holamap_reveal_base(Holamap *hm, int base_idx) {
 }
 
 static uint32_t holamap_reference_pixel(const Holamap *hm, int x, int y) {
+    if (!hm->reference_rgba) return 0xff000000u;
     const uint8_t *pixel = hm->reference_rgba +
         ((size_t)y * (size_t)hm->reference_width + (size_t)x) * 4U;
     return ((uint32_t)pixel[3] << 24) | ((uint32_t)pixel[0] << 16) |
@@ -889,7 +890,7 @@ bool holamap_render_navigation_points(const Holamap *hm,
         hm->reference_width != DOS_VGA_FRAME_WIDTH ||
         hm->reference_height != DOS_VGA_FRAME_HEIGHT ||
         fb_width != DOS_VGA_FRAME_WIDTH || fb_height != DOS_VGA_FRAME_HEIGHT ||
-        (hm->discovery_mask == 1u &&
+        (hm->reference_rgba && hm->discovery_mask == 1u &&
          hm->navigation.scale == 8u && hm->navigation.x == 0x48u &&
          hm->navigation.y == 0x38u &&
          (!hm->reference_navigation_points_valid ||
@@ -937,7 +938,7 @@ bool holamap_render_navigation_points(const Holamap *hm,
         int x, y;
         source_visible[i] = holamap_projected_pixel(&opening[i], &x, &y);
         point_colors[i] = 0;
-        if (!source_visible[i]) continue;
+        if (!source_visible[i] || !hm->reference_rgba) continue;
         uint32_t color = holamap_reference_pixel(hm, x, y);
         /* Black is a valid VGA pixel. Keep it as a fallback when every
          * opening point is black, while preferring a visible color when
@@ -961,15 +962,30 @@ bool holamap_render_navigation_points(const Holamap *hm,
         for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
             point_colors[i] = fallback_color;
     }
+    if (!hm->reference_rgba && !source_palette) fallback_color = 0xffaaaaaau;
     if (hm->navigation.scale == 2u && hm->navigation_labels) {
         for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
             point_colors[i] = fallback_color;
     }
     if (!fallback_color) return false;
 
-    holamap_render_reference_frame(hm->reference_rgba, hm->reference_width,
-                                   hm->reference_height, framebuffer,
-                                   fb_width, fb_height);
+    if (hm->reference_rgba) {
+        holamap_render_reference_frame(hm->reference_rgba, hm->reference_width,
+                                       hm->reference_height, framebuffer,
+                                       fb_width, fb_height);
+    } else {
+        /* Native navigation remains usable without an optional capture. */
+        for (int i = 0; i < fb_width * fb_height; ++i) framebuffer[i] = 0xff000000u;
+        const uint32_t border = 0xff405060u;
+        for (int x = 2; x <= 147; ++x) {
+            framebuffer[34 * fb_width + x] = border;
+            framebuffer[147 * fb_width + x] = border;
+        }
+        for (int y = 35; y < 147; ++y) {
+            framebuffer[y * fb_width + 2] = border;
+            framebuffer[y * fb_width + 147] = border;
+        }
+    }
 
     /* Remove known opening points as a group. Adjacent points of the same
      * color must not be mistaken for a label or UI detail. Read neighbors
@@ -1205,10 +1221,20 @@ bool holamap_render_navigation_points(const Holamap *hm,
 
 void holamap_render(const Holamap *hm, uint32_t *framebuffer,
                     int fb_width, int fb_height) {
-    if (!hm || !framebuffer || !hm->reference_rgba ||
-        hm->reference_width <= 0 || hm->reference_height <= 0 ||
+    if (!hm || !framebuffer ||
         fb_width <= 0 || fb_height <= 0)
         return;
+    if (!hm->reference_rgba) {
+        if (!hm->navigation_points_valid) return;
+        Holamap native = *hm;
+        native.reference_width = DOS_VGA_FRAME_WIDTH;
+        native.reference_height = DOS_VGA_FRAME_HEIGHT;
+        if (!holamap_render_navigation_points(&native, framebuffer, fb_width, fb_height))
+            for (size_t i = 0; i < (size_t)fb_width * (size_t)fb_height; ++i)
+                framebuffer[i] = 0xff000000u;
+        return;
+    }
+    if (hm->reference_width <= 0 || hm->reference_height <= 0) return;
 
     /* Only runtime-authenticated callback pairs with a verified D710 early
      * return are composed over the opening frame. */

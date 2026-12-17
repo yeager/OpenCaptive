@@ -649,6 +649,28 @@ static void test_authentic_scale8_points_follow_pan(void) {
     free(rgba);
 }
 
+static void test_navigation_without_reference_frame(void) {
+    Holamap hm;
+    CaptiveNavigationPointSets points = {0};
+    uint32_t *framebuffer = malloc(DOS_VGA_FRAME_SIZE * sizeof(*framebuffer));
+    assert(framebuffer);
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
+        points.set_a[i] = (CaptiveNavigationPoint){30000, 30000};
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i)
+        points.set_b[i] = (CaptiveNavigationPoint){30000, 30000};
+    points.set_a[0] = (CaptiveNavigationPoint){0, 0};
+    holamap_init(&hm, 1u);
+    holamap_set_navigation_points(&hm, &points);
+    holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+    assert(framebuffer[91u * DOS_VGA_FRAME_WIDTH + 75u] == 0xffaaaaaau);
+    assert(framebuffer[34u * DOS_VGA_FRAME_WIDTH + 2u] == 0xff405060u);
+    holamap_apply_navigation_action(&hm, CAPTIVE_NAV_ACTION_LEFT);
+    holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
+    assert(framebuffer[91u * DOS_VGA_FRAME_WIDTH + 79u] == 0xffaaaaaau);
+    assert(framebuffer[91u * DOS_VGA_FRAME_WIDTH + 75u] == 0xff000000u);
+    free(framebuffer);
+}
+
 static void test_black_opening_points_do_not_disable_pan(void) {
     Holamap hm;
     CaptiveNavigationPointSets points = {0};
@@ -1307,6 +1329,7 @@ int main(int argc, char **argv) {
     test_probe_reveal_overlay();
     if (argc == 2 && strcmp(argv[1], "--lookup") == 0) return lookup_rows();
     if (argc != 1) return 2;
+    test_navigation_without_reference_frame();
     test_black_opening_points_do_not_disable_pan();
     test_discovered_markers_follow_simple_point_callbacks();
     test_adjacent_opening_points_do_not_leave_ghosts();

@@ -232,11 +232,12 @@ undecoded GM parameters and entities are not guessed.
 | Linux / macOS | `~/.opencaptive` |
 | Windows | `<install dir>\data` |
 
-Original game files and reference captures stay local. The native reference
-view currently requires the local captures in `<data-dir>/reference-frames/`.
-They are not included in source or build packages. The current development
-profile keeps its captures in that directory. CAPPO descriptors are decoded
-from the authenticated local executable at runtime.
+Original game files and reference captures stay local. Optional captures in
+`<data-dir>/reference-frames/` provide the reference-based navigation UI.
+Without them, native navigation draws the decoded points on a simple map with
+keyboard controls. Original screen appearance and landing previews still
+depend on the captures. CAPPO descriptors are decoded from the authenticated
+local executable at runtime. Captures are excluded from source and builds.
 
 Place your game data files (ZIP archives, loose files, ADF disk images) in the data directory, or pass one ZIP archive directly to `--data`. Files are identified by SHA-256 content hash — filenames don't matter. Nested ZIPs, ADF disk images, and ISO tracks are scanned automatically. The scanner reuses cached results for unchanged files and rescans only files whose size, timestamp, or identity changed.
 

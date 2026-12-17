@@ -452,9 +452,18 @@ static bool captive_render_orbit_reference(uint32_t *pixels, int width, int heig
  * its interactive map panel while retaining the surrounding orbit frame. */
 static bool captive_render_native_orbit(uint32_t *pixels, int width, int height) {
     static uint32_t map_pixels[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
-    if (!pixels || width != CAPTIVE_ORIGINAL_WIDTH || height != CAPTIVE_ORIGINAL_HEIGHT ||
-        !captive_render_orbit_reference(pixels, width, height)) return false;
-    if (!holamap_render_navigation_points(&captive_holamap, map_pixels, width, height))
+    if (!pixels || width != CAPTIVE_ORIGINAL_WIDTH || height != CAPTIVE_ORIGINAL_HEIGHT)
+        return false;
+    if (!captive_render_orbit_reference(pixels, width, height)) {
+        holamap_render(&captive_holamap, pixels, width, height);
+        return true;
+    }
+    Holamap map = captive_holamap;
+    if (!map.reference_rgba) {
+        map.reference_width = width;
+        map.reference_height = height;
+    }
+    if (!holamap_render_navigation_points(&map, map_pixels, width, height))
         return true;
     for (int y = 35; y < 147; ++y)
         memcpy(pixels + y * width + 3, map_pixels + y * width + 3,
@@ -12165,9 +12174,21 @@ int main(int argc, char *argv[]) {
                         captive_dos_ds_segment, captive_dos_source_bank_segment,
                         framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                         CAPTIVE_ORIGINAL_HEIGHT);
-                else if (captive_holamap_reference)
+                else
                     holamap_render(&captive_holamap, framebuffer,
                                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                if (!captive_live_session_active && !captive_holamap_reference) {
+                    draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                        CAPTIVE_ORIGINAL_HEIGHT, 160, 45, _("NAVIGATION"), 0xffccccccu, 1);
+                    draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                        CAPTIVE_ORIGINAL_HEIGHT, 160, 65, _("Arrows: pan"), 0xffccccccu, 1);
+                    draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                        CAPTIVE_ORIGINAL_HEIGHT, 160, 80, _("Zoom: KP 1/3"), 0xffccccccu, 1);
+                    draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                        CAPTIVE_ORIGINAL_HEIGHT, 160, 95, _("Tab: select"), 0xffccccccu, 1);
+                    draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                        CAPTIVE_ORIGINAL_HEIGHT, 160, 110, _("KP 7: orbit"), 0xffccccccu, 1);
+                }
                 if (!captive_live_session_active && captive_native_reveal.active)
                     holamap_render_probe_reveal(&captive_holamap, &captive_native_reveal,
                         &captive_reveal_style, framebuffer,
@@ -12181,8 +12202,8 @@ int main(int argc, char *argv[]) {
                                   CAPTIVE_ORIGINAL_HEIGHT, 179,
                                   probe_hint, 0xFFFFFF44u, 1);
                 }
-                /* Do not add launcher text or a locally simulated cursor;
-                 * those are part of the decoded CAPPO navigation surface. */
+                /* The native fallback supplies controls when no capture is
+                 * available. Reference views retain their original UI. */
                 break;
             }
 
@@ -12225,6 +12246,14 @@ int main(int argc, char *argv[]) {
                     memset(framebuffer, 0, sizeof(framebuffer));
                     (void)captive_render_native_orbit(framebuffer,
                         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                    if (!captive_orbit_reference) {
+                        draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                            CAPTIVE_ORIGINAL_HEIGHT, 160, 45, _("ORBIT"), 0xffccccccu, 1);
+                        draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                            CAPTIVE_ORIGINAL_HEIGHT, 160, 65, _("Arrows: pan"), 0xffccccccu, 1);
+                        draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                            CAPTIVE_ORIGINAL_HEIGHT, 160, 80, _("L: find route"), 0xffccccccu, 1);
+                    }
                     /* Use the same gate as the LAND input path. */
                     uint16_t landing_index;
                     CaptiveNavigationGmHandoff handoff;
