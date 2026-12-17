@@ -6705,12 +6705,13 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 94u && gs.mode == STATE_PAUSE &&
                        strcmp(captive_save_notice, _("Game saved")) == 0) {
-                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                const SDL_Keycode keys[] = {SDLK_F9};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 95u;
             } else if (!captive_continue_check_requested &&
-                       captive_flow_check_stage == 95u && gs.mode == STATE_GAME) {
-                printf("Flow check: setup handoff, dungeon movement, save/load and pause save verified\n");
+                       captive_flow_check_stage == 95u && gs.mode == STATE_GAME &&
+                       strcmp(captive_save_notice, _("Game loaded")) == 0) {
+                printf("Flow check: setup handoff, dungeon movement and pause save/load verified\n");
                 running = false;
                 exit_status = 0;
                 break;
@@ -8405,7 +8406,8 @@ int main(int argc, char *argv[]) {
                     break;
                 case STATE_PAUSE:
                     if (gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active &&
-                        event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F5) {
+                        event.type == SDL_EVENT_KEY_DOWN &&
+                        (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)) {
                         game_handle_input(&gs, &event, &automap_state);
                         break;
                     }
@@ -9559,7 +9561,7 @@ int main(int argc, char *argv[]) {
                         draw_centered(framebuffer, pw, ph, 70, event_text, 0xFFFFFF44, 1);
                     }
                     draw_centered(framebuffer, pw, ph, ph - 20,
-                                  _("ESC: RESUME  F5: SAVE"), 0xFFAAAAAA, 1);
+                                  _("ESC: RESUME  F5: SAVE  F9: LOAD"), 0xFFAAAAAA, 1);
                 } else draw_centered(framebuffer, pw, ph, ph - 20,
                                      _("ESC: RESUME"), 0xFF666666, 1);
                 break;

@@ -1076,3 +1076,10 @@ the original and restored states. It compares the result, serialized runtime,
 map flags and represented actor positions, including rolled-back event scans.
 This checks continuity across a save boundary and does not establish support
 for effects that pause the runtime.
+
+### Loading from pause
+
+Native dungeon pause now accepts F9 as well as F5. Loading from pause can
+restore a previous save even when the current runtime paused on an unsupported
+event. The SDL flow check saves and loads from pause and verifies the return
+to gameplay.
