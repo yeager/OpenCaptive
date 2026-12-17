@@ -5372,3 +5372,6 @@ actual arrow-key movement in both directions alongside replay playback.
 
 Native dungeon input and replay encoding share cursor-key normalization.
 The SDL flow records actual arrow-key sidesteps and checks their action codes.
+
+Starting a native flight clears a pending planet probe selection,
+so map dragging remains available after returning. The SDL flow checks this.

@@ -1251,6 +1251,9 @@ static bool captive_holamap_orbit(GameState *gs) {
                 captive_holamap.ship_world_y_16_16,
                 captive_holamap.ship_heading))
             return false;
+        /* A pending probe selection belongs to the holomap. Leaving it
+         * active would disable map dragging after the flight. */
+        captive_probe_droid = captive_probe_slot = -1;
         captive_native_flight_active = true;
         captive_native_publish_flight_position(gs);
         captive_native_flight_update_ms = SDL_GetTicks();
@@ -9404,6 +9407,9 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 35u &&
                        gs.mode == STATE_HOLAMAP) {
+                /* Simulate a pending probe selection when ORBIT is requested. */
+                captive_probe_droid = 0;
+                captive_probe_slot = 0;
                 SDL_Keycode keys[13];
                 size_t count = 0;
                 keys[count++] = SDLK_EQUALS;
@@ -9419,6 +9425,10 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 2u &&
                        gs.mode == STATE_SPACE_FLIGHT) {
+                if (captive_probe_droid != -1 || captive_probe_slot != -1) {
+                    fprintf(stderr, "Native flight retained the probe selection\n");
+                    running = false; exit_status = 1; break;
+                }
                 SDL_Event lost = {0};
                 lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
                 pushed = SDL_PushEvent(&lost);
