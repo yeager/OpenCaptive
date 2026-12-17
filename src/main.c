@@ -10854,12 +10854,16 @@ int main(int argc, char *argv[]) {
                                     (void)captive_holamap_orbit(&gs);
                                 break;
                             case SDLK_MINUS:
-                                if (!captive_live_session_active)
+                                if (captive_live_session_active)
+                                    (void)captive_live_send_action(CAPTIVE_NAV_ACTION_ZOOM_OUT);
+                                else
                                     holamap_zoom_out(&captive_holamap);
                                 break;
                             case SDLK_EQUALS:
                             case SDLK_PLUS:
-                                if (!captive_live_session_active)
+                                if (captive_live_session_active)
+                                    (void)captive_live_send_action(CAPTIVE_NAV_ACTION_ZOOM_IN);
+                                else
                                     holamap_zoom_in(&captive_holamap);
                                 break;
                             case SDLK_KP_1:
@@ -11012,12 +11016,16 @@ int main(int argc, char *argv[]) {
                                         CAPTIVE_NAV_ACTION_DOWN);
                                 break;
                             case SDLK_MINUS:
-                                if (!captive_live_session_active)
+                                if (captive_live_session_active)
+                                    (void)captive_live_send_action(CAPTIVE_NAV_ACTION_ZOOM_OUT);
+                                else
                                     holamap_zoom_out(&captive_holamap);
                                 break;
                             case SDLK_EQUALS:
                             case SDLK_PLUS:
-                                if (!captive_live_session_active)
+                                if (captive_live_session_active)
+                                    (void)captive_live_send_action(CAPTIVE_NAV_ACTION_ZOOM_IN);
+                                else
                                     holamap_zoom_in(&captive_holamap);
                                 break;
                             case SDLK_KP_1:
