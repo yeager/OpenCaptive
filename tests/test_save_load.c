@@ -1628,6 +1628,46 @@ static void test_corrupt_save_preserves_state(void) {
     assert(target.mission == 99 && target.party_x == 55);
 }
 
+static void test_truncated_checkpoint_preserves_state(bool navigation) {
+    static GameState saved, target, original_target;
+    static CreatureList creatures, target_creatures, original_creatures;
+    static PuzzleList puzzles, target_puzzles, original_puzzles;
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    if (navigation) {
+        saved.mode = STATE_HOLAMAP;
+        saved.captive_view_valid = 1u;
+        saved.captive_view_scale = 3u;
+    } else {
+        assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
+    }
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    FILE *file = fopen(save_path, "rb");
+    assert(file && fseek(file, 0, SEEK_END) == 0);
+    long length = ftell(file);
+    assert(length > 256 && fseek(file, 0, SEEK_SET) == 0);
+    unsigned char *bytes = malloc((size_t)length);
+    assert(bytes && fread(bytes, 1, (size_t)length, file) == (size_t)length);
+    assert(fclose(file) == 0);
+    test_game_state_init_with_droids(&target, GAME_CAPTIVE, 1);
+    target.mission = 99;
+    original_target = target;
+    original_creatures = target_creatures;
+    original_puzzles = target_puzzles;
+    /* Check every header boundary, evenly spaced payload cuts, and the tail. */
+    for (unsigned sample = 0; sample < 208u; ++sample) {
+        size_t cut = sample < 128u ? sample : sample < 192u
+            ? (size_t)length * (sample - 128u) / 64u
+            : (size_t)length - (sample - 191u);
+        file = fopen(save_path, "wb");
+        assert(file && fwrite(bytes, 1, cut, file) == cut && fclose(file) == 0);
+        assert(!load_game(&target, &target_creatures, &target_puzzles, save_path));
+        assert(memcmp(&target, &original_target, sizeof(target)) == 0);
+        assert(memcmp(&target_creatures, &original_creatures, sizeof(target_creatures)) == 0);
+        assert(memcmp(&target_puzzles, &original_puzzles, sizeof(target_puzzles)) == 0);
+    }
+    free(bytes);
+}
+
 static void test_load_recomputes_derived_weapon_damage(void) {
     GameState saved, loaded;
     CreatureList creatures = {0}, loaded_creatures = {0};
@@ -2513,6 +2553,8 @@ int main(void) {
     test_solved_lever_and_door_survive_round_trip();
     test_round_trip_preserves_inner_floor_transitions();
     test_corrupt_save_preserves_state();
+    test_truncated_checkpoint_preserves_state(false);
+    test_truncated_checkpoint_preserves_state(true);
     test_load_recomputes_derived_weapon_damage();
     test_trailing_save_bytes_rejected();
     test_unknown_item_id_rejected();
