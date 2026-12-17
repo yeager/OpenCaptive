@@ -3007,10 +3007,9 @@ cleanup:
     free(bridge); free(staged); free(state);
 }
 
-/* A restored runtime must produce the same next scan, including when the
- * scan encounters an unsupported event and rolls back. Work on copies so
- * the route diagnostic retains its original state. */
-static bool captive_route_check_next_tick(const GameState *original,
+/* Compare subsequent runtime scans, including a rolled-back event boundary.
+ * Work on copies so the route diagnostic retains its original state. */
+static bool captive_route_check_runtime_continuity(const GameState *original,
     const GameState *restored, const CreatureList *actors,
     const CreatureList *restored_actors) {
     if (!original->captive_runtime_active) return !restored->captive_runtime_active;
@@ -3024,28 +3023,47 @@ static bool captive_route_check_next_tick(const GameState *original,
     if (ok) {
         *a = *original; *b = *restored;
         *ca = *actors; *cb = *restored_actors;
-        CaptiveDungeonRuntimeStep sa = {0}, sb = {0};
         uint8_t high = captive_runtime_module[scratch];
-        CaptiveDungeonBridgeResult ra = game_state_captive_runtime_advance_tick(
-            a, bridge, captive_runtime_module, captive_runtime_module_size, high, &sa, ca);
-        memset(bridge, 0, sizeof(*bridge));
-        CaptiveDungeonBridgeResult rb = game_state_captive_runtime_advance_tick(
-            b, bridge, captive_runtime_module, captive_runtime_module_size, high, &sb, cb);
-        ok = ra != CAPTIVE_BRIDGE_INVALID && ra == rb && a->tick == b->tick &&
-            (ra != CAPTIVE_BRIDGE_EVENT ||
-             sa.group.record_offset == sb.group.record_offset) &&
-            ca->num_creatures == cb->num_creatures;
-        uint8_t ea[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES], eb[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
-        size_t na = captive_dungeon_runtime_encode(&a->captive_runtime, ea, sizeof(ea));
-        size_t nb = captive_dungeon_runtime_encode(&b->captive_runtime, eb, sizeof(eb));
-        ok = ok && na && na == nb && memcmp(ea, eb, na) == 0;
-        for (int y = 0; ok && y < MAP_HEIGHT; ++y)
-            for (int x = 0; ok && x < MAP_WIDTH; ++x)
-                ok = a->levels[0].cells[y][x].flags == b->levels[0].cells[y][x].flags;
-        for (int i = 0; ok && i < ca->num_creatures; ++i)
-            ok = ca->creatures[i].x == cb->creatures[i].x &&
-                ca->creatures[i].y == cb->creatures[i].y &&
-                ca->creatures[i].active == cb->creatures[i].active;
+        /* Compare a sustained run as well as the first tick. Stop at the
+         * same unsupported boundary that would pause interactive play. */
+        for (unsigned tick = 0u; ok && tick < 64u; ++tick) {
+            CaptiveDungeonRuntimeStep sa = {0}, sb = {0};
+            memset(bridge, 0, sizeof(*bridge));
+            CaptiveDungeonBridgeResult ra = game_state_captive_runtime_advance_tick(
+                a, bridge, captive_runtime_module, captive_runtime_module_size, high, &sa, ca);
+            memset(bridge, 0, sizeof(*bridge));
+            CaptiveDungeonBridgeResult rb = game_state_captive_runtime_advance_tick(
+                b, bridge, captive_runtime_module, captive_runtime_module_size, high, &sb, cb);
+            ok = ra != CAPTIVE_BRIDGE_INVALID && ra == rb && a->tick == b->tick &&
+                (ra != CAPTIVE_BRIDGE_EVENT ||
+                 (sa.group.record_offset == sb.group.record_offset &&
+                  sa.has_special == sb.has_special && sa.has_motion == sb.has_motion &&
+                  sa.writes.written == sb.writes.written &&
+                  sa.writes.rejected == sb.writes.rejected &&
+                  (!sa.has_special || (sa.special.action == sb.special.action &&
+                   sa.special.position == sb.special.position && sa.special.cell == sb.special.cell)))) &&
+                ca->num_creatures == cb->num_creatures;
+            uint8_t ea[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES], eb[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
+            size_t na = captive_dungeon_runtime_encode(&a->captive_runtime, ea, sizeof(ea));
+            size_t nb = captive_dungeon_runtime_encode(&b->captive_runtime, eb, sizeof(eb));
+            ok = ok && na && na == nb && memcmp(ea, eb, na) == 0;
+            for (int y = 0; ok && y < MAP_HEIGHT; ++y)
+                for (int x = 0; ok && x < MAP_WIDTH; ++x) {
+                    const MapCell *ac = &a->levels[0].cells[y][x];
+                    const MapCell *bc = &b->levels[0].cells[y][x];
+                    ok = ac->flags == bc->flags && ac->captive_code == bc->captive_code &&
+                        ac->captive_aux == bc->captive_aux && ac->type == bc->type;
+                }
+            for (int i = 0; ok && i < ca->num_creatures; ++i)
+                ok = ca->creatures[i].x == cb->creatures[i].x &&
+                    ca->creatures[i].y == cb->creatures[i].y &&
+                    ca->creatures[i].active == cb->creatures[i].active &&
+                    ca->creatures[i].captive_group_offset == cb->creatures[i].captive_group_offset &&
+                    ca->creatures[i].captive_group_instance == cb->creatures[i].captive_group_instance;
+            if (!ok)
+                fprintf(stderr, "Restored dungeon runtime diverged at tick %u\n", tick);
+            if (ra != CAPTIVE_BRIDGE_DONE) break;
+        }
     }
     free(bridge); free(cb); free(ca); free(b); free(a);
     return ok;
@@ -3130,8 +3148,8 @@ static bool captive_route_check_save_roundtrip(
                 a->captive_group_instance == b->captive_group_instance;
             if (!ok) fprintf(stderr, "Native point %u actor mismatch at %d\n", index, i);
         }
-        if (ok && !captive_route_check_next_tick(gs, restored, creatures, actors)) {
-            fprintf(stderr, "Native point %u restored runtime tick mismatch\n", index);
+        if (ok && !captive_route_check_runtime_continuity(gs, restored, creatures, actors)) {
+                fprintf(stderr, "Native point %u restored runtime continuity mismatch\n", index);
             ok = false;
         }
         /* A save at the setup target must still trigger the same handoff.

@@ -1216,3 +1216,11 @@ previous UI point set and verifies that the restored route remains valid.
 Returning from an isolated landing to the holomap now clears the abandoned
 dungeon runtime, route and orbit token. Navigation saves share the same
 cleanup. The route checks cover the no-orbit recovery state.
+
+### Sustained save continuity check
+
+Route save checks compare up to 64 runtime ticks after loading, including
+map codes, auxiliary bytes, markers, actor bindings and encoded runtime.
+The comparison stops at the first unsupported event and checks that both
+states reach the same boundary. This checks save continuity and does not
+establish uninterrupted campaign play.
