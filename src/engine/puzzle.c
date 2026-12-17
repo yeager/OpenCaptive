@@ -733,6 +733,11 @@ void puzzle_check_step(PuzzleList *pl, GameState *gs, int x, int y) {
     puzzle_check_step_guarded(pl, gs, x, y, NULL, NULL);
 }
 
+void puzzle_check_party_step_guarded(PuzzleList *pl, GameState *gs,
+                                    PuzzleDestinationBlocked blocked, const void *context) {
+    if (gs) puzzle_check_step_guarded(pl, gs, gs->party_x, gs->party_y, blocked, context);
+}
+
 bool puzzle_get_clipboard_hint(const PuzzleList *pl, const GameState *gs,
                                int x, int y, int face, char *buf, int buf_size) {
     if (!pl || !gs || !buf || buf_size <= 0 ||

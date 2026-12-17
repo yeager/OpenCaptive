@@ -48,6 +48,9 @@ bool puzzle_interact_guarded(PuzzleList *pl, GameState *gs, int x, int y, int fa
                              PuzzleDestinationBlocked blocked, const void *context);
 void puzzle_check_step_guarded(PuzzleList *pl, GameState *gs, int x, int y,
                                PuzzleDestinationBlocked blocked, const void *context);
+/* Resolve a step at the party's committed position, including linked movement. */
+void puzzle_check_party_step_guarded(PuzzleList *pl, GameState *gs,
+                                    PuzzleDestinationBlocked blocked, const void *context);
 bool puzzle_get_clipboard_hint(const PuzzleList *pl, const GameState *gs,
                                int x, int y, int face, char *buf, int buf_size);
 

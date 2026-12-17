@@ -74,6 +74,21 @@ static void test_captive_generated_link_step(void) {
     assert(!(source->flags & 0x80u));
     game_state_captive_step_endpoint(gs, 11, 10, &x, &y);
     assert(x == 11 && y == 10);
+    /* A linked step must resolve floor events at its destination. */
+    assert(game_state_relocate_party(gs, 10, 10));
+    memcpy(gs->captive_runtime.links, record, sizeof(record));
+    gs->levels[0].cells[12][30].type = CELL_FLOOR;
+    gs->levels[0].cells[12][31].type = CELL_FLOOR;
+    PuzzleList events = {0};
+    events.num_puzzles = 2;
+    events.puzzles[0] = (Puzzle){.type = PUZZLE_TELEPORTER_TRAP, .level = 0,
+        .x = 11, .y = 10, .target_x = 30, .target_y = 12};
+    events.puzzles[1] = (Puzzle){.type = PUZZLE_TELEPORTER_TRAP, .level = 0,
+        .x = 20, .y = 12, .target_x = 31, .target_y = 12};
+    assert(game_state_move_party(gs, 1, 0));
+    assert(gs->party_x == 20 && gs->party_y == 12);
+    puzzle_check_party_step_guarded(&events, gs, NULL, NULL);
+    assert(gs->party_x == 31 && gs->party_y == 12);
     free(gs);
 }
 

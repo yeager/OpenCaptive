@@ -7882,8 +7882,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                     !game_state_captive_party_has_power(gs))
                     captive_show_notice(_("Droids out of power. Recharge to move."), 0xFFFFAA44);
             }
-            puzzle_check_step_guarded(&puzzles, gs, nx, ny,
-                                      puzzle_destination_occupied, &creatures);
+            puzzle_check_party_step_guarded(&puzzles, gs, puzzle_destination_occupied, &creatures);
             if (gs->mode == STATE_GAMEOVER) return;
             if (!captive_live_session_active && game_state_captive_setup_pending(gs)) {
                 if (captive_native_advance_setup(gs, &creatures, &puzzles, automap_state))

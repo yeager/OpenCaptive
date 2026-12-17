@@ -4086,3 +4086,7 @@ blocked, and saves and reloads through a separate quick slot. It verifies
 that the pause flag clears and the party position is restored.
 The isolated flow check then damages that temporary checkpoint and confirms
 that a failed load preserves the active party position and gameplay state.
+
+After a linked movement, floor puzzles now resolve at the committed party
+position. A regression test covers distinct events at the link source and
+destination.
