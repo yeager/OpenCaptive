@@ -399,6 +399,22 @@ static void test_captive_holomap_round_trip(void) {
     saved.captive_view_symbol_mode = 0xFFu;
     saved.captive_view_symbol_limit = 0x1Fu;
     saved.captive_view_focused_discovery = 10u;
+    /* Exercise the current writer as well as the historical fixture below. */
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.mode == STATE_HOLAMAP && loaded.num_levels == 0);
+    assert(loaded.mission_seed == saved.mission_seed);
+    assert(loaded.captive_discovery_mask == saved.captive_discovery_mask);
+    assert(loaded.captive_marked_count == saved.captive_marked_count);
+    assert(loaded.captive_ship_x_16_16 == saved.captive_ship_x_16_16);
+    assert(loaded.captive_ship_y_16_16 == saved.captive_ship_y_16_16);
+    assert(loaded.captive_ship_heading == saved.captive_ship_heading);
+    assert(loaded.captive_view_valid && loaded.captive_view_scale == 3u &&
+           loaded.captive_view_x == 1234u && loaded.captive_view_y == 4567u);
+    assert(loaded.captive_view_symbols_valid &&
+           loaded.captive_view_symbol_mode == 0xFFu &&
+           loaded.captive_view_symbol_limit == 0x1Fu &&
+           loaded.captive_view_focused_discovery == 10u);
     assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.mode == STATE_HOLAMAP && loaded.num_levels == 0);
