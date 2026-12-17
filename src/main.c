@@ -245,10 +245,10 @@ static bool captive_flow_push_keys(const SDL_Keycode *keys, size_t count) {
 }
 
 /* Push a canvas click through the same window scaling as real input. */
-static bool captive_flow_push_canvas_button(const OpenCaptiveRenderer *renderer,
+static bool captive_flow_canvas_button_event(const OpenCaptiveRenderer *renderer,
                                              float canvas_x, float canvas_y,
-                                             uint8_t button) {
-    if (!renderer || !renderer->window || !renderer->renderer) return false;
+                                             uint8_t button, SDL_Event *out) {
+    if (!out || !renderer || !renderer->window || !renderer->renderer) return false;
     int window_w = 0, window_h = 0, output_w = 0, output_h = 0;
     if (!SDL_GetWindowSize(renderer->window, &window_w, &window_h) ||
         !SDL_GetRenderOutputSize(renderer->renderer, &output_w, &output_h) ||
@@ -296,7 +296,35 @@ static bool captive_flow_push_canvas_button(const OpenCaptiveRenderer *renderer,
     event.button.clicks = 1;
     event.button.x = output_x * (float)window_w / (float)output_w;
     event.button.y = output_y * (float)window_h / (float)output_h;
+    *out = event;
+    return true;
+}
+
+static bool captive_flow_push_canvas_button(const OpenCaptiveRenderer *renderer,
+                                             float canvas_x, float canvas_y,
+                                             uint8_t button) {
+    SDL_Event event;
+    if (!captive_flow_canvas_button_event(renderer, canvas_x, canvas_y, button, &event) ||
+        !SDL_PushEvent(&event)) return false;
+    event.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    event.button.down = false;
     return SDL_PushEvent(&event);
+}
+
+static bool captive_flow_push_canvas_drag(const OpenCaptiveRenderer *renderer,
+                                          float x0, float y0, float x1, float y1) {
+    SDL_Event start, end, motion = {0};
+    if (!captive_flow_canvas_button_event(renderer, x0, y0, SDL_BUTTON_LEFT, &start) ||
+        !captive_flow_canvas_button_event(renderer, x1, y1, SDL_BUTTON_LEFT, &end))
+        return false;
+    motion.type = SDL_EVENT_MOUSE_MOTION;
+    motion.motion.windowID = end.button.windowID;
+    motion.motion.state = SDL_BUTTON_LMASK;
+    motion.motion.x = end.button.x;
+    motion.motion.y = end.button.y;
+    end.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    end.button.down = false;
+    return SDL_PushEvent(&start) && SDL_PushEvent(&motion) && SDL_PushEvent(&end);
 }
 
 static bool captive_flow_push_canvas_click(const OpenCaptiveRenderer *renderer,
@@ -6939,6 +6967,11 @@ int main(int argc, char *argv[]) {
     uint64_t native_dungeon_next_ms = 0;
     uint64_t native_input_generation = captive_input_reset_generation;
     bool native_wait_for_key_release = false;
+    struct {
+        bool active, dragged;
+        int x, y, applied_x, applied_y;
+        GameStateMode mode;
+    } native_map_drag = {0};
     static const char *const captive_flow_check_names[4] = {
         "BOSSE", "ANNA", "ERIK", "LIV"
     };
@@ -7113,6 +7146,30 @@ int main(int argc, char *argv[]) {
                 if (captive_holamap.navigation.x != 72u ||
                     captive_holamap.navigation.y != 56u) {
                     fprintf(stderr, "Native map click did not restore the view\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                pushed = captive_flow_push_canvas_drag(&renderer, 80.5f, 90.5f,
+                                                        92.5f, 82.5f);
+                if (pushed) captive_flow_check_stage = 111u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 111u && gs.mode == STATE_HOLAMAP) {
+                if (captive_holamap.navigation.x != 60u ||
+                    captive_holamap.navigation.y != 64u) {
+                    fprintf(stderr, "Native map drag did not pan the view\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                pushed = captive_flow_push_canvas_drag(&renderer, 92.5f, 82.5f,
+                                                        80.5f, 90.5f);
+                if (pushed) captive_flow_check_stage = 112u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 112u && gs.mode == STATE_HOLAMAP) {
+                if (captive_holamap.navigation.x != 72u ||
+                    captive_holamap.navigation.y != 56u) {
+                    fprintf(stderr, "Native map drag did not restore the view\n");
                     running = false;
                     exit_status = 1;
                     break;
@@ -8349,6 +8406,57 @@ int main(int argc, char *argv[]) {
                     native_pan_held = CAPTIVE_NAV_ACTION_NONE;
                     native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
                     gs.paused = true;
+                    continue;
+                }
+            }
+
+            /* Map clicks center on release. A drag pans on the same lattice
+             * as keyboard navigation and never also triggers centering. */
+            if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+                (native_map_drag.active && (gs.mode != native_map_drag.mode ||
+                 gs.paused || captive_live_session_active || captive_probe_droid >= 0)))
+                native_map_drag.active = false;
+            if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
+                !gs.paused && captive_probe_droid < 0 &&
+                (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT)) {
+                float mx, my;
+                if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                    event.button.button == SDL_BUTTON_LEFT &&
+                    window_to_canvas(&renderer, event.button.x, event.button.y, &mx, &my) &&
+                    holamap_contains_map_pixel((int)mx, (int)my)) {
+                    native_map_drag.active = true;
+                    native_map_drag.dragged = false;
+                    native_map_drag.x = (int)mx;
+                    native_map_drag.y = (int)my;
+                    native_map_drag.applied_x = native_map_drag.applied_y = 0;
+                    native_map_drag.mode = gs.mode;
+                    continue;
+                }
+                bool release = event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
+                               event.button.button == SDL_BUTTON_LEFT;
+                if (native_map_drag.active &&
+                    (event.type == SDL_EVENT_MOUSE_MOTION || release)) {
+                    float wx = release ? event.button.x : event.motion.x;
+                    float wy = release ? event.button.y : event.motion.y;
+                    if (window_to_canvas(&renderer, wx, wy, &mx, &my)) {
+                        int dx = (int)mx - native_map_drag.x;
+                        int dy = (int)my - native_map_drag.y;
+                        int qx = (dx / 4) * 4, qy = (dy / 4) * 4;
+                        if (qx || qy) native_map_drag.dragged = true;
+                        if (native_map_drag.dragged &&
+                            holamap_drag_pan(&captive_holamap,
+                                qx - native_map_drag.applied_x,
+                                qy - native_map_drag.applied_y)) {
+                            native_map_drag.applied_x = qx;
+                            native_map_drag.applied_y = qy;
+                        }
+                    }
+                    if (release) {
+                        if (!native_map_drag.dragged)
+                            (void)holamap_center_map_pixel(&captive_holamap,
+                                native_map_drag.x, native_map_drag.y);
+                        native_map_drag.active = false;
+                    }
                     continue;
                 }
             }

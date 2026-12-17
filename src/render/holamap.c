@@ -67,6 +67,17 @@ bool holamap_center_map_pixel(Holamap *hm, int canvas_x, int canvas_y) {
     return true;
 }
 
+bool holamap_drag_pan(Holamap *hm, int dx, int dy) {
+    if (!hm || hm->navigation.scale > 8u || dx < -4096 || dx > 4096 ||
+        dy < -4096 || dy > 4096 || dx % 4 || dy % 4) return false;
+    if (!dx && !dy) return true;
+    hm->navigation.x = (uint16_t)((int)hm->navigation.x - dx);
+    hm->navigation.y = (uint16_t)((int)hm->navigation.y - dy);
+    hm->focused_discovery = 0u;
+    hm->flight_target_index = UINT16_MAX;
+    return true;
+}
+
 void holamap_set_discovery_mask(Holamap *hm, uint16_t mask) {
     if (!hm) return;
     hm->discovery_mask = (uint16_t)(mask & 0x03FFu);

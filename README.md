@@ -40,6 +40,8 @@ game. F5 and F9 save and load from the holomap as well as the dungeon.
 Holomap saves restore the ship, discoveries, and map view.
 Click within the map to center that location on the nearest keyboard
 pan step. Use the arrow keys to refine the position and keypad 1/3 to zoom.
+Drag with the left mouse button to pan in four-pixel steps. Dragging is a
+native convenience whose original-runtime behavior has not been verified.
 The mouse wheel also zooms when the pointer is over the native map.
 Press Tab or Shift+Tab to cycle through discovered landing points. This native
 convenience zooms to a selectable point. During probe selection, Tab still

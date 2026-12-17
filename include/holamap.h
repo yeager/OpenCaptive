@@ -69,6 +69,9 @@ void holamap_init(Holamap *hm, uint32_t mission_seed);
  * four-pixel pan lattice as the keyboard controls. */
 bool holamap_center_map_pixel(Holamap *hm, int canvas_x, int canvas_y);
 bool holamap_contains_map_pixel(int canvas_x, int canvas_y);
+/* Pan by a canvas drag displacement on the native four-pixel lattice.
+ * Sub-step displacement is retained by the caller. */
+bool holamap_drag_pan(Holamap *hm, int dx, int dy);
 void holamap_set_navigation_points(
     Holamap *hm, const CaptiveNavigationPointSets *points);
 void holamap_set_discovery_mask(Holamap *hm, uint16_t mask);

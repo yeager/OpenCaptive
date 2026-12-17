@@ -64,6 +64,25 @@ static void test_center_map_pixel(void) {
     assert(!holamap_center_map_pixel(&hm, 75, 91));
 }
 
+static void test_drag_pan_lattice(void) {
+    Holamap hm;
+    holamap_init(&hm, 1u);
+    hm.navigation.x = 2u;
+    hm.navigation.y = 56u;
+    hm.focused_discovery = 1u;
+    hm.flight_target_index = 7u;
+    assert(!holamap_drag_pan(&hm, 3, 0));
+    assert(!holamap_drag_pan(&hm, 4097, 0));
+    assert(hm.navigation.x == 2u && hm.focused_discovery == 1u);
+    assert(holamap_drag_pan(&hm, 12, -8));
+    assert(hm.navigation.x == (uint16_t)(2 - 12) && hm.navigation.y == 64u);
+    assert(hm.focused_discovery == 0u && hm.flight_target_index == UINT16_MAX);
+    assert(holamap_drag_pan(&hm, -12, 8));
+    assert(hm.navigation.x == 2u && hm.navigation.y == 56u);
+    hm.navigation.scale = 9u;
+    assert(!holamap_drag_pan(&hm, 4, 0));
+}
+
 static void test_cappo_pan_and_zoom_transform(void) {
     Holamap hm;
     holamap_init(&hm, 1);
@@ -1211,6 +1230,7 @@ int main(int argc, char **argv) {
     test_discovered_markers_follow_simple_point_callbacks();
     test_adjacent_opening_points_do_not_leave_ghosts();
     test_center_map_pixel();
+    test_drag_pan_lattice();
     test_init();
     test_deterministic();
     test_invalid_base_count_does_not_escape_array();
