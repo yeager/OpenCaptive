@@ -9168,6 +9168,18 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Orbit help rendering failed\n");
                     running = false; exit_status = 1; break;
                 }
+                captive_flow_saved_flight = captive_native_flight;
+                captive_flow_check_cancel_start_ms = SDL_GetTicks();
+                captive_flow_check_stage = 148u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 148u && gs.mode == STATE_HELP &&
+                       SDL_GetTicks() - captive_flow_check_cancel_start_ms >= 250u) {
+                if (!captive_flight_states_equal(&captive_flow_saved_flight,
+                                                 &captive_native_flight) ||
+                    captive_native_flight_update_ms < captive_flow_check_cancel_start_ms + 150u) {
+                    fprintf(stderr, "Native orbit clock advanced or accumulated time in help\n");
+                    running = false; exit_status = 1; break;
+                }
                 const SDL_Keycode keys[] = {SDLK_SPACE};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 143u;
@@ -10147,6 +10159,11 @@ int main(int argc, char *argv[]) {
             (captive_orbit_arrived && !captive_live_session_active && gs.mode == STATE_ORBIT);
         if (native_flight_surface && (native_navigation_focus_lost ||
             native_navigation_minimized || gs.paused || captive_disk_dialog.open)) {
+            captive_native_flight_update_ms = SDL_GetTicks();
+        } else if (!native_flight_surface && !captive_live_session_active &&
+                   (captive_native_flight_active || captive_orbit_arrived)) {
+            /* Help and other modal surfaces suspend the orbit clock. Do not
+             * replay their elapsed time when the navigation view returns. */
             captive_native_flight_update_ms = SDL_GetTicks();
         } else if (native_flight_surface) {
             unsigned ticks = captive_navigation_flight_ticks_due(
