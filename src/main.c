@@ -327,6 +327,20 @@ static bool captive_flow_push_canvas_button(const OpenCaptiveRenderer *renderer,
     return SDL_PushEvent(&event);
 }
 
+static bool captive_flow_push_canvas_wheel(const OpenCaptiveRenderer *renderer,
+                                           float x, float y, float delta) {
+    SDL_Event position, event = {0};
+    if (!captive_flow_canvas_button_event(renderer, x, y, SDL_BUTTON_LEFT, &position))
+        return false;
+    event.type = SDL_EVENT_MOUSE_WHEEL;
+    event.wheel.windowID = position.button.windowID;
+    event.wheel.mouse_x = position.button.x;
+    event.wheel.mouse_y = position.button.y;
+    event.wheel.y = delta;
+    event.wheel.direction = SDL_MOUSEWHEEL_NORMAL;
+    return SDL_PushEvent(&event);
+}
+
 static bool captive_flow_push_canvas_drag(const OpenCaptiveRenderer *renderer,
                                           float x0, float y0, float x1, float y1) {
     SDL_Event start, end, motion = {0};
@@ -5833,6 +5847,12 @@ static void captive_disk_select_slot(int slot) {
     }
 }
 
+static void captive_disk_step_slot(int step) {
+    int index = (captive_disk_dialog.slot + 1 + step) % 11;
+    if (index < 0) index += 11;
+    captive_disk_select_slot(index - 1);
+}
+
 static void captive_disk_dialog_render(uint32_t *fb, int w, int h) {
     if (!captive_disk_dialog.open) return;
     if (captive_disk_dialog.confirm_overwrite) {
@@ -5872,6 +5892,7 @@ static void captive_disk_dialog_render(uint32_t *fb, int w, int h) {
                      captive_disk_dialog.saving || captive_disk_dialog.has_save
                         ? 0xFFFFFF44 : 0xFF666666, 1);
     draw_simple_text(fb, w, h, 169, 136, _("ESC: CANCEL"), 0xFFBBBBBB, 1);
+    draw_simple_text(fb, w, h, 169, 158, _("WHEEL: SELECT"), 0xFFBBBBBB, 1);
 }
 
 static const char *popup_toggle(bool value) {
@@ -7990,6 +8011,7 @@ int main(int argc, char *argv[]) {
     }
     SDL_Event event;
     float native_map_wheel_remainder = 0.0f;
+    float captive_disk_wheel_remainder = 0.0f;
     GameStateMode native_map_wheel_mode = STATE_MENU;
     unsigned captive_flow_check_stage = 0;
     bool captive_flow_help_orbit_checked = false;
@@ -8020,6 +8042,7 @@ int main(int argc, char *argv[]) {
     uint32_t captive_flow_check_orbit_x = 0u;
     uint32_t captive_flow_check_orbit_y = 0u;
     uint64_t captive_flow_disk_open_ms = 0u;
+    int captive_flow_disk_initial_slot = -1;
     unsigned captive_flow_check_iris_index = 0;
     unsigned captive_flow_check_droid = 0;
     CaptiveNavigationAction native_pan_held = CAPTIVE_NAV_ACTION_NONE;
@@ -8497,6 +8520,41 @@ int main(int argc, char *argv[]) {
                 captive_flow_check_stage = 46u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 55u && captive_disk_dialog.open) {
+                captive_flow_disk_initial_slot = captive_disk_dialog.slot;
+                const SDL_Keycode keys[] = {SDLK_KP_2};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 155u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 155u && captive_disk_dialog.open) {
+                if (captive_disk_dialog.slot != (captive_flow_disk_initial_slot + 2) % 11 - 1) {
+                    fprintf(stderr, "Native disk keypad down failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_KP_8};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 156u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 156u && captive_disk_dialog.open) {
+                if (captive_disk_dialog.slot != captive_flow_disk_initial_slot) {
+                    fprintf(stderr, "Native disk keypad navigation failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                pushed = captive_flow_push_canvas_wheel(&renderer, 90.5f, 80.5f, -1.0f);
+                if (pushed) captive_flow_check_stage = 157u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 157u && captive_disk_dialog.open) {
+                if (captive_disk_dialog.slot != (captive_flow_disk_initial_slot + 2) % 11 - 1) {
+                    fprintf(stderr, "Native disk wheel down failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                pushed = captive_flow_push_canvas_wheel(&renderer, 90.5f, 80.5f, 1.0f);
+                if (pushed) captive_flow_check_stage = 158u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 158u && captive_disk_dialog.open) {
+                if (captive_disk_dialog.slot != captive_flow_disk_initial_slot) {
+                    fprintf(stderr, "Native disk wheel navigation failed\n");
+                    running = false; exit_status = 1; break;
+                }
                 captive_flow_disk_open_ms = SDL_GetTicks();
                 captive_flow_check_stage = 56u;
             } else if (!captive_continue_check_requested &&
@@ -9743,17 +9801,26 @@ int main(int argc, char *argv[]) {
                 }
                 else if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                     switch (event.key.key) {
-                        case SDLK_UP: case SDLK_W:
-                            captive_disk_select_slot(captive_disk_dialog.slot <= -1
-                                ? 9 : captive_disk_dialog.slot - 1);
+                        case SDLK_UP: case SDLK_W: case SDLK_KP_8:
+                            captive_disk_step_slot(-1);
                             break;
-                        case SDLK_DOWN: case SDLK_S:
-                            captive_disk_select_slot(captive_disk_dialog.slot >= 9
-                                ? -1 : captive_disk_dialog.slot + 1);
+                        case SDLK_DOWN: case SDLK_S: case SDLK_KP_2:
+                            captive_disk_step_slot(1);
                             break;
+                        case SDLK_HOME: captive_disk_select_slot(-1); break;
+                        case SDLK_END: captive_disk_select_slot(9); break;
                         case SDLK_RETURN: case SDLK_KP_ENTER: confirm = true; break;
                         case SDLK_ESCAPE: cancel = true; break;
                         default: break;
+                    }
+                } else if (event.type == SDL_EVENT_MOUSE_WHEEL) {
+                    float x, y;
+                    if (window_to_canvas(&renderer, event.wheel.mouse_x, event.wheel.mouse_y,
+                                         &x, &y) && x >= 50 && x < 155 && y >= 35 && y < 167) {
+                        float delta = event.wheel.y;
+                        if (event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED) delta = -delta;
+                        int steps = captive_navigation_wheel_steps(&captive_disk_wheel_remainder, delta);
+                        if (steps) captive_disk_step_slot(-steps);
                     }
                 } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
                     float x, y;
@@ -9778,6 +9845,7 @@ int main(int argc, char *argv[]) {
                 }
                 if (!confirm && !cancel) continue;
                 captive_disk_dialog.open = false;
+                captive_disk_wheel_remainder = 0.0f;
                 gs.paused = false;
                 if (gs.mode == STATE_ORBIT)
                     captive_native_flight_update_ms = SDL_GetTicks();
@@ -9810,6 +9878,7 @@ int main(int argc, char *argv[]) {
                     memcpy(captive_disk_dialog.background, framebuffer,
                            sizeof(captive_disk_dialog.background));
                     captive_disk_dialog.open = true;
+                    captive_disk_wheel_remainder = 0.0f;
                     captive_disk_dialog.saving = shortcut == SDLK_F5;
                     captive_disk_select_slot(quicksave_slot);
                     native_pan_held = CAPTIVE_NAV_ACTION_NONE;
