@@ -1348,17 +1348,18 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
         }
     }
     size_t path_length = strlen(path);
-    if (path_length > SIZE_MAX - 16u) return false;
-    char *temporary_path = malloc(path_length + 16u);
+    const size_t suffix_capacity = sizeof(unsigned) * CHAR_BIT + sizeof(".tmp.");
+    if (path_length > SIZE_MAX - suffix_capacity) return false;
+    char *temporary_path = malloc(path_length + suffix_capacity);
     if (!temporary_path) return false;
 
     /* Only the writer that created a temporary file may replace or remove it.
      * A stale file or another process must never be truncated. */
     FILE *f = NULL;
-    for (unsigned attempt = 0; attempt < 128u; ++attempt) {
-        snprintf(temporary_path, path_length + 16u, "%s.tmp.%u", path, attempt);
+    for (unsigned attempt = 0;; ++attempt) {
+        snprintf(temporary_path, path_length + suffix_capacity, "%s.tmp.%u", path, attempt);
         f = fopen(temporary_path, "w+bx");
-        if (f || errno != EEXIST) break;
+        if (f || errno != EEXIST || attempt == UINT_MAX) break;
     }
     if (!f) {
         free(temporary_path);

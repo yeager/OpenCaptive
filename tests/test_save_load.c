@@ -222,16 +222,23 @@ static void test_save_preserves_other_writers_temporary_file(void) {
     static GameState state;
     CreatureList creatures = {0};
     PuzzleList puzzles = {0};
-    const char *busy = "opencaptive-test-save.bin.tmp.0";
-    FILE *f = fopen(busy, "wb");
-    assert(f && fputc('X', f) == 'X' && fclose(f) == 0);
+    char busy[80];
+    /* A crash can leave many temporary files behind. None may be replaced. */
+    for (unsigned i = 0; i < 128u; ++i) {
+        snprintf(busy, sizeof(busy), "%s.tmp.%u", save_path, i);
+        FILE *f = fopen(busy, "wbx");
+        assert(f && fputc('X', f) == 'X' && fclose(f) == 0);
+    }
     test_game_state_init_with_droids(&state, GAME_CAPTIVE, 1);
     assert(game_state_new_captive_mission_at_landing(&state, 1, 0, 0, 2, 0));
     assert(save_game(&state, &creatures, &puzzles, save_path));
     assert(save_game_is_captive_dungeon(save_path));
-    f = fopen(busy, "rb");
-    assert(f && fgetc(f) == 'X' && fgetc(f) == EOF && fclose(f) == 0);
-    assert(remove(busy) == 0);
+    for (unsigned i = 0; i < 128u; ++i) {
+        snprintf(busy, sizeof(busy), "%s.tmp.%u", save_path, i);
+        FILE *f = fopen(busy, "rb");
+        assert(f && fgetc(f) == 'X' && fgetc(f) == EOF && fclose(f) == 0);
+        assert(remove(busy) == 0);
+    }
 }
 
 static void test_atomic_save_thumbnail(void) {
