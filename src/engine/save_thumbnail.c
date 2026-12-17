@@ -1,5 +1,6 @@
 #include "save_thumbnail.h"
 #include "save_file_sync.h"
+#include "save_checksum.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -62,7 +63,8 @@ bool save_game_write_thumbnail(const char *path, const uint32_t *framebuffer,
         long maybe_trailer = file_end - SAVE_THUMB_BLOCK_SIZE;
         uint32_t existing_magic = 0;
         if (fseek(f, maybe_trailer, SEEK_SET) == 0 &&
-            read_u32_le(f, &existing_magic) && existing_magic == SAVE_THUMB_MAGIC) {
+            read_u32_le(f, &existing_magic) && existing_magic == SAVE_THUMB_MAGIC &&
+            !save_checksum_at_end(f, file_end)) {
             file_end = maybe_trailer;
         }
     }
@@ -110,7 +112,8 @@ bool save_read_thumbnail(const char *path, uint32_t *out_pixels) {
             long trailer = file_end - SAVE_THUMB_BLOCK_SIZE;
             uint32_t magic = 0;
             if (fseek(f, trailer, SEEK_SET) == 0 &&
-                read_u32_le(f, &magic) && magic == SAVE_THUMB_MAGIC) {
+                read_u32_le(f, &magic) && magic == SAVE_THUMB_MAGIC &&
+                !save_checksum_at_end(f, file_end) && fseek(f, trailer + 4, SEEK_SET) == 0) {
                 ok = true;
                 for (int i = 0; ok && i < SAVE_THUMB_PIXELS; i++)
                     ok = read_u32_le(f, &out_pixels[i]);

@@ -1393,3 +1393,10 @@ Interactive movement checks both the stepped cell and the linked destination
 for an occupied position before committing a step. A blocked link remains
 available for a later attempt. The game-state test covers rejection and a
 subsequent successful traversal.
+
+### Save previews and checksum collisions
+
+The preview writer checks the complete save checksum before treating a
+matching `CTMB` sequence as an existing preview. The reader also rejects a
+preview when that sequence belongs to an intact unadorned save. A regression
+test verifies that adding a preview preserves the original payload.

@@ -1,6 +1,7 @@
 #include "save_load.h"
 #include "save_thumbnail.h"
 #include "save_file_sync.h"
+#include "save_checksum.h"
 #include "inventory.h"
 #include "captive_gm_translate.h"
 #include "captive_iris.h"
@@ -171,25 +172,6 @@ static bool read_u32_le(FILE *f, uint32_t *value) {
     if (!f || !value || fread(bytes, 1, sizeof(bytes), f) != sizeof(bytes)) return false;
     *value = (uint32_t)bytes[0] | ((uint32_t)bytes[1] << 8) |
              ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 24);
-    return true;
-}
-
-/* CRC-32 over the serialized payload, excluding the optional preview. */
-static bool save_payload_crc(FILE *f, long length, uint32_t *result) {
-    if (!f || !result || length < 0 || fseek(f, 0, SEEK_SET) != 0) return false;
-    uint32_t crc = UINT32_MAX;
-    uint8_t bytes[8192];
-    while (length > 0) {
-        size_t count = length > (long)sizeof(bytes) ? sizeof(bytes) : (size_t)length;
-        if (fread(bytes, 1, count, f) != count) return false;
-        for (size_t i = 0; i < count; ++i) {
-            crc ^= bytes[i];
-            for (unsigned bit = 0; bit < 8u; ++bit)
-                crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
-        }
-        length -= (long)count;
-    }
-    *result = ~crc;
     return true;
 }
 

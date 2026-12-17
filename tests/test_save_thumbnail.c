@@ -1,5 +1,6 @@
 #include "save_thumbnail.h"
 #include "save_file_sync.h"
+#include "save_checksum.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -108,5 +109,30 @@ int main(void) {
     assert(fseek(f, 0, SEEK_END) == 0);
     assert(ftell(f) == (long)(sizeof(payload) + 4 + SAVE_THUMB_PIXELS * 4));
     assert(fclose(f) == 0 && remove(path) == 0);
+
+    /* A valid unadorned save may contain CTMB at the apparent trailer
+     * offset. Replacing its preview must preserve the complete payload. */
+    static unsigned char payload_with_collision[4 + SAVE_THUMB_PIXELS * 4 + 64];
+    static unsigned char copy[sizeof(payload_with_collision)];
+    memcpy(payload_with_collision, "OCSV", 4);
+    memcpy(payload_with_collision + 64, "CTMB", 4);
+    f = fopen(path, "w+b");
+    assert(f && fwrite(payload_with_collision, 1, sizeof(payload_with_collision) - 8, f) ==
+           sizeof(payload_with_collision) - 8 && fflush(f) == 0);
+    uint32_t crc;
+    assert(save_payload_crc(f, (long)sizeof(payload_with_collision) - 8, &crc));
+    memcpy(payload_with_collision + sizeof(payload_with_collision) - 8, "CRC1", 4);
+    for (unsigned i = 0; i < 4; ++i)
+        payload_with_collision[sizeof(payload_with_collision) - 4 + i] = (unsigned char)(crc >> (8u*i));
+    assert(fseek(f, (long)sizeof(payload_with_collision) - 8, SEEK_SET) == 0 &&
+           fwrite(payload_with_collision + sizeof(payload_with_collision) - 8, 1, 8, f) == 8 &&
+           fclose(f) == 0);
+    assert(!save_read_thumbnail(path, result));
+    assert(save_game_write_thumbnail(path, first, SAVE_THUMB_W, SAVE_THUMB_H));
+    f = fopen(path, "rb");
+    assert(f && fread(copy, 1, sizeof(copy), f) == sizeof(copy) &&
+           memcmp(copy, payload_with_collision, sizeof(copy)) == 0 && fclose(f) == 0);
+    assert(save_read_thumbnail(path, result) && memcmp(first, result, sizeof(first)) == 0);
+    assert(remove(path) == 0);
     return 0;
 }
