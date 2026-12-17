@@ -14,12 +14,14 @@ void automap_mark(Automap *am, int level, int x, int y) {
     am->visited[level * MAP_WIDTH * MAP_HEIGHT + y * MAP_WIDTH + x] = true;
 }
 
+/* CAPPO stores map visibility in bit 7 of the auxiliary byte. The host
+ * visited flag records party movement and does not include adjacent cells. */
 void automap_sync_captive_level(Automap *am, const DungeonLevel *level) {
     if (!am || !level || level->level < 0 || level->level >= MAX_LEVELS) return;
     for (int y = 0; y < MAP_HEIGHT; ++y)
         for (int x = 0; x < MAP_WIDTH; ++x)
             am->visited[level->level * MAP_WIDTH * MAP_HEIGHT + y * MAP_WIDTH + x] =
-                (level->cells[y][x].flags & MAP_CELL_FLAG_VISITED) != 0;
+                (level->cells[y][x].captive_aux & 0x80u) != 0;
 }
 
 void automap_restore_captive(Automap *am, const GameState *gs) {
@@ -30,7 +32,7 @@ void automap_restore_captive(Automap *am, const GameState *gs) {
     for (int level = 0; level < gs->num_levels; ++level)
         for (int y = 0; y < MAP_HEIGHT; ++y)
             for (int x = 0; x < MAP_WIDTH; ++x)
-                if (gs->levels[level].cells[y][x].flags & MAP_CELL_FLAG_VISITED)
+                if (gs->levels[level].cells[y][x].captive_aux & 0x80u)
                     automap_mark(am, level, x, y);
 }
 

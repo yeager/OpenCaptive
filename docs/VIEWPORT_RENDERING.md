@@ -118,3 +118,11 @@ subcell projection and original pixel parity remain unverified.
 Viewport lookups now respect the view window's hidden flags when locating
 ornament source cells. A framebuffer regression test checks that an ornament
 on an occluded cell cannot appear on a visible wall.
+
+### Captive map visibility
+
+The dungeon map and minimap use bit 7 of the CAPPO auxiliary cell byte for
+visibility. CAPPO's reveal operation also marks cardinal neighbors, subject
+to the cell-code and map-boundary checks. The host's party-visited flag is
+kept separately for movement history. Loading restores visibility from the
+saved auxiliary bytes.
