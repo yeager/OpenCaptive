@@ -78,8 +78,11 @@ static void test_front_door_hit(void) {
         front->type = CELL_DOOR;
         int hits = 0;
         for (int y = 0; y < CAPTIVE_ORIGINAL_HEIGHT; ++y)
-            for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x)
-                hits += viewport_front_door_at(&gs, x, y);
+            for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x) {
+                bool hit = viewport_front_door_at(&gs, x, y);
+                assert(hit == viewport_front_cell_at(x, y));
+                hits += hit;
+            }
         assert(hits > 0);
         front->type = CELL_DOOR_LOCKED;
         int locked_hits = 0;
@@ -91,6 +94,8 @@ static void test_front_door_hit(void) {
         assert(!viewport_front_door_at(&gs, 100, 100));
     }
     assert(!viewport_front_door_at(NULL, 100, 100));
+    assert(!viewport_front_cell_at(-1, -1));
+    assert(!viewport_front_cell_at(CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT));
     gs.party_x = 0;
     gs.party_dir = DIR_WEST;
     assert(!viewport_front_door_at(&gs, 100, 100));

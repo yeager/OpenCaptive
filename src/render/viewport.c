@@ -406,6 +406,19 @@ bool viewport_wall_control_at(const GameState *gs, int canvas_x, int canvas_y,
     return false;
 }
 
+bool viewport_front_cell_at(int canvas_x, int canvas_y) {
+    int x, y, w, h;
+    if (!projected_cell_bounds(1, 0, &x, &y, &w, &h)) return false;
+    x += CAPTIVE_VIEWPORT_X;
+    y += CAPTIVE_VIEWPORT_Y;
+    return canvas_x >= x && canvas_x < x + w &&
+           canvas_y >= y && canvas_y < y + h &&
+           canvas_x >= CAPTIVE_VIEWPORT_X &&
+           canvas_x < CAPTIVE_VIEWPORT_X + CAPTIVE_VIEWPORT_WIDTH &&
+           canvas_y >= CAPTIVE_VIEWPORT_Y &&
+           canvas_y < CAPTIVE_VIEWPORT_Y + CAPTIVE_VIEWPORT_HEIGHT;
+}
+
 bool viewport_front_door_at(const GameState *gs, int canvas_x, int canvas_y) {
     static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->current_level < 0 ||
@@ -418,16 +431,7 @@ bool viewport_front_door_at(const GameState *gs, int canvas_x, int canvas_y) {
     if (tx < 0 || tx >= MAP_WIDTH || ty < 0 || ty >= MAP_HEIGHT) return false;
     CellType type = gs->levels[gs->current_level].cells[ty][tx].type;
     if (type != CELL_DOOR && type != CELL_DOOR_LOCKED) return false;
-    int x, y, w, h;
-    if (!projected_cell_bounds(1, 0, &x, &y, &w, &h)) return false;
-    x += CAPTIVE_VIEWPORT_X;
-    y += CAPTIVE_VIEWPORT_Y;
-    return canvas_x >= x && canvas_x < x + w &&
-           canvas_y >= y && canvas_y < y + h &&
-           canvas_x >= CAPTIVE_VIEWPORT_X &&
-           canvas_x < CAPTIVE_VIEWPORT_X + CAPTIVE_VIEWPORT_WIDTH &&
-           canvas_y >= CAPTIVE_VIEWPORT_Y &&
-           canvas_y < CAPTIVE_VIEWPORT_Y + CAPTIVE_VIEWPORT_HEIGHT;
+    return viewport_front_cell_at(canvas_x, canvas_y);
 }
 
 bool viewport_iris_button_at(const GameState *gs, int canvas_x, int canvas_y,

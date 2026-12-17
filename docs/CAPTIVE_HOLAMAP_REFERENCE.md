@@ -919,6 +919,8 @@ dispatcher. Paused and invalid interactions leave the flag unchanged.
 This recovery does not advance the mission, change the navigation seed or
 claim that the base has been completed. Moving away or turning away disables
 the option. Loading a dungeon save at the matching position and facing restores the recovery option.
+The native viewport also accepts a click directly ahead at this return point.
+It uses the same interaction and eligibility checks as Enter.
 
 The first-base route check walks to the return coordinate, checks the facing
 gate and verifies recovery to the same orbit. It also checks the interior

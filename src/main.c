@@ -1855,6 +1855,16 @@ static bool captive_can_recover_landing(const GameState *gs) {
             : game_state_captive_near_landing(gs));
 }
 
+/* A click on the cell ahead can request the same north-edge recovery as Enter.
+ * Hit testing must leave the runtime untouched. */
+static bool captive_front_interaction_at(const GameState *gs, int x, int y) {
+    if (viewport_front_door_at(gs, x, y)) return true;
+    return gs && !captive_live_session_active && gs->mode == STATE_GAME &&
+        !gs->paused && gs->captive_route_index && gs->party_y == 0 &&
+        gs->party_dir == DIR_NORTH && gs->party_x == gs->captive_return_target &&
+        game_state_captive_return_ready(gs) && viewport_front_cell_at(x, y);
+}
+
 /* CAPPO's north-edge interaction sets a dirty flag at the GM return
  * coordinate. The subsequent campaign dispatch is still unresolved, so
  * expose only the existing explicit recovery option at this boundary. */
@@ -3174,6 +3184,18 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         ok = walk->party_x == goal && walk->party_y == 0 && dirty &&
             game_state_captive_return_ready(walk) &&
             captive_route_check_save_roundtrip(walk, actors, puzzles, 1u);
+        if (ok) {
+            int hit_x = -1, hit_y = -1;
+            for (int y = 0; y < CAPTIVE_ORIGINAL_HEIGHT && hit_x < 0; ++y)
+                for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x)
+                    if (viewport_front_cell_at(x, y)) { hit_x = x; hit_y = y; break; }
+            uint8_t before = walk->captive_runtime.navigation_dirty;
+            ok = hit_x >= 0 && captive_front_interaction_at(walk, hit_x, hit_y) &&
+                walk->captive_runtime.navigation_dirty == before;
+            walk->party_dir = DIR_SOUTH;
+            if (ok && captive_front_interaction_at(walk, hit_x, hit_y)) ok = false;
+            walk->party_dir = DIR_NORTH;
+        }
         if (ok) {
             bool old_landing = captive_isolated_landing;
             bool old_orbit = captive_isolated_orbit_available;
@@ -8145,8 +8167,8 @@ int main(int argc, char *argv[]) {
                         } else if (window_to_canvas(&renderer, event.button.x,
                                                     event.button.y,
                                                     &canvas_x, &canvas_y) &&
-                                   viewport_front_door_at(&gs, (int)canvas_x,
-                                                          (int)canvas_y)) {
+                                   captive_front_interaction_at(&gs, (int)canvas_x,
+                                                                (int)canvas_y)) {
                             SDL_Event interaction = {0};
                             interaction.type = SDL_EVENT_KEY_DOWN;
                             interaction.key.key = SDLK_RETURN;
