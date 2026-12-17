@@ -6380,7 +6380,7 @@ static void captive_disk_dialog_render(uint32_t *fb, int w, int h) {
                      captive_disk_dialog.saving || captive_disk_dialog.has_save
                         ? 0xFFFFFF44 : 0xFF666666, 1);
     draw_simple_text(fb, w, h, 169, 136, _("ESC: CANCEL"), 0xFFBBBBBB, 1);
-    draw_simple_text(fb, w, h, 169, 158, _("WHEEL: SELECT"), 0xFFBBBBBB, 1);
+    draw_simple_text(fb, w, h, 169, 158, _("0-9: SLOT"), 0xFFBBBBBB, 1);
 }
 
 static const char *popup_toggle(bool value) {
@@ -9088,6 +9088,26 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native disk wheel navigation failed\n");
                     running = false; exit_status = 1; break;
                 }
+                const SDL_Keycode key[] = {SDLK_3};
+                pushed = captive_flow_push_keys(key, 1u);
+                if (pushed) captive_flow_check_stage = 159u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 159u && captive_disk_dialog.open) {
+                if (captive_disk_dialog.slot != 2) {
+                    fprintf(stderr, "Native disk numeric selection failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                SDL_Keycode keys[11];
+                size_t count = (size_t)((captive_flow_disk_initial_slot - 2 + 11) % 11);
+                for (size_t i = 0u; i < count; ++i) keys[i] = SDLK_DOWN;
+                pushed = captive_flow_push_keys(keys, count);
+                if (pushed) captive_flow_check_stage = 160u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 160u && captive_disk_dialog.open) {
+                if (captive_disk_dialog.slot != captive_flow_disk_initial_slot) {
+                    fprintf(stderr, "Native disk numeric selection restore failed\n");
+                    running = false; exit_status = 1; break;
+                }
                 captive_flow_disk_open_ms = SDL_GetTicks();
                 captive_flow_check_stage = 56u;
             } else if (!captive_continue_check_requested &&
@@ -10518,6 +10538,11 @@ int main(int argc, char *argv[]) {
                             break;
                         case SDLK_HOME: captive_disk_select_slot(-1); break;
                         case SDLK_END: captive_disk_select_slot(9); break;
+                        case SDLK_0: captive_disk_select_slot(9); break;
+                        case SDLK_1: case SDLK_2: case SDLK_3: case SDLK_4: case SDLK_5:
+                        case SDLK_6: case SDLK_7: case SDLK_8: case SDLK_9:
+                            captive_disk_select_slot((int)event.key.key - SDLK_1);
+                            break;
                         case SDLK_RETURN: case SDLK_KP_ENTER: confirm = true; break;
                         case SDLK_ESCAPE: cancel = true; break;
                         default: break;

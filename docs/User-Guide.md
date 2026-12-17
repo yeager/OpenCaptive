@@ -248,8 +248,9 @@ The settings panel contains 24 configurable items with vertical scrolling:
 
 On the native holomap, in orbit or in the dungeon, right-click the disk icon
 to open the save dialog.
-Left-click it to open the load dialog. Use the arrow keys or click a slot,
-then press Enter or click OK. Escape or right-click cancels. Available save
+Left-click it to open the load dialog. Use the arrow keys, mouse wheel, number
+keys 1–9 or 0 for slot 10, or click a slot. Home selects Quick Save.
+Press Enter or click OK. Escape or right-click cancels. Available save
 previews appear in the dialog. F5 and F9 still operate on the selected slot
 directly. Saving to an occupied slot asks for confirmation in the dialog.
 The dialog uses OpenCaptive's save format and layout. The original
