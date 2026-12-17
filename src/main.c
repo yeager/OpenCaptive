@@ -9293,6 +9293,23 @@ int main(int argc, char *argv[]) {
                        captive_flow_check_stage == 30u &&
                        gs.mode == STATE_SPACE_FLIGHT &&
                        SDL_GetTicks() - captive_flow_check_cancel_start_ms >= 250u) {
+                pushed = captive_flow_push_canvas_button(&renderer, 275.5f, 114.5f,
+                                                         SDL_BUTTON_RIGHT);
+                if (pushed) captive_flow_check_stage = 170u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 170u && captive_disk_dialog.open) {
+                if (gs.mode != STATE_SPACE_FLIGHT || !gs.paused ||
+                    !captive_disk_dialog.saving) {
+                    fprintf(stderr, "Native flight disk dialog failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 172u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 172u && !captive_disk_dialog.open &&
+                       gs.mode == STATE_SPACE_FLIGHT) {
+                printf("Native flight disk dialog verified\n");
                 /* Preserve a valid discovery focus across an in-flight load. */
                 if (!captive_navigation_marker_discovered(gs.captive_discovery_mask,
                                                           captive_flow_saved_focus)) {
@@ -10684,7 +10701,8 @@ int main(int argc, char *argv[]) {
             }
             if (gs.game_type == GAME_CAPTIVE &&
                 ((gs.mode == STATE_GAME && gs.num_levels > 0) ||
-                 gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT) &&
+                 gs.mode == STATE_HOLAMAP || gs.mode == STATE_SPACE_FLIGHT ||
+                 gs.mode == STATE_ORBIT) &&
                 !captive_live_session_active &&
                 event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
                 SDL_Keycode shortcut = captive_disk_mouse_shortcut(&renderer, &event.button);
