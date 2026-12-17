@@ -8276,6 +8276,19 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                /* The final discovery must also be reachable through the
+                 * route browser used by Tab and Shift+Tab. */
+                Holamap browse = captive_holamap;
+                uint16_t first, reserved;
+                if (!holamap_focus_next_route(&browse, 0u, false, &first) ||
+                    !holamap_focus_next_route(&browse, first, true, &reserved) ||
+                    reserved != 0u || !holamap_set_flight_target(&browse) ||
+                    browse.flight_target_index != 0u) {
+                    fprintf(stderr, "Native reserved route browsing failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
                 /* Restore the fixture to exercise cancellation independently. */
                 gs.droids[2].items[4] = ITEM_ID_PLANET_PROBE;
                 gs.captive_discovery_mask = captive_flow_saved_discovery;
