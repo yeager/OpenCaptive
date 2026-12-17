@@ -1047,6 +1047,12 @@ if [ -z "$navigation_ds" ] || [ -z "$source_bank" ]; then
 fi
 export CAPPO_NAVIGATION_DS=$navigation_ds
 
+if [ "${CAPPO_REPORT_RETURN_STATE:-0}" = 1 ]; then
+    echo "CAPPO return state at initial navigation checkpoint (configured DS:$navigation_ds):"
+    python3 tools/check_captive_navigation_phase.py --return-state \
+        "$tmp_dir/out/MEMDUMP.BIN"
+fi
+
 # Capture the original pre-input frame and validate its real target marker.
 if [ -n "$mouse_probe_tsr" ]; then
     printf 'TSRDS:%s\n' "$navigation_ds" >&3
@@ -1633,6 +1639,11 @@ PY
                 }
             fi
             copy_runtime_dump "$tmp_dir/before-land.BIN"
+            if [ "${CAPPO_REPORT_RETURN_STATE:-0}" = 1 ]; then
+                echo "CAPPO return state before LAND (configured navigation DS):"
+                python3 tools/check_captive_navigation_phase.py --return-state \
+                    "$tmp_dir/before-land.BIN"
+            fi
             send_live_scan 49
             tools/check_captive_runtime_transition.py \
                 "$tmp_dir/before-land.BIN" "$tmp_dir/out/MEMDUMP.BIN" "keypad-9 land input"

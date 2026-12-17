@@ -1046,8 +1046,11 @@ return words from the navigation segment and dungeon DGROUP separately. Set
 The output contains state fields only and stays local.
 
 Set `CAPPO_REPORT_RETURN_STATE=1` with `tools/verify_captive_target_route.sh`
-to report the same fields after the landing observation and each authorized
-post-LAND step. Ordered steps still require the authenticated GM handoff.
+to report the same fields at the initial navigation checkpoint, before LAND,
+after the landing observation and at each authorized post-LAND step. The
+configured navigation segment may not be live at the earlier checkpoints.
+Those reports alone cannot establish when the landing records change.
+Ordered steps still require the authenticated GM handoff.
 The observed point-1 run did not pass that gate, so no movement steps ran.
 Its navigation segment and candidate DGROUP contained different state words.
 The candidate DGROUP must be authenticated before treating its words as a
