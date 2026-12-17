@@ -27,6 +27,10 @@ for route in 1 43 108 124; do
         "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check "$route")
     printf '%s\n' "$output"
     if [ "$route" = 1 ]; then
+        printf '%s\n' "$output" | grep -Eq 'Phase-three live return walk verified \([1-9][0-9]* ticks\)' || {
+            echo 'Native live return walk was not verified' >&2
+            exit 1
+        }
         printf '%s\n' "$output" | grep -Eq 'Native point 1 live setup walk verified \([1-9][0-9]* ticks\)' || {
             echo 'Native live setup walk was not verified' >&2
             exit 1

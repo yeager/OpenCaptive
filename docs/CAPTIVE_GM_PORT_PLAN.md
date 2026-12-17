@@ -962,6 +962,9 @@ number of ticks and fails on an unsupported runtime event. Other routes
 without a static path remain reported as such. Set
 `OPEN_CAPTIVE_VERIFY_LIVE_WALK=1` alongside `OPEN_CAPTIVE_VERIFY_SETUP_WALK=1`
 to enable this check in the route-index diagnostic.
+The same option advances the simulation on the phase-three return walk,
+including turns and movement cooldown. The route script requires a positive
+tick count for both first-base walks.
 
 The live loop commits the game tick and spawn mode word together with each
 successful scan. If a scan encounters an unsupported event or fails, both

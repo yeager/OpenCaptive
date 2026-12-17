@@ -3888,6 +3888,38 @@ static bool captive_check_native_carving(const GameState *gs,
 }
 
 /* Walk the generated second map to the return edge. */
+static bool captive_check_phase_three_step(GameState *walk, int dx, int dy,
+    CaptiveDungeonBridge *bridge, CreatureList *actors) {
+    if (!bridge) return game_state_move_party(walk, dx, dy);
+    size_t scratch = 0x0e3fu * 16u + 0xa16cu;
+    if (!captive_runtime_module || scratch >= captive_runtime_module_size) return false;
+    do {
+        CaptiveDungeonRuntimeStep event;
+        if (game_state_captive_runtime_advance_tick(walk, bridge, captive_runtime_module,
+                captive_runtime_module_size, captive_runtime_module[scratch], &event, actors)
+            != CAPTIVE_BRIDGE_DONE) {
+            fprintf(stderr, "Phase-three live walk stopped at (%d,%d), tick %u\n",
+                    walk->party_x, walk->party_y, (unsigned)walk->tick);
+            return false;
+        }
+        game_state_tick_move_cooldown(walk);
+    } while (walk->move_cooldown);
+    Direction facing = dx == 1 ? DIR_EAST : dx == -1 ? DIR_WEST :
+                       dy == 1 ? DIR_SOUTH : DIR_NORTH;
+    int x = walk->party_x + dx, y = walk->party_y + dy;
+    CreatureList saved = creatures;
+    creatures = *actors;
+    SDL_Event input = {0};
+    input.type = SDL_EVENT_KEY_DOWN;
+    input.key.key = SDLK_D;
+    for (unsigned i = 0u; walk->party_dir != facing && i < 4u; ++i)
+        game_handle_input(walk, &input, NULL);
+    input.key.key = SDLK_W;
+    game_handle_input(walk, &input, NULL);
+    creatures = saved;
+    return walk->party_x == x && walk->party_y == y;
+}
+
 static bool captive_check_phase_three_edge(const GameState *gs,
     const CreatureList *actors, const PuzzleList *puzzles) {
     if (!gs || !actors || !puzzles || gs->captive_gm_cx != 0u ||
@@ -3899,6 +3931,18 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         return false;
     GameState *walk = malloc(sizeof(*walk));
     if (!walk) return false;
+    bool live = getenv("OPEN_CAPTIVE_VERIFY_LIVE_WALK") != NULL;
+    uint32_t initial_tick = gs->tick;
+    CaptiveDungeonBridge *bridge = live ? calloc(1u, sizeof(*bridge)) : NULL;
+    CreatureList *moving = live ? malloc(sizeof(*moving)) : NULL;
+    if (live && (!bridge || !moving)) {
+        free(bridge); free(moving); free(walk);
+        return false;
+    }
+    if (live) {
+        *moving = *actors;
+        actors = moving;
+    }
     *walk = *gs;
     int parent[MAP_WIDTH * MAP_HEIGHT], queue[MAP_WIDTH * MAP_HEIGHT];
     int path[MAP_WIDTH * MAP_HEIGHT];
@@ -3941,8 +3985,17 @@ static bool captive_check_phase_three_edge(const GameState *gs,
             if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
                 combat_cell_occupied(actors, 0, x, y)) continue;
             *walk = *gs;
-            returned = game_state_move_party(walk, dx[d], dy[d]) &&
-                game_state_move_party(walk, -dx[d], -dy[d]);
+            if (live) {
+                bool reversible = game_state_move_party(walk, dx[d], dy[d]) &&
+                    game_state_move_party(walk, -dx[d], -dy[d]);
+                *walk = *gs;
+                if (!reversible) continue;
+            }
+            returned = captive_check_phase_three_step(walk, dx[d], dy[d], bridge,
+                            live ? moving : NULL) &&
+                captive_check_phase_three_step(walk, -dx[d], -dy[d], bridge,
+                            live ? moving : NULL);
+            if (live) break;
         }
         ok = returned;
         if (ok) steps = 2u;
@@ -3950,8 +4003,8 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     }
     while (ok && length) {
         int pos = path[--length];
-        ok = game_state_move_party(walk, pos % MAP_WIDTH - walk->party_x,
-                                   pos / MAP_WIDTH - walk->party_y);
+        ok = captive_check_phase_three_step(walk, pos % MAP_WIDTH - walk->party_x,
+            pos / MAP_WIDTH - walk->party_y, bridge, moving);
     }
     if (ok) {
         uint8_t dirty = 0u;
@@ -4055,6 +4108,11 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         }
     }
     if (ok) printf("Phase-three return edge reached in %u steps and saved\n", steps);
+    if (ok && live)
+        printf("Phase-three live return walk verified (%u ticks)\n",
+               (unsigned)(walk->tick - initial_tick));
+    free(bridge);
+    free(moving);
     free(walk);
     return ok;
 }
