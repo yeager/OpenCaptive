@@ -369,6 +369,10 @@ stops with an error so saves cannot be written to the working directory.
 Opening help suspends native orbit animation. Returning to the orbit view
 resumes the animation without advancing through the time spent in help.
 
+If the native dungeon encounters an unsupported event, play pauses at the
+last committed tick. Resume is unavailable at that point. Use F9 to load an
+earlier save or select the available return option to leave the dungeon.
+
 For a full headless integration check, including the start menu and the
 native dungeon's movement and F5/F9 save round-trip, set `OPEN_CAPTIVE_SAVE_DIR`
 so SDL's platform preference path cannot select a real user save. The route

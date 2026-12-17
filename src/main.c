@@ -2254,6 +2254,7 @@ static bool captive_recover_isolated_landing(GameState *gs) {
     captive_isolated_landing = false;
     captive_isolated_orbit_available = false;
     captive_edge_recovery = false;
+    captive_event_pause = false;
     gs->paused = false;
     if (orbit_available) {
         captive_native_flight_active = false;
@@ -2373,6 +2374,7 @@ static bool captive_abandon_dungeon_to_orbit(GameState *gs) {
     captive_isolated_landing = false;
     captive_isolated_orbit_available = false;
     captive_edge_recovery = false;
+    captive_event_pause = false;
     gs->paused = false;
     gs->mode = STATE_ORBIT;
     music_play_for_game(gs, MUSIC_HOLOMAP);
@@ -3045,6 +3047,7 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
 
     captive_native_flight_active = false;
     captive_orbit_arrived = false;
+    captive_event_pause = false;
     automap_restore_captive(automap_state, gs);
     puzzle_init(puzzles);
     music_play_for_game(gs, MUSIC_BASE);
@@ -9581,6 +9584,29 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 162u && !runtime_popup.open) {
                 printf("Native dungeon settings suspension verified\n");
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 163u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 163u && gs.mode == STATE_PAUSE) {
+                /* Simulate a rolled-back unsupported event at the pause UI. */
+                captive_event_pause = true;
+                const SDL_Keycode keys[] = {SDLK_ESCAPE, SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 2u);
+                if (pushed) captive_flow_check_stage = 164u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 164u) {
+                if (gs.mode != STATE_PAUSE || !gs.paused || !captive_event_pause) {
+                    fprintf(stderr, "Unsupported event allowed an unsafe resume\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_event_pause = false;
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 165u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 165u && gs.mode == STATE_GAME) {
+                printf("Native unsupported-event pause recovery verified\n");
                 captive_flow_check_stage = 8u;
                 printf("Flow check: exercising first-base iris through SDL mouse input\n");
             } else if (!captive_continue_check_requested &&
@@ -11861,6 +11887,7 @@ int main(int argc, char *argv[]) {
                                     captive_abandon_confirmation = false;
                                     break;
                                 }
+                                if (captive_event_pause) break;
                                 gs.mode = STATE_GAME;
                                 gs.paused = false;
                                 break;
@@ -11880,6 +11907,7 @@ int main(int argc, char *argv[]) {
                                 if (event.type == SDL_EVENT_KEY_DOWN && event.key.repeat) break;
                                 if (pause_cursor != 3) captive_abandon_confirmation = false;
                                 if (pause_cursor == 0) {
+                                    if (captive_event_pause) break;
                                     gs.mode = STATE_GAME;
                                     gs.paused = false;
                                 } else if (pause_cursor == 1) {
@@ -13143,7 +13171,7 @@ int main(int argc, char *argv[]) {
                     framebuffer[i] = (framebuffer[i] & 0xFF000000)
                         | ((framebuffer[i] & 0xFEFEFE) >> 1);
                 draw_centered(framebuffer, pw, ph, 40, _("PAUSED"), 0xFFFFFFFF, 3);
-                const char *opts[] = {_("RESUME"), _("SETTINGS"), _("QUIT"),
+                const char *opts[] = {captive_event_pause ? _("RESUME UNAVAILABLE") : _("RESUME"), _("SETTINGS"), _("QUIT"),
                     captive_can_recover_landing(&gs)
                         ? (captive_isolated_orbit_available ? _("RETURN TO ORBIT") : _("RETURN TO HOLOMAP"))
                         : (gs.captive_gm_cx == 2u ? _("ABANDON LANDING") : _("ABANDON DUNGEON"))};
@@ -13165,7 +13193,8 @@ int main(int argc, char *argv[]) {
                         draw_centered(framebuffer, pw, ph, 70, event_text, 0xFFFFFF44, 1);
                     }
                     draw_centered(framebuffer, pw, ph, ph - 30,
-                                  _("ESC: RESUME  F6: SLOT"), 0xFFAAAAAA, 1);
+                                  captive_event_pause ? _("LOAD A SAVE OR ABANDON")
+                                                      : _("ESC: RESUME  F6: SLOT"), 0xFFAAAAAA, 1);
                     draw_centered(framebuffer, pw, ph, ph - 15,
                                   _("F5: SAVE  F9: LOAD"), 0xFFAAAAAA, 1);
                 } else draw_centered(framebuffer, pw, ph, ph - 20,
