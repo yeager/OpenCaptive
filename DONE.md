@@ -5432,3 +5432,7 @@ The local native flight sweep is now reproducible with
 route visits, 267652 updates and 2416 save checkpoints. Each checkpoint
 compares resumed updates with uninterrupted flight. This does not verify
 landing or subsequent campaign progression.
+
+The isolated flight checkpoint verifier accepts repeated `--seed` arguments.
+Seeds 0, 1, 22, 30, 42 and 65535 passed 1812 route visits and 14496 save
+checkpoints locally. Landing and campaign progression remain separate checks.

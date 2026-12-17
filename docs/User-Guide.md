@@ -375,6 +375,8 @@ python3 tools/verify_captive_flight_sweep.py build/opencaptive ~/.opencaptive
 
 This checks the current mission seed and compares resumed flight updates with
 uninterrupted flight. It uses an isolated temporary save directory.
+Repeat `--seed` to check multiple mission seeds, for example
+`--seed 0 --seed 42 --seed 65535`.
 
 `OPEN_CAPTIVE_SAVE_DIR` selects a save directory. Missing directories are
 created automatically. If the requested directory cannot be created, startup
