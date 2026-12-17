@@ -930,3 +930,7 @@ Native movement retains the live marker beneath the party when entering a
 tile and restores it on departure. Runtime snapshot version 2 stores this bit
 in the existing header. Version 1 loads use the generated cell's marker as
 a fallback because the previous format omitted the underlay.
+
+The route save check compares the live marker plane and instance bindings
+after loading. It also compares the marker plane after the same movement
+on the original and restored states.

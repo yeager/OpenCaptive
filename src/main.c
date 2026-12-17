@@ -2571,13 +2571,16 @@ static bool captive_route_check_save_roundtrip(
                 const MapCell *b = &restored->levels[0].cells[y][x];
                 ok = a->type == b->type && a->captive_code == b->captive_code &&
                     a->gm_source_type == b->gm_source_type &&
-                    a->gm_selector == b->gm_selector;
+                    a->gm_selector == b->gm_selector &&
+                    (a->flags & 0x80u) == (b->flags & 0x80u);
                 if (!ok) fprintf(stderr, "Native point %u map mismatch at %d,%d\n", index, x, y);
             }
         for (int i = 0; ok && i < creatures->num_creatures; ++i) {
             const Creature *a = &creatures->creatures[i], *b = &actors->creatures[i];
             ok = a->type == b->type && a->x == b->x && a->y == b->y &&
-                a->hp == b->hp && a->active == b->active;
+                a->hp == b->hp && a->active == b->active &&
+                a->captive_group_offset == b->captive_group_offset &&
+                a->captive_group_instance == b->captive_group_instance;
             if (!ok) fprintf(stderr, "Native point %u actor mismatch at %d\n", index, i);
         }
         /* A restored dungeon must retain its movement rules as well as its
@@ -2607,9 +2610,20 @@ static bool captive_route_check_save_roundtrip(
         }
         else if (ok && step_direction >= 0) {
             int d = step_direction;
-            ok = game_state_move_party(restored, dx[d], dy[d]) &&
+            GameState *expected = malloc(sizeof(*expected));
+            if (!expected) ok = false;
+            if (expected) *expected = *gs;
+            ok = ok && game_state_move_party(expected, dx[d], dy[d]) &&
+                game_state_move_party(restored, dx[d], dy[d]) &&
                 restored->party_x == gs->party_x + dx[d] &&
-                restored->party_y == gs->party_y + dy[d];
+                restored->party_y == gs->party_y + dy[d] &&
+                restored->captive_runtime.party_marker_underlay ==
+                    expected->captive_runtime.party_marker_underlay;
+            for (int y = 0; ok && y < MAP_HEIGHT; ++y)
+                for (int x = 0; ok && x < MAP_WIDTH; ++x)
+                    ok = (restored->levels[0].cells[y][x].flags & 0x80u) ==
+                         (expected->levels[0].cells[y][x].flags & 0x80u);
+            free(expected);
         }
         else if (ok && captive_can_recover_landing(gs)) {
             /* Recovery applies only to the original isolated landing.
