@@ -2870,6 +2870,11 @@ static void test_captive_return_requires_waypoint(void) {
     gs->captive_route_index = 1u;
     assert(game_state_relocate_party(gs, x, y));
     assert(game_state_captive_setup_pending(gs));
+    gs->captive_runtime_active = 1u;
+    gs->captive_runtime.return_clock.phase = 4u;
+    assert(!game_state_captive_setup_pending(gs));
+    gs->captive_runtime_active = 0u;
+    gs->captive_runtime.return_clock.phase = 0u;
     assert(!game_state_captive_return_ready(gs));
     assert(game_state_relocate_party(gs, 1, 0));
     assert(!game_state_captive_return_ready(gs));
@@ -2885,9 +2890,11 @@ static void test_captive_return_requires_waypoint(void) {
     assert(gs->captive_runtime.navigation_dirty == 0u);
     gs->party_dir = DIR_NORTH;
     gs->captive_runtime.return_clock.phase = 4u;
-    assert(!game_state_captive_return_ready(gs));
-    assert(!game_state_captive_mark_return_edge(gs));
-    assert(gs->captive_runtime.navigation_dirty == 0u);
+    /* The 700E edge gate checks phase 3, independent of the return clock. */
+    assert(game_state_captive_return_ready(gs));
+    assert(game_state_captive_mark_return_edge(gs));
+    assert(gs->captive_runtime.navigation_dirty == 0xFFu);
+    gs->captive_runtime.navigation_dirty = 0u;
     gs->captive_runtime.return_clock.phase = 0u;
     gs->paused = true;
     assert(!game_state_captive_mark_return_edge(gs));

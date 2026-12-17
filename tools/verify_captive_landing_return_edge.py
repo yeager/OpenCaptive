@@ -49,6 +49,9 @@ def main():
     cpu.hook_add(UC_HOOK_CODE, stop_at_boundary)
     differences = 0
     for (x, y, facing, target, phase, dirty), line in zip(cases, output):
+        # The edge routine does not gate on the independent return clock.
+        return_phase = rng.choice((0, 1, 2, 3, 4, 65535))
+        cpu.mem_write(0x3931E, struct.pack("<H", return_phase))
         for offset, value in ((0x5E80, x), (0x5E82, y), (0x5E7E, target), (0x8CFD, phase)):
             cpu.mem_write(0x30000 + offset, struct.pack("<H", value))
         cpu.mem_write(0x35E84, bytes([facing]))
@@ -58,6 +61,7 @@ def main():
         if not stopped:
             raise ValueError("CAPPO did not reach a return boundary")
         differences += int(line) != cpu.mem_read(0x39297, 1)[0]
+        differences += int.from_bytes(cpu.mem_read(0x3931E, 2), "little") != return_phase
     print(f"Return edge cases={len(cases)}, differences={differences}")
     return int(differences != 0)
 

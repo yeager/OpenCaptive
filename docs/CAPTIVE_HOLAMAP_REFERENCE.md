@@ -1289,10 +1289,10 @@ local return-clock verifier compares all 256 byte values with CAPPO while
 intercepting drawing and interaction callbacks. The subsequent 6EA3
 interaction and the original scrolling composition remain unverified.
 
-The return-edge check rejects phase 4 even when the setup waypoint has
-already been visited. This follows the 4520 phase gate and prevents an
-immediate second return during reentry. A game-state regression test covers
-the visited waypoint and the dirty flag.
+The 4520 setup-waypoint check rejects return-clock phase 4. The separate
+6F5F/700E north-edge interaction checks position, facing and phase 3 without
+testing the return clock. Native return readiness therefore follows the
+published phase-three map selector. A regression test covers both gates.
 
 The 98E3 camera selection now chooses a neighboring position using the
 original byte differences. It skips drawing when neither difference selects

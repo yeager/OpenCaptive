@@ -363,11 +363,8 @@ bool game_state_captive_near_landing(const GameState *gs) {
 bool game_state_captive_return_ready(const GameState *gs) {
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
         gs->current_level != 0) return false;
-    /* CAPPO 4520 rejects the return edge during phase 4 reentry. */
-    if (gs->captive_runtime_active && gs->captive_runtime.return_clock.phase == 4u)
-        return false;
-    /* A visited target does not prove that the setup handoff succeeded.
-     * Selector zero is published only after the native phase-three map is built. */
+    /* CAPPO 6F5F/700E tests the party position, facing and phase 3.
+     * The separate 4520 phase-4 guard applies to the setup waypoint. */
     return gs->captive_gm_cx == 0u && gs->captive_route_index != 0u;
 }
 
