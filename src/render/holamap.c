@@ -201,7 +201,10 @@ static bool holamap_lookup_point(const Holamap *hm, uint16_t *point_index) {
         hm->navigation.y, CAPPO_NAVIGATION_CURSOR_Y, hm->navigation.scale);
     if (hm->navigation_points.reserved_valid &&
         hm->navigation_points.reserved.x == x &&
-        hm->navigation_points.reserved.y == y) return false;
+        hm->navigation_points.reserved.y == y) {
+        *point_index = 0u;
+        return true;
+    }
     for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
         if (hm->navigation_points.set_a[i].x == x &&
             hm->navigation_points.set_a[i].y == y) {
@@ -222,7 +225,7 @@ static bool holamap_lookup_point(const Holamap *hm, uint16_t *point_index) {
 bool holamap_landing_target_under_cursor(const Holamap *hm,
                                           uint16_t *point_index) {
     uint16_t resolved_index;
-    if (!point_index || !holamap_lookup_point(hm, &resolved_index)) return false;
+    if (!point_index || !holamap_lookup_point(hm, &resolved_index) || !resolved_index) return false;
     bool a = resolved_index <= CAPTIVE_NAVIGATION_POINT_A_COUNT;
     size_t i = a ? resolved_index - 1u
                  : resolved_index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u;
@@ -433,7 +436,7 @@ bool holamap_set_flight_target(Holamap *hm) {
      * active after the player has panned the cursor away from its point. */
     hm->flight_target_index = UINT16_MAX;
     uint16_t point_index;
-    if (!holamap_route_point_under_cursor(hm, &point_index)) return false;
+    if (!holamap_route_point_under_cursor(hm, &point_index) || !point_index) return false;
     hm->flight_target_index = point_index;
     hm->focused_discovery = 0u;
     return true;

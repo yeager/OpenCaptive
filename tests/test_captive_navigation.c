@@ -182,6 +182,17 @@ static void test_return_dispatch_boundaries(void) {
     };
     assert(captive_navigation_return_dispatch(&points, &state) == CAPTIVE_RETURN_REENTER);
     assert(state.phase == 1u);
+    state = (CaptiveNavigationReturnState){
+        .dirty = 1u, .phase = 3u, .return_phase = 3u,
+        .point_index = 1u, .marked_count = 9u
+    };
+    assert(captive_navigation_return_dispatch(&points, &state) == CAPTIVE_RETURN_REENTER);
+    assert(state.marked_count == 10u && (points.metadata_a[0].flags & 2u));
+    state.dirty = 1u;
+    state.selector = 2u;
+    state.special_counter = 40u;
+    assert(captive_navigation_return_dispatch(&points, &state) == CAPTIVE_RETURN_RESET);
+    assert(state.marked_count == 0u);
     state.point_index = 151u;
     assert(captive_navigation_return_dispatch(&points, &state) == CAPTIVE_RETURN_INVALID);
 }

@@ -271,9 +271,10 @@ static void test_route_quantization_and_reserved_index(void) {
     points.reserved_valid = true;
     holamap_set_navigation_points(&hm, &points);
     index = UINT16_MAX;
-    assert(!holamap_route_point_under_cursor(&hm, &index));
+    assert(holamap_route_point_under_cursor(&hm, &index) && index == 0u);
     assert(!holamap_landing_target_under_cursor(&hm, &index));
-    assert(index == UINT16_MAX);
+    assert(index == 0u);
+    assert(!holamap_set_flight_target(&hm) && hm.flight_target_index == UINT16_MAX);
 }
 
 static void test_landing_gate_uses_cappo_ddef_projection(void) {
@@ -1261,7 +1262,7 @@ static int lookup_rows(void) {
         hm.navigation.x = (uint16_t)x;
         hm.navigation.y = (uint16_t)y;
         uint16_t resolved = 0;
-        printf("%u\n", holamap_route_point_under_cursor(&hm, &resolved) ? resolved : 0u);
+        printf("%u\n", holamap_route_point_under_cursor(&hm, &resolved) ? resolved : UINT16_MAX);
     }
     return ferror(stdin) ? 1 : 0;
 }

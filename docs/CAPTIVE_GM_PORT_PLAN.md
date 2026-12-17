@@ -1283,9 +1283,18 @@ CAPPO's reveal target lookup returns point zero after the ten ordinary
 marker types. Native probe launch now uses the reserved point for this
 last animation and saves its completion bit. The flow check exercises
 launch, saving mid-animation, restoration and completion. Ordinary route
-selection still excludes point zero, as the recovered lookup does. The
-special destination's landing and subsequent campaign transition remain
+lookup now distinguishes point zero from a missing point, matching CAPPO.
+Native flight still excludes point zero. The original special selection
+checks the marked counter against ten before entering its special path.
+The special destination's landing and subsequent campaign transition remain
 unimplemented.
+
+### Navigation return counter
+
+The native return path retains CAPPO's marked counter across reentry and
+save/load and clears it on a navigation seed reset. Older saves initialize
+the unavailable counter to zero. The route lookup verifier now compares
+reserved and missing points separately against local CAPPO execution.
 
 ### Native defeat recovery
 

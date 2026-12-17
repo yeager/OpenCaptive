@@ -65,7 +65,7 @@ def main():
             struct.pack_into("<HH", table, index * 4, px, py)
             cpu.mem_write(0x393f4, bytes(table))
             result = call(0xda31, [(UC_X86_REG_DX, wx), (UC_X86_REG_BP, wy)])
-            expected.append(result if 1 <= result <= 150 else 0)
+            expected.append(result if result <= 150 else 65535)
             signed = lambda n: n if n < 0x8000 else n - 0x10000
             cases.append(f"{scale} {x} {y} {index} {signed(px)} {signed(py)}\n")
     output = subprocess.check_output([str(args.test_holamap.resolve()), "--lookup"],

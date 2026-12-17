@@ -2308,6 +2308,7 @@ static bool captive_native_commit_reentry(GameState *gs, CreatureList *actors,
             (uint16_t)((continuation.player_y << 8u) | continuation.player_x);
         next->captive_runtime.navigation_dirty = state->dirty;
         next->captive_runtime.special_counter = state->special_counter;
+        next->captive_marked_count = state->marked_count;
     }
     if (ready)
         ready = captive_navigation_points_capture(&next->captive_navigation_snapshot,
@@ -2341,6 +2342,7 @@ static bool captive_native_reenter(GameState *gs, CreatureList *actors,
         .dirty = gs->captive_runtime.navigation_dirty,
         .phase = 3u, .return_phase = 3u, .selector = 0u,
         .special_counter = gs->captive_runtime.special_counter,
+        .marked_count = gs->captive_marked_count,
         .point_index = gs->captive_route_index,
         .seed = (uint16_t)gs->mission_seed
     };
@@ -2372,6 +2374,7 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
         .return_phase = gs->captive_runtime.return_clock.phase,
         .selector = gs->captive_gm_cx,
         .special_counter = gs->captive_runtime.special_counter,
+        .marked_count = gs->captive_marked_count,
         .point_index = gs->captive_route_index, .seed = (uint16_t)gs->mission_seed
     };
     CaptiveNavigationReturnBoundary boundary = captive_navigation_return_dispatch(&points, &state);
@@ -2390,6 +2393,7 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
         if (!captive_navigation_points_capture(&snapshot, map_seed, &points)) return false;
         gs->captive_navigation_snapshot = snapshot;
         gs->mission_seed = state.seed;
+        gs->captive_marked_count = state.marked_count;
         gs->captive_runtime.navigation_dirty = state.dirty;
         gs->captive_runtime.special_counter = state.special_counter;
         gs->captive_runtime.return_clock.phase = state.return_phase;

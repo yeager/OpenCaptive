@@ -204,6 +204,7 @@ typedef struct {
     int         base_id;
     uint32_t    mission_seed;
     uint16_t    captive_discovery_mask; /* CAPPO holomap marker discoveries */
+    uint16_t    captive_marked_count; /* CAPPO navigation counter 92F0 */
     CaptiveNavigationPointSnapshot captive_navigation_snapshot;
     uint32_t    captive_ship_x_16_16, captive_ship_y_16_16;
     uint16_t    captive_ship_heading;

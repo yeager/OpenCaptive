@@ -371,6 +371,9 @@ version 14. It stores the animation position, step vector, remaining count,
 destination viewport, symbol selection and discovery mask in little-endian
 fields. Older OST1 versions remain readable.
 
+OST1 version 16 appends the 16-bit navigation marked counter. Older saves
+initialize this counter to zero because they do not contain it.
+
 OCSV version 14 uses bit 7 of the cell-type byte to retain Captive's
 host-side visited-cell state. The remaining bits hold the cell type. Earlier
 versions have no visited-cell bit and remain readable. Continue and quickload
