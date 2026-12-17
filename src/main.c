@@ -448,6 +448,20 @@ static bool captive_render_orbit_reference(uint32_t *pixels, int width, int heig
     return true;
 }
 
+/* Orbit accepts the same map pan and zoom controls as the holomap. Refresh
+ * its interactive map panel while retaining the surrounding orbit frame. */
+static bool captive_render_native_orbit(uint32_t *pixels, int width, int height) {
+    static uint32_t map_pixels[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+    if (!pixels || width != CAPTIVE_ORIGINAL_WIDTH || height != CAPTIVE_ORIGINAL_HEIGHT ||
+        !captive_render_orbit_reference(pixels, width, height)) return false;
+    if (!holamap_render_navigation_points(&captive_holamap, map_pixels, width, height))
+        return true;
+    for (int y = 35; y < 147; ++y)
+        memcpy(pixels + y * width + 3, map_pixels + y * width + 3,
+               144u * sizeof(*pixels));
+    return true;
+}
+
 static bool captive_dos_memory_matches_landed_frame(const uint8_t *memory) {
     return captive_dos_memory_matches_frame(
         memory, captive_landed_dungeon_reference,
@@ -8620,6 +8634,30 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                /* Check the interactive map panel independently of the
+                 * surrounding authenticated orbit frame. */
+                static uint32_t composed[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+                static uint32_t map_panel[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+                Holamap saved_map = captive_holamap;
+                while (captive_holamap.navigation.scale) holamap_zoom_in(&captive_holamap);
+                bool panel_ok = holamap_render_navigation_points(&captive_holamap, map_panel,
+                        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT) &&
+                    captive_render_native_orbit(composed, CAPTIVE_ORIGINAL_WIDTH,
+                                                CAPTIVE_ORIGINAL_HEIGHT);
+                for (int y = 0; panel_ok && y < CAPTIVE_ORIGINAL_HEIGHT; ++y)
+                    for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x) {
+                        int at = y * CAPTIVE_ORIGINAL_WIDTH + x;
+                        uint32_t expected = x >= 3 && x < 147 && y >= 35 && y < 147
+                            ? map_panel[at] : orbit_pixels[at];
+                        if (composed[at] != expected) { panel_ok = false; break; }
+                    }
+                captive_holamap = saved_map;
+                if (!panel_ok) {
+                    fprintf(stderr, "Native orbit map panel composition failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
                 if (captive_holamap.ship_world_x_16_16 !=
                         captive_native_flight.ship_x_16_16 ||
                     captive_holamap.ship_world_y_16_16 !=
@@ -12185,7 +12223,7 @@ int main(int argc, char *argv[]) {
                 else
                 {
                     memset(framebuffer, 0, sizeof(framebuffer));
-                    (void)captive_render_orbit_reference(framebuffer,
+                    (void)captive_render_native_orbit(framebuffer,
                         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                     /* Use the same gate as the LAND input path. */
                     uint16_t landing_index;

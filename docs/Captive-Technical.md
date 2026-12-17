@@ -3945,3 +3945,13 @@ differ, while the return targets match. Basic wall geometry matched in the
 sample investigated. The completed-map differences remain unresolved. The
 command exits nonzero when differences occur. Keep all original executables
 and game data outside the repository.
+
+### Native orbit map panel
+
+The native orbit view composites the current holomap panel into the orbit
+reference frame when the point renderer supports the current view. Pan and
+zoom therefore refresh the selectable map area. The surrounding frame remains
+reference-based. Unsupported point views retain the reference panel. This
+composition has not been verified against a complete original orbit frame
+sequence. The native flow check compares the panel and surrounding pixels
+against their respective inputs.
