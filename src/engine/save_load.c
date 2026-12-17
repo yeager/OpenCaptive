@@ -1122,6 +1122,29 @@ static bool valid_creature_position(const GameState *gs, int level, int x, int y
            captive_gm_is_wall_spawn_cell(&gs->levels[level].cells[y][x]);
 }
 
+/* A scheduled native actor can occupy its authenticated source cell even
+ * when that surface blocks party movement. Require the live group binding
+ * and original translated cell to agree before accepting this position. */
+static bool valid_actor_position(const GameState *gs, const Creature *actor) {
+    if (!gs || !actor) return false;
+    if (valid_creature_position(gs, actor->level, actor->x, actor->y)) return true;
+    if (!gs->captive_runtime_active || !actor->active || !actor->captive_group_offset ||
+        actor->level != 0 || actor->x < 0 || actor->x >= MAP_WIDTH ||
+        actor->y < 0 || actor->y >= MAP_HEIGHT) return false;
+    const MapCell *cell = &gs->levels[0].cells[actor->y][actor->x];
+    CaptiveGmSpawnGroup group;
+    uint8_t species;
+    if (cell->type != CELL_WALL || (cell->captive_code & 0x7fu) != 0x26u ||
+        cell->gm_source_type == UINT16_MAX || !valid_gm_source_metadata(cell, false) ||
+        !captive_dungeon_schedule_group_at(&gs->captive_runtime.schedule,
+            actor->captive_group_offset, &group, &species) ||
+        !captive_dungeon_schedule_instance_species(&gs->captive_runtime.schedule,
+            actor->captive_group_offset, actor->captive_group_instance, &species) ||
+        species != (unsigned)actor->type) return false;
+    return actor->x == (group.packed_position & 255u) &&
+           actor->y == (group.packed_position >> 8u);
+}
+
 static bool valid_creature_runtime_state(const Creature *c) {
     return c && c->speed >= 0 && c->speed <= 60 && c->range >= 0 &&
            c->range <= 7 && c->cooldown >= 0 && c->cooldown <= 60 &&
@@ -1277,7 +1300,7 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
             c->level < 0 || c->level >= gs->num_levels || c->hp < 0 ||
             c->hp_max < 0 || c->hp > c->hp_max || c->damage_min < 0 ||
             c->damage_max < c->damage_min || c->defense < 0 ||
-            !valid_creature_position(gs, c->level, c->x, c->y) ||
+            !valid_actor_position(gs, c) ||
             !valid_creature_runtime_state(c) ||
             !valid_creature_placement(creatures, i, gs->current_level,
                                        gs->party_x, gs->party_y,
@@ -1855,8 +1878,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
             for (int x = 0; x < MAP_WIDTH; ++x)
                 if (!valid_gm_cell_for_save(restored, level, x, y)) LOAD_FAIL();
     for (int i = 0; i < restored_creatures.num_creatures; ++i)
-        if (!valid_creature_position(restored, restored_creatures.creatures[i].level,
-                restored_creatures.creatures[i].x, restored_creatures.creatures[i].y) ||
+        if (!valid_actor_position(restored, &restored_creatures.creatures[i]) ||
             !valid_creature_placement(&restored_creatures, i, restored->current_level,
                 restored->party_x, restored->party_y, restored->captive_runtime_active == 1u))
             LOAD_FAIL();

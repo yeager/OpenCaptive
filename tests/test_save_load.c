@@ -2449,6 +2449,29 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(captive_dungeon_runtime_init(&saved.captive_runtime, work, clock,
                                         &slots, 17u, 1u));
     saved.captive_runtime_active = 1u;
+    /* A bound native actor may stand on a blocked translated surface.
+     * The same position without its group binding must remain invalid. */
+    {
+        Creature *actor = &creatures.creatures[0];
+        MapCell *cell = &saved.levels[0].cells[actor->y][actor->x];
+        MapCell original = *cell;
+        uint16_t selector = 0u;
+        while (selector < 255u && captive_gm_translate_cell(0x27u, 0u, selector) != 0x26u)
+            ++selector;
+        assert(captive_gm_translate_cell(0x27u, 0u, selector) == 0x26u);
+        cell->type = CELL_WALL;
+        cell->captive_code = 0x26u;
+        cell->gm_source_type = 0x27u;
+        cell->gm_selector = selector;
+        assert(save_game(&saved, &creatures, &puzzles, save_path));
+        test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        uint16_t offset = actor->captive_group_offset;
+        actor->captive_group_offset = 0u;
+        assert(!save_game(&saved, &creatures, &puzzles, save_path));
+        actor->captive_group_offset = offset;
+        *cell = original;
+    }
     saved.captive_runtime.party_marker_underlay = true;
     saved.captive_runtime.return_clock = (CaptiveNavigationReturnClock){2u, 9u};
     saved.captive_runtime.return_position = 0x0a0bu;

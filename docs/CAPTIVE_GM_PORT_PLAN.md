@@ -1424,3 +1424,9 @@ Route 44 failed setup and routes 55, 83, 127 and 140 failed the live return
 walk. The original and native generator work buffers differed for the
 parameters reached during the route 44 setup. This remains an open
 verification gap.
+
+A subsequent save validation fix accepts a blocked surface of code 0x26 only
+for a live actor whose group, instance, species and position match the native
+schedule and whose cell retains valid GM provenance. This brought seed 1
+return verification to nine of ten routes. Route 44 still fails during setup.
+The seed 0 audit remains at seven of ten live return walks.
