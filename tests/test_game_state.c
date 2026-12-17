@@ -2556,6 +2556,16 @@ static void test_captive_openable_door_exit(void) {
     assert(game_state_captive_open_door(gs));
     assert(door->type == CELL_FLOOR && door->captive_code == 0x93u);
     assert(game_state_can_move_party(gs, 1, 0));
+    /* A live marker remains after opening and prevents entry until cleared. */
+    gs->captive_runtime_active = 1u;
+    door->type = CELL_DOOR;
+    door->flags |= 0x80u;
+    assert(!game_state_can_enter_after_opening_door(gs, 1, 0));
+    assert(game_state_captive_open_door(gs));
+    assert(!game_state_can_move_party(gs, 1, 0));
+    door->flags &= (uint8_t)~0x80u;
+    assert(game_state_can_move_party(gs, 1, 0));
+    gs->captive_runtime_active = 0u;
     door->type = CELL_DOOR;
     door->captive_code = 0x91u;
     assert(!game_state_can_enter_after_opening_door(gs, 1, 0));

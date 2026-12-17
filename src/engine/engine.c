@@ -501,7 +501,7 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
     return true;
 }
 
-bool game_state_can_enter_after_opening_door(const GameState *gs, int dx, int dy) {
+static bool captive_door_faces_step(const GameState *gs, int dx, int dy) {
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->current_level < 0 ||
         gs->current_level >= gs->num_levels || gs->num_levels > MAX_LEVELS ||
         dx < -1 || dx > 1 || dy < -1 || dy > 1 ||
@@ -523,12 +523,21 @@ bool game_state_can_enter_after_opening_door(const GameState *gs, int dx, int dy
            (cell->captive_code & 3u) == captive_raw_direction(facing);
 }
 
+bool game_state_can_enter_after_opening_door(const GameState *gs, int dx, int dy) {
+    if (!captive_door_faces_step(gs, dx, dy)) return false;
+    const MapCell *cell = &gs->levels[gs->current_level]
+        .cells[gs->party_y + dy][gs->party_x + dx];
+    /* Opening changes the door type, while the live marker still blocks
+     * movement. A marked door therefore cannot serve as an immediate exit. */
+    return !gs->captive_runtime_active || !(cell->flags & 0x80u);
+}
+
 bool game_state_captive_open_door(GameState *gs) {
     if (!gs || gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST)
         return false;
     static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
     int sx = dx[gs->party_dir], sy = dy[gs->party_dir];
-    if (!game_state_can_enter_after_opening_door(gs, sx, sy)) return false;
+    if (!captive_door_faces_step(gs, sx, sy)) return false;
     gs->levels[gs->current_level].cells[gs->party_y + sy][gs->party_x + sx].type =
         CELL_FLOOR;
     return true;

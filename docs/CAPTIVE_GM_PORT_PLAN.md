@@ -1022,6 +1022,10 @@ A save/load regression test exercises all four door facings before and after
 opening and stepping through the door. It uses synthetic, internally consistent
 GM metadata to isolate persistence from procedural placement.
 
+Exit checks also account for the live marker on a door. Opening remains
+available from the encoded side, but the marked cell cannot be entered until
+the marker clears. The game-state test covers both states.
+
 ### Auxiliary map marking during movement
 
 CAPPO at 659F marks the auxiliary byte under the party and its in-bounds
