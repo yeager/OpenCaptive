@@ -30,6 +30,7 @@ void game_state_init(GameState *gs, GameType type, int mission) {
     if (!gs) return;
     if (mission < 1) mission = 1;
     memset(gs, 0, sizeof(*gs));
+    gs->captive_setup_x = gs->captive_setup_y = -1;
     mark_gm_source_unknown_levels(gs->levels, MAX_LEVELS);
     gs->game_type = type;
     gs->mode = STATE_MENU;
@@ -110,6 +111,7 @@ bool game_state_new_mission_seeded(GameState *gs, int mission, uint32_t seed) {
     gs->captive_gm_bx = 0;
     gs->captive_gm_cx = 0;
     gs->captive_gm_dx = 0;
+    gs->captive_setup_x = gs->captive_setup_y = -1;
     gs->current_level = 0;
 
     /* Find base entrance x on floor 0 row 0 */
@@ -209,6 +211,9 @@ static bool new_captive_mission_with_gm(
         free(generated);
         return false;
     }
+    int setup_x = -1, setup_y = -1;
+    if (cx == 2u)
+        (void)captive_gm_dungeon_waypoint(&params, &setup_x, &setup_y);
     gs->levels[0] = *generated;
     free(generated);
     gs->num_levels = 1;
@@ -219,6 +224,8 @@ static bool new_captive_mission_with_gm(
     gs->captive_gm_cx = cx;
     gs->captive_gm_dx = dx;
     gs->captive_return_target = return_target;
+    gs->captive_setup_x = (int16_t)setup_x;
+    gs->captive_setup_y = (int16_t)setup_y;
     gs->captive_route_index = 0u;
     captive_step_records_init(&gs->captive_step_records);
 
@@ -335,7 +342,10 @@ bool game_state_captive_near_landing(const GameState *gs) {
 
 bool game_state_captive_return_ready(const GameState *gs) {
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
-        gs->current_level != 0 || gs->captive_gm_cx != 2u) return false;
+        gs->current_level != 0) return false;
+    /* Phase 3 is entered by the setup handoff and can reach the return edge. */
+    if (gs->captive_gm_cx == 0u) return gs->captive_route_index != 0u;
+    if (gs->captive_gm_cx != 2u) return false;
     /* CAPPO 4520 promotes setup phase 1 (GM selector 2) to phase 3
      * only after reaching its target. The visited flag survives saves.
      * Other setup modes require their own transition events. */
@@ -350,6 +360,32 @@ bool game_state_captive_return_ready(const GameState *gs) {
          gs->party_y >= 0 && gs->party_y < MAP_HEIGHT &&
          captive_navigation_arrived(1u, 0u, (uint16_t)gs->party_x,
              (uint16_t)gs->party_y, (uint16_t)x, (uint16_t)y));
+}
+
+bool game_state_captive_setup_pending(const GameState *gs) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
+        gs->current_level != 0 || !gs->captive_route_index ||
+        gs->captive_setup_x < 0 || gs->captive_setup_y < 0) return false;
+    CaptiveNavigationGmHandoff current = {gs->captive_gm_ax, gs->captive_gm_bx,
+        gs->captive_gm_cx, gs->captive_gm_dx}, next;
+    return captive_navigation_setup_handoff(1u, 0u, (uint16_t)gs->party_x,
+        (uint16_t)gs->party_y, (uint16_t)gs->captive_setup_x,
+        (uint16_t)gs->captive_setup_y, gs->captive_route_index, &current, &next);
+}
+
+bool game_state_captive_advance_setup(GameState *gs) {
+    if (!game_state_captive_setup_pending(gs)) return false;
+    CaptiveNavigationGmHandoff current = {gs->captive_gm_ax, gs->captive_gm_bx,
+        gs->captive_gm_cx, gs->captive_gm_dx}, next;
+    if (!captive_navigation_setup_handoff(1u, 0u, (uint16_t)gs->party_x,
+            (uint16_t)gs->party_y, (uint16_t)gs->captive_setup_x,
+            (uint16_t)gs->captive_setup_y, gs->captive_route_index, &current, &next))
+        return false;
+    uint16_t route = gs->captive_route_index;
+    if (!new_captive_mission_with_gm(gs, gs->mission, next.ax, next.bx,
+                                     next.cx, next.dx, false)) return false;
+    gs->captive_route_index = route;
+    return true;
 }
 
 bool game_state_relocate_party(GameState *gs, int x, int y) {

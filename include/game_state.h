@@ -188,6 +188,8 @@ typedef struct {
     uint16_t    captive_gm_dx;
     /* Reconstructed from GM's copied boundary word, not the landing position. */
     uint16_t    captive_return_target;
+    /* Derived from GM's setup header and reconstructed when loading. */
+    int16_t     captive_setup_x, captive_setup_y;
     uint16_t    captive_route_index; /* Recovered from GM words on load. */
     CaptiveStepRecords captive_step_records;
 
@@ -307,6 +309,9 @@ bool game_state_move_party(GameState *gs, int dx, int dy);
 bool game_state_relocate_party(GameState *gs, int x, int y);
 /* Whether the generated dungeon's first waypoint has been visited. */
 bool game_state_captive_return_ready(const GameState *gs);
+/* Advance the phase-1 setup at its target using the next GM handoff. */
+bool game_state_captive_setup_pending(const GameState *gs);
+bool game_state_captive_advance_setup(GameState *gs);
 /* True only at or cardinally adjacent to the generated landing marker. */
 bool game_state_captive_near_landing(const GameState *gs);
 /* Drop a carried probe on the space holomap. Returns the revealed marker type. */

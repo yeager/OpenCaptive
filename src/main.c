@@ -4774,6 +4774,30 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                  * the position before the step. */
                 (void)game_state_relocate_party(gs, pre_move_x, pre_move_y);
             }
+            if (!captive_live_session_active && game_state_captive_setup_pending(gs)) {
+                /* CAPPO regenerates the map at the setup target. Stage the
+                 * replacement and its entities before changing the live game. */
+                GameState *next = malloc(sizeof(*next));
+                CreatureList next_creatures;
+                combat_init(&next_creatures);
+                bool ready = next != NULL;
+                if (ready) {
+                    *next = *gs;
+                    ready = game_state_captive_advance_setup(next) &&
+                        combat_import_captive_gm_entities_checked(next, &next_creatures) ==
+                            CAPTIVE_IMPORT_OK;
+                }
+                if (ready) {
+                    *gs = *next;
+                    creatures = next_creatures;
+                    if (automap_state) automap_init(automap_state);
+                    puzzle_init(&puzzles);
+                    free(next);
+                    return;
+                }
+                free(next);
+                msg_push(_("Unable to load the next dungeon phase."), 0xFFFFFF44);
+            }
             /* A teleporter may move the party while resolving the step.
              * All post-movement effects must use the actual landing cell,
              * not the cell that triggered the move. */

@@ -974,3 +974,18 @@ selector 0 (AX 0..9, BX 0..149, DX 0). Run the map verifier with
 verifier with `--landing-sweep --sweep-cx 0 --all-iris` also matches the
 copied iris table and return word for the 150 first-world cases. Other input
 domains and the runtime phase transition still require verification.
+
+### Setup phase transition
+
+The native setup handoff now models CAPPO's 4520 arrival gate and CA03
+selector choice. The local `verify_captive_setup_handoff.py` comparison checks
+1,000 cases against the original instructions up to the GM execution boundary.
+The engine can generate the phase-3 map with the resulting selector and retain
+the selected route across a native save/load. The game loop stages the map and
+entity import before committing either to the active game.
+
+The integrated transition currently stops when the existing entity importer
+encounters multi-instance groups. This occurs on the first world in the tested
+phase-3 map. The original schedules these records over time. Its runtime
+schedule and object effects still need integration before this transition can
+be considered playable. The failed import leaves the previous map intact.

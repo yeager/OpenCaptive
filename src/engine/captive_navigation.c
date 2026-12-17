@@ -155,6 +155,22 @@ bool captive_navigation_gm_mode(uint16_t phase, uint16_t point_index,
     return true;
 }
 
+bool captive_navigation_setup_handoff(
+    uint16_t phase, uint16_t return_phase, uint16_t player_x, uint16_t player_y,
+    uint16_t target_x, uint16_t target_y, uint16_t point_index,
+    const CaptiveNavigationGmHandoff *current, CaptiveNavigationGmHandoff *next) {
+    if (!current || !next || current->cx != 2u || !point_index ||
+        point_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT ||
+        !captive_navigation_arrived(phase, return_phase, player_x, player_y,
+                                   target_x, target_y)) return false;
+    uint16_t effective_phase, selector;
+    if (!captive_navigation_gm_mode(3u, point_index, &effective_phase, &selector) ||
+        effective_phase != 3u) return false;
+    *next = *current;
+    next->cx = selector;
+    return true;
+}
+
 bool captive_navigation_gm_handoff(
     const CaptiveNavigationSurfaceSelection *selection,
     CaptiveNavigationGmHandoff *handoff) {
@@ -184,15 +200,15 @@ bool captive_navigation_handoff_matches_route(
     const CaptiveNavigationPointSets *points,
     const CaptiveNavigationGmHandoff *handoff, uint16_t i) {
     if (!points || !handoff || !i || i > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT ||
-        (handoff->cx != 2u && handoff->cx != 6u)) return false;
+        (handoff->cx != 0u && handoff->cx != 2u && handoff->cx != 6u)) return false;
     const CaptiveNavigationPointMetadata *marker =
         i <= CAPTIVE_NAVIGATION_POINT_A_COUNT
             ? &points->metadata_a[i - 1u]
             : &points->metadata_b[i - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u];
     CaptiveNavigationSurfaceSelection selection;
     CaptiveNavigationGmHandoff candidate;
-    /* The saved child selector preserves the action even if the marker
-     * flags have since changed. */
+    /* Selector 0 follows a phase-1 selector-2 handoff at the setup target.
+     * The saved selector preserves the original action after marker changes. */
     return captive_navigation_surface_selection(handoff->dx, i, 0u,
                marker->type, handoff->cx == 6u ? 2u : 0u, &selection) &&
            captive_navigation_gm_handoff(&selection, &candidate) &&

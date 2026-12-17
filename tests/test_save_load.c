@@ -1740,6 +1740,34 @@ static void test_captive_waypoint_round_trip(void) {
     assert(game_state_captive_return_ready(&loaded));
 }
 
+static void test_captive_setup_phase_round_trip(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
+    saved.captive_route_index = 1u;
+    assert(game_state_relocate_party(&saved, saved.captive_setup_x, saved.captive_setup_y));
+    assert(game_state_captive_advance_setup(&saved));
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.captive_gm_cx == 0u && loaded.captive_route_index == 1u);
+    assert(loaded.party_x == saved.party_x && loaded.party_y == saved.party_y);
+    assert(!game_state_captive_setup_pending(&loaded));
+    for (int y = 0; y < MAP_HEIGHT; ++y) {
+        for (int x = 0; x < MAP_WIDTH; ++x) {
+            const MapCell *a = &saved.levels[0].cells[y][x];
+            const MapCell *b = &loaded.levels[0].cells[y][x];
+            assert(a->type == b->type && a->captive_code == b->captive_code &&
+                   a->captive_aux == b->captive_aux &&
+                   a->gm_source_type == b->gm_source_type &&
+                   a->gm_selector == b->gm_selector &&
+                   a->captive_iris_index == b->captive_iris_index);
+        }
+    }
+}
+
 static void test_v13_save_compatibility(void) {
     static GameState saved, loaded;
     CreatureList creatures = {0}, loaded_creatures = {0};
@@ -1762,6 +1790,7 @@ static void test_v13_save_compatibility(void) {
 
 int main(void) {
     test_captive_waypoint_round_trip();
+    test_captive_setup_phase_round_trip();
     test_save_preserves_other_writers_temporary_file();
     test_v13_save_compatibility();
     test_save_header_identifies_dungeon_continue();

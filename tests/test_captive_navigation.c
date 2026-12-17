@@ -82,6 +82,17 @@ static void test_return_dispatch_boundaries(void) {
     assert(captive_navigation_return_dispatch(&points, &state) == CAPTIVE_RETURN_INVALID);
 }
 
+static void test_setup_handoff(void) {
+    CaptiveNavigationGmHandoff current = {11u, 150u, 2u, 1u}, next = {0};
+    assert(!captive_navigation_setup_handoff(1, 0, 22, 21, 22, 22, 1, &current, &next));
+    assert(!captive_navigation_setup_handoff(1, 4, 22, 22, 22, 22, 1, &current, &next));
+    assert(!captive_navigation_setup_handoff(2, 0, 22, 22, 22, 22, 1, &current, &next));
+    assert(!captive_navigation_setup_handoff(1, 0, 22, 22, 22, 22, 0, &current, &next));
+    assert(captive_navigation_setup_handoff(1, 0, 22, 22, 22, 22, 1, &current, &next));
+    assert(next.ax == 11u && next.bx == 150u && next.cx == 0u && next.dx == 1u);
+    assert(!captive_navigation_setup_handoff(1, 0, 22, 22, 22, 22, 1, &next, &current));
+}
+
 static void test_arrow_centres(void) {
     assert(captive_navigation_direction_at(226, 74) == CAPTIVE_NAV_UP);
     assert(captive_navigation_direction_at(226, 114) == CAPTIVE_NAV_DOWN);
@@ -459,6 +470,11 @@ static void test_handoff_route(void) {
             assert(captive_navigation_gm_handoff(&selection, &handoff));
             assert(captive_navigation_handoff_route(&points, &handoff, &restored));
             assert(restored == i);
+            if (handoff.cx == 2u) {
+                handoff.cx = 0u;
+                assert(captive_navigation_handoff_route(&points, &handoff, &restored));
+                assert(restored == i);
+            }
             handoff.cx = 7u;
             assert(!captive_navigation_handoff_route(&points, &handoff, &restored));
         }
@@ -630,6 +646,7 @@ int main(void) {
     test_landing_event_gate();
     test_return_marker_and_seed();
     test_return_dispatch_boundaries();
+    test_setup_handoff();
     test_arrow_centres();
     test_original_action_centres();
     test_edges_and_gaps();

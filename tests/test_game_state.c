@@ -2453,6 +2453,30 @@ static void test_captive_return_requires_waypoint(void) {
     free(gs);
 }
 
+static void test_captive_setup_transition(void) {
+    static GameState gs;
+    game_state_init(&gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&gs, 1, 0, 0, 2, 0));
+    gs.captive_route_index = 1u;
+    gs.droids[0].energy = 123;
+    assert(!game_state_captive_setup_pending(&gs));
+    assert(!game_state_captive_advance_setup(&gs));
+    assert(game_state_relocate_party(&gs, gs.captive_setup_x, gs.captive_setup_y));
+    assert(game_state_captive_setup_pending(&gs));
+    assert(game_state_captive_advance_setup(&gs));
+    assert(gs.captive_gm_cx == 0u && gs.captive_route_index == 1u &&
+           gs.droids[0].energy == 123 && gs.party_y == 0);
+    CreatureList entities;
+    combat_init(&entities);
+    /* Phase 3 contains mixed multi-instance groups. The current entity
+     * importer rejects them atomically until the runtime scheduler is wired. */
+    assert(combat_import_captive_gm_entities_checked(&gs, &entities) ==
+           CAPTIVE_IMPORT_MULTIPLE_INSTANCES);
+    assert(entities.num_creatures == 0);
+    assert(!game_state_captive_setup_pending(&gs));
+    assert(!game_state_captive_advance_setup(&gs));
+}
+
 static void test_captive_landing_recovery_uses_generated_position(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs);
@@ -2553,6 +2577,7 @@ int main(void) {
     test_captive_probe_discovery();
     test_captive_landing_recovery_uses_generated_position();
     test_captive_return_requires_waypoint();
+    test_captive_setup_transition();
     test_captive_landing_uses_gm_marker();
     test_captive_landing_preserves_campaign_and_handoff();
     test_captive_party_marker_follows_successful_steps();

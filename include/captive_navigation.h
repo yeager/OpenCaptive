@@ -123,6 +123,13 @@ typedef struct {
     uint16_t ax, bx, cx, dx;
 } CaptiveNavigationGmHandoff;
 
+/* CAPPO 4520 promotes a phase-1 setup at its target and invokes GM again.
+ * The selected point and world words remain unchanged during this handoff. */
+bool captive_navigation_setup_handoff(
+    uint16_t phase, uint16_t return_phase, uint16_t player_x, uint16_t player_y,
+    uint16_t target_x, uint16_t target_y, uint16_t point_index,
+    const CaptiveNavigationGmHandoff *current, CaptiveNavigationGmHandoff *next);
+
 /* CAPPO 6524 writes these words before entering setup at 54FD.
  * The caller handles that setup and the subsequent position update. */
 typedef struct {
