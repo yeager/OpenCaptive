@@ -5347,6 +5347,10 @@ Losing window focus or minimizing now cancels the disk dialog and any pending
 overwrite confirmation. The native dungeon pauses on focus loss. The SDL flow
 check verifies cancellation and resumes from the pause screen.
 
+Continue now excludes each failed slot while looking for a replacement,
+allowing retries across all eleven save slots. The normal menu selection is
+refreshed if every attempt fails.
+
 The landing audit can compare failed static setup paths against the local
 original movement graph. A multi-seed audit found both a matching unreachable
 static waypoint and separate live-event boundaries. These remain unverified

@@ -677,7 +677,7 @@ static bool save_file_is_newer(const struct stat *candidate,
     return save_file_mtime_fraction(candidate) > save_file_mtime_fraction(previous);
 }
 
-void start_menu_check_saves(StartMenu *menu) {
+static void start_menu_scan_saves(StartMenu *menu, unsigned excluded) {
     if (!menu) return;
     /* A save can be overwritten in the same slot between menu visits. */
     ++save_preview_generation;
@@ -685,6 +685,7 @@ void start_menu_check_saves(StartMenu *menu) {
     menu->captive_save_slot = -1;
     struct stat newest = {0};
     for (int slot = 0; slot < 10; ++slot) {
+        if (excluded & (1u << slot)) continue;
         char path[SAVE_DIRECTORY_MAX + 64];
         struct stat st;
         char leaf[64];
@@ -701,7 +702,8 @@ void start_menu_check_saves(StartMenu *menu) {
     }
     char path[SAVE_DIRECTORY_MAX + 64];
     struct stat unnumbered;
-    if (save_path_for_read(menu->save_directory, "opencaptive.sav", path,
+    if (!(excluded & (1u << 10)) &&
+        save_path_for_read(menu->save_directory, "opencaptive.sav", path,
                            sizeof(path)) &&
         stat(path, &unnumbered) == 0 && S_ISREG(unnumbered.st_mode) &&
         (!menu->captive_save_exists || save_file_is_newer(&unnumbered, &newest)) &&
@@ -709,11 +711,14 @@ void start_menu_check_saves(StartMenu *menu) {
         menu->captive_save_exists = true;
         menu->captive_save_slot = -1;
     }
-    save_path_for_read(menu->save_directory, "liberation.sav", path,
-                       sizeof(path));
-    FILE *f = fopen(path, "rb");
+    FILE *f = save_path_for_read(menu->save_directory, "liberation.sav", path,
+                                 sizeof(path)) ? fopen(path, "rb") : NULL;
     menu->liberation_save_exists = (f != NULL);
     if (f) fclose(f);
+}
+
+void start_menu_check_saves(StartMenu *menu) {
+    start_menu_scan_saves(menu, 0u);
 }
 
 /* Cycle through valid saves on demand. The normal scan still selects the
@@ -739,9 +744,11 @@ bool start_menu_load_captive_save(StartMenu *menu, GameState *gs,
                                   int *loaded_slot, bool *used_fallback) {
     if (!menu || !gs || !creatures || !puzzles || !loaded_slot || !used_fallback)
         return false;
-    for (unsigned attempt = 0; attempt < 2u; ++attempt) {
-        if (!menu->captive_save_exists) return false;
+    unsigned excluded = 0u;
+    for (unsigned attempt = 0; attempt < 11u; ++attempt) {
+        if (!menu->captive_save_exists) break;
         int slot = menu->captive_save_slot;
+        if (slot < -1 || slot >= 10) break;
         char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
         if (slot >= 0 && slot < 10)
             snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", slot);
@@ -753,9 +760,11 @@ bool start_menu_load_captive_save(StartMenu *menu, GameState *gs,
             *used_fallback = attempt > 0u;
             return true;
         }
-        start_menu_check_saves(menu);
-        if (menu->captive_save_slot == slot) break;
+        excluded |= 1u << (slot < 0 ? 10 : slot);
+        start_menu_scan_saves(menu, excluded);
     }
+    /* Restore the normal menu view after exhausting the candidates. */
+    start_menu_check_saves(menu);
     return false;
 }
 

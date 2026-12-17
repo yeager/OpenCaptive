@@ -400,6 +400,15 @@ int main(void) {
            restored_game.mode == STATE_ORBIT &&
            restored_game.captive_saved_orbit_valid &&
            restored_game.captive_saved_orbit.route_index == 42u);
+    /* A stale invalid selection must leave the loaded state untouched and
+       restore the menu's normal scan results. */
+    menu.captive_save_slot = 100;
+    loaded_slot = -2;
+    used_fallback = false;
+    assert(!start_menu_load_captive_save(&menu, &restored_game,
+        &restored_creatures, &restored_puzzles, &loaded_slot, &used_fallback));
+    assert(loaded_slot == -2 && !used_fallback && menu.captive_save_slot == 9 &&
+           restored_game.mode == STATE_ORBIT);
     assert(chdir(cwd) == 0);
     const char *test_saves[] = {
         "opencaptive.sav", "opencaptive_slot2.sav",
