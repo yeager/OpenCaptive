@@ -1974,36 +1974,50 @@ static void test_v13_save_compatibility(void) {
 
 static void test_live_passage_cell_round_trip(void) {
     static GameState saved, loaded;
-    CreatureList creatures = {0}, loaded_creatures = {0};
-    PuzzleList puzzles = {0}, loaded_puzzles = {0};
-    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
-    assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
-    MapCell *passage = NULL;
-    int px = -1, py = -1;
-    for (int y = 0; y < MAP_HEIGHT && !passage; ++y)
-        for (int x = 0; x < MAP_WIDTH; ++x) {
-            MapCell *cell = &saved.levels[0].cells[y][x];
-            if (cell->type == CELL_FLOOR && x != saved.party_x && y != saved.party_y) {
-                passage = cell; px = x; py = y; break;
+    for (unsigned variant = 0u; variant < 4u; ++variant) {
+        CreatureList creatures = {0}, loaded_creatures = {0};
+        PuzzleList puzzles = {0}, loaded_puzzles = {0};
+        test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+        assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
+        CaptiveGmWork *work = malloc(sizeof(*work));
+        assert(work);
+        captive_gm_generate(work, 0u, 0u, 2u, 0u);
+        CaptiveCappoPlacementSlots slots;
+        assert(captive_cappo_placement_reset(&slots, 0u));
+        assert(captive_dungeon_runtime_init(&saved.captive_runtime, work,
+            (CaptiveSpawnClock){0}, &slots, 0u, 0u));
+        saved.captive_runtime_active = 1u;
+        free(work);
+        MapCell *passage = NULL;
+        int px = -1, py = -1;
+        for (int y = 0; y < MAP_HEIGHT && !passage; ++y)
+            for (int x = 0; x < MAP_WIDTH; ++x) {
+                MapCell *cell = &saved.levels[0].cells[y][x];
+                if (cell->type == CELL_FLOOR && x != saved.party_x && y != saved.party_y) {
+                    passage = cell; px = x; py = y; break;
+                }
             }
-        }
-    assert(passage);
-    /* Supply a GM input that translates to the passage code. The generated
-     * fixture need not contain this uncommon tile. */
-    passage->gm_source_type = 0x0024u;
-    passage->gm_selector = 1u;
-    passage->captive_code = captive_gm_translate_cell(0x24u, 0u, 1u);
-    assert(passage->captive_code == 0x22u);
-    uint8_t original = passage->captive_code;
-    passage->captive_code = (uint8_t)(original - 2u);
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
-    test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
-    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
-    assert(loaded.levels[0].cells[py][px].captive_code == passage->captive_code);
-    assert(loaded.levels[0].cells[py][px].gm_source_type == passage->gm_source_type);
-    /* Other changes to the authenticated low bits remain invalid. */
-    passage->captive_code = (uint8_t)(original - 4u);
-    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+        assert(passage);
+        /* Supply a GM input that translates to the passage code. The generated
+         * fixture need not contain this uncommon tile. */
+        passage->gm_source_type = (variant & 1u) ? 0x232cu : 0x0024u;
+        passage->gm_selector = 1u;
+        passage->captive_code = captive_gm_translate_cell(
+            (uint8_t)passage->gm_source_type, (uint8_t)(passage->gm_source_type >> 8u), 1u);
+        assert(passage->captive_code == (0x22u + (variant & 1u)));
+        if (variant & 2u) passage->flags |= 0x80u;
+        uint8_t original = passage->captive_code;
+        passage->captive_code = (uint8_t)(original - 2u);
+        assert(save_game(&saved, &creatures, &puzzles, save_path));
+        test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        assert(loaded.levels[0].cells[py][px].captive_code == passage->captive_code);
+        assert(loaded.levels[0].cells[py][px].gm_source_type == passage->gm_source_type);
+        assert((loaded.levels[0].cells[py][px].flags & 0x80u) == (passage->flags & 0x80u));
+        /* Other changes to the authenticated low bits remain invalid. */
+        passage->captive_code = (uint8_t)(original - 4u);
+        assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    }
 }
 
 static void test_dungeon_runtime_round_trip(void) {
