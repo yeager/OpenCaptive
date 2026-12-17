@@ -1306,3 +1306,12 @@ generated GM work buffer. An invalid waypoint or allocation failure rejects
 the staged handoff before the active map changes. Tests compare the map,
 entry, return target and waypoint with the separate query for both landing
 and ordinary entry.
+
+### Navigation while the window is unfocused
+
+Native flight, orbit and probe reveal suspend while the window is unfocused
+or minimized. The host timestamp is refreshed during suspension so returning
+to the window does not replay elapsed background time. The SDL flow check
+injects focus loss during flight, verifies the flight state remains unchanged,
+then restores focus and continues through landing. Timing within the measured
+74 ms cadence remains an approximation of the original runtime.

@@ -7538,6 +7538,8 @@ int main(int argc, char *argv[]) {
     uint64_t native_dungeon_next_ms = 0;
     uint64_t native_input_generation = captive_input_reset_generation;
     bool native_wait_for_key_release = false;
+    bool native_navigation_focus_lost = false;
+    bool native_navigation_minimized = false;
     struct {
         bool active, dragged;
         int x, y, applied_x, applied_y;
@@ -8029,8 +8031,31 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 2u &&
                        gs.mode == STATE_SPACE_FLIGHT) {
+                SDL_Event lost = {0};
+                lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+                pushed = SDL_PushEvent(&lost);
+                if (pushed) captive_flow_check_stage = 146u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 146u && native_navigation_focus_lost) {
+                captive_flow_saved_flight = captive_native_flight;
                 captive_flow_check_cancel_start_ms = SDL_GetTicks();
-                captive_flow_check_stage = 30u;
+                captive_flow_check_stage = 147u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 147u &&
+                       SDL_GetTicks() - captive_flow_check_cancel_start_ms >= 250u) {
+                if (!captive_flight_states_equal(&captive_flow_saved_flight,
+                                                &captive_native_flight)) {
+                    fprintf(stderr, "Native flight advanced while unfocused\n");
+                    running = false; exit_status = 1; break;
+                }
+                SDL_Event gained = {0};
+                gained.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
+                pushed = SDL_PushEvent(&gained);
+                if (pushed) {
+                    captive_flow_check_cancel_start_ms = SDL_GetTicks();
+                    captive_flow_check_stage = 30u;
+                    printf("Native flight focus suspension verified\n");
+                }
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 30u &&
                        gs.mode == STATE_SPACE_FLIGHT &&
@@ -8215,7 +8240,9 @@ int main(int argc, char *argv[]) {
                     break;
                 }
                 const SDL_Keycode keys[] = {SDLK_ESCAPE};
-                pushed = captive_flow_push_keys(keys, 1u);
+                SDL_Event gained = {0};
+                gained.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
+                pushed = SDL_PushEvent(&gained) && captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 54u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 54u &&
@@ -8941,10 +8968,13 @@ int main(int argc, char *argv[]) {
          * and reached phase 6 at native model update 424. Use the measured
          * 74 ms average cadence; intermediate timing/state parity is still
          * unverified and can vary with DOSBox-X's frame pacing. */
-        if ((captive_native_flight_active && gs.mode == STATE_SPACE_FLIGHT) ||
-            (captive_orbit_arrived && !captive_live_session_active &&
-             !captive_disk_dialog.open &&
-             gs.mode == STATE_ORBIT)) {
+        bool native_flight_surface =
+            (captive_native_flight_active && gs.mode == STATE_SPACE_FLIGHT) ||
+            (captive_orbit_arrived && !captive_live_session_active && gs.mode == STATE_ORBIT);
+        if (native_flight_surface && (native_navigation_focus_lost ||
+            native_navigation_minimized || gs.paused || captive_disk_dialog.open)) {
+            captive_native_flight_update_ms = SDL_GetTicks();
+        } else if (native_flight_surface) {
             unsigned ticks = captive_navigation_flight_ticks_due(
                 &captive_native_flight_update_ms, SDL_GetTicks());
             while (ticks-- > 0u) {
@@ -8990,6 +9020,14 @@ int main(int argc, char *argv[]) {
                 running = false;
                 break;
             }
+            if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
+                native_navigation_focus_lost = true;
+            else if (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED)
+                native_navigation_focus_lost = false;
+            else if (event.type == SDL_EVENT_WINDOW_MINIMIZED)
+                native_navigation_minimized = true;
+            else if (event.type == SDL_EVENT_WINDOW_RESTORED)
+                native_navigation_minimized = false;
 
             /* A native dungeon must stop immediately when its window loses
              * focus. Release held controls before the next simulation frame. */
@@ -10662,6 +10700,7 @@ int main(int argc, char *argv[]) {
         }
         if (captive_native_reveal.active) {
             if (gs.mode != STATE_HOLAMAP || gs.paused || captive_disk_dialog.open ||
+                native_navigation_focus_lost || native_navigation_minimized ||
                 runtime_popup.open)
                 captive_reveal_update_ms = SDL_GetTicks();
             else
