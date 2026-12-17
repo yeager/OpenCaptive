@@ -239,6 +239,17 @@ static bool captive_native_route_check(GameState *gs,
                                        Automap *automap_state,
                                        CreatureList *creatures,
                                        PuzzleList *puzzles);
+static bool captive_flow_help_pixels(const uint32_t *pixels) {
+    unsigned title = 0u, body = 0u;
+    for (int y = 5; y < 25; ++y)
+        for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x)
+            if (pixels[y * CAPTIVE_ORIGINAL_WIDTH + x] == 0xFFFFFF44u) ++title;
+    for (int y = 30; y < 165; ++y)
+        for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x)
+            if (pixels[y * CAPTIVE_ORIGINAL_WIDTH + x] == 0xFFCCCCCCu) ++body;
+    return title > 10u && body > 20u;
+}
+
 static bool captive_flow_push_keys(const SDL_Keycode *keys, size_t count) {
     for (size_t i = 0; i < count; ++i) {
         SDL_Event event = {0};
@@ -7156,6 +7167,7 @@ int main(int argc, char *argv[]) {
     float native_map_wheel_remainder = 0.0f;
     GameStateMode native_map_wheel_mode = STATE_MENU;
     unsigned captive_flow_check_stage = 0;
+    bool captive_flow_help_orbit_checked = false;
     uint16_t captive_flow_expected_browse = 0u;
     Holamap captive_flow_before_browse;
     CaptiveDosNavigationState captive_flow_saved_navigation = {0};
@@ -7350,6 +7362,20 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 1u &&
                        gs.mode == STATE_HOLAMAP) {
+                const SDL_Keycode keys[] = {SDLK_H};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 140u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 140u && gs.mode == STATE_HELP) {
+                if (help_return_mode != STATE_HOLAMAP || !captive_flow_help_pixels(framebuffer)) {
+                    fprintf(stderr, "Holomap help rendering failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_SPACE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 141u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 141u && gs.mode == STATE_HOLAMAP) {
                 pushed = captive_flow_push_canvas_click(&renderer, 87.5f, 83.5f);
                 if (pushed) captive_flow_check_stage = 10u;
             } else if (!captive_continue_check_requested &&
@@ -7726,6 +7752,26 @@ int main(int argc, char *argv[]) {
                 const SDL_Keycode keys[] = {SDLK_KP_7};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 21u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 21u && gs.mode == STATE_ORBIT &&
+                       !captive_flow_help_orbit_checked) {
+                const SDL_Keycode keys[] = {SDLK_H};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 142u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 142u && gs.mode == STATE_HELP) {
+                if (help_return_mode != STATE_ORBIT || !captive_flow_help_pixels(framebuffer)) {
+                    fprintf(stderr, "Orbit help rendering failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_SPACE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 143u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 143u && gs.mode == STATE_ORBIT) {
+                captive_flow_help_orbit_checked = true;
+                captive_flow_check_stage = 21u;
+                continue;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 21u &&
                        gs.mode == STATE_ORBIT) {
