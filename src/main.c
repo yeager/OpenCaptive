@@ -7422,8 +7422,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
     int ny = gs->party_y + dy;
     if (nx >= 0 && nx < MAP_WIDTH && ny >= 0 && ny < MAP_HEIGHT) {
         CellType cell = lvl->cells[ny][nx].type;
-        if (!combat_cell_occupied(&creatures, gs->current_level, nx, ny) &&
-            game_state_move_party(gs, dx, dy)) {
+        if (game_state_move_party_guarded(gs, dx, dy, puzzle_destination_occupied, &creatures)) {
             {
                 int total_weight = 0;
                 int leg_damage = 0;

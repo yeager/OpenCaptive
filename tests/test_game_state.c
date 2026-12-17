@@ -25,6 +25,11 @@ static int generator_count(const GameState *gs) {
     return count;
 }
 
+static bool test_link_destination_blocked(const void *context, int level, int x, int y) {
+    const int *blocked_x = context;
+    return blocked_x && level == 0 && x == *blocked_x && y == 12;
+}
+
 static void test_captive_generated_link_step(void) {
     GameState *gs = calloc(1u, sizeof(*gs));
     assert(gs);
@@ -48,6 +53,19 @@ static void test_captive_generated_link_step(void) {
     assert(x == 20 && y == 12 && gs->captive_runtime.links[0] == 11u);
     game_state_captive_step_endpoint(gs, 10, 10, &x, &y);
     assert(x == 10 && y == 10);
+    int blocked_x = 20;
+    assert(!game_state_move_party_guarded(gs, 1, 0, test_link_destination_blocked, &blocked_x));
+    assert(gs->party_x == 10 && gs->party_y == 10 && gs->captive_runtime.links[0] == 11u);
+    assert(destination->captive_code == 0x20u && destination->flags == 0u &&
+           !gs->captive_runtime.map_carved);
+    blocked_x = -1;
+    assert(game_state_move_party_guarded(gs, 1, 0, test_link_destination_blocked, &blocked_x));
+    assert(game_state_relocate_party(gs, 10, 10));
+    memcpy(gs->captive_runtime.links, record, sizeof(record));
+    destination->captive_code = 0x20u;
+    gs->captive_runtime.map_carved = false;
+    destination->flags = 0u;
+    source->flags = 0u;
     assert(game_state_move_party(gs, 1, 0));
     assert(gs->party_x == 20 && gs->party_y == 12);
     assert(destination->captive_code == 0u && (destination->flags & 0x80u));

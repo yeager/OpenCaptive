@@ -1386,3 +1386,10 @@ The live walk now uses the same transactional transition tick as the game.
 Carving reads the bridge supplied to that tick, so isolated diagnostics use
 their own generated map header without changing the live bridge. The
 first-base carving check verifies rollback and a 452-tick reentry simulation.
+
+### Occupied linked destinations
+
+Interactive movement checks both the stepped cell and the linked destination
+for an occupied position before committing a step. A blocked link remains
+available for a later attempt. The game-state test covers rejection and a
+subsequent successful traversal.

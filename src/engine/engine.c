@@ -615,7 +615,19 @@ void game_state_captive_step_endpoint(const GameState *gs, int x, int y,
 }
 
 bool game_state_move_party(GameState *gs, int dx, int dy) {
+    return game_state_move_party_guarded(gs, dx, dy, NULL, NULL);
+}
+
+bool game_state_move_party_guarded(GameState *gs, int dx, int dy,
+    bool (*blocked)(const void *context, int level, int x, int y), const void *context) {
     if (!game_state_can_move_party(gs, dx, dy)) return false;
+    if (blocked) {
+        int x = gs->party_x + dx, y = gs->party_y + dy, end_x, end_y;
+        game_state_captive_step_endpoint(gs, x, y, &end_x, &end_y);
+        if (blocked(context, gs->current_level, x, y) ||
+            ((end_x != x || end_y != y) &&
+             blocked(context, gs->current_level, end_x, end_y))) return false;
+    }
     if (!game_state_relocate_party(gs, gs->party_x + dx, gs->party_y + dy))
         return false;
     if (gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active) return true;
