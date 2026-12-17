@@ -1492,3 +1492,10 @@ updates. It does not establish that the setup waypoint is reachable in live
 play. For seed 65535 routes 59 and 113, 8,000 in-bounds directional checks per
 route matched CAPPO with identical reachable regions. Both original static
 graphs exclude the waypoint. Live behavior remains unverified for these routes.
+
+### Native automap synchronization
+
+Landing, setup and reentry rebuild the automap from the generated level's
+visibility bytes. Movement updates it even when the overlay is hidden. The
+SDL flow check verifies the visited cells before opening the minimap and
+continues through save/load with the overlay enabled.

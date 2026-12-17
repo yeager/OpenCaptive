@@ -2402,7 +2402,7 @@ static bool captive_native_advance_setup(GameState *gs, CreatureList *actors,
         *gs = *next;
         *actors = next_actors;
         puzzle_init(level_puzzles);
-        if (map) automap_init(map);
+        if (map) automap_restore_captive(map, gs);
         if (gs->captive_gm_cx == 0u && !captive_native_landing_has_exit(gs, actors) &&
             captive_can_abandon_dungeon(gs))
             msg_push(_("Passage blocked. Pause to return to orbit."), 0xFFFFFF44);
@@ -2456,7 +2456,7 @@ static bool captive_native_commit_reentry(GameState *gs, CreatureList *actors,
         *gs = *next;
         *actors = next_actors;
         puzzle_init(level_puzzles);
-        if (map) automap_init(map);
+        if (map) automap_restore_captive(map, gs);
         captive_holamap.navigation_points = *points;
         captive_isolated_landing = false;
         captive_isolated_orbit_available = false;
@@ -3045,7 +3045,7 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
 
     captive_native_flight_active = false;
     captive_orbit_arrived = false;
-    automap_init(automap_state);
+    automap_restore_captive(automap_state, gs);
     puzzle_init(puzzles);
     music_play_for_game(gs, MUSIC_BASE);
     captive_update_landing_recovery(gs, creatures, true);
@@ -7497,6 +7497,8 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
     if (nx >= 0 && nx < MAP_WIDTH && ny >= 0 && ny < MAP_HEIGHT) {
         CellType cell = lvl->cells[ny][nx].type;
         if (game_state_move_party_guarded(gs, dx, dy, puzzle_destination_occupied, &creatures)) {
+            if (gs->game_type == GAME_CAPTIVE && automap_state)
+                automap_restore_captive(automap_state, gs);
             {
                 int total_weight = 0;
                 int leg_damage = 0;
@@ -9605,9 +9607,14 @@ int main(int argc, char *argv[]) {
                        gs.party_x == 22 && gs.party_y == 21 &&
                        captive_iris_is_open(
                            gs.levels[gs.current_level].cells[21][22].type)) {
-                /* Rebuild the overlay from the dungeon's persistent visit flags
-                 * after several real input events, including an open iris. */
-                automap_init(&automap_state);
+                /* The map must already reflect movement while the overlay
+                 * was hidden, including the step through the iris. */
+                if (!automap_is_visited(&automap_state, 0, 23, 18) ||
+                    !automap_is_visited(&automap_state, 0, 22, 20) ||
+                    !automap_is_visited(&automap_state, 0, 22, 21)) {
+                    fprintf(stderr, "Native automap was not updated during movement\n");
+                    running = false; exit_status = 1; break;
+                }
                 custom.automap = true;
                 custom.minimap = false;
                 const SDL_Keycode keys[] = {SDLK_F8};
