@@ -413,16 +413,6 @@ static bool captive_dos_memory_has_arrived_route(const uint8_t *memory) {
 
 static void captive_holamap_reset(GameState *gs);
 
-static void automap_restore_captive(Automap *map, const GameState *gs) {
-    automap_init(map);
-    if (!map || !gs || gs->game_type != GAME_CAPTIVE ||
-        gs->num_levels < 0 || gs->num_levels > MAX_LEVELS) return;
-    for (int level = 0; level < gs->num_levels; ++level)
-        for (int y = 0; y < MAP_HEIGHT; ++y)
-            for (int x = 0; x < MAP_WIDTH; ++x)
-                if (gs->levels[level].cells[y][x].flags & MAP_CELL_FLAG_VISITED)
-                    automap_mark(map, level, x, y);
-}
 
 static void captive_accept_live_frame(GameState *gs,
                                       const uint8_t *memory) {
@@ -9662,12 +9652,13 @@ int main(int argc, char *argv[]) {
         if (custom.minimap && gs.current_level >= 0 &&
                 gs.current_level < gs.num_levels && gs.num_levels <= MAX_LEVELS) {
                 const DungeonLevel *mlvl = &gs.levels[gs.current_level];
-                if (custom.automap && gs.game_type == GAME_CAPTIVE)
+                if (gs.game_type == GAME_CAPTIVE)
                     automap_sync_captive_level(&automap_state, mlvl);
                 minimap_render(framebuffer, frame_width, frame_height,
                                mlvl, gs.party_x, gs.party_y, gs.party_dir,
                                custom.reveal_map ? NULL :
-                               (custom.automap ? automap_state.visited : NULL),
+                               ((custom.automap || gs.game_type == GAME_CAPTIVE)
+                                   ? automap_state.visited : NULL),
                                &custom);
             }
 

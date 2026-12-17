@@ -1002,3 +1002,10 @@ partially entered panel can be completed after loading.
 The iris input API also requires a valid imported index. An unindexed panel
 cannot silently use the first-base combination. Callers with an explicitly
 supplied sequence can use the separate sequence API.
+
+### Native minimap visibility
+
+The optional minimap uses the native visited-cell flags even when the
+custom automap option is disabled. Unvisited cells remain hidden unless
+`reveal_map` is enabled. Loading reconstructs the automap from saved flags
+and clears stale entries from the previous session.

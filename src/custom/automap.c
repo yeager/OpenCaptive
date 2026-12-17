@@ -22,6 +22,18 @@ void automap_sync_captive_level(Automap *am, const DungeonLevel *level) {
                 (level->cells[y][x].flags & MAP_CELL_FLAG_VISITED) != 0;
 }
 
+void automap_restore_captive(Automap *am, const GameState *gs) {
+    if (!am) return;
+    automap_init(am);
+    if (!gs || gs->game_type != GAME_CAPTIVE ||
+        gs->num_levels < 0 || gs->num_levels > MAX_LEVELS) return;
+    for (int level = 0; level < gs->num_levels; ++level)
+        for (int y = 0; y < MAP_HEIGHT; ++y)
+            for (int x = 0; x < MAP_WIDTH; ++x)
+                if (gs->levels[level].cells[y][x].flags & MAP_CELL_FLAG_VISITED)
+                    automap_mark(am, level, x, y);
+}
+
 bool automap_is_visited(const Automap *am, int level, int x, int y) {
     if (!am) return false;
     if (level < 0 || level >= MAX_LEVELS) return false;

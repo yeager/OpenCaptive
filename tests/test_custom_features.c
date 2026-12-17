@@ -175,6 +175,22 @@ static void test_automap(void) {
     level.level = MAX_LEVELS;
     automap_sync_captive_level(&am, &level);
     assert(automap_is_visited(&am, 2, 3, 4));
+
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    gs.num_levels = 2;
+    gs.levels[0].cells[8][7].flags = MAP_CELL_FLAG_VISITED;
+    gs.levels[1].cells[4][3].flags = MAP_CELL_FLAG_VISITED;
+    automap_restore_captive(&am, &gs);
+    assert(automap_is_visited(&am, 0, 7, 8));
+    assert(automap_is_visited(&am, 1, 3, 4));
+    assert(!automap_is_visited(&am, 2, 3, 4));
+    assert(!automap_is_visited(&am, 0, 5, 10));
+    gs.num_levels = MAX_LEVELS + 1;
+    automap_restore_captive(&am, &gs);
+    assert(!automap_is_visited(&am, 0, 7, 8));
+    automap_restore_captive(NULL, &gs);
 }
 
 static void test_reverb(void) {
