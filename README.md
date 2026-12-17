@@ -48,6 +48,8 @@ convenience zooms to a selectable point. During probe selection, Tab still
 cycles the carried probes.
 Press H in the native holomap or orbit view for controls. Press any key to
 return to the same view.
+The native dungeon pauses when the game window loses focus or is minimized.
+Resume from the pause menu after returning to the window.
 Native flight advances at the measured 74 ms cadence. After a long host stall,
 it discards excess pending ticks to keep the interface responsive.
 Press P in the native holomap to select a carried planet probe, then

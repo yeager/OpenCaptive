@@ -7168,6 +7168,8 @@ int main(int argc, char *argv[]) {
     GameStateMode native_map_wheel_mode = STATE_MENU;
     unsigned captive_flow_check_stage = 0;
     bool captive_flow_help_orbit_checked = false;
+    bool captive_flow_focus_checked = false;
+    uint32_t captive_flow_focus_tick = 0u;
     uint16_t captive_flow_expected_browse = 0u;
     Holamap captive_flow_before_browse;
     CaptiveDosNavigationState captive_flow_saved_navigation = {0};
@@ -7917,6 +7919,28 @@ int main(int argc, char *argv[]) {
                     printf("Flow check: selecting the original LAND-LEV0 point\n");
                 }
             } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 3u && gs.mode == STATE_GAME &&
+                       !captive_flow_focus_checked) {
+                SDL_Event lost = {0};
+                lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+                captive_flow_focus_tick = gs.tick;
+                pushed = SDL_PushEvent(&lost);
+                if (pushed) captive_flow_check_stage = 144u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 144u && gs.mode == STATE_PAUSE) {
+                if (!gs.paused || gs.tick != captive_flow_focus_tick) {
+                    fprintf(stderr, "Native focus pause advanced the dungeon\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 145u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 145u && gs.mode == STATE_GAME && !gs.paused) {
+                captive_flow_focus_checked = true;
+                captive_flow_check_stage = 3u;
+                continue;
+            } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 3u &&
                        gs.mode == STATE_GAME && gs.num_levels > 0) {
                 if (!captive_native_view_check(&gs, &atlas, true)) {
@@ -8630,6 +8654,22 @@ int main(int argc, char *argv[]) {
             if (event.type == SDL_EVENT_QUIT) {
                 running = false;
                 break;
+            }
+
+            /* A native dungeon must stop immediately when its window loses
+             * focus. Release held controls before the next simulation frame. */
+            if ((event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+                 event.type == SDL_EVENT_WINDOW_MINIMIZED) &&
+                gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active &&
+                gs.mode == STATE_GAME && !gs.paused && !captive_live_session_active) {
+                memcpy(pause_background, framebuffer, sizeof(pause_background));
+                pause_cursor = 0;
+                gs.mode = STATE_PAUSE;
+                gs.paused = true;
+                native_pan_held = CAPTIVE_NAV_ACTION_NONE;
+                native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
+                native_wait_for_key_release = true;
+                continue;
             }
 
             if (captive_disk_dialog.open) {
