@@ -1,6 +1,7 @@
 /* Native movement classifications for the optional local CAPPO oracle. */
 #include "captive_gm_translate.h"
 #include "game_state.h"
+#include "captive_navigation.h"
 #include "sha256.h"
 #include <errno.h>
 #include <stdio.h>
@@ -25,6 +26,11 @@ int main(int argc, char **argv) {
             if (!game_state_new_captive_mission_with_gm_params(
                     &gs, 1, params[0], params[1], 2u, params[2]) ||
                 !game_state_relocate_party(&gs, gs.captive_setup_x, gs.captive_setup_y)) return 2;
+            CaptiveNavigationReentryState continuation = {0};
+            captive_navigation_finish_reentry(&continuation, (uint16_t)gs.party_x,
+                                               (uint16_t)gs.party_y);
+            gs.captive_runtime.return_clock.phase = continuation.return_phase;
+            gs.captive_runtime.return_clock.countdown = continuation.countdown;
         } else {
             if (!game_state_new_captive_mission_at_landing(
                     &gs, 1, params[0], params[1], 2u, params[2])) return 2;
@@ -38,7 +44,8 @@ int main(int argc, char **argv) {
         sha256_digest(map, sizeof(map), digest);
         printf("%d %d %u %u ", gs.party_x, gs.party_y, (unsigned)gs.party_dir, gs.captive_gm_cx);
         for (unsigned i = 0u; i < sizeof(digest); ++i) printf("%02x", digest[i]);
-        putchar('\n');
+        printf(" %u %u\n", gs.captive_runtime.return_clock.phase,
+               gs.captive_runtime.return_clock.countdown);
         return 0;
     }
     if (argc == 2 && !strcmp(argv[1], "--setup-facing")) {

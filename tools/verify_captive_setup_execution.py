@@ -109,7 +109,10 @@ def main():
         pos = [int.from_bytes(cpu.mem_read(base + off, 2), "little")
                for off in (0x5e80, 0x5e82, 0x5e84)]
         digest = hashlib.sha256(cpu.mem_read(base + 0x7cb3, 2048)).hexdigest()
-        expected = [*map(str, pos), "2" if args.reentry else "0", digest]
+        return_clock = [int.from_bytes(cpu.mem_read(base + off, 2), "little")
+                        for off in (0x931e, 0x931c)]
+        expected = [*map(str, pos), "2" if args.reentry else "0", digest,
+                    *map(str, return_clock)]
         native = subprocess.check_output(
             [str(args.helper.resolve()), "--reentry-result" if args.reentry else "--setup-result",
              str(ax), str(bx), str(dx)],

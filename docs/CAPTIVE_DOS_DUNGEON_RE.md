@@ -1060,7 +1060,7 @@ game now displays the pause-menu recovery hint.
 
 `verify_captive_setup_execution.py` executes the local CAPPO setup transition
 and runs local GM at the DOS EXEC boundary. It compares the final position,
-facing and map digest with the native generator. Run it with `--reentry` to
+facing, return clock and map digest with the native generator. Run it with `--reentry` to
 exercise the return continuation at `6500` as well. The native continuation
 also resets facing south after GM, as the original does. Graphics allocation
 and display initialization are skipped by the oracle. Both paths matched for
