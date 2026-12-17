@@ -2436,6 +2436,22 @@ static bool captive_native_iris_click(GameState *gs, int canvas_x, int canvas_y,
     return true;
 }
 
+/* Replay the same viewport hit test as a real click in the current state. */
+static void captive_replay_apply(GameState *gs, Automap *map, const ReplayInput *input) {
+    int x, y, map_x, map_y;
+    unsigned corner;
+    if (captive_replay_decode_iris(input->action, input->param, &x, &y)) {
+        bool accepted;
+        if (viewport_iris_button_at(gs, x, y, &map_x, &map_y, &corner))
+            (void)captive_native_iris_click(gs, x, y, map_x, map_y, corner, &accepted);
+        return;
+    }
+    SDL_Event control = {0};
+    control.type = SDL_EVENT_KEY_DOWN;
+    control.key.key = captive_replay_decode_key(input->action);
+    if (control.key.key != SDLK_UNKNOWN) game_handle_input(gs, &control, map);
+}
+
 static bool captive_native_can_pass_iris(GameState *gs, int dx, int dy) {
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->current_level < 0 ||
         gs->current_level >= gs->num_levels || gs->current_level >= MAX_LEVELS ||
@@ -4678,13 +4694,26 @@ static bool captive_check_first_base_walk(const GameState *gs,
     uint16_t record = index ? (uint16_t)((((index - 1u) & 15u) << 12u) |
                                          ((index - 1u) >> 4u)) : 0u;
     ok = ok && index && captive_iris_sequence_from_record(record, code);
+    GameState *replayed = ok ? malloc(sizeof(*replayed)) : NULL;
+    if (!replayed) ok = false;
+    if (replayed) *replayed = *walk;
     for (unsigned i = 0; ok && i < 4u; ++i) {
         int canvas_x, canvas_y;
         bool accepted = false;
         ok = captive_iris_canvas_point(walk, iris_x, iris_y, code[i], &canvas_x, &canvas_y) &&
             captive_native_iris_click(walk, canvas_x, canvas_y, iris_x, iris_y, code[i],
                                       &accepted) && accepted;
+        ReplayInput input = {0};
+        if (ok) {
+            ok = captive_replay_encode_iris(canvas_x, canvas_y, &input.action, &input.param);
+            if (ok) {
+                captive_replay_apply(replayed, NULL, &input);
+                ok = memcmp(&walk->levels[0].cells[iris_y][iris_x],
+                            &replayed->levels[0].cells[iris_y][iris_x], sizeof(MapCell)) == 0;
+            }
+        }
     }
+    free(replayed);
     int entry_dx = iris_x - walk->party_x, entry_dy = iris_y - walk->party_y;
     if (ok)
         ok = game_state_move_party(walk, entry_dx, entry_dy) &&
@@ -10019,8 +10048,14 @@ int main(int argc, char *argv[]) {
                             map_y >= 0 && map_y < MAP_HEIGHT) {
                             if (gs.levels[gs.current_level].cells[map_y][map_x].captive_iris_index) {
                                 bool accepted = false;
-                                (void)captive_native_iris_click(&gs, (int)canvas_x,
+                                bool clicked = captive_native_iris_click(&gs, (int)canvas_x,
                                     (int)canvas_y, map_x, map_y, corner, &accepted);
+                                if (clicked && custom.replay_record) {
+                                    uint8_t action, param;
+                                    if (captive_replay_encode_iris((int)canvas_x, (int)canvas_y,
+                                                                  &action, &param))
+                                        replay_record_input(&replay, gs.tick, action, param);
+                                }
                                 const MapCell *iris =
                                     &gs.levels[gs.current_level].cells[map_y][map_x];
                                 if (!accepted)
@@ -11114,11 +11149,7 @@ int main(int argc, char *argv[]) {
                 if (custom.replay_playback) {
                     const ReplayInput *input;
                     while ((input = replay_next(&replay, gs.tick)) != NULL) {
-                        SDL_Event control = {0};
-                        control.type = SDL_EVENT_KEY_DOWN;
-                        control.key.key = captive_replay_decode_key(input->action);
-                        if (control.key.key != SDLK_UNKNOWN)
-                            game_handle_input(&gs, &control, &automap_state);
+                        captive_replay_apply(&gs, &automap_state, input);
                     }
                     if (gs.mode != STATE_GAME || gs.paused) break;
                 }
@@ -11638,12 +11669,7 @@ int main(int argc, char *argv[]) {
                         gs.mode == STATE_GAME) {
                         const ReplayInput *input;
                         while ((input = replay_next(&replay, gs.tick)) != NULL) {
-                            SDL_Event replay_event;
-                            memset(&replay_event, 0, sizeof(replay_event));
-                            replay_event.type = SDL_EVENT_KEY_DOWN;
-                            replay_event.key.key = captive_replay_decode_key(input->action);
-                            if (replay_event.key.key != SDLK_UNKNOWN)
-                                game_handle_input(&gs, &replay_event, &automap_state);
+                            captive_replay_apply(&gs, &automap_state, input);
                             popup_apply_cheats(&gs);
                         }
                     }

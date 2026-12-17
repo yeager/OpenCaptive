@@ -1,4 +1,5 @@
 #include "captive_keyboard.h"
+#include "opencaptive.h"
 #include <assert.h>
 
 int main(void) {
@@ -58,6 +59,20 @@ int main(void) {
     }
     assert(captive_replay_decode_key(255) == SDLK_UNKNOWN);
     assert(!captive_replay_encode_key(SDLK_F5, &(uint8_t){0}));
+    for (int y = CAPTIVE_VIEWPORT_Y; y < CAPTIVE_VIEWPORT_Y + CAPTIVE_VIEWPORT_HEIGHT; ++y) {
+        for (int x = CAPTIVE_VIEWPORT_X; x < CAPTIVE_VIEWPORT_X + CAPTIVE_VIEWPORT_WIDTH; ++x) {
+            uint8_t action, param;
+            int decoded_x, decoded_y;
+            assert(captive_replay_encode_iris(x, y, &action, &param));
+            assert(captive_replay_decode_iris(action, param, &decoded_x, &decoded_y));
+            assert(decoded_x == x && decoded_y == y);
+            assert(captive_replay_decode_key(action) == SDLK_UNKNOWN);
+        }
+    }
+    assert(!captive_replay_encode_iris(CAPTIVE_VIEWPORT_X - 1, CAPTIVE_VIEWPORT_Y,
+                                       &(uint8_t){0}, &(uint8_t){0}));
+    assert(!captive_replay_decode_iris(0xBFu, 0xFFu, &(int){0}, &(int){0}));
+    assert(!captive_replay_decode_iris(1u, 0u, &(int){0}, &(int){0}));
     SDL_Quit();
     return 0;
 }
