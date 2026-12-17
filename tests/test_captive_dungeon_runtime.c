@@ -314,6 +314,16 @@ static void test_return_map_bridge(void) {
     assert(position == 0x0a0bu && gs->party_x == 0 && gs->party_y == 0);
     assert(gs->levels[0].cells[10][11].captive_code == 0x26u);
     assert(cell->flags == 0x81u);
+    /* The original +32 auxiliary lookup crosses into the adjacent bytes
+     * on the last row. The supplied tail must participate in the step. */
+    tail[0] = 1u;
+    directions[1] = UINT16_MAX;
+    position = (31u << 8u) | 32u;
+    assert(game_state_captive_return_map_step(gs, NULL, directions, quadrant,
+        special, &position) == CAPTIVE_RETURN_STEP_INVALID);
+    assert(game_state_captive_return_map_step(gs, tail, directions, quadrant,
+        special, &position) == CAPTIVE_RETURN_STEP_MOVED);
+    assert(position == ((31u << 8u) | 31u));
     cell->captive_code = 0xa3u;
     cell->type = CELL_WALL;
     bool opened = false;

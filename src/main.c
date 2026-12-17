@@ -1914,8 +1914,13 @@ static bool captive_native_carving_tick(GameState *gs, uint16_t *view_frame) {
         if (game_state_captive_return_entry_map(gs, runtime->return_position)) return true;
     } else if (tick == CAPTIVE_RETURN_TICK_STEP) {
         size_t base = 0x0e3fu * 16u + 0x5e18u;
+        /* CAPPO's auxiliary map is followed by 32 bytes in DGROUP.
+         * Use the authenticated module's adjacent bytes for boundary reads.
+         * Live changes to this adjacent region remain to be verified. */
+        size_t tail = 0x0e3fu * 16u + 0x8cb3u;
         if (captive_dungeon_bridge && captive_dungeon_bridge->initialized &&
-            captive_runtime_module && base + 24u <= captive_runtime_module_size) {
+            captive_runtime_module && base + 24u <= captive_runtime_module_size &&
+            tail + 32u <= captive_runtime_module_size) {
             uint16_t directions[12], special[8];
             for (unsigned i = 0u; i < 12u; ++i)
                 directions[i] = (uint16_t)(captive_runtime_module[base + 2u*i] |
@@ -1925,7 +1930,8 @@ static bool captive_native_carving_tick(GameState *gs, uint16_t *view_frame) {
                 special[i] = (uint16_t)(header[16u + 2u*i] |
                     ((uint16_t)header[17u + 2u*i] << 8u));
             CaptiveNavigationReturnStep step = game_state_captive_return_map_step(gs,
-                NULL, directions, header, special, &runtime->return_position);
+                captive_runtime_module + tail, directions, header, special,
+                &runtime->return_position);
             if (step == CAPTIVE_RETURN_STEP_MOVED) return true;
             if (step == CAPTIVE_RETURN_STEP_FINISHED) {
                 runtime->return_clock.phase = 3u;

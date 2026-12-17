@@ -1190,10 +1190,16 @@ entry change and subsequent map steps using the local CAPPO direction table
 and generated map header.
 
 The left-click translation to command 1B is an input mapping assumption.
-Map steps requiring auxiliary bytes beyond the dungeon map pause safely
-because the native runtime does not retain those bytes. Completion of
-carving leaves the return clock in phase 3. The subsequent campaign
-departure and its live input cadence remain unverified.
+Boundary auxiliary reads use the 32 bytes following the original map in the
+authenticated local module. One live landing checkpoint matched all 32 initial
+bytes. Changes to this adjacent region later in a session remain unverified.
+The runtime currently retains the module values for these reads.
+
+Run `python3 tools/check_captive_aux_tail.py CAPPO.EXE DUMP --navigation-ds HEX`
+to compare a local live checkpoint with the initial module. The check reports
+only the match count. Completion of carving leaves the return clock in
+phase 3. The subsequent campaign departure and its live input cadence remain
+unverified.
 
 Save validation now accepts the specific low-bit transformations made by
 the carving entry and brush while the saved clock is in phase 2 or 3.
