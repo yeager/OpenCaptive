@@ -1801,11 +1801,17 @@ void captive_gm_pass_1314(CaptiveGmWork *w) {
  * record's encoded length until the negative terminator is reached. */
 static uint16_t gm_11e1(CaptiveGmWork *w, uint16_t di) {
     uint16_t step = 4u;
+    const uint32_t limit = (uint32_t)di + 0x1000u;
+    uint32_t cursor = di;
     do {
-        di = (uint16_t)(di + step);
-        step = captive_gm_wget(w, (uint16_t)(di + 2u));
-    } while (!(step & 0x8000u));
-    return di;
+        cursor += step;
+        if (cursor + 4u > limit) return UINT16_MAX;
+        step = captive_gm_wget(w, (uint16_t)(cursor + 2u));
+        if (step & 0x8000u)
+            return step == 0x8881u && captive_gm_wget(w, (uint16_t)cursor) == 0x8882u
+                ? (uint16_t)cursor : UINT16_MAX;
+        if (step < 16u || (step & 7u)) return UINT16_MAX;
+    } while (true);
 }
 
 /* GM 0x11EE: pick the creature-type table for `dh` and clamp dh by an RNG bound. */
@@ -1867,6 +1873,12 @@ static uint16_t gm_fe2(CaptiveGmWork *w, uint16_t cx, uint16_t bx, uint16_t dx) 
                         (uint16_t)(captive_gm_wget(w, (uint16_t)(di + 2u)) - sz));
         uint16_t rec = captive_gm_wget(w, 0x6DDEu);
         di = gm_11e1(w, di);
+        if (di == UINT16_MAX) {
+            uint16_t base = captive_gm_wget(w, 0x3588u);
+            captive_gm_wset(w, (uint16_t)(base + 2u),
+                (uint16_t)(captive_gm_wget(w, (uint16_t)(base + 2u)) + sz));
+            return UINT16_MAX;
+        }
         captive_gm_wset(w, di, captive_gm_wget(w, 0x3516u)); di += 2;
         captive_gm_wset(w, di, sz); di += 2;
         w->b[di] = 0; di += 1;

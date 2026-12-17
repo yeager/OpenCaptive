@@ -110,6 +110,21 @@ class LandingAuditTests(unittest.TestCase):
             self.assertEqual(AUDIT(), 1)
         self.assertIn('Native point 1 setup boundary: occupied=0 20=3', output.getvalue())
 
+    def test_return_requires_evidence(self):
+        def run(command, **kwargs):
+            index = int(command[-1])
+            if index == 1:
+                return subprocess.CompletedProcess(command, 0,
+                    "Native point 1 live setup walk verified (2 ticks, 0 replans)\n")
+            return subprocess.CompletedProcess(command, 1,
+                f"Native point {index} route audit: no landing marker\n")
+
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--check-return']), \
+             patch('subprocess.run', side_effect=run), contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        self.assertIn('live return not verified: 1 1', output.getvalue())
+
     def test_default_does_not_inherit_save_directory(self):
         status, output, directories = self.run_audit(False)
         self.assertEqual(status, 1)

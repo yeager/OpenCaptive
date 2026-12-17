@@ -1461,3 +1461,14 @@ After the traversal and save fixes, both seed 0 and seed 1 passed all ten
 marked routes with save/load and live setup checks. Seed 0 had seven walked
 returns and three direct returns. Seed 1 had ten walked returns. The native
 menu-to-dungeon flow and fresh-process continuation also passed locally.
+
+### Additional navigation seeds
+
+The setup walk probe replans when a previously occupied cell remains blocked
+after the actor moves. The strict audit now requires return and boundary
+evidence for each verified setup walk. Seed 2 passed all ten marked routes.
+Seed 42 also passed all ten, including three direct returns. Seed 65535
+passed eight. Route 59 has an unreachable setup waypoint in the current
+movement model and route 113 stops at a pending runtime event. These cases
+remain open. The record scanner also rejects malformed lengths or terminators
+within its bounded buffer.

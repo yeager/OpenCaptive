@@ -96,6 +96,10 @@ def main():
                 for line in lines)
             if args.check_return and f"Native point {index} return walk failed" in lines:
                 reason = "phase-three return walk failed"
+            elif args.check_setup and any(
+                line.startswith("Native live walk stopped at (") and line.endswith("result 1")
+                for line in lines):
+                reason = "live setup stopped at pending event"
             elif no_setup_path and (run.returncode == 0 or
                 f"Native point {index} route audit: static setup walk failed" in lines):
                 reason = "setup waypoint unreachable"
@@ -105,6 +109,11 @@ def main():
                 if args.check_setup:
                     if index not in setup_walks and f"Native point {index} setup walk: not applicable" not in lines:
                         reason = "live setup walk not verified"
+                if args.check_return and reason == "passed" and index in setup_walks:
+                    if index not in return_walks and index not in direct_returns:
+                        reason = "live return not verified"
+                    elif index not in boundary_recoveries:
+                        reason = "boundary recovery not verified"
             else:
                 prefix = f"Native point {index} route audit: "
                 reason = next((line[len(prefix):] for line in lines

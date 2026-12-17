@@ -3433,6 +3433,19 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         unsigned d = 0u;
         while (d < 4u && (dx[d] != sx || dy[d] != sy)) ++d;
         if (d == 4u) { ok = false; break; }
+        if (live_walk && !game_state_can_move_party(walk, sx, sy) &&
+            !game_state_can_enter_after_opening_door(walk, sx, sy) &&
+            !captive_native_can_pass_iris(walk, sx, sy)) {
+            /* The initial plan may have crossed a cell occupied at that
+             * time. Its live marker can remain after the actor moves.
+             * Replan using the committed map before attempting an input. */
+            if (++replans > 256u ||
+                !captive_check_replan(walk, &creatures, goal, path, &length, true)) {
+                ok = false;
+                break;
+            }
+            continue;
+        }
         if (getenv("OPEN_CAPTIVE_TRACE_SETUP_PATH"))
             printf("Native setup path: (%d,%d) -> (%d,%d), direction=%u, facing=%u, opening=%u\n",
                    walk->party_x, walk->party_y, x, y, d, (unsigned)walk->party_dir,
