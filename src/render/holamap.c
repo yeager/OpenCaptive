@@ -1336,9 +1336,17 @@ bool holamap_render_navigation_points(const Holamap *hm,
 /* A usable native map when a zoom's optional symbol patterns are missing.
  * Projection and discovery still use the decoded navigation state. */
 static void holamap_render_native_points(const Holamap *hm, uint32_t *fb,
-                                        int width, int height) {
+                                        int width, int height, bool preserve_frame) {
     if (width != DOS_VGA_FRAME_WIDTH || height != DOS_VGA_FRAME_HEIGHT) return;
-    holamap_native_background(fb, width, height);
+    if (preserve_frame) {
+        /* The captured opening frame supplies the surrounding controls. Clear
+         * its map contents before projecting the current navigation state. */
+        for (int y = 35; y < 147; ++y)
+            for (int x = 3; x < 147; ++x)
+                fb[y * width + x] = 0xff000000u;
+    } else {
+        holamap_native_background(fb, width, height);
+    }
     if (hm->navigation.scale <= 8u) {
         for (unsigned set = 0u; set < 2u; ++set) {
             size_t count = set ? CAPTIVE_NAVIGATION_POINT_B_COUNT : CAPTIVE_NAVIGATION_POINT_A_COUNT;
@@ -1357,6 +1365,21 @@ static void holamap_render_native_points(const Holamap *hm, uint32_t *fb,
                                    : hm->navigation_points.metadata_a[i].type;
                 uint32_t color = captive_navigation_marker_discovered(hm->discovery_mask, type)
                     ? pl5_default_palette[31] : 0xffaaaaaau;
+                if (preserve_frame) {
+                    const CaptiveNavigationPointSets *reference = hm->reference_navigation_points_valid
+                        ? &hm->reference_navigation_points : &hm->navigation_points;
+                    CaptiveNavigationPoint original = set ? reference->set_b[i] : reference->set_a[i];
+                    CaptiveDosNavigationMapPoint source = {.world_x = original.x, .world_y = original.y};
+                    CaptiveDosNavigationState opening = {.scale = 8u, .x = 0x48u, .y = 0x38u};
+                    CaptiveDosNavigationScreenPoint projected_source;
+                    int sx, sy;
+                    if (captive_dos_navigation_points_project(&source, 1u, &opening,
+                            &projected_source, 1u) &&
+                        holamap_projected_pixel(&projected_source, &sx, &sy)) {
+                        uint32_t original_color = holamap_reference_pixel(hm, sx, sy);
+                        if (original_color & 0x00ffffffu) color = original_color;
+                    }
+                }
                 holamap_draw_work_point(fb, width, height, projected[i].x, projected[i].y, color);
             }
         }
@@ -1375,7 +1398,7 @@ void holamap_render(const Holamap *hm, uint32_t *framebuffer,
         native.reference_width = DOS_VGA_FRAME_WIDTH;
         native.reference_height = DOS_VGA_FRAME_HEIGHT;
         if (!holamap_render_navigation_points(&native, framebuffer, fb_width, fb_height))
-            holamap_render_native_points(hm, framebuffer, fb_width, fb_height);
+            holamap_render_native_points(hm, framebuffer, fb_width, fb_height, false);
         return;
     }
     if (hm->reference_width <= 0 || hm->reference_height <= 0) return;
@@ -1388,6 +1411,17 @@ void holamap_render(const Holamap *hm, uint32_t *framebuffer,
                                    hm->reference_width,
                                    hm->reference_height,
                                    framebuffer, fb_width, fb_height);
+    /* Unsupported symbol styles still need to follow the live projection.
+     * Keep the authentic opening frame unchanged at its original view. */
+    bool opening_view = hm->discovery_mask == 1u && hm->navigation.scale == 8u &&
+        hm->navigation.x == 0x48u && hm->navigation.y == 0x38u &&
+        (!hm->reference_navigation_points_valid ||
+         memcmp(&hm->navigation_points, &hm->reference_navigation_points,
+                sizeof(hm->navigation_points)) == 0);
+    if (hm->navigation_points_valid && !opening_view &&
+        hm->reference_width == DOS_VGA_FRAME_WIDTH &&
+        hm->reference_height == DOS_VGA_FRAME_HEIGHT)
+        holamap_render_native_points(hm, framebuffer, fb_width, fb_height, true);
 }
 
 bool holamap_render_cappo_points(const uint8_t *memory, size_t memory_size,

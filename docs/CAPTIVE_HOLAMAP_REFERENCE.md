@@ -1337,3 +1337,10 @@ executable and a shared library built from the navigation sources. Use
 The row calculation is available for the viewport compositor. Integration
 with the original raster operations and pixel-level scrolling verification
 remain outstanding. Original images and tables stay local.
+### Navigation when a symbol style is unavailable
+
+If the native compositor lacks a zoom style's required tables, the map area
+now projects the current points over a black background while retaining the
+surrounding controls from the local reference frame. The opening frame stays
+unchanged at its original view. The fallback uses single-pixel points and
+does not reproduce the missing symbol shapes or labels.

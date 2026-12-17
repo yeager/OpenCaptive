@@ -988,8 +988,9 @@ static void test_scale5_label_and_callback_gate(void) {
     assert(hm.navigation_symbol_limit == 0x96);
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH,
                    DOS_VGA_FRAME_HEIGHT);
-    /* Missing label data keeps the view on the reference frame. */
-    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 76U] == 0xFF4488CCU);
+    /* Missing label data uses the live projected fallback. */
+    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 76U] == 0xFF000000U);
+    assert(framebuffer[91U * DOS_VGA_FRAME_WIDTH + 83U] != 0xFF000000U);
     assert(framebuffer[92U * DOS_VGA_FRAME_WIDTH + 85U] == 0xFF000000U);
     CaptiveCappoScale5Label label = {
         .text = "ABC", .advance_16_16 = 0x14000u,
@@ -1156,6 +1157,35 @@ static void test_zoom_does_not_substitute_sparse_reference_frames(void) {
     assert(hm.navigation.scale == 8);
     holamap_render(&hm, &pixel, 1, 1);
     assert(pixel == 0xFF102030U);
+}
+
+static void test_reference_fallback_tracks_navigation(void) {
+    static uint8_t reference[320 * 200 * 4];
+    static uint32_t frame[320 * 200];
+    for (size_t i = 0; i < sizeof(reference); i += 4u) {
+        reference[i] = 0x10; reference[i + 1u] = 0x20;
+        reference[i + 2u] = 0x30; reference[i + 3u] = 0xff;
+    }
+    Holamap hm;
+    CaptiveNavigationPointSets points = {0};
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
+        points.set_a[i] = (CaptiveNavigationPoint){96, 0};
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i)
+        points.set_b[i] = (CaptiveNavigationPoint){96, 0};
+    points.metadata_a[0].type = 1u;
+    holamap_init(&hm, 1u);
+    holamap_set_navigation_points(&hm, &points);
+    holamap_set_reference_frame(&hm, reference, 320, 200);
+    hm.navigation.scale = 3u; /* No symbol patterns supplied. */
+    holamap_render(&hm, frame, 320, 200);
+    assert(frame[91 * 320 + 87] != 0xff000000u);
+    assert(frame[80 * 320 + 100] == 0xff000000u);
+    assert(frame[50 * 320 + 200] == 0xff102030u);
+    hm.navigation.x += 12u;
+    holamap_render(&hm, frame, 320, 200);
+    assert(frame[91 * 320 + 87] == 0xff000000u);
+    assert(frame[91 * 320 + 99] != 0xff000000u);
+    assert(frame[50 * 320 + 200] == 0xff102030u);
 }
 
 static void test_cursor_does_not_select_an_unrelated_checkpoint(void) {
@@ -1475,6 +1505,7 @@ int main(int argc, char **argv) {
     test_scale2_procedural_labels();
     test_invalid_navigation_label_palettes();
     test_zoom_does_not_substitute_sparse_reference_frames();
+    test_reference_fallback_tracks_navigation();
     test_cursor_does_not_select_an_unrelated_checkpoint();
     test_standalone_reference_frame();
     test_surface_variety();
