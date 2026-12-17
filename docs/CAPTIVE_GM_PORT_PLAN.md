@@ -1145,3 +1145,11 @@ state for up to 600 ticks. The diagnostic reports the number of completed
 ticks and the first boundary category. It leaves the route check state
 unchanged and does not export map or module bytes. The audit stops at the
 first unsupported boundary and does not prove continuous gameplay beyond it.
+
+For flight checkpoints, set `OPEN_CAPTIVE_FLIGHT_CHECKPOINT_ROUTE` to the
+desired route and `OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR` to an empty isolated
+directory. The route check saves and reloads at each phase transition and
+during the first orbit leg, then compares 32 subsequent updates. Checkpoint
+files are removed after each comparison. The check uses the local flight
+tables. The save/load unit test also exercises repeated orbit angle wraps
+with synthetic tables.

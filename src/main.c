@@ -2625,9 +2625,67 @@ static bool captive_route_check_failure(uint16_t index, const char *reason) {
     return false;
 }
 
-/* A restored runtime must produce the same next scan, including when the
- * scan encounters an unsupported event and rolls back. Work on copies so
- * the route diagnostic retains its original state. */
+static bool captive_flight_states_equal(const CaptiveNavigationFlight *a,
+                                        const CaptiveNavigationFlight *b) {
+    return a->active == b->active && a->orbit_leg_active == b->orbit_leg_active &&
+        a->phase == b->phase && a->route_index == b->route_index &&
+        a->orbit_angle == b->orbit_angle && a->heading == b->heading &&
+        a->target_heading == b->target_heading && a->point_x == b->point_x &&
+        a->point_y == b->point_y && a->target_x == b->target_x && a->target_y == b->target_y &&
+        a->ship_x_16_16 == b->ship_x_16_16 && a->ship_y_16_16 == b->ship_y_16_16 &&
+        a->vector.x == b->vector.x && a->vector.y == b->vector.y &&
+        a->vector.magnitude == b->vector.magnitude &&
+        a->schedule.remaining == b->schedule.remaining &&
+        a->schedule.step_count == b->schedule.step_count &&
+        a->schedule.step_delay == b->schedule.step_delay;
+}
+
+/* Optional local checkpoint audit. Reserve a new file in the isolated
+ * directory and remove it after comparing the resumed flight. */
+static bool captive_route_check_flight_checkpoint(const GameState *gs,
+    const CaptiveNavigationFlight *flight, const CreatureList *actors,
+    const PuzzleList *puzzles, uint16_t index) {
+    const char *route = getenv("OPEN_CAPTIVE_FLIGHT_CHECKPOINT_ROUTE");
+    const char *directory = getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR");
+    if (!route || strtoul(route, NULL, 10) != index || !directory || !*directory)
+        return true;
+    char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+    snprintf(leaf, sizeof(leaf), "flight-%u-phase-%u.sav", (unsigned)index, flight->phase);
+    if (!save_path_for_write(directory, leaf, path, sizeof(path))) return false;
+    FILE *reservation = fopen(path, "wbx");
+    if (!reservation) return false;
+    if (fclose(reservation) != 0) { remove(path); return false; }
+    GameState *snapshot = malloc(sizeof(*snapshot)), *loaded = calloc(1u, sizeof(*loaded));
+    CreatureList *loaded_actors = calloc(1u, sizeof(*loaded_actors));
+    PuzzleList *loaded_puzzles = calloc(1u, sizeof(*loaded_puzzles));
+    bool ok = snapshot && loaded && loaded_actors && loaded_puzzles;
+    if (ok) {
+        *snapshot = *gs;
+        snapshot->mode = STATE_HOLAMAP;
+        snapshot->num_levels = 0;
+        snapshot->captive_route_index = 0u;
+        snapshot->captive_runtime_active = 0u;
+        memset(&snapshot->captive_runtime, 0, sizeof(snapshot->captive_runtime));
+        snapshot->captive_saved_orbit_valid = 1u;
+        snapshot->captive_saved_orbit = *flight;
+        ok = save_game(snapshot, actors, puzzles, path) &&
+             load_game(loaded, loaded_actors, loaded_puzzles, path);
+    }
+    if (ok) {
+        CaptiveNavigationFlight a = *flight, b = loaded->captive_saved_orbit;
+        ok = loaded->captive_saved_orbit_valid && captive_flight_states_equal(&a, &b);
+        for (unsigned i = 0u; ok && i < 32u; ++i)
+            ok = captive_navigation_flight_update(&a, captive_transit_tables.direction_thresholds,
+                    captive_transit_tables.step_thresholds, captive_transit_tables.orbit_table) &&
+                 captive_navigation_flight_update(&b, captive_transit_tables.direction_thresholds,
+                    captive_transit_tables.step_thresholds, captive_transit_tables.orbit_table) &&
+                 captive_flight_states_equal(&a, &b);
+    }
+    free(loaded_puzzles); free(loaded_actors); free(loaded); free(snapshot);
+    if (remove(path) != 0) ok = false;
+    return ok;
+}
+
 /* Local diagnostics run on copies and report only the event category. */
 static void captive_route_audit_runtime(const GameState *original,
                                         const CreatureList *actors, uint16_t index) {
@@ -2662,6 +2720,9 @@ cleanup:
     free(bridge); free(staged); free(state);
 }
 
+/* A restored runtime must produce the same next scan, including when the
+ * scan encounters an unsupported event and rolls back. Work on copies so
+ * the route diagnostic retains its original state. */
 static bool captive_route_check_next_tick(const GameState *original,
     const GameState *restored, const CreatureList *actors,
     const CreatureList *restored_actors) {
@@ -3452,14 +3513,33 @@ static bool captive_native_additional_route_check(
         !captive_holamap_orbit(gs))
         return captive_route_check_failure(index, "route selection failed");
     unsigned updates = 0;
-    while (captive_native_flight.phase != 6u && updates++ < 10000u)
+    uint16_t checked_phase = 0u;
+    while (updates++ < 10000u) {
+        if (checked_phase != captive_native_flight.phase) {
+            checked_phase = captive_native_flight.phase;
+            if (!captive_route_check_flight_checkpoint(gs, &captive_native_flight,
+                    creatures, puzzles, index))
+                return captive_route_check_failure(index, "flight checkpoint continuity failed");
+        }
+        if (captive_native_flight.phase == 6u) break;
         if (!captive_navigation_flight_update(&captive_native_flight,
                 captive_transit_tables.direction_thresholds,
                 captive_transit_tables.step_thresholds,
                 captive_transit_tables.orbit_table))
             return captive_route_check_failure(index, "flight update failed");
+    }
     if (captive_native_flight.phase != 6u)
         return captive_route_check_failure(index, "flight did not reach orbit");
+    const char *flight_audit = getenv("OPEN_CAPTIVE_FLIGHT_CHECKPOINT_ROUTE");
+    if (flight_audit && strtoul(flight_audit, NULL, 10) == index &&
+        getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR")) {
+        CaptiveNavigationFlight orbit = captive_native_flight;
+        if (!captive_navigation_flight_update(&orbit, captive_transit_tables.direction_thresholds,
+                captive_transit_tables.step_thresholds, captive_transit_tables.orbit_table) ||
+            !orbit.orbit_leg_active ||
+            !captive_route_check_flight_checkpoint(gs, &orbit, creatures, puzzles, index))
+            return captive_route_check_failure(index, "orbit leg checkpoint continuity failed");
+    }
     captive_native_flight_active = false;
     captive_native_publish_flight_position(gs);
     captive_orbit_arrived = true;

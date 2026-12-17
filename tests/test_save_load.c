@@ -573,7 +573,9 @@ static void test_flight_checkpoints_resume(void) {
     PuzzleList puzzles = {0}, loaded_puzzles = {0};
     uint16_t directions[CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT];
     uint16_t steps[CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT];
-    uint16_t orbit[CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT] = {0};
+    uint16_t orbit[CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT];
+    for (unsigned i = 0; i < CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT; ++i)
+        orbit[i] = (uint16_t)(i * 1024u);
     for (unsigned i = 0; i < CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT; ++i)
         directions[i] = (uint16_t)((i + 1u) * 4096u);
     for (unsigned i = 0; i < CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT; ++i)
@@ -621,6 +623,33 @@ static void test_flight_checkpoints_resume(void) {
         assert(save_game(&saved, &creatures, &puzzles, save_path));
         assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
         assert(loaded.captive_saved_orbit.orbit_leg_active);
+        /* Continue both copies through multiple orbit legs and checkpoints. */
+        CaptiveNavigationFlight restored = loaded.captive_saved_orbit;
+        unsigned legs = 0u, wraps = 0u;
+        for (unsigned tick = 0u; tick < 10000u; ++tick) {
+            uint16_t previous_angle = flight->orbit_angle;
+            assert(captive_navigation_flight_update(flight, directions, steps, orbit));
+            assert(captive_navigation_flight_update(&restored, directions, steps, orbit));
+            if (flight->orbit_angle != previous_angle) ++legs;
+            if (flight->orbit_angle < previous_angle) ++wraps;
+            assert(flight->phase == restored.phase && flight->orbit_angle == restored.orbit_angle &&
+                flight->heading == restored.heading && flight->target_heading == restored.target_heading &&
+                flight->target_x == restored.target_x && flight->target_y == restored.target_y &&
+                flight->ship_x_16_16 == restored.ship_x_16_16 &&
+                flight->ship_y_16_16 == restored.ship_y_16_16 &&
+                flight->orbit_leg_active == restored.orbit_leg_active &&
+                flight->schedule.remaining == restored.schedule.remaining &&
+                flight->schedule.step_count == restored.schedule.step_count &&
+                flight->schedule.step_delay == restored.schedule.step_delay &&
+                flight->vector.x == restored.vector.x && flight->vector.y == restored.vector.y &&
+                flight->vector.magnitude == restored.vector.magnitude);
+            if (tick % 137u == 0u || flight->orbit_angle < previous_angle) {
+                assert(save_game(&saved, &creatures, &puzzles, save_path));
+                assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+                restored = loaded.captive_saved_orbit;
+            }
+        }
+        assert(legs > 1u && wraps > 0u);
     }
 }
 
