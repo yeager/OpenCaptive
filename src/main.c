@@ -2024,6 +2024,32 @@ static bool captive_native_advance_setup(GameState *gs, CreatureList *actors,
     return ready;
 }
 
+/* Probe the indexed iris on a temporary cell, then restore it exactly.
+ * The movement gate still decides whether the opened cell is traversable. */
+static bool captive_native_can_pass_iris(GameState *gs, int dx, int dy) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || gs->current_level < 0 ||
+        gs->current_level >= gs->num_levels || gs->current_level >= MAX_LEVELS ||
+        dx < -1 || dx > 1 || dy < -1 || dy > 1 || (dx == 0) == (dy == 0))
+        return false;
+    int x = gs->party_x + dx, y = gs->party_y + dy;
+    if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return false;
+    MapCell *cell = &gs->levels[gs->current_level].cells[y][x];
+    if (!captive_iris_is_locked(cell->type) || !cell->captive_iris_index ||
+        cell->captive_iris_index > 24u) return false;
+    MapCell original = *cell;
+    unsigned index = cell->captive_iris_index - 1u;
+    uint16_t record = (uint16_t)(((index & 15u) << 12u) | (index >> 4u));
+    uint8_t sequence[4];
+    bool opened = captive_iris_sequence_from_record(record, sequence);
+    cell->type = CELL_IRIS_LOCKED_0;
+    for (unsigned i = 0u; opened && i < 4u; ++i)
+        opened = captive_iris_press(cell, sequence[i]);
+    bool passable = opened && captive_iris_is_open(cell->type) &&
+        game_state_can_move_party(gs, dx, dy);
+    *cell = original;
+    return passable;
+}
+
 static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *creatures) {
     static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
     int x = gs->party_x, y = gs->party_y;
@@ -2032,7 +2058,8 @@ static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *c
         if (nx < 0 || nx >= MAP_WIDTH || ny < 0 || ny >= MAP_HEIGHT ||
             combat_cell_occupied(creatures, gs->current_level, nx, ny)) continue;
         if (game_state_can_move_party(gs, dx[i], dy[i]) ||
-            game_state_can_enter_after_opening_door(gs, dx[i], dy[i]))
+            game_state_can_enter_after_opening_door(gs, dx[i], dy[i]) ||
+            captive_native_can_pass_iris(gs, dx[i], dy[i]))
             return true;
     }
     return false;
@@ -3017,6 +3044,11 @@ static bool captive_check_first_base_walk(const GameState *gs,
         ok = game_state_move_party(walk, x - walk->party_x, y - walk->party_y) &&
             walk->party_x == x && walk->party_y == y;
     }
+    int iris_dx = iris_x - walk->party_x, iris_dy = iris_y - walk->party_y;
+    MapCell before_probe = walk->levels[0].cells[iris_y][iris_x];
+    ok = ok && captive_native_can_pass_iris(walk, iris_dx, iris_dy) &&
+        memcmp(&before_probe, &walk->levels[0].cells[iris_y][iris_x],
+               sizeof(before_probe)) == 0;
     unsigned index = walk->levels[0].cells[iris_y][iris_x].captive_iris_index;
     uint8_t code[4];
     uint16_t record = index ? (uint16_t)((((index - 1u) & 15u) << 12u) |

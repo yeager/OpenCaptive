@@ -3807,3 +3807,10 @@ A successful load clears native mouse repeat state, keyboard repeat timers and
 the previous runtime pause notice. A direction held across the load must be
 released before automatic keyboard repetition resumes. The SDL flow check
 seeds stale repeat and pause state before loading and checks that it is cleared.
+
+### Iris and landing recovery
+
+The immediate-passage check now considers an indexed locked iris when its
+verified sequence opens a cell that the normal movement gate permits.
+The check restores the original cell after probing. An unindexed iris or
+a cell that remains blocked does not qualify as a passage.
