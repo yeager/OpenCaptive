@@ -5422,3 +5422,7 @@ checks also compare deferred placement boundaries after loading.
 The host movement cooldown clock now reanchors after pause, idle and clock
 rewind. Tests cover a zero timestamp and ensure paused time cannot advance
 movement cooldown.
+
+Dungeon loads now reject mismatched outer block and runtime header versions.
+The save/load test checks rejection leaves the current game unchanged and
+continues to exercise the supported legacy formats.

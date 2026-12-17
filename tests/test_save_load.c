@@ -2535,6 +2535,16 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(memcmp(bytes + magic, "CDR7", 4u) == 0);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_runtime.placement_gate);
+    /* A valid older runtime header cannot describe a CDR7 block. */
+    legacy = fopen(save_path, "r+b");
+    assert(legacy && fseek(legacy, (long)(magic + 6u), SEEK_SET) == 0 &&
+           fputc(8, legacy) == 8 && fclose(legacy) == 0);
+    loaded.gold = 123;
+    assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.gold == 123);
+    legacy = fopen(save_path, "r+b");
+    assert(legacy && fseek(legacy, (long)(magic + 6u), SEEK_SET) == 0 &&
+           fputc(bytes[magic + 6u], legacy) == bytes[magic + 6u] && fclose(legacy) == 0);
     assert(loaded.captive_runtime.return_clock.phase == 2u &&
            loaded.captive_runtime.return_clock.countdown == 9u &&
            loaded.captive_runtime.return_position == 0x0a0bu);

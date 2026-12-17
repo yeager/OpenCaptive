@@ -752,6 +752,14 @@ static bool read_dungeon_runtime(FILE *f, GameState *gs, CreatureList *actors) {
         magic == SAVE_RUNTIME_CARVING_MAGIC ? sizeof(data) - 102u : sizeof(data) - 108u;
     if (size > stored || fread(data, 1, stored, f) != stored)
         return false;
+    /* The outer block determines which fields follow it. Reject a runtime
+     * header from a different format before interpreting those fields. */
+    if (!size || (magic == SAVE_RUNTIME_RETURN_MAGIC && data[0] < 9u) ||
+        (magic == SAVE_RUNTIME_LINKS_MAGIC && data[0] != 8u) ||
+        (magic == SAVE_RUNTIME_CARVING_MAGIC && (data[0] < 4u || data[0] > 7u)) ||
+        (magic != SAVE_RUNTIME_RETURN_MAGIC && magic != SAVE_RUNTIME_LINKS_MAGIC &&
+         magic != SAVE_RUNTIME_CARVING_MAGIC && data[0] > 3u))
+        return false;
     for (size_t i = size; i < stored; ++i) if (data[i]) return false;
     CaptiveGmWork *generated = malloc(sizeof(*generated));
     if (!generated) return false;
