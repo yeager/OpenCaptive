@@ -5387,3 +5387,6 @@ still has a pending placement on route 113 and an unreachable static setup
 waypoint on route 59. The original and native static graphs for route 59
 matched with zero differences and both reported the waypoint unreachable.
 Live placement processing and campaign progression remain unverified.
+
+Native droid panels ignore repeated Enter confirmations. The SDL flow checks
+that holding Enter cannot advance the chip installation into name entry.

@@ -355,6 +355,14 @@ static bool captive_flow_push_keys(const SDL_Keycode *keys, size_t count) {
     return true;
 }
 
+static bool captive_flow_push_key_repeat(SDL_Keycode key) {
+    SDL_Event event = {0};
+    event.type = SDL_EVENT_KEY_DOWN;
+    event.key.key = key;
+    event.key.repeat = true;
+    return SDL_PushEvent(&event);
+}
+
 /* The text must remain valid until SDL has dispatched the event. */
 static bool captive_flow_push_text(const char *text) {
     SDL_Event event = {0};
@@ -9895,8 +9903,20 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 16u &&
                        gs.mode == STATE_INVENTORY) {
-                const SDL_Keycode keys[] = {SDLK_TAB, SDLK_RETURN, SDLK_RETURN};
-                pushed = captive_flow_push_keys(keys, 3u);
+                const SDL_Keycode keys[] = {SDLK_TAB, SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 2u) &&
+                    captive_flow_push_key_repeat(SDLK_RETURN);
+                if (pushed) captive_flow_check_stage = 219u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 219u && gs.mode == STATE_INVENTORY) {
+                if (droid_ui.chip_slot < 0 || droid_ui.entering_name) {
+                    fprintf(stderr, "Repeated inventory confirmation was accepted\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                const SDL_Keycode keys[] = {SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 17u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 17u && droid_ui.entering_name) {
@@ -11859,6 +11879,10 @@ int main(int argc, char *argv[]) {
                     }
                     break;
                 case STATE_INVENTORY:
+                    if (gs.game_type == GAME_CAPTIVE && event.type == SDL_EVENT_KEY_DOWN &&
+                        event.key.repeat && (event.key.key == SDLK_RETURN ||
+                                             event.key.key == SDLK_KP_ENTER))
+                        break;
                     if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                         event.button.button == SDL_BUTTON_LEFT &&
                         gs.game_type == GAME_CAPTIVE) {
