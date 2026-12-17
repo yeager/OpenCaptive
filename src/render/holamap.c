@@ -80,6 +80,33 @@ bool holamap_drag_pan(Holamap *hm, int dx, int dy) {
     return true;
 }
 
+bool holamap_drag_begin(HolamapDrag *drag, int x, int y) {
+    if (!drag || !holamap_contains_map_pixel(x, y)) return false;
+    *drag = (HolamapDrag){.active = true, .x = x, .y = y};
+    return true;
+}
+
+void holamap_drag_update(Holamap *hm, HolamapDrag *drag, int x, int y) {
+    if (!hm || !drag || !drag->active || x < 0 || y < 0 ||
+        x >= DOS_VGA_FRAME_WIDTH || y >= DOS_VGA_FRAME_HEIGHT) return;
+    int qx = ((x - drag->x) / 4) * 4;
+    int qy = ((y - drag->y) / 4) * 4;
+    if (qx || qy) drag->dragged = true;
+    if (drag->dragged && holamap_drag_pan(hm, qx - drag->applied_x,
+                                          qy - drag->applied_y)) {
+        drag->applied_x = qx;
+        drag->applied_y = qy;
+    }
+}
+
+bool holamap_drag_end(Holamap *hm, HolamapDrag *drag, bool on_canvas, int x, int y) {
+    if (!drag || !drag->active) return false;
+    if (on_canvas) holamap_drag_update(hm, drag, x, y);
+    bool click = on_canvas && holamap_contains_map_pixel(x, y) && !drag->dragged;
+    drag->active = false;
+    return click;
+}
+
 void holamap_set_discovery_mask(Holamap *hm, uint16_t mask) {
     if (!hm) return;
     hm->discovery_mask = (uint16_t)(mask & 0x07FFu);

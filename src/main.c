@@ -8643,11 +8643,8 @@ int main(int argc, char *argv[]) {
     bool native_navigation_focus_lost = false;
     bool native_navigation_minimized = false;
     float native_mouse_turn_remainder = 0.0f;
-    struct {
-        bool active, dragged;
-        int x, y, applied_x, applied_y;
-        GameStateMode mode;
-    } native_map_drag = {0};
+    HolamapDrag native_map_drag = {0};
+    GameStateMode native_map_drag_mode = STATE_HOLAMAP;
     static const char *const captive_flow_check_names[4] = {
         "BOSSE", "ANNA", "ERIK", "LIV"
     };
@@ -10747,7 +10744,7 @@ int main(int argc, char *argv[]) {
             /* Map clicks focus a discovered route or center the view.
              * A drag pans without also triggering a click. */
             if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
-                (native_map_drag.active && (gs.mode != native_map_drag.mode ||
+                (native_map_drag.active && (gs.mode != native_map_drag_mode ||
                  gs.paused || captive_live_session_active || captive_probe_droid >= 0)))
                 native_map_drag.active = false;
             if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
@@ -10757,13 +10754,8 @@ int main(int argc, char *argv[]) {
                 if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                     event.button.button == SDL_BUTTON_LEFT &&
                     window_to_canvas(&renderer, event.button.x, event.button.y, &mx, &my) &&
-                    holamap_contains_map_pixel((int)mx, (int)my)) {
-                    native_map_drag.active = true;
-                    native_map_drag.dragged = false;
-                    native_map_drag.x = (int)mx;
-                    native_map_drag.y = (int)my;
-                    native_map_drag.applied_x = native_map_drag.applied_y = 0;
-                    native_map_drag.mode = gs.mode;
+                    holamap_drag_begin(&native_map_drag, (int)mx, (int)my)) {
+                    native_map_drag_mode = gs.mode;
                     continue;
                 }
                 bool release = event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
@@ -10772,21 +10764,11 @@ int main(int argc, char *argv[]) {
                     (event.type == SDL_EVENT_MOUSE_MOTION || release)) {
                     float wx = release ? event.button.x : event.motion.x;
                     float wy = release ? event.button.y : event.motion.y;
-                    if (window_to_canvas(&renderer, wx, wy, &mx, &my)) {
-                        int dx = (int)mx - native_map_drag.x;
-                        int dy = (int)my - native_map_drag.y;
-                        int qx = (dx / 4) * 4, qy = (dy / 4) * 4;
-                        if (qx || qy) native_map_drag.dragged = true;
-                        if (native_map_drag.dragged &&
-                            holamap_drag_pan(&captive_holamap,
-                                qx - native_map_drag.applied_x,
-                                qy - native_map_drag.applied_y)) {
-                            native_map_drag.applied_x = qx;
-                            native_map_drag.applied_y = qy;
-                        }
-                    }
+                    bool on_canvas = window_to_canvas(&renderer, wx, wy, &mx, &my);
                     if (release) {
-                        if (!native_map_drag.dragged) {
+                        if (holamap_drag_end(&captive_holamap, &native_map_drag,
+                                             on_canvas, on_canvas ? (int)mx : 0,
+                                             on_canvas ? (int)my : 0)) {
                             uint16_t route;
                             if (!holamap_pick_landing_route(&captive_holamap,
                                     native_map_drag.x, native_map_drag.y, &route) ||
@@ -10794,8 +10776,8 @@ int main(int argc, char *argv[]) {
                                 (void)holamap_center_map_pixel(&captive_holamap,
                                     native_map_drag.x, native_map_drag.y);
                         }
-                        native_map_drag.active = false;
-                    }
+                    } else if (on_canvas)
+                        holamap_drag_update(&captive_holamap, &native_map_drag, (int)mx, (int)my);
                     continue;
                 }
             }

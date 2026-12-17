@@ -73,6 +73,14 @@ bool holamap_contains_map_pixel(int canvas_x, int canvas_y);
 /* Pan by a canvas drag displacement on the native four-pixel lattice.
  * Sub-step displacement is retained by the caller. */
 bool holamap_drag_pan(Holamap *hm, int dx, int dy);
+typedef struct {
+    bool active, dragged;
+    int x, y, applied_x, applied_y;
+} HolamapDrag;
+bool holamap_drag_begin(HolamapDrag *drag, int x, int y);
+void holamap_drag_update(Holamap *hm, HolamapDrag *drag, int x, int y);
+/* Finish a gesture. A click is valid only when released inside the map. */
+bool holamap_drag_end(Holamap *hm, HolamapDrag *drag, bool on_canvas, int x, int y);
 void holamap_set_navigation_points(
     Holamap *hm, const CaptiveNavigationPointSets *points);
 void holamap_set_discovery_mask(Holamap *hm, uint16_t mask);

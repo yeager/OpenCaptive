@@ -5292,6 +5292,10 @@ hold behavior remains dependent on the host SDL input backend.
 
 ### Native holomap route browsing
 
+Map pointer gestures now cancel a click when the button is released outside
+the map or canvas. A drag remains a drag even if the pointer returns to its
+starting position. Tests cover both boundaries and the four-pixel pan step.
+
 The SDL menu-to-save flow check now sends Tab and verifies that the cursor
 lands on the next discovered route. It restores the prior map view before
 checking save and load behavior. This checks the native input path with

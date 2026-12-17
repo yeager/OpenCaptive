@@ -141,6 +141,30 @@ static void test_drag_pan_lattice(void) {
     assert(!holamap_drag_pan(&hm, 4, 0));
 }
 
+static void test_map_pointer_gestures(void) {
+    Holamap hm;
+    HolamapDrag drag = {0};
+    holamap_init(&hm, 1u);
+    assert(!holamap_drag_begin(&drag, 2, 35));
+    assert(holamap_drag_begin(&drag, 3, 35));
+    assert(holamap_drag_end(&hm, &drag, true, 5, 37));
+    assert(!holamap_drag_end(&hm, &drag, true, 5, 37));
+    assert(holamap_drag_begin(&drag, 146, 146));
+    assert(!holamap_drag_end(&hm, &drag, true, 147, 146));
+    assert(holamap_drag_begin(&drag, 75, 91));
+    assert(!holamap_drag_end(&hm, &drag, false, 75, 91));
+    assert(hm.navigation.x == 72u && hm.navigation.y == 56u);
+    assert(holamap_drag_begin(&drag, 75, 91));
+    holamap_drag_update(&hm, &drag, 83, 87);
+    assert(hm.navigation.x == 64u && hm.navigation.y == 60u);
+    holamap_drag_update(&hm, &drag, 75, 91);
+    assert(hm.navigation.x == 72u && hm.navigation.y == 56u);
+    assert(!holamap_drag_end(&hm, &drag, true, 75, 91));
+    assert(holamap_drag_begin(&drag, 75, 91));
+    assert(!holamap_drag_end(&hm, &drag, true, 83, 91));
+    assert(hm.navigation.x == 64u);
+}
+
 static void test_cappo_pan_and_zoom_transform(void) {
     Holamap hm;
     holamap_init(&hm, 1);
@@ -1493,6 +1517,7 @@ int main(int argc, char **argv) {
     test_adjacent_opening_points_do_not_leave_ghosts();
     test_center_map_pixel();
     test_drag_pan_lattice();
+    test_map_pointer_gestures();
     test_init();
     test_deterministic();
     test_invalid_base_count_does_not_escape_array();
