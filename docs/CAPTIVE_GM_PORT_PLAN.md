@@ -964,3 +964,15 @@ initial target and empty transit schedule, and an active orbit leg is only
 valid in phase 6. The checkpoint test saves and resumes each of the six phases
 for both point sets and compares the next model update. Its tables are
 synthetic, so it checks state continuity rather than original flight timing.
+
+### Setup route connectivity
+
+The route diagnostic now checks static connectivity to the generated setup
+waypoint with indexed iris panels opened using their decoded sequences.
+The first-base walk also executes the native setup handoff, initializes the
+next runtime and verifies its save round trip.
+
+For Mission 0001, route 1 reaches the waypoint in this check. Routes 43, 60,
+108, 124 and 128 do not. This search omits moving actors and dynamic events.
+Some landing components are small and disconnected from the waypoint.
+The cause and original transition behavior remain unresolved.

@@ -1816,7 +1816,7 @@ static void music_play_for_game(const GameState *gs, MusicTrack track) {
     music_play(&music_sys, track);
 }
 
-static bool captive_native_iris_sequence_available(const GameState *gs) {
+static bool captive_is_first_base_fixture(const GameState *gs) {
     return gs && gs->game_type == GAME_CAPTIVE && gs->mission == 1 &&
            gs->captive_route_index == 1u &&
            gs->captive_gm_ax == 0u && gs->captive_gm_bx == 0u &&
@@ -2192,7 +2192,7 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
         MapCell *player_cell = &level->cells[candidate->party_y][candidate->party_x];
         prepared = (player_cell->captive_code & 0x7Fu) == 0x2Eu;
         unsigned iris_count = prepared ? captive_iris_mark_level(level) : 0u;
-        if (landing_index == 1u && captive_native_iris_sequence_available(candidate))
+        if (landing_index == 1u && captive_is_first_base_fixture(candidate))
             prepared = prepared && iris_count == 1u &&
                 level->cells[21][22].type == CELL_IRIS_LOCKED_0 &&
                 level->cells[21][22].captive_iris_index == 9u;
@@ -2270,7 +2270,9 @@ typedef struct {
 static bool captive_native_terrain_reachable(const GameState *gs,
                                              unsigned *reachable_count,
                                              bool *iris_reachable,
-                                             CaptiveTerrainBoundary *boundary) {
+                                             CaptiveTerrainBoundary *boundary,
+                                             bool *setup_reachable,
+                                             bool open_indexed_irises) {
     if (!gs || !reachable_count || !iris_reachable || gs->current_level < 0 ||
         gs->current_level >= gs->num_levels || gs->current_level >= MAX_LEVELS ||
         gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
@@ -2285,15 +2287,31 @@ static bool captive_native_terrain_reachable(const GameState *gs,
     seen[gs->party_y][gs->party_x] = true;
     queue[tail++] = gs->party_y * MAP_WIDTH + gs->party_x;
     *iris_reachable = false;
+    if (setup_reachable) *setup_reachable = false;
     while (head < tail) {
         int position = queue[head++];
         probe->party_x = position % MAP_WIDTH;
         probe->party_y = position / MAP_WIDTH;
+        if (setup_reachable && probe->party_x == gs->captive_setup_x &&
+            probe->party_y == gs->captive_setup_y) *setup_reachable = true;
         for (unsigned d = 0; d < 4u; ++d) {
             int x = probe->party_x + dx[d], y = probe->party_y + dy[d];
             if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
-            const MapCell *cell = &probe->levels[probe->current_level].cells[y][x];
-            if (captive_iris_is_locked(cell->type)) *iris_reachable = true;
+            MapCell *cell = &probe->levels[probe->current_level].cells[y][x];
+            if (captive_iris_is_locked(cell->type)) {
+                *iris_reachable = true;
+                if (open_indexed_irises && cell->captive_iris_index &&
+                    cell->captive_iris_index <= 24u) {
+                    unsigned index = cell->captive_iris_index - 1u;
+                    uint16_t record = (uint16_t)(((index & 15u) << 12u) | (index >> 4u));
+                    uint8_t sequence[4];
+                    MapCell panel = *cell;
+                    bool opened = captive_iris_sequence_from_record(record, sequence);
+                    for (unsigned i = 0u; opened && i < 4u; ++i)
+                        opened = captive_iris_press(&panel, sequence[i]);
+                    if (opened && captive_iris_is_open(panel.type)) *cell = panel;
+                }
+            }
             if (seen[y][x] ||
                 (!game_state_can_move_party(probe, dx[d], dy[d]) &&
                  !game_state_can_enter_after_opening_door(probe, dx[d], dy[d])))
@@ -2483,7 +2501,7 @@ static bool captive_native_route_check(GameState *gs,
     if (entered_mission) {
         unsigned reachable = 0u;
         bool iris_reachable = false;
-        entered_mission = captive_native_terrain_reachable(gs, &reachable, &iris_reachable, NULL) &&
+        entered_mission = captive_native_terrain_reachable(gs, &reachable, &iris_reachable, NULL, NULL, false) &&
             reachable > 1u && iris_reachable;
     }
     if (entered_mission) {
@@ -2716,19 +2734,19 @@ static bool captive_route_check_orbit_roundtrip(GameState *orbit) {
 static bool captive_check_first_base_walk(const GameState *gs,
                                           const CreatureList *actors,
                                           const PuzzleList *puzzles) {
-    if (!gs || !actors || !puzzles || !captive_native_iris_sequence_available(gs))
+    if (!gs || !actors || !puzzles || !captive_is_first_base_fixture(gs))
         return false;
     GameState *walk = malloc(sizeof(*walk));
     if (!walk) return false;
     *walk = *gs;
     walk->captive_route_index = 43u;
-    if (captive_native_iris_sequence_available(walk)) {
+    if (captive_is_first_base_fixture(walk)) {
         free(walk);
         return false;
     }
     *walk = *gs;
     walk->mission = 2;
-    if (captive_native_iris_sequence_available(walk)) {
+    if (captive_is_first_base_fixture(walk)) {
         free(walk);
         return false;
     }
@@ -2786,7 +2804,11 @@ static bool captive_check_first_base_walk(const GameState *gs,
         ok = game_state_move_party(walk, x - walk->party_x, y - walk->party_y) &&
             walk->party_x == x && walk->party_y == y;
     }
-    static const unsigned code[4] = {0u, 2u, 1u, 3u};
+    unsigned index = walk->levels[0].cells[iris_y][iris_x].captive_iris_index;
+    uint8_t code[4];
+    uint16_t record = index ? (uint16_t)((((index - 1u) & 15u) << 12u) |
+                                         ((index - 1u) >> 4u)) : 0u;
+    ok = ok && index && captive_iris_sequence_from_record(record, code);
     for (unsigned i = 0; ok && i < 4u; ++i)
         ok = captive_iris_press_at(walk, iris_x, iris_y, code[i]);
     int entry_dx = iris_x - walk->party_x, entry_dy = iris_y - walk->party_y;
@@ -2860,6 +2882,27 @@ static bool captive_check_first_base_walk(const GameState *gs,
             if (ok) {
                 ok = game_state_captive_return_ready(walk);
                 if (!ok) fprintf(stderr, "First-base waypoint visit not recorded\n");
+            }
+            if (ok) {
+                /* Exercise the same staged handoff used by live movement.
+                 * Keep the original walk for the return-edge checks below. */
+                GameState *next = malloc(sizeof(*next));
+                CreatureList next_actors = {0};
+                size_t skipped = 0u;
+                ok = next != NULL;
+                if (ok) {
+                    *next = *walk;
+                    ok = game_state_captive_advance_setup(next) &&
+                        next->captive_gm_cx == 0u &&
+                        next->captive_route_index == walk->captive_route_index &&
+                        captive_native_prepare_dungeon_runtime(next, walk) &&
+                        combat_import_captive_native_groups(next, &next_actors, &skipped) ==
+                            CAPTIVE_IMPORT_OK &&
+                        captive_route_check_save_roundtrip(next, &next_actors, puzzles, 1u);
+                }
+                free(next);
+                if (ok) printf("First-base setup handoff and phase-three save verified\n");
+                else fprintf(stderr, "First-base setup handoff failed\n");
             }
             /* The remaining diagnostic paths share the BFS origin. */
             walk->party_x = start % MAP_WIDTH;
@@ -3055,17 +3098,33 @@ static bool captive_native_additional_route_check(
     unsigned reachable = 0u;
     bool iris_reachable = false;
     CaptiveTerrainBoundary boundary;
-    if (!captive_native_terrain_reachable(gs, &reachable, &iris_reachable, &boundary))
+    bool setup_reachable = false;
+    if (!captive_native_terrain_reachable(gs, &reachable, &iris_reachable, &boundary,
+                                         &setup_reachable, false))
         return captive_route_check_failure(index, "terrain traversal check failed");
     printf("Native point %u terrain: %u reachable cells, iris approach %s; "
            "boundary records=%u doors=%u irises=%u marked=%u walls=%u other=%u\n",
            index, reachable, iris_reachable ? "available" : "unavailable",
            boundary.record_dependent, boundary.door, boundary.iris,
            boundary.marked, boundary.wall, boundary.other);
+    if (gs->captive_gm_cx == 2u && gs->captive_setup_x >= 0 &&
+        gs->captive_setup_x < MAP_WIDTH && gs->captive_setup_y >= 0 &&
+        gs->captive_setup_y < MAP_HEIGHT) {
+        unsigned opened_reachable = 0u;
+        bool opened_iris = false;
+        if (!setup_reachable && !captive_native_terrain_reachable(gs, &opened_reachable,
+                &opened_iris, NULL, &setup_reachable, true))
+            return captive_route_check_failure(index, "setup terrain check failed");
+        const MapCell *target = &gs->levels[0].cells[gs->captive_setup_y][gs->captive_setup_x];
+        printf("Native point %u setup waypoint (%d,%d) with panels %s, cell=%d code=%02x\n",
+               index, gs->captive_setup_x, gs->captive_setup_y,
+               setup_reachable ? "reachable" : "unreachable", target->type,
+               target->captive_code);
+    }
     if (index == 43u &&
         (gs->party_x != 25 || gs->party_y != 0 || creatures->num_creatures != 16 ||
          !captive_iris_is_locked(gs->levels[0].cells[8][21].type) ||
-         captive_native_iris_sequence_available(gs)))
+         captive_is_first_base_fixture(gs)))
         return false;
     static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
     int first_step = -1, onward_step = -1;
