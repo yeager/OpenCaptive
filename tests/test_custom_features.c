@@ -761,6 +761,18 @@ static void test_minimap_render(void) {
         for (int x = 280; x < 316; x++)
             if (fb[y * 320 + x] != 0) has_content = true;
     assert(has_content);
+
+    /* Partial iris input must remain visible as a closed iris on the map. */
+    static uint32_t reference[320 * 200], actual[320 * 200];
+    memset(reference, 0, sizeof(reference));
+    level.cells[5][6].type = CELL_IRIS_LOCKED_0;
+    dungeon_map_overlay_render(reference, 320, 200, &level, 5, 5, DIR_NORTH, NULL);
+    for (int type = CELL_IRIS_INVALID_1; type <= CELL_IRIS_INVALID_14; ++type) {
+        memset(actual, 0, sizeof(actual));
+        level.cells[5][6].type = (CellType)type;
+        dungeon_map_overlay_render(actual, 320, 200, &level, 5, 5, DIR_NORTH, NULL);
+        assert(memcmp(reference, actual, sizeof(actual)) == 0);
+    }
 }
 
 static void test_debug_hud_render(void) {

@@ -39,8 +39,8 @@ static uint32_t minimap_cell_color(CellType type) {
         case CELL_ELEVATOR:    return 0xFF00FF88;
         case CELL_PRESSURE_PLATE: return 0xFF888844;
         case CELL_PIT:         return 0xFF330000;
+        default:               return 0xFF101010;
     }
-    return 0xFF101010;
 }
 
 void minimap_render(uint32_t *fb, int fb_w, int fb_h,
