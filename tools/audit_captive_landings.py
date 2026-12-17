@@ -8,7 +8,10 @@ import argparse
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 import os
+from pathlib import Path
+import re
 import subprocess
+import sys
 import tempfile
 
 
@@ -28,6 +31,9 @@ def main():
                         help="also require a live phase-three return walk after setup")
     parser.add_argument("--explain-setup", action="store_true",
                         help="report raw cell-code counts at unreachable setup boundaries")
+    parser.add_argument("--compare-static-original", nargs=3, type=Path,
+                        metavar=("GM_EXE", "CAPPO_EXE", "NATIVE_HELPER"),
+                        help="compare unreachable static setup graphs with local originals")
     args = parser.parse_args()
     if args.seed and any(not 0 <= seed <= 65535 for seed in args.seed):
         parser.error("--seed must be from 0 to 65535")
@@ -36,6 +42,8 @@ def main():
     if args.explain_setup:
         args.check_setup = True
     if args.check_return:
+        args.check_setup = True
+    if args.compare_static_original:
         args.check_setup = True
     seeds = args.seed or [None]
     if args.jobs == 1 or len(seeds) == 1:
@@ -62,6 +70,8 @@ def audit_seed(args, seed):
         env.pop(key, None)
     if args.check_setup:
         env.update(OPEN_CAPTIVE_VERIFY_SETUP_WALK="1", OPEN_CAPTIVE_VERIFY_LIVE_WALK="1")
+    if args.compare_static_original:
+        env["OPEN_CAPTIVE_LANDING_PARAMETERS"] = "1"
     if args.check_return:
         env["OPEN_CAPTIVE_VERIFY_RETURN_WALK"] = "1"
     outcomes = defaultdict(list)
@@ -120,6 +130,9 @@ def audit_seed(args, seed):
             no_setup_path = args.check_setup and any(
                 line.startswith(f"Native point {index} setup walk: no static path")
                 for line in lines)
+            if no_setup_path and args.compare_static_original:
+                emit(f"Route {index} static comparison: " + compare_static_original(
+                    args.compare_static_original, run.stdout))
             if args.check_return and f"Native point {index} return walk failed" in lines:
                 reason = "phase-three return walk failed"
             elif args.check_setup and any(
@@ -172,6 +185,27 @@ def audit_seed(args, seed):
     if timed_out:
         return 2, report
     return int(any(reason not in ("passed", "no landing marker") for reason in outcomes)), report
+
+
+def compare_static_original(paths, output):
+    """Keep the report to connectivity evidence, without copying original data."""
+    words = re.findall(r"Landing parameters ax=([0-9a-fA-F]{4}) bx=([0-9a-fA-F]{4}) "
+                       r"cx=([0-9a-fA-F]{4}) dx=([0-9a-fA-F]{4})", output)
+    if len(set(words)) != 1:
+        return "no unique handoff parameters"
+    verifier = Path(__file__).with_name("verify_captive_landing_steps.py")
+    command = [sys.executable, str(verifier), *map(str, paths), "--all-cells",
+               "--setup-connectivity", *(str(int(word, 16)) for word in words[0])]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=120, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return "local comparison could not complete"
+    match = re.search(r"original waypoint reachable=(True|False), native waypoint reachable=(True|False), "
+                      r"graph differences=(\d+)", result.stdout)
+    if not match:
+        return "local comparison produced no connectivity result"
+    return (f"original reachable={match[1]}, native reachable={match[2]}, "
+            f"graph differences={match[3]}, verifier exit={result.returncode}")
 
 
 if __name__ == "__main__":

@@ -3357,6 +3357,36 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     if (parent[goal] < 0) {
         printf("Native point %u setup walk: no static path (%u cells)\n",
                gs->captive_route_index, tail);
+        if (getenv("OPEN_CAPTIVE_TRACE_SETUP_PATH")) {
+            const MapCell *target = &gs->levels[0].cells[gs->captive_setup_y][gs->captive_setup_x];
+            printf("Setup target: type=%u code=%02x flags=%02x source=%04x occupied=%u\n",
+                   (unsigned)target->type, target->captive_code, target->flags,
+                   target->gm_source_type, combat_cell_occupied(actors, 0,
+                       gs->captive_setup_x, gs->captive_setup_y) ? 1u : 0u);
+            GameState *timed = malloc(sizeof(*timed));
+            CreatureList *moving = malloc(sizeof(*moving));
+            CaptiveDungeonBridge *bridge = calloc(1u, sizeof(*bridge));
+            size_t scratch = 0x0e3fu * 16u + 0xa16cu;
+            if (timed && moving && bridge && captive_runtime_module &&
+                scratch < captive_runtime_module_size) {
+                *timed = *gs;
+                *moving = *actors;
+                unsigned tick = 0u;
+                for (; tick < 256u; ++tick) {
+                    CaptiveDungeonRuntimeStep event = {0};
+                    uint16_t frame = 0u;
+                    bool failed;
+                    if (captive_native_transition_tick(timed, bridge, moving, &event,
+                            captive_runtime_module[scratch], &frame, &failed) != CAPTIVE_BRIDGE_DONE)
+                        break;
+                    if (!(timed->levels[0].cells[gs->captive_setup_y][gs->captive_setup_x].flags & 0x80u))
+                        break;
+                }
+                printf("Setup target after wait: ticks=%u flags=%02x\n", tick,
+                       timed->levels[0].cells[gs->captive_setup_y][gs->captive_setup_x].flags);
+            }
+            free(bridge); free(moving); free(timed);
+        }
         /* Count distinct cells bordering the reachable region. This is a
          * diagnostic, not a claim that every boundary cell is traversable. */
         bool seen[MAP_WIDTH * MAP_HEIGHT] = {false};
@@ -6374,7 +6404,7 @@ static void captive_disk_select_slot(int slot) {
             fclose(existing);
         }
         captive_disk_dialog.has_save = save_game_is_captive(path);
-        captive_disk_dialog.has_thumbnail =
+        captive_disk_dialog.has_thumbnail = captive_disk_dialog.has_save &&
             save_read_thumbnail(path, captive_disk_dialog.thumbnail);
     }
 }

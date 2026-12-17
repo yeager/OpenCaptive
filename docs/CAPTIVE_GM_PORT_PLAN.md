@@ -1421,6 +1421,13 @@ and original cell value. The save test also rejects a mismatched record.
 
 Use `--seed N` with `tools/audit_captive_landings.py` to select a navigation seed (0–65535). The default retains the existing fixture. Combine it with `--check-saves --check-setup --check-return` for live checks. Seed selection affects the diagnostic route check only. Results can fail for other seeds, and the audit covers Mission 0001 routes only. Keep local game data and diagnostic output private.
 
+For a failed static setup path, `--compare-static-original GM_EXE CAPPO_EXE NATIVE_HELPER`
+also compares the native movement graph with the locally emulated original.
+It requires the same Python Unicorn dependency as `verify_captive_landing_steps.py`.
+The audit still fails when the waypoint cannot be reached. Agreement between
+static graphs does not establish a successful live transition. Set
+`OPEN_CAPTIVE_TRACE_SETUP_PATH=1` for additional local target diagnostics.
+
 Repeat `--seed N` to audit multiple seeds and use `--jobs N` to run them concurrently. Reports retain the requested order. Each seed receives a separate temporary save directory, including when save checks are disabled. The directories are removed after the audit.
 
 An explicit `OPEN_CAPTIVE_SAVE_DIR` also disables the legacy working-directory read fallback, so isolated runs cannot pick up an unrelated save.

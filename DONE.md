@@ -5339,3 +5339,11 @@ An exhausted party no longer counts that door as an immediately usable exit.
 When a native flight reaches orbit, the map returns to the selected landing
 route if the player panned or zoomed away during transit. The SDL flow check
 uses the map buttons during flight and verifies the arrival cursor.
+
+The disk dialog only displays previews for saves accepted by the full loader.
+The start menu also checks that the preview path was resolved successfully.
+
+The landing audit can compare failed static setup paths against the local
+original movement graph. A multi-seed audit found both a matching unreachable
+static waypoint and separate live-event boundaries. These remain unverified
+for full campaign progression.

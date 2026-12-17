@@ -1763,9 +1763,8 @@ void start_menu_render(StartMenu *menu, uint32_t *pixels, int width, int height)
                              "opencaptive_slot%d.sav", cached_thumb_slot);
                 else
                     snprintf(thumb_leaf, sizeof(thumb_leaf), "opencaptive.sav");
-                save_path_for_read(menu->save_directory, thumb_leaf, thumb_path,
-                                   sizeof(thumb_path));
-                cached_thumb_ok = save_read_thumbnail(thumb_path, cached_thumb);
+                cached_thumb_ok = save_path_for_read(menu->save_directory, thumb_leaf,
+                    thumb_path, sizeof(thumb_path)) && save_read_thumbnail(thumb_path, cached_thumb);
             }
             if (cached_thumb_ok) {
                 int th_w = 64, th_h = 40;

@@ -11,9 +11,24 @@ from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'tools' / 'audit_captive_landings.py'
 AUDIT = runpy.run_path(str(SCRIPT))['main']
+COMPARE = AUDIT.__globals__['compare_static_original']
 
 
 class LandingAuditTests(unittest.TestCase):
+    def test_static_comparison_requires_unique_handoff(self):
+        self.assertEqual(COMPARE(['gm', 'cappo', 'helper'], ''),
+                         'no unique handoff parameters')
+        output = 'Landing parameters ax=0001 bx=0002 cx=0002 dx=0003\n'
+        result = subprocess.CompletedProcess([], 0,
+            'original waypoint reachable=False, native waypoint reachable=False, graph differences=0')
+        with patch('subprocess.run', return_value=result) as run:
+            self.assertEqual(COMPARE(['gm', 'cappo', 'helper'], output),
+                             'original reachable=False, native reachable=False, graph differences=0, verifier exit=0')
+            self.assertEqual(run.call_args.args[0][-4:], ['1', '2', '2', '3'])
+        with patch('subprocess.run', side_effect=subprocess.TimeoutExpired('oracle', 120)):
+            self.assertEqual(COMPARE(['gm', 'cappo', 'helper'], output),
+                             'local comparison could not complete')
+
     def test_timeout_does_not_skip_later_routes(self):
         visited = []
 
