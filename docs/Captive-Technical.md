@@ -3845,3 +3845,8 @@ presentation restoration attempts the same staged handoff used on movement.
 A failed handoff retains the loaded state and can be retried with Enter.
 The save/load test checks the target and resulting generated map on both
 sides of a round trip.
+
+The route verifier also exercises the actual presentation restoration at
+the first-base setup target. It compares the resulting map, actor bindings
+and encoded dungeon runtime against a directly staged handoff. The
+diagnostic preserves the live navigation session while testing the copy.

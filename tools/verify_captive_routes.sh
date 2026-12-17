@@ -18,6 +18,14 @@ for route in 1 43 108 124; do
         "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check "$route"
 done
 
+# Exercise the presentation restoration path at the first-base setup target.
+output=$(OPEN_CAPTIVE_VERIFY_SETUP_RESUME=1 \
+    OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR="$save_dir" \
+    SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+    "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check 1)
+printf '%s\n' "$output" | grep -qF 'Native point 1 loaded setup presentation resumed' || exit 1
+echo 'Loaded setup presentation verified'
+
 # The first step at point 136 is a dead end. Recovery and saving work,
 # while the route remains incomplete for onward movement.
 if output=$(OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR="$save_dir" \

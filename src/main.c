@@ -2742,6 +2742,84 @@ static bool captive_route_check_save_roundtrip(
                     expected->captive_route_index == restored->captive_route_index &&
                     memcmp(&expected->levels[0], &restored->levels[0],
                            sizeof(expected->levels[0])) == 0;
+                if (ok && getenv("OPEN_CAPTIVE_VERIFY_SETUP_RESUME")) {
+                    CreatureList expected_actors = {0};
+                    size_t skipped = 0u;
+                    ok = captive_native_prepare_dungeon_runtime(expected, gs) &&
+                        combat_import_captive_native_groups(expected, &expected_actors,
+                            &skipped) == CAPTIVE_IMPORT_OK;
+                    if (ok)
+                        ok = load_game(restored, actors, restored_puzzles, path);
+                    if (ok) {
+                        /* Presentation restoration owns the live UI session.
+                         * Preserve it while the diagnostic exercises a copy. */
+                        Holamap *saved_map = malloc(sizeof(*saved_map));
+                        if (!saved_map) ok = false;
+                        if (saved_map) {
+                            *saved_map = captive_holamap;
+                            CaptiveNavigationFlight saved_flight = captive_native_flight;
+                            bool flight_active = captive_native_flight_active;
+                            bool arrived = captive_orbit_arrived;
+                            bool path_set = captive_flight_path_set;
+                            bool landing_requested = captive_landing_requested;
+                            uint64_t flight_ms = captive_native_flight_update_ms;
+                            uint64_t failure_ms = captive_landing_failure_until_ms;
+                            bool isolated = captive_isolated_landing;
+                            bool isolated_orbit = captive_isolated_orbit_available;
+                            bool edge = captive_edge_recovery;
+                            int isolated_x = captive_isolated_x, isolated_y = captive_isolated_y;
+                            uint32_t isolated_seed = captive_isolated_seed;
+                            GameMoveCooldownClock move_clock = captive_native_move_clock;
+                            GameNativeTickClock tick_clock = captive_native_tick_clock;
+                            uint64_t input_generation = captive_input_reset_generation;
+                            bool event_pause = captive_event_pause;
+                            uint16_t event_position = captive_event_pause_position;
+                            restore_loaded_game_presentation(restored, actors, restored_puzzles, NULL);
+                            captive_holamap = *saved_map;
+                            captive_native_flight = saved_flight;
+                            captive_native_flight_active = flight_active;
+                            captive_orbit_arrived = arrived;
+                            captive_flight_path_set = path_set;
+                            captive_landing_requested = landing_requested;
+                            captive_native_flight_update_ms = flight_ms;
+                            captive_landing_failure_until_ms = failure_ms;
+                            captive_isolated_landing = isolated;
+                            captive_isolated_orbit_available = isolated_orbit;
+                            captive_edge_recovery = edge;
+                            captive_isolated_x = isolated_x;
+                            captive_isolated_y = isolated_y;
+                            captive_isolated_seed = isolated_seed;
+                            captive_native_move_clock = move_clock;
+                            captive_native_tick_clock = tick_clock;
+                            captive_input_reset_generation = input_generation;
+                            captive_event_pause = event_pause;
+                            captive_event_pause_position = event_position;
+                            free(saved_map);
+                        }
+                        ok = ok && restored->captive_gm_cx == expected->captive_gm_cx &&
+                            restored->captive_route_index == expected->captive_route_index &&
+                            restored->captive_runtime_active &&
+                            actors->num_creatures == expected_actors.num_creatures &&
+                            !game_state_captive_setup_pending(restored) &&
+                            memcmp(&expected->levels[0], &restored->levels[0],
+                                   sizeof(expected->levels[0])) == 0;
+                        uint8_t expected_runtime[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
+                        uint8_t actual_runtime[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
+                        size_t n = captive_dungeon_runtime_encode(&expected->captive_runtime,
+                            expected_runtime, sizeof(expected_runtime));
+                        size_t m = captive_dungeon_runtime_encode(&restored->captive_runtime,
+                            actual_runtime, sizeof(actual_runtime));
+                        ok = ok && n && n == m && !memcmp(expected_runtime, actual_runtime, n);
+                        for (int j = 0; ok && j < actors->num_creatures; ++j) {
+                            const Creature *a = &actors->creatures[j];
+                            const Creature *b = &expected_actors.creatures[j];
+                            ok = a->x == b->x && a->y == b->y && a->type == b->type &&
+                                a->captive_group_offset == b->captive_group_offset &&
+                                a->captive_group_instance == b->captive_group_instance;
+                        }
+                        if (ok) printf("Native point %u loaded setup presentation resumed\n", index);
+                    }
+                }
                 free(expected);
                 /* The remaining checks must use the original saved state. */
                 if (ok) ok = load_game(restored, actors, restored_puzzles, path);
