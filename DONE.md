@@ -5319,3 +5319,7 @@ that an inconsistent handoff leaves the current state intact.
 Native dungeon map toggling now ignores host key repeats. The menu-to-dungeon
 flow check verifies that holding the map key preserves the overlay state and
 that a subsequent press restores it.
+
+Current-format save previews now require a valid payload checksum. Updating a
+preview also refuses a damaged current-format save, preserving the file for
+recovery. Legacy saves remain supported by the full loader.

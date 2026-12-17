@@ -1,6 +1,7 @@
 #include "save_thumbnail.h"
 #include "save_file_sync.h"
 #include "save_checksum.h"
+#include "save_format.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,6 +33,21 @@ static bool read_u32_le(FILE *f, uint32_t *value) {
     return true;
 }
 
+/* Current saves carry a checksum before the optional preview. Legacy saves
+ * have no checksum and remain readable by the full save loader. */
+static bool thumbnail_payload_valid(FILE *f, long end) {
+    uint32_t magic, version;
+    if (end < 8) return true;
+    if (fseek(f, 0, SEEK_SET) != 0 || !read_u32_le(f, &magic) ||
+        !read_u32_le(f, &version)) return false;
+    if (magic != SAVE_MAGIC || version != SAVE_VERSION) return true;
+    if (save_checksum_at_end(f, end)) return true;
+    if (end < SAVE_THUMB_BLOCK_SIZE ||
+        fseek(f, end - SAVE_THUMB_BLOCK_SIZE, SEEK_SET) != 0 ||
+        !read_u32_le(f, &magic) || magic != SAVE_THUMB_MAGIC) return false;
+    return save_checksum_at_end(f, end - SAVE_THUMB_BLOCK_SIZE);
+}
+
 bool save_thumbnail_write_stream(FILE *stream, const uint32_t *framebuffer,
                                  int fb_width, int fb_height) {
     if (!stream || !framebuffer || fb_width <= 0 || fb_height <= 0) return false;
@@ -56,6 +72,7 @@ bool save_game_write_thumbnail(const char *path, const uint32_t *framebuffer,
     if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return false; }
     long file_end = ftell(f);
     if (file_end < 0) { fclose(f); return false; }
+    if (!thumbnail_payload_valid(f, file_end)) { fclose(f); return false; }
 
     /* Replace-not-append: drop a previously written trailer first so
      * repeated saves do not grow the file by one trailer every time. */
@@ -108,7 +125,7 @@ bool save_read_thumbnail(const char *path, uint32_t *out_pixels) {
     bool ok = false;
     if (fseek(f, 0, SEEK_END) == 0) {
         long file_end = ftell(f);
-        if (file_end >= SAVE_THUMB_BLOCK_SIZE) {
+        if (file_end >= SAVE_THUMB_BLOCK_SIZE && thumbnail_payload_valid(f, file_end)) {
             long trailer = file_end - SAVE_THUMB_BLOCK_SIZE;
             uint32_t magic = 0;
             if (fseek(f, trailer, SEEK_SET) == 0 &&

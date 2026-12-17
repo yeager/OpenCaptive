@@ -92,6 +92,10 @@ static void test_current_save_integrity(void) {
     f = fopen(save_path, "r+b");
     assert(f && fseek(f, 13 * 4, SEEK_SET) == 0 && fputc(11, f) == 11 && fclose(f) == 0);
     assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    uint32_t preview[SAVE_THUMB_PIXELS];
+    assert(!save_read_thumbnail(save_path, preview));
+    assert(!save_game_write_thumbnail(save_path, &pixel, 1, 1));
+    assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     f = fopen(save_path, "r+b");
     size_t max_size = sizeof(GameState) + sizeof(CreatureList) + sizeof(PuzzleList) +

@@ -2,6 +2,7 @@
 #include "save_thumbnail.h"
 #include "save_file_sync.h"
 #include "save_checksum.h"
+#include "save_format.h"
 #include "inventory.h"
 #include "captive_gm_translate.h"
 #include "captive_iris.h"
@@ -15,8 +16,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define SAVE_MAGIC 0x4F435356  // "OCSV" - OpenCaptive Save
-#define SAVE_VERSION 18
 #define SAVE_VERSION_IRIS_INDEX 17
 #define SAVE_INTEGRITY_MAGIC 0x31435243u /* "CRC1" */
 #define SAVE_INTEGRITY_SIZE 8L
