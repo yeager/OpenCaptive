@@ -697,14 +697,20 @@ static void test_native_ticks_use_active_play_time(void) {
     game_state_update_native_ticks(&gs, &clock, 5000);
     gs.mode = STATE_GAME;
     game_state_update_native_ticks(&gs, &clock, 5017);
-    assert(gs.tick == 61u);
+    assert(gs.tick == 60u); /* Resume anchors the host clock. */
+    game_state_update_native_ticks(&gs, &clock, 5034);
+    assert(gs.tick == 61u && clock.tick_millis == 20u);
     gs.paused = true;
     game_state_update_native_ticks(&gs, &clock, 6000);
     gs.paused = false;
     game_state_update_native_ticks(&gs, &clock, 16000);
-    assert(gs.tick == 69u);
+    assert(gs.tick == 61u && clock.tick_millis == 20u);
+    game_state_update_native_ticks(&gs, &clock, 16017);
+    assert(gs.tick == 62u && clock.tick_millis == 40u);
+    game_state_update_native_ticks(&gs, &clock, 20000);
+    assert(gs.tick == 70u);
     game_state_update_native_ticks(&gs, &clock, 1);
-    assert(gs.tick == 69u && clock.tick_millis == 0u);
+    assert(gs.tick == 70u && clock.tick_millis == 0u);
 }
 
 static void test_native_move_cooldown_uses_host_clock(void) {

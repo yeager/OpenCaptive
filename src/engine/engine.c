@@ -576,12 +576,21 @@ void game_state_tick_move_cooldown(GameState *gs) {
 void game_state_update_native_ticks(GameState *gs, GameNativeTickClock *clock,
                                     uint64_t now_ms) {
     if (!clock) return;
-    if (!clock->initialized || now_ms < clock->last_update_ms || !gs ||
-        gs->game_type != GAME_CAPTIVE || gs->mode != STATE_GAME || gs->paused ||
-        gs->num_levels < 1 || gs->num_levels > MAX_LEVELS) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || gs->num_levels < 1 ||
+        gs->num_levels > MAX_LEVELS || gs->mode != STATE_GAME || gs->paused) {
+        /* Resume from a fresh host timestamp. Time spent outside play must
+         * never be included when the next frame arrives. */
+        clock->initialized = false;
+        clock->last_update_ms = now_ms;
+        if (!gs || gs->game_type != GAME_CAPTIVE || gs->num_levels < 1 ||
+            gs->num_levels > MAX_LEVELS)
+            clock->tick_millis = 0u;
+        return;
+    }
+    if (!clock->initialized || now_ms < clock->last_update_ms) {
+        if (clock->initialized) clock->tick_millis = 0u;
         clock->initialized = true;
         clock->last_update_ms = now_ms;
-        clock->tick_millis = 0;
         return;
     }
     uint64_t elapsed = now_ms - clock->last_update_ms;

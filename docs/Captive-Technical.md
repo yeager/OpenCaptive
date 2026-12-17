@@ -3925,3 +3925,11 @@ viewport, save/load and dungeon runtime tests with AddressSanitizer and
 UndefinedBehaviorSanitizer. The script removes its temporary build directory
 on exit. Leak detection is disabled for compatibility with Apple platforms.
 These tests use synthetic fixtures and do not require original game media.
+
+### Paused native time
+
+The native tick clock reanchors its host timestamp on the first frame
+after leaving gameplay. It retains the fractional tick across pauses and
+inventory screens, and clears it when no Captive dungeon is active. The
+clock test covers a long pause with no intervening host updates and a
+backward timestamp.
