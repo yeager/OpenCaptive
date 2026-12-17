@@ -1473,6 +1473,10 @@ movement model and route 113 stops at a pending runtime event. These cases
 remain open. The record scanner also rejects malformed lengths or terminators
 within its bounded buffer.
 
+Seeds 3, 4 and 5 each passed all ten marked routes with save/load, live setup
+and boundary recovery. Seeds 3 and 5 included two and one direct returns
+respectively. Seed 4 verified ten walked returns.
+
 ### Setup movement comparison
 
 The local DOS ZIP can be supplied for both executable arguments to the

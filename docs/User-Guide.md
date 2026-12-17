@@ -362,6 +362,10 @@ python3 tools/verify_captive_local_flow.py ~/.opencaptive build
 The check uses temporary save directories and reads the supplied media in
 place. The temporary saves are removed when the check exits.
 
+`OPEN_CAPTIVE_SAVE_DIR` selects a save directory. Missing directories are
+created automatically. If the requested directory cannot be created, startup
+stops with an error so saves cannot be written to the working directory.
+
 For a full headless integration check, including the start menu and the
 native dungeon's movement and F5/F9 save round-trip, set `OPEN_CAPTIVE_SAVE_DIR`
 so SDL's platform preference path cannot select a real user save. The route

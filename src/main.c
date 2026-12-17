@@ -8083,6 +8083,13 @@ int main(int argc, char *argv[]) {
         return 1;
     }
     if (!save_paths_init(app_save_directory, sizeof(app_save_directory))) {
+        const char *override = getenv("OPEN_CAPTIVE_SAVE_DIR");
+        if (override && override[0]) {
+            fprintf(stderr, "Could not initialize requested OpenCaptive save directory: %s\n",
+                    SDL_GetError());
+            SDL_Quit();
+            return 1;
+        }
         /* Saves remain usable from the working directory if the platform
          * preference directory cannot be resolved. */
         app_save_directory[0] = '\0';

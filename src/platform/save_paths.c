@@ -26,7 +26,11 @@ bool save_paths_init(char *directory, size_t capacity) {
     const char *override = getenv("OPEN_CAPTIVE_SAVE_DIR");
     if (override && override[0]) {
         size_t length = strlen(override);
-        if (length >= capacity) return false;
+        if (length >= capacity) {
+            SDL_SetError("OpenCaptive save directory path is too long");
+            return false;
+        }
+        if (!SDL_CreateDirectory(override)) return false;
         memcpy(directory, override, length + 1u);
         return true;
     }
@@ -46,6 +50,7 @@ bool save_path_for_write(const char *directory, const char *leaf,
 
 bool save_path_for_read(const char *directory, const char *leaf,
                         char *path, size_t capacity) {
+    if (!leaf || !leaf[0] || !path || capacity == 0) return false;
     char preferred[SAVE_DIRECTORY_MAX];
     if (directory && directory[0] &&
         path_join(directory, leaf, preferred, sizeof(preferred))) {
