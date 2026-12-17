@@ -43,12 +43,19 @@ static void test_captive_generated_link_step(void) {
     source->captive_code = 0x36u;
     destination->captive_code = 0x20u;
     source->flags = destination->flags = 0u;
+    int x, y;
+    game_state_captive_step_endpoint(gs, 11, 10, &x, &y);
+    assert(x == 20 && y == 12 && gs->captive_runtime.links[0] == 11u);
+    game_state_captive_step_endpoint(gs, 10, 10, &x, &y);
+    assert(x == 10 && y == 10);
     assert(game_state_move_party(gs, 1, 0));
     assert(gs->party_x == 20 && gs->party_y == 12);
     assert(destination->captive_code == 0u && (destination->flags & 0x80u));
     assert(gs->captive_runtime.links[0] == 0xffu &&
            gs->captive_runtime.links[1] == 0x20u && gs->captive_runtime.map_carved);
     assert(!(source->flags & 0x80u));
+    game_state_captive_step_endpoint(gs, 11, 10, &x, &y);
+    assert(x == 11 && y == 10);
     free(gs);
 }
 

@@ -1056,3 +1056,10 @@ The local `verify_captive_landing_links.py` comparison exercises the handler
 against CAPPO, including duplicate sources and out-of-map destinations.
 Native movement and save/load have separate regression tests. Continuous
 campaign traversal remains unverified.
+
+The terrain and setup diagnostics now include link destinations in their
+search. They retain the cell entered for each step so replay can issue the
+original cardinal input. Searches use the current link records without
+retiring them. The replay applies retirement to the actual game state.
+Routes requiring a previously cleared destination to be revisited still need
+live verification.

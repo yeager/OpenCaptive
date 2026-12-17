@@ -326,6 +326,10 @@ bool game_state_captive_party_has_power(const GameState *gs);
 /* Relocate after the caller validates a teleport or rollback destination.
  * Keeps Captive's live map marker synchronized with the party position. */
 bool game_state_relocate_party(GameState *gs, int x, int y);
+/* Resolve the endpoint of entering a cell without changing the map or
+ * retiring a link. The caller checks movement legality separately. */
+void game_state_captive_step_endpoint(const GameState *gs, int x, int y,
+                                      int *end_x, int *end_y);
 /* Whether the generated dungeon's first waypoint has been visited. */
 bool game_state_captive_return_ready(const GameState *gs);
 /* Record CAPPO's north-edge dirty flag when the live return gate is reached. */

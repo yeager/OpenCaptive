@@ -3141,12 +3141,14 @@ static bool captive_native_terrain_reachable(const GameState *gs,
                     if (opened && captive_iris_is_open(panel.type)) *cell = panel;
                 }
             }
-            if (seen[y][x] ||
-                (!game_state_can_move_party(probe, dx[d], dy[d]) &&
+            if ((!game_state_can_move_party(probe, dx[d], dy[d]) &&
                  !game_state_can_enter_after_opening_door(probe, dx[d], dy[d])))
                 continue;
-            seen[y][x] = true;
-            queue[tail++] = y * MAP_WIDTH + x;
+            int ex, ey;
+            game_state_captive_step_endpoint(probe, x, y, &ex, &ey);
+            if (seen[ey][ex]) continue;
+            seen[ey][ex] = true;
+            queue[tail++] = ey * MAP_WIDTH + ex;
         }
     }
     *reachable_count = tail;
@@ -3195,6 +3197,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     if (!walk) return false;
     *walk = *gs;
     int parent[MAP_WIDTH * MAP_HEIGHT], queue[MAP_WIDTH * MAP_HEIGHT];
+    int via[MAP_WIDTH * MAP_HEIGHT];
     int path[MAP_WIDTH * MAP_HEIGHT];
     bool live_walk = getenv("OPEN_CAPTIVE_VERIFY_LIVE_WALK") != NULL;
     for (unsigned i = 0; i < MAP_WIDTH * MAP_HEIGHT; ++i) parent[i] = -1;
@@ -3211,13 +3214,18 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         for (unsigned d = 0; d < 4u; ++d) {
             int x = walk->party_x + dx[d], y = walk->party_y + dy[d];
             if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
-            int next = y * MAP_WIDTH + x;
+            int entered = y * MAP_WIDTH + x;
             /* In a live walk an actor can leave its initial cell before arrival. */
-            if (parent[next] >= 0 || (!live_walk && combat_cell_occupied(actors, 0, x, y))) continue;
+            if (!live_walk && combat_cell_occupied(actors, 0, x, y)) continue;
             if (!game_state_can_move_party(walk, dx[d], dy[d]) &&
                 !game_state_can_enter_after_opening_door(walk, dx[d], dy[d]) &&
                 !captive_native_can_pass_iris(walk, dx[d], dy[d])) continue;
+            int ex, ey;
+            game_state_captive_step_endpoint(walk, x, y, &ex, &ey);
+            int next = ey * MAP_WIDTH + ex;
+            if (parent[next] >= 0 || (!live_walk && combat_cell_occupied(actors, 0, ex, ey))) continue;
             parent[next] = pos;
+            via[next] = entered;
             queue[tail++] = next;
         }
     }
@@ -3249,7 +3257,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         return false;
     }
     for (int pos = goal; pos != start && length < MAP_WIDTH * MAP_HEIGHT;
-         pos = parent[pos]) path[length++] = pos;
+         pos = parent[pos]) path[length++] = via[pos];
     /* Input handling uses the live actor and puzzle lists. Restore both after
      * the diagnostic handoff so the enclosing route check remains unchanged. */
     CreatureList *saved_actors = malloc(sizeof(*saved_actors));
@@ -3320,7 +3328,10 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
             if (!ok) break;
         }
         int pos = path[--length], x = pos % MAP_WIDTH, y = pos / MAP_WIDTH;
-        if (live_walk && combat_cell_occupied(&creatures, 0, x, y)) {
+        int end_x, end_y;
+        game_state_captive_step_endpoint(walk, x, y, &end_x, &end_y);
+        if (live_walk && (combat_cell_occupied(&creatures, 0, x, y) ||
+                          combat_cell_occupied(&creatures, 0, end_x, end_y))) {
             if (++replans > 256u) { ok = false; break; }
             unsigned pending_length = length;
             if (!captive_check_replan(walk, &creatures, goal, path, &length, true)) {
@@ -3377,9 +3388,9 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
             walk->move_cooldown = 0u; /* Advance the input repeat clock. */
             game_handle_input(walk, &input, NULL);
             if (walk->captive_gm_cx != 0u)
-                ok = walk->party_x == x && walk->party_y == y && walk->party_dir == facing;
+                ok = walk->party_x == end_x && walk->party_y == end_y && walk->party_dir == facing;
             else
-                ok = length == 0u && pos == goal;
+                ok = length == 0u && end_y * MAP_WIDTH + end_x == goal;
             if (ok) ++steps;
         }
     }
@@ -4665,7 +4676,8 @@ static bool captive_check_native_step(GameState *walk, int dx, int dy,
     } while (walk->move_cooldown);
     Direction facing = dx == 1 ? DIR_EAST : dx == -1 ? DIR_WEST :
                        dy == 1 ? DIR_SOUTH : DIR_NORTH;
-    int x = walk->party_x + dx, y = walk->party_y + dy;
+    int x, y;
+    game_state_captive_step_endpoint(walk, walk->party_x + dx, walk->party_y + dy, &x, &y);
     CreatureList saved = creatures;
     creatures = *actors;
     SDL_Event input = {0};
@@ -4686,6 +4698,7 @@ static bool captive_check_replan(const GameState *walk, const CreatureList *acto
     if (!probe) return false;
     *probe = *walk;
     int parent[MAP_WIDTH * MAP_HEIGHT], queue[MAP_WIDTH * MAP_HEIGHT];
+    int via[MAP_WIDTH * MAP_HEIGHT];
     for (unsigned i = 0u; i < MAP_WIDTH * MAP_HEIGHT; ++i) parent[i] = -1;
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     int start = walk->party_y * MAP_WIDTH + walk->party_x;
@@ -4699,20 +4712,24 @@ static bool captive_check_replan(const GameState *walk, const CreatureList *acto
         for (unsigned d = 0u; d < 4u; ++d) {
             int x = probe->party_x + dx[d], y = probe->party_y + dy[d];
             if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
-            int next = y * MAP_WIDTH + x;
-            if (parent[next] >= 0 || combat_cell_occupied(actors, 0, x, y)) continue;
+            if (combat_cell_occupied(actors, 0, x, y)) continue;
             if (!game_state_can_move_party(probe, dx[d], dy[d]) &&
                 !(allow_openings &&
                   (game_state_can_enter_after_opening_door(probe, dx[d], dy[d]) ||
                    captive_native_can_pass_iris(probe, dx[d], dy[d])))) continue;
+            int ex, ey;
+            game_state_captive_step_endpoint(probe, x, y, &ex, &ey);
+            int next = ey * MAP_WIDTH + ex;
+            if (parent[next] >= 0 || combat_cell_occupied(actors, 0, ex, ey)) continue;
             parent[next] = pos;
+            via[next] = y * MAP_WIDTH + x;
             queue[tail++] = next;
         }
     }
     bool found = parent[goal] >= 0;
     *length = 0u;
     if (found)
-        for (int pos = goal; pos != start; pos = parent[pos]) path[(*length)++] = pos;
+        for (int pos = goal; pos != start; pos = parent[pos]) path[(*length)++] = via[pos];
     free(probe);
     return found;
 }
@@ -4742,6 +4759,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     }
     *walk = *gs;
     int parent[MAP_WIDTH * MAP_HEIGHT], queue[MAP_WIDTH * MAP_HEIGHT];
+    int via[MAP_WIDTH * MAP_HEIGHT];
     int path[MAP_WIDTH * MAP_HEIGHT];
     for (unsigned i = 0; i < MAP_WIDTH * MAP_HEIGHT; ++i) parent[i] = -1;
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
@@ -4757,10 +4775,14 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         for (unsigned d = 0; d < 4u; ++d) {
             int x = walk->party_x + dx[d], y = walk->party_y + dy[d];
             if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
-            int next = y * MAP_WIDTH + x;
-            if (parent[next] >= 0 || combat_cell_occupied(actors, 0, x, y) ||
+            if (combat_cell_occupied(actors, 0, x, y) ||
                 !game_state_can_move_party(walk, dx[d], dy[d])) continue;
+            int ex, ey;
+            game_state_captive_step_endpoint(walk, x, y, &ex, &ey);
+            int next = ey * MAP_WIDTH + ex;
+            if (parent[next] >= 0 || combat_cell_occupied(actors, 0, ex, ey)) continue;
             parent[next] = pos;
+            via[next] = y * MAP_WIDTH + x;
             queue[tail++] = next;
         }
     }
@@ -4769,7 +4791,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                      goal, tail);
     for (int pos = goal; ok && pos != start; pos = parent[pos]) {
         if (pos < 0 || length >= MAP_WIDTH * MAP_HEIGHT) { ok = false; break; }
-        path[length++] = pos;
+        path[length++] = via[pos];
     }
     *walk = *gs;
     unsigned steps = length;
@@ -4961,6 +4983,7 @@ static bool captive_check_first_base_walk(const GameState *gs,
     *walk = *gs;
     int parent[MAP_WIDTH * MAP_HEIGHT];
     int queue[MAP_WIDTH * MAP_HEIGHT], path[MAP_WIDTH * MAP_HEIGHT];
+    int via[MAP_WIDTH * MAP_HEIGHT];
     for (unsigned i = 0; i < MAP_WIDTH * MAP_HEIGHT; ++i) parent[i] = -1;
     static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
     int start = gs->party_y * MAP_WIDTH + gs->party_x;
@@ -4983,11 +5006,15 @@ static bool captive_check_first_base_walk(const GameState *gs,
                 iris_y = y;
                 break;
             }
-            int next = y * MAP_WIDTH + x;
-            if (parent[next] >= 0 ||
-                combat_cell_occupied(actors, walk->current_level, x, y) ||
+            if (combat_cell_occupied(actors, walk->current_level, x, y) ||
                 !game_state_can_move_party(walk, dx[d], dy[d])) continue;
+            int ex, ey;
+            game_state_captive_step_endpoint(walk, x, y, &ex, &ey);
+            int next = ey * MAP_WIDTH + ex;
+            if (parent[next] >= 0 ||
+                combat_cell_occupied(actors, walk->current_level, ex, ey)) continue;
             parent[next] = pos;
+            via[next] = y * MAP_WIDTH + x;
             queue[tail++] = next;
         }
     }
@@ -4995,7 +5022,7 @@ static bool captive_check_first_base_walk(const GameState *gs,
     unsigned length = 0u;
     for (int pos = approach; ok && pos != start; pos = parent[pos]) {
         if (pos < 0 || length >= MAP_WIDTH * MAP_HEIGHT) { ok = false; break; }
-        path[length++] = pos;
+        path[length++] = via[pos];
     }
     *walk = *gs;
     if (ok) {
@@ -5009,8 +5036,10 @@ static bool captive_check_first_base_walk(const GameState *gs,
     while (ok && length) {
         int next = path[--length];
         int x = next % MAP_WIDTH, y = next / MAP_WIDTH;
+        int ex, ey;
+        game_state_captive_step_endpoint(walk, x, y, &ex, &ey);
         ok = game_state_move_party(walk, x - walk->party_x, y - walk->party_y) &&
-            walk->party_x == x && walk->party_y == y;
+            walk->party_x == ex && walk->party_y == ey;
     }
     int iris_dx = iris_x - walk->party_x, iris_dy = iris_y - walk->party_y;
     Direction facing = iris_dx == 1 ? DIR_EAST : iris_dx == -1 ? DIR_WEST :
@@ -5082,10 +5111,14 @@ static bool captive_check_first_base_walk(const GameState *gs,
                 if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
                     combat_cell_occupied(actors, walk->current_level, x, y))
                     continue;
-                int next = y * MAP_WIDTH + x;
+                if (!game_state_can_move_party(walk, dx[d], dy[d])) continue;
+                int ex, ey;
+                game_state_captive_step_endpoint(walk, x, y, &ex, &ey);
+                int next = ey * MAP_WIDTH + ex;
                 if (parent[next] >= 0 ||
-                    !game_state_can_move_party(walk, dx[d], dy[d])) continue;
+                    combat_cell_occupied(actors, walk->current_level, ex, ey)) continue;
                 parent[next] = pos;
+                via[next] = y * MAP_WIDTH + x;
                 queue[tail++] = next;
             }
         }
@@ -5109,7 +5142,7 @@ static bool captive_check_first_base_walk(const GameState *gs,
             for (int pos = waypoint; ok && pos != start && length < MAP_WIDTH * MAP_HEIGHT;
                  pos = parent[pos]) {
                 if (pos < 0) { ok = false; break; }
-                path[length++] = pos;
+                path[length++] = via[pos];
             }
             while (ok && length) {
                 int next = path[--length];
@@ -5162,7 +5195,7 @@ static bool captive_check_first_base_walk(const GameState *gs,
         for (int pos = farthest; pos != start && length < MAP_WIDTH * MAP_HEIGHT;
              pos = parent[pos]) {
             if (pos < 0) { ok = false; break; }
-            path[length++] = pos;
+            path[length++] = via[pos];
         }
         unsigned onward_steps = length;
         if (!onward_steps) ok = false;
@@ -5175,9 +5208,11 @@ static bool captive_check_first_base_walk(const GameState *gs,
         while (ok && length) {
             int next = path[--length];
             int x = next % MAP_WIDTH, y = next / MAP_WIDTH;
+            int ex, ey;
+            game_state_captive_step_endpoint(walk, x, y, &ex, &ey);
             ok = captive_check_native_step(walk, x - walk->party_x, y - walk->party_y,
                     interior_bridge, interior_actors) &&
-                walk->party_x == x && walk->party_y == y;
+                walk->party_x == ex && walk->party_y == ey;
             if (!ok && live_interior && replans < 256u &&
                 combat_cell_occupied(interior_actors, 0, x, y)) {
                 ++replans;

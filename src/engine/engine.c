@@ -570,6 +570,29 @@ bool game_state_captive_open_door(GameState *gs) {
     return true;
 }
 
+void game_state_captive_step_endpoint(const GameState *gs, int x, int y,
+                                      int *end_x, int *end_y) {
+    if (!end_x || !end_y) return;
+    *end_x = x;
+    *end_y = y;
+    if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
+        gs->current_level < 0 || gs->current_level >= gs->num_levels ||
+        gs->current_level >= MAX_LEVELS || x < 0 || x >= MAP_WIDTH ||
+        y < 0 || y >= MAP_HEIGHT ||
+        (gs->levels[gs->current_level].cells[y][x].captive_code & 0x7fu) != 0x36u)
+        return;
+    uint16_t source = (uint16_t)((unsigned)y << 8u | (unsigned)x);
+    for (unsigned i = 0u; i < 16u; ++i) {
+        const uint8_t *record = gs->captive_runtime.links + i * 6u;
+        if (((uint16_t)record[1] << 8u | record[0]) != source) continue;
+        if (record[2] < MAP_WIDTH && record[3] < MAP_HEIGHT) {
+            *end_x = record[2];
+            *end_y = record[3];
+        }
+        return;
+    }
+}
+
 bool game_state_move_party(GameState *gs, int dx, int dy) {
     if (!game_state_can_move_party(gs, dx, dy)) return false;
     if (!game_state_relocate_party(gs, gs->party_x + dx, gs->party_y + dy))
