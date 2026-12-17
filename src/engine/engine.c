@@ -16,7 +16,7 @@
 static void captive_reveal_auxiliary(DungeonLevel *level, int x, int y) {
     if (!level || x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return;
     const MapCell *cell = &level->cells[y][x];
-    if (cell->gm_source_type == UINT16_MAX) return;
+    /* CAPPO uses the live cell code, even when GM provenance is unknown. */
     unsigned indices[5];
     unsigned count = captive_map_reveal_indices(x, y, cell->captive_code, indices);
     for (unsigned i = 0; i < count; ++i)
@@ -817,8 +817,7 @@ bool game_state_new_captive_dos_handoff_at(GameState *gs,
                 generated.cells[y][x].gm_source_type;
             imported.cells[y][x].gm_selector =
                 generated.cells[y][x].gm_selector;
-            imported.cells[y][x].captive_aux =
-                generated.cells[y][x].captive_aux;
+            imported.cells[y][x].captive_aux = source.auxiliary[y * MAP_WIDTH + x];
         }
     CaptiveStepRecords step_records;
     if (!captive_dos_step_records_decode(memory, memory_size, ds_segment,
@@ -904,6 +903,8 @@ bool game_state_new_captive_dos_snapshot(GameState *gs,
             }
         }
     }
+    for (size_t i = 0; i < CAPTIVE_DOS_MAP_SIZE; ++i)
+        imported.cells[i / MAP_WIDTH][i % MAP_WIDTH].captive_aux = source.auxiliary[i];
     if (gm_provenance_valid) {
         for (size_t i = 0; i < CAPTIVE_DOS_MAP_SIZE; ++i) {
             MapCell *live = &imported.cells[i / MAP_WIDTH][i % MAP_WIDTH];
@@ -911,7 +912,6 @@ bool game_state_new_captive_dos_snapshot(GameState *gs,
                 &generated.cells[i / MAP_WIDTH][i % MAP_WIDTH];
             live->gm_source_type = original->gm_source_type;
             live->gm_selector = original->gm_selector;
-            live->captive_aux = original->captive_aux;
         }
     }
     if (!restore_captive_iris_records(&imported, memory, memory_size, ds_segment))

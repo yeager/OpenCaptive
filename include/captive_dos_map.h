@@ -14,6 +14,7 @@
 #define CAPTIVE_DOS_MAP_HEIGHT 32
 #define CAPTIVE_DOS_MAP_SIZE (CAPTIVE_DOS_MAP_WIDTH * CAPTIVE_DOS_MAP_HEIGHT)
 #define CAPTIVE_DOS_MAP_OFFSET 0x7CB3u
+#define CAPTIVE_DOS_AUX_OFFSET 0x84D3u
 #define CAPTIVE_DOS_POSITION_X_OFFSET 0x5E80u
 #define CAPTIVE_DOS_POSITION_Y_OFFSET 0x5E82u
 #define CAPTIVE_DOS_FACING_OFFSET 0x5E84u
@@ -87,6 +88,7 @@
 typedef struct {
     uint16_t ds_segment;
     uint8_t cells[CAPTIVE_DOS_MAP_SIZE];
+    uint8_t auxiliary[CAPTIVE_DOS_MAP_SIZE];
     uint8_t player_x;
     uint8_t player_y;
     uint8_t facing;

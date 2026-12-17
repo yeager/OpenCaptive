@@ -177,10 +177,12 @@ bool captive_dos_map_decode(const uint8_t *memory, size_t memory_size,
 
     size_t base = (size_t)ds_segment * 16U;
     size_t map_offset = base + CAPTIVE_DOS_MAP_OFFSET;
+    size_t auxiliary_offset = base + CAPTIVE_DOS_AUX_OFFSET;
     size_t x_offset = base + CAPTIVE_DOS_POSITION_X_OFFSET;
     size_t y_offset = base + CAPTIVE_DOS_POSITION_Y_OFFSET;
     size_t facing_offset = base + CAPTIVE_DOS_FACING_OFFSET;
     if (!range_inside(map_offset, CAPTIVE_DOS_MAP_SIZE, memory_size) ||
+        !range_inside(auxiliary_offset, CAPTIVE_DOS_MAP_SIZE, memory_size) ||
         !range_inside(x_offset, 1, memory_size) ||
         !range_inside(y_offset, 1, memory_size) ||
         !range_inside(facing_offset, 1, memory_size))
@@ -189,6 +191,7 @@ bool captive_dos_map_decode(const uint8_t *memory, size_t memory_size,
     memset(out, 0, sizeof(*out));
     out->ds_segment = ds_segment;
     memcpy(out->cells, memory + map_offset, CAPTIVE_DOS_MAP_SIZE);
+    memcpy(out->auxiliary, memory + auxiliary_offset, CAPTIVE_DOS_MAP_SIZE);
     out->player_x = memory[x_offset];
     out->player_y = memory[y_offset];
     out->facing = (uint8_t)(memory[facing_offset] & 0x03U);

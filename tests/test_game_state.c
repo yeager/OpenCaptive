@@ -609,6 +609,7 @@ static void test_import_live_captive_dungeon_snapshot(void) {
     /* Runtime state-3 results admit 0x20, mark 0x80 as blocked, and
      * preserve 0x1E as a nonnegative special step result. */
     memory[base + CAPTIVE_DOS_MAP_OFFSET + 16 * MAP_WIDTH + 21] = 0x20;
+    memory[base + CAPTIVE_DOS_AUX_OFFSET + 16 * MAP_WIDTH + 21] = 0xA7u;
 
     assert(game_state_new_captive_dos_snapshot(gs, memory, memory_size, ds));
     assert(gs->mode == STATE_GAME && gs->mission == 1 && gs->num_levels == 1);
@@ -619,6 +620,7 @@ static void test_import_live_captive_dungeon_snapshot(void) {
     assert(gs->levels[0].cells[16][20].type == CELL_FLOOR &&
            gs->levels[0].cells[16][20].captive_code == 0xAC);
     assert(gs->levels[0].cells[16][21].type == CELL_FLOOR);
+    assert(gs->levels[0].cells[16][21].captive_aux == 0xA7u);
     assert(gs->levels[0].cells[17][21].type == CELL_WALL);
     assert(gs->levels[0].cells[17][21].captive_code == 0x80);
     assert(gs->levels[0].cells[18][21].type == CELL_FLOOR);
@@ -634,6 +636,8 @@ static void test_import_live_captive_dungeon_snapshot(void) {
     }
     assert(game_state_move_party(gs, 1, 0));
     assert(gs->party_x == 21 && gs->party_y == 16);
+    assert(gs->levels[0].cells[16][21].captive_aux == 0xA7u);
+    assert(gs->levels[0].cells[16][22].captive_aux & 0x80u);
     assert(!game_state_new_captive_dos_snapshot(gs, memory, memory_size, 0xFFFF));
     assert(gs->party_x == 21 && gs->party_y == 16);
 
@@ -676,6 +680,7 @@ static void test_import_live_snapshot_recovers_verified_gm_provenance(void) {
     memory[base + CAPTIVE_DOS_FACING_OFFSET] = DIR_SOUTH;
     memory[base + CAPTIVE_DOS_MAP_OFFSET + player_index] = 0xAEu;
     memory[CAPTIVE_DOS_GM_AX_PHYSICAL_OFFSET + 4u] = 2u;
+    memory[base + CAPTIVE_DOS_AUX_OFFSET + player_index] = 0xD5u;
 
     assert(game_state_new_captive_dos_snapshot(gs, memory, memory_size, ds));
     assert(gs->captive_gm_ax == 0u && gs->captive_gm_bx == 0u &&
@@ -685,7 +690,7 @@ static void test_import_live_snapshot_recovers_verified_gm_provenance(void) {
     assert(runtime_cell->captive_code == 0xAEu);
     assert(runtime_cell->gm_source_type == generated_cell->gm_source_type);
     assert(runtime_cell->gm_selector == generated_cell->gm_selector);
-    assert(runtime_cell->captive_aux == generated_cell->captive_aux);
+    assert(runtime_cell->captive_aux == 0xD5u);
 
     free(gs);
     free(memory);

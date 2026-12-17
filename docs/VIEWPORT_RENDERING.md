@@ -126,3 +126,8 @@ visibility. CAPPO's reveal operation also marks cardinal neighbors, subject
 to the cell-code and map-boundary checks. The host's party-visited flag is
 kept separately for movement history. Loading restores visibility from the
 saved auxiliary bytes.
+
+DOS dungeon imports copy the live auxiliary map from the same data segment
+as the terrain. Reconstructing GM provenance leaves these live bytes intact.
+Movement updates visibility from the live cell code even when GM provenance
+is unavailable.
