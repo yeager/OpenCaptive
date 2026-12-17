@@ -651,6 +651,13 @@ before decoding. Missing or modified checkpoints are rejected and reported on
 stderr. The digests identify the previously verified captures and do not
 contain image data. Original captures must remain outside the repository.
 
+When Little CMS 2 is available through pkg-config, verified reference PNGs
+with an embedded RGB ICC profile are converted to sRGB for display. The
+original bytes are verified before conversion. Ordinary PNG assets retain
+their decoded values. Builds without Little CMS, or with
+`-DOPENCAPTIVE_COLOR_MANAGEMENT=OFF`, display the decoded reference values
+without profile conversion. Pixel comparisons should account for this setting.
+
 ### Marker assignment collisions
 
 CAPPO D85E retries when a randomly selected marker record is already occupied.

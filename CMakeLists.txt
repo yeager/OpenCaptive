@@ -40,6 +40,20 @@ endif()
 find_package(Freetype QUIET)
 find_package(ZLIB REQUIRED)
 
+# Embedded PNG color profiles in local reference captures may be converted
+# to the renderer's sRGB output when Little CMS is available.
+option(OPENCAPTIVE_COLOR_MANAGEMENT "Convert reference PNG ICC profiles to sRGB" ON)
+if(OPENCAPTIVE_COLOR_MANAGEMENT)
+  find_package(PkgConfig QUIET)
+  if(PkgConfig_FOUND)
+    pkg_check_modules(LCMS2 QUIET IMPORTED_TARGET lcms2)
+  endif()
+endif()
+if(OPENCAPTIVE_COLOR_MANAGEMENT AND LCMS2_FOUND)
+  add_compile_definitions(OPENCAPTIVE_LCMS2=1)
+  link_libraries(PkgConfig::LCMS2 ZLIB::ZLIB)
+endif()
+
 # --- Source files ---
 
 set(OPENCAPTIVE_SOURCES

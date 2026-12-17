@@ -1545,7 +1545,7 @@ static unsigned char *load_verified_captive_frame(const char *relative,
     int written = snprintf(path, sizeof(path), "%s/reference-frames/%s",
                            captive_reference_data_path, name);
     if (written < 0 || (size_t)written >= sizeof(path)) return NULL;
-    unsigned char *pixels = load_verified_png_file(path, digest, width, height);
+    unsigned char *pixels = load_verified_reference_png(path, digest, width, height);
     if (!pixels) fprintf(stderr, "Captive reference missing or invalid: %s\n", name);
     return pixels;
 }
