@@ -2,6 +2,15 @@
 
 #include <string.h>
 
+/* CAPPO's 2ABA redirects an out-of-map lookup to DS:1321. The
+ * authenticated module has a zero byte there. Reject other images. */
+static bool sentinel_cell(const uint8_t *module, size_t size, uint8_t *cell) {
+    size_t at = 0x0E3Fu * 16u + 0x1321u;
+    if (!module || !cell || at >= size || module[at] != 0u) return false;
+    *cell = module[at];
+    return true;
+}
+
 bool captive_gm_spawn_update_group(
     const uint8_t *module, size_t module_size, CaptiveGmWork *work,
     CaptiveGmSpawnGroup *group, uint8_t *map, size_t map_size,
@@ -21,15 +30,20 @@ bool captive_gm_spawn_update_group(
         memcmp(work->b + offset + 4u, group->header_bytes, 4u) != 0) return false;
     int x = group->packed_position & 255u, y = group->packed_position >> 8u;
     int tx = x + dx[dispatch->direction], ty = y + dy[dispatch->direction];
-    if (x >= 64 || y >= 32 || tx < 0 || tx >= 64 || ty < 0 || ty >= 32) return false;
+    if (x >= 64 || y >= 32) return false;
+    bool outside = tx < 0 || tx >= 64 || ty < 0 || ty >= 32;
+    uint8_t target_cell;
+    if (outside) {
+        if (!sentinel_cell(module, module_size, &target_cell)) return false;
+    } else target_cell = map[ty * 64 + tx];
     size_t table = 0x0E3Fu * 16u + 0xA227u + (size_t)first.candidate_index * 2u;
     if (table > module_size || module_size - table < 2u) return false;
-    uint16_t target = (uint16_t)((ty << 8) | tx);
+    uint16_t target = (uint16_t)(((uint16_t)(uint8_t)ty << 8u) | (uint8_t)tx);
     uint8_t status;
-    if (!captive_spawn_step_status(map[y * 64 + x], map[ty * 64 + tx],
+    if (!captive_spawn_step_status(map[y * 64 + x], target_cell,
             dispatch->direction, target, records, &status)) return false;
     CaptiveSpawnPositionInput input = {
-        .cell = map[ty * 64 + tx], .step_status = status,
+        .cell = target_cell, .step_status = status,
         .group_header = group->header_bytes[0], .group_flags = group->header_bytes[1],
         .candidate = first.candidate_index, .player_x = player_x, .player_y = player_y,
         .target_x = (uint8_t)tx, .target_y = (uint8_t)ty,
@@ -40,6 +54,7 @@ bool captive_gm_spawn_update_group(
     CaptiveSpawnUpdate next = captive_spawn_update(group->packed_position, target,
         group->header_bytes[2], group->header_bytes[3], dispatch->direction, random_word, check);
     if (next.action == CAPTIVE_SPAWN_MOVED) {
+        if (outside) return false;
         map[y * 64 + x] &= 0x7Fu;
         map[ty * 64 + tx] |= 0x80u;
         captive_gm_wset(work, (uint16_t)offset, next.position);
@@ -69,11 +84,15 @@ bool captive_gm_spawn_complete_position(
     int x = group->packed_position & 255u, y = group->packed_position >> 8u;
     unsigned direction = dispatch->check_direction_word & 3u;
     int tx = x + dx[direction], ty = y + dy[direction];
-    if (x >= 64 || y >= 32 || tx < 0 || tx >= 64 || ty < 0 || ty >= 32) return false;
+    if (x >= 64 || y >= 32) return false;
+    uint8_t target_cell;
+    if (tx < 0 || tx >= 64 || ty < 0 || ty >= 32) {
+        if (!sentinel_cell(module, module_size, &target_cell)) return false;
+    } else target_cell = map[ty * 64 + tx];
     size_t table = 0x0E3Fu * 16u + 0xA227u + (size_t)first.candidate_index * 2u;
     if (table > module_size || module_size - table < 2u) return false;
     CaptiveSpawnPositionInput input = {
-        .cell = map[ty * 64 + tx], .group_header = group->header_bytes[0],
+        .cell = target_cell, .group_header = group->header_bytes[0],
         .group_flags = group->header_bytes[1], .candidate = first.candidate_index,
         .player_x = player_x, .player_y = player_y,
         .target_x = (uint8_t)tx, .target_y = (uint8_t)ty,
@@ -81,7 +100,8 @@ bool captive_gm_spawn_complete_position(
         .dungeon_mode = 3u
     };
     CaptiveSpawnPositionResult next;
-    if (!captive_spawn_check_position(map[y * 64 + x], (uint16_t)((ty << 8) | tx),
+    uint16_t target = (uint16_t)(((uint16_t)(uint8_t)ty << 8u) | (uint8_t)tx);
+    if (!captive_spawn_check_position(map[y * 64 + x], target,
             dispatch->check_direction_word, records, &input, &next)) return false;
     work->b[offset + 5u] = group->header_bytes[1] = next.group_flags;
     *result = next;

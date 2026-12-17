@@ -310,6 +310,43 @@ class StepRecords(c.Structure):
                 ("valid", c.c_uint8)]
 
 
+def compare_edge_steps(module, library):
+    fn = library.captive_spawn_step_status
+    fn.argtypes = [c.c_uint8, c.c_uint8, c.c_uint8, c.c_uint16,
+                   c.POINTER(StepRecords), c.POINTER(c.c_uint8)]
+    fn.restype = c.c_bool
+    records = StepRecords()
+    records.valid = 1
+    assert module[0x0e3f * 16 + 0x1321] == 0
+    cs, ds, ss, sp = 0x1000, 0x1e3f, 0x8000, 0xff00
+    for direction, (x, y) in enumerate(((20, 0), (0, 15), (20, 31), (63, 15))):
+        for source in range(256):
+            dx, dy = ((0, -1), (-1, 0), (0, 1), (1, 0))[direction]
+            target = ((y + dy) & 255) << 8 | ((x + dx) & 255)
+            expected = c.c_uint8()
+            assert fn(source, 0, direction, target, c.byref(records), c.byref(expected))
+            cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+            cpu.mem_map(0, 0x100000)
+            cpu.mem_write(cs * 16, module)
+            cpu.mem_write(ds * 16 + 0x7cb3 + y * 64 + x, bytes((source,)))
+            cpu.mem_write(ss * 16 + sp, b"\x00\x01")
+            for reg, value in ((UC_X86_REG_CS, cs), (UC_X86_REG_DS, ds),
+                (UC_X86_REG_SS, ss), (UC_X86_REG_SP, sp),
+                (UC_X86_REG_CX, x | y << 8), (UC_X86_REG_BX, y),
+                (UC_X86_REG_DX, direction)):
+                cpu.reg_write(reg, value)
+            reached = []
+            def hook(machine, address, _size, _user):
+                if address == cs * 16 + 0x100:
+                    reached.append(True)
+                    machine.emu_stop()
+            cpu.hook_add(UC_HOOK_CODE, hook)
+            cpu.emu_start(cs * 16 + 0x6284, 0, count=200)
+            actual = cpu.reg_read(UC_X86_REG_CX) >> 8
+            if not reached or actual != expected.value:
+                raise AssertionError(f"edge step mismatch {direction=} {source=} {actual=}")
+
+
 def compare_steps(module, library):
     fn = library.captive_spawn_step_status
     fn.argtypes = [c.c_uint8, c.c_uint8, c.c_uint8, c.c_uint16,
@@ -509,6 +546,7 @@ def main():
         compare_random_steps(module, native)
         compare_positions(module, native)
         compare_steps(module, native)
+        compare_edge_steps(module, native)
         compare_updates(module, native)
         compare_scheduler(module, native)
         compare_special(module, native)

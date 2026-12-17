@@ -420,6 +420,23 @@ int main(void) {
         sizeof(map), 10u, 10u, &step_records, &dispatch, 0u, &position_result, &motion));
     assert(position_result.accepted && motion.action == CAPTIVE_SPAWN_MOVED);
     assert(group->packed_position == ((gy << 8u) | (gx < 63u ? gx + 1u : gx - 1u)));
+    /* The original redirects edge lookups to its zero sentinel. */
+    captive_gm_generate(work, 1u, 0u, 0u, 0u);
+    assert(captive_gm_spawn_groups_decode(work, groups, 512u, &group_count));
+    group = &groups[0];
+    group->packed_position = 0u;
+    captive_gm_wset(work, group->record_offset, 0u);
+    work->b[group->record_offset + 8u] = 7u;
+    memset(map, 0x24, sizeof(map));
+    map[0] |= 0x80u;
+    dispatch = (CaptiveSpawnDispatchResult){CAPTIVE_SPAWN_CHECK_POSITION, 1u, 0u, 1u};
+    assert(captive_gm_spawn_continue_motion(module, size, work, group, map,
+        sizeof(map), 10u, 10u, &step_records, &dispatch, 0u, &position_result, &motion));
+    assert(!position_result.accepted && motion.action == CAPTIVE_SPAWN_TURNED &&
+           group->packed_position == 0u && map[0] == 0xA4u);
+    module[base + 0x1321u] = 1u;
+    assert(!captive_gm_spawn_continue_motion(module, size, work, group, map,
+        sizeof(map), 10u, 10u, &step_records, &dispatch, 0u, &position_result, &motion));
     free(group_results);
     free(work);
     free(module);

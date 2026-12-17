@@ -1,0 +1,58 @@
+#ifndef CAPTIVE_DUNGEON_RUNTIME_H
+#define CAPTIVE_DUNGEON_RUNTIME_H
+
+#include "captive_dungeon_schedule.h"
+#include "captive_gm_spawn_placement.h"
+
+/* Mutable CAPPO group state. Clock and slot initialization must come from
+ * the caller's handoff. The placement ring is retained across scans. */
+typedef struct {
+    CaptiveDungeonSchedule schedule;
+    CaptiveCappoPlacementSlots slots;
+    uint16_t selector_random;
+    uint8_t dispatch_state;
+    bool event_pending;
+} CaptiveDungeonRuntime;
+
+typedef enum {
+    CAPTIVE_RUNTIME_INVALID = -1,
+    CAPTIVE_RUNTIME_DONE,
+    CAPTIVE_RUNTIME_GROUP,
+    CAPTIVE_RUNTIME_EVENT
+} CaptiveDungeonRuntimeResult;
+
+typedef struct {
+    CaptiveGmSpawnGroup group;
+    CaptiveSpawnDispatchResult dispatch;
+    CaptiveCappoPlacementWrites writes;
+    CaptiveSpawnPositionResult position;
+    CaptiveSpawnUpdate motion;
+    bool has_motion;
+} CaptiveDungeonRuntimeStep;
+
+bool captive_dungeon_runtime_init(CaptiveDungeonRuntime *runtime,
+    const CaptiveGmWork *generated, CaptiveSpawnClock clock,
+    const CaptiveCappoPlacementSlots *slots, uint16_t selector_random,
+    uint8_t dispatch_state);
+bool captive_dungeon_runtime_begin(CaptiveDungeonRuntime *runtime);
+/* Call only after the external effect has been applied. */
+bool captive_dungeon_runtime_acknowledge(CaptiveDungeonRuntime *runtime);
+
+/* Process one due group, then return to the caller. EVENT indicates a
+ * continuation requiring an external effect handler. The caller must handle
+ * it before advancing the scan. map is the live first map; work's second
+ * map must contain the current auxiliary bytes. On INVALID the caller must
+ * discard the incomplete scan and restore its last known state. */
+CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
+    CaptiveDungeonRuntime *runtime, const uint8_t *module, size_t module_size,
+    CaptiveGmWork *work, uint8_t *map, size_t map_size,
+    uint8_t player_x, uint8_t player_y, uint8_t source_high,
+    const CaptiveStepRecords *records, CaptiveCappoSpawnInstanceResult *instances,
+    size_t capacity, CaptiveDungeonRuntimeStep *step);
+/* Snapshot only between external effects. The live map is saved separately.
+ * Decode validates group layout against the regenerated level. */
+size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *runtime,
+    uint8_t *output, size_t capacity);
+bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *runtime,
+    const uint8_t *input, size_t size, const CaptiveGmWork *generated);
+#endif

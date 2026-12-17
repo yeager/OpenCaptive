@@ -1,6 +1,7 @@
 #include "captive_cappo_navigation_data.h"
 #include "captive_gm_spawn_placement.h"
 #include "captive_dungeon_schedule.h"
+#include "captive_dungeon_runtime.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -16,9 +17,48 @@ static bool word_argument(const char *text, uint16_t *value) {
     return true;
 }
 
+static int check_runtime(const uint8_t *module, size_t module_size,
+    CaptiveGmWork *work, uint8_t x, uint8_t y, uint16_t random_word,
+    uint16_t selector_random, uint16_t mode, unsigned ticks) {
+    CaptiveCappoPlacementSlots slots;
+    memset(&slots, 0xff, sizeof(slots));
+    slots.cursor = 0u;
+    CaptiveDungeonRuntime runtime;
+    CaptiveSpawnClock clock = {.random_word = random_word, .mode_word = mode};
+    CaptiveStepRecords records;
+    captive_step_records_init(&records);
+    if (!captive_dungeon_runtime_init(&runtime, work, clock, &slots, selector_random, 0u))
+        return 1;
+    CaptiveCappoSpawnInstanceResult instances[512];
+    size_t groups = 0u, moves = 0u, turns = 0u, writes = 0u;
+    for (unsigned tick = 0; tick < ticks; ++tick) {
+        if (!captive_dungeon_runtime_begin(&runtime)) return 1;
+        for (;;) {
+            CaptiveDungeonRuntimeStep step;
+            CaptiveDungeonRuntimeResult result = captive_dungeon_runtime_next(
+                &runtime, module, module_size, work, work->b + CAPTIVE_GM_OUTPUT_MAP,
+                2048u, x, y, 0u, &records, instances, 512u, &step);
+            if (result == CAPTIVE_RUNTIME_DONE) break;
+            if (result == CAPTIVE_RUNTIME_INVALID || result == CAPTIVE_RUNTIME_EVENT) {
+                fprintf(stderr, "Runtime stopped at tick %u after %zu groups (%s)\n",
+                    tick, groups, result == CAPTIVE_RUNTIME_EVENT ? "effect required" : "unavailable");
+                return 3;
+            }
+            ++groups;
+            writes += step.writes.written;
+            if (step.has_motion && step.motion.action == CAPTIVE_SPAWN_MOVED) ++moves;
+            if (step.has_motion && step.motion.action == CAPTIVE_SPAWN_TURNED) ++turns;
+        }
+    }
+    printf("runtime ticks=%u groups=%zu moves=%zu turns=%zu writes=%zu random=%u\n",
+        ticks, groups, moves, turns, writes, runtime.schedule.clock.random_word);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     uint16_t args[6];
-    bool schedule_mode = argc == 13 && strcmp(argv[6], "--schedule") == 0;
+    bool runtime_mode = argc == 13 && strcmp(argv[6], "--runtime") == 0;
+    bool schedule_mode = runtime_mode || (argc == 13 && strcmp(argv[6], "--schedule") == 0);
     bool dispatch_mode = schedule_mode || (argc == 11 && strcmp(argv[6], "--dispatch") == 0);
     uint16_t player_x = 0u, player_y = 0u, selector_random = 0u, mode_word = 0u, ticks = 1u;
     if (argc != 8 && !dispatch_mode) goto usage;
@@ -47,6 +87,13 @@ int main(int argc, char **argv) {
     CaptiveGmWork *work = malloc(sizeof(*work));
     if (!ok || !work) { free(module); free(work); return 1; }
     captive_gm_generate(work, args[0], args[1], args[2], args[3]);
+    if (runtime_mode) {
+        int result = check_runtime(module, module_size, work, (uint8_t)player_x,
+            (uint8_t)player_y, args[5], selector_random, mode_word, ticks);
+        free(module);
+        free(work);
+        return result;
+    }
     CaptiveGmSpawnGroup groups[512];
     size_t count = 0u, written = 0u, rejected = 0u, special = 0u;
     ok = captive_gm_spawn_groups_decode(work, groups, 512u, &count);
@@ -162,6 +209,7 @@ int main(int argc, char **argv) {
 usage:
     fprintf(stderr, "usage: %s CAPPO.EXE AX BX CX DX DIRECTION RANDOM_WORD\n", argv[0]);
     fprintf(stderr, "       %s CAPPO.EXE AX BX CX DX --dispatch X Y RANDOM SELECTOR_RANDOM\n", argv[0]);
+    fprintf(stderr, "       %s CAPPO.EXE AX BX CX DX --runtime X Y RANDOM SELECTOR_RANDOM MODE TICKS\n", argv[0]);
     fprintf(stderr, "       %s CAPPO.EXE AX BX CX DX --schedule X Y RANDOM SELECTOR_RANDOM MODE TICKS\n", argv[0]);
     return 2;
 }

@@ -775,3 +775,20 @@ rollback if the continuation cannot be evaluated.
 The placement diagnostic exercises these combined paths over multiple scans.
 The generated second map is used in the diagnostic; a live session must supply
 its current auxiliary map and implement the remaining event effects.
+
+### Dungeon runtime driver
+
+The runtime driver combines the persistent scan, proximity dispatch, placement
+ring and motion continuation. It returns an explicit event result and prevents
+advancing the scan until the caller acknowledges the effect. Its snapshot
+contains the scan and ring state and rejects saves with an outstanding effect.
+The map and step records remain separate runtime inputs.
+
+The 2ABA out-of-map lookup uses the authenticated zero byte at DS:1321.
+The local instruction comparison covers all source bytes at each map edge.
+The diagnostic can run the driver with
+`captive_gm_placement_check CAPPO.EXE AX BX CX DX --runtime X Y RANDOM SELECTOR_RANDOM MODE TICKS`.
+It stops when an external effect is required. A local 200-scan run for
+1/0/0/0 completed 927 groups with fixed diagnostic inputs. This does not
+verify the live CAPPO initialization or event handlers. The game loop and
+save-file format still need integration with the runtime driver.
