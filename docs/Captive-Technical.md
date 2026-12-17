@@ -3933,3 +3933,15 @@ after leaving gameplay. It retains the fractional tick across pauses and
 inventory screens, and clears it when no Captive dungeon is active. The
 clock test covers a long pause with no intervening host updates and a
 backward timestamp.
+
+### Reserved-world map comparison
+
+`tools/verify_captive_return_target.py GM.EXE CAPPO.EXE native-helper --reserved-sweep`
+compares 64 deterministic reserved-world inputs against locally supplied original
+executables. It checks the return target and the completed map digest. The
+inputs include synthetic world identifiers and seeds, so they do not establish
+coverage of every campaign state. On the current implementation 21 map digests
+differ, while the return targets match. Basic wall geometry matched in the
+sample investigated. The completed-map differences remain unresolved. The
+command exits nonzero when differences occur. Keep all original executables
+and game data outside the repository.

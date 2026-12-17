@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 from pathlib import Path
+import random
 import struct
 import subprocess
 
@@ -14,7 +15,10 @@ def main():
     parser.add_argument("gm_exe", type=Path)
     parser.add_argument("cappo_exe", type=Path)
     parser.add_argument("native_helper", type=Path)
-    parser.add_argument("--landing-sweep", action="store_true")
+    sweep = parser.add_mutually_exclusive_group()
+    sweep.add_argument("--landing-sweep", action="store_true")
+    sweep.add_argument("--reserved-sweep", action="store_true",
+                       help="verify reserved-world maps and entry words for varied seeds")
     parser.add_argument("--sweep-cx", type=lambda s: int(s, 0), default=2,
                         help="GM selector for the first-world sweep (default: 2)")
     parser.add_argument("--all-iris", action="store_true",
@@ -49,6 +53,12 @@ def main():
     cases = ([(0, b, args.sweep_cx, 0) for b in range(150)] if args.landing_sweep else
              [(0, 0, 2, 0), (2, 42, 2, 0), (1, 0, 0, 0),
               (7, 1, 0, 0), (0x15, 0, 1, 1)])
+    if args.reserved_sweep:
+        rng = random.Random(0xE2B5)
+        seeds = list(range(16)) + [31, 63, 127, 255, 511, 1023, 32767, 65535]
+        seeds += [rng.randrange(65536) for _ in range(40)]
+        cases = [((seed * 11 + 10) & 0xFFFF, rng.randrange(65536), 1, seed)
+                 for seed in seeds]
     mismatches = 0
     for params in cases:
         cpu = Uc(UC_ARCH_X86, UC_MODE_16)
@@ -73,6 +83,13 @@ def main():
         if target != native:
             print(f"Mismatch {params}: copied={target}, native={native}")
         mismatches += target != native
+        if args.reserved_sweep:
+            copied_map = hashlib.sha256(cpu.mem_read(0x50000 + 0x7CB3, 2048)).hexdigest()
+            native_map = subprocess.check_output(
+                [str(args.native_helper.resolve()), *map(str, params)], text=True).split()[0]
+            if copied_map != native_map:
+                print(f"Reserved map mismatch {params}")
+                mismatches += 1
         # The default covers the native landing handoff domain. Other
         # selectors can be investigated explicitly without claiming parity.
         if args.all_iris or (params[0] == 0 and params[2:] == (2, 0)):
@@ -83,7 +100,8 @@ def main():
             if iris_digest != native_iris:
                 print(f"Iris table mismatch {params}")
             mismatches += iris_digest != native_iris
-    print(f"Return target and iris cases={len(cases)}, differences={mismatches}")
+    label = "Reserved map and entry" if args.reserved_sweep else "Return target and iris"
+    print(f"{label} cases={len(cases)}, differences={mismatches}")
     return int(mismatches != 0)
 
 
