@@ -5299,6 +5299,10 @@ locally supplied navigation data.
 
 ### Setup route validation
 
+The live setup walk verifier now advances the same map transition and camera
+state as the native dungeon loop. Unsupported events still stop the walk.
+This keeps a successful audit from skipping a transition failure.
+
 Native setup transitions now verify the saved or generated surface route
 before replacing the dungeon. The first-base route check also confirms
 that an inconsistent handoff leaves the current state intact.

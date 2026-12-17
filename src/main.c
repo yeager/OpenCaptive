@@ -2132,6 +2132,14 @@ static CaptiveDungeonBridgeResult captive_native_transition_tick(GameState *gs,
     return result;
 }
 
+static void captive_native_update_camera(GameState *gs, uint16_t view_frame) {
+    if (!view_frame) return;
+    uint16_t player = (uint16_t)((gs->party_y << 8u) | gs->party_x), camera;
+    gs->captive_runtime.camera_preview = captive_navigation_camera_step(player,
+        gs->captive_runtime.return_position, &camera);
+    gs->captive_runtime.camera_preview_direction = (uint8_t)gs->party_dir;
+}
+
 /* A click on the cell ahead can request the same north-edge recovery as Enter.
  * Hit testing must leave the runtime untouched. */
 static bool captive_front_interaction_at(const GameState *gs, int x, int y) {
@@ -3449,9 +3457,11 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
              * cooldown. Actors may move while the party waits. */
             do {
                 CaptiveDungeonRuntimeStep event;
-                CaptiveDungeonBridgeResult result = game_state_captive_runtime_advance_tick(
-                    walk, walk_bridge, captive_runtime_module, captive_runtime_module_size,
-                    captive_runtime_module[scratch], &event, &creatures);
+                uint16_t view_frame;
+                bool transition_failed;
+                CaptiveDungeonBridgeResult result = captive_native_transition_tick(
+                    walk, walk_bridge, &creatures, &event, captive_runtime_module[scratch],
+                    &view_frame, &transition_failed);
                 ++live_ticks;
                 if (result != CAPTIVE_BRIDGE_DONE) {
                     fprintf(stderr, "Native live walk stopped at (%d,%d), tick %u, result %d\n",
@@ -3459,6 +3469,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                     ok = false;
                     break;
                 }
+                captive_native_update_camera(walk, view_frame);
                 game_state_tick_move_cooldown(walk);
             } while (walk->move_cooldown);
             if (!ok) break;
@@ -12510,12 +12521,7 @@ int main(int argc, char *argv[]) {
                     break;
                 }
                 game_state_tick_move_cooldown(&gs);
-                if (view_frame) {
-                    uint16_t player = (uint16_t)((gs.party_y << 8u) | gs.party_x), camera;
-                    gs.captive_runtime.camera_preview = captive_navigation_camera_step(player,
-                        gs.captive_runtime.return_position, &camera);
-                    gs.captive_runtime.camera_preview_direction = (uint8_t)gs.party_dir;
-                }
+                captive_native_update_camera(&gs, view_frame);
                 captive_event_pause = false;
                 /* The counter can complete a return even while the edge
                  * interaction is waiting for the animation. */
