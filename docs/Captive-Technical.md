@@ -3792,3 +3792,11 @@ For the four isolated or dead-end routes, the local comparison matched
 8,000 in-bounds steps per route and the reachable sets agreed. The setup
 waypoint was outside each static reachable set. Runtime events, dialog
 choices and subsequent campaign transitions remain outside this comparison.
+
+### Native dungeon controls
+
+W/S and Up/Down move forward and backward. Left/Right and Q/E
+sidestep. A/D and keypad 7/9 turn. Keypad 8/2 move forward and backward,
+and keypad 4/6 sidestep. Use F or Enter to interact, H for the controls
+screen, and F5/F9 for save/load. The Captive help screen now lists the
+native movement bindings.
