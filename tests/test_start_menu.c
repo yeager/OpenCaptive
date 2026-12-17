@@ -397,7 +397,7 @@ int main(void) {
     assert(start_menu_load_captive_save(&menu, &restored_game,
         &restored_creatures, &restored_puzzles, &loaded_slot, &used_fallback));
     assert(loaded_slot == 9 && !used_fallback &&
-           restored_game.mode == STATE_HOLAMAP &&
+           restored_game.mode == STATE_ORBIT &&
            restored_game.captive_saved_orbit_valid &&
            restored_game.captive_saved_orbit.route_index == 42u);
     assert(chdir(cwd) == 0);

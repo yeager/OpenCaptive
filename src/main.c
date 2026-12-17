@@ -586,7 +586,8 @@ static void captive_holamap_reset(GameState *gs) {
     captive_probe_droid = captive_probe_slot = -1;
     captive_native_clear_flight();
     holamap_init(&captive_holamap, mission_seed);
-    if ((gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT) && gs->num_levels == 0 &&
+    if ((gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT ||
+         gs->mode == STATE_ORBIT) && gs->num_levels == 0 &&
         gs->captive_view_valid && gs->captive_view_scale <= 8u) {
         holamap_restore_view(&captive_holamap, gs->captive_view_scale,
             gs->captive_view_x, gs->captive_view_y,
@@ -607,7 +608,7 @@ static void captive_holamap_reset(GameState *gs) {
         if (generated)
             holamap_set_navigation_points(&captive_holamap, &points);
     }
-    if (gs->mode == STATE_HOLAMAP && gs->num_levels == 0 &&
+    if ((gs->mode == STATE_HOLAMAP || gs->mode == STATE_ORBIT) && gs->num_levels == 0 &&
         gs->captive_view_valid && captive_holamap.navigation_points_valid &&
         captive_navigation_marker_discovered(discovery_mask,
                                              gs->captive_view_focused_discovery))
@@ -634,7 +635,8 @@ static void captive_holamap_reset(GameState *gs) {
                                     captive_holamap_reference_width,
                                     captive_holamap_reference_height);
     }
-    if ((gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT) && gs->num_levels == 0 &&
+    if ((gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT ||
+         gs->mode == STATE_ORBIT) && gs->num_levels == 0 &&
         gs->captive_saved_orbit_valid) {
         CaptiveNavigationFlight flight = gs->captive_saved_orbit;
         gs->captive_saved_orbit_valid = 0u;
@@ -2493,7 +2495,8 @@ static void restore_loaded_game_presentation(GameState *gs,
             msg_push(_("Unable to load the next dungeon phase. Press Enter to retry."),
                      0xFFFFFF44);
     }
-    if (gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT) {
+    if (gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT ||
+        gs->mode == STATE_ORBIT) {
         captive_holamap_reset(gs);
         music_play_for_game(gs, MUSIC_HOLOMAP);
     } else {
@@ -3284,7 +3287,7 @@ static bool captive_route_check_abandoned_orbit_save(const GameState *gs,
     PuzzleList *puzzles = calloc(1u, sizeof(*puzzles));
     bool ok = loaded && actors && puzzles && captive_save_holomap(gs, path) &&
         load_game(loaded, actors, puzzles, path) &&
-        loaded->mode == STATE_HOLAMAP && loaded->num_levels == 0 &&
+        loaded->mode == STATE_ORBIT && loaded->num_levels == 0 &&
         !loaded->captive_runtime_active && !loaded->captive_route_index &&
         loaded->captive_navigation_snapshot.valid && loaded->captive_saved_orbit_valid &&
         captive_flight_states_equal(&loaded->captive_saved_orbit, &captive_native_flight);

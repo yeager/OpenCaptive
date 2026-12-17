@@ -1677,8 +1677,9 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         return false;
     }
     restored->mode = restored->num_levels == 0
-        ? (restored->captive_saved_orbit_valid && restored->captive_saved_orbit.phase < 6u
-           ? STATE_SPACE_FLIGHT : STATE_HOLAMAP)
+        ? (restored->captive_saved_orbit_valid
+           ? (restored->captive_saved_orbit.phase < 6u ? STATE_SPACE_FLIGHT : STATE_ORBIT)
+           : STATE_HOLAMAP)
         : STATE_GAME;
     restored->config = active_config;
     *gs = *restored;
