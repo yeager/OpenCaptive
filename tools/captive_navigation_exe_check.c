@@ -125,6 +125,24 @@ static int report_transit_tables(const char *path) {
     return direction_monotonic && step_monotonic ? 0 : 1;
 }
 
+static bool same_navigation_points(const CaptiveNavigationPointSets *a,
+                                   const CaptiveNavigationPointSets *b) {
+    if (a->reserved_valid != b->reserved_valid || a->reserved.x != b->reserved.x ||
+        a->reserved.y != b->reserved.y) return false;
+    for (unsigned i = 0u; i < CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT; ++i) {
+        bool set_a = i < CAPTIVE_NAVIGATION_POINT_A_COUNT;
+        unsigned j = set_a ? i : i - CAPTIVE_NAVIGATION_POINT_A_COUNT;
+        CaptiveNavigationPoint p = set_a ? a->set_a[j] : a->set_b[j];
+        CaptiveNavigationPoint q = set_a ? b->set_a[j] : b->set_b[j];
+        CaptiveNavigationPointMetadata m = set_a ? a->metadata_a[j] : a->metadata_b[j];
+        CaptiveNavigationPointMetadata n = set_a ? b->metadata_a[j] : b->metadata_b[j];
+        if (p.x != q.x || p.y != q.y || m.marker_x != n.marker_x ||
+            m.marker_y != n.marker_y || m.flags != n.flags || m.type != n.type)
+            return false;
+    }
+    return true;
+}
+
 static int check_flight_sweep(const char *path) {
     size_t size = 0u;
     uint8_t *exe = read_file(path, &size);
@@ -148,6 +166,21 @@ static int check_flight_sweep(const char *path) {
             fprintf(stderr, "Could not generate navigation points for sample %zu\n", sample);
             return 1;
         }
+        /* A return can change point flags and advance the live seed while
+         * retaining the original map. Restore must preserve the whole table. */
+        for (unsigned i = 0u; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
+            points.metadata_a[i].flags = (uint8_t)((i & 1u) ? 2u : 0u);
+        for (unsigned i = 0u; i < CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i)
+            points.metadata_b[i].flags = (uint8_t)((i & 1u) ? 2u : 0u);
+        CaptiveNavigationPointSnapshot snapshot;
+        CaptiveNavigationPointSets restored;
+        if (!captive_navigation_points_capture(&snapshot, map_seed, &points) ||
+            !captive_navigation_points_restore(&snapshot, displacements, &restored) ||
+            !same_navigation_points(&points, &restored)) {
+            fprintf(stderr, "Navigation snapshot mismatch for sample %zu\n", sample);
+            return 1;
+        }
+        points = restored;
         uint32_t x = 0x8000u, y = 0x8000u;
         uint16_t heading = 0x40u;
         for (unsigned pass = 0u; pass < 2u; ++pass) {

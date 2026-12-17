@@ -3974,3 +3974,8 @@ native SDL menu-to-dungeon flow and a fresh-process Continue with the
 temporary directory and uses the existing isolated save-profile verifier.
 It checks gameplay and saving with the native navigation fallback. Pixel
 parity with the original navigation and landing screens is outside this check.
+
+The flight sweep also captures and restores each sampled point table with
+alternating visited flags. It compares all coordinates, marker metadata and
+the reserved point, then runs the flights using the restored table. This
+exercises the original map seed independently of the current navigation seed.
