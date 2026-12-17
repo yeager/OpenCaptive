@@ -74,7 +74,7 @@ def unpack_lzexe(packed):
     raise ValueError("unpacked module exceeds limit")
 
 
-def original_map_bytes(image, params):
+def original_map_bytes(image, params, include_waypoint=False):
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
     from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS,
         UC_X86_REG_ES, UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_EFLAGS,
@@ -99,8 +99,11 @@ def original_map_bytes(image, params):
     if cpu.reg_read(UC_X86_REG_IP) != 0xBC:
         raise ValueError("GM did not reach the map boundary")
     work = base + 0x2CF0
-    return (bytes(cpu.mem_read(work + 0x5A68, 2048)),
-            *struct.unpack("<2H", cpu.mem_read(work + 0x306C, 4)))
+    result = (bytes(cpu.mem_read(work + 0x5A68, 2048)),
+              *struct.unpack("<2H", cpu.mem_read(work + 0x306C, 4)))
+    if include_waypoint:
+        result += struct.unpack("<2H", cpu.mem_read(work + 0x3068, 4))
+    return result
 
 
 def main():

@@ -2001,6 +2001,33 @@ static bool captive_native_prepare_dungeon_runtime(GameState *next,
     return ready;
 }
 
+/* Stage the new map and its runtime before replacing any live state.
+ * This also permits retrying a failed handoff while standing on the target. */
+static bool captive_native_advance_setup(GameState *gs, CreatureList *actors,
+                                        PuzzleList *level_puzzles, Automap *map) {
+    if (!gs || !actors || !level_puzzles || captive_live_session_active ||
+        !game_state_captive_setup_pending(gs)) return false;
+    GameState *next = malloc(sizeof(*next));
+    if (!next) return false;
+    *next = *gs;
+    CreatureList next_actors = {0};
+    size_t skipped = 0u;
+    bool ready = game_state_captive_advance_setup(next);
+    if (ready && next->captive_gm_cx == 0u)
+        ready = captive_native_prepare_dungeon_runtime(next, gs);
+    if (ready)
+        ready = combat_import_captive_native_groups(next, &next_actors, &skipped) ==
+            CAPTIVE_IMPORT_OK;
+    if (ready) {
+        *gs = *next;
+        *actors = next_actors;
+        puzzle_init(level_puzzles);
+        if (map) automap_init(map);
+    }
+    free(next);
+    return ready;
+}
+
 static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *creatures) {
     static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
     int x = gs->party_x, y = gs->party_y;
@@ -2888,17 +2915,15 @@ static bool captive_check_first_base_walk(const GameState *gs,
                  * Keep the original walk for the return-edge checks below. */
                 GameState *next = malloc(sizeof(*next));
                 CreatureList next_actors = {0};
-                size_t skipped = 0u;
                 ok = next != NULL;
                 if (ok) {
                     *next = *walk;
-                    ok = game_state_captive_advance_setup(next) &&
+                    PuzzleList next_puzzles = *puzzles;
+                    next_actors = *actors;
+                    ok = captive_native_advance_setup(next, &next_actors, &next_puzzles, NULL) &&
                         next->captive_gm_cx == 0u &&
                         next->captive_route_index == walk->captive_route_index &&
-                        captive_native_prepare_dungeon_runtime(next, walk) &&
-                        combat_import_captive_native_groups(next, &next_actors, &skipped) ==
-                            CAPTIVE_IMPORT_OK &&
-                        captive_route_check_save_roundtrip(next, &next_actors, puzzles, 1u);
+                        captive_route_check_save_roundtrip(next, &next_actors, &next_puzzles, 1u);
                 }
                 free(next);
                 if (ok) printf("First-base setup handoff and phase-three save verified\n");
@@ -4667,6 +4692,12 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
         case SDLK_F:
         case SDLK_RETURN:
         case SDLK_KP_ENTER: {
+            if (!captive_live_session_active && game_state_captive_setup_pending(gs)) {
+                if (!captive_native_advance_setup(gs, &creatures, &puzzles, automap_state))
+                    msg_push(_("Unable to load the next dungeon phase. Press Enter to retry."),
+                             0xFFFFFF44);
+                return;
+            }
             if (captive_request_edge_recovery(gs)) {
                 msg_push(_("Return point reached. Pause to recover."), 0xFFFFFF44);
                 return;
@@ -4884,34 +4915,10 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 (void)game_state_relocate_party(gs, pre_move_x, pre_move_y);
             }
             if (!captive_live_session_active && game_state_captive_setup_pending(gs)) {
-                /* CAPPO regenerates the map at the setup target. Stage the
-                 * replacement and its entities before changing the live game. */
-                GameState *next = malloc(sizeof(*next));
-                CreatureList next_creatures;
-                combat_init(&next_creatures);
-                bool ready = next != NULL;
-                if (ready) {
-                    *next = *gs;
-                    ready = game_state_captive_advance_setup(next);
-                    if (ready && next->captive_gm_cx == 0u) {
-                        ready = captive_native_prepare_dungeon_runtime(next, gs);
-                    }
-                    if (ready) {
-                        size_t unrepresented_groups = 0u;
-                        ready = combat_import_captive_native_groups(next,
-                            &next_creatures, &unrepresented_groups) == CAPTIVE_IMPORT_OK;
-                    }
-                }
-                if (ready) {
-                    *gs = *next;
-                    creatures = next_creatures;
-                    if (automap_state) automap_init(automap_state);
-                    puzzle_init(&puzzles);
-                    free(next);
+                if (captive_native_advance_setup(gs, &creatures, &puzzles, automap_state))
                     return;
-                }
-                free(next);
-                msg_push(_("Unable to load the next dungeon phase."), 0xFFFFFF44);
+                msg_push(_("Unable to load the next dungeon phase. Press Enter to retry."),
+                         0xFFFFFF44);
             }
             /* A teleporter may move the party while resolving the step.
              * All post-movement effects must use the actual landing cell,

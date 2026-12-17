@@ -976,3 +976,17 @@ For Mission 0001, route 1 reaches the waypoint in this check. Routes 43, 60,
 108, 124 and 128 do not. This search omits moving actors and dynamic events.
 Some landing components are small and disconnected from the waypoint.
 The cause and original transition behavior remain unresolved.
+
+### Setup handoff retry and original movement comparison
+
+The native setup handoff stages the next map, runtime and actors before
+committing them. If staging fails, Enter retries while the party remains on
+the target, including after loading a save at that position.
+
+The optional local `verify_captive_landing_steps.py --all-cells
+--setup-connectivity` compares the original and native static movement graphs
+from the GM landing position to the GM setup waypoint. Supply the actual four
+handoff words for the selected route. The comparison excludes dynamic events,
+opening panels and actor motion. For routes 1, 43, 60, 108, 124 and 128 the
+8,000 in-bounds directed steps per map matched the local CAPPO instruction
+comparison. Static waypoint reachability was false in both graphs.

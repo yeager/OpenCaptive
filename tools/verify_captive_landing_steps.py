@@ -20,8 +20,12 @@ def main():
     parser.add_argument("native_helper", type=Path)
     parser.add_argument("--all-cells", action="store_true",
                         help="compare every in-bounds map step before runtime changes")
+    parser.add_argument("--setup-connectivity", action="store_true",
+                        help="compare static landing-to-waypoint graphs (requires --all-cells)")
     parser.add_argument("params", nargs=4, type=lambda s: int(s, 0))
     args = parser.parse_args()
+    if args.setup_connectivity and not args.all_cells:
+        parser.error("--setup-connectivity requires --all-cells")
     if any(not 0 <= p <= 65535 for p in args.params):
         parser.error("parameters must be 16-bit words")
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
@@ -30,7 +34,9 @@ def main():
         UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_SS, UC_X86_REG_SP,
         UC_X86_REG_EFLAGS, UC_X86_REG_IP)
     gm = unpack_lzexe(args.gm_exe.read_bytes())
-    cells, x, y = original_map_bytes(gm, args.params)
+    map_state = original_map_bytes(gm, args.params, args.setup_connectivity)
+    cells, x, y = map_state[:3]
+    waypoint = map_state[3:] if args.setup_connectivity else None
     if not (x < 64 and y < 32):
         raise ValueError("GM landing position is outside the map")
     landing = (x, y)
@@ -54,6 +60,7 @@ def main():
         cpu.reg_write(reg, value)
     differences = passages = unresolved = checked = landing_differences = 0
     differing_codes = Counter()
+    original_blocks = [True] * (64 * 32 * 4) if args.setup_connectivity else None
     origins = ((px, py) for py in range(32) for px in range(64)) if args.all_cells else [(x, y)]
     for (x, y), direction in ((origin, d) for origin in origins for d in range(4)):
         nx = x + (0, -1, 0, 1)[direction]
@@ -79,6 +86,8 @@ def main():
         blocked = bool(status & 0x80 or target & 0x80)
         passages += not blocked
         index = (y * 64 + x) * 4 + direction if args.all_cells else direction
+        if original_blocks is not None:
+            original_blocks[index] = blocked
         if blocked != bool(native[index]):
             differences += 1
             if (nx, ny) == landing:
@@ -88,11 +97,39 @@ def main():
         checked += 1
     print(f"{'Map' if args.all_cells else 'Landing'} directions checked={checked}, original passages={passages}, "
           f"differences={differences}, unresolved={unresolved}")
+    connectivity_difference = False
+    if original_blocks is not None:
+        if not (0 <= waypoint[0] < 64 and 0 <= waypoint[1] < 32):
+            raise ValueError("GM setup waypoint is outside the map")
+
+        def reachable(blocks):
+            visited = {landing}
+            queue = [landing]
+            for px, py in queue:
+                # CAPPO direction order is north, west, south, east.
+                for d, (dx, dy) in enumerate(((0, -1), (-1, 0), (0, 1), (1, 0))):
+                    nx, ny = px + dx, py + dy
+                    if not (0 <= nx < 64 and 0 <= ny < 32):
+                        continue
+                    if blocks[(py * 64 + px) * 4 + d] or (nx, ny) in visited:
+                        continue
+                    visited.add((nx, ny))
+                    queue.append((nx, ny))
+            return visited
+
+        original_reachable = reachable(original_blocks)
+        native_reachable = reachable(native)
+        connectivity_difference = original_reachable != native_reachable
+        print(f"Static setup connectivity: landing={landing}, waypoint={waypoint}, "
+              f"original cells={len(original_reachable)}, native cells={len(native_reachable)}, "
+              f"original waypoint reachable={waypoint in original_reachable}, "
+              f"native waypoint reachable={waypoint in native_reachable}, "
+              f"graph differences={len(original_reachable ^ native_reachable)}")
     if differing_codes:
         print("Differing destination codes: " + ", ".join(
             f"{code:02x}={count}" for code, count in sorted(differing_codes.items())))
         print(f"Differences entering the GM landing marker: {landing_differences}")
-    return int(differences != 0 or unresolved != 0)
+    return int(differences != 0 or unresolved != 0 or connectivity_difference)
 
 
 if __name__ == "__main__":
