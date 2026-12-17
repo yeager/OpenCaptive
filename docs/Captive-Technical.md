@@ -3769,3 +3769,13 @@ Native saves create their temporary files exclusively beside the destination.
 Occupied temporary names are skipped, so a concurrent writer's temporary
 file is never truncated. The final replacement remains atomic where supported
 by the filesystem. Concurrent completed saves still use last-writer-wins behavior.
+
+### Setup-target save verification
+
+The first-base route check saves at the setup waypoint before advancing.
+It compares the restored route identity, setup and return coordinates, and
+navigation snapshot, then checks that the saved state produces the same
+next generated map and party position as the original state. The remaining
+movement checks reload the original checkpoint. This verifies the native
+handoff across serialization and does not establish original campaign
+dispatch parity.

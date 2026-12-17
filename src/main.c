@@ -2646,6 +2646,18 @@ static bool captive_route_check_save_roundtrip(
             restored->captive_gm_bx == gs->captive_gm_bx &&
             restored->captive_gm_cx == gs->captive_gm_cx &&
             restored->captive_gm_dx == gs->captive_gm_dx &&
+            restored->captive_route_index == gs->captive_route_index &&
+            restored->captive_setup_x == gs->captive_setup_x &&
+            restored->captive_setup_y == gs->captive_setup_y &&
+            restored->captive_return_target == gs->captive_return_target &&
+            restored->captive_navigation_snapshot.valid ==
+                gs->captive_navigation_snapshot.valid &&
+            (!gs->captive_navigation_snapshot.valid ||
+             (restored->captive_navigation_snapshot.map_seed ==
+                  gs->captive_navigation_snapshot.map_seed &&
+              memcmp(restored->captive_navigation_snapshot.flags,
+                     gs->captive_navigation_snapshot.flags,
+                     sizeof(gs->captive_navigation_snapshot.flags)) == 0)) &&
             actors->num_creatures == creatures->num_creatures &&
             restored_puzzles->num_puzzles == puzzles->num_puzzles;
         if (!ok) fprintf(stderr, "Native point %u save header mismatch\n", index);
@@ -2670,6 +2682,32 @@ static bool captive_route_check_save_roundtrip(
         if (ok && !captive_route_check_next_tick(gs, restored, creatures, actors)) {
             fprintf(stderr, "Native point %u restored runtime tick mismatch\n", index);
             ok = false;
+        }
+        /* A save at the setup target must still trigger the same handoff.
+         * Compare staged maps without changing the live diagnostic state. */
+        if (ok) {
+            bool pending = game_state_captive_setup_pending(gs);
+            ok = pending == game_state_captive_setup_pending(restored);
+            if (ok && pending) {
+                GameState *expected = malloc(sizeof(*expected));
+                if (!expected) ok = false;
+                if (expected) *expected = *gs;
+                ok = ok && game_state_captive_advance_setup(expected) &&
+                    game_state_captive_advance_setup(restored) &&
+                    expected->party_x == restored->party_x &&
+                    expected->party_y == restored->party_y &&
+                    expected->captive_gm_ax == restored->captive_gm_ax &&
+                    expected->captive_gm_bx == restored->captive_gm_bx &&
+                    expected->captive_gm_cx == restored->captive_gm_cx &&
+                    expected->captive_gm_dx == restored->captive_gm_dx &&
+                    expected->captive_route_index == restored->captive_route_index &&
+                    memcmp(&expected->levels[0], &restored->levels[0],
+                           sizeof(expected->levels[0])) == 0;
+                free(expected);
+                /* The remaining checks must use the original saved state. */
+                if (ok) ok = load_game(restored, actors, restored_puzzles, path);
+            }
+            if (!ok) fprintf(stderr, "Native point %u restored setup mismatch\n", index);
         }
         /* A restored dungeon must retain its movement rules as well as its
          * coordinates. Exercise one available step on the restored state. */
@@ -3050,8 +3088,9 @@ static bool captive_check_first_base_walk(const GameState *gs,
                                  next % MAP_WIDTH, next / MAP_WIDTH, walk->party_x, walk->party_y);
             }
             if (ok) {
-                ok = game_state_captive_return_ready(walk);
-                if (!ok) fprintf(stderr, "First-base waypoint visit not recorded\n");
+                ok = game_state_captive_return_ready(walk) &&
+                    captive_route_check_save_roundtrip(walk, actors, puzzles, 1u);
+                if (!ok) fprintf(stderr, "First-base waypoint visit or save not verified\n");
             }
             if (ok) {
                 /* Exercise the same staged handoff used by live movement.
