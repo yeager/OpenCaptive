@@ -191,6 +191,9 @@ static void captive_native_clear_flight(void) {
  * tick, but its movement throttle still needs a real 60 Hz clock. */
 static GameMoveCooldownClock captive_native_move_clock;
 static GameNativeTickClock captive_native_tick_clock;
+static bool captive_return_preview;
+static int captive_preview_party_x, captive_preview_party_y;
+static Direction captive_preview_party_dir;
 /* Authenticated local CAPPO module and transient dungeon workspace. */
 static uint8_t *captive_runtime_module;
 static size_t captive_runtime_module_size;
@@ -1874,7 +1877,8 @@ static bool captive_native_start_carving(GameState *gs, int canvas_x, int canvas
     return true;
 }
 
-static bool captive_native_carving_tick(GameState *gs) {
+static bool captive_native_carving_tick(GameState *gs, uint16_t *view_frame) {
+    if (view_frame) *view_frame = 0u;
     CaptiveDungeonRuntime *runtime = &gs->captive_runtime;
     CaptiveNavigationReturnClock previous = runtime->return_clock;
     uint16_t frame;
@@ -1901,7 +1905,10 @@ static bool captive_native_carving_tick(GameState *gs) {
                 return true;
             }
         }
-    } else if (tick == CAPTIVE_RETURN_TICK_IDLE || tick == CAPTIVE_RETURN_TICK_FRAME) return true;
+    } else if (tick == CAPTIVE_RETURN_TICK_FRAME) {
+        if (view_frame) *view_frame = frame;
+        return true;
+    } else if (tick == CAPTIVE_RETURN_TICK_IDLE) return true;
     /* Keep the last safe clock if the next original table entry is unavailable. */
     runtime->return_clock = previous;
     return false;
@@ -2297,6 +2304,7 @@ static void restore_loaded_game_presentation(GameState *gs,
     CreatureList *actors, PuzzleList *level_puzzles, Automap *automap_state) {
     /* Input repeats and pause diagnostics belong to the previous session. */
     ++captive_input_reset_generation;
+    captive_return_preview = false;
     captive_event_pause = false;
     captive_event_pause_position = 0u;
     /* Restore and validate the route before using it for a setup handoff.
@@ -3379,7 +3387,7 @@ static bool captive_check_native_carving(const GameState *gs,
                         probe->captive_runtime.return_position)) continue;
                 ok = true;
                 for (unsigned tick = 0u; tick < 100u && ok; ++tick)
-                    ok = captive_native_carving_tick(probe);
+                    ok = captive_native_carving_tick(probe, NULL);
                 ok = ok && probe->captive_runtime.return_clock.phase == 2u &&
                     probe->captive_runtime.return_clock.countdown == 0u;
                 for (int cy = 0; cy < MAP_HEIGHT && ok; ++cy)
@@ -3406,7 +3414,7 @@ static bool captive_check_native_carving(const GameState *gs,
                         local->initialized = true;
                         captive_dungeon_bridge = local;
                         for (unsigned tick = 0u; tick < 14u && ok; ++tick)
-                            ok = captive_native_carving_tick(probe);
+                            ok = captive_native_carving_tick(probe, NULL);
                         ok = ok && (probe->captive_runtime.return_clock.phase == 2u ||
                                     probe->captive_runtime.return_clock.phase == 3u) &&
                             probe->captive_runtime.return_clock.countdown == 0u &&
@@ -3424,7 +3432,7 @@ static bool captive_check_native_carving(const GameState *gs,
                                 }
                                 visited[at] = true;
                                 for (unsigned tick = 0u; tick < 14u && ok; ++tick)
-                                    ok = captive_native_carving_tick(probe);
+                                    ok = captive_native_carving_tick(probe, NULL);
                                 if (!ok) fprintf(stderr, "Native carving sequence stopped at step %u, position %04x\n", steps, pos);
                                 ++steps;
                             }
@@ -3463,6 +3471,15 @@ static bool captive_check_native_carving(const GameState *gs,
                                         probe->party_y == probe->captive_setup_y &&
                                         captive_route_check_save_roundtrip(probe,
                                             &reentered_actors, &reentered_puzzles, 1u);
+                                    if (ok) {
+                                        uint16_t frame = 0u;
+                                        probe->captive_runtime.return_clock.countdown = 195u;
+                                        ok = captive_native_carving_tick(probe, &frame) &&
+                                            frame == 1u &&
+                                            probe->captive_runtime.return_clock.countdown == 196u &&
+                                            captive_route_check_save_roundtrip(probe,
+                                                &reentered_actors, &reentered_puzzles, 1u);
+                                    }
                                     captive_holamap.navigation_points = saved_points;
                                     captive_isolated_landing = saved_landing;
                                     captive_isolated_orbit_available = saved_orbit;
@@ -9620,13 +9637,20 @@ int main(int argc, char *argv[]) {
                         : _("Dungeon runtime could not advance."), 0xFFFFFF44);
                     break;
                 }
-                if (!captive_native_carving_tick(&gs)) {
+                uint16_t view_frame;
+                if (!captive_native_carving_tick(&gs, &view_frame)) {
                     memcpy(pause_background, framebuffer, sizeof(pause_background));
                     pause_cursor = 0;
                     gs.mode = STATE_PAUSE;
                     gs.paused = true;
                     msg_push(_("Dungeon map transition could not advance."), 0xFFFFFF44);
                     break;
+                }
+                if (view_frame) {
+                    captive_return_preview = true;
+                    captive_preview_party_x = gs.party_x;
+                    captive_preview_party_y = gs.party_y;
+                    captive_preview_party_dir = gs.party_dir;
                 }
                 captive_event_pause = false;
             }
@@ -9716,6 +9740,7 @@ int main(int argc, char *argv[]) {
                 }
             }
         }
+        if (gs.mode != STATE_GAME) captive_return_preview = false;
         switch (gs.mode) {
             case STATE_MENU:
                 menu_idle_ticks++;
@@ -9807,8 +9832,19 @@ int main(int argc, char *argv[]) {
                                sizeof(uint32_t));
                     else
                         memset(framebuffer, 0, sizeof(framebuffer));
+                    if (captive_return_preview &&
+                        (gs.captive_runtime.return_clock.phase != 4u ||
+                         gs.party_x != captive_preview_party_x ||
+                         gs.party_y != captive_preview_party_y ||
+                         gs.party_dir != captive_preview_party_dir))
+                        captive_return_preview = false;
+                    int camera_x = gs.party_x, camera_y = gs.party_y;
+                    if (captive_return_preview) {
+                        camera_x = gs.captive_runtime.return_position & 255u;
+                        camera_y = gs.captive_runtime.return_position >> 8u;
+                    }
                     CaptiveViewWindow vw;
-                    captive_view_window_build(&gs, &vw);
+                    captive_view_window_build_at(&gs, camera_x, camera_y, &vw);
                     if (config.render_mode == CAPTIVE_RENDER_ORIGINAL)
                         viewport_render_original_descriptors(
                             &vw, &atlas, framebuffer,
@@ -9817,14 +9853,9 @@ int main(int argc, char *argv[]) {
                         viewport_render(&vw, &atlas, framebuffer,
                                         CAPTIVE_ORIGINAL_WIDTH,
                                         CAPTIVE_ORIGINAL_HEIGHT);
-                    if (config.render_mode == CAPTIVE_RENDER_ORIGINAL)
-                        viewport_render_creatures_original(
-                            &gs, &creatures, &atlas, framebuffer,
-                            CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
-                    else
-                        viewport_render_creatures(
-                            &gs, &creatures, &atlas, framebuffer,
-                            CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                    viewport_render_creatures_at(&gs, &creatures, &atlas, framebuffer,
+                        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT, camera_x, camera_y,
+                        config.render_mode == CAPTIVE_RENDER_ORIGINAL);
                 } else if (gs.game_type == GAME_LIBERATION && !lib_in_dungeon) {
                     memset(framebuffer, 0, sizeof(framebuffer));
                     if (liberation_intro_active) {

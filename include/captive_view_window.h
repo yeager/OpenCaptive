@@ -31,5 +31,8 @@ extern const CaptiveViewCellPosition captive_visible_cell_positions[
     CAPTIVE_VISIBLE_CELL_COUNT];
 
 void captive_view_window_build(const GameState *gs, CaptiveViewWindow *window);
+/* Build a view from a temporary camera position without moving the party. */
+void captive_view_window_build_at(const GameState *gs, int x, int y,
+                                  CaptiveViewWindow *window);
 
 #endif

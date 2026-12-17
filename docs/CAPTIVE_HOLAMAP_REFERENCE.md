@@ -1157,6 +1157,9 @@ phase 4. The clock survives saving and loading.
 
 The route-1 diagnostic checks this handoff and its save checkpoint after
 a complete carve. It positions the party at the edge directly. The
-phase-4 frame drawing and the live timing of the edge interaction remain
-unverified. Other dispatcher branches and campaign progression still need
-integration.
+phase-4 frame timing now selects a temporary viewport at the setup position.
+The camera and creature projection leave the party position unchanged.
+The original 8933 scrolling effect, exact frame composition and live timing
+of the edge interaction remain unverified. Loading clears the temporary
+camera until the next frame event. Other dispatcher branches and campaign
+progression still need integration.

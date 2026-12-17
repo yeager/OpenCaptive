@@ -91,13 +91,19 @@ static void captive_view_window_hide_occluded(CaptiveViewWindow *window) {
 }
 
 void captive_view_window_build(const GameState *gs, CaptiveViewWindow *window) {
+    captive_view_window_build_at(gs, gs ? gs->party_x : -1,
+                                 gs ? gs->party_y : -1, window);
+}
+
+void captive_view_window_build_at(const GameState *gs, int camera_x, int camera_y,
+                                  CaptiveViewWindow *window) {
     if (!window) return;
     memset(window, 0, sizeof(*window));
     if (!gs || gs->current_level < 0 || gs->current_level >= gs->num_levels ||
         gs->current_level >= MAX_LEVELS ||
         gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST ||
-        gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
-        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) {
+        camera_x < 0 || camera_x >= MAP_WIDTH ||
+        camera_y < 0 || camera_y >= MAP_HEIGHT) {
         return;
     }
 
@@ -113,8 +119,8 @@ void captive_view_window_build(const GameState *gs, CaptiveViewWindow *window) {
          forward <= CAPTIVE_VIEW_WINDOW_ORIGIN; ++forward) {
         for (int lateral = -CAPTIVE_VIEW_WINDOW_ORIGIN;
              lateral <= CAPTIVE_VIEW_WINDOW_ORIGIN; ++lateral) {
-            int x = gs->party_x + forward * fx + lateral * rx;
-            int y = gs->party_y + forward * fy + lateral * ry;
+            int x = camera_x + forward * fx + lateral * rx;
+            int y = camera_y + forward * fy + lateral * ry;
             MapCell *out = &window->cells[forward + CAPTIVE_VIEW_WINDOW_ORIGIN]
                                            [lateral + CAPTIVE_VIEW_WINDOW_ORIGIN];
             if (x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT) {
@@ -128,8 +134,8 @@ void captive_view_window_build(const GameState *gs, CaptiveViewWindow *window) {
     for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
         int forward = captive_visible_cell_positions[i].forward;
         int lateral = captive_visible_cell_positions[i].lateral;
-        int x = gs->party_x + forward * fx + lateral * rx;
-        int y = gs->party_y + forward * fy + lateral * ry;
+        int x = camera_x + forward * fx + lateral * rx;
+        int y = camera_y + forward * fy + lateral * ry;
         if (x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT) {
             window->visible[i] = level->cells[y][x];
         } else {

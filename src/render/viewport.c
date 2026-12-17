@@ -1174,13 +1174,16 @@ static bool foreground_sprite_covers(const ForegroundSprite *sprites, int count,
     return false;
 }
 
-static void render_creatures(const GameState *gs, const CreatureList *cl,
+void viewport_render_creatures_at(const GameState *gs, const CreatureList *cl,
                              const TextureAtlas *atlas, uint32_t *framebuffer,
-                             int fb_width, int fb_height, bool original) {
-    if (!gs || !cl || !framebuffer || fb_width <= 0 || fb_height <= 0) return;
+                             int fb_width, int fb_height, int camera_x, int camera_y,
+                             bool original) {
+    if (!gs || !cl || !framebuffer || fb_width <= 0 || fb_height <= 0 ||
+        camera_x < 0 || camera_x >= MAP_WIDTH || camera_y < 0 || camera_y >= MAP_HEIGHT)
+        return;
 
     CaptiveViewWindow view_window;
-    captive_view_window_build(gs, &view_window);
+    captive_view_window_build_at(gs, camera_x, camera_y, &view_window);
     ForegroundPanel panels[CAPTIVE_FOREGROUND_PANEL_COUNT];
     int panel_count = original ? foreground_panels(&view_window, atlas, panels) : 0;
     ForegroundSprite sprites[CAPTIVE_VISIBLE_CELL_COUNT];
@@ -1217,8 +1220,8 @@ static void render_creatures(const GameState *gs, const CreatureList *cl,
         if (!c->active || c->level != gs->current_level ||
             c->x < 0 || c->x >= MAP_WIDTH || c->y < 0 || c->y >= MAP_HEIGHT)
             continue;
-        int rel_x = c->x - gs->party_x;
-        int rel_y = c->y - gs->party_y;
+        int rel_x = c->x - camera_x;
+        int rel_y = c->y - camera_y;
         int forward = rel_x * fwd_dx + rel_y * fwd_dy;
         if (forward < 0 || forward > 4) continue;
         int insert = render_count++;
@@ -1237,8 +1240,8 @@ static void render_creatures(const GameState *gs, const CreatureList *cl,
         if (c->x < 0 || c->x >= MAP_WIDTH || c->y < 0 || c->y >= MAP_HEIGHT)
             continue;
 
-        int rel_x = c->x - gs->party_x;
-        int rel_y = c->y - gs->party_y;
+        int rel_x = c->x - camera_x;
+        int rel_y = c->y - camera_y;
         int forward = rel_x * fwd_dx + rel_y * fwd_dy;
         int lateral = rel_x * lat_dx + rel_y * lat_dy;
 
@@ -1312,11 +1315,13 @@ static void render_creatures(const GameState *gs, const CreatureList *cl,
 void viewport_render_creatures(const GameState *gs, const CreatureList *cl,
                                const TextureAtlas *atlas,
                                uint32_t *framebuffer, int fb_width, int fb_height) {
-    render_creatures(gs, cl, atlas, framebuffer, fb_width, fb_height, false);
+    if (gs) viewport_render_creatures_at(gs, cl, atlas, framebuffer, fb_width, fb_height,
+                                         gs->party_x, gs->party_y, false);
 }
 
 void viewport_render_creatures_original(const GameState *gs, const CreatureList *cl,
                                         const TextureAtlas *atlas,
                                         uint32_t *framebuffer, int fb_width, int fb_height) {
-    render_creatures(gs, cl, atlas, framebuffer, fb_width, fb_height, true);
+    if (gs) viewport_render_creatures_at(gs, cl, atlas, framebuffer, fb_width, fb_height,
+                                         gs->party_x, gs->party_y, true);
 }

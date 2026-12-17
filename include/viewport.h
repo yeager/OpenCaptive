@@ -52,5 +52,8 @@ void viewport_render_creatures(const GameState *gs, const CreatureList *cl,
 void viewport_render_creatures_original(const GameState *gs, const CreatureList *cl,
                                         const TextureAtlas *atlas,
                                         uint32_t *framebuffer, int fb_width, int fb_height);
+void viewport_render_creatures_at(const GameState *gs, const CreatureList *cl,
+    const TextureAtlas *atlas, uint32_t *framebuffer, int fb_width, int fb_height,
+    int camera_x, int camera_y, bool original);
 
 #endif

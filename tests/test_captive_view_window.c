@@ -49,6 +49,17 @@ int main(void) {
     assert(window.cells[2][4].type == CELL_TERMINAL);
     assert(window.visible[11].type == CELL_SHOP);
 
+    /* A return-frame camera must not relocate the actual party. */
+    CaptiveViewWindow projected, expected;
+    captive_view_window_build_at(&state, 12, 11, &projected);
+    assert(state.party_x == 10 && state.party_y == 10);
+    state.party_x = 12;
+    state.party_y = 11;
+    captive_view_window_build(&state, &expected);
+    assert(memcmp(&projected, &expected, sizeof(expected)) == 0);
+    state.party_x = 10;
+    state.party_y = 10;
+
     state.party_x = 0;
     state.party_y = 0;
     state.party_dir = DIR_NORTH;
