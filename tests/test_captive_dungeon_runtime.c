@@ -175,6 +175,13 @@ static void test_level_initialization(void) {
     assert(restored.party_marker_underlay && restored.slots.cursor == 24u);
     snapshot[5] |= 1u;
     assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
+    /* Older runtime blocks have no navigation state between the slots and schedule. */
+    snapshot[0] = 2u;
+    snapshot[5] = 0x80u;
+    memmove(snapshot + 262u, snapshot + 265u, snapshot_size - 265u);
+    snapshot_size -= 3u;
+    assert(captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
+    assert(restored.party_marker_underlay && !restored.special_counter && !restored.navigation_dirty);
     snapshot[0] = 1u;
     snapshot[5] = 0u;
     assert(captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
@@ -194,11 +201,60 @@ static void test_level_initialization(void) {
     free(module); free(work);
 }
 
+static void test_special_template_continues_scan(void) {
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    size_t base = 0x0e3fu * 16u, size = base + 0xa400u;
+    uint8_t *module = calloc(size, 1u);
+    assert(work && module);
+    captive_gm_generate(work, 1u, 0u, 0u, 0u);
+    CaptiveGmSpawnGroup groups[256];
+    size_t count = 0u;
+    assert(captive_gm_spawn_groups_decode(work, groups, 256u, &count) && count);
+    for (size_t i = 0u; i < count; ++i) {
+        work->b[groups[i].record_offset + 6u] = 0u;
+        work->b[groups[i].record_offset + 7u] = 255u;
+    }
+    size_t at = groups[0].record_offset;
+    captive_gm_wset(work, (uint16_t)at, 0x0a15u);
+    work->b[at + 5u] = 0x19u;
+    work->b[at + 6u] = 1u;
+    work->b[at + 7u] = 0u;
+    work->b[at + 8u] = work->b[at + 9u] = 0u;
+    module[base + 0xa32fu] = 0xafu;
+    module[base + 0xa330u] = 0xa3u;
+    module[base + 0xa3afu] = 0x80u;
+    CaptiveCappoPlacementSlots slots;
+    memset(&slots, 0xff, sizeof(slots));
+    slots.cursor = 0u;
+    CaptiveDungeonRuntime runtime;
+    assert(captive_dungeon_runtime_init(&runtime, work, (CaptiveSpawnClock){0}, &slots, 0u, 0u));
+    assert(captive_dungeon_runtime_begin(&runtime));
+    CaptiveStepRecords records;
+    captive_step_records_init(&records);
+    CaptiveCappoSpawnInstanceResult instances[512];
+    CaptiveDungeonRuntimeStep step;
+    assert(captive_dungeon_runtime_next(&runtime, module, size, work,
+        work->b + CAPTIVE_GM_OUTPUT_MAP, 2048u, 20u, 10u, 0u, &records,
+        instances, 512u, &step, 3u) == CAPTIVE_RUNTIME_GROUP);
+    assert(step.dispatch.boundary == CAPTIVE_SPAWN_PLACE && instances[0].special_path);
+    assert(runtime.special_counter == 1u && runtime.navigation_dirty == 0xffu);
+    uint8_t snapshot[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
+    size_t bytes = captive_dungeon_runtime_encode(&runtime, snapshot, sizeof(snapshot));
+    CaptiveDungeonRuntime restored;
+    assert(bytes && captive_dungeon_runtime_decode(&restored, snapshot, bytes, work));
+    assert(restored.special_counter == 1u && restored.navigation_dirty == 0xffu);
+    runtime.schedule.scanning = false;
+    assert(captive_dungeon_runtime_enter_level(&runtime, work));
+    assert(runtime.special_counter == 1u && runtime.navigation_dirty == 0xffu);
+    free(module); free(work);
+}
+
 int main(void) {
     test_actor_motion_sync();
     test_group_motion_sync();
     test_game_state_bridge();
     test_level_initialization();
+    test_special_template_continues_scan();
     CaptiveGmWork *work = malloc(sizeof(*work));
     uint8_t *module = calloc(0x19000u, 1u);
     assert(work && module);

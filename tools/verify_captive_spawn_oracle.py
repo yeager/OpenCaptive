@@ -175,6 +175,8 @@ def compare_groups(module, library):
         cpu.emu_start(cs * 16 + 0x99C5, 0, count=100000)
         actual_rng = int.from_bytes(cpu.mem_read(base + 0x8D8B, 2), "little")
         special = int.from_bytes(cpu.mem_read(base + 0x92F4, 2), "little") == 1
+        if special and cpu.mem_read(base + 0x9297, 1)[0] != 0xFF:
+            raise AssertionError(f"Special continuation did not mark navigation dirty in case {case}")
         selectors = [cpu.mem_read(base + 0xB009 + i * 8, 1)[0] for i in range(n)]
         expected_selectors = [instances[i * 8 + 1] | out[i].flags for i in range(n)]
         if (actual, actual_rng, special, selectors) != (
@@ -259,6 +261,8 @@ def compare(module, library):
                     cpu.emu_start(cs * 16 + 0x99C5, 0, count=10000)
                     actual_rng = int.from_bytes(cpu.mem_read(base + 0x8D8B, 2), "little")
                     actual_special = int.from_bytes(cpu.mem_read(base + 0x92F4, 2), "little") == 1
+                    if actual_special and cpu.mem_read(base + 0x9297, 1)[0] != 0xFF:
+                        raise AssertionError("Special continuation did not mark navigation dirty")
                     if (actual, actual_rng, actual_special) != (expected, rng.value, special.value):
                         raise AssertionError(f"Mismatch at candidate={candidate} direction={direction} "
                                              f"selector={selector} chance={chance} seed={seed}")

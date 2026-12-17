@@ -1157,3 +1157,16 @@ during the first orbit leg, then compares 32 subsequent updates. Checkpoint
 files are removed after each comparison. The check uses the local flight
 tables. The save/load unit test also exercises repeated orbit angle wraps
 with synthetic tables.
+
+### Special template continuation
+
+CAPPO's special template branch sets the navigation dirty byte and the
+return counter, then returns directly. The native runtime now retains those
+values and continues the group scan. Runtime save blocks at version 3
+preserve both values and still read versions 1 and 2. Level handoffs retain
+them as well. The navigation return dispatcher remains separate and its
+live campaign integration is still unverified.
+
+The local placement oracle checks the dirty byte on the special branch.
+Synthetic runtime tests cover scan continuation, save decoding and level
+handoff persistence.

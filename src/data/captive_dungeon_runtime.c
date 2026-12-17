@@ -32,8 +32,11 @@ bool captive_dungeon_runtime_cold_start(CaptiveDungeonRuntime *r,
     CaptiveCappoPlacementSlots slots;
     if (!captive_cappo_placement_reset(&slots, module_word(module, 0x5ff5u)))
         return false;
-    return captive_dungeon_runtime_init(r, generated, clock, &slots,
-        module_word(module, 0x8d8bu), module[0x0E3Fu * 16u + 0x5d13u]);
+    if (!captive_dungeon_runtime_init(r, generated, clock, &slots,
+        module_word(module, 0x8d8bu), module[0x0E3Fu * 16u + 0x5d13u])) return false;
+    r->special_counter = module_word(module, 0x92f4u);
+    r->navigation_dirty = module[0x0E3Fu * 16u + 0x9297u];
+    return true;
 }
 
 bool captive_dungeon_runtime_enter_level(CaptiveDungeonRuntime *r,
@@ -45,6 +48,8 @@ bool captive_dungeon_runtime_enter_level(CaptiveDungeonRuntime *r,
     if (!captive_cappo_placement_reset(&slots, r->slots.cursor) ||
         !captive_dungeon_runtime_init(&next, generated, r->schedule.clock,
             &slots, r->selector_random, r->dispatch_state)) return false;
+    next.special_counter = r->special_counter;
+    next.navigation_dirty = r->navigation_dirty;
     *r = next;
     return true;
 }
@@ -99,7 +104,13 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
     }
     if (next.dispatch.boundary == CAPTIVE_SPAWN_PLACE) {
         for (size_t i = 0u; i < next.group.instance_count; ++i)
-            if (instances[i].special_path) event = true;
+            if (instances[i].special_path) {
+                /* CAPPO 9ADD returns directly after setting the return
+                 * counter and dirty byte. The selector flag is already
+                 * included in the resolved group record. */
+                r->special_counter = 1u;
+                r->navigation_dirty = 0xFFu;
+            }
     }
     if (next.dispatch.boundary == CAPTIVE_SPAWN_CHECK_POSITION ||
         next.dispatch.boundary == CAPTIVE_SPAWN_UPDATE) {
@@ -130,7 +141,7 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
     return event ? CAPTIVE_RUNTIME_EVENT : CAPTIVE_RUNTIME_GROUP;
 }
 
-enum { RUNTIME_HEADER = 262, RUNTIME_VERSION = 2 };
+enum { RUNTIME_OLD_HEADER = 262, RUNTIME_HEADER = 265, RUNTIME_VERSION = 3 };
 
 size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     uint8_t *output, size_t capacity) {
@@ -149,24 +160,34 @@ size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
      * in the high byte without changing the snapshot size. */
     output[5] = r->party_marker_underlay ? 0x80u : 0u;
     memcpy(output + 6u, r->slots.slots, sizeof(r->slots.slots));
+    output[262] = (uint8_t)r->special_counter;
+    output[263] = (uint8_t)(r->special_counter >> 8u);
+    output[264] = r->navigation_dirty;
     return RUNTIME_HEADER + schedule_size;
 }
 
 bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     const uint8_t *input, size_t size, const CaptiveGmWork *generated) {
-    if (!r || !input || size < RUNTIME_HEADER || (input[0] != 1u && input[0] != RUNTIME_VERSION))
+    if (!r || !input || size < RUNTIME_OLD_HEADER ||
+        (input[0] != 1u && input[0] != 2u && input[0] != RUNTIME_VERSION))
         return false;
-    if ((input[0] == 1u && input[5]) || (input[0] == 2u && (input[5] & 0x7Fu)))
+    size_t header = input[0] == RUNTIME_VERSION ? RUNTIME_HEADER : RUNTIME_OLD_HEADER;
+    if (size < header || (input[0] == 1u && input[5]) ||
+        (input[0] >= 2u && (input[5] & 0x7Fu)))
         return false;
     unsigned cursor = input[4];
     if (cursor >= 256u || (cursor & 7u)) return false;
     CaptiveDungeonRuntime candidate = {0};
     if (!captive_dungeon_schedule_decode(&candidate.schedule,
-            input + RUNTIME_HEADER, size - RUNTIME_HEADER, generated)) return false;
+            input + header, size - header, generated)) return false;
     candidate.dispatch_state = input[1];
     candidate.selector_random = (uint16_t)(input[2] | ((unsigned)input[3] << 8u));
     candidate.slots.cursor = (uint16_t)cursor;
-    candidate.party_marker_underlay = input[0] == 2u && (input[5] & 0x80u) != 0u;
+    candidate.party_marker_underlay = input[0] >= 2u && (input[5] & 0x80u) != 0u;
+    if (input[0] == RUNTIME_VERSION) {
+        candidate.special_counter = (uint16_t)(input[262] | ((uint16_t)input[263] << 8u));
+        candidate.navigation_dirty = input[264];
+    }
     memcpy(candidate.slots.slots, input + 6u, sizeof(candidate.slots.slots));
     *r = candidate;
     return true;
