@@ -990,8 +990,14 @@ The engine can generate the phase-3 map with the resulting selector and retain
 the selected route across a native save/load. The game loop stages the map and
 entity import before committing either to the active game.
 
-The integrated transition currently stops when the existing entity importer
-encounters multi-instance groups. This occurs on the first world in the tested
-phase-3 map. The original schedules these records over time. Its runtime
-schedule and object effects still need integration before this transition can
-be considered playable. The failed import leaves the previous map intact.
+The native runtime retains the complete generated schedule, including
+multi-instance groups, and advances it during dungeon ticks. Individually
+representable groups are also imported for presentation. Unsupported runtime
+events pause the game while retaining the last safe state. The setup handoff
+and save/load checks cover the transition, but continuous play through the
+original campaign remains unverified.
+
+The first-base route check now dispatches the native right and up keys for
+the five locally observed DOS scan codes. It advances the movement cooldown
+between inputs and checks position and facing after each attempt, including
+the two blocked attempts at the closed iris.
