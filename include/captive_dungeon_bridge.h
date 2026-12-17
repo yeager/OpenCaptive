@@ -2,6 +2,7 @@
 #define CAPTIVE_DUNGEON_BRIDGE_H
 
 #include "game_state.h"
+#include "combat.h"
 
 /* Transient workspace. Rebuild after loading or changing levels. */
 typedef struct {
@@ -21,6 +22,16 @@ typedef enum {
 /* Advance one scan, or resume a scan after an acknowledged event. The
  * caller handles EVENT using step and bridge->instances before resuming.
  * On INVALID the game state is unchanged. */
+/* Synchronize a represented actor with a verified group move. An absent
+ * actor is allowed because not every group has a legacy presentation. */
+bool captive_dungeon_sync_actor_motion(CreatureList *actors, uint16_t from,
+                                       uint16_t to, uint8_t species);
+
+/* As above, with transactional updates to represented actors. */
+CaptiveDungeonBridgeResult game_state_captive_runtime_scan_with_actors(GameState *gs,
+    CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
+    uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors);
+
 CaptiveDungeonBridgeResult game_state_captive_runtime_scan(GameState *gs,
     CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
     uint8_t source_high, CaptiveDungeonRuntimeStep *step);

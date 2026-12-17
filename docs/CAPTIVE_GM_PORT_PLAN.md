@@ -878,3 +878,12 @@ effects still need a unified implementation.
 Navigation-only saves discard the dungeon runtime along with the map.
 The route verifier covers multiple-instance landings 60 and 128, isolated
 landing 140, and all 150 Mission 0001 point-table entries in exhaustive mode.
+
+### Represented actor movement
+
+The native bridge now stages updates to legacy single-instance actors when
+the corresponding CAPPO group moves. Matching uses the previous position and
+species, and conflicting destinations reject the scan without committing actor
+or map changes. Tests cover movement, missing actors, duplicate matches and
+occupied destinations. Groups without a legacy actor presentation still need
+a live placement handler.

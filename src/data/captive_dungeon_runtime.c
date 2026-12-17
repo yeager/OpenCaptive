@@ -75,6 +75,7 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
     CaptiveSpawnScheduleResult result = captive_dungeon_schedule_next(
         &r->schedule, &next.group);
     if (result == CAPTIVE_SCHEDULE_DONE) return CAPTIVE_RUNTIME_DONE;
+    if (result == CAPTIVE_SCHEDULE_DUE) next.previous_position = next.group.packed_position;
     if (result != CAPTIVE_SCHEDULE_DUE ||
         !captive_dungeon_schedule_restore_work(&r->schedule, work) ||
         !captive_gm_spawn_dispatch_group(module, module_size, work, &next.group,

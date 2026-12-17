@@ -25,6 +25,7 @@ typedef enum {
 
 typedef struct {
     CaptiveGmSpawnGroup group;
+    uint16_t previous_position;
     CaptiveSpawnDispatchResult dispatch;
     CaptiveCappoPlacementWrites writes;
     CaptiveSpawnPositionResult position;

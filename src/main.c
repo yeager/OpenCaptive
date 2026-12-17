@@ -8451,9 +8451,9 @@ int main(int argc, char *argv[]) {
                 CaptiveDungeonBridgeResult result = CAPTIVE_BRIDGE_INVALID;
                 if (captive_dungeon_bridge && captive_runtime_module &&
                     scratch < captive_runtime_module_size)
-                    result = game_state_captive_runtime_scan(&gs, captive_dungeon_bridge,
+                    result = game_state_captive_runtime_scan_with_actors(&gs, captive_dungeon_bridge,
                         captive_runtime_module, captive_runtime_module_size,
-                        captive_runtime_module[scratch], &step);
+                        captive_runtime_module[scratch], &step, &creatures);
                 if (result != CAPTIVE_BRIDGE_DONE) {
                     /* Preserve the pending effect for inspection. Never
                      * advance past an unhandled CAPPO continuation. */

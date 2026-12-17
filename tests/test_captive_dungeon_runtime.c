@@ -5,6 +5,28 @@
 #include <stdlib.h>
 #include <string.h>
 
+static void test_actor_motion_sync(void) {
+    CreatureList actors = {0};
+    actors.num_creatures = 3;
+    actors.creatures[0] = (Creature){.type = CREATURE_ALIEN1, .x = 4, .y = 3,
+                                     .level = 0, .active = true};
+    actors.creatures[1] = (Creature){.type = CREATURE_ALIEN2, .x = 5, .y = 3,
+                                     .level = 0, .active = true};
+    actors.creatures[2] = (Creature){.type = CREATURE_ALIEN1, .x = 4, .y = 3,
+                                     .level = 1, .active = true};
+    const uint16_t from = 0x0304u, occupied = 0x0305u, to = 0x0404u;
+    assert(!captive_dungeon_sync_actor_motion(&actors, from, occupied, CREATURE_ALIEN1));
+    assert(actors.creatures[0].x == 4 && actors.creatures[0].y == 3);
+    assert(captive_dungeon_sync_actor_motion(&actors, from, to, CREATURE_ALIEN1));
+    assert(actors.creatures[0].x == 4 && actors.creatures[0].y == 4);
+    assert(actors.creatures[2].x == 4 && actors.creatures[2].y == 3);
+    assert(captive_dungeon_sync_actor_motion(&actors, from, to, CREATURE_ALIEN1));
+    assert(!captive_dungeon_sync_actor_motion(&actors, 0xffffu, to, CREATURE_ALIEN1));
+    actors.creatures[0].y = 3;
+    actors.creatures[2].level = 0;
+    assert(!captive_dungeon_sync_actor_motion(&actors, from, to, CREATURE_ALIEN1));
+}
+
 static void test_game_state_bridge(void) {
     GameState *gs = calloc(1u, sizeof(*gs));
     CaptiveDungeonBridge *bridge = calloc(1u, sizeof(*bridge));
@@ -91,6 +113,7 @@ static void test_level_initialization(void) {
 }
 
 int main(void) {
+    test_actor_motion_sync();
     test_game_state_bridge();
     test_level_initialization();
     CaptiveGmWork *work = malloc(sizeof(*work));
