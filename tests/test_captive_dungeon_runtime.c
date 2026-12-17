@@ -193,10 +193,17 @@ static void test_level_initialization(void) {
     runtime.return_clock = (CaptiveNavigationReturnClock){4u, 201u};
     runtime.camera_preview = true;
     runtime.camera_preview_direction = 3u;
+    runtime.tick_fraction = 987u;
     snapshot_size = captive_dungeon_runtime_encode(&runtime, snapshot, sizeof(snapshot));
     assert(snapshot_size && captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     assert(restored.return_clock.phase == 4u && restored.return_clock.countdown == 201u);
     assert(restored.camera_preview && restored.camera_preview_direction == 3u);
+    assert(restored.tick_fraction == 987u);
+    snapshot[265] = 0xffu;
+    snapshot[266] = 0xffu;
+    assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
+    snapshot[265] = 4u;
+    snapshot[266] = 0u;
     snapshot[5] |= 8u;
     assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     snapshot[5] = 0x80u;

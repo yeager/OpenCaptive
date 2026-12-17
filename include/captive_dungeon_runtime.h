@@ -18,6 +18,7 @@ typedef struct {
     uint8_t dispatch_state;
     CaptiveNavigationReturnClock return_clock;
     uint16_t return_position;
+    uint16_t tick_fraction; /* Host time accumulated toward the next 60 Hz tick. */
     bool event_pending;
     bool party_marker_underlay;
     bool camera_preview;

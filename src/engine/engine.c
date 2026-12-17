@@ -589,6 +589,10 @@ void game_state_update_native_ticks(GameState *gs, GameNativeTickClock *clock,
     }
     if (!clock->initialized || now_ms < clock->last_update_ms) {
         if (clock->initialized) clock->tick_millis = 0u;
+        else if (gs->captive_runtime_active)
+            clock->tick_millis = gs->captive_runtime.tick_fraction;
+        if (gs->captive_runtime_active)
+            gs->captive_runtime.tick_fraction = (uint16_t)clock->tick_millis;
         clock->initialized = true;
         clock->last_update_ms = now_ms;
         return;
@@ -600,6 +604,8 @@ void game_state_update_native_ticks(GameState *gs, GameNativeTickClock *clock,
     uint32_t ticks = clock->tick_millis + (uint32_t)elapsed * 60u;
     gs->tick += ticks / 1000u;
     clock->tick_millis = ticks % 1000u;
+    if (gs->captive_runtime_active)
+        gs->captive_runtime.tick_fraction = (uint16_t)clock->tick_millis;
 }
 
 void game_state_update_native_move_cooldown(GameState *gs,

@@ -50,6 +50,7 @@ bool captive_dungeon_runtime_enter_level(CaptiveDungeonRuntime *r,
             &slots, r->selector_random, r->dispatch_state)) return false;
     next.special_counter = r->special_counter;
     next.navigation_dirty = r->navigation_dirty;
+    next.tick_fraction = r->tick_fraction;
     *r = next;
     return true;
 }
@@ -142,13 +143,13 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
 }
 
 enum { RUNTIME_OLD_HEADER = 262, RUNTIME_V3_HEADER = 265,
-       RUNTIME_HEADER = 271, RUNTIME_VERSION = 5 };
+       RUNTIME_HEADER = 271, RUNTIME_VERSION = 6 };
 
 size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     uint8_t *output, size_t capacity) {
     if (!r || r->event_pending || !output || capacity < RUNTIME_HEADER ||
         (r->camera_preview && (r->return_clock.phase != 4u || r->camera_preview_direction > 3u)) ||
-        r->return_clock.phase > 4u ||
+        r->return_clock.phase > 4u || r->tick_fraction >= 1000u ||
         (r->return_clock.phase && ((r->return_position & 255u) >= 64u ||
                                   (r->return_position >> 8u) >= 32u)) ||
         r->slots.cursor >= sizeof(r->slots.slots) || (r->slots.cursor & 7u))
@@ -169,8 +170,9 @@ size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     output[262] = (uint8_t)r->special_counter;
     output[263] = (uint8_t)(r->special_counter >> 8u);
     output[264] = r->navigation_dirty;
-    output[265] = (uint8_t)r->return_clock.phase;
-    output[266] = (uint8_t)(r->return_clock.phase >> 8u);
+    /* Phase needs three bits. The remaining bits retain the tick fraction. */
+    output[265] = (uint8_t)(r->return_clock.phase | ((r->tick_fraction & 31u) << 3u));
+    output[266] = (uint8_t)(r->tick_fraction >> 5u);
     output[267] = (uint8_t)r->return_clock.countdown;
     output[268] = (uint8_t)(r->return_clock.countdown >> 8u);
     output[269] = (uint8_t)r->return_position;
@@ -205,7 +207,13 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
         candidate.navigation_dirty = input[264];
     }
     if (input[0] >= 4u) {
-        candidate.return_clock.phase = (uint16_t)(input[265] | ((unsigned)input[266] << 8u));
+        if (input[0] >= 6u) {
+            candidate.return_clock.phase = input[265] & 7u;
+            candidate.tick_fraction = (uint16_t)((input[265] >> 3u) | ((unsigned)input[266] << 5u));
+            if (candidate.tick_fraction >= 1000u) return false;
+        } else {
+            candidate.return_clock.phase = (uint16_t)(input[265] | ((unsigned)input[266] << 8u));
+        }
         candidate.return_clock.countdown = (uint16_t)(input[267] | ((unsigned)input[268] << 8u));
         candidate.return_position = (uint16_t)(input[269] | ((unsigned)input[270] << 8u));
         if (candidate.return_clock.phase > 4u ||

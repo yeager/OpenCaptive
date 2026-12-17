@@ -711,6 +711,14 @@ static void test_native_ticks_use_active_play_time(void) {
     assert(gs.tick == 70u);
     game_state_update_native_ticks(&gs, &clock, 1);
     assert(gs.tick == 70u && clock.tick_millis == 0u);
+    /* A restored dungeon starts a fresh host clock with its saved fraction. */
+    gs.captive_runtime_active = 1u;
+    gs.captive_runtime.tick_fraction = 940u;
+    clock = (GameNativeTickClock){0};
+    game_state_update_native_ticks(&gs, &clock, 100u);
+    assert(gs.tick == 70u && clock.tick_millis == 940u);
+    game_state_update_native_ticks(&gs, &clock, 101u);
+    assert(gs.tick == 71u && gs.captive_runtime.tick_fraction == 0u);
 }
 
 static void test_native_move_cooldown_uses_host_clock(void) {
