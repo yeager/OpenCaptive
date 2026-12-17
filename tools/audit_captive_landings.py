@@ -45,6 +45,7 @@ def main():
     saves = []
     setup_walks = []
     return_walks = []
+    boundary_recoveries = []
     boundaries = []
     directory = tempfile.TemporaryDirectory(prefix="opencaptive-route-audit-") if args.check_saves else nullcontext(None)
     with directory as save_dir:
@@ -68,6 +69,8 @@ def main():
                 line.startswith("Phase-three live return walk verified (") for line in lines
             ):
                 return_walks.append(index)
+            if args.check_return and f"Native point {index} boundary recovery: passed" in lines:
+                boundary_recoveries.append(index)
             for line in lines:
                 if line.startswith(f"Native point {index} terrain:"):
                     terrain.append(line)
@@ -110,6 +113,8 @@ def main():
     if args.check_return:
         print(f"Live return walks verified: {len(return_walks)}" +
               (" " + ", ".join(map(str, return_walks)) if return_walks else ""))
+        print(f"Boundary recoveries verified: {len(boundary_recoveries)}" +
+              (" " + ", ".join(map(str, boundary_recoveries)) if boundary_recoveries else ""))
     return int(any(reason not in ("passed", "no landing marker") for reason in outcomes))
 
 

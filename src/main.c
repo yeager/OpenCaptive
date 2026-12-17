@@ -2374,6 +2374,7 @@ static bool captive_abandon_dungeon_to_orbit(GameState *gs) {
 
 /* Stage the new map and its runtime before replacing any live state.
  * This also permits retrying a failed handoff while standing on the target. */
+static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *creatures);
 static bool captive_native_advance_setup(GameState *gs, CreatureList *actors,
                                         PuzzleList *level_puzzles, Automap *map) {
     if (!gs || !actors || !level_puzzles || captive_live_session_active ||
@@ -2395,6 +2396,9 @@ static bool captive_native_advance_setup(GameState *gs, CreatureList *actors,
         *actors = next_actors;
         puzzle_init(level_puzzles);
         if (map) automap_init(map);
+        if (gs->captive_gm_cx == 0u && !captive_native_landing_has_exit(gs, actors) &&
+            captive_can_abandon_dungeon(gs))
+            msg_push(_("Passage blocked. Pause to return to orbit."), 0xFFFFFF44);
     }
     free(next);
     return ready;
@@ -3200,6 +3204,63 @@ static bool captive_check_setup_step(GameState *walk, const CreatureList *actors
     return pass;
 }
 
+/* A sealed boundary can still be inspected and exited through the pause menu.
+ * Exercise the actual input and landing paths on a copy of the session. */
+static bool captive_check_boundary_recovery(const GameState *gs) {
+    if (!gs || gs->party_y != 0 || gs->party_x != gs->captive_return_target ||
+        gs->captive_runtime.return_clock.phase == 3u) return false;
+    GameState *probe = malloc(sizeof(*probe));
+    CreatureList *actors = calloc(1u, sizeof(*actors));
+    PuzzleList *level_puzzles = calloc(1u, sizeof(*level_puzzles));
+    Automap *map = calloc(1u, sizeof(*map));
+    if (!probe || !actors || !level_puzzles || !map) {
+        free(probe); free(actors); free(level_puzzles); free(map);
+        return false;
+    }
+    Holamap saved_map = captive_holamap;
+    CaptiveNavigationFlight saved_flight = captive_native_flight;
+    bool saved_active = captive_native_flight_active, saved_arrived = captive_orbit_arrived;
+    bool saved_landing = captive_isolated_landing, saved_orbit = captive_isolated_orbit_available;
+    bool saved_edge = captive_edge_recovery, saved_path = captive_flight_path_set;
+    bool saved_request = captive_landing_requested;
+    uint64_t saved_time = captive_native_flight_update_ms;
+    uint64_t saved_failure = captive_landing_failure_until_ms;
+    int saved_x = captive_isolated_x, saved_y = captive_isolated_y;
+    uint32_t saved_seed = captive_isolated_seed;
+    *probe = *gs;
+    SDL_Event input = {0};
+    input.type = SDL_EVENT_KEY_DOWN;
+    input.key.key = SDLK_D;
+    for (unsigned i = 0u; probe->party_dir != DIR_NORTH && i < 4u; ++i)
+        game_handle_input(probe, &input, NULL);
+    input.key.key = SDLK_RETURN;
+    if (probe->party_dir == DIR_NORTH) game_handle_input(probe, &input, NULL);
+    bool ok = captive_can_recover_landing(probe) && captive_edge_recovery &&
+        probe->captive_runtime.navigation_dirty == 0xffu;
+    if (ok) {
+        probe->mode = STATE_PAUSE;
+        probe->paused = true;
+        ok = captive_recover_isolated_landing(probe) && probe->mode == STATE_ORBIT &&
+            captive_orbit_arrived && captive_native_flight.route_index == gs->captive_route_index;
+    }
+    if (ok) {
+        const char *failure = NULL;
+        ok = captive_native_land(probe, map, actors, level_puzzles, &failure) &&
+            probe->mode == STATE_GAME && probe->captive_route_index == gs->captive_route_index &&
+            probe->captive_gm_cx == 2u && probe->captive_runtime_active;
+    }
+    captive_holamap = saved_map;
+    captive_native_flight = saved_flight;
+    captive_native_flight_active = saved_active; captive_orbit_arrived = saved_arrived;
+    captive_isolated_landing = saved_landing; captive_isolated_orbit_available = saved_orbit;
+    captive_edge_recovery = saved_edge; captive_flight_path_set = saved_path;
+    captive_landing_requested = saved_request;
+    captive_native_flight_update_ms = saved_time; captive_landing_failure_until_ms = saved_failure;
+    captive_isolated_x = saved_x; captive_isolated_y = saved_y; captive_isolated_seed = saved_seed;
+    free(probe); free(actors); free(level_puzzles); free(map);
+    return ok;
+}
+
 static bool captive_check_phase_three_edge(const GameState *gs,
     const CreatureList *actors, const PuzzleList *puzzles);
 
@@ -3417,7 +3478,11 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     /* Check the dungeon before the abandonment check changes its mode. */
     bool return_ok = true;
     if (ok && live_walk && getenv("OPEN_CAPTIVE_VERIFY_RETURN_WALK")) {
+        bool recovered = captive_check_boundary_recovery(walk);
+        printf("Native point %u boundary recovery: %s\n", gs->captive_route_index,
+               recovered ? "passed" : "failed");
         return_ok = captive_check_phase_three_edge(walk, &creatures, &puzzles);
+        return_ok = return_ok && recovered;
         if (!return_ok) fprintf(stderr, "Native point %u return walk failed\n", gs->captive_route_index);
     }
     if (ok && live_walk && captive_is_first_base_fixture(gs)) {

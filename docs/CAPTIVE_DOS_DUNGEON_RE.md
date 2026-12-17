@@ -1051,6 +1051,13 @@ parameters. For the three failing return-walk routes, all four initial steps
 also fail in the original movement helper with fresh records. This comparison
 does not cover later runtime events or establish that the routes are playable.
 
+The strict audit also turns north using normal input, requests the return
+interaction, recovers to orbit and lands again on a copy of each session.
+All ten marked routes pass this recovery check. This recovery discards the
+current dungeon and does not establish a playable passage. When a setup
+handoff has no available adjacent passage and its orbit token is valid, the
+game now displays the pause-menu recovery hint.
+
 The first-base route check now dispatches the native right and up keys for
 the five locally observed DOS scan codes. It advances the movement cooldown
 between inputs and checks position and facing after each attempt, including
