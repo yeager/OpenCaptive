@@ -2590,6 +2590,11 @@ static void test_captive_directional_cell_steps(void) {
     free(gs);
 }
 
+static bool test_teleport_blocked(const void *context, int level, int x, int y) {
+    const int *blocked_x = context;
+    return blocked_x && level == 0 && x == *blocked_x && y == 10;
+}
+
 static void test_captive_teleport_and_rollback_markers(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs);
@@ -2612,6 +2617,18 @@ static void test_captive_teleport_and_rollback_markers(void) {
         .type = PUZZLE_TELEPORTER_TRAP, .x = 10, .y = 10, .level = 0,
         .target_x = 20, .target_y = 10
     };
+    int blocked_x = 20;
+    uint8_t target_aux = target->captive_aux;
+    uint8_t target_flags = target->flags;
+    assert(puzzle_interact_guarded(&puzzles, gs, 10, 10, DIR_NORTH,
+                                   test_teleport_blocked, &blocked_x));
+    puzzle_check_step_guarded(&puzzles, gs, 10, 10, test_teleport_blocked, &blocked_x);
+    assert(gs->party_x == 10 && gs->party_y == 10);
+    assert(target->flags == target_flags && target->captive_aux == target_aux);
+    blocked_x = -1;
+    puzzle_check_step_guarded(&puzzles, gs, 10, 10, test_teleport_blocked, &blocked_x);
+    assert(gs->party_x == 20 && gs->party_y == 10);
+    assert(game_state_relocate_party(gs, 10, 10));
     assert(puzzle_interact(&puzzles, gs, 10, 10, DIR_NORTH));
     assert(gs->party_x == 20 && gs->party_y == 10);
     assert((origin->flags & (uint8_t)~MAP_CELL_FLAG_VISITED) == 0x80u && (target->flags & (uint8_t)~MAP_CELL_FLAG_VISITED) == 0x81u);

@@ -2026,6 +2026,10 @@ static bool captive_native_advance_setup(GameState *gs, CreatureList *actors,
 
 /* Probe the indexed iris on a temporary cell, then restore it exactly.
  * The movement gate still decides whether the opened cell is traversable. */
+static bool puzzle_destination_occupied(const void *context, int level, int x, int y) {
+    return combat_cell_occupied((const CreatureList *)context, level, x, y);
+}
+
 static bool captive_native_can_pass_iris(GameState *gs, int dx, int dy) {
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->current_level < 0 ||
         gs->current_level >= gs->num_levels || gs->current_level >= MAX_LEVELS ||
@@ -5090,16 +5094,12 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 }
             }
             {
-                int interaction_x = gs->party_x;
-                int interaction_y = gs->party_y;
                 int16_t en_before = gs->droids[gs->selected_droid].energy;
                 bool puzzle_handled =
-                    puzzle_interact(&puzzles, gs, gs->party_x, gs->party_y, gs->party_dir) ||
-                    puzzle_interact(&puzzles, gs, tx, ty, face);
-                if (combat_cell_occupied(&creatures, gs->current_level,
-                                         gs->party_x, gs->party_y)) {
-                    (void)game_state_relocate_party(gs, interaction_x, interaction_y);
-                }
+                    puzzle_interact_guarded(&puzzles, gs, gs->party_x, gs->party_y,
+                        gs->party_dir, puzzle_destination_occupied, &creatures) ||
+                    puzzle_interact_guarded(&puzzles, gs, tx, ty, face,
+                        puzzle_destination_occupied, &creatures);
                 if (gs->droids[gs->selected_droid].energy > en_before)
                     recharge_flash_ttl = 6;
                 if (puzzle_handled) sfx_play(&sfx, SFX_BUTTON);
@@ -5256,8 +5256,6 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
         CellType cell = lvl->cells[ny][nx].type;
         if (!combat_cell_occupied(&creatures, gs->current_level, nx, ny) &&
             game_state_move_party(gs, dx, dy)) {
-            int pre_move_x = gs->party_x - dx;
-            int pre_move_y = gs->party_y - dy;
             {
                 int total_weight = 0;
                 int leg_damage = 0;
@@ -5276,15 +5274,9 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 if (cd > CAPTIVE_MOVE_COOLDOWN_MAX) cd = CAPTIVE_MOVE_COOLDOWN_MAX;
                 gs->move_cooldown = cd;
             }
-            puzzle_check_step(&puzzles, gs, nx, ny);
+            puzzle_check_step_guarded(&puzzles, gs, nx, ny,
+                                      puzzle_destination_occupied, &creatures);
             if (gs->mode == STATE_GAMEOVER) return;
-            if (combat_cell_occupied(&creatures, gs->current_level,
-                                     gs->party_x, gs->party_y)) {
-                /* Teleporters have no creature-list dependency.  Reject a
-                 * destination occupied by an active creature and return to
-                 * the position before the step. */
-                (void)game_state_relocate_party(gs, pre_move_x, pre_move_y);
-            }
             if (!captive_live_session_active && game_state_captive_setup_pending(gs)) {
                 if (captive_native_advance_setup(gs, &creatures, &puzzles, automap_state))
                     return;
@@ -7967,7 +7959,8 @@ int main(int argc, char *argv[]) {
                                                     &canvas_x, &canvas_y) &&
                                    viewport_wall_control_at(&gs, (int)canvas_x,
                                        (int)canvas_y, &map_x, &map_y, &face)) {
-                            if (puzzle_interact(&puzzles, &gs, map_x, map_y, face))
+                            if (puzzle_interact_guarded(&puzzles, &gs, map_x, map_y, face,
+                                    puzzle_destination_occupied, &creatures))
                                 sfx_play(&sfx, SFX_BUTTON);
                         } else if (window_to_canvas(&renderer, event.button.x,
                                                     event.button.y,

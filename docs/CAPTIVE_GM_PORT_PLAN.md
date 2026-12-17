@@ -1129,3 +1129,10 @@ An active dungeon runtime now tracks and restores the party marker on every
 cell, including cells without GM provenance. Movement checks the live marker
 on those cells too. The regression test covers entering, leaving and revisiting
 such a cell with an existing marker beneath the party.
+
+### Occupied teleport destinations
+
+Dungeon input now checks destination occupancy before a puzzle teleports the
+party, for both step triggers and interaction. A blocked destination leaves
+its visited and auxiliary flags unchanged. The game-state test covers both
+blocked triggers and a successful subsequent teleport.

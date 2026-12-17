@@ -42,6 +42,12 @@ void puzzle_init(PuzzleList *pl);
 void puzzle_generate(PuzzleList *pl, DungeonLevel *lvl, int level_num, uint32_t seed);
 bool puzzle_interact(PuzzleList *pl, GameState *gs, int x, int y, int face);
 void puzzle_check_step(PuzzleList *pl, GameState *gs, int x, int y);
+/* Optional destination guard, evaluated before a teleport changes the map. */
+typedef bool (*PuzzleDestinationBlocked)(const void *context, int level, int x, int y);
+bool puzzle_interact_guarded(PuzzleList *pl, GameState *gs, int x, int y, int face,
+                             PuzzleDestinationBlocked blocked, const void *context);
+void puzzle_check_step_guarded(PuzzleList *pl, GameState *gs, int x, int y,
+                               PuzzleDestinationBlocked blocked, const void *context);
 bool puzzle_get_clipboard_hint(const PuzzleList *pl, const GameState *gs,
                                int x, int y, int face, char *buf, int buf_size);
 

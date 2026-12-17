@@ -22,13 +22,16 @@ static void apply_puzzle_game_over(GameState *gs) {
     if (all_droids_dead(gs)) gs->mode = STATE_GAMEOVER;
 }
 
-static bool valid_teleport_destination(const GameState *gs, int x, int y) {
+static bool valid_teleport_destination(const GameState *gs, int x, int y,
+                                       PuzzleDestinationBlocked blocked,
+                                       const void *context) {
     if (!gs || gs->current_level < 0 || gs->current_level >= gs->num_levels ||
         gs->current_level >= MAX_LEVELS || x < 0 || x >= MAP_WIDTH ||
         y < 0 || y >= MAP_HEIGHT) return false;
     CellType cell = gs->levels[gs->current_level].cells[y][x].type;
     return cell != CELL_WALL && cell != CELL_DOOR && cell != CELL_DOOR_LOCKED &&
-           !captive_iris_is_locked(cell);
+           !captive_iris_is_locked(cell) &&
+           (!blocked || !blocked(context, gs->current_level, x, y));
 }
 
 void puzzle_init(PuzzleList *pl) {
@@ -545,7 +548,8 @@ void puzzle_generate(PuzzleList *pl, DungeonLevel *lvl, int level_num, uint32_t 
         }
 }
 
-bool puzzle_interact(PuzzleList *pl, GameState *gs, int x, int y, int face) {
+bool puzzle_interact_guarded(PuzzleList *pl, GameState *gs, int x, int y, int face,
+                             PuzzleDestinationBlocked blocked, const void *context) {
     if (!pl || !gs || pl->num_puzzles < 0 || pl->num_puzzles > MAX_PUZZLES ||
         gs->current_level < 0 || gs->current_level >= gs->num_levels ||
         gs->current_level >= MAX_LEVELS || x < 0 || x >= MAP_WIDTH ||
@@ -648,7 +652,7 @@ bool puzzle_interact(PuzzleList *pl, GameState *gs, int x, int y, int face) {
 
             case PUZZLE_TELEPORTER_TRAP:
                     if (valid_teleport_destination(gs, p->target_x,
-                                                   p->target_y)) {
+                                                   p->target_y, blocked, context)) {
                     (void)game_state_relocate_party(gs, p->target_x, p->target_y);
                 }
                 return true;
@@ -688,7 +692,12 @@ bool puzzle_interact(PuzzleList *pl, GameState *gs, int x, int y, int face) {
     return false;
 }
 
-void puzzle_check_step(PuzzleList *pl, GameState *gs, int x, int y) {
+bool puzzle_interact(PuzzleList *pl, GameState *gs, int x, int y, int face) {
+    return puzzle_interact_guarded(pl, gs, x, y, face, NULL, NULL);
+}
+
+void puzzle_check_step_guarded(PuzzleList *pl, GameState *gs, int x, int y,
+                               PuzzleDestinationBlocked blocked, const void *context) {
     if (!pl || !gs || pl->num_puzzles < 0 || pl->num_puzzles > MAX_PUZZLES ||
         gs->current_level < 0 || gs->current_level >= gs->num_levels ||
         gs->current_level >= MAX_LEVELS || x < 0 || x >= MAP_WIDTH ||
@@ -710,7 +719,7 @@ void puzzle_check_step(PuzzleList *pl, GameState *gs, int x, int y) {
             }
             case PUZZLE_TELEPORTER_TRAP:
                 if (valid_teleport_destination(gs, p->target_x,
-                                               p->target_y)) {
+                                               p->target_y, blocked, context)) {
                     (void)game_state_relocate_party(gs, p->target_x, p->target_y);
                 }
                 break;
@@ -718,6 +727,10 @@ void puzzle_check_step(PuzzleList *pl, GameState *gs, int x, int y) {
                 break;
         }
     }
+}
+
+void puzzle_check_step(PuzzleList *pl, GameState *gs, int x, int y) {
+    puzzle_check_step_guarded(pl, gs, x, y, NULL, NULL);
 }
 
 bool puzzle_get_clipboard_hint(const PuzzleList *pl, const GameState *gs,
