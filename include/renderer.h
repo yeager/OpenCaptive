@@ -22,6 +22,9 @@ typedef struct {
     int upscale_factor;
     bool widescreen;
     int widescreen_width;
+    /* Reused CPU buffers for presentation passes. */
+    uint32_t *upscale_buffer, *wide_buffer, *effects_buffer;
+    size_t upscale_capacity, wide_capacity, effects_capacity;
 } OpenCaptiveRenderer;
 
 bool renderer_init(OpenCaptiveRenderer *r, const OpenCaptiveConfig *config);

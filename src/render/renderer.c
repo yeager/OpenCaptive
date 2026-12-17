@@ -95,6 +95,8 @@ bool renderer_init(OpenCaptiveRenderer *r, const OpenCaptiveConfig *config) {
     r->window = NULL;
     r->renderer = NULL;
     r->framebuffer = NULL;
+    r->upscale_buffer = r->wide_buffer = r->effects_buffer = NULL;
+    r->upscale_capacity = r->wide_capacity = r->effects_capacity = 0u;
     int w = config->window_width > 0 ? config->window_width : 1280;
     int h = config->window_height > 0 ? config->window_height : 800;
 
@@ -372,6 +374,18 @@ bool renderer_window_to_canvas(const OpenCaptiveRenderer *r,
                               canvas_x, canvas_y);
 }
 
+/* Keep the previous allocation intact if growing a pass fails. */
+static uint32_t *renderer_scratch(uint32_t **buffer, size_t *capacity, size_t count) {
+    if (count > SIZE_MAX / sizeof(**buffer)) return NULL;
+    if (*buffer && *capacity >= count) return *buffer;
+    uint32_t *replacement = SDL_malloc(count * sizeof(*replacement));
+    if (!replacement) return NULL;
+    SDL_free(*buffer);
+    *buffer = replacement;
+    *capacity = count;
+    return replacement;
+}
+
 void renderer_present(OpenCaptiveRenderer *r, const uint32_t *pixels) {
     if (!r || !r->renderer || !r->framebuffer) return;
     if (pixels) {
@@ -385,8 +399,7 @@ void renderer_present(OpenCaptiveRenderer *r, const uint32_t *pixels) {
             int upscale_width = r->canvas_width * r->upscale_factor;
             int upscale_height = r->canvas_height * r->upscale_factor;
             size_t pixel_count = (size_t)upscale_width * (size_t)upscale_height;
-            if (pixel_count <= SIZE_MAX / sizeof(*upscaled))
-                upscaled = (uint32_t *)SDL_malloc(pixel_count * sizeof(*upscaled));
+            upscaled = renderer_scratch(&r->upscale_buffer, &r->upscale_capacity, pixel_count);
             if (upscaled) {
                 bool upscale_complete = true;
                 switch (r->upscale_factor) {
@@ -403,15 +416,13 @@ void renderer_present(OpenCaptiveRenderer *r, const uint32_t *pixels) {
                     /* The public renderer state can be restored from an
                      * older or malformed config.  Never upload an
                      * uninitialized temporary buffer in that case. */
-                    SDL_free(upscaled);
                     upscaled = NULL;
                 }
             }
         }
         if (r->widescreen && render_width != r->texture_width) {
             size_t pixel_count = (size_t)r->texture_width * (size_t)render_height;
-            if (pixel_count <= SIZE_MAX / sizeof(*widened))
-                widened = (uint32_t *)SDL_malloc(pixel_count * sizeof(*widened));
+            widened = renderer_scratch(&r->wide_buffer, &r->wide_capacity, pixel_count);
             if (widened) {
                 for (int y = 0; y < render_height; ++y) {
                     for (int x = 0; x < r->texture_width; ++x) {
@@ -430,8 +441,6 @@ void renderer_present(OpenCaptiveRenderer *r, const uint32_t *pixels) {
          * SDL_UpdateTexture reads the entire texture using the supplied pitch,
          * so uploading a smaller buffer would read past its end. */
         if (render_width != r->texture_width || render_height != r->texture_height) {
-            SDL_free(widened);
-            SDL_free(upscaled);
             goto present_previous;
         }
         bool apply_curvature = renderer_crt_curvature &&
@@ -440,8 +449,7 @@ void renderer_present(OpenCaptiveRenderer *r, const uint32_t *pixels) {
             renderer_brightness != 50 || renderer_contrast != 50 ||
             renderer_gamma != 50) {
             size_t pixel_count = (size_t)render_width * (size_t)render_height;
-            if (pixel_count <= SIZE_MAX / sizeof(*processed))
-                processed = (uint32_t *)SDL_malloc(pixel_count * sizeof(*processed));
+            processed = renderer_scratch(&r->effects_buffer, &r->effects_capacity, pixel_count);
             if (processed) for (int y = 0; y < render_height; y++) {
                 for (int x = 0; x < render_width; x++) {
                     int sx = x, sy = y;
@@ -471,9 +479,6 @@ void renderer_present(OpenCaptiveRenderer *r, const uint32_t *pixels) {
         }
         SDL_UpdateTexture(r->framebuffer, NULL, source,
                           render_width * sizeof(uint32_t));
-        if (processed && source == processed) SDL_free(processed);
-        if (widened) SDL_free(widened);
-        if (upscaled) SDL_free(upscaled);
     }
 
 present_previous:
@@ -499,6 +504,11 @@ present_previous:
 
 void renderer_shutdown(OpenCaptiveRenderer *r) {
     if (!r) return;
+    SDL_free(r->upscale_buffer);
+    SDL_free(r->wide_buffer);
+    SDL_free(r->effects_buffer);
+    r->upscale_buffer = r->wide_buffer = r->effects_buffer = NULL;
+    r->upscale_capacity = r->wide_capacity = r->effects_capacity = 0u;
     if (r->framebuffer) SDL_DestroyTexture(r->framebuffer);
     if (r->renderer) SDL_DestroyRenderer(r->renderer);
     if (r->window) SDL_DestroyWindow(r->window);

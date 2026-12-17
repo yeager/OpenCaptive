@@ -46,6 +46,19 @@ static void test_present_allocation_failure(void) {
     renderer_present(&r, pixels);
     assert(failed_allocations == 1u && fail_allocation_size == 0u);
     renderer_present(&r, pixels);
+    assert(r.upscale_buffer && r.upscale_capacity == 960u * 600u);
+    uint32_t *upscale_buffer = r.upscale_buffer;
+    fail_allocation_size = 960u * 600u * sizeof(uint32_t);
+    renderer_present(&r, pixels);
+    assert(r.upscale_buffer == upscale_buffer && fail_allocation_size != 0u);
+    fail_allocation_size = 0u;
+    renderer_set_effects(&r, false, true, false, 50, 50, 50);
+    renderer_present(&r, pixels);
+    assert(r.effects_buffer && r.effects_capacity == 960u * 600u);
+    uint32_t *effects_buffer = r.effects_buffer;
+    renderer_present(&r, pixels);
+    assert(r.effects_buffer == effects_buffer);
+    renderer_set_effects(&r, false, false, false, 50, 50, 50);
     SDL_DestroyTexture(r.framebuffer);
     r.hd_upscale = false; r.widescreen = true;
     r.texture_width = 384; r.texture_height = 200;
@@ -56,7 +69,12 @@ static void test_present_allocation_failure(void) {
     renderer_present(&r, pixels);
     assert(failed_allocations == 2u && fail_allocation_size == 0u);
     renderer_present(&r, pixels);
+    assert(r.wide_buffer && r.wide_capacity == 384u * 200u);
+    uint32_t *wide_buffer = r.wide_buffer;
+    renderer_present(&r, pixels);
+    assert(r.wide_buffer == wide_buffer);
     renderer_shutdown(&r);
+    assert(!r.upscale_buffer && !r.wide_buffer && !r.effects_buffer);
     SDL_Quit();
 }
 
