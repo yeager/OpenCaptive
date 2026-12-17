@@ -15,7 +15,13 @@ def main():
     parser.add_argument("cappo_exe", type=Path)
     parser.add_argument("native_helper", type=Path)
     parser.add_argument("--landing-sweep", action="store_true")
+    parser.add_argument("--sweep-cx", type=lambda s: int(s, 0), default=2,
+                        help="GM selector for the first-world sweep (default: 2)")
+    parser.add_argument("--all-iris", action="store_true",
+                        help="also compare iris tables outside the landing domain")
     args = parser.parse_args()
+    if not 0 <= args.sweep_cx <= 65535:
+        parser.error("sweep selector must be a 16-bit word")
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
     from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS,
         UC_X86_REG_ES, UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_EFLAGS,
@@ -40,7 +46,7 @@ def main():
     if gm[0xC5:0xC8] != bytes.fromhex("b8cf02"):
         raise ValueError("unexpected GM copy segment")
     gm[0xC6:0xC8] = struct.pack("<H", 0x12CF)
-    cases = ([(0, b, 2, 0) for b in range(150)] if args.landing_sweep else
+    cases = ([(0, b, args.sweep_cx, 0) for b in range(150)] if args.landing_sweep else
              [(0, 0, 2, 0), (2, 42, 2, 0), (1, 0, 0, 0),
               (7, 1, 0, 0), (0x15, 0, 1, 1)])
     mismatches = 0
@@ -67,9 +73,9 @@ def main():
         if target != native:
             print(f"Mismatch {params}: copied={target}, native={native}")
         mismatches += target != native
-        # Iris parity is established for the native landing handoff domain.
-        # Other GM parameter combinations remain covered by map verification.
-        if params[0] == 0 and params[2:] == (2, 0):
+        # The default covers the native landing handoff domain. Other
+        # selectors can be investigated explicitly without claiming parity.
+        if args.all_iris or (params[0] == 0 and params[2:] == (2, 0)):
             iris_digest = hashlib.sha256(cpu.mem_read(0x50000 + 0x61B5, 0x20)).hexdigest()
             native_iris = subprocess.check_output(
                 [str(args.native_helper.resolve()), "--iris-digest", *map(str, params)],

@@ -1039,6 +1039,27 @@ static void test_decode_spawn_groups_alt_0_0_2_0(void) {
     captive_gm_wset(&ws, 0x3FF2u, first_trailing);
 }
 
+static void test_first_mission_encounter_cell(void) {
+    CaptiveGmWork ws;
+    captive_gm_generate(&ws, 0u, 0u, 0u, 0u);
+    /* GM.EXE marks this cell with the first-mission encounter type. */
+    uint16_t index = captive_gm_map_index(19u, 2u);
+    assert(ws.b[0x1048u + index] == 0x8Du);
+}
+
+static void test_junction_retry_counter(void) {
+    CaptiveGmWork ws;
+    captive_gm_generate(&ws, 4u, 0u, 0u, 0u);
+    unsigned sum = 0u, occupied = 0u;
+    for (unsigned i = 0; i < 2048u; ++i) {
+        uint8_t cell = ws.b[0x5A68u + i];
+        sum += cell;
+        occupied += cell != 0u;
+    }
+    /* Local GM.EXE comparison after a junction resets the walk counter. */
+    assert(sum == 40134u && occupied == 925u);
+}
+
 static void test_planet21_full_output(void) {
     /* The complete generator for the real planet-0x15 param set, run through the 0xEE
      * translate.  The output level map + second map are byte-identical to the real
@@ -1081,6 +1102,8 @@ int main(void) {
     test_pass_group_1460();
     test_generate_output();
     test_full_pipeline_output();
+    test_first_mission_encounter_cell();
+    test_junction_retry_counter();
     test_planet21_through_1314();
     test_planet21_full_output();
     test_alt_walk_planet0_cx2();

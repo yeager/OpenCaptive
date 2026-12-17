@@ -108,7 +108,7 @@ def main():
     parser.add_argument("gm_exe", type=Path)
     parser.add_argument("native_helper", type=Path)
     parser.add_argument("--landing-sweep", action="store_true",
-                        help="compare AX 0..9 and BX 0..149")
+                        help="compare AX 0..9 and BX 0..149 with the selected CX/DX")
     parser.add_argument("--sweep-cx", type=lambda s: int(s, 0), default=2)
     parser.add_argument("--sweep-dx", type=lambda s: int(s, 0), default=0)
     parser.add_argument("params", nargs="*", type=lambda s: int(s, 0))
@@ -133,7 +133,7 @@ def main():
                 if tuple(native) != expected:
                     mismatches += 1
                     print(f"Mismatch at AX={ax}, BX={bx}")
-        print(f"Landing parameter combinations checked=1500, mismatches={mismatches}")
+        print(f"Parameter combinations checked=1500, mismatches={mismatches}")
         return int(mismatches != 0)
     map_bytes, x, y = original_map_bytes(image, args.params)
     original = (hashlib.sha256(map_bytes).hexdigest(), x, y)

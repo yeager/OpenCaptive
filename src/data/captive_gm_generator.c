@@ -1325,7 +1325,9 @@ static void gm_250d(CaptiveGmWork *w, uint8_t *pcl, uint8_t *pch, uint8_t *pdh) 
             else {                                       /* 0x2530 place */
                 uint16_t bp = gm_26ae(w, *pcl, *pch);
                 captive_gm_wset(w, (uint16_t)(GM_MAP_TYPE + bp), captive_gm_wget(w, 0x355Eu));
-                gm_25b5(w, pcl, pch, pdh, 0u);
+                /* On a junction, GM 0x25E9 leaves BX=0xA. This replaces
+                 * the outer retry counter before its decrement at 0x2556. */
+                if (gm_25b5(w, pcl, pch, pdh, 0u) == 0xFFFFu) bx = 0x0A;
                 placed_or_full = 1;                      /* -> 0x2556 */
             }
         }
@@ -1930,11 +1932,14 @@ static uint16_t gm_fcb(CaptiveGmWork *w, uint16_t cx, uint16_t bx, uint16_t dx) 
     return gm_fe2(w, cx, 0x80u, dx);
 }
 
-/* GM 0x14B7: for mission != 0 this is a no-op (returns immediately).  The mission-0
- * variant is not yet transcribed (unused by the standard missions). */
+/* GM 0x14B7: mark the first mission's special encounter cell. */
 static void gm_14b7(CaptiveGmWork *w, uint8_t cl, uint8_t ch) {
-    (void)cl; (void)ch;
-    if (captive_gm_wget(w, 0x3078u) == 0u) { /* TODO: mission-0 seeding pass */ }
+    if (captive_gm_wget(w, 0x3078u) != 0u) return;
+    uint16_t pos = (uint16_t)(((uint16_t)ch << 8) | cl);
+    uint16_t index = captive_gm_map_index(cl, ch);
+    w->b[(uint16_t)(GM_MAP_TYPE + index)] = 0x0Du;
+    captive_gm_wset(w, 0x356Eu, 0u);
+    gm_1226(w, pos, 0x66u, 0u, 2u);
 }
 
 /* GM 0xE61: place `count`+1 entities at random surviving dead ends; where the flow
@@ -2012,7 +2017,8 @@ static int gm_170c(CaptiveGmWork *w, uint16_t *paxoff, uint16_t *pcx) {
     for (int dl = 0x20; dl >= 0; --dl) {
         uint16_t v = captive_gm_wget(w, (uint16_t)(bx + di));
         if (v != 0u) { *pcx = v; *paxoff = bx; return 1; }
-        bx = (uint16_t)(bx + 4u);
+        /* GM 0x1717 wraps the room-record offset before each probe. */
+        bx = (uint16_t)((bx + 4u) & 0xFCu);
     }
     *paxoff = bx; return 0;
 }

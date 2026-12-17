@@ -962,3 +962,15 @@ checks with `captive_map_dump --dungeon-handoff-at DUMP DS`.
 The synthetic regression covers a relocated interior landing and rejects
 a changed map without modifying the current game. A live DOSBox run reached
 the interior coordinate, which the previous north-only gate rejected.
+
+### Normal-selector comparison
+
+GM 0x14B7 now implements the first-world encounter placement pass. The walk
+also preserves GM's junction counter reset and wraps room-record probes at
+256 bytes. Regression tests cover the first-world cell and junction counter.
+Local CPU comparison matches all 1,500 map and landing-coordinate cases for
+selector 0 (AX 0..9, BX 0..149, DX 0). Run the map verifier with
+`--landing-sweep --sweep-cx 0` to reproduce the comparison. The return-target
+verifier with `--landing-sweep --sweep-cx 0 --all-iris` also matches the
+copied iris table and return word for the 150 first-world cases. Other input
+domains and the runtime phase transition still require verification.
