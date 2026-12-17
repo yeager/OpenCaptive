@@ -31,7 +31,11 @@ bool captive_dungeon_sync_actor_motion(CreatureList *actors, uint16_t from,
 
 bool captive_dungeon_sync_group_motion(CreatureList *actors, const CaptiveDungeonSchedule *schedule,
                               uint16_t from, uint16_t to, uint16_t offset) {
-    if (!actors || actors->num_creatures < 0 || actors->num_creatures > MAX_CREATURES ||
+    CaptiveGmSpawnGroup group;
+    uint8_t first_species;
+    if (!actors || !schedule || !offset ||
+        !captive_dungeon_schedule_group_at(schedule, offset, &group, &first_species) ||
+        actors->num_creatures < 0 || actors->num_creatures > MAX_CREATURES ||
         (from & 255u) >= MAP_WIDTH || (from >> 8u) >= MAP_HEIGHT ||
         (to & 255u) >= MAP_WIDTH || (to >> 8u) >= MAP_HEIGHT) return false;
     for (int i = 0; i < actors->num_creatures; ++i) {
@@ -44,7 +48,7 @@ bool captive_dungeon_sync_group_motion(CreatureList *actors, const CaptiveDungeo
                     actor->captive_group_instance, &species) || species != (unsigned)actor->type)
                 return false;
             for (int j = 0; j < i; ++j)
-                if (actors->creatures[j].active &&
+                if (actors->creatures[j].active && actors->creatures[j].level == 0 &&
                     actors->creatures[j].captive_group_offset == offset &&
                     actors->creatures[j].captive_group_instance == actor->captive_group_instance)
                     return false;

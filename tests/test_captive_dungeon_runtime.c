@@ -53,10 +53,18 @@ static void test_group_motion_sync(void) {
         actors.creatures[1] = (Creature){.type = second, .x = 4, .y = 3, .active = true,
                                          .captive_group_offset = offset, .captive_group_instance = 1u};
         actors.creatures[2] = (Creature){.x = 5, .y = 3, .active = true};
+        assert(!captive_dungeon_sync_group_motion(&actors, NULL, 0x0304u, 0x0305u, offset));
+        assert(!captive_dungeon_sync_group_motion(&actors, &schedule, 0x0304u, 0x0305u, 0u));
+        assert(!captive_dungeon_sync_group_motion(&actors, &schedule, 0x0304u, 0x0305u,
+                                                 (uint16_t)(offset + 1u)));
         assert(!captive_dungeon_sync_group_motion(&actors, &schedule, 0x0304u, 0x0305u, offset));
         assert(actors.creatures[0].x == 4 && actors.creatures[1].x == 4);
+        /* A binding on another level must not count as a duplicate here. */
+        actors.creatures[2] = (Creature){.x = 4, .y = 3, .level = 1, .active = true,
+            .captive_group_offset = offset, .captive_group_instance = 0u};
         assert(captive_dungeon_sync_group_motion(&actors, &schedule, 0x0304u, 0x0404u, offset));
         assert(actors.creatures[0].y == 4 && actors.creatures[1].y == 4);
+        assert(actors.creatures[2].y == 3);
         tested = true;
     }
     assert(tested);
