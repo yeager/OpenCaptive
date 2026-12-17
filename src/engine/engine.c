@@ -570,6 +570,8 @@ static bool captive_door_faces_step(const GameState *gs, int dx, int dy) {
 
 bool game_state_can_enter_after_opening_door(const GameState *gs, int dx, int dy) {
     if (!captive_door_faces_step(gs, dx, dy)) return false;
+    /* Opening a door does not restore the energy needed to cross it. */
+    if (!game_state_captive_party_has_power(gs)) return false;
     const MapCell *cell = &gs->levels[gs->current_level]
         .cells[gs->party_y + dy][gs->party_x + dx];
     /* Opening changes the door type, while the live marker still blocks

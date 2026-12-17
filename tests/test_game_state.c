@@ -2734,6 +2734,15 @@ static void test_captive_openable_door_exit(void) {
     assert(!game_state_can_enter_after_opening_door(gs, 1, 0));
     assert(!game_state_can_enter_after_opening_door(gs, 1, 1));
     assert(!game_state_can_enter_after_opening_door(NULL, 1, 0));
+    door->gm_source_type = 0x22u;
+    door->captive_code = 0x13u;
+    door->flags = 0u;
+    gs->droids[0].hp_max = gs->droids[0].hp = 100;
+    gs->droids[0].energy_max = 100;
+    gs->droids[0].energy = 0;
+    assert(!game_state_can_enter_after_opening_door(gs, 1, 0));
+    gs->droids[0].energy = 1;
+    assert(game_state_can_enter_after_opening_door(gs, 1, 0));
     gs->party_x = MAP_WIDTH - 1;
     assert(!game_state_can_enter_after_opening_door(gs, 1, 0));
     free(gs);

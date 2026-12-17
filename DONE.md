@@ -5332,3 +5332,6 @@ The native flight view now accepts map panning, zoom and pointer controls
 during transit. These actions change the view while the selected flight
 continues. The SDL flow check exercises zoom and verifies the route remains
 selected.
+
+Dungeon exit checks now require enough party power to cross an opened door.
+An exhausted party no longer counts that door as an immediately usable exit.
