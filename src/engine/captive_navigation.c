@@ -90,6 +90,58 @@ void captive_navigation_finish_reentry(CaptiveNavigationReentryState *state,
     state->player_y = setup_y;
 }
 
+CaptiveNavigationReturnTick captive_navigation_return_tick(
+    CaptiveNavigationReturnClock *clock, uint16_t *frame) {
+    if (!clock || !frame) return CAPTIVE_RETURN_TICK_IDLE;
+    *frame = 0u;
+    switch (clock->phase) {
+        case 1u:
+            clock->countdown = (uint16_t)(clock->countdown - 1u);
+            if (clock->countdown) return CAPTIVE_RETURN_TICK_IDLE;
+            clock->phase = 2u;
+            return CAPTIVE_RETURN_TICK_ENTRY;
+        case 4u: {
+            clock->countdown = (uint16_t)(clock->countdown + 1u);
+            if (clock->countdown < 100u) return CAPTIVE_RETURN_TICK_IDLE;
+            uint16_t elapsed = (uint16_t)(clock->countdown - 100u);
+            if (elapsed <= 90u || (elapsed & 7u)) return CAPTIVE_RETURN_TICK_IDLE;
+            if (elapsed > 350u) elapsed = 345u;
+            *frame = (uint16_t)(((elapsed - 89u) >> 4u) + 1u);
+            return CAPTIVE_RETURN_TICK_FRAME;
+        }
+        case 2u:
+            clock->countdown = (uint16_t)(clock->countdown + 1u);
+            if (clock->countdown <= 13u) return CAPTIVE_RETURN_TICK_IDLE;
+            clock->countdown = 0u;
+            return CAPTIVE_RETURN_TICK_STEP;
+        default:
+            return CAPTIVE_RETURN_TICK_IDLE;
+    }
+}
+
+bool captive_navigation_return_entry_map(uint8_t *map, size_t size, uint16_t target) {
+    if (!map || size < 64u * 32u || (target & 255u) >= 64u || (target >> 8u) >= 32u)
+        return false;
+    /* The original subtracts a packed word before its byte-wise loops. */
+    uint16_t corner = (uint16_t)(target - 0x0202u);
+    for (unsigned column = 0u; column < 5u; ++column) {
+        uint8_t x = (uint8_t)(corner + column);
+        for (unsigned row = 0u; row < 5u; ++row) {
+            uint8_t y = (uint8_t)((corner >> 8u) + row);
+            if (x >= 64u || y >= 32u) continue;
+            uint8_t *cell = &map[(size_t)y * 64u + x];
+            if ((*cell & 0x7Eu) == 0x28u) *cell = (uint8_t)(*cell - 2u);
+        }
+    }
+    for (size_t i = 0u; i < 64u * 32u; ++i) {
+        uint8_t value = map[i] & 0x7Fu;
+        if (value == 0x1Bu) map[i] = (uint8_t)(map[i] + 5u);
+        else if (value == 0x48u || value == 0x4Bu || value == 0x40u || value == 0x43u)
+            map[i] |= 0x10u;
+    }
+    return true;
+}
+
 bool captive_navigation_surface_selection(
     uint16_t seed, uint16_t point_index, uint16_t surface_ordinal,
     uint16_t marker_type, uint8_t point_flags, CaptiveNavigationSurfaceSelection *out) {

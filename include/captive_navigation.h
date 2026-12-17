@@ -2,6 +2,7 @@
 #define CAPTIVE_NAVIGATION_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "captive_navigation_points.h"
@@ -118,6 +119,26 @@ typedef struct {
 } CaptiveNavigationReentryState;
 void captive_navigation_finish_reentry(CaptiveNavigationReentryState *state,
                                        uint16_t setup_x, uint16_t setup_y);
+
+/* CAPPO 4610 advances the return animation before calling its map routines.
+ * The caller handles the indicated map operation at each boundary. */
+typedef struct {
+    uint16_t phase, countdown;
+} CaptiveNavigationReturnClock;
+
+typedef enum {
+    CAPTIVE_RETURN_TICK_IDLE,
+    CAPTIVE_RETURN_TICK_ENTRY,
+    CAPTIVE_RETURN_TICK_FRAME,
+    CAPTIVE_RETURN_TICK_STEP
+} CaptiveNavigationReturnTick;
+
+CaptiveNavigationReturnTick captive_navigation_return_tick(
+    CaptiveNavigationReturnClock *clock, uint16_t *frame);
+
+/* Apply the raw map changes at the return-entry boundary (462E..4687).
+ * Rendering remains the caller's responsibility. The map is 64 by 32 bytes. */
+bool captive_navigation_return_entry_map(uint8_t *map, size_t size, uint16_t target);
 
 typedef struct {
     uint16_t ax, bx, cx, dx;

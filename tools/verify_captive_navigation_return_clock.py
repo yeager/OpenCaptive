@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Compare return-animation timing with local CAPPO instructions using Unicorn."""
+import argparse
+import ctypes as c
+from pathlib import Path
+import random
+import struct
+
+from verify_captive_gm_map import unpack_lzexe
+
+
+class Clock(c.Structure):
+    _fields_ = [("phase", c.c_uint16), ("countdown", c.c_uint16)]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("cappo_exe", type=Path)
+    parser.add_argument("native_library", type=Path)
+    args = parser.parse_args()
+    from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
+    from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_AX,
+                                   UC_X86_REG_SS, UC_X86_REG_SP)
+
+    image = unpack_lzexe(args.cappo_exe.read_bytes())
+    if image[0x4610:0x4613] != bytes.fromhex("a11e93"):
+        raise ValueError("unexpected CAPPO return clock")
+    tick = c.CDLL(str(args.native_library.resolve())).captive_navigation_return_tick
+    tick.argtypes = [c.POINTER(Clock), c.POINTER(c.c_uint16)]
+    tick.restype = c.c_int
+    cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+    cpu.mem_map(0, 0x100000)
+    cpu.mem_write(0x10000, image[:0x10000])
+    cpu.reg_write(UC_X86_REG_CS, 0x1000)
+    cpu.reg_write(UC_X86_REG_DS, 0x3000)
+    boundaries = {0x462e: 1, 0x46b3: 2, 0x46dd: 3,
+                  0x4621: 0, 0x46cb: 0, 0x46f3: 0}
+    reached = []
+
+    def stop(uc, address, size, _):
+        offset = address - 0x10000
+        if offset in boundaries:
+            reached.append((boundaries[offset], uc.reg_read(UC_X86_REG_AX)))
+            uc.emu_stop()
+
+    hook = cpu.hook_add(UC_HOOK_CODE, stop)
+    rng = random.Random(0x4610)
+    cases = [(phase, count) for phase in range(6) for count in range(520)]
+    cases += [(rng.randrange(65536), rng.randrange(65536)) for _ in range(1000)]
+    cases += [(phase, count) for phase in (1, 2, 4) for count in (65534, 65535)]
+    for phase, count in cases:
+        clock, frame = Clock(phase, count), c.c_uint16()
+        result = tick(c.byref(clock), c.byref(frame))
+        cpu.mem_write(0x3931e, struct.pack("<H", phase))
+        cpu.mem_write(0x3931c, struct.pack("<H", count))
+        reached.clear()
+        cpu.emu_start(0x14610, 0, count=100)
+        if len(reached) != 1:
+            raise AssertionError((phase, count, "missing boundary"))
+        expected, ax = reached[0]
+        actual_phase = int.from_bytes(cpu.mem_read(0x3931e, 2), "little")
+        actual_count = int.from_bytes(cpu.mem_read(0x3931c, 2), "little")
+        if (result, clock.phase, clock.countdown) != (expected, actual_phase, actual_count) or (
+                result == 2 and frame.value != ax):
+            raise AssertionError((phase, count, result, clock.phase, clock.countdown,
+                                  frame.value, expected, actual_phase, actual_count, ax))
+    cpu.hook_del(hook)
+    entry_map = c.CDLL(str(args.native_library.resolve())).captive_navigation_return_entry_map
+    entry_map.argtypes = [c.POINTER(c.c_uint8), c.c_size_t, c.c_uint16]
+    entry_map.restype = c.c_bool
+    cpu.reg_write(UC_X86_REG_SS, 0x8000)
+    cpu.reg_write(UC_X86_REG_SP, 0xfffe)
+    # Rendering is external to this map-only comparison.
+    cpu.mem_write(0x198e3, b"\xc3")
+    finished = []
+
+    def stop_after_map(uc, address, size, _):
+        if address == 0x14689:
+            finished.append(True)
+            uc.emu_stop()
+
+    cpu.hook_add(UC_HOOK_CODE, stop_after_map)
+    values = (0x1b, 0x28, 0x29, 0x48, 0x4b, 0x40, 0x43, 0x00, 0x7f)
+    for i in range(100):
+        target = ((i % 32) << 8) | (i % 64)
+        raw = bytes(rng.choice(values) | (rng.randrange(2) << 7) for _ in range(2048))
+        native = (c.c_uint8 * 2048).from_buffer_copy(raw)
+        assert entry_map(native, len(native), target)
+        cpu.mem_write(0x37cb3, raw)
+        cpu.mem_write(0x3931a, struct.pack("<H", target))
+        cpu.reg_write(UC_X86_REG_SP, 0xfffe)
+        finished.clear()
+        cpu.emu_start(0x1462e, 0, count=50000)
+        if not finished or bytes(cpu.mem_read(0x37cb3, 2048)) != bytes(native):
+            raise AssertionError(("entry map mismatch", target))
+    print(f"CAPPO return clock cases={len(cases)}, entry maps=100, differences=0")
+
+
+if __name__ == "__main__":
+    main()

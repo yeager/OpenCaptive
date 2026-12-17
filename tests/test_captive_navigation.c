@@ -677,7 +677,44 @@ static void test_failed_flight_update_preserves_checkpoint(void) {
     assert(flight.orbit_leg_active && flight.orbit_angle == 2u);
 }
 
+static void test_return_clock(void) {
+    CaptiveNavigationReturnClock clock = {1u, 1u};
+    uint16_t frame = 99u;
+    assert(captive_navigation_return_tick(&clock, &frame) == CAPTIVE_RETURN_TICK_ENTRY);
+    assert(clock.phase == 2u && clock.countdown == 0u && frame == 0u);
+    clock.phase = 4u;
+    clock.countdown = 195u;
+    assert(captive_navigation_return_tick(&clock, &frame) == CAPTIVE_RETURN_TICK_FRAME);
+    assert(clock.countdown == 196u && frame == 1u);
+    clock.countdown = 451u;
+    assert(captive_navigation_return_tick(&clock, &frame) == CAPTIVE_RETURN_TICK_FRAME);
+    assert(frame == 17u);
+    clock.phase = 2u;
+    clock.countdown = 12u;
+    assert(captive_navigation_return_tick(&clock, &frame) == CAPTIVE_RETURN_TICK_IDLE);
+    assert(captive_navigation_return_tick(&clock, &frame) == CAPTIVE_RETURN_TICK_STEP);
+    assert(clock.countdown == 0u);
+    clock.phase = 1u;
+    assert(captive_navigation_return_tick(&clock, &frame) == CAPTIVE_RETURN_TICK_IDLE);
+    assert(clock.countdown == UINT16_MAX);
+}
+
+static void test_return_entry_map(void) {
+    uint8_t map[2048] = {0};
+    map[10u * 64u + 10u] = 0xa8u;
+    map[12u * 64u + 12u] = 0x29u;
+    map[0] = 0x9bu;
+    map[1] = 0xc3u;
+    map[2] = 0x28u;
+    assert(!captive_navigation_return_entry_map(map, sizeof(map) - 1u, 0x0b0bu));
+    assert(captive_navigation_return_entry_map(map, sizeof(map), 0x0b0bu));
+    assert(map[10u * 64u + 10u] == 0xa6u && map[12u * 64u + 12u] == 0x27u);
+    assert(map[0] == 0xa0u && map[1] == 0xd3u && map[2] == 0x28u);
+}
+
 int main(void) {
+    test_return_entry_map();
+    test_return_clock();
     test_failed_flight_update_preserves_checkpoint();
     test_wheel_zoom_steps();
     test_flight_tick_scheduling();

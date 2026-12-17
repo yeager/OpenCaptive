@@ -1008,6 +1008,23 @@ and supplying its output. Build the library from
 `src/engine/captive_navigation.c` with the project include directory and
 the system math library.
 
+### Return animation clock
+
+The native `captive_navigation_return_tick` models the countdown and
+animation boundaries of CAPPO 4610. Phase 1 counts down to entry, phase 2
+requests a map step every 14 ticks, and phase 4 requests a frame at the
+original intervals. The caller must implement the map operations at the
+returned boundaries. The entry operation is implemented by
+`captive_navigation_return_entry_map`, including the local 5 by 5 update and
+the full-map byte transformation. The native dungeon does not yet start this
+clock from an authenticated campaign return event. The subsequent map-step
+and rendering operations remain to be integrated.
+
+Run `python3 tools/verify_captive_navigation_return_clock.py LOCAL_CAPPO_EXE
+NATIVE_LIBRARY` with the same library as the reentry check. The comparison
+checks clock words and frame values against local CAPPO instructions and
+compares 100 entry-map transformations with rendering intercepted.
+
 ### Setup arrival and return eligibility
 
 CAPPO 4520 compares setup phase 8CFD with 1, return phase 931E with 4,
