@@ -7560,14 +7560,36 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
-                const SDL_Keycode keys[] = {SDLK_RIGHT};
-                pushed = captive_flow_push_keys(keys, 1u);
-                if (pushed) captive_flow_check_stage = 6u;
+                /* Exercise the same active-tick replay dispatch used in play.
+                 * The next stage checks the resulting position before loading. */
+                replay_init(&replay);
+                replay.recording = true;
+                uint8_t action;
+                if (!captive_replay_encode_key(SDLK_RIGHT, &action)) {
+                    fprintf(stderr, "Native movement replay encoding failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                replay_record_input(&replay, gs.tick, action, 0u);
+                replay.recording = false;
+                replay.playing = true;
+                custom.replay_playback = true;
+                captive_flow_check_stage = 6u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 6u &&
                        gs.party_x == captive_flow_check_saved_x - 1 &&
                        gs.party_y == captive_flow_check_saved_y &&
                        gs.party_dir == DIR_SOUTH) {
+                if (!custom.replay_playback || replay.playback_pos != 1) {
+                    fprintf(stderr, "Native movement replay was not dispatched\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                custom.replay_playback = false;
+                replay_init(&replay);
+                printf("Flow check: native movement replay verified\n");
                 const SDL_Keycode keys[] = {SDLK_F9};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 7u;
