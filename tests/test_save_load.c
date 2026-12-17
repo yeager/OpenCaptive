@@ -72,7 +72,6 @@ static void test_current_save_integrity(void) {
     assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
 }
 
-#define save_game save_game_v17_fixture
 
 #ifndef _WIN32
 static void test_failed_write_preserves_checkpoint(void) {
@@ -113,6 +112,11 @@ static void test_failed_write_preserves_checkpoint(void) {
 /* Build old-format fixtures from a current save without the iris index byte
  * appended to each cell in version 17. */
 static void strip_iris_indices(unsigned char *bytes, size_t *length) {
+    if (bytes[4] == 18) {
+        assert(*length >= 8u && memcmp(bytes + *length - 8u, "CRC1", 4) == 0);
+        *length -= 8u;
+        bytes[4] = 17;
+    }
     const size_t start = 88u + 4u * 72u;
     const size_t count = (size_t)bytes[40] * MAP_WIDTH * MAP_HEIGHT;
     assert(bytes[4] == 17 && *length >= start + count * 9u);
@@ -229,7 +233,7 @@ static void test_round_trip(void) {
     saved.levels[0].cells[7][9].type = CELL_FLOOR;
 
     assert(save_game(&saved, &saved_creatures, &saved_puzzles, save_path));
-    /* Version 14 is a fixed little-endian stream, not a dump of C structs.
+    /* Version 18 is a fixed little-endian stream, not a dump of C structs.
      * Check the public header bytes so a future refactor cannot silently
      * reintroduce architecture-dependent saves. */
     FILE *encoded = fopen(save_path, "rb");
@@ -238,7 +242,7 @@ static void test_round_trip(void) {
     assert(fread(header_prefix, 1, sizeof(header_prefix), encoded) == sizeof(header_prefix));
     assert(header_prefix[0] == 'V' && header_prefix[1] == 'S' &&
            header_prefix[2] == 'C' && header_prefix[3] == 'O');
-    assert(header_prefix[4] == 17 && header_prefix[5] == 0 &&
+    assert(header_prefix[4] == 18 && header_prefix[5] == 0 &&
            header_prefix[6] == 0 && header_prefix[7] == 0);
     assert(header_prefix[12] == 17 && header_prefix[13] == 0 &&
            header_prefix[14] == 0 && header_prefix[15] == 0);
@@ -395,7 +399,7 @@ static void test_captive_holomap_round_trip(void) {
     saved.captive_view_symbol_mode = 0xFFu;
     saved.captive_view_symbol_limit = 0x1Fu;
     saved.captive_view_focused_discovery = 10u;
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.mode == STATE_HOLAMAP && loaded.num_levels == 0);
     assert(loaded.mission_seed == saved.mission_seed);
@@ -429,7 +433,7 @@ static void test_captive_holomap_round_trip(void) {
     free(v15_bytes);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_marked_count == 0u && loaded.captive_view_focused_discovery == 10u);
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     /* A v12 file has no probe-focus byte. */
     FILE *old = fopen(save_path, "r+b");
     assert(old && fseek(old, 0, SEEK_END) == 0);
@@ -448,22 +452,22 @@ static void test_captive_holomap_round_trip(void) {
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(!loaded.captive_view_focused_discovery && loaded.captive_view_x == 1234u);
     saved.captive_view_focused_discovery = 2u;
-    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     saved.captive_view_focused_discovery = 10u;
     saved.captive_view_symbol_limit = 0xFFFFu;
-    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     saved.captive_view_symbol_limit = 0x1Fu;
     saved.captive_view_scale = 9u;
-    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     saved.captive_view_scale = 3u;
     /* Earlier versions never permitted a level-free navigation save. */
     downgrade_current_save(14);
     assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     saved.mode = STATE_GAME;
-    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     saved.mode = STATE_HOLAMAP;
     creatures.num_creatures = 1;
-    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
 }
 
 static void test_captive_reveal_checkpoint(void) {
@@ -536,7 +540,7 @@ static void test_captive_orbit_round_trip(void) {
         .vector = {0xffff1234u, 0x12345678u, 123u},
         .schedule = {123u, 12u, 9u}
     };
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     const CaptiveNavigationFlight *result = &loaded.captive_saved_orbit;
     assert(loaded.captive_saved_orbit_valid && result->active && result->orbit_leg_active);
@@ -550,16 +554,16 @@ static void test_captive_orbit_round_trip(void) {
            result->vector.magnitude == 123u && result->schedule.remaining == 123u &&
            result->schedule.step_count == 12u && result->schedule.step_delay == 9u);
     flight->route_index = 0u;
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_saved_orbit_valid && loaded.captive_saved_orbit.route_index == 0u);
     flight->route_index = 149u;
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     flight->target_heading = 64u;
-    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     flight->target_heading = 62u;
     flight->orbit_angle = 255u;
-    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     flight->orbit_angle = 254u;
     /* A v9 save retains the orbit checkpoint without the symbol gate. */
     FILE *file = fopen(save_path, "rb");
@@ -600,10 +604,10 @@ static void test_captive_orbit_round_trip(void) {
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.mode == STATE_HOLAMAP && !loaded.captive_saved_orbit_valid);
     flight->route_index = 151u;
-    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     flight->route_index = 1u;
     flight->schedule.step_count = 0u;
-    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
 }
 
 static void test_captive_transit_round_trip(void) {
@@ -630,7 +634,7 @@ static void test_captive_transit_round_trip(void) {
             flight->vector = (CaptiveNavigationFixedVector){0};
             flight->schedule = (CaptiveNavigationTransitSchedule){0};
         }
-        assert(save_game(&saved, &creatures, &puzzles, save_path));
+        assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
         assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
         const CaptiveNavigationFlight *result = &loaded.captive_saved_orbit;
         assert(loaded.mode == STATE_SPACE_FLIGHT && loaded.captive_saved_orbit_valid);
@@ -644,25 +648,25 @@ static void test_captive_transit_round_trip(void) {
     /* Reject a target angle that can never be reached by two-unit turns,
      * both before writing and when reading a damaged checkpoint. */
     ++saved.captive_saved_orbit.target_x;
-    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     --saved.captive_saved_orbit.target_x;
     ++saved.captive_saved_orbit.target_y;
-    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     --saved.captive_saved_orbit.target_y;
     saved.captive_saved_orbit.target_heading |= 1u;
-    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     saved.captive_saved_orbit.target_heading &= (uint16_t)~1u;
     saved.captive_saved_orbit.target_heading = 66u;
-    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     saved.captive_saved_orbit.target_heading = 64u;
     saved.captive_saved_orbit.orbit_angle = 2u;
-    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     saved.captive_saved_orbit.orbit_angle = 0u;
     const uint16_t delays[] = {0u, 11u, UINT16_MAX};
     uint16_t valid_delay = saved.captive_saved_orbit.schedule.step_delay;
     for (size_t i = 0; i < sizeof(delays) / sizeof(delays[0]); ++i) {
         saved.captive_saved_orbit.schedule.step_delay = delays[i];
-        assert(!save_game(&saved, &creatures, &puzzles, save_path));
+        assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     }
     saved.captive_saved_orbit.schedule.step_delay = valid_delay;
     FILE *damaged = fopen(save_path, "r+b");
@@ -682,7 +686,7 @@ static void test_captive_transit_round_trip(void) {
     loaded.gold = 123;
     assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.gold == 123);
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     damaged = fopen(save_path, "r+b");
     assert(damaged && fseek(damaged, -(long)sizeof(state_bytes) + (long)found + 43L,
                            SEEK_END) == 0);
@@ -691,12 +695,12 @@ static void test_captive_transit_round_trip(void) {
     assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.gold == 123);
     saved.captive_saved_orbit.orbit_leg_active = true;
-    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     saved.captive_saved_orbit.orbit_leg_active = false;
     saved.captive_saved_orbit.phase = 1u;
-    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     saved.captive_saved_orbit.phase = 0u;
-    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
 }
 
 static void test_flight_checkpoints_resume(void) {
@@ -813,7 +817,7 @@ static void test_captive_v14_dungeon_compatibility(void) {
     PuzzleList puzzles = {0}, loaded_puzzles = {0};
     test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
     assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     downgrade_current_save(14);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.mode == STATE_GAME && loaded.num_levels == 1);
@@ -876,7 +880,7 @@ static void test_cooldown_extension_compatibility(void) {
     test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
     game_state_new_mission(&saved, 1);
     saved.move_cooldown = CAPTIVE_MOVE_COOLDOWN_MAX;
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
 
     FILE *f = fopen(save_path, "r+b");
     assert(f && fseek(f, -284L, SEEK_END) == 0);
@@ -887,7 +891,7 @@ static void test_cooldown_extension_compatibility(void) {
     assert(loaded.mission == 99);
 
     /* A v7 extension retains movement records and ship state without a viewport. */
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     f = fopen(save_path, "rb");
     assert(f && fseek(f, 0, SEEK_END) == 0);
     long v7_length = ftell(f);
@@ -907,14 +911,14 @@ static void test_cooldown_extension_compatibility(void) {
     assert(loaded.captive_step_records.valid == saved.captive_step_records.valid);
     assert(loaded.captive_ship_heading == saved.captive_ship_heading);
     assert(!loaded.captive_view_valid);
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     f = fopen(save_path, "r+b");
     assert(f && fseek(f, -245L, SEEK_END) == 0);
     assert(fputc(255, f) != EOF && fclose(f) == 0);
     loaded.mission = 99;
     assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.mission == 99);
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     f = fopen(save_path, "r+b");
     assert(f && fseek(f, -284L, SEEK_END) == 0);
     assert(fputc(255, f) != EOF && fclose(f) == 0);
@@ -944,7 +948,7 @@ static void test_cooldown_extension_compatibility(void) {
     assert(loaded.captive_ship_heading == 0x0040u);
 
     /* A v5 extension retains cooldown and defaults the new ship state. */
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     f = fopen(save_path, "rb");
     assert(f && fseek(f, 0, SEEK_END) == 0);
     length = ftell(f);
@@ -1005,7 +1009,7 @@ static void test_partial_iris_round_trip(void) {
     assert(captive_iris_press_at(&saved, 0, 0, 1));
     assert(second->type == CELL_IRIS_INVALID_1 + 1);
     assert(second->captive_iris_index == 10u);
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     iris = &loaded.levels[0].cells[21][22];
@@ -1041,12 +1045,12 @@ static void test_partial_iris_round_trip(void) {
     iris = &saved.levels[0].cells[21][22];
     iris->type = CELL_FLOOR;
     iris->captive_iris_index = 0u;
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     downgrade_current_save(16);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     iris = &loaded.levels[0].cells[21][22];
     assert(iris->type == CELL_FLOOR && iris->captive_iris_index == 0u);
-    assert(save_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(save_game_v17_fixture(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
 }
 
 static void test_navigation_return_snapshot(void) {
@@ -1074,7 +1078,7 @@ static void test_navigation_return_snapshot(void) {
     assert(advanced && saved.mission_seed == 124u && marked == 1u);
     assert(saved.captive_navigation_snapshot.valid &&
            saved.captive_navigation_snapshot.map_seed == 123u);
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.mission_seed == 124u);
@@ -1669,7 +1673,7 @@ static void test_corrupt_save_preserves_state(void) {
     test_game_state_init_with_droids(&before, GAME_CAPTIVE, 1);
     before.base_id = 3;
     game_state_new_mission(&before, 17);
-    assert(save_game(&before, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&before, &creatures, &puzzles, save_path));
 
     FILE *file = fopen(save_path, "r+b");
     assert(file != NULL);
@@ -1695,7 +1699,7 @@ static void test_truncated_checkpoint_preserves_state(bool navigation) {
     } else {
         assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
     }
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     FILE *file = fopen(save_path, "rb");
     assert(file && fseek(file, 0, SEEK_END) == 0);
     long length = ftell(file);
@@ -1730,7 +1734,7 @@ static void test_load_recomputes_derived_weapon_damage(void) {
     test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
     game_state_new_mission(&saved, 1);
     saved.droids[0].weapons[0] = 13; /* KNUCKLE-DUSTER */
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
 
     FILE *file = fopen(save_path, "r+b");
     assert(file != NULL);
@@ -1751,7 +1755,7 @@ static void test_trailing_save_bytes_rejected(void) {
     PuzzleList puzzles = {0};
     test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
     game_state_new_mission(&saved, 1);
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
 
     FILE *file = fopen(save_path, "ab");
     assert(file != NULL);
@@ -1829,7 +1833,7 @@ static void test_save_header_identifies_dungeon_continue(void) {
     assert(game_state_new_captive_mission(&gs, 1));
     combat_init(&creatures);
     puzzle_init(&puzzles);
-    assert(save_game(&gs, &creatures, &puzzles, path));
+    assert(save_game_v17_fixture(&gs, &creatures, &puzzles, path));
     assert(save_game_is_captive_dungeon(path));
 
     FILE *f = fopen(path, "r+b");
@@ -1993,7 +1997,7 @@ static void test_save_rejects_blocked_runtime_positions(void) {
     game_state_new_mission(&gs, 1);
 
     gs.levels[gs.current_level].cells[gs.party_y][gs.party_x].type = CELL_WALL;
-    assert(!save_game(&gs, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&gs, &creatures, &puzzles, save_path));
 
     game_state_new_mission(&gs, 1);
     creatures.num_creatures = 1;
@@ -2003,11 +2007,11 @@ static void test_save_rejects_blocked_runtime_positions(void) {
         .active = true,
     };
     gs.levels[gs.current_level].cells[gs.party_y][gs.party_x].type = CELL_DOOR;
-    assert(!save_game(&gs, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&gs, &creatures, &puzzles, save_path));
 
     game_state_new_mission(&gs, 1);
     creatures.num_creatures = 0;
-    assert(save_game(&gs, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&gs, &creatures, &puzzles, save_path));
     FILE *file = fopen(save_path, "r+b");
     assert(file != NULL);
     long cell_offset = 88L + 4L * 72L +
@@ -2029,7 +2033,7 @@ static void test_load_rejects_partial_gm_source_metadata(void) {
     test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     assert(game_state_new_captive_mission(&gs, 1));
     assert(gs.levels[0].cells[0][0].gm_source_type != UINT16_MAX);
-    assert(save_game(&gs, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&gs, &creatures, &puzzles, save_path));
 
     /* A v9 cell stores type/item/output/aux, then the source-type and
      * selector words. Mark the source unknown but leave a known selector. */
@@ -2056,7 +2060,7 @@ static void test_load_rejects_noncanonical_creature_flag(void) {
         .x = 1, .y = 1, .level = 0, .active = true
     };
     gs.levels[0].cells[1][1].type = CELL_FLOOR;
-    assert(save_game(&gs, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&gs, &creatures, &puzzles, save_path));
 
     /* Header (88) + four 64-byte droids + all serialized dungeon levels. */
     FILE *file = fopen(save_path, "r+b");
@@ -2087,7 +2091,7 @@ static void test_load_rejects_noncanonical_puzzle_flag(void) {
         .face = DIR_NORTH, .target_x = -1, .target_y = -1,
         .solved = false
     };
-    assert(save_game(&gs, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&gs, &creatures, &puzzles, save_path));
 
     FILE *file = fopen(save_path, "r+b");
     assert(file != NULL);
@@ -2236,7 +2240,7 @@ static void test_v13_save_compatibility(void) {
         for (int x = 0; x < MAP_WIDTH; ++x)
             saved.levels[0].cells[y][x].flags &= (uint8_t)~MAP_CELL_FLAG_VISITED;
     saved.move_cooldown = 2;
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     downgrade_current_save(13);
     assert(save_game_is_captive_dungeon(save_path));
     test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
@@ -2366,9 +2370,9 @@ static void test_dungeon_runtime_round_trip(void) {
     /* A live actor detached from its group cannot resume safely. */
     int16_t original_x = creatures.creatures[0].x;
     creatures.creatures[0].x = (original_x + 1) % MAP_WIDTH;
-    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     creatures.creatures[0].x = original_x;
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     /* Older runtime blocks omit bindings, and CDR1 also omits markers. */
     FILE *legacy = fopen(save_path, "rb");
     assert(legacy && fseek(legacy, 0, SEEK_END) == 0);
@@ -2435,13 +2439,13 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_runtime_active == 1u);
     assert(loaded.captive_runtime.party_marker_underlay);
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     /* Reject bindings that point inside a group or outside the schedule. */
     legacy = fopen(save_path, "r+b");
     assert(legacy && fseek(legacy, -(long)binding_bytes, SEEK_END) == 0);
     assert(fputc(1, legacy) == 1 && fputc(0, legacy) == 0 && fclose(legacy) == 0);
     assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     uint32_t pixel = 0xff123456u;
     assert(save_game_write_thumbnail(save_path, &pixel, 1, 1));
     assert(save_game_is_captive_dungeon(save_path));
@@ -2487,7 +2491,7 @@ static void test_dungeon_runtime_round_trip(void) {
             if (saved.party_x == x && saved.party_y == y) continue;
             assert(game_state_relocate_party(&saved, x, y));
             assert(!saved.captive_runtime.party_marker_underlay);
-            assert(save_game(&saved, &creatures, &puzzles, save_path));
+            assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
             assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
             assert(loaded.party_x == x && loaded.party_y == y);
             found_record_cell = true;
@@ -2512,19 +2516,19 @@ static void test_dungeon_runtime_round_trip(void) {
     carved->captive_code = 0x20u;
     assert(captive_gm_translate_cell(0x16u, 0u, 1u) == 0x1Bu);
     saved.captive_runtime.return_clock.phase = 0u;
-    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     saved.captive_runtime.return_clock.phase = 2u;
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.levels[0].cells[carved_y][carved_x].captive_code == 0x20u);
     /* The same map survives the subsequent camera animation phase. */
     saved.captive_runtime.return_clock.phase = 4u;
-    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_runtime.return_clock.phase == 4u);
     assert(loaded.levels[0].cells[carved_y][carved_x].captive_code == 0x20u);
     carved->captive_code = 0x7Eu;
-    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     free(work);
 }
 
