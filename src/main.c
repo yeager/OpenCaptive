@@ -2487,6 +2487,36 @@ static void captive_update_landing_recovery(GameState *gs,
     captive_isolated_seed = gs->mission_seed;
 }
 
+/* A saved point table can outlive a navigation seed advance. The GM
+ * handoff retains its own seed, while the snapshot identifies the table. */
+static void captive_restore_route_index(GameState *gs) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
+        !captive_navigation_points_valid) return;
+    if (gs->mission_seed > UINT16_MAX ||
+        (!gs->captive_navigation_snapshot.valid &&
+         gs->captive_gm_dx != (uint16_t)gs->mission_seed)) {
+        gs->captive_route_index = 0u;
+        return;
+    }
+    CaptiveNavigationPointSets points;
+    CaptiveNavigationGmHandoff handoff = {
+        gs->captive_gm_ax, gs->captive_gm_bx, gs->captive_gm_cx, gs->captive_gm_dx
+    };
+    bool generated = gs->captive_navigation_snapshot.valid
+        ? captive_navigation_points_restore(&gs->captive_navigation_snapshot,
+            captive_navigation_displacements, &points)
+        : captive_navigation_points_generate((uint16_t)gs->mission_seed,
+            captive_navigation_displacements, &points);
+    if (!generated) {
+        gs->captive_route_index = 0u;
+    } else if (gs->captive_route_index) {
+        if (!captive_navigation_handoff_matches_route(&points, &handoff, gs->captive_route_index))
+            gs->captive_route_index = 0u;
+    } else {
+        (void)captive_navigation_handoff_route(&points, &handoff, &gs->captive_route_index);
+    }
+}
+
 /* Reconstruct recovery availability after loading a save. Only a genuine
  * GM landing marker with no usable adjacent passage qualifies. */
 static void captive_restore_landing_recovery(GameState *gs, const CreatureList *actors) {
@@ -2501,32 +2531,7 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
     if (gs && gs->game_type == GAME_CAPTIVE && gs->num_levels == 1 &&
         (gs->captive_saved_orbit_valid || gs->captive_navigation_snapshot.valid))
         captive_holamap_reset(gs);
-    if (gs) {
-        if (gs->game_type == GAME_CAPTIVE && gs->num_levels == 1 &&
-            captive_navigation_points_valid && gs->mission_seed <= UINT16_MAX &&
-            gs->captive_gm_dx == (uint16_t)gs->mission_seed) {
-            CaptiveNavigationPointSets points;
-            CaptiveNavigationGmHandoff handoff = {
-                gs->captive_gm_ax, gs->captive_gm_bx,
-                gs->captive_gm_cx, gs->captive_gm_dx
-            };
-            bool generated = gs->captive_navigation_snapshot.valid
-                ? captive_navigation_points_restore(&gs->captive_navigation_snapshot,
-                    captive_navigation_displacements, &points)
-                : captive_navigation_points_generate((uint16_t)gs->mission_seed,
-                    captive_navigation_displacements, &points);
-            if (generated) {
-                if (gs->captive_route_index) {
-                    if (!captive_navigation_handoff_matches_route(
-                            &points, &handoff, gs->captive_route_index))
-                        gs->captive_route_index = 0u;
-                } else {
-                    (void)captive_navigation_handoff_route(
-                        &points, &handoff, &gs->captive_route_index);
-                }
-            }
-        }
-    }
+    captive_restore_route_index(gs);
     bool orbit_available = false;
     if (gs && gs->captive_saved_orbit_valid && captive_navigation_points_valid &&
         captive_holamap.navigation_points_valid &&
@@ -4124,6 +4129,14 @@ static bool captive_check_native_carving(const GameState *gs,
                                                         special->captive_navigation_snapshot.valid &&
                                                         captive_route_check_save_roundtrip(special,
                                                             &seed_actors, &seed_puzzles, 1u);
+                                                    if (ok) {
+                                                        uint16_t route = special->captive_route_index;
+                                                        captive_restore_route_index(special);
+                                                        ok = special->captive_route_index == route;
+                                                        special->captive_route_index = route == 1u ? 2u : 1u;
+                                                        captive_restore_route_index(special);
+                                                        ok = ok && special->captive_route_index == 0u;
+                                                    }
                                                 }
                                                 captive_holamap.seed = old_seed;
                                                 captive_holamap.navigation_points = saved_points;

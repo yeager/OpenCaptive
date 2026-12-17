@@ -1015,6 +1015,14 @@ operation. The native input path now permits starting it while the previous
 return animation is in phase 4. The route diagnostic exercises that state
 before checking the complete carve sequence.
 
+### Route validation after a seed advance
+
+Dungeon loads validate the saved GM handoff against the captured point table
+even when the current navigation seed has advanced. The handoff retains its
+own seed and the snapshot retains the table seed. A mismatched route is
+cleared before further setup or recovery. The route diagnostic checks both
+a matching and a mismatched index after a seed reset.
+
 ### Saving during probe reveal
 
 Save-state extension version 15 retains the reveal's fixed-point position,
