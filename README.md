@@ -50,6 +50,8 @@ Native flight advances at the measured 74 ms cadence. After a long host stall,
 it discards excess pending ticks to keep the interface responsive.
 Press P in the native holomap to select a carried planet probe, then
 click the map to drop it. The view moves toward the newly discovered marker.
+If the destination cannot be focused or all markers are already discovered,
+the probe stays in inventory and can be cancelled with Escape.
 In native navigation, use = or + to zoom in and - to zoom out. Press O to
 request orbit. In native orbit, press L
 to focus the selected route's landing point, then Enter to land. Keypad 9

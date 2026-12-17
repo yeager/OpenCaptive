@@ -2397,6 +2397,22 @@ static void captive_navigation_quick_io(GameState *gs, CreatureList *creatures,
         ok ? 0xFFFFFF44 : 0xFFFF4444);
 }
 
+/* Prepare the visible destination before consuming a probe. A missing map
+ * must leave both the inventory and discovery mask untouched. */
+static bool captive_native_drop_probe(GameState *gs, Holamap *map,
+                                      unsigned droid, unsigned slot) {
+    uint8_t type, dropped;
+    if (!gs || !map || !captive_navigation_next_discovery(
+            gs->captive_discovery_mask, &type)) return false;
+    Holamap candidate = *map;
+    holamap_set_discovery_mask(&candidate,
+        (uint16_t)(gs->captive_discovery_mask | (1u << (type - 1u))));
+    if (!holamap_focus_discovery(&candidate, type) ||
+        !game_state_drop_planet_probe(gs, droid, slot, &dropped)) return false;
+    *map = candidate;
+    return true;
+}
+
 static bool captive_native_land(GameState *gs, Automap *automap_state,
                                 CreatureList *creatures,
                                 PuzzleList *puzzles, const char **failure) {
@@ -7199,6 +7215,42 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                /* An unavailable map must not consume the selected probe. */
+                captive_flow_saved_discovery = gs.captive_discovery_mask;
+                captive_flow_before_browse = captive_holamap;
+                captive_holamap.navigation_points_valid = false;
+                pushed = captive_flow_push_canvas_click(&renderer, 80.5f, 90.5f);
+                if (pushed) captive_flow_check_stage = 113u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 113u && gs.mode == STATE_HOLAMAP) {
+                captive_holamap.navigation_points_valid = true;
+                if (captive_probe_droid != 2 || captive_probe_slot != 4 ||
+                    gs.droids[2].items[4] != ITEM_ID_PLANET_PROBE ||
+                    gs.captive_discovery_mask != captive_flow_saved_discovery) {
+                    fprintf(stderr, "Native probe failure changed inventory or discovery\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                pushed = captive_flow_push_canvas_click(&renderer, 80.5f, 90.5f);
+                if (pushed) captive_flow_check_stage = 114u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 114u && gs.mode == STATE_HOLAMAP) {
+                if (captive_probe_droid != -1 || captive_probe_slot != -1 ||
+                    gs.droids[2].items[4] != 0u ||
+                    gs.captive_discovery_mask == captive_flow_saved_discovery ||
+                    captive_holamap.focused_discovery == 0u) {
+                    fprintf(stderr, "Native probe commit failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                /* Restore the fixture to exercise cancellation independently. */
+                gs.droids[2].items[4] = ITEM_ID_PLANET_PROBE;
+                gs.captive_discovery_mask = captive_flow_saved_discovery;
+                captive_holamap = captive_flow_before_browse;
+                captive_probe_droid = 2;
+                captive_probe_slot = 4;
                 const SDL_Keycode keys[] = {SDLK_ESCAPE};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 38u;
@@ -9365,16 +9417,14 @@ int main(int argc, char *argv[]) {
                             if (window_to_canvas(&renderer, event.button.x, event.button.y,
                                                  &x, &y) && x >= 3 && x < 147 &&
                                 y >= 35 && y < 147) {
-                                uint8_t type;
-                                if (game_state_drop_planet_probe(&gs,
+                                if (captive_native_drop_probe(&gs, &captive_holamap,
                                         (unsigned)captive_probe_droid,
-                                        (unsigned)captive_probe_slot, &type)) {
-                                    holamap_set_discovery_mask(&captive_holamap,
-                                                               gs.captive_discovery_mask);
-                                    (void)holamap_focus_discovery(&captive_holamap, type);
+                                        (unsigned)captive_probe_slot)) {
                                     msg_push(_("Probe reveals a base"), 0xFFFFFF44);
-                                }
-                                captive_probe_droid = captive_probe_slot = -1;
+                                    captive_probe_droid = captive_probe_slot = -1;
+                                } else
+                                    msg_push(_("Cannot reveal a base here. Probe retained."),
+                                             0xFFFFAA44);
                                 break;
                             }
                         }
