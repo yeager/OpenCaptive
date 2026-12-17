@@ -22,6 +22,7 @@ typedef enum {
     CAPTIVE_SPAWN_RANGE = 0x9597,
     CAPTIVE_SPAWN_DIRECTION_MISMATCH = 0x9532,
     CAPTIVE_SPAWN_UPDATE = 0x9610,
+    CAPTIVE_SPAWN_DIRECTION_TURNED = 0x9666,
     CAPTIVE_SPAWN_CHECK_POSITION = 0x95f7,
     CAPTIVE_SPAWN_PLACE = 0x951f
 } CaptiveSpawnDispatchBoundary;
@@ -90,6 +91,18 @@ typedef struct {
 CaptiveSpawnUpdate captive_spawn_update(uint16_t position, uint16_t target,
     uint8_t timer, uint8_t timer_source, uint8_t direction, uint16_t random_word,
     CaptiveSpawnPositionResult check);
+
+typedef struct {
+    uint8_t flags, timer;
+    bool place;
+} CaptiveSpawnDirectionChange;
+
+/* CS:9532..956E and the 9636/964A turn continuations. Called after
+ * the proximity gate reports a direction mismatch; target_direction is
+ * the direction toward the party. */
+CaptiveSpawnDirectionChange captive_spawn_direction_change(uint8_t flags,
+    uint8_t target_direction, uint16_t random_word, uint8_t candidate_table_byte,
+    uint8_t timer, uint8_t timer_source);
 
 typedef enum {
     CAPTIVE_SPECIAL_RETURN,

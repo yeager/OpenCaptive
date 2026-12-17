@@ -124,6 +124,7 @@ bool captive_gm_spawn_dispatch_group(
     CaptiveSpawnDispatchResult result = captive_spawn_dispatch_gate(&input);
     uint16_t rng = *random_word;
     uint8_t flags = group->header_bytes[1];
+    uint8_t timer = group->header_bytes[2];
     if (result.boundary == CAPTIVE_SPAWN_RANDOM) {
         CaptiveSpawnRandomStep step = captive_spawn_random_step(rng, flags, result.direction);
         rng = step.random_word;
@@ -132,12 +133,25 @@ bool captive_gm_spawn_dispatch_group(
                                               : CAPTIVE_SPAWN_UPDATE;
         result.check_direction_word = step.direction_word;
     }
+    if (result.boundary == CAPTIVE_SPAWN_DIRECTION_MISMATCH) {
+        uint8_t x = (uint8_t)group->packed_position;
+        uint8_t y = (uint8_t)(group->packed_position >> 8u);
+        uint8_t target = x != player_x ? (x > player_x ? 1u : 3u)
+                                       : (y > player_y ? 0u : 2u);
+        CaptiveSpawnDirectionChange change = captive_spawn_direction_change(
+            flags, target, rng, module[table + first.candidate_index],
+            group->header_bytes[2], group->header_bytes[3]);
+        flags = change.flags;
+        result.direction = flags & 3u;
+        result.boundary = change.place ? CAPTIVE_SPAWN_PLACE : CAPTIVE_SPAWN_DIRECTION_TURNED;
+        timer = change.timer;
+    }
     CaptiveCappoPlacementSlots next_slots = *slots;
     CaptiveCappoPlacementWrites next_writes = {0u, 0u};
     if (result.boundary == CAPTIVE_SPAWN_PLACE) {
         if (group->instance_count > capacity ||
             !captive_cappo_spawn_resolve_group(module, module_size,
-                group->header_bytes[1], prepared, group->instance_count,
+                flags, prepared, group->instance_count,
                 result.direction, &rng, instances, capacity) ||
             !captive_cappo_placement_write_group(&next_slots, group->packed_position,
                 source_high, instances, group->instance_count, &next_writes))
@@ -148,6 +162,7 @@ bool captive_gm_spawn_dispatch_group(
     memcpy(work->b + offset + 8u, prepared, instance_bytes);
     work->b[offset + 5u] = flags;
     group->header_bytes[1] = flags;
+    work->b[offset + 6u] = group->header_bytes[2] = timer;
     *selector_random = selector_rng;
     *random_word = rng;
     *slots = next_slots;

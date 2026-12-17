@@ -356,6 +356,52 @@ int main(void) {
     assert(dispatch.boundary == CAPTIVE_SPAWN_SPECIAL &&
            selector_random == saved_selector_random &&
            work->b[group->record_offset + 9u] == saved_selector);
+    /* A cardinal mismatch turns the group without touching the ring.
+     * The separate oracle also checks the placement branch. */
+    captive_gm_generate(work, 1u, 0u, 0u, 0u);
+    assert(captive_gm_spawn_groups_decode(work, groups, 512u, &group_count));
+    group = &groups[0];
+    unsigned gx = group->packed_position & 255u;
+    unsigned gy = group->packed_position >> 8u;
+    uint8_t target = gx ? 1u : 3u;
+    group->header_bytes[1] = (uint8_t)(0x18u | ((target + 1u) & 3u));
+    work->b[group->record_offset + 5u] = group->header_bytes[1];
+    work->b[group->record_offset + 8u] = 7u;
+    random_word = 0xffffu;
+    saved_slots = slots;
+    dispatch_state = 0u;
+    assert(captive_gm_spawn_dispatch_group(module, size, work, group,
+        (uint8_t)(gx ? gx - 1u : 1u), (uint8_t)gy, 0u, &random_word,
+        &selector_random, &dispatch_state, &slots, group_results,
+        group->instance_count, &writes, &dispatch));
+    assert(dispatch.boundary == CAPTIVE_SPAWN_DIRECTION_TURNED &&
+           (group->header_bytes[1] & 3u) == target &&
+           random_word == 0xffffu && memcmp(&slots, &saved_slots, sizeof(slots)) == 0);
+    /* The low-random branch places in the corrected direction. */
+    captive_gm_generate(work, 1u, 0u, 0u, 0u);
+    assert(captive_gm_spawn_groups_decode(work, groups, 512u, &group_count));
+    size_t single = 0u;
+    while (single < group_count && groups[single].instance_count != 1u) ++single;
+    assert(single < group_count);
+    group = &groups[single];
+    gx = group->packed_position & 255u;
+    gy = group->packed_position >> 8u;
+    target = gx ? 1u : 3u;
+    group->header_bytes[1] = (uint8_t)(0x18u | ((target + 1u) & 3u));
+    work->b[group->record_offset + 5u] = group->header_bytes[1];
+    work->b[group->record_offset + 8u] = 7u;
+    work->b[group->record_offset + 9u] = 9u;
+    work->b[group->record_offset + 13u] = 255u;
+    module[base + 0xA2CFu + 7u] = 1u;
+    module[base + 0xA30Fu + target * 8u] = 9u;
+    module[base + 0xA3B0u] = 1u;
+    random_word = 0u;
+    assert(captive_gm_spawn_dispatch_group(module, size, work, group,
+        (uint8_t)(gx ? gx - 1u : 1u), (uint8_t)gy, 0u, &random_word,
+        &selector_random, &dispatch_state, &slots, group_results,
+        group->instance_count, &writes, &dispatch));
+    assert(dispatch.boundary == CAPTIVE_SPAWN_PLACE && dispatch.direction == target &&
+           (group->header_bytes[1] & 3u) == target);
     free(group_results);
     free(work);
     free(module);

@@ -100,7 +100,7 @@ int main(int argc, char **argv) {
             if (ok) {
                 static const int codes[] = {CAPTIVE_SPAWN_SPECIAL, CAPTIVE_SPAWN_CHECK_POSITION,
                     CAPTIVE_SPAWN_DIAGONAL, CAPTIVE_SPAWN_RANGE,
-                    CAPTIVE_SPAWN_DIRECTION_MISMATCH, CAPTIVE_SPAWN_UPDATE,
+                    CAPTIVE_SPAWN_DIRECTION_TURNED, CAPTIVE_SPAWN_UPDATE,
                     CAPTIVE_SPAWN_PLACE};
                 for (size_t k = 0; k < 7u; ++k)
                     if ((int)dispatch.boundary == codes[k]) ++boundaries[k];
@@ -140,7 +140,7 @@ int main(int argc, char **argv) {
     if (ok) printf("groups=%zu written=%zu full-ring=%zu special=%zu\n",
                    count, written, rejected, special);
     if (ok && dispatch_mode)
-        printf("boundaries special/check-position/diagonal/range/mismatch/update/place="
+        printf("boundaries special/check-position/diagonal/range/turned/update/place="
                "%zu/%zu/%zu/%zu/%zu/%zu/%zu\n", boundaries[0], boundaries[1],
                boundaries[2], boundaries[3], boundaries[4], boundaries[5], boundaries[6]);
     if (ok && dispatch_mode)

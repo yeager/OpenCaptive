@@ -236,3 +236,23 @@ CaptiveSpawnSpecial captive_spawn_special_begin(uint16_t position,
     }
     return result;
 }
+
+CaptiveSpawnDirectionChange captive_spawn_direction_change(uint8_t flags,
+    uint8_t target_direction, uint16_t random_word, uint8_t candidate_table_byte,
+    uint8_t timer, uint8_t timer_source) {
+    unsigned direction = flags & 3u;
+    unsigned difference = (direction - target_direction) & 3u;
+    CaptiveSpawnDirectionChange result = {flags, timer, false};
+    if (!difference) return result;
+    if (difference == 2u) {
+        result.timer = timer_source >> 1u;
+        direction += (random_word & 0x40u) ? 1u : 3u;
+    } else if (random_word <= 0x7D0u && candidate_table_byte) {
+        direction = target_direction;
+        result.place = true;
+    } else {
+        direction += difference == 3u ? 1u : 3u;
+    }
+    result.flags = (uint8_t)((result.flags & 0xFCu) | (direction & 3u));
+    return result;
+}

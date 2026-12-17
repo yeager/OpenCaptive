@@ -753,3 +753,12 @@ finalization path, the pending-effect recheck and an immediate return.
 The effect itself and its subsequent finalization still require integration.
 The local Unicorn verifier checks all 256 map bytes with both pending states
 and stops before the effect call.
+
+### Direction mismatch continuation
+
+The group adapter now resolves the 9532 direction mismatch through the
+turn or placement branch. It retains the timer and flag changes, including
+the opposite-direction path. The local Unicorn verifier covers every
+direction pair and threshold cases through the return or placement call.
+The placement adapter has separate tests for both outcomes. Other
+proximity branches and live event processing remain open.

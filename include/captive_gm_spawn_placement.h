@@ -20,7 +20,8 @@ bool captive_gm_spawn_place_group(
  * and lookup byte are read from the validated group and local CAPPO module.
  * The caller supplies live player coordinates and dispatch state. The mutable
  * work buffer retains 972D selector updates, using its own random word.
- * The random continuation is advanced through 95F7 or 9610. Other boundaries
+ * The random continuation is advanced through 95F7 or 9610, and a direction
+ * mismatch is resolved to placement or a completed turn. Other boundaries
  * require their own continuations and leave the ring untouched.
  * On failure the work buffer, random words, state and ring are unchanged. */
 bool captive_gm_spawn_dispatch_group(

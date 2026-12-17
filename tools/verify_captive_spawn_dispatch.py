@@ -55,6 +55,51 @@ class Clock(c.Structure):
                 ("random_word", "rotated_word", "latched_word", "active_word", "mode_word")]
 
 
+class DirectionChange(c.Structure):
+    _fields_ = [("flags", c.c_uint8), ("timer", c.c_uint8), ("place", c.c_bool)]
+
+
+def compare_direction_change(module, library):
+    fn = library.captive_spawn_direction_change
+    fn.argtypes = [c.c_uint8, c.c_uint8, c.c_uint16, c.c_uint8, c.c_uint8, c.c_uint8]
+    fn.restype = DirectionChange
+    cs, ds, ss, sp, si = 0x1000, 0x1e3f, 0x8000, 0xff00, 0x6a4f
+    for direction in range(4):
+        for target in range(4):
+            if direction == target:
+                continue
+            for high in (0, 8, 0x40, 0xfc):
+                for random_word in (0, 0x40, 0x7d0, 0x7d1, 0xffff):
+                    for table in (0, 1):
+                        flags = (high & 0xfc) | direction
+                        expected = fn(flags, target, random_word, table, 19, 51)
+                        cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+                        cpu.mem_map(0, 0x100000)
+                        cpu.mem_write(cs * 16, module)
+                        base = ds * 16
+                        cpu.mem_write(base + si + 5, bytes((flags, 19, 51)))
+                        cpu.mem_write(base + 0x9308, random_word.to_bytes(2, "little"))
+                        cpu.mem_write(base + 0xa2cf + 7, bytes((table,)))
+                        for reg, value in ((UC_X86_REG_CS, cs), (UC_X86_REG_DS, ds),
+                            (UC_X86_REG_SS, ss), (UC_X86_REG_SP, sp),
+                            (UC_X86_REG_SI, si), (UC_X86_REG_AX, 7),
+                            (UC_X86_REG_BX, target), (UC_X86_REG_DX, direction)):
+                            cpu.reg_write(reg, value)
+                        reached = []
+                        def hook(machine, address, _size, _user):
+                            offset = address - cs * 16
+                            if offset in (0x99c5, 0x9666):
+                                reached.append(offset)
+                                machine.emu_stop()
+                        cpu.hook_add(UC_HOOK_CODE, hook)
+                        cpu.emu_start(cs * 16 + 0x9532, 0, count=200)
+                        actual = bytes(cpu.mem_read(base + si + 5, 2))
+                        if (not reached or actual != bytes((expected.flags, expected.timer))
+                            or (reached[0] == 0x99c5) != expected.place):
+                            raise AssertionError(f"direction mismatch {flags=}, {target=}, "
+                                                 f"{random_word=}, {table=}, {actual=}")
+
+
 class Special(c.Structure):
     _fields_ = [("position", c.c_uint16), ("flags", c.c_uint8),
                 ("cell", c.c_uint8), ("action", c.c_int)]
@@ -417,6 +462,7 @@ def main():
         compare_updates(module, native)
         compare_scheduler(module, native)
         compare_special(module, native)
+        compare_direction_change(module, native)
         fn = native.captive_spawn_dispatch_gate
         fn.argtypes, fn.restype = [c.POINTER(Input)], Result
         rng = random.Random(9463)
