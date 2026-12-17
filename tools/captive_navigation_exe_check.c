@@ -125,6 +125,65 @@ static int report_transit_tables(const char *path) {
     return direction_monotonic && step_monotonic ? 0 : 1;
 }
 
+static int check_flight_sweep(const char *path) {
+    size_t size = 0u;
+    uint8_t *exe = read_file(path, &size);
+    CaptiveCappoTransitTables tables;
+    CaptiveNavigationPoint displacements[CAPTIVE_NAVIGATION_POINT_B_VARIANT_COUNT];
+    CaptiveNavigationPointSets points;
+    uint16_t seed = 0u;
+    bool decoded = exe && captive_cappo_navigation_transit_tables_from_exe(exe, size, &tables) &&
+        captive_cappo_navigation_data_from_exe(exe, size, &seed, displacements);
+    free(exe);
+    if (!decoded) {
+        fprintf(stderr, "Could not decode local CAPPO navigation tables\n");
+        return 1;
+    }
+    unsigned completed = 0u, maximum = 0u;
+    static const uint16_t extra_seeds[] = {0u, 1u, 0x7fffu, 0x8000u, 0xffffu,
+        0x1234u, 0x2345u, 0x3456u, 0x4567u, 0x5678u, 0x6789u, 0x789au};
+    for (size_t sample = 0u; sample <= sizeof(extra_seeds) / sizeof(extra_seeds[0]); ++sample) {
+        uint16_t map_seed = sample ? extra_seeds[sample - 1u] : seed;
+        if (!captive_navigation_points_generate(map_seed, displacements, &points)) {
+            fprintf(stderr, "Could not generate navigation points for sample %zu\n", sample);
+            return 1;
+        }
+        uint32_t x = 0x8000u, y = 0x8000u;
+        uint16_t heading = 0x40u;
+        for (unsigned pass = 0u; pass < 2u; ++pass) {
+            for (unsigned n = 0u; n <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT; ++n) {
+                uint16_t route = pass ? (uint16_t)(CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT - n)
+                                      : (uint16_t)n;
+                CaptiveNavigationFlight flight;
+                if (!captive_navigation_flight_start_from(&flight, route, &points,
+                        tables.direction_thresholds, x, y, heading)) return 1;
+                unsigned ticks = 0u;
+                while (flight.phase != 6u && ticks < 10000u) {
+                    if (!captive_navigation_flight_update(&flight, tables.direction_thresholds,
+                            tables.step_thresholds, tables.orbit_table)) break;
+                    ++ticks;
+                }
+                if (flight.phase != 6u || flight.route_index != route) {
+                    fprintf(stderr, "Flight did not reach orbit: sample=%zu pass=%u route=%u ticks=%u\n",
+                            sample, pass, (unsigned)route, ticks);
+                    return 1;
+                }
+                if (ticks > maximum) maximum = ticks;
+                ++completed;
+                /* Subsequent routes start at the actual orbit position. */
+                if (!captive_navigation_flight_update(&flight, tables.direction_thresholds,
+                        tables.step_thresholds, tables.orbit_table)) return 1;
+                x = flight.ship_x_16_16;
+                y = flight.ship_y_16_16;
+                heading = flight.heading;
+            }
+        }
+    }
+    printf("Local CAPPO flight sweep: %u routes reached orbit, max updates=%u\n",
+           completed, maximum);
+    return 0;
+}
+
 static int report_flight_route(const char *path) {
     size_t exe_size = 0u;
     uint8_t *exe = read_file(path, &exe_size);
@@ -356,6 +415,8 @@ int main(int argc, char **argv) {
         return report_transit_tables(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--flight-route") == 0)
         return report_flight_route(argv[2]);
+    if (argc == 3 && strcmp(argv[1], "--flight-sweep") == 0)
+        return check_flight_sweep(argv[2]);
     if (argc != 3 && argc != 4) {
         fprintf(stderr,
                 "usage: %s CAPPO.EXE MEMDUMP.BIN [navigation-DS-hex]\n"
@@ -364,7 +425,9 @@ int main(int argc, char **argv) {
                 "       %s --starting-energy CAPPO.EXE\n"
                 "       %s --spawn-templates CAPPO.EXE\n"
                 "       %s --flight-route CAPPO.EXE\n"
+                "       %s --flight-sweep CAPPO.EXE\n"
                 "       %s --gm-handoff CAPPO.EXE MEMDUMP.BIN [navigation-DS-hex]\n",
+                argv[0],
                 argv[0],
                 argv[0],
                 argv[0],

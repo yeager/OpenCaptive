@@ -3955,3 +3955,13 @@ reference-based. Unsupported point views retain the reference panel. This
 composition has not been verified against a complete original orbit frame
 sequence. The native flow check compares the panel and surrounding pixels
 against their respective inputs.
+
+### Native flight sweep
+
+Run `captive_navigation_exe_check --flight-sweep CAPPO.EXE` from the build
+directory with the local executable path. The check uses authenticated transit
+tables and tests every route in both orders across the executable's mission
+seed and 12 additional seeds. Each subsequent flight starts from the previous
+orbit's position and heading. It checks arrival at phase six within a bounded
+number of updates. This is a native state-machine reachability check. Original
+per-frame parity and landing handoffs require their separate verifiers.
