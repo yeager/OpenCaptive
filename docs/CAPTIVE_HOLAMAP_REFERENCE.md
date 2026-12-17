@@ -1247,3 +1247,16 @@ Keyboard and button panning clear the cached map target just as mouse
 panning does. Restoring a saved transform also clears any previous focus
 and target before the caller restores the saved discovery focus. The
 holomap tests cover all four pan directions and view replacement.
+
+### Return projection rows
+
+The native projection-row calculation now reproduces CAPPO 9972 using tables
+supplied from the local runtime image. The optional
+`tools/verify_captive_projection_rows.py` compares all 65,536 depth values
+against the original instructions using Unicorn. Supply a local CAPPO
+executable and a shared library built from the navigation sources. Use
+`--unpacked` for an already unpacked local image.
+
+The row calculation is available for the viewport compositor. Integration
+with the original raster operations and pixel-level scrolling verification
+remain outstanding. Original images and tables stay local.

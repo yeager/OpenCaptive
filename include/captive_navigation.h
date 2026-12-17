@@ -173,6 +173,12 @@ bool captive_navigation_return_entry_map(uint8_t *map, size_t size, uint16_t tar
 bool captive_navigation_return_view_open(uint8_t *map, size_t size,
                                          uint16_t target, bool *opened);
 /* CAPPO 98E3 selects a neighboring camera position before drawing. */
+/* CAPPO 9972 builds ten projection rows for the current view depth.
+ * Tables are supplied from the authenticated runtime image. */
+void captive_navigation_projection_rows(uint16_t depth,
+    const uint8_t shifts[10], const uint8_t offsets[10],
+    const uint8_t limits[10], uint8_t rows[10]);
+
 bool captive_navigation_camera_step(uint16_t player, uint16_t target,
                                     uint16_t *camera);
 

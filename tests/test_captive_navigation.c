@@ -878,6 +878,19 @@ static void test_return_map_step(void) {
         directions, quadrant, special, &position) == CAPTIVE_RETURN_STEP_INVALID);
 }
 
+static void test_projection_rows(void) {
+    uint8_t shifts[10] = {0, 1, 2, 3, 4, 5, 15, 16, 31, 32};
+    uint8_t offsets[10] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+    uint8_t limits[10] = {255, 255, 10, 255, 255, 255, 255, 255, 255, 255};
+    uint8_t rows[10];
+    captive_navigation_projection_rows(4, shifts, offsets, limits, rows);
+    assert(rows[0] == 4 && rows[1] == 9 && rows[2] == 10);
+    assert(rows[3] == 35 && rows[4] == 68 && rows[5] == 133);
+    assert(rows[6] == 6 && rows[7] == 7 && rows[8] == 8 && rows[9] == 13);
+    captive_navigation_projection_rows(65535, shifts, offsets, limits, rows);
+    assert(rows[0] == 222 && rows[2] == 210 && rows[5] == 227);
+}
+
 int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "--reveal") == 0) return reveal_stream();
     if (argc == 2 && strcmp(argv[1], "--reveal-project") == 0) return reveal_project_stream();

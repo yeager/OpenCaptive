@@ -272,6 +272,26 @@ bool captive_navigation_return_view_open(uint8_t *map, size_t size,
     return true;
 }
 
+void captive_navigation_projection_rows(uint16_t depth,
+    const uint8_t shifts[10], const uint8_t offsets[10],
+    const uint8_t limits[10], uint8_t rows[10]) {
+    if (!shifts || !offsets || !limits || !rows) return;
+    unsigned extra = 0u;
+    if (depth > 22u) {
+        extra = ((unsigned)depth - 21u) >> 8u;
+        if (extra > 200u) extra = 200u;
+        depth = 22u;
+    }
+    for (unsigned i = 0u; i < 10u; ++i) {
+        unsigned shift = shifts[i] & 31u;
+        uint16_t scaled = shift >= 16u ? 0u : (uint16_t)((uint32_t)depth << shift);
+        uint16_t value = (uint16_t)(scaled + offsets[i]);
+        if (value > limits[i]) value = limits[i];
+        value = (uint16_t)(value + extra);
+        rows[i] = value > 255u ? 255u : (uint8_t)value;
+    }
+}
+
 bool captive_navigation_camera_step(uint16_t player, uint16_t target,
                                     uint16_t *camera) {
     if (!camera) return false;
