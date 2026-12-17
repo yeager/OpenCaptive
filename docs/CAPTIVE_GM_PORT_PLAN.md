@@ -1407,3 +1407,9 @@ The F10 settings panel suspends native Captive dungeon ticks. Closing the
 panel reanchors the host clock while retaining the saved fractional tick.
 The SDL flow check opens the panel, verifies that the dungeon tick remains
 unchanged, then closes it and continues through the first iris.
+
+### Saving after a linked step
+
+A consumed link clears its destination cell. Save and load validation now
+accept that change when the retired link retains the matching destination
+and original cell value. The save test also rejects a mismatched record.

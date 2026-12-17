@@ -1226,6 +1226,28 @@ static bool valid_gm_source_metadata(const MapCell *cell, bool carving) {
            baseline == 0x43u) && current == (baseline | 0x10u))));
 }
 
+/* A consumed link clears its destination. Its retired record retains the
+ * destination coordinates and the previous low-seven-bit cell value. */
+static bool valid_gm_cell_for_save(const GameState *gs, int level, int x, int y) {
+    const MapCell *cell = &gs->levels[level].cells[y][x];
+    bool carving = gs->captive_runtime_active &&
+        (gs->captive_runtime.map_carved ||
+         (gs->captive_runtime.return_clock.phase >= 2u &&
+          gs->captive_runtime.return_clock.phase <= 4u));
+    if (valid_gm_source_metadata(cell, carving)) return true;
+    if (!gs->captive_runtime_active || !gs->captive_runtime.map_carved || level != 0 ||
+        cell->gm_source_type == UINT16_MAX || (cell->captive_code & 0x7fu) != 0u ||
+        cell->type != CELL_FLOOR) return false;
+    uint8_t original = captive_gm_translate_cell((uint8_t)cell->gm_source_type,
+        (uint8_t)(cell->gm_source_type >> 8u), cell->gm_selector) & 0x7fu;
+    for (unsigned i = 0u; i < 16u; ++i) {
+        const uint8_t *link = gs->captive_runtime.links + i * 6u;
+        if (link[0] == 0xffu && link[1] == original && link[2] == x && link[3] == y)
+            return true;
+    }
+    return false;
+}
+
 static bool save_game_internal(const GameState *gs, const CreatureList *creatures,
     const PuzzleList *puzzles, const char *path, const uint32_t *framebuffer,
     int width, int height) {
@@ -1292,10 +1314,7 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
                     return false;
                 if (!valid_item_id(&item_db, gs->levels[level].cells[y][x].item_id))
                     return false;
-                if (!valid_gm_source_metadata(&gs->levels[level].cells[y][x],
-                        gs->captive_runtime_active && (gs->captive_runtime.map_carved ||
-                        (gs->captive_runtime.return_clock.phase >= 2u &&
-                         gs->captive_runtime.return_clock.phase <= 4u))))
+                if (!valid_gm_cell_for_save(gs, level, x, y))
                     return false;
             }
         }
@@ -1834,11 +1853,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     for (int level = 0; level < restored->num_levels; ++level)
         for (int y = 0; y < MAP_HEIGHT; ++y)
             for (int x = 0; x < MAP_WIDTH; ++x)
-                if (!valid_gm_source_metadata(&restored->levels[level].cells[y][x],
-                        restored->captive_runtime_active &&
-                        (restored->captive_runtime.map_carved ||
-                        (restored->captive_runtime.return_clock.phase >= 2u &&
-                         restored->captive_runtime.return_clock.phase <= 4u)))) LOAD_FAIL();
+                if (!valid_gm_cell_for_save(restored, level, x, y)) LOAD_FAIL();
     for (int i = 0; i < restored_creatures.num_creatures; ++i)
         if (!valid_creature_position(restored, restored_creatures.creatures[i].level,
                 restored_creatures.creatures[i].x, restored_creatures.creatures[i].y) ||

@@ -2594,6 +2594,20 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(loaded.levels[0].cells[carved_y][carved_x].captive_code == 0x20u);
     carved->captive_code = 0x7Eu;
     assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
+    /* A consumed link can clear a destination whose original code was 1B.
+     * Only the matching retired record authorizes that change. */
+    carved->captive_code = 0u;
+    carved->type = CELL_FLOOR;
+    uint8_t *link = saved.captive_runtime.links;
+    memset(link, 0xff, 6u);
+    link[1] = 0x1bu;
+    link[2] = (uint8_t)carved_x;
+    link[3] = (uint8_t)carved_y;
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.levels[0].cells[carved_y][carved_x].captive_code == 0u);
+    link[1] = 0x1cu;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
     free(work);
 }
 
