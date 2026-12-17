@@ -32,7 +32,8 @@ def main():
         ):
             profile = root / ("native" if name == "native flow" else "transit")
             profile.mkdir()
-            env = dict(base_env, HOME=str(profile), OPEN_CAPTIVE_SAVE_DIR=str(profile))
+            env = dict(base_env, HOME=str(profile), OPEN_CAPTIVE_SAVE_DIR=str(profile),
+                       OPEN_CAPTIVE_ISOLATED_FLOW_CHECK="1")
             for option, transit in checks:
                 if transit:
                     env["OPEN_CAPTIVE_TRANSIT_CHECK"] = "1"

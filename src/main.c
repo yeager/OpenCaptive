@@ -10290,6 +10290,13 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Unsupported event allowed an unsafe resume\n");
                     running = false; exit_status = 1; break;
                 }
+                if (!getenv("OPEN_CAPTIVE_ISOLATED_FLOW_CHECK")) {
+                    captive_event_pause = false;
+                    const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                    pushed = captive_flow_push_keys(keys, 1u);
+                    if (pushed) captive_flow_check_stage = 165u;
+                    continue;
+                }
                 captive_flow_pause_slot = quicksave_slot;
                 quicksave_slot = 9;
                 captive_flow_pause_x = gs.party_x;
@@ -10303,6 +10310,32 @@ int main(int argc, char *argv[]) {
                     gs.party_x != captive_flow_pause_x || gs.party_y != captive_flow_pause_y ||
                     strcmp(captive_save_notice, _("Game loaded")) != 0) {
                     fprintf(stderr, "Unsupported-event save did not restore playable state\n");
+                    running = false; exit_status = 1; break;
+                }
+                char path[SAVE_DIRECTORY_MAX + 64];
+                if (!save_path_for_write(app_save_directory, "opencaptive_slot9.sav", path, sizeof(path))) {
+                    fprintf(stderr, "Could not prepare damaged checkpoint test\n");
+                    running = false; exit_status = 1; break;
+                }
+                FILE *damaged = fopen(path, "wb");
+                if (!damaged) {
+                    fprintf(stderr, "Could not open damaged checkpoint test\n");
+                    running = false; exit_status = 1; break;
+                }
+                bool written = fputs("invalid checkpoint", damaged) >= 0;
+                if (fclose(damaged) != 0 || !written) {
+                    fprintf(stderr, "Could not write damaged checkpoint test\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_F9};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 237u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 237u && gs.mode == STATE_GAME) {
+                if (gs.paused || captive_event_pause ||
+                    gs.party_x != captive_flow_pause_x || gs.party_y != captive_flow_pause_y ||
+                    strcmp(captive_save_notice, _("Could not load game")) != 0) {
+                    fprintf(stderr, "Damaged checkpoint changed the active game\n");
                     running = false; exit_status = 1; break;
                 }
                 quicksave_slot = captive_flow_pause_slot;

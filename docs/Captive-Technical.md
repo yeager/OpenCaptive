@@ -4084,3 +4084,5 @@ static setup path. These results leave full campaign reachability unverified.
 The SDL check also simulates an unsupported-event pause, confirms resume is
 blocked, and saves and reloads through a separate quick slot. It verifies
 that the pause flag clears and the party position is restored.
+The isolated flow check then damages that temporary checkpoint and confirms
+that a failed load preserves the active party position and gameplay state.
