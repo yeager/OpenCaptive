@@ -999,6 +999,8 @@ The cause and original transition behavior remain unresolved.
 The native setup handoff stages the next map, runtime and actors before
 committing them. If staging fails, Enter retries while the party remains on
 the target, including after loading a save at that position.
+The handoff rejects party and target coordinates outside the map, including
+when a malformed checkpoint places both at the same invalid coordinate.
 
 The optional local `verify_captive_landing_steps.py --all-cells
 --setup-connectivity` compares the original and native static movement graphs

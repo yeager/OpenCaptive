@@ -2699,6 +2699,17 @@ static void test_captive_setup_transition(void) {
     gs.droids[0].energy = 123;
     assert(!game_state_captive_setup_pending(&gs));
     assert(!game_state_captive_advance_setup(&gs));
+    /* A corrupt checkpoint must not trigger a handoff outside the map. */
+    int saved_x = gs.party_x;
+    int16_t saved_setup_x = gs.captive_setup_x;
+    gs.party_x = gs.captive_setup_x = MAP_WIDTH;
+    int saved_y = gs.party_y;
+    gs.party_y = gs.captive_setup_y;
+    assert(!game_state_captive_setup_pending(&gs));
+    assert(!game_state_captive_advance_setup(&gs));
+    gs.party_x = saved_x;
+    gs.party_y = saved_y;
+    gs.captive_setup_x = saved_setup_x;
     assert(game_state_relocate_party(&gs, gs.captive_setup_x, gs.captive_setup_y));
     assert(game_state_captive_setup_pending(&gs));
     assert(game_state_captive_advance_setup(&gs));

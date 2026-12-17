@@ -383,7 +383,10 @@ bool game_state_captive_return_ready(const GameState *gs) {
 bool game_state_captive_setup_pending(const GameState *gs) {
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
         gs->current_level != 0 || !gs->captive_route_index ||
-        gs->captive_setup_x < 0 || gs->captive_setup_y < 0) return false;
+        gs->captive_setup_x < 0 || gs->captive_setup_x >= MAP_WIDTH ||
+        gs->captive_setup_y < 0 || gs->captive_setup_y >= MAP_HEIGHT ||
+        gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return false;
     CaptiveNavigationGmHandoff current = {gs->captive_gm_ax, gs->captive_gm_bx,
         gs->captive_gm_cx, gs->captive_gm_dx}, next;
     return captive_navigation_setup_handoff(1u, 0u, (uint16_t)gs->party_x,
