@@ -1212,3 +1212,7 @@ active actor is rejected without replacing the current game state.
 Dungeon loads rebuild the holomap point set from the saved navigation snapshot
 even when no orbit token is present. The setup-resume route check clears the
 previous UI point set and verifies that the restored route remains valid.
+
+Returning from an isolated landing to the holomap now clears the abandoned
+dungeon runtime, route and orbit token. Navigation saves share the same
+cleanup. The route checks cover the no-orbit recovery state.

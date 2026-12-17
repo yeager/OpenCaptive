@@ -1948,6 +1948,18 @@ static bool captive_request_edge_recovery(GameState *gs) {
     return true;
 }
 
+/* Navigation owns the ship and roster. Dungeon state is replaced on LAND. */
+static void captive_clear_dungeon_for_navigation(GameState *gs) {
+    gs->num_levels = 0;
+    gs->current_level = 0;
+    gs->party_x = gs->party_y = 0;
+    gs->captive_runtime_active = 0u;
+    memset(&gs->captive_runtime, 0, sizeof(gs->captive_runtime));
+    gs->captive_route_index = 0u;
+    gs->captive_gm_ax = gs->captive_gm_bx = 0u;
+    gs->captive_gm_cx = gs->captive_gm_dx = 0u;
+}
+
 /* A returned holomap may still have the last generated level in memory.
  * A navigation save contains only the ship and roster, as on a fresh map. */
 static bool captive_save_holomap(const GameState *gs, const char *path) {
@@ -1989,11 +2001,8 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
         snapshot->captive_saved_orbit = captive_native_flight;
     }
     snapshot->mode = STATE_HOLAMAP;
-    snapshot->num_levels = 0;
     /* Navigation saves omit the dungeon and its runtime schedule. */
-    snapshot->captive_runtime_active = 0u;
-    memset(&snapshot->captive_runtime, 0, sizeof(snapshot->captive_runtime));
-    snapshot->captive_route_index = 0u;
+    captive_clear_dungeon_for_navigation(snapshot);
     snapshot->captive_view_valid = 1u;
     snapshot->captive_view_scale = captive_holamap.navigation.scale;
     snapshot->captive_view_x = captive_holamap.navigation.x;
@@ -2002,10 +2011,6 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
     snapshot->captive_view_symbol_mode = captive_holamap.navigation_symbol_mode;
     snapshot->captive_view_symbol_limit = captive_holamap.navigation_symbol_limit;
     snapshot->captive_view_focused_discovery = captive_holamap.focused_discovery;
-    snapshot->current_level = 0;
-    snapshot->party_x = snapshot->party_y = 0;
-    snapshot->captive_gm_ax = snapshot->captive_gm_bx = 0;
-    snapshot->captive_gm_cx = snapshot->captive_gm_dx = 0;
     CreatureList no_creatures = {0};
     PuzzleList no_puzzles = {0};
     bool saved = save_game_with_thumbnail(snapshot, &no_creatures, &no_puzzles, path,
@@ -2032,6 +2037,9 @@ static bool captive_recover_isolated_landing(GameState *gs) {
     } else {
         /* Saves retain ship position and discovery, but not the live orbit
          * selection. Require a new route selection after returning. */
+        captive_clear_dungeon_for_navigation(gs);
+        gs->captive_saved_orbit_valid = 0u;
+        memset(&gs->captive_saved_orbit, 0, sizeof(gs->captive_saved_orbit));
         captive_holamap_reset(gs);
         gs->mode = STATE_HOLAMAP;
     }
@@ -3328,6 +3336,8 @@ static bool captive_route_check_save_roundtrip(
                     !captive_isolated_orbit_available &&
                     captive_recover_isolated_landing(restored) &&
                     restored->mode == STATE_HOLAMAP &&
+                    restored->num_levels == 0 && !restored->captive_runtime_active &&
+                    !restored->captive_route_index && !restored->captive_saved_orbit_valid &&
                     captive_holamap.ship_world_x_16_16 == gs->captive_ship_x_16_16 &&
                     captive_holamap.ship_world_y_16_16 == gs->captive_ship_y_16_16 &&
                     captive_holamap.ship_heading == gs->captive_ship_heading;
