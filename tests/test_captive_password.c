@@ -1,5 +1,6 @@
 #include "captive_password.h"
 #include "captive_landing_event.h"
+#include "captive_password_dialog.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -43,6 +44,15 @@ int main(void) {
     assert(!captive_landing_event_submit(&event, &tables, 123, &entry, CAPTIVE_PASSWORD_EDITING));
     assert(captive_landing_event_submit(&event, &tables, 123, &entry, CAPTIVE_PASSWORD_SUBMITTED));
     assert(event.records[0] == 42 && event.records[1] == 65535 && event.event == 0x5b);
+    CaptivePasswordDialog dialog = {0};
+    event = (CaptiveLandingEventState){.position = 99, .records = {42, 99}};
+    assert(captive_password_dialog_open(&dialog, &event, &tables, 123));
+    assert(captive_password_dialog_key(&dialog, 'A', 0) == CAPTIVE_DIALOG_OPEN);
+    assert(captive_password_dialog_key(&dialog, 27, 0) == CAPTIVE_DIALOG_CANCELLED);
+    assert(dialog.event.records[1] == 99 && dialog.event.event == 0);
+    assert(captive_password_dialog_open(&dialog, &event, &tables, 123));
+    assert(captive_password_dialog_key(&dialog, 2, 0) == CAPTIVE_DIALOG_REJECTED);
+    assert(dialog.event.records[1] == 99 && dialog.event.event == 0);
     memset(tables.fragments[0], 'A', 64);
     assert(captive_password_generate(&tables, 65535, 65535, true, output));
     assert(strcmp(output, "AAAABBBBCCCCDDDD") == 0);

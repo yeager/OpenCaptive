@@ -1544,3 +1544,9 @@ B56C path was compared for 550 length/width/key combinations with zero
 differences. Submitting a cancelled or unfinished entry leaves the landing
 record unchanged. The live dialog still needs authenticated position records
 and the corresponding display/input integration.
+
+A native SDL password dialog now renders and handles keyboard input, suspends
+simulation while open and cancels on focus loss. The SDL flow check opens it
+with diagnostic records and verifies rejection and acceptance. The displayed
+text uses the native fallback font. Live activation and publication to the
+running dungeon await authenticated position records from CAPPO.

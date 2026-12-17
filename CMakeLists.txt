@@ -67,6 +67,7 @@ set(OPENCAPTIVE_SOURCES
     src/engine/captive_landing.c
     src/engine/captive_landing_event.c
     src/engine/captive_landing_password.c
+    src/engine/captive_password_dialog.c
     src/engine/captive_navigation_labels.c
     src/engine/captive_navigation_points.c
     src/engine/captive_iris.c
@@ -1047,6 +1048,7 @@ add_executable(captive_password_fingerprint
 target_include_directories(captive_password_fingerprint PRIVATE ${CMAKE_SOURCE_DIR}/include)
 
 add_executable(test_captive_password tests/test_captive_password.c src/data/captive_password.c
-    src/engine/captive_landing_event.c src/engine/captive_landing_password.c)
+    src/engine/captive_landing_event.c src/engine/captive_landing_password.c
+    src/engine/captive_password_dialog.c)
 target_include_directories(test_captive_password PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME captive_password COMMAND test_captive_password)
