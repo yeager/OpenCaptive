@@ -2155,14 +2155,33 @@ static void restore_loaded_game_presentation(GameState *gs,
     ++captive_input_reset_generation;
     captive_event_pause = false;
     captive_event_pause_position = 0u;
+    /* Restore and validate the route before using it for a setup handoff.
+     * A stale route index must not advance a loaded dungeon. */
+    captive_restore_landing_recovery(gs, actors);
     /* A checkpoint can be saved on the setup target before the handoff.
      * Resume the same staged transition that movement normally triggers. */
     if (gs && gs->mode == STATE_GAME && !captive_live_session_active &&
-        game_state_captive_setup_pending(gs) &&
-        !captive_native_advance_setup(gs, actors, level_puzzles, automap_state))
-        msg_push(_("Unable to load the next dungeon phase. Press Enter to retry."),
-                 0xFFFFFF44);
-    captive_restore_landing_recovery(gs, actors);
+        game_state_captive_setup_pending(gs)) {
+        CaptiveNavigationPointSets points;
+        CaptiveNavigationGmHandoff handoff = {
+            gs->captive_gm_ax, gs->captive_gm_bx, gs->captive_gm_cx, gs->captive_gm_dx
+        };
+        bool have_points = captive_navigation_points_valid && gs->mission_seed <= UINT16_MAX &&
+            (gs->captive_navigation_snapshot.valid
+                ? captive_navigation_points_restore(&gs->captive_navigation_snapshot,
+                    captive_navigation_displacements, &points)
+                : captive_navigation_points_generate((uint16_t)gs->mission_seed,
+                    captive_navigation_displacements, &points));
+        if (!have_points || !captive_navigation_handoff_matches_route(
+                &points, &handoff, gs->captive_route_index)) {
+            gs->captive_route_index = 0u;
+            msg_push(_("Unable to verify the loaded route."), 0xFFFFFF44);
+        } else if (captive_native_advance_setup(gs, actors, level_puzzles, automap_state))
+            captive_restore_landing_recovery(gs, actors);
+        else
+            msg_push(_("Unable to load the next dungeon phase. Press Enter to retry."),
+                     0xFFFFFF44);
+    }
     if (gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT) {
         captive_holamap_reset(gs);
         music_play_for_game(gs, MUSIC_HOLOMAP);
@@ -2774,7 +2793,28 @@ static bool captive_route_check_save_roundtrip(
                             uint64_t input_generation = captive_input_reset_generation;
                             bool event_pause = captive_event_pause;
                             uint16_t event_position = captive_event_pause_position;
-                            restore_loaded_game_presentation(restored, actors, restored_puzzles, NULL);
+                            /* A mismatched route must be cleared before the
+                             * loaded setup target can trigger a handoff. */
+                            uint16_t wrong_route = 0u;
+                            CaptiveNavigationGmHandoff handoff = {
+                                restored->captive_gm_ax, restored->captive_gm_bx,
+                                restored->captive_gm_cx, restored->captive_gm_dx
+                            };
+                            for (uint16_t r = 1u; r <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT; ++r)
+                                if (!captive_navigation_handoff_matches_route(
+                                        &captive_holamap.navigation_points, &handoff, r)) {
+                                    wrong_route = r;
+                                    break;
+                                }
+                            if (wrong_route) {
+                                restored->captive_route_index = wrong_route;
+                                restore_loaded_game_presentation(restored, actors, restored_puzzles, NULL);
+                                ok = restored->captive_route_index == 0u &&
+                                    restored->captive_gm_cx == handoff.cx;
+                            } else ok = false;
+                            if (ok) ok = load_game(restored, actors, restored_puzzles, path);
+                            if (ok)
+                                restore_loaded_game_presentation(restored, actors, restored_puzzles, NULL);
                             captive_holamap = *saved_map;
                             captive_native_flight = saved_flight;
                             captive_native_flight_active = flight_active;

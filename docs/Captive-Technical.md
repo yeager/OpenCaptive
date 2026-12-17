@@ -3850,3 +3850,8 @@ The route verifier also exercises the actual presentation restoration at
 the first-base setup target. It compares the resulting map, actor bindings
 and encoded dungeon runtime against a directly staged handoff. The
 diagnostic preserves the live navigation session while testing the copy.
+
+Loaded setup handoffs validate the route against regenerated navigation
+points before advancing. A mismatched route is cleared during presentation
+restoration. The local first-base route check also supplies a mismatched
+route and confirms that the dungeon phase remains unchanged.
