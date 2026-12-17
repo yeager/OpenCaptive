@@ -2510,16 +2510,34 @@ static void test_dungeon_runtime_round_trip(void) {
     size_t marker_bytes = MAP_WIDTH * MAP_HEIGHT / 8u;
     size_t magic = (size_t)length - binding_bytes - marker_bytes -
                    CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES - 6u;
-    assert(memcmp(bytes + magic, "CDR6", 4u) == 0);
+    assert(memcmp(bytes + magic, "CDR7", 4u) == 0);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_runtime.return_clock.phase == 2u &&
            loaded.captive_runtime.return_clock.countdown == 9u &&
            loaded.captive_runtime.return_position == 0x0a0bu);
+    /* A CDR6 save predates the six dispatcher bytes but retains links. */
+    unsigned char *old_links = malloc((size_t)length);
+    assert(old_links);
+    memcpy(old_links, bytes, (size_t)length);
+    memmove(old_links + magic + 6u + 367u, old_links + magic + 6u + 373u,
+            (size_t)length - (magic + 6u + 373u));
+    old_links[magic + 3u] = '6';
+    old_links[magic + 6u] = 8u;
+    size_t old_links_size = (old_links[magic + 4u] | ((size_t)old_links[magic + 5u] << 8u)) - 6u;
+    old_links[magic + 4u] = (unsigned char)old_links_size;
+    old_links[magic + 5u] = (unsigned char)(old_links_size >> 8u);
+    legacy = fopen(save_path, "wb");
+    assert(legacy && fwrite(old_links, 1, (size_t)length - 6u, legacy) == (size_t)length - 6u &&
+           fclose(legacy) == 0);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(!loaded.captive_runtime.return_context && !loaded.captive_runtime.return_result &&
+           !loaded.captive_runtime.route_aux);
+    free(old_links);
     /* Convert to CDR5 first, removing the link snapshot from the header. */
-    size_t link_size = (bytes[magic + 4u] | ((size_t)bytes[magic + 5u] << 8u)) - 96u;
-    memmove(bytes + magic + 6u + 271u, bytes + magic + 6u + 367u,
-            (size_t)length - (magic + 6u + 367u));
-    length -= 96;
+    size_t link_size = (bytes[magic + 4u] | ((size_t)bytes[magic + 5u] << 8u)) - 102u;
+    memmove(bytes + magic + 6u + 271u, bytes + magic + 6u + 373u,
+            (size_t)length - (magic + 6u + 373u));
+    length -= 102;
     bytes[magic + 3u] = '5';
     bytes[magic + 6u] = 7u;
     bytes[magic + 4u] = (unsigned char)link_size;

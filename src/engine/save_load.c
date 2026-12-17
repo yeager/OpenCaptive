@@ -107,13 +107,15 @@ typedef struct {
 #define SAVE_RUNTIME_INSTANCES_MAGIC 0x34524443u /* CDR4 */
 #define SAVE_RUNTIME_CARVING_MAGIC 0x35524443u /* CDR5 */
 #define SAVE_RUNTIME_LINKS_MAGIC 0x36524443u /* CDR6 */
+#define SAVE_RUNTIME_RETURN_MAGIC 0x37524443u /* CDR7 */
 #define SAVE_RUNTIME_BINDINGS_BYTES (MAX_CREATURES * 2u)
 #define SAVE_RUNTIME_BINDINGS_BLOCK_SIZE (SAVE_RUNTIME_MARKERS_BLOCK_SIZE + SAVE_RUNTIME_BINDINGS_BYTES)
 #define SAVE_RUNTIME_MARKER_BYTES (MAP_WIDTH * MAP_HEIGHT / 8u)
 #define SAVE_RUNTIME_MARKERS_BLOCK_SIZE (SAVE_RUNTIME_BLOCK_SIZE + SAVE_RUNTIME_MARKER_BYTES)
-#define SAVE_RUNTIME_BLOCK_SIZE (CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES - 96L)
+#define SAVE_RUNTIME_BLOCK_SIZE (CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES - 102L)
 #define SAVE_RUNTIME_CARVING_BLOCK_SIZE (SAVE_RUNTIME_INSTANCES_BLOCK_SIZE + 6L)
 #define SAVE_RUNTIME_LINKS_BLOCK_SIZE (SAVE_RUNTIME_CARVING_BLOCK_SIZE + 96L)
+#define SAVE_RUNTIME_RETURN_BLOCK_SIZE (SAVE_RUNTIME_LINKS_BLOCK_SIZE + 6L)
 #define SAVE_RUNTIME_INSTANCES_BLOCK_SIZE (SAVE_RUNTIME_BINDINGS_BLOCK_SIZE)
 
 typedef struct {
@@ -710,7 +712,7 @@ static bool write_dungeon_runtime(FILE *f, const GameState *gs, const CreatureLi
     CaptiveDungeonRuntime checked;
     bool valid = captive_dungeon_runtime_decode(&checked, data, size, generated);
     free(generated);
-    if (!valid || size > UINT16_MAX || !write_u32_le(f, SAVE_RUNTIME_LINKS_MAGIC) ||
+    if (!valid || size > UINT16_MAX || !write_u32_le(f, SAVE_RUNTIME_RETURN_MAGIC) ||
         !write_u16_le(f, (uint16_t)size) || fwrite(data, 1, sizeof(data), f) != sizeof(data))
         return false;
     /* The raw code retains GM's original high bit. Live occupancy changes
@@ -738,10 +740,12 @@ static bool read_dungeon_runtime(FILE *f, GameState *gs, CreatureList *actors) {
         gs->current_level != 0 || !read_u32_le(f, &magic) ||
         (magic != SAVE_RUNTIME_MAGIC && magic != SAVE_RUNTIME_MARKERS_MAGIC &&
          magic != SAVE_RUNTIME_BINDINGS_MAGIC && magic != SAVE_RUNTIME_INSTANCES_MAGIC &&
-         magic != SAVE_RUNTIME_CARVING_MAGIC && magic != SAVE_RUNTIME_LINKS_MAGIC) ||
+         magic != SAVE_RUNTIME_CARVING_MAGIC && magic != SAVE_RUNTIME_LINKS_MAGIC &&
+         magic != SAVE_RUNTIME_RETURN_MAGIC) ||
          !read_u16_le(f, &size)) return false;
-    size_t stored = magic == SAVE_RUNTIME_LINKS_MAGIC ? sizeof(data) :
-        magic == SAVE_RUNTIME_CARVING_MAGIC ? sizeof(data) - 96u : sizeof(data) - 102u;
+    size_t stored = magic == SAVE_RUNTIME_RETURN_MAGIC ? sizeof(data) :
+        magic == SAVE_RUNTIME_LINKS_MAGIC ? sizeof(data) - 6u :
+        magic == SAVE_RUNTIME_CARVING_MAGIC ? sizeof(data) - 102u : sizeof(data) - 108u;
     if (size > stored || fread(data, 1, stored, f) != stored)
         return false;
     for (size_t i = size; i < stored; ++i) if (data[i]) return false;
@@ -758,7 +762,7 @@ static bool read_dungeon_runtime(FILE *f, GameState *gs, CreatureList *actors) {
             (gs->levels[0].cells[gs->party_y][gs->party_x].captive_code & 0x80u) != 0u;
     if (magic == SAVE_RUNTIME_MARKERS_MAGIC || magic == SAVE_RUNTIME_BINDINGS_MAGIC ||
         magic == SAVE_RUNTIME_INSTANCES_MAGIC || magic == SAVE_RUNTIME_CARVING_MAGIC ||
-        magic == SAVE_RUNTIME_LINKS_MAGIC) {
+        magic == SAVE_RUNTIME_LINKS_MAGIC || magic == SAVE_RUNTIME_RETURN_MAGIC) {
         uint8_t markers[SAVE_RUNTIME_MARKER_BYTES];
         if (fread(markers, 1, sizeof(markers), f) != sizeof(markers)) return false;
         for (size_t i = 0; i < MAP_WIDTH * MAP_HEIGHT; ++i) {
@@ -768,7 +772,8 @@ static bool read_dungeon_runtime(FILE *f, GameState *gs, CreatureList *actors) {
         }
     }
     if (magic == SAVE_RUNTIME_BINDINGS_MAGIC || magic == SAVE_RUNTIME_INSTANCES_MAGIC ||
-        magic == SAVE_RUNTIME_CARVING_MAGIC || magic == SAVE_RUNTIME_LINKS_MAGIC) {
+        magic == SAVE_RUNTIME_CARVING_MAGIC || magic == SAVE_RUNTIME_LINKS_MAGIC ||
+        magic == SAVE_RUNTIME_RETURN_MAGIC) {
         for (int i = 0; i < MAX_CREATURES; ++i) {
             uint16_t offset;
             if (!read_u16_le(f, &offset) || (i >= actors->num_creatures && offset)) return false;
@@ -777,7 +782,7 @@ static bool read_dungeon_runtime(FILE *f, GameState *gs, CreatureList *actors) {
                 actor->captive_group_instance = 0u;
                 actor->captive_group_offset = offset;
                 if (offset && (magic == SAVE_RUNTIME_INSTANCES_MAGIC || magic == SAVE_RUNTIME_CARVING_MAGIC ||
-                    magic == SAVE_RUNTIME_LINKS_MAGIC) &&
+                    magic == SAVE_RUNTIME_LINKS_MAGIC || magic == SAVE_RUNTIME_RETURN_MAGIC) &&
                     !runtime_decode_instance_token(&gs->captive_runtime.schedule, offset,
                         &actor->captive_group_offset, &actor->captive_group_instance)) return false;
             }
@@ -1761,7 +1766,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     long state_growth = 0;
     const long runtime_sizes[] = {0, SAVE_RUNTIME_BLOCK_SIZE,
         SAVE_RUNTIME_MARKERS_BLOCK_SIZE, SAVE_RUNTIME_BINDINGS_BLOCK_SIZE,
-        SAVE_RUNTIME_CARVING_BLOCK_SIZE, SAVE_RUNTIME_LINKS_BLOCK_SIZE};
+        SAVE_RUNTIME_CARVING_BLOCK_SIZE, SAVE_RUNTIME_LINKS_BLOCK_SIZE, SAVE_RUNTIME_RETURN_BLOCK_SIZE};
     const long state_sizes[] = {SAVE_STATE_BLOCK_SIZE, SAVE_STATE_MARKED_BLOCK_SIZE,
                                 SAVE_STATE_REVEAL_BLOCK_SIZE};
     for (size_t j = 0; j < sizeof(state_sizes) / sizeof(state_sizes[0]) && !state_growth; ++j) {
@@ -1774,6 +1779,8 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
             }
         }
     }
+    bool runtime_return = trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_RETURN_BLOCK_SIZE ||
+        trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_RETURN_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE;
     bool runtime_links = trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_LINKS_BLOCK_SIZE ||
         trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_LINKS_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE;
     bool runtime_carving = trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_CARVING_BLOCK_SIZE ||
@@ -1782,12 +1789,12 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_BINDINGS_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE;
     bool runtime_markers = trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_MARKERS_BLOCK_SIZE ||
         trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_MARKERS_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE;
-    bool has_runtime = runtime_links || runtime_carving || runtime_bindings || runtime_markers ||
+    bool has_runtime = runtime_return || runtime_links || runtime_carving || runtime_bindings || runtime_markers ||
         trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_BLOCK_SIZE ||
         trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE;
     long state_size = 0;
     if (has_runtime) state_size = SAVE_STATE_ORBIT_BLOCK_SIZE +
-        (runtime_links ? SAVE_RUNTIME_LINKS_BLOCK_SIZE :
+        (runtime_return ? SAVE_RUNTIME_RETURN_BLOCK_SIZE : runtime_links ? SAVE_RUNTIME_LINKS_BLOCK_SIZE :
          runtime_carving ? SAVE_RUNTIME_CARVING_BLOCK_SIZE :
          runtime_bindings ? SAVE_RUNTIME_BINDINGS_BLOCK_SIZE :
          runtime_markers ? SAVE_RUNTIME_MARKERS_BLOCK_SIZE : SAVE_RUNTIME_BLOCK_SIZE);
@@ -1832,6 +1839,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         state_size = SAVE_STATE_ORBIT_BLOCK_SIZE;
     bool has_state = state_size != 0;
     bool has_thumb = trailing == SAVE_THUMB_BLOCK_SIZE ||
+                     trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_RETURN_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_LINKS_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_CARVING_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_BINDINGS_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
@@ -1868,7 +1876,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     if (has_runtime) {
         long runtime_start = ftell(f);
         if (!read_dungeon_runtime(f, restored, &restored_creatures) ||
-            ftell(f) != runtime_start + (runtime_links ? SAVE_RUNTIME_LINKS_BLOCK_SIZE :
+            ftell(f) != runtime_start + (runtime_return ? SAVE_RUNTIME_RETURN_BLOCK_SIZE : runtime_links ? SAVE_RUNTIME_LINKS_BLOCK_SIZE :
          runtime_carving ? SAVE_RUNTIME_CARVING_BLOCK_SIZE :
                 runtime_bindings ? SAVE_RUNTIME_BINDINGS_BLOCK_SIZE :
                 runtime_markers ? SAVE_RUNTIME_MARKERS_BLOCK_SIZE : SAVE_RUNTIME_BLOCK_SIZE)) LOAD_FAIL();

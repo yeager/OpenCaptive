@@ -39,6 +39,9 @@ bool captive_dungeon_runtime_cold_start(CaptiveDungeonRuntime *r,
     if (!captive_dungeon_runtime_init(r, generated, clock, &slots,
         module_word(module, 0x8d8bu), module[0x0E3Fu * 16u + 0x5d13u])) return false;
     r->special_counter = module_word(module, 0x92f4u);
+    r->return_context = module_word(module, 0x8d75u);
+    r->return_result = module_word(module, 0x92f6u);
+    r->route_aux = module_word(module, 0x92e2u);
     r->navigation_dirty = module[0x0E3Fu * 16u + 0x9297u];
     return true;
 }
@@ -53,6 +56,9 @@ bool captive_dungeon_runtime_enter_level(CaptiveDungeonRuntime *r,
         !captive_dungeon_runtime_init(&next, generated, r->schedule.clock,
             &slots, r->selector_random, r->dispatch_state)) return false;
     next.special_counter = r->special_counter;
+    next.return_context = r->return_context;
+    next.return_result = r->return_result;
+    next.route_aux = r->route_aux;
     next.navigation_dirty = r->navigation_dirty;
     next.tick_fraction = r->tick_fraction;
     *r = next;
@@ -147,7 +153,8 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
 }
 
 enum { RUNTIME_OLD_HEADER = 262, RUNTIME_V3_HEADER = 265,
-       RUNTIME_V4_HEADER = 271, RUNTIME_HEADER = 367, RUNTIME_VERSION = 8 };
+       RUNTIME_V4_HEADER = 271, RUNTIME_V8_HEADER = 367,
+       RUNTIME_HEADER = 373, RUNTIME_VERSION = 9 };
 
 size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     uint8_t *output, size_t capacity) {
@@ -183,6 +190,12 @@ size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     output[269] = (uint8_t)r->return_position;
     output[270] = (uint8_t)(r->return_position >> 8u);
     memcpy(output + RUNTIME_V4_HEADER, r->links, sizeof(r->links));
+    output[367] = (uint8_t)r->return_context;
+    output[368] = (uint8_t)(r->return_context >> 8u);
+    output[369] = (uint8_t)r->return_result;
+    output[370] = (uint8_t)(r->return_result >> 8u);
+    output[371] = (uint8_t)r->route_aux;
+    output[372] = (uint8_t)(r->route_aux >> 8u);
     return RUNTIME_HEADER + schedule_size;
 }
 
@@ -191,7 +204,7 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     if (!r || !input || size < RUNTIME_OLD_HEADER ||
         (input[0] < 1u || input[0] > RUNTIME_VERSION))
         return false;
-    size_t header = input[0] >= 8u ? RUNTIME_HEADER :
+    size_t header = input[0] >= 9u ? RUNTIME_HEADER : input[0] >= 8u ? RUNTIME_V8_HEADER :
         input[0] >= 4u ? RUNTIME_V4_HEADER :
         input[0] == 3u ? RUNTIME_V3_HEADER : RUNTIME_OLD_HEADER;
     if (size < header || (input[0] == 1u && input[5]) ||
@@ -215,6 +228,11 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     candidate.camera_preview = input[0] >= 5u && (input[5] & 1u) != 0u;
     candidate.map_carved = input[0] >= 7u && (input[5] & 8u) != 0u;
     candidate.camera_preview_direction = (uint8_t)((input[5] >> 1u) & 3u);
+    if (input[0] >= 9u) {
+        candidate.return_context = (uint16_t)(input[367] | ((unsigned)input[368] << 8u));
+        candidate.return_result = (uint16_t)(input[369] | ((unsigned)input[370] << 8u));
+        candidate.route_aux = (uint16_t)(input[371] | ((unsigned)input[372] << 8u));
+    }
     if (input[0] >= 3u) {
         candidate.special_counter = (uint16_t)(input[262] | ((uint16_t)input[263] << 8u));
         candidate.navigation_dirty = input[264];

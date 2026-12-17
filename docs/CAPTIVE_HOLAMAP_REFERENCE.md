@@ -1260,9 +1260,11 @@ captures its updated flags with the original table seed. A synthetic route
 check verifies the seed change and save/load. Intermediate refresh boundaries
 are represented by the native redraw.
 
+The dispatcher now retains the context, result and route auxiliary words
+across ticks and saves. Runtime snapshot version 9 stores these words.
+Older snapshots initialize them to zero because they did not record them.
 The dispatch cadence and the special event in a live original session remain
-unverified. The original context and result words are not yet retained, so
-the intermediate refresh presentation remains approximate.
+unverified. The intermediate refresh presentation remains approximate.
 
 ### Native reentry after carving
 

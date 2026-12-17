@@ -2467,6 +2467,9 @@ static bool captive_native_commit_reentry(GameState *gs, CreatureList *actors,
             (uint16_t)((continuation.player_y << 8u) | continuation.player_x);
         next->captive_runtime.navigation_dirty = state->dirty;
         next->captive_runtime.special_counter = state->special_counter;
+        next->captive_runtime.return_context = state->context;
+        next->captive_runtime.return_result = state->result;
+        next->captive_runtime.route_aux = state->route_aux;
         next->captive_marked_count = state->marked_count;
     }
     if (ready)
@@ -2501,6 +2504,9 @@ static bool captive_native_reenter(GameState *gs, CreatureList *actors,
     CaptiveNavigationReturnState state = {
         .dirty = gs->captive_runtime.navigation_dirty,
         .phase = 3u, .return_phase = gs->captive_runtime.return_clock.phase, .selector = 0u,
+        .context = gs->captive_runtime.return_context,
+        .result = gs->captive_runtime.return_result,
+        .route_aux = gs->captive_runtime.route_aux,
         .special_counter = gs->captive_runtime.special_counter,
         .marked_count = gs->captive_marked_count,
         .point_index = gs->captive_route_index,
@@ -2533,6 +2539,9 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
     CaptiveNavigationReturnState state = {
         .dirty = gs->captive_runtime.navigation_dirty, .phase = phase,
         .return_phase = gs->captive_runtime.return_clock.phase,
+        .context = gs->captive_runtime.return_context,
+        .result = gs->captive_runtime.return_result,
+        .route_aux = gs->captive_runtime.route_aux,
         .selector = gs->captive_gm_cx,
         .special_counter = gs->captive_runtime.special_counter,
         .marked_count = gs->captive_marked_count,
@@ -2541,8 +2550,10 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
     CaptiveNavigationReturnBoundary boundary = captive_navigation_return_dispatch(&points, &state);
     if (boundary == CAPTIVE_RETURN_SELECT || boundary == CAPTIVE_RETURN_REFRESH ||
         boundary == CAPTIVE_RETURN_CLEAR_CONTEXT) {
-        /* The native frame redraw handles the refresh. These boundaries do
-         * not change the selected marker or seed. */
+        /* Retain the dispatcher words across redraws and subsequent ticks. */
+        gs->captive_runtime.return_context = state.context;
+        gs->captive_runtime.return_result = state.result;
+        gs->captive_runtime.route_aux = state.route_aux;
         gs->captive_runtime.navigation_dirty = state.dirty;
         gs->captive_runtime.special_counter = state.special_counter;
         return true;
@@ -2553,6 +2564,9 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
         CaptiveNavigationPointSnapshot snapshot;
         if (!captive_navigation_points_capture(&snapshot, map_seed, &points)) return false;
         gs->captive_navigation_snapshot = snapshot;
+        gs->captive_runtime.return_context = state.context;
+        gs->captive_runtime.return_result = state.result;
+        gs->captive_runtime.route_aux = state.route_aux;
         gs->mission_seed = state.seed;
         gs->captive_marked_count = state.marked_count;
         gs->captive_runtime.navigation_dirty = state.dirty;
@@ -4113,6 +4127,9 @@ static bool captive_route_check_save_roundtrip(
             restored->captive_runtime.return_clock.phase == gs->captive_runtime.return_clock.phase &&
             restored->captive_runtime.return_clock.countdown == gs->captive_runtime.return_clock.countdown &&
             restored->captive_runtime.return_position == gs->captive_runtime.return_position &&
+            restored->captive_runtime.return_context == gs->captive_runtime.return_context &&
+            restored->captive_runtime.return_result == gs->captive_runtime.return_result &&
+            restored->captive_runtime.route_aux == gs->captive_runtime.route_aux &&
             restored->captive_runtime.camera_preview == gs->captive_runtime.camera_preview &&
             (!gs->captive_runtime.camera_preview ||
              restored->captive_runtime.camera_preview_direction ==
