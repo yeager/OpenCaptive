@@ -1570,3 +1570,12 @@ starts beside a locked iris. The audit now opens the panel through the native
 click handler and verifies movement on a copy before declaring a landing
 isolated. Its save/load and setup checks pass. Pending runtime events remain
 open for seed 22 route 23 and seed 30 route 8.
+
+### Native flight sweep
+
+Run `opencaptive --data LOCAL_DATA --captive-flight-sweep --captive-audit-seed N`
+to check every generated route using the local transit tables. The sweep
+validates targets during transit and a complete orbit, then starts the next
+route from the resulting ship position. The reserved route is included when
+available. This checks native flight consistency and does not verify landing
+or original-frame parity. Six seeds passed 906 routes in the local run.

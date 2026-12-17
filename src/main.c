@@ -241,6 +241,59 @@ static void game_handle_input(GameState *gs, const SDL_Event *event,
 static bool captive_route_check_save_roundtrip(
     const GameState *gs, const CreatureList *creatures, const PuzzleList *puzzles,
     uint16_t index);
+static bool captive_native_flight_sweep(void) {
+    if (!captive_navigation_points_valid || !captive_transit_tables_valid) return false;
+    uint32_t ship_x = 0x00008000u, ship_y = 0x00008000u;
+    uint16_t heading = 0x0040u;
+    unsigned routes = 0u, updates = 0u;
+    for (uint16_t route = 0u; route <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT; ++route) {
+        if (!route && !captive_holamap.navigation_points.reserved_valid) continue;
+        CaptiveNavigationFlight flight;
+        if (!captive_navigation_flight_start_from(&flight, route,
+                &captive_holamap.navigation_points, captive_transit_tables.direction_thresholds,
+                ship_x, ship_y, heading)) return false;
+        unsigned tick = 0u;
+        for (; flight.phase != 6u && tick < 10000u; ++tick) {
+            if (!captive_navigation_flight_matches_points(&flight, &captive_holamap.navigation_points) ||
+                !captive_navigation_flight_matches_target(&flight, captive_transit_tables.orbit_table) ||
+                !captive_navigation_flight_update(&flight, captive_transit_tables.direction_thresholds,
+                    captive_transit_tables.step_thresholds, captive_transit_tables.orbit_table)) {
+                fprintf(stderr, "Flight sweep failed at route %u tick %u\n", route, tick);
+                return false;
+            }
+        }
+        if (flight.phase != 6u) {
+            fprintf(stderr, "Flight sweep timed out at route %u\n", route);
+            return false;
+        }
+        /* Verify a complete orbit before using the ship as the next origin. */
+        unsigned orbit_tick = 0u;
+        bool wrapped = false;
+        for (; orbit_tick < 10000u && !wrapped; ++orbit_tick) {
+            uint16_t previous_angle = flight.orbit_angle;
+            if (!captive_navigation_flight_update(&flight, captive_transit_tables.direction_thresholds,
+                    captive_transit_tables.step_thresholds, captive_transit_tables.orbit_table) ||
+                !captive_navigation_flight_matches_target(&flight, captive_transit_tables.orbit_table)) {
+                fprintf(stderr, "Flight sweep orbit failed at route %u\n", route);
+                return false;
+            }
+            wrapped = flight.orbit_angle < previous_angle;
+        }
+        if (!wrapped) {
+            fprintf(stderr, "Flight sweep orbit timed out at route %u\n", route);
+            return false;
+        }
+        ship_x = flight.ship_x_16_16;
+        ship_y = flight.ship_y_16_16;
+        heading = flight.heading;
+        ++routes;
+        updates += tick + orbit_tick;
+    }
+    printf("Native flight sweep passed: %u routes, %u updates\n", routes, updates);
+    return routes == CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT +
+        (captive_holamap.navigation_points.reserved_valid ? 1u : 0u);
+}
+
 static bool captive_native_route_check(GameState *gs,
                                        Automap *automap_state,
                                        CreatureList *creatures,
@@ -7821,6 +7874,7 @@ int main(int argc, char *argv[]) {
     bool captive_emulator_requested = false;
     bool captive_dungeon_requested = false;
     bool captive_native_route_check_requested = false;
+    bool captive_flight_sweep_requested = false;
     uint16_t captive_native_additional_route_index = 0u;
     int captive_audit_seed = -1;
     bool captive_native_flow_check_requested = false;
@@ -7898,6 +7952,7 @@ int main(int argc, char *argv[]) {
                 "  --verify-data <name>  Verify data by SHA-256: captive, liberation, all\n\n"
                 "  --capture-frame <ppm> Save one unscaled native game frame, then exit\n\n"
                 "  --captive-route-check Verify native Mission 0001 navigation through LAND\n"
+                "  --captive-flight-sweep Verify all native flight routes\n"
                 "  --captive-route-43-check Verify the second native landing route\n"
                 "  --captive-route-index-check N Verify an additional native route\n"
                 "  --captive-audit-seed N  Set navigation seed for a route audit\n\n"
@@ -8088,6 +8143,10 @@ int main(int argc, char *argv[]) {
             requested_game = GAME_CAPTIVE;
             start_directly = true;
             captive_dungeon_requested = true;
+        } else if (strcmp(argv[i], "--captive-flight-sweep") == 0) {
+            requested_game = GAME_CAPTIVE;
+            start_directly = true;
+            captive_flight_sweep_requested = true;
         } else if (strcmp(argv[i], "--captive-route-check") == 0) {
             requested_game = GAME_CAPTIVE;
             start_directly = true;
@@ -8205,8 +8264,8 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    if (captive_audit_seed >= 0 && !captive_native_additional_route_index) {
-        fprintf(stderr, "Audit seed requires --captive-route-index-check\n");
+    if (captive_audit_seed >= 0 && !captive_native_additional_route_index && !captive_flight_sweep_requested) {
+        fprintf(stderr, "Audit seed requires a route check or flight sweep\n");
         return 2;
     }
 
@@ -8593,6 +8652,12 @@ int main(int argc, char *argv[]) {
     if (capture_failed) {
         running = false;
         exit_status = 1;
+    }
+    if (captive_flight_sweep_requested) {
+        bool sweep_ok = captive_native_flight_sweep();
+        if (!sweep_ok) fprintf(stderr, "Native flight sweep failed\n");
+        running = false;
+        exit_status = sweep_ok ? 0 : 1;
     }
     if (captive_native_route_check_requested) {
         bool route_ok = captive_native_route_check(
