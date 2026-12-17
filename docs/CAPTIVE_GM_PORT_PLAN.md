@@ -210,8 +210,8 @@ The pointer table entry `word[0x3588]` starts at work offset `0x3FE0`. Seed
 initialization writes `0x1000` at that base, `0x0FF8` at `+2`, and the
 `0x8882/0x8881` sentinel pair at `+4/+6`. GM's `0xFE2` spawn writer computes
 `size = (count + 1) * 8`, subtracts that value from the remaining-capacity word,
-then `0x11E1` scans aligned four-byte positions for a negative word at `+2` to
-find where to append. It writes the input position word and computed size,
+then `0x11E1` advances four bytes past the header and follows each
+record's encoded length until the negative terminator at `+2`. It writes the input position word and computed size,
 emits category-dependent and per-instance data, and terminates the current
 append area with `0x8882/0x8881`. The writer therefore creates a packed,
 sentinel-terminated structure, not a flat array of fixed eight-byte records.
@@ -1421,17 +1421,16 @@ and original cell value. The save test also rejects a mismatched record.
 
 Use `--seed N` with `tools/audit_captive_landings.py` to select a navigation seed (0–65535). The default retains the existing fixture. Combine it with `--check-saves --check-setup --check-return` for live checks. Seed selection affects the diagnostic route check only. Results can fail for other seeds, and the audit covers Mission 0001 routes only. Keep local game data and diagnostic output private.
 
-The local seed 1 audit found ten landing markers. All ten passed save/load,
+The initial local seed 1 audit found ten landing markers. All ten passed save/load,
 nine passed the live setup walk and five passed the live return walk.
 Route 44 failed setup and routes 55, 83, 127 and 140 failed the live return
 walk. The original and native generator work buffers differed for the
-parameters reached during the route 44 setup. This remains an open
-verification gap.
+parameters reached during the route 44 setup. This was subsequently resolved by correcting the record-chain traversal.
 
-A subsequent save validation fix accepts a blocked surface of code 0x26 only
+A subsequent save validation fix initially accepted a blocked surface of code 0x26 only
 for a live actor whose group, instance, species and position match the native
 schedule and whose cell retains valid GM provenance. This brought seed 1
-return verification to nine of ten routes. Route 44 still fails during setup.
+return verification to nine of ten routes. Route 44 still failed during setup at that point.
 The seed 0 audit remains at seven of ten live return walks.
 
 ### Direct return at the generated edge
@@ -1446,3 +1445,19 @@ checkpoint and orbit recovery checks as walked returns.
 The unpacked local GM executable also matched native map geometry and landing
 positions for all 1,500 combinations of AX 0–9 and BX 0–149 with CX 0 and DX 1.
 This comparison does not cover runtime schedules or subsequent movement.
+
+### Record traversal correction
+
+The native record scanner now follows each encoded length after the initial
+four-byte header. The previous fixed stride could mistake a payload word for
+the terminator. For the route 44 setup parameters, the complete 4096-byte
+buffer matched the locally emulated original after this correction. A
+regression test checks the buffer fingerprint and decoded record count.
+Save validation now accepts authenticated scheduled actors on other blocked
+wall surfaces as well, subject to the same group, instance, species and
+provenance checks.
+
+After the traversal and save fixes, both seed 0 and seed 1 passed all ten
+marked routes with save/load and live setup checks. Seed 0 had seven walked
+returns and three direct returns. Seed 1 had ten walked returns. The native
+menu-to-dungeon flow and fresh-process continuation also passed locally.

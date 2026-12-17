@@ -1797,9 +1797,14 @@ void captive_gm_pass_1314(CaptiveGmWork *w) {
 
 /* ==== The creature/item spawn engine (0xFCB/0xFE2) + its placement pass 0xE12 ==== */
 
-/* GM 0x11E1: advance di in steps of 4 to the first slot with word[di+2] negative. */
+/* GM 0x11E1: start after the buffer header, then advance by each
+ * record's encoded length until the negative terminator is reached. */
 static uint16_t gm_11e1(CaptiveGmWork *w, uint16_t di) {
-    do { di = (uint16_t)(di + 4u); } while (!(captive_gm_wget(w, (uint16_t)(di + 2u)) & 0x8000u));
+    uint16_t step = 4u;
+    do {
+        di = (uint16_t)(di + step);
+        step = captive_gm_wget(w, (uint16_t)(di + 2u));
+    } while (!(step & 0x8000u));
     return di;
 }
 

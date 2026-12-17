@@ -2470,6 +2470,14 @@ static void test_dungeon_runtime_round_trip(void) {
         actor->captive_group_offset = 0u;
         assert(!save_game(&saved, &creatures, &puzzles, save_path));
         actor->captive_group_offset = offset;
+        /* A second translated wall code can carry the same kind of binding. */
+        cell->gm_source_type = 0x0087u;
+        cell->gm_selector = 854u;
+        cell->captive_code = captive_gm_translate_cell(0x87u, 0u, 854u);
+        assert((cell->captive_code & 0x7fu) == 0x20u);
+        assert(save_game(&saved, &creatures, &puzzles, save_path));
+        test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
         *cell = original;
     }
     saved.captive_runtime.party_marker_underlay = true;

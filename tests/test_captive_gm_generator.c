@@ -1075,7 +1075,21 @@ static void test_planet21_full_output(void) {
     free(ws);
 }
 
+static void test_long_spawn_record_chain(void) {
+    static CaptiveGmWork ws;
+    CaptiveGmSpawnGroup groups[256];
+    size_t count = 0u;
+    captive_gm_generate(&ws, 19u, 193u, 0u, 1u);
+    /* The local original confirms the complete buffer fingerprint. A scan
+     * must skip record payloads even when they contain a negative word. */
+    assert(w(&ws, 0x3FE2u) == 0x0048u);
+    assert(fnv1a64(ws.b + 0x3FE0u, 0x1000u) == UINT64_C(0x117396909ac23bb5));
+    assert(captive_gm_spawn_groups_decode(&ws, groups, 256u, &count));
+    assert(count == 102u);
+}
+
 int main(void) {
+    test_long_spawn_record_chain();
     test_entry_pointer_table();
     test_map_primitives();
     test_seed_values();

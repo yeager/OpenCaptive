@@ -1134,7 +1134,7 @@ static bool valid_actor_position(const GameState *gs, const Creature *actor) {
     const MapCell *cell = &gs->levels[0].cells[actor->y][actor->x];
     CaptiveGmSpawnGroup group;
     uint8_t species;
-    if (cell->type != CELL_WALL || (cell->captive_code & 0x7fu) != 0x26u ||
+    if (cell->type != CELL_WALL ||
         cell->gm_source_type == UINT16_MAX || !valid_gm_source_metadata(cell, false) ||
         !captive_dungeon_schedule_group_at(&gs->captive_runtime.schedule,
             actor->captive_group_offset, &group, &species) ||
