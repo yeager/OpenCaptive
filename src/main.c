@@ -11938,13 +11938,19 @@ int main(int argc, char *argv[]) {
         /* The native dungeon advances movement and replay on the same
          * committed ticks as the dungeon runtime. Other modes retain the
          * host-clock adapter. */
-        if (!gs.captive_runtime_active)
-            game_state_update_native_move_cooldown(
-                &gs, &captive_native_move_clock, SDL_GetTicks());
+        if (!gs.captive_runtime_active) {
+            if (gs.game_type == GAME_CAPTIVE && runtime_popup.open) {
+                captive_native_move_clock.last_update_ms = SDL_GetTicks();
+                captive_native_move_clock.remainder_ms = 0u;
+            } else {
+                game_state_update_native_move_cooldown(
+                    &gs, &captive_native_move_clock, SDL_GetTicks());
+            }
+        }
         uint32_t previous_native_tick = gs.tick;
         if (!captive_live_session_active && gs.game_type == GAME_CAPTIVE &&
-            gs.captive_runtime_active && runtime_popup.open) {
-            /* Keep the saved fractional tick and reanchor on closing settings. */
+            runtime_popup.open) {
+            /* Keep the fractional tick and reanchor on closing settings. */
             captive_native_tick_clock.initialized = false;
             captive_native_tick_clock.last_update_ms = SDL_GetTicks();
         } else if (!captive_live_session_active)
