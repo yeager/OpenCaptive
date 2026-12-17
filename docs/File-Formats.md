@@ -371,6 +371,11 @@ host-side visited-cell state. The remaining bits hold the cell type. Earlier
 versions have no visited-cell bit and remain readable. Continue and quickload
 restore the automap from these flags.
 
+Save and thumbnail updates sync the temporary file before replacement.
+On POSIX systems the parent directory is also synced after a successful
+rename. A directory sync failure is reported as a warning because the new
+save has already replaced the previous file.
+
 ## LSAV — Liberation save format
 
 Liberation's binary save format:

@@ -1071,16 +1071,6 @@ static void recalc_weapon_damage(const ItemDatabase *db, Droid *d) {
     d->weapon_damage = best;
 }
 
-static bool replace_save_file(const char *temporary_path, const char *path) {
-#ifdef _WIN32
-    /* The CRT rename() refuses to replace an existing file on Windows. */
-    return MoveFileExA(temporary_path, path,
-                       MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
-#else
-    return rename(temporary_path, path) == 0;
-#endif
-}
-
 static bool valid_gm_source_metadata(const MapCell *cell, bool carving) {
     if (!cell) return false;
     if (cell->gm_source_type == UINT16_MAX)
@@ -1264,7 +1254,7 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
         free(temporary_path);
         return false;
     }
-    ok = replace_save_file(temporary_path, path);
+    ok = save_replace_file(temporary_path, path);
     if (!ok) remove(temporary_path);
     free(temporary_path);
     return ok;

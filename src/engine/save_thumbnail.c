@@ -93,14 +93,7 @@ bool save_game_write_thumbnail(const char *path, const uint32_t *framebuffer,
     if (ok) ok = save_thumbnail_write_stream(out, framebuffer, fb_width, fb_height);
     if (ok) ok = save_file_sync(out);
     if (fclose(out) != 0) ok = false;
-    if (ok) {
-#ifdef _WIN32
-        ok = MoveFileExA(temporary, path,
-                         MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
-#else
-        ok = rename(temporary, path) == 0;
-#endif
-    }
+    if (ok) ok = save_replace_file(temporary, path);
     if (!ok) remove(temporary);
     free(temporary);
     return ok;

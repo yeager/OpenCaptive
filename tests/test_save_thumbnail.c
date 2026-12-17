@@ -6,11 +6,28 @@
 #ifndef _WIN32
 #include <signal.h>
 #include <sys/resource.h>
+#include <stdlib.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
 
 int main(void) {
+#ifndef _WIN32
+    char directory[] = "opencaptive-save-directory-XXXXXX";
+    assert(mkdtemp(directory));
+    char destination[128], temporary_path[128];
+    assert(snprintf(destination, sizeof(destination), "%s/save", directory) > 0);
+    assert(snprintf(temporary_path, sizeof(temporary_path), "%s/temporary", directory) > 0);
+    FILE *checkpoint = fopen(destination, "wb");
+    assert(checkpoint && fputc('A', checkpoint) == 'A' && fclose(checkpoint) == 0);
+    checkpoint = fopen(temporary_path, "wb");
+    assert(checkpoint && fputc('B', checkpoint) == 'B' && save_file_sync(checkpoint));
+    assert(fclose(checkpoint) == 0 && save_replace_file(temporary_path, destination));
+    assert(!save_replace_file(temporary_path, destination));
+    checkpoint = fopen(destination, "rb");
+    assert(checkpoint && fgetc(checkpoint) == 'B' && fclose(checkpoint) == 0);
+    assert(remove(destination) == 0 && rmdir(directory) == 0);
+#endif
     assert(!save_file_sync(NULL));
     FILE *temporary_stream = tmpfile();
     assert(temporary_stream && fputc('X', temporary_stream) == 'X');

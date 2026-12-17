@@ -4,9 +4,13 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <errno.h>
+#include <stdlib.h>
+#include <string.h>
 #ifdef _WIN32
 #include <io.h>
+#include <windows.h>
 #else
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
@@ -22,6 +26,39 @@ static inline bool save_file_sync(FILE *stream) {
         result = fsync(fileno(stream));
     } while (result != 0 && errno == EINTR);
     return result == 0;
+#endif
+}
+
+/* Replace a checkpoint and request persistence of its directory entry.
+ * Once rename succeeds the new file is authoritative, even if the directory
+ * cannot be synced on this filesystem. */
+static inline bool save_replace_file(const char *temporary, const char *path) {
+    if (!temporary || !path || !*path) return false;
+#ifdef _WIN32
+    return MoveFileExA(temporary, path,
+        MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+    const char *slash = strrchr(path, '/');
+    size_t length = slash ? (size_t)(slash - path) : 0u;
+    char *directory = malloc(length + 2u);
+    if (!directory) return false;
+    if (length) memcpy(directory, path, length);
+    else directory[0] = slash ? '/' : '.';
+    directory[length ? length : 1u] = '\0';
+    int fd = open(directory, O_RDONLY);
+    free(directory);
+    if (rename(temporary, path) != 0) {
+        if (fd >= 0) close(fd);
+        return false;
+    }
+    int result = -1;
+    if (fd >= 0) {
+        do { result = fsync(fd); } while (result != 0 && errno == EINTR);
+        close(fd);
+    }
+    if (result != 0)
+        fprintf(stderr, "Warning: save directory synchronization failed.\n");
+    return true;
 #endif
 }
 
