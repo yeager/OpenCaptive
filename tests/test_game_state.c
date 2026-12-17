@@ -518,7 +518,13 @@ static void test_import_validated_captive_handoff(void) {
                                                &decoded_params));
     assert(decoded_params.ax == params.ax && decoded_params.bx == params.bx &&
            decoded_params.cx == params.cx && decoded_params.dx == params.dx);
+    gs->captive_runtime_active = 1u;
+    gs->captive_runtime.navigation_dirty = 0xffu;
+    gs->captive_saved_orbit_valid = 1u;
+    gs->captive_setup_x = 12;
     assert(game_state_new_captive_dos_handoff(gs, memory, memory_size));
+    assert(!gs->captive_runtime_active && !gs->captive_runtime.navigation_dirty);
+    assert(!gs->captive_saved_orbit_valid && gs->captive_setup_x == -1);
     assert(gs->mode == STATE_GAME && gs->num_levels == 1 &&
            gs->current_level == 0);
     assert(gs->mission == 1 && gs->captive_gm_ax == 0 &&
@@ -611,7 +617,13 @@ static void test_import_live_captive_dungeon_snapshot(void) {
     memory[base + CAPTIVE_DOS_MAP_OFFSET + 16 * MAP_WIDTH + 21] = 0x20;
     memory[base + CAPTIVE_DOS_AUX_OFFSET + 16 * MAP_WIDTH + 21] = 0xA7u;
 
+    gs->captive_runtime_active = 1u;
+    gs->captive_runtime.navigation_dirty = 0xffu;
+    gs->captive_navigation_snapshot.valid = 1u;
+    gs->captive_saved_orbit_valid = 1u;
     assert(game_state_new_captive_dos_snapshot(gs, memory, memory_size, ds));
+    assert(!gs->captive_runtime_active && !gs->captive_runtime.navigation_dirty);
+    assert(!gs->captive_navigation_snapshot.valid && !gs->captive_saved_orbit_valid);
     assert(gs->mode == STATE_GAME && gs->mission == 1 && gs->num_levels == 1);
     assert(gs->party_x == 20 && gs->party_y == 16 &&
            gs->party_dir == DIR_SOUTH);
@@ -638,8 +650,11 @@ static void test_import_live_captive_dungeon_snapshot(void) {
     assert(gs->party_x == 21 && gs->party_y == 16);
     assert(gs->levels[0].cells[16][21].captive_aux == 0xA7u);
     assert(gs->levels[0].cells[16][22].captive_aux & 0x80u);
+    gs->captive_runtime_active = 1u;
+    gs->captive_runtime.navigation_dirty = 0xffu;
     assert(!game_state_new_captive_dos_snapshot(gs, memory, memory_size, 0xFFFF));
     assert(gs->party_x == 21 && gs->party_y == 16);
+    assert(gs->captive_runtime_active && gs->captive_runtime.navigation_dirty == 0xffu);
 
     free(gs);
     free(memory);

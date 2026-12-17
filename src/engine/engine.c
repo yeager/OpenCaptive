@@ -769,6 +769,23 @@ static bool restore_captive_iris_records(DungeonLevel *level,
     return true;
 }
 
+/* A DOS map import replaces the dungeon without importing the native
+ * scheduler or a verified navigation route. Discard checkpoints belonging
+ * to the previous dungeon only after the new map has been validated. */
+static void captive_reset_imported_runtime(GameState *gs) {
+    gs->captive_runtime_active = 0u;
+    memset(&gs->captive_runtime, 0, sizeof(gs->captive_runtime));
+    gs->captive_setup_x = gs->captive_setup_y = -1;
+    gs->captive_route_index = 0u;
+    memset(&gs->captive_navigation_snapshot, 0, sizeof(gs->captive_navigation_snapshot));
+    gs->captive_saved_orbit_valid = 0u;
+    memset(&gs->captive_saved_orbit, 0, sizeof(gs->captive_saved_orbit));
+    memset(&gs->captive_saved_reveal, 0, sizeof(gs->captive_saved_reveal));
+    gs->captive_view_valid = 0u;
+    gs->captive_view_symbols_valid = 0u;
+    gs->captive_view_focused_discovery = 0u;
+}
+
 bool game_state_new_captive_dos_handoff(GameState *gs,
                                         const uint8_t *memory,
                                         size_t memory_size) {
@@ -831,6 +848,7 @@ bool game_state_new_captive_dos_handoff_at(GameState *gs,
         imported.cells[source.player_y][source.player_x].type = CELL_FLOOR;
 
     /* Commit only after the entire source handoff has passed validation. */
+    captive_reset_imported_runtime(gs);
     gs->levels[0] = imported;
     gs->num_levels = 1;
     gs->current_level = 0;
@@ -922,6 +940,7 @@ bool game_state_new_captive_dos_snapshot(GameState *gs,
     if (!captive_iris_is_open(imported.cells[source.player_y][source.player_x].type))
         imported.cells[source.player_y][source.player_x].type = CELL_FLOOR;
 
+    captive_reset_imported_runtime(gs);
     gs->levels[0] = imported;
     gs->num_levels = 1;
     gs->current_level = 0;

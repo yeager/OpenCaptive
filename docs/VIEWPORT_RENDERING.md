@@ -131,3 +131,5 @@ DOS dungeon imports copy the live auxiliary map from the same data segment
 as the terrain. Reconstructing GM provenance leaves these live bytes intact.
 Movement updates visibility from the live cell code even when GM provenance
 is unavailable.
+A successful DOS import clears native runtime and navigation checkpoints from
+the previous dungeon. A rejected import leaves the active state unchanged.
