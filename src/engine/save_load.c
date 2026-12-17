@@ -210,7 +210,8 @@ static bool valid_saved_orbit(const CaptiveNavigationFlight *flight) {
             flight->vector.magnitude == 0u && flight->target_x == flight->point_x &&
             flight->target_y == flight->point_y;
     return flight->schedule.step_count >= 1u &&
-        flight->schedule.step_count <= CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT;
+        flight->schedule.step_count <= CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT &&
+        flight->schedule.step_delay >= 1u && flight->schedule.step_delay <= 10u;
 }
 
 static bool valid_saved_orbit_context(const GameState *gs,

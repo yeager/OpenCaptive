@@ -3822,3 +3822,11 @@ Later groups in the same scan see the changed cell. A failed scan leaves
 the live map unchanged. Saves preserve the GM inputs and accept the
 corresponding passage change on reload. The redraw and sound effects
 associated with this event remain unverified.
+
+### Flight cadence in saves
+
+Flight checkpoints with a prepared transit schedule now require a delay
+between 1 and 10. Native transit initialization sets it to 1 and the
+adaptive update resets it to 10 or decrements it. Invalid delays can hold
+the adaptive cadence for thousands of updates. Save/load tests cover
+rejection on write and on reading a damaged checkpoint.

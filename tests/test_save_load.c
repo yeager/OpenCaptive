@@ -472,6 +472,13 @@ static void test_captive_transit_round_trip(void) {
     saved.captive_saved_orbit.target_heading |= 1u;
     assert(!save_game(&saved, &creatures, &puzzles, save_path));
     saved.captive_saved_orbit.target_heading &= (uint16_t)~1u;
+    const uint16_t delays[] = {0u, 11u, UINT16_MAX};
+    uint16_t valid_delay = saved.captive_saved_orbit.schedule.step_delay;
+    for (size_t i = 0; i < sizeof(delays) / sizeof(delays[0]); ++i) {
+        saved.captive_saved_orbit.schedule.step_delay = delays[i];
+        assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    }
+    saved.captive_saved_orbit.schedule.step_delay = valid_delay;
     FILE *damaged = fopen(save_path, "r+b");
     assert(damaged && fseek(damaged, -422L, SEEK_END) == 0);
     unsigned char state_bytes[422];
@@ -487,6 +494,14 @@ static void test_captive_transit_round_trip(void) {
     assert(fseek(damaged, -(long)sizeof(state_bytes) + (long)found + 11L, SEEK_END) == 0);
     assert(fputc(129, damaged) == 129 && fclose(damaged) == 0);
     loaded.gold = 123;
+    assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.gold == 123);
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    damaged = fopen(save_path, "r+b");
+    assert(damaged && fseek(damaged, -(long)sizeof(state_bytes) + (long)found + 43L,
+                           SEEK_END) == 0);
+    assert(fputc(255, damaged) == 255 && fputc(255, damaged) == 255 &&
+           fclose(damaged) == 0);
     assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.gold == 123);
     saved.captive_saved_orbit.orbit_leg_active = true;
@@ -565,7 +580,7 @@ static void test_captive_dungeon_orbit_checkpoint(void) {
     saved.captive_saved_orbit_valid = 1u;
     saved.captive_saved_orbit = (CaptiveNavigationFlight){
         .active = true, .phase = 6u, .route_index = 136u,
-        .point_x = 123, .point_y = -456, .schedule = {.step_count = 1u}
+        .point_x = 123, .point_y = -456, .schedule = {.step_count = 1u, .step_delay = 1u}
     };
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));

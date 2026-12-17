@@ -382,6 +382,7 @@ int main(void) {
     navigation.captive_saved_orbit.phase = 6u;
     navigation.captive_saved_orbit.route_index = 42u;
     navigation.captive_saved_orbit.schedule.step_count = 10u;
+    navigation.captive_saved_orbit.schedule.step_delay = 1u;
     assert(save_game(&navigation, &saved_creatures, &saved_puzzles,
                      "opencaptive_slot9.sav"));
     assert(save_game_is_captive("opencaptive_slot9.sav"));
