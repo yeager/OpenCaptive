@@ -5414,3 +5414,7 @@ starting a group scan. Unsupported slots leave the tick unchanged and pause
 with a placement notice. Snapshot version 10 retains the placement gate;
 older snapshots default it to clear, as on level entry. The remaining slot
 effects and changes to the gate outside level entry still need implementation.
+
+Save/load integration now verifies the placement gate in a real dungeon save
+and checks the clear default when loading a legacy snapshot. Runtime continuity
+checks also compare deferred placement boundaries after loading.

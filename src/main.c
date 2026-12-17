@@ -4165,7 +4165,8 @@ static void captive_route_audit_runtime(const GameState *original,
             captive_runtime_module[scratch], &step, staged);
         if (result != CAPTIVE_BRIDGE_DONE) {
             const char *category = result == CAPTIVE_BRIDGE_INVALID ? "invalid" :
-                step.has_special ? "special" : step.writes.written ? "placement" : "other";
+                step.placement_deferred ? "placement-pass" : step.has_special ? "special" :
+                step.writes.written ? "placement" : "other";
             printf("Runtime audit route %u: %u completed ticks, boundary=%s\n",
                    (unsigned)index, tick, category);
             goto cleanup;
@@ -4214,7 +4215,9 @@ static bool captive_route_check_runtime_continuity(const GameState *original,
                 b, loaded_bridge, captive_runtime_module, captive_runtime_module_size, high, &sb, cb);
             ok = ra != CAPTIVE_BRIDGE_INVALID && ra == rb && a->tick == b->tick &&
                 (ra != CAPTIVE_BRIDGE_EVENT ||
-                 (sa.group.record_offset == sb.group.record_offset &&
+                 (sa.placement_deferred == sb.placement_deferred &&
+                  (!sa.placement_deferred || sa.deferred_placement_offset == sb.deferred_placement_offset) &&
+                  sa.group.record_offset == sb.group.record_offset &&
                   sa.has_special == sb.has_special && sa.has_motion == sb.has_motion &&
                   sa.writes.written == sb.writes.written &&
                   sa.writes.rejected == sb.writes.rejected &&

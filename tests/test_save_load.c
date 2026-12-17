@@ -2502,6 +2502,7 @@ static void test_dungeon_runtime_round_trip(void) {
         *cell = original;
     }
     saved.captive_runtime.party_marker_underlay = true;
+    saved.captive_runtime.placement_gate = true;
     saved.captive_runtime.return_clock = (CaptiveNavigationReturnClock){2u, 9u};
     saved.captive_runtime.return_position = 0x0a0bu;
     /* A live CAPPO selector can change while the imported actor retains
@@ -2533,6 +2534,7 @@ static void test_dungeon_runtime_round_trip(void) {
                    CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES - 6u;
     assert(memcmp(bytes + magic, "CDR7", 4u) == 0);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.captive_runtime.placement_gate);
     assert(loaded.captive_runtime.return_clock.phase == 2u &&
            loaded.captive_runtime.return_clock.countdown == 9u &&
            loaded.captive_runtime.return_position == 0x0a0bu);
@@ -2544,6 +2546,7 @@ static void test_dungeon_runtime_round_trip(void) {
             (size_t)length - (magic + 6u + 373u));
     old_links[magic + 3u] = '6';
     old_links[magic + 6u] = 8u;
+    old_links[magic + 6u + 5u] &= (unsigned char)~0x10u;
     size_t old_links_size = (old_links[magic + 4u] | ((size_t)old_links[magic + 5u] << 8u)) - 6u;
     old_links[magic + 4u] = (unsigned char)old_links_size;
     old_links[magic + 5u] = (unsigned char)(old_links_size >> 8u);
@@ -2552,7 +2555,7 @@ static void test_dungeon_runtime_round_trip(void) {
            fclose(legacy) == 0);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(!loaded.captive_runtime.return_context && !loaded.captive_runtime.return_result &&
-           !loaded.captive_runtime.route_aux);
+           !loaded.captive_runtime.route_aux && !loaded.captive_runtime.placement_gate);
     free(old_links);
     /* Convert to CDR5 first, removing the link snapshot from the header. */
     size_t link_size = (bytes[magic + 4u] | ((size_t)bytes[magic + 5u] << 8u)) - 102u;
@@ -2561,6 +2564,7 @@ static void test_dungeon_runtime_round_trip(void) {
     length -= 102;
     bytes[magic + 3u] = '5';
     bytes[magic + 6u] = 7u;
+    bytes[magic + 6u + 5u] &= (unsigned char)~0x10u;
     bytes[magic + 4u] = (unsigned char)link_size;
     bytes[magic + 5u] = (unsigned char)(link_size >> 8u);
     /* Convert the old block to the fixed-size CDR4 layout. */
