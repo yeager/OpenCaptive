@@ -1026,3 +1026,14 @@ Set `CAPPO_REQUIRE_LANDING=1 CAPPO_VERIFY_SETUP_TARGET=1` when running
 handoff. The check fails for unsupported phases and selectors.
 `tools/verify_captive_setup_target.py` can also inspect a local dump
 with its data segment and the built GM fingerprint helper.
+
+### Chained return checks
+
+The local return oracle also runs the north-edge dirty check immediately
+before the dispatcher across 96 return-phase, counter, context and selector
+combinations. It compares 40 successive dispatcher calls for a synthetic
+special-counter sequence, including seed wraparound and the marker update.
+External drawing and setup calls are intercepted at their boundaries.
+These checks establish dispatcher behavior for supplied state words. They
+still require a live capture to establish the words and call cadence during
+an actual campaign departure.

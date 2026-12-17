@@ -2,6 +2,7 @@
 """Compare the native return update with local CAPPO instructions using Unicorn."""
 import argparse
 import ctypes as c
+from itertools import product
 import random
 import struct
 import subprocess
@@ -48,7 +49,8 @@ def verify_dispatch(module, lib, rng):
     boundaries = {0x6524: 0x6524, 0x6483: 0x6483, 0x6480: 0x6480,
                   0x64ee: 0x64ee, 0x64ff: 0x64f9, 0x6506: 0x6500}
     seen = set()
-    for _ in range(1000):
+    edge_cases = list(product(range(6), (0, 1, 40, 65535), (0, 1), (0, 2)))
+    for case in range(1000 + len(edge_cases)):
         state = ReturnState()
         state.dirty = rng.choice((0, 1, 255))
         state.phase = rng.randrange(5)
@@ -59,6 +61,10 @@ def verify_dispatch(module, lib, rng):
         state.point_index = rng.randrange(151)
         state.marked_count, state.seed = rng.randrange(65536), rng.randrange(65536)
         state.result, state.route_aux = rng.randrange(65536), rng.randrange(65536)
+        edge = case >= 1000
+        if edge:
+            state.return_phase, state.special_counter, state.context, state.selector = edge_cases[case - 1000]
+            state.phase, state.dirty, state.point_index = 3, 0xFF, 1
         original = ReturnState.from_buffer_copy(state)
         points = Points()
         index = state.point_index
@@ -78,6 +84,16 @@ def verify_dispatch(module, lib, rng):
             value = getattr(original, name)
             machine.mem_write(data_base + offset,
                               struct.pack("<B" if name == "dirty" else "<H", value))
+        if edge:
+            # Run the real north-edge check before the return dispatcher.
+            # A matching edge sets dirty; the dispatcher still depends on
+            # the independently supplied return phase and context.
+            machine.mem_write(data_base + 0x9297, b"\x00")
+            for offset, value in ((0x5E80, 12), (0x5E82, 0), (0x5E7E, 12)):
+                machine.mem_write(data_base + offset, struct.pack("<H", value))
+            machine.mem_write(data_base + 0x5E84, b"\x00")
+            machine.emu_start(code_base + 0x700E, code_base + 0x7023, count=30)
+            assert machine.mem_read(data_base + 0x9297, 1)[0] == 0xFF
         if index:
             machine.mem_write(data_base + 0x9652 + 4 * (index - 1),
                               bytes((flags, marker_type)))
@@ -99,7 +115,61 @@ def verify_dispatch(module, lib, rng):
             actual = machine.mem_read(data_base + 0x9652 + 4 * (index - 1), 1)[0]
             assert marker.flags == actual
     assert seen == set(boundaries.values()), seen
-    print("CAPPO return dispatcher matched 1000 local instruction comparisons")
+    print(f"CAPPO return dispatcher matched 1000 states and {len(edge_cases)} edge continuations")
+
+
+def verify_special_counter_sequence(module, lib):
+    """Compare successive dirty dispatches through the counter boundary.
+
+    External refresh routines are intercepted at the existing dispatcher
+    boundaries. This checks dispatcher words, not the live frame cadence.
+    """
+    dispatch = lib.captive_navigation_return_dispatch
+    dispatch.argtypes = [c.POINTER(Points), c.POINTER(ReturnState)]
+    dispatch.restype = c.c_int
+    state = ReturnState(dirty=0xFF, phase=1, selector=2, special_counter=1,
+                        point_index=1, marked_count=9, seed=65535, route_aux=77)
+    points = Points()
+    points.ma[0].type = 1
+    cs, ds = 0x1000, 0x5000
+    machine = Uc(UC_ARCH_X86, UC_MODE_16)
+    machine.mem_map(0, 0x100000)
+    machine.mem_write(cs * 16, module[:0x10000])
+    machine.reg_write(UC_X86_REG_CS, cs)
+    machine.reg_write(UC_X86_REG_DS, ds)
+    machine.reg_write(UC_X86_REG_EFLAGS, 2)
+    base = ds * 16
+    for name, offset in OFFSETS.items():
+        machine.mem_write(base + offset, struct.pack("<B" if name == "dirty" else "<H",
+                                                    getattr(state, name)))
+    machine.mem_write(base + 0x9652, b"\x00\x01")
+    boundaries = {0x6524, 0x6483, 0x6480, 0x64ee, 0x64ff, 0x6506}
+    reached = []
+
+    def stop(uc, address, size, user):
+        offset = address - cs * 16
+        if offset in boundaries:
+            reached.append(offset)
+            uc.emu_stop()
+
+    machine.hook_add(UC_HOOK_CODE, stop)
+    for tick in range(40):
+        reached.clear()
+        result = dispatch(c.byref(points), c.byref(state))
+        machine.emu_start(cs * 16 + 0x6440, 0, count=150)
+        assert reached == [result], (tick, reached, result)
+        for name, offset in OFFSETS.items():
+            size = 1 if name == "dirty" else 2
+            actual = int.from_bytes(machine.mem_read(base + offset, size), "little")
+            assert getattr(state, name) == actual, (tick, name, getattr(state, name), actual)
+        if result == 0x64ee:
+            assert tick == 39 and state.seed == 0 and state.marked_count == 0
+            assert points.ma[0].flags & 2
+            assert machine.mem_read(base + 0x9652, 1)[0] == points.ma[0].flags
+            break
+    else:
+        raise AssertionError("Special counter did not reach the reset boundary")
+    print("CAPPO special counter matched 40 successive dispatcher calls")
 
 
 def main():
@@ -170,6 +240,7 @@ def main():
             assert marker.flags == actual
     print("CAPPO return update matched 500 local instruction comparisons")
     verify_dispatch(module, lib, rng)
+    verify_special_counter_sequence(module, lib)
 
 
 if __name__ == "__main__":

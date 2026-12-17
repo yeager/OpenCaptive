@@ -82,6 +82,23 @@ static void test_return_dispatch_boundaries(void) {
     assert(captive_navigation_return_dispatch(&points, &state) == CAPTIVE_RETURN_INVALID);
 }
 
+static void test_special_counter_sequence(void) {
+    CaptiveNavigationPointSets points = {0};
+    points.metadata_a[0].type = 1u;
+    CaptiveNavigationReturnState state = {
+        .dirty = 0xffu, .phase = 1u, .special_counter = 1u,
+        .selector = 2u, .point_index = 1u, .seed = UINT16_MAX
+    };
+    for (unsigned call = 0u; call < 39u; ++call) {
+        assert(captive_navigation_return_dispatch(&points, &state) == CAPTIVE_RETURN_REFRESH);
+        assert(state.dirty == 0xffu && state.special_counter == call + 2u);
+        assert(state.seed == UINT16_MAX && !points.metadata_a[0].flags);
+    }
+    assert(captive_navigation_return_dispatch(&points, &state) == CAPTIVE_RETURN_RESET);
+    assert(!state.dirty && state.special_counter == 41u && !state.seed);
+    assert(points.metadata_a[0].flags == 2u && !state.marked_count);
+}
+
 static void test_setup_handoff(void) {
     CaptiveNavigationGmHandoff current = {11u, 150u, 2u, 1u}, next = {0};
     assert(!captive_navigation_setup_handoff(1, 0, 22, 21, 22, 22, 1, &current, &next));
@@ -667,6 +684,7 @@ int main(void) {
     test_landing_event_gate();
     test_return_marker_and_seed();
     test_return_dispatch_boundaries();
+    test_special_counter_sequence();
     test_setup_handoff();
     test_arrow_centres();
     test_original_action_centres();
