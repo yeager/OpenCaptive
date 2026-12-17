@@ -467,6 +467,8 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
         (dx == 0 && dy == 0) || dx < -1 || dx > 1 || dy < -1 || dy > 1 ||
         (dx != 0 && dy != 0))
         return false;
+    if (gs->game_type == GAME_CAPTIVE && !game_state_captive_party_has_power(gs))
+        return false;
 
     int x = gs->party_x + dx;
     int y = gs->party_y + dy;
@@ -577,6 +579,18 @@ bool game_state_captive_droid_active(const Droid *droid) {
     if (!droid) return false;
     if (droid->hp_max > 0) return droid->hp > 0;
     return droid->chip_installed;
+}
+
+bool game_state_captive_party_has_power(const GameState *gs) {
+    if (!gs) return false;
+    bool registered = false;
+    for (unsigned i = 0; i < 4u; ++i) {
+        const Droid *droid = &gs->droids[i];
+        if (droid->chip_installed || droid->hp_max > 0) registered = true;
+        if (!game_state_captive_droid_active(droid)) continue;
+        if (droid->energy_max <= 0 || droid->energy > 0) return true;
+    }
+    return !registered;
 }
 
 void game_state_tick_move_cooldown(GameState *gs) {

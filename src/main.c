@@ -7241,6 +7241,9 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 uint32_t cd = 2 + (uint32_t)(total_weight / 20) + (uint32_t)(leg_damage / 2);
                 if (cd > CAPTIVE_MOVE_COOLDOWN_MAX) cd = CAPTIVE_MOVE_COOLDOWN_MAX;
                 gs->move_cooldown = cd;
+                if (gs->game_type == GAME_CAPTIVE &&
+                    !game_state_captive_party_has_power(gs))
+                    msg_push(_("Droids out of power. Recharge to move."), 0xFFFFAA44);
             }
             puzzle_check_step_guarded(&puzzles, gs, nx, ny,
                                       puzzle_destination_occupied, &creatures);

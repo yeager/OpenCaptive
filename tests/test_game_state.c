@@ -732,6 +732,30 @@ static void test_captive_active_droid_without_mapped_health(void) {
     assert(game_state_captive_droid_active(d));
 }
 
+static void test_captive_depleted_party_cannot_move(void) {
+    GameState gs;
+    game_state_init(&gs, GAME_CAPTIVE, 1);
+    gs.num_levels = 1;
+    gs.party_x = gs.party_y = 2;
+    gs.levels[0].cells[2][3].type = CELL_FLOOR;
+    gs.levels[0].cells[2][3].captive_code = 0;
+    assert(game_state_can_move_party(&gs, 1, 0));
+    assert(captive_droid_connect_chip(&gs.droids[0], 0, "BOSSE"));
+    gs.droids[0].energy_max = 100;
+    gs.droids[0].energy = 0;
+    assert(!game_state_can_move_party(&gs, 1, 0));
+    assert(!game_state_move_party(&gs, 1, 0));
+    gs.droids[0].energy = 1;
+    assert(game_state_can_move_party(&gs, 1, 0));
+    gs.droids[0].energy = 0;
+    assert(captive_droid_connect_chip(&gs.droids[1], 0, "ANNA"));
+    gs.droids[1].energy_max = 100;
+    gs.droids[1].energy = 1;
+    assert(game_state_can_move_party(&gs, 1, 0));
+    gs.droids[0].hp_max = gs.droids[1].hp_max = 100;
+    assert(!game_state_can_move_party(&gs, 1, 0));
+}
+
 static void test_native_ticks_use_active_play_time(void) {
     GameState gs;
     GameNativeTickClock clock = {0};
@@ -2974,6 +2998,7 @@ int main(void) {
     test_native_floor_marker_underlay();
     test_native_party_marker_underlay();
     test_captive_active_droid_without_mapped_health();
+    test_captive_depleted_party_cannot_move();
     test_native_ticks_use_active_play_time();
     test_native_move_cooldown_uses_host_clock();
     test_new_mission_rejects_null_state();
