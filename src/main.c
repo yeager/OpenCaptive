@@ -6026,6 +6026,14 @@ static bool all_droids_dead(const GameState *gs) {
     return true;
 }
 
+/* Captive's starting health mapping is still unresolved. An uninitialized
+ * party has zero health capacity and cannot be classified as defeated. */
+static bool captive_party_defeated(const GameState *gs) {
+    for (int i = 0; i < 4; ++i)
+        if (gs->droids[i].hp_max > 0) return all_droids_dead(gs);
+    return false;
+}
+
 static void liberation_handle_input(GameState *gs, const SDL_Event *event) {
     if (event->type != SDL_EVENT_KEY_DOWN) return;
 
@@ -6923,7 +6931,9 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 }
                 msg_push(_("Fell into a pit!"), 0xFFFF4444);
                 sfx_play(&sfx, SFX_HIT);
-                if (all_droids_dead(gs)) gs->mode = STATE_GAMEOVER;
+                if (gs->game_type == GAME_CAPTIVE ? captive_party_defeated(gs)
+                                                 : all_droids_dead(gs))
+                    gs->mode = STATE_GAMEOVER;
             } else if (landed_cell == CELL_PRESSURE_PLATE) {
                 msg_push(_("Click!"), 0xFFAAAA44);
                 sfx_play(&sfx, SFX_DOOR_OPEN);
@@ -8966,9 +8976,13 @@ int main(int argc, char *argv[]) {
                 custom.quicksave = captive_flow_previous_quicksave;
                 printf("Flow check: setup handoff, dungeon movement and pause save/load "
                        "with resumed movement verified\n");
-                running = false;
-                exit_status = 0;
-                break;
+                /* The original starting health mapping remains unresolved.
+                 * Supply a healthy party for this isolated recovery check. */
+                for (int i = 0; i < 4; ++i)
+                    gs.droids[i].hp = gs.droids[i].hp_max = 100;
+                const SDL_Keycode keys[] = {SDLK_F5};
+                pushed = captive_flow_push_keys(keys, 1u);
+                captive_flow_check_stage = 75u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 32u &&
                        captive_flow_move_attempt_ms &&
@@ -9178,6 +9192,31 @@ int main(int argc, char *argv[]) {
                 }
                 printf("Native menu-to-dungeon flow check passed: route, orbit, "
                        "LAND, iris clicks, passage and save/load from pause; "
+                       "returned to (%d,%d)\n", gs.party_x, gs.party_y);
+                running = false;
+                exit_status = 0;
+                break;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 75u && gs.mode == STATE_GAME &&
+                       strcmp(captive_save_notice, _("Game saved")) == 0) {
+                for (int i = 0; i < 4; ++i) gs.droids[i].hp = 0;
+                captive_flow_check_stage = 76u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 76u && gs.mode == STATE_GAMEOVER) {
+                const SDL_Keycode keys[] = {SDLK_F9};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 77u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 77u && gs.mode == STATE_GAME) {
+                if (all_droids_dead(&gs) ||
+                    strcmp(captive_save_notice, _("Game loaded")) != 0) {
+                    fprintf(stderr, "Native defeat recovery failed\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                printf("Native menu-to-dungeon flow check passed: route, orbit, "
+                       "LAND, iris clicks, passage, pause and defeat recovery; "
                        "returned to (%d,%d)\n", gs.party_x, gs.party_y);
                 running = false;
                 exit_status = 0;
@@ -10811,7 +10850,12 @@ int main(int argc, char *argv[]) {
                     break;
                 case STATE_GAMEOVER:
                 case STATE_VICTORY:
-                    if (event.type == SDL_EVENT_KEY_DOWN &&
+                    if (gs.mode == STATE_GAMEOVER && gs.game_type == GAME_CAPTIVE &&
+                        event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
+                        event.key.key == SDLK_F9) {
+                        captive_navigation_quick_io(&gs, &creatures, &puzzles,
+                                                   &automap_state, false);
+                    } else if (event.type == SDL_EVENT_KEY_DOWN &&
                         event.key.key == SDLK_ESCAPE) {
                         gs.mode = STATE_MENU;
                         sync_menu_from_config(&menu, &config, &custom,
@@ -11030,11 +11074,15 @@ int main(int argc, char *argv[]) {
             }
         }
 
-        /* Captive result overlays belong to the retired generated-dungeon
-         * prototype.  Collapse stale states before the frame is rendered so
-         * synthetic mission text can never reach the live Captive window. */
+        /* Native defeat remains recoverable through the load action. Stale
+         * prototype results still return to navigation. */
+        if (gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active &&
+            gs.mode == STATE_GAME && captive_party_defeated(&gs)) {
+            gs.mode = STATE_GAMEOVER;
+            gs.paused = false;
+        }
         if (gs.game_type == GAME_CAPTIVE &&
-            (gs.mode == STATE_GAMEOVER || gs.mode == STATE_VICTORY)) {
+            ((gs.mode == STATE_GAMEOVER && !captive_party_defeated(&gs)) || gs.mode == STATE_VICTORY)) {
             captive_holamap_reset(&gs);
             gs.mode = STATE_HOLAMAP;
         }
@@ -11843,24 +11891,19 @@ int main(int argc, char *argv[]) {
             }
 
             case STATE_GAMEOVER:
-                if (gs.game_type == GAME_CAPTIVE) {
-                    /* This overlay belongs to the unfinished synthetic
-                     * dungeon prototype, not to a verified CAPPO frame.  A
-                     * Captive state may only show decoded original media;
-                     * never invent a mission result on top of it. */
-                    memset(framebuffer, 0, sizeof(framebuffer));
-                    if (captive_holamap_reference)
-                        holamap_render(&captive_holamap, framebuffer,
-                                       CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
-                } else {
-                    memset(framebuffer, 0, sizeof(framebuffer));
+                /* Native recovery screen until the original result frame is
+                 * decoded. Loading remains available after party defeat. */
+                memset(framebuffer, 0, sizeof(framebuffer));
+                draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                              60, _("GAME OVER"), 0xFFFF2222, 3);
+                draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                              100, _("ALL DROIDS DESTROYED"), 0xFFAAAAAA, 1);
+                draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                              130, gs.game_type == GAME_CAPTIVE ? _("F9 LOAD GAME") : _("PRESS ESCAPE"),
+                              0xFF888888, 1);
+                if (gs.game_type == GAME_CAPTIVE)
                     draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
-                                  60, _("GAME OVER"), 0xFFFF2222, 3);
-                    draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
-                                  100, _("ALL DROIDS DESTROYED"), 0xFFAAAAAA, 1);
-                    draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
-                                  130, _("PRESS ESCAPE"), 0xFF888888, 1);
-                }
+                                  148, _("ESCAPE TO MENU"), 0xFF888888, 1);
                 break;
 
             case STATE_HOLAMAP: {

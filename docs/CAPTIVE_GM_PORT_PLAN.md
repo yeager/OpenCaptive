@@ -1277,6 +1277,16 @@ Returning from an isolated landing to the holomap now clears the abandoned
 dungeon runtime, route and orbit token. Navigation saves share the same
 cleanup. The route checks cover the no-orbit recovery state.
 
+### Native defeat recovery
+
+When every droid is dead in a native dungeon, the game shows a recovery
+screen with F9 to load the current quicksave and Escape to return to the menu.
+This is a native fallback screen. The original result frame remains unverified.
+The SDL flow check injects party defeat and verifies loading restores the
+saved dungeon and living party. Starting health is supplied by the diagnostic
+until the original health initialization has been recovered. An uninitialized
+party is excluded from defeat detection.
+
 ### Loading with a selected probe
 
 Loading clears the transient holomap probe selection even when the save opens
