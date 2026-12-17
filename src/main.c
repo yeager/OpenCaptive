@@ -1997,7 +1997,7 @@ static struct {
     uint32_t background[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
 } captive_disk_dialog;
 
-static void captive_show_save_notice(const char *text, uint32_t color) {
+static void captive_show_notice(const char *text, uint32_t color) {
     snprintf(captive_save_notice, sizeof(captive_save_notice), "%s", text);
     captive_save_notice_color = color;
     captive_save_notice_until = SDL_GetTicks() + 1800u;
@@ -2967,7 +2967,7 @@ static void captive_navigation_quick_io(GameState *gs, CreatureList *creatures,
           load_game(gs, creatures, puzzles, path);
     if (ok && !saving)
         restore_loaded_game_presentation(gs, creatures, puzzles, automap);
-    captive_show_save_notice(ok
+    captive_show_notice(ok
         ? (saving ? _("Game saved") : _("Game loaded"))
         : (saving ? _("Could not save game") : _("Could not load game")),
         ok ? 0xFFFFFF44 : 0xFFFF4444);
@@ -3019,7 +3019,7 @@ static void captive_native_reveal_update(GameState *gs) {
         if (captive_navigation_reveal_tick(&captive_native_reveal)) {
             captive_holamap = captive_reveal_destination;
             gs->captive_discovery_mask = captive_reveal_destination.discovery_mask;
-            msg_push(_("Probe reveals a base"), 0xFFFFFF44);
+            captive_show_notice(_("Probe reveals a base"), 0xFFFFFF44);
         }
     }
 }
@@ -3235,7 +3235,7 @@ static bool captive_native_orbit_status_click(const OpenCaptiveRenderer *rendere
         return captive_native_request_land(gs, automap_state, creatures, puzzles);
     if (status == CAPTIVE_LAND_SELECT_POINT || status == CAPTIVE_LAND_OTHER_ROUTE) {
         if (!holamap_focus_landing_route(&captive_holamap, captive_native_flight.route_index))
-            captive_show_save_notice(_("Landing point cannot be focused"), 0xFFFFAA44);
+            captive_show_notice(_("Landing point cannot be focused"), 0xFFFFAA44);
         return true;
     }
     return false;
@@ -7460,13 +7460,13 @@ static void liberation_handle_input(GameState *gs, const SDL_Event *event) {
 
 static void captive_cycle_quicksave_slot(void) {
     if (!custom_feat_ptr || !custom_feat_ptr->quicksave) {
-        captive_show_save_notice(_("Multiple quicksave slots are disabled"), 0xFFFFAA44);
+        captive_show_notice(_("Multiple quicksave slots are disabled"), 0xFFFFAA44);
         return;
     }
     quicksave_slot = (quicksave_slot + 1) % 10;
     char notice[64];
     snprintf(notice, sizeof(notice), _("Quicksave slot %d"), quicksave_slot + 1);
-    captive_show_save_notice(notice, 0xFFFFFF44);
+    captive_show_notice(notice, 0xFFFFFF44);
 }
 
 static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *automap_state) {
@@ -7712,10 +7712,10 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                         ? pause_background : framebuffer,
                     CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT)) {
                 fprintf(stderr, "Could not write Captive save\n");
-                captive_show_save_notice(_("Could not save game"), 0xFFFF4444);
+                captive_show_notice(_("Could not save game"), 0xFFFF4444);
                 return;
             }
-            captive_show_save_notice(_("Game saved"), 0xFFFFFF44);
+            captive_show_notice(_("Game saved"), 0xFFFFFF44);
             if (custom_feat_ptr && custom_feat_ptr->cross_save) {
                 if (numbered)
                     snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.ocsv", quicksave_slot);
@@ -7741,11 +7741,11 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             if (!save_path_for_read(app_save_directory, leaf, path, sizeof(path)) ||
                 !load_game(gs, &creatures, &puzzles, path)) {
                 fprintf(stderr, "Could not load Captive save\n");
-                captive_show_save_notice(_("Could not load game"), 0xFFFF4444);
+                captive_show_notice(_("Could not load game"), 0xFFFF4444);
                 return;
             }
             restore_loaded_game_presentation(gs, &creatures, &puzzles, automap_state);
-            captive_show_save_notice(_("Game loaded"), 0xFFFFFF44);
+            captive_show_notice(_("Game loaded"), 0xFFFFFF44);
             return;
         }
         case SDLK_F7:
@@ -9029,6 +9029,8 @@ int main(int argc, char *argv[]) {
                        captive_flow_check_stage == 115u && gs.mode == STATE_HOLAMAP) {
                 if (captive_probe_droid != -1 || captive_probe_slot != -1 ||
                     gs.droids[0].items[1] != ITEM_ID_PLANET_PROBE ||
+                    strcmp(captive_save_notice, _("All destinations discovered")) != 0 ||
+                    SDL_GetTicks() >= captive_save_notice_until ||
                     gs.captive_discovery_mask != 0x07FFu) {
                     fprintf(stderr, "Native exhausted discovery selection failed\n");
                     running = false;
@@ -11357,7 +11359,7 @@ int main(int argc, char *argv[]) {
                                     restore_loaded_game_presentation(&gs, &creatures, &puzzles, &automap_state);
                                     quicksave_slot = continue_slot;
                                     if (used_fallback)
-                                        captive_show_save_notice(_("Another valid save loaded"), 0xFFFFFF44);
+                                        captive_show_notice(_("Another valid save loaded"), 0xFFFFFF44);
                                 } else {
                                     /* Keep the launcher open when no save
                                      * can be loaded. Starting a new game here
@@ -12075,10 +12077,10 @@ int main(int argc, char *argv[]) {
                                 if (captive_native_drop_probe(&gs, &captive_holamap,
                                         (unsigned)captive_probe_droid,
                                         (unsigned)captive_probe_slot, (int)x, (int)y)) {
-                                    msg_push(_("Probe launched"), 0xFFFFFF44);
+                                    captive_show_notice(_("Probe launched"), 0xFFFFFF44);
                                     captive_probe_droid = captive_probe_slot = -1;
                                 } else
-                                    msg_push(_("Cannot reveal a base here. Probe retained."),
+                                    captive_show_notice(_("Cannot reveal a base here. Probe retained."),
                                              0xFFFFAA44);
                                 break;
                             }
@@ -12111,12 +12113,12 @@ int main(int argc, char *argv[]) {
                                     uint8_t next_marker;
                                     if (!captive_navigation_next_discovery(
                                             gs.captive_discovery_mask, &next_marker)) {
-                                        msg_push(_("All destinations discovered"), 0xFFFFFF44);
+                                        captive_show_notice(_("All destinations discovered"), 0xFFFFFF44);
                                         break;
                                     }
                                     if (!game_state_next_planet_probe(
                                             &gs, &captive_probe_droid, &captive_probe_slot))
-                                        msg_push(_("No planet probe available"), 0xFFFFFF44);
+                                        captive_show_notice(_("No planet probe available"), 0xFFFFFF44);
                                 }
                                 break;
                             case SDLK_TAB:
@@ -12129,7 +12131,7 @@ int main(int argc, char *argv[]) {
                                         &captive_holamap, &current);
                                     if (!holamap_focus_next_route(&captive_holamap, current,
                                             (event.key.mod & SDL_KMOD_SHIFT) != 0, &next))
-                                        msg_push(_("No discovered landing point available"),
+                                        captive_show_notice(_("No discovered landing point available"),
                                                  0xFFFFFF44);
                                 }
                                 break;
@@ -12256,7 +12258,7 @@ int main(int argc, char *argv[]) {
                         if (ok && !saving) {
                             restore_loaded_game_presentation(&gs, &creatures, &puzzles, &automap_state);
                         }
-                        captive_show_save_notice(ok
+                        captive_show_notice(ok
                             ? (saving ? _("Game saved") : _("Game loaded"))
                             : (saving ? _("Could not save game") : _("Could not load game")),
                             ok ? 0xFFFFFF44 : 0xFFFF4444);
@@ -12304,7 +12306,7 @@ int main(int argc, char *argv[]) {
                                     captive_orbit_arrived) {
                                     if (!holamap_focus_landing_route(&captive_holamap,
                                             captive_native_flight.route_index))
-                                        captive_show_save_notice(
+                                        captive_show_notice(
                                             _("Landing point cannot be focused"), 0xFFFFAA44);
                                 }
                                 break;

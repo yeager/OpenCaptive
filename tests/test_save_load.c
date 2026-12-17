@@ -588,6 +588,16 @@ static void test_captive_reveal_checkpoint(void) {
     assert(!captive_navigation_reveal_tick(reveal));
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    /* A single probe can reveal only the next missing destination. */
+    uint16_t valid_mask = saved.captive_reveal_mask;
+    saved.captive_reveal_mask |= 4u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    saved.captive_reveal_mask = (uint16_t)(saved.captive_discovery_mask | 4u);
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    /* A rejected checkpoint must leave the previous save usable. */
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.captive_reveal_mask == valid_mask);
+    saved.captive_reveal_mask = valid_mask;
     CaptiveNavigationReveal restored = loaded.captive_saved_reveal;
     CaptiveNavigationReveal expected = *reveal;
     for (unsigned tick = 0; tick < 200u; ++tick) {

@@ -5390,3 +5390,7 @@ Live placement processing and campaign progression remain unverified.
 
 Native droid panels ignore repeated Enter confirmations. The SDL flow checks
 that holding Enter cannot advance the chip installation into name entry.
+
+Holomap probe and route messages now appear on the navigation screen.
+Saved reveal checkpoints must describe exactly the next discovery and cannot
+contain a simultaneous flight checkpoint. Rejected saves preserve the prior file.

@@ -332,6 +332,11 @@ static bool read_saved_orbit(FILE *f, GameState *gs) {
 /* A reveal destination differs from the current map only in its view and mask. */
 static bool valid_saved_reveal(const GameState *gs) {
     const CaptiveNavigationReveal *r = &gs->captive_saved_reveal;
+    uint8_t next_type = 0u;
+    bool next_discovery = captive_navigation_next_discovery(gs->captive_discovery_mask,
+                                                            &next_type);
+    uint16_t expected_mask = next_discovery
+        ? (uint16_t)(gs->captive_discovery_mask | (1u << (next_type - 1u))) : 0u;
     /* Each active reveal starts with a signed 16-bit distance and advances
      * along its dominant axis by exactly one 16.16 unit per substep. */
     bool x_dominant = r->step_x == 0x10000u || r->step_x == 0xffff0000u;
@@ -342,10 +347,10 @@ static bool valid_saved_reveal(const GameState *gs) {
         (r->remaining <= 0x8000u && x_bounded && y_bounded &&
          (x_dominant || y_dominant) &&
          gs->game_type == GAME_CAPTIVE && gs->num_levels == 0 &&
+         !gs->captive_saved_orbit_valid && next_discovery &&
          gs->captive_view_valid && gs->captive_reveal_scale <= 8u &&
          gs->captive_reveal_mask <= 0x07FFu &&
-         (gs->captive_reveal_mask & gs->captive_discovery_mask) == gs->captive_discovery_mask &&
-         gs->captive_reveal_mask != gs->captive_discovery_mask &&
+         gs->captive_reveal_mask == expected_mask &&
          captive_navigation_symbol_gate_valid(gs->captive_reveal_symbol_mode,
                                              gs->captive_reveal_symbol_limit) &&
          gs->captive_reveal_focus <= 10u &&
