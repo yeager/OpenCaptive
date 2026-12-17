@@ -4063,7 +4063,8 @@ and press O or keypad 7 to start a new flight from the current ship position.
 The orbit control also accepts a click. A dungeon must be left through its
 existing return or abandon controls before starting another flight. The SDL
 flow check supplies additional discoveries temporarily and exercises flights
-to another route and back through the normal update path.
+to another route and back through the normal update path. It also saves and
+loads the retargeted flight and compares its complete state and ship position.
 
 ### Placement clock updates and route coverage
 

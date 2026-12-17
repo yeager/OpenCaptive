@@ -8790,6 +8790,7 @@ int main(int argc, char *argv[]) {
     bool captive_flow_retarget_checked = false;
     uint16_t captive_flow_retarget_index = UINT16_MAX;
     uint16_t captive_flow_retarget_mask = 0u;
+    uint16_t captive_flow_retarget_game_mask = 0u;
     bool captive_flow_focus_checked = false;
     uint32_t captive_flow_focus_tick = 0u;
     uint16_t captive_flow_expected_browse = 0u;
@@ -9692,6 +9693,8 @@ int main(int argc, char *argv[]) {
                     /* Supply additional discovered destinations for this
                      * isolated input test, then restore the original mask. */
                     captive_flow_retarget_mask = captive_holamap.discovery_mask;
+                    captive_flow_retarget_game_mask = gs.captive_discovery_mask;
+                    gs.captive_discovery_mask = 0x07ffu;
                     holamap_set_discovery_mask(&captive_holamap, 0x07ffu);
                     if (!holamap_focus_next_route(&captive_holamap, route, false,
                             &captive_flow_retarget_index) || captive_flow_retarget_index == route) {
@@ -9707,7 +9710,36 @@ int main(int argc, char *argv[]) {
                     if (pushed) captive_flow_check_stage = 142u;
                 }
             } else if (!captive_continue_check_requested &&
-                       captive_flow_check_stage == 231u && gs.mode == STATE_ORBIT) {
+                       captive_flow_check_stage == 231u && gs.mode == STATE_SPACE_FLIGHT) {
+                if (captive_native_flight.route_index != captive_flow_retarget_index) {
+                    fprintf(stderr, "Native retarget flight selected the wrong route\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_saved_flight = captive_native_flight;
+                const SDL_Keycode keys[] = {SDLK_F5, SDLK_F9};
+                pushed = captive_flow_push_keys(keys, 2u);
+                if (pushed) captive_flow_check_stage = 233u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 233u && gs.mode == STATE_SPACE_FLIGHT) {
+                if (!captive_native_flight_active ||
+                    !captive_flight_states_equal(&captive_flow_saved_flight,
+                                                  &captive_native_flight) ||
+                    captive_holamap.ship_world_x_16_16 != captive_native_flight.ship_x_16_16 ||
+                    captive_holamap.ship_world_y_16_16 != captive_native_flight.ship_y_16_16 ||
+                    strcmp(captive_save_notice, _("Game loaded")) != 0) {
+                    fprintf(stderr, "Native retarget flight save/load failed "
+                        "(active=%u equal=%u position=%u notice=%s)\n",
+                        (unsigned)captive_native_flight_active,
+                        (unsigned)captive_flight_states_equal(&captive_flow_saved_flight,
+                                                              &captive_native_flight),
+                        (unsigned)(captive_holamap.ship_world_x_16_16 == captive_native_flight.ship_x_16_16 &&
+                                   captive_holamap.ship_world_y_16_16 == captive_native_flight.ship_y_16_16),
+                        captive_save_notice);
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_check_stage = 234u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 234u && gs.mode == STATE_ORBIT) {
                 if (captive_native_flight.route_index != captive_flow_retarget_index ||
                     !holamap_focus_landing_route(&captive_holamap, 1u)) {
                     fprintf(stderr, "Native orbit retarget failed\n");
@@ -9723,6 +9755,7 @@ int main(int argc, char *argv[]) {
                     running = false; exit_status = 1; break;
                 }
                 holamap_set_discovery_mask(&captive_holamap, captive_flow_retarget_mask);
+                gs.captive_discovery_mask = captive_flow_retarget_game_mask;
                 captive_flow_retarget_checked = true;
                 captive_flow_check_stage = 21u;
             } else if (!captive_continue_check_requested &&
@@ -10940,7 +10973,8 @@ int main(int argc, char *argv[]) {
             /* The input check exercises two extra real flights. Advance
              * their normal update budget without waiting for wall time. */
             if (captive_native_flow_check_requested && gs.mode == STATE_SPACE_FLIGHT &&
-                (captive_flow_check_stage == 231u || captive_flow_check_stage == 232u)) {
+                (captive_flow_check_stage == 231u || captive_flow_check_stage == 232u ||
+                 captive_flow_check_stage == 234u)) {
                 uint64_t now = SDL_GetTicks();
                 if (now >= 592u) captive_native_flight_update_ms = now - 592u;
             }
