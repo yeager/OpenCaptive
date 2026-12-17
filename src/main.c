@@ -9548,8 +9548,14 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 17u && droid_ui.entering_name) {
                 const char *name = captive_flow_check_names[captive_flow_check_droid];
+                const SDL_Keycode key[] = {SDLK_X};
+                const SDL_Keycode edit[] = {SDLK_BACKSPACE};
                 const SDL_Keycode submit[] = {SDLK_RETURN};
-                pushed = captive_flow_push_text(name) && captive_flow_push_keys(submit, 1u);
+                /* A physical key and its text event must enter one character.
+                 * Delete it before checking the final saved name. */
+                pushed = captive_flow_push_keys(key, 1u) && captive_flow_push_text("x") &&
+                    captive_flow_push_keys(edit, 1u) && captive_flow_push_text(name) &&
+                    captive_flow_push_keys(submit, 1u);
                 if (pushed) captive_flow_check_stage = 18u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 18u &&
