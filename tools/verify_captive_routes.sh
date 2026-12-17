@@ -13,6 +13,7 @@ cleanup() {
 }
 trap cleanup EXIT
 for route in 1 43 108 124; do
+    OPEN_CAPTIVE_VERIFY_SETUP_WALK=1 \
     OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR="$save_dir" \
     SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
         "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check "$route"

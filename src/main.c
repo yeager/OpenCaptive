@@ -2449,8 +2449,10 @@ static bool captive_native_terrain_reachable(const GameState *gs,
 /* Replay a static setup route with the normal movement and panel operations.
  * This search keeps actors at their initial positions and does not tick time. */
 static bool captive_check_setup_walk(const GameState *gs, const CreatureList *actors,
-                                     const PuzzleList *puzzles) {
-    if (!gs || !actors || !puzzles || gs->captive_gm_cx != 2u ||
+                                     const PuzzleList *level_puzzles) {
+    if (!gs || !actors || level_puzzles != &puzzles || gs->captive_gm_cx != 2u ||
+        gs->num_levels != 1 || gs->current_level != 0 ||
+        actors != &creatures ||
         gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
         gs->party_y < 0 || gs->party_y >= MAP_HEIGHT ||
         gs->captive_setup_x < 0 || gs->captive_setup_x >= MAP_WIDTH ||
@@ -2493,16 +2495,38 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     }
     for (int pos = goal; pos != start && length < MAP_WIDTH * MAP_HEIGHT;
          pos = parent[pos]) path[length++] = pos;
+    /* Input handling uses the live actor and puzzle lists. Restore both after
+     * the diagnostic handoff so the enclosing route check remains unchanged. */
+    CreatureList *saved_actors = malloc(sizeof(*saved_actors));
+    PuzzleList *saved_puzzles = malloc(sizeof(*saved_puzzles));
+    if (!saved_actors || !saved_puzzles) {
+        free(saved_actors); free(saved_puzzles); free(walk);
+        return false;
+    }
+    *saved_actors = creatures;
+    *saved_puzzles = puzzles;
     *walk = *gs;
     unsigned steps = length, opened = 0u;
     bool ok = true;
+    if (!length) {
+        SDL_Event enter = {0};
+        enter.type = SDL_EVENT_KEY_DOWN;
+        enter.key.key = SDLK_RETURN;
+        game_handle_input(walk, &enter, NULL);
+    }
     while (ok && length) {
         int pos = path[--length], x = pos % MAP_WIDTH, y = pos / MAP_WIDTH;
         int sx = x - walk->party_x, sy = y - walk->party_y;
         unsigned d = 0u;
         while (d < 4u && (dx[d] != sx || dy[d] != sy)) ++d;
         if (d == 4u) { ok = false; break; }
-        walk->party_dir = (Direction)d;
+        /* Turn through the same input handler used by the dungeon. */
+        SDL_Event input = {0};
+        input.type = SDL_EVENT_KEY_DOWN;
+        input.key.key = SDLK_D;
+        for (unsigned turns = 0u; walk->party_dir != (Direction)d && turns < 4u; ++turns)
+            game_handle_input(walk, &input, NULL);
+        if (walk->party_dir != (Direction)d) { ok = false; break; }
         if (!game_state_can_move_party(walk, sx, sy)) {
             MapCell *cell = &walk->levels[0].cells[y][x];
             if (captive_iris_is_locked(cell->type) && cell->captive_iris_index &&
@@ -2517,17 +2541,25 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
             } else if (game_state_captive_open_door(walk)) ++opened;
             else ok = false;
         }
-        if (ok) ok = game_state_move_party(walk, sx, sy);
+        if (ok) {
+            input.key.key = SDLK_W;
+            walk->move_cooldown = 0u; /* Advance the input repeat clock. */
+            game_handle_input(walk, &input, NULL);
+            if (walk->captive_gm_cx != 0u)
+                ok = walk->party_x == x && walk->party_y == y;
+            else
+                ok = length == 0u && pos == goal;
+        }
     }
     if (ok) {
-        CreatureList next_actors = *actors;
-        PuzzleList next_puzzles = *puzzles;
-        ok = game_state_captive_setup_pending(walk) &&
-            captive_native_advance_setup(walk, &next_actors, &next_puzzles, NULL) &&
-            walk->captive_gm_cx == 0u && walk->captive_runtime_active;
+        ok = walk->captive_gm_cx == 0u && walk->captive_runtime_active;
     }
     printf("Native point %u setup walk: %s (%u steps, %u openings)\n",
            gs->captive_route_index, ok ? "handoff passed" : "replay failed", steps, opened);
+    creatures = *saved_actors;
+    puzzles = *saved_puzzles;
+    free(saved_actors);
+    free(saved_puzzles);
     free(walk);
     return ok;
 }
