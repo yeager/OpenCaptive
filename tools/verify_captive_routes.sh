@@ -29,6 +29,10 @@ for route in 1 43 108 124; do
         "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check "$route")
     printf '%s\n' "$output"
     if [ "$route" = 1 ]; then
+        printf '%s\n' "$output" | grep -qF 'First-base dungeon abandonment verified' || {
+            echo 'Dungeon abandonment was not verified' >&2
+            exit 1
+        }
         printf '%s\n' "$output" | grep -Eq 'First-base live interior walk verified \([1-9][0-9]* steps, [1-9][0-9]* replans, [1-9][0-9]* ticks\)' || {
             echo 'Native live interior walk was not verified' >&2
             exit 1

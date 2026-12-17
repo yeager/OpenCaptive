@@ -1033,6 +1033,11 @@ that a subsequent LAND reconstructs the same route and entry.
 With the route save directory enabled, the check also saves the abandoned
 orbit through the navigation save path and verifies that loading retains
 the flight token and navigation snapshot without the dungeon.
+After the setup handoff, the same menu offers **Abandon dungeon** when
+the orbit token still matches the route. Selecting it discards the current
+dungeon on the next LAND. This is an explicit recovery option for an
+unsupported runtime event, and it does not advance the campaign. The
+first-base live walk verifies the transition after the setup handoff.
 
 The route diagnostic now checks static connectivity to the generated setup
 waypoint with indexed iris panels opened using their decoded sequences.
