@@ -243,7 +243,7 @@ static void write_test_u32_le(FILE *fp, uint32_t value) {
 }
 
 static void test_replay(void) {
-    ReplaySystem rs;
+    static ReplaySystem rs;
     replay_init(&rs);
 
     rs.recording = true;
@@ -255,7 +255,13 @@ static void test_replay(void) {
     assert(rs.count == 3);
 
     const char *path = "test_opencaptive_replay.ocrp";
+    const char *busy_path = "test_opencaptive_replay.ocrp.tmp.0";
+    FILE *busy = fopen(busy_path, "wbx");
+    assert(busy && fputc('X', busy) == 'X' && fclose(busy) == 0);
     assert(replay_save(&rs, path));
+    busy = fopen(busy_path, "rb");
+    assert(busy && fgetc(busy) == 'X' && fgetc(busy) == EOF && fclose(busy) == 0);
+    assert(remove(busy_path) == 0);
 
     FILE *header = fopen(path, "rb");
     assert(header);
@@ -267,7 +273,7 @@ static void test_replay(void) {
     assert(header_bytes[4] == 1 && header_bytes[5] == 0 &&
            header_bytes[6] == 0 && header_bytes[7] == 0);
 
-    ReplaySystem rs2;
+    static ReplaySystem rs2;
     replay_init(&rs2);
     assert(replay_load(&rs2, path));
     assert(rs2.count == 3);
@@ -295,7 +301,7 @@ static void test_replay(void) {
     write_test_u32_le(truncated, replay_count);
     assert(fclose(truncated) == 0);
 
-    ReplaySystem preserved;
+    static ReplaySystem preserved;
     replay_init(&preserved);
     preserved.seed = 0x12345678;
     preserved.count = 7;
@@ -321,7 +327,7 @@ static void test_replay(void) {
     assert(!replay_load(&preserved, path));
     assert(preserved.seed == 0x12345678 && preserved.count == 7);
 
-    ReplaySystem unordered_state;
+    static ReplaySystem unordered_state;
     replay_init(&unordered_state);
     unordered_state.count = 2;
     unordered_state.inputs[0].tick = 10;
