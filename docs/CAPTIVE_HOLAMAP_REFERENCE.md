@@ -1032,6 +1032,9 @@ visible when the animation finishes. Versions 13 and 14 remain readable.
 
 The local flow check saves during reveal, rebuilds the holomap, advances the
 restored animation and verifies the final discovery mask.
+Navigation input is held until the reveal completes. Save and load shortcuts
+remain available. The SDL flow check also sends a mouse-wheel event during
+the reveal and checks that the view stays unchanged.
 
 ### Saving during transit
 

@@ -8464,6 +8464,18 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                pushed = captive_flow_push_canvas_wheel(&renderer, 90.5f, 80.5f, 1.0f);
+                if (pushed) captive_flow_check_stage = 118u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 118u && gs.mode == STATE_HOLAMAP) {
+                if (captive_holamap.navigation.scale != captive_flow_before_browse.navigation.scale ||
+                    captive_holamap.navigation.x != captive_flow_before_browse.navigation.x ||
+                    captive_holamap.navigation.y != captive_flow_before_browse.navigation.y) {
+                    fprintf(stderr, "Navigation input changed the map during probe flight\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
                 captive_flow_check_stage = 116u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 116u && gs.mode == STATE_HOLAMAP &&
@@ -10002,7 +10014,13 @@ int main(int argc, char *argv[]) {
                 event = key;
             }
 
-            /* Live CAPPO sessions retain their own mouse input. */
+            /* Keep all navigation input out of the in-flight reveal, including
+             * wheel and drag handlers that run before the holomap switch.
+             * Disk shortcuts remain available for saving or loading. */
+            if (gs.mode == STATE_HOLAMAP && captive_native_reveal.active &&
+                !(event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
+                  (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)))
+                continue;
             if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
                 event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F6 &&
                 (gs.mode == STATE_HOLAMAP || gs.mode == STATE_SPACE_FLIGHT ||
@@ -11630,6 +11648,8 @@ int main(int argc, char *argv[]) {
             }
         }
         if (captive_native_reveal.active) {
+            native_map_drag.active = false;
+            native_pan_held = CAPTIVE_NAV_ACTION_NONE;
             if (gs.mode != STATE_HOLAMAP || gs.paused || captive_disk_dialog.open ||
                 native_navigation_focus_lost || native_navigation_minimized ||
                 runtime_popup.open)
