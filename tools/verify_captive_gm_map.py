@@ -74,7 +74,7 @@ def unpack_lzexe(packed):
     raise ValueError("unpacked module exceeds limit")
 
 
-def original_map_bytes(image, params, include_waypoint=False, include_links=False):
+def original_map_bytes(image, params, include_waypoint=False, include_links=False, include_boundary=False):
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
     from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS,
         UC_X86_REG_ES, UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_EFLAGS,
@@ -106,6 +106,8 @@ def original_map_bytes(image, params, include_waypoint=False, include_links=Fals
     if include_links:
         source = struct.unpack("<H", cpu.mem_read(work + 0x6DF0 + 13 * 2, 2))[0]
         result += (bytes(cpu.mem_read(work + source, 96)),)
+    if include_boundary:
+        result += (struct.unpack("<H", cpu.mem_read(work + 0x20, 2))[0],)
     return result
 
 

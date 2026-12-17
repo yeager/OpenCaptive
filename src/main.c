@@ -3414,6 +3414,12 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     if (ok) {
         ok = walk->captive_gm_cx == 0u && walk->captive_runtime_active;
     }
+    /* Check the dungeon before the abandonment check changes its mode. */
+    bool return_ok = true;
+    if (ok && live_walk && getenv("OPEN_CAPTIVE_VERIFY_RETURN_WALK")) {
+        return_ok = captive_check_phase_three_edge(walk, &creatures, &puzzles);
+        if (!return_ok) fprintf(stderr, "Native point %u return walk failed\n", gs->captive_route_index);
+    }
     if (ok && live_walk && captive_is_first_base_fixture(gs)) {
         CaptiveNavigationFlight flight = captive_native_flight;
         uint16_t target = captive_holamap.flight_target_index;
@@ -3441,17 +3447,13 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     if (live_walk && ok)
         printf("Native point %u live setup walk verified (%u ticks, %u replans)\n",
                gs->captive_route_index, live_ticks, replans);
-    if (ok && live_walk && getenv("OPEN_CAPTIVE_VERIFY_RETURN_WALK")) {
-        ok = captive_check_phase_three_edge(walk, &creatures, &puzzles);
-        if (!ok) fprintf(stderr, "Native point %u return walk failed\n", gs->captive_route_index);
-    }
     creatures = *saved_actors;
     puzzles = *saved_puzzles;
     free(walk_bridge);
     free(saved_actors);
     free(saved_puzzles);
     free(walk);
-    return ok;
+    return ok && return_ok;
 }
 
 /* Exercise the same native descriptor compositor used by the game with the

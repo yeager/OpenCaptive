@@ -7,6 +7,42 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--setup-facing")) {
+        static GameState gs;
+        for (unsigned facing = 0u; facing < 4u; ++facing) {
+            game_state_init(&gs, GAME_CAPTIVE, 1);
+            if (!game_state_new_captive_mission_at_landing(&gs, 1, 0, 0, 2, 0)) return 2;
+            gs.captive_route_index = 1u;
+            if (!game_state_relocate_party(&gs, gs.captive_setup_x, gs.captive_setup_y)) return 2;
+            gs.party_dir = (Direction)facing;
+            if (!game_state_captive_advance_setup(&gs)) return 2;
+            printf("%u\n", (unsigned)gs.party_dir);
+        }
+        return 0;
+    }
+    if (argc == 6 && !strcmp(argv[1], "--generated-boundary-steps")) {
+        uint16_t params[4];
+        for (unsigned i = 0u; i < 4u; ++i) {
+            char *end = NULL;
+            errno = 0;
+            unsigned long value = strtoul(argv[i + 2], &end, 0);
+            if (errno || !end || end == argv[i + 2] || *end || value > UINT16_MAX) return 2;
+            params[i] = (uint16_t)value;
+        }
+        static GameState gs;
+        game_state_init(&gs, GAME_CAPTIVE, 1);
+        if (!game_state_new_captive_mission_with_gm_params(
+                &gs, 1, params[0], params[1], params[2], params[3])) return 2;
+        gs.captive_runtime_active = 1u;
+        gs.captive_runtime.party_marker_underlay =
+            (gs.levels[0].cells[gs.party_y][gs.party_x].captive_code & 0x80u) != 0u;
+        static const int dx[] = {0, -1, 0, 1}, dy[] = {-1, 0, 1, 0};
+        printf("%d %d", gs.party_x, gs.party_y);
+        for (unsigned d = 0u; d < 4u; ++d)
+            printf(" %d", !game_state_can_move_party(&gs, dx[d], dy[d]));
+        putchar('\n');
+        return 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--setup-direct")) {
         static GameState gs;
         game_state_init(&gs, GAME_CAPTIVE, 1);

@@ -1043,6 +1043,14 @@ round trips. A party starting on the return edge is also required to leave
 and re-enter it. Some generated routes currently fail that extra requirement.
 The failure alone does not establish that immediate return is impossible.
 
+CAPPO's post-EXEC code at `0DBC` resets facing to south after each GM
+execution. Native setup handoffs now apply that reset. The local
+`verify_captive_boundary_steps.py` oracle checks the reset with four initial
+directions and compares boundary movement against CAPPO for supplied GM
+parameters. For the three failing return-walk routes, all four initial steps
+also fail in the original movement helper with fresh records. This comparison
+does not cover later runtime events or establish that the routes are playable.
+
 The first-base route check now dispatches the native right and up keys for
 the five locally observed DOS scan codes. It advances the movement cooldown
 between inputs and checks position and facing after each attempt, including

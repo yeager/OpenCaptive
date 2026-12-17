@@ -2889,7 +2889,7 @@ static void test_captive_setup_transition(void) {
     assert(game_state_captive_setup_pending(&gs));
     gs.party_dir = DIR_WEST;
     assert(game_state_captive_advance_setup(&gs));
-    assert(gs.party_dir == DIR_WEST);
+    assert(gs.party_dir == DIR_SOUTH);
     assert(gs.captive_gm_cx == 0u && gs.captive_route_index == 1u &&
            gs.droids[0].energy == 123 && gs.party_y == 0);
     assert(gs.levels[0].cells[gs.party_y][gs.party_x].flags & 0x80u);
