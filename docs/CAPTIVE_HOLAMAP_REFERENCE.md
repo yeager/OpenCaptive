@@ -742,12 +742,12 @@ another route, or needs an unsupported surface mode. The same status check
 controls LAND eligibility. The native route check covers mismatched routes
 and surface modes before entering the first base.
 
-The local 150-point audit passes four routes (1, 43, 108 and 124). Three
-marked routes (60, 128 and 140) require multiple-instance placement. Routes 68
-and 88 have no immediate usable passage, and route 136 allows a first step
-that leads to a dead end. The remaining 140 points have no landing marker.
-The audit checks save/load separately from onward movement. These results do
-not establish later campaign progression.
+The local 150-point audit covers ten marked routes. Routes 1, 43, 60,
+108, 124 and 128 pass the native landing, movement and save/load checks.
+Routes 68, 88 and 140 land and save without an immediate passage. Route
+136 permits a first step into a dead end and supports explicit recovery
+to orbit. The remaining 140 entries have no landing marker. These checks
+do not establish full campaign progression or original-runtime parity.
 
 GM iris records with source type 0415 and selector 1 are now marked as
 locked individually, including when a level contains several such records.

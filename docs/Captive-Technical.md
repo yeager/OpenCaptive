@@ -3719,15 +3719,17 @@ Point 108 contains a marked GM wall surface with an entity. The importer now
 preserves that surface as a wall while retaining the entity and its position
 through save/load. Rendering of such placements remains unverified.
 
-Points 68 and 88 have no currently walkable neighbor at the generated landing
-marker. LAND rejects these entries to prevent a trapped party. Points 60, 128
-and 140 still contain multi-instance groups that the current actor model
-cannot represent. Failed imports leave the current state unchanged. These
-checks do not establish full campaign parity.
+The current route audit loads and saves routes 60 and 128 with multiple-instance
+groups represented through the native runtime schedule. Route 140 lands and
+saves without an immediate passage. Routes 68 and 88 also land and save
+without an immediate passage. Route 136 permits a first step into a dead end
+and supports explicit recovery to orbit. These results establish native
+landing and save behavior, not original-runtime parity or onward campaign
+progression for those routes.
 
-The route checker reports the stage that rejected a landing. The local-data
-route verification script checks both supported routes and the expected
-rejection reasons for these unsupported cases.
+Run `CAPTIVE_EXHAUSTIVE_ROUTES=1 tools/verify_captive_routes.sh DATA_DIR BUILD_DIR`
+to audit all 150 Mission 0001 point-table entries. The script checks marked
+routes separately and verifies that unmarked routes cannot be selected.
 
 After deploying a probe, the native holomap focuses on the discovered marker
 using offsets reachable by the four-pixel pan controls. The native focus
