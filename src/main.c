@@ -112,6 +112,7 @@ static CaptiveCappoTransitTables captive_transit_tables;
 static bool captive_transit_tables_valid;
 static CaptiveCappoStartingEnergy captive_starting_energy[4];
 static bool captive_starting_energy_valid;
+static bool captive_audio_tables_ready;
 static int captive_probe_droid = -1;
 static int captive_probe_slot = -1;
 
@@ -792,6 +793,7 @@ static void captive_load_audio_tables(const DataVFS *vfs) {
             "d77feb1bf2a38474c77a9e5b169722439a003b78a61f442e1651525245800824",
             &driver_size);
         ready = captive_adlib_data_load(driver, driver_size);
+        captive_audio_tables_ready = ready;
         if (!ready)
             fprintf(stderr, "Local Captive AdLib driver unavailable; FM audio disabled.\n");
         free(driver);
@@ -6335,10 +6337,21 @@ static void captive_disk_select_slot(int slot) {
     }
 }
 
+static void captive_disk_feedback(void) {
+    if (captive_audio_tables_ready && !captive_live_session_active)
+        sfx_play(&sfx, SFX_BUTTON);
+}
+
+static void captive_disk_choose_slot(int slot) {
+    int previous = captive_disk_dialog.slot;
+    captive_disk_select_slot(slot);
+    if (captive_disk_dialog.slot != previous) captive_disk_feedback();
+}
+
 static void captive_disk_step_slot(int step) {
     int index = (captive_disk_dialog.slot + 1 + step) % 11;
     if (index < 0) index += 11;
-    captive_disk_select_slot(index - 1);
+    captive_disk_choose_slot(index - 1);
 }
 
 static void captive_disk_dialog_render(uint32_t *fb, int w, int h) {
@@ -10536,12 +10549,12 @@ int main(int argc, char *argv[]) {
                         case SDLK_DOWN: case SDLK_S: case SDLK_KP_2:
                             captive_disk_step_slot(1);
                             break;
-                        case SDLK_HOME: captive_disk_select_slot(-1); break;
-                        case SDLK_END: captive_disk_select_slot(9); break;
-                        case SDLK_0: captive_disk_select_slot(9); break;
+                        case SDLK_HOME: captive_disk_choose_slot(-1); break;
+                        case SDLK_END: captive_disk_choose_slot(9); break;
+                        case SDLK_0: captive_disk_choose_slot(9); break;
                         case SDLK_1: case SDLK_2: case SDLK_3: case SDLK_4: case SDLK_5:
                         case SDLK_6: case SDLK_7: case SDLK_8: case SDLK_9:
-                            captive_disk_select_slot((int)event.key.key - SDLK_1);
+                            captive_disk_choose_slot((int)event.key.key - SDLK_1);
                             break;
                         case SDLK_RETURN: case SDLK_KP_ENTER: confirm = true; break;
                         case SDLK_ESCAPE: cancel = true; break;
@@ -10562,7 +10575,7 @@ int main(int argc, char *argv[]) {
                     else if (event.button.button == SDL_BUTTON_LEFT &&
                              window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y)) {
                         if (x >= 50 && x < 155 && y >= 35 && y < 167) {
-                            captive_disk_select_slot((int)(y - 35) / 12 - 1);
+                            captive_disk_choose_slot((int)(y - 35) / 12 - 1);
                             confirm = event.button.clicks >= 2;
                         } else if (x >= 165 && x < 268 && y >= 118 && y < 134)
                             confirm = true;
@@ -10575,9 +10588,11 @@ int main(int argc, char *argv[]) {
                 if (confirm && captive_disk_dialog.saving && captive_disk_dialog.slot_exists &&
                     !overwrite_approved) {
                     captive_disk_dialog.confirm_overwrite = true;
+                    captive_disk_feedback();
                     continue;
                 }
                 if (!confirm && !cancel) continue;
+                captive_disk_feedback();
                 captive_disk_dialog.open = false;
                 captive_disk_wheel_remainder = 0.0f;
                 gs.paused = false;
@@ -10621,6 +10636,7 @@ int main(int argc, char *argv[]) {
                     captive_disk_wheel_remainder = 0.0f;
                     captive_disk_dialog.saving = shortcut == SDLK_F5;
                     captive_disk_select_slot(quicksave_slot);
+                    captive_disk_feedback();
                     native_pan_held = CAPTIVE_NAV_ACTION_NONE;
                     native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
                     gs.paused = true;

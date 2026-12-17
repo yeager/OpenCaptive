@@ -22,9 +22,10 @@ voices, bounded opcode execution, key-on/key-off handling, patch loading and
 per-tick timing. `sfx_play()` starts a mapped sequence and `sfx_update()` mixes
 its output into the SDL audio stream.
 
-The original SFX data is embedded only after its provenance has been recorded
-in the source comments; no user-supplied game-data scan is required for this
-subsystem. The implementation is not claimed to be cycle-exact OPL2 hardware,
+The runtime loads SFX tables from the locally authenticated AdLib driver.
+The native save dialog uses the UI feedback sound when opening, changing a
+slot or confirming an action. Feedback is silent when the driver is absent
+or sound effects are disabled. The implementation is not claimed to be cycle-exact OPL2 hardware,
 but the test suite verifies that every sequence starts and that representative
 sequences produce non-zero audio.
 
