@@ -1169,3 +1169,8 @@ and 23 become 20 and 21 respectively, preserving the marker bit. The
 local return-clock verifier compares all 256 byte values with CAPPO while
 intercepting drawing and interaction callbacks. The subsequent 6EA3
 interaction and the original scrolling composition remain unverified.
+
+The return-edge check rejects phase 4 even when the setup waypoint has
+already been visited. This follows the 4520 phase gate and prevents an
+immediate second return during reentry. A game-state regression test covers
+the visited waypoint and the dirty flag.

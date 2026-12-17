@@ -362,6 +362,9 @@ bool game_state_captive_near_landing(const GameState *gs) {
 bool game_state_captive_return_ready(const GameState *gs) {
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
         gs->current_level != 0) return false;
+    /* CAPPO 4520 rejects the return edge during phase 4 reentry. */
+    if (gs->captive_runtime_active && gs->captive_runtime.return_clock.phase == 4u)
+        return false;
     /* Phase 3 is entered by the setup handoff and can reach the return edge. */
     if (gs->captive_gm_cx == 0u) return gs->captive_route_index != 0u;
     if (gs->captive_gm_cx != 2u) return false;

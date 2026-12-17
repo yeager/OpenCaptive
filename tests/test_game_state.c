@@ -2693,6 +2693,11 @@ static void test_captive_return_requires_waypoint(void) {
     assert(!game_state_captive_mark_return_edge(gs));
     assert(gs->captive_runtime.navigation_dirty == 0u);
     gs->party_dir = DIR_NORTH;
+    gs->captive_runtime.return_clock.phase = 4u;
+    assert(!game_state_captive_return_ready(gs));
+    assert(!game_state_captive_mark_return_edge(gs));
+    assert(gs->captive_runtime.navigation_dirty == 0u);
+    gs->captive_runtime.return_clock.phase = 0u;
     gs->paused = true;
     assert(!game_state_captive_mark_return_edge(gs));
     gs->paused = false;
