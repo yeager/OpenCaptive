@@ -1,0 +1,13 @@
+#include "captive_landing_event.h"
+#include <string.h>
+
+bool captive_landing_event_password(CaptiveLandingEventState *state,
+    const CaptivePasswordTables *tables, uint16_t seed, uint16_t index,
+    bool alternate, const char *entered) {
+    unsigned record;
+    char expected[CAPTIVE_PASSWORD_CAPACITY];
+    if (!entered || !captive_landing_event_prepare(state, &record) ||
+        !captive_password_generate(tables, seed, index, alternate, expected) ||
+        strcmp(expected, entered) != 0) return false;
+    return captive_landing_event_commit(state, true);
+}

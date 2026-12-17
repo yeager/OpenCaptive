@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
+#include "captive_password.h"
 
 /* CAPPO's dungeon cell-0x2E interaction uses a position word and two
  * records. These are runtime words, not inferred map coordinates. */
@@ -28,6 +29,11 @@ bool captive_landing_event_prepare(const CaptiveLandingEventState *state,
 /* Apply the 7811 branch only after the caller has resolved the dialog.
  * The caller must handle the subsequent 71A1 boundary. */
 bool captive_landing_event_commit(CaptiveLandingEventState *state, bool confirmed);
+/* Compare the entered text with the generated password before committing.
+ * The caller supplies the authenticated seed, index and helper entry mode. */
+bool captive_landing_event_password(CaptiveLandingEventState *state,
+    const CaptivePasswordTables *tables, uint16_t seed, uint16_t index,
+    bool alternate, const char *entered);
 
 /* CAPPO 7855 scans nine position words before opening its selection dialog.
  * The returned selection is one-based. The caller owns the dialog and its

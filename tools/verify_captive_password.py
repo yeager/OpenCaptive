@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Compare password generation with local CAPPO B6D2/B6D6 in Unicorn."""
+import argparse
+from pathlib import Path
+import random
+import struct
+import subprocess
+from verify_captive_gm_map import unpack_lzexe
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('cappo_exe', type=Path)
+    parser.add_argument('native_helper', type=Path)
+    args = parser.parse_args()
+    from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
+    from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CX, UC_X86_REG_CS,
+        UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS, UC_X86_REG_SP,
+        UC_X86_REG_IP, UC_X86_REG_EFLAGS)
+
+    image = unpack_lzexe(args.cappo_exe.read_bytes())
+    if image[0xb6d2:0xb6dc] != bytes.fromhex('33dbeb05d1e1bbffff91'):
+        raise ValueError('unexpected helper')
+    base = 0xe3f * 16
+    offsets = (0xbf0f, 0xbf4f, 0xbf2f, 0xbf8f)
+    tables = b''.join(image[base + offset:base + offset + 64] for offset in offsets)
+    if len(tables) != 256 or image[0xb6dc:0xb6df] != bytes.fromhex('bde505'):
+        raise ValueError('unexpected helper or truncated tables')
+    rng = random.Random(0xb6d2)
+    cases = [(seed, index, mode) for seed in (0, 1, 65535)
+             for index in (0, 1, 32768, 65535) for mode in (0, 1)]
+    cases += [(rng.randrange(65536), rng.randrange(65536), rng.randrange(2)) for _ in range(1000)]
+    data = tables + ''.join(f'{a} {b} {c}\n' for a, b, c in cases).encode()
+    lines = subprocess.check_output([str(args.native_helper.resolve())], input=data).splitlines()
+    if len(lines) != len(cases):
+        raise ValueError('unexpected native result count')
+    cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+    cpu.mem_map(0, 0x200000)
+    cpu.mem_write(0x10000, image)
+    cpu.mem_write(0x30000, image[base:base + 0x10000])
+    for reg, value in ((UC_X86_REG_CS, 0x1000), (UC_X86_REG_DS, 0x3000),
+                       (UC_X86_REG_ES, 0x3000), (UC_X86_REG_SS, 0x9000)):
+        cpu.reg_write(reg, value)
+    differences = 0
+    for (seed, index, mode), line in zip(cases, lines):
+        cpu.reg_write(UC_X86_REG_AX, seed)
+        cpu.reg_write(UC_X86_REG_CX, index)
+        cpu.reg_write(UC_X86_REG_SP, 0xfffc)
+        cpu.reg_write(UC_X86_REG_EFLAGS, 2)
+        cpu.mem_write(0x9fffc, struct.pack('<H', 0x7000))
+        cpu.emu_start(0x10000 + (0xb6d6 if mode else 0xb6d2), 0x17000, count=500)
+        if cpu.reg_read(UC_X86_REG_IP) != 0x7000:
+            raise ValueError('original helper did not return')
+        expected = bytes(cpu.mem_read(0x30000 + 0xbef9, 20)).split(b'\0', 1)[0]
+        actual = bytes.fromhex(line.decode()).split(b'\0', 1)[0]
+        differences += actual != expected
+    print(f'Password cases={len(cases)}, differences={differences}')
+    return int(differences != 0)
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

@@ -1512,3 +1512,16 @@ pending selection. Escape cancels it. The item stays in its original slot
 until the destination is accepted. On the Holamap, P selects a carried probe
 and Tab cycles through available probes before the map click launches it.
 Acquisition from an authentic base computer remains unverified.
+
+### Password generation
+
+The native B6D2/B6D6 helper derives the text fragments from four tables read
+from the authenticated local CAPPO load module. The alternate entry doubles
+its index before the word-sized mixing. A local Unicorn comparison checks
+1,024 seed/index/entry combinations with zero differences.
+
+This establishes the password generator. The live source of the two computer
+positions, the selected password inputs and the probe transfer still need
+verification before the generator can be connected to the dungeon interaction.
+Run `python3 tools/verify_captive_password.py LOCAL_CAPPO_EXE BUILD_DIR/captive_password_fingerprint`
+with Unicorn installed. The verifier keeps the original module in memory.
