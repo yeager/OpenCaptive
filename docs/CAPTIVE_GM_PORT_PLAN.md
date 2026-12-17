@@ -814,3 +814,17 @@ An event returns its group and placement results for handling before the scan
 resumes. Tests cover event suspension, resumption and rollback with synthetic
 inputs. The bridge is available to the game loop once authentic initialization
 and event handling are connected.
+
+### Runtime level initialization
+
+The runtime can initialize from the authenticated module's boot words and
+4B83 slot layout. A subsequent level handoff retains the shared clocks and
+slot cursor while clearing the slots and replacing the group schedule.
+The scan-start dispatch state now follows 5063..506E, retaining the previous
+attention bit. The local oracle checks all 256 state bytes and the slot reset.
+
+Cold-start values do not reconstruct random draws from an earlier navigation
+session. Live handoffs must carry their current state. The runtime also handles
+the no-effect 9853 path directly. For an effect it returns the proposed cell
+change in the step, which the caller must apply before acknowledging it.
+Placement writes also require an external handler.

@@ -203,3 +203,13 @@ bool captive_cappo_placement_write_group(
     *writes = result;
     return true;
 }
+
+bool captive_cappo_placement_reset(CaptiveCappoPlacementSlots *slots,
+                                    uint16_t cursor) {
+    if (!slots || cursor >= sizeof(slots->slots) || (cursor & 7u)) return false;
+    memset(slots->slots, 0, sizeof(slots->slots));
+    for (size_t i = 0u; i < sizeof(slots->slots); i += 8u)
+        slots->slots[i] = slots->slots[i + 1u] = 0x88u;
+    slots->cursor = cursor;
+    return true;
+}

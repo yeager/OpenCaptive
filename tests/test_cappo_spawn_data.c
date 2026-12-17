@@ -14,6 +14,14 @@ int main(void) {
     assert(special_result.cell == 0x24u && special_result.action == CAPTIVE_SPECIAL_EFFECT_THEN_RECHECK);
     special_result = captive_spawn_special_begin(0u, 0x20u, 0x24u, 0u);
     assert(special_result.action == CAPTIVE_SPECIAL_RETURN);
+    CaptiveCappoPlacementSlots reset_slots;
+    assert(captive_cappo_placement_reset(&reset_slots, 24u));
+    assert(reset_slots.cursor == 24u);
+    for (size_t i = 0; i < sizeof(reset_slots.slots); ++i)
+        assert(reset_slots.slots[i] == ((i % 8u < 2u) ? 0x88u : 0u));
+    assert(!captive_cappo_placement_reset(&reset_slots, 1u));
+    for (unsigned i = 0; i < 256u; ++i)
+        assert(captive_spawn_dispatch_scan_begin((uint8_t)i) == (i >> 7u));
     CaptiveSpawnClock clock = {.random_word = 0u, .latched_word = 123u};
     captive_spawn_schedule_begin(&clock);
     assert(clock.random_word == 0x29u && clock.active_word == 123u);

@@ -16,8 +16,44 @@ bool captive_dungeon_runtime_init(CaptiveDungeonRuntime *r,
     return true;
 }
 
+static uint16_t module_word(const uint8_t *module, size_t offset) {
+    const uint8_t *p = module + 0x0E3Fu * 16u + offset;
+    return (uint16_t)(p[0] | ((uint16_t)p[1] << 8u));
+}
+
+bool captive_dungeon_runtime_cold_start(CaptiveDungeonRuntime *r,
+    const CaptiveGmWork *generated, const uint8_t *module, size_t size) {
+    if (!r || !module || size < 0x0E3Fu * 16u + 0x9310u) return false;
+    CaptiveSpawnClock clock = {
+        module_word(module, 0x9308u), module_word(module, 0x930au),
+        module_word(module, 0x930eu), module_word(module, 0x930cu),
+        module_word(module, 0x5e8cu)
+    };
+    CaptiveCappoPlacementSlots slots;
+    if (!captive_cappo_placement_reset(&slots, module_word(module, 0x5ff5u)))
+        return false;
+    return captive_dungeon_runtime_init(r, generated, clock, &slots,
+        module_word(module, 0x8d8bu), module[0x0E3Fu * 16u + 0x5d13u]);
+}
+
+bool captive_dungeon_runtime_enter_level(CaptiveDungeonRuntime *r,
+    const CaptiveGmWork *generated) {
+    if (!r || !r->schedule.valid || r->schedule.scanning || r->event_pending)
+        return false;
+    CaptiveDungeonRuntime next;
+    CaptiveCappoPlacementSlots slots;
+    if (!captive_cappo_placement_reset(&slots, r->slots.cursor) ||
+        !captive_dungeon_runtime_init(&next, generated, r->schedule.clock,
+            &slots, r->selector_random, r->dispatch_state)) return false;
+    *r = next;
+    return true;
+}
+
 bool captive_dungeon_runtime_begin(CaptiveDungeonRuntime *r) {
-    return r && !r->event_pending && captive_dungeon_schedule_begin(&r->schedule);
+    if (!r || r->event_pending || !captive_dungeon_schedule_begin(&r->schedule))
+        return false;
+    r->dispatch_state = captive_spawn_dispatch_scan_begin(r->dispatch_state);
+    return true;
 }
 
 bool captive_dungeon_runtime_acknowledge(CaptiveDungeonRuntime *r) {
@@ -46,7 +82,20 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
             &r->selector_random, &r->dispatch_state, &r->slots, instances,
             capacity, &next.writes, &next.dispatch))
         return CAPTIVE_RUNTIME_INVALID;
-    bool event = next.dispatch.boundary == CAPTIVE_SPAWN_SPECIAL;
+    bool event = next.writes.written != 0u;
+    if (next.dispatch.boundary == CAPTIVE_SPAWN_SPECIAL) {
+        size_t at = (size_t)(next.group.packed_position >> 8u) * 64u +
+                    (uint8_t)next.group.packed_position;
+        if (at >= map_size) return CAPTIVE_RUNTIME_INVALID;
+        /* 9463 clears the pending byte before entering the group. */
+        next.special = captive_spawn_special_begin(next.group.packed_position,
+            next.group.header_bytes[1], map[at], 0u);
+        next.has_special = true;
+        next.group.header_bytes[1] = next.special.group_flags;
+        work->b[next.group.record_offset + 5u] = next.special.group_flags;
+        /* The caller applies the proposed cell change with the effect. */
+        event = next.special.action != CAPTIVE_SPECIAL_RETURN;
+    }
     if (next.dispatch.boundary == CAPTIVE_SPAWN_PLACE) {
         for (size_t i = 0u; i < next.group.instance_count; ++i)
             if (instances[i].special_path) event = true;

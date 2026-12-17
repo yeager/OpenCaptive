@@ -12,7 +12,7 @@ from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_SI,
                               UC_X86_REG_DX, UC_X86_REG_IP, UC_X86_REG_BP,
                               UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_AX,
                               UC_X86_REG_BX, UC_X86_REG_CX, UC_X86_REG_DI,
-                              UC_X86_REG_FLAGS, UC_X86_REG_DX, UC_X86_REG_CX)
+                              UC_X86_REG_FLAGS, UC_X86_REG_DX, UC_X86_REG_CX, UC_X86_REG_ES)
 
 
 class Input(c.Structure):
@@ -53,6 +53,45 @@ class Update(c.Structure):
 class Clock(c.Structure):
     _fields_ = [(name, c.c_uint16) for name in
                 ("random_word", "rotated_word", "latched_word", "active_word", "mode_word")]
+
+
+class PlacementSlots(c.Structure):
+    _fields_ = [("slots", c.c_uint8 * 256), ("cursor", c.c_uint16)]
+
+
+def compare_scan_initialization(module, library):
+    begin = library.captive_spawn_dispatch_scan_begin
+    begin.argtypes, begin.restype = [c.c_uint8], c.c_uint8
+    reset = library.captive_cappo_placement_reset
+    reset.argtypes, reset.restype = [c.POINTER(PlacementSlots), c.c_uint16], c.c_bool
+    cs, ds = 0x1000, 0x1e3f
+    for state in range(256):
+        cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+        cpu.mem_map(0, 0x100000)
+        cpu.mem_write(cs * 16, module)
+        cpu.mem_write(ds * 16 + 0x5d13, bytes((state,)))
+        cpu.reg_write(UC_X86_REG_CS, cs)
+        cpu.reg_write(UC_X86_REG_DS, ds)
+        def hook(machine, address, _size, _user):
+            if address == cs * 16 + 0x5071:
+                machine.emu_stop()
+        cpu.hook_add(UC_HOOK_CODE, hook)
+        cpu.emu_start(cs * 16 + 0x5063, 0, count=20)
+        assert cpu.mem_read(ds * 16 + 0x5d13, 1)[0] == begin(state)
+    slots = PlacementSlots()
+    assert reset(c.byref(slots), 24)
+    cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+    cpu.mem_map(0, 0x100000)
+    cpu.mem_write(cs * 16, module)
+    for reg, value in ((UC_X86_REG_CS, cs), (UC_X86_REG_DS, ds),
+                       (UC_X86_REG_ES, ds)):
+        cpu.reg_write(reg, value)
+    def hook_reset(machine, address, _size, _user):
+        if address == cs * 16 + 0x4c01:
+            machine.emu_stop()
+    cpu.hook_add(UC_HOOK_CODE, hook_reset)
+    cpu.emu_start(cs * 16 + 0x4be3, 0, count=500)
+    assert bytes(cpu.mem_read(ds * 16 + 0x5ef5, 256)) == bytes(slots.slots)
 
 
 class Proximity(c.Structure):
@@ -549,6 +588,7 @@ def main():
         compare_edge_steps(module, native)
         compare_updates(module, native)
         compare_scheduler(module, native)
+        compare_scan_initialization(module, native)
         compare_special(module, native)
         compare_direction_change(module, native)
         compare_proximity(module, native)

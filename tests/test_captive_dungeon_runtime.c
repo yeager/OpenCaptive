@@ -21,6 +21,8 @@ static void test_game_state_bridge(void) {
         work->b[at + 6u] = 1u;
         work->b[at + 7u] = 0u;
         work->b[at + 8u] = 7u;
+        size_t pos = groups[i].packed_position;
+        work->b[CAPTIVE_GM_OUTPUT_MAP + (pos >> 8u) * 64u + (pos & 255u)] = 0x22u;
     }
     gs->game_type = GAME_CAPTIVE;
     gs->num_levels = 1;
@@ -58,8 +60,39 @@ static void test_game_state_bridge(void) {
     free(module); free(work); free(bridge); free(gs);
 }
 
+static void test_level_initialization(void) {
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    size_t base = 0x0e3fu * 16u, size = base + 0x9400u;
+    uint8_t *module = calloc(size, 1u);
+    assert(work && module);
+    captive_gm_generate(work, 1u, 0u, 0u, 0u);
+    module[base + 0x9308u] = 42u;
+    module[base + 0x8d8bu] = 17u;
+    module[base + 0x5ff5u] = 24u;
+    module[base + 0x5d13u] = 0x80u;
+    CaptiveDungeonRuntime runtime;
+    assert(!captive_dungeon_runtime_cold_start(&runtime, work, module, base + 0x9300u));
+    assert(captive_dungeon_runtime_cold_start(&runtime, work, module, size));
+    assert(runtime.schedule.clock.random_word == 42u && runtime.selector_random == 17u &&
+           runtime.slots.cursor == 24u && runtime.dispatch_state == 0x80u);
+    assert(captive_dungeon_runtime_begin(&runtime));
+    assert(runtime.dispatch_state == 1u);
+    assert(!captive_dungeon_runtime_enter_level(&runtime, work));
+    runtime.schedule.scanning = false;
+    runtime.slots.slots[0] = 0u;
+    runtime.slots.cursor = 40u;
+    uint16_t random_word = runtime.schedule.clock.random_word;
+    captive_gm_generate(work, 2u, 0u, 2u, 0u);
+    assert(captive_dungeon_runtime_enter_level(&runtime, work));
+    assert(runtime.schedule.clock.random_word == random_word &&
+           runtime.selector_random == 17u && runtime.slots.cursor == 40u &&
+           runtime.slots.slots[0] == 0x88u && runtime.slots.slots[1] == 0x88u);
+    free(module); free(work);
+}
+
 int main(void) {
     test_game_state_bridge();
+    test_level_initialization();
     CaptiveGmWork *work = malloc(sizeof(*work));
     uint8_t *module = calloc(0x19000u, 1u);
     assert(work && module);
@@ -74,6 +107,8 @@ int main(void) {
         work->b[at + 6u] = 1u;
         work->b[at + 7u] = 0u;
         work->b[at + 8u] = 7u;
+        size_t pos = groups[i].packed_position;
+        work->b[CAPTIVE_GM_OUTPUT_MAP + (pos >> 8u) * 64u + (pos & 255u)] = 0x22u;
     }
     CaptiveCappoPlacementSlots slots;
     memset(&slots, 0xff, sizeof(slots));
@@ -95,7 +130,9 @@ int main(void) {
         assert(result == CAPTIVE_RUNTIME_EVENT);
         uint8_t snapshot[CAPTIVE_DUNGEON_RECORD_CAPACITY + 300u];
         assert(!captive_dungeon_runtime_encode(&runtime, snapshot, sizeof(snapshot)));
-        assert(step.dispatch.boundary == CAPTIVE_SPAWN_SPECIAL);
+        assert(step.dispatch.boundary == CAPTIVE_SPAWN_SPECIAL && step.has_special &&
+               step.special.action == CAPTIVE_SPECIAL_EFFECT_THEN_FINALIZE &&
+               step.special.cell == 0x20u);
         assert(step.group.record_offset == groups[events].record_offset);
         assert(captive_dungeon_runtime_next(&runtime, module, 0x19000u, work,
             work->b + CAPTIVE_GM_OUTPUT_MAP, 2048u, 20u, 10u, 0u,

@@ -29,13 +29,22 @@ typedef struct {
     CaptiveCappoPlacementWrites writes;
     CaptiveSpawnPositionResult position;
     CaptiveSpawnUpdate motion;
-    bool has_motion;
+    CaptiveSpawnSpecial special;
+    bool has_motion, has_special;
 } CaptiveDungeonRuntimeStep;
 
 bool captive_dungeon_runtime_init(CaptiveDungeonRuntime *runtime,
     const CaptiveGmWork *generated, CaptiveSpawnClock clock,
     const CaptiveCappoPlacementSlots *slots, uint16_t selector_random,
     uint8_t dispatch_state);
+/* Initialize from the authenticated load image's boot values. Live values
+ * should be supplied to init when a prior CAPPO session is available. */
+bool captive_dungeon_runtime_cold_start(CaptiveDungeonRuntime *runtime,
+    const CaptiveGmWork *generated, const uint8_t *module, size_t module_size);
+/* CAPPO C9D9 calls 4B83 on each level handoff. Retain the shared clocks and
+ * ring cursor while replacing the group records and clearing the slots. */
+bool captive_dungeon_runtime_enter_level(CaptiveDungeonRuntime *runtime,
+    const CaptiveGmWork *generated);
 bool captive_dungeon_runtime_begin(CaptiveDungeonRuntime *runtime);
 /* Call only after the external effect has been applied. */
 bool captive_dungeon_runtime_acknowledge(CaptiveDungeonRuntime *runtime);

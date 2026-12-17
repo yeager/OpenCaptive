@@ -79,6 +79,11 @@ typedef struct {
     uint16_t cursor;
 } CaptiveCappoPlacementSlots;
 
+/* CAPPO 4B83 clears each slot to 8888/0000/0000/0000. The ring
+ * cursor survives a level change and is supplied as a byte offset. */
+bool captive_cappo_placement_reset(CaptiveCappoPlacementSlots *slots,
+                                    uint16_t cursor);
+
 /* Returns false when all slots are occupied or arguments are invalid.
  * A full scan advances the cursor as in CAPPO. */
 bool captive_cappo_placement_write(CaptiveCappoPlacementSlots *slots,

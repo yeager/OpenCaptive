@@ -9,6 +9,10 @@ static uint16_t rotate_right(uint16_t value, unsigned count) {
     return (uint16_t)((value >> count) | ((uint32_t)value << (16u - count)));
 }
 
+uint8_t captive_spawn_dispatch_scan_begin(uint8_t previous_state) {
+    return (previous_state & 0x80u) ? 1u : 0u;
+}
+
 void captive_spawn_schedule_begin(CaptiveSpawnClock *clock) {
     if (!clock) return;
     clock->random_word = (uint16_t)((uint32_t)clock->random_word * 0x5E5u + 0x29u);

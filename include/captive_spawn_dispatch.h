@@ -141,6 +141,9 @@ typedef enum {
     CAPTIVE_SCHEDULE_INVALID = -1, CAPTIVE_SCHEDULE_DONE, CAPTIVE_SCHEDULE_DUE
 } CaptiveSpawnScheduleResult;
 
+/* CAPPO 5063..506E retains only the previous attention bit at scan start. */
+uint8_t captive_spawn_dispatch_scan_begin(uint8_t previous_state);
+
 /* CAPPO 9412..9435 advances the shared clock once per scan. */
 void captive_spawn_schedule_begin(CaptiveSpawnClock *clock);
 
