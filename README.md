@@ -216,6 +216,10 @@ cmake --build build-sanitize -j4
 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build-sanitize --output-on-failure
 ```
 
+For a local native-flow check, pass the game-data directory and build directory
+to `tools/verify_captive_local_flow.py`. Use `--timeout 600` for slower builds.
+The timeout applies to each process and its failure stage is included in the report.
+
 ## Running
 
 For the repeatable Captive DOSBox-X startup and troubleshooting procedure, see

@@ -12,7 +12,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data_dir", type=Path)
     parser.add_argument("build_dir", type=Path)
+    parser.add_argument("--timeout", type=int, default=240, metavar="SECONDS",
+                        help="time limit per game process (1–3600 seconds)")
     args = parser.parse_args()
+    if not 1 <= args.timeout <= 3600:
+        parser.error("--timeout must be between 1 and 3600 seconds")
     data = args.data_dir.resolve(strict=True)
     build = args.build_dir.resolve(strict=True)
     executable = build / ("opencaptive.exe" if os.name == "nt" else "opencaptive")
@@ -33,7 +37,8 @@ def main():
             profile = root / ("native" if name == "native flow" else "transit")
             profile.mkdir()
             env = dict(base_env, HOME=str(profile), OPEN_CAPTIVE_SAVE_DIR=str(profile),
-                       OPEN_CAPTIVE_ISOLATED_FLOW_CHECK="1")
+                       OPEN_CAPTIVE_ISOLATED_FLOW_CHECK="1",
+                       OPEN_CAPTIVE_FLOW_TIMEOUT_SECONDS=str(args.timeout))
             for option, transit in checks:
                 if transit:
                     env["OPEN_CAPTIVE_TRANSIT_CHECK"] = "1"
@@ -42,13 +47,16 @@ def main():
                     result = subprocess.run(
                         [str(executable), "--data", str(data), option], env=env,
                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                        text=True, timeout=240, check=False)
+                        text=True, timeout=args.timeout + 30, check=False)
                 except subprocess.TimeoutExpired:
                     print(f"{name} timed out")
                     return 1
                 if result.returncode:
                     print(f"{name} failed with exit status {result.returncode}")
-                    print("\n".join(result.stdout.splitlines()[-12:]))
+                    lines = result.stdout.splitlines()
+                    errors = [line for line in lines if any(word in line.lower() for word in
+                              ("sanitizer", "runtime error", "timed out", "failed", "could not"))]
+                    print("\n".join(dict.fromkeys(errors + lines[-12:])))
                     return 1
     print("Native flow and transit restart verified; temporary saves removed.")
     return 0

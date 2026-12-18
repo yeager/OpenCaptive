@@ -9065,6 +9065,14 @@ int main(int argc, char *argv[]) {
     uint8_t captive_flow_saved_focus = 0u;
     static uint32_t captive_flow_pause_frame[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
     uint64_t captive_flow_check_start_ms = SDL_GetTicks();
+    uint64_t captive_flow_timeout_ms = 120000u;
+    const char *flow_timeout = getenv("OPEN_CAPTIVE_FLOW_TIMEOUT_SECONDS");
+    if (flow_timeout && *flow_timeout) {
+        char *end = NULL;
+        unsigned long seconds = strtoul(flow_timeout, &end, 10);
+        if (end != flow_timeout && !*end && seconds >= 1u && seconds <= 3600u)
+            captive_flow_timeout_ms = (uint64_t)seconds * 1000u;
+    }
     uint64_t captive_flow_check_cancel_start_ms = 0u;
     uint32_t captive_flow_popup_tick = 0u;
     uint32_t captive_flow_resume_tick = 0u;
@@ -9121,7 +9129,7 @@ int main(int argc, char *argv[]) {
         if (captive_native_flow_check_requested ||
             captive_continue_check_requested) {
             uint64_t elapsed = frame_started - captive_flow_check_start_ms;
-            if (elapsed > 120000u) {
+            if (elapsed > captive_flow_timeout_ms) {
                 fprintf(stderr, "Native Captive flow check timed out at stage %u\n",
                         captive_flow_check_stage);
                 exit_status = 1;
