@@ -9200,7 +9200,8 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
-                pushed = captive_flow_push_canvas_click(&renderer, 80.5f, 90.5f);
+                const SDL_Keycode keys[] = {SDLK_SPACE};
+                pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 114u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 114u && gs.mode == STATE_HOLAMAP) {
@@ -12569,6 +12570,20 @@ int main(int argc, char *argv[]) {
                                     holamap_apply_navigation_action(
                                         &captive_holamap, CAPTIVE_NAV_ACTION_RIGHT);
                                 break;
+                            case SDLK_SPACE:
+                                if (!captive_live_session_active && !event.key.repeat &&
+                                    captive_probe_droid >= 0) {
+                                    /* The fixed holomap cursor is at (75,91). */
+                                    if (captive_native_drop_probe(&gs, &captive_holamap,
+                                            (unsigned)captive_probe_droid, (unsigned)captive_probe_slot,
+                                            75, 91)) {
+                                        captive_show_notice(_("Probe launched"), 0xFFFFFF44);
+                                        captive_probe_droid = captive_probe_slot = -1;
+                                    } else
+                                        captive_show_notice(_("Cannot reveal a base here. Probe retained."),
+                                                            0xFFFFAA44);
+                                }
+                                break;
                             case SDLK_KP_7:
                                 (void)captive_holamap_orbit(&gs);
                                 break;
@@ -14092,7 +14107,7 @@ int main(int argc, char *argv[]) {
                 if (captive_probe_droid >= 0) {
                     char probe_hint[80];
                     snprintf(probe_hint, sizeof(probe_hint),
-                             _("Droid %d slot %d: Tab select, click drop, Esc cancel"),
+                             _("Droid %d slot %d: Tab select, Space/click drop, Esc cancel"),
                              captive_probe_droid + 1, captive_probe_slot + 1);
                     draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                                   CAPTIVE_ORIGINAL_HEIGHT, 179,
