@@ -9101,6 +9101,8 @@ int main(int argc, char *argv[]) {
     bool native_wait_for_key_release = false;
     bool native_navigation_focus_lost = false;
     bool native_navigation_minimized = false;
+    uint64_t native_probe_focus_check_ms = 0u;
+    CaptiveNavigationReveal native_probe_focus_before = {0};
     float native_mouse_turn_remainder = 0.0f;
     HolamapDrag native_map_drag = {0};
     GameStateMode native_map_drag_mode = STATE_HOLAMAP;
@@ -9405,12 +9407,42 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
-                pushed = captive_flow_push_canvas_wheel(&renderer, 90.5f, 80.5f, 1.0f);
+                /* Simulate a host suspension with both focus events queued
+                 * before another frame can update the reveal clock. */
+                native_probe_focus_check_ms = SDL_GetTicks();
+                native_probe_focus_before = captive_native_reveal;
+                captive_reveal_update_ms = native_probe_focus_check_ms > 1000u
+                    ? native_probe_focus_check_ms - 1000u : 0u;
+                SDL_Event lost = {0}, gained = {0};
+                lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+                gained.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
+                pushed = SDL_PushEvent(&lost) && SDL_PushEvent(&gained) &&
+                    captive_flow_push_canvas_wheel(&renderer, 90.5f, 80.5f, 1.0f);
                 pushed = pushed && captive_flow_push_canvas_button(&renderer, 275.5f, 114.5f,
                                                                   SDL_BUTTON_RIGHT);
                 if (pushed) captive_flow_check_stage = 118u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 118u && gs.mode == STATE_HOLAMAP) {
+                /* Only ticks elapsed since focus returned may be consumed. */
+                CaptiveNavigationReveal expected = native_probe_focus_before;
+                uint64_t elapsed = SDL_GetTicks() - native_probe_focus_check_ms;
+                unsigned allowed = elapsed / 74u > 1200u ? 1200u : (unsigned)(elapsed / 74u);
+                bool matched = false;
+                for (unsigned i = 0u; i <= allowed; ++i) {
+                    if (expected.x == captive_native_reveal.x &&
+                        expected.y == captive_native_reveal.y &&
+                        expected.remaining == captive_native_reveal.remaining &&
+                        expected.active == captive_native_reveal.active) {
+                        matched = true;
+                        break;
+                    }
+                    if (!expected.active) break;
+                    (void)captive_navigation_reveal_tick(&expected);
+                }
+                if (!matched) {
+                    fprintf(stderr, "Native probe advanced during focus suspension\n");
+                    running = false; exit_status = 1; break;
+                }
                 if (captive_holamap.navigation.scale != captive_flow_before_browse.navigation.scale ||
                     captive_holamap.navigation.x != captive_flow_before_browse.navigation.x ||
                     captive_holamap.navigation.y != captive_flow_before_browse.navigation.y) {
@@ -11502,6 +11534,17 @@ int main(int argc, char *argv[]) {
                 native_navigation_minimized = true;
             else if (event.type == SDL_EVENT_WINDOW_RESTORED)
                 native_navigation_minimized = false;
+            /* Focus loss and regain can both be queued while the host is
+             * suspended. Reanchor here even if no frame ran while unfocused. */
+            if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+                event.type == SDL_EVENT_WINDOW_FOCUS_GAINED ||
+                event.type == SDL_EVENT_WINDOW_MINIMIZED ||
+                event.type == SDL_EVENT_WINDOW_RESTORED) {
+                uint64_t now = SDL_GetTicks();
+                if (captive_native_reveal.active) captive_reveal_update_ms = now;
+                if (captive_native_flight_active || captive_orbit_arrived)
+                    captive_native_flight_update_ms = now;
+            }
 
             /* Discard pending disk actions when focus is lost. The dungeon
              * focus handler below can then pause the underlying game. */

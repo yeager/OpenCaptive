@@ -1679,3 +1679,8 @@ destinations still defer. The local CAPPO oracle matched 6,353 countdowns,
 including 4,242 moves, with no differences. The three previously stopped
 routes advance further before reaching another pending placement effect.
 The strict landing audit remains incomplete.
+
+Focus and minimize events reanchor the native flight and probe clocks.
+This also covers a suspended host that delivers loss and gain in one event
+batch before the next simulation frame. The local flow check queues both
+events during a reveal and rejects advancement beyond the elapsed time.
