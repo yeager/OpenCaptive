@@ -2428,3 +2428,7 @@ must remain valid; older saves without an index can still resolve it from
 the handoff. The first-base save audit writes a structurally valid save
 with an inconsistent route, confirms the file decodes, and checks that
 loading it leaves the current game and actor and puzzle lists unchanged.
+
+The per-step landing audit also requires the iris checkpoint count to match
+four saved inputs per opening. This catches missing iris checks even when all
+walking checkpoints pass. Local seed 2, route 30 passed the combined audit.
