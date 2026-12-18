@@ -1569,3 +1569,14 @@ a relocation. They stage the same handoff used by ordinary movement and
 retain the waypoint for an Enter retry if staging fails. The route diagnostic
 uses a synthetic teleporter to check the handoff against the generated
 waypoint.
+
+### Iris-aware terrain reachability
+
+The terrain audit now probes each indexed iris with the same temporary
+opening and step-record transition used by the live passage check. The
+previous probe changed the panel's visual type without updating its raw
+cell and step records, so setup-mode movement still rejected it.
+For seed 0, point 1, the setup waypoint at (22,22) is reachable through
+the iris. The route check now requires that result. A live walk also
+reached the waypoint and completed the handoff in five steps with one
+opening. The return walk still used a simulated return clock.

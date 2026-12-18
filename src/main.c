@@ -3987,22 +3987,10 @@ static bool captive_native_terrain_reachable(const GameState *gs,
             int x = probe->party_x + dx[d], y = probe->party_y + dy[d];
             if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
             MapCell *cell = &probe->levels[probe->current_level].cells[y][x];
-            if (captive_iris_is_locked(cell->type)) {
-                *iris_reachable = true;
-                if (open_indexed_irises && cell->captive_iris_index &&
-                    cell->captive_iris_index <= 24u) {
-                    unsigned index = cell->captive_iris_index - 1u;
-                    uint16_t record = (uint16_t)(((index & 15u) << 12u) | (index >> 4u));
-                    uint8_t sequence[4];
-                    MapCell panel = *cell;
-                    bool opened = captive_iris_sequence_from_record(record, sequence);
-                    for (unsigned i = 0u; opened && i < 4u; ++i)
-                        opened = captive_iris_press(&panel, sequence[i]);
-                    if (opened && captive_iris_is_open(panel.type)) *cell = panel;
-                }
-            }
+            if (captive_iris_is_locked(cell->type)) *iris_reachable = true;
             if ((!game_state_can_move_party(probe, dx[d], dy[d]) &&
-                 !game_state_can_enter_after_opening_door(probe, dx[d], dy[d])))
+                 !game_state_can_enter_after_opening_door(probe, dx[d], dy[d]) &&
+                 !(open_indexed_irises && captive_native_can_pass_iris(probe, dx[d], dy[d]))))
                 continue;
             int ex, ey;
             game_state_captive_step_endpoint(probe, x, y, &ex, &ey);
@@ -7717,6 +7705,10 @@ static bool captive_native_additional_route_check(
                index, gs->captive_setup_x, gs->captive_setup_y,
                setup_reachable ? "reachable" : "unreachable", target->type,
                target->captive_code);
+        /* This fixture's waypoint lies beyond its indexed iris. The terrain
+         * probe must use the same opening transition as the live walk. */
+        if (gs->mission_seed == 0u && index == 1u && !setup_reachable)
+            return captive_route_check_failure(index, "first-base iris path unavailable");
     }
     if (gs->mission_seed == 0u && index == 43u &&
         (gs->party_x != 25 || gs->party_y != 0 || creatures->num_creatures != 16 ||
