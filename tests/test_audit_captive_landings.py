@@ -236,6 +236,21 @@ class LandingAuditTests(unittest.TestCase):
             else:
                 self.assertNotIn('occupied_goals', summary)
 
+    def test_occupied_goal_reports_motion_and_approach(self):
+        result = subprocess.CompletedProcess([], 1,
+            'Native setup goal remains occupied after 4096 ticks: goal=(60,21) party=(59,21)\n'
+            'Setup blocker: group=16388 instance=0 bound=1 position=5436 counter=0 threshold=3\n'
+            'Setup blocker motion: flags=25 direction=1 special=0 mobile=1\n'
+            'Setup blocker approach: direction=1 target=76 iris_open=1 status=252\n')
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '12',
+                                        '--explain-setup', '--json']), \
+             patch('subprocess.run', return_value=result), contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        goal = json.loads(output.getvalue())['seeds'][0]['occupied_goals']['12']
+        self.assertEqual(goal['motion'], dict(flags=25, direction=1, special=0, mobile=1))
+        self.assertEqual(goal['approach'], dict(direction=1, target=76, iris_open=1, status=252))
+
     def test_timeout_does_not_skip_later_routes(self):
         visited = []
 

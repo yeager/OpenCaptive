@@ -4257,6 +4257,30 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                                     bound ? (unsigned)group.packed_position : 65535u,
                                     bound ? group.header_bytes[2] : 0u,
                                     bound ? group.header_bytes[3] : 0u);
+                            if (bound)
+                                fprintf(stderr, "Setup blocker motion: flags=%u direction=%u "
+                                        "special=%u mobile=%u\n", (unsigned)group.header_bytes[1],
+                                        group.header_bytes[1] & 3u,
+                                        (group.header_bytes[1] & 0x20u) != 0u,
+                                        (group.header_bytes[1] & 8u) != 0u);
+                            int gx = goal % MAP_WIDTH, gy = goal / MAP_WIDTH;
+                            int dx_to_party = walk->party_x - gx, dy_to_party = walk->party_y - gy;
+                            if (abs(dx_to_party) + abs(dy_to_party) == 1) {
+                                unsigned direction = dx_to_party < 0 ? 1u : dx_to_party > 0 ? 3u :
+                                                     dy_to_party < 0 ? 0u : 2u;
+                                const MapCell *origin = &walk->levels[0].cells[gy][gx];
+                                const MapCell *target = &walk->levels[0].cells[walk->party_y][walk->party_x];
+                                uint8_t status = 0xffu;
+                                bool known = captive_spawn_step_status_mode(
+                                    origin->captive_code & 0x7fu, target->captive_code & 0x7fu,
+                                    (uint8_t)direction, (uint16_t)((walk->party_y << 8) | walk->party_x),
+                                    walk->captive_gm_cx == 2u ? 1u : 3u,
+                                    &walk->captive_step_records, &status);
+                                fprintf(stderr, "Setup blocker approach: direction=%u target=%u "
+                                        "iris_open=%u status=%d\n", direction,
+                                        (unsigned)(target->captive_code & 0x7fu),
+                                        (unsigned)captive_iris_is_open(target->type), known ? (int)status : -1);
+                            }
                         }
                     }
                     ok = false;

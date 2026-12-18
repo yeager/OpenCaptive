@@ -1418,3 +1418,13 @@ For seed 47, route 32 required six waiting ticks in the local check. Route 12
 remained blocked at the setup waypoint after 4,096 ticks in the separate setup
 check. That route remains unresolved. Native movement now displays a notice
 when an actor occupies the requested passage.
+
+For seed 47, route 12, the setup occupant has its mobile flag set and faces
+the party. The party is standing on an opened iris. The native step classifier
+returns `0xFC` for that underlying cell even with the occupancy marker removed.
+`--explain-setup --json` records the direction, flags and classifier result.
+This identifies a native obstruction to the direct approach. The original
+iris transition and a playable route around this occupant remain unverified.
+The local CAPPO instruction comparison also checks 384 iris step-classifier
+cases across directions, modes and marker states. This comparison covers the
+classifier alone and does not establish how opening an iris changes CAPPO's map.

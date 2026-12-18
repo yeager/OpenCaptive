@@ -232,6 +232,16 @@ def audit_seed(args, seed):
                         occupied_goals[index]["blocker"] = dict(zip(
                             ("group", "instance", "bound", "position", "counter", "threshold"),
                             map(int, blocker.groups())))
+                    motion = re.fullmatch(
+                        r"Setup blocker motion: flags=(\d+) direction=(\d+) special=([01]) mobile=([01])", line)
+                    if motion and index in occupied_goals:
+                        occupied_goals[index]["motion"] = dict(zip(
+                            ("flags", "direction", "special", "mobile"), map(int, motion.groups())))
+                    approach = re.fullmatch(
+                        r"Setup blocker approach: direction=(\d+) target=(\d+) iris_open=([01]) status=(-?\d+)", line)
+                    if approach and index in occupied_goals:
+                        occupied_goals[index]["approach"] = dict(zip(
+                            ("direction", "target", "iris_open", "status"), map(int, approach.groups())))
                     placement = re.fullmatch(
                         r"Placement context: x=(\d+) y=(\d+) source=(\d+) flags=(\d+) timer=(\d+) cell=(\d+)"
                         r"(?: record_high=(\d+) party_x=(-?\d+) party_y=(-?\d+))?", line)

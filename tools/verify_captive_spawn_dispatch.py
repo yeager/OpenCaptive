@@ -2,6 +2,7 @@
 """Compare the native proximity gate with local CAPPO instructions."""
 import argparse
 import ctypes as c
+from itertools import product
 from pathlib import Path
 import random
 import subprocess
@@ -393,9 +394,15 @@ def compare_steps(module, library):
     fn.restype = c.c_bool
     rng = random.Random(6291)
     cs, ds, ss, sp = 0x1000, 0x0e3f, 0x8000, 0xff00
-    for case in range(10000):
+    # Include every orientation and live-marker state for iris cells. The
+    # random sweep alone can miss the opened-iris approach seen in play.
+    iris_cases = list(product((0x20, 0x22, 0x38, 0x3a, 0x4c, 0x60),
+                              (0x44, 0x4c, 0xc4, 0xcc), range(4), range(4)))
+    for case in range(10000 + len(iris_cases)):
         x, y = 20, 15
         direction = rng.randrange(4)
+        if case >= 10000:
+            direction = iris_cases[case - 10000][2]
         dx, dy = ((0, -1), (-1, 0), (0, 1), (1, 0))[direction]
         tx, ty = x + dx, y + dy
         position = (ty << 8) | tx
@@ -408,6 +415,8 @@ def compare_steps(module, library):
                 record.position = rng.choice((0xffff, position, rng.randrange(2048)))
                 record.state = rng.randrange(256)
         mode = rng.choice((0, 1, 2, 3, 3))
+        if case >= 10000:
+            source, target, direction, mode = iris_cases[case - 10000]
         status = c.c_uint8()
         assert fn(source, target, direction, position, mode, c.byref(records), c.byref(status))
         cpu = Uc(UC_ARCH_X86, UC_MODE_16)
@@ -438,7 +447,7 @@ def compare_steps(module, library):
             raise AssertionError(f"Step mismatch {case}, source={source:#x}, "
                 f"target={target:#x}, direction={direction}, actual={actual:#x}, "
                 f"expected={status.value:#x}")
-    print("10000 dungeon step statuses matched")
+    print(f"10000 random and {len(iris_cases)} iris step statuses matched")
 
 
 def compare_positions(module, library):
