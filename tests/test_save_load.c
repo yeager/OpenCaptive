@@ -724,7 +724,7 @@ static void test_captive_orbit_round_trip(void) {
         .target_heading = 62u, .point_x = -123, .point_y = 456,
         .target_x = -321, .target_y = 654,
         .ship_x_16_16 = 0xfffe1234u, .ship_y_16_16 = 0x12345678u,
-        .vector = {0xffff1234u, 0x12345678u, 123u},
+        .vector = {0xffff0000u, 0x00001234u, 123u},
         .schedule = {123u, 12u, 9u}
     };
     assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
@@ -746,6 +746,13 @@ static void test_captive_orbit_round_trip(void) {
     assert(loaded.captive_saved_orbit_valid && loaded.captive_saved_orbit.route_index == 0u);
     flight->route_index = 149u;
     assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
+    CaptiveNavigationFixedVector valid_vector = flight->vector;
+    flight->vector.x = 0u;
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
+    flight->vector = valid_vector;
+    flight->vector.y = 0x12345678u;
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
+    flight->vector = valid_vector;
     flight->target_heading = 64u;
     assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     flight->target_heading = 62u;
@@ -812,7 +819,7 @@ static void test_captive_transit_round_trip(void) {
             .target_y = phase >= 3u ? 376 : 456,
             .heading = 64u, .target_heading = phase == 5u ? 64u : 128u,
             .ship_x_16_16 = 0xfffe1234u, .ship_y_16_16 = 0x12345678u,
-            .vector = {0xffff1234u, 0x12345678u, 123u},
+            .vector = {0xffff0000u, 0x00001234u, 123u},
             .schedule = {123u, phase == 1u ? 0u : 12u, 9u}
         };
         if (phase == 1u) {
@@ -999,7 +1006,8 @@ static void test_captive_dungeon_orbit_checkpoint(void) {
     saved.captive_saved_orbit = (CaptiveNavigationFlight){
         .active = true, .phase = 6u, .route_index = 136u,
         .target_heading = 0x40u,
-        .point_x = 123, .point_y = -456, .schedule = {.step_count = 1u, .step_delay = 1u}
+        .point_x = 123, .point_y = -456, .vector = {0x10000u, 0x10000u, 0u},
+        .schedule = {.step_count = 1u, .step_delay = 1u}
     };
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));

@@ -550,6 +550,21 @@ static void test_authentic_fixed_vector_shape(void) {
     assert(vector.y == 0u);
     assert(vector.magnitude == 0x8000u);
     captive_navigation_vector_16_16(0, 0, 1, 1, NULL);
+    /* Every generated signed component pair must retain a unit major axis. */
+    const int16_t offsets[] = {INT16_MIN, -32767, -257, -1, 0, 1, 257, 32767};
+    for (size_t x = 0u; x < sizeof(offsets) / sizeof(offsets[0]); ++x) {
+        for (size_t y = 0u; y < sizeof(offsets) / sizeof(offsets[0]); ++y) {
+            captive_navigation_vector_16_16(0, 0, offsets[x], offsets[y], &vector);
+            assert(captive_navigation_vector_valid(&vector));
+        }
+    }
+    assert(!captive_navigation_vector_valid(NULL));
+    vector = (CaptiveNavigationFixedVector){0u, 0u, 1u};
+    assert(!captive_navigation_vector_valid(&vector));
+    vector = (CaptiveNavigationFixedVector){0x10001u, 0x10000u, 1u};
+    assert(!captive_navigation_vector_valid(&vector));
+    vector = (CaptiveNavigationFixedVector){0xffff0000u, 0u, 0x8001u};
+    assert(!captive_navigation_vector_valid(&vector));
 }
 
 static void test_surface_selection(void) {

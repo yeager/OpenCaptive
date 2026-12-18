@@ -263,7 +263,7 @@ static bool valid_saved_orbit(const CaptiveNavigationFlight *flight) {
     /* A signed 16-bit coordinate difference has magnitude at most 32768.
      * During an active transit the remaining budget can only decrease.
      * Completed legs retain the underflow sentinel until the next leg. */
-    if (flight->vector.magnitude > 0x8000u ||
+    if (!captive_navigation_vector_valid(&flight->vector) ||
         ((flight->phase == 2u || flight->phase == 4u || flight->orbit_leg_active) &&
          flight->schedule.remaining > flight->vector.magnitude)) return false;
     return flight->schedule.step_count >= 1u &&

@@ -879,6 +879,18 @@ bool captive_navigation_angle_advance(uint16_t *current, uint16_t target,
     return true;
 }
 
+bool captive_navigation_vector_valid(const CaptiveNavigationFixedVector *vector) {
+    if (!vector || vector->magnitude > 0x8000u) return false;
+    /* Equal zero displacement takes the diagonal branch with positive units. */
+    if (!vector->magnitude)
+        return vector->x == 0x10000u && vector->y == 0x10000u;
+    /* SUB/SBB applies the sign to the complete 32-bit component. */
+    uint32_t x = (vector->x & 0x80000000u) ? 0u - vector->x : vector->x;
+    uint32_t y = (vector->y & 0x80000000u) ? 0u - vector->y : vector->y;
+    return x <= 0x10000u && y <= 0x10000u &&
+           (x == 0x10000u || y == 0x10000u);
+}
+
 void captive_navigation_vector_16_16(int16_t current_x, int16_t current_y,
                                     int16_t target_x, int16_t target_y,
                                     CaptiveNavigationFixedVector *vector) {

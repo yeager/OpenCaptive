@@ -2145,3 +2145,10 @@ return-map bridge, saves during phase four, and checks the restored frame
 and passage state. It also compares a phase-two map step after loading
 with the same step from the original in-memory state. The map tables in
 this test are synthetic.
+
+### Flight vector validation in saves
+
+Prepared flight legs must retain a normalized signed 16.16 vector.
+Save writing and loading reject vectors with an out-of-range component,
+no unit major axis, or an invalid zero-distance representation. Phase one
+continues to require an unprepared zero vector.
