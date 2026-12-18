@@ -56,6 +56,11 @@ class LandingAuditTests(unittest.TestCase):
         with patch('subprocess.run', return_value=result):
             self.assertIn('original minimum blocked steps=2, native minimum blocked steps=2',
                           COMPARE(['gm', 'cappo', 'helper'], output))
+        for status, expected in ((2, 'local comparison failed (verifier exit=2)'),
+                                 (0, 'local comparison produced no connectivity result')):
+            failed = subprocess.CompletedProcess([], status, 'private diagnostic output')
+            with patch('subprocess.run', return_value=failed):
+                self.assertEqual(COMPARE(['gm', 'cappo', 'helper'], output), expected)
         with patch('subprocess.run', side_effect=subprocess.TimeoutExpired('oracle', 120)):
             self.assertEqual(COMPARE(['gm', 'cappo', 'helper'], output),
                              'local comparison could not complete')

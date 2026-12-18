@@ -249,6 +249,10 @@ def compare_static_original(paths, output):
     match = re.search(r"original waypoint reachable=(True|False), native waypoint reachable=(True|False), "
                       r"graph differences=(\d+)", result.stdout)
     if not match:
+        # Keep executable output private while distinguishing a failed
+        # verifier from a successful run with an unexpected report format.
+        if result.returncode:
+            return f"local comparison failed (verifier exit={result.returncode})"
         return "local comparison produced no connectivity result"
     report = (f"original reachable={match[1]}, native reachable={match[2]}, "
               f"graph differences={match[3]}, verifier exit={result.returncode}")

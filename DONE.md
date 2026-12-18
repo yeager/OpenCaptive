@@ -5449,3 +5449,10 @@ earlier map change. Tests cover both original tile kinds and layered changes.
 The inventory battery action now preserves the battery when the selected
 unit is already at its energy limit. Tests cover partial recharge, full
 energy and a zero-capacity unit. The existing recharge amount is unchanged.
+
+The landing audit now distinguishes a failed local comparison from an
+unexpected verifier report. Seed 65534 route 123 has the same static movement
+graph in the original and native implementations, with two minimum blocked
+steps to the setup waypoint in each. This remains a failed live setup check.
+Seeds 0, 42 and 100 each passed all ten marked Mission 0001 landing checks,
+including saves, setup and return or direct edge recovery.
