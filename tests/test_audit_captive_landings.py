@@ -51,6 +51,11 @@ class LandingAuditTests(unittest.TestCase):
             self.assertEqual(COMPARE(['gm', 'cappo', 'helper'], output),
                              'original reachable=False, native reachable=False, graph differences=0, verifier exit=0')
             self.assertEqual(run.call_args.args[0][-4:], ['1', '2', '2', '3'])
+            self.assertIn('--explain-connectivity', run.call_args.args[0])
+        result.stdout += '\noriginal minimum blocked steps=2\nnative minimum blocked steps=2'
+        with patch('subprocess.run', return_value=result):
+            self.assertIn('original minimum blocked steps=2, native minimum blocked steps=2',
+                          COMPARE(['gm', 'cappo', 'helper'], output))
         with patch('subprocess.run', side_effect=subprocess.TimeoutExpired('oracle', 120)):
             self.assertEqual(COMPARE(['gm', 'cappo', 'helper'], output),
                              'local comparison could not complete')

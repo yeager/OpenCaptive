@@ -233,7 +233,8 @@ def compare_static_original(paths, output):
         return "no unique handoff parameters"
     verifier = Path(__file__).with_name("verify_captive_landing_steps.py")
     command = [sys.executable, str(verifier), *map(str, paths), "--all-cells",
-               "--setup-connectivity", *(str(int(word, 16)) for word in words[0])]
+               "--setup-connectivity", "--explain-connectivity",
+               *(str(int(word, 16)) for word in words[0])]
     try:
         result = subprocess.run(command, capture_output=True, text=True, timeout=120, check=False)
     except (OSError, subprocess.TimeoutExpired):
@@ -242,8 +243,12 @@ def compare_static_original(paths, output):
                       r"graph differences=(\d+)", result.stdout)
     if not match:
         return "local comparison produced no connectivity result"
-    return (f"original reachable={match[1]}, native reachable={match[2]}, "
-            f"graph differences={match[3]}, verifier exit={result.returncode}")
+    report = (f"original reachable={match[1]}, native reachable={match[2]}, "
+              f"graph differences={match[3]}, verifier exit={result.returncode}")
+    minimums = re.findall(r"(original|native) minimum blocked steps=(\d+)", result.stdout)
+    if minimums:
+        report += ", " + ", ".join(f"{name} minimum blocked steps={count}" for name, count in minimums)
+    return report
 
 
 if __name__ == "__main__":

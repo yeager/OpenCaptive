@@ -1728,3 +1728,11 @@ conversion. Reversing direction at the map edge responds immediately.
 Desktop drag and click centering saturate large displacements before the
 word conversion to avoid wrapping. The cursor verifier also compares both
 stored axes with CAPPO over 5,000 cases.
+
+The local static comparison can summarize the minimum number of blocked
+steps along any in-bounds route using `--explain-connectivity`. It minimizes
+blocked steps first and path length second. A blocked step is not evidence
+that the cell can be opened or that the live waypoint is reachable.
+For seed 65535 route 59, both graphs require at least two blocked steps,
+and the directional comparison has no differences. The live audit remains
+failed until a genuine runtime route is demonstrated.

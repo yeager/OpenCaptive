@@ -7,11 +7,51 @@ No executable, map or memory image is written.
 """
 import argparse
 from collections import Counter
+import heapq
 from pathlib import Path
 import struct
 import subprocess
 from verify_captive_gm_map import (load_gm_image, original_map_bytes,
                                    read_dos_executable, unpack_lzexe)
+
+
+def minimum_blocked_steps(blocks, start, goal, width=64, height=32):
+    """Return blocked destination cells on a path minimizing blocks, then length.
+
+    Edges use CAPPO's north, west, south, east ordering. This is a static
+    diagnostic and does not imply that a blocked edge can be opened in play.
+    """
+    if len(blocks) != width * height * 4 or any(
+        not (0 <= x < width and 0 <= y < height) for x, y in (start, goal)
+    ):
+        raise ValueError("invalid movement graph")
+    distance = {start: (0, 0)}
+    previous = {}
+    queue = [(0, 0, *start)]
+    while queue:
+        blocked, steps, x, y = heapq.heappop(queue)
+        if distance[(x, y)] != (blocked, steps):
+            continue
+        if (x, y) == goal:
+            break
+        for direction, (dx, dy) in enumerate(((0, -1), (-1, 0), (0, 1), (1, 0))):
+            nx, ny = x + dx, y + dy
+            if not (0 <= nx < width and 0 <= ny < height):
+                continue
+            is_blocked = bool(blocks[(y * width + x) * 4 + direction])
+            cost = (blocked + is_blocked, steps + 1)
+            if cost < distance.get((nx, ny), (float("inf"), float("inf"))):
+                distance[(nx, ny)] = cost
+                previous[(nx, ny)] = ((x, y), is_blocked)
+                heapq.heappush(queue, (*cost, nx, ny))
+    result = []
+    pos = goal
+    while pos != start:
+        parent, is_blocked = previous[pos]
+        if is_blocked:
+            result.append(pos)
+        pos = parent
+    return list(reversed(result))
 
 
 def main():
@@ -23,10 +63,14 @@ def main():
                         help="compare every in-bounds map step before runtime changes")
     parser.add_argument("--setup-connectivity", action="store_true",
                         help="compare static landing-to-waypoint graphs (requires --all-cells)")
+    parser.add_argument("--explain-connectivity", action="store_true",
+                        help="summarize minimum blocked steps when the waypoint is unreachable")
     parser.add_argument("params", nargs=4, type=lambda s: int(s, 0))
     args = parser.parse_args()
     if args.setup_connectivity and not args.all_cells:
         parser.error("--setup-connectivity requires --all-cells")
+    if args.explain_connectivity and not args.setup_connectivity:
+        parser.error("--explain-connectivity requires --setup-connectivity")
     if args.setup_connectivity and args.params[2] != 2:
         parser.error("--setup-connectivity requires GM selector 2")
     if any(not 0 <= p <= 65535 for p in args.params):
@@ -135,6 +179,15 @@ def main():
               f"original waypoint reachable={waypoint in original_reachable}, "
               f"native waypoint reachable={waypoint in native_reachable}, "
               f"graph differences={len(original_reachable ^ native_reachable)}")
+        if args.explain_connectivity:
+            for name, blocks, reached in (("original", original_blocks, original_reachable),
+                                          ("native", native, native_reachable)):
+                if waypoint in reached:
+                    continue
+                blocked = minimum_blocked_steps(blocks, landing, waypoint)
+                codes = Counter(cells[by * 64 + bx] & 0x7f for bx, by in blocked)
+                summary = ", ".join(f"{code:02x}={count}" for code, count in sorted(codes.items()))
+                print(f"{name} minimum blocked steps={len(blocked)}, destination codes: {summary}")
     if differing_codes:
         print("Differing destination codes: " + ", ".join(
             f"{code:02x}={count}" for code, count in sorted(differing_codes.items())))
