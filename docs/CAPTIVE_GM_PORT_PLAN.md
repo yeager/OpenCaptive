@@ -1905,3 +1905,10 @@ random blocked cases with CAPPO, in addition to the marked-origin cases.
 The audit now reports the record high byte, party position, destination cell
 and step status for deferred placements. These values describe the local
 simulation and contain no original media.
+
+### Runtime continuity checks
+
+The route save check compares complete creature state and the map's original
+iris and GM translation fields through subsequent runtime ticks. This can
+detect differences that affect later transitions even when the visible map
+and actor positions initially agree.

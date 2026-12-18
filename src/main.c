@@ -4913,6 +4913,17 @@ cleanup:
     free(bridge); free(staged); free(state);
 }
 
+static bool captive_route_actor_state_equal(const Creature *a, const Creature *b) {
+    return a->type == b->type && a->hp == b->hp && a->hp_max == b->hp_max &&
+        a->damage_min == b->damage_min && a->damage_max == b->damage_max &&
+        a->defense == b->defense && a->speed == b->speed && a->range == b->range &&
+        a->x == b->x && a->y == b->y && a->level == b->level &&
+        a->cooldown == b->cooldown && a->active == b->active && a->alerted == b->alerted &&
+        a->respawn_timer == b->respawn_timer && a->status_attack == b->status_attack &&
+        a->is_boss == b->is_boss && a->captive_group_offset == b->captive_group_offset &&
+        a->captive_group_instance == b->captive_group_instance;
+}
+
 /* Compare subsequent runtime scans, including a rolled-back event boundary.
  * Work on copies so the route diagnostic retains its original state. */
 static bool captive_route_check_runtime_continuity(const GameState *original,
@@ -4969,14 +4980,12 @@ static bool captive_route_check_runtime_continuity(const GameState *original,
                     const MapCell *ac = &a->levels[0].cells[y][x];
                     const MapCell *bc = &b->levels[0].cells[y][x];
                     ok = ac->flags == bc->flags && ac->captive_code == bc->captive_code &&
-                        ac->captive_aux == bc->captive_aux && ac->type == bc->type;
+                        ac->captive_aux == bc->captive_aux && ac->type == bc->type &&
+                        ac->captive_iris_index == bc->captive_iris_index &&
+                        ac->gm_source_type == bc->gm_source_type && ac->gm_selector == bc->gm_selector;
                 }
             for (int i = 0; ok && i < ca->num_creatures; ++i)
-                ok = ca->creatures[i].x == cb->creatures[i].x &&
-                    ca->creatures[i].y == cb->creatures[i].y &&
-                    ca->creatures[i].active == cb->creatures[i].active &&
-                    ca->creatures[i].captive_group_offset == cb->creatures[i].captive_group_offset &&
-                    ca->creatures[i].captive_group_instance == cb->creatures[i].captive_group_instance;
+                ok = captive_route_actor_state_equal(&ca->creatures[i], &cb->creatures[i]);
             if (!ok)
                 fprintf(stderr, "Restored dungeon runtime diverged at tick %u\n", tick);
             if (ra != CAPTIVE_BRIDGE_DONE) break;
@@ -5065,10 +5074,7 @@ static bool captive_route_check_save_roundtrip(
             }
         for (int i = 0; ok && i < creatures->num_creatures; ++i) {
             const Creature *a = &creatures->creatures[i], *b = &actors->creatures[i];
-            ok = a->type == b->type && a->x == b->x && a->y == b->y &&
-                a->hp == b->hp && a->active == b->active &&
-                a->captive_group_offset == b->captive_group_offset &&
-                a->captive_group_instance == b->captive_group_instance;
+            ok = captive_route_actor_state_equal(a, b);
             if (!ok) fprintf(stderr, "Native point %u actor mismatch at %d\n", index, i);
         }
         if (ok && !captive_route_check_runtime_continuity(gs, restored, creatures, actors)) {
