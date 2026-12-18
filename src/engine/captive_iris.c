@@ -22,6 +22,16 @@ bool captive_iris_is_open(CellType type) {
     return type == CELL_IRIS_OPEN;
 }
 
+unsigned captive_iris_pressed_count(CellType type) {
+    if (type >= CELL_IRIS_LOCKED_0 && type <= CELL_IRIS_LOCKED_3)
+        return (unsigned)(type - CELL_IRIS_LOCKED_0);
+    if (type == CELL_IRIS_OPEN) return 4u;
+    if (type < CELL_IRIS_INVALID_1 || type > CELL_IRIS_INVALID_14) return 0u;
+    unsigned mask = (unsigned)(type - CELL_IRIS_INVALID_1) + 1u, count = 0u;
+    for (; mask; mask >>= 1u) count += mask & 1u;
+    return count;
+}
+
 bool captive_iris_sequence_from_record(uint16_t record, uint8_t sequence[4]) {
     unsigned index = ((record >> 12u) & 15u) | ((record & 1u) << 4u);
     if (!sequence || index >= 24u) return false;

@@ -14101,8 +14101,16 @@ int main(int argc, char *argv[]) {
                                     msg_push(_("Iris sequence reset"), 0xFFFFAA44);
                                 else if (captive_iris_is_open(iris->type))
                                     msg_push(_("Iris open"), 0xFF44FF44);
-                                else
-                                    msg_push(_("Iris control accepted"), 0xFF88CCFF);
+                                else {
+                                    /* Report the number of distinct controls without
+                                     * revealing whether their order is correct. */
+                                    switch (captive_iris_pressed_count(iris->type)) {
+                                        case 1u: msg_push(_("Iris controls 1/4"), 0xFF88CCFF); break;
+                                        case 2u: msg_push(_("Iris controls 2/4"), 0xFF88CCFF); break;
+                                        case 3u: msg_push(_("Iris controls 3/4"), 0xFF88CCFF); break;
+                                        default: msg_push(_("Iris control accepted"), 0xFF88CCFF); break;
+                                    }
+                                }
                             } else {
                                 msg_push(_("Iris sequence for this base is not yet verified"),
                                          0xFFFFFF44);

@@ -14,6 +14,9 @@ unsigned captive_iris_mark_level(DungeonLevel *level);
 
 bool captive_iris_is_locked(CellType type);
 bool captive_iris_is_open(CellType type);
+/* Number of distinct buttons currently recorded, including an incorrect
+ * sequence. This does not indicate whether the sequence is correct. */
+unsigned captive_iris_pressed_count(CellType type);
 /* CAPPO 7A5A..7AA1 maps canvas coordinates to the four panel corners. */
 bool captive_iris_corner_at(int x, int y, unsigned *corner);
 

@@ -315,6 +315,15 @@ static void test_generated_landing_iris_indices(void) {
 }
 
 static void test_iris_supplied_sequences(void) {
+    assert(captive_iris_pressed_count(CELL_FLOOR) == 0u);
+    assert(captive_iris_pressed_count(CELL_IRIS_OPEN) == 4u);
+    for (unsigned i = 0u; i <= 3u; ++i)
+        assert(captive_iris_pressed_count((CellType)(CELL_IRIS_LOCKED_0 + i)) == i);
+    for (unsigned mask = 1u; mask <= 14u; ++mask) {
+        unsigned count = 0u;
+        for (unsigned bit = 0u; bit < 4u; ++bit) count += (mask >> bit) & 1u;
+        assert(captive_iris_pressed_count((CellType)(CELL_IRIS_INVALID_1 + mask - 1u)) == count);
+    }
     uint8_t decoded[4];
     bool seen[256] = {false};
     for (unsigned index = 0; index < 24; ++index) {
