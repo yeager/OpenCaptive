@@ -3179,21 +3179,29 @@ static bool captive_native_iris_click(GameState *gs, int canvas_x, int canvas_y,
     return true;
 }
 
-static bool captive_wall_control_interact(GameState *gs, Automap *map, PuzzleList *level_puzzles,
-    const CreatureList *actors, int x, int y, int face) {
+/* A puzzle can relocate the party without passing through the movement
+ * handler. Apply the same setup handoff at its destination. */
+static bool captive_puzzle_interact(GameState *gs, Automap *map, PuzzleList *level_puzzles,
+    CreatureList *actors, int x, int y, int face) {
     if (!gs || !level_puzzles || !actors) return false;
     int previous_x = gs->party_x, previous_y = gs->party_y;
     bool handled = puzzle_interact_guarded(level_puzzles, gs, x, y, face,
                                            puzzle_destination_occupied, actors);
-    if (handled && gs->game_type == GAME_CAPTIVE && map &&
-        (gs->party_x != previous_x || gs->party_y != previous_y))
-        automap_restore_captive(map, gs);
+    if (handled && gs->game_type == GAME_CAPTIVE &&
+        (gs->party_x != previous_x || gs->party_y != previous_y)) {
+        if (!captive_live_session_active && gs->mode == STATE_GAME &&
+            game_state_captive_setup_pending(gs) &&
+            !captive_native_advance_setup(gs, actors, level_puzzles, map))
+            captive_show_notice(_("Unable to load the next dungeon phase. Press Enter to retry."),
+                                0xFFFFFF44);
+        if (map) automap_restore_captive(map, gs);
+    }
     return handled;
 }
 
 /* Replay the same viewport hit test as a real click in the current state. */
 static void captive_replay_apply(GameState *gs, Automap *map, PuzzleList *level_puzzles,
-                                 const CreatureList *actors, const ReplayInput *input) {
+                                 CreatureList *actors, const ReplayInput *input) {
     int x, y, map_x, map_y;
     unsigned corner;
     int face;
@@ -3203,7 +3211,7 @@ static void captive_replay_apply(GameState *gs, Automap *map, PuzzleList *level_
             (void)captive_native_iris_click(gs, x, y, map_x, map_y, corner, &accepted);
         } else if (level_puzzles && actors &&
                    viewport_wall_control_at(gs, x, y, &map_x, &map_y, &face)) {
-            (void)captive_wall_control_interact(gs, map, level_puzzles, actors, map_x, map_y, face);
+            (void)captive_puzzle_interact(gs, map, level_puzzles, actors, map_x, map_y, face);
         } else if (captive_front_interaction_at(gs, x, y)) {
             SDL_Event interaction = {0};
             interaction.type = SDL_EVENT_KEY_DOWN;
@@ -7325,6 +7333,32 @@ static bool captive_check_first_base_walk(const GameState *gs,
                         next->captive_route_index == walk->captive_route_index &&
                         captive_route_check_save_roundtrip(next, &next_actors, &next_puzzles, 1u) &&
                         captive_check_phase_three_edge(next, &next_actors, &next_puzzles);
+                    if (ok) {
+                        /* A teleport to the same waypoint must publish the
+                         * same handoff without requiring another step. */
+                        GameState *teleported = malloc(sizeof(*teleported));
+                        uint64_t generation = captive_input_reset_generation;
+                        ok = teleported != NULL;
+                        if (teleported) {
+                            *teleported = *walk;
+                            int tx = walk->party_x, ty = walk->party_y;
+                            int px = tx ? tx - 1 : tx + 1;
+                            next_actors = *actors;
+                            puzzle_init(&next_puzzles);
+                            next_puzzles.num_puzzles = 1;
+                            next_puzzles.puzzles[0] = (Puzzle){
+                                .type = PUZZLE_TELEPORTER_TRAP, .x = px, .y = ty,
+                                .face = DIR_NORTH, .target_x = tx, .target_y = ty};
+                            ok = game_state_relocate_party(teleported, px, ty) &&
+                                captive_puzzle_interact(teleported, NULL, &next_puzzles,
+                                    &next_actors, px, ty, DIR_NORTH) &&
+                                teleported->captive_gm_cx == 0u &&
+                                teleported->captive_route_index == walk->captive_route_index &&
+                                captive_input_reset_generation == generation + 1u;
+                        }
+                        free(teleported);
+                        captive_input_reset_generation = generation;
+                    }
                 }
                 free(next);
                 if (ok) printf("First-base setup handoff and phase-three save verified\n");
@@ -9730,16 +9764,11 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 }
             }
             {
-                int previous_x = gs->party_x, previous_y = gs->party_y;
                 int16_t en_before = gs->droids[gs->selected_droid].energy;
                 bool puzzle_handled =
-                    puzzle_interact_guarded(&puzzles, gs, gs->party_x, gs->party_y,
-                        gs->party_dir, puzzle_destination_occupied, &creatures) ||
-                    puzzle_interact_guarded(&puzzles, gs, tx, ty, face,
-                        puzzle_destination_occupied, &creatures);
-                if (gs->game_type == GAME_CAPTIVE && automap_state &&
-                    (gs->party_x != previous_x || gs->party_y != previous_y))
-                    automap_restore_captive(automap_state, gs);
+                    captive_puzzle_interact(gs, automap_state, &puzzles, &creatures,
+                        gs->party_x, gs->party_y, gs->party_dir) ||
+                    captive_puzzle_interact(gs, automap_state, &puzzles, &creatures, tx, ty, face);
                 if (gs->droids[gs->selected_droid].energy > en_before)
                     recharge_flash_ttl = 6;
                 if (puzzle_handled) sfx_play(&sfx, SFX_BUTTON);
@@ -15238,7 +15267,7 @@ int main(int argc, char *argv[]) {
                                                     &canvas_x, &canvas_y) &&
                                    viewport_wall_control_at(&gs, (int)canvas_x,
                                        (int)canvas_y, &map_x, &map_y, &face)) {
-                            if (captive_wall_control_interact(&gs, &automap_state, &puzzles,
+                            if (captive_puzzle_interact(&gs, &automap_state, &puzzles,
                                     &creatures, map_x, map_y, face))
                             {
                                 sfx_play(&sfx, SFX_BUTTON);

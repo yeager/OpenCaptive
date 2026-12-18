@@ -1561,3 +1561,11 @@ door for every origin byte and all four directions in both modes.
 When a door link clears the party's current cell, the native runtime
 retains the live party marker and clears its underlay. The movement test
 checks that leaving the cell does not restore the cleared marker.
+
+### Setup after puzzle relocation
+
+Keyboard and viewport puzzle interactions now check the setup waypoint after
+a relocation. They stage the same handoff used by ordinary movement and
+retain the waypoint for an Enter retry if staging fails. The route diagnostic
+uses a synthetic teleporter to check the handoff against the generated
+waypoint.
