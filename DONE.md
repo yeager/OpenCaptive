@@ -5460,3 +5460,8 @@ including saves, setup and return or direct edge recovery.
 Release test assertions are now enabled after all test targets are defined.
 A fresh Release build exposed a hang in the dungeon runtime test when its
 assertions were compiled out. All 87 tests passed with assertions enabled.
+
+A batch audit of Mission 0001 navigation seeds 3–14 passed all 120 marked
+landing routes. All 120 passed save/load, live setup and boundary recovery.
+The return check covered 108 live walks and 12 direct edge returns.
+This batch does not establish full campaign completion.
