@@ -1,5 +1,6 @@
 /* Native movement classifications for the optional local CAPPO oracle. */
 #include "captive_gm_translate.h"
+#include "captive_dos_map_load.h"
 #include "captive_direction.h"
 #include "game_state.h"
 #include "captive_navigation.h"
@@ -19,6 +20,32 @@ static void power_movement_probe(GameState *gs) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--setup-player")) {
+        static GameState gs;
+        game_state_init(&gs, GAME_CAPTIVE, 1);
+        gs.num_levels = 1;
+        gs.captive_runtime_active = 1u;
+        gs.captive_gm_cx = 2u;
+        power_movement_probe(&gs);
+        captive_step_records_init(&gs.captive_step_records);
+        gs.party_x = gs.party_y = 10;
+        static const int dx[] = {0, -1, 0, 1}, dy[] = {-1, 0, 1, 0};
+        static const unsigned sources[] = {0x20u, 0x38u, 0x39u, 0x3au};
+        for (unsigned s = 0u; s < 4u; ++s)
+            for (unsigned code = 0u; code < 128u; ++code)
+                for (unsigned dir = 0u; dir < 4u; ++dir)
+                    for (unsigned marker = 0u; marker < 2u; ++marker) {
+                        gs.levels[0].cells[10][10].captive_code = (uint8_t)sources[s];
+                        MapCell *cell = &gs.levels[0].cells[10 + dy[dir]][10 + dx[dir]];
+                        cell->gm_source_type = 0u;
+                        cell->captive_code = (uint8_t)code;
+                        cell->flags = (uint8_t)(marker << 7u);
+                        cell->type = captive_is_door_code((uint8_t)code) ? CELL_DOOR :
+                            captive_gm_output_cell_is_blocked((uint8_t)code) ? CELL_WALL : CELL_FLOOR;
+                        printf("%u\n", (unsigned)game_state_can_move_party(&gs, dx[dir], dy[dir]));
+                    }
+        return 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--special-steps")) {
         static GameState gs;
         game_state_init(&gs, GAME_CAPTIVE, 1);

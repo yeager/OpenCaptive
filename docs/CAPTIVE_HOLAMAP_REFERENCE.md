@@ -1140,6 +1140,14 @@ target alone cannot authorize return, including after a failed handoff or
 save/load. Other setup modes can have different transition events and remain
 unverified. Full campaign dispatch is still pending.
 
+`tools/verify_captive_setup_player.py LOCAL_CAPPO BUILD/captive_step_fingerprint`
+compares 4,096 synthetic phase-one player steps with the actual CAPPO movement
+continuation. It covers all raw destination codes, four source edge cases,
+four directions and both marker states. Redraw and sound calls are skipped.
+The native cells use their initial GM-derived types. This comparison excludes
+the native open-iris and opened-door interaction states, which require
+separate live verification.
+
 The `--landing` mode of `tools/verify_captive_setup_execution.py` executes
 CAPPO's phase-one 54FD setup directly and runs local GM at its DOS EXEC
 boundary. It compares the copied 8CF5/8CF7 target, GM selector, map digest
