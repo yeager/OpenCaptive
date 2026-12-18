@@ -5540,3 +5540,8 @@ Arrival now verifies that the restored map view resolves to the flight's
 landing route before entering orbit. If it cannot, the ship remains at its
 published position and the player returns to the holomap to retry. Tests cover
 ordinary and reserved destinations and failed view preparation.
+
+The route audit now moves the map before preparing the arrival view. A
+four-seed sweep checked 40 marked routes through the arrival validation.
+Three routes stopped at the existing pending placement boundary (22/23,
+30/8 and 36/125). The other 37 passed setup, return and save/load checks.

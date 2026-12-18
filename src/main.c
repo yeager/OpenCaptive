@@ -6120,11 +6120,19 @@ static bool captive_native_additional_route_check(
     captive_native_publish_flight_position(gs);
     captive_orbit_arrived = true;
     gs->mode = STATE_ORBIT;
+    /* Arrival must restore the destination after the map was moved in flight. */
     Holamap focused_route = captive_holamap;
-    if (!holamap_focus_landing_route(&focused_route, index) ||
+    holamap_apply_navigation_action(&focused_route, CAPTIVE_NAV_ACTION_LEFT);
+    if (focused_route.navigation.scale < 8u)
+        holamap_apply_navigation_action(&focused_route, CAPTIVE_NAV_ACTION_ZOOM_IN);
+    uint16_t arrival_index = UINT16_MAX;
+    if (!holamap_prepare_landing_view(&focused_route, index) ||
         focused_route.navigation.scale != 0u ||
-        !holamap_landing_point_under_cursor(&focused_route, index))
-        return captive_route_check_failure(index, "selected landing focus failed");
+        focused_route.flight_target_index != index ||
+        !holamap_route_point_under_cursor(&focused_route, &arrival_index) ||
+        arrival_index != index ||
+        (index && !holamap_landing_point_under_cursor(&focused_route, index)))
+        return captive_route_check_failure(index, "arrival landing view failed");
     Holamap browsed_route = captive_holamap;
     uint16_t browsed_index = 0u;
     if (!holamap_focus_next_route(&browsed_route, (uint16_t)(index - 1u), false,
