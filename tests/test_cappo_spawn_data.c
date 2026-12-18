@@ -28,6 +28,20 @@ int main(void) {
         uint8_t *module = calloc(table + 160u, 1u);
         uint8_t map[2048] = {0};
         uint8_t record[8] = {4, 3, 0x22, 0x81, 0, 0x42, 4, 0};
+        {
+            uint8_t expiring[8] = {4, 3, 0x22, 0x81, 0, 0x52, 1, 0};
+            map[3u * 64u + 4u] = 0x93u;
+            assert(captive_cappo_placement_expire_on_map(expiring, module, table + 160u,
+                map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_EXPIRED);
+            assert(expiring[0] == 0xc0u && expiring[1] == 0xc0u &&
+                expiring[3] == 0x81u && expiring[6] == 0u && map[196] == 0x93u);
+            expiring[0] = 4u; expiring[1] = 3u; expiring[6] = 1u;
+            map[196] = 0x1bu;
+            assert(captive_cappo_placement_expire_on_map(expiring, module, table + 160u,
+                map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_DEFERRED);
+            assert(expiring[0] == 4u && expiring[6] == 1u);
+            map[196] = 0u;
+        }
         assert(module);
         module[table + 11u] = 5u;
         map[3u * 64u + 4u] = 0x80u;
@@ -84,6 +98,7 @@ int main(void) {
             memcpy(pass.slots + 8u, stop, 8u);
             captive_step_records_init(&steps);
             map[3u * 64u + 3u] = 0x47u;
+            map[196] = 0x9bu; /* This expiration still needs a map effect. */
             size_t deferred = 0u;
             CaptivePlacementDeferredReason reason = CAPTIVE_PLACEMENT_REASON_NONE;
             assert(!captive_cappo_placement_expire_pass_detailed(&pass, 0u, &deferred,
@@ -154,6 +169,7 @@ int main(void) {
         memset(slots.slots, 0x80, sizeof(slots.slots));
         const uint8_t first[8] = {62, 3, 0x6d, 0x81, 0, 0x42, 4, 0};
         const uint8_t pending[8] = {4, 3, 0x22, 0, 0, 0, 1, 0};
+        map[196] = 0x1bu; /* A cell requiring the deferred expiration effect. */
         memcpy(slots.slots, first, 8u);
         memcpy(slots.slots + 8u, pending, 8u);
         size_t offset = 0u;

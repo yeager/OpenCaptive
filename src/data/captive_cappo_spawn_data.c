@@ -86,6 +86,19 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
     CaptivePlacementDeferredReason *reason) {
     if (reason) *reason = CAPTIVE_PLACEMENT_REASON_NONE;
     CaptivePlacementExpiry result = captive_cappo_placement_expire(record);
+    /* CS:4E1D retires an expiring slot after 71A6. For ordinary
+     * low-code cells 71B1 returns without a redraw or map change. */
+    if (result == CAPTIVE_PLACEMENT_DEFERRED && record && module && map &&
+        map_size >= 2048u && record[6] == 1u && record[2] <= 0x66u &&
+        record[0] < 64u && record[1] < 32u &&
+        module_size > 0x0E3Fu * 16u + 0x9C3Eu + (record[5] & 15u)) {
+        uint8_t cell = map[(size_t)record[1] * 64u + record[0]] & 0x7fu;
+        if (cell <= 0x13u || (cell >= 0x18u && cell <= 0x1au)) {
+            record[6] = 0u;
+            record[0] = record[1] = 0xc0u;
+            return CAPTIVE_PLACEMENT_EXPIRED;
+        }
+    }
     if (result != CAPTIVE_PLACEMENT_DEFERRED || !record || !module || !map ||
         (record[5] & 0x10u) || record[6] == 1u || record[2] == 0x70u)
     {

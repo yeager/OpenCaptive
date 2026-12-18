@@ -1772,3 +1772,14 @@ path availability, length and bridge result for each attempted setup wait.
 For seed 65534 route 123, both static graphs agree and require at least two
 blocked steps. The native wait stopped at a runtime event after 101 ticks
 without finding a path. This remains a failed live setup check.
+
+### Expiration on ordinary floor cells
+
+The placement pass now retires a timed slot when its origin is a low-code
+cell for which CAPPO's 71B1 branch returns without a redraw. Other expiration
+effects remain deferred. The local `tools/verify_captive_floor_expiry.py`
+compares the record and map against CAPPO in Unicorn, including map edges.
+It compared 5,888 cases without differences. Supply a local DOS ZIP and a
+shared library built from `captive_cappo_spawn_data.c` and
+`captive_spawn_dispatch.c`. The four previously failing route checks still
+fail, so this change does not establish their reachability.
