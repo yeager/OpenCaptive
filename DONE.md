@@ -5470,3 +5470,10 @@ Landing audits now support `--json` for machine-readable per-seed outcomes and
 evidence lists. Routes without a landing marker are listed separately from
 passed routes. Exit status retains the text mode meaning. The summary omits
 raw game output and local paths.
+
+A local landing sweep of navigation seeds 15–24 checked 100 marked routes.
+All 100 passed save/load. 99 passed live setup and boundary recovery, including
+87 live return walks and 12 direct edge returns. Seed 22, route 23 stopped
+at a deferred placement pass during setup. The normal native flow and
+fresh-process transit continuation also passed. This does not verify a full
+campaign.
