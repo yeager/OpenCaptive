@@ -107,6 +107,24 @@ class MediaGuardTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn("shortcut", result.stderr)
 
+    def test_local_data_alias_is_rejected(self):
+        script = pathlib.Path(__file__).resolve().parents[1] / "tools/check_no_original_media.py"
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            repo = root / "repo"
+            repo.mkdir()
+            local = root / "private-data"
+            local.mkdir()
+            (local / "original.dat").write_bytes(b"synthetic original")
+            subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+            (repo / "alias").symlink_to(local, target_is_directory=True)
+            (repo / "shortcut").symlink_to("alias/original.dat")
+            subprocess.run(["git", "add", "shortcut"], cwd=repo, check=True)
+            result = subprocess.run([sys.executable, str(script), "--local-data", str(local)],
+                                    cwd=repo, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("shortcut", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

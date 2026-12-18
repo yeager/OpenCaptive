@@ -123,7 +123,15 @@ def local_media_link(oid, name, local_data):
     if local_data:
         root = pathlib.Path.cwd().resolve()
         destination = pathlib.Path(os.path.abspath(root / resolved))
-        return destination.is_relative_to(local_data.resolve())
+        # A local directory alias can hide the game data path from the
+        # lexical check. Resolve the staged link's target through existing
+        # filesystem links as well. Reject loops and inaccessible paths.
+        try:
+            data_root = local_data.resolve()
+            return (destination.is_relative_to(data_root) or
+                    destination.resolve().is_relative_to(data_root))
+        except (OSError, RuntimeError):
+            return True
     return False
 
 
