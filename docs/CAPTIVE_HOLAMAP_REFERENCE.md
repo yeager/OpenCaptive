@@ -1396,3 +1396,18 @@ cases. One scale-4 frame matched the native composition across the visible
 map window. Other sampled frames still differed, including differences
 associated with the live pointer and overlays. Full parity across arbitrary
 views and seeds remains unverified.
+
+### Sustained native dungeon walking
+
+The landing audit accepts `--check-interior` to run a sustained walk on the
+generated landing map before the setup handoff. It uses native movement input,
+the live tick bridge and actor occupancy, and replans after a blocked step.
+It also runs the setup checks. The walk avoids the setup waypoint so the
+normal handoff check can run separately. A missing reachable waypoint or
+an interrupted simulation fails the check. This diagnostic covers one chosen
+walk per landing and does not establish full campaign completion.
+
+```sh
+python3 tools/audit_captive_landings.py BUILD/opencaptive LOCAL_DATA \
+  --route 1 --route 43 --check-interior --check-return --check-saves --summary
+```

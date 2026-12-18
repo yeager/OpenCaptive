@@ -36,6 +36,8 @@ def main():
                         help="verify save/load in an isolated temporary directory")
     parser.add_argument("--check-setup", action="store_true",
                         help="require a live walk to each generated setup waypoint")
+    parser.add_argument("--check-interior", action="store_true",
+                        help="require a sustained live walk through the generated landing map")
     parser.add_argument("--check-return", action="store_true",
                         help="also require a live phase-three return walk after setup")
     parser.add_argument("--explain-setup", action="store_true",
@@ -55,7 +57,7 @@ def main():
     args.route = sorted(set(args.route)) if args.route else range(1, 151)
     if args.jobs < 1:
         parser.error("--jobs must be positive")
-    if args.explain_setup:
+    if args.explain_setup or args.check_interior:
         args.check_setup = True
     if args.check_return:
         args.check_setup = True
@@ -95,7 +97,7 @@ def aggregate_report(summaries):
             if reason not in ("passed", "no landing marker"):
                 failures.append(f"seed {summary.get('seed')}: {reason} "
                                 + ", ".join(map(str, routes)))
-        for key in ("save_load", "flight_checkpoints", "live_setup", "walking_checkpoints", "live_return",
+        for key in ("save_load", "flight_checkpoints", "live_setup", "walking_checkpoints", "live_interior", "live_return",
                     "direct_return", "boundary_recovery", "failed_edge_roundtrips"):
             if key in summary:
                 checks[key] += len(summary[key])
@@ -127,12 +129,15 @@ def audit_seed(args, seed):
         env["OPEN_CAPTIVE_LANDING_PARAMETERS"] = "1"
     if args.check_return:
         env["OPEN_CAPTIVE_VERIFY_RETURN_WALK"] = "1"
+    if args.check_interior:
+        env["OPEN_CAPTIVE_VERIFY_INTERIOR_WALK"] = "1"
     outcomes = defaultdict(list)
     terrain = []
     saves = []
     flight_checkpoints = []
     setup_walks = []
     walking_checkpoints = []
+    interior_walks = []
     return_walks = []
     direct_returns = []
     boundary_recoveries = []
@@ -170,6 +175,10 @@ def audit_seed(args, seed):
                 emit(f"Route {index}: audit could not run ({type(error).__name__})")
                 return 2, report, {"seed": seed, "status": 2, "error": "audit could not run"}
             lines = run.stdout.splitlines()
+            if args.check_interior and any(re.fullmatch(
+                rf"Native point {index} interior walk verified \([1-9]\d* steps, \d+ attempts\)", line)
+                for line in lines):
+                interior_walks.append(index)
             if args.check_setup and any(
                 line.startswith(f"Native point {index} live setup walk verified (") for line in lines
             ):
@@ -275,6 +284,8 @@ def audit_seed(args, seed):
                 reason = "audit process failed"
             elif args.check_return and f"Native point {index} return walk failed" in lines:
                 reason = "phase-three return walk failed"
+            elif args.check_interior and f"Native point {index} interior walk failed" in lines:
+                reason = "live interior walk failed"
             elif args.check_setup and index in occupied_goals:
                 reason = "live setup goal occupied"
             elif args.check_setup and index in actor_waits:
@@ -318,6 +329,8 @@ def audit_seed(args, seed):
                             for line in lines)
                         if not short_walk:
                             reason = "walking checkpoint save not verified"
+                if args.check_interior and reason == "passed" and index in setup_walks and index not in interior_walks:
+                    reason = "live interior walk not verified"
                 if args.check_return and reason == "passed" and index in setup_walks:
                     if index not in return_walks and index not in direct_returns:
                         reason = "live return not verified"
@@ -353,6 +366,8 @@ def audit_seed(args, seed):
         emit(f"Live setup walks verified: {len(setup_walks)}" +
               (" " + ", ".join(map(str, setup_walks)) if setup_walks else ""))
         emit(f"Walking checkpoints verified: {len(walking_checkpoints)}")
+    if args.check_interior:
+        emit(f"Live interior walks verified: {len(interior_walks)}")
     if args.check_return:
         emit(f"Live return walks verified: {len(return_walks)}" +
               (" " + ", ".join(map(str, return_walks)) if return_walks else ""))
@@ -373,6 +388,8 @@ def audit_seed(args, seed):
         summary["live_setup"] = setup_walks
         summary["walking_checkpoints"] = walking_checkpoints
         summary["placement_reasons"] = placement_reasons
+    if args.check_interior:
+        summary["live_interior"] = interior_walks
     if args.explain_setup:
         summary["setup_waits"] = setup_waits
         summary["placement_contexts"] = placement_contexts

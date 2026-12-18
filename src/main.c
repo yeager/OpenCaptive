@@ -3905,6 +3905,7 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
 
 static bool captive_check_phase_three_edge(const GameState *gs,
     const CreatureList *actors, const PuzzleList *puzzles);
+static bool captive_check_interior_walk(const GameState *gs, const CreatureList *actors);
 
 static bool captive_replay_setup_wait(GameState *walk, CaptiveDungeonBridge *bridge,
                                       CreatureList *actors, unsigned ticks) {
@@ -3963,6 +3964,8 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         gs->party_y < 0 || gs->party_y >= MAP_HEIGHT ||
         gs->captive_setup_x < 0 || gs->captive_setup_x >= MAP_WIDTH ||
         gs->captive_setup_y < 0 || gs->captive_setup_y >= MAP_HEIGHT) return false;
+    if (getenv("OPEN_CAPTIVE_VERIFY_LIVE_WALK") && getenv("OPEN_CAPTIVE_VERIFY_INTERIOR_WALK") &&
+        !captive_check_interior_walk(gs, actors)) return false;
     GameState *walk = malloc(sizeof(*walk));
     if (!walk) return false;
     *walk = *gs;
@@ -6084,6 +6087,74 @@ static bool captive_check_replan(const GameState *walk, const CreatureList *acto
         for (int pos = goal; pos != start; pos = parent[pos]) path[(*length)++] = via[pos];
     free(probe);
     return found;
+}
+
+/* Exercise a sustained walk in the generated interior with the live tick
+ * bridge. Select a reachable waypoint without changing the map or party. */
+static bool captive_check_interior_walk(const GameState *gs, const CreatureList *actors) {
+    if (!gs || !actors) return false;
+    int path[MAP_WIDTH * MAP_HEIGHT];
+    unsigned length, best_length = 0u, max_reachable = 0u;
+    int goal = -1;
+    for (int candidate = 0; candidate < MAP_WIDTH * MAP_HEIGHT; ++candidate) {
+        bool reachable = captive_check_replan(gs, actors, candidate, path, &length, false);
+        for (unsigned j = 0u; reachable && j < length; ++j)
+            if (path[j] == gs->captive_setup_y * MAP_WIDTH + gs->captive_setup_x)
+                reachable = false;
+        if (reachable && length > max_reachable) max_reachable = length;
+        if (reachable &&
+            length >= 8u && length <= 64u && length > best_length) {
+            goal = candidate;
+            best_length = length;
+        }
+        if (best_length == 64u) break;
+    }
+    if (goal < 0) {
+        fprintf(stderr, "Native interior walk has no suitable waypoint from (%d,%d), "
+                "max distance=%u power=%u\n", gs->party_x, gs->party_y, max_reachable,
+                game_state_captive_party_has_power(gs) ? 1u : 0u);
+        return false;
+    }
+    GameState *walk = malloc(sizeof(*walk));
+    CreatureList *moving = malloc(sizeof(*moving));
+    CaptiveDungeonBridge *bridge = calloc(1u, sizeof(*bridge));
+    if (!walk || !moving || !bridge) {
+        free(walk); free(moving); free(bridge);
+        return false;
+    }
+    *walk = *gs;
+    *moving = *actors;
+    unsigned steps = 0u, attempts = 0u;
+    bool ok = true;
+    while (walk->party_y * MAP_WIDTH + walk->party_x != goal && attempts++ < 128u) {
+        if (!captive_check_replan(walk, moving, goal, path, &length, false) || !length) {
+            ok = false;
+            break;
+        }
+        for (unsigned j = 0u; j < length; ++j)
+            if (path[j] == walk->captive_setup_y * MAP_WIDTH + walk->captive_setup_x)
+                ok = false;
+        if (!ok) break;
+        int next = path[length - 1u];
+        int old_x = walk->party_x, old_y = walk->party_y;
+        uint32_t old_tick = walk->tick;
+        if (!captive_check_native_step(walk, next % MAP_WIDTH - old_x,
+                next / MAP_WIDTH - old_y, bridge, moving)) {
+            if (walk->party_x != old_x || walk->party_y != old_y || walk->tick == old_tick) {
+                ok = false;
+                break;
+            }
+            continue;
+        }
+        ++steps;
+    }
+    ok = ok && walk->party_y * MAP_WIDTH + walk->party_x == goal;
+    if (ok) printf("Native point %u interior walk verified (%u steps, %u attempts)\n",
+                   gs->captive_route_index, steps, attempts);
+    else fprintf(stderr, "Native interior walk stopped at (%d,%d), goal=(%d,%d)\n",
+                 walk->party_x, walk->party_y, goal % MAP_WIDTH, goal / MAP_WIDTH);
+    free(walk); free(moving); free(bridge);
+    return ok;
 }
 
 static bool captive_check_phase_three_edge(const GameState *gs,

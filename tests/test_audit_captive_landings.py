@@ -412,6 +412,27 @@ class LandingAuditTests(unittest.TestCase):
             self.assertEqual(AUDIT(), 1)
         self.assertIn('walking checkpoint save not verified', output.getvalue())
 
+    def test_interior_walk_requires_live_evidence(self):
+        base = ('Native point 1 live setup walk verified (10 ticks, 0 replans)\n'
+                'Native point 1 walking checkpoint verified\n'
+                'Native point 1 interior handoff verified\n'
+                'Native point 1 route check passed at (1,0)\n')
+        for verified in (False, True):
+            def run(command, **kwargs):
+                self.assertEqual(kwargs['env']['OPEN_CAPTIVE_VERIFY_INTERIOR_WALK'], '1')
+                self.assertEqual(kwargs['env']['OPEN_CAPTIVE_VERIFY_LIVE_WALK'], '1')
+                evidence = base + ('Native point 1 interior walk verified (58 steps, 58 attempts)\n'
+                                   if verified else '')
+                return subprocess.CompletedProcess(command, 0, evidence)
+
+            output = io.StringIO()
+            with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '1',
+                                            '--check-interior', '--json']), \
+                 patch('subprocess.run', side_effect=run), contextlib.redirect_stdout(output):
+                self.assertEqual(AUDIT(), 0 if verified else 1)
+            self.assertEqual(json.loads(output.getvalue())['seeds'][0]['live_interior'],
+                             [1] if verified else [])
+
     def test_panel_only_landing_is_a_valid_passage(self):
         evidence = ('Native point 1 live setup walk verified (0 ticks, 0 replans)\n'
                     'Native point 1 setup walk: handoff passed (0 steps, 0 openings)\n'
