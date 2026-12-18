@@ -97,6 +97,13 @@ int main(void) {
         }
         assert(module);
         module[table + 11u] = 5u;
+        {
+            uint8_t positioned[8] = {4, 3, 0x70, 0x81, 0, 0x42, 4, 0};
+            assert(captive_cappo_placement_expire_on_map(positioned, module, table + 160u,
+                map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_UPDATED);
+            assert(positioned[0] == 4u && positioned[1] == 3u && positioned[3] == 1u &&
+                   positioned[5] == 0x45u && positioned[6] == 3u);
+        }
         map[3u * 64u + 4u] = 0x80u;
         assert(captive_cappo_placement_expire_on_map(record, module, table + 160u,
             map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_DEFERRED);
@@ -108,6 +115,14 @@ int main(void) {
         record[5] = 0x42u;
         record[6] = 4u;
         module[table + 11u] = 0x87u;
+        {
+            uint8_t positioned[8] = {4, 3, 0x70, 0x81, 0, 0x42, 4, 0};
+            map[195] = 0x23u;
+            assert(captive_cappo_placement_expire_on_map(positioned, module, table + 160u,
+                map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_UPDATED);
+            assert(positioned[0] == 3u && positioned[5] == 0x47u && positioned[6] == 3u);
+            map[195] = 0u;
+        }
         map[3u * 64u + 4u] = 0x80u;
         map[3u * 64u + 3u] = 0x20u;
         assert(captive_cappo_placement_expire_on_map(record, module, table + 160u,
@@ -164,9 +179,11 @@ int main(void) {
             assert(deferred == 8u && reason == CAPTIVE_PLACEMENT_REASON_PENDING_REDRAW);
             pass.slots[8 + 5] = 0u;
             pass.slots[8 + 2] = 0x70u;
+            module[table] = 0x80u;
             assert(!captive_cappo_placement_expire_pass_detailed(&pass, 0u, &deferred,
                 module, table + 160u, map, sizeof(map), 3u, &steps, &reason));
             assert(deferred == 8u && reason == CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT);
+            module[table] = 0u;
             memcpy(pass.slots + 8u, stop, 8u);
             assert(map[195] == 0x47u && steps.code_50[0].position == 0xffffu);
             assert(!captive_cappo_placement_expire_pass_on_map(&pass, 0u, &deferred,

@@ -5,7 +5,7 @@ import ctypes
 from pathlib import Path
 import random
 
-from verify_captive_gm_map import unpack_lzexe
+from verify_captive_gm_map import read_dos_executable, unpack_lzexe
 
 
 def main():
@@ -17,7 +17,7 @@ def main():
     from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_SS,
                                    UC_X86_REG_SP, UC_X86_REG_SI, UC_X86_REG_IP)
 
-    module = unpack_lzexe(args.cappo.read_bytes())
+    module = unpack_lzexe(read_dos_executable(args.cappo, "CAPPO.EXE"))
     lib = ctypes.CDLL(str(args.library.resolve()))
     byte = ctypes.c_uint8
     ptr = ctypes.POINTER(byte)
@@ -35,6 +35,8 @@ def main():
     cpu = Uc(UC_ARCH_X86, UC_MODE_16)
     cpu.mem_map(0, 0x200000)
     cpu.mem_write(0x10000, module)
+    # Disable the A029 drawing path for source 70h.
+    cpu.mem_write(0x1000E, b"\x00")
     # Relocate the data-segment immediate used by the position-record lookup.
     cpu.mem_write(0x12340, b"\x3f\x1e")
     for reg, value in ((UC_X86_REG_CS, 0x1000), (UC_X86_REG_DS, 0x1E3F),
@@ -46,7 +48,8 @@ def main():
     grid_end = 12000 + 4 * 128 * 3
     marker_end = grid_end + 2 * 256
     marked_end = marker_end + 2 * 256 * 3
-    for trial in range(marked_end + 3 * 4 * 128):
+    moving_end = marked_end + 3 * 4 * 128
+    for trial in range(moving_end + 512 + 1024):
         record = bytearray((rng.randrange(1, 63), rng.randrange(1, 31), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256)))
@@ -90,6 +93,23 @@ def main():
             record[5] = case % 256
             origin = 3 * 64 + 62
             grid[origin] = 0xA0
+        if moving_end <= trial < moving_end + 512:
+            table = 0x0E3F * 16 + 0x9C0C
+            flags = [f for f in range(256) if not f & 0x10 and
+                     not module[table + 9 * (f >> 6) + (f & 15)] & 0x80]
+            record[2], record[5], record[6] = 0x70, rng.choice(flags), rng.randrange(2, 256)
+            grid[origin] &= 0x7F
+        elif trial >= moving_end + 512:
+            mode = 1 + trial % 3
+            table = 0x0E3F * 16 + 0x9C0C
+            direction = trial % 4
+            selector = next(i for i in range(16)
+                            if module[table + 9 * direction + i] & 0x80)
+            record[2], record[5], record[6] = (
+                0x70 if trial % 2 else 0x72, (direction << 6) | selector, rng.randrange(2, 256))
+            delta = (-64, -1, 64, 1)[direction]
+            grid[origin] &= 0x7F
+            grid[origin + delta] = 0x22 | (trial & 1)
         original = bytes(record)
         original_grid = bytes(grid)
         steps = StepRecords()

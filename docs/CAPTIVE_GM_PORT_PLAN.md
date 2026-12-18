@@ -1841,3 +1841,12 @@ An attempted native step onto an occupied setup goal displays a notice.
 The notice offers landing abandonment only when the orbit can be restored.
 The eight-seed landing audit with save checks verified 80 landing save/load
 round trips. Six marked routes still failed their setup checks.
+
+### Positioned placement updates
+
+The 70h continuation now handles nonmoving updates on unmarked cells.
+The 70h and 72h moving continuations also handle unmarked 22h/23h
+destinations, where 4D86 skips the additional map effect. Other positioned
+effects remain deferred. The local placement-map comparison covers 7,885
+updates, including these branches, without differences. Drawing is disabled
+in the CAPPO oracle for this comparison.

@@ -112,7 +112,7 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
         }
     }
     if (result != CAPTIVE_PLACEMENT_DEFERRED || !record || !module || !map ||
-        (record[5] & 0x10u) || record[6] == 1u || record[2] == 0x70u)
+        (record[5] & 0x10u) || record[6] == 1u)
     {
         if (reason && result == CAPTIVE_PLACEMENT_DEFERRED)
             *reason = !record || !module || !map ? CAPTIVE_PLACEMENT_REASON_RECORD :
@@ -142,10 +142,15 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
         static const int dy[4] = {-1, 0, 1, 0};
         int x = (int)record[0] + dx[direction];
         int y = (int)record[1] + dy[direction];
-        if (record[2] == 0x70u || record[2] == 0x72u ||
-            x < 0 || x >= 64 || y < 0 || y >= 32)
+        if (x < 0 || x >= 64 || y < 0 || y >= 32)
             return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_BOUNDARY);
         uint8_t destination = map[(size_t)y * 64u + (unsigned)x];
+        /* 4D86 skips its external map effect for 22h/23h destinations. */
+        if ((record[2] == 0x70u || record[2] == 0x72u) &&
+            (destination & 0x7Eu) != 0x22u)
+            return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT);
+        if ((record[2] == 0x70u || record[2] == 0x72u) && (destination & 0x80u))
+            return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_DESTINATION_MARKER);
         /* A marked destination reaches 4E76 after the position update.
          * For these records its sign-bit branch returns without an effect.
          * Other marked records still require the external continuation. */
@@ -193,6 +198,8 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
         }
     } else {
         if (map[(size_t)record[1] * 64u + record[0]] & 0x80u) {
+            if (record[2] == 0x70u)
+                return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT);
             /* 4E76 returns for flagged records above 66h. At index FE,
              * 4EC4 clears the map marker before 4EA3 returns for 6Dh/6Eh. */
             unsigned index_low = ((unsigned)record[1] * 64u + record[0]) & 255u;
