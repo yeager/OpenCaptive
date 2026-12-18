@@ -1749,3 +1749,9 @@ fallback. The save format is unchanged.
 The Continue menu also prioritizes route verification warnings over the
 alternate-save notification when both apply. The SDL fallback check covers
 this ordering.
+
+### Linked landing exits
+
+Landing recovery now checks occupancy at both the entered cell and the
+destination of a linked passage. This matches the guarded movement check.
+The SDL flow check covers an open link with a blocked destination.

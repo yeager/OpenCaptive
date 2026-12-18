@@ -3066,12 +3066,53 @@ static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *c
         if (game_state_can_move_party(gs, dx[i], dy[i]) ||
             game_state_can_enter_after_opening_door(gs, dx[i], dy[i]) ||
             captive_native_can_pass_iris(gs, dx[i], dy[i])) {
+            /* A linked passage can lead to a different cell. The movement
+             * guard checks both cells, so recovery must check both too. */
+            int end_x, end_y;
+            game_state_captive_step_endpoint(gs, nx, ny, &end_x, &end_y);
+            if ((end_x != nx || end_y != ny) &&
+                combat_cell_occupied(creatures, gs->current_level, end_x, end_y)) continue;
             free(powered);
             return true;
         }
     }
     free(powered);
     return false;
+}
+
+/* A linked exit is usable only if its destination is unoccupied. */
+static bool captive_check_linked_landing_exit(const GameState *source) {
+    GameState *probe = malloc(sizeof(*probe));
+    CreatureList *actors = calloc(1u, sizeof(*actors));
+    if (!probe || !actors) { free(probe); free(actors); return false; }
+    *probe = *source;
+    probe->party_x = 10;
+    probe->party_y = 10;
+    probe->captive_gm_cx = 0u;
+    probe->captive_step_records.valid = 0u;
+    static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+    for (unsigned i = 0u; i < 4u; ++i) {
+        MapCell *cell = &probe->levels[0].cells[10 + dy[i]][10 + dx[i]];
+        cell->type = CELL_WALL;
+        cell->flags = 0u;
+    }
+    MapCell *link = &probe->levels[0].cells[10][11];
+    link->type = CELL_FLOOR;
+    link->captive_code = 0x36u;
+    link->gm_source_type = UINT16_MAX;
+    memset(probe->captive_runtime.links, 0xff, sizeof(probe->captive_runtime.links));
+    const uint8_t record[6] = {11u, 10u, 20u, 12u, 0u, 0u};
+    memcpy(probe->captive_runtime.links, record, sizeof(record));
+    bool ok = captive_native_landing_has_exit(probe, actors);
+    actors->num_creatures = 1;
+    actors->creatures[0].active = true;
+    actors->creatures[0].level = 0;
+    actors->creatures[0].x = 20;
+    actors->creatures[0].y = 12;
+    ok = ok && !captive_native_landing_has_exit(probe, actors);
+    free(actors);
+    free(probe);
+    return ok;
 }
 
 /* A landing marker blocks ordinary re-entry. A single step can therefore
@@ -11180,6 +11221,7 @@ int main(int argc, char *argv[]) {
                     if (game_state_captive_droid_active(&gs.droids[i])) gs.droids[i].energy = 0;
                 if (game_state_captive_party_has_power(&gs) ||
                     !exhausted_exit || exhausted_exit != powered_exit ||
+                    !captive_check_linked_landing_exit(&gs) ||
                     captive_isolated_landing ||
                     strcmp(captive_save_notice, _("Droids out of power. Recharge to move.")) != 0) {
                     fprintf(stderr, "Native movement power notice failed\n");
