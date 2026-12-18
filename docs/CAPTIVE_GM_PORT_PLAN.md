@@ -2358,3 +2358,14 @@ A dirty return word is now dispatched even when the special counter has
 wrapped to zero. The route check compares the following tick with the native
 dispatcher, including the marker count and cleared dirty word. This prevents
 a wrapped checkpoint from remaining pending indefinitely.
+
+### Unflagged placement at a marked cell
+
+An unflagged 70h record no longer stops the native placement pass when
+the party is elsewhere. CAPPO's 8933h returns before its position effect
+in that case. The same-position and unknown-position cases remain deferred.
+The optional `--library` mode of
+`tools/verify_captive_placement_party_marker.py` compares 8,192 complete
+native passes against local CAPPO across map positions and directions.
+Several observed campaign stops involve 69h records or occupied passages
+and remain unresolved.

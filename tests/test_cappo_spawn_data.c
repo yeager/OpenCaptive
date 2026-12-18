@@ -10,6 +10,29 @@
 int main(void) {
     {
         const size_t data = 0x0e3fu * 16u;
+        const size_t size = data + 0xa162u;
+        uint8_t *module = calloc(size, 1u);
+        uint8_t map[2048] = {0};
+        assert(module);
+        module[data + 0x9c0cu + 11u] = 10u;
+        CaptiveCappoPlacementSlots slots;
+        assert(captive_cappo_placement_reset(&slots, 0u));
+        const uint8_t record[8] = {62, 3, 0x70, 0, 0, 0x42, 4, 0};
+        memcpy(slots.slots, record, sizeof(record));
+        map[254] = 0xa0u;
+        size_t offset;
+        CaptivePlacementDeferredReason reason;
+        assert(!captive_cappo_placement_expire_pass_at_party(&slots, 0u, &offset,
+            module, size, map, sizeof(map), 3u, NULL, &reason, NULL, 0x033eu, 0u));
+        assert(reason == CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT);
+        assert(!memcmp(slots.slots, record, sizeof(record)) && map[254] == 0xa0u);
+        assert(captive_cappo_placement_expire_pass_at_party(&slots, 0u, &offset,
+            module, size, map, sizeof(map), 3u, NULL, &reason, NULL, 0x043eu, 0u));
+        assert(slots.slots[5] == 0x4au && slots.slots[6] == 3u && map[254] == 0xa0u);
+        free(module);
+    }
+    {
+        const size_t data = 0x0e3fu * 16u;
         const size_t table = data + 0x9c0cu;
         const size_t size = data + 0xa162u;
         uint8_t *module = calloc(size, 1u);

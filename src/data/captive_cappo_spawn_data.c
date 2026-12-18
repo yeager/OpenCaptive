@@ -219,10 +219,6 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
         }
     } else {
         if (map[(size_t)record[1] * 64u + record[0]] & 0x80u) {
-            /* With the record's high bit set, 4E76 skips the external
-             * effect. The FE offset still has a separate continuation. */
-            if (record[2] == 0x70u && !(record[3] & 0x80u))
-                return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT);
             /* 4E76 returns for flagged records above 66h. At index FE,
              * 4EC4 clears the map marker before 4EA3 returns for 6Dh/6Eh. */
             unsigned index_low = ((unsigned)record[1] * 64u + record[0]) & 255u;
@@ -230,6 +226,12 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
             bool unmatched_party = (record[2] <= 0x66u || !(record[3] & 0x80u)) &&
                 placement_unmatched_party(module, module_size, party, position, party_facing,
                                           selection & 15u);
+            /* An unflagged 70h record reaches the position effect when
+             * 8933 finds the party at this position. Else it returns
+             * FFFFh and 4E76 leaves the slot and map unchanged. */
+            if (record[2] == 0x70u && !(record[3] & 0x80u) &&
+                (party == UINT16_MAX || party == position))
+                return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT);
             if ((!unmatched_party && (record[2] <= 0x66u || !(record[3] & 0x80u))) ||
                 (!unmatched_party && index_low == 0xFEu &&
                  record[2] != 0x6Du && record[2] != 0x6Eu))
