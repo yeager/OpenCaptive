@@ -1970,3 +1970,7 @@ power. A valid positive charge must be within its capacity. The native
 movement notice points to battery use in the droid panel. Diagnostic starts
 now apply the same locally decoded starting energy as the menu, while keeping
 the selected audit seed.
+
+Reserved landing and alternate setup phases also use the native pause and
+disk controls. The local route check exercises the reserved handoff's pause
+rows and verifies the alternate setup is recognized.

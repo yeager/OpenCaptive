@@ -2614,7 +2614,9 @@ static bool captive_pause_can_leave_dungeon(const GameState *gs) {
 static bool captive_native_dungeon_present(const GameState *gs) {
     return gs && gs->game_type == GAME_CAPTIVE && gs->num_levels > 0 &&
         (gs->captive_runtime_active ||
-         (gs->captive_gm_cx == 2u && gs->captive_route_index != 0u));
+         (!gs->captive_route_index && gs->captive_gm_cx == 1u) ||
+         (gs->captive_route_index != 0u &&
+          (gs->captive_gm_cx == 2u || gs->captive_gm_cx == 6u)));
 }
 
 static int captive_pause_option_count(const GameState *gs) {
@@ -2650,7 +2652,7 @@ static const char *pause_option_label(const GameState *gs, int row) {
                 return captive_isolated_orbit_available && captive_can_abandon_dungeon(gs)
                     ? _("RETURN TO ORBIT") : _("RETURN TO HOLOMAP");
             if (captive_can_abandon_to_map(gs)) return _("ABANDON TO HOLOMAP");
-            return gs && gs->captive_gm_cx == 2u ? _("ABANDON LANDING") : _("ABANDON DUNGEON");
+            return gs && gs->captive_gm_cx != 0u ? _("ABANDON LANDING") : _("ABANDON DUNGEON");
         default: return "";
     }
 }
@@ -4570,6 +4572,9 @@ static bool captive_native_route_check(GameState *gs,
             reserved_ok = reserved_ok && captive_native_land(&check->game, &check->map,
                 &check->actors, &check->puzzles, &failure) && check->game.captive_gm_cx == 1u &&
                 check->game.captive_gm_bx == selected_handoff.bx &&
+                captive_native_dungeon_present(&check->game) &&
+                captive_pause_disk_key(&check->game, captive_pause_disk_first(&check->game)) == SDLK_F5 &&
+                captive_pause_disk_key(&check->game, captive_pause_disk_first(&check->game) + 1) == SDLK_F9 &&
                 captive_route_check_save_roundtrip(&check->game, &check->actors, &check->puzzles, 0u);
             if (reserved_ok) {
                 captive_restore_landing_recovery(&check->game, &check->actors);
@@ -4680,6 +4685,7 @@ static bool captive_native_route_check(GameState *gs,
                                     captive_native_land(&check->game, &check->map, &check->actors,
                                         &check->puzzles, &landing_failure) &&
                                     check->game.captive_gm_cx == 6u &&
+                                    captive_native_dungeon_present(&check->game) &&
                                     check->game.captive_gm_dx == next_seed &&
                                     captive_native_setup_route_valid(&check->game) &&
                                     captive_route_check_save_roundtrip(&check->game, &check->actors,
