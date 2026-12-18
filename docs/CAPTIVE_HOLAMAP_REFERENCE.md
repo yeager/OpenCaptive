@@ -1483,3 +1483,26 @@ Run `tools/verify_captive_setup_steps.py LOCAL_CAPPO BUILD/captive_step_fingerpr
 The default mode checks the 4,096 setup cases separately. These comparisons
 cover movement classification, including markers, and do not establish full
 campaign parity.
+
+### Iris collision in the active dungeon
+
+The active phase-three dungeon now rejects raw 40h–4Fh cells even when
+their separate iris record is open. The local CAPPO continuation rejects all
+384 combinations of these codes, three modes, four directions and both
+marker states. The phase-one setup compatibility path still permits an open
+iris, so the first-base walkthrough remains an unverified approximation.
+The original interaction or transition that makes the setup waypoint
+reachable remains to be established.
+
+### Special steps in the active dungeon
+
+The phase-three player continuation at 7E5B permits statuses FAh, FBh
+and FDh through the movement gate. The native player now permits the
+corresponding 3Ch–3Dh, 30h and 1Ch–1Dh cells after the directional-edge
+and occupancy checks. FAh also turns the party according to the low bit
+of the entered cell. Other dungeon modes retain their existing handling.
+
+`tools/verify_captive_player_special_steps.py LOCAL_CAPPO BUILD/captive_step_fingerprint`
+compares 160 synthetic combinations of cell, movement direction, facing
+and marker with the original continuation. Sound and redraw are skipped.
+The comparison ends before the energy check and position commit.

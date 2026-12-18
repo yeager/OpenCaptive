@@ -54,7 +54,7 @@ def main():
     checked = 0
     data = 0x30000
     for mode in (1, 2, 3):
-        for code in (0x44, 0x4c):
+        for code in range(0x40, 0x50):
             for marker in (0, 0x80):
                 for direction, (dx, dy) in enumerate(((0, -1), (-1, 0), (0, 1), (1, 0))):
                     cells = bytearray([0x20] * 2048)

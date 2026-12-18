@@ -1,5 +1,6 @@
 /* Native movement classifications for the optional local CAPPO oracle. */
 #include "captive_gm_translate.h"
+#include "captive_direction.h"
 #include "game_state.h"
 #include "captive_navigation.h"
 #include "sha256.h"
@@ -18,6 +19,33 @@ static void power_movement_probe(GameState *gs) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--special-steps")) {
+        static GameState gs;
+        game_state_init(&gs, GAME_CAPTIVE, 1);
+        gs.num_levels = 1;
+        gs.captive_runtime_active = 1u;
+        gs.captive_gm_cx = 0u;
+        power_movement_probe(&gs);
+        static const int dx[] = {0, -1, 0, 1}, dy[] = {-1, 0, 1, 0};
+        static const uint8_t codes[] = {0x1c, 0x1d, 0x30, 0x3c, 0x3d};
+        for (unsigned c = 0; c < sizeof(codes); ++c)
+            for (unsigned dir = 0; dir < 4; ++dir)
+                for (unsigned facing = 0; facing < 4; ++facing)
+                    for (unsigned marker = 0; marker < 2; ++marker) {
+                        gs.party_x = gs.party_y = 10;
+                        gs.party_dir = captive_native_direction(facing);
+                        MapCell *origin = &gs.levels[0].cells[10][10];
+                        MapCell *target = &gs.levels[0].cells[10 + dy[dir]][10 + dx[dir]];
+                        origin->captive_code = 0x20u;
+                        target->gm_source_type = 0u;
+                        target->type = CELL_WALL;
+                        target->captive_code = codes[c];
+                        target->flags = marker ? 0x80u : 0u;
+                        bool moved = game_state_move_party(&gs, dx[dir], dy[dir]);
+                        printf("%u %u\n", (unsigned)moved, captive_raw_direction(gs.party_dir));
+                    }
+        return 0;
+    }
     if (argc == 5 && (!strcmp(argv[1], "--setup-result") ||
                       !strcmp(argv[1], "--reentry-result"))) {
         bool reentry = !strcmp(argv[1], "--reentry-result");

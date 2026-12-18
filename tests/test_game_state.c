@@ -2940,6 +2940,66 @@ static void test_captive_live_directional_edges(void) {
     free(gs);
 }
 
+static void test_captive_live_open_iris_blocks_step(void) {
+    GameState *gs = calloc(1u, sizeof(*gs));
+    assert(gs);
+    game_state_init(gs, GAME_CAPTIVE, 1);
+    gs->num_levels = 1;
+    gs->current_level = 0;
+    gs->party_x = gs->party_y = 10;
+    gs->captive_runtime_active = 1u;
+    gs->captive_gm_cx = 0u;
+    assert(captive_droid_connect_chip(&gs->droids[0], 0, "TEST"));
+    gs->droids[0].energy = gs->droids[0].energy_max = 10;
+    const int dx[] = {0, -1, 0, 1}, dy[] = {-1, 0, 1, 0};
+    gs->levels[0].cells[10][10].captive_code = 0x20u;
+    for (unsigned direction = 0u; direction < 4u; ++direction) {
+        MapCell *target = &gs->levels[0].cells[10 + dy[direction]][10 + dx[direction]];
+        target->gm_source_type = 0x15u;
+        target->flags = 0u;
+        for (unsigned code = 0x40u; code <= 0x4fu; ++code) {
+            target->captive_code = (uint8_t)code;
+            target->type = CELL_IRIS_LOCKED_0;
+            assert(!game_state_can_move_party(gs, dx[direction], dy[direction]));
+            target->type = CELL_IRIS_OPEN;
+            assert(!game_state_can_move_party(gs, dx[direction], dy[direction]));
+        }
+    }
+    free(gs);
+}
+
+static void test_captive_live_special_steps(void) {
+    GameState *gs = calloc(1u, sizeof(*gs));
+    assert(gs);
+    game_state_init(gs, GAME_CAPTIVE, 1);
+    gs->num_levels = 1;
+    gs->current_level = 0;
+    gs->captive_runtime_active = 1u;
+    gs->captive_gm_cx = 0u;
+    assert(captive_droid_connect_chip(&gs->droids[0], 0, "TEST"));
+    gs->droids[0].energy = gs->droids[0].energy_max = 10;
+    MapCell *origin = &gs->levels[0].cells[10][10];
+    MapCell *target = &gs->levels[0].cells[10][11];
+    origin->captive_code = 0x20u;
+    target->gm_source_type = 0u;
+    target->type = CELL_WALL;
+    const uint8_t codes[] = {0x1cu, 0x1du, 0x30u, 0x3cu, 0x3du};
+    for (unsigned i = 0u; i < sizeof(codes); ++i) {
+        for (unsigned facing = 0u; facing < 4u; ++facing) {
+            gs->party_x = gs->party_y = 10;
+            gs->party_dir = (Direction)facing;
+            target->captive_code = codes[i];
+            target->flags = 0x80u;
+            assert(!game_state_move_party(gs, 1, 0) && gs->party_dir == (Direction)facing);
+            target->flags = 0u;
+            assert(game_state_move_party(gs, 1, 0));
+            int turn = codes[i] == 0x3cu ? 1 : codes[i] == 0x3du ? -1 : 0;
+            assert(gs->party_dir == (Direction)(((int)facing + turn + 4) & 3));
+        }
+    }
+    free(gs);
+}
+
 static bool test_teleport_blocked(const void *context, int level, int x, int y) {
     const int *blocked_x = context;
     return blocked_x && level == 0 && x == *blocked_x && y == 10;
@@ -3243,6 +3303,8 @@ int main(void) {
     test_captive_openable_door_exit();
     test_captive_directional_cell_steps();
     test_captive_live_directional_edges();
+    test_captive_live_open_iris_blocks_step();
+    test_captive_live_special_steps();
     test_captive_teleport_and_rollback_markers();
     test_captive_mission_rejects_invalid_handoff_without_mutation();
     test_captive_name_stats_match_cappo_initializer();

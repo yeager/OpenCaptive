@@ -50,7 +50,11 @@ def main():
                     cpu.emu_start(0x16284, 0x17000, count=3000)
                     if cpu.reg_read(UC_X86_REG_IP) != 0x7000:
                         raise ValueError("CAPPO movement did not return")
-                    blocked = bool(cpu.reg_read(UC_X86_REG_CX) & 0x8000 or marker)
+                    status = (cpu.reg_read(UC_X86_REG_CX) >> 8) & 255
+                    # The player continuation at 7E5B allows FA/FB/FD
+                    # through 7DC0. Setup mode retains its own gate.
+                    blocked = bool(marker or (status >= 0x80 and
+                        (args.mode == "setup" or status not in (0xFA, 0xFB, 0xFD))))
                     if native[index] != blocked:
                         if differences < 16:
                             print(f"Mismatch source={source:02x} target={code:02x} "

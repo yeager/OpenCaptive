@@ -484,6 +484,9 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
     uint8_t value = (uint8_t)(raw & 0x7Fu);
     if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
         gs->captive_gm_cx != 2u && destination_cell->gm_source_type != UINT16_MAX) {
+        /* CAPPO 6284 rejects 40h..4Fh even when the separate iris
+         * interaction record is open. Opening it does not change the map. */
+        if (value >= 0x40u && value <= 0x4fu) return false;
         /* CAPPO 6284 checks the edge on the origin for north/east
          * and on the destination for west/south. */
         unsigned direction = dx > 0 ? 3u : dx < 0 ? 1u : dy > 0 ? 2u : 0u;
@@ -491,6 +494,13 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
             (uint8_t)(gs->levels[gs->current_level].cells[gs->party_y][gs->party_x]
                       .captive_code & 0x7fu);
         if (edge == 0x3au || edge == 0x38u + (direction & 1u)) return false;
+        /* In phase three, 7E5B continues the step for statuses FDh, FAh
+         * and FBh. The general map classification marks these cells solid. */
+        uint8_t feature = value & 0x7eu;
+        if ((feature == 0x1cu || feature == 0x3cu || value == 0x30u) &&
+            gs->captive_gm_cx == 0u &&
+            (destination == CELL_FLOOR || destination == CELL_WALL))
+            return !(destination_cell->flags & 0x80u);
         /* These codes describe directional edges. Once the relevant edge
          * passes, the destination's general wall classification does not
          * block the step. The live occupancy marker still applies. */
@@ -706,6 +716,12 @@ bool game_state_move_party_guarded(GameState *gs, int dx, int dy,
         return false;
     if (gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active) return true;
     DungeonLevel *level = &gs->levels[gs->current_level];
+    /* CAPPO 7E05 turns on the FAh continuation before committing the step.
+     * CAPPO's direction order runs opposite to the native enum. */
+    const MapCell *entered = &level->cells[gs->party_y][gs->party_x];
+    if (gs->captive_gm_cx == 0u && entered->gm_source_type != UINT16_MAX &&
+        (entered->captive_code & 0x7eu) == 0x3cu)
+        game_state_turn_party(gs, (entered->captive_code & 1u) ? -1 : 1);
     if ((level->cells[gs->party_y][gs->party_x].captive_code & 0x7fu) != 0x36u)
         return true;
     uint8_t map[2048], links[96];
