@@ -312,6 +312,12 @@ def audit_seed(args, seed):
                         reason = "live setup walk not verified"
                     elif index in setup_walks and f"Native point {index} interior handoff verified" not in lines:
                         reason = "interior handoff or save not verified"
+                    elif index in setup_walks and index not in walking_checkpoints:
+                        short_walk = any(re.fullmatch(
+                            rf"Native point {index} setup walk: handoff passed \([01] steps, \d+ openings\)", line)
+                            for line in lines)
+                        if not short_walk:
+                            reason = "walking checkpoint save not verified"
                 if args.check_return and reason == "passed" and index in setup_walks:
                     if index not in return_walks and index not in direct_returns:
                         reason = "live return not verified"

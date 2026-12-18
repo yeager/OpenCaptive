@@ -390,7 +390,8 @@ class LandingAuditTests(unittest.TestCase):
         lines = ('Native point 1 live setup walk verified (10 ticks, 0 replans)\n'
                  'Native point 1 route check passed at (1,0)\n')
         for verified in (False, True):
-            evidence = lines + ('Native point 1 interior handoff verified\n' if verified else '')
+            evidence = lines + ('Native point 1 interior handoff verified\n'
+                                'Native point 1 walking checkpoint verified\n' if verified else '')
             output = io.StringIO()
             with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '1', '--check-setup']), \
                  patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0, evidence)), \
@@ -399,8 +400,21 @@ class LandingAuditTests(unittest.TestCase):
             if not verified:
                 self.assertIn('interior handoff or save not verified', output.getvalue())
 
+    def test_long_setup_requires_walking_checkpoint(self):
+        evidence = ('Native point 1 live setup walk verified (10 ticks, 0 replans)\n'
+                    'Native point 1 setup walk: handoff passed (5 steps, 1 openings)\n'
+                    'Native point 1 interior handoff verified\n'
+                    'Native point 1 route check passed at (1,0)\n')
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '1', '--check-setup']), \
+             patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0, evidence)), \
+             contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        self.assertIn('walking checkpoint save not verified', output.getvalue())
+
     def test_panel_only_landing_is_a_valid_passage(self):
         evidence = ('Native point 1 live setup walk verified (0 ticks, 0 replans)\n'
+                    'Native point 1 setup walk: handoff passed (0 steps, 0 openings)\n'
                     'Native point 1 interior handoff verified\n'
                     'Native point 1 landing panel passage verified\n')
         with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '1', '--check-setup']), \
@@ -508,6 +522,7 @@ class LandingAuditTests(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0,
                     "Native point 1 live setup walk verified (2 ticks, 0 replans)\n"
                     "Native point 1 interior handoff verified\n"
+                    "Native point 1 walking checkpoint verified\n"
                     "Native point 1 route check passed at (1,0)\n")
             return subprocess.CompletedProcess(command, 1,
                 f"Native point {index} route audit: no landing marker\n")
@@ -534,6 +549,7 @@ class LandingAuditTests(unittest.TestCase):
                     'Native point 1 flight checkpoint continuity verified\n'
                     'Native point 1 live setup walk verified (2 ticks, 0 replans)\n'
                     'Native point 1 interior handoff verified\n'
+                    'Native point 1 walking checkpoint verified\n'
                     'Phase-three direct edge return verified\n'
                     'Native point 1 boundary recovery: passed\n'
                     'Native point 1 route check passed at (1,0)\n')
