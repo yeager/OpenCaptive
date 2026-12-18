@@ -5689,12 +5689,29 @@ static bool captive_check_first_base_walk(const GameState *gs,
                     PuzzleList next_puzzles = *puzzles;
                     next_actors = *actors;
                     next->captive_gm_ax ^= 1u;
+                    next->move_cooldown = 0u;
                     GameState *invalid = malloc(sizeof(*invalid));
                     ok = invalid != NULL;
                     if (invalid) {
                         *invalid = *next;
                         ok = !captive_native_advance_setup(next, &next_actors,
                             &next_puzzles, NULL) && memcmp(next, invalid, sizeof(*next)) == 0;
+                        /* A failed handoff must leave the party on the
+                         * waypoint so Enter can retry it. */
+                        static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+                        static const SDL_Keycode keys[4] = {SDLK_W, SDLK_E, SDLK_S, SDLK_Q};
+                        bool tested = false;
+                        for (unsigned d = 0; d < 4u && !tested; ++d) {
+                            if (!game_state_can_move_party(next, dx[d], dy[d])) continue;
+                            SDL_Event step = {0};
+                            step.type = SDL_EVENT_KEY_DOWN;
+                            step.key.key = keys[(d + 4u - (unsigned)next->party_dir) % 4u];
+                            game_handle_input(next, &step, NULL);
+                            tested = true;
+                        }
+                        ok = ok && tested && next->party_x == invalid->party_x &&
+                            next->party_y == invalid->party_y &&
+                            game_state_captive_setup_pending(next);
                         free(invalid);
                     }
                     *next = *walk;
@@ -7930,6 +7947,9 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
         default: return;
     }
 
+    /* A failed setup handoff leaves the party on its trigger. Moving away
+     * would lose the retry condition and strand the current phase. */
+    if (!captive_live_session_active && game_state_captive_setup_pending(gs)) return;
     if (gs->move_cooldown > 0) return;
 
     // Try to move

@@ -4123,3 +4123,7 @@ unchanged. Tests cover clearing a selected destination after discovery is lost.
 Native flight can be cancelled with Escape or a right click. Both clear the
 route and retain the current ship position. The SDL flow check exercises
 right-click cancellation after restoring an in-flight save.
+
+If a setup handoff fails, movement remains on the waypoint so Enter can
+retry the transition. The first-base diagnostic verifies a rejected handoff
+followed by an otherwise traversable movement input.
