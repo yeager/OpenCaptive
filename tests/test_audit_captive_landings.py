@@ -26,6 +26,7 @@ class LandingAuditTests(unittest.TestCase):
                 'Native point 7 walking checkpoint verified\n'
                 'Native point 7 setup walk: handoff passed (2 steps, 1 openings)\n'
                 f'Native point 7 step saves verified ({count} steps)\n'
+                'Native point 7 iris corner saves verified (1 openings, 4 saves)\n'
                 'Native point 7 route check passed at (1,0)\n')
             output = io.StringIO()
             with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',

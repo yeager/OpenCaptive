@@ -37,7 +37,7 @@ def main():
     parser.add_argument("--check-saves", action="store_true",
                         help="verify save/load in an isolated temporary directory")
     parser.add_argument("--check-every-step", action="store_true",
-                        help="also verify save/load after every live setup movement")
+                        help="also verify save/load after every setup step and iris input")
     parser.add_argument("--check-setup", action="store_true",
                         help="require a live walk to each generated setup waypoint")
     parser.add_argument("--check-interior", action="store_true",
@@ -416,7 +416,11 @@ def audit_seed(args, seed):
                     walk_match = next((re.fullmatch(
                         rf"Native point {index} setup walk: handoff passed \((\d+) steps, \d+ openings\)", line)
                         for line in lines if line.startswith(f"Native point {index} setup walk: handoff passed ")), None)
-                    if not saves_match or not walk_match or saves_match[1] != walk_match[1]:
+                    iris_match = next((re.fullmatch(
+                        rf"Native point {index} iris corner saves verified \((\d+) openings, (\d+) saves\)", line)
+                        for line in lines if line.startswith(f"Native point {index} iris corner saves verified ")), None)
+                    if not saves_match or not walk_match or saves_match[1] != walk_match[1] or \
+                            not iris_match or int(iris_match[2]) != 4 * int(iris_match[1]):
                         reason = "per-step save continuity not verified"
                     else:
                         step_save_checks.append(index)
