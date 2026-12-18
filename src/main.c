@@ -6060,6 +6060,8 @@ static bool captive_native_additional_route_check(
         bool ok = !captive_abandon_dungeon_to_orbit(abandoned);
         abandoned->captive_saved_orbit_valid = gs->captive_saved_orbit_valid;
         CaptiveNavigationFlight flight = captive_native_flight;
+        Holamap saved_map = captive_holamap;
+        uint64_t saved_input_generation = captive_input_reset_generation;
         uint16_t target = captive_holamap.flight_target_index;
         uint64_t update = captive_native_flight_update_ms;
         bool active = captive_native_flight_active, arrived = captive_orbit_arrived;
@@ -6085,8 +6087,41 @@ static bool captive_native_additional_route_check(
                 abandoned->captive_gm_cx == gs->captive_gm_cx &&
                 abandoned->captive_runtime_active &&
                 relanded_actors.num_creatures == creatures->num_creatures;
+            /* Travel to a different landing from the actual previous ship
+             * position. This exercises the chained orbit and LAND path. */
+            if (ok) {
+                abandoned->mode = STATE_PAUSE;
+                abandoned->paused = true;
+                ok = captive_abandon_dungeon_to_orbit(abandoned) &&
+                    holamap_focus_landing_route(&captive_holamap, 1u) &&
+                    captive_holamap_orbit(abandoned) &&
+                    abandoned->mode == STATE_SPACE_FLIGHT &&
+                    captive_native_flight.route_index == 1u;
+                unsigned ticks = 0u;
+                while (ok && captive_native_flight.phase != 6u && ticks++ < 10000u)
+                    ok = captive_navigation_flight_update(&captive_native_flight,
+                        captive_transit_tables.direction_thresholds,
+                        captive_transit_tables.step_thresholds,
+                        captive_transit_tables.orbit_table);
+                if (ok && captive_native_flight.phase == 6u) {
+                    captive_native_publish_flight_position(abandoned);
+                    captive_native_flight_active = false;
+                    captive_orbit_arrived = true;
+                    abandoned->mode = STATE_ORBIT;
+                    ok = holamap_focus_landing_route(&captive_holamap, 1u) &&
+                        captive_native_request_land(abandoned, &relanded_map,
+                            &relanded_actors, &relanded_puzzles) &&
+                        abandoned->mode == STATE_GAME && abandoned->captive_route_index == 1u &&
+                        abandoned->captive_runtime_active && abandoned->mission == gs->mission &&
+                        memcmp(abandoned->droids, gs->droids, sizeof(gs->droids)) == 0 &&
+                        captive_route_check_save_roundtrip(abandoned, &relanded_actors,
+                                                           &relanded_puzzles, 1u);
+                } else ok = false;
+            }
         }
         captive_native_flight = flight;
+        captive_holamap = saved_map;
+        captive_input_reset_generation = saved_input_generation;
         captive_holamap.flight_target_index = target;
         captive_native_flight_update_ms = update;
         captive_native_flight_active = active;
@@ -6096,7 +6131,7 @@ static bool captive_native_additional_route_check(
         captive_edge_recovery = edge;
         free(abandoned);
         if (!ok) return captive_route_check_failure(index, "landing abandonment failed");
-        printf("Native setup landing abandonment verified with re-landing\n");
+        printf("Native setup landing abandonment and chained re-landing verified\n");
     }
     captive_route_audit_runtime(gs, creatures, index);
     bool setup_check_failed = false;

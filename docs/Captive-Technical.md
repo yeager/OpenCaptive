@@ -4150,6 +4150,11 @@ original GM code intact. The opening preview and movement both respect
 directional barriers and live markers. Tests cover opening, blocked entry
 and entry after the marker clears.
 
+The local route-43 check also abandons the dungeon, flies from its actual
+ship position to route 1, lands there and checks the roster and checkpoint.
+This verifies chained native visits in Mission 0001. It does not establish
+campaign progression or original endgame behavior.
+
 The strict live setup audit now also requires evidence of the generated
 interior handoff and a save/load round trip after arrival. Local runs for
 navigation seeds 0, 1 and 2 verified ten landing routes each, including
