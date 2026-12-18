@@ -1,5 +1,18 @@
 # OpenCaptive Release Notes
 
+## v1.1.192 (2026-12-19)
+
+### Changed
+
+- Validate native dungeon routes before replacing a running game on load.
+- Verify save and load continuity at each setup movement and iris input.
+- Improve setup handoff, door traversal and landing audit diagnostics.
+
+### Known limitations
+
+- Some occupied placement events remain unimplemented. Full natural campaign
+  completion and return from every generated landing remain unverified.
+
 ## v1.1.191 (2026-12-18)
 
 ### Added
