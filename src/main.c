@@ -2607,14 +2607,20 @@ static bool captive_pause_can_leave_dungeon(const GameState *gs) {
 }
 
 /* Keep the visible pause rows and their mouse hit areas in sync. */
+static bool captive_pause_native_dungeon(const GameState *gs) {
+    return gs && gs->game_type == GAME_CAPTIVE && gs->num_levels > 0 &&
+        (gs->captive_runtime_active ||
+         (gs->captive_gm_cx == 2u && gs->captive_route_index != 0u));
+}
+
 static int captive_pause_option_count(const GameState *gs) {
-    if (gs && gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active)
+    if (captive_pause_native_dungeon(gs))
         return (captive_pause_can_leave_dungeon(gs) ? 4 : 3) + 2;
     return captive_pause_can_leave_dungeon(gs) ? 4 : 3;
 }
 
 static int captive_pause_disk_first(const GameState *gs) {
-    if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active) return -1;
+    if (!captive_pause_native_dungeon(gs)) return -1;
     return captive_pause_can_leave_dungeon(gs) ? 4 : 3;
 }
 
@@ -11208,7 +11214,21 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 144u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 144u && gs.mode == STATE_PAUSE) {
-                if (!gs.paused || gs.tick != captive_flow_focus_tick ||
+                GameState *setup = malloc(sizeof(*setup));
+                bool setup_pause_ok = false;
+                if (setup) {
+                    *setup = gs;
+                    setup->captive_runtime_active = 0u;
+                    setup->captive_gm_cx = 2u;
+                    setup->captive_route_index = 1u;
+                    int disk_first = captive_pause_disk_first(setup);
+                    setup_pause_ok = disk_first >= 0 &&
+                        captive_pause_disk_key(setup, disk_first) == SDLK_F5 &&
+                        captive_pause_disk_key(setup, disk_first + 1) == SDLK_F9 &&
+                        captive_pause_option_count(setup) == disk_first + 2;
+                    free(setup);
+                }
+                if (!setup_pause_ok || !gs.paused || gs.tick != captive_flow_focus_tick ||
                     captive_pause_disk_first(&gs) < 0 ||
                     pause_option_at_point(&gs, 160.0f, 81.0f, 320) != 1 ||
                     pause_option_at_point(&gs, 0.0f, 130.0f, 320) != -1 ||
@@ -12867,7 +12887,7 @@ int main(int argc, char *argv[]) {
              * focus. Release held controls before the next simulation frame. */
             if ((event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
                  event.type == SDL_EVENT_WINDOW_MINIMIZED) &&
-                gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active &&
+                captive_pause_native_dungeon(&gs) &&
                 gs.mode == STATE_GAME && !gs.paused && !captive_live_session_active) {
                 /* The settings popup is only visible in gameplay. Close it
                  * before pausing so it cannot consume the pause menu input. */
@@ -12989,7 +13009,7 @@ int main(int argc, char *argv[]) {
                 event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F6 &&
                 (gs.mode == STATE_HOLAMAP || gs.mode == STATE_SPACE_FLIGHT ||
                  gs.mode == STATE_ORBIT || gs.mode == STATE_GAMEOVER ||
-                 (gs.mode == STATE_PAUSE && gs.captive_runtime_active))) {
+                 (gs.mode == STATE_PAUSE && captive_pause_native_dungeon(&gs)))) {
                 if (!event.key.repeat) captive_cycle_quicksave_slot();
                 continue;
             }
@@ -14584,7 +14604,7 @@ int main(int argc, char *argv[]) {
                 case STATE_LOADING:
                     break;
                 case STATE_PAUSE:
-                    if (gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active &&
+                    if (captive_pause_native_dungeon(&gs) &&
                         event.type == SDL_EVENT_KEY_DOWN &&
                         (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)) {
                         game_handle_input(&gs, &event, &automap_state);
@@ -15971,7 +15991,7 @@ int main(int argc, char *argv[]) {
                 if (captive_abandon_confirmation)
                     draw_centered(framebuffer, pw, ph, compact_pause ? 49 : 70,
                         _("Progress will be lost. Select again to confirm."), 0xFFFFFF44, 1);
-                if (gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active) {
+                if (captive_pause_native_dungeon(&gs)) {
                     if (captive_event_pause) {
                         char event_text[64];
                         if (captive_event_pause_position == CAPTIVE_PAUSE_RUNTIME_FAILURE)

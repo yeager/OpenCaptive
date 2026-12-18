@@ -1954,3 +1954,11 @@ The audit with seeds 0 through 31 and 255 reported 323 passed routes, five
 pending placement passes and two failed setup walks. No movement continuity
 mismatch was reported. Entries without a landing marker are excluded from
 these counts.
+
+### Focus and saving during setup
+
+The native setup walk now pauses on window focus loss or minimization,
+including before the final dungeon runtime starts. Its pause menu exposes
+the same save and load rows and slot shortcut as the live dungeon. The SDL
+flow check covers focus suspension in the live dungeon and checks the setup
+pause menu's disk rows using a synthetic setup state.
