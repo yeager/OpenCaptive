@@ -101,6 +101,17 @@ static void test_restore_view_symbol_gate(void) {
     assert(hm.navigation_symbol_mode == 0xFFu && hm.navigation_symbol_limit == 0x96u);
     holamap_restore_view(&hm, 9u, 0u, 0u, true, 0xFFu, 0x97u);
     assert(hm.navigation.scale == 7u && hm.navigation.x == 72u);
+    /* A saved view outside the map must remain navigable at every zoom. */
+    holamap_restore_view(&hm, 0u, (uint16_t)(72 + 0x2801),
+                         (uint16_t)(56 - 0x2801), false, 0u, 0u);
+    assert(hm.navigation.x == 72u + 0x2800u &&
+           hm.navigation.y == (uint16_t)(56 - 0x2800));
+    holamap_apply_navigation_action(&hm, CAPTIVE_NAV_ACTION_RIGHT);
+    assert(hm.navigation.x == 72u + 0x2800u - 4u);
+    holamap_restore_view(&hm, 8u, 113u, 15u, false, 0u, 0u);
+    assert(hm.navigation.x == 112u && hm.navigation.y == 16u);
+    holamap_apply_navigation_action(&hm, CAPTIVE_NAV_ACTION_UP);
+    assert(hm.navigation.y == 20u);
 }
 
 static void test_center_map_pixel(void) {

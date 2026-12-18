@@ -664,6 +664,9 @@ void holamap_restore_view(Holamap *hm, uint16_t scale, uint16_t x, uint16_t y,
     hm->navigation.scale = scale;
     hm->navigation.x = x;
     hm->navigation.y = y;
+    /* Older or externally edited saves can contain offsets outside the map.
+     * Restore them through the same bounds used by the navigation controls. */
+    holamap_normalize_cursor(hm);
     hm->focused_discovery = 0u;
     hm->flight_target_index = UINT16_MAX;
     hm->navigation_symbol_mode = 0xFFu;
