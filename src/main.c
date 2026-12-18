@@ -12008,8 +12008,20 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 510u && gs.mode == STATE_INVENTORY) {
                 const SDL_Keycode keys[] = {SDLK_TAB, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN,
-                                            SDLK_DOWN, SDLK_RETURN, SDLK_H};
-                pushed = captive_flow_push_keys(keys, 7u);
+                                            SDLK_DOWN, SDLK_RETURN, SDLK_F2};
+                pushed = captive_flow_push_keys(keys, 7u) &&
+                    captive_flow_push_key_repeat(SDLK_F3);
+                if (pushed) captive_flow_check_stage = 516u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 516u && gs.mode == STATE_INVENTORY) {
+                if (droid_ui.droid_idx != droid_ui_party_record(&gs, 1) ||
+                    droid_ui.probe_droid != captive_flow_dungeon_probe_record ||
+                    droid_ui.probe_slot != 4) {
+                    fprintf(stderr, "Native inventory function-key selection failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_F1, SDLK_H};
+                pushed = captive_flow_push_keys(keys, 2u);
                 if (pushed) captive_flow_check_stage = 511u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 511u && gs.mode == STATE_HOLAMAP) {
@@ -14824,9 +14836,14 @@ int main(int argc, char *argv[]) {
                                     droid_ui_handle_key(&droid_ui, &gs, &item_db, 0x09);
                                     break;
                                 case SDLK_1: case SDLK_2:
-                                case SDLK_3: case SDLK_4: {
-                                    int droid_idx = droid_ui_party_record(
-                                        &gs, (int)(event.key.key - SDLK_1));
+                                case SDLK_3: case SDLK_4:
+                                case SDLK_F1: case SDLK_F2:
+                                case SDLK_F3: case SDLK_F4: {
+                                    if (event.key.repeat) break;
+                                    int slot = event.key.key >= SDLK_F1 && event.key.key <= SDLK_F4
+                                        ? (int)(event.key.key - SDLK_F1)
+                                        : (int)(event.key.key - SDLK_1);
+                                    int droid_idx = droid_ui_party_record(&gs, slot);
                                     if (droid_idx < 0) break;
                                     gs.selected_droid = droid_idx;
                                     droid_ui_select_droid(&droid_ui, droid_idx);

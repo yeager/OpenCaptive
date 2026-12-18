@@ -57,6 +57,8 @@ it discards excess pending ticks to keep the interface responsive.
 Press I or F1–F4 in the native holomap to open a droid inventory. Use Tab to
 switch to inventory, select a planet probe with Enter, then press H to return
 with the probe selected. Escape cancels the selection.
+Within the native inventory, F1–F4 or 1–4 switch droid slots while retaining
+a selected probe.
 Inside a native dungeon, select a planet probe in inventory and press H to
 open the map while retaining the dungeon. Drop the probe with Space or a
 map click. Escape or right-click returns to the dungeon after the reveal.
