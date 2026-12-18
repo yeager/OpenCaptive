@@ -6,6 +6,25 @@
 #include <stdlib.h>
 #include <string.h>
 
+static void test_reset_continuation(void) {
+    captive_dungeon_runtime_reset_continuation(NULL);
+    for (unsigned gate = 0u; gate < 2u; ++gate) {
+        for (unsigned context = 0u; context < 2u; ++context) {
+            CaptiveDungeonRuntime runtime = {0};
+            runtime.placement_gate = gate != 0u;
+            runtime.navigation_dirty = 0xffu;
+            runtime.special_counter = 41u;
+            runtime.route_aux = (uint16_t)context;
+            runtime.return_result = 23u;
+            captive_dungeon_runtime_reset_continuation(&runtime);
+            assert(runtime.navigation_dirty == (gate ? 0u : 0xffu));
+            assert(runtime.special_counter == (gate ? 0u : 41u));
+            assert(runtime.route_aux == (gate && !context ? UINT16_MAX : context));
+            assert(runtime.return_result == 23u);
+        }
+    }
+}
+
 static void test_legacy_instance_resolution(void) {
     CaptiveDungeonSchedule schedule = {0};
     schedule.valid = true;
@@ -471,6 +490,7 @@ static void test_return_map_bridge(void) {
 }
 
 int main(void) {
+    test_reset_continuation();
     test_legacy_instance_resolution();
     test_party_selection();
     test_return_map_bridge();

@@ -68,6 +68,8 @@ bool captive_dungeon_runtime_cold_start(CaptiveDungeonRuntime *runtime,
  * ring cursor while replacing the group records and clearing the slots. */
 bool captive_dungeon_runtime_enter_level(CaptiveDungeonRuntime *runtime,
     const CaptiveGmWork *generated);
+/* Apply the modeled active-dungeon fields of CAPPO's 5500 continuation. */
+void captive_dungeon_runtime_reset_continuation(CaptiveDungeonRuntime *runtime);
 bool captive_dungeon_runtime_begin(CaptiveDungeonRuntime *runtime);
 /* Call only after the external effect has been applied. */
 bool captive_dungeon_runtime_acknowledge(CaptiveDungeonRuntime *runtime);

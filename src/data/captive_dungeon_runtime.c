@@ -69,6 +69,15 @@ bool captive_dungeon_runtime_enter_level(CaptiveDungeonRuntime *r,
     return true;
 }
 
+void captive_dungeon_runtime_reset_continuation(CaptiveDungeonRuntime *r) {
+    if (!r || !r->placement_gate) return;
+    /* CAPPO 556A clears the dungeon's pending state and selection.
+     * The navigation caller uses a separate data segment. */
+    r->navigation_dirty = 0u;
+    r->special_counter = 0u;
+    if (!r->route_aux) r->route_aux = UINT16_MAX;
+}
+
 bool captive_dungeon_runtime_begin(CaptiveDungeonRuntime *r) {
     if (!r || r->event_pending || !captive_dungeon_schedule_begin(&r->schedule))
         return false;

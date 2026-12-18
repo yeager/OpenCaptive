@@ -3087,6 +3087,7 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
     /* WAIT is also a committed dispatcher result. A wrapped counter can
      * reach it without advancing the seed or entering a new map. */
     if (boundary == CAPTIVE_RETURN_RESET || boundary == CAPTIVE_RETURN_WAIT) {
+        uint16_t dungeon_route_aux = gs->captive_runtime.route_aux;
         uint16_t map_seed = gs->captive_navigation_snapshot.valid
             ? gs->captive_navigation_snapshot.map_seed : (uint16_t)gs->mission_seed;
         CaptiveNavigationPointSnapshot snapshot;
@@ -3100,6 +3101,12 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
         gs->captive_runtime.navigation_dirty = state.dirty;
         gs->captive_runtime.special_counter = state.special_counter;
         gs->captive_runtime.return_clock.phase = state.return_phase;
+        if (boundary == CAPTIVE_RETURN_RESET) {
+            /* 5500 switches to the dungeon segment after updating the
+             * navigation segment. Its context word is independent. */
+            gs->captive_runtime.route_aux = dungeon_route_aux;
+            captive_dungeon_runtime_reset_continuation(&gs->captive_runtime);
+        }
         gs->captive_runtime.camera_preview = false;
         captive_holamap.navigation_points = points;
         captive_holamap.seed = state.seed;

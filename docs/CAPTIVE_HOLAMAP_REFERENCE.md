@@ -1188,6 +1188,10 @@ record. External calls are intercepted, so the probe does not establish
 their effects or a playable campaign departure. In particular, the active
 dungeon reset clears its own pending counter and selection. Its integration
 with the native runtime still needs verification against a live departure.
+The native reset continuation now clears the modeled dungeon counter and
+dirty byte when its placement gate is active, and preserves or initializes
+the dungeon's auxiliary context independently of the navigation segment.
+The inactive branch's external initialization calls remain unmodeled here.
 
 ### Local return-state capture
 
