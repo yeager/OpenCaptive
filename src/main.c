@@ -4247,6 +4247,15 @@ static bool captive_native_route_check(GameState *gs,
         check->game.mode = STATE_HOLAMAP;
         check->game.captive_marked_count = 10u;
         check->game.captive_gm_bx = selected_handoff.bx;
+        /* Discover the reserved destination through the same probe path
+         * used for ordinary destinations. */
+        for (unsigned probe = 0u; probe < 10u &&
+             !captive_navigation_marker_discovered(check->game.captive_discovery_mask, 11u); ++probe) {
+            uint8_t type;
+            check->game.droids[0].items[1] = ITEM_ID_PLANET_PROBE;
+            if (!game_state_drop_planet_probe(&check->game, 0, 1, &type)) break;
+        }
+        holamap_set_discovery_mask(&captive_holamap, check->game.captive_discovery_mask);
         bool reserved_ok = holamap_focus_landing_route(&captive_holamap, 0u) &&
             captive_holamap_orbit(&check->game);
         for (unsigned tick = 0u; reserved_ok && captive_native_flight.phase != 6u && tick < 10000u; ++tick)
@@ -4255,6 +4264,9 @@ static bool captive_native_route_check(GameState *gs,
                 captive_transit_tables.orbit_table);
         reserved_ok = reserved_ok && captive_native_flight.phase == 6u &&
             captive_native_flight.route_index == 0u;
+        if (!reserved_ok)
+            fprintf(stderr, "Reserved route flight rejected: seed=%u phase=%u route=%u\n",
+                check->game.mission_seed, captive_native_flight.phase, captive_native_flight.route_index);
         if (reserved_ok) {
             captive_native_flight_active = false;
             captive_orbit_arrived = true;
@@ -4310,6 +4322,36 @@ static bool captive_native_route_check(GameState *gs,
                             &check->puzzles, &check->map) &&
                         check->game.mode == STATE_HOLAMAP && !check->game.num_levels;
                 }
+                if (reserved_ok) {
+                    /* The special return advances the seed without replacing
+                     * the point table. Travel and land using both values. */
+                    uint16_t seed = (uint16_t)check->game.mission_seed;
+                    reserved_ok = captive_holamap.seed == seed &&
+                        holamap_focus_landing_route(&captive_holamap, 1u) &&
+                        captive_holamap_orbit(&check->game);
+                    unsigned ticks = 0u;
+                    while (reserved_ok && captive_native_flight.phase != 6u && ticks++ < 10000u)
+                        reserved_ok = captive_navigation_flight_update(&captive_native_flight,
+                            captive_transit_tables.direction_thresholds,
+                            captive_transit_tables.step_thresholds,
+                            captive_transit_tables.orbit_table);
+                    if (reserved_ok && captive_native_flight.phase == 6u) {
+                        captive_native_publish_flight_position(&check->game);
+                        captive_native_flight_active = false;
+                        captive_orbit_arrived = true;
+                        check->game.mode = STATE_ORBIT;
+                        const char *landing_failure = NULL;
+                        reserved_ok = holamap_focus_landing_route(&captive_holamap, 1u) &&
+                            captive_native_land(&check->game, &check->map, &check->actors,
+                                &check->puzzles, &landing_failure) &&
+                            check->game.captive_route_index == 1u &&
+                            check->game.captive_gm_dx == seed &&
+                            captive_native_setup_route_valid(&check->game) &&
+                            captive_route_check_save_roundtrip(&check->game, &check->actors,
+                                &check->puzzles, 1u);
+                        if (!reserved_ok && landing_failure) failure = landing_failure;
+                    } else reserved_ok = false;
+                }
             }
             if (!reserved_ok) fprintf(stderr, "Reserved landing check failed: %s\n",
                 failure ? failure : "state or save validation");
@@ -4321,7 +4363,7 @@ static bool captive_native_route_check(GameState *gs,
         captive_native_flight_update_ms = saved_time;
         free(check);
         if (!reserved_ok) return false;
-        printf("Reserved landing, seed advance and saved orbit verified\n");
+        printf("Reserved landing, seed advance, saved orbit and next landing verified\n");
     }
     captive_native_flight.route_index = 43u;
     CaptiveLandingStatus status = captive_native_landing_status(

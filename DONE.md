@@ -5578,3 +5578,9 @@ is missing. The route and reserved destination are validated before leaving.
 When a placement pass stops the dungeon, the pause screen now shows the
 placement slot and the reason returned by the bridge. The SDL flow checks
 that a stopped placement cannot be resumed through the pause menu.
+
+The local flow verifier now also runs the native route check. Its reserved
+destination check discovers the destination through probes, advances the
+navigation seed, and verifies a subsequent flight, landing and save round trip
+using the retained point table. This exercises the handoff with a seeded
+diagnostic state.

@@ -30,7 +30,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="opencaptive-local-flow-") as temporary:
         root = Path(temporary)
         for name, checks in (
-            ("native flow", (("--captive-flow-check", False),)),
+            ("native flow", (("--captive-route-check", False),
+                             ("--captive-flow-check", False))),
             ("transit restart", (("--captive-flow-check", True),
                                  ("--captive-continue-check", True))),
         ):
