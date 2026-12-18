@@ -8607,8 +8607,10 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 else
                     snprintf(leaf, sizeof(leaf), "opencaptive.ocsv");
                 if (!save_path_for_write(app_save_directory, leaf, path, sizeof(path)) ||
-                    !cross_save_export(gs, path))
+                    !cross_save_export(gs, path)) {
                     fprintf(stderr, "Could not write Captive cross-save\n");
+                    captive_show_notice(_("Game saved. Cross-save export failed."), 0xFFFFAA44);
+                }
             }
             return;
         }

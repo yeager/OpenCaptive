@@ -1,12 +1,12 @@
 #include "custom_features.h"
 #include "game_state.h"
 #include "inventory.h"
+#include "save_file_sync.h"
+#include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef _WIN32
-#include <windows.h>
-#endif
 
 #define CROSS_SAVE_MAGIC 0x4F435356 /* "OCSV" */
 #define CROSS_SAVE_VERSION 10
@@ -131,15 +131,6 @@ static bool write_exact(FILE *fp, const void *src, size_t size, size_t count) {
     return fp && src && fwrite(src, size, count, fp) == count;
 }
 
-static bool replace_cross_save(const char *temporary_path, const char *path) {
-#ifdef _WIN32
-    return MoveFileExA(temporary_path, path,
-                       MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
-#else
-    return rename(temporary_path, path) == 0;
-#endif
-}
-
 bool cross_save_export(const void *game_state_ptr, const char *path) {
     const GameState *gs = (const GameState *)game_state_ptr;
     ItemDatabase item_db;
@@ -147,7 +138,7 @@ bool cross_save_export(const void *game_state_ptr, const char *path) {
     /* Version 1 stores dungeon/party state only.  Liberation uses a
      * different city-navigation state and must not be advertised as
      * exportable through this Captive-only format. */
-    if (!gs || !path || gs->game_type != GAME_CAPTIVE ||
+    if (!gs || !path || !*path || gs->game_type != GAME_CAPTIVE ||
         gs->num_levels < 1 || gs->num_levels > MAX_LEVELS ||
         gs->current_level < 0 || gs->current_level >= gs->num_levels ||
         gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
@@ -185,11 +176,16 @@ bool cross_save_export(const void *game_state_ptr, const char *path) {
         }
     }
     size_t path_length = strlen(path);
-    if (path_length > SIZE_MAX - 5) return false;
-    char *temporary_path = malloc(path_length + 5);
+    const size_t suffix_capacity = sizeof(unsigned) * CHAR_BIT + sizeof(".tmp.");
+    if (path_length > SIZE_MAX - suffix_capacity) return false;
+    char *temporary_path = malloc(path_length + suffix_capacity);
     if (!temporary_path) return false;
-    snprintf(temporary_path, path_length + 5, "%s.tmp", path);
-    FILE *fp = fopen(temporary_path, "wb");
+    FILE *fp = NULL;
+    for (unsigned attempt = 0u;; ++attempt) {
+        snprintf(temporary_path, path_length + suffix_capacity, "%s.tmp.%u", path, attempt);
+        fp = fopen(temporary_path, "wbx");
+        if (fp || errno != EEXIST || attempt == UINT_MAX) break;
+    }
     if (!fp) {
         free(temporary_path);
         return false;
@@ -308,13 +304,14 @@ bool cross_save_export(const void *game_state_ptr, const char *path) {
                 WRITE_OR_FAIL(&gs->levels[l].cells[y][x].captive_iris_index, 1, 1);
     WRITE_OR_FAIL(gs->captive_party_order, 1, 4);
 
-    bool ok = fclose(fp) == 0;
+    bool ok = save_file_sync(fp);
+    if (fclose(fp) != 0) ok = false;
     if (!ok) {
         remove(temporary_path);
         free(temporary_path);
         return false;
     }
-    ok = replace_cross_save(temporary_path, path);
+    ok = save_replace_file(temporary_path, path);
     if (!ok) remove(temporary_path);
     free(temporary_path);
 #undef WRITE_OR_FAIL

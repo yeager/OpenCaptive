@@ -153,6 +153,10 @@ New saves are stored in the operating system's per-user OpenCaptive data
 directory. Existing saves in the launch working directory remain available and
 are used when no per-user save with the same name exists.
 
+When cross-save export is enabled, F5 also writes a portable `.ocsv`
+file after the native save succeeds. An export failure is reported in the
+game. The native save remains available.
+
 ### Lower rows
 
 - **Settings** — opens the 24-item settings panel

@@ -390,7 +390,18 @@ static void test_cross_save(void) {
     assert(!cross_save_export(&gs, "/"));
 
     const char *path = "test_opencaptive_cross.ocsv";
+    const char *busy[] = {"test_opencaptive_cross.ocsv.tmp",
+                          "test_opencaptive_cross.ocsv.tmp.0"};
+    for (unsigned i = 0u; i < 2u; ++i) {
+        FILE *f = fopen(busy[i], "wb");
+        assert(f && fputc('X', f) == 'X' && fclose(f) == 0);
+    }
     assert(cross_save_export(&gs, path));
+    for (unsigned i = 0u; i < 2u; ++i) {
+        FILE *f = fopen(busy[i], "rb");
+        assert(f && fgetc(f) == 'X' && fgetc(f) == EOF && fclose(f) == 0);
+        assert(remove(busy[i]) == 0);
+    }
 
     FILE *header = fopen(path, "rb");
     assert(header);
