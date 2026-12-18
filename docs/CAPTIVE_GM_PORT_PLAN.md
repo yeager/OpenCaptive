@@ -1600,3 +1600,8 @@ With --explain-setup, the audit tries to find a path on a copied runtime
 after each successful tick, up to 256 ticks or the first stop. The report
 includes elapsed ticks, path availability and the stop result. A path found
 by this diagnostic still requires a successful live walk.
+
+Loading an active native dungeon validates its handoff even when all route
+identity fields are absent. An unverifiable handoff stays paused so the player
+can load an earlier save. The route 1 check exercises both a modified handoff
+and a handoff with the route identity removed.

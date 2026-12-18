@@ -3013,13 +3013,11 @@ static void restore_loaded_game_presentation(GameState *gs,
     if (!gs || !actors || !level_puzzles) return;
     captive_reset_session_presentation();
     uint16_t loaded_route_index = gs->captive_route_index;
-    bool has_route_identity = gs->captive_route_index != 0u ||
-        gs->captive_navigation_snapshot.valid || gs->captive_saved_orbit_valid;
     /* Restore and validate the route before using it for a setup handoff.
      * A stale route index must not advance a loaded dungeon. */
     captive_restore_landing_recovery(gs, actors);
     if (gs->game_type == GAME_CAPTIVE && gs->mode == STATE_GAME &&
-        gs->captive_runtime_active && has_route_identity &&
+        gs->captive_runtime_active &&
         !captive_native_setup_route_valid(gs)) {
         /* An unverified route must not be resumed as an ordinary dungeon.
          * Keep the loaded state available for loading an earlier checkpoint. */
@@ -8952,6 +8950,18 @@ int main(int argc, char *argv[]) {
                     invalid->captive_route_index == gs.captive_route_index &&
                     captive_event_pause &&
                     captive_event_pause_position == CAPTIVE_PAUSE_RUNTIME_FAILURE;
+                if (route_ok) {
+                    *invalid = gs;
+                    invalid->captive_route_index = 0u;
+                    invalid->captive_navigation_snapshot.valid = false;
+                    invalid->captive_saved_orbit_valid = false;
+                    invalid->captive_gm_cx = 0u;
+                    invalid->captive_gm_ax = UINT16_MAX;
+                    restore_loaded_game_presentation(invalid, &creatures, &puzzles, NULL);
+                    route_ok = invalid->mode == STATE_PAUSE && invalid->paused &&
+                        captive_event_pause &&
+                        captive_event_pause_position == CAPTIVE_PAUSE_RUNTIME_FAILURE;
+                }
             }
             free(invalid);
         }
