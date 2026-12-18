@@ -1811,3 +1811,21 @@ source, flags, timer and map byte from the last committed state at a deferred
 placement. Earlier changes within the atomic pass are not reflected in this
 snapshot. The diagnostic is intended for local investigation and does not
 include original media.
+
+### Pending redraws that retire a placement
+
+The placement pass now handles the 4DF3 continuation for sources above 66h
+that fall through to 4E1D. It clears the pending flag, appends the two-tick
+placement from the CAPPO data at A15E, advances the ring cursor and retires
+the current slot. The existing special continuations remain separate.
+Cases at or below 66h still need their map effects.
+
+`tools/verify_captive_pending_redraw.py` compares 2,048 individual updates
+and 256 complete ring passes with local CAPPO in Unicorn. Drawing is disabled
+in the oracle. The comparison covers slot contents and cursor, including
+ring wraparound and full rings. It uses the unpacked module's initial A15E
+data. It does not establish that all runtime paths leave that data unchanged.
+
+Seed 30 route 8 and seed 36 route 125 advance past the previous pending
+redraw boundary. Their live setup walks still fail at an occupied step.
+Seed 22 route 23 remains deferred on a source marker.

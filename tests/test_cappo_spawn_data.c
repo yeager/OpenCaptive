@@ -8,6 +8,28 @@
 
 int main(void) {
     {
+        const size_t data = 0x0e3fu * 16u + 0xa15eu;
+        uint8_t *module = calloc(data + 4u, 1u);
+        uint8_t map[2048] = {0};
+        assert(module);
+        module[data + 1u] = 0x6fu;
+        module[data + 2u] = 0x12u;
+        module[data + 3u] = 0x34u;
+        CaptiveCappoPlacementSlots slots;
+        assert(captive_cappo_placement_reset(&slots, 0u));
+        const uint8_t pending[8] = {4, 3, 0x69, 0x81, 0, 0x55, 255, 0};
+        memcpy(slots.slots + 248u, pending, 8u);
+        size_t deferred;
+        assert(captive_cappo_placement_expire_pass_on_map(&slots, 0u, &deferred,
+            module, data + 4u, map, sizeof(map), 3u, NULL));
+        const uint8_t appended[8] = {4, 3, 0x6f, 0x12, 0x34, 0x45, 2, 0};
+        assert(slots.cursor == 8u && !memcmp(slots.slots + 8u, appended, 8u));
+        assert(slots.slots[248] == 0xc0u && slots.slots[249] == 0xc0u &&
+               slots.slots[251] == 1u && slots.slots[253] == 0x45u &&
+               slots.slots[254] == 254u);
+        free(module);
+    }
+    {
         CaptiveStepRecord step = {0x0303u, 3u, 0x10u};
         uint8_t cell = 0x57u;
         captive_step_record_50_idle_tick(&step);

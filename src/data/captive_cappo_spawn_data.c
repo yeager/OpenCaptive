@@ -232,6 +232,42 @@ const char *captive_cappo_placement_reason_name(CaptivePlacementDeferredReason r
     return "unknown";
 }
 
+/* 4DF3/501A append a two-tick placement using the CAPPO data at A15E.
+ * The rendering call at 4E54 has no map or slot effects. */
+static bool placement_pending_redraw(CaptiveCappoPlacementSlots *slots,
+    size_t offset, const uint8_t *module, size_t module_size) {
+    const size_t scratch = 0x0E3Fu * 16u + 0xA15Eu;
+    if (!slots || !module || scratch + 4u > module_size ||
+        slots->cursor >= sizeof(slots->slots) || (slots->cursor & 7u))
+        return false;
+    uint8_t *record = slots->slots + offset;
+    if ((record[0] & 0x80u) || record[2] <= 0x66u ||
+        !(record[5] & 0x10u) || record[6] == 1u ||
+        record[2] == 0x60u || record[2] == 0x61u || record[2] == 0x6Cu)
+        return false;
+    --record[6];
+    record[5] &= 0xEFu;
+    uint8_t flags = record[5], x = record[0], y = record[1];
+    for (unsigned i = 0u; i < 32u; ++i) {
+        slots->cursor = (uint16_t)((slots->cursor + 8u) & 0xFFu);
+        uint8_t *next = slots->slots + slots->cursor;
+        if (!(next[1] & 0x80u)) continue;
+        next[0] = x;
+        next[1] = y;
+        next[2] = module[scratch + 1u];
+        next[3] = module[scratch + 2u];
+        next[4] = module[scratch + 3u];
+        next[5] = flags;
+        next[6] = 2u;
+        next[7] = 0u;
+        break;
+    }
+    /* 4DF3 falls through 4E1D after the append. */
+    record[0] = record[1] = 0xC0u;
+    record[3] &= 0x7Fu;
+    return true;
+}
+
 bool captive_cappo_placement_expire_pass_detailed(CaptiveCappoPlacementSlots *slots,
     uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
     uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,
@@ -247,6 +283,8 @@ bool captive_cappo_placement_expire_pass_detailed(CaptiveCappoPlacementSlots *sl
     uint8_t staged_map[2048];
     memcpy(staged_map, map, sizeof(staged_map));
     for (size_t offset = 0u; offset < sizeof(staged.slots); offset += 8u) {
+        if (placement_pending_redraw(&staged, offset, module, module_size))
+            continue;
         if (placement_expire_on_map(staged.slots + offset,
                 module, module_size, staged_map, sizeof(staged_map), dungeon_mode,
                 records ? &staged_records : NULL, reason) == CAPTIVE_PLACEMENT_DEFERRED) {
