@@ -5506,3 +5506,9 @@ Landing audits now report a bounded placement failure category in JSON without
 printing slot contents. The native bridge carries the category from the
 atomic pass. Seed 22, route 23 still stops at a map-marker boundary; its
 save/load check passes. This diagnostic does not resolve the boundary.
+
+Native dungeon pause now offers Save Game and Load Game as clickable and
+keyboard-selectable rows. Closing either dialog keeps the dungeon paused.
+The SDL flow exercises both dialogs and checks that the simulation does not
+advance. Placement audit failures distinguish source and destination markers.
+Seed 22, route 23 stops at a source marker overlapping the party.

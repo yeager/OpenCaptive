@@ -113,7 +113,7 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
          * Other marked records still require the external continuation. */
         if ((destination & 0x80u) &&
             (record[2] <= 0x66u || !(record[3] & 0x80u)))
-            return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_MAP_MARKER);
+            return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_DESTINATION_MARKER);
         uint8_t status;
         uint16_t position = (uint16_t)(((unsigned)y << 8u) | (unsigned)x);
         if (!captive_spawn_step_status_mode(
@@ -160,7 +160,7 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
             unsigned index_low = ((unsigned)record[1] * 64u + record[0]) & 255u;
             if (record[2] <= 0x66u || !(record[3] & 0x80u) ||
                 (index_low == 0xFEu && record[2] != 0x6Du && record[2] != 0x6Eu))
-                return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_MAP_MARKER);
+                return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER);
             if (index_low == 0xFEu) map[(size_t)record[1] * 64u + record[0]] &= 0x7Fu;
         }
         record[5] = (uint8_t)((flags & 0xE0u) | selection);
@@ -183,7 +183,8 @@ const char *captive_cappo_placement_reason_name(CaptivePlacementDeferredReason r
     case CAPTIVE_PLACEMENT_REASON_RECORD: return "record";
     case CAPTIVE_PLACEMENT_REASON_TABLE: return "table or map bounds";
     case CAPTIVE_PLACEMENT_REASON_BOUNDARY: return "movement boundary";
-    case CAPTIVE_PLACEMENT_REASON_MAP_MARKER: return "map marker";
+    case CAPTIVE_PLACEMENT_REASON_DESTINATION_MARKER: return "destination marker";
+    case CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER: return "source marker";
     case CAPTIVE_PLACEMENT_REASON_MAP_EFFECT: return "map effect";
     case CAPTIVE_PLACEMENT_REASON_STEP_RECORD: return "step record";
     }

@@ -79,6 +79,7 @@ int main(void) {
             memset(pass.slots, 0x80, sizeof(pass.slots));
             const uint8_t move[8] = {4, 3, 0x22, 0, 0, 0x42, 4, 0};
             const uint8_t stop[8] = {4, 3, 0x22, 0, 0, 0, 1, 0};
+            uint8_t prior_table = module[table + 11u], prior_origin = map[196];
             memcpy(pass.slots, move, 8u);
             memcpy(pass.slots + 8u, stop, 8u);
             captive_step_records_init(&steps);
@@ -105,8 +106,15 @@ int main(void) {
             map[195] = 0x80u;
             assert(!captive_cappo_placement_expire_pass_detailed(&pass, 0u, &deferred,
                 module, table + 160u, map, sizeof(map), 3u, &steps, &reason));
-            assert(deferred == 0u && reason == CAPTIVE_PLACEMENT_REASON_MAP_MARKER);
+            assert(deferred == 0u && reason == CAPTIVE_PLACEMENT_REASON_DESTINATION_MARKER);
             assert(map[195] == 0x80u);
+            module[table + 11u] = 5u;
+            map[3u * 64u + 4u] = 0x80u;
+            assert(!captive_cappo_placement_expire_pass_detailed(&pass, 0u, &deferred,
+                module, table + 160u, map, sizeof(map), 3u, &steps, &reason));
+            assert(deferred == 0u && reason == CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER);
+            module[table + 11u] = prior_table;
+            map[196] = prior_origin;
         }
         record[0] = 4u;
         record[5] = 0x42u;

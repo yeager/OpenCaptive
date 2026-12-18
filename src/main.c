@@ -2512,18 +2512,29 @@ static bool captive_can_abandon_dungeon(const GameState *gs) {
 
 /* Keep the visible pause rows and their mouse hit areas in sync. */
 static int captive_pause_option_count(const GameState *gs) {
+    if (gs && gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active)
+        return (captive_can_recover_landing(gs) || captive_can_abandon_dungeon(gs) ? 4 : 3) + 2;
     return captive_can_recover_landing(gs) || captive_can_abandon_dungeon(gs) ? 4 : 3;
 }
 
-static int pause_option_at_y(float y, int count) {
-    for (int i = 0; i < count; ++i) {
-        int row_y = 90 + i * 20;
-        if (y >= row_y - 4 && y < row_y + 14) return i;
-    }
-    return -1;
+static int captive_pause_disk_first(const GameState *gs) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active) return -1;
+    return captive_can_recover_landing(gs) || captive_can_abandon_dungeon(gs) ? 4 : 3;
+}
+
+static SDL_Keycode captive_pause_disk_key(const GameState *gs, int row) {
+    int first = captive_pause_disk_first(gs);
+    if (first < 0) return 0;
+    return row == first ? SDLK_F5 : row == first + 1 ? SDLK_F9 : 0;
+}
+
+static int captive_pause_row_y(const GameState *gs, int row) {
+    return captive_pause_disk_first(gs) >= 0 ? 65 + row * 16 : 90 + row * 20;
 }
 
 static const char *pause_option_label(const GameState *gs, int row) {
+    SDL_Keycode disk = captive_pause_disk_key(gs, row);
+    if (disk) return disk == SDLK_F5 ? _("SAVE GAME") : _("LOAD GAME");
     switch (row) {
         case 0: return captive_event_pause ? _("RESUME UNAVAILABLE") : _("RESUME");
         case 1: return _("SETTINGS");
@@ -2539,7 +2550,14 @@ static const char *pause_option_label(const GameState *gs, int row) {
 /* Match draw_centered's six-pixel character advance, including the cursor
  * prefix. A small margin makes the text comfortable to click. */
 static int pause_option_at_point(const GameState *gs, float x, float y, int width) {
-    int row = pause_option_at_y(y, captive_pause_option_count(gs));
+    int row = -1;
+    for (int i = 0; i < captive_pause_option_count(gs); ++i) {
+        int top = captive_pause_row_y(gs, i);
+        if (y >= top - 4 && y < top + (captive_pause_disk_first(gs) >= 0 ? 12 : 14)) {
+            row = i;
+            break;
+        }
+    }
     if (row < 0 || width <= 0) return -1;
     const unsigned char *label = (const unsigned char *)pause_option_label(gs, row);
     int chars = 2;
@@ -10513,17 +10531,42 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 144u && gs.mode == STATE_PAUSE) {
                 if (!gs.paused || gs.tick != captive_flow_focus_tick ||
-                    pause_option_at_y(150.0f, 4) != 3 ||
-                    pause_option_at_y(150.0f, 3) != -1 ||
-                    pause_option_at_y(164.0f, 4) != -1 ||
-                    pause_option_at_point(&gs, 160.0f, 110.0f, 320) != 1 ||
+                    captive_pause_disk_first(&gs) < 0 ||
+                    pause_option_at_point(&gs, 160.0f, 81.0f, 320) != 1 ||
                     pause_option_at_point(&gs, 0.0f, 130.0f, 320) != -1 ||
-                    pause_option_at_point(&gs, 319.0f, 130.0f, 320) != -1) {
+                    pause_option_at_point(&gs, 319.0f, 130.0f, 320) != -1 ||
+                    captive_pause_disk_key(&gs, captive_pause_disk_first(&gs)) != SDLK_F5 ||
+                    captive_pause_disk_key(&gs, captive_pause_disk_first(&gs) + 1) != SDLK_F9) {
                     fprintf(stderr, "Native focus pause advanced the dungeon\n");
                     running = false; exit_status = 1; break;
                 }
-                const SDL_Keycode keys[] = {SDLK_KP_2};
+                pushed = captive_flow_push_canvas_click(&renderer, 160.5f,
+                    (float)captive_pause_row_y(&gs, captive_pause_disk_first(&gs)) + 0.5f);
+                if (pushed) captive_flow_check_stage = 231u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 231u &&
+                       captive_disk_dialog.open) {
+                if (!captive_disk_dialog.saving || !gs.paused) { running = false; exit_status = 1; break; }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
                 pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 232u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 232u &&
+                       !captive_disk_dialog.open && gs.mode == STATE_PAUSE) {
+                if (!gs.paused) { running = false; exit_status = 1; break; }
+                pushed = captive_flow_push_canvas_click(&renderer, 160.5f,
+                    (float)captive_pause_row_y(&gs, captive_pause_disk_first(&gs) + 1) + 0.5f);
+                if (pushed) captive_flow_check_stage = 233u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 233u &&
+                       captive_disk_dialog.open) {
+                if (captive_disk_dialog.saving || !gs.paused) { running = false; exit_status = 1; break; }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 234u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 234u &&
+                       !captive_disk_dialog.open && gs.mode == STATE_PAUSE) {
+                if (!gs.paused || gs.tick != captive_flow_focus_tick) { running = false; exit_status = 1; break; }
+                const SDL_Keycode keys[] = {SDLK_KP_8, SDLK_KP_8, SDLK_KP_8,
+                                             SDLK_KP_8, SDLK_KP_8, SDLK_KP_2};
+                pushed = captive_flow_push_keys(keys, sizeof(keys) / sizeof(keys[0]));
                 if (pushed) captive_flow_check_stage = 230u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 230u && gs.mode == STATE_PAUSE) {
@@ -12059,7 +12102,7 @@ int main(int argc, char *argv[]) {
                 captive_disk_feedback();
                 captive_disk_dialog.open = false;
                 captive_disk_wheel_remainder = 0.0f;
-                gs.paused = false;
+                gs.paused = gs.mode == STATE_PAUSE;
                 if (gs.mode == STATE_ORBIT)
                     captive_native_flight_update_ms = SDL_GetTicks();
                 memcpy(framebuffer, captive_disk_dialog.background,
@@ -13729,6 +13772,18 @@ int main(int argc, char *argv[]) {
                             case SDLK_RETURN2:
                             pause_activate:
                                 if (event.type == SDL_EVENT_KEY_DOWN && event.key.repeat) break;
+                                SDL_Keycode disk_key = captive_pause_disk_key(&gs, pause_cursor);
+                                if (disk_key) {
+                                    memcpy(captive_disk_dialog.background, framebuffer,
+                                           sizeof(captive_disk_dialog.background));
+                                    captive_disk_dialog.open = true;
+                                    captive_disk_wheel_remainder = 0.0f;
+                                    captive_disk_dialog.saving = disk_key == SDLK_F5;
+                                    captive_disk_select_slot(quicksave_slot);
+                                    captive_disk_feedback();
+                                    gs.paused = true;
+                                    break;
+                                }
                                 if (pause_cursor != 3) captive_abandon_confirmation = false;
                                 if (pause_cursor == 0) {
                                     if (captive_event_pause) break;
@@ -15038,16 +15093,17 @@ int main(int argc, char *argv[]) {
                 for (int i = 0; i < pw * ph; i++)
                     framebuffer[i] = (framebuffer[i] & 0xFF000000)
                         | ((framebuffer[i] & 0xFEFEFE) >> 1);
-                draw_centered(framebuffer, pw, ph, 40, _("PAUSED"), 0xFFFFFFFF, 3);
+                bool compact_pause = captive_pause_disk_first(&gs) >= 0;
+                draw_centered(framebuffer, pw, ph, compact_pause ? 25 : 40, _("PAUSED"), 0xFFFFFFFF, 3);
                 for (int i = 0; i < captive_pause_option_count(&gs); i++) {
                     uint32_t c = (i == pause_cursor) ? 0xFFFFFF44 : 0xFF888888;
                     char buf[32];
                     snprintf(buf, sizeof(buf), "%s %s",
                              (i == pause_cursor) ? ">" : " ", pause_option_label(&gs, i));
-                    draw_centered(framebuffer, pw, ph, 90 + i * 20, buf, c, 1);
+                    draw_centered(framebuffer, pw, ph, captive_pause_row_y(&gs, i), buf, c, 1);
                 }
                 if (captive_abandon_confirmation)
-                    draw_centered(framebuffer, pw, ph, 70,
+                    draw_centered(framebuffer, pw, ph, compact_pause ? 49 : 70,
                         _("Progress will be lost. Select again to confirm."), 0xFFFFFF44, 1);
                 if (gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active) {
                     if (captive_event_pause) {
@@ -15058,7 +15114,7 @@ int main(int argc, char *argv[]) {
                             snprintf(event_text, sizeof(event_text), "%s", _("Unsupported placement effect"));
                         else snprintf(event_text, sizeof(event_text), _("Unsupported event at (%u,%u)"),
                             captive_event_pause_position & 255u, captive_event_pause_position >> 8u);
-                        draw_centered(framebuffer, pw, ph, 70, event_text, 0xFFFFFF44, 1);
+                        draw_centered(framebuffer, pw, ph, compact_pause ? 49 : 70, event_text, 0xFFFFFF44, 1);
                     }
                     draw_centered(framebuffer, pw, ph, ph - 30,
                                   captive_event_pause ? _("LOAD A SAVE OR ABANDON")
