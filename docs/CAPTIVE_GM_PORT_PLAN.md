@@ -1712,5 +1712,11 @@ The orbit status area now displays the map cursor in west/east and
 north/south units. CAPPO's D50B/D521 word shift and clamp and D1DD
 three-digit conversion determine the values. The native display uses the
 cursor coordinates consistently, including when a landing marker is selected.
-The original selected-marker display can use a separate screen-position
-adjustment, which remains to be verified for boundary cases.
+The original mouse path can supply a separate screen-position adjustment.
+
+The local verifier compares 5,000 cursor labels with CAPPO's D533 routine,
+including the cursor position recorded for point 1. Run
+`tools/verify_captive_cursor_label.py CAPPO.EXE LIBRARY`, with a shared library
+built from `src/engine/captive_navigation_labels.c` and the project include
+directory. This verifies the keyboard cursor path. CAPPO's mouse path can
+supply an additional screen-position adjustment and remains unverified.
