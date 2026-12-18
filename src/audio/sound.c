@@ -166,76 +166,56 @@ void sound_set_reverb(SoundSystem *snd, bool enabled, float amount) {
         reverb_reset();
 }
 
+void sound_mix_channel(SoundChannel *ch, uint32_t output_rate,
+                       float master_volume, int16_t *buffer, size_t count) {
+    if (!ch || !buffer || !count || !ch->playing) return;
+    if (!ch->sample || !ch->sample->data || !ch->sample->length ||
+        !ch->sample->sample_rate || !output_rate ||
+        !isfinite(ch->position) || ch->position < 0.0 ||
+        !isfinite(ch->volume) || !isfinite(master_volume) ||
+        !isfinite(ch->pitch) || ch->pitch <= 0.0f) {
+        ch->playing = false;
+        return;
+    }
+    double step = (double)ch->sample->sample_rate / output_rate * ch->pitch;
+    double volume = (double)ch->volume * master_volume * 256.0;
+    double length = ch->sample->length;
+    if (!isfinite(step) || step <= 0.0 || !isfinite(volume)) {
+        ch->playing = false;
+        return;
+    }
+    if (ch->looping) ch->position = fmod(ch->position, length);
+    for (size_t s = 0; s < count; ++s) {
+        if (ch->position >= length) {
+            if (!ch->looping) {
+                ch->playing = false;
+                break;
+            }
+            ch->position = fmod(ch->position, length);
+        }
+        uint32_t pos = (uint32_t)ch->position;
+        double scaled = ch->sample->data[pos] * volume;
+        if (scaled > 2147483647.0) scaled = 2147483647.0;
+        if (scaled < -2147483648.0) scaled = -2147483648.0;
+        int64_t mixed = (int64_t)buffer[s] + (int64_t)scaled;
+        if (mixed > 32767) mixed = 32767;
+        if (mixed < -32768) mixed = -32768;
+        buffer[s] = (int16_t)mixed;
+        ch->position += step;
+        if (ch->looping && ch->position >= length)
+            ch->position = fmod(ch->position, length);
+    }
+    if (!ch->looping && ch->position >= length) ch->playing = false;
+}
+
 void sound_mix(SoundSystem *snd) {
     if (!snd || !snd->initialized || !snd->enabled || !snd->stream) return;
     if (!isfinite(snd->master_volume)) return;
 
-    // Mix 1024 samples at a time
-    int16_t buffer[1024];
-    memset(buffer, 0, sizeof(buffer));
-
-    for (int i = 0; i < MAX_CHANNELS; i++) {
-        SoundChannel *ch = &snd->channels[i];
-        if (!ch->playing || !ch->sample || ch->sample->length == 0 ||
-            !isfinite(ch->volume) || !isfinite(ch->pitch) || ch->pitch <= 0.0f) {
-            if (ch->playing && ch->sample && ch->sample->length == 0)
-                ch->playing = false;
-            continue;
-        }
-
-        float step = (float)ch->sample->sample_rate / snd->sample_rate * ch->pitch;
-        if (!isfinite(step) || step <= 0.0f) {
-            ch->playing = false;
-            continue;
-        }
-        float vol = ch->volume * snd->master_volume * 256.0f;
-        if (!isfinite(vol)) {
-            ch->playing = false;
-            continue;
-        }
-
-        for (int s = 0; s < 1024; s++) {
-            float sample_pos = (float)ch->position + (float)s * step;
-            if (!isfinite(sample_pos) || sample_pos < 0.0f) {
-                ch->playing = false;
-                break;
-            }
-            uint32_t pos;
-            if (sample_pos >= (double)ch->sample->length) {
-                if (!ch->looping) {
-                    ch->playing = false;
-                    break;
-                }
-                pos = (uint32_t)fmod((double)sample_pos,
-                                     (double)ch->sample->length);
-            } else {
-                pos = (uint32_t)sample_pos;
-            }
-            float scaled = (float)ch->sample->data[pos] * vol;
-            /* Do not convert an out-of-range float directly to int32_t:
-             * hostile or malformed configuration can otherwise invoke
-             * undefined behaviour before the final 16-bit clamp. */
-            if (scaled > 2147483647.0f) scaled = 2147483647.0f;
-            if (scaled < -2147483648.0f) scaled = -2147483648.0f;
-            int64_t mixed = (int64_t)buffer[s] + (int64_t)scaled;
-            if (mixed > 32767) mixed = 32767;
-            if (mixed < -32768) mixed = -32768;
-            buffer[s] = (int16_t)mixed;
-        }
-        double advance = 1024.0 * (double)step;
-        if (!isfinite(advance) || advance < 0.0) {
-            ch->playing = false;
-        } else if (ch->looping) {
-            double wrapped = fmod(advance, (double)ch->sample->length);
-            uint32_t delta = (uint32_t)wrapped;
-            ch->position = (uint32_t)(((uint64_t)ch->position + delta) %
-                                      ch->sample->length);
-        } else if (advance >= (double)ch->sample->length - ch->position) {
-            ch->playing = false;
-        } else {
-            ch->position += (uint32_t)advance;
-        }
-    }
+    int16_t buffer[1024] = {0};
+    for (int i = 0; i < MAX_CHANNELS; ++i)
+        sound_mix_channel(&snd->channels[i], snd->sample_rate,
+                          snd->master_volume, buffer, 1024);
 
     for (int a = 0; a < snd->aux_count; a++) {
         if (snd->aux_pending[a] && *snd->aux_pending[a]) {

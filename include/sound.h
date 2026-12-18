@@ -17,7 +17,7 @@ typedef struct {
 
 typedef struct {
     const SoundSample *sample;
-    uint32_t position;
+    double   position;
     float    volume;
     float    pitch;
     bool     playing;
@@ -52,6 +52,10 @@ void sound_set_enabled(SoundSystem *snd, bool enabled);
 void sound_set_volume(SoundSystem *snd, float volume);
 void sound_set_reverb(SoundSystem *snd, bool enabled, float amount);
 void sound_register_aux(SoundSystem *snd, int16_t *buf, bool *pending);
+/* Render one channel into an existing mono buffer, retaining its fractional
+ * source position across calls. No audio device is required. */
+void sound_mix_channel(SoundChannel *channel, uint32_t output_rate,
+                       float master_volume, int16_t *buffer, size_t count);
 void sound_mix(SoundSystem *snd);
 
 #endif

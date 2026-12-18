@@ -1,5 +1,6 @@
 #include "sound.h"
 #include <assert.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -49,7 +50,45 @@ static void test_8svx_respects_form_extent(void) {
     sound_shutdown(&sound);
 }
 
+static void test_fractional_channel_continuity(void) {
+    int8_t samples[257];
+    int16_t whole[4096] = {0}, chunks[4096] = {0};
+    for (unsigned i = 0; i < sizeof(samples); ++i)
+        samples[i] = (int8_t)((int)(i % 201u) - 100);
+    SoundSample sample = {samples, sizeof(samples), 8000};
+    SoundChannel a = {.sample = &sample, .volume = 0.5f, .pitch = 0.85f,
+                      .playing = true, .looping = true};
+    SoundChannel b = a;
+    sound_mix_channel(&a, 48000, 0.8f, whole, 4096);
+    size_t offset = 0;
+    while (offset < 4096) {
+        size_t count = 37;
+        if (count > 4096 - offset) count = 4096 - offset;
+        sound_mix_channel(&b, 48000, 0.8f, chunks + offset, count);
+        offset += count;
+    }
+    assert(a.playing && b.playing && a.position == b.position);
+    assert(memcmp(whole, chunks, sizeof(whole)) == 0);
+
+    /* A half-rate source must retain the half sample between calls. */
+    a = (SoundChannel){.sample = &sample, .volume = 1.0f, .pitch = 1.0f,
+                       .playing = true};
+    memset(whole, 0, sizeof(whole));
+    sound_mix_channel(&a, 16000, 1.0f, whole, 1);
+    assert(a.position == 0.5 && a.playing);
+    sound_mix_channel(&a, 16000, 1.0f, whole + 1, 3);
+    assert(a.position == 2.0 && whole[0] == whole[1] && whole[2] == whole[3]);
+    sound_mix_channel(&a, 16000, 1.0f, whole + 4, 1024);
+    assert(!a.playing);
+
+    a.playing = true;
+    a.position = NAN;
+    sound_mix_channel(&a, 16000, 1.0f, whole, 1);
+    assert(!a.playing);
+}
+
 int main(void) {
+    test_fractional_channel_continuity();
     test_shutdown_without_audio_device();
     test_master_volume_is_clamped();
     test_8svx_respects_form_extent();
