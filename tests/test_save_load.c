@@ -236,21 +236,31 @@ static void downgrade_current_save(unsigned char version) {
 }
 
 static void test_save_preserves_other_writers_temporary_file(void) {
-    static GameState state;
+    static GameState state, loaded;
     CreatureList creatures = {0};
     PuzzleList puzzles = {0};
     char busy[80];
+    test_game_state_init_with_droids(&state, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&state, 1, 0, 0, 2, 0));
+    assert(save_game(&state, &creatures, &puzzles, save_path));
+    int previous_gold = state.gold;
+    ++state.gold;
     /* A crash can leave many temporary files behind. None may be replaced. */
     for (unsigned i = 0; i < 128u; ++i) {
         snprintf(busy, sizeof(busy), "%s.tmp.%u", save_path, i);
         FILE *f = fopen(busy, "wbx");
         assert(f && fputc('X', f) == 'X' && fclose(f) == 0);
     }
-    test_game_state_init_with_droids(&state, GAME_CAPTIVE, 1);
-    assert(game_state_new_captive_mission_at_landing(&state, 1, 0, 0, 2, 0));
+    assert(!save_game(&state, &creatures, &puzzles, save_path));
+    assert(load_game(&loaded, &creatures, &puzzles, save_path));
+    assert(loaded.gold == previous_gold);
+    /* Once one name is available, the next save can succeed. */
+    snprintf(busy, sizeof(busy), "%s.tmp.%u", save_path, 127u);
+    assert(remove(busy) == 0);
     assert(save_game(&state, &creatures, &puzzles, save_path));
     assert(save_game_is_captive_dungeon(save_path));
     for (unsigned i = 0; i < 128u; ++i) {
+        if (i == 127u) continue;
         snprintf(busy, sizeof(busy), "%s.tmp.%u", save_path, i);
         FILE *f = fopen(busy, "rb");
         assert(f && fgetc(f) == 'X' && fgetc(f) == EOF && fclose(f) == 0);

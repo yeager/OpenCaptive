@@ -263,6 +263,9 @@ previews appear in the dialog. F5 and F9 still operate on the selected slot
 directly. Saving to an occupied slot asks for confirmation in the dialog.
 If saving or loading from the dialog fails, the previous quick slot remains
 selected.
+If saving fails repeatedly, check free disk space and write permissions in the
+save directory. Stale `.tmp.N` files may also prevent saving. Inspect them before
+removing any files, especially if another OpenCaptive process is running.
 The dialog uses OpenCaptive's save format and layout. The original
 CAPPO dialog and exact mouse bounds remain unverified.
 
