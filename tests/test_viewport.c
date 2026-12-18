@@ -906,6 +906,25 @@ int main(void) {
     for (int y = 0; y < 64; ++y)
         for (int x = 256; x < 320; ++x) texture_indices[y * 320 + x] = 1;
     gs.levels[0].cells[9][10].type = CELL_FLOOR;
+    /* An invalid view must not draw sprites against a zeroed visibility
+     * window. Exercise both compositing modes with a valid creature sheet. */
+    creatures.num_creatures = 1;
+    creatures.creatures[0] = (Creature){.type = CREATURE_ALIEN1,
+        .active = true, .level = 0, .x = 10, .y = 9};
+    for (int mode = 0; mode < 2; ++mode) {
+        for (size_t i = 0; i < sizeof(framebuffer) / sizeof(framebuffer[0]); ++i)
+            framebuffer[i] = 0xFF010203;
+        gs.party_dir = (Direction)99;
+        viewport_render_creatures_at(&gs, &creatures, &atlas, framebuffer,
+            CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT, 10, 10, mode != 0);
+        assert(!viewport_changed(framebuffer));
+        gs.party_dir = DIR_NORTH;
+        gs.num_levels = 0;
+        viewport_render_creatures_at(&gs, &creatures, &atlas, framebuffer,
+            CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT, 10, 10, mode != 0);
+        assert(!viewport_changed(framebuffer));
+        gs.num_levels = 1;
+    }
     /* Overlapping sprites must be depth-stable rather than dependent on the
      * order in CreatureList.  The nearer creature is drawn last. */
     for (int i = 0; i < 6; ++i) atlas.alien_sheets[i] = -1;

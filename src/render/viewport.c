@@ -1197,6 +1197,9 @@ void viewport_render_creatures_at(const GameState *gs, const CreatureList *cl,
                              int fb_width, int fb_height, int camera_x, int camera_y,
                              bool original) {
     if (!gs || !cl || !framebuffer || fb_width <= 0 || fb_height <= 0 ||
+        gs->current_level < 0 || gs->current_level >= gs->num_levels ||
+        gs->current_level >= MAX_LEVELS ||
+        gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST ||
         camera_x < 0 || camera_x >= MAP_WIDTH || camera_y < 0 || camera_y >= MAP_HEIGHT)
         return;
 
