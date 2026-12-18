@@ -5571,3 +5571,10 @@ tokenless dungeon and checks the confirmed return. No orbit state is fabricated.
 
 The same recovery is available when a saved orbit token does not match the
 verified route. The SDL flow checks both mismatched and absent tokens.
+
+Reserved landing saves can also return to the holomap when their orbit token
+is missing. The route and reserved destination are validated before leaving.
+
+When a placement pass stops the dungeon, the pause screen now shows the
+placement slot and the reason returned by the bridge. The SDL flow checks
+that a stopped placement cannot be resumed through the pause menu.

@@ -2013,6 +2013,8 @@ static uint32_t captive_save_notice_color;
 static uint64_t captive_save_notice_until;
 static bool captive_event_pause;
 static uint16_t captive_event_pause_position;
+static size_t captive_pause_placement_offset;
+static CaptivePlacementDeferredReason captive_pause_placement_reason;
 static int pause_cursor;
 enum { CAPTIVE_PAUSE_PLACEMENT = UINT16_MAX, CAPTIVE_PAUSE_RUNTIME_FAILURE = UINT16_MAX - 1u };
 
@@ -2020,6 +2022,8 @@ enum { CAPTIVE_PAUSE_PLACEMENT = UINT16_MAX, CAPTIVE_PAUSE_RUNTIME_FAILURE = UIN
 static void captive_stop_runtime_at(uint16_t position) {
     captive_event_pause = true;
     captive_event_pause_position = position;
+    captive_pause_placement_offset = 0u;
+    captive_pause_placement_reason = CAPTIVE_PLACEMENT_REASON_NONE;
 }
 
 static struct {
@@ -11119,14 +11123,19 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 163u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 163u && gs.mode == STATE_PAUSE) {
-                /* Simulate a rolled-back unsupported event at the pause UI. */
-                captive_event_pause = true;
+                /* Simulate a rolled-back placement pass at the pause UI. */
+                captive_stop_runtime_at(CAPTIVE_PAUSE_PLACEMENT);
+                captive_pause_placement_offset = 24u;
+                captive_pause_placement_reason = CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER;
                 const SDL_Keycode keys[] = {SDLK_ESCAPE, SDLK_RETURN};
                 pushed = captive_flow_push_keys(keys, 2u);
                 if (pushed) captive_flow_check_stage = 164u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 164u) {
-                if (gs.mode != STATE_PAUSE || !gs.paused || !captive_event_pause) {
+                if (gs.mode != STATE_PAUSE || !gs.paused || !captive_event_pause ||
+                    captive_event_pause_position != CAPTIVE_PAUSE_PLACEMENT ||
+                    captive_pause_placement_offset != 24u ||
+                    captive_pause_placement_reason != CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER) {
                     fprintf(stderr, "Unsupported event allowed an unsafe resume\n");
                     running = false; exit_status = 1; break;
                 }
@@ -14323,6 +14332,10 @@ int main(int argc, char *argv[]) {
                     captive_stop_runtime_at(result != CAPTIVE_BRIDGE_EVENT
                         ? CAPTIVE_PAUSE_RUNTIME_FAILURE : step.placement_deferred
                         ? CAPTIVE_PAUSE_PLACEMENT : step.group.packed_position);
+                    if (result == CAPTIVE_BRIDGE_EVENT && step.placement_deferred) {
+                        captive_pause_placement_offset = step.deferred_placement_offset;
+                        captive_pause_placement_reason = step.deferred_placement_reason;
+                    }
                     gs.mode = STATE_PAUSE;
                     gs.paused = true;
                     captive_show_notice(transition_failed
@@ -15401,7 +15414,9 @@ int main(int argc, char *argv[]) {
                         if (captive_event_pause_position == CAPTIVE_PAUSE_RUNTIME_FAILURE)
                             snprintf(event_text, sizeof(event_text), "%s", _("Dungeon runtime stopped"));
                         else if (captive_event_pause_position == CAPTIVE_PAUSE_PLACEMENT)
-                            snprintf(event_text, sizeof(event_text), "%s", _("Unsupported placement effect"));
+                            snprintf(event_text, sizeof(event_text), _("Placement %u: %s"),
+                                (unsigned)(captive_pause_placement_offset / 8u),
+                                captive_cappo_placement_reason_name(captive_pause_placement_reason));
                         else snprintf(event_text, sizeof(event_text), _("Unsupported event at (%u,%u)"),
                             captive_event_pause_position & 255u, captive_event_pause_position >> 8u);
                         draw_centered(framebuffer, pw, ph, compact_pause ? 49 : 70, event_text, 0xFFFFFF44, 1);
