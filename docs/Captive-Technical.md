@@ -4155,6 +4155,12 @@ ship position to route 1, lands there and checks the roster and checkpoint.
 This verifies chained native visits in Mission 0001. It does not establish
 campaign progression or original endgame behavior.
 
+Before a native map transition changes the map, the auxiliary path is checked
+for a finishing branch. Repeated cells and out-of-bounds steps reject the
+transition without applying its entry changes. The path uses the auxiliary
+direction bits and fixed tables, so revisiting a cell cannot finish later.
+Tests cover cycles, a finishing branch and a step beyond the map boundary.
+
 The strict live setup audit now also requires evidence of the generated
 interior handoff and a save/load round trip after arrival. Local runs for
 navigation seeds 0, 1 and 2 verified ten landing routes each, including

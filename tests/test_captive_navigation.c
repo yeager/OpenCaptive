@@ -1001,6 +1001,32 @@ static void test_return_map_step(void) {
         directions, quadrant, special, &position) == CAPTIVE_RETURN_STEP_INVALID);
 }
 
+static void test_return_path_validation(void) {
+    uint8_t aux[2080] = {0}, quadrant[16] = {0}, map[2048] = {0};
+    uint16_t directions[12] = {1u}, special[8] = {0};
+    uint16_t position = (10u << 8u) | 10u;
+    /* A stationary path and a two-cell cycle cannot finish. */
+    assert(!captive_navigation_return_path_valid(position, aux, sizeof(aux),
+        directions, quadrant, special));
+    aux[10u * 64u + 10u + 32u] = 2u;
+    aux[10u * 64u + 11u + 32u] = 3u;
+    directions[2] = 1u;
+    directions[3] = UINT16_MAX;
+    assert(!captive_navigation_return_path_valid(position, aux, sizeof(aux),
+        directions, quadrant, special));
+    aux[10u * 64u + 11u + 32u] = 6u;
+    /* A negative full Y word takes the finishing branch. */
+    directions[10] = (uint16_t)-11;
+    assert(captive_navigation_return_path_valid(position, aux, sizeof(aux),
+        directions, quadrant, special));
+    position = (10u << 8u) | 63u;
+    aux[10u * 64u + 63u + 32u] = 0u;
+    assert(captive_navigation_return_map_step(map, sizeof(map), aux, sizeof(aux),
+        directions, quadrant, special, &position) == CAPTIVE_RETURN_STEP_INVALID);
+    assert(position == ((10u << 8u) | 63u));
+    for (size_t i = 0; i < sizeof(map); ++i) assert(map[i] == 0u);
+}
+
 static void test_projection_rows(void) {
     uint8_t shifts[10] = {0, 1, 2, 3, 4, 5, 15, 16, 31, 32};
     uint8_t offsets[10] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
@@ -1022,6 +1048,7 @@ int main(int argc, char **argv) {
     test_reveal_interpolation();
     test_reveal_target();
     test_return_map_step();
+    test_return_path_validation();
     test_return_entry_map();
     test_return_view_open();
     test_camera_step();

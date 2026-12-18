@@ -338,6 +338,9 @@ CaptiveNavigationReturnStep captive_navigation_return_map_step(
     /* 46E3 tests the sign of the full Y word before storing its low byte. */
     if (y & 0x8000u) return CAPTIVE_RETURN_STEP_FINISHED;
     uint8_t px = (uint8_t)x, py = (uint8_t)y;
+    /* A step outside the map cannot be committed by the dungeon bridge.
+     * Reject it before changing either the position or the map. */
+    if (px >= 64u || py >= 32u) return CAPTIVE_RETURN_STEP_INVALID;
     static const int dx[5] = {0, -1, 1, 0, 0};
     static const int dy[5] = {0, 0, 0, -1, 1};
     static const int offset[5] = {0, -1, 1, -64, 64};
@@ -355,6 +358,27 @@ CaptiveNavigationReturnStep captive_navigation_return_map_step(
     for (unsigned i = 0u; i < 5u; ++i)
         if (indices[i] >= 0) map[indices[i]] = (uint8_t)((map[indices[i]] & 0x80u) | 0x26u);
     return CAPTIVE_RETURN_STEP_MOVED;
+}
+
+bool captive_navigation_return_path_valid(uint16_t position, const uint8_t *aux,
+    size_t aux_size, const uint16_t directions[12], const uint8_t quadrant[16],
+    const uint16_t special[8]) {
+    /* The path depends only on the auxiliary low bits and fixed tables.
+     * Revisiting a cell therefore cannot lead to the finishing branch. */
+    bool visited[2048] = {false};
+    uint8_t scratch[2048] = {0};
+    for (unsigned i = 0u; i <= 2048u; ++i) {
+        unsigned x = position & 255u, y = position >> 8u;
+        if (x >= 64u || y >= 32u) return false;
+        size_t at = y * 64u + x;
+        if (visited[at]) return false;
+        visited[at] = true;
+        CaptiveNavigationReturnStep step = captive_navigation_return_map_step(
+            scratch, sizeof(scratch), aux, aux_size, directions, quadrant, special, &position);
+        if (step == CAPTIVE_RETURN_STEP_FINISHED) return true;
+        if (step != CAPTIVE_RETURN_STEP_MOVED) return false;
+    }
+    return false;
 }
 
 bool captive_navigation_reserved_world(uint16_t seed, uint16_t marked_count,

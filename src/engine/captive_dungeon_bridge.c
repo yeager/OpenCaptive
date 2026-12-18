@@ -40,6 +40,18 @@ bool game_state_captive_return_entry_map(GameState *gs, uint16_t target) {
     return true;
 }
 
+bool game_state_captive_return_path_valid(const GameState *gs, uint16_t position,
+    const uint8_t aux_tail[32], const uint16_t directions[12],
+    const uint8_t quadrant[16], const uint16_t special[8]) {
+    if (!return_map_available(gs) || !aux_tail) return false;
+    uint8_t aux[2080];
+    for (unsigned i = 0u; i < 2048u; ++i)
+        aux[i] = gs->levels[0].cells[i / 64u][i % 64u].captive_aux;
+    memcpy(aux + 2048u, aux_tail, 32u);
+    return captive_navigation_return_path_valid(position, aux, sizeof(aux),
+                                                directions, quadrant, special);
+}
+
 bool game_state_captive_return_view_open(GameState *gs, uint16_t target, bool *opened) {
     if (!return_map_available(gs)) return false;
     uint8_t map[2048];

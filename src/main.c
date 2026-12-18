@@ -2160,9 +2160,7 @@ static bool captive_native_carving_tick(GameState *gs, const CaptiveDungeonBridg
     CaptiveNavigationReturnClock previous = runtime->return_clock;
     uint16_t frame;
     CaptiveNavigationReturnTick tick = captive_navigation_return_tick(&runtime->return_clock, &frame);
-    if (tick == CAPTIVE_RETURN_TICK_ENTRY) {
-        if (game_state_captive_return_entry_map(gs, runtime->return_position)) return true;
-    } else if (tick == CAPTIVE_RETURN_TICK_STEP) {
+    if (tick == CAPTIVE_RETURN_TICK_ENTRY || tick == CAPTIVE_RETURN_TICK_STEP) {
         size_t base = 0x0e3fu * 16u + 0x5e18u;
         /* CAPPO's auxiliary map is followed by 32 bytes in DGROUP.
          * Use the authenticated module's adjacent bytes for boundary reads.
@@ -2179,13 +2177,21 @@ static bool captive_native_carving_tick(GameState *gs, const CaptiveDungeonBridg
             for (unsigned i = 0u; i < 8u; ++i)
                 special[i] = (uint16_t)(header[16u + 2u*i] |
                     ((uint16_t)header[17u + 2u*i] << 8u));
-            CaptiveNavigationReturnStep step = game_state_captive_return_map_step(gs,
-                captive_runtime_module + tail, directions, header, special,
-                &runtime->return_position);
-            if (step == CAPTIVE_RETURN_STEP_MOVED) return true;
-            if (step == CAPTIVE_RETURN_STEP_FINISHED) {
-                runtime->return_clock.phase = 3u;
-                return true;
+            if (tick == CAPTIVE_RETURN_TICK_ENTRY) {
+                /* Validate the deterministic path before changing the map.
+                 * A cycle or invalid table entry cannot finish the animation. */
+                if (game_state_captive_return_path_valid(gs, runtime->return_position,
+                        captive_runtime_module + tail, directions, header, special) &&
+                    game_state_captive_return_entry_map(gs, runtime->return_position)) return true;
+            } else {
+                CaptiveNavigationReturnStep step = game_state_captive_return_map_step(gs,
+                    captive_runtime_module + tail, directions, header, special,
+                    &runtime->return_position);
+                if (step == CAPTIVE_RETURN_STEP_MOVED) return true;
+                if (step == CAPTIVE_RETURN_STEP_FINISHED) {
+                    runtime->return_clock.phase = 3u;
+                    return true;
+                }
             }
         }
     } else if (tick == CAPTIVE_RETURN_TICK_FRAME) {
@@ -4856,8 +4862,16 @@ static bool captive_check_native_carving(const GameState *gs,
                 if (!captive_navigation_return_entry_map(expected, sizeof(expected),
                         probe->captive_runtime.return_position)) continue;
                 ok = true;
+                CaptiveDungeonBridge *entry_bridge = calloc(1u, sizeof(*entry_bridge));
+                if (!entry_bridge) ok = false;
+                else {
+                    captive_gm_generate(&entry_bridge->work, probe->captive_gm_ax,
+                        probe->captive_gm_bx, probe->captive_gm_cx, probe->captive_gm_dx);
+                    entry_bridge->initialized = true;
+                }
                 for (unsigned tick = 0u; tick < 100u && ok; ++tick)
-                    ok = captive_native_carving_tick(probe, NULL, NULL);
+                    ok = captive_native_carving_tick(probe, entry_bridge, NULL);
+                free(entry_bridge);
                 ok = ok && probe->captive_runtime.return_clock.phase == 2u &&
                     probe->captive_runtime.return_clock.countdown == 0u;
                 for (int cy = 0; cy < MAP_HEIGHT && ok; ++cy)

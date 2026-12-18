@@ -208,6 +208,11 @@ CaptiveNavigationReturnStep captive_navigation_return_map_step(
     const uint16_t direction_words[12], const uint8_t quadrant[16],
     const uint16_t special_words[8], uint16_t *position);
 
+/* Check that the fixed auxiliary-map path reaches the finishing branch. */
+bool captive_navigation_return_path_valid(uint16_t position, const uint8_t *aux,
+    size_t aux_size, const uint16_t directions[12], const uint8_t quadrant[16],
+    const uint16_t special[8]);
+
 typedef struct {
     uint16_t ax, bx, cx, dx;
 } CaptiveNavigationGmHandoff;
