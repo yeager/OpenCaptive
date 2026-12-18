@@ -1265,6 +1265,35 @@ static void test_partial_iris_round_trip(void) {
     assert(save_game_v17_fixture(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
 }
 
+static void test_all_iris_indices_current_save(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
+    MapCell template = saved.levels[0].cells[21][22];
+    for (unsigned index = 1u; index <= 24u; ++index) {
+        MapCell *panel = &saved.levels[0].cells[0][0];
+        *panel = template;
+        panel->type = CELL_WALL;
+        assert(captive_iris_mark_locked(panel));
+        panel->captive_iris_index = (uint8_t)index;
+        assert(captive_iris_press(panel, 0u));
+        assert(captive_iris_press(panel, 1u));
+        assert(save_game(&saved, &creatures, &puzzles, save_path));
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        MapCell *restored = &loaded.levels[0].cells[0][0];
+        assert(restored->type == panel->type);
+        assert(restored->captive_iris_index == index);
+        for (unsigned corner = 0u; corner < 4u; ++corner) {
+            MapCell before = *panel, after = *restored;
+            bool a = captive_iris_press(&before, corner);
+            bool b = captive_iris_press(&after, corner);
+            assert(a == b && before.type == after.type);
+        }
+    }
+}
+
 static void test_navigation_return_snapshot(void) {
     static GameState saved, loaded;
     CreatureList creatures = {0}, loaded_creatures = {0};
@@ -3062,6 +3091,7 @@ int main(void) {
     test_captive_v14_dungeon_compatibility();
     test_captive_step_records_round_trip();
     test_partial_iris_round_trip();
+    test_all_iris_indices_current_save();
     test_navigation_return_snapshot();
     test_later_campaign_landing_round_trip();
     test_cooldown_extension_compatibility();
