@@ -2,6 +2,7 @@
 #define CAPTIVE_DUNGEON_RUNTIME_H
 
 #include "captive_dungeon_schedule.h"
+#include "captive_cappo_spawn_data.h"
 #include "captive_gm_spawn_placement.h"
 #include "captive_navigation.h"
 
@@ -47,6 +48,7 @@ typedef struct {
     CaptiveSpawnUpdate motion;
     CaptiveSpawnSpecial special;
     size_t deferred_placement_offset;
+    CaptivePlacementDeferredReason deferred_placement_reason;
     bool has_motion, has_special, placement_deferred;
 } CaptiveDungeonRuntimeStep;
 

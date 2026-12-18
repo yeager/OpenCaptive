@@ -93,6 +93,7 @@ def audit_seed(args, seed):
     boundary_recoveries = []
     failed_edge_roundtrips = []
     boundaries = []
+    placement_reasons = {}
     timed_out = False
     with tempfile.TemporaryDirectory(prefix="opencaptive-route-audit-") as save_dir:
         env["HOME"] = save_dir
@@ -133,6 +134,12 @@ def audit_seed(args, seed):
             ):
                 failed_edge_roundtrips.append(index)
             for line in lines:
+                match = re.fullmatch(r"Pending placement pass at ring offset \d+ \(reason=([a-z ]+)\)", line)
+                if match and match.group(1) in {
+                    "none", "record", "table or map bounds", "movement boundary",
+                    "map marker", "map effect", "step record", "unknown"
+                }:
+                    placement_reasons[index] = match.group(1)
                 if line.startswith(f"Native point {index} terrain:"):
                     terrain.append(line)
                 if args.explain_setup and line.startswith(f"Native point {index} setup boundary:"):
@@ -238,6 +245,7 @@ def audit_seed(args, seed):
         summary["save_load"] = saves
     if args.check_setup:
         summary["live_setup"] = setup_walks
+        summary["placement_reasons"] = placement_reasons
     if args.check_return:
         summary["live_return"] = return_walks
         summary["direct_return"] = direct_returns

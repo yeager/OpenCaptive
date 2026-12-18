@@ -5501,3 +5501,8 @@ Cancelling flight now releases held navigation input before returning to the
 map. A rejected flight or orbit state also returns to a usable view with a
 notice. If an abandoned dungeon cannot be safely left, it remains available.
 The SDL flow injects an invalid orbit state and verifies recovery.
+
+Landing audits now report a bounded placement failure category in JSON without
+printing slot contents. The native bridge carries the category from the
+atomic pass. Seed 22, route 23 still stops at a map-marker boundary; its
+save/load check passes. This diagnostic does not resolve the boundary.

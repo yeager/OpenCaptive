@@ -3831,12 +3831,8 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                             walk->party_x, walk->party_y, (unsigned)walk->tick, result);
                     if (result == CAPTIVE_BRIDGE_EVENT && event.placement_deferred) {
                         size_t at = event.deferred_placement_offset;
-                        fprintf(stderr, "Pending placement pass at ring offset %zu", at);
-                        if (at + 8u <= sizeof(walk->captive_runtime.slots.slots)) {
-                            const uint8_t *slot = walk->captive_runtime.slots.slots + at;
-                            fprintf(stderr, " (source=%02x flags=%02x timer=%02x)",
-                                    slot[2], slot[5], slot[6]);
-                        }
+                        fprintf(stderr, "Pending placement pass at ring offset %zu (reason=%s)", at,
+                            captive_cappo_placement_reason_name(event.deferred_placement_reason));
                         fputc('\n', stderr);
                     }
                     else if (result == CAPTIVE_BRIDGE_EVENT)

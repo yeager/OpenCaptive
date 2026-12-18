@@ -84,6 +84,11 @@ int main(void) {
             captive_step_records_init(&steps);
             map[3u * 64u + 3u] = 0x47u;
             size_t deferred = 0u;
+            CaptivePlacementDeferredReason reason = CAPTIVE_PLACEMENT_REASON_NONE;
+            assert(!captive_cappo_placement_expire_pass_detailed(&pass, 0u, &deferred,
+                module, table + 160u, map, sizeof(map), 3u, &steps, &reason));
+            assert(deferred == 8u && reason == CAPTIVE_PLACEMENT_REASON_RECORD);
+            assert(map[195] == 0x47u && steps.code_50[0].position == 0xffffu);
             assert(!captive_cappo_placement_expire_pass_on_map(&pass, 0u, &deferred,
                 module, table + 160u, map, sizeof(map), 3u, &steps));
             assert(deferred == 8u && map[195] == 0x47u &&
@@ -93,6 +98,15 @@ int main(void) {
                 module, table + 160u, map, sizeof(map), 3u, &steps));
             assert(map[195] == 0x57u && steps.code_50[0].position == 0x0303u &&
                 steps.code_50[0].state == 0u && steps.code_50[0].flags == 0x17u);
+            assert(captive_cappo_placement_expire_pass_detailed(&pass, 1u, &deferred,
+                module, table + 160u, map, sizeof(map), 3u, &steps, &reason));
+            assert(reason == CAPTIVE_PLACEMENT_REASON_NONE);
+            memcpy(pass.slots, move, 8u);
+            map[195] = 0x80u;
+            assert(!captive_cappo_placement_expire_pass_detailed(&pass, 0u, &deferred,
+                module, table + 160u, map, sizeof(map), 3u, &steps, &reason));
+            assert(deferred == 0u && reason == CAPTIVE_PLACEMENT_REASON_MAP_MARKER);
+            assert(map[195] == 0x80u);
         }
         record[0] = 4u;
         record[5] = 0x42u;
