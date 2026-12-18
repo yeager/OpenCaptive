@@ -2305,3 +2305,11 @@ The landing audit with `--explain-setup --json` also reports the potential
 party-selector match mask for deferred placement passes. It uses the live
 facing and slot order. The mask does not establish each original record's
 runtime status or resolve the deferred effect.
+
+### Landing sweep with the initial party order
+
+With the initial 3/2/1/0 party order, the native landing audit covered
+navigation seeds 0–31 and 4,800 routes. All 320 marked routes passed landing
+save/load. 312 passed the live setup, interior and return checks. Eight
+stopped at pending placement passes at seed/route 2/30, 10/42, 24/57, 24/74,
+27/4, 27/19, 30/8 and 31/90. These failures remain open.
