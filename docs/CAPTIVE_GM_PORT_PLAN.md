@@ -1896,6 +1896,13 @@ This verifies the reentry transaction and persistence, and leaves the
 unmodified walk's pause recovery check in place. It does not establish that
 the clock naturally reaches phase 3 on every route.
 
+The 0–31 seed sweep checked 4,800 routes. All 320 marked landings passed
+save/load. Of these, 312 passed setup and walked-edge reentry checks, all with
+the simulated clock. Eight stopped at pending placement effects. A static
+path probe from the first base's phase-three entry found no reachable carve
+target among its nine candidates, even when allowing door and iris openings.
+This probe does not establish reachability after live map changes.
+
 The player movement gate was also compared with local CAPPO using
 `tools/verify_captive_setup_player.py CAPPO_OR_ZIP STEP_HELPER --mode dungeon --all-sources`.
 Both setup and dungeon modes matched all 131,072 combinations of origin code,
