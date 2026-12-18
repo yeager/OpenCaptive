@@ -5492,3 +5492,7 @@ Changing destination from orbit after abandoning a dungeon now clears the
 old dungeon only after the new flight starts, while retaining navigation
 points. The chained landing check exercises the actual retarget path and
 checks the cleared runtime. All 87 tests and the local SDL flow passed.
+
+The SDL flow check now leaves the dungeon through the pause menu, selects
+another destination, starts a new flight, saves and reloads in transit, then
+lands at that destination. The local flow and all 87 tests passed.

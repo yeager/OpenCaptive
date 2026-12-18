@@ -11501,9 +11501,86 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 300u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 300u && gs.mode == STATE_PAUSE) {
+                if (!captive_can_abandon_dungeon(&gs)) {
+                    fprintf(stderr, "Native dungeon cannot return to its orbit\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_DOWN, SDLK_DOWN, SDLK_DOWN,
+                                             SDLK_RETURN, SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 5u);
+                if (pushed) captive_flow_check_stage = 301u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 301u && gs.mode == STATE_ORBIT) {
+                const SDL_Keycode keys[] = {SDLK_L};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 302u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 302u && gs.mode == STATE_ORBIT) {
+                uint16_t selected;
+                if (!holamap_route_point_under_cursor(&captive_holamap, &selected) ||
+                    selected != captive_native_flight.route_index) {
+                    fprintf(stderr, "Returned orbit did not focus its landing\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_TAB};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 303u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 303u && gs.mode == STATE_ORBIT) {
+                if (!holamap_route_point_under_cursor(&captive_holamap,
+                        &captive_flow_retarget_index) ||
+                    captive_flow_retarget_index == captive_native_flight.route_index) {
+                    fprintf(stderr, "No alternate native destination selected\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_O};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 306u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 306u && gs.mode == STATE_SPACE_FLIGHT) {
+                if (gs.num_levels != 0 ||
+                    captive_native_flight.route_index != captive_flow_retarget_index) {
+                    fprintf(stderr, "Retargeted flight retained the old dungeon or route\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_saved_flight = captive_native_flight;
+                const SDL_Keycode keys[] = {SDLK_F5, SDLK_F9};
+                pushed = captive_flow_push_keys(keys, 2u);
+                if (pushed) captive_flow_check_stage = 307u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 307u && gs.mode == STATE_SPACE_FLIGHT) {
+                if (!captive_flight_states_equal(&captive_flow_saved_flight,
+                                                  &captive_native_flight) ||
+                    strcmp(captive_save_notice, _("Game loaded")) != 0) {
+                    fprintf(stderr, "Retargeted flight did not survive save/load\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_check_stage = 304u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 304u && gs.mode == STATE_ORBIT &&
+                       captive_orbit_arrived) {
+                if (gs.num_levels != 0 ||
+                    captive_native_flight.route_index != captive_flow_retarget_index) {
+                    fprintf(stderr, "Retargeted orbit retained the old dungeon or route\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 305u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 305u && gs.mode == STATE_GAME) {
+                if (gs.captive_route_index != captive_flow_retarget_index ||
+                    !gs.captive_runtime_active) {
+                    fprintf(stderr, "Retargeted landing did not enter the selected dungeon\n");
+                    running = false; exit_status = 1; break;
+                }
                 printf("Native menu-to-dungeon flow check passed: route, orbit, "
-                       "LAND, iris clicks, passage and save/load from pause; "
-                       "returned to (%d,%d)\n", gs.party_x, gs.party_y);
+                       "LAND, iris clicks, passage, save/load, abandonment and retargeted landing\n");
                 running = false;
                 exit_status = 0;
                 break;
