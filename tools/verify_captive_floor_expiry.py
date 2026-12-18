@@ -23,9 +23,15 @@ def main():
     lib = ctypes.CDLL(str(args.library.resolve()))
     byte = ctypes.c_uint8
     ptr = ctypes.POINTER(byte)
+    class StepRecord(ctypes.Structure):
+        _fields_ = [("position", ctypes.c_uint16), ("state", byte), ("flags", byte)]
+
+    class StepRecords(ctypes.Structure):
+        _fields_ = [("code_1b", StepRecord * 4), ("code_50", StepRecord * 4), ("valid", byte)]
+
     expire = lib.captive_cappo_placement_expire_on_map
     expire.argtypes = [ptr, ptr, ctypes.c_size_t, ptr, ctypes.c_size_t,
-                       ctypes.c_uint16, ctypes.c_void_p]
+                       ctypes.c_uint16, ctypes.POINTER(StepRecords)]
     expire.restype = ctypes.c_int
     image = (byte * len(module)).from_buffer_copy(module)
     cpu = Uc(UC_ARCH_X86, UC_MODE_16)
@@ -42,7 +48,7 @@ def main():
     cpu.hook_add(UC_HOOK_CODE, redraw, begin=0x17237, end=0x17237)
     rng = random.Random(44)
     count = 0
-    for cell in (*range(0x14), *range(0x18, 0x1B)):
+    for cell in (*range(0x14), *range(0x18, 0x1C)):
         for flags in range(256):
             x, y = rng.randrange(1, 63), rng.randrange(1, 31)
             if flags < 8:
@@ -55,8 +61,12 @@ def main():
             original, original_grid = bytes(record), bytes(grid)
             native = (byte * 8).from_buffer(record)
             cells = (byte * 2048).from_buffer(grid)
-            if expire(native, image, len(module), cells, 2048, 3, None) != 1:
+            steps = StepRecords()
+            ctypes.memset(ctypes.byref(steps), 0xff, ctypes.sizeof(steps))
+            steps.valid = 1
+            if expire(native, image, len(module), cells, 2048, 3, ctypes.byref(steps)) != 1:
                 raise ValueError("Native expiration deferred")
+            cpu.mem_write(0x1E3F0 + 0x5E97, b"\xff" * 16)
             cpu.mem_write(0x1E3F0 + 0x5EF5, original)
             cpu.mem_write(0x1E3F0 + 0x7CB3, original_grid)
             cpu.mem_write(0x9FFFC, b"\x00\x70")
@@ -71,7 +81,31 @@ def main():
                 bytes(cpu.mem_read(0x1E3F0 + 0x7CB3, 2048)) != grid):
                 raise ValueError("Expiration differs from CAPPO")
             count += 1
-    print(f"Floor-cell expirations compared={count}, differences=0")
+    for index in range(4):
+        record = bytearray((4, 3, 0x22, 0, 0, 0, 1, 0))
+        grid = bytearray(2048)
+        grid[3 * 64 + 4] = 0x1b
+        steps = StepRecords()
+        ctypes.memset(ctypes.byref(steps), 0xff, ctypes.sizeof(steps))
+        steps.valid = 1
+        steps.code_1b[index].position = 0x0304
+        native = (byte * 8).from_buffer(record)
+        cells = (byte * 2048).from_buffer(grid)
+        if expire(native, image, len(module), cells, 2048, 3, ctypes.byref(steps)) != 2:
+            raise ValueError("Native matching-position expiration did not defer")
+        cpu.mem_write(0x1E3F0 + 0x5EF5, bytes(record))
+        cpu.mem_write(0x1E3F0 + 0x7CB3, bytes(grid))
+        for i, entry in enumerate(steps.code_1b):
+            cpu.mem_write(0x1E3F0 + 0x5EA3 - 4 * i, bytes(entry))
+        cpu.mem_write(0x9FFFC, b"\x00\x70")
+        cpu.reg_write(UC_X86_REG_DS, 0x1E3F)
+        cpu.reg_write(UC_X86_REG_SP, 0xFFFC)
+        cpu.reg_write(UC_X86_REG_SI, 0x5EF5)
+        redraws.clear()
+        cpu.emu_start(0x14C96, 0x17000, count=500)
+        if not redraws:
+            raise ValueError("CAPPO matching position did not reach redraw")
+    print(f"Floor-cell expirations compared={count}, matching redraws=4, differences=0")
 
 
 if __name__ == "__main__":

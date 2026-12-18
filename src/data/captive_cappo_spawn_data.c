@@ -93,7 +93,16 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
         record[0] < 64u && record[1] < 32u &&
         module_size > 0x0E3Fu * 16u + 0x9C3Eu + (record[5] & 15u)) {
         uint8_t cell = map[(size_t)record[1] * 64u + record[0]] & 0x7fu;
-        if (cell <= 0x13u || (cell >= 0x18u && cell <= 0x1au)) {
+        bool no_redraw = cell <= 0x13u || (cell >= 0x18u && cell <= 0x1au);
+        /* 71B1 calls 2331 for 1Bh. Without a matching 1Bh position,
+         * the negative lookup result returns before the redraw. */
+        if (cell == 0x1bu && records && records->valid) {
+            uint16_t position = (uint16_t)(((unsigned)record[1] << 8u) | record[0]);
+            no_redraw = true;
+            for (unsigned i = 0u; i < 4u; ++i)
+                if (records->code_1b[i].position == position) no_redraw = false;
+        }
+        if (no_redraw) {
             record[6] = 0u;
             record[0] = record[1] = 0xc0u;
             return CAPTIVE_PLACEMENT_EXPIRED;

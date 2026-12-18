@@ -40,6 +40,15 @@ int main(void) {
             assert(captive_cappo_placement_expire_on_map(expiring, module, table + 160u,
                 map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_DEFERRED);
             assert(expiring[0] == 4u && expiring[6] == 1u);
+            CaptiveStepRecords expiry_steps;
+            captive_step_records_init(&expiry_steps);
+            expiry_steps.code_1b[2].position = 0x0304u;
+            assert(captive_cappo_placement_expire_on_map(expiring, module, table + 160u,
+                map, sizeof(map), 3u, &expiry_steps) == CAPTIVE_PLACEMENT_DEFERRED);
+            expiry_steps.code_1b[2].position = 0xffffu;
+            assert(captive_cappo_placement_expire_on_map(expiring, module, table + 160u,
+                map, sizeof(map), 3u, &expiry_steps) == CAPTIVE_PLACEMENT_EXPIRED);
+            assert(expiring[0] == 0xc0u && expiring[6] == 0u);
             map[196] = 0u;
         }
         assert(module);
@@ -98,7 +107,7 @@ int main(void) {
             memcpy(pass.slots + 8u, stop, 8u);
             captive_step_records_init(&steps);
             map[3u * 64u + 3u] = 0x47u;
-            map[196] = 0x9bu; /* This expiration still needs a map effect. */
+            map[196] = 0x94u; /* This expiration still needs a map effect. */
             size_t deferred = 0u;
             CaptivePlacementDeferredReason reason = CAPTIVE_PLACEMENT_REASON_NONE;
             assert(!captive_cappo_placement_expire_pass_detailed(&pass, 0u, &deferred,

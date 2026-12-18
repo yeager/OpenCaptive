@@ -1792,3 +1792,10 @@ unhandled branch and do not imply that the placement was processed.
 The unit test covers each label. The targeted audit still reports a source
 marker for seed 22 route 23 and pending redraws for seed 30 route 8 and
 seed 36 route 125.
+
+### Expiration on 1Bh cells without a matching position
+
+The 71B1 branch also returns without a redraw on a 1Bh cell when the
+2331 lookup finds no matching position in the 1Bh bank. Matching positions
+and unavailable banks remain deferred. The floor-expiry comparison covers
+the empty-bank case in addition to the ordinary cells, for 6,144 cases total.
