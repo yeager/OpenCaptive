@@ -3535,9 +3535,10 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     puzzle_init(puzzles);
     music_play_for_game(gs, MUSIC_BASE);
     captive_update_landing_recovery(gs, creatures, true);
-    if (!has_exit) {
-        captive_show_notice(_("No passage available. Pause to return to orbit."), 0xFFFFFF44);
-    }
+    if (!has_exit)
+        captive_show_notice(captive_can_recover_landing(gs)
+            ? _("No passage available. Pause to recover.")
+            : _("No adjacent passage available."), 0xFFFFFF44);
     printf("Native LAND entered point %u at (%d,%d), facing south; %d GM entities loaded\n",
            (unsigned)landing_index, gs->party_x, gs->party_y, creatures->num_creatures);
     return true;
