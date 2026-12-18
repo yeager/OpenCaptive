@@ -770,6 +770,7 @@ static void test_native_party_marker_underlay(void) {
     gs.party_x = 4;
     gs.party_y = 3;
     gs.captive_runtime_active = 1u;
+    assert(captive_droid_connect_chip(&gs.droids[0], 0, "TEST"));
     MapCell *a = &gs.levels[0].cells[3][4];
     MapCell *b = &gs.levels[0].cells[3][5];
     MapCell *c = &gs.levels[0].cells[3][6];
@@ -843,6 +844,26 @@ static void test_captive_depleted_party_cannot_move(void) {
     assert(game_state_can_move_party(&gs, 1, 0));
     gs.droids[0].hp_max = gs.droids[1].hp_max = 100;
     assert(!game_state_can_move_party(&gs, 1, 0));
+}
+
+static void test_native_captive_requires_connected_droid(void) {
+    GameState gs;
+    game_state_init(&gs, GAME_CAPTIVE, 1);
+    gs.num_levels = 1;
+    gs.party_x = gs.party_y = 2;
+    gs.levels[0].cells[2][3].type = CELL_FLOOR;
+    gs.levels[0].cells[2][3].captive_code = 0x20u;
+    assert(game_state_can_move_party(&gs, 1, 0));
+    gs.captive_runtime_active = 1u;
+    assert(!game_state_can_move_party(&gs, 1, 0));
+    assert(!game_state_move_party(&gs, 1, 0));
+    assert(captive_droid_connect_chip(&gs.droids[0], 0, "TEST"));
+    gs.droids[0].energy_max = 10;
+    gs.droids[0].energy = 0;
+    assert(!game_state_can_move_party(&gs, 1, 0));
+    gs.droids[0].energy = 1;
+    assert(game_state_move_party(&gs, 1, 0));
+    assert(gs.party_x == 3 && gs.party_y == 2);
 }
 
 static void test_native_ticks_use_active_play_time(void) {
@@ -2665,6 +2686,7 @@ static void test_captive_direct_steps_use_live_marker(void) {
     game_state_init(&gs, GAME_CAPTIVE, 1);
     gs.num_levels = 1;
     gs.captive_runtime_active = 1u;
+    assert(captive_droid_connect_chip(&gs.droids[0], 0, "TEST"));
     gs.party_x = gs.party_y = 10;
     MapCell *target = &gs.levels[0].cells[10][11];
     target->type = CELL_FLOOR;
@@ -2690,6 +2712,7 @@ static void test_live_steps_without_gm_provenance(void) {
     target->gm_source_type = UINT16_MAX;
     target->flags = 0u;
     gs.captive_runtime_active = 1u;
+    assert(captive_droid_connect_chip(&gs.droids[0], 0, "TEST"));
     target->captive_code = 0x2Eu;
     assert(!game_state_can_move_party(&gs, 1, 0));
     target->captive_code = 0x20u;
@@ -2747,6 +2770,7 @@ static void test_captive_openable_door_exit(void) {
     assert(game_state_can_move_party(gs, 1, 0));
     /* A live marker remains after opening and prevents entry until cleared. */
     gs->captive_runtime_active = 1u;
+    assert(captive_droid_connect_chip(&gs->droids[0], 0, "TEST"));
     door->type = CELL_DOOR;
     door->flags |= 0x80u;
     assert(!game_state_can_enter_after_opening_door(gs, 1, 0));
@@ -3137,6 +3161,7 @@ int main(void) {
     test_native_party_marker_underlay();
     test_captive_active_droid_without_mapped_health();
     test_captive_depleted_party_cannot_move();
+    test_native_captive_requires_connected_droid();
     test_native_ticks_use_active_play_time();
     test_native_move_cooldown_uses_host_clock();
     test_new_mission_rejects_null_state();

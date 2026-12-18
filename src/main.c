@@ -366,6 +366,16 @@ static bool captive_native_flight_sweep(const GameState *gs,
         (captive_holamap.navigation_points.reserved_valid ? 1u : 0u));
 }
 
+/* Route diagnostics exercise walking after the same chip/name connection
+ * used by the native panel. These names exist only in the check process. */
+static bool captive_check_connect_party(GameState *gs) {
+    static const char *const names[4] = {"CHECK 1", "CHECK 2", "CHECK 3", "CHECK 4"};
+    if (!gs) return false;
+    for (unsigned i = 0u; i < 4u; ++i)
+        if (!captive_droid_connect_chip(&gs->droids[i], 0u, names[i])) return false;
+    return true;
+}
+
 static bool captive_native_route_check(GameState *gs,
                                        Automap *automap_state,
                                        CreatureList *creatures,
@@ -3056,9 +3066,19 @@ static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *c
         powered = malloc(sizeof(*powered));
         if (!powered) return false;
         *powered = *gs;
+        bool active = false;
         for (int i = 0; i < 4; ++i)
-            if (game_state_captive_droid_active(&powered->droids[i]))
+            if (game_state_captive_droid_active(&powered->droids[i])) {
+                active = true;
                 powered->droids[i].energy = 1;
+            }
+        /* This is a terrain-only probe before the player may have
+         * connected a droid. Never change the live roster. */
+        if (!active) {
+            powered->droids[0].hp_max = 0;
+            powered->droids[0].chip_installed = true;
+            powered->droids[0].energy = 1;
+        }
         gs = powered;
     }
     int x = gs->party_x, y = gs->party_y;
@@ -4380,7 +4400,7 @@ static bool captive_native_route_check(GameState *gs,
         !captive_transit_tables_valid ||
         captive_holamap.navigation.scale != 8u ||
         captive_holamap.navigation.x != 72u ||
-        captive_holamap.navigation.y != 56u)
+        captive_holamap.navigation.y != 56u || !captive_check_connect_party(gs))
         return false;
 
     holamap_apply_navigation_action(&captive_holamap,
@@ -6472,7 +6492,8 @@ static bool captive_native_additional_route_check(
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->mission != 1 ||
         gs->mode != STATE_HOLAMAP || !captive_navigation_points_valid ||
         !captive_transit_tables_valid || captive_holamap.navigation.scale != 8u ||
-        index == 0u || index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT)
+        index == 0u || index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT ||
+        !captive_check_connect_party(gs))
         return false;
     bool a = index <= CAPTIVE_NAVIGATION_POINT_A_COUNT;
     unsigned offset = a ? index - 1u : index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u;
@@ -8717,6 +8738,15 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
     int nx = gs->party_x + dx;
     int ny = gs->party_y + dy;
     if (nx >= 0 && nx < MAP_WIDTH && ny >= 0 && ny < MAP_HEIGHT) {
+        if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+            !game_state_captive_party_has_power(gs)) {
+            bool active = false;
+            for (unsigned i = 0u; i < 4u; ++i)
+                active |= game_state_captive_droid_active(&gs->droids[i]);
+            captive_show_notice(active ? _("Droids out of power. Recharge to move.")
+                                       : _("Connect a droid chip to move."), 0xFFFFAA44);
+            return;
+        }
         CellType cell = lvl->cells[ny][nx].type;
         if (game_state_move_party_guarded(gs, dx, dy, puzzle_destination_occupied, &creatures)) {
             {

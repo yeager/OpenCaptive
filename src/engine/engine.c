@@ -693,7 +693,9 @@ bool game_state_captive_party_has_power(const GameState *gs) {
         if (!game_state_captive_droid_active(droid)) continue;
         if (droid->energy_max <= 0 || droid->energy > 0) return true;
     }
-    return !registered;
+    /* Native dungeons require a connected droid. Keep the legacy
+     * uninitialized behavior for non-runtime map fixtures. */
+    return !registered && !gs->captive_runtime_active;
 }
 
 void game_state_tick_move_cooldown(GameState *gs) {

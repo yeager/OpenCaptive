@@ -325,8 +325,8 @@ bool game_state_move_party_guarded(GameState *gs, int dx, int dy,
 /* Until Captive's health fields are mapped, a connected chip identifies an
  * active droid when no health capacity is available. */
 bool game_state_captive_droid_active(const Droid *droid);
-/* A group with known power capacities cannot move when all active droids
- * are depleted. Unknown capacities retain the existing onboarding behavior. */
+/* Native runtime movement requires an active droid with power. Legacy maps
+ * retain their uninitialized-party behavior for compatibility. */
 bool game_state_captive_party_has_power(const GameState *gs);
 /* Relocate after the caller validates a teleport or rollback destination.
  * Keeps Captive's live map marker synchronized with the party position. */

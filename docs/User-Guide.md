@@ -362,9 +362,11 @@ SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \\
 This replays the recovered map zoom/pan actions, resolves route point 1 from
 local `CAPPO.EXE` tables, advances the native flight model, checks the
 `LAND-LEV0` DDEF gate, then loads the authenticated GM map and CAPPO first-base
-checkpoint. It also checks the first native movement step. Droid chip/name
-activation, the first-base iris, other mission entry states, CAPPO save
-compatibility and DOS pixel parity remain open.
+checkpoint. It connects a test droid before checking the first native movement
+step. Native movement requires at least one active droid with power. Connect a
+starting chip in the droid panel to begin moving. Exact health initialization,
+other mission entry states, CAPPO save compatibility and DOS pixel parity
+remain open.
 
 To verify both the native flow and saving during flight across a process
 restart with local media, run the following command from the project root.
