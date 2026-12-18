@@ -10,12 +10,37 @@
 #ifdef _WIN32
 #include <direct.h>
 #include <io.h>
+#include <sys/utime.h>
+#include <fcntl.h>
 #define getcwd _getcwd
 #define chdir _chdir
 #define unlink _unlink
 #define rmdir _rmdir
 #else
 #include <unistd.h>
+#endif
+
+#ifdef _WIN32
+static int test_set_file_times(const char *path, const struct timespec times[2]) {
+    struct _utimbuf value;
+    value.actime = times[0].tv_sec;
+    value.modtime = times[1].tv_sec;
+    return _utime(path, &value);
+}
+static int test_truncate_file(const char *path, long size) {
+    int fd = _open(path, _O_RDWR | _O_BINARY);
+    if (fd < 0) return -1;
+    int result = _chsize_s(fd, size);
+    _close(fd);
+    return result;
+}
+#else
+static int test_set_file_times(const char *path, const struct timespec times[2]) {
+    return utimensat(AT_FDCWD, path, times, 0);
+}
+static int test_truncate_file(const char *path, long size) {
+    return truncate(path, size);
+}
 #endif
 
 static SDL_Event key_event(SDL_Keycode key) {
@@ -339,7 +364,11 @@ int main(void) {
         {.tv_sec = 100, .tv_nsec = 100}, {.tv_sec = 100, .tv_nsec = 100}
     };
     const struct timespec slot5_times[2] = {
+#ifdef _WIN32
+        {.tv_sec = 101, .tv_nsec = 0}, {.tv_sec = 101, .tv_nsec = 0}
+#else
         {.tv_sec = 100, .tv_nsec = 900}, {.tv_sec = 100, .tv_nsec = 900}
+#endif
     };
     const struct timespec invalid_slot_times[2] = {
         {.tv_sec = 300, .tv_nsec = 0}, {.tv_sec = 300, .tv_nsec = 0}
@@ -347,18 +376,17 @@ int main(void) {
     const struct timespec older_times[2] = {
         {.tv_sec = 90, .tv_nsec = 0}, {.tv_sec = 90, .tv_nsec = 0}
     };
-    assert(utimensat(AT_FDCWD, "opencaptive.sav", older_times, 0) == 0);
-    assert(utimensat(AT_FDCWD, "opencaptive_slot2.sav", slot2_times, 0) == 0);
-    assert(utimensat(AT_FDCWD, "opencaptive_slot5.sav", slot5_times, 0) == 0);
+    assert(test_set_file_times("opencaptive.sav", older_times) == 0);
+    assert(test_set_file_times("opencaptive_slot2.sav", slot2_times) == 0);
+    assert(test_set_file_times("opencaptive_slot5.sav", slot5_times) == 0);
     /* Keep a valid header while cutting off the map payload. */
     assert(save_game(&saved_game, &saved_creatures, &saved_puzzles,
                      "opencaptive_slot9.sav"));
     struct stat damaged;
     assert(stat("opencaptive_slot9.sav", &damaged) == 0);
     assert(damaged.st_size > 100);
-    assert(truncate("opencaptive_slot9.sav", damaged.st_size - 100) == 0);
-    assert(utimensat(AT_FDCWD, "opencaptive_slot9.sav",
-                     invalid_slot_times, 0) == 0);
+    assert(test_truncate_file("opencaptive_slot9.sav", damaged.st_size - 100) == 0);
+    assert(test_set_file_times("opencaptive_slot9.sav", invalid_slot_times) == 0);
     start_menu_check_saves(&menu);
     assert(menu.captive_save_exists);
     assert(menu.captive_save_slot == 5);
@@ -382,7 +410,7 @@ int main(void) {
     assert(loaded_slot == 2 && used_fallback && restored_game.mission == 1);
     assert(rename("hidden-slot5", "opencaptive_slot5.sav") == 0);
     /* An unnumbered save made after numbered saves must take precedence. */
-    assert(utimensat(AT_FDCWD, "opencaptive.sav", invalid_slot_times, 0) == 0);
+    assert(test_set_file_times("opencaptive.sav", invalid_slot_times) == 0);
     start_menu_check_saves(&menu);
     assert(menu.captive_save_exists && menu.captive_save_slot == -1);
     /* If every valid save disappears, leave the destination untouched. */
@@ -416,8 +444,7 @@ int main(void) {
                      "opencaptive_slot9.sav"));
     assert(save_game_is_captive("opencaptive_slot9.sav"));
     assert(!save_game_is_captive_dungeon("opencaptive_slot9.sav"));
-    assert(utimensat(AT_FDCWD, "opencaptive_slot9.sav",
-                     invalid_slot_times, 0) == 0);
+    assert(test_set_file_times("opencaptive_slot9.sav", invalid_slot_times) == 0);
     start_menu_check_saves(&menu);
     assert(menu.captive_save_exists && menu.captive_save_slot == 9);
     loaded_slot = -2;

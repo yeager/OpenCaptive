@@ -3,6 +3,7 @@
 #include "captive_gm_spawn_placement.h"
 
 #include <assert.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -409,6 +410,9 @@ int main(void) {
                 expected[0] = expected[1] = 0xc0u;
                 expected[3] = 1u;
                 expected[6] = 0u;
+                if (result != CAPTIVE_PLACEMENT_EXPIRED)
+                    fprintf(stderr, "Expiry mismatch source=%u timer=%u result=%d\n",
+                            source, timer, (int)result);
                 assert(result == CAPTIVE_PLACEMENT_EXPIRED);
             } else assert(result == CAPTIVE_PLACEMENT_DEFERRED);
             assert(memcmp(record, expected, sizeof(expected)) == 0);

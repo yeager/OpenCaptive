@@ -412,7 +412,7 @@ jobs:
           ninja -C SDL3-ios-build install
       - name: Build freetype for iOS
         run: |
-          git clone --depth 1 https://github.com/freetype/freetype.git freetype-src
+          git clone --depth 1 --branch VER-2-13-3 https://github.com/freetype/freetype.git freetype-src
           cmake -S freetype-src -B freetype-ios-build -G Ninja \
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
@@ -520,7 +520,7 @@ jobs:
           echo "NDK=$ANDROID_SDK_ROOT/ndk/27.0.12077973" >> "$GITHUB_ENV"
       - name: Build SDL3 for Android
         run: |
-          git clone --depth 1 https://github.com/libsdl-org/SDL.git SDL3-src
+          git clone --depth 1 --branch release-3.4.0 https://github.com/libsdl-org/SDL.git SDL3-src
           for abi in arm64-v8a armeabi-v7a; do
             cmake -S SDL3-src -B SDL3-android-$abi -G Ninja \
               -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake \
