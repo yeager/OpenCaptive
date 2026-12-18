@@ -20,6 +20,9 @@ def main():
     native = ctypes.CDLL(str(args.library.resolve())).captive_navigation_cursor_label
     native.argtypes = [ctypes.c_uint16] * 3 + [ctypes.c_char_p]
     native.restype = ctypes.c_bool
+    normalize = ctypes.CDLL(str(args.library.resolve())).captive_navigation_cursor_normalize
+    normalize.argtypes = [ctypes.c_uint16] * 3
+    normalize.restype = ctypes.c_uint16
     cpu = Uc(UC_ARCH_X86, UC_MODE_16)
     cpu.mem_map(0, 0x200000)
     cpu.mem_write(0x10000, module)
@@ -46,7 +49,11 @@ def main():
         result = ctypes.create_string_buffer(10)
         if not native(x, y, scale, result) or result.value != west + b"-" + north:
             raise ValueError(f"Cursor label differs at {x},{y}, scale {scale}")
-    print(f"Cursor labels compared={len(cases)}, differences=0")
+        for offset, cursor, center in ((0x92DC, x, 72), (0x92DE, y, 56)):
+            expected = int.from_bytes(cpu.mem_read(data + offset, 2), "little")
+            if normalize(cursor, center, scale) != expected:
+                raise ValueError(f"Cursor normalization differs at {cursor}, scale {scale}")
+    print(f"Cursor labels and positions compared={len(cases)}, differences=0")
 
 
 if __name__ == "__main__":

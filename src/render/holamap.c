@@ -23,6 +23,26 @@ static int32_t holamap_fixed_high_word(uint32_t value) {
     return (high & 0x8000u) ? (int32_t)high - 0x10000 : (int32_t)high;
 }
 
+static void holamap_normalize_cursor(Holamap *hm) {
+    hm->navigation.x = captive_navigation_cursor_normalize(
+        hm->navigation.x, CAPPO_NAVIGATION_CURSOR_X, hm->navigation.scale);
+    hm->navigation.y = captive_navigation_cursor_normalize(
+        hm->navigation.y, CAPPO_NAVIGATION_CURSOR_Y, hm->navigation.scale);
+}
+
+/* Desktop drag and centering can move many pixels at once. Saturate the
+ * displacement before the DOS word shift so a large drag cannot wrap. */
+static uint16_t holamap_offset_cursor(uint16_t cursor, uint16_t center,
+                                       uint16_t scale, int delta) {
+    uint16_t raw = (uint16_t)(cursor - center);
+    int32_t relative = raw < 0x8000u ? (int32_t)raw : (int32_t)raw - 0x10000;
+    int32_t limit = 0x2800 >> scale;
+    relative += delta;
+    if (relative < -limit) relative = -limit;
+    if (relative > limit) relative = limit;
+    return (uint16_t)(center + relative);
+}
+
 void holamap_init(Holamap *hm, uint32_t mission_seed) {
     if (!hm) return;
     memset(hm, 0, sizeof(*hm));
@@ -62,8 +82,11 @@ bool holamap_center_map_pixel(Holamap *hm, int canvas_x, int canvas_y) {
     /* Round to the nearest keyboard step, with ties away from zero. */
     dx = ((dx + (dx < 0 ? -2 : 2)) / 4) * 4;
     dy = ((dy + (dy < 0 ? -2 : 2)) / 4) * 4;
-    hm->navigation.x = (uint16_t)(hm->navigation.x + dx);
-    hm->navigation.y = (uint16_t)(hm->navigation.y + dy);
+    hm->navigation.x = holamap_offset_cursor(hm->navigation.x,
+        CAPPO_NAVIGATION_CURSOR_X, hm->navigation.scale, dx);
+    hm->navigation.y = holamap_offset_cursor(hm->navigation.y,
+        CAPPO_NAVIGATION_CURSOR_Y, hm->navigation.scale, dy);
+    holamap_normalize_cursor(hm);
     hm->focused_discovery = 0u;
     hm->flight_target_index = UINT16_MAX;
     return true;
@@ -73,8 +96,11 @@ bool holamap_drag_pan(Holamap *hm, int dx, int dy) {
     if (!hm || hm->navigation.scale > 8u || dx < -4096 || dx > 4096 ||
         dy < -4096 || dy > 4096 || dx % 4 || dy % 4) return false;
     if (!dx && !dy) return true;
-    hm->navigation.x = (uint16_t)((int)hm->navigation.x - dx);
-    hm->navigation.y = (uint16_t)((int)hm->navigation.y - dy);
+    hm->navigation.x = holamap_offset_cursor(hm->navigation.x,
+        CAPPO_NAVIGATION_CURSOR_X, hm->navigation.scale, -dx);
+    hm->navigation.y = holamap_offset_cursor(hm->navigation.y,
+        CAPPO_NAVIGATION_CURSOR_Y, hm->navigation.scale, -dy);
+    holamap_normalize_cursor(hm);
     hm->focused_discovery = 0u;
     hm->flight_target_index = UINT16_MAX;
     return true;
@@ -640,21 +666,26 @@ void holamap_apply_navigation_action(Holamap *hm,
          * the inverse direction. Same-session probes measured these signs. */
         case CAPTIVE_NAV_ACTION_LEFT:
             view->x = (uint16_t)(view->x + 4U);
+            holamap_normalize_cursor(hm);
             return;
         case CAPTIVE_NAV_ACTION_RIGHT:
             view->x = (uint16_t)(view->x - 4U);
+            holamap_normalize_cursor(hm);
             return;
         case CAPTIVE_NAV_ACTION_UP:
             view->y = (uint16_t)(view->y + 4U);
+            holamap_normalize_cursor(hm);
             return;
         case CAPTIVE_NAV_ACTION_DOWN:
             view->y = (uint16_t)(view->y - 4U);
+            holamap_normalize_cursor(hm);
             return;
         case CAPTIVE_NAV_ACTION_ZOOM_IN:
             if (view->scale == 0U || view->scale > 8U) return;
             view->scale--;
             view->x = captive_zoom_about(view->x, 0x48U, true);
             view->y = captive_zoom_about(view->y, 0x38U, true);
+            holamap_normalize_cursor(hm);
             holamap_set_observed_symbol_gate(hm);
             if (hm->focused_discovery &&
                 !holamap_focus_discovery(hm, hm->focused_discovery))
@@ -665,6 +696,7 @@ void holamap_apply_navigation_action(Holamap *hm,
             view->scale++;
             view->x = captive_zoom_about(view->x, 0x48U, false);
             view->y = captive_zoom_about(view->y, 0x38U, false);
+            holamap_normalize_cursor(hm);
             holamap_set_observed_symbol_gate(hm);
             if (hm->focused_discovery &&
                 !holamap_focus_discovery(hm, hm->focused_discovery))

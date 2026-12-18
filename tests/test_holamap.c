@@ -125,6 +125,7 @@ static void test_center_map_pixel(void) {
 static void test_drag_pan_lattice(void) {
     Holamap hm;
     holamap_init(&hm, 1u);
+    hm.navigation.scale = 0u; /* Exercise the drag lattice within map bounds. */
     hm.navigation.x = 2u;
     hm.navigation.y = 56u;
     hm.focused_discovery = 1u;
@@ -139,6 +140,23 @@ static void test_drag_pan_lattice(void) {
     assert(hm.navigation.x == 2u && hm.navigation.y == 56u);
     hm.navigation.scale = 9u;
     assert(!holamap_drag_pan(&hm, 4, 0));
+}
+
+static void test_pan_stops_at_map_boundary(void) {
+    Holamap hm;
+    holamap_init(&hm, 1u);
+    for (unsigned i = 0; i < 100u; ++i)
+        holamap_apply_navigation_action(&hm, CAPTIVE_NAV_ACTION_LEFT);
+    assert(hm.navigation.x == 112u); /* center + 0x2800 / 256 */
+    holamap_apply_navigation_action(&hm, CAPTIVE_NAV_ACTION_RIGHT);
+    assert(hm.navigation.x == 108u);
+    for (unsigned i = 0; i < 100u; ++i)
+        holamap_apply_navigation_action(&hm, CAPTIVE_NAV_ACTION_DOWN);
+    assert(hm.navigation.y == 16u);
+    holamap_apply_navigation_action(&hm, CAPTIVE_NAV_ACTION_UP);
+    assert(hm.navigation.y == 20u);
+    assert(holamap_drag_pan(&hm, -4096, 4096));
+    assert(hm.navigation.x == 112u && hm.navigation.y == 16u);
 }
 
 static void test_map_pointer_gestures(void) {
@@ -1529,6 +1547,7 @@ int main(int argc, char **argv) {
     test_adjacent_opening_points_do_not_leave_ghosts();
     test_center_map_pixel();
     test_drag_pan_lattice();
+    test_pan_stops_at_map_boundary();
     test_map_pointer_gestures();
     test_init();
     test_deterministic();

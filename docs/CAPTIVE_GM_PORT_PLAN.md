@@ -1720,3 +1720,11 @@ including the cursor position recorded for point 1. Run
 built from `src/engine/captive_navigation_labels.c` and the project include
 directory. This verifies the keyboard cursor path. CAPPO's mouse path can
 supply an additional screen-position adjustment and remains unverified.
+
+### Map cursor boundaries
+
+Pan and zoom now store the clamped cursor returned by CAPPO's D533
+conversion. Reversing direction at the map edge responds immediately.
+Desktop drag and click centering saturate large displacements before the
+word conversion to avoid wrapping. The cursor verifier also compares both
+stored axes with CAPPO over 5,000 cases.

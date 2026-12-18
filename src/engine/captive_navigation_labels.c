@@ -3,14 +3,28 @@
 #include <stddef.h>
 #include <string.h>
 
-static void cursor_axis_label(uint16_t cursor, uint16_t center, uint16_t scale,
-                              char positive, char negative, char output[4]) {
-    /* D50B/D521 shift a word, then clamp its signed value. D1DD
-     * displays the magnitude in units of 64, truncating the remainder. */
+static int32_t cursor_axis_world(uint16_t cursor, uint16_t center, uint16_t scale) {
     uint16_t raw = (uint16_t)((uint32_t)(uint16_t)(cursor - center) << scale);
     int32_t value = raw < 0x8000u ? (int32_t)raw : (int32_t)raw - 0x10000;
     if (value < -0x2800) value = -0x2800;
     if (value > 0x2800) value = 0x2800;
+    return value;
+}
+
+uint16_t captive_navigation_cursor_normalize(uint16_t cursor, uint16_t center,
+                                             uint16_t scale) {
+    if (scale > 8u) return cursor;
+    int32_t value = cursor_axis_world(cursor, center, scale);
+    /* D516 uses SAR, which rounds negative values toward minus infinity. */
+    int32_t divisor = (int32_t)1 << scale;
+    int32_t relative = value >= 0 ? value / divisor : -((-value + divisor - 1) / divisor);
+    return (uint16_t)(center + relative);
+}
+
+static void cursor_axis_label(uint16_t cursor, uint16_t center, uint16_t scale,
+                              char positive, char negative, char output[4]) {
+    /* D1DD displays the magnitude in units of 64. */
+    int32_t value = cursor_axis_world(cursor, center, scale);
     output[3] = value < 0 ? negative : positive;
     unsigned units = (unsigned)(value < 0 ? -value : value) >> 6u;
     output[0] = (char)('0' + units / 100u);

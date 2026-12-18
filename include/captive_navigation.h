@@ -16,6 +16,9 @@
  * units. The coordinates are the raw navigation offsets at the given scale. */
 bool captive_navigation_cursor_label(uint16_t x, uint16_t y, uint16_t scale,
                                       char output[10]);
+/* D533 stores the clamped, scale-adjusted cursor back into the view. */
+uint16_t captive_navigation_cursor_normalize(uint16_t cursor, uint16_t center,
+                                             uint16_t scale);
 
 static inline bool captive_navigation_symbol_gate_valid(uint8_t mode, uint16_t limit) {
     return (mode == 0u && limit == 0x95u) ||
