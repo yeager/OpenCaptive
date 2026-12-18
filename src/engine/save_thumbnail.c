@@ -42,9 +42,9 @@ static bool thumbnail_payload_valid(FILE *f, long end) {
         !read_u32_le(f, &version)) return false;
     if (magic != SAVE_MAGIC || version != SAVE_VERSION) return true;
     if (save_checksum_at_end(f, end)) return true;
-    if (end < SAVE_THUMB_BLOCK_SIZE ||
-        fseek(f, end - SAVE_THUMB_BLOCK_SIZE, SEEK_SET) != 0 ||
-        !read_u32_le(f, &magic) || magic != SAVE_THUMB_MAGIC) return false;
+    if (end < SAVE_THUMB_BLOCK_SIZE) return false;
+    /* A damaged preview signature can be replaced when the preceding
+     * checksummed payload is intact. */
     return save_checksum_at_end(f, end - SAVE_THUMB_BLOCK_SIZE);
 }
 
@@ -80,7 +80,8 @@ bool save_game_write_thumbnail(const char *path, const uint32_t *framebuffer,
         long maybe_trailer = file_end - SAVE_THUMB_BLOCK_SIZE;
         uint32_t existing_magic = 0;
         if (fseek(f, maybe_trailer, SEEK_SET) == 0 &&
-            read_u32_le(f, &existing_magic) && existing_magic == SAVE_THUMB_MAGIC &&
+            read_u32_le(f, &existing_magic) &&
+            (existing_magic == SAVE_THUMB_MAGIC || save_checksum_at_end(f, maybe_trailer)) &&
             !save_checksum_at_end(f, file_end)) {
             file_end = maybe_trailer;
         }

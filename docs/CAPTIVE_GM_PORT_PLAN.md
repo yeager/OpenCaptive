@@ -2051,8 +2051,9 @@ status.
 ### Recovery from a damaged save preview
 
 Current checksummed saves can be loaded when only the optional preview
-signature is damaged. The preview remains unavailable until replaced by a
-new save. The loader still requires an intact payload checksum and an exact
+signature is damaged. The preview remains unavailable until replaced. The
+thumbnail writer can now replace a damaged signature when the preceding
+payload checksum is intact. The loader still requires an intact payload checksum and an exact
 trailer size. Legacy saves retain their existing signature checks.
 
 The save tests cover recovery and payload corruption. The native SDL flow

@@ -136,6 +136,16 @@ static void test_damaged_optional_preview(void) {
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.gold == 42 && loaded.mode == STATE_HOLAMAP);
     assert(save_game_is_captive(save_path));
+    f = fopen(save_path, "rb");
+    assert(f && fseek(f, 0, SEEK_END) == 0);
+    long original_size = ftell(f);
+    assert(original_size > preview_size && fclose(f) == 0);
+    pixel = 0xffabcdefu;
+    assert(save_game_write_thumbnail(save_path, &pixel, 1, 1));
+    assert(save_read_thumbnail(save_path, preview) && preview[0] == pixel);
+    f = fopen(save_path, "rb");
+    assert(f && fseek(f, 0, SEEK_END) == 0 && ftell(f) == original_size && fclose(f) == 0);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     /* A damaged payload must still fail even with a full-size preview. */
     f = fopen(save_path, "r+b");
     assert(f && fseek(f, 13 * 4, SEEK_SET) == 0);
