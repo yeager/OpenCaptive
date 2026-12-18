@@ -4113,3 +4113,7 @@ is hidden and checks the destination discovery flag.
 
 Wall-control relocations now refresh automap memory for both live clicks
 and replay. The local carving check covers a replayed relocation.
+
+Route selection and focus now require the destination discovery flag,
+including the reserved final destination. Raw CAPPO point lookup remains
+unchanged. Tests cover clearing a selected destination after discovery is lost.

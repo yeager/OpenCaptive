@@ -186,7 +186,16 @@ static bool holamap_projected_pixel(const CaptiveDosNavigationScreenPoint *p,
 
 bool holamap_route_point_under_cursor(const Holamap *hm,
                                       uint16_t *point_index) {
-    return holamap_lookup_point(hm, point_index);
+    uint16_t index;
+    if (!point_index || !holamap_lookup_point(hm, &index)) return false;
+    uint8_t type = 11u;
+    if (index && index <= CAPTIVE_NAVIGATION_POINT_A_COUNT)
+        type = hm->navigation_points.metadata_a[index - 1u].type;
+    else if (index)
+        type = hm->navigation_points.metadata_b[index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u].type;
+    if (!captive_navigation_marker_discovered(hm->discovery_mask, type)) return false;
+    *point_index = index;
+    return true;
 }
 
 static int32_t holamap_signed_word(uint16_t value) {
@@ -427,7 +436,8 @@ bool holamap_focus_landing_route(Holamap *hm, uint16_t point_index) {
         point_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT)
         return false;
     if (!point_index) {
-        if (!hm->navigation_points.reserved_valid) return false;
+        if (!hm->navigation_points.reserved_valid ||
+            !captive_navigation_marker_discovered(hm->discovery_mask, 11u)) return false;
         Holamap candidate = *hm;
         candidate.focused_discovery = 0u;
         while (candidate.navigation.scale) holamap_zoom_in(&candidate);

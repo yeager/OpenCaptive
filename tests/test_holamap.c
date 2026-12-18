@@ -270,6 +270,7 @@ static void test_authentic_navigation_route_point_resolution(void) {
     uint16_t point_index = UINT16_MAX;
     holamap_init(&hm, 1);
     points.set_a[0] = (CaptiveNavigationPoint){-512, -4608};
+    points.metadata_a[0].type = 1u;
     holamap_set_navigation_points(&hm, &points);
     hm.navigation.scale = 7;
     hm.navigation.x = 76;
@@ -287,6 +288,7 @@ static void test_navigation_route_point_uses_cappo_table_index(void) {
     uint16_t point_index = UINT16_MAX;
     holamap_init(&hm, 1);
     points.set_b[0] = (CaptiveNavigationPoint){-512, -4608};
+    points.metadata_b[0].type = 1u;
     holamap_set_navigation_points(&hm, &points);
     hm.navigation.scale = 7;
     hm.navigation.x = 76;
@@ -329,6 +331,7 @@ static void test_route_quantization_and_reserved_index(void) {
     points.reserved = points.set_a[0];
     points.reserved_valid = true;
     holamap_set_navigation_points(&hm, &points);
+    holamap_set_discovery_mask(&hm, 0x401u);
     index = UINT16_MAX;
     assert(holamap_route_point_under_cursor(&hm, &index) && index == 0u);
     assert(!holamap_landing_target_under_cursor(&hm, &index));
@@ -509,10 +512,18 @@ static void test_reserved_focus_preserves_pan_lattice(void) {
     points.reserved = (CaptiveNavigationPoint){-512, -4608};
     points.reserved_valid = true;
     holamap_set_navigation_points(&hm, &points);
+    uint16_t old_x = hm.navigation.x, old_y = hm.navigation.y;
+    assert(!holamap_focus_landing_route(&hm, 0u));
+    assert(hm.navigation.x == old_x && hm.navigation.y == old_y);
+    holamap_set_discovery_mask(&hm, 0x401u);
     assert(holamap_focus_landing_route(&hm, 0u));
     assert((hm.navigation.x & 3u) == 1u && (hm.navigation.y & 3u) == 2u);
     uint16_t index = UINT16_MAX;
     assert(holamap_route_point_under_cursor(&hm, &index) && index == 0u);
+    holamap_set_discovery_mask(&hm, 1u);
+    assert(!holamap_route_point_under_cursor(&hm, &index));
+    assert(!holamap_set_flight_target(&hm) && hm.flight_target_index == UINT16_MAX);
+    holamap_set_discovery_mask(&hm, 0x401u);
     holamap_apply_navigation_action(&hm, CAPTIVE_NAV_ACTION_RIGHT);
     holamap_apply_navigation_action(&hm, CAPTIVE_NAV_ACTION_LEFT);
     assert(holamap_route_point_under_cursor(&hm, &index) && index == 0u);
@@ -667,6 +678,7 @@ static void test_rejected_route_clears_previous_target(void) {
     CaptiveNavigationPointSets points = {0};
     holamap_init(&hm, 1);
     points.set_a[0] = (CaptiveNavigationPoint){-512, -4608};
+    points.metadata_a[0].type = 1u;
     holamap_set_navigation_points(&hm, &points);
     hm.navigation.scale = 7;
     hm.navigation.x = 76;
