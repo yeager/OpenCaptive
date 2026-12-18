@@ -144,7 +144,8 @@ def audit_seed(args, seed):
                 match = re.fullmatch(r"Pending placement pass at ring offset \d+ \(reason=([a-z ]+)\)", line)
                 if match and match.group(1) in {
                     "none", "record", "table or map bounds", "movement boundary",
-                    "destination marker", "source marker", "map effect", "step record", "unknown"
+                    "destination marker", "source marker", "map effect", "step record", "unknown",
+                    "expiration effect", "pending redraw", "position effect"
                 }:
                     placement_reasons[index] = match.group(1)
                 if line.startswith(f"Native point {index} terrain:"):

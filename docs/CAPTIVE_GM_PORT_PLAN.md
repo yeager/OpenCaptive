@@ -1783,3 +1783,12 @@ It compared 5,888 cases without differences. Supply a local DOS ZIP and a
 shared library built from `captive_cappo_spawn_data.c` and
 `captive_spawn_dispatch.c`. The four previously failing route checks still
 fail, so this change does not establish their reachability.
+
+### Deferred placement diagnostics
+
+The landing audit distinguishes expiration effects, pending redraws and
+position effects from invalid records. These labels describe the first
+unhandled branch and do not imply that the placement was processed.
+The unit test covers each label. The targeted audit still reports a source
+marker for seed 22 route 23 and pending redraws for seed 30 route 8 and
+seed 36 route 125.

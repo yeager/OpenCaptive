@@ -103,7 +103,10 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
         (record[5] & 0x10u) || record[6] == 1u || record[2] == 0x70u)
     {
         if (reason && result == CAPTIVE_PLACEMENT_DEFERRED)
-            *reason = CAPTIVE_PLACEMENT_REASON_RECORD;
+            *reason = !record || !module || !map ? CAPTIVE_PLACEMENT_REASON_RECORD :
+                record[6] == 1u ? CAPTIVE_PLACEMENT_REASON_EXPIRATION_EFFECT :
+                (record[5] & 0x10u) ? CAPTIVE_PLACEMENT_REASON_PENDING_REDRAW :
+                CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT;
         return result;
     }
 
@@ -210,6 +213,9 @@ const char *captive_cappo_placement_reason_name(CaptivePlacementDeferredReason r
     case CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER: return "source marker";
     case CAPTIVE_PLACEMENT_REASON_MAP_EFFECT: return "map effect";
     case CAPTIVE_PLACEMENT_REASON_STEP_RECORD: return "step record";
+    case CAPTIVE_PLACEMENT_REASON_EXPIRATION_EFFECT: return "expiration effect";
+    case CAPTIVE_PLACEMENT_REASON_PENDING_REDRAW: return "pending redraw";
+    case CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT: return "position effect";
     }
     return "unknown";
 }

@@ -103,7 +103,18 @@ int main(void) {
             CaptivePlacementDeferredReason reason = CAPTIVE_PLACEMENT_REASON_NONE;
             assert(!captive_cappo_placement_expire_pass_detailed(&pass, 0u, &deferred,
                 module, table + 160u, map, sizeof(map), 3u, &steps, &reason));
-            assert(deferred == 8u && reason == CAPTIVE_PLACEMENT_REASON_RECORD);
+            assert(deferred == 8u && reason == CAPTIVE_PLACEMENT_REASON_EXPIRATION_EFFECT);
+            pass.slots[8 + 5] = 0x10u;
+            pass.slots[8 + 6] = 2u;
+            assert(!captive_cappo_placement_expire_pass_detailed(&pass, 0u, &deferred,
+                module, table + 160u, map, sizeof(map), 3u, &steps, &reason));
+            assert(deferred == 8u && reason == CAPTIVE_PLACEMENT_REASON_PENDING_REDRAW);
+            pass.slots[8 + 5] = 0u;
+            pass.slots[8 + 2] = 0x70u;
+            assert(!captive_cappo_placement_expire_pass_detailed(&pass, 0u, &deferred,
+                module, table + 160u, map, sizeof(map), 3u, &steps, &reason));
+            assert(deferred == 8u && reason == CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT);
+            memcpy(pass.slots + 8u, stop, 8u);
             assert(map[195] == 0x47u && steps.code_50[0].position == 0xffffu);
             assert(!captive_cappo_placement_expire_pass_on_map(&pass, 0u, &deferred,
                 module, table + 160u, map, sizeof(map), 3u, &steps));
