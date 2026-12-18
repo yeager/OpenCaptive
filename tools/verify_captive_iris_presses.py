@@ -69,6 +69,7 @@ def main():
     record_address = 0x1E3F0 + 0x6000
     corners = ((70, 80), (136, 80), (70, 145), (136, 145))
     compared = 0
+    reopened_compared = 0
     for index in range(24):
         initial = ((index & 15) << 12) | (index >> 4)
         for inputs in itertools.product(range(4), repeat=4):
@@ -99,8 +100,33 @@ def main():
                     raise SystemExit(f"Iris state mismatch at index {index}, input {inputs}")
                 compared += 1
                 if opened:
+                    # The next click receives the open-panel flag in CH.
+                    # CAPPO clears the completed input record and requests
+                    # a redraw. Check each possible first click independently.
+                    open_word = word
+                    for next_corner, (next_x, next_y) in enumerate(corners):
+                        next_cell = MapCell.from_buffer_copy(cell)
+                        cpu.mem_write(record_address, open_word.to_bytes(2, "little"))
+                        opened.clear()
+                        for reg, value in ((UC_X86_REG_SP, 0xFFFC),
+                                           (UC_X86_REG_DI, 0x5FFE),
+                                           (UC_X86_REG_BX, next_x),
+                                           (UC_X86_REG_DX, next_y),
+                                           (UC_X86_REG_CX, 0x1000)):
+                            cpu.reg_write(reg, value)
+                        cpu.mem_write(0x9FFFC, b"\x00\x70")
+                        cpu.emu_start(0x17A5A, 0x17000, count=300)
+                        next_word = int.from_bytes(cpu.mem_read(record_address, 2), "little")
+                        next_expected = MapCell()
+                        if (not opened or not restore(ctypes.byref(next_expected), next_word, False)
+                                or not press(ctypes.byref(next_cell), next_corner)
+                                or next_cell.type != next_expected.type
+                                or next_cell.captive_iris_index != next_expected.captive_iris_index):
+                            raise SystemExit(f"Open iris follow-up mismatch at index {index}")
+                        reopened_compared += 1
                     break
-    print(f"Native iris press transitions compared={compared}, differences=0")
+    print(f"Native iris press transitions compared={compared}, "
+          f"open follow-ups={reopened_compared}, differences=0")
 
 
 if __name__ == "__main__":

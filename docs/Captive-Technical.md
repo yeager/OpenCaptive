@@ -4174,3 +4174,9 @@ interior handoff and a save/load round trip after arrival. Local runs for
 navigation seeds 0, 1 and 2 verified ten landing routes each, including
 setup and return checks. Other seeds still have unresolved cases. These
 checks cover Mission 0001 and do not establish full campaign completion.
+
+The local CAPPO iris input comparison also checks the first click after a
+successful sequence. With the open flag supplied in CH, each corner clears
+the completed record and requests the redraw continuation. All 96 cases
+match the native input transition. The comparison stops at the redraw entry
+and does not verify its rendering or the live caller's flag propagation.
