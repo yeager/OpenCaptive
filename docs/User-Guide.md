@@ -368,6 +368,11 @@ starting chip in the droid panel to begin moving. Exact health initialization,
 other mission entry states, CAPPO save compatibility and DOS pixel parity
 remain open.
 
+The native dungeon displays a movement hint while the party has no power.
+Press F1–F4 to open a droid panel and connect a starting chip. If an active
+droid has run out of energy, use a battery in the panel. The hint disappears
+when at least one active droid has power.
+
 In a native dungeon the droid panel overlays the current dungeon view. The
 panel layout itself still differs from the original CAPPO layout.
 

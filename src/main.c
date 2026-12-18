@@ -2071,6 +2071,23 @@ static void captive_show_notice(const char *text, uint32_t color) {
     captive_save_notice_until = SDL_GetTicks() + 1800u;
 }
 
+/* Keep the movement prerequisite visible until the party can walk. This is
+ * native UI guidance and does not change the connected droid state. */
+static const char *captive_movement_hint(const GameState *gs) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
+        gs->mode != STATE_GAME || gs->paused || game_state_captive_party_has_power(gs))
+        return NULL;
+    bool active = false, registered = false;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        const Droid *droid = &gs->droids[i];
+        active |= game_state_captive_droid_active(droid);
+        registered |= droid->chip_installed || droid->hp_max > 0;
+    }
+    if (active) return _("F1-F4: open droid panels to use a battery");
+    if (registered) return _("No active droids");
+    return _("F1-F4: open droid panels to connect chips");
+}
+
 
 static void msg_push(const char *text, uint32_t color) {
     for (int i = MSG_LOG_SIZE - 1; i > 0; i--) msg_log[i] = msg_log[i-1];
@@ -11487,6 +11504,7 @@ int main(int argc, char *argv[]) {
                        captive_flow_check_stage == 400u && gs.mode == STATE_GAME) {
                 if (gs.party_x != captive_flow_check_entry_x ||
                     gs.party_y != captive_flow_check_entry_y ||
+                    !captive_movement_hint(&gs) ||
                     strcmp(captive_save_notice, _("Connect a droid chip to move.")) != 0) {
                     fprintf(stderr, "Native unconnected movement gate failed\n");
                     running = false; exit_status = 1; break;
@@ -11573,6 +11591,10 @@ int main(int argc, char *argv[]) {
                     keys[0] = (SDL_Keycode)(SDLK_F1 + ++captive_flow_check_droid);
                     captive_flow_check_stage = 16u;
                 } else {
+                    if (captive_movement_hint(&gs)) {
+                        fprintf(stderr, "Native powered movement hint did not clear\n");
+                        running = false; exit_status = 1; break;
+                    }
                     keys[0] = SDLK_W;
                     /* Exercise the real movement gate at the last unit of power. */
                     for (int i = 0; i < 4; ++i) {
@@ -11597,6 +11619,7 @@ int main(int argc, char *argv[]) {
                 for (int i = 0; i < 4; ++i)
                     if (game_state_captive_droid_active(&gs.droids[i])) gs.droids[i].energy = 0;
                 if (game_state_captive_party_has_power(&gs) ||
+                    !captive_movement_hint(&gs) ||
                     !exhausted_exit || exhausted_exit != powered_exit ||
                     !captive_check_linked_landing_exit(&gs) ||
                     captive_isolated_landing ||
@@ -16304,6 +16327,14 @@ int main(int argc, char *argv[]) {
 
             if (custom.replay_record)
                 replay.seed = gs.mission_seed;
+        }
+
+        if (!captive_live_session_active && !runtime_popup.open &&
+            SDL_GetTicks() >= captive_save_notice_until) {
+            const char *hint = captive_movement_hint(&gs);
+            if (hint)
+                draw_centered(framebuffer, frame_width, frame_height, frame_height - 10,
+                              hint, 0xFFFFFF44u, 1);
         }
 
         if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
