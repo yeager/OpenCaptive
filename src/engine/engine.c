@@ -666,6 +666,12 @@ bool game_state_captive_open_door(GameState *gs) {
                 target->flags &= 0x7fu;
                 target->type = CELL_FLOOR;
                 target->captive_iris_index = 0u;
+                if (tx == (unsigned)gs->party_x && ty == (unsigned)gs->party_y) {
+                    /* The linked cell is beneath the party. Keep the live
+                     * marker while clearing its underlying occupancy bit. */
+                    gs->captive_runtime.party_marker_underlay = false;
+                    target->flags |= 0x80u;
+                }
                 gs->captive_runtime.map_carved = true;
             }
             break;

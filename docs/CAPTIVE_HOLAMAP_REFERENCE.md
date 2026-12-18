@@ -1557,3 +1557,7 @@ The landing recovery probe now applies the same directional-edge check
 before considering an opened door in both setup and active dungeon modes.
 A regression test compares the probe with opening and stepping through the
 door for every origin byte and all four directions in both modes.
+
+When a door link clears the party's current cell, the native runtime
+retains the live party marker and clears its underlay. The movement test
+checks that leaving the cell does not restore the cleared marker.

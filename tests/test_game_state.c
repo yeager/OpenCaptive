@@ -2922,6 +2922,26 @@ static void test_captive_openable_door_exit(void) {
             }
         }
     }
+    /* A door link can clear the cell occupied by the party. Moving away
+     * must not restore its former underlying marker. */
+    gs->captive_gm_cx = 0u;
+    gs->party_dir = DIR_EAST;
+    MapCell *origin = &gs->levels[0].cells[10][10];
+    origin->captive_code = 0x20u;
+    origin->flags |= 0x80u;
+    gs->captive_runtime.party_marker_underlay = true;
+    door = &gs->levels[0].cells[10][11];
+    door->type = CELL_DOOR;
+    door->gm_source_type = 0x22u;
+    door->captive_code = 0x13u;
+    door->flags = 0u;
+    memset(gs->captive_runtime.door_links, 0xff, sizeof(gs->captive_runtime.door_links));
+    const uint8_t return_link[4] = {11u, 10u, 10u, 10u};
+    memcpy(gs->captive_runtime.door_links, return_link, sizeof(return_link));
+    assert(game_state_captive_open_door(gs));
+    assert((origin->flags & 0x80u) && !gs->captive_runtime.party_marker_underlay);
+    assert(game_state_relocate_party(gs, 11, 10));
+    assert(!(origin->flags & 0x80u));
     free(gs);
 }
 
