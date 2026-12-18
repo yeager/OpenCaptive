@@ -81,6 +81,8 @@ clock. The left and right arrow keys strafe, while A/D and keypad 7/9 turn.
 Older recordings made with arrow keys may contain turn actions because of
 the earlier encoding. Indexed iris clicks, accepted wall controls and front interactions are recorded
 with their viewport coordinates and replayed through the native hit tests.
+New recordings distinguish keypad 1/3 from comma/period. Older recordings
+retain their original comma/period interpretation.
 Other mouse actions remain unverified in native play.
 Recordings hold up to 65,536 inputs. If further inputs are dropped, the
 program reports the limit on exit and leaves any existing replay file intact.
