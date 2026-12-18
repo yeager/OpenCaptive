@@ -4703,8 +4703,16 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                         captive_native_iris_click(walk, canvas_x, canvas_y, x, y, sequence[i],
                                                   &accepted) && accepted;
                 }
-                if (ok && live_walk)
-                    ok = captive_replay_setup_wait(walk, walk_bridge, &creatures, 2u);
+                if (ok && live_walk) {
+                    ok = captive_replay_setup_wait(walk, walk_bridge, &creatures, 1u);
+                    if (ok && getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR")) {
+                        ok = captive_route_check_save_roundtrip(walk, &creatures, &puzzles,
+                                                               gs->captive_route_index);
+                        if (ok) printf("Native point %u iris animation checkpoint verified\n",
+                                       gs->captive_route_index);
+                    }
+                    if (ok) ok = captive_replay_setup_wait(walk, walk_bridge, &creatures, 1u);
+                }
                 if (ok) ++opened;
             } else if (game_state_captive_open_door(walk)) ++opened;
             else ok = false;
@@ -4731,6 +4739,14 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                         (unsigned)facing, (unsigned)walk->party_dir);
             if (ok) {
                 ++steps;
+                if (live_walk && walk->captive_gm_cx == 2u &&
+                    captive_iris_is_open(walk->levels[0].cells[walk->party_y][walk->party_x].type) &&
+                    getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR")) {
+                    ok = captive_route_check_save_roundtrip(walk, &creatures, &puzzles,
+                                                            gs->captive_route_index);
+                    if (ok) printf("Native point %u occupied iris checkpoint verified\n",
+                                   gs->captive_route_index);
+                }
                 /* Check an actual intermediate walking state, before the
                  * setup handoff replaces the generated map. */
                 if (live_walk && !walking_checkpoint_checked &&
@@ -5591,6 +5607,19 @@ static bool captive_route_check_save_roundtrip(
             actors->num_creatures == creatures->num_creatures &&
             restored_puzzles->num_puzzles == puzzles->num_puzzles;
         if (!ok) fprintf(stderr, "Native point %u save header mismatch\n", index);
+        if (ok) {
+            ok = restored->captive_step_records.valid == gs->captive_step_records.valid;
+            for (unsigned bank = 0u; ok && bank < 2u; ++bank) {
+                const CaptiveStepRecord *a = bank ? gs->captive_step_records.code_50 :
+                    gs->captive_step_records.code_1b;
+                const CaptiveStepRecord *b = bank ? restored->captive_step_records.code_50 :
+                    restored->captive_step_records.code_1b;
+                for (unsigned i = 0u; ok && i < 4u; ++i)
+                    ok = a[i].position == b[i].position && a[i].state == b[i].state &&
+                         a[i].flags == b[i].flags;
+            }
+            if (!ok) fprintf(stderr, "Native point %u position records differ after load\n", index);
+        }
         for (int y = 0; ok && y < MAP_HEIGHT; ++y)
             for (int x = 0; ok && x < MAP_WIDTH; ++x) {
                 const MapCell *a = &gs->levels[0].cells[y][x];

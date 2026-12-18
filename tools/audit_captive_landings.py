@@ -137,6 +137,8 @@ def audit_seed(args, seed):
     terrain = []
     saves = []
     flight_checkpoints = []
+    iris_animation_checkpoints = []
+    iris_occupied_checkpoints = []
     setup_walks = []
     walking_checkpoints = []
     interior_walks = []
@@ -314,6 +316,10 @@ def audit_seed(args, seed):
                 saves.append(index)
             if args.check_saves and f"Native point {index} flight checkpoint continuity verified" in lines:
                 flight_checkpoints.append(index)
+            if args.check_saves and f"Native point {index} iris animation checkpoint verified" in lines:
+                iris_animation_checkpoints.append(index)
+            if args.check_saves and f"Native point {index} occupied iris checkpoint verified" in lines:
+                iris_occupied_checkpoints.append(index)
             no_setup_path = args.check_setup and any(
                 line.startswith(f"Native point {index} setup walk: no static path")
                 for line in lines)
@@ -413,6 +419,8 @@ def audit_seed(args, seed):
         emit(f"Save/load verified: {len(saves)}" +
               (" " + ", ".join(map(str, saves)) if saves else ""))
         emit(f"Flight checkpoints verified: {len(flight_checkpoints)}")
+        emit(f"Iris animation checkpoints verified: {len(iris_animation_checkpoints)}")
+        emit(f"Occupied iris checkpoints verified: {len(iris_occupied_checkpoints)}")
     if args.check_setup:
         emit(f"Live setup walks verified: {len(setup_walks)}" +
               (" " + ", ".join(map(str, setup_walks)) if setup_walks else ""))
@@ -435,6 +443,8 @@ def audit_seed(args, seed):
     if args.check_saves:
         summary["save_load"] = saves
         summary["flight_checkpoints"] = flight_checkpoints
+        summary["iris_animation_checkpoints"] = iris_animation_checkpoints
+        summary["iris_occupied_checkpoints"] = iris_occupied_checkpoints
     if args.check_setup:
         summary["live_setup"] = setup_walks
         summary["walking_checkpoints"] = walking_checkpoints
