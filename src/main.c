@@ -11444,6 +11444,27 @@ int main(int argc, char *argv[]) {
                     break;
                 }
                 gs.droids[0].items[1] = gs.droids[2].items[4] = 0u;
+                captive_flow_before_browse = captive_holamap;
+                holamap_apply_navigation_action(&captive_holamap, CAPTIVE_NAV_ACTION_LEFT);
+                Holamap centered = captive_holamap;
+                holamap_center_cursor(&centered);
+                if (centered.navigation.x == captive_holamap.navigation.x &&
+                    centered.navigation.y == captive_holamap.navigation.y)
+                    holamap_apply_navigation_action(&captive_holamap, CAPTIVE_NAV_ACTION_RIGHT);
+                captive_flow_saved_navigation = centered.navigation;
+                const SDL_Keycode key[] = {SDLK_KP_5};
+                pushed = captive_flow_push_keys(key, 1u);
+                if (pushed) captive_flow_check_stage = 251u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 251u && gs.mode == STATE_HOLAMAP) {
+                if (captive_holamap.navigation.x != captive_flow_saved_navigation.x ||
+                    captive_holamap.navigation.y != captive_flow_saved_navigation.y ||
+                    captive_holamap.navigation.scale != captive_flow_saved_navigation.scale ||
+                    captive_holamap.flight_target_index != UINT16_MAX) {
+                    fprintf(stderr, "Native keypad center failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_holamap = captive_flow_before_browse;
                 captive_flow_check_stage = 12u;
                 continue;
             } else if (!captive_continue_check_requested &&
@@ -14281,6 +14302,9 @@ int main(int argc, char *argv[]) {
                         case SDLK_MINUS: case SDLK_KP_1:
                             holamap_zoom_out(&captive_holamap);
                             break;
+                        case SDLK_KP_5:
+                            if (!event.key.repeat) holamap_center_cursor(&captive_holamap);
+                            break;
                         case SDLK_SPACE:
                             if (!event.key.repeat)
                                 captive_drop_selected_probe(&gs, CAPTIVE_NAVIGATION_FRAME_LEFT + 72,
@@ -14563,6 +14587,16 @@ int main(int argc, char *argv[]) {
                  * every subsequent event until F10/Escape was pressed. */
                 if (gs.mode != STATE_GAME)
                     runtime_popup.open = false;
+                continue;
+            }
+
+            /* The native center button is also available on keypad 5.
+             * Live CAPPO keeps its original scan behavior. */
+            if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
+                (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT ||
+                 gs.mode == STATE_SPACE_FLIGHT) &&
+                event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_KP_5) {
+                if (!event.key.repeat) holamap_center_cursor(&captive_holamap);
                 continue;
             }
 
