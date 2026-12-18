@@ -6,7 +6,7 @@ indices and outcomes. Exit status is nonzero if a marked route fails.
 """
 import argparse
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
@@ -28,6 +28,8 @@ def main():
                         help="route to audit, from 1 to 150; repeat to select multiple routes")
     parser.add_argument("--json", action="store_true",
                         help="emit a JSON summary instead of the text report")
+    parser.add_argument("--summary", action="store_true",
+                        help="show aggregate counts and unresolved routes across seeds")
     parser.add_argument("--jobs", type=int, default=1,
                         help="number of seeds to audit concurrently")
     parser.add_argument("--check-saves", action="store_true",
@@ -42,6 +44,8 @@ def main():
                         metavar=("GM_EXE", "CAPPO_EXE", "NATIVE_HELPER"),
                         help="compare unreachable static setup graphs with local originals")
     args = parser.parse_args()
+    if args.json and args.summary:
+        parser.error("--json and --summary cannot be used together")
     if args.seed and any(not 0 <= seed <= 65535 for seed in args.seed):
         parser.error("--seed must be from 0 to 65535")
     if args.seed_range and not 0 <= args.seed_range[0] <= args.seed_range[1] <= 65535:
@@ -69,10 +73,37 @@ def main():
             results = list(pool.map(lambda seed: audit_seed(args, seed), seeds))
     if args.json:
         print(json.dumps({"seeds": [summary for _, _, summary in results]}, sort_keys=True))
+    elif args.summary:
+        print(aggregate_report([summary for _, _, summary in results]))
     else:
         for _, report, _ in results:
             print("\n".join(report))
     return max(status for status, _, _ in results)
+
+
+def aggregate_report(summaries):
+    """Summarize route outcomes without including diagnostic game output."""
+    counts = Counter()
+    checks = Counter()
+    failures = []
+    for summary in summaries:
+        if "error" in summary:
+            failures.append(f"seed {summary.get('seed')}: {summary['error']}")
+        for reason, routes in summary.get("outcomes", {}).items():
+            counts[reason] += len(routes)
+            if reason not in ("passed", "no landing marker"):
+                failures.append(f"seed {summary.get('seed')}: {reason} "
+                                + ", ".join(map(str, routes)))
+        for key in ("save_load", "live_setup", "walking_checkpoints", "live_return",
+                    "direct_return", "boundary_recovery", "failed_edge_roundtrips"):
+            if key in summary:
+                checks[key] += len(summary[key])
+    lines = [f"Seeds: {len(summaries)}",
+             f"Routes checked: {sum(s.get('routes_checked', 0) for s in summaries)}"]
+    lines.extend(f"{reason}: {count}" for reason, count in sorted(counts.items()))
+    lines.extend(f"{key}: {count}" for key, count in sorted(checks.items()))
+    lines.extend(failures)
+    return "\n".join(lines)
 
 
 def audit_seed(args, seed):

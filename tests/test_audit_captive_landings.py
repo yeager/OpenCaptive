@@ -16,6 +16,28 @@ COMPARE = AUDIT.__globals__['compare_static_original']
 
 
 class LandingAuditTests(unittest.TestCase):
+    def test_summary_aggregates_checks_and_identifies_unresolved_routes(self):
+        summaries = [
+            {"seed": 1, "routes_checked": 3,
+             "outcomes": {"passed": [1], "no landing marker": [2],
+                          "setup waypoint unreachable": [3]}, "save_load": [1, 3]},
+            {"seed": 2, "routes_checked": 2,
+             "outcomes": {"passed": [1, 2]}, "save_load": [1, 2]},
+            {"seed": 3, "error": "audit could not run"},
+        ]
+        report = AUDIT.__globals__['aggregate_report'](summaries)
+        self.assertIn("Routes checked: 5", report)
+        self.assertIn("passed: 3", report)
+        self.assertIn("save_load: 4", report)
+        self.assertIn("seed 1: setup waypoint unreachable 3", report)
+        self.assertIn("seed 3: audit could not run", report)
+
+    def test_summary_and_json_are_mutually_exclusive(self):
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--summary', '--json']), \
+             contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+            AUDIT()
+        self.assertEqual(error.exception.code, 2)
+
     def test_walking_checkpoint_is_reported(self):
         result = subprocess.CompletedProcess([], 0,
             'Native point 7 walking checkpoint verified\n'

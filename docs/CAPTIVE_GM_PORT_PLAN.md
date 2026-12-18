@@ -2043,3 +2043,7 @@ exited with status 1. These results cover the sampled seeds and Mission
 Reproduce locally with `tools/audit_captive_landings.py`, the native
 executable, the local data directory, and `--seed-range 32 63 --jobs 4
 --check-saves --check-return --json`. Keep reports and original data local.
+
+Use `--summary` in place of `--json` for aggregate counts and the seed
+and route numbers of unresolved checks. The command retains the audit exit
+status.
