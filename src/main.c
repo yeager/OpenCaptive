@@ -6681,6 +6681,19 @@ static void draw_centered(uint32_t *fb, int pw, int ph,
     draw_simple_text(fb, pw, ph, (pw - tw) / 2, y, text, color, scale);
 }
 
+static void captive_draw_selected_planet(uint32_t *framebuffer) {
+    char planet[16], detail[48];
+    uint8_t level;
+    bool has_level;
+    if (!holamap_landing_label(&captive_holamap, planet, &level, &has_level)) return;
+    if (has_level)
+        snprintf(detail, sizeof(detail), "PLANET %s  LAND-LEV%u", planet, (unsigned)level);
+    else
+        snprintf(detail, sizeof(detail), "PLANET %s", planet);
+    draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                  178, detail, 0xFFFFFF44u, 1);
+}
+
 /* Open only with position records supplied by the dungeon runtime. */
 static bool captive_native_password_open(SDL_Window *window, const GameState *gs,
                                         const CaptiveLandingEventState *event,
@@ -14424,6 +14437,9 @@ int main(int argc, char *argv[]) {
                     holamap_render_probe_reveal(&captive_holamap, &captive_native_reveal,
                         &captive_reveal_style, framebuffer,
                         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                if (!captive_live_session_active && !captive_native_reveal.active &&
+                    captive_probe_droid < 0)
+                    captive_draw_selected_planet(framebuffer);
                 if (captive_probe_droid >= 0) {
                     char probe_hint[80];
                     snprintf(probe_hint, sizeof(probe_hint),
@@ -14503,21 +14519,7 @@ int main(int argc, char *argv[]) {
                         SDL_GetTicks() < captive_landing_failure_until_ms)
                         label = captive_landing_failure_label
                             ? captive_landing_failure_label : _("Landing failed");
-                    if (status == CAPTIVE_LAND_READY) {
-                        char planet[16], detail[48];
-                        uint8_t level;
-                        bool has_level;
-                        if (holamap_landing_label(&captive_holamap, planet, &level, &has_level)) {
-                            if (has_level)
-                                snprintf(detail, sizeof(detail), "PLANET %s  LAND-LEV%u",
-                                         planet, (unsigned)level);
-                            else
-                                snprintf(detail, sizeof(detail), "PLANET %s", planet);
-                            draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                                          CAPTIVE_ORIGINAL_HEIGHT, 178, detail,
-                                          0xFFFFFF44u, 1);
-                        }
-                    }
+                    captive_draw_selected_planet(framebuffer);
                     char coordinates[10];
                     if (captive_navigation_cursor_label(captive_holamap.navigation.x,
                             captive_holamap.navigation.y, captive_holamap.navigation.scale,

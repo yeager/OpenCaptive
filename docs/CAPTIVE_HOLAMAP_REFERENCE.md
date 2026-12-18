@@ -1352,3 +1352,11 @@ pattern is drawn independently, with a single projected pixel for a set whose
 pattern is missing.
 The single-pixel fallback uses the decoded point palette when available.
 Discovered markers are drawn last so overlapping points cannot hide them.
+
+### Selected planet information
+
+The native map and orbit views show the discovered planet name and its land
+level when available. Selection information remains visible when the current
+flight route points elsewhere. Landing still requires a matching route.
+The map hides this information during probe placement and reveal animation.
+The native overlay placement is not yet verified against every original frame.

@@ -612,6 +612,9 @@ static void test_landing_label_uses_discovery_and_point_index(void) {
     holamap_set_discovery_mask(&hm, 3u);
     assert(holamap_landing_label(&hm, name, &level, &has_level));
     assert(strcmp(name, "ABCD") == 0 && level == 1 && has_level);
+    hm.flight_target_index = UINT16_MAX;
+    assert(holamap_landing_label(&hm, name, &level, &has_level));
+    assert(strcmp(name, "ABCD") == 0 && level == 1 && has_level);
     points.metadata_b[0].flags = 2;
     holamap_set_navigation_points(&hm, &points);
     assert(holamap_landing_label(&hm, name, &level, &has_level) && !has_level);
