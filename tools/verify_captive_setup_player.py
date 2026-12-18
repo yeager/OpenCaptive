@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the setup player movement gate with local CAPPO instructions."""
+"""Compare the setup or dungeon player movement gate with local CAPPO instructions."""
 import argparse
 from pathlib import Path
 import subprocess
@@ -11,6 +11,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cappo", type=Path)
     parser.add_argument("helper", type=Path)
+    parser.add_argument("--mode", choices=("setup", "dungeon"), default="setup")
+    parser.add_argument("--all-sources", action="store_true",
+                        help="check all 128 origin codes instead of the four edge classes")
     args = parser.parse_args()
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
     from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CX,
@@ -29,10 +32,12 @@ def main():
                        (UC_X86_REG_SS, 0x9000)):
         cpu.reg_write(reg, value)
     data = 0x30000
-    cpu.mem_write(data + 0x8cfd, b"\x01\x00")
+    cpu.mem_write(data + 0x8cfd, (1 if args.mode == "setup" else 3).to_bytes(2, "little"))
     cpu.mem_write(data + 0x5e97, bytes([255]) * 80)
-    native = list(map(int, subprocess.check_output(
-        [str(args.helper.resolve()), "--setup-player"], text=True).split()))
+    command = [str(args.helper.resolve()), f"--{args.mode}-player"]
+    if args.all_sources:
+        command.append("--all-sources")
+    native = list(map(int, subprocess.check_output(command, text=True).split()))
     outcome = []
 
     def observe(machine, address, _size, _):
@@ -48,7 +53,7 @@ def main():
 
     cpu.hook_add(UC_HOOK_CODE, observe)
     index = differences = 0
-    for source in (0x20, 0x38, 0x39, 0x3a):
+    for source in (range(128) if args.all_sources else (0x20, 0x38, 0x39, 0x3a)):
         for code in range(128):
             for direction, (dx, dy) in enumerate(((0, -1), (-1, 0), (0, 1), (1, 0))):
                 for marker in range(2):
@@ -76,7 +81,7 @@ def main():
                     index += 1
     if index != len(native):
         raise ValueError("Unexpected native result count")
-    print(f"Setup player steps compared={index}, differences={differences}")
+    print(f"{args.mode} player steps compared={index}, differences={differences}")
     return int(differences != 0)
 
 

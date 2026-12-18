@@ -1884,6 +1884,14 @@ in the CAPPO oracle for this comparison.
 
 ### Expanded native landing audit
 
+The player movement gate was also compared with local CAPPO using
+`tools/verify_captive_setup_player.py CAPPO_OR_ZIP STEP_HELPER --mode dungeon --all-sources`.
+Both setup and dungeon modes matched all 131,072 combinations of origin code,
+destination code, direction and marker. The position-record oracle
+`tools/verify_captive_step_records.py CAPPO_OR_ZIP STEP_HELPER` additionally
+compares 6,528 synthetic record cases per mode against the native player gate.
+These checks use synthetic record contents and do not verify their live lifecycle.
+
 The latest local sweep of seeds 0–5 checked 900 routes. Sixty had landing
 markers and all 60 passed save/load. Fifty-nine passed live setup and interior
 checks. Seed 2 route 30 stopped at a source-marker placement pass. The return

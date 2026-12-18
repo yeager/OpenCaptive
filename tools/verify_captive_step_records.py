@@ -9,7 +9,7 @@ import argparse
 from pathlib import Path
 import random
 import subprocess
-from verify_captive_gm_map import unpack_lzexe
+from verify_captive_gm_map import read_dos_executable, unpack_lzexe
 
 
 def main():
@@ -22,7 +22,7 @@ def main():
         UC_X86_REG_CX, UC_X86_REG_DX, UC_X86_REG_DI, UC_X86_REG_SI,
         UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS, UC_X86_REG_SP,
         UC_X86_REG_EFLAGS, UC_X86_REG_IP)
-    image = bytearray(unpack_lzexe(args.cappo_exe.read_bytes()))
+    image = bytearray(unpack_lzexe(read_dos_executable(args.cappo_exe, "CAPPO.EXE")))
     if image[0x233f:0x2342] != bytes.fromhex("b83f0e"):
         raise ValueError("unexpected CAPPO record segment load")
     # Relocate the record segment to the same segment as the caller.
@@ -111,7 +111,22 @@ def main():
         raise ValueError("invalid live movement result length")
     live_differences = sum(a != b for a, b in zip(live_native, live_observed))
     print(f"Live marker movement cases={len(live_observed)}, differences={live_differences}")
-    return int(differences != 0 or live_differences != 0)
+    player_differences = 0
+    for mode in ("setup", "dungeon"):
+        result = subprocess.run(
+            [str(args.native_helper.resolve()), "--player-record-steps", mode],
+            input="\n".join(live_cases) + "\n", text=True, capture_output=True, check=True)
+        player_native = list(map(int, result.stdout.split()))
+        if len(player_native) != len(live_observed):
+            raise ValueError("invalid player movement result length")
+        mismatches = [i for i, (a, b) in enumerate(zip(player_native, live_observed)) if a != b]
+        count = len(mismatches)
+        for i in mismatches[:8]:
+            print(f"{mode} mismatch case={live_cases[i]} "
+                  f"native={player_native[i]} original={live_observed[i]}")
+        player_differences += count
+        print(f"{mode} player record cases={len(player_native)}, differences={count}")
+    return int(differences != 0 or live_differences != 0 or player_differences != 0)
 
 
 if __name__ == "__main__":
