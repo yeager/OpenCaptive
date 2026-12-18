@@ -5527,3 +5527,7 @@ redraw call. Routes 30/8 and 36/125 still require further placement support.
 Losing focus with a disk dialog open from the dungeon pause menu now preserves
 the paused state. The SDL flow checks cancellation, focus regain and reopening
 the dialog before saving and loading.
+
+Closing or cancelling a disk dialog now reanchors native simulation and flight
+clocks immediately. The SDL flow checks a stale flight timestamp on dialog
+close, covering host suspension between simulation frames.

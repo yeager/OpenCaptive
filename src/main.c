@@ -226,6 +226,17 @@ static bool captive_native_cancel_flight(GameState *gs) {
  * tick, but its movement throttle still needs a real 60 Hz clock. */
 static GameMoveCooldownClock captive_native_move_clock;
 static GameNativeTickClock captive_native_tick_clock;
+/* A modal may open and close between simulation frames, including after a
+ * host suspension. Discard its elapsed wall time at the close boundary. */
+static void captive_reanchor_modal_clocks(uint64_t now) {
+    captive_native_tick_clock.initialized = false;
+    captive_native_tick_clock.last_update_ms = now;
+    captive_native_move_clock.initialized = false;
+    captive_native_move_clock.last_update_ms = now;
+    captive_native_move_clock.tick_millis = 0u;
+    captive_native_flight_update_ms = now;
+    captive_reveal_update_ms = now;
+}
 static GameStateMode help_return_mode = STATE_GAME;
 /* Authenticated local CAPPO module and transient dungeon workspace. */
 static uint8_t *captive_runtime_module;
@@ -9232,6 +9243,7 @@ int main(int argc, char *argv[]) {
     uint16_t captive_flow_retarget_game_mask = 0u;
     bool captive_flow_focus_checked = false;
     uint32_t captive_flow_focus_tick = 0u;
+    uint64_t captive_flow_disk_resume_floor = 0u;
     int captive_flow_pause_saved_dir = 0;
     int captive_flow_pause_saved_slot = -1;
     int captive_flow_pause_previous_slot = -1;
@@ -10112,12 +10124,21 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native flight disk dialog failed\n");
                     running = false; exit_status = 1; break;
                 }
+                /* Model a suspended host closing the dialog before another
+                 * simulation frame has a chance to reanchor the clock. */
+                captive_flow_disk_resume_floor = SDL_GetTicks();
+                captive_native_flight_update_ms = captive_flow_disk_resume_floor > 7400u
+                    ? captive_flow_disk_resume_floor - 7400u : 0u;
                 const SDL_Keycode keys[] = {SDLK_ESCAPE};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 172u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 172u && !captive_disk_dialog.open &&
                        gs.mode == STATE_SPACE_FLIGHT) {
+                if (captive_native_flight_update_ms < captive_flow_disk_resume_floor) {
+                    fprintf(stderr, "Native flight clock retained dialog time\n");
+                    running = false; exit_status = 1; break;
+                }
                 printf("Native flight disk dialog verified\n");
                 /* Preserve a valid discovery focus across an in-flight load. */
                 if (!captive_navigation_marker_discovered(gs.captive_discovery_mask,
@@ -12061,6 +12082,8 @@ int main(int argc, char *argv[]) {
                 captive_disk_dialog.confirm_overwrite = false;
                 captive_disk_wheel_remainder = 0.0f;
                 gs.paused = gs.mode == STATE_PAUSE;
+                if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active)
+                    captive_reanchor_modal_clocks(SDL_GetTicks());
             }
 
             /* A native dungeon must stop immediately when its window loses
@@ -12164,8 +12187,8 @@ int main(int argc, char *argv[]) {
                 captive_disk_dialog.open = false;
                 captive_disk_wheel_remainder = 0.0f;
                 gs.paused = gs.mode == STATE_PAUSE;
-                if (gs.mode == STATE_ORBIT)
-                    captive_native_flight_update_ms = SDL_GetTicks();
+                if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active)
+                    captive_reanchor_modal_clocks(SDL_GetTicks());
                 memcpy(framebuffer, captive_disk_dialog.background,
                        sizeof(captive_disk_dialog.background));
                 if (cancel) continue;
