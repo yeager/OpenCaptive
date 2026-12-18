@@ -292,6 +292,9 @@ static void test_captive_iris_panel_coordinates(void) {
         int x = 10 + dx[dir], y = 10 + dy[dir];
         MapCell *front = &gs.levels[0].cells[y][x];
         front->type = CELL_IRIS_LOCKED_0;
+        /* An unindexed front iris still opens the panel's notice. */
+        assert(viewport_iris_button_at(&gs, bounds[0][0], bounds[0][2],
+                                       NULL, NULL, NULL));
         front->captive_iris_index = 9u;
         for (unsigned i = 0; i < 4u; ++i) {
             int hit_x, hit_y;
@@ -484,21 +487,9 @@ int main(void) {
                 int y = CAPTIVE_VIEWPORT_Y + ((corner & 2) ? CAPTIVE_VIEWPORT_HEIGHT - 1 : 0);
                 assert(!viewport_iris_button_at(&gs, x, y, NULL, NULL, NULL));
             }
-            bool hit_visible_iris = false;
-            for (int y = 0; y < CAPTIVE_ORIGINAL_HEIGHT && !hit_visible_iris;
-                 ++y) {
-                for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x) {
-                    int hit_x, hit_y;
-                    unsigned corner;
-                    if (viewport_iris_button_at(&gs, x, y, &hit_x, &hit_y,
-                                                &corner) &&
-                        hit_x == target_x && hit_y == target_y && corner < 4u) {
-                        hit_visible_iris = true;
-                        break;
-                    }
-                }
-            }
-            assert(hit_visible_iris);
+            for (int y = 0; y < CAPTIVE_ORIGINAL_HEIGHT; ++y)
+                for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x)
+                    assert(!viewport_iris_button_at(&gs, x, y, NULL, NULL, NULL));
             gs.levels[0].cells[target_y][target_x].type = CELL_FLOOR;
         }
     }
@@ -510,8 +501,7 @@ int main(void) {
     {
         int hit_x = -1, hit_y = -1;
         unsigned corner = 4u;
-        assert(viewport_iris_button_at(&gs, CAPTIVE_VIEWPORT_X + 63,
-            CAPTIVE_VIEWPORT_Y + 45, &hit_x, &hit_y, &corner));
+        assert(viewport_iris_button_at(&gs, 66, 76, &hit_x, &hit_y, &corner));
         assert(hit_x == 10 && hit_y == 9 && corner == 0u);
     }
     gs.levels[0].cells[9][10].type = CELL_FLOOR;

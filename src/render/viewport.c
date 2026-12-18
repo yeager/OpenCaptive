@@ -445,85 +445,28 @@ bool viewport_front_door_at(const GameState *gs, int canvas_x, int canvas_y) {
 
 bool viewport_iris_button_at(const GameState *gs, int canvas_x, int canvas_y,
                              int *map_x, int *map_y, unsigned *corner) {
+    static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->current_level < 0 ||
         gs->current_level >= gs->num_levels || gs->current_level >= MAX_LEVELS ||
         gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST ||
-        canvas_x < CAPTIVE_VIEWPORT_X ||
-        canvas_x >= CAPTIVE_VIEWPORT_X + CAPTIVE_VIEWPORT_WIDTH ||
-        canvas_y < CAPTIVE_VIEWPORT_Y ||
-        canvas_y >= CAPTIVE_VIEWPORT_Y + CAPTIVE_VIEWPORT_HEIGHT)
-        return false;
+        gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return false;
 
     int camera_x, camera_y;
     captive_view_display_origin(gs, &camera_x, &camera_y);
-
-    /* CAPPO dispatches the panel only for the cell directly ahead. Once
-     * its record is known, use the original fixed panel hit regions. */
-    static const int panel_dx[4] = {0, 1, 0, -1};
-    static const int panel_dy[4] = {-1, 0, 1, 0};
-    int front_x = gs->party_x + panel_dx[gs->party_dir];
-    int front_y = gs->party_y + panel_dy[gs->party_dir];
-    if (front_x >= 0 && front_x < MAP_WIDTH && front_y >= 0 && front_y < MAP_HEIGHT) {
-        const MapCell *front = &gs->levels[gs->current_level].cells[front_y][front_x];
-        if (camera_x == gs->party_x && camera_y == gs->party_y && front->captive_iris_index &&
-            (captive_iris_is_locked(front->type) || captive_iris_is_open(front->type))) {
-            unsigned selected;
-            if (!captive_iris_corner_at(canvas_x, canvas_y, &selected)) return false;
-            if (map_x) *map_x = front_x;
-            if (map_y) *map_y = front_y;
-            if (corner) *corner = selected;
-            return true;
-        }
-    }
-
-    CaptiveViewWindow window;
-    captive_view_window_build_at(gs, camera_x, camera_y, &window);
-    static const int fwd_dx[4] = {0, 1, 0, -1};
-    static const int fwd_dy[4] = {-1, 0, 1, 0};
-    /* Match captive_view_window_build(): positive lateral points to the
-     * player's right, the forward vector rotated clockwise. */
-    static const int lat_dx[4] = {1, 0, -1, 0};
-    static const int lat_dy[4] = {0, 1, 0, -1};
-    int direction = (int)gs->party_dir;
-
-    /* Rendering proceeds from far to near. Resolve overlapping controls in
-     * the reverse order so a distant iris cannot steal a foreground click. */
-    for (int i = CAPTIVE_VISIBLE_CELL_COUNT - 1; i >= 0; --i) {
-        if (window.hidden[i]) continue;
-        CellType type = window.visible[i].type;
-        if (!captive_iris_is_locked(type) && !captive_iris_is_open(type)) continue;
-        if (window.visible[i].captive_iris_index) continue;
-        int forward = captive_visible_cell_positions[i].forward;
-        int lateral = captive_visible_cell_positions[i].lateral;
-        int x, y, w, h;
-        if (!projected_cell_bounds(forward, lateral, &x, &y, &w, &h)) continue;
-        x += CAPTIVE_VIEWPORT_X;
-        y += CAPTIVE_VIEWPORT_Y;
-        int hot_w = w / 4;
-        int hot_h = h / 4;
-        if (hot_w < 4) hot_w = 4;
-        if (hot_h < 4) hot_h = 4;
-        int local_x = canvas_x - x;
-        int local_y = canvas_y - y;
-        /* Corner controls belong to the projected iris rectangle. A click
-         * outside it can otherwise satisfy the left or top corner tests. */
-        if (local_x < 0 || local_x >= w || local_y < 0 || local_y >= h)
-            continue;
-        unsigned selected;
-        if (local_x < hot_w && local_y < hot_h) selected = 0u;
-        else if (local_x >= w - hot_w && local_y < hot_h) selected = 1u;
-        else if (local_x < hot_w && local_y >= h - hot_h) selected = 2u;
-        else if (local_x >= w - hot_w && local_y >= h - hot_h) selected = 3u;
-        else continue;
-
-        if (map_x) *map_x = camera_x + fwd_dx[direction] * forward +
-                             lat_dx[direction] * lateral;
-        if (map_y) *map_y = camera_y + fwd_dy[direction] * forward +
-                             lat_dy[direction] * lateral;
-        if (corner) *corner = selected;
-        return true;
-    }
-    return false;
+    if (camera_x != gs->party_x || camera_y != gs->party_y) return false;
+    int x = gs->party_x + dx[gs->party_dir];
+    int y = gs->party_y + dy[gs->party_dir];
+    if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return false;
+    CellType type = gs->levels[gs->current_level].cells[y][x].type;
+    /* CAPPO dispatches the fixed panel only for the cell directly ahead. */
+    if (!captive_iris_is_locked(type) && !captive_iris_is_open(type)) return false;
+    unsigned selected;
+    if (!captive_iris_corner_at(canvas_x, canvas_y, &selected)) return false;
+    if (map_x) *map_x = x;
+    if (map_y) *map_y = y;
+    if (corner) *corner = selected;
+    return true;
 }
 
 int viewport_descriptor_source_sheet(const TextureAtlas *atlas,
