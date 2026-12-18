@@ -267,6 +267,7 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
                 /* Keep the native collision and rendering type in sync with
                  * the newly opened raw passage. Preserve cell metadata. */
                 cell->type = CELL_FLOOR;
+                gs->captive_runtime.map_carved = true;
             } else if (((cell->captive_code & 0x7Fu) == 0x47u ||
                         (cell->captive_code & 0x7Fu) == 0x4Fu) &&
                        (live & 0x7Fu) == ((cell->captive_code & 0x7Fu) | 0x10u)) {

@@ -176,6 +176,7 @@ static void test_game_state_bridge(void) {
     assert(game_state_captive_runtime_advance_tick(gs, bridge, module, 0x19000u,
         0u, &step, &actors) == CAPTIVE_BRIDGE_DONE);
     assert(gs->tick == original_tick + 1u);
+    assert(gs->captive_runtime.map_carved);
     assert(expiring[0] == 0xc0u && expiring[1] == 0xc0u &&
            expiring[3] == 1u && expiring[6] == 0u);
     for (size_t i = 0u; i < count; ++i) {
