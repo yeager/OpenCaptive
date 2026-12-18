@@ -2011,6 +2011,7 @@ static uint64_t captive_save_notice_until;
 static bool captive_event_pause;
 static uint64_t captive_input_reset_generation;
 static uint16_t captive_event_pause_position;
+static int pause_cursor;
 enum { CAPTIVE_PAUSE_PLACEMENT = UINT16_MAX, CAPTIVE_PAUSE_RUNTIME_FAILURE = UINT16_MAX - 1u };
 
 /* A failed runtime transition cannot safely be resumed by dismissing pause. */
@@ -3011,9 +3012,30 @@ static void restore_loaded_game_presentation(GameState *gs,
     CreatureList *actors, PuzzleList *level_puzzles, Automap *automap_state) {
     if (!gs || !actors || !level_puzzles) return;
     captive_reset_session_presentation();
+    uint16_t loaded_route_index = gs->captive_route_index;
+    bool has_route_identity = gs->captive_route_index != 0u ||
+        gs->captive_navigation_snapshot.valid || gs->captive_saved_orbit_valid;
     /* Restore and validate the route before using it for a setup handoff.
      * A stale route index must not advance a loaded dungeon. */
     captive_restore_landing_recovery(gs, actors);
+    if (gs->game_type == GAME_CAPTIVE && gs->mode == STATE_GAME &&
+        gs->captive_runtime_active && has_route_identity &&
+        !captive_native_setup_route_valid(gs)) {
+        /* An unverified route must not be resumed as an ordinary dungeon.
+         * Keep the loaded state available for loading an earlier checkpoint. */
+        if (loaded_route_index) gs->captive_route_index = loaded_route_index;
+        captive_isolated_landing = false;
+        captive_isolated_orbit_available = false;
+        captive_edge_recovery = false;
+        captive_stop_runtime_at(CAPTIVE_PAUSE_RUNTIME_FAILURE);
+        memcpy(pause_background, framebuffer, sizeof(pause_background));
+        pause_cursor = 0;
+        gs->mode = STATE_PAUSE;
+        gs->paused = true;
+        if (automap_state) automap_restore_captive(automap_state, gs);
+        msg_push(_("Loaded route could not be verified. Load an earlier save."), 0xFFFFFF44);
+        return;
+    }
     /* A checkpoint can be saved on the setup target before the handoff.
      * Resume the same staged transition that movement normally triggers. */
     if (gs && gs->mode == STATE_GAME && !captive_live_session_active &&
@@ -8918,6 +8940,21 @@ int main(int argc, char *argv[]) {
     if (captive_native_additional_route_index) {
         bool route_ok = captive_native_additional_route_check(
             &gs, &automap_state, &creatures, &puzzles, captive_native_additional_route_index, &atlas);
+        if (route_ok && captive_native_additional_route_index == 1u) {
+            GameState *invalid = malloc(sizeof(*invalid));
+            route_ok = invalid && gs.mode == STATE_GAME && gs.captive_runtime_active &&
+                captive_native_setup_route_valid(&gs);
+            if (route_ok) {
+                *invalid = gs;
+                invalid->captive_gm_ax ^= 1u;
+                restore_loaded_game_presentation(invalid, &creatures, &puzzles, NULL);
+                route_ok = invalid->mode == STATE_PAUSE && invalid->paused &&
+                    invalid->captive_route_index == gs.captive_route_index &&
+                    captive_event_pause &&
+                    captive_event_pause_position == CAPTIVE_PAUSE_RUNTIME_FAILURE;
+            }
+            free(invalid);
+        }
         if (!route_ok)
             fprintf(stderr, "Native point %u route check failed\n", captive_native_additional_route_index);
         running = false;

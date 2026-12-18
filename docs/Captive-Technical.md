@@ -4140,3 +4140,7 @@ without advancing the seed or entering a new map.
 Failed scans now restore bridge scratch space in every idle return-clock
 phase. The local carving check injects a changed scratch byte and an
 invalid schedule across all five phases.
+
+Loading a native dungeon with an unverifiable route now pauses runtime
+processing and allows an earlier save to be loaded. The local route check
+exercises a corrupted handoff.
