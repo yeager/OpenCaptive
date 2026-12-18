@@ -4136,3 +4136,7 @@ specified routes and seeds. Run the full audit before claiming campaign coverage
 The native return dispatcher commits the WAIT result after a counter wraps.
 A regression check verifies that the map markers and counters are retained
 without advancing the seed or entering a new map.
+
+Failed scans now restore bridge scratch space in every idle return-clock
+phase. The local carving check injects a changed scratch byte and an
+invalid schedule across all five phases.

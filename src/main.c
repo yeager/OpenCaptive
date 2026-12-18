@@ -2243,9 +2243,7 @@ static CaptiveDungeonBridgeResult captive_native_transition_tick(GameState *gs,
         checkpoint->game = *gs;
         checkpoint->actors = *actors;
         checkpoint->bridge = *bridge;
-    } else if (gs->captive_runtime.return_clock.phase == 1u ||
-               gs->captive_runtime.return_clock.phase == 2u ||
-               gs->captive_runtime.return_clock.phase == 4u) {
+    } else {
         /* A failed scan rolls back game state and actors, but can change the
          * bridge scratch space. Preserve that smaller object for rollback. */
         idle_bridge = malloc(sizeof(*idle_bridge));
@@ -4811,11 +4809,21 @@ static bool captive_check_native_carving(const GameState *gs,
                                     !memcmp(local, bridge_before, sizeof(*local)) &&
                                     !memcmp(&test_actors, actors, sizeof(test_actors));
                                 if (ok) puts("Native transition failure rollback verified");
-                                /* An idle clock still needs rollback if the scan fails. */
-                                if (ok) {
+                                /* Even when the return clock is idle, a failed
+                                 * scan can overwrite bridge scratch space. */
+                                for (unsigned phase = 0u; phase <= 4u && ok; ++phase) {
                                     *probe = *carve;
-                                    probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){1u, 2u};
-                                    probe->captive_runtime.event_pending = true;
+                                    probe->captive_runtime.return_clock =
+                                        (CaptiveNavigationReturnClock){(uint16_t)phase, 0u};
+                                    if (phase == 1u) probe->captive_runtime.return_clock.countdown = 2u;
+                                    probe->captive_runtime.schedule.valid = false;
+                                    probe->captive_runtime.schedule.scanning = false;
+                                    /* The scan rebuilds this byte before it discovers
+                                     * the invalid schedule. */
+                                    uint8_t saved_map_byte = local->map[0];
+                                    const MapCell *first = &probe->levels[0].cells[0][0];
+                                    local->map[0] = (uint8_t)(((first->captive_code & 0x7fu) |
+                                        (first->flags & 0x80u)) ^ 0x7fu);
                                     *before = *probe;
                                     *bridge_before = *local;
                                     failed = false;
@@ -4825,6 +4833,7 @@ static bool captive_check_native_carving(const GameState *gs,
                                         !memcmp(probe, before, sizeof(*probe)) &&
                                         !memcmp(local, bridge_before, sizeof(*local)) &&
                                         !memcmp(&test_actors, actors, sizeof(test_actors));
+                                    local->map[0] = saved_map_byte;
                                 }
                                 *probe = *carve;
                                 free(carve);
