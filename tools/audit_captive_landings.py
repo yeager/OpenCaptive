@@ -146,6 +146,7 @@ def audit_seed(args, seed):
     placement_reasons = {}
     placement_contexts = {}
     live_placement_snapshots = {}
+    placement_selections = {}
     actor_waits = {}
     occupied_goals = {}
     setup_waits = {}
@@ -262,6 +263,21 @@ def audit_seed(args, seed):
                             ("x", "y", "source", "state", "flags", "timer", "raw", "party_x", "party_y",
                              "record_high", "target"),
                             (int(value) for value in snapshot.groups() if value is not None)))
+                    selection = re.fullmatch(
+                        r"Placement party selection: facing=(\d+) selector=(\d+) "
+                        r"potential_mask=(\d+) at_source=([01])", line)
+                    if selection:
+                        placement_selections[index] = dict(zip(
+                            ("facing", "selector", "potential_mask", "at_source"),
+                            map(int, selection.groups())))
+                    waiting = re.fullmatch(
+                        r"Waiting placement context: position=\((\d+),(\d+)\) source=(\d+) "
+                        r"state=(\d+) flags=(\d+) timer=(\d+) cell=(\d+) target=(\d+) "
+                        r"party=\((-?\d+),(-?\d+)\)", line)
+                    if waiting:
+                        live_placement_snapshots[index] = dict(zip(
+                            ("x", "y", "source", "state", "flags", "timer", "raw", "target",
+                             "party_x", "party_y"), map(int, waiting.groups())))
                     wait = re.fullmatch(r"Setup path after wait: ticks=(\d+) available=([01]) length=(\d+) result=(-?\d+)", line)
                     if wait:
                         setup_waits[index] = {"ticks": int(wait[1]), "available": wait[2] == "1",
@@ -422,6 +438,7 @@ def audit_seed(args, seed):
         summary["setup_waits"] = setup_waits
         summary["placement_contexts"] = placement_contexts
         summary["live_placement_snapshots"] = live_placement_snapshots
+        summary["placement_selections"] = placement_selections
         summary["actor_waits"] = actor_waits
         summary["occupied_goals"] = occupied_goals
     if args.compare_static_original:

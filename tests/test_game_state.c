@@ -179,7 +179,9 @@ static void test_captive_init_has_inactive_droids_and_their_chips(void) {
     assert(chip && chip->category == ITEM_DROID_CHIP);
     memset(&gs, 0xA5, sizeof(gs));
     game_state_init(&gs, GAME_CAPTIVE, 1);
+    assert(gs.selected_droid == 3);
     for (int i = 0; i < 4; ++i) {
+        assert(gs.captive_party_order[i] == 3 - i);
         assert(gs.droids[i].name[0] == '\0');
         assert(gs.droids[i].character_values[0] == 0 &&
                gs.droids[i].character_values[1] == 0 &&
@@ -199,6 +201,7 @@ static void test_liberation_init_keeps_compatibility_roster(void) {
     GameState gs;
     game_state_init(&gs, GAME_LIBERATION, 1);
     for (int i = 0; i < 4; ++i) {
+        assert(gs.captive_party_order[i] == i);
         assert(gs.droids[i].name[0] != '\0');
         assert(gs.droids[i].hp == 100 && gs.droids[i].hp_max == 100);
         assert(gs.droids[i].energy == 100 &&

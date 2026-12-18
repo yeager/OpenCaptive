@@ -2293,3 +2293,15 @@ Seed 22, route 123 passes the handoff, interior, return and save checks.
 Across seeds 16–31, 154 marked routes passed and six remain unresolved.
 All six stopped at placement events, including seed 24, route 74 during
 the interior walk. All 160 marked routes passed the landing save check.
+
+### Initial party slot order
+
+The native Captive session now starts with CAPPO's observed DS:8DBD
+permutation, 3/2/1/0, and selects the first displayed record. Older saves
+without the party-order extension retain the identity mapping used by earlier
+OpenCaptive versions. Current saves preserve their explicit permutation.
+
+The landing audit with `--explain-setup --json` also reports the potential
+party-selector match mask for deferred placement passes. It uses the live
+facing and slot order. The mask does not establish each original record's
+runtime status or resolve the deferred effect.

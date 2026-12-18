@@ -53,6 +53,13 @@ void game_state_init(GameState *gs, GameType type, int mission) {
     gs->base_id = 0;
     gs->selected_droid = 0;
     for (unsigned i = 0u; i < 4u; ++i) gs->captive_party_order[i] = (uint8_t)i;
+    if (type == GAME_CAPTIVE) {
+        /* CAPPO initializes DS:8DBD..8DC0 to 3,2,1,0. These are
+         * record indices in display order, and remain reorderable. */
+        for (unsigned i = 0u; i < 4u; ++i)
+            gs->captive_party_order[i] = (uint8_t)(3u - i);
+        gs->selected_droid = gs->captive_party_order[0];
+    }
     gs->party_dir = DIR_NORTH;
     gs->gold = 100;
 

@@ -87,8 +87,9 @@ static void test_current_save_integrity(void) {
     test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
     saved.mode = STATE_HOLAMAP;
     saved.gold = 10;
-    saved.captive_party_order[0] = 2u;
-    saved.captive_party_order[2] = 0u;
+    uint8_t first = saved.captive_party_order[0];
+    saved.captive_party_order[0] = saved.captive_party_order[2];
+    saved.captive_party_order[2] = first;
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.gold == 10);

@@ -3986,6 +3986,28 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     const CreatureList *actors, const PuzzleList *puzzles);
 static bool captive_check_interior_walk(const GameState *gs, const CreatureList *actors);
 
+/* Report potential selector matches without assuming the live status of
+ * individual droid records. This is diagnostic information only. */
+static void captive_trace_placement_selection(const GameState *gs,
+    const CaptivePlacementFailureSnapshot *snapshot) {
+    if (!gs || !snapshot || !snapshot->valid || !captive_runtime_module ||
+        !getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT")) return;
+    const uint8_t *slot = snapshot->record;
+    size_t table = 0x0e3fu * 16u + 0x9c0cu;
+    unsigned index = 9u * (slot[5] >> 6u) + (slot[5] & 15u);
+    if (table >= captive_runtime_module_size || index >= captive_runtime_module_size - table)
+        return;
+    unsigned selector = captive_runtime_module[table + index] & 15u;
+    uint8_t slots[4], matches;
+    unsigned facing = captive_raw_direction(gs->party_dir);
+    if (!captive_cappo_party_selection(captive_runtime_module, captive_runtime_module_size,
+            facing, gs->captive_party_order, (uint8_t)selector, 0u, slots, &matches))
+        return;
+    fprintf(stderr, "Placement party selection: facing=%u selector=%u potential_mask=%u "
+            "at_source=%u\n", facing, selector, (unsigned)matches,
+            (unsigned)(gs->party_x == slot[0] && gs->party_y == slot[1]));
+}
+
 static bool captive_replay_setup_wait(GameState *walk, CaptiveDungeonBridge *bridge,
                                       CreatureList *actors, unsigned ticks) {
     size_t scratch = 0x0e3fu * 16u + 0xa16cu;
@@ -4002,6 +4024,15 @@ static bool captive_replay_setup_wait(GameState *walk, CaptiveDungeonBridge *bri
                 fprintf(stderr, "Pending placement pass at ring offset %zu (reason=%s)\n",
                         event.deferred_placement_offset,
                         captive_cappo_placement_reason_name(event.deferred_placement_reason));
+            if (getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT") && event.placement_snapshot.valid) {
+                const uint8_t *slot = event.placement_snapshot.record;
+                fprintf(stderr, "Waiting placement context: position=(%u,%u) source=%u "
+                        "state=%u flags=%u timer=%u cell=%u target=%u party=(%d,%d)\n",
+                        slot[0], slot[1], slot[2], slot[3], slot[5], slot[6],
+                        event.placement_snapshot.map_cell, event.placement_snapshot.target_cell,
+                        walk->party_x, walk->party_y);
+                captive_trace_placement_selection(walk, &event.placement_snapshot);
+            }
             return false;
         }
         captive_native_update_camera(walk, frame);
@@ -4243,6 +4274,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                         fprintf(stderr, "Pending placement pass at ring offset %zu (reason=%s)", at,
                             captive_cappo_placement_reason_name(event.deferred_placement_reason));
                         fputc('\n', stderr);
+                        captive_trace_placement_selection(walk, &event.placement_snapshot);
                         if (at + 8u <= sizeof(walk->captive_runtime.slots.slots)) {
                             const uint8_t *slot = walk->captive_runtime.slots.slots + at;
                             unsigned cell = 0xffu;
@@ -6153,6 +6185,7 @@ static bool captive_check_native_step(GameState *walk, int dx, int dy,
                         (unsigned)slot[6], (unsigned)event.placement_snapshot.map_cell,
                         walk->party_x, walk->party_y, (unsigned)slot[3],
                         (unsigned)event.placement_snapshot.target_cell);
+                captive_trace_placement_selection(walk, &event.placement_snapshot);
             }
             return false;
         }
@@ -12062,8 +12095,8 @@ int main(int argc, char *argv[]) {
                 }
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 250u && gs.mode == STATE_INVENTORY) {
-                if (gs.captive_party_order[0] != 2u || gs.captive_party_order[2] != 0u ||
-                    droid_ui.droid_idx != 0) {
+                if (gs.captive_party_order[0] != 1u || gs.captive_party_order[2] != 3u ||
+                    droid_ui.droid_idx != 3) {
                     fprintf(stderr, "Native party slot drag failed\n");
                     running = false; exit_status = 1; break;
                 }
@@ -12072,7 +12105,7 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 252u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 252u && gs.mode == STATE_INVENTORY) {
-                if (gs.selected_droid != 2 || droid_ui.droid_idx != 2) {
+                if (gs.selected_droid != 1 || droid_ui.droid_idx != 1) {
                     fprintf(stderr, "Native party slot keyboard selection failed\n");
                     running = false; exit_status = 1; break;
                 }
@@ -12080,7 +12113,7 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 251u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 251u && gs.mode == STATE_INVENTORY) {
-                if (gs.captive_party_order[0] != 0u || gs.captive_party_order[2] != 2u) {
+                if (gs.captive_party_order[0] != 3u || gs.captive_party_order[2] != 1u) {
                     fprintf(stderr, "Native party slot drag restore failed\n");
                     running = false; exit_status = 1; break;
                 }
@@ -12112,7 +12145,7 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 18u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 18u &&
-                       gs.droids[captive_flow_check_droid].chip_installed &&
+                       gs.droids[droid_ui_party_record(&gs, (int)captive_flow_check_droid)].chip_installed &&
                        !droid_ui.entering_name) {
                 const SDL_Keycode keys[] = {SDLK_ESCAPE};
                 pushed = captive_flow_push_keys(keys, 1u);

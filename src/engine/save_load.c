@@ -1572,6 +1572,9 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     item_db_init(&item_db);
 #define LOAD_FAIL() do { fclose(f); free(restored); return false; } while (0)
     game_state_init(restored, GAME_CAPTIVE, (int)hdr.mission);
+    /* Saves before the party-order extension used the identity mapping.
+     * The current extension replaces this fallback when present. */
+    for (unsigned i = 0u; i < 4u; ++i) restored->captive_party_order[i] = (uint8_t)i;
     restored->base_id = (int)hdr.base_id;
     /* A one-level Captive save is the native GM.EXE-backed mission path.
      * Rebuild with the same generator before restoring mutable cell state;
