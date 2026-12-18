@@ -16,6 +16,25 @@ COMPARE = AUDIT.__globals__['compare_static_original']
 
 
 class LandingAuditTests(unittest.TestCase):
+    def test_every_step_requires_matching_save_count(self):
+        for count, expected in ((2, 0), (1, 1)):
+            result = subprocess.CompletedProcess([], 0,
+                'Native point 7 save/load round trip passed\n'
+                'Native point 7 flight checkpoint continuity verified\n'
+                'Native point 7 live setup walk verified (5 ticks, 0 replans)\n'
+                'Native point 7 interior handoff verified\n'
+                'Native point 7 walking checkpoint verified\n'
+                'Native point 7 setup walk: handoff passed (2 steps, 1 openings)\n'
+                f'Native point 7 step saves verified ({count} steps)\n'
+                'Native point 7 route check passed at (1,0)\n')
+            output = io.StringIO()
+            with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',
+                    '--check-every-step', '--json']), patch('subprocess.run', return_value=result), \
+                 contextlib.redirect_stdout(output):
+                self.assertEqual(AUDIT(), expected)
+            summary = json.loads(output.getvalue())['seeds'][0]
+            self.assertEqual(summary['step_save_checks'], [7] if count == 2 else [])
+
     def test_interior_placement_failure_is_reported_at_the_right_stage(self):
         result = subprocess.CompletedProcess([], 1,
             'Native live walk stopped at (2,3), tick 4, result 1\n'

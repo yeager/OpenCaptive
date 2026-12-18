@@ -36,6 +36,8 @@ def main():
                         help="number of seeds to audit concurrently")
     parser.add_argument("--check-saves", action="store_true",
                         help="verify save/load in an isolated temporary directory")
+    parser.add_argument("--check-every-step", action="store_true",
+                        help="also verify save/load after every live setup movement")
     parser.add_argument("--check-setup", action="store_true",
                         help="require a live walk to each generated setup waypoint")
     parser.add_argument("--check-interior", action="store_true",
@@ -63,6 +65,9 @@ def main():
         parser.error("--jobs must be positive")
     if args.explain_setup or args.check_interior:
         args.check_setup = True
+    if args.check_every_step:
+        args.check_setup = True
+        args.check_saves = True
     if args.check_reentry:
         args.check_return = True
     if args.check_return:
@@ -103,7 +108,7 @@ def aggregate_report(summaries):
             if reason not in ("passed", "no landing marker"):
                 failures.append(f"seed {summary.get('seed')}: {reason} "
                                 + ", ".join(map(str, routes)))
-        for key in ("save_load", "flight_checkpoints", "live_setup", "walking_checkpoints", "live_interior", "live_return",
+        for key in ("save_load", "flight_checkpoints", "live_setup", "walking_checkpoints", "step_save_checks", "live_interior", "live_return",
                     "direct_return", "boundary_recovery", "failed_edge_roundtrips",
                     "reentry_checkpoints", "simulated_reentry_clocks"):
             if key in summary:
@@ -130,6 +135,8 @@ def audit_seed(args, seed):
     env.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
     if args.check_setup:
         env.update(OPEN_CAPTIVE_VERIFY_SETUP_WALK="1", OPEN_CAPTIVE_VERIFY_LIVE_WALK="1")
+    if args.check_every_step:
+        env["OPEN_CAPTIVE_VERIFY_EVERY_STEP_SAVE"] = "1"
     if args.explain_setup:
         env["OPEN_CAPTIVE_TRACE_SETUP_WAIT"] = "1"
     if args.compare_static_original:
@@ -146,6 +153,7 @@ def audit_seed(args, seed):
     iris_occupied_checkpoints = []
     setup_walks = []
     walking_checkpoints = []
+    step_save_checks = []
     interior_walks = []
     return_walks = []
     direct_returns = []
@@ -401,6 +409,17 @@ def audit_seed(args, seed):
                             for line in lines)
                         if not short_walk:
                             reason = "walking checkpoint save not verified"
+                if args.check_every_step and reason == "passed" and index in setup_walks:
+                    saves_match = next((re.fullmatch(
+                        rf"Native point {index} step saves verified \((\d+) steps\)", line)
+                        for line in lines if line.startswith(f"Native point {index} step saves verified ")), None)
+                    walk_match = next((re.fullmatch(
+                        rf"Native point {index} setup walk: handoff passed \((\d+) steps, \d+ openings\)", line)
+                        for line in lines if line.startswith(f"Native point {index} setup walk: handoff passed ")), None)
+                    if not saves_match or not walk_match or saves_match[1] != walk_match[1]:
+                        reason = "per-step save continuity not verified"
+                    else:
+                        step_save_checks.append(index)
                 if args.check_interior and reason == "passed" and index in setup_walks and index not in interior_walks:
                     reason = "live interior walk not verified"
                 if args.check_return and reason == "passed" and index in setup_walks:
@@ -444,6 +463,8 @@ def audit_seed(args, seed):
         emit(f"Live setup walks verified: {len(setup_walks)}" +
               (" " + ", ".join(map(str, setup_walks)) if setup_walks else ""))
         emit(f"Walking checkpoints verified: {len(walking_checkpoints)}")
+    if args.check_every_step:
+        emit(f"Per-step save walks verified: {len(step_save_checks)}")
     if args.check_interior:
         emit(f"Live interior walks verified: {len(interior_walks)}")
     if args.check_return:
@@ -468,6 +489,8 @@ def audit_seed(args, seed):
         summary["live_setup"] = setup_walks
         summary["walking_checkpoints"] = walking_checkpoints
         summary["placement_reasons"] = placement_reasons
+    if args.check_every_step:
+        summary["step_save_checks"] = step_save_checks
     if args.check_interior:
         summary["live_interior"] = interior_walks
     if args.explain_setup:

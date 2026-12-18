@@ -4407,6 +4407,13 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     *saved_puzzles = puzzles;
     *walk = *gs;
     unsigned steps = 0u, opened = 0u, replans = 0u, goal_wait_ticks = 0u;
+    unsigned step_saves = 0u;
+    bool every_step_save = live_walk && getenv("OPEN_CAPTIVE_VERIFY_EVERY_STEP_SAVE") != NULL;
+    const char *step_save_dir = getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR");
+    if (every_step_save && (!step_save_dir || !*step_save_dir)) {
+        free(saved_actors); free(saved_puzzles); free(walk);
+        return false;
+    }
     int goal_wait_actor = -1;
     unsigned goal_wait_actor_changes = 0u;
     unsigned goal_wait_timer_changes = 0u;
@@ -4771,6 +4778,13 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                         (unsigned)facing, (unsigned)walk->party_dir);
             if (ok) {
                 ++steps;
+                if (every_step_save) {
+                    ok = captive_route_check_save_roundtrip(walk, &creatures, &puzzles,
+                                                            gs->captive_route_index);
+                    if (ok) ++step_saves;
+                    else fprintf(stderr, "Native point %u step %u save failed\n",
+                                 gs->captive_route_index, steps);
+                }
                 if (live_walk && walk->captive_gm_cx == 2u &&
                     captive_iris_is_open(walk->levels[0].cells[walk->party_y][walk->party_x].type) &&
                     getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR")) {
@@ -4855,6 +4869,9 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     if (live_walk && ok)
         printf("Native point %u live setup walk verified (%u ticks, %u replans)\n",
                gs->captive_route_index, live_ticks, replans);
+    if (every_step_save && ok && step_saves == steps)
+        printf("Native point %u step saves verified (%u steps)\n",
+               gs->captive_route_index, step_saves);
     creatures = *saved_actors;
     puzzles = *saved_puzzles;
     free(walk_bridge);

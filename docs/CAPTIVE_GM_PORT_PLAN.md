@@ -2410,3 +2410,12 @@ sustained interior walk from one that interrupts the setup walk. For seed 2,
 route 30, setup without the interior check reached the waypoint in 53 steps.
 The sustained interior check stopped at tick 60 on a pending placement pass.
 The original continuation for this occupied source still needs implementation.
+
+### Save continuity at every setup step
+
+The landing audit accepts `--check-every-step` to save and reload after
+each live setup movement, including the final handoff. It uses an isolated
+temporary directory and verifies that the number of successful round trips
+matches the number of steps. This option also enables the setup and save
+checks. For local seed 2, route 30, all 53 setup steps passed. The separate
+sustained interior walk can still encounter a pending placement event.
