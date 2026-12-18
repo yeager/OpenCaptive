@@ -141,11 +141,13 @@ def audit_seed(args, seed):
                 if args.explain_setup:
                     actor_wait = re.fullmatch(
                         r"Setup actor wait exhausted: x=(\d+) y=(\d+) goal_x=(\d+) goal_y=(\d+) "
-                        r"code=(\d+) flags=(\d+) replans=(\d+) tick=(\d+)", line)
+                        r"code=(\d+) flags=(\d+) replans=(\d+) tick=(\d+)(?: goal_wait=(\d+))?", line)
                     if actor_wait:
                         actor_waits[index] = dict(zip(
                             ("x", "y", "goal_x", "goal_y", "code", "flags", "replans", "tick"),
-                            map(int, actor_wait.groups())))
+                            map(int, actor_wait.groups()[:8])))
+                        if actor_wait[9] is not None:
+                            actor_waits[index]["goal_wait"] = int(actor_wait[9])
                     placement = re.fullmatch(
                         r"Placement context: x=(\d+) y=(\d+) source=(\d+) flags=(\d+) timer=(\d+) cell=(\d+)", line)
                     if placement:

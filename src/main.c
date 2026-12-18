@@ -3990,7 +3990,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     *saved_actors = creatures;
     *saved_puzzles = puzzles;
     *walk = *gs;
-    unsigned steps = 0u, opened = 0u, replans = 0u;
+    unsigned steps = 0u, opened = 0u, replans = 0u, goal_wait_ticks = 0u;
     bool ok = true;
     unsigned live_ticks = 0u;
     CaptiveDungeonBridge *walk_bridge = live_walk ? calloc(1u, sizeof(*walk_bridge)) : NULL;
@@ -4089,14 +4089,22 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         game_state_captive_step_endpoint(walk, x, y, &end_x, &end_y);
         if (live_walk && (combat_cell_occupied(&creatures, 0, x, y) ||
                           combat_cell_occupied(&creatures, 0, end_x, end_y))) {
+            /* An occupied goal cannot be bypassed by replanning. Advance the
+             * live simulation before retrying it, with a bounded wait. */
+            if ((goal_wait_ticks < 4096u) &&
+                combat_cell_occupied(&creatures, 0, goal % MAP_WIDTH, goal / MAP_WIDTH)) {
+                ++goal_wait_ticks;
+                path[length++] = pos;
+                continue;
+            }
             if (++replans > 256u) {
                 if (getenv("OPEN_CAPTIVE_TRACE_SETUP_PATH") ||
                     getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT")) {
                     const MapCell *cell = &walk->levels[0].cells[y][x];
                     fprintf(stderr, "Setup actor wait exhausted: x=%d y=%d goal_x=%d goal_y=%d "
-                            "code=%u flags=%u replans=%u tick=%u\n",
+                            "code=%u flags=%u replans=%u tick=%u goal_wait=%u\n",
                             x, y, gs->captive_setup_x, gs->captive_setup_y,
-                            cell->captive_code, cell->flags, replans, walk->tick);
+                            cell->captive_code, cell->flags, replans, walk->tick, goal_wait_ticks);
                 }
                 ok = false;
                 break;

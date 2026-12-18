@@ -1861,6 +1861,12 @@ and return checks. Seed 255 routes 81 and 98 stopped with an occupied setup
 goal after 257 replans. These cases remain open. The audit covers Mission 0001
 and does not establish later mission progression.
 
+The live setup diagnostic now advances up to 4,096 ticks while the goal
+is occupied before exhausting its ordinary replan budget. The reported
+`goal_wait` distinguishes this wait from the replan count. Seed 255 routes
+81 and 98 remained occupied after the extended wait. This diagnostic result
+does not establish whether the occupants eventually move in the original game.
+
 The landing notice now offers recovery only when the current state permits it.
 An unavailable adjacent passage can also be reported without promising a
 return to orbit.

@@ -121,7 +121,7 @@ class LandingAuditTests(unittest.TestCase):
             'Pending placement pass at ring offset 8 (reason=pending redraw)\n'
             'Placement context: x=44 y=11 source=105 flags=85 timer=255 cell=76\n'
             'Setup actor wait exhausted: x=45 y=11 goal_x=45 goal_y=11 '
-            'code=160 flags=128 replans=257 tick=325\n')
+            'code=160 flags=128 replans=257 tick=325 goal_wait=4096\n')
         output = io.StringIO()
         with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',
                 '--explain-setup', '--json']), patch('subprocess.run', return_value=result), \
@@ -131,7 +131,7 @@ class LandingAuditTests(unittest.TestCase):
         self.assertEqual(context, dict(x=44, y=11, source=105, flags=85, timer=255, cell=76))
         wait = json.loads(output.getvalue())['seeds'][0]['actor_waits']['7']
         self.assertEqual(wait, dict(x=45, y=11, goal_x=45, goal_y=11, code=160,
-                                    flags=128, replans=257, tick=325))
+                                    flags=128, replans=257, tick=325, goal_wait=4096))
 
     def test_occupied_goal_is_reported_as_live_failure(self):
         result = subprocess.CompletedProcess([], 1,
