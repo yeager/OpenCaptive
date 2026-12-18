@@ -42,6 +42,19 @@ int main(void) {
             module, data + 4u, map, sizeof(map), 3u, &steps));
         assert(slots.slots[248] == 0xc0u && slots.slots[249] == 0xc0u &&
                slots.slots[251] == 0x81u && slots.slots[254] == 1u);
+        assert(captive_cappo_placement_reset(&slots, 0u));
+        module[0x0e3fu * 16u + 0x9c0cu] = 0x80u;
+        const uint8_t blocked[8] = {20, 12, 0x69, 0x81, 0, 0, 4, 0};
+        memcpy(slots.slots + 248u, blocked, 8u);
+        map[12u * 64u + 20u] = 0x20u;
+        map[11u * 64u + 20u] = 0x80u;
+        assert(captive_cappo_placement_expire_pass_on_map(&slots, 0u, &deferred,
+            module, data + 4u, map, sizeof(map), 3u, NULL));
+        assert(slots.cursor == 8u && slots.slots[8] == 20u && slots.slots[9] == 12u &&
+               slots.slots[10] == 0x6fu && slots.slots[14] == 2u);
+        assert(slots.slots[248] == 0xc0u && slots.slots[249] == 0xc0u &&
+               slots.slots[251] == 1u && slots.slots[254] == 3u &&
+               map[11u * 64u + 20u] == 0x80u);
         free(module);
     }
     {

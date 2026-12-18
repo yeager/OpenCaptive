@@ -4084,8 +4084,24 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                                 const MapCell *origin = &walk->levels[0].cells[slot[1]][slot[0]];
                                 cell = (origin->captive_code & 0x7fu) | (origin->flags & 0x80u);
                             }
-                            fprintf(stderr, "Placement context: x=%u y=%u source=%u flags=%u timer=%u cell=%u\n",
-                                    slot[0], slot[1], slot[2], slot[5], slot[6], cell);
+                            fprintf(stderr, "Placement context: x=%u y=%u source=%u flags=%u timer=%u cell=%u "
+                                    "record_high=%u party_x=%d party_y=%d\n",
+                                    slot[0], slot[1], slot[2], slot[5], slot[6], cell,
+                                    slot[3], walk->party_x, walk->party_y);
+                            static const int dx[4] = {0, -1, 0, 1}, dy[4] = {-1, 0, 1, 0};
+                            unsigned dir = slot[5] >> 6u;
+                            int tx = (int)slot[0] + dx[dir], ty = (int)slot[1] + dy[dir];
+                            if (tx >= 0 && tx < MAP_WIDTH && ty >= 0 && ty < MAP_HEIGHT && cell != 0xffu) {
+                                const MapCell *target = &walk->levels[0].cells[ty][tx];
+                                unsigned raw = (target->captive_code & 0x7fu) | (target->flags & 0x80u);
+                                uint8_t status = 0xffu;
+                                bool known = captive_spawn_step_status_mode((uint8_t)cell, (uint8_t)raw,
+                                    (uint8_t)dir, (uint16_t)((ty << 8) | tx),
+                                    walk->captive_gm_cx == 2u ? 1u : walk->captive_gm_cx == 6u ? 2u : 3u,
+                                    &walk->captive_step_records, &status);
+                                fprintf(stderr, "Placement target: cell=%u status=%d\n", raw,
+                                        known ? (int)status : -1);
+                            }
                         }
                     }
                     else if (result == CAPTIVE_BRIDGE_EVENT)

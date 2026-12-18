@@ -149,10 +149,15 @@ def audit_seed(args, seed):
                         if actor_wait[9] is not None:
                             actor_waits[index]["goal_wait"] = int(actor_wait[9])
                     placement = re.fullmatch(
-                        r"Placement context: x=(\d+) y=(\d+) source=(\d+) flags=(\d+) timer=(\d+) cell=(\d+)", line)
+                        r"Placement context: x=(\d+) y=(\d+) source=(\d+) flags=(\d+) timer=(\d+) cell=(\d+)"
+                        r"(?: record_high=(\d+) party_x=(-?\d+) party_y=(-?\d+))?", line)
                     if placement:
                         placement_contexts[index] = dict(zip(
-                            ("x", "y", "source", "flags", "timer", "cell"), map(int, placement.groups())))
+                            ("x", "y", "source", "flags", "timer", "cell", "record_high", "party_x", "party_y"),
+                            (int(value) for value in placement.groups() if value is not None)))
+                    target = re.fullmatch(r"Placement target: cell=(\d+) status=(-?\d+)", line)
+                    if target and index in placement_contexts:
+                        placement_contexts[index].update(target_cell=int(target[1]), target_status=int(target[2]))
                     wait = re.fullmatch(r"Setup path after wait: ticks=(\d+) available=([01]) length=(\d+) result=(-?\d+)", line)
                     if wait:
                         setup_waits[index] = {"ticks": int(wait[1]), "available": wait[2] == "1",

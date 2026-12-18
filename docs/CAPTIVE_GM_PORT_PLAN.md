@@ -1892,3 +1892,14 @@ The current eight-seed audit recorded 80 save/load checks, 76 live setups,
 67 live returns and 9 direct returns. Two setups stopped at occupied goals
 and two at pending placement effects. Boundary recovery was available in
 76 cases. The audit covers Mission 0001 only.
+
+### Rejected directional placement steps
+
+The full ring pass now handles a rejected 69h directional step when the
+destination does not enter the separate 19h/1Bh cases. It redraws at the
+original position, appends the redraw slot and retires the original slot.
+The local placement verifier compares 6,567 blocked destinations and 1,030
+random blocked cases with CAPPO, in addition to the marked-origin cases.
+The audit now reports the record high byte, party position, destination cell
+and step status for deferred placements. These values describe the local
+simulation and contain no original media.

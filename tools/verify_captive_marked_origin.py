@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare marked FEh origin continuations with local CAPPO in Unicorn."""
+"""Compare marked origin and blocked destination passes with local CAPPO."""
 import argparse
 import ctypes
 from pathlib import Path
@@ -29,6 +29,10 @@ def main():
                     ctypes.POINTER(byte), ctypes.c_size_t, ctypes.POINTER(byte),
                     ctypes.c_size_t, ctypes.c_uint16, ctypes.c_void_p, ctypes.c_void_p]
     run.restype = ctypes.c_bool
+    status_fn = lib.captive_spawn_step_status_mode
+    status_fn.argtypes = [byte, byte, byte, ctypes.c_uint16, ctypes.c_uint16,
+                          ctypes.c_void_p, ctypes.POINTER(byte)]
+    status_fn.restype = ctypes.c_bool
     image = (byte * len(module)).from_buffer_copy(module)
     cpu = Uc(UC_ARCH_X86, UC_MODE_16)
     cpu.mem_map(0, 0x200000)
@@ -40,27 +44,9 @@ def main():
         cpu.reg_write(reg, value)
     rng = random.Random(720)
     table = 0x0E3F * 16 + 0x9C0C
-    for trial in range(768):
-        mode = 1 + trial % 3
-        direction = (trial // 3) % 4
-        selectors = [i for i in range(16) if not module[table + 9 * direction + i] & 0x80]
-        selector = rng.choice(selectors)
-        position = 254 + 256 * ((trial // 12) % 8)
-        slots = Slots()
-        active = (trial // 24) % 32 * 8
-        for offset in range(0, 256, 8):
-            entry = bytearray(rng.randbytes(8))
-            entry[0] |= 0x80
-            entry[1] = rng.randrange(256) if offset < active else rng.randrange(128)
-            slots.slots[offset:offset + 8] = entry
-        timer = (0, 2, 255)[trial % 3]
-        slots.slots[active:active + 8] = bytes((position % 64, position // 64, 0x70, 0x81,
-                                               0, (direction << 6) | selector, timer, 0))
-        slots.cursor = rng.randrange(32) * 8
-        original, cursor = bytes(slots.slots), slots.cursor
-        grid = (byte * 2048)()
-        grid[position] = 0x80 | (trial & 0x7F)
-        original_grid = bytes(grid)
+
+    def compare(slots, grid, mode, trial):
+        original, cursor, original_grid = bytes(slots.slots), slots.cursor, bytes(grid)
         offset = ctypes.c_size_t()
         if not run(ctypes.byref(slots), 0, ctypes.byref(offset), image, len(module),
                    grid, 2048, mode, None, None):
@@ -79,14 +65,91 @@ def main():
             bytes(cpu.mem_read(base + 0x7CB3, 2048)) != bytes(grid)):
             actual = bytes(cpu.mem_read(base + 0x5EF5, 256))
             expected = bytes(slots.slots)
-            differences = [i for i in range(256) if actual[i] != expected[i]]
-            raise ValueError(f"Marked origin pass differs at {trial}: "
-                             f"ip={cpu.reg_read(UC_X86_REG_IP):04x}, "
-                             f"slot offsets={differences[:20]}, "
-                             f"last={actual[248:].hex()}/{expected[248:].hex()}, "
-                             f"cursor={int.from_bytes(cpu.mem_read(base + 0x5FF5, 2), 'little')}/{slots.cursor}, "
-                             f"map_changed={bytes(cpu.mem_read(base + 0x7CB3, 2048)) != bytes(grid)}")
-    print("Marked origin passes compared=768, differences=0")
+            diff = [i for i in range(256) if actual[i] != expected[i]]
+            raise ValueError(f"Marked placement pass differs at {trial}: "
+                             f"slots={diff[:16]}, last={actual[248:].hex()}/{expected[248:].hex()}, "
+                             f"map={bytes(cpu.mem_read(base + 0x7CB3, 2048)) != bytes(grid)}")
+
+    def make_slots(active, record):
+        slots = Slots()
+        for offset in range(0, 256, 8):
+            entry = bytearray(rng.randbytes(8))
+            entry[0] |= 0x80
+            entry[1] = rng.randrange(256) if offset < active else rng.randrange(128)
+            slots.slots[offset:offset + 8] = entry
+        slots.slots[active:active + 8] = record
+        slots.cursor = rng.randrange(32) * 8
+        return slots
+
+    for trial in range(768):
+        mode, direction = 1 + trial % 3, (trial // 3) % 4
+        selectors = [i for i in range(16) if not module[table + 9 * direction + i] & 0x80]
+        selector = rng.choice(selectors)
+        position = 254 + 256 * ((trial // 12) % 8)
+        timer = (0, 2, 255)[trial % 3]
+        record = bytes((position % 64, position // 64, 0x70, 0x81,
+                        0, (direction << 6) | selector, timer, 0))
+        grid = (byte * 2048)()
+        grid[position] = 0x80 | (trial & 0x7F)
+        compare(make_slots((trial // 24) % 32 * 8, record), grid, mode, trial)
+
+    compared = 0
+    dx, dy = (0, -1, 0, 1), (-1, 0, 1, 0)
+    for mode in range(1, 4):
+        for direction in range(4):
+            selectors = [i for i in range(16) if module[table + 9 * direction + i] & 0x80]
+            for target in range(256):
+                if target in (0x19, 0x1B):
+                    continue
+                x, y = 20 + dx[direction], 12 + dy[direction]
+                status = byte()
+                if not status_fn(0x20, target, direction, (y << 8) | x, mode,
+                                 None, ctypes.byref(status)) or status.value != 0xFF:
+                    continue
+                for selector in selectors:
+                    record = bytes((20, 12, 0x69, 0x81, 0,
+                                    (direction << 6) | selector, 4, 0))
+                    grid = (byte * 2048)()
+                    grid[12 * 64 + 20] = 0x20
+                    grid[y * 64 + x] = target
+                    compare(make_slots(248, record), grid, mode, f"{mode}/{direction}/{target}/{selector}")
+                    compared += 1
+    fe_compared = 0
+    for mode in range(1, 4):
+        for direction in range(4):
+            selectors = [i for i in range(16) if module[table + 9 * direction + i] & 0x80]
+            for row in range(3, 32, 4):
+                for selector in selectors:
+                    x, y = 62 - dx[direction], row - dy[direction]
+                    if not (0 <= x < 64 and 0 <= y < 32):
+                        continue
+                    record = bytes((x, y, 0x69, 0x81, 0,
+                                    (direction << 6) | selector, 4, 0))
+                    grid = (byte * 2048)()
+                    grid[y * 64 + x] = 0x20
+                    grid[row * 64 + 62] = 0xA0
+                    compare(make_slots(248, record), grid, mode, f"FE/{mode}/{direction}/{row}/{selector}")
+                    fe_compared += 1
+    random_compared = 0
+    for trial in range(4096):
+        mode, direction = rng.randrange(1, 4), rng.randrange(4)
+        origin, target = rng.randrange(256), rng.randrange(256)
+        if target in (0x19, 0x1B):
+            continue
+        x, y = 20 + dx[direction], 12 + dy[direction]
+        status = byte()
+        if not status_fn(origin, target, direction, (y << 8) | x, mode,
+                         None, ctypes.byref(status)) or status.value != 0xFF:
+            continue
+        selectors = [i for i in range(16) if module[table + 9 * direction + i] & 0x80]
+        record = bytes((20, 12, 0x69, rng.randrange(256), 0,
+                        (direction << 6) | rng.choice(selectors), 4, 0))
+        grid = (byte * 2048)()
+        grid[12 * 64 + 20], grid[y * 64 + x] = origin, target
+        compare(make_slots(248, record), grid, mode, f"random/{trial}")
+        random_compared += 1
+    print(f"Marked origins=768, blocked destinations={compared}, "
+          f"marked FE destinations={fe_compared}, random blocked={random_compared}, differences=0")
 
 
 if __name__ == "__main__":

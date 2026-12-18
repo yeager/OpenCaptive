@@ -314,6 +314,39 @@ static bool placement_marked_origin_fe(CaptiveCappoPlacementSlots *slots,
     return true;
 }
 
+/* A rejected directional step reaches 4DA1 before the position is changed.
+ * Outside its 19h/1Bh cases, 69h redraws at the old position, appends,
+ * then retires the slot. */
+static bool placement_blocked_step(CaptiveCappoPlacementSlots *slots,
+    size_t offset, const uint8_t *module, size_t size, const uint8_t *map,
+    uint16_t mode, const CaptiveStepRecords *records) {
+    const size_t table = 0x0E3Fu * 16u + 0x9C0Cu;
+    const size_t scratch = 0x0E3Fu * 16u + 0xA15Eu;
+    uint8_t *record = slots->slots + offset;
+    if (!module || size <= scratch + 3u || slots->cursor >= 256u ||
+        (slots->cursor & 7u) || record[0] >= 64u || record[1] >= 32u ||
+        record[2] != 0x69u || (record[5] & 0x10u) || record[6] == 1u)
+        return false;
+    unsigned flags = record[5], direction = flags >> 6u;
+    unsigned index = 9u * direction + (flags & 15u);
+    if (table + index >= size || !(module[table + index] & 0x80u)) return false;
+    static const int dx[4] = {0, -1, 0, 1}, dy[4] = {-1, 0, 1, 0};
+    int x = record[0] + dx[direction], y = record[1] + dy[direction];
+    if (x < 0 || x >= 64 || y < 0 || y >= 32) return false;
+    uint8_t target = map[y * 64 + x];
+    if (target == 0x19u || target == 0x1Bu) return false;
+    uint8_t status;
+    if (!captive_spawn_step_status_mode(map[record[1] * 64u + record[0]], target,
+            (uint8_t)direction, (uint16_t)((y << 8) | x), mode, records, &status) ||
+        status != 0xFFu) return false;
+    --record[6];
+    record[5] &= 0xEFu;
+    placement_append_redraw(slots, record, module, scratch);
+    record[0] = record[1] = 0xC0u;
+    record[3] &= 0x7Fu;
+    return true;
+}
+
 bool captive_cappo_placement_expire_pass_detailed(CaptiveCappoPlacementSlots *slots,
     uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
     uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,
@@ -334,6 +367,9 @@ bool captive_cappo_placement_expire_pass_detailed(CaptiveCappoPlacementSlots *sl
                                      records ? &staged_records : NULL))
             continue;
         if (placement_marked_origin_fe(&staged, offset, module, module_size, staged_map))
+            continue;
+        if (placement_blocked_step(&staged, offset, module, module_size, staged_map,
+                                   dungeon_mode, records ? &staged_records : NULL))
             continue;
         if (placement_expire_on_map(staged.slots + offset,
                 module, module_size, staged_map, sizeof(staged_map), dungeon_mode,
