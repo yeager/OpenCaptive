@@ -5551,3 +5551,7 @@ view. The SDL flow checks returning to the holomap by clicking help.
 
 Planet probe drops outside the holomap work area now leave the probe and
 discovery state intact. The SDL flow checks rejected and valid drops.
+
+Session handoffs now cancel map and inventory drags before processing the
+next queued event. The SDL flow checks that a stale map release cannot pan
+the restored view.

@@ -10057,6 +10057,30 @@ int main(int argc, char *argv[]) {
                 gs.captive_view_focused_discovery = 0u;
                 gs.captive_view_symbols_valid = 0u;
                 captive_holamap_reset(&gs);
+                /* A stale drag can outlive a load in the same event batch. */
+                captive_flow_saved_navigation = captive_holamap.navigation;
+                SDL_Event release;
+                if (!holamap_drag_begin(&native_map_drag, 80, 90) ||
+                    !captive_flow_canvas_button_event(&renderer, 110.5f, 110.5f,
+                                                     SDL_BUTTON_LEFT, &release)) {
+                    running = false; exit_status = 1; break;
+                }
+                native_map_drag_mode = STATE_HOLAMAP;
+                ++captive_input_reset_generation;
+                release.type = SDL_EVENT_MOUSE_BUTTON_UP;
+                release.button.down = false;
+                pushed = SDL_PushEvent(&release);
+                if (pushed) captive_flow_check_stage = 350u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 350u &&
+                       gs.mode == STATE_HOLAMAP) {
+                if (native_map_drag.active ||
+                    captive_holamap.navigation.x != captive_flow_saved_navigation.x ||
+                    captive_holamap.navigation.y != captive_flow_saved_navigation.y ||
+                    captive_holamap.navigation.scale != captive_flow_saved_navigation.scale) {
+                    fprintf(stderr, "Stale map drag survived a session reset\n");
+                    running = false; exit_status = 1; break;
+                }
                 captive_flow_check_stage = 35u;
                 continue;
             } else if (!captive_continue_check_requested &&
@@ -12005,6 +12029,19 @@ int main(int argc, char *argv[]) {
         }
         captive_droid_name_sync_input(renderer.window, &droid_ui, &gs, &droid_name_text_active);
         while (SDL_PollEvent(&event)) {
+            /* A load or handoff can occur earlier in this same event batch.
+             * Never apply a release from the old view to the new state. */
+            if (native_input_generation != captive_input_reset_generation) {
+                native_input_generation = captive_input_reset_generation;
+                native_map_drag.active = false;
+                native_droid_drag_slot = -1;
+                native_pan_held = CAPTIVE_NAV_ACTION_NONE;
+                native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
+                native_pan_next_ms = native_pan_keyboard_next_ms = 0u;
+                native_keyboard_next_ms = native_dungeon_next_ms = 0u;
+                native_turn_next_ms = 0u;
+                native_wait_for_key_release = true;
+            }
             captive_droid_name_sync_input(renderer.window, &droid_ui, &gs, &droid_name_text_active);
             if (event.type == SDL_EVENT_QUIT) {
                 running = false;
@@ -13944,6 +13981,8 @@ int main(int argc, char *argv[]) {
 
         if (native_input_generation != captive_input_reset_generation) {
             native_input_generation = captive_input_reset_generation;
+            native_map_drag.active = false;
+            native_droid_drag_slot = -1;
             native_pan_held = CAPTIVE_NAV_ACTION_NONE;
             native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
             native_pan_next_ms = native_pan_keyboard_next_ms = 0u;
