@@ -124,15 +124,19 @@ static bool captive_audio_tables_ready;
 static int captive_probe_droid = -1;
 static int captive_probe_slot = -1;
 
-static void captive_init_native_state(GameState *gs) {
-    game_state_init(gs, GAME_CAPTIVE, 1);
-    /* The native Captive save's seed stores the raw CAPPO navigation seed. */
-    gs->mission_seed = captive_initial_navigation_seed;
-    if (!captive_starting_energy_valid) return;
+static void captive_apply_starting_energy(GameState *gs) {
+    if (!gs || !captive_starting_energy_valid) return;
     for (size_t i = 0; i < 4u; ++i) {
         gs->droids[i].energy = (int16_t)(captive_starting_energy[i].current_8_8 >> 8);
         gs->droids[i].energy_max = (int16_t)(captive_starting_energy[i].maximum_8_8 >> 8);
     }
+}
+
+static void captive_init_native_state(GameState *gs) {
+    game_state_init(gs, GAME_CAPTIVE, 1);
+    /* The native Captive save's seed stores the raw CAPPO navigation seed. */
+    gs->mission_seed = captive_initial_navigation_seed;
+    captive_apply_starting_energy(gs);
 }
 static CaptiveNavigationFlight captive_native_flight;
 static bool captive_native_flight_active;
@@ -2607,20 +2611,20 @@ static bool captive_pause_can_leave_dungeon(const GameState *gs) {
 }
 
 /* Keep the visible pause rows and their mouse hit areas in sync. */
-static bool captive_pause_native_dungeon(const GameState *gs) {
+static bool captive_native_dungeon_present(const GameState *gs) {
     return gs && gs->game_type == GAME_CAPTIVE && gs->num_levels > 0 &&
         (gs->captive_runtime_active ||
          (gs->captive_gm_cx == 2u && gs->captive_route_index != 0u));
 }
 
 static int captive_pause_option_count(const GameState *gs) {
-    if (captive_pause_native_dungeon(gs))
+    if (captive_native_dungeon_present(gs))
         return (captive_pause_can_leave_dungeon(gs) ? 4 : 3) + 2;
     return captive_pause_can_leave_dungeon(gs) ? 4 : 3;
 }
 
 static int captive_pause_disk_first(const GameState *gs) {
-    if (!captive_pause_native_dungeon(gs)) return -1;
+    if (!captive_native_dungeon_present(gs)) return -1;
     return captive_pause_can_leave_dungeon(gs) ? 4 : 3;
 }
 
@@ -8835,12 +8839,12 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
     int nx = gs->party_x + dx;
     int ny = gs->party_y + dy;
     if (nx >= 0 && nx < MAP_WIDTH && ny >= 0 && ny < MAP_HEIGHT) {
-        if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+        if (captive_native_dungeon_present(gs) &&
             !game_state_captive_party_has_power(gs)) {
             bool active = false;
             for (unsigned i = 0u; i < 4u; ++i)
                 active |= game_state_captive_droid_active(&gs->droids[i]);
-            captive_show_notice(active ? _("Droids out of power. Recharge to move.")
+            captive_show_notice(active ? _("Out of power. Use a battery in the droid panel.")
                                        : _("Connect a droid chip to move."), 0xFFFFAA44);
             return;
         }
@@ -8864,9 +8868,9 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 uint32_t cd = 2 + (uint32_t)(total_weight / 20) + (uint32_t)(leg_damage / 2);
                 if (cd > CAPTIVE_MOVE_COOLDOWN_MAX) cd = CAPTIVE_MOVE_COOLDOWN_MAX;
                 gs->move_cooldown = cd;
-                if (gs->game_type == GAME_CAPTIVE &&
+                if (captive_native_dungeon_present(gs) &&
                     !game_state_captive_party_has_power(gs))
-                    captive_show_notice(_("Droids out of power. Recharge to move."), 0xFFFFAA44);
+                    captive_show_notice(_("Out of power. Use a battery in the droid panel."), 0xFFFFAA44);
             }
             puzzle_check_party_step_guarded(&puzzles, gs, puzzle_destination_occupied, &creatures);
             /* A floor event can relocate the party and reveal another area. */
@@ -9539,6 +9543,9 @@ int main(int argc, char *argv[]) {
     DataVFS vfs;
     vfs_init(&vfs, config.data_path);
     captive_load_navigation_points(&vfs);
+    /* Diagnostic entry points start outside the menu, but need the same
+     * authenticated energy as a normal native session. Keep audit seeds. */
+    captive_apply_starting_energy(&gs);
     if (captive_dos_memory_active && !captive_dos_ds_segment_explicit) {
         uint16_t runtime_ds = 0;
         if (captive_find_navigation_runtime_segment(
@@ -11476,7 +11483,7 @@ int main(int argc, char *argv[]) {
                     !exhausted_exit || exhausted_exit != powered_exit ||
                     !captive_check_linked_landing_exit(&gs) ||
                     captive_isolated_landing ||
-                    strcmp(captive_save_notice, _("Droids out of power. Recharge to move.")) != 0) {
+                    strcmp(captive_save_notice, _("Out of power. Use a battery in the droid panel.")) != 0) {
                     fprintf(stderr, "Native movement power notice failed\n");
                     running = false; exit_status = 1; break;
                 }
@@ -12887,7 +12894,7 @@ int main(int argc, char *argv[]) {
              * focus. Release held controls before the next simulation frame. */
             if ((event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
                  event.type == SDL_EVENT_WINDOW_MINIMIZED) &&
-                captive_pause_native_dungeon(&gs) &&
+                captive_native_dungeon_present(&gs) &&
                 gs.mode == STATE_GAME && !gs.paused && !captive_live_session_active) {
                 /* The settings popup is only visible in gameplay. Close it
                  * before pausing so it cannot consume the pause menu input. */
@@ -13009,7 +13016,7 @@ int main(int argc, char *argv[]) {
                 event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F6 &&
                 (gs.mode == STATE_HOLAMAP || gs.mode == STATE_SPACE_FLIGHT ||
                  gs.mode == STATE_ORBIT || gs.mode == STATE_GAMEOVER ||
-                 (gs.mode == STATE_PAUSE && captive_pause_native_dungeon(&gs)))) {
+                 (gs.mode == STATE_PAUSE && captive_native_dungeon_present(&gs)))) {
                 if (!event.key.repeat) captive_cycle_quicksave_slot();
                 continue;
             }
@@ -14604,7 +14611,7 @@ int main(int argc, char *argv[]) {
                 case STATE_LOADING:
                     break;
                 case STATE_PAUSE:
-                    if (captive_pause_native_dungeon(&gs) &&
+                    if (captive_native_dungeon_present(&gs) &&
                         event.type == SDL_EVENT_KEY_DOWN &&
                         (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)) {
                         game_handle_input(&gs, &event, &automap_state);
@@ -15991,7 +15998,7 @@ int main(int argc, char *argv[]) {
                 if (captive_abandon_confirmation)
                     draw_centered(framebuffer, pw, ph, compact_pause ? 49 : 70,
                         _("Progress will be lost. Select again to confirm."), 0xFFFFFF44, 1);
-                if (captive_pause_native_dungeon(&gs)) {
+                if (captive_native_dungeon_present(&gs)) {
                     if (captive_event_pause) {
                         char event_text[64];
                         if (captive_event_pause_position == CAPTIVE_PAUSE_RUNTIME_FAILURE)

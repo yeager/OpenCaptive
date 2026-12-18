@@ -1962,3 +1962,11 @@ including before the final dungeon runtime starts. Its pause menu exposes
 the same save and load rows and slot shortcut as the live dungeon. The SDL
 flow check covers focus suspension in the live dungeon and checks the setup
 pause menu's disk rows using a synthetic setup state.
+
+### Movement power validation
+
+A connected droid with zero or invalid energy capacity cannot supply movement
+power. A valid positive charge must be within its capacity. The native
+movement notice points to battery use in the droid panel. Diagnostic starts
+now apply the same locally decoded starting energy as the menu, while keeping
+the selected audit seed.

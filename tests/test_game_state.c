@@ -771,6 +771,7 @@ static void test_native_party_marker_underlay(void) {
     gs.party_y = 3;
     gs.captive_runtime_active = 1u;
     assert(captive_droid_connect_chip(&gs.droids[0], 0, "TEST"));
+    gs.droids[0].energy = gs.droids[0].energy_max = 10;
     MapCell *a = &gs.levels[0].cells[3][4];
     MapCell *b = &gs.levels[0].cells[3][5];
     MapCell *c = &gs.levels[0].cells[3][6];
@@ -858,7 +859,14 @@ static void test_native_captive_requires_connected_droid(void) {
     assert(!game_state_can_move_party(&gs, 1, 0));
     assert(!game_state_move_party(&gs, 1, 0));
     assert(captive_droid_connect_chip(&gs.droids[0], 0, "TEST"));
+    gs.droids[0].energy_max = 0;
+    gs.droids[0].energy = 0;
+    assert(!game_state_captive_party_has_power(&gs));
+    gs.droids[0].energy = 1; /* An invalid capacity cannot supply power. */
+    assert(!game_state_captive_party_has_power(&gs));
     gs.droids[0].energy_max = 10;
+    gs.droids[0].energy = 11;
+    assert(!game_state_captive_party_has_power(&gs));
     gs.droids[0].energy = 0;
     assert(!game_state_can_move_party(&gs, 1, 0));
     gs.droids[0].energy = 1;
@@ -2687,6 +2695,7 @@ static void test_captive_direct_steps_use_live_marker(void) {
     gs.num_levels = 1;
     gs.captive_runtime_active = 1u;
     assert(captive_droid_connect_chip(&gs.droids[0], 0, "TEST"));
+    gs.droids[0].energy = gs.droids[0].energy_max = 10;
     gs.party_x = gs.party_y = 10;
     MapCell *target = &gs.levels[0].cells[10][11];
     target->type = CELL_FLOOR;
@@ -2713,6 +2722,7 @@ static void test_live_steps_without_gm_provenance(void) {
     target->flags = 0u;
     gs.captive_runtime_active = 1u;
     assert(captive_droid_connect_chip(&gs.droids[0], 0, "TEST"));
+    gs.droids[0].energy = gs.droids[0].energy_max = 10;
     target->captive_code = 0x2Eu;
     assert(!game_state_can_move_party(&gs, 1, 0));
     target->captive_code = 0x20u;
@@ -2771,6 +2781,7 @@ static void test_captive_openable_door_exit(void) {
     /* A live marker remains after opening and prevents entry until cleared. */
     gs->captive_runtime_active = 1u;
     assert(captive_droid_connect_chip(&gs->droids[0], 0, "TEST"));
+    gs->droids[0].energy = gs->droids[0].energy_max = 10;
     door->type = CELL_DOOR;
     door->flags |= 0x80u;
     assert(!game_state_can_enter_after_opening_door(gs, 1, 0));
