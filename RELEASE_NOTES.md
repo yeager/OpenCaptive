@@ -28,7 +28,7 @@
 - **(Captive)** Removed the remaining local landing timer that started a dungeon
   without CAPPO confirming arrival or supplying the original GM parameters.
 
-## v1.1.186 (2026-12-18)
+## v1.1.187 (2026-12-18)
 
 ### Added
 

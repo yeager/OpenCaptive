@@ -204,7 +204,7 @@ jobs:
         if: ${{ hashFiles('opencaptive-x86_64.AppImage') != '' }}
 
   build-macos:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v6
       - name: Install dependencies
@@ -393,7 +393,7 @@ jobs:
           path: installer/OpenCaptive-*.exe
 
   build-ios:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v6
       - name: Install tools
