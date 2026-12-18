@@ -3266,6 +3266,7 @@ static bool captive_native_can_pass_iris(GameState *gs, int dx, int dy) {
     if (!captive_iris_is_locked(cell->type) || !cell->captive_iris_index ||
         cell->captive_iris_index > 24u) return false;
     MapCell original = *cell;
+    CaptiveStepRecords original_records = gs->captive_step_records;
     unsigned index = cell->captive_iris_index - 1u;
     uint16_t record = (uint16_t)(((index & 15u) << 12u) | (index >> 4u));
     uint8_t sequence[4];
@@ -3273,9 +3274,19 @@ static bool captive_native_can_pass_iris(GameState *gs, int dx, int dy) {
     cell->type = CELL_IRIS_LOCKED_0;
     for (unsigned i = 0u; opened && i < 4u; ++i)
         opened = captive_iris_press(cell, sequence[i]);
+    if (opened && captive_iris_is_open(cell->type)) {
+        uint16_t position = (uint16_t)((y << 8) | x);
+        captive_iris_apply_open(cell, &gs->captive_step_records, position);
+        /* Planning asks whether the passage can open after its animation. */
+        for (unsigned i = 0u; i < 4u; ++i)
+            if (gs->captive_step_records.code_50[i].position == position &&
+                gs->captive_step_records.code_50[i].state < 2u)
+                gs->captive_step_records.code_50[i].state = 2u;
+    }
     bool passable = opened && captive_iris_is_open(cell->type) &&
         game_state_can_move_party(gs, dx, dy);
     *cell = original;
+    gs->captive_step_records = original_records;
     return passable;
 }
 
@@ -4692,6 +4703,8 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                         captive_native_iris_click(walk, canvas_x, canvas_y, x, y, sequence[i],
                                                   &accepted) && accepted;
                 }
+                if (ok && live_walk)
+                    ok = captive_replay_setup_wait(walk, walk_bridge, &creatures, 2u);
                 if (ok) ++opened;
             } else if (game_state_captive_open_door(walk)) ++opened;
             else ok = false;
@@ -7040,6 +7053,15 @@ static bool captive_check_first_base_walk(const GameState *gs,
                             &replayed->levels[0].cells[iris_y][iris_x], sizeof(MapCell)) == 0;
             }
         }
+    }
+    if (ok) {
+        /* This static walkthrough advances the panel animation without
+         * advancing unrelated actors. The live walk uses full ticks. */
+        for (unsigned tick = 0u; tick < 2u; ++tick)
+            for (unsigned i = 0u; i < 4u; ++i) {
+                captive_step_record_50_idle_tick(&walk->captive_step_records.code_50[i]);
+                captive_step_record_50_idle_tick(&replayed->captive_step_records.code_50[i]);
+            }
     }
     free(replayed);
     int entry_dx = iris_x - walk->party_x, entry_dy = iris_y - walk->party_y;

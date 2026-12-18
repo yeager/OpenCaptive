@@ -36,6 +36,9 @@ bool captive_iris_press(MapCell *cell, unsigned corner);
 bool captive_iris_press_code(MapCell *cell, unsigned corner,
                              const uint8_t sequence[4]);
 
+/* Apply CAPPO's redraw record when a live panel opens. */
+void captive_iris_apply_open(MapCell *cell, CaptiveStepRecords *records, uint16_t position);
+
 /* Apply a panel input to the current level without closing the iris around
  * the party. An occupied iris must remain passable for saving and movement. */
 bool captive_iris_press_at(GameState *gs, int x, int y, unsigned corner);

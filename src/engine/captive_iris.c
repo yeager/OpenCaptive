@@ -168,6 +168,27 @@ bool captive_iris_press(MapCell *cell, unsigned corner) {
            captive_iris_press_code(cell, corner, sequence);
 }
 
+void captive_iris_apply_open(MapCell *cell, CaptiveStepRecords *records, uint16_t position) {
+    if (!cell || !records || !records->valid || !captive_iris_is_open(cell->type) ||
+        (position & 255u) >= MAP_WIDTH || (position >> 8u) >= MAP_HEIGHT) return;
+    uint8_t raw = (uint8_t)((cell->captive_code & 0x7fu) | (cell->flags & 0x80u));
+    if ((raw & 0x7fu) != 0x44u && (raw & 0x7fu) != 0x4cu) return;
+    /* CAPPO 74E4 first checks both position banks. A new entry uses the
+     * first 50h record and sets bit 4 on the displayed map byte. */
+    for (unsigned i = 0u; i < 4u; ++i)
+        if (records->code_50[i].position == position ||
+            records->code_1b[i].position == position) return;
+    records->code_50[0] = (CaptiveStepRecord){position, 0u, (uint8_t)((raw & 15u) | 0x10u)};
+    cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) | ((raw | 0x10u) & 0x7fu));
+}
+
+static void iris_apply_live_open(GameState *gs, MapCell *cell, int x, int y, bool was_open) {
+    if (!gs->captive_runtime_active || was_open || !captive_iris_is_open(cell->type)) return;
+    uint8_t before = cell->captive_code;
+    captive_iris_apply_open(cell, &gs->captive_step_records, (uint16_t)((y << 8) | x));
+    if (before != cell->captive_code) gs->captive_runtime.map_carved = true;
+}
+
 static MapCell *iris_cell_at(GameState *gs, int x, int y) {
     if (!gs || gs->current_level < 0 || gs->current_level >= gs->num_levels ||
         gs->current_level >= MAX_LEVELS || x < 0 || x >= MAP_WIDTH ||
@@ -179,10 +200,20 @@ static MapCell *iris_cell_at(GameState *gs, int x, int y) {
 }
 
 bool captive_iris_press_at(GameState *gs, int x, int y, unsigned corner) {
-    return captive_iris_press(iris_cell_at(gs, x, y), corner);
+    MapCell *cell = iris_cell_at(gs, x, y);
+    if (!cell) return false;
+    bool was_open = captive_iris_is_open(cell->type);
+    bool accepted = captive_iris_press(cell, corner);
+    iris_apply_live_open(gs, cell, x, y, was_open);
+    return accepted;
 }
 
 bool captive_iris_press_code_at(GameState *gs, int x, int y, unsigned corner,
                                 const uint8_t sequence[4]) {
-    return captive_iris_press_code(iris_cell_at(gs, x, y), corner, sequence);
+    MapCell *cell = iris_cell_at(gs, x, y);
+    if (!cell) return false;
+    bool was_open = captive_iris_is_open(cell->type);
+    bool accepted = captive_iris_press_code(cell, corner, sequence);
+    iris_apply_live_open(gs, cell, x, y, was_open);
+    return accepted;
 }

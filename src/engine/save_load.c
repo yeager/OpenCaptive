@@ -1299,6 +1299,9 @@ static bool valid_gm_source_metadata(const MapCell *cell, bool carving) {
          current == (baseline | 4u) && cell->type == CELL_FLOOR) ||
         ((baseline & 0x7Eu) == 0x22u && current == baseline - 2u &&
          cell->type == CELL_FLOOR) ||
+        (carving && (baseline == 0x44u || baseline == 0x4cu) &&
+         current == (baseline | 0x10u) && cell->captive_iris_index &&
+         (captive_iris_is_open(cell->type) || captive_iris_is_locked(cell->type))) ||
         (carving && (current == 0x26u ||
          ((baseline & 0x7Eu) == 0x28u && current == baseline - 2u) ||
          (baseline == 0x1Bu && current == 0x20u) ||

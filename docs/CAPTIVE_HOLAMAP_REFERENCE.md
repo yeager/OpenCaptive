@@ -1472,25 +1472,20 @@ classifier alone and does not establish how opening an iris changes CAPPO's map.
 
 ### Iris interaction and movement evidence
 
-The local iris press oracle now checks the entire synthetic map after each
-press, including the redraw lookup. Across 24,576 transitions it found no map
-byte changes. The native panel state likewise leaves the cell code and marker
-unchanged.
+The press oracle relocates CAPPO's data-segment switch at 2316 and runs the
+74E4 continuation to its return. The earlier probe stopped before this
+continuation and missed its map changes. On a new activation, CAPPO sets bit
+4 of the panel cell and creates a 50h position record. The native interaction
+now applies both changes. Movement waits until the record permits entry.
+The oracle compares the map and both position banks across 24,576 synthetic
+presses, including 44h and 4Ch cells and both marker states.
 
 `tools/verify_captive_iris_passage.py LOCAL_CAPPO_EXE` checks the player
-movement continuation with synthetic iris cells in three dungeon modes, four
-directions and both marker states. All 48 cases return zero through the blocked
-interaction branch. The continuation executes with audio disabled and without
-intercepting its effect calls. The map remains unchanged in these synthetic
-cases. Live graphics, audio and campaign state remain unverified.
-
-The current native first-base walkthrough treats an opened panel as passable.
-That behavior remains a compatibility assumption and conflicts with the
-isolated movement gate above. Removing the bypass made the native first-base
-waypoint unreachable in the route audit. The next verification must establish
-the live interaction or map transition that permits reaching the waypoint
-before replacing the walkthrough. The passing walkthrough alone cannot prove
-original campaign parity.
+movement continuation with unmodified synthetic iris cells in three dungeon
+modes, four directions and both marker states. All 384 cases return zero
+through the blocked interaction branch. Activated cells have a different raw
+code and are governed by the position record. The first-base live walk
+advances two ticks after activation before entering.
 
 ### Directional edges during dungeon movement
 
@@ -1508,13 +1503,9 @@ campaign parity.
 
 ### Iris collision in the active dungeon
 
-The active phase-three dungeon now rejects raw 40h–4Fh cells even when
-their separate iris record is open. The local CAPPO continuation rejects all
-384 combinations of these codes, three modes, four directions and both
-marker states. The phase-one setup compatibility path still permits an open
-iris, so the first-base walkthrough remains an unverified approximation.
-The original interaction or transition that makes the setup waypoint
-reachable remains to be established.
+The active phase-three dungeon rejects unmodified 40h–4Fh cells. Panel
+activation changes 44h to 54h or 4Ch to 5Ch and installs a timed record.
+The phase-one movement gate checks this record as well.
 
 ### Special steps in the active dungeon
 

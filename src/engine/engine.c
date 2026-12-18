@@ -528,7 +528,6 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
             (captive_is_door_code(raw) || captive_is_open_door_code(raw))) return true;
         if (destination == CELL_DOOR || destination == CELL_DOOR_LOCKED ||
             captive_iris_is_locked(destination)) return false;
-        if (captive_iris_is_open(destination)) return true;
         if (value != 0x1bu && !(value >= 0x50u && value <= 0x5fu)) {
             uint8_t feature = value & 0x7eu;
             if (feature == 0x20u || feature == 0x60u || feature == 0x1eu) return true;

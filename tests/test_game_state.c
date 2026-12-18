@@ -256,6 +256,26 @@ static void test_first_base_iris_native_sequence(void) {
     assert(captive_iris_press_at(gs, 3, 4, 0));
     assert(captive_iris_is_locked(iris->type));
     assert(!captive_iris_press_at(gs, -1, 4, 0));
+    gs->captive_runtime_active = 1u;
+    captive_step_records_init(&gs->captive_step_records);
+    iris->captive_code = 0x4cu;
+    iris->flags = 0x80u;
+    iris->captive_iris_index = 1u;
+    iris->type = CELL_IRIS_LOCKED_0;
+    uint8_t sequence[4];
+    assert(captive_iris_sequence_from_record(0u, sequence));
+    for (unsigned i = 0u; i < 4u; ++i)
+        assert(captive_iris_press_at(gs, 3, 4, sequence[i]));
+    assert(iris->captive_code == 0x5cu && iris->flags == 0x80u);
+    assert(gs->captive_runtime.map_carved);
+    assert(gs->captive_step_records.code_50[0].position == 0x0403u);
+    assert(gs->captive_step_records.code_50[0].flags == 0x1cu);
+    assert(captive_step_record_blocks(iris->captive_code, 0x0403u,
+                                      gs->captive_step_records.code_50));
+    for (unsigned i = 0u; i < 2u; ++i)
+        captive_step_record_50_idle_tick(&gs->captive_step_records.code_50[0]);
+    assert(!captive_step_record_blocks(iris->captive_code, 0x0403u,
+                                       gs->captive_step_records.code_50));
     free(gs);
 }
 
