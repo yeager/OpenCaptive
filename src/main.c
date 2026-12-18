@@ -11304,6 +11304,37 @@ int main(int argc, char *argv[]) {
                     gs.droids[i].energy = captive_flow_saved_energy[i];
                     gs.droids[i].energy_max = captive_flow_saved_energy_max[i];
                 }
+                if (getenv("OPEN_CAPTIVE_ISOLATED_FLOW_CHECK")) {
+                    char path[SAVE_DIRECTORY_MAX + 64];
+                    int previous = quicksave_slot;
+                    if (!save_path_for_write(app_save_directory, "opencaptive_slot8.sav",
+                                             path, sizeof(path)) || !SDL_CreateDirectory(path)) {
+                        running = false; exit_status = 1; break;
+                    }
+                    captive_dialog_previous_slot = previous;
+                    quicksave_slot = 8;
+                    SDL_Event save = {0};
+                    save.type = SDL_EVENT_KEY_DOWN;
+                    save.key.key = SDLK_F5;
+                    game_handle_input(&gs, &save, &automap_state);
+                    bool removed = SDL_RemovePath(path);
+                    if (!removed || quicksave_slot != previous ||
+                        captive_dialog_previous_slot != -2 || gs.mode != STATE_GAME) {
+                        fprintf(stderr, "Failed dungeon save changed the quick slot or mode\n");
+                        running = false; exit_status = 1; break;
+                    }
+                    captive_dialog_previous_slot = previous;
+                    quicksave_slot = 8;
+                    game_handle_input(&gs, &save, &automap_state);
+                    bool written = save_game_is_captive(path);
+                    bool selected = quicksave_slot == 8 && captive_dialog_previous_slot == -2;
+                    bool cleaned = written && remove(path) == 0;
+                    quicksave_slot = previous;
+                    if (!cleaned || !selected || gs.mode != STATE_GAME) {
+                        fprintf(stderr, "Successful dungeon save did not select its slot\n");
+                        running = false; exit_status = 1; break;
+                    }
+                }
                 captive_flow_check_stage = 4u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 4u &&
