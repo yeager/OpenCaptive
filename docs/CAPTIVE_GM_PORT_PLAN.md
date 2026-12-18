@@ -2008,3 +2008,9 @@ check zooms in both directions during flight and checks the route is retained.
 Save and load validation rejects transit checkpoints whose remaining distance
 exceeds the initial vector magnitude, and magnitudes outside the signed-word
 range. Completed legs retain their underflow sentinel until the next leg.
+
+### Native startup handoff
+
+The new-game menu prepares the holomap before entering the loading state.
+Loading preserves that prepared presentation and resumes its explicit target.
+The SDL flow check verifies the new-game target and empty dungeon state.

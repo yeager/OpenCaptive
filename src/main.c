@@ -10130,6 +10130,11 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 1u &&
                        gs.mode == STATE_HOLAMAP) {
+                if (fade_target != STATE_HOLAMAP || gs.game_type != GAME_CAPTIVE ||
+                    gs.num_levels != 0) {
+                    fprintf(stderr, "Native new game did not prepare the holomap destination\n");
+                    running = false; exit_status = 1; break;
+                }
                 const SDL_Keycode keys[] = {SDLK_H};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 140u;
@@ -13307,6 +13312,7 @@ int main(int argc, char *argv[]) {
                             /* Starting from mission 1 resets the holomap
                              * view after binding its decoded points. */
                             captive_reset_session_presentation();
+                            gs.mode = STATE_HOLAMAP;
                             captive_holamap_reset(&gs);
                             /* Captive renders natively, reading its assets
                              * directly from the archive (zip/ADF/ISO) via the
@@ -16173,13 +16179,10 @@ int main(int argc, char *argv[]) {
                 break;
 
             case STATE_LOADING:
-                /* Loading is used by Liberation's verified presentation
-                 * pipeline. Captive enters through its real ANM and CAPPO
-                 * checkpoints; do not paint a generated starfield or status
-                 * copy into that runtime. */
+                /* Captive's destination is prepared before loading. Preserve
+                 * that presentation instead of resetting it a second time. */
                 if (gs.game_type == GAME_CAPTIVE) {
-                    captive_holamap_reset(&gs);
-                    gs.mode = STATE_HOLAMAP;
+                    gs.mode = fade_target;
                     break;
                 }
                 memset(framebuffer, 0, sizeof(framebuffer));
