@@ -110,7 +110,7 @@ int main(void) {
         SDLK_A, SDLK_KP_7, SDLK_D, SDLK_KP_9,
         SDLK_PERIOD, SDLK_KP_3, SDLK_COMMA, SDLK_KP_1
     };
-    const uint8_t expected[] = {1, 1, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 6, 6,
+    const uint8_t expected[] = {1, 1, 2, 2, 3, 3, 3, 4, 4, 4, 5, 21, 6, 22,
                                 16, 19, 17, 20};
     for (size_t i = 0; i < sizeof(expected) / sizeof(expected[0]); ++i) {
         uint8_t action = 0, roundtrip = 0;
@@ -123,6 +123,8 @@ int main(void) {
     assert(captive_replay_decode_key(17) == SDLK_COMMA);
     assert(captive_replay_decode_key(19) == SDLK_KP_3);
     assert(captive_replay_decode_key(20) == SDLK_KP_1);
+    assert(captive_replay_decode_key(21) == SDLK_KP_7);
+    assert(captive_replay_decode_key(22) == SDLK_KP_9);
     assert(captive_replay_decode_key(255) == SDLK_UNKNOWN);
     assert(!captive_replay_encode_key(SDLK_F5, &(uint8_t){0}));
     for (int y = CAPTIVE_VIEWPORT_Y; y < CAPTIVE_VIEWPORT_Y + CAPTIVE_VIEWPORT_HEIGHT; ++y) {

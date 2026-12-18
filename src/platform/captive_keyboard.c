@@ -158,8 +158,8 @@ bool captive_replay_encode_key(SDL_Keycode key, uint8_t *action) {
         case SDLK_S: case SDLK_DOWN: case SDLK_KP_2: *action = 2; return true;
         case SDLK_Q: case SDLK_KP_4: *action = 3; return true;
         case SDLK_E: case SDLK_KP_6: *action = 4; return true;
-        case SDLK_A: case SDLK_KP_7: *action = 5; return true;
-        case SDLK_D: case SDLK_KP_9: *action = 6; return true;
+        case SDLK_A: *action = 5; return true;
+        case SDLK_D: *action = 6; return true;
         case SDLK_M: *action = 7; return true;
         case SDLK_I: *action = 8; return true;
         case SDLK_T: *action = 9; return true;
@@ -176,6 +176,8 @@ bool captive_replay_encode_key(SDL_Keycode key, uint8_t *action) {
         case SDLK_H: *action = 18; return true;
         case SDLK_KP_3: *action = 19; return true;
         case SDLK_KP_1: *action = 20; return true;
+        case SDLK_KP_7: *action = 21; return true;
+        case SDLK_KP_9: *action = 22; return true;
         default: return false;
     }
 }
@@ -184,7 +186,8 @@ SDL_Keycode captive_replay_decode_key(uint8_t action) {
     static const SDL_Keycode keys[] = {
         SDLK_UNKNOWN, SDLK_W, SDLK_S, SDLK_Q, SDLK_E, SDLK_A, SDLK_D,
         SDLK_M, SDLK_I, SDLK_T, SDLK_1, SDLK_2, SDLK_3, SDLK_4,
-        SDLK_SPACE, SDLK_F, SDLK_PERIOD, SDLK_COMMA, SDLK_H, SDLK_KP_3, SDLK_KP_1
+        SDLK_SPACE, SDLK_F, SDLK_PERIOD, SDLK_COMMA, SDLK_H, SDLK_KP_3, SDLK_KP_1,
+        SDLK_KP_7, SDLK_KP_9
     };
     return action < sizeof(keys) / sizeof(keys[0]) ? keys[action] : SDLK_UNKNOWN;
 }
