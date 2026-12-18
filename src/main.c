@@ -8280,6 +8280,56 @@ static void captive_draw_navigation_panel_line(uint32_t *fb, int y, const char *
                      (32 + 176 - length * 6) / 2, y, line, color, 1);
 }
 
+/* The native view has no original control-bank bitmap. Keep the visible
+ * buttons aligned with the same hit targets used by the input dispatcher. */
+static void captive_draw_native_navigation_controls(uint32_t *fb, bool orbit, bool land) {
+    static const struct {
+        int x, y;
+        CaptiveNavigationAction action;
+        const char *label;
+    } buttons[] = {
+        {193, 65, CAPTIVE_NAV_ACTION_ORBIT, "7"},
+        {242, 65, CAPTIVE_NAV_ACTION_LAND, "9"},
+        {218, 65, CAPTIVE_NAV_ACTION_UP, "8"},
+        {193, 85, CAPTIVE_NAV_ACTION_LEFT, "4"},
+        {218, 85, CAPTIVE_NAV_ACTION_PYRAMID, "5"},
+        {242, 85, CAPTIVE_NAV_ACTION_RIGHT, "6"},
+        {193, 105, CAPTIVE_NAV_ACTION_ZOOM_OUT, "1"},
+        {218, 105, CAPTIVE_NAV_ACTION_DOWN, "2"},
+        {242, 105, CAPTIVE_NAV_ACTION_ZOOM_IN, "3"},
+    };
+    if (!fb) return;
+    draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                     185, 45, _("NAV CONTROLS"), 0xffccccccu, 1);
+    for (size_t i = 0u; i < sizeof(buttons) / sizeof(buttons[0]); ++i) {
+        bool enabled = (buttons[i].action != CAPTIVE_NAV_ACTION_ORBIT || orbit) &&
+                       (buttons[i].action != CAPTIVE_NAV_ACTION_LAND || land);
+        uint32_t border = enabled ? 0xff887722u : 0xff404040u;
+        uint32_t ink = enabled ? 0xffffff44u : 0xff777777u;
+        for (int y = 0; y < 18; ++y)
+            for (int x = 0; x < 18; ++x)
+                fb[(buttons[i].y + y) * CAPTIVE_ORIGINAL_WIDTH + buttons[i].x + x] =
+                    x == 0 || y == 0 || x == 17 || y == 17 ? border : 0xff181818u;
+        draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                         buttons[i].x + 6, buttons[i].y + 5, buttons[i].label, ink, 1);
+    }
+    /* Match the disk shortcut's 24 by 20 canvas hit target. */
+    for (int y = 0; y < 20; ++y)
+        for (int x = 0; x < 24; ++x)
+            fb[(104 + y) * CAPTIVE_ORIGINAL_WIDTH + 264 + x] =
+                x == 0 || y == 0 || x == 23 || y == 19 ? 0xff887722u : 0xff181818u;
+    for (int y = 0; y < 14; ++y)
+        for (int x = 0; x < 14; ++x)
+            if (y == 0 || y == 13 || x == 0 || x == 13 ||
+                (y >= 8 && y <= 11 && x >= 3 && x <= 10) ||
+                (y <= 4 && x >= 4 && x <= 9))
+                fb[(107 + y) * CAPTIVE_ORIGINAL_WIDTH + 269 + x] = 0xffffff44u;
+    draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                     183, 140, _("7 Orbit  9 Land"), 0xffccccccu, 1);
+    draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                     183, 150, _("1/3 Zoom 5 Center"), 0xffccccccu, 1);
+}
+
 static bool captive_navigation_panel_layout_check(void) {
     static uint32_t pixels[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
     memset(pixels, 0, sizeof(pixels));
@@ -8298,7 +8348,25 @@ static bool captive_navigation_panel_layout_check(void) {
             }
         }
     }
-    return rows[0] && rows[1] && rows[2];
+    if (!rows[0] || !rows[1] || !rows[2]) return false;
+    memset(pixels, 0, sizeof(pixels));
+    captive_draw_native_navigation_controls(pixels, true, true);
+    static const int centers[][2] = {
+        {202, 74}, {251, 74}, {227, 74}, {202, 94}, {227, 94},
+        {251, 94}, {202, 114}, {227, 114}, {251, 114}
+    };
+    static const CaptiveNavigationAction actions[] = {
+        CAPTIVE_NAV_ACTION_ORBIT, CAPTIVE_NAV_ACTION_LAND, CAPTIVE_NAV_ACTION_UP,
+        CAPTIVE_NAV_ACTION_LEFT, CAPTIVE_NAV_ACTION_PYRAMID, CAPTIVE_NAV_ACTION_RIGHT,
+        CAPTIVE_NAV_ACTION_ZOOM_OUT, CAPTIVE_NAV_ACTION_DOWN, CAPTIVE_NAV_ACTION_ZOOM_IN
+    };
+    for (size_t i = 0u; i < sizeof(actions) / sizeof(actions[0]); ++i) {
+        int x = centers[i][0], y = centers[i][1];
+        if (captive_navigation_action_at(x, y) != actions[i] ||
+            pixels[y * CAPTIVE_ORIGINAL_WIDTH + x - 9] != 0xff887722u) return false;
+    }
+    return pixels[104 * CAPTIVE_ORIGINAL_WIDTH + 264] == 0xff887722u &&
+           pixels[107 * CAPTIVE_ORIGINAL_WIDTH + 269] == 0xffffff44u;
 }
 
 static bool captive_selected_planet_detail(char *detail, size_t size) {
@@ -17118,17 +17186,9 @@ int main(int argc, char *argv[]) {
                         NULL, framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                 if (!captive_live_session_active && !captive_holamap_reference) {
                     draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                        CAPTIVE_ORIGINAL_HEIGHT, 160, 45, _("NAVIGATION"), 0xffccccccu, 1);
-                    draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                        CAPTIVE_ORIGINAL_HEIGHT, 160, 65, _("Arrows: pan"), 0xffccccccu, 1);
-                    draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                        CAPTIVE_ORIGINAL_HEIGHT, 160, 80, _("Zoom: KP 1/3"), 0xffccccccu, 1);
-                    draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                        CAPTIVE_ORIGINAL_HEIGHT, 160, 95,
+                        CAPTIVE_ORIGINAL_HEIGHT, 183, 161,
                         captive_probe_dungeon_overlay ? _("Space: drop") : _("Tab: select"), 0xffccccccu, 1);
-                    draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                        CAPTIVE_ORIGINAL_HEIGHT, 160, 110,
-                        captive_probe_dungeon_overlay ? _("Esc: dungeon") : _("KP 7: orbit"), 0xffccccccu, 1);
+                    captive_draw_native_navigation_controls(framebuffer, true, false);
                     if (!captive_probe_dungeon_overlay) captive_draw_native_route_hint(framebuffer);
                 }
                 if (!captive_live_session_active && captive_native_reveal.active)
@@ -17183,6 +17243,8 @@ int main(int argc, char *argv[]) {
                         holamap_render_flight_markers(&captive_holamap, &captive_flight_style,
                             &captive_native_flight, framebuffer,
                             CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                        if (!captive_holamap_reference)
+                            captive_draw_native_navigation_controls(framebuffer, false, false);
                         draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                                          CAPTIVE_ORIGINAL_HEIGHT, 64, 179,
                                          "FLIGHT PATH SET", 0xFF00FF00, 1);
@@ -17207,14 +17269,9 @@ int main(int argc, char *argv[]) {
                     (void)captive_render_native_orbit(framebuffer,
                         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                     if (!captive_orbit_reference) {
+                        captive_draw_native_navigation_controls(framebuffer, true, true);
                         draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                            CAPTIVE_ORIGINAL_HEIGHT, 160, 45, _("ORBIT"), 0xffccccccu, 1);
-                        draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                            CAPTIVE_ORIGINAL_HEIGHT, 160, 65, _("Arrows: pan"), 0xffccccccu, 1);
-                        draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                            CAPTIVE_ORIGINAL_HEIGHT, 160, 80, _("L: find route"), 0xffccccccu, 1);
-                        draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                            CAPTIVE_ORIGINAL_HEIGHT, 160, 95, _("Tab: browse  O: orbit"), 0xffccccccu, 1);
+                            CAPTIVE_ORIGINAL_HEIGHT, 183, 161, _("L: find  Tab: browse"), 0xffccccccu, 1);
                         captive_draw_native_route_hint(framebuffer);
                     }
                     /* Use the same gate as the LAND input path. */

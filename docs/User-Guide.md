@@ -257,6 +257,9 @@ Mouse turns are included in native input replays.
 
 On the native holomap, in orbit or in the dungeon, right-click the disk icon
 to open the save dialog.
+Without a reference frame, the native navigation view draws its own numbered
+control buttons and disk icon. Click the buttons or use the corresponding
+keypad keys. Dimmed buttons are unavailable in the current view.
 Left-click it to open the load dialog. Use the arrow keys, mouse wheel, number
 keys 1–9 or 0 for slot 10, or click a slot. Home selects Quick Save.
 Press Enter or click OK. Escape or right-click cancels. Available save
