@@ -245,6 +245,16 @@ int main(void) {
            0xFF1A1020);
     assert(menu_pixels[(card_y + 60) * MENU_WIDTH + card_x + 100] !=
            0xFF1A1020);
+    /* Preserve both outer rows of square artwork. The cover must not crop
+       away titles or other content at the image edges. */
+    static uint32_t square_card[4] = {
+        0xFF0000FF, 0xFF0000FF, 0xFFFF0000, 0xFFFF0000
+    };
+    menu.captive_img = square_card;
+    menu.captive_img_w = menu.captive_img_h = 2;
+    start_menu_render(&menu, menu_pixels, MENU_WIDTH, MENU_HEIGHT);
+    assert(menu_pixels[(card_y + 4) * MENU_WIDTH + card_x + 100] == 0xFFFF0000);
+    assert(menu_pixels[(card_y + 295) * MENU_WIDTH + card_x + 100] == 0xFF0000FF);
     menu.captive_img = NULL;
     menu.captive_img_w = menu.captive_img_h = 0;
 
