@@ -372,6 +372,22 @@ static void test_generated_navigation_labels(void) {
     assert(!captive_navigation_label_generate(&tables, 0, 0x96, label));
 }
 
+static void test_cursor_coordinate_labels(void) {
+    char label[10];
+    assert(captive_navigation_cursor_label(72u, 56u, 0u, label));
+    assert(strcmp(label, "000W-000N") == 0);
+    assert(captive_navigation_cursor_label(596u, 4684u, 0u, label));
+    assert(strcmp(label, "008W-072N") == 0);
+    assert(captive_navigation_cursor_label(8u, (uint16_t)(56 - 128), 0u, label));
+    assert(strcmp(label, "001E-002S") == 0);
+    assert(captive_navigation_cursor_label(73u, 55u, 6u, label));
+    assert(strcmp(label, "001W-001S") == 0);
+    assert(captive_navigation_cursor_label(20072u, 56u, 0u, label));
+    assert(strcmp(label, "160W-000N") == 0);
+    assert(!captive_navigation_cursor_label(0u, 0u, 9u, label));
+    assert(!captive_navigation_cursor_label(0u, 0u, 0u, NULL));
+}
+
 static void test_fixed_point_delta_uses_32_bit_wrap_and_borrow(void) {
     uint32_t coordinate = 0x00008000u;
     captive_navigation_subtract_fixed_delta(&coordinate, 0x00010000u);
@@ -1026,6 +1042,7 @@ int main(int argc, char **argv) {
     test_original_visual_scans();
     test_mouse_motion_quantization();
     test_generated_navigation_labels();
+    test_cursor_coordinate_labels();
     test_fixed_point_delta_uses_32_bit_wrap_and_borrow();
     test_authentic_transit_step_scheduler();
     test_authentic_direction_quantizer_shape();

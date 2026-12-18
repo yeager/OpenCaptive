@@ -14518,6 +14518,13 @@ int main(int argc, char *argv[]) {
                                           0xFFFFFF44u, 1);
                         }
                     }
+                    char coordinates[10];
+                    if (captive_navigation_cursor_label(captive_holamap.navigation.x,
+                            captive_holamap.navigation.y, captive_holamap.navigation.scale,
+                            coordinates))
+                        draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                                      CAPTIVE_ORIGINAL_HEIGHT, 168, coordinates,
+                                      0xFFFFFF44u, 1);
                     draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                                   CAPTIVE_ORIGINAL_HEIGHT, 190, label,
                                   0xFFFFFF44u, 1);

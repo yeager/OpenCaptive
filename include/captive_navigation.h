@@ -12,6 +12,11 @@
 #define CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT 26u
 #define CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT 150u
 
+/* Format the map cursor in CAPPO's three-digit west/east and north/south
+ * units. The coordinates are the raw navigation offsets at the given scale. */
+bool captive_navigation_cursor_label(uint16_t x, uint16_t y, uint16_t scale,
+                                      char output[10]);
+
 static inline bool captive_navigation_symbol_gate_valid(uint8_t mode, uint16_t limit) {
     return (mode == 0u && limit == 0x95u) ||
            (mode == 0xFFu && (limit == 0x97u || limit == 0x1Fu || limit == 0x96u));

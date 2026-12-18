@@ -1705,3 +1705,12 @@ extension 18 and portable save version 10 store the permutation, validate
 it on load, and default older saves to the initial order. SDL flow checks
 exercise swaps in both directions. The original CAPPO interaction uses its
 own control bank, so the drag gesture is an input adaptation.
+
+### Native orbit cursor coordinates
+
+The orbit status area now displays the map cursor in west/east and
+north/south units. CAPPO's D50B/D521 word shift and clamp and D1DD
+three-digit conversion determine the values. The native display uses the
+cursor coordinates consistently, including when a landing marker is selected.
+The original selected-marker display can use a separate screen-position
+adjustment, which remains to be verified for boundary cases.
