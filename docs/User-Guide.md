@@ -261,6 +261,8 @@ keys 1–9 or 0 for slot 10, or click a slot. Home selects Quick Save.
 Press Enter or click OK. Escape or right-click cancels. Available save
 previews appear in the dialog. F5 and F9 still operate on the selected slot
 directly. Saving to an occupied slot asks for confirmation in the dialog.
+If saving or loading from the dialog fails, the previous quick slot remains
+selected.
 The dialog uses OpenCaptive's save format and layout. The original
 CAPPO dialog and exact mouse bounds remain unverified.
 

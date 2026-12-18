@@ -75,10 +75,10 @@
 
 /* A negative slot denotes the unnumbered save. */
 static int quicksave_slot = -1;
-/* A dialog selection becomes the quick slot only after a successful load. */
+/* A dialog selection becomes the quick slot only after successful I/O. */
 static int captive_dialog_previous_slot = -2;
 
-static void captive_finish_dialog_load(bool success) {
+static void captive_finish_dialog_io(bool success) {
     if (captive_dialog_previous_slot == -2) return;
     if (!success) quicksave_slot = captive_dialog_previous_slot;
     captive_dialog_previous_slot = -2;
@@ -3304,7 +3304,7 @@ static void captive_navigation_quick_io(GameState *gs, CreatureList *creatures,
           captive_save_holomap(gs, path)
         : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
           load_game(gs, creatures, puzzles, path);
-    if (!saving) captive_finish_dialog_load(ok);
+    captive_finish_dialog_io(ok);
     if (ok && !saving)
         restore_loaded_game_presentation(gs, creatures, puzzles, automap);
     if (ok && !saving) captive_show_loaded_notice(gs);
@@ -8605,10 +8605,12 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                     gs->game_type == GAME_CAPTIVE && gs->mode == STATE_PAUSE
                         ? pause_background : framebuffer,
                     CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT)) {
+                captive_finish_dialog_io(false);
                 fprintf(stderr, "Could not write Captive save\n");
                 captive_show_notice(_("Could not save game"), 0xFFFF4444);
                 return;
             }
+            captive_finish_dialog_io(true);
             captive_show_notice(_("Game saved"), 0xFFFFFF44);
             if (custom_feat_ptr && custom_feat_ptr->cross_save) {
                 if (numbered)
@@ -8636,7 +8638,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 snprintf(leaf, sizeof(leaf), "opencaptive.sav");
             bool loaded = save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
                 load_game(gs, &creatures, &puzzles, path);
-            captive_finish_dialog_load(loaded);
+            captive_finish_dialog_io(loaded);
             if (!loaded) {
                 fprintf(stderr, "Could not load Captive save\n");
                 captive_show_notice(_("Could not load game"), 0xFFFF4444);
@@ -10218,6 +10220,21 @@ int main(int argc, char *argv[]) {
                     if (quicksave_slot != previous || captive_dialog_previous_slot != -2 ||
                         gs.mode != STATE_HOLAMAP) {
                         fprintf(stderr, "Failed load changed the quick slot or game mode\n");
+                        running = false; exit_status = 1; break;
+                    }
+                    /* A directory at the destination forces the save replacement
+                     * to fail without affecting any real profile. */
+                    if (!SDL_CreateDirectory(path)) {
+                        running = false; exit_status = 1; break;
+                    }
+                    captive_dialog_previous_slot = previous;
+                    quicksave_slot = 9;
+                    captive_navigation_quick_io(&gs, &creatures, &puzzles,
+                                                 &automap_state, true);
+                    bool removed = SDL_RemovePath(path);
+                    if (!removed || quicksave_slot != previous ||
+                        captive_dialog_previous_slot != -2 || gs.mode != STATE_HOLAMAP) {
+                        fprintf(stderr, "Failed save changed the quick slot or game mode\n");
                         running = false; exit_status = 1; break;
                     }
                 }
@@ -12747,8 +12764,7 @@ int main(int argc, char *argv[]) {
                 memcpy(framebuffer, captive_disk_dialog.background,
                        sizeof(captive_disk_dialog.background));
                 if (cancel) continue;
-                if (!captive_disk_dialog.saving)
-                    captive_dialog_previous_slot = quicksave_slot;
+                captive_dialog_previous_slot = quicksave_slot;
                 quicksave_slot = captive_disk_dialog.slot;
                 SDL_Event key = {0};
                 key.type = SDL_EVENT_KEY_DOWN;
@@ -14006,7 +14022,7 @@ int main(int argc, char *argv[]) {
                               captive_save_holomap(&gs, path)
                             : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
                               load_game(&gs, &creatures, &puzzles, path);
-                        if (!saving) captive_finish_dialog_load(ok);
+                        captive_finish_dialog_io(ok);
                         if (ok && !saving) {
                             restore_loaded_game_presentation(&gs, &creatures, &puzzles, &automap_state);
                         }
