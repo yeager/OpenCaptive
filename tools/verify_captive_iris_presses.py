@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Compare native iris presses with local CAPPO, without exporting game data."""
+import argparse
+import ctypes
+import hashlib
+import itertools
+from pathlib import Path
+import re
+
+from verify_captive_gm_map import unpack_lzexe
+
+
+class MapCell(ctypes.Structure):
+    _fields_ = [
+        ("type", ctypes.c_int), ("wall_tex", ctypes.c_uint8 * 4),
+        ("floor_tex", ctypes.c_uint8), ("ceil_tex", ctypes.c_uint8),
+        ("ornament", ctypes.c_int * 4), ("item_id", ctypes.c_uint8),
+        ("creature_id", ctypes.c_uint8), ("flags", ctypes.c_uint8),
+        ("captive_code", ctypes.c_uint8), ("captive_aux", ctypes.c_uint8),
+        ("captive_iris_index", ctypes.c_uint8), ("gm_source_type", ctypes.c_uint16),
+        ("gm_selector", ctypes.c_uint16), ("ca_segments", ctypes.c_uint8),
+        ("ca_thickness", ctypes.c_uint8),
+    ]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("cappo", type=Path, help="Local packed CAPPO.EXE")
+    parser.add_argument("library", type=Path, help="Shared build of captive_iris.c")
+    args = parser.parse_args()
+    from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
+    from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_SS,
+                                   UC_X86_REG_SP, UC_X86_REG_DI, UC_X86_REG_BX,
+                                   UC_X86_REG_DX, UC_X86_REG_CX, UC_X86_REG_IP)
+
+    source = (Path(__file__).resolve().parents[1] /
+              "src/data/captive_cappo_navigation_data.c").read_text()
+    expected = re.search(r'define CAPPO_PACKED_SHA256\s*\\\s*"([0-9a-f]{64})"', source)
+    packed = args.cappo.read_bytes()
+    if not expected or hashlib.sha256(packed).hexdigest() != expected[1]:
+        raise SystemExit("Unrecognized CAPPO executable")
+    module = unpack_lzexe(packed)
+    if module[0x7A5A:0x7A62] != bytes.fromhex("83c70233c083fa4b"):
+        raise SystemExit("Unexpected CAPPO iris entry")
+
+    lib = ctypes.CDLL(str(args.library.resolve()))
+    restore = lib.captive_iris_restore_record
+    restore.argtypes = [ctypes.POINTER(MapCell), ctypes.c_uint16, ctypes.c_bool]
+    restore.restype = ctypes.c_bool
+    press = lib.captive_iris_press
+    press.argtypes = [ctypes.POINTER(MapCell), ctypes.c_uint]
+    press.restype = ctypes.c_bool
+
+    cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+    cpu.mem_map(0, 0x200000)
+    cpu.mem_write(0x10000, module)
+    # Skip the mouse/presentation call. Stop before the redraw continuation.
+    cpu.mem_write(0x17AA1, b"\x90\x90\x90")
+    for reg, value in ((UC_X86_REG_CS, 0x1000), (UC_X86_REG_DS, 0x1E3F),
+                       (UC_X86_REG_SS, 0x9000)):
+        cpu.reg_write(reg, value)
+    opened = []
+
+    def redraw(uc, address, size, data):
+        opened.append(True)
+        uc.emu_stop()
+
+    cpu.hook_add(UC_HOOK_CODE, redraw, begin=0x174E4, end=0x174E4)
+    record_address = 0x1E3F0 + 0x6000
+    corners = ((70, 80), (136, 80), (70, 145), (136, 145))
+    compared = 0
+    for index in range(24):
+        initial = ((index & 15) << 12) | (index >> 4)
+        for inputs in itertools.product(range(4), repeat=4):
+            cell = MapCell()
+            if not restore(ctypes.byref(cell), initial, False):
+                raise SystemExit("Native initial record rejected")
+            cpu.mem_write(record_address, initial.to_bytes(2, "little"))
+            for corner in inputs:
+                x, y = corners[corner]
+                opened.clear()
+                for reg, value in ((UC_X86_REG_SP, 0xFFFC), (UC_X86_REG_DI, 0x5FFE),
+                                   (UC_X86_REG_BX, x), (UC_X86_REG_DX, y),
+                                   (UC_X86_REG_CX, 0)):
+                    cpu.reg_write(reg, value)
+                cpu.mem_write(0x9FFFC, b"\x00\x70")
+                cpu.emu_start(0x17A5A, 0x17000, count=300)
+                if not opened and cpu.reg_read(UC_X86_REG_IP) != 0x7000:
+                    raise SystemExit("CAPPO press did not return")
+                word = int.from_bytes(cpu.mem_read(record_address, 2), "little")
+                expected_cell = MapCell()
+                if not restore(ctypes.byref(expected_cell), word, bool(opened)):
+                    raise SystemExit("CAPPO produced an invalid iris record")
+                accepted = press(ctypes.byref(cell), corner)
+                if accepted != (bool(opened) or bool((word >> 8) & 15)):
+                    raise SystemExit(f"Iris acceptance mismatch at index {index}, input {inputs}")
+                if (cell.type != expected_cell.type or
+                        cell.captive_iris_index != expected_cell.captive_iris_index):
+                    raise SystemExit(f"Iris state mismatch at index {index}, input {inputs}")
+                compared += 1
+                if opened:
+                    break
+    print(f"Native iris press transitions compared={compared}, differences=0")
+
+
+if __name__ == "__main__":
+    main()

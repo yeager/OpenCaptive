@@ -1019,6 +1019,15 @@ state. The checkpoint is released after each tick.
 
 ### Indexed iris activation
 
+`tools/verify_captive_iris_presses.py CAPPO.EXE SHARED_LIBRARY` compares
+24,576 native press transitions with the local CAPPO input routine in
+Unicorn. Build the shared library from `src/engine/captive_iris.c` with the
+project include directory. The comparison covers every four-click sequence
+for all 24 indices, including repeated and out-of-order controls. The
+presentation call is skipped and execution stops before the redraw
+continuation. This checks input state and acceptance, and leaves map updates,
+rendering and live input delivery unverified by this particular tool.
+
 Native panel activation requires a valid combination index imported from
 the generated GM iris table. A matching translated tile without a table
 entry remains a wall. Reapplying activation preserves partial input and open
