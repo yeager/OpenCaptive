@@ -2,6 +2,7 @@
 #define CAPTIVE_STEP_RECORDS_H
 
 #include <stdint.h>
+#include <stdbool.h>
 #include <string.h>
 
 /* CAPPO CS:6284 searches four position records for these cell codes.
@@ -78,6 +79,22 @@ static inline void captive_step_record_50_idle_tick(CaptiveStepRecord *record) {
         record->state = 0x1eu;
     }
     record->flags ^= 0x10u;
+}
+
+/* CS:52BC's unflagged countdown. Leave branches requiring another effect
+ * untouched. The caller supplies the live raw cell and commits map changes. */
+static inline bool captive_step_record_50_countdown(CaptiveStepRecord *record, uint8_t *cell) {
+    if (!record || !cell || record->flags == 0xFFu || (record->flags & 0x10u) ||
+        (record->state == 1u && (*cell & 0x80u))) return false;
+    uint8_t next = (uint8_t)(record->state - 1u);
+    if ((next & 0x80u) && (record->flags & 7u) == 1u) return false;
+    record->flags &= 0xFDu;
+    record->state = next;
+    if (next & 0x80u) {
+        record->position = 0xFFFFu;
+        if (*cell > 0x17u) *cell &= 0xEFu;
+    }
+    return true;
 }
 
 #endif

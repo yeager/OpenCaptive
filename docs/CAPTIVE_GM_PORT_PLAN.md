@@ -1654,3 +1654,9 @@ Mode-three placement turns now follow the 3Ch/3Dh continuation.
 The local oracle includes all flag values for both cells across three
 modes and matched 5,214 updates. Strict landing checks still stop at
 other placement cases.
+
+The live 50h position bank now advances verified unflagged countdowns
+and clears expired map marks. Branches requiring an additional effect
+remain deferred. The local idle-countdown oracle compared 299,008
+synthetic cases, with sound and redraw calls intercepted at their boundaries.
+Save tests cover the reverse marker transition.

@@ -2734,6 +2734,12 @@ static void test_dungeon_runtime_round_trip(void) {
         assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
         assert(loaded.levels[0].cells[carved_y][carved_x].captive_code == (baseline | 0x10u));
     }
+    carved->gm_source_type = 0x572Cu;
+    carved->gm_selector = 1u;
+    carved->captive_code = 0x47u;
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.levels[0].cells[carved_y][carved_x].captive_code == 0x47u);
     /* A consumed link can clear a destination whose original code was 1B.
      * Only the matching retired record authorizes that change. */
     carved->gm_source_type = 0x0016u;

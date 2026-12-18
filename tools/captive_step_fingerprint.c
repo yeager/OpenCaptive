@@ -109,6 +109,18 @@ int main(int argc, char **argv) {
                     }
         return 0;
     }
+    if (argc == 2 && !strcmp(argv[1], "--idle-records-50-map")) {
+        unsigned state, flags, cell;
+        while (scanf("%u %u %u", &state, &flags, &cell) == 3) {
+            if (state > 255u || flags > 255u || cell > 255u) return 2;
+            CaptiveStepRecord record = {0x1020u, (uint8_t)state, (uint8_t)flags};
+            uint8_t raw = (uint8_t)cell;
+            bool done = captive_step_record_50_countdown(&record, &raw);
+            printf("%u %u %u %u %u\n", (unsigned)done, (unsigned)record.position,
+                   (unsigned)record.state, (unsigned)record.flags, (unsigned)raw);
+        }
+        return ferror(stdin) ? 1 : 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--idle-records-50")) {
         static const uint8_t states[] = {0, 1, 2, 3, 4, 0x1e, 0x7f, 0x80, 0xfe, 0xff};
         for (size_t s = 0; s < sizeof(states); ++s)

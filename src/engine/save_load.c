@@ -1261,6 +1261,7 @@ static bool valid_gm_source_metadata(const MapCell *cell, bool carving) {
         (carving && (current == 0x26u ||
          ((baseline & 0x7Eu) == 0x28u && current == baseline - 2u) ||
          (baseline == 0x1Bu && current == 0x20u) ||
+         (baseline > 0x17u && (baseline & 0x10u) && current == (baseline & 0x6Fu)) ||
          ((baseline == 0x48u || baseline == 0x4Bu || baseline == 0x40u ||
            baseline == 0x43u || baseline == 0x47u || baseline == 0x4Fu) &&
           current == (baseline | 0x10u))));

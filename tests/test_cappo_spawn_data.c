@@ -8,6 +8,22 @@
 
 int main(void) {
     {
+        CaptiveStepRecord step = {0x0303u, 3u, 0x10u};
+        uint8_t cell = 0x57u;
+        captive_step_record_50_idle_tick(&step);
+        assert(step.flags == 0u && step.state == 0x1eu);
+        for (unsigned i = 0u; i < 31u; ++i)
+            assert(captive_step_record_50_countdown(&step, &cell));
+        assert(step.position == 0xffffu && step.state == 0xffu &&
+               step.flags == 0u && cell == 0x47u);
+        step = (CaptiveStepRecord){0x0303u, 1u, 5u};
+        cell = 0xd7u;
+        assert(!captive_step_record_50_countdown(&step, &cell));
+        assert(step.state == 1u && cell == 0xd7u);
+        step = (CaptiveStepRecord){0x0303u, 0u, 1u};
+        assert(!captive_step_record_50_countdown(&step, &cell));
+    }
+    {
         const size_t table = 0x0e3fu * 16u + 0x9c0cu;
         uint8_t *module = calloc(table + 160u, 1u);
         uint8_t map[2048] = {0};

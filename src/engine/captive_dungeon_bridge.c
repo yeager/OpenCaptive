@@ -305,7 +305,20 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_advance_tick(GameState *gs
     } else if (gs->captive_step_records.valid) {
         for (unsigned i = 0; i < 4u; ++i) {
             captive_step_record_idle_tick(&gs->captive_step_records.code_1b[i]);
-            captive_step_record_50_idle_tick(&gs->captive_step_records.code_50[i]);
+            CaptiveStepRecord *record = &gs->captive_step_records.code_50[i];
+            unsigned x = record->position & 255u, y = record->position >> 8u;
+            if (x < MAP_WIDTH && y < MAP_HEIGHT && record->flags != 0xFFu &&
+                !(record->flags & 0x10u)) {
+                MapCell *cell = &gs->levels[0].cells[y][x];
+                uint8_t raw = (uint8_t)((cell->captive_code & 0x7Fu) | (cell->flags & 0x80u));
+                uint8_t before = raw;
+                if (captive_step_record_50_countdown(record, &raw) && raw != before) {
+                    cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) | (raw & 0x7Fu));
+                    cell->type = captive_is_door_code(raw) ? CELL_DOOR :
+                        captive_gm_output_cell_is_blocked(raw) ? CELL_WALL : CELL_FLOOR;
+                    gs->captive_runtime.map_carved = true;
+                }
+            } else captive_step_record_50_idle_tick(record);
         }
     }
     return result;
