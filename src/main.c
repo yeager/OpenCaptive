@@ -9494,8 +9494,7 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Holomap help rendering failed\n");
                     running = false; exit_status = 1; break;
                 }
-                const SDL_Keycode keys[] = {SDLK_SPACE};
-                pushed = captive_flow_push_keys(keys, 1u);
+                pushed = captive_flow_push_canvas_click(&renderer, 80.5f, 182.5f);
                 if (pushed) captive_flow_check_stage = 141u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 141u && gs.mode == STATE_HOLAMAP) {
@@ -13787,6 +13786,13 @@ int main(int argc, char *argv[]) {
                 case STATE_HELP:
                     if (event.type == SDL_EVENT_KEY_DOWN) {
                         if (!event.key.repeat) gs.mode = help_return_mode;
+                    } else if (gs.game_type == GAME_CAPTIVE &&
+                               event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                               event.button.button == SDL_BUTTON_LEFT) {
+                        float x, y;
+                        if (window_to_canvas(&renderer, event.button.x, event.button.y,
+                                             &x, &y))
+                            gs.mode = help_return_mode;
                     }
                     break;
                 case STATE_CITY_MAP:
@@ -15100,7 +15106,7 @@ int main(int argc, char *argv[]) {
                         _("F5: Save   F9: Load"),
                         _("Esc: Cancel flight"),
                         _("Flight pauses while help is open"),
-                        _("Press any key to return")
+                        _("Click or press any key to return")
                     };
                     const char *map_help[] = {
                         _("Arrows / WASD: Pan"),
@@ -15114,7 +15120,7 @@ int main(int argc, char *argv[]) {
                         _("O / KP7: Travel to selected point"),
                         _("F5: Save   F9: Load"),
                         _("Esc: Return to menu"),
-                        _("Press any key to return")
+                        _("Click or press any key to return")
                     };
                     const char *orbit_help[] = {
                         _("Arrows / WASD: Pan"),
@@ -15127,7 +15133,7 @@ int main(int argc, char *argv[]) {
                         _("Enter / KP9: Land"),
                         _("F5: Save   F9: Load"),
                         _("Esc: Return to map"),
-                        _("Press any key to return")
+                        _("Click or press any key to return")
                     };
                     bool orbit = help_return_mode == STATE_ORBIT;
                     bool flight = help_return_mode == STATE_SPACE_FLIGHT;
@@ -15161,6 +15167,7 @@ int main(int argc, char *argv[]) {
                     _("Press any key"),
                 };
                 if (gs.game_type == GAME_CAPTIVE) {
+                    help[14] = _("Click or press any key to return");
                     help[2] = _("A/D or KP7/KP9: Turn");
                     help[3] = _("LEFT/RIGHT or Q/E: Sidestep");
                     help[6] = _("1-4: Select droid  F1-F4: Droid panel");

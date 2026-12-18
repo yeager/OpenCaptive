@@ -5545,3 +5545,6 @@ The route audit now moves the map before preparing the arrival view. A
 four-seed sweep checked 40 marked routes through the arrival validation.
 Three routes stopped at the existing pending placement boundary (22/23,
 30/8 and 36/125). The other 37 passed setup, return and save/load checks.
+
+Captive's help screens can now be closed with a left click inside the game
+view. The SDL flow checks returning to the holomap by clicking help.
