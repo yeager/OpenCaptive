@@ -535,7 +535,7 @@ add_executable(test_ctv_decoder tests/test_ctv_decoder.c src/data/ctv_decoder.c)
 target_include_directories(test_ctv_decoder PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME ctv_decoder COMMAND test_ctv_decoder)
 
-add_executable(test_save_load tests/test_save_load.c src/data/captive_dungeon_runtime.c src/data/captive_dungeon_schedule.c src/data/captive_spawn_dispatch.c src/data/captive_cappo_spawn_data.c src/data/captive_gm_spawn_placement.c
+add_executable(test_save_load tests/test_save_load.c src/engine/captive_dungeon_bridge.c src/data/captive_dungeon_runtime.c src/data/captive_dungeon_schedule.c src/data/captive_spawn_dispatch.c src/data/captive_cappo_spawn_data.c src/data/captive_gm_spawn_placement.c
     src/engine/save_load.c src/engine/save_thumbnail.c src/engine/engine.c src/engine/captive_landing_event.c src/engine/captive_navigation.c src/engine/captive_navigation_points.c src/engine/captive_iris.c src/engine/map_gen.c
     src/engine/combat.c src/engine/puzzle.c src/engine/captive_data.c
     src/engine/droid_damage.c src/engine/xp_level.c src/engine/inventory.c

@@ -2137,3 +2137,11 @@ Held keyboard and mouse movement now becomes eligible again when the native
 movement cooldown expires. Blocked attempts retain a short retry delay.
 Turning retains its separate repeat timing. The initial mouse hold delay
 is unchanged.
+
+### Return-map checkpoint continuation
+
+The save-load integration test now opens a passage through the native
+return-map bridge, saves during phase four, and checks the restored frame
+and passage state. It also compares a phase-two map step after loading
+with the same step from the original in-memory state. The map tables in
+this test are synthetic.

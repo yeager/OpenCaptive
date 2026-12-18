@@ -4,6 +4,7 @@
 #include "captive_dos_map.h"
 #include "captive_dos_map_load.h"
 #include "captive_iris.h"
+#include "captive_dungeon_bridge.h"
 #include "combat.h"
 #include "inventory.h"
 #include <assert.h>
@@ -2895,6 +2896,93 @@ static void test_dungeon_runtime_round_trip(void) {
     free(work);
 }
 
+static void test_return_map_save_continuation(void) {
+    static GameState saved, loaded;
+    CreatureList actors = {0}, restored = {0};
+    PuzzleList puzzles = {0}, restored_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
+    assert(combat_import_captive_gm_entities(&saved, &actors));
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    assert(work);
+    captive_gm_generate(work, 0u, 0u, 2u, 0u);
+    CaptiveCappoPlacementSlots slots;
+    assert(captive_cappo_placement_reset(&slots, 0u));
+    assert(captive_dungeon_runtime_init(&saved.captive_runtime, work,
+        (CaptiveSpawnClock){0}, &slots, 0u, 0u));
+    saved.captive_runtime_active = 1u;
+    /* Choose an unoccupied cell with valid GM provenance for the passage. */
+    int x = -1, y = -1;
+    for (int row = 1; row < MAP_HEIGHT && x < 0; ++row) {
+        for (int col = 1; col < MAP_WIDTH; ++col) {
+            if (col == saved.party_x && row == saved.party_y) continue;
+            bool occupied = false;
+            for (int i = 0; i < actors.num_creatures; ++i)
+                if (actors.creatures[i].level == 0 && actors.creatures[i].x == col &&
+                    actors.creatures[i].y == row) occupied = true;
+            if (!occupied) { x = col; y = row; break; }
+        }
+    }
+    assert(x >= 0);
+    MapCell *cell = &saved.levels[0].cells[y][x];
+    cell->gm_source_type = 0x0024u;
+    cell->gm_selector = 1u;
+    assert(captive_gm_translate_cell(0x24u, 0u, 1u) == 0x22u);
+    cell->captive_code = 0x22u;
+    cell->type = CELL_WALL;
+    saved.captive_runtime.return_clock = (CaptiveNavigationReturnClock){4u, 195u};
+    saved.captive_runtime.return_position = (uint16_t)((y << 8) | x);
+    bool opened = false;
+    assert(game_state_captive_return_view_open(&saved, saved.captive_runtime.return_position,
+        &opened) && opened);
+    assert(cell->captive_code == 0x20u && cell->type == CELL_FLOOR);
+    assert(saved.captive_runtime.map_carved);
+    assert(save_game(&saved, &actors, &puzzles, save_path));
+    test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+    assert(load_game(&loaded, &restored, &restored_puzzles, save_path));
+    assert(loaded.captive_runtime.return_clock.phase == 4u &&
+           loaded.captive_runtime.return_clock.countdown == 195u);
+    assert(loaded.levels[0].cells[y][x].captive_code == 0x20u &&
+           loaded.levels[0].cells[y][x].type == CELL_FLOOR);
+    assert(game_state_captive_return_view_open(&loaded, loaded.captive_runtime.return_position,
+        &opened) && !opened);
+    uint16_t loaded_frame = 0u, saved_frame = 0u;
+    CaptiveNavigationReturnTick loaded_tick =
+        captive_navigation_return_tick(&loaded.captive_runtime.return_clock, &loaded_frame);
+    CaptiveNavigationReturnTick saved_tick =
+        captive_navigation_return_tick(&saved.captive_runtime.return_clock, &saved_frame);
+    assert(loaded_tick == saved_tick && loaded_frame == saved_frame);
+    assert(loaded.captive_runtime.return_clock.countdown ==
+           saved.captive_runtime.return_clock.countdown);
+
+    /* A saved map-walk phase must continue with the same auxiliary map
+     * and commit the same cells after loading. */
+    saved.captive_runtime.return_clock = (CaptiveNavigationReturnClock){2u, 13u};
+    saved.captive_runtime.return_position = 0x0a0au;
+    assert(save_game(&saved, &actors, &puzzles, save_path));
+    assert(load_game(&loaded, &restored, &restored_puzzles, save_path));
+    uint8_t tail[32] = {0}, quadrant[16];
+    uint16_t directions[12] = {1u, 1u, 1u, 1u}, special[8] = {1u};
+    unsigned direction = saved.levels[0].cells[10][42].captive_aux & 7u;
+    memset(quadrant, direction == 5u ? 2 : 1, sizeof(quadrant));
+    uint16_t saved_position = saved.captive_runtime.return_position;
+    uint16_t loaded_position = loaded.captive_runtime.return_position;
+    CaptiveNavigationReturnStep saved_step = game_state_captive_return_map_step(
+        &saved, tail, directions, quadrant, special, &saved_position);
+    CaptiveNavigationReturnStep loaded_step = game_state_captive_return_map_step(
+        &loaded, tail, directions, quadrant, special, &loaded_position);
+    assert(saved_step == CAPTIVE_RETURN_STEP_MOVED && loaded_step == saved_step);
+    assert(saved_position == loaded_position);
+    for (int row = 0; row < MAP_HEIGHT; ++row)
+        for (int col = 0; col < MAP_WIDTH; ++col) {
+            const MapCell *a = &saved.levels[0].cells[row][col];
+            const MapCell *b = &loaded.levels[0].cells[row][col];
+            assert(a->captive_code == b->captive_code && a->type == b->type &&
+                   a->flags == b->flags);
+        }
+    free(work);
+}
+
 static void test_mixed_group_binding_round_trip(void) {
     static GameState saved, loaded;
     CreatureList actors = {0}, restored = {0};
@@ -2947,6 +3035,7 @@ int main(void) {
     test_damaged_optional_preview();
     test_current_dungeon_checkpoint_damage();
     test_dungeon_runtime_round_trip();
+    test_return_map_save_continuation();
     test_captive_waypoint_round_trip();
     test_captive_setup_phase_round_trip();
     test_save_preserves_other_writers_temporary_file();
