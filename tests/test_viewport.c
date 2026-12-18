@@ -891,6 +891,43 @@ int main(void) {
     }
 
     gs.party_dir = DIR_NORTH;
+    /* A side ornament may extend past its wall descriptor. Its opaque
+     * artwork must cover a distant creature at the same projected pixels. */
+    gs.party_dir = DIR_NORTH;
+    for (int y = 0; y < MAP_HEIGHT; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x)
+            gs.levels[0].cells[y][x].type = CELL_FLOOR;
+    gs.levels[0].cells[10][9].type = CELL_WALL;
+    gs.levels[0].cells[10][10].ornament[DIR_WEST] = ORNAMENT_NONE;
+    creatures.num_creatures = 1;
+    creatures.creatures[0] = (Creature){.type = CREATURE_ALIEN1, .active = true,
+        .level = 0, .x = 9, .y = 8};
+    atlas.icon_sheet = 2;
+    for (size_t i = 0; i < sizeof(framebuffer) / sizeof(framebuffer[0]); ++i)
+        framebuffer[i] = 0xFF010203u;
+    viewport_render_creatures_original(&gs, &creatures, &atlas, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(viewport_changed(framebuffer));
+    memcpy(depth_sorted, framebuffer, sizeof(framebuffer));
+    gs.levels[0].cells[10][10].ornament[DIR_WEST] = ORNAMENT_BUTTON;
+    for (size_t i = 0; i < sizeof(framebuffer) / sizeof(framebuffer[0]); ++i)
+        framebuffer[i] = 0xFF010203u;
+    viewport_render_creatures_original(&gs, &creatures, &atlas, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(memcmp(depth_sorted, framebuffer, sizeof(framebuffer)) != 0);
+    for (int y = 0; y < 32; ++y)
+        for (int x = 0; x < 32; ++x) wall_set_indices[y * 320 + x] = 0u;
+    for (size_t i = 0; i < sizeof(framebuffer) / sizeof(framebuffer[0]); ++i)
+        framebuffer[i] = 0xFF010203u;
+    viewport_render_creatures_original(&gs, &creatures, &atlas, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(memcmp(depth_sorted, framebuffer, sizeof(framebuffer)) == 0);
+    for (int y = 0; y < 32; ++y)
+        for (int x = 0; x < 32; ++x) wall_set_indices[y * 320 + x] = 4u;
+    gs.levels[0].cells[10][9].type = CELL_FLOOR;
+    gs.levels[0].cells[10][10].ornament[DIR_WEST] = ORNAMENT_NONE;
+    atlas.icon_sheet = 0;
+
     /* An open iris still has opaque artwork around its opening. The
      * foreground mask must follow the sheet's indices, including index zero. */
     creatures.num_creatures = 1;

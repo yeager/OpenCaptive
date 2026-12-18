@@ -588,6 +588,20 @@ static const CaptiveDosDescriptor *original_side_panel(
     return &captive_cappo_descriptors[panel[range][side_index]];
 }
 
+static void side_ornament_bounds(int range, int side, int *x, int *y,
+                                 int *width, int *height) {
+    const RangeParams *rp = &range_params[range];
+    int columns = range >= 3 ? 5 : 3;
+    int cell_w = (rp->right_x - rp->left_x + 1) / columns;
+    int left = rp->left_x + (columns / 2) * cell_w;
+    int side_w = cell_w / 4;
+    if (side_w < 2) side_w = 2;
+    *x = side == 0 ? left : left + cell_w - side_w;
+    *y = rp->top_y + rp->wall_height / 3;
+    *width = side_w;
+    *height = rp->wall_height / 4;
+}
+
 static void render_original_side_panels(const CaptiveViewWindow *window,
                                          const TextureAtlas *atlas, int range,
                                          uint32_t *work) {
@@ -600,16 +614,10 @@ static void render_original_side_panels(const CaptiveViewWindow *window,
         const MapCell *center = visible_cell_at(window, range, 0);
         if (!center) continue;
         int face = (window->facing + (side == 0 ? 3 : 1)) & 3;
-        const RangeParams *rp = &range_params[range];
-        int columns = range >= 3 ? 5 : 3;
-        int cell_w = (rp->right_x - rp->left_x + 1) / columns;
-        int left = rp->left_x + (columns / 2) * cell_w;
-        int side_w = cell_w / 4;
-        if (side_w < 2) side_w = 2;
+        int x, y, width, height;
+        side_ornament_bounds(range, side, &x, &y, &width, &height);
         draw_ornament(work, CAPTIVE_DOS_VIEW_STRIDE, CAPTIVE_DOS_VIEW_HEIGHT,
-                      atlas, side == 0 ? left : left + cell_w - side_w,
-                      rp->top_y + rp->wall_height / 3, side_w,
-                      rp->wall_height / 4, 0, 0, center->ornament[face]);
+                      atlas, x, y, width, height, 0, 0, center->ornament[face]);
     }
 }
 
@@ -1074,7 +1082,26 @@ typedef struct {
     int x, y, width, height, source_x, source_y, source_width, source_height, forward;
 } ForegroundSprite;
 
-#define CAPTIVE_FOREGROUND_SPRITE_COUNT (CAPTIVE_VISIBLE_CELL_COUNT * 3)
+#define CAPTIVE_FOREGROUND_SPRITE_COUNT (CAPTIVE_VISIBLE_CELL_COUNT * 4 + 8)
+
+/* Side ornaments are drawn after their wall panel and can extend beyond
+ * its descriptor. Include their opaque pixels in the same foreground pass. */
+static void foreground_side_ornament(const CaptiveViewWindow *window,
+    const TextureAtlas *atlas, int range, int side, ForegroundSprite *sprites,
+    int *count) {
+    unsigned wall_set;
+    if (!original_side_panel(window, range, side, &wall_set)) return;
+    const MapCell *center = visible_cell_at(window, range, 0);
+    const Texture *icons = gfx_get(&atlas->gfx, atlas->icon_sheet);
+    if (!center || !icons || !icons->indices || !icons->pixels) return;
+    int ornament = center->ornament[(window->facing + (side == 0 ? 3 : 1)) & 3];
+    if (ornament <= ORNAMENT_NONE || ornament > ORNAMENT_PANEL ||
+        icons->width < 320 || icons->height < 32) return;
+    int x, y, width, height;
+    side_ornament_bounds(range, side, &x, &y, &width, &height);
+    sprites[(*count)++] = (ForegroundSprite){icons, x, y, width, height,
+        (ornament - 1) * 32, 0, 32, 32, range - 1};
+}
 
 /* Match the source rectangles and transparency used by the viewport pass.
  * Nearer floor objects must also cover distant sprites. */
@@ -1120,6 +1147,9 @@ static int foreground_sprites(const CaptiveViewWindow *window, const TextureAtla
                 sx, sy, OBJECT_FRAME_W, OBJECT_FRAME_H, forward};
         }
     }
+    for (int range = 0; range < 4; ++range)
+        for (int side = 0; side < 2; ++side)
+            foreground_side_ornament(window, atlas, range, side, sprites, &count);
     return count;
 }
 

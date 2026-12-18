@@ -2199,3 +2199,11 @@ tokens fall back to the existing map or dungeon recovery path.
 The pause-menu return to orbit also checks the current discovery mask.
 The orbit save round-trip check exercises a removed discovery and verifies
 that recovery falls back to the holomap.
+
+### Side ornament compositing
+
+The native creature pass now respects opaque pixels of nearer side-wall
+ornaments, including pixels extending beyond the wall descriptor. Rendering
+and occlusion share the ornament bounds. A synthetic test covers transparent
+and opaque icon pixels. Original ornament projection geometry remains
+unverified.
