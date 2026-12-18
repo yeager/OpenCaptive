@@ -102,6 +102,20 @@ class LandingAuditTests(unittest.TestCase):
         self.assertEqual(json.loads(output.getvalue())['seeds'][0]['static_comparisons'],
                          {'7': evidence})
 
+    def test_json_retains_wait_evidence_without_private_output(self):
+        result = subprocess.CompletedProcess([], 1,
+            'Native point 7 setup walk: no static path (20 cells)\n'
+            'Setup path after wait: ticks=101 available=0 length=0 result=1\n'
+            'private diagnostic output\n')
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',
+                '--explain-setup', '--json']), patch('subprocess.run', return_value=result), \
+             contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        self.assertEqual(json.loads(output.getvalue())['seeds'][0]['setup_waits'],
+                         {'7': {'ticks': 101, 'available': False, 'length': 0, 'result': 1}})
+        self.assertNotIn('private diagnostic', output.getvalue())
+
     def test_timeout_does_not_skip_later_routes(self):
         visited = []
 

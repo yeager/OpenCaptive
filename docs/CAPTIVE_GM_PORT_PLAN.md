@@ -1764,3 +1764,11 @@ suppressed to avoid operating a control at the hidden party position.
 Turning or moving clears the preview. The viewport and camera tests cover
 both displaced and normal origins. Original input behavior during this
 temporary preview remains unverified.
+
+### Structured setup-wait diagnostics
+
+With `--explain-setup --json`, the landing audit includes the wait duration,
+path availability, length and bridge result for each attempted setup wait.
+For seed 65534 route 123, both static graphs agree and require at least two
+blocked steps. The native wait stopped at a runtime event after 101 ticks
+without finding a path. This remains a failed live setup check.
