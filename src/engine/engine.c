@@ -1036,6 +1036,7 @@ bool game_state_change_floor(GameState *gs, int direction) {
         MapCell *origin = &gs->levels[gs->current_level].cells[gs->party_y][gs->party_x];
         MapCell *arrival = &gs->levels[level].cells[y][x];
         if (gs->captive_runtime_active) {
+            gs->captive_runtime.camera_preview = false;
             bool underlay = (arrival->flags & 0x80u) != 0u;
             origin->flags = (uint8_t)((origin->flags & (uint8_t)~0x80u) |
                 (gs->captive_runtime.party_marker_underlay ? 0x80u : 0u));

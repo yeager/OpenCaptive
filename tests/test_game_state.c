@@ -2699,7 +2699,10 @@ static void test_captive_floor_transition_reveals_arrival(void) {
     gs->levels[1].cells[7][8].type = CELL_STAIRS_UP;
     gs->levels[1].cells[7][8].captive_aux = 0x23u;
     gs->levels[1].cells[7][9].captive_aux = 0x34u;
+    gs->captive_runtime_active = 1u;
+    gs->captive_runtime.camera_preview = true;
     assert(game_state_change_floor(gs, 1));
+    assert(!gs->captive_runtime.camera_preview);
     assert(gs->levels[1].cells[7][8].captive_aux == 0xA3u);
     assert(gs->levels[1].cells[7][9].captive_aux == 0xB4u);
     assert(gs->levels[1].cells[8][9].captive_aux == 0u);
