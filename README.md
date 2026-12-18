@@ -294,10 +294,14 @@ Place your game data files (ZIP archives, loose files, ADF disk images) in the d
 #### Movement
 | Key | Action |
 |-----|--------|
-| W / Up | Move forward |
-| S / Down | Move backward |
-| A / Left | Turn left |
-| D / Right | Turn right |
+| W / Up / KP8 | Move forward |
+| S / Down / KP2 | Move backward |
+| Q / Left / KP4 | Step left in Captive |
+| E / Right / KP6 | Step right in Captive |
+| A / KP7 | Turn left in Captive |
+| D / KP9 | Turn right in Captive |
+
+In Liberation, Left and Right turn the party.
 
 #### Combat and items
 | Key | Action |

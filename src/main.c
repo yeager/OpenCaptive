@@ -15903,6 +15903,28 @@ int main(int argc, char *argv[]) {
                     break;
                 }
                 draw_centered(framebuffer, pw, ph, 5, _("CONTROLS"), 0xFFFFFF44, 2);
+                if (gs.game_type == GAME_CAPTIVE) {
+                    const char *help[] = {
+                        _("W/Up/KP8: Forward"),
+                        _("S/Down/KP2: Backward"),
+                        _("Q/Left/KP4: Step left"),
+                        _("E/Right/KP6: Step right"),
+                        _("A/D or KP7/KP9: Turn"),
+                        _("F/Enter: Interact"),
+                        _("1-4: Select droid"),
+                        _("F1-F4: Open droid panel"),
+                        _("I: Inventory"),
+                        _("M: Toggle map overlay"),
+                        _("F5: Save   F9: Load"),
+                        _("F6: Select save slot"),
+                        _("H: Help   Esc: Pause"),
+                        _("Click or press any key to return")
+                    };
+                    for (size_t i = 0u; i < sizeof(help) / sizeof(*help); ++i)
+                        draw_simple_text(framebuffer, pw, ph, 8, 30 + (int)i * 11,
+                                         help[i], 0xFFCCCCCC, 1);
+                    break;
+                }
                 const char *help[] = {
                     _("W/UP: Move forward"),
                     _("S/DOWN: Move backward"),
@@ -15920,15 +15942,6 @@ int main(int argc, char *argv[]) {
                     "",
                     _("Press any key"),
                 };
-                if (gs.game_type == GAME_CAPTIVE) {
-                    help[14] = _("Click or press any key to return");
-                    help[2] = _("A/D or KP7/KP9: Turn");
-                    help[3] = _("LEFT/RIGHT or Q/E: Sidestep");
-                    help[6] = _("1-4: Select droid  F1-F4: Droid panel");
-                    help[8] = _("PERIOD/KP3: Stairs down");
-                    help[9] = _("COMMA/KP1: Stairs up");
-                    help[13] = _("KP8/KP2: Forward/backward");
-                }
                 int nlines = (int)(sizeof(help) / sizeof(help[0]));
                 for (int i = 0; i < nlines; i++)
                     draw_simple_text(framebuffer, pw, ph,
