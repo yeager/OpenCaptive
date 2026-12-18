@@ -2525,6 +2525,33 @@ static int pause_option_at_y(float y, int count) {
     return -1;
 }
 
+static const char *pause_option_label(const GameState *gs, int row) {
+    switch (row) {
+        case 0: return captive_event_pause ? _("RESUME UNAVAILABLE") : _("RESUME");
+        case 1: return _("SETTINGS");
+        case 2: return _("QUIT");
+        case 3:
+            if (captive_can_recover_landing(gs))
+                return captive_isolated_orbit_available ? _("RETURN TO ORBIT") : _("RETURN TO HOLOMAP");
+            return gs && gs->captive_gm_cx == 2u ? _("ABANDON LANDING") : _("ABANDON DUNGEON");
+        default: return "";
+    }
+}
+
+/* Match draw_centered's six-pixel character advance, including the cursor
+ * prefix. A small margin makes the text comfortable to click. */
+static int pause_option_at_point(const GameState *gs, float x, float y, int width) {
+    int row = pause_option_at_y(y, captive_pause_option_count(gs));
+    if (row < 0 || width <= 0) return -1;
+    const unsigned char *label = (const unsigned char *)pause_option_label(gs, row);
+    int chars = 2;
+    for (; *label; ++label)
+        if ((*label & 0xC0u) != 0x80u) ++chars;
+    int left = (width - chars * 6) / 2;
+    int right = left + chars * 6;
+    return x >= left - 8 && x < right + 8 ? row : -1;
+}
+
 static bool captive_abandon_dungeon_to_orbit(GameState *gs) {
     if (!captive_can_abandon_dungeon(gs) || gs->mode != STATE_PAUSE ||
         !captive_native_setup_route_valid(gs)) return false;
@@ -10452,7 +10479,10 @@ int main(int argc, char *argv[]) {
                 if (!gs.paused || gs.tick != captive_flow_focus_tick ||
                     pause_option_at_y(150.0f, 4) != 3 ||
                     pause_option_at_y(150.0f, 3) != -1 ||
-                    pause_option_at_y(164.0f, 4) != -1) {
+                    pause_option_at_y(164.0f, 4) != -1 ||
+                    pause_option_at_point(&gs, 160.0f, 110.0f, 320) != 1 ||
+                    pause_option_at_point(&gs, 0.0f, 130.0f, 320) != -1 ||
+                    pause_option_at_point(&gs, 319.0f, 130.0f, 320) != -1) {
                     fprintf(stderr, "Native focus pause advanced the dungeon\n");
                     running = false; exit_status = 1; break;
                 }
@@ -13506,7 +13536,7 @@ int main(int argc, char *argv[]) {
                         float canvas_x, my;
                         if (!window_to_canvas(&renderer, event.motion.x, event.motion.y, &canvas_x, &my))
                             break;
-                        int row = pause_option_at_y(my, captive_pause_option_count(&gs));
+                        int row = pause_option_at_point(&gs, canvas_x, my, renderer.canvas_width);
                         if (row >= 0) {
                             if (row != 3) captive_abandon_confirmation = false;
                             pause_cursor = row;
@@ -13518,7 +13548,7 @@ int main(int argc, char *argv[]) {
                         float canvas_x, my;
                         if (!window_to_canvas(&renderer, event.button.x, event.button.y, &canvas_x, &my))
                             break;
-                        int clicked = pause_option_at_y(my, captive_pause_option_count(&gs));
+                        int clicked = pause_option_at_point(&gs, canvas_x, my, renderer.canvas_width);
                         if (clicked >= 0) {
                             pause_cursor = clicked;
                             goto pause_activate;
@@ -14858,15 +14888,11 @@ int main(int argc, char *argv[]) {
                     framebuffer[i] = (framebuffer[i] & 0xFF000000)
                         | ((framebuffer[i] & 0xFEFEFE) >> 1);
                 draw_centered(framebuffer, pw, ph, 40, _("PAUSED"), 0xFFFFFFFF, 3);
-                const char *opts[] = {captive_event_pause ? _("RESUME UNAVAILABLE") : _("RESUME"), _("SETTINGS"), _("QUIT"),
-                    captive_can_recover_landing(&gs)
-                        ? (captive_isolated_orbit_available ? _("RETURN TO ORBIT") : _("RETURN TO HOLOMAP"))
-                        : (gs.captive_gm_cx == 2u ? _("ABANDON LANDING") : _("ABANDON DUNGEON"))};
                 for (int i = 0; i < captive_pause_option_count(&gs); i++) {
                     uint32_t c = (i == pause_cursor) ? 0xFFFFFF44 : 0xFF888888;
                     char buf[32];
                     snprintf(buf, sizeof(buf), "%s %s",
-                             (i == pause_cursor) ? ">" : " ", opts[i]);
+                             (i == pause_cursor) ? ">" : " ", pause_option_label(&gs, i));
                     draw_centered(framebuffer, pw, ph, 90 + i * 20, buf, c, 1);
                 }
                 if (captive_abandon_confirmation)
