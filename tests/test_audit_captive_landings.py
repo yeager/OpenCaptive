@@ -16,6 +16,19 @@ COMPARE = AUDIT.__globals__['compare_static_original']
 
 
 class LandingAuditTests(unittest.TestCase):
+    def test_required_landing_cannot_pass_as_an_unmarked_route(self):
+        result = subprocess.CompletedProcess([], 1,
+            'Native point 7 route audit: no landing marker\n')
+        for flags, status, outcome in (([], 0, 'no landing marker'),
+                (['--require-landing'], 1, 'required landing marker missing')):
+            output = io.StringIO()
+            with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',
+                    '--json', *flags]), patch('subprocess.run', return_value=result), \
+                 contextlib.redirect_stdout(output):
+                self.assertEqual(AUDIT(), status)
+            summary = json.loads(output.getvalue())['seeds'][0]
+            self.assertEqual(summary['outcomes'], {outcome: [7]})
+
     def test_summary_aggregates_checks_and_identifies_unresolved_routes(self):
         summaries = [
             {"seed": 1, "routes_checked": 3,

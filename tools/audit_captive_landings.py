@@ -26,6 +26,8 @@ def main():
                         help="include every navigation seed in this inclusive range")
     parser.add_argument("--route", type=int, action="append",
                         help="route to audit, from 1 to 150; repeat to select multiple routes")
+    parser.add_argument("--require-landing", action="store_true",
+                        help="fail when a selected route has no landing marker")
     parser.add_argument("--json", action="store_true",
                         help="emit a JSON summary instead of the text report")
     parser.add_argument("--summary", action="store_true",
@@ -392,6 +394,8 @@ def audit_seed(args, seed):
                                if line.startswith(prefix)), "unclassified failure")
                 if reason == "passed":
                     reason = "audit process failed"
+            if args.require_landing and reason == "no landing marker":
+                reason = "required landing marker missing"
             outcomes[reason].append(index)
     if seed is not None:
         emit(f"Navigation seed: {seed}")

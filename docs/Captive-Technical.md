@@ -4217,3 +4217,7 @@ status-click transitions.
 A rejected native ORBIT request now explains how to select a discovered
 destination with Tab. Missing navigation data is reported separately. The
 SDL flow check exercises an invalid request at the initial map zoom.
+
+For a route expected to contain a landing, pass `--require-landing` to
+`tools/audit_captive_landings.py`. An absent marker then fails the audit.
+Without this flag, unmarked routes remain normal results in a map-wide sweep.
