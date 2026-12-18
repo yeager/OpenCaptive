@@ -1550,3 +1550,10 @@ the ordinary 4520 setup and 54FD landing both finish with a zero clock.
 The 6500 reentry finishes at phase 4, count 0. All twelve comparisons
 matched the native helper. Phase 4 is excluded from this setup experiment
 because it can prevent the ordinary handoff.
+
+### Door exit planning
+
+The landing recovery probe now applies the same directional-edge check
+before considering an opened door in both setup and active dungeon modes.
+A regression test compares the probe with opening and stepping through the
+door for every origin byte and all four directions in both modes.

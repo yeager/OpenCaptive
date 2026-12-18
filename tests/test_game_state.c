@@ -2902,6 +2902,26 @@ static void test_captive_openable_door_exit(void) {
     assert(game_state_move_party(gs, 1, 0) && gs->party_x == 11);
     gs->party_x = MAP_WIDTH - 1;
     assert(!game_state_can_enter_after_opening_door(gs, 1, 0));
+    /* Exit planning must agree with the actual step after opening, including
+     * directional edges in the active dungeon as well as setup. */
+    gs->party_x = gs->party_y = 10;
+    for (unsigned phase = 0u; phase <= 2u; phase += 2u) {
+        gs->captive_gm_cx = (uint16_t)phase;
+        for (unsigned direction = 0u; direction < 4u; ++direction) {
+            gs->party_dir = (Direction)direction;
+            MapCell *adjacent = &gs->levels[0].cells[10 + dy[direction]][10 + dx[direction]];
+            for (unsigned origin = 0u; origin < 128u; ++origin) {
+                gs->levels[0].cells[10][10].captive_code = (uint8_t)origin;
+                adjacent->type = CELL_DOOR;
+                adjacent->gm_source_type = 0x22u;
+                adjacent->captive_code = (uint8_t)(0x10u | ((4u - direction) & 3u));
+                adjacent->flags = 0u;
+                bool planned = game_state_can_enter_after_opening_door(gs, dx[direction], dy[direction]);
+                assert(game_state_captive_open_door(gs));
+                assert(planned == game_state_can_move_party(gs, dx[direction], dy[direction]));
+            }
+        }
+    }
     free(gs);
 }
 

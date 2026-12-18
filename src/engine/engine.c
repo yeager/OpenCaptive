@@ -626,7 +626,7 @@ bool game_state_can_enter_after_opening_door(const GameState *gs, int dx, int dy
     if (!game_state_captive_party_has_power(gs)) return false;
     const MapCell *cell = &gs->levels[gs->current_level]
         .cells[gs->party_y + dy][gs->party_x + dx];
-    if (gs->captive_runtime_active && gs->captive_gm_cx == 2u) {
+    if (gs->captive_runtime_active) {
         unsigned direction = dx > 0 ? 3u : dx < 0 ? 1u : dy > 0 ? 2u : 0u;
         uint8_t source = (direction == 1u || direction == 2u)
             ? (uint8_t)(cell->captive_code & 0x7fu)
