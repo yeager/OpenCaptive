@@ -1411,3 +1411,10 @@ walk per landing and does not establish full campaign completion.
 python3 tools/audit_captive_landings.py BUILD/opencaptive LOCAL_DATA \
   --route 1 --route 43 --check-interior --check-return --check-saves --summary
 ```
+
+The walk retains its planned path until an obstruction requires replanning.
+It advances up to 256 additional live ticks when no path is available.
+For seed 47, route 32 required six waiting ticks in the local check. Route 12
+remained blocked at the setup waypoint after 4,096 ticks in the separate setup
+check. That route remains unresolved. Native movement now displays a notice
+when an actor occupies the requested passage.

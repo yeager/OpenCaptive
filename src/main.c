@@ -6124,10 +6124,27 @@ static bool captive_check_interior_walk(const GameState *gs, const CreatureList 
     }
     *walk = *gs;
     *moving = *actors;
-    unsigned steps = 0u, attempts = 0u;
-    bool ok = true;
+    unsigned steps = 0u, attempts = 0u, wait_ticks = 0u;
+    bool ok = captive_check_replan(walk, moving, goal, path, &length, false);
     while (walk->party_y * MAP_WIDTH + walk->party_x != goal && attempts++ < 128u) {
-        if (!captive_check_replan(walk, moving, goal, path, &length, false) || !length) {
+        if (!ok) break;
+        int next = length ? path[length - 1u] : -1;
+        int nx = next % MAP_WIDTH, ny = next / MAP_WIDTH;
+        if (next < 0 || !game_state_can_move_party(walk, nx - walk->party_x, ny - walk->party_y) ||
+            combat_cell_occupied(moving, 0, nx, ny)) {
+            bool available = captive_check_replan(walk, moving, goal, path, &length, false) && length;
+            /* A moving occupant can temporarily seal the only approach. */
+            while (!available && wait_ticks < 256u) {
+                if (!captive_replay_setup_wait(walk, bridge, moving, 1u)) break;
+                ++wait_ticks;
+                available = captive_check_replan(walk, moving, goal, path, &length, false) && length;
+            }
+            if (!available) {
+                ok = false;
+                break;
+            }
+        }
+        if (!length) {
             ok = false;
             break;
         }
@@ -6135,24 +6152,39 @@ static bool captive_check_interior_walk(const GameState *gs, const CreatureList 
             if (path[j] == walk->captive_setup_y * MAP_WIDTH + walk->captive_setup_x)
                 ok = false;
         if (!ok) break;
-        int next = path[length - 1u];
+        next = path[length - 1u];
         int old_x = walk->party_x, old_y = walk->party_y;
         uint32_t old_tick = walk->tick;
         if (!captive_check_native_step(walk, next % MAP_WIDTH - old_x,
                 next / MAP_WIDTH - old_y, bridge, moving)) {
+            if (attempts <= 4u || attempts == 128u)
+                fprintf(stderr, "Native interior step blocked: from=(%d,%d) via=(%d,%d) "
+                        "mode=%d cooldown=%u power=%u tick=%u\n", old_x, old_y,
+                        next % MAP_WIDTH, next / MAP_WIDTH, (int)walk->mode,
+                        (unsigned)walk->move_cooldown,
+                        game_state_captive_party_has_power(walk) ? 1u : 0u,
+                        (unsigned)walk->tick);
             if (walk->party_x != old_x || walk->party_y != old_y || walk->tick == old_tick) {
+                fprintf(stderr, "Native interior step interrupted: from=(%d,%d) actual=(%d,%d) "
+                        "via=(%d,%d) tick=%u/%u phase=%u\n", old_x, old_y,
+                        walk->party_x, walk->party_y, next % MAP_WIDTH, next / MAP_WIDTH,
+                        (unsigned)old_tick, (unsigned)walk->tick, (unsigned)walk->captive_gm_cx);
                 ok = false;
                 break;
             }
+            length = 0u; /* The live actor moved during the cooldown. */
             continue;
         }
+        --length;
         ++steps;
     }
     ok = ok && walk->party_y * MAP_WIDTH + walk->party_x == goal;
     if (ok) printf("Native point %u interior walk verified (%u steps, %u attempts)\n",
                    gs->captive_route_index, steps, attempts);
-    else fprintf(stderr, "Native interior walk stopped at (%d,%d), goal=(%d,%d)\n",
-                 walk->party_x, walk->party_y, goal % MAP_WIDTH, goal / MAP_WIDTH);
+    else fprintf(stderr, "Native interior walk stopped at (%d,%d), goal=(%d,%d), "
+                 "steps=%u attempts=%u\n", walk->party_x, walk->party_y,
+                 goal % MAP_WIDTH, goal / MAP_WIDTH, steps, attempts);
+    if (wait_ticks) printf("Native interior walk waited %u ticks\n", wait_ticks);
     free(walk); free(moving); free(bridge);
     return ok;
 }
@@ -6453,6 +6485,38 @@ static bool captive_check_first_base_walk(const GameState *gs,
         return false;
     GameState *walk = malloc(sizeof(*walk));
     if (!walk) return false;
+    /* A blocked native step must leave the party in place and explain why. */
+    CreatureList *saved_actors = malloc(sizeof(*saved_actors));
+    if (!saved_actors) { free(walk); return false; }
+    *saved_actors = creatures;
+    char saved_notice[sizeof(captive_save_notice)];
+    memcpy(saved_notice, captive_save_notice, sizeof(saved_notice));
+    uint32_t saved_color = captive_save_notice_color;
+    uint64_t saved_until = captive_save_notice_until;
+    memset(&creatures, 0, sizeof(creatures));
+    creatures.num_creatures = 1;
+    creatures.creatures[0].active = true;
+    creatures.creatures[0].level = 0;
+    creatures.creatures[0].x = gs->party_x;
+    creatures.creatures[0].y = gs->party_y + 1;
+    *walk = *gs;
+    walk->move_cooldown = 0u;
+    SDL_Event blocked = {0};
+    blocked.type = SDL_EVENT_KEY_DOWN;
+    blocked.key.key = SDLK_W;
+    game_handle_input(walk, &blocked, NULL);
+    bool blocked_ok = walk->party_x == gs->party_x && walk->party_y == gs->party_y &&
+        strcmp(captive_save_notice, _("Passage occupied.")) == 0;
+    creatures = *saved_actors;
+    free(saved_actors);
+    memcpy(captive_save_notice, saved_notice, sizeof(saved_notice));
+    captive_save_notice_color = saved_color;
+    captive_save_notice_until = saved_until;
+    if (!blocked_ok) {
+        fprintf(stderr, "Native occupied passage feedback failed\n");
+        free(walk);
+        return false;
+    }
     /* Local CAPPO point-1 checkpoints after scans 4D,48,48,48,48.
      * The last two attempts remain against the closed iris. */
     *walk = *gs;
@@ -9102,6 +9166,15 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             captive_show_notice(active ? _("Out of power. Use a battery in the droid panel.")
                                        : _("Connect a droid chip to move."), 0xFFFFAA44);
             return;
+        }
+        if (captive_native_dungeon_present(gs)) {
+            int end_x, end_y;
+            game_state_captive_step_endpoint(gs, nx, ny, &end_x, &end_y);
+            if (combat_cell_occupied(&creatures, gs->current_level, nx, ny) ||
+                combat_cell_occupied(&creatures, gs->current_level, end_x, end_y)) {
+                captive_show_notice(_("Passage occupied."), 0xFFFFAA44);
+                return;
+            }
         }
         CellType cell = lvl->cells[ny][nx].type;
         if (game_state_move_party_guarded(gs, dx, dy, puzzle_destination_occupied, &creatures)) {
