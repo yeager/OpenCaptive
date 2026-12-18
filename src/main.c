@@ -3510,6 +3510,47 @@ static void captive_navigation_quick_io(GameState *gs, CreatureList *creatures,
         ok ? 0xFFFFFF44 : 0xFFFF4444);
 }
 
+static void captive_probe_overlay_disk_io(GameState *gs, CreatureList *actors,
+    PuzzleList *level_puzzles, Automap *automap, bool saving) {
+    if (!gs || gs->mode != STATE_HOLAMAP || !captive_probe_dungeon_overlay) {
+        captive_finish_dialog_io(false);
+        return;
+    }
+    if (saving && !captive_native_reveal.active) {
+        SDL_Event key = {0};
+        key.type = SDL_EVENT_KEY_DOWN;
+        key.key.key = SDLK_F5;
+        gs->mode = STATE_GAME;
+        game_handle_input(gs, &key, automap);
+        gs->mode = STATE_HOLAMAP;
+        return;
+    }
+    char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+    if (quicksave_slot >= 0)
+        snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
+    else
+        snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+    bool ok = saving
+        ? save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
+          captive_save_dungeon_reveal(gs, actors, level_puzzles, path)
+        : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
+          captive_load_game(gs, actors, level_puzzles, path);
+    captive_finish_dialog_io(ok);
+    if (ok && !saving) {
+        captive_probe_dungeon_overlay = false;
+        captive_probe_droid = captive_probe_slot = -1;
+        captive_probe_dragging = false;
+        ++captive_input_reset_generation;
+        restore_loaded_game_presentation(gs, actors, level_puzzles, automap);
+        captive_show_loaded_notice(gs);
+    } else {
+        captive_show_notice(ok
+            ? (saving ? _("Game saved") : _("Game loaded"))
+            : (saving ? _("Could not save game") : _("Could not load game")),
+            ok ? 0xFFFFFF44 : 0xFFFF4444);
+    }
+}
+
 /* A missing map must leave both the inventory and discovery mask untouched. */
 static bool captive_native_drop_probe(GameState *gs, Holamap *map,
                                       unsigned droid, unsigned slot,
@@ -13785,43 +13826,8 @@ int main(int argc, char *argv[]) {
                 }
                 if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
                     (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)) {
-                    if (event.key.key == SDLK_F5) {
-                        if (captive_native_reveal.active) {
-                            char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
-                            if (quicksave_slot >= 0)
-                                snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
-                            else
-                                snprintf(leaf, sizeof(leaf), "opencaptive.sav");
-                            bool saved = save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
-                                captive_save_dungeon_reveal(&gs, &creatures, &puzzles, path);
-                            captive_finish_dialog_io(saved);
-                            captive_show_notice(saved ? _("Game saved") : _("Could not save game"),
-                                saved ? 0xFFFFFF44 : 0xFFFF4444);
-                        } else {
-                            gs.mode = STATE_GAME;
-                            game_handle_input(&gs, &event, &automap_state);
-                            gs.mode = STATE_HOLAMAP;
-                        }
-                    } else {
-                        char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
-                        if (quicksave_slot >= 0)
-                            snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
-                        else
-                            snprintf(leaf, sizeof(leaf), "opencaptive.sav");
-                        bool loaded = save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
-                            captive_load_game(&gs, &creatures, &puzzles, path);
-                        captive_finish_dialog_io(loaded);
-                        if (loaded) {
-                            captive_probe_dungeon_overlay = false;
-                            captive_probe_droid = captive_probe_slot = -1;
-                            captive_probe_dragging = false;
-                            ++captive_input_reset_generation;
-                            restore_loaded_game_presentation(&gs, &creatures, &puzzles, &automap_state);
-                            captive_show_loaded_notice(&gs);
-                        } else {
-                            captive_show_notice(_("Could not load game"), 0xFFFF4444);
-                        }
-                    }
+                    captive_probe_overlay_disk_io(&gs, &creatures, &puzzles, &automap_state,
+                                                 event.key.key == SDLK_F5);
                     continue;
                 }
                 if (captive_native_reveal.active) continue;
@@ -13977,12 +13983,8 @@ int main(int argc, char *argv[]) {
                 key.type = SDL_EVENT_KEY_DOWN;
                 key.key.key = captive_disk_dialog.saving ? SDLK_F5 : SDLK_F9;
                 if (captive_probe_dungeon_overlay && gs.mode == STATE_HOLAMAP) {
-                    /* Re-enter the overlay handler before any navigation
-                     * handler can interpret this as a map-only save. */
-                    if (!SDL_PushEvent(&key)) {
-                        captive_finish_dialog_io(false);
-                        captive_show_notice(_("Could not complete disk operation"), 0xFFFF4444);
-                    }
+                    captive_probe_overlay_disk_io(&gs, &creatures, &puzzles, &automap_state,
+                                                 captive_disk_dialog.saving);
                     continue;
                 }
                 event = key;
