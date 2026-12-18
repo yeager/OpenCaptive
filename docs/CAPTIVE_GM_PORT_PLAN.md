@@ -1912,3 +1912,25 @@ The route save check compares complete creature state and the map's original
 iris and GM translation fields through subsequent runtime ticks. This can
 detect differences that affect later transitions even when the visible map
 and actor positions initially agree.
+
+### Expanded seed-range landing audit
+
+The landing audit accepts an inclusive `--seed-range FIRST LAST`, combined
+with any individually selected seeds. Duplicate seeds are checked once.
+
+With seeds 0 through 31, 4 workers, and save, live setup and return checks
+enabled, 320 marked routes passed landing save/load. Of those, 316 passed live
+setup and boundary recovery. There were 281 live returns and 35 direct
+returns. Four routes stopped at a pending placement pass, on seeds 27 and 30
+and 31. The remaining 4,480 entries had no landing marker. These results
+cover Mission 0001 and do not establish later mission progression.
+
+Run locally with the native executable and local data directory.
+
+```sh
+python3 tools/audit_captive_landings.py "$GAME" "$HOME/.opencaptive" \
+  --seed-range 0 31 --jobs 4 --check-saves --check-return --explain-setup --json
+```
+
+A nonzero exit indicates a failed or timed-out route. Reports can be large
+and the full range runs many separate game processes.

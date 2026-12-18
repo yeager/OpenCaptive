@@ -22,6 +22,8 @@ def main():
     parser.add_argument("data", help="local game data directory")
     parser.add_argument("--seed", type=int, action="append",
                         help="navigation seed to audit, from 0 to 65535; repeat for multiple seeds")
+    parser.add_argument("--seed-range", type=int, nargs=2, metavar=("FIRST", "LAST"),
+                        help="include every navigation seed in this inclusive range")
     parser.add_argument("--route", type=int, action="append",
                         help="route to audit, from 1 to 150; repeat to select multiple routes")
     parser.add_argument("--json", action="store_true",
@@ -42,6 +44,8 @@ def main():
     args = parser.parse_args()
     if args.seed and any(not 0 <= seed <= 65535 for seed in args.seed):
         parser.error("--seed must be from 0 to 65535")
+    if args.seed_range and not 0 <= args.seed_range[0] <= args.seed_range[1] <= 65535:
+        parser.error("--seed-range must satisfy 0 <= FIRST <= LAST <= 65535")
     if args.route and any(not 1 <= route <= 150 for route in args.route):
         parser.error("--route must be from 1 to 150")
     args.route = sorted(set(args.route)) if args.route else range(1, 151)
@@ -53,7 +57,11 @@ def main():
         args.check_setup = True
     if args.compare_static_original:
         args.check_setup = True
-    seeds = args.seed or [None]
+    seeds = list(args.seed or [])
+    if args.seed_range:
+        first, last = args.seed_range
+        seeds.extend(range(first, last + 1))
+    seeds = list(dict.fromkeys(seeds)) or [None]
     if args.jobs == 1 or len(seeds) == 1:
         results = [audit_seed(args, seed) for seed in seeds]
     else:

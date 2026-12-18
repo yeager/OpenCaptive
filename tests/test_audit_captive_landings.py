@@ -16,6 +16,28 @@ COMPARE = AUDIT.__globals__['compare_static_original']
 
 
 class LandingAuditTests(unittest.TestCase):
+    def test_seed_range_is_inclusive_and_deduplicated(self):
+        visited = []
+
+        def audit(args, seed):
+            visited.append(seed)
+            return 0, [], {'seed': seed}
+
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--seed', '2',
+                '--seed-range', '0', '3', '--json']), \
+             patch.dict(AUDIT.__globals__, {'audit_seed': audit}), contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 0)
+        self.assertEqual(visited, [2, 0, 1, 3])
+        self.assertEqual(len(json.loads(output.getvalue())['seeds']), 4)
+
+    def test_invalid_seed_ranges_are_rejected(self):
+        for first, last in [('3', '2'), ('-1', '2'), ('0', '65536')]:
+            with patch.object(sys, 'argv', ['audit', 'game', 'data', '--seed-range', first, last]), \
+                 contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                AUDIT()
+            self.assertEqual(error.exception.code, 2)
+
     def test_selected_routes_are_deduplicated_and_explained(self):
         visited = []
 
