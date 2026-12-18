@@ -5517,3 +5517,9 @@ The SDL flow now also writes a free slot through the pause menu, changes the
 in-memory facing direction and loads that slot to check restoration. The
 check refuses to overwrite an occupied slot. The local flow runner uses an
 isolated temporary save directory.
+
+A landing sweep of seeds 25–40 checked 160 marked routes before the latest
+placement change. 158 passed and two stopped at flagged updates. Three
+redraw-only flagged countdown cases now advance natively. The local CAPPO
+oracle compared 3,456 such updates without differences, intercepting the
+redraw call. Routes 30/8 and 36/125 still require further placement support.

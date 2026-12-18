@@ -232,6 +232,11 @@ int main(void) {
                 original[0] = original[1] = 0xC0u;
                 original[3] = 1u;
                 original[6] = 0u;
+            } else if (timer != 1u && (source == 0x60u || source == 0x61u || source == 0x6Cu)) {
+                assert(result == CAPTIVE_PLACEMENT_UPDATED);
+                original[5] = 0x80u;
+                original[6] = (uint8_t)(timer - 1u);
+                if (source > 0x66u) original[3] &= 0x7Fu;
             } else assert(result == CAPTIVE_PLACEMENT_DEFERRED);
             assert(memcmp(record, original, sizeof(record)) == 0);
             record[0] = 0x80u;

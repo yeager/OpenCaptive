@@ -47,6 +47,16 @@ CaptivePlacementExpiry captive_cappo_placement_expire(uint8_t record[8]) {
      * The caller at 5054 then clears bit 7 of byte 3 for those entries.
      * Other paths call external effects and remain the caller's responsibility. */
     if (record[0] & 0x80u) return CAPTIVE_PLACEMENT_SKIPPED;
+    /* CS:4DF3 clears the pending flag and toggles bit 7 for these three
+     * redraw-only continuations. The caller handles the redraw. A timer
+     * reaching zero follows the separate expiration path below. */
+    if ((record[5] & 0x10u) && record[6] != 1u &&
+        (record[2] == 0x60u || record[2] == 0x61u || record[2] == 0x6Cu)) {
+        --record[6];
+        record[5] = (uint8_t)((record[5] & 0xEFu) ^ 0x80u);
+        if (record[2] > 0x66u) record[3] &= 0x7Fu;
+        return CAPTIVE_PLACEMENT_UPDATED;
+    }
     /* These non-expiring paths return at CS:4CD0 without external calls.
      * The caller still clears bit 7 of byte 3 for these source values. */
     if (!(record[5] & 0x10u) && record[6] != 1u &&
