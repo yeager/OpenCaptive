@@ -211,8 +211,7 @@ For an additional memory and undefined-behavior check with Clang:
 ```bash
 cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug \
   -DCMAKE_C_COMPILER=clang \
-  -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
-  -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+  -DOPENCAPTIVE_SANITIZERS=ON
 cmake --build build-sanitize -j4
 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build-sanitize --output-on-failure
 ```
