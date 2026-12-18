@@ -2593,6 +2593,7 @@ static bool captive_can_abandon_dungeon(const GameState *gs) {
     const CaptiveNavigationFlight *flight = &gs->captive_saved_orbit;
     if (flight->phase != 6u || flight->route_index != gs->captive_route_index ||
         !captive_transit_tables_valid ||
+        !holamap_route_discovered(&captive_holamap, flight->route_index) ||
         !captive_navigation_flight_matches_points(flight, &captive_holamap.navigation_points) ||
         !captive_navigation_flight_matches_target(flight, captive_transit_tables.orbit_table))
         return false;
@@ -5494,6 +5495,13 @@ static bool captive_route_check_orbit_roundtrip(GameState *orbit) {
         const char *failure = NULL;
         if (ok) ok = captive_native_land(restored, map, actors, puzzles, &failure) &&
             restored->mode == STATE_GAME && restored->captive_route_index == route;
+        if (ok) {
+            /* A retained orbit token must not bypass a reduced discovery mask. */
+            Holamap saved_map = captive_holamap;
+            holamap_set_discovery_mask(&captive_holamap, 0u);
+            ok = !captive_can_abandon_dungeon(restored) && captive_can_abandon_to_map(restored);
+            captive_holamap = saved_map;
+        }
         if (!ok) fprintf(stderr, "Orbit reload or re-landing failed: %s\n",
                          failure ? failure : "restored orbit mismatch");
         else printf("First-base orbit save, reload and re-landing verified\n");

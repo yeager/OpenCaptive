@@ -2193,3 +2193,9 @@ Navigation and dungeon saves now restore a flight or orbit token only when
 its route is still discovered under the restored discovery mask. The shared
 route check covers both point sets and the reserved destination. Invalid
 tokens fall back to the existing map or dungeon recovery path.
+
+### Dungeon orbit recovery
+
+The pause-menu return to orbit also checks the current discovery mask.
+The orbit save round-trip check exercises a removed discovery and verifies
+that recovery falls back to the holomap.
