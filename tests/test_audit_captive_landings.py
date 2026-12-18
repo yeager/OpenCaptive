@@ -139,6 +139,19 @@ class LandingAuditTests(unittest.TestCase):
             self.assertEqual(COMPARE(['gm', 'cappo', 'helper'], output),
                              'local comparison could not complete')
 
+    def test_live_setup_failure_is_not_reported_as_static(self):
+        result = subprocess.CompletedProcess([], 1,
+            'Native live walk stopped at (21,20), tick 34, result 1\n'
+            'Pending placement pass at ring offset 8 (reason=source marker)\n'
+            'Native point 7 route audit: setup walk failed\n')
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',
+                '--explain-setup', '--json']), patch('subprocess.run', return_value=result), \
+             contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        summary = json.loads(output.getvalue())['seeds'][0]
+        self.assertIn('live setup stopped at pending placement pass', summary['outcomes'])
+
     def test_json_retains_static_comparison_evidence(self):
         def run(command, **kwargs):
             return subprocess.CompletedProcess(command, 1,

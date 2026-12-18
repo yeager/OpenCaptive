@@ -7015,7 +7015,7 @@ static bool captive_native_additional_route_check(
             if (onward_step < 0)
                 return captive_route_check_failure(index, "first step leads to a dead end");
             if (setup_check_failed)
-                return captive_route_check_failure(index, "static setup walk failed");
+                return captive_route_check_failure(index, "setup walk failed");
             printf("Native point %u route check passed at (%d,%d)\n", index, x, y);
             return true;
         }
@@ -7053,7 +7053,7 @@ static bool captive_native_additional_route_check(
                      opened->party_x == x && opened->party_y == y;
         free(opened);
         if (!ok) return captive_route_check_failure(index, "landing panel passage failed");
-        if (setup_check_failed) return captive_route_check_failure(index, "static setup walk failed");
+        if (setup_check_failed) return captive_route_check_failure(index, "setup walk failed");
         if (!captive_route_check_save_roundtrip(gs, creatures, puzzles, index))
             return captive_route_check_failure(index, "save/load round trip failed");
         if (getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR"))

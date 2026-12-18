@@ -279,7 +279,8 @@ def audit_seed(args, seed):
                           "live setup stopped at pending placement" if placement else
                           "live setup stopped at pending event")
             elif no_setup_path and (run.returncode == 0 or
-                f"Native point {index} route audit: static setup walk failed" in lines):
+                f"Native point {index} route audit: static setup walk failed" in lines or
+                f"Native point {index} route audit: setup walk failed" in lines):
                 reason = ("setup waypoint statically unreachable in original and native maps"
                     if static_comparison is not None and re.fullmatch(
                         r"original reachable=False, native reachable=False, "

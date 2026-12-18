@@ -2115,3 +2115,11 @@ route check. The JSON report lists the verified routes under
 The local Mission 0001 seed-zero audit passed all ten marked routes with
 these checks enabled. The checks exercise saved simulation state and its
 continuation, including the transit schedule.
+
+### Live setup failure reporting
+
+A failed setup walk is now reported as a setup walk failure. The landing
+audit distinguishes an explicitly reported missing static path from a live
+placement interruption. A local check of seed 75, route 143 still stops at
+a source-marker placement effect. This effect remains deferred, so the
+route is not verified playable.
