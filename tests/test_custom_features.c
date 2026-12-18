@@ -403,6 +403,21 @@ static void test_cross_save(void) {
         assert(remove(busy[i]) == 0);
     }
 
+    /* A full set of temporary names must leave the previous export intact. */
+    char temporary[128];
+    for (unsigned i = 0u; i < 128u; ++i) {
+        snprintf(temporary, sizeof(temporary), "%s.tmp.%u", path, i);
+        FILE *f = fopen(temporary, "wb");
+        assert(f && fputc('X', f) == 'X' && fclose(f) == 0);
+    }
+    assert(!cross_save_export(&gs, path));
+    for (unsigned i = 0u; i < 128u; ++i) {
+        snprintf(temporary, sizeof(temporary), "%s.tmp.%u", path, i);
+        FILE *f = fopen(temporary, "rb");
+        assert(f && fgetc(f) == 'X' && fgetc(f) == EOF && fclose(f) == 0);
+        assert(remove(temporary) == 0);
+    }
+
     FILE *header = fopen(path, "rb");
     assert(header);
     uint8_t header_bytes[8];

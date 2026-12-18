@@ -181,10 +181,10 @@ bool cross_save_export(const void *game_state_ptr, const char *path) {
     char *temporary_path = malloc(path_length + suffix_capacity);
     if (!temporary_path) return false;
     FILE *fp = NULL;
-    for (unsigned attempt = 0u;; ++attempt) {
+    for (unsigned attempt = 0u; attempt < 128u; ++attempt) {
         snprintf(temporary_path, path_length + suffix_capacity, "%s.tmp.%u", path, attempt);
         fp = fopen(temporary_path, "wbx");
-        if (fp || errno != EEXIST || attempt == UINT_MAX) break;
+        if (fp || errno != EEXIST) break;
     }
     if (!fp) {
         free(temporary_path);
