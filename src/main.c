@@ -7757,7 +7757,9 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
 
     if (gs->game_type == GAME_CAPTIVE && event->key.key >= SDLK_F1 &&
         event->key.key <= SDLK_F4) {
-        gs->selected_droid = (int)(event->key.key - SDLK_F1);
+        int record = droid_ui_party_record(gs, (int)(event->key.key - SDLK_F1));
+        if (record < 0) return;
+        gs->selected_droid = record;
         droid_ui_init(&droid_ui, gs->selected_droid);
         gs->mode = STATE_INVENTORY;
         return;
@@ -7848,10 +7850,11 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             terminal_init(&terminal, gs->current_level);
             gs->mode = STATE_TERMINAL;
             return;
-        case SDLK_1: gs->selected_droid = 0; return;
-        case SDLK_2: gs->selected_droid = 1; return;
-        case SDLK_3: gs->selected_droid = 2; return;
-        case SDLK_4: gs->selected_droid = 3; return;
+        case SDLK_1: case SDLK_2: case SDLK_3: case SDLK_4: {
+            int record = droid_ui_party_record(gs, (int)(event->key.key - SDLK_1));
+            if (record >= 0) gs->selected_droid = record;
+            return;
+        }
         case SDLK_SPACE:
             if (combat_droid_attack_with_items(gs, &creatures,
                                                gs->selected_droid, &item_db)) {
@@ -10351,6 +10354,15 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native party slot drag failed\n");
                     running = false; exit_status = 1; break;
                 }
+                const SDL_Keycode keys[] = {SDLK_1};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 252u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 252u && gs.mode == STATE_INVENTORY) {
+                if (gs.selected_droid != 2 || droid_ui.droid_idx != 2) {
+                    fprintf(stderr, "Native party slot keyboard selection failed\n");
+                    running = false; exit_status = 1; break;
+                }
                 pushed = captive_flow_push_canvas_drag(&renderer, 166, 160, 30, 160);
                 if (pushed) captive_flow_check_stage = 251u;
             } else if (!captive_continue_check_requested &&
@@ -12698,7 +12710,9 @@ int main(int argc, char *argv[]) {
                                     break;
                                 case SDLK_1: case SDLK_2:
                                 case SDLK_3: case SDLK_4: {
-                                    int droid_idx = (int)(event.key.key - SDLK_1);
+                                    int droid_idx = droid_ui_party_record(
+                                        &gs, (int)(event.key.key - SDLK_1));
+                                    if (droid_idx < 0) break;
                                     gs.selected_droid = droid_idx;
                                     droid_ui_select_droid(&droid_ui, droid_idx);
                                     break;

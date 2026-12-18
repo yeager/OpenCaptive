@@ -109,6 +109,10 @@ static void test_captive_party_slots(void) {
     assert(droid_ui_party_slot_at(90, 153) == -1);
     assert(droid_ui_party_slot_at(24, 170) == -1);
     assert(droid_ui_swap_party_slots(&gs, 0, 2));
+    assert(droid_ui_party_record(&gs, 0) == 2);
+    assert(droid_ui_party_record(&gs, 2) == 0);
+    assert(droid_ui_party_record(&gs, -1) == -1);
+    assert(droid_ui_party_record(&gs, 4) == -1);
     assert(!droid_ui_swap_party_slots(&gs, 0, 0));
     assert(!droid_ui_swap_party_slots(&gs, 0, 4));
     ItemDatabase db;

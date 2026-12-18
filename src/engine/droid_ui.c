@@ -104,6 +104,12 @@ int droid_ui_party_slot_at(int x, int y) {
     return (x - DROID_TABS_X) / DROID_TAB_WIDTH;
 }
 
+int droid_ui_party_record(const GameState *gs, int slot) {
+    if (!gs || slot < 0 || slot >= 4) return -1;
+    if (gs->game_type != GAME_CAPTIVE) return slot;
+    return gs->captive_party_order[slot] < 4u ? gs->captive_party_order[slot] : -1;
+}
+
 bool droid_ui_swap_party_slots(GameState *gs, int first, int second) {
     if (!gs || gs->game_type != GAME_CAPTIVE || first < 0 || first >= 4 ||
         second < 0 || second >= 4 || first == second) return false;
@@ -475,8 +481,8 @@ bool droid_ui_handle_click(DroidUIState *ui, GameState *gs, const ItemDatabase *
         mx >= DROID_TABS_X && mx < DROID_TABS_X + 4 * DROID_TAB_WIDTH) {
         int slot = droid_ui_party_slot_at(mx, my);
         if (slot < 0) return false;
-        int di = gs->game_type == GAME_CAPTIVE ? gs->captive_party_order[slot] : slot;
-        if (di >= 4) return false;
+        int di = droid_ui_party_record(gs, slot);
+        if (di < 0) return false;
         gs->selected_droid = di;
         droid_ui_select_droid(ui, di);
         return true;
