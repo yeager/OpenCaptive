@@ -32,6 +32,33 @@ int main(void) {
     }
     assert(!captive_native_movement_key(SDLK_KP_5));
     assert(!captive_native_movement_key(SDLK_F5));
+    assert(!captive_native_turn_key(SDLK_LEFT));
+    assert(!captive_native_turn_key(SDLK_RIGHT));
+    assert(!captive_native_turn_key(SDLK_W));
+    assert(!captive_native_held_turn(NULL, 0));
+    const SDL_Keycode turns[] = {SDLK_A, SDLK_D, SDLK_KP_7, SDLK_KP_9};
+    SDL_Scancode forward_scan = SDL_GetScancodeFromKey(SDLK_W, NULL);
+    assert(forward_scan > SDL_SCANCODE_UNKNOWN && forward_scan < SDL_SCANCODE_COUNT);
+    state[forward_scan] = true;
+    for (size_t i = 0; i < sizeof(turns) / sizeof(turns[0]); ++i) {
+        SDL_Scancode scan = SDL_GetScancodeFromKey(turns[i], NULL);
+        assert(scan > SDL_SCANCODE_UNKNOWN && scan < SDL_SCANCODE_COUNT);
+        state[scan] = true;
+        assert(captive_native_turn_key(turns[i]));
+        assert(captive_native_held_turn(state, SDL_SCANCODE_COUNT) == turns[i]);
+        assert(captive_native_held_movement(state, SDL_SCANCODE_COUNT) == SDLK_W);
+        SDL_Keycode due[2];
+        captive_native_due_keys(state, SDL_SCANCODE_COUNT, 100, 100, 100, 2, due);
+        assert(due[0] == turns[i] && due[1] == 0);
+        captive_native_due_keys(state, SDL_SCANCODE_COUNT, 100, 100, 100, 0, due);
+        assert(due[0] == turns[i] && due[1] == SDLK_W);
+        captive_native_due_keys(state, SDL_SCANCODE_COUNT, 99, 100, 99, 0, due);
+        assert(due[0] == 0 && due[1] == SDLK_W);
+        captive_native_due_keys(state, SDL_SCANCODE_COUNT, 99, 99, 100, 0, due);
+        assert(due[0] == turns[i] && due[1] == 0);
+        state[scan] = false;
+    }
+    state[forward_scan] = false;
     assert(captive_native_dungeon_key(SDLK_LEFT) == SDLK_KP_4);
     assert(captive_native_dungeon_key(SDLK_RIGHT) == SDLK_KP_6);
     for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i) {

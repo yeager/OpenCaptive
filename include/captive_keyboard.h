@@ -3,9 +3,16 @@
 
 #include <SDL3/SDL.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include "captive_navigation.h"
 
 bool captive_native_movement_key(SDL_Keycode key);
+bool captive_native_turn_key(SDL_Keycode key);
+SDL_Keycode captive_native_held_turn(const bool *state, int count);
+/* Resolve independently due turn and movement inputs. */
+void captive_native_due_keys(const bool *state, int count, uint64_t now,
+    uint64_t turn_deadline, uint64_t move_deadline, uint32_t move_cooldown,
+    SDL_Keycode keys[2]);
 /* Normalize native dungeon cursor keys to their keypad movement equivalents. */
 SDL_Keycode captive_native_dungeon_key(SDL_Keycode key);
 /* Resolve a held movement key using the current SDL keyboard layout. */

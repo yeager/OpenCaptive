@@ -50,11 +50,26 @@ bool captive_native_movement_key(SDL_Keycode key) {
     }
 }
 
+bool captive_native_turn_key(SDL_Keycode key) {
+    return key == SDLK_A || key == SDLK_D || key == SDLK_KP_7 || key == SDLK_KP_9;
+}
+
+SDL_Keycode captive_native_held_turn(const bool *state, int count) {
+    static const SDL_Keycode keys[] = {SDLK_KP_7, SDLK_KP_9, SDLK_A, SDLK_D};
+    if (!state || count <= 0) return 0;
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i) {
+        SDL_Scancode scan = SDL_GetScancodeFromKey(keys[i], NULL);
+        if (scan > SDL_SCANCODE_UNKNOWN && (int)scan < count && state[scan])
+            return keys[i];
+    }
+    return 0;
+}
+
 SDL_Keycode captive_native_held_movement(const bool *state, int count) {
     static const SDL_Keycode keys[] = {
-        SDLK_KP_8, SDLK_KP_2, SDLK_KP_4, SDLK_KP_6, SDLK_KP_7, SDLK_KP_9,
+        SDLK_KP_8, SDLK_KP_2, SDLK_KP_4, SDLK_KP_6,
         SDLK_UP, SDLK_DOWN, SDLK_LEFT, SDLK_RIGHT,
-        SDLK_W, SDLK_S, SDLK_Q, SDLK_E, SDLK_A, SDLK_D
+        SDLK_W, SDLK_S, SDLK_Q, SDLK_E, SDLK_KP_7, SDLK_KP_9, SDLK_A, SDLK_D
     };
     if (!state || count <= 0) return 0;
     for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i) {
@@ -63,6 +78,16 @@ SDL_Keycode captive_native_held_movement(const bool *state, int count) {
             return keys[i];
     }
     return 0;
+}
+
+void captive_native_due_keys(const bool *state, int count, uint64_t now,
+    uint64_t turn_deadline, uint64_t move_deadline, uint32_t move_cooldown,
+    SDL_Keycode keys[2]) {
+    if (!keys) return;
+    SDL_Keycode move = captive_native_held_movement(state, count);
+    keys[0] = now >= turn_deadline ? captive_native_held_turn(state, count) : 0;
+    keys[1] = now >= move_deadline && !move_cooldown &&
+              !captive_native_turn_key(move) ? move : 0;
 }
 
 CaptiveNavigationAction captive_native_pan_key(SDL_Keycode key) {

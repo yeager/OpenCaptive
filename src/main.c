@@ -9114,6 +9114,7 @@ int main(int argc, char *argv[]) {
     uint64_t native_pan_keyboard_next_ms = 0u;
     CaptiveNavigationAction native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
     uint64_t native_keyboard_next_ms = 0u;
+    uint64_t native_turn_next_ms = 0u;
     uint64_t native_dungeon_next_ms = 0;
     uint64_t native_input_generation = captive_input_reset_generation;
     bool native_wait_for_key_release = false;
@@ -11855,7 +11856,10 @@ int main(int argc, char *argv[]) {
                 /* Host key-repeat timing varies. Movement is repeated by the
                  * native clock below and recorded once per dispatched input. */
                 if (event.key.repeat) continue;
-                native_keyboard_next_ms = SDL_GetTicks() + 75u;
+                if (captive_native_turn_key(event.key.key))
+                    native_turn_next_ms = SDL_GetTicks() + 75u;
+                else
+                    native_keyboard_next_ms = SDL_GetTicks() + 75u;
             }
 
             if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
@@ -13447,6 +13451,7 @@ int main(int argc, char *argv[]) {
             native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
             native_pan_next_ms = native_pan_keyboard_next_ms = 0u;
             native_keyboard_next_ms = native_dungeon_next_ms = 0u;
+            native_turn_next_ms = 0u;
             native_wait_for_key_release = true;
         }
         if (native_wait_for_key_release) {
@@ -13537,12 +13542,17 @@ int main(int argc, char *argv[]) {
             !gs.paused && !captive_live_session_active && !runtime_popup.open &&
             captive_password_dialog.result != CAPTIVE_DIALOG_OPEN &&
             !custom.replay_playback && native_dungeon_held == CAPTIVE_NAV_ACTION_NONE &&
-            SDL_GetKeyboardFocus() == renderer.window && gs.move_cooldown == 0 &&
-            SDL_GetTicks() >= native_keyboard_next_ms) {
+            SDL_GetKeyboardFocus() == renderer.window) {
             int key_count = 0;
             const bool *key_state = SDL_GetKeyboardState(&key_count);
-            SDL_Keycode key = captive_native_held_movement(key_state, key_count);
-            if (key) {
+            uint64_t now = SDL_GetTicks();
+            SDL_Keycode keys[2];
+            captive_native_due_keys(key_state, key_count, now, native_turn_next_ms,
+                                    native_keyboard_next_ms, gs.move_cooldown, keys);
+            /* Turning remains responsive while a step is cooling down. */
+            for (unsigned i = 0u; i < 2u; ++i) {
+                SDL_Keycode key = keys[i];
+                if (!key || gs.mode != STATE_GAME || gs.paused) continue;
                 SDL_Event control = {0};
                 control.type = SDL_EVENT_KEY_DOWN;
                 control.key.key = key;
@@ -13552,7 +13562,8 @@ int main(int argc, char *argv[]) {
                         replay_record_input(&replay, gs.tick, action, 0);
                 }
                 game_handle_input(&gs, &control, &automap_state);
-                native_keyboard_next_ms = SDL_GetTicks() + 75u;
+                if (i == 0u) native_turn_next_ms = now + 75u;
+                else native_keyboard_next_ms = now + 75u;
             }
         }
 
