@@ -59,6 +59,33 @@ def main():
                 len(draws) != int(not redraw_gate)):
                 raise ValueError(f"Unexpected continuation for {code:02x}/{redraw_gate}")
             compared += 1
+    # A different party position returns before selector matching. Check both
+    # coordinate comparisons, including the busy-word cases.
+    elsewhere = 0
+    for code in range(256):
+        for party in ((22, 17), (23, 16)):
+            for busy in (0, 1):
+                cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+                cpu.mem_map(0, 0x200000)
+                cpu.mem_write(0x10000, module)
+                record = bytes((23, 17, code, 0, 0, 0x25, 4, 0))
+                cpu.mem_write(base + 0x5EF5, record)
+                cpu.mem_write(base + 0x5E80, bytes((party[0], 0, party[1], 0)))
+                cpu.mem_write(base + 0x8D7B, bytes((busy, 0)))
+                cpu.mem_write(base + 0x92AF, b"\xff")
+                cell = base + 0x7CB3 + 17 * 64 + 23
+                cpu.mem_write(cell, b"\xa0")
+                cpu.mem_write(0x9FFFC, b"\x00\x70")
+                for reg, value in ((UC_X86_REG_CS, 0x1000), (UC_X86_REG_DS, 0x1E3F),
+                                   (UC_X86_REG_SS, 0x9000), (UC_X86_REG_SP, 0xFFFC),
+                                   (UC_X86_REG_SI, 0x5EF5)):
+                    cpu.reg_write(reg, value)
+                cpu.emu_start(0x14E76, 0x17000, count=10000)
+                if (cpu.reg_read(UC_X86_REG_IP) != 0x7000 or
+                    bytes(cpu.mem_read(base + 0x5EF5, 8)) != record or
+                    bytes(cpu.mem_read(cell, 1)) != b"\xa0"):
+                    raise ValueError(f"Different-position continuation differs at {code}/{party}/{busy}")
+                elsewhere += 1
     # With redraw gated by the placement pass, selectors that match none of
     # the orientation indices leave the slot unchanged for either busy state.
     unmatched = 0
@@ -94,7 +121,7 @@ def main():
                 unmatched += 1
     if not unmatched:
         raise ValueError("No unmatched party selectors checked")
-    print(f"Party-occupied placement continuations checked={compared}, unmatched={unmatched}, differences=0")
+    print(f"Placement continuations checked={compared}, elsewhere={elsewhere}, unmatched={unmatched}, differences=0")
 
 
 if __name__ == "__main__":

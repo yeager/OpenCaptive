@@ -147,7 +147,7 @@ bool captive_cappo_placement_expire_pass_at_party(CaptiveCappoPlacementSlots *sl
     uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
     uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,
     CaptivePlacementDeferredReason *reason, CaptivePlacementFailureSnapshot *snapshot,
-    uint16_t party);
+    uint16_t party, unsigned party_facing);
 bool captive_cappo_placement_expire_pass_inspect(CaptiveCappoPlacementSlots *slots,
     uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
     uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,

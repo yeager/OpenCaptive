@@ -194,7 +194,8 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
                 bridge->map, sizeof(bridge->map),
                 gs->captive_gm_cx == 2u ? 1u : gs->captive_gm_cx == 6u ? 2u : 3u,
                 &staged_records, &reason, &snapshot,
-                (uint16_t)(((unsigned)gs->party_y << 8u) | (unsigned)gs->party_x))) {
+                (uint16_t)(((unsigned)gs->party_y << 8u) | (unsigned)gs->party_x),
+                captive_raw_direction(gs->party_dir))) {
             /* The pass is atomic. Keep the last safe state available for
              * saving until this external placement effect is implemented. */
             memset(step, 0, sizeof(*step));

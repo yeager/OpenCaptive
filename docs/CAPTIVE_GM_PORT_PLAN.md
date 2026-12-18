@@ -2313,3 +2313,11 @@ navigation seeds 0–31 and 4,800 routes. All 320 marked routes passed landing
 save/load. 312 passed the live setup, interior and return checks. Eight
 stopped at pending placement passes at seed/route 2/30, 10/42, 24/57, 24/74,
 27/4, 27/19, 30/8 and 31/90. These failures remain open.
+
+The placement pass now handles a marked cell when the party is elsewhere.
+The original returns before selector matching in this case. The local
+CAPPO check covers 1,024 combinations of source codes, coordinate mismatches
+and busy-word states. Selector checks at the party position use the current
+facing. A repeat of the 0–31 sweep still found eight unresolved routes,
+with the party on the affected cell or destination. Their remaining
+continuations require further verification.

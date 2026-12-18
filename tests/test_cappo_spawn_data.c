@@ -21,6 +21,8 @@ int main(void) {
         size_t pointer = data + 0x9c90u + 20u;
         module[pointer] = 0x00u;
         module[pointer + 1u] = 0x10u;
+        module[data + 0x9c90u] = 0x00u;
+        module[data + 0x9c91u] = 0x10u;
         module[data + 0x1001u] = 0xffu;
         module[table] = 10u;
         module[table + 27u] = 0x8au;
@@ -35,9 +37,9 @@ int main(void) {
             CaptivePlacementDeferredReason reason;
             uint16_t party = (uint16_t)(0x0304u + moving);
             assert(!captive_cappo_placement_expire_pass_at_party(&slots, 0, &offset,
-                module, size, map, sizeof(map), 3, NULL, &reason, NULL, UINT16_MAX));
+                module, size, map, sizeof(map), 3, NULL, &reason, NULL, UINT16_MAX, 4u));
             assert(captive_cappo_placement_expire_pass_at_party(&slots, 0, &offset,
-                module, size, map, sizeof(map), 3, NULL, &reason, NULL, party));
+                module, size, map, sizeof(map), 3, NULL, &reason, NULL, party, 4u));
             assert(slots.slots[0] == 4u + moving && slots.slots[5] == (moving ? 0xcau : 10u)
                 && slots.slots[6] == 3u && map[3u * 64u + 4u + moving] == 0xa0u);
         }
@@ -51,8 +53,24 @@ int main(void) {
         map[196] = 0xa0u;
         size_t offset;
         assert(!captive_cappo_placement_expire_pass_at_party(&slots, 0, &offset,
-            module, size, map, sizeof(map), 3, NULL, NULL, NULL, 0x0304u));
+            module, size, map, sizeof(map), 3, NULL, NULL, NULL, 0x0304u, 4u));
         assert(!memcmp(slots.slots, record, 8));
+        /* Only the first facing has a matching party selector. */
+        module[data + 0x5e28u] = 2u;
+        memset(module + data + 0x5e2cu, 0, 4u);
+        module[data + 0x1001u] = 2u;
+        module[table] = 10u;
+        module[data + 0x9c90u] = 0u;
+        module[data + 0x9c91u] = 0x10u;
+        assert(captive_cappo_placement_expire_pass_at_party(&slots, 0, &offset,
+            module, size, map, sizeof(map), 3, NULL, NULL, NULL, 0x0305u, 0u));
+        assert(slots.slots[6] == 3u && map[196] == 0xa0u);
+        memcpy(slots.slots, record, 8);
+        assert(!captive_cappo_placement_expire_pass_at_party(&slots, 0, &offset,
+            module, size, map, sizeof(map), 3, NULL, NULL, NULL, 0x0304u, 0u));
+        assert(captive_cappo_placement_expire_pass_at_party(&slots, 0, &offset,
+            module, size, map, sizeof(map), 3, NULL, NULL, NULL, 0x0304u, 1u));
+        assert(slots.slots[6] == 3u && map[196] == 0xa0u);
         free(module);
     }
     {
