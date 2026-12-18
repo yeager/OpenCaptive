@@ -1192,6 +1192,8 @@ The native reset continuation now clears the modeled dungeon counter and
 dirty byte when its placement gate is active, and preserves or initializes
 the dungeon's auxiliary context independently of the navigation segment.
 The inactive branch's external initialization calls remain unmodeled here.
+The native route check exercises the active reset through the dispatcher and
+verifies a save/load round trip with the placement gate set.
 
 ### Local return-state capture
 

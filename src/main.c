@@ -6191,6 +6191,24 @@ static bool captive_check_native_carving(const GameState *gs,
                                                         captive_restore_route_index(special);
                                                         ok = ok && special->captive_route_index == 0u;
                                                     }
+                                                    if (ok) {
+                                                        /* Exercise the active dungeon reset through
+                                                         * the dispatcher and a real save/load. */
+                                                        special->captive_route_index = probe->captive_route_index;
+                                                        special->captive_runtime.placement_gate = true;
+                                                        special->captive_runtime.navigation_dirty = 0xffu;
+                                                        special->captive_runtime.special_counter = 40u;
+                                                        special->captive_runtime.route_aux = 7u;
+                                                        uint16_t next_seed = (uint16_t)(special->mission_seed + 1u);
+                                                        ok = captive_native_dispatch_special(special,
+                                                            &seed_actors, &seed_puzzles, NULL, &entered) &&
+                                                            !entered && special->mission_seed == next_seed &&
+                                                            !special->captive_runtime.navigation_dirty &&
+                                                            !special->captive_runtime.special_counter &&
+                                                            special->captive_runtime.route_aux == 7u &&
+                                                            captive_route_check_save_roundtrip(special,
+                                                                &seed_actors, &seed_puzzles, 1u);
+                                                    }
                                                 }
                                                 captive_holamap.seed = old_seed;
                                                 captive_holamap.navigation_points = saved_points;
