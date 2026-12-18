@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import os
 from pathlib import Path
 import runpy
@@ -353,6 +354,36 @@ class LandingAuditTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertFalse(directories)
         self.assertNotIn('Save/load verified:', output)
+
+    def test_json_reports_evidence_and_failures_without_raw_output(self):
+        def run(command, **kwargs):
+            route = int(command[4])
+            if route == 1:
+                return subprocess.CompletedProcess(command, 0,
+                    'private diagnostic text\n'
+                    'Native point 1 save/load round trip passed\n'
+                    'Native point 1 live setup walk verified (2 ticks, 0 replans)\n'
+                    'Native point 1 interior handoff verified\n'
+                    'Phase-three direct edge return verified\n'
+                    'Native point 1 boundary recovery: passed\n'
+                    'Native point 1 route check passed at (1,0)\n')
+            return subprocess.CompletedProcess(command, 1,
+                'Native point 2 route audit: no landing marker\n')
+
+        output = io.StringIO()
+        argv = ['audit', 'game', 'data', '--route', '1', '--route', '2',
+                '--seed', '7', '--check-saves', '--check-return', '--json']
+        with patch.object(sys, 'argv', argv), patch('subprocess.run', side_effect=run), \
+             contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 0)
+        summary = json.loads(output.getvalue())['seeds'][0]
+        self.assertEqual(summary['seed'], 7)
+        self.assertEqual(summary['routes_checked'], 2)
+        self.assertEqual(summary['outcomes'], {'passed': [1], 'no landing marker': [2]})
+        for key in ('save_load', 'live_setup', 'direct_return', 'boundary_recovery'):
+            self.assertEqual(summary[key], [1])
+        self.assertEqual(summary['live_return'], [])
+        self.assertNotIn('private diagnostic', output.getvalue())
 
     def test_multiple_seeds_are_isolated_and_reported_in_order(self):
         directories = {}

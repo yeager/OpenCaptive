@@ -5,6 +5,7 @@ Original media is read locally by the game. The report contains only route
 indices and outcomes. Exit status is nonzero if a marked route fails.
 """
 import argparse
+import json
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 import os
@@ -23,6 +24,8 @@ def main():
                         help="navigation seed to audit, from 0 to 65535; repeat for multiple seeds")
     parser.add_argument("--route", type=int, action="append",
                         help="route to audit, from 1 to 150; repeat to select multiple routes")
+    parser.add_argument("--json", action="store_true",
+                        help="emit a JSON summary instead of the text report")
     parser.add_argument("--jobs", type=int, default=1,
                         help="number of seeds to audit concurrently")
     parser.add_argument("--check-saves", action="store_true",
@@ -56,9 +59,12 @@ def main():
     else:
         with ThreadPoolExecutor(max_workers=min(args.jobs, len(seeds))) as pool:
             results = list(pool.map(lambda seed: audit_seed(args, seed), seeds))
-    for _, report in results:
-        print("\n".join(report))
-    return max(status for status, _ in results)
+    if args.json:
+        print(json.dumps({"seeds": [summary for _, _, summary in results]}, sort_keys=True))
+    else:
+        for _, report, _ in results:
+            print("\n".join(report))
+    return max(status for status, _, _ in results)
 
 
 def audit_seed(args, seed):
@@ -108,7 +114,7 @@ def audit_seed(args, seed):
                 continue
             except OSError as error:
                 emit(f"Route {index}: audit could not run ({type(error).__name__})")
-                return 2, report
+                return 2, report, {"seed": seed, "status": 2, "error": "audit could not run"}
             lines = run.stdout.splitlines()
             if args.check_setup and any(
                 line.startswith(f"Native point {index} live setup walk verified (") for line in lines
@@ -224,9 +230,20 @@ def audit_seed(args, seed):
               (" " + ", ".join(map(str, boundary_recoveries)) if boundary_recoveries else ""))
         emit(f"Failed edge round trips: {len(failed_edge_roundtrips)}" +
               (" " + ", ".join(map(str, failed_edge_roundtrips)) if failed_edge_roundtrips else ""))
-    if timed_out:
-        return 2, report
-    return int(any(reason not in ("passed", "no landing marker") for reason in outcomes)), report
+    status = 2 if timed_out else int(any(
+        reason not in ("passed", "no landing marker") for reason in outcomes))
+    summary = {"seed": seed, "status": status, "routes_checked": len(args.route),
+               "outcomes": dict(sorted(outcomes.items()))}
+    if args.check_saves:
+        summary["save_load"] = saves
+    if args.check_setup:
+        summary["live_setup"] = setup_walks
+    if args.check_return:
+        summary["live_return"] = return_walks
+        summary["direct_return"] = direct_returns
+        summary["boundary_recovery"] = boundary_recoveries
+        summary["failed_edge_roundtrips"] = failed_edge_roundtrips
+    return status, report, summary
 
 
 def compare_static_original(paths, output):

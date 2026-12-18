@@ -5465,3 +5465,8 @@ A batch audit of Mission 0001 navigation seeds 3–14 passed all 120 marked
 landing routes. All 120 passed save/load, live setup and boundary recovery.
 The return check covered 108 live walks and 12 direct edge returns.
 This batch does not establish full campaign completion.
+
+Landing audits now support `--json` for machine-readable per-seed outcomes and
+evidence lists. Routes without a landing marker are listed separately from
+passed routes. Exit status retains the text mode meaning. The summary omits
+raw game output and local paths.
