@@ -4221,3 +4221,9 @@ SDL flow check exercises an invalid request at the initial map zoom.
 For a route expected to contain a landing, pass `--require-landing` to
 `tools/audit_captive_landings.py`. An absent marker then fails the audit.
 Without this flag, unmarked routes remain normal results in a map-wide sweep.
+
+A local strict run with setup, interior, return and save checks covered all
+ten marked routes for navigation seed 1. All ten passed. For seed 2, nine of
+ten passed and route 30 stopped at a pending placement pass during setup.
+The flight and initial save checks passed for all ten seed-2 routes. These
+results cover the generated Mission 0001 routes for those seeds only.
