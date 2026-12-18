@@ -6865,6 +6865,12 @@ static void captive_disk_select_slot(int slot) {
     char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
     if (slot >= 0) snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", slot);
     else snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+    /* Overwrite protection concerns the destination, even when it cannot
+     * be opened as a save. Check the write path before resolving legacy reads. */
+    SDL_PathInfo info;
+    if (save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
+        SDL_GetPathInfo(path, &info) && info.type != SDL_PATHTYPE_NONE)
+        captive_disk_dialog.slot_exists = true;
     if (save_path_for_read(app_save_directory, leaf, path, sizeof(path))) {
         FILE *existing = fopen(path, "rb");
         if (existing) {
@@ -11819,6 +11825,10 @@ int main(int argc, char *argv[]) {
                             cancel = true;
                     }
                 }
+                /* A file may have appeared since the slot was selected.
+                 * Refresh before asking for overwrite approval. */
+                if (confirm && captive_disk_dialog.saving && !overwrite_approved)
+                    captive_disk_select_slot(captive_disk_dialog.slot);
                 if (confirm && !captive_disk_dialog.saving && !captive_disk_dialog.has_save)
                     confirm = false;
                 if (confirm && captive_disk_dialog.saving && captive_disk_dialog.slot_exists &&
