@@ -307,6 +307,64 @@ static void test_save_preserves_other_writers_temporary_file(void) {
     }
 }
 
+#ifndef _WIN32
+/* A failed write must leave the previous checkpoint and foreign temporary
+ * files untouched. Use an isolated directory and a child-only file limit. */
+static void test_atomic_game_save_failure(void) {
+    char directory[] = "opencaptive-save-failure-XXXXXX";
+    assert(mkdtemp(directory));
+    char path[160], temporary[180];
+    assert(snprintf(path, sizeof(path), "%s/checkpoint.sav", directory) > 0);
+    static GameState state, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&state, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&state, 1, 0, 0, 2, 0));
+    assert(save_game(&state, &creatures, &puzzles, path));
+    Direction original_direction = state.party_dir;
+    state.party_dir = DIR_EAST;
+    if (original_direction == DIR_EAST) state.party_dir = DIR_WEST;
+
+    pid_t child = fork();
+    assert(child >= 0);
+    if (child == 0) {
+        struct rlimit limit = {1024, 1024};
+        if (signal(SIGXFSZ, SIG_IGN) == SIG_ERR || setrlimit(RLIMIT_FSIZE, &limit) != 0)
+            _exit(2);
+        _exit(save_game(&state, &creatures, &puzzles, path) ? 1 : 0);
+    }
+    int status;
+    assert(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, path));
+    assert(loaded.party_dir == original_direction);
+    snprintf(temporary, sizeof(temporary), "%s.tmp.0", path);
+    assert(access(temporary, F_OK) != 0);
+
+    /* A stale temporary file belongs to another writer and is preserved. */
+    FILE *busy = fopen(temporary, "wbx");
+    assert(busy && fputc('X', busy) == 'X' && fclose(busy) == 0);
+    assert(save_game(&state, &creatures, &puzzles, path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, path));
+    assert(loaded.party_dir == state.party_dir);
+    for (unsigned i = 1u; i < 128u; ++i) {
+        snprintf(temporary, sizeof(temporary), "%s.tmp.%u", path, i);
+        busy = fopen(temporary, "wbx");
+        assert(busy && fputc('X', busy) == 'X' && fclose(busy) == 0);
+    }
+    state.party_dir = original_direction;
+    assert(!save_game(&state, &creatures, &puzzles, path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, path));
+    assert(loaded.party_dir != original_direction);
+    for (unsigned i = 0u; i < 128u; ++i) {
+        snprintf(temporary, sizeof(temporary), "%s.tmp.%u", path, i);
+        busy = fopen(temporary, "rb");
+        assert(busy && fgetc(busy) == 'X' && fclose(busy) == 0);
+        assert(remove(temporary) == 0);
+    }
+    assert(remove(path) == 0 && rmdir(directory) == 0);
+}
+#endif
+
 static void test_atomic_save_thumbnail(void) {
     static GameState state, loaded;
     CreatureList creatures = {0}, loaded_creatures = {0};
@@ -3146,6 +3204,9 @@ int main(void) {
     test_captive_waypoint_round_trip();
     test_captive_setup_phase_round_trip();
     test_save_preserves_other_writers_temporary_file();
+#ifndef _WIN32
+    test_atomic_game_save_failure();
+#endif
     test_atomic_save_thumbnail();
     test_v13_save_compatibility();
     test_save_header_identifies_dungeon_continue();

@@ -151,3 +151,12 @@ out of the verification path.
 3. Add the digest to the narrowest manifest that needs it.
 4. Add a test or verifier that proves a mismatch is rejected.
 5. Do not commit the media, an extracted payload, or a filename-based fallback.
+
+## Save failure checks
+
+On POSIX, the save/load test exercises a full game save in a child with a
+file-size limit. It verifies the previous checkpoint remains loadable after
+the write fails and the temporary file is removed. It also checks that busy
+temporary names are preserved and that exhausting all names leaves the
+previous checkpoint intact. These fault-injection checks do not run on
+Windows.
