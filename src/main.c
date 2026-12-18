@@ -4082,6 +4082,8 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     unsigned steps = 0u, opened = 0u, replans = 0u, goal_wait_ticks = 0u;
     int goal_wait_actor = -1;
     unsigned goal_wait_actor_changes = 0u;
+    unsigned goal_wait_timer_changes = 0u;
+    int goal_wait_timer = -1;
     bool trace_goal_wait = getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT") != NULL;
     unsigned checkpoint_step = length > 2u ? length / 2u : 1u;
     bool walking_checkpoint_checked = false;
@@ -4215,14 +4217,28 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                     if (goal_wait_ticks && occupant != goal_wait_actor)
                         ++goal_wait_actor_changes;
                     goal_wait_actor = occupant;
+                    if (occupant >= 0) {
+                        CaptiveGmSpawnGroup group;
+                        uint8_t selector;
+                        const Creature *actor = &creatures.creatures[occupant];
+                        if (captive_dungeon_schedule_group_at(&walk->captive_runtime.schedule,
+                                actor->captive_group_offset, &group, &selector)) {
+                            int timer = group.header_bytes[2];
+                            if (goal_wait_timer >= 0 && timer != goal_wait_timer)
+                                ++goal_wait_timer_changes;
+                            goal_wait_timer = timer;
+                        }
+                    }
                 }
                 if (goal_wait_ticks >= 4096u) {
                     fprintf(stderr, "Native setup goal remains occupied after %u ticks: "
                             "goal=(%d,%d) party=(%d,%d)\n", goal_wait_ticks,
                             goal % MAP_WIDTH, goal / MAP_WIDTH, walk->party_x, walk->party_y);
                     if (trace_goal_wait) {
-                        fprintf(stderr, "Setup goal occupancy: samples=%u slot_changes=%u\n",
-                                goal_wait_ticks, goal_wait_actor_changes);
+                        const MapCell *goal_cell = &walk->levels[0].cells[goal / MAP_WIDTH][goal % MAP_WIDTH];
+                        fprintf(stderr, "Setup goal occupancy: samples=%u slot_changes=%u timer_changes=%u marker=%u\n",
+                                goal_wait_ticks + 1u, goal_wait_actor_changes, goal_wait_timer_changes,
+                                (unsigned)((goal_cell->flags & 0x80u) != 0u));
                         if (goal_wait_actor >= 0) {
                             const Creature *actor = &creatures.creatures[goal_wait_actor];
                             CaptiveGmSpawnGroup group;

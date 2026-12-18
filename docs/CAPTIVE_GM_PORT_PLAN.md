@@ -2239,4 +2239,8 @@ the number of occupied-goal samples, changes in the occupying creature-list
 slot, and the final runtime group binding when available. Slot stability alone
 does not establish that the original runtime would leave the cell occupied.
 For seeds 36 and 47, routes 125 and 12 respectively retained the same native
-slot through 4,096 wait samples. These routes still fail the live setup check.
+slot through 4,096 waits. These routes still fail the live setup check.
+The extended trace also reports timer changes and the map's occupancy bit.
+Both routes retained the occupancy bit while the bound group's timer changed
+on each sampled wait. This rules out a completely frozen group timer in these
+native runs. It leaves original-runtime reachability unresolved.

@@ -198,10 +198,11 @@ def audit_seed(args, seed):
                         map(int, goal_wait.groups())))
                 if args.explain_setup:
                     occupancy = re.fullmatch(
-                        r"Setup goal occupancy: samples=(\d+) slot_changes=(\d+)", line)
+                        r"Setup goal occupancy: samples=(\d+) slot_changes=(\d+) timer_changes=(\d+) marker=([01])", line)
                     if occupancy and index in occupied_goals:
                         occupied_goals[index].update(
-                            samples=int(occupancy[1]), slot_changes=int(occupancy[2]))
+                            samples=int(occupancy[1]), slot_changes=int(occupancy[2]),
+                            timer_changes=int(occupancy[3]), marker=int(occupancy[4]))
                     actor_wait = re.fullmatch(
                         r"Setup actor wait exhausted: x=(\d+) y=(\d+) goal_x=(\d+) goal_y=(\d+) "
                         r"code=(\d+) flags=(\d+) replans=(\d+) tick=(\d+)(?: goal_wait=(\d+))?", line)
