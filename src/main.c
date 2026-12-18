@@ -2751,6 +2751,18 @@ static bool captive_native_iris_click(GameState *gs, int canvas_x, int canvas_y,
     return true;
 }
 
+static bool captive_wall_control_interact(GameState *gs, Automap *map, PuzzleList *level_puzzles,
+    const CreatureList *actors, int x, int y, int face) {
+    if (!gs || !level_puzzles || !actors) return false;
+    int previous_x = gs->party_x, previous_y = gs->party_y;
+    bool handled = puzzle_interact_guarded(level_puzzles, gs, x, y, face,
+                                           puzzle_destination_occupied, actors);
+    if (handled && gs->game_type == GAME_CAPTIVE && map &&
+        (gs->party_x != previous_x || gs->party_y != previous_y))
+        automap_restore_captive(map, gs);
+    return handled;
+}
+
 /* Replay the same viewport hit test as a real click in the current state. */
 static void captive_replay_apply(GameState *gs, Automap *map, PuzzleList *level_puzzles,
                                  const CreatureList *actors, const ReplayInput *input) {
@@ -2763,8 +2775,7 @@ static void captive_replay_apply(GameState *gs, Automap *map, PuzzleList *level_
             (void)captive_native_iris_click(gs, x, y, map_x, map_y, corner, &accepted);
         } else if (level_puzzles && actors &&
                    viewport_wall_control_at(gs, x, y, &map_x, &map_y, &face)) {
-            (void)puzzle_interact_guarded(level_puzzles, gs, map_x, map_y, face,
-                                         puzzle_destination_occupied, actors);
+            (void)captive_wall_control_interact(gs, map, level_puzzles, actors, map_x, map_y, face);
         } else if (captive_front_interaction_at(gs, x, y)) {
             SDL_Event interaction = {0};
             interaction.type = SDL_EVENT_KEY_DOWN;
@@ -2815,6 +2826,17 @@ static bool captive_check_wall_replay(void) {
             actual.puzzles[0].solved == expected.puzzles[0].solved &&
             played->levels[0].cells[8][10].type == CELL_DOOR &&
             played->levels[0].cells[8][10].type == direct->levels[0].cells[8][10].type;
+    }
+    if (ok) {
+        Automap map;
+        played->levels[0].cells[12][20].type = CELL_FLOOR;
+        played->levels[0].cells[12][20].captive_code = 0u;
+        played->levels[0].cells[12][20].captive_aux = 0u;
+        actual.puzzles[0] = (Puzzle){.type = PUZZLE_TELEPORTER_TRAP, .x = mx, .y = my,
+            .face = face, .target_x = 20, .target_y = 12};
+        automap_restore_captive(&map, played);
+        captive_replay_apply(played, &map, &actual, &actors, &input);
+        ok = played->party_x == 20 && played->party_y == 12 && automap_is_visited(&map, 0, 20, 12);
     }
     free(played);
     free(direct);
@@ -12035,8 +12057,8 @@ int main(int argc, char *argv[]) {
                                                     &canvas_x, &canvas_y) &&
                                    viewport_wall_control_at(&gs, (int)canvas_x,
                                        (int)canvas_y, &map_x, &map_y, &face)) {
-                            if (puzzle_interact_guarded(&puzzles, &gs, map_x, map_y, face,
-                                    puzzle_destination_occupied, &creatures))
+                            if (captive_wall_control_interact(&gs, &automap_state, &puzzles,
+                                    &creatures, map_x, map_y, face))
                             {
                                 sfx_play(&sfx, SFX_BUTTON);
                                 if (custom.replay_record) {

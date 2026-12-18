@@ -4110,3 +4110,6 @@ check verifies slot selection and loading after defeat.
 Dungeon interactions that relocate the party now refresh automap memory
 immediately. The SDL flow check exercises a floor relocation while the map
 is hidden and checks the destination discovery flag.
+
+Wall-control relocations now refresh automap memory for both live clicks
+and replay. The local carving check covers a replayed relocation.
