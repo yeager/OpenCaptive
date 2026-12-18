@@ -1234,6 +1234,25 @@ static int foreground_sprites(const CaptiveViewWindow *window, const TextureAtla
                 sx, sy, OBJECT_FRAME_W, OBJECT_FRAME_H, forward};
         }
     }
+    /* The descriptor view also draws objects beneath the party. Their
+     * opaque pixels cover more distant sprites just like other floor objects. */
+    const MapCell *party_cell = visible_cell_at(window, 0, 0);
+    if (party_cell && objects && objects->indices && objects->pixels) {
+        const RangeParams *rp = &range_params[0];
+        int width = (rp->right_x - rp->left_x + 1) / 3;
+        CellObjectProjection projected[2];
+        int n = cell_object_projections(party_cell, rp, rp->left_x + width,
+                                        width, projected);
+        for (int j = 0; j < n && count < CAPTIVE_FOREGROUND_SPRITE_COUNT; ++j) {
+            CellObjectProjection p = projected[j];
+            int sx = (p.frame % OBJECT_COLS) * OBJECT_FRAME_W;
+            int sy = (p.frame / OBJECT_COLS) * OBJECT_FRAME_H;
+            if (sx + OBJECT_FRAME_W > objects->width ||
+                sy + OBJECT_FRAME_H > objects->height) continue;
+            sprites[count++] = (ForegroundSprite){objects, p.x, p.y, p.width, p.height,
+                sx, sy, OBJECT_FRAME_W, OBJECT_FRAME_H, 0};
+        }
+    }
     for (int range = 0; range < 4; ++range)
         for (int side = 0; side < 2; ++side)
             foreground_side_ornament(window, atlas, range, side, sprites, &count);

@@ -144,3 +144,8 @@ including floor items and pressure plates. It uses the same native object
 projection as the enhanced view. Synthetic tests cover visibility and
 transparent source indices. Exact CAPPO placement for these objects remains
 unverified.
+
+Objects on the party's cell also participate in the descriptor view's
+foreground mask. Distant sprites are clipped only where the projected object
+has nonzero source indices. Synthetic tests cover opaque and transparent
+objects.

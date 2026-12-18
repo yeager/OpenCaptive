@@ -284,6 +284,47 @@ static void test_original_view_current_cell_objects(const TextureAtlas *atlas,
                   sizeof(*framebuffer)) == 0);
 }
 
+static void test_current_cell_object_occludes_distant_sprite(const TextureAtlas *atlas,
+                                                              uint32_t *framebuffer) {
+    TextureAtlas test_atlas = *atlas;
+    test_atlas.object_sheet = 2;
+    for (int i = 0; i < 6; ++i) test_atlas.alien_sheets[i] = 0;
+    static GameState state;
+    static CreatureList creatures;
+    memset(&state, 0, sizeof(state));
+    memset(&creatures, 0, sizeof(creatures));
+    state.game_type = GAME_CAPTIVE;
+    state.num_levels = 1;
+    state.party_x = state.party_y = 10;
+    state.party_dir = DIR_NORTH;
+    for (int y = 0; y < MAP_HEIGHT; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x)
+            state.levels[0].cells[y][x].type = CELL_FLOOR;
+    creatures.num_creatures = 1;
+    creatures.creatures[0] = (Creature){.type = CREATURE_ALIEN1, .active = true,
+        .level = 0, .x = 10, .y = 9};
+    size_t bytes = CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT * sizeof(*framebuffer);
+    for (size_t i = 0; i < bytes / sizeof(*framebuffer); ++i) framebuffer[i] = 0xFF010203u;
+    viewport_render_creatures_original(&state, &creatures, &test_atlas, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(viewport_changed(framebuffer));
+    memcpy(depth_sorted, framebuffer, bytes);
+    state.levels[0].cells[10][10].item_id = 1u;
+    for (size_t i = 0; i < bytes / sizeof(*framebuffer); ++i) framebuffer[i] = 0xFF010203u;
+    viewport_render_creatures_original(&state, &creatures, &test_atlas, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    bool covered = false;
+    for (size_t i = 0; i < bytes / sizeof(*framebuffer); ++i)
+        if (depth_sorted[i] != 0xFF010203u && framebuffer[i] == 0xFF010203u) covered = true;
+    assert(covered);
+    static uint8_t transparent[320 * 200];
+    test_atlas.gfx.textures[2].indices = transparent;
+    for (size_t i = 0; i < bytes / sizeof(*framebuffer); ++i) framebuffer[i] = 0xFF010203u;
+    viewport_render_creatures_original(&state, &creatures, &test_atlas, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(memcmp(depth_sorted, framebuffer, bytes) == 0);
+}
+
 static void test_incomplete_viewport_sheets(const TextureAtlas *atlas,
                                              uint32_t *framebuffer) {
     TextureAtlas incomplete = *atlas;
@@ -1212,6 +1253,7 @@ int main(void) {
 
     test_original_descriptor_depth_bands(&atlas, framebuffer);
     test_original_view_current_cell_objects(&atlas, framebuffer);
+    test_current_cell_object_occludes_distant_sprite(&atlas, framebuffer);
     test_incomplete_viewport_sheets(&atlas, framebuffer);
 
     return 0;
