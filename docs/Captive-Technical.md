@@ -4119,3 +4119,7 @@ and replay. The local carving check covers a replayed relocation.
 Route selection and focus now require the destination discovery flag,
 including the reserved final destination. Raw CAPPO point lookup remains
 unchanged. Tests cover clearing a selected destination after discovery is lost.
+
+Native flight can be cancelled with Escape or a right click. Both clear the
+route and retain the current ship position. The SDL flow check exercises
+right-click cancellation after restoring an in-flight save.

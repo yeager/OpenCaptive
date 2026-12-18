@@ -197,6 +197,14 @@ static void captive_native_clear_flight(void) {
     memset(&captive_native_flight, 0, sizeof(captive_native_flight));
 }
 
+static bool captive_native_cancel_flight(GameState *gs) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || gs->mode != STATE_SPACE_FLIGHT ||
+        captive_live_session_active || !captive_native_flight_active) return false;
+    captive_native_clear_flight();
+    gs->mode = STATE_HOLAMAP;
+    return true;
+}
+
 /* The native Captive dungeon deliberately skips the old compatibility game
  * tick, but its movement throttle still needs a real 60 Hz clock. */
 static GameMoveCooldownClock captive_native_move_clock;
@@ -9695,8 +9703,8 @@ int main(int argc, char *argv[]) {
                     break;
                 }
                 printf("Native in-flight save/load restored the flight state\n");
-                const SDL_Keycode keys[] = {SDLK_ESCAPE};
-                pushed = captive_flow_push_keys(keys, 1u);
+                pushed = captive_flow_push_canvas_button(&renderer, 80.5f, 90.5f,
+                                                        SDL_BUTTON_RIGHT);
                 if (pushed) captive_flow_check_stage = 20u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 20u &&
@@ -12849,6 +12857,12 @@ int main(int argc, char *argv[]) {
                     }
                     break;
                 case STATE_SPACE_FLIGHT:
+                    if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
+                        event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                        event.button.button == SDL_BUTTON_RIGHT) {
+                        (void)captive_native_cancel_flight(&gs);
+                        break;
+                    }
                     if (gs.game_type == GAME_CAPTIVE &&
                         event.type == SDL_EVENT_KEY_DOWN &&
                         (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)) {
@@ -12908,8 +12922,7 @@ int main(int argc, char *argv[]) {
                                  * state changes only when its authentic VGA
                                  * frame is observed by the handoff below. */
                             } else if (event.key.key == SDLK_ESCAPE) {
-                                captive_native_clear_flight();
-                                gs.mode = STATE_HOLAMAP;
+                                (void)captive_native_cancel_flight(&gs);
                             } else if (event.key.key == SDLK_KP_7) {
                                 /* No emulator session: fail closed rather
                                  * than inventing a transit state. */

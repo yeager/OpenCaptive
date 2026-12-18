@@ -57,6 +57,8 @@ click the map or press Space to drop it at the cursor. The view moves toward
 the newly discovered marker.
 If the destination cannot be focused or all markers are already discovered,
 the probe stays in inventory and can be cancelled with Escape.
+In native flight, press Escape or right-click to cancel and return to the
+holomap at the current ship position.
 In native navigation, use = or + to zoom in and - to zoom out. Press O to
 request orbit. In native orbit, press L
 to focus the selected route's landing point, then Enter to land. Keypad 9
