@@ -4145,6 +4145,11 @@ Loading a native dungeon with an unverifiable route now pauses runtime
 processing and allows an earlier save to be loaded. The local route check
 exercises a corrupted handoff.
 
+During setup, an opened ordinary door now remains traversable with its
+original GM code intact. The opening preview and movement both respect
+directional barriers and live markers. Tests cover opening, blocked entry
+and entry after the marker clears.
+
 The strict live setup audit now also requires evidence of the generated
 interior handoff and a save/load round trip after arrival. Local runs for
 navigation seeds 0, 1 and 2 verified ten landing routes each, including

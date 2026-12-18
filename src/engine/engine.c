@@ -487,6 +487,12 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
         uint8_t source = (direction == 1u || direction == 2u) ? value :
                          (uint8_t)(origin->captive_code & 0x7fu);
         if (source == 0x3au || source == 0x38u + (direction & 1u)) return false;
+        /* Opening a native door preserves its original GM code. The setup
+         * classifier otherwise rejects that code before reaching the shared
+         * opened-door handling below. Live markers still block entry. */
+        if (destination == CELL_FLOOR &&
+            (uint8_t)destination_cell->gm_source_type == 0x22u &&
+            captive_is_door_code(raw)) return true;
         if (destination == CELL_DOOR || destination == CELL_DOOR_LOCKED ||
             captive_iris_is_locked(destination)) return false;
         if (captive_iris_is_open(destination)) return true;
@@ -575,6 +581,14 @@ bool game_state_can_enter_after_opening_door(const GameState *gs, int dx, int dy
     if (!game_state_captive_party_has_power(gs)) return false;
     const MapCell *cell = &gs->levels[gs->current_level]
         .cells[gs->party_y + dy][gs->party_x + dx];
+    if (gs->captive_runtime_active && gs->captive_gm_cx == 2u) {
+        unsigned direction = dx > 0 ? 3u : dx < 0 ? 1u : dy > 0 ? 2u : 0u;
+        uint8_t source = (direction == 1u || direction == 2u)
+            ? (uint8_t)(cell->captive_code & 0x7fu)
+            : (uint8_t)(gs->levels[gs->current_level]
+                .cells[gs->party_y][gs->party_x].captive_code & 0x7fu);
+        if (source == 0x3au || source == 0x38u + (direction & 1u)) return false;
+    }
     /* Opening changes the door type, while the live marker still blocks
      * movement. A marked door therefore cannot serve as an immediate exit. */
     return !gs->captive_runtime_active || !(cell->flags & 0x80u);

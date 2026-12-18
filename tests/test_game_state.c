@@ -2771,6 +2771,24 @@ static void test_captive_openable_door_exit(void) {
     assert(!game_state_can_enter_after_opening_door(gs, 1, 0));
     gs->droids[0].energy = 1;
     assert(game_state_can_enter_after_opening_door(gs, 1, 0));
+    /* Setup-phase movement must recognize the opened door without changing
+     * its original GM code, and must still respect live occupancy. */
+    gs->captive_runtime_active = 1u;
+    gs->captive_gm_cx = 2u;
+    gs->party_dir = DIR_EAST;
+    gs->levels[0].cells[10][10].captive_code = 0x3au;
+    assert(!game_state_can_enter_after_opening_door(gs, 1, 0));
+    gs->levels[0].cells[10][10].captive_code = 0x20u;
+    door->flags = 0x80u;
+    assert(!game_state_can_enter_after_opening_door(gs, 1, 0));
+    assert(game_state_captive_open_door(gs));
+    assert(!game_state_can_move_party(gs, 1, 0));
+    door->flags = 0u;
+    assert(door->captive_code == 0x13u && game_state_can_move_party(gs, 1, 0));
+    gs->levels[0].cells[10][10].captive_code = 0x3au;
+    assert(!game_state_can_move_party(gs, 1, 0));
+    gs->levels[0].cells[10][10].captive_code = 0x20u;
+    assert(game_state_move_party(gs, 1, 0) && gs->party_x == 11);
     gs->party_x = MAP_WIDTH - 1;
     assert(!game_state_can_enter_after_opening_door(gs, 1, 0));
     free(gs);
