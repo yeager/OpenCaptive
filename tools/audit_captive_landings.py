@@ -21,6 +21,8 @@ def main():
     parser.add_argument("data", help="local game data directory")
     parser.add_argument("--seed", type=int, action="append",
                         help="navigation seed to audit, from 0 to 65535; repeat for multiple seeds")
+    parser.add_argument("--route", type=int, action="append",
+                        help="route to audit, from 1 to 150; repeat to select multiple routes")
     parser.add_argument("--jobs", type=int, default=1,
                         help="number of seeds to audit concurrently")
     parser.add_argument("--check-saves", action="store_true",
@@ -37,6 +39,9 @@ def main():
     args = parser.parse_args()
     if args.seed and any(not 0 <= seed <= 65535 for seed in args.seed):
         parser.error("--seed must be from 0 to 65535")
+    if args.route and any(not 1 <= route <= 150 for route in args.route):
+        parser.error("--route must be from 1 to 150")
+    args.route = sorted(set(args.route)) if args.route else range(1, 151)
     if args.jobs < 1:
         parser.error("--jobs must be positive")
     if args.explain_setup:
@@ -91,7 +96,7 @@ def audit_seed(args, seed):
         env["OPEN_CAPTIVE_SAVE_DIR"] = save_dir
         if args.check_saves:
             env["OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR"] = save_dir
-        for index in range(1, 151):
+        for index in args.route:
             try:
                 run = subprocess.run(
                     [args.game, "--data", args.data, "--captive-route-index-check", str(index)] +
@@ -130,6 +135,13 @@ def audit_seed(args, seed):
                     boundaries.append(line)
                 if args.explain_setup and line.startswith("Setup path after wait:"):
                     boundaries.append(f"Route {index} {line}")
+                if args.explain_setup and (
+                    line.startswith("Native live walk stopped at (") or
+                    line.startswith("Pending placement pass at ring offset ")
+                ):
+                    # Keep diagnostics limited to position, tick and offset.
+                    detail = line.split(" (source=", 1)[0]
+                    boundaries.append(f"Route {index} {detail}")
             if args.check_saves and f"Native point {index} save/load round trip passed" in lines:
                 saves.append(index)
             no_setup_path = args.check_setup and any(

@@ -15,6 +15,32 @@ COMPARE = AUDIT.__globals__['compare_static_original']
 
 
 class LandingAuditTests(unittest.TestCase):
+    def test_selected_routes_are_deduplicated_and_explained(self):
+        visited = []
+
+        def run(command, **kwargs):
+            index = int(command[-1])
+            visited.append(index)
+            return subprocess.CompletedProcess(command, 1,
+                'Native live walk stopped at (2,3), tick 4, result 1\n'
+                'Pending placement pass at ring offset 16 (source=aa flags=00 timer=01)\n')
+
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '23',
+                                        '--route', '8', '--route', '23', '--explain-setup']), \
+             patch('subprocess.run', side_effect=run), contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        self.assertEqual(visited, [8, 23])
+        self.assertIn('Route 8 Native live walk stopped at (2,3), tick 4', output.getvalue())
+        self.assertIn('Route 23 Pending placement pass at ring offset 16', output.getvalue())
+        self.assertNotIn('source=aa', output.getvalue())
+
+    def test_invalid_route_is_rejected(self):
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '151']), \
+             contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+            AUDIT()
+        self.assertEqual(error.exception.code, 2)
+
     def test_static_comparison_requires_unique_handoff(self):
         self.assertEqual(COMPARE(['gm', 'cappo', 'helper'], ''),
                          'no unique handoff parameters')

@@ -4127,3 +4127,8 @@ right-click cancellation after restoring an in-flight save.
 If a setup handoff fails, movement remains on the waypoint so Enter can
 retry the transition. The first-base diagnostic verifies a rejected handoff
 followed by an otherwise traversable movement input.
+
+Use repeated `--route` options to rerun selected routes without scanning all
+150. Combine with `--seed` and `--explain-setup` to report the stopped
+position, tick and pending ring offset. A selected-route pass covers only the
+specified routes and seeds. Run the full audit before claiming campaign coverage.
