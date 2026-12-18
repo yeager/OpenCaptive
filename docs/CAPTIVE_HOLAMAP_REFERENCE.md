@@ -1180,6 +1180,15 @@ These checks establish dispatcher behavior for supplied state words. They
 still require a live capture to establish the words and call cadence during
 an actual campaign departure.
 
+The local `tools/verify_captive_navigation_reset.py LOCAL_CAPPO_EXE` probe
+continues through the reset jump to `5500`. It distinguishes the dungeon
+data segment from the caller's navigation segment. Six synthetic cases
+check the two reset branches, cleared words, selection state and copied
+record. External calls are intercepted, so the probe does not establish
+their effects or a playable campaign departure. In particular, the active
+dungeon reset clears its own pending counter and selection. Its integration
+with the native runtime still needs verification against a live departure.
+
 ### Local return-state capture
 
 `tools/check_captive_navigation_phase.py --return-state MEMDUMP.BIN` reports

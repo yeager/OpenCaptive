@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Inspect CAPPO's reset continuation with external calls intercepted locally."""
+import argparse
+from pathlib import Path
+import random
+
+from verify_captive_gm_map import unpack_lzexe
+
+
+def verify(image):
+    from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
+    from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_ES,
+        UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_IP, UC_X86_REG_EFLAGS)
+
+    if image[0x5500:0x5509] != bytes.fromhex("505351525756551e06"):
+        raise ValueError("unexpected CAPPO reset entry")
+    cs, ds, ss = 0x4000, 0x6000, 0x9000
+    dungeon = 0x0e3f * 16
+    code = cs * 16
+    cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+    cpu.mem_map(0, 0x100000)
+    cpu.mem_write(code, image[:0x10000])
+    for reg, value in ((UC_X86_REG_CS, cs), (UC_X86_REG_DS, ds),
+                       (UC_X86_REG_SS, ss), (UC_X86_REG_EFLAGS, 2)):
+        cpu.reg_write(reg, value)
+    # These calls are outside the reset continuation being checked. Preserve
+    # registers and simulate a near return without executing their bodies.
+    external = {0x55d4, 0x55ed, 0x5714, 0x5626, 0x0ce1, 0xd7cc, 0x53bf}
+    calls = []
+
+    def intercept(machine, address, size, _):
+        offset = address - code
+        if offset not in external:
+            return
+        calls.append(offset)
+        sp = machine.reg_read(UC_X86_REG_SP)
+        ret = int.from_bytes(machine.mem_read(ss * 16 + sp, 2), "little")
+        machine.reg_write(UC_X86_REG_SP, (sp + 2) & 0xffff)
+        machine.reg_write(UC_X86_REG_IP, ret)
+
+    cpu.hook_add(UC_HOOK_CODE, intercept)
+    rng = random.Random(0x5500)
+
+    def put(offset, data):
+        cpu.mem_write(dungeon + offset, data)
+
+    def word(offset):
+        return int.from_bytes(cpu.mem_read(dungeon + offset, 2), "little")
+
+    for flag in (0, 1, 2):
+        for context in (0, 1):
+            put(0x92c4, bytes([flag]))
+            put(0x92e2, context.to_bytes(2, "little"))
+            put(0x9297, b"\xff")
+            put(0x92f4, b"\xff\xff")
+            put(0x92ea, b"\xff\xff")
+            put(0x92e4, b"\x00\x00")
+            put(0x92c5, b"\x00")
+            initial = rng.randbytes(24)
+            source = rng.randbytes(24)
+            alternate = rng.randbytes(24)
+            put(0x8d45, initial)
+            put(0x5e4c, source)
+            # 0xc45c is used by the alternate branch.
+            put(0xc45c, alternate)
+            calls.clear()
+            cpu.reg_write(UC_X86_REG_DS, ds)
+            cpu.reg_write(UC_X86_REG_ES, ds)
+            cpu.reg_write(UC_X86_REG_SP, 0xfffc)
+            cpu.mem_write(ss * 16 + 0xfffc, (0xff00).to_bytes(2, "little"))
+            cpu.emu_start(code + 0x5500, code + 0xff00, count=500)
+            if cpu.reg_read(UC_X86_REG_IP) != 0xff00:
+                raise AssertionError("reset continuation did not return")
+            if cpu.reg_read(UC_X86_REG_DS) != ds or cpu.reg_read(UC_X86_REG_ES) != ds:
+                raise AssertionError("caller segments were not restored")
+            if word(0x92be) or word(0x92c2):
+                raise AssertionError("reset counters were not cleared")
+            if flag == 1:
+                if cpu.mem_read(dungeon + 0x9297, 1) != b"\x00" or word(0x92f4):
+                    raise AssertionError("active reset did not clear pending state")
+                if word(0x92ea) or word(0x92e4) != 0xffff:
+                    raise AssertionError("active reset did not clear selection")
+                if word(0x92e2) != (0xffff if context == 0 else context):
+                    raise AssertionError("reset context differs")
+            elif cpu.mem_read(dungeon + 0x92c5, 1) != b"\x00":
+                raise AssertionError("inactive reset did not clear its ready flag")
+            expected_calls = [0x55d4, 0x55ed] * 4 + [0x5714, 0x5626]
+            if flag == 1:
+                expected_calls.append(0x0ce1)
+                if context == 0:
+                    expected_calls.append(0xd7cc)
+            expected_calls.append(0x53bf)
+            if calls != expected_calls:
+                raise AssertionError("reset external call sequence differs")
+            if bytes(cpu.mem_read(dungeon + 0x8d45, 24)) != (alternate if flag == 1 else source):
+                raise AssertionError("reset copy differs")
+    return 6
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("cappo_exe", type=Path)
+    args = parser.parse_args()
+    image = unpack_lzexe(args.cappo_exe.read_bytes())
+    print(f"CAPPO reset continuation cases={verify(image)}, differences=0")
+
+
+if __name__ == "__main__":
+    main()
