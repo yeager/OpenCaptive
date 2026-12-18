@@ -901,13 +901,19 @@ static void captive_holamap_reset(GameState *gs) {
     bool dungeon_reveal = gs->mode == STATE_GAME && gs->captive_runtime_active &&
                           gs->captive_saved_reveal.active;
     memset(&captive_native_reveal, 0, sizeof(captive_native_reveal));
-    captive_isolated_landing = false;
-    captive_isolated_orbit_available = false;
-    captive_edge_recovery = false;
+    /* A dungeon reveal is presentation layered over a restored dungeon.
+     * Keep its recovery flags and authenticated orbit token intact. */
+    if (!dungeon_reveal) {
+        captive_isolated_landing = false;
+        captive_isolated_orbit_available = false;
+        captive_edge_recovery = false;
+        captive_native_clear_flight();
+    }
     captive_probe_droid = captive_probe_slot = -1;
     captive_probe_dungeon_overlay = false;
-    captive_native_clear_flight();
     captive_holamap_prepare(gs);
+    if (dungeon_reveal && captive_native_flight.active && captive_native_flight.phase == 6u)
+        captive_holamap.flight_target_index = captive_native_flight.route_index;
     if (dungeon_reveal && gs->captive_view_valid) {
         holamap_restore_view(&captive_holamap, gs->captive_view_scale,
             gs->captive_view_x, gs->captive_view_y, gs->captive_view_symbols_valid != 0u,
@@ -12188,6 +12194,9 @@ int main(int argc, char *argv[]) {
                        strcmp(captive_save_notice, _("Game saved")) != 0) {
                 if (!captive_probe_dungeon_overlay || !gs.captive_runtime_active ||
                     !captive_native_reveal.active ||
+                    !captive_native_flight.active || captive_native_flight.phase != 6u ||
+                    captive_native_flight.route_index != gs.captive_route_index ||
+                    !captive_can_abandon_dungeon(&gs) ||
                     strcmp(captive_save_notice, _("Game loaded")) != 0 ||
                     gs.droids[captive_flow_dungeon_probe_record].items[4] != 0u) {
                     fprintf(stderr, "Native dungeon reveal save/load failed: overlay=%u runtime=%u reveal=%u notice=%s\n",
