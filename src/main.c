@@ -11203,6 +11203,19 @@ int main(int argc, char *argv[]) {
                 printf("Flow check: native viewport rendering and rotation verified\n");
                 captive_flow_check_entry_x = gs.party_x;
                 captive_flow_check_entry_y = gs.party_y;
+                const SDL_Keycode keys[] = {SDLK_W};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) {
+                    captive_flow_check_stage = 400u;
+                }
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 400u && gs.mode == STATE_GAME) {
+                if (gs.party_x != captive_flow_check_entry_x ||
+                    gs.party_y != captive_flow_check_entry_y ||
+                    strcmp(captive_save_notice, _("Connect a droid chip to move.")) != 0) {
+                    fprintf(stderr, "Native unconnected movement gate failed\n");
+                    running = false; exit_status = 1; break;
+                }
                 const SDL_Keycode keys[] = {SDLK_F1};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) {
