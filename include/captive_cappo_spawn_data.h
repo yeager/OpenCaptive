@@ -124,6 +124,7 @@ const char *captive_cappo_placement_reason_name(CaptivePlacementDeferredReason r
 typedef struct {
     uint8_t record[8];
     uint8_t map_cell;
+    uint8_t target_cell; /* 0xff when the proposed step is outside the map */
     bool valid;
 } CaptivePlacementFailureSnapshot;
 

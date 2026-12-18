@@ -187,7 +187,7 @@ int main(void) {
                 module, table + 160u, map, sizeof(map), 3u, &steps, &reason, &snapshot));
             assert(deferred == 8u && reason == CAPTIVE_PLACEMENT_REASON_EXPIRATION_EFFECT);
             assert(snapshot.valid && snapshot.record[0] == 4u && snapshot.record[1] == 3u &&
-                snapshot.map_cell == 0x94u);
+                snapshot.map_cell == 0x94u && snapshot.target_cell == map[196u - 64u]);
             pass.slots[8 + 5] = 0x10u;
             pass.slots[8 + 6] = 2u;
             assert(!captive_cappo_placement_expire_pass_detailed(&pass, 0u, &deferred,

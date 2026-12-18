@@ -381,6 +381,13 @@ bool captive_cappo_placement_expire_pass_inspect(CaptiveCappoPlacementSlots *slo
                 memcpy(snapshot->record, slot, sizeof(snapshot->record));
                 snapshot->map_cell = slot[0] < 64u && slot[1] < 32u
                     ? staged_map[(size_t)slot[1] * 64u + slot[0]] : 0xffu;
+                static const int dx[4] = {0, -1, 0, 1};
+                static const int dy[4] = {-1, 0, 1, 0};
+                unsigned direction = slot[5] >> 6u;
+                int x = (int)slot[0] + dx[direction];
+                int y = (int)slot[1] + dy[direction];
+                snapshot->target_cell = x >= 0 && x < 64 && y >= 0 && y < 32
+                    ? staged_map[(size_t)y * 64u + (unsigned)x] : 0xffu;
                 snapshot->valid = true;
             }
             return false;

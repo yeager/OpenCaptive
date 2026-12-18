@@ -255,16 +255,21 @@ def audit_seed(args, seed):
                         placement_contexts[index].update(target_cell=int(target[1]), target_status=int(target[2]))
                     snapshot = re.fullmatch(
                         r"Native live placement snapshot: position=\((\d+),(\d+)\) source=(\d+) "
-                        r"state=(\d+) flags=(\d+) timer=(\d+) raw=(\d+) party=\((-?\d+),(-?\d+)\)", line)
+                        r"state=(\d+) flags=(\d+) timer=(\d+) raw=(\d+) party=\((-?\d+),(-?\d+)\)"
+                        r"(?: record_high=(\d+) target=(\d+))?", line)
                     if snapshot:
                         live_placement_snapshots[index] = dict(zip(
-                            ("x", "y", "source", "state", "flags", "timer", "raw", "party_x", "party_y"),
-                            map(int, snapshot.groups())))
+                            ("x", "y", "source", "state", "flags", "timer", "raw", "party_x", "party_y",
+                             "record_high", "target"),
+                            (int(value) for value in snapshot.groups() if value is not None)))
                     wait = re.fullmatch(r"Setup path after wait: ticks=(\d+) available=([01]) length=(\d+) result=(-?\d+)", line)
                     if wait:
                         setup_waits[index] = {"ticks": int(wait[1]), "available": wait[2] == "1",
                                               "length": int(wait[3]), "result": int(wait[4])}
                 match = re.fullmatch(r"Pending placement pass at ring offset \d+ \(reason=([a-z ]+)\)", line)
+                if not match:
+                    match = re.fullmatch(r"Native live event: placement=1 offset=\d+ reason=([a-z ]+) "
+                                         r"group=\d+ boundary=\d+", line)
                 if match and match.group(1) in {
                     "none", "record", "table or map bounds", "movement boundary",
                     "destination marker", "source marker", "map effect", "step record", "unknown",
@@ -312,11 +317,13 @@ def audit_seed(args, seed):
                           (wait["x"], wait["y"]) == (wait["goal_x"], wait["goal_y"])
                           else "live setup path occupied")
             elif args.check_setup and any(
-                line.startswith("Native live walk stopped at (") and line.endswith("result 1")
+                line.startswith("Native live walk stopped at (") and
+                re.search(r"result(?:=| )1(?:\s|$)", line)
                 for line in lines):
                 placement = any(line.startswith("Pending group ") and
                     re.search(r"\bwrites=[1-9][0-9]*\b", line) for line in lines)
-                placement_pass = any(line.startswith("Pending placement pass at ring offset ")
+                placement_pass = any(line.startswith(("Pending placement pass at ring offset ",
+                                                      "Native live event: placement=1 "))
                                      for line in lines)
                 reason = ("live setup stopped at pending placement pass" if placement_pass else
                           "live setup stopped at pending placement" if placement else

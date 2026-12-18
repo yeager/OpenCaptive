@@ -6060,10 +6060,11 @@ static bool captive_check_native_step(GameState *walk, int dx, int dy,
                 event.placement_snapshot.valid) {
                 const uint8_t *slot = event.placement_snapshot.record;
                 fprintf(stderr, "Native live placement snapshot: position=(%u,%u) source=%u "
-                        "state=%u flags=%u timer=%u raw=%u party=(%d,%d)\n", slot[0], slot[1],
+                        "state=%u flags=%u timer=%u raw=%u party=(%d,%d) record_high=%u target=%u\n", slot[0], slot[1],
                         (unsigned)slot[2], (unsigned)slot[3], (unsigned)slot[5],
                         (unsigned)slot[6], (unsigned)event.placement_snapshot.map_cell,
-                        walk->party_x, walk->party_y);
+                        walk->party_x, walk->party_y, (unsigned)slot[3],
+                        (unsigned)event.placement_snapshot.target_cell);
             }
             return false;
         }

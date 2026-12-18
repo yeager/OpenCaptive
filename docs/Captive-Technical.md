@@ -4180,3 +4180,8 @@ successful sequence. With the open flag supplied in CH, each corner clears
 the completed record and requests the redraw continuation. All 96 cases
 match the native input transition. The comparison stops at the redraw entry
 and does not verify its rendering or the live caller's flag propagation.
+
+The landing audit records the proposed destination byte and the slot's
+fourth byte in live placement snapshots. It also recognizes placement events
+reported by the live bridge. These fields distinguish source and destination
+markers without establishing the original event outcome.
