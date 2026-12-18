@@ -1884,6 +1884,13 @@ in the CAPPO oracle for this comparison.
 
 ### Expanded native landing audit
 
+The return walk check also exercises GM reentry and a save/load from the
+walked edge. When the independent return clock is below phase 2, the check
+uses a cloned checkpoint with a simulated phase 3 for this dispatch test.
+This verifies the reentry transaction and persistence, and leaves the
+unmodified walk's pause recovery check in place. It does not establish that
+the clock naturally reaches phase 3 on every route.
+
 The player movement gate was also compared with local CAPPO using
 `tools/verify_captive_setup_player.py CAPPO_OR_ZIP STEP_HELPER --mode dungeon --all-sources`.
 Both setup and dungeon modes matched all 131,072 combinations of origin code,

@@ -6911,6 +6911,46 @@ static bool captive_check_phase_three_edge(const GameState *gs,
             game_handle_input(walk, &interaction, NULL);
             ok = captive_can_recover_landing(walk) && captive_edge_recovery;
             if (ok) {
+                /* Check the actual GM reentry from the walked edge, while
+                 * retaining the original checkpoint for the orbit check. */
+                GameState *reentered = malloc(sizeof(*reentered));
+                CreatureList *reentered_actors = malloc(sizeof(*reentered_actors));
+                Holamap saved_map = captive_holamap;
+                bool saved_landing = captive_isolated_landing;
+                bool saved_orbit = captive_isolated_orbit_available;
+                bool saved_edge = captive_edge_recovery;
+                uint64_t saved_generation = captive_input_reset_generation;
+                PuzzleList reentered_puzzles = *puzzles;
+                ok = reentered && reentered_actors;
+                if (ok) {
+                    *reentered = *walk;
+                    *reentered_actors = *actors;
+                    /* A walk can reach the edge before a carve has advanced
+                     * the independent return clock. The live input then offers
+                     * pause recovery. Test reentry separately at a dispatchable
+                     * clock phase using this same walked checkpoint. */
+                    if (reentered->captive_runtime.return_clock.phase < 2u)
+                        reentered->captive_runtime.return_clock.phase = 3u;
+                    ok = captive_native_finish_pending_edge(reentered, reentered_actors,
+                        &reentered_puzzles, NULL) &&
+                        reentered->mode == STATE_GAME &&
+                        reentered->captive_gm_cx == 2u &&
+                        reentered->captive_route_index == walk->captive_route_index &&
+                        reentered->captive_runtime_active &&
+                        !reentered->captive_runtime.navigation_dirty &&
+                        captive_route_check_save_roundtrip(reentered, reentered_actors,
+                            &reentered_puzzles, reentered->captive_route_index);
+                }
+                captive_holamap = saved_map;
+                captive_isolated_landing = saved_landing;
+                captive_isolated_orbit_available = saved_orbit;
+                captive_edge_recovery = saved_edge;
+                captive_input_reset_generation = saved_generation;
+                free(reentered_actors);
+                free(reentered);
+                if (!ok) fprintf(stderr, "Walked-edge GM reentry failed\n");
+            }
+            if (ok) {
                 Holamap saved_map = captive_holamap;
                 CaptiveNavigationFlight saved_flight = captive_native_flight;
                 bool saved_active = captive_native_flight_active;
