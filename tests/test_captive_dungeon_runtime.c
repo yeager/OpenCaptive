@@ -195,6 +195,8 @@ static void test_game_state_bridge(void) {
     assert(game_state_captive_runtime_advance_tick(gs, bridge, module, 0x19000u,
         0u, &step, &actors) == CAPTIVE_BRIDGE_EVENT);
     assert(step.placement_deferred && step.deferred_placement_offset == 0u);
+    assert(step.placement_snapshot.valid && step.placement_snapshot.record[0] == 3u &&
+           step.placement_snapshot.record[6] == 2u);
     assert(gs->tick == original_tick &&
            !memcmp(&gs->captive_runtime, &deferred_runtime, sizeof(deferred_runtime)));
     assert(!memcmp(&original_actors, &actors, sizeof(actors)));

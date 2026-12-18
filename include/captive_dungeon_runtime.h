@@ -49,6 +49,7 @@ typedef struct {
     CaptiveSpawnSpecial special;
     size_t deferred_placement_offset;
     CaptivePlacementDeferredReason deferred_placement_reason;
+    CaptivePlacementFailureSnapshot placement_snapshot;
     bool has_motion, has_special, placement_deferred;
 } CaptiveDungeonRuntimeStep;
 

@@ -1119,7 +1119,8 @@ A further audit of navigation seeds 1–4 checked 600 routes. Forty had a
 landing marker and all forty passed the landing save/load check. Thirty-nine
 passed the live interior and setup walks. Seed 2 route 30 stopped at a
 placement source-marker event with the party on the same cell. The reason
-for this event remains unresolved. The walk diagnostic now reports the
-rolled-back slot snapshot and party position, and `--explain-setup --json`
-retains these values under `live_placement_snapshots`. The snapshot can differ
-from an intermediate slot modified earlier in the atomic placement pass.
+for this event remains unresolved. The walk diagnostic reports the failing
+slot and map cell from the staged pass, along with the party position.
+`--explain-setup --json` retains these values under `live_placement_snapshots`.
+The pass still rolls back on failure. The captured slot can differ from the
+last safe state when earlier slots in the pass changed the map or ring.

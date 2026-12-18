@@ -347,11 +347,12 @@ static bool placement_blocked_step(CaptiveCappoPlacementSlots *slots,
     return true;
 }
 
-bool captive_cappo_placement_expire_pass_detailed(CaptiveCappoPlacementSlots *slots,
+bool captive_cappo_placement_expire_pass_inspect(CaptiveCappoPlacementSlots *slots,
     uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
     uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,
-    CaptivePlacementDeferredReason *reason) {
+    CaptivePlacementDeferredReason *reason, CaptivePlacementFailureSnapshot *snapshot) {
     if (reason) *reason = CAPTIVE_PLACEMENT_REASON_NONE;
+    if (snapshot) memset(snapshot, 0, sizeof(*snapshot));
     if (!slots) return false;
     if (deferred_offset) *deferred_offset = sizeof(slots->slots);
     if (gate) return true;
@@ -375,6 +376,13 @@ bool captive_cappo_placement_expire_pass_detailed(CaptiveCappoPlacementSlots *sl
                 module, module_size, staged_map, sizeof(staged_map), dungeon_mode,
                 records ? &staged_records : NULL, reason) == CAPTIVE_PLACEMENT_DEFERRED) {
             if (deferred_offset) *deferred_offset = offset;
+            if (snapshot) {
+                const uint8_t *slot = staged.slots + offset;
+                memcpy(snapshot->record, slot, sizeof(snapshot->record));
+                snapshot->map_cell = slot[0] < 64u && slot[1] < 32u
+                    ? staged_map[(size_t)slot[1] * 64u + slot[0]] : 0xffu;
+                snapshot->valid = true;
+            }
             return false;
         }
     }
@@ -382,6 +390,14 @@ bool captive_cappo_placement_expire_pass_detailed(CaptiveCappoPlacementSlots *sl
     memcpy(map, staged_map, sizeof(staged_map));
     if (records) *records = staged_records;
     return true;
+}
+
+bool captive_cappo_placement_expire_pass_detailed(CaptiveCappoPlacementSlots *slots,
+    uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
+    uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,
+    CaptivePlacementDeferredReason *reason) {
+    return captive_cappo_placement_expire_pass_inspect(slots, gate, deferred_offset,
+        module, module_size, map, map_size, dungeon_mode, records, reason, NULL);
 }
 
 bool captive_cappo_placement_expire_pass_on_map(CaptiveCappoPlacementSlots *slots,

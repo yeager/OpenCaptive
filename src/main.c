@@ -6057,18 +6057,13 @@ static bool captive_check_native_step(GameState *walk, int dx, int dy,
                         captive_cappo_placement_reason_name(event.deferred_placement_reason),
                         (unsigned)event.group.record_offset, (unsigned)event.dispatch.boundary);
             if (result == CAPTIVE_BRIDGE_EVENT && event.placement_deferred &&
-                event.deferred_placement_offset + 8u <= sizeof(walk->captive_runtime.slots.slots)) {
-                const uint8_t *slot = walk->captive_runtime.slots.slots + event.deferred_placement_offset;
-                unsigned x = slot[0], y = slot[1];
-                unsigned raw = 0xffu;
-                if (x < MAP_WIDTH && y < MAP_HEIGHT) {
-                    const MapCell *cell = &walk->levels[walk->current_level].cells[y][x];
-                    raw = (cell->captive_code & 0x7fu) | (cell->flags & 0x80u);
-                }
+                event.placement_snapshot.valid) {
+                const uint8_t *slot = event.placement_snapshot.record;
                 fprintf(stderr, "Native live placement snapshot: position=(%u,%u) source=%u "
-                        "state=%u flags=%u timer=%u raw=%u party=(%d,%d)\n", x, y,
+                        "state=%u flags=%u timer=%u raw=%u party=(%d,%d)\n", slot[0], slot[1],
                         (unsigned)slot[2], (unsigned)slot[3], (unsigned)slot[5],
-                        (unsigned)slot[6], raw, walk->party_x, walk->party_y);
+                        (unsigned)slot[6], (unsigned)event.placement_snapshot.map_cell,
+                        walk->party_x, walk->party_y);
             }
             return false;
         }

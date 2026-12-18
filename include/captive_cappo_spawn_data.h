@@ -121,6 +121,12 @@ typedef enum {
 
 const char *captive_cappo_placement_reason_name(CaptivePlacementDeferredReason reason);
 
+typedef struct {
+    uint8_t record[8];
+    uint8_t map_cell;
+    bool valid;
+} CaptivePlacementFailureSnapshot;
+
 /* Apply the CS:5042 slot pass only when every required effect is known.
  * A nonzero gate (DS:92C4) skips the pass. On a deferred record the
  * entire ring is unchanged and its byte offset is returned if requested. */
@@ -133,6 +139,11 @@ bool captive_cappo_placement_expire_pass_detailed(CaptiveCappoPlacementSlots *sl
     uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
     uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,
     CaptivePlacementDeferredReason *reason);
+/* Capture the failing slot from the staged pass before it is rolled back. */
+bool captive_cappo_placement_expire_pass_inspect(CaptiveCappoPlacementSlots *slots,
+    uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
+    uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,
+    CaptivePlacementDeferredReason *reason, CaptivePlacementFailureSnapshot *snapshot);
 
 /* Finish CS:9666..972C on a packed group. Direction is the live DL
  * direction, and random_word is DS:9308. Mutations are atomic on failure. */

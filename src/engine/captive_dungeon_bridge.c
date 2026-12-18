@@ -188,17 +188,19 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
     if (!gs->captive_runtime.schedule.scanning) {
         size_t offset;
         CaptivePlacementDeferredReason reason;
-        if (!captive_cappo_placement_expire_pass_detailed(&gs->captive_runtime.slots,
+        CaptivePlacementFailureSnapshot snapshot;
+        if (!captive_cappo_placement_expire_pass_inspect(&gs->captive_runtime.slots,
                 gs->captive_runtime.placement_gate, &offset, module, module_size,
                 bridge->map, sizeof(bridge->map),
                 gs->captive_gm_cx == 2u ? 1u : gs->captive_gm_cx == 6u ? 2u : 3u,
-                &staged_records, &reason)) {
+                &staged_records, &reason, &snapshot)) {
             /* The pass is atomic. Keep the last safe state available for
              * saving until this external placement effect is implemented. */
             memset(step, 0, sizeof(*step));
             step->placement_deferred = true;
             step->deferred_placement_offset = offset;
             step->deferred_placement_reason = reason;
+            step->placement_snapshot = snapshot;
             gs->captive_runtime = original;
             return CAPTIVE_BRIDGE_EVENT;
         }
