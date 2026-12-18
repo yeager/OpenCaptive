@@ -702,6 +702,32 @@ static int cell_object_projections(const MapCell *cell, const RangeParams *rp,
     return count;
 }
 
+bool viewport_front_shop_at(const GameState *gs, int canvas_x, int canvas_y) {
+    static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+    if (!gs || gs->game_type != GAME_CAPTIVE || gs->current_level < 0 ||
+        gs->current_level >= gs->num_levels || gs->current_level >= MAX_LEVELS ||
+        gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST ||
+        gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return false;
+    int camera_x, camera_y;
+    captive_view_display_origin(gs, &camera_x, &camera_y);
+    if (camera_x != gs->party_x || camera_y != gs->party_y) return false;
+    int x = gs->party_x + dx[gs->party_dir], y = gs->party_y + dy[gs->party_dir];
+    if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return false;
+    const MapCell *cell = &gs->levels[gs->current_level].cells[y][x];
+    if (cell->type != CELL_SHOP) return false;
+    const RangeParams *rp = &range_params[1];
+    int width = (rp->right_x - rp->left_x + 1) / 3;
+    CellObjectProjection objects[2];
+    if (!cell_object_projections(cell, rp, rp->left_x + width, width, objects))
+        return false;
+    /* The first projection is the shop sign. A floor item may follow it. */
+    CellObjectProjection sign = objects[0];
+    int px = canvas_x - CAPTIVE_VIEWPORT_X, py = canvas_y - CAPTIVE_VIEWPORT_Y;
+    return px >= sign.x && px < sign.x + sign.width &&
+           py >= sign.y && py < sign.y + sign.height;
+}
+
 static void render_cell_objects(const MapCell *cell, const RangeParams *rp,
                                 int left, int width, const TextureAtlas *atlas,
                                 uint32_t *framebuffer, int fb_width, int fb_height,

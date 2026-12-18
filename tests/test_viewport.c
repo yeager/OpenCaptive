@@ -102,6 +102,35 @@ static void test_front_door_hit(void) {
     assert(!viewport_front_door_at(&gs, 100, 100));
 }
 
+static void test_front_shop_hit(void) {
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    gs.num_levels = 1;
+    gs.party_x = gs.party_y = 10;
+    static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+    for (int dir = 0; dir < 4; ++dir) {
+        gs.party_dir = (Direction)dir;
+        MapCell *front = &gs.levels[0].cells[10 + dy[dir]][10 + dx[dir]];
+        front->type = CELL_SHOP;
+        for (int y = 0; y < CAPTIVE_ORIGINAL_HEIGHT; ++y)
+            for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x) {
+                bool sign = x >= CAPTIVE_VIEWPORT_X + 63 && x < CAPTIVE_VIEWPORT_X + 81 &&
+                            y >= CAPTIVE_VIEWPORT_Y + 13 && y < CAPTIVE_VIEWPORT_Y + 37;
+                assert(viewport_front_shop_at(&gs, x, y) == sign);
+            }
+        gs.captive_runtime.camera_preview = true;
+        gs.captive_runtime.camera_preview_direction = (uint8_t)dir;
+        gs.captive_runtime.return_clock.phase = 4u;
+        gs.captive_runtime.return_position = (12u << 8u) | 11u;
+        assert(!viewport_front_shop_at(&gs, CAPTIVE_VIEWPORT_X + 72, CAPTIVE_VIEWPORT_Y + 20));
+        gs.captive_runtime.camera_preview = false;
+        front->type = CELL_FLOOR;
+        assert(!viewport_front_shop_at(&gs, CAPTIVE_VIEWPORT_X + 72, CAPTIVE_VIEWPORT_Y + 20));
+    }
+    assert(!viewport_front_shop_at(NULL, 0, 0));
+}
+
 static void test_original_descriptor_depth_bands(const TextureAtlas *atlas,
                                                  uint32_t *framebuffer) {
     TextureAtlas test_atlas = *atlas;
@@ -345,6 +374,7 @@ int main(void) {
     test_captive_iris_panel_coordinates();
     test_adjacent_wall_controls();
     test_front_door_hit();
+    test_front_shop_hit();
     load_test_descriptors();
     TextureAtlas bank_atlas;
     memset(&bank_atlas, 0, sizeof(bank_atlas));

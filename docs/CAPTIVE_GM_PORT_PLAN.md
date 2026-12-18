@@ -2244,6 +2244,11 @@ The interaction keys F, Enter and keypad Enter now ignore host key repeats
 in the dungeon. Repeated host events are discarded before replay recording.
 Movement retains its separate simulation-controlled repeat cadence.
 
+The shop sign directly ahead can also be clicked to open the existing shop
+interaction. Hit testing shares the native object projection and replay uses
+the same interaction path. Tests cover all four facing directions and reject
+clicks during displaced camera previews.
+
 ### Occupied setup goal diagnostics
 
 The local landing audit with `--check-setup --explain-setup` now reports

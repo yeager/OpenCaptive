@@ -2353,7 +2353,8 @@ static bool captive_front_interaction_at(const GameState *gs, int x, int y) {
     int camera_x, camera_y;
     captive_view_display_origin(gs, &camera_x, &camera_y);
     if (!gs || camera_x != gs->party_x || camera_y != gs->party_y) return false;
-    if (viewport_front_door_at(gs, x, y)) return true;
+    if (viewport_front_door_at(gs, x, y) || viewport_front_shop_at(gs, x, y))
+        return true;
     return gs && !captive_live_session_active && gs->mode == STATE_GAME &&
         !gs->paused && gs->captive_route_index && gs->party_y == 0 &&
         gs->party_dir == DIR_NORTH && gs->party_x == gs->captive_return_target &&
