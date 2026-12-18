@@ -53,7 +53,9 @@ Resume from the pause menu after returning to the window.
 Native flight advances at the measured 74 ms cadence. After a long host stall,
 it discards excess pending ticks to keep the interface responsive.
 Press P in the native holomap to select a carried planet probe, then
-click the map or press Space to drop it at the cursor. The view moves toward
+drag its highlighted panel onto the map, click the map or press Space to drop
+it at the cursor. Releasing a drag outside the map keeps the probe selected.
+The view moves toward
 the newly discovered marker.
 If the destination cannot be focused or all markers are already discovered,
 the probe stays in inventory and can be cancelled with Escape.

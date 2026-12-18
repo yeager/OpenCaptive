@@ -123,6 +123,7 @@ static bool captive_starting_energy_valid;
 static bool captive_audio_tables_ready;
 static int captive_probe_droid = -1;
 static int captive_probe_slot = -1;
+static bool captive_probe_dragging;
 
 static void captive_apply_starting_energy(GameState *gs) {
     if (!gs || !captive_starting_energy_valid) return;
@@ -3419,6 +3420,21 @@ static bool captive_native_drop_probe(GameState *gs, Holamap *map,
     captive_reveal_destination = candidate;
     captive_reveal_update_ms = SDL_GetTicks();
     return true;
+}
+
+/* The selected probe can be dragged from its native hint to the map. */
+static bool captive_probe_handle_at(float x, float y) {
+    return x >= 12.0f && x < 308.0f && y >= 174.0f && y < 197.0f;
+}
+
+static void captive_drop_selected_probe(GameState *gs, int x, int y) {
+    if (captive_probe_droid < 0 || captive_probe_slot < 0) return;
+    if (captive_native_drop_probe(gs, &captive_holamap, (unsigned)captive_probe_droid,
+                                 (unsigned)captive_probe_slot, x, y)) {
+        captive_show_notice(_("Probe launched"), 0xFFFFFF44);
+        captive_probe_droid = captive_probe_slot = -1;
+    } else
+        captive_show_notice(_("Cannot reveal a base here. Probe retained."), 0xFFFFAA44);
 }
 
 static void captive_native_reveal_update(GameState *gs) {
@@ -10329,8 +10345,21 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
-                const SDL_Keycode keys[] = {SDLK_SPACE};
-                pushed = captive_flow_push_keys(keys, 1u);
+                pushed = captive_flow_push_canvas_drag(&renderer, 160.5f, 182.5f,
+                                                        201.5f, 150.5f);
+                if (pushed) captive_flow_check_stage = 404u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 404u && gs.mode == STATE_HOLAMAP) {
+                if (captive_probe_dragging || captive_native_reveal.active ||
+                    captive_probe_droid != 2 || captive_probe_slot != 4 ||
+                    gs.droids[2].items[4] != ITEM_ID_PLANET_PROBE) {
+                    fprintf(stderr, "Cancelled probe drag changed inventory (drag=%u reveal=%u droid=%d slot=%d)\n",
+                            (unsigned)captive_probe_dragging, (unsigned)captive_native_reveal.active,
+                            captive_probe_droid, captive_probe_slot);
+                    running = false; exit_status = 1; break;
+                }
+                pushed = captive_flow_push_canvas_drag(&renderer, 160.5f, 182.5f,
+                                                        80.5f, 90.5f);
                 if (pushed) captive_flow_check_stage = 114u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 114u && gs.mode == STATE_HOLAMAP) {
@@ -13012,8 +13041,13 @@ int main(int argc, char *argv[]) {
                 event.type == SDL_EVENT_WINDOW_MINIMIZED)
                 native_mouse_turn_remainder = 0.0f;
             if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
-                event.type == SDL_EVENT_WINDOW_MINIMIZED)
+                event.type == SDL_EVENT_WINDOW_MINIMIZED) {
                 native_droid_drag_slot = -1;
+                captive_probe_dragging = false;
+            }
+            if (gs.mode != STATE_HOLAMAP || captive_probe_droid < 0 ||
+                event.type == SDL_EVENT_KEY_DOWN)
+                captive_probe_dragging = false;
             if (event.type == SDL_EVENT_MOUSE_BUTTON_UP && gs.mode != STATE_INVENTORY)
                 native_droid_drag_slot = -1;
             if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
@@ -14220,26 +14254,32 @@ int main(int argc, char *argv[]) {
                             captive_live_send_mouse_motion(event.motion.xrel,
                                                            event.motion.yrel);
                         }
+                    } else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
+                               event.button.button == SDL_BUTTON_LEFT &&
+                               captive_probe_dragging) {
+                        captive_probe_dragging = false;
+                        float x, y;
+                        if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y) &&
+                            holamap_contains_map_pixel((int)x, (int)y))
+                            captive_drop_selected_probe(&gs, (int)x, (int)y);
                     } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                                event.button.button == SDL_BUTTON_RIGHT &&
                                captive_probe_droid >= 0) {
+                        captive_probe_dragging = false;
                         captive_probe_droid = captive_probe_slot = -1;
                     } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                                event.button.button == SDL_BUTTON_LEFT) {
                         if (!captive_live_session_active && captive_probe_droid >= 0) {
                             float x, y;
-                            if (window_to_canvas(&renderer, event.button.x, event.button.y,
-                                                 &x, &y) && x >= 3 && x < 147 &&
-                                y >= 35 && y < 147) {
-                                if (captive_native_drop_probe(&gs, &captive_holamap,
-                                        (unsigned)captive_probe_droid,
-                                        (unsigned)captive_probe_slot, (int)x, (int)y)) {
-                                    captive_show_notice(_("Probe launched"), 0xFFFFFF44);
-                                    captive_probe_droid = captive_probe_slot = -1;
-                                } else
-                                    captive_show_notice(_("Cannot reveal a base here. Probe retained."),
-                                             0xFFFFAA44);
-                                break;
+                            if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y)) {
+                                if (captive_probe_handle_at(x, y)) {
+                                    captive_probe_dragging = true;
+                                    break;
+                                }
+                                if (holamap_contains_map_pixel((int)x, (int)y)) {
+                                    captive_drop_selected_probe(&gs, (int)x, (int)y);
+                                    break;
+                                }
                             }
                         }
                         if (captive_holamap_center_click(&renderer, &event.button))
@@ -14338,14 +14378,7 @@ int main(int argc, char *argv[]) {
                                 if (!captive_live_session_active && !event.key.repeat &&
                                     captive_probe_droid >= 0) {
                                     /* The fixed holomap cursor is at (75,91). */
-                                    if (captive_native_drop_probe(&gs, &captive_holamap,
-                                            (unsigned)captive_probe_droid, (unsigned)captive_probe_slot,
-                                            75, 91)) {
-                                        captive_show_notice(_("Probe launched"), 0xFFFFFF44);
-                                        captive_probe_droid = captive_probe_slot = -1;
-                                    } else
-                                        captive_show_notice(_("Cannot reveal a base here. Probe retained."),
-                                                            0xFFFFAA44);
+                                    captive_drop_selected_probe(&gs, 75, 91);
                                 }
                                 break;
                             case SDLK_KP_7:
@@ -14910,6 +14943,7 @@ int main(int argc, char *argv[]) {
         if (native_input_generation != captive_input_reset_generation) {
             native_input_generation = captive_input_reset_generation;
             native_map_drag.active = false;
+                captive_probe_dragging = false;
             native_droid_drag_slot = -1;
             native_pan_held = CAPTIVE_NAV_ACTION_NONE;
             native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
@@ -15899,11 +15933,19 @@ int main(int argc, char *argv[]) {
                 if (captive_probe_droid >= 0) {
                     char probe_hint[80];
                     snprintf(probe_hint, sizeof(probe_hint),
-                             _("Droid %d slot %d: Tab select, Space/click drop, Esc cancel"),
+                             _("Droid %d slot %d: drag to map, Tab select"),
                              captive_probe_droid + 1, captive_probe_slot + 1);
+                    uint32_t border = captive_probe_dragging ? 0xFFFFFFFFu : 0xFF887722u;
+                    draw_rect(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                              12, 174, 296, 1, border);
+                    draw_rect(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                              12, 196, 296, 1, border);
                     draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                                   CAPTIVE_ORIGINAL_HEIGHT, 179,
                                   probe_hint, 0xFFFFFF44u, 1);
+                    draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                                  CAPTIVE_ORIGINAL_HEIGHT, 190,
+                                  _("Space/click drop, Esc cancel"), 0xFFFFFF44u, 1);
                 }
                 /* The native fallback supplies controls when no capture is
                  * available. Reference views retain their original UI. */
