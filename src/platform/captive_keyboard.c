@@ -54,6 +54,20 @@ bool captive_native_turn_key(SDL_Keycode key) {
     return key == SDLK_A || key == SDLK_D || key == SDLK_KP_7 || key == SDLK_KP_9;
 }
 
+SDL_Keycode captive_native_dungeon_control_key(CaptiveNavigationAction action) {
+    switch (action) {
+        case CAPTIVE_NAV_ACTION_UP: return SDLK_KP_8;
+        case CAPTIVE_NAV_ACTION_DOWN: return SDLK_KP_2;
+        case CAPTIVE_NAV_ACTION_LEFT: return SDLK_KP_4;
+        case CAPTIVE_NAV_ACTION_RIGHT: return SDLK_KP_6;
+        case CAPTIVE_NAV_ACTION_ORBIT: return SDLK_KP_7;
+        case CAPTIVE_NAV_ACTION_LAND: return SDLK_KP_9;
+        case CAPTIVE_NAV_ACTION_ZOOM_OUT: return SDLK_KP_1;
+        case CAPTIVE_NAV_ACTION_ZOOM_IN: return SDLK_KP_3;
+        default: return 0;
+    }
+}
+
 SDL_Keycode captive_native_held_turn(const bool *state, int count) {
     static const SDL_Keycode keys[] = {SDLK_KP_7, SDLK_KP_9, SDLK_A, SDLK_D};
     if (!state || count <= 0) return 0;

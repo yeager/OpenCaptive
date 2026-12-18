@@ -35,6 +35,13 @@ int main(void) {
     assert(!captive_native_turn_key(SDLK_LEFT));
     assert(!captive_native_turn_key(SDLK_RIGHT));
     assert(!captive_native_turn_key(SDLK_W));
+    assert(captive_native_dungeon_control_key(CAPTIVE_NAV_ACTION_UP) == SDLK_KP_8);
+    assert(captive_native_dungeon_control_key(CAPTIVE_NAV_ACTION_DOWN) == SDLK_KP_2);
+    assert(captive_native_dungeon_control_key(CAPTIVE_NAV_ACTION_LEFT) == SDLK_KP_4);
+    assert(captive_native_dungeon_control_key(CAPTIVE_NAV_ACTION_RIGHT) == SDLK_KP_6);
+    assert(captive_native_turn_key(captive_native_dungeon_control_key(CAPTIVE_NAV_ACTION_ORBIT)));
+    assert(captive_native_turn_key(captive_native_dungeon_control_key(CAPTIVE_NAV_ACTION_LAND)));
+    assert(!captive_native_turn_key(captive_native_dungeon_control_key(CAPTIVE_NAV_ACTION_UP)));
     assert(!captive_native_held_turn(NULL, 0));
     const SDL_Keycode turns[] = {SDLK_A, SDLK_D, SDLK_KP_7, SDLK_KP_9};
     SDL_Scancode forward_scan = SDL_GetScancodeFromKey(SDLK_W, NULL);

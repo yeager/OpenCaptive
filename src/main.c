@@ -1147,21 +1147,6 @@ static SDL_Keycode captive_disk_mouse_shortcut(const OpenCaptiveRenderer *r,
     return button->button == SDL_BUTTON_RIGHT ? SDLK_F5 : SDLK_F9;
 }
 
-/* The same control cluster has different functions on the ground. */
-static SDL_Keycode captive_dungeon_control_key(CaptiveNavigationAction action) {
-    switch (action) {
-        case CAPTIVE_NAV_ACTION_UP: return SDLK_KP_8;
-        case CAPTIVE_NAV_ACTION_DOWN: return SDLK_KP_2;
-        case CAPTIVE_NAV_ACTION_LEFT: return SDLK_KP_4;
-        case CAPTIVE_NAV_ACTION_RIGHT: return SDLK_KP_6;
-        case CAPTIVE_NAV_ACTION_ORBIT: return SDLK_KP_7;
-        case CAPTIVE_NAV_ACTION_LAND: return SDLK_KP_9;
-        case CAPTIVE_NAV_ACTION_ZOOM_OUT: return SDLK_KP_1;
-        case CAPTIVE_NAV_ACTION_ZOOM_IN: return SDLK_KP_3;
-        default: return 0;
-    }
-}
-
 static bool captive_live_send_scan(uint8_t scan);
 
 /* CAPPO's own HELP screen documents DEL as the left mouse button.  In the
@@ -12403,7 +12388,7 @@ int main(int argc, char *argv[]) {
                             CaptiveNavigationAction action;
                             if (captive_navigation_mouse_action(&renderer, &event.button,
                                                                &action)) {
-                                SDL_Keycode key = captive_dungeon_control_key(action);
+                                SDL_Keycode key = captive_native_dungeon_control_key(action);
                                 if (key) {
                                     SDL_Event control = {0};
                                     control.type = SDL_EVENT_KEY_DOWN;
@@ -12418,7 +12403,9 @@ int main(int argc, char *argv[]) {
                                 if (action == CAPTIVE_NAV_ACTION_UP ||
                                     action == CAPTIVE_NAV_ACTION_DOWN ||
                                     action == CAPTIVE_NAV_ACTION_LEFT ||
-                                    action == CAPTIVE_NAV_ACTION_RIGHT) {
+                                    action == CAPTIVE_NAV_ACTION_RIGHT ||
+                                    action == CAPTIVE_NAV_ACTION_ORBIT ||
+                                    action == CAPTIVE_NAV_ACTION_LAND) {
                                     native_dungeon_held = action;
                                     native_dungeon_next_ms = SDL_GetTicks() + 300u;
                                 }
@@ -13520,13 +13507,14 @@ int main(int argc, char *argv[]) {
                     native_dungeon_held) {
                 native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
             } else if (SDL_GetTicks() >= native_dungeon_next_ms &&
-                       gs.move_cooldown == 0u) {
+                       (gs.move_cooldown == 0u || captive_native_turn_key(
+                            captive_native_dungeon_control_key(native_dungeon_held)))) {
                 /* A held movement button waits for the same committed
                  * cooldown as a held keyboard key. Keep the deadline due
                  * while waiting so the next step can run immediately. */
                 SDL_Event control = {0};
                 control.type = SDL_EVENT_KEY_DOWN;
-                control.key.key = captive_dungeon_control_key(native_dungeon_held);
+                control.key.key = captive_native_dungeon_control_key(native_dungeon_held);
                 if (custom.replay_record) {
                     uint8_t action;
                     if (captive_replay_encode_key(control.key.key, &action))
@@ -13541,7 +13529,7 @@ int main(int argc, char *argv[]) {
             !native_wait_for_key_release &&
             !gs.paused && !captive_live_session_active && !runtime_popup.open &&
             captive_password_dialog.result != CAPTIVE_DIALOG_OPEN &&
-            !custom.replay_playback && native_dungeon_held == CAPTIVE_NAV_ACTION_NONE &&
+            !custom.replay_playback &&
             SDL_GetKeyboardFocus() == renderer.window) {
             int key_count = 0;
             const bool *key_state = SDL_GetKeyboardState(&key_count);
@@ -13549,6 +13537,12 @@ int main(int argc, char *argv[]) {
             SDL_Keycode keys[2];
             captive_native_due_keys(key_state, key_count, now, native_turn_next_ms,
                                     native_keyboard_next_ms, gs.move_cooldown, keys);
+            /* A held mouse control owns its input category. The keyboard can
+             * still supply the other category while the button is held. */
+            if (native_dungeon_held != CAPTIVE_NAV_ACTION_NONE) {
+                SDL_Keycode mouse_key = captive_native_dungeon_control_key(native_dungeon_held);
+                keys[captive_native_turn_key(mouse_key) ? 0 : 1] = 0;
+            }
             /* Turning remains responsive while a step is cooling down. */
             for (unsigned i = 0u; i < 2u; ++i) {
                 SDL_Keycode key = keys[i];

@@ -8,6 +8,7 @@
 
 bool captive_native_movement_key(SDL_Keycode key);
 bool captive_native_turn_key(SDL_Keycode key);
+SDL_Keycode captive_native_dungeon_control_key(CaptiveNavigationAction action);
 SDL_Keycode captive_native_held_turn(const bool *state, int count);
 /* Resolve independently due turn and movement inputs. */
 void captive_native_due_keys(const bool *state, int count, uint64_t now,

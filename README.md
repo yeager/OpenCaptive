@@ -77,6 +77,8 @@ pauses suspend the clock, and long host stalls are capped on resume. Movement
 cooldown advances with committed dungeon ticks, including during replay.
 Hold a turn key with a movement key to turn while walking. Turning continues
 during the movement cooldown.
+Ground control buttons also repeat while held. A mouse movement button can
+be combined with keyboard turning, and a mouse turn button with keyboard movement.
 
 Native dungeon movement replay dispatches recorded movement on the active tick
 clock. The left and right arrow keys strafe, while A/D and keypad 7/9 turn.
