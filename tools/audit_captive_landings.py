@@ -197,6 +197,11 @@ def audit_seed(args, seed):
                         ("ticks", "goal_x", "goal_y", "party_x", "party_y"),
                         map(int, goal_wait.groups())))
                 if args.explain_setup:
+                    occupancy = re.fullmatch(
+                        r"Setup goal occupancy: samples=(\d+) slot_changes=(\d+)", line)
+                    if occupancy and index in occupied_goals:
+                        occupied_goals[index].update(
+                            samples=int(occupancy[1]), slot_changes=int(occupancy[2]))
                     actor_wait = re.fullmatch(
                         r"Setup actor wait exhausted: x=(\d+) y=(\d+) goal_x=(\d+) goal_y=(\d+) "
                         r"code=(\d+) flags=(\d+) replans=(\d+) tick=(\d+)(?: goal_wait=(\d+))?", line)
@@ -213,6 +218,10 @@ def audit_seed(args, seed):
                         actor_waits[index].setdefault("blockers", []).append(dict(zip(
                             ("group", "instance", "bound", "position", "counter", "threshold"),
                             map(int, blocker.groups()))))
+                    elif blocker and index in occupied_goals:
+                        occupied_goals[index]["blocker"] = dict(zip(
+                            ("group", "instance", "bound", "position", "counter", "threshold"),
+                            map(int, blocker.groups())))
                     placement = re.fullmatch(
                         r"Placement context: x=(\d+) y=(\d+) source=(\d+) flags=(\d+) timer=(\d+) cell=(\d+)"
                         r"(?: record_high=(\d+) party_x=(-?\d+) party_y=(-?\d+))?", line)

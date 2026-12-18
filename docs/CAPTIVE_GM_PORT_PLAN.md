@@ -2231,3 +2231,12 @@ on the current cell's floor when no wall is directly ahead. The renderer
 and hit test share the floor bounds. Side controls still require a wall.
 The floor projection follows the existing native presentation and remains
 unverified against the original runtime.
+
+### Occupied setup goal diagnostics
+
+The local landing audit with `--check-setup --explain-setup` now reports
+the number of occupied-goal samples, changes in the occupying creature-list
+slot, and the final runtime group binding when available. Slot stability alone
+does not establish that the original runtime would leave the cell occupied.
+For seeds 36 and 47, routes 125 and 12 respectively retained the same native
+slot through 4,096 wait samples. These routes still fail the live setup check.

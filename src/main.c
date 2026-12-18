@@ -4080,6 +4080,9 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     *saved_puzzles = puzzles;
     *walk = *gs;
     unsigned steps = 0u, opened = 0u, replans = 0u, goal_wait_ticks = 0u;
+    int goal_wait_actor = -1;
+    unsigned goal_wait_actor_changes = 0u;
+    bool trace_goal_wait = getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT") != NULL;
     unsigned checkpoint_step = length > 2u ? length / 2u : 1u;
     bool walking_checkpoint_checked = false;
     bool ok = true;
@@ -4199,10 +4202,43 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
             /* An occupied goal cannot be bypassed by replanning. Advance the
              * live simulation before retrying it, with a bounded wait. */
             if (combat_cell_occupied(&creatures, 0, goal % MAP_WIDTH, goal / MAP_WIDTH)) {
+                if (trace_goal_wait) {
+                    int occupant = -1;
+                    for (int i = 0; i < creatures.num_creatures; ++i) {
+                        const Creature *actor = &creatures.creatures[i];
+                        if (actor->active && actor->level == 0 &&
+                            actor->x == goal % MAP_WIDTH && actor->y == goal / MAP_WIDTH) {
+                            occupant = i;
+                            break;
+                        }
+                    }
+                    if (goal_wait_ticks && occupant != goal_wait_actor)
+                        ++goal_wait_actor_changes;
+                    goal_wait_actor = occupant;
+                }
                 if (goal_wait_ticks >= 4096u) {
                     fprintf(stderr, "Native setup goal remains occupied after %u ticks: "
                             "goal=(%d,%d) party=(%d,%d)\n", goal_wait_ticks,
                             goal % MAP_WIDTH, goal / MAP_WIDTH, walk->party_x, walk->party_y);
+                    if (trace_goal_wait) {
+                        fprintf(stderr, "Setup goal occupancy: samples=%u slot_changes=%u\n",
+                                goal_wait_ticks, goal_wait_actor_changes);
+                        if (goal_wait_actor >= 0) {
+                            const Creature *actor = &creatures.creatures[goal_wait_actor];
+                            CaptiveGmSpawnGroup group;
+                            uint8_t selector;
+                            bool bound = captive_dungeon_schedule_group_at(
+                                &walk->captive_runtime.schedule,
+                                actor->captive_group_offset, &group, &selector);
+                            fprintf(stderr, "Setup blocker: group=%u instance=%u bound=%u position=%u "
+                                    "counter=%u threshold=%u\n",
+                                    (unsigned)actor->captive_group_offset,
+                                    (unsigned)actor->captive_group_instance, (unsigned)bound,
+                                    bound ? (unsigned)group.packed_position : 65535u,
+                                    bound ? group.header_bytes[2] : 0u,
+                                    bound ? group.header_bytes[3] : 0u);
+                        }
+                    }
                     ok = false;
                     break;
                 }
