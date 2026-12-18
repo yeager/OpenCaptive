@@ -35,6 +35,24 @@ class LandingAuditTests(unittest.TestCase):
         self.assertIn('Route 23 Pending placement pass at ring offset 16', output.getvalue())
         self.assertNotIn('source=aa', output.getvalue())
 
+    def test_audit_ignores_inherited_game_profile_and_flags(self):
+        def run(command, **kwargs):
+            env = kwargs['env']
+            self.assertNotIn('OPEN_CAPTIVE_TRANSIT_CHECK', env)
+            self.assertNotIn('OPEN_CAPTIVE_VERIFY_RETURN_WALK', env)
+            self.assertEqual(env['HOME'], env['OPEN_CAPTIVE_SAVE_DIR'])
+            self.assertNotEqual(env['HOME'], '/private/profile')
+            return subprocess.CompletedProcess(command, 1,
+                'Native point 1 route audit: no landing marker\n')
+
+        with patch.dict(os.environ, {'HOME': '/private/profile',
+                'OPEN_CAPTIVE_SAVE_DIR': '/private/saves',
+                'OPEN_CAPTIVE_TRANSIT_CHECK': '1',
+                'OPEN_CAPTIVE_VERIFY_RETURN_WALK': '1'}), \
+             patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '1']), \
+             patch('subprocess.run', side_effect=run), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(AUDIT(), 0)
+
     def test_invalid_route_is_rejected(self):
         with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '151']), \
              contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:

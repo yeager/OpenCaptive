@@ -66,14 +66,10 @@ def audit_seed(args, seed):
     def emit(line):
         report.append(line)
 
-    env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
-    # Never inherit a caller's save directory for an audit.
-    env.pop("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR", None)
-    for key in ("OPEN_CAPTIVE_VERIFY_SETUP_WALK", "OPEN_CAPTIVE_VERIFY_LIVE_WALK",
-                "OPEN_CAPTIVE_VERIFY_REENTRY_TICKS", "OPEN_CAPTIVE_VERIFY_INTERIOR_TICKS",
-                "OPEN_CAPTIVE_VERIFY_RETURN_WALK", "OPEN_CAPTIVE_TRACE_SETUP_PATH",
-                "OPEN_CAPTIVE_TRACE_SETUP_WAIT"):
-        env.pop(key, None)
+    # Diagnostic flags and profile paths must come only from this audit.
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith("OPEN_CAPTIVE_")}
+    env.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
     if args.check_setup:
         env.update(OPEN_CAPTIVE_VERIFY_SETUP_WALK="1", OPEN_CAPTIVE_VERIFY_LIVE_WALK="1")
     if args.explain_setup:
@@ -93,6 +89,7 @@ def audit_seed(args, seed):
     boundaries = []
     timed_out = False
     with tempfile.TemporaryDirectory(prefix="opencaptive-route-audit-") as save_dir:
+        env["HOME"] = save_dir
         env["OPEN_CAPTIVE_SAVE_DIR"] = save_dir
         # Live setup verifies the interior checkpoint as well as the handoff.
         if args.check_saves or args.check_setup:
