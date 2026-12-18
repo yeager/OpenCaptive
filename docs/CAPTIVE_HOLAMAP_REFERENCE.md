@@ -1466,6 +1466,10 @@ This tests adjacent terrain using the active step classifier and excludes
 marked cells. It does not account for candidate-specific movement rules.
 For this route the mask is zero, so waiting for ordinary terrain movement
 alone cannot clear the goal under the current classifier.
+The placement scan now uses the live droid order and excludes inactive slots
+when matching a party selector. The selector oracle covers all 24 orders and
+16 inactive masks. A matching live party can still require an unresolved
+position effect, which stops the audit until that effect is implemented.
 The local CAPPO instruction comparison also checks 384 iris step-classifier
 cases across directions, modes and marker states. This comparison covers the
 classifier alone and does not establish how opening an iris changes CAPPO's map.

@@ -189,13 +189,23 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
         size_t offset;
         CaptivePlacementDeferredReason reason;
         CaptivePlacementFailureSnapshot snapshot;
-        if (!captive_cappo_placement_expire_pass_at_party(&gs->captive_runtime.slots,
+        CaptivePlacementParty party = {
+            .position = (uint16_t)(((unsigned)gs->party_y << 8u) | (unsigned)gs->party_x),
+            .facing = captive_raw_direction(gs->party_dir)
+        };
+        memcpy(party.order, gs->captive_party_order, sizeof(party.order));
+        for (unsigned i = 0u; i < 4u; ++i) {
+            const Droid *droid = &gs->droids[i];
+            bool active = droid->hp_max > 0 ? droid->hp > 0 : droid->chip_installed;
+            if (!active)
+                party.inactive_mask |= (uint8_t)(1u << i);
+        }
+        if (!captive_cappo_placement_expire_pass_with_party(&gs->captive_runtime.slots,
                 gs->captive_runtime.placement_gate, &offset, module, module_size,
                 bridge->map, sizeof(bridge->map),
                 gs->captive_gm_cx == 2u ? 1u : gs->captive_gm_cx == 6u ? 2u : 3u,
                 &staged_records, &reason, &snapshot,
-                (uint16_t)(((unsigned)gs->party_y << 8u) | (unsigned)gs->party_x),
-                captive_raw_direction(gs->party_dir))) {
+                &party)) {
             /* The pass is atomic. Keep the last safe state available for
              * saving until this external placement effect is implemented. */
             memset(step, 0, sizeof(*step));

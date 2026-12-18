@@ -95,6 +95,18 @@ int main(void) {
         assert(captive_cappo_placement_expire_pass_at_party(&slots, 0, &offset,
             module, size, map, sizeof(map), 3, NULL, NULL, NULL, 0x0304u, 1u));
         assert(slots.slots[6] == 3u && map[196] == 0xa0u);
+        /* The matching display position belongs to physical slot 2. A
+         * disconnected slot must not intercept the placement. */
+        CaptivePlacementParty party = {0x0304u, 0u, {3u, 2u, 1u, 0u}, 0u};
+        const uint8_t order_row[4] = {0u, 2u, 6u, 8u};
+        memcpy(module + data + 0x5e28u, order_row, sizeof(order_row));
+        memcpy(slots.slots, record, 8);
+        assert(!captive_cappo_placement_expire_pass_with_party(&slots, 0, &offset,
+            module, size, map, sizeof(map), 3, NULL, NULL, NULL, &party));
+        party.inactive_mask = 1u << 2;
+        assert(captive_cappo_placement_expire_pass_with_party(&slots, 0, &offset,
+            module, size, map, sizeof(map), 3, NULL, NULL, NULL, &party));
+        assert(slots.slots[6] == 3u);
         free(module);
     }
     {

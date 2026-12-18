@@ -95,23 +95,22 @@ static bool placement_cell_no_redraw(uint8_t cell, uint16_t dungeon_mode,
  * or when no active party record matches the selector. Unknown positions
  * remain unresolved. */
 static bool placement_unmatched_party(const uint8_t *module, size_t size,
-    uint16_t party, uint16_t position, unsigned facing, uint8_t selector) {
-    if (party == UINT16_MAX) return false;
-    if (party != position) return true;
-    const uint8_t order[4] = {0, 1, 2, 3};
-    unsigned first = facing < 4u ? facing : 0u;
-    unsigned limit = facing < 4u ? facing + 1u : 4u;
+    const CaptivePlacementParty *party, uint16_t position, uint8_t selector) {
+    if (!party || party->position == UINT16_MAX) return false;
+    if (party->position != position) return true;
+    unsigned first = party->facing < 4u ? party->facing : 0u;
+    unsigned limit = party->facing < 4u ? party->facing + 1u : 4u;
     for (unsigned direction = first; direction < limit; ++direction) {
         uint8_t slots[4], matches;
-        if (!captive_cappo_party_selection(module, size, direction, order,
-                selector, 0u, slots, &matches) || matches) return false;
+        if (!captive_cappo_party_selection(module, size, direction, party->order,
+                selector, party->inactive_mask, slots, &matches) || matches) return false;
     }
     return true;
 }
 
 static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
     const uint8_t *module, size_t module_size, uint8_t *map, size_t map_size,
-    uint16_t dungeon_mode, CaptiveStepRecords *records, uint16_t party, unsigned party_facing,
+    uint16_t dungeon_mode, CaptiveStepRecords *records, const CaptivePlacementParty *party,
     CaptivePlacementDeferredReason *reason) {
     if (reason) *reason = CAPTIVE_PLACEMENT_REASON_NONE;
     CaptivePlacementExpiry result = captive_cappo_placement_expire(record);
@@ -176,7 +175,7 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
         if ((destination & 0x80u) &&
             (record[2] <= 0x66u || !(record[3] & 0x80u)) &&
             !placement_unmatched_party(module, module_size, party,
-                                       destination_position, party_facing, 0u))
+                                       destination_position, 0u))
             return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_DESTINATION_MARKER);
         uint8_t status;
         uint16_t position = (uint16_t)(((unsigned)y << 8u) | (unsigned)x);
@@ -224,13 +223,12 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
             unsigned index_low = ((unsigned)record[1] * 64u + record[0]) & 255u;
             uint16_t position = (uint16_t)(((unsigned)record[1] << 8u) | record[0]);
             bool unmatched_party = (record[2] <= 0x66u || !(record[3] & 0x80u)) &&
-                placement_unmatched_party(module, module_size, party, position, party_facing,
-                                          selection & 15u);
+                placement_unmatched_party(module, module_size, party, position, selection & 15u);
             /* An unflagged 70h record reaches the position effect when
              * 8933 finds the party at this position. Else it returns
              * FFFFh and 4E76 leaves the slot and map unchanged. */
             if (record[2] == 0x70u && !(record[3] & 0x80u) &&
-                (party == UINT16_MAX || party == position))
+                (!party || party->position == UINT16_MAX || party->position == position))
                 return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT);
             if ((!unmatched_party && (record[2] <= 0x66u || !(record[3] & 0x80u))) ||
                 (!unmatched_party && index_low == 0xFEu &&
@@ -250,7 +248,7 @@ CaptivePlacementExpiry captive_cappo_placement_expire_on_map(uint8_t record[8],
     const uint8_t *module, size_t module_size, uint8_t *map, size_t map_size,
     uint16_t dungeon_mode, CaptiveStepRecords *records) {
     return placement_expire_on_map(record, module, module_size, map, map_size,
-                                   dungeon_mode, records, UINT16_MAX, 4u, NULL);
+                                   dungeon_mode, records, NULL, NULL);
 }
 
 const char *captive_cappo_placement_reason_name(CaptivePlacementDeferredReason reason) {
@@ -376,11 +374,11 @@ static bool placement_blocked_step(CaptiveCappoPlacementSlots *slots,
     return true;
 }
 
-bool captive_cappo_placement_expire_pass_at_party(CaptiveCappoPlacementSlots *slots,
+bool captive_cappo_placement_expire_pass_with_party(CaptiveCappoPlacementSlots *slots,
     uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
     uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,
     CaptivePlacementDeferredReason *reason, CaptivePlacementFailureSnapshot *snapshot,
-    uint16_t party, unsigned party_facing) {
+    const CaptivePlacementParty *party) {
     if (reason) *reason = CAPTIVE_PLACEMENT_REASON_NONE;
     if (snapshot) memset(snapshot, 0, sizeof(*snapshot));
     if (!slots) return false;
@@ -404,7 +402,7 @@ bool captive_cappo_placement_expire_pass_at_party(CaptiveCappoPlacementSlots *sl
             continue;
         if (placement_expire_on_map(staged.slots + offset,
                 module, module_size, staged_map, sizeof(staged_map), dungeon_mode,
-                records ? &staged_records : NULL, party, party_facing, reason) == CAPTIVE_PLACEMENT_DEFERRED) {
+                records ? &staged_records : NULL, party, reason) == CAPTIVE_PLACEMENT_DEFERRED) {
             if (deferred_offset) *deferred_offset = offset;
             if (snapshot) {
                 const uint8_t *slot = staged.slots + offset;
@@ -427,6 +425,16 @@ bool captive_cappo_placement_expire_pass_at_party(CaptiveCappoPlacementSlots *sl
     memcpy(map, staged_map, sizeof(staged_map));
     if (records) *records = staged_records;
     return true;
+}
+
+bool captive_cappo_placement_expire_pass_at_party(CaptiveCappoPlacementSlots *slots,
+    uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
+    uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,
+    CaptivePlacementDeferredReason *reason, CaptivePlacementFailureSnapshot *snapshot,
+    uint16_t position, unsigned facing) {
+    const CaptivePlacementParty party = {position, facing, {0u, 1u, 2u, 3u}, 0u};
+    return captive_cappo_placement_expire_pass_with_party(slots, gate, deferred_offset,
+        module, module_size, map, map_size, dungeon_mode, records, reason, snapshot, &party);
 }
 
 bool captive_cappo_placement_expire_pass_inspect(CaptiveCappoPlacementSlots *slots,
