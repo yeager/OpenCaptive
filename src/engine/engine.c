@@ -568,6 +568,10 @@ static bool captive_door_faces_step(const GameState *gs, int dx, int dy) {
         gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
         gs->party_y < 0 || gs->party_y >= MAP_HEIGHT)
         return false;
+    /* CAPPO 7054h returns before changing the door while 931Eh is above
+     * one. The native return clock represents that phase during play. */
+    if (gs->captive_runtime_active && gs->captive_runtime.return_clock.phase > 1u)
+        return false;
     int x = gs->party_x + dx, y = gs->party_y + dy;
     if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return false;
     const MapCell *cell = &gs->levels[gs->current_level].cells[y][x];

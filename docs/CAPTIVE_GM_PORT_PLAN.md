@@ -1125,9 +1125,9 @@ and clears stale entries from the previous session.
 
 Adjacent GM doors open only from their encoded direction. The native cell
 retains its original code and provenance while its runtime type becomes
-floor. Tests cover each facing and marker combination. Additional original
-return-phase checks and location-record side effects remain to be verified
-and implemented.
+floor. Tests cover each facing and marker combination. The CAPPO 7054h return-phase gate now rejects opening
+when 931Eh exceeds one. Location-record side effects remain to be
+verified and implemented.
 
 A save/load regression test exercises all four door facings before and after
 opening and stepping through the door. It uses synthetic, internally consistent
