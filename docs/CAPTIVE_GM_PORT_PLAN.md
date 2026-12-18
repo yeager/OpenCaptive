@@ -1942,3 +1942,15 @@ the map handoff, when the walk has an intermediate step. The audit reports
 these routes under `walking_checkpoints`. Seeds 0 through 3 produced 40
 verified walking checkpoints. Short walks without an intermediate state
 may have no checkpoint.
+
+### Movement after loading
+
+The save audit attempts each adjacent move on separate copies of the original
+and restored game states. It compares movement acceptance, position, linked
+cell state and the resulting map. This includes the same occupancy guard used
+by the live input path.
+
+The audit with seeds 0 through 31 and 255 reported 323 passed routes, five
+pending placement passes and two failed setup walks. No movement continuity
+mismatch was reported. Entries without a landing marker are excluded from
+these counts.

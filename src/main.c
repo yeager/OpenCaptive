@@ -4939,6 +4939,41 @@ static bool captive_route_actor_state_equal(const Creature *a, const Creature *b
         a->captive_group_instance == b->captive_group_instance;
 }
 
+/* Try each adjacent move on independent copies of both checkpoints. This
+ * includes linked destinations and their occupancy guards. */
+static bool captive_route_check_move_continuity(const GameState *original,
+    const GameState *restored, const CreatureList *actors, const CreatureList *restored_actors) {
+    GameState *a = malloc(sizeof(*a)), *b = malloc(sizeof(*b));
+    if (!a || !b) { free(a); free(b); return false; }
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    bool ok = true;
+    for (unsigned d = 0u; ok && d < 4u; ++d) {
+        *a = *original;
+        *b = *restored;
+        bool moved_a = game_state_move_party_guarded(a, dx[d], dy[d],
+                                                     puzzle_destination_occupied, actors);
+        bool moved_b = game_state_move_party_guarded(b, dx[d], dy[d],
+                                                     puzzle_destination_occupied, restored_actors);
+        ok = moved_a == moved_b && a->party_x == b->party_x && a->party_y == b->party_y &&
+            a->current_level == b->current_level &&
+            a->captive_runtime.map_carved == b->captive_runtime.map_carved &&
+            a->captive_runtime.party_marker_underlay == b->captive_runtime.party_marker_underlay &&
+            memcmp(a->captive_runtime.links, b->captive_runtime.links,
+                   sizeof(a->captive_runtime.links)) == 0;
+        for (int y = 0; ok && y < MAP_HEIGHT; ++y)
+            for (int x = 0; ok && x < MAP_WIDTH; ++x) {
+                const MapCell *ac = &a->levels[0].cells[y][x];
+                const MapCell *bc = &b->levels[0].cells[y][x];
+                ok = ac->type == bc->type && ac->flags == bc->flags &&
+                    ac->captive_code == bc->captive_code && ac->captive_aux == bc->captive_aux;
+            }
+        if (!ok) fprintf(stderr, "Restored dungeon movement diverged in direction %u\n", d);
+    }
+    free(b);
+    free(a);
+    return ok;
+}
+
 /* Compare subsequent runtime scans, including a rolled-back event boundary.
  * Work on copies so the route diagnostic retains its original state. */
 static bool captive_route_check_runtime_continuity(const GameState *original,
@@ -5091,6 +5126,10 @@ static bool captive_route_check_save_roundtrip(
             const Creature *a = &creatures->creatures[i], *b = &actors->creatures[i];
             ok = captive_route_actor_state_equal(a, b);
             if (!ok) fprintf(stderr, "Native point %u actor mismatch at %d\n", index, i);
+        }
+        if (ok && !captive_route_check_move_continuity(gs, restored, creatures, actors)) {
+            fprintf(stderr, "Native point %u restored movement mismatch\n", index);
+            ok = false;
         }
         if (ok && !captive_route_check_runtime_continuity(gs, restored, creatures, actors)) {
                 fprintf(stderr, "Native point %u restored runtime continuity mismatch\n", index);
