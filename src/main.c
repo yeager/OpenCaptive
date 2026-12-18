@@ -4160,8 +4160,14 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                           combat_cell_occupied(&creatures, 0, end_x, end_y))) {
             /* An occupied goal cannot be bypassed by replanning. Advance the
              * live simulation before retrying it, with a bounded wait. */
-            if ((goal_wait_ticks < 4096u) &&
-                combat_cell_occupied(&creatures, 0, goal % MAP_WIDTH, goal / MAP_WIDTH)) {
+            if (combat_cell_occupied(&creatures, 0, goal % MAP_WIDTH, goal / MAP_WIDTH)) {
+                if (goal_wait_ticks >= 4096u) {
+                    fprintf(stderr, "Native setup goal remains occupied after %u ticks: "
+                            "goal=(%d,%d) party=(%d,%d)\n", goal_wait_ticks,
+                            goal % MAP_WIDTH, goal / MAP_WIDTH, walk->party_x, walk->party_y);
+                    ok = false;
+                    break;
+                }
                 ++goal_wait_ticks;
                 path[length++] = pos;
                 continue;
