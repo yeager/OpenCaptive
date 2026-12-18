@@ -1,3 +1,4 @@
+#include "object_sprite.h"
 #include "viewport.h"
 #include "captive_iris.h"
 #include "captive_cappo_descriptors.h"
@@ -920,6 +921,37 @@ int main(void) {
     for (int y = 0; y < 64; ++y)
         for (int x = 256; x < 320; ++x) texture_indices[y * 320 + x] = 1;
     gs.levels[0].cells[9][10].type = CELL_FLOOR;
+    /* A nearer floor object covers only its opaque source pixels when a
+     * distant creature is composited. Use a separate object sheet. */
+    atlas.object_sheet = 2;
+    gs.levels[0].cells[9][10].item_id = 0u;
+    for (size_t i = 0; i < sizeof(framebuffer) / sizeof(framebuffer[0]); ++i)
+        framebuffer[i] = 0xFF010203u;
+    viewport_render_creatures_original(&gs, &creatures, &atlas, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(viewport_changed(framebuffer));
+    memcpy(depth_sorted, framebuffer, sizeof(framebuffer));
+    gs.levels[0].cells[9][10].item_id = 1u;
+    for (size_t i = 0; i < sizeof(framebuffer) / sizeof(framebuffer[0]); ++i)
+        framebuffer[i] = 0xFF010203u;
+    viewport_render_creatures_original(&gs, &creatures, &atlas, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(viewport_changed(framebuffer));
+    assert(memcmp(depth_sorted, framebuffer, sizeof(framebuffer)) != 0);
+    /* Frame 8 is the floor-item projection. Zero indices are transparent. */
+    for (int y = 0; y < OBJECT_FRAME_H; ++y)
+        for (int x = 8 * OBJECT_FRAME_W; x < 9 * OBJECT_FRAME_W; ++x)
+            wall_set_indices[y * 320 + x] = 0u;
+    for (size_t i = 0; i < sizeof(framebuffer) / sizeof(framebuffer[0]); ++i)
+        framebuffer[i] = 0xFF010203u;
+    viewport_render_creatures_original(&gs, &creatures, &atlas, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(memcmp(depth_sorted, framebuffer, sizeof(framebuffer)) == 0);
+    for (int y = 0; y < OBJECT_FRAME_H; ++y)
+        for (int x = 8 * OBJECT_FRAME_W; x < 9 * OBJECT_FRAME_W; ++x)
+            wall_set_indices[y * 320 + x] = 4u;
+    gs.levels[0].cells[9][10].item_id = 0u;
+    atlas.object_sheet = 0;
     /* An invalid view must not draw sprites against a zeroed visibility
      * window. Exercise both compositing modes with a valid creature sheet. */
     creatures.num_creatures = 1;

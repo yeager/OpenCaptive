@@ -670,106 +670,72 @@ static void render_original_side_panels(const CaptiveViewWindow *window,
     }
 }
 
-/* Compatibility projection for the existing OBJECTS.PL5 frame mapping.
- * The native descriptor pass shares it until object placement is recovered. */
-static void render_cell_objects(const MapCell *cell, const RangeParams *rp,
-                                int cell_left, int cell_w,
-                                const TextureAtlas *atlas, uint32_t *framebuffer,
-                                int fb_width, int fb_height, int vp_x, int vp_y) {
-    /* Special cell objects — use OBJECTS.PL5 sprites when loaded */
-    bool has_obj = atlas->object_sheet >= 0;
+/* Compatibility projection for OBJECTS.PL5. Rendering and foreground
+ * occlusion share these rectangles and source frames. */
+typedef struct {
+    int frame, x, y, width, height;
+} CellObjectProjection;
 
-    if (cell->type == CELL_STAIRS_UP || cell->type == CELL_STAIRS_DOWN) {
-        int obj_w = cell_w / 2;
-        int obj_h = rp->wall_height / 3;
-        if (obj_w < 4) obj_w = 4;
-        if (obj_h < 4) obj_h = 4;
-        int obj_x = cell_left + (cell_w - obj_w) / 2;
-        int obj_y = rp->bottom_y - obj_h - 2;
-        int fi = cell->type == CELL_STAIRS_UP ? OBJ_STAIRS_UP : OBJ_STAIRS_DOWN;
-        if (has_obj) {
-            blit_object_scaled(atlas, fi, framebuffer, fb_width, fb_height,
-                               vp_x + obj_x, vp_y + obj_y, obj_w, obj_h);
-        }
+static int cell_object_projections(const MapCell *cell, const RangeParams *rp,
+                                   int left, int width, CellObjectProjection out[2]) {
+    int count = 0, w = 0, h = 0, frame = -1;
+    int y = rp->top_y;
+    switch (cell->type) {
+        case CELL_STAIRS_UP: case CELL_STAIRS_DOWN:
+            w = width / 2; h = rp->wall_height / 3;
+            if (w < 4) w = 4;
+            if (h < 4) h = 4;
+            y = rp->bottom_y - h - 2;
+            frame = cell->type == CELL_STAIRS_UP ? OBJ_STAIRS_UP : OBJ_STAIRS_DOWN;
+            break;
+        case CELL_TELEPORTER:
+            w = width / 3; h = rp->wall_height; frame = OBJ_TELEPORTER;
+            break;
+        case CELL_GENERATOR:
+            w = width / 3; h = rp->wall_height / 2;
+            y += rp->wall_height / 4; frame = OBJ_GENERATOR;
+            break;
+        case CELL_SHOP:
+            w = width / 2; h = rp->wall_height / 4;
+            y += 4; frame = OBJ_SHOP_SIGN;
+            break;
+        case CELL_TERMINAL:
+            w = width / 3; h = rp->wall_height / 3;
+            y += rp->wall_height / 4; frame = OBJ_TERMINAL;
+            break;
+        case CELL_PIT:
+            w = width * 2 / 3; h = rp->wall_height / 4;
+            y += rp->wall_height - h; frame = OBJ_PIT;
+            break;
+        case CELL_PRESSURE_PLATE:
+            w = width / 3; h = rp->wall_height / 6;
+            if (h < 2) h = 2;
+            y += rp->wall_height - h; frame = OBJ_PRESSURE;
+            break;
+        default: break;
     }
-
-    if (cell->type == CELL_TELEPORTER) {
-        int obj_w = cell_w / 3;
-        int obj_h = rp->wall_height;
-        int obj_x = cell_left + (cell_w - obj_w) / 2;
-        if (has_obj) {
-            blit_object_scaled(atlas, OBJ_TELEPORTER, framebuffer, fb_width, fb_height,
-                               vp_x + obj_x, vp_y + rp->top_y, obj_w, obj_h);
-        }
-    }
-
-    if (cell->type == CELL_GENERATOR) {
-        int obj_w = cell_w / 3;
-        int obj_h = rp->wall_height / 2;
-        int obj_x = cell_left + (cell_w - obj_w) / 2;
-        int obj_y = rp->top_y + rp->wall_height / 4;
-        if (has_obj) {
-            blit_object_scaled(atlas, OBJ_GENERATOR, framebuffer, fb_width, fb_height,
-                               vp_x + obj_x, vp_y + obj_y, obj_w, obj_h);
-        }
-    }
-
-    if (cell->type == CELL_SHOP) {
-        int obj_w = cell_w / 2;
-        int obj_h = rp->wall_height / 4;
-        int obj_x = cell_left + (cell_w - obj_w) / 2;
-        int obj_y = rp->top_y + 4;
-        if (has_obj) {
-            blit_object_scaled(atlas, OBJ_SHOP_SIGN, framebuffer, fb_width, fb_height,
-                               vp_x + obj_x, vp_y + obj_y, obj_w, obj_h);
-        }
-    }
-
-    if (cell->type == CELL_TERMINAL) {
-        int obj_w = cell_w / 3;
-        int obj_h = rp->wall_height / 3;
-        int obj_x = cell_left + (cell_w - obj_w) / 2;
-        int obj_y = rp->top_y + rp->wall_height / 4;
-        if (has_obj) {
-            blit_object_scaled(atlas, OBJ_TERMINAL, framebuffer, fb_width, fb_height,
-                               vp_x + obj_x, vp_y + obj_y, obj_w, obj_h);
-        }
-    }
-
-    if (cell->type == CELL_PIT) {
-        int obj_w = cell_w * 2 / 3;
-        int obj_h = rp->wall_height / 4;
-        int obj_x = cell_left + (cell_w - obj_w) / 2;
-        int obj_y = rp->top_y + rp->wall_height - obj_h;
-        if (has_obj) {
-            blit_object_scaled(atlas, OBJ_PIT, framebuffer, fb_width, fb_height,
-                               vp_x + obj_x, vp_y + obj_y, obj_w, obj_h);
-        }
-    }
-
-    if (cell->type == CELL_PRESSURE_PLATE) {
-        int obj_w = cell_w / 3;
-        int obj_h = rp->wall_height / 6;
-        if (obj_h < 2) obj_h = 2;
-        int obj_x = cell_left + (cell_w - obj_w) / 2;
-        int obj_y = rp->top_y + rp->wall_height - obj_h;
-        if (has_obj) {
-            blit_object_scaled(atlas, OBJ_PRESSURE, framebuffer, fb_width, fb_height,
-                               vp_x + obj_x, vp_y + obj_y, obj_w, obj_h);
-        }
-    }
-
+    if (frame >= 0 && w > 0 && h > 0)
+        out[count++] = (CellObjectProjection){frame, left + (width - w) / 2, y, w, h};
     if (cell->item_id > 0) {
-        int obj_w = cell_w / 4;
-        int obj_h = rp->wall_height / 4;
-        if (obj_w < 4) obj_w = 4;
-        if (obj_h < 4) obj_h = 4;
-        int obj_x = cell_left + (cell_w - obj_w) / 2;
-        int obj_y = rp->bottom_y - obj_h - 1;
-        if (has_obj) {
-            blit_object_scaled(atlas, OBJ_FLOOR_ITEM, framebuffer, fb_width, fb_height,
-                               vp_x + obj_x, vp_y + obj_y, obj_w, obj_h);
-        }
+        w = width / 4; h = rp->wall_height / 4;
+        if (w < 4) w = 4;
+        if (h < 4) h = 4;
+        out[count++] = (CellObjectProjection){OBJ_FLOOR_ITEM,
+            left + (width - w) / 2, rp->bottom_y - h - 1, w, h};
+    }
+    return count;
+}
+
+static void render_cell_objects(const MapCell *cell, const RangeParams *rp,
+                                int left, int width, const TextureAtlas *atlas,
+                                uint32_t *framebuffer, int fb_width, int fb_height,
+                                int origin_x, int origin_y) {
+    CellObjectProjection objects[2];
+    int count = cell_object_projections(cell, rp, left, width, objects);
+    for (int i = 0; i < count; ++i) {
+        CellObjectProjection p = objects[i];
+        blit_object_scaled(atlas, p.frame, framebuffer, fb_width, fb_height,
+                           origin_x + p.x, origin_y + p.y, p.width, p.height);
     }
 }
 
@@ -1162,30 +1128,54 @@ static bool foreground_panel_covers(const ForegroundPanel *panels, int count,
 
 typedef struct {
     const Texture *texture;
-    int x, y, width, height, source_x, source_height, forward;
+    int x, y, width, height, source_x, source_y, source_width, source_height, forward;
 } ForegroundSprite;
 
-/* Use the same projected rectangle and indexed transparency as the door
- * artwork. Open irises can still cover pixels of a more distant creature. */
+#define CAPTIVE_FOREGROUND_SPRITE_COUNT (CAPTIVE_VISIBLE_CELL_COUNT * 3)
+
+/* Match the source rectangles and transparency used by the viewport pass.
+ * Nearer floor objects must also cover distant sprites. */
 static int foreground_sprites(const CaptiveViewWindow *window, const TextureAtlas *atlas,
-                               ForegroundSprite sprites[CAPTIVE_VISIBLE_CELL_COUNT]) {
+                               ForegroundSprite sprites[CAPTIVE_FOREGROUND_SPRITE_COUNT]) {
     if (!atlas) return 0;
-    const Texture *tex = gfx_get(&atlas->gfx, atlas->door_sheet);
-    if (!tex || !tex->indices || tex->width < 320 || tex->height < 80) return 0;
+    const Texture *doors = gfx_get(&atlas->gfx, atlas->door_sheet);
+    const Texture *objects = gfx_get(&atlas->gfx, atlas->object_sheet);
     int count = 0;
     for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
         int forward = captive_visible_cell_positions[i].forward;
+        int lateral = captive_visible_cell_positions[i].lateral;
         if (window->hidden[i] || forward < 1) continue;
-        CellType type = window->visible[i].type;
+        const MapCell *cell = &window->visible[i];
+        CellType type = cell->type;
         bool iris_open = captive_iris_is_open(type);
         bool iris = iris_open || captive_iris_is_locked(type);
-        if (!iris && type != CELL_DOOR && type != CELL_DOOR_LOCKED) continue;
-        ForegroundSprite sprite = {.texture = tex, .forward = forward,
-            .source_x = iris ? (iris_open ? 256 : 128) : 0,
-            .source_height = iris ? 64 : 80};
-        if (!projected_cell_bounds(forward, captive_visible_cell_positions[i].lateral,
-                &sprite.x, &sprite.y, &sprite.width, &sprite.height)) continue;
-        sprites[count++] = sprite;
+        if ((iris || type == CELL_DOOR || type == CELL_DOOR_LOCKED) &&
+            doors && doors->indices && doors->pixels &&
+            doors->width >= 320 && doors->height >= 80) {
+            ForegroundSprite sprite = {.texture = doors, .forward = forward,
+                .source_x = iris ? (iris_open ? 256 : 128) : 0,
+                .source_width = 64, .source_height = iris ? 64 : 80};
+            if (projected_cell_bounds(forward, lateral, &sprite.x, &sprite.y,
+                                      &sprite.width, &sprite.height))
+                sprites[count++] = sprite;
+        }
+        if (!objects || !objects->indices || !objects->pixels ||
+            type == CELL_WALL || captive_iris_is_locked(type)) continue;
+        const RangeParams *rp = &range_params[forward];
+        int columns = forward >= 3 ? 5 : 3;
+        int width = (rp->right_x - rp->left_x + 1) / columns;
+        int left = rp->left_x + (lateral + columns / 2) * width;
+        CellObjectProjection projected[2];
+        int n = cell_object_projections(cell, rp, left, width, projected);
+        for (int j = 0; j < n; ++j) {
+            CellObjectProjection p = projected[j];
+            int sx = (p.frame % OBJECT_COLS) * OBJECT_FRAME_W;
+            int sy = (p.frame / OBJECT_COLS) * OBJECT_FRAME_H;
+            if (sx + OBJECT_FRAME_W > objects->width ||
+                sy + OBJECT_FRAME_H > objects->height) continue;
+            sprites[count++] = (ForegroundSprite){objects, p.x, p.y, p.width, p.height,
+                sx, sy, OBJECT_FRAME_W, OBJECT_FRAME_H, forward};
+        }
     }
     return count;
 }
@@ -1196,9 +1186,10 @@ static bool foreground_sprite_covers(const ForegroundSprite *sprites, int count,
         const ForegroundSprite *s = &sprites[i];
         if (s->forward >= forward || x < s->x || y < s->y ||
             x >= s->x + s->width || y >= s->y + s->height) continue;
-        int sx = s->source_x + (x - s->x) * 64 / s->width;
-        int sy = (y - s->y) * s->source_height / s->height;
-        if (s->texture->indices[(size_t)sy * s->texture->width + sx]) return true;
+        int sx = s->source_x + (x - s->x) * s->source_width / s->width;
+        int sy = s->source_y + (y - s->y) * s->source_height / s->height;
+        if (sx >= 0 && sx < s->texture->width && sy >= 0 && sy < s->texture->height &&
+            s->texture->indices[(size_t)sy * s->texture->width + sx]) return true;
     }
     return false;
 }
@@ -1218,7 +1209,7 @@ void viewport_render_creatures_at(const GameState *gs, const CreatureList *cl,
     captive_view_window_build_at(gs, camera_x, camera_y, &view_window);
     ForegroundPanel panels[CAPTIVE_FOREGROUND_PANEL_COUNT];
     int panel_count = original ? foreground_panels(&view_window, atlas, panels) : 0;
-    ForegroundSprite sprites[CAPTIVE_VISIBLE_CELL_COUNT];
+    ForegroundSprite sprites[CAPTIVE_FOREGROUND_SPRITE_COUNT];
     int sprite_count = original ? foreground_sprites(&view_window, atlas, sprites) : 0;
 
     int vp_x = CAPTIVE_VIEWPORT_X;

@@ -2159,3 +2159,11 @@ Applying a discovery mask now clears a selected holomap destination if its
 marker is no longer discovered or its route is unavailable. The reserved
 destination also requires a valid reserved point. Tests cover both point
 sets and the reserved destination.
+
+### Foreground object compositing
+
+The native viewport now masks distant creature pixels behind the opaque
+pixels of nearer projected objects. Object drawing and masking share the
+existing compatibility projection and source frames. The test checks both
+opaque and transparent object pixels. Original object projection geometry
+remains to be verified.
