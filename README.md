@@ -54,7 +54,10 @@ Held navigation controls and unfinished map drags are released on focus loss
 or minimization. Release held movement keys before resuming navigation.
 Native flight advances at the measured 74 ms cadence. After a long host stall,
 it discards excess pending ticks to keep the interface responsive.
-Press P in the native holomap to select a carried planet probe, then
+Press I or F1–F4 in the native holomap to open a droid inventory. Use Tab to
+switch to inventory, select a planet probe with Enter, then press H to return
+with the probe selected. Escape cancels the selection.
+Press P in the native holomap to select a carried planet probe directly, then
 drag its highlighted panel onto the map, click the map or press Space to drop
 it at the cursor. Releasing a drag outside the map keeps the probe selected.
 The view moves toward

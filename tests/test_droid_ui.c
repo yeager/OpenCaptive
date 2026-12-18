@@ -304,9 +304,37 @@ static void test_captive_probe_transfer(void) {
     assert(ui.probe_droid == -1 && gs.droids[2].items[5] == 0);
 }
 
+static void test_captive_probe_holomap_handoff(void) {
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    for (unsigned i = 0; i < 4; ++i) gs.captive_party_order[i] = (uint8_t)i;
+    gs.droids[1].items[3] = ITEM_ID_PLANET_PROBE;
+    ItemDatabase db;
+    item_db_init(&db);
+    DroidUIState ui;
+    droid_ui_init(&ui, 1);
+    ui.ui_mode = DROID_UI_INVENTORY;
+    ui.cursor = 3;
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    int droid = -1, slot = -1;
+    assert(!droid_ui_take_probe_for_holomap(&ui, &gs, &droid, &slot));
+    ui.return_to_holomap = true;
+    droid_ui_select_droid(&ui, 2);
+    assert(ui.return_to_holomap);
+    assert(droid_ui_take_probe_for_holomap(&ui, &gs, &droid, &slot));
+    assert(droid == 1 && slot == 3 && gs.droids[1].items[3] == ITEM_ID_PLANET_PROBE);
+    assert(!droid_ui_take_probe_for_holomap(&ui, &gs, &droid, &slot));
+    ui.probe_droid = 1;
+    ui.probe_slot = 3;
+    gs.droids[1].items[3] = 0;
+    assert(!droid_ui_take_probe_for_holomap(&ui, &gs, &droid, &slot));
+}
+
 int main(void) {
     test_captive_party_slots();
     test_captive_probe_transfer();
+    test_captive_probe_holomap_handoff();
     test_droid_selector_clicks();
     test_captive_chip_name_commit_and_cancel();
     test_pending_chip_removed_before_socket_selection();

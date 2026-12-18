@@ -10293,6 +10293,7 @@ int main(int argc, char *argv[]) {
     float captive_disk_wheel_remainder = 0.0f;
     GameStateMode native_map_wheel_mode = STATE_MENU;
     unsigned captive_flow_check_stage = 0;
+    uint8_t captive_flow_saved_probe_slot = 0u;
     bool captive_flow_help_orbit_checked = false;
     bool captive_flow_retarget_checked = false;
     uint16_t captive_flow_retarget_index = UINT16_MAX;
@@ -10746,7 +10747,50 @@ int main(int argc, char *argv[]) {
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 173u;
             } else if (!captive_continue_check_requested &&
-                       captive_flow_check_stage == 173u && !captive_disk_dialog.open) {
+                       captive_flow_check_stage == 173u && !captive_disk_dialog.open &&
+                       !captive_native_reveal.active) {
+                int record = droid_ui_party_record(&gs, 0);
+                if (record < 0) {
+                    fprintf(stderr, "Native holomap has no first party slot\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_saved_probe_slot = gs.droids[record].items[4];
+                gs.droids[record].items[4] = ITEM_ID_PLANET_PROBE;
+                const SDL_Keycode keys[] = {SDLK_F1};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 500u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 500u) {
+                if (gs.mode != STATE_INVENTORY || !droid_ui.return_to_holomap ||
+                    droid_ui.droid_idx != droid_ui_party_record(&gs, 0)) {
+                    fprintf(stderr, "Native holomap inventory entry failed: mode=%d levels=%d droid=%d\n",
+                            gs.mode, gs.num_levels, droid_ui.droid_idx);
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_TAB, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN,
+                                            SDLK_DOWN, SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 6u);
+                if (pushed) captive_flow_check_stage = 501u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 501u && droid_ui.probe_droid >= 0) {
+                const SDL_Keycode keys[] = {SDLK_H};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 502u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 502u && gs.mode == STATE_HOLAMAP) {
+                int record = droid_ui_party_record(&gs, 0);
+                if (record < 0 || captive_probe_droid != record || captive_probe_slot != 4 ||
+                    gs.droids[record].items[4] != ITEM_ID_PLANET_PROBE) {
+                    fprintf(stderr, "Native inventory probe handoff failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 503u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 503u && gs.mode == STATE_HOLAMAP &&
+                       captive_probe_droid < 0) {
+                gs.droids[droid_ui_party_record(&gs, 0)].items[4] = captive_flow_saved_probe_slot;
                 captive_flow_check_stage = 116u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 116u && gs.mode == STATE_HOLAMAP &&
@@ -14543,7 +14587,13 @@ int main(int argc, char *argv[]) {
                                         droid_ui.chip_slot = -1;
                                         break;
                                     }
-                                    gs.mode = STATE_GAME;
+                                    gs.mode = droid_ui.return_to_holomap ? STATE_HOLAMAP : STATE_GAME;
+                                    break;
+                                case SDLK_H:
+                                    if (!event.key.repeat && droid_ui_take_probe_for_holomap(
+                                            &droid_ui, &gs, &captive_probe_droid,
+                                            &captive_probe_slot))
+                                        gs.mode = STATE_HOLAMAP;
                                     break;
                                 case SDLK_UP:
                                     droid_ui_handle_key(&droid_ui, &gs, &item_db, 0x50);
@@ -14651,6 +14701,24 @@ int main(int argc, char *argv[]) {
                                                          &captive_holamap, &gs);
                     } else if (event.type == SDL_EVENT_KEY_DOWN) {
                         switch (event.key.key) {
+                            case SDLK_I:
+                            case SDLK_F1:
+                            case SDLK_F2:
+                            case SDLK_F3:
+                            case SDLK_F4: {
+                                if (captive_live_session_active || event.key.repeat ||
+                                    gs.game_type != GAME_CAPTIVE)
+                                    break;
+                                int slot = event.key.key == SDLK_I ? 0 :
+                                           (int)(event.key.key - SDLK_F1);
+                                int record = droid_ui_party_record(&gs, slot);
+                                if (record < 0) break;
+                                gs.selected_droid = record;
+                                droid_ui_init(&droid_ui, record);
+                                droid_ui.return_to_holomap = true;
+                                gs.mode = STATE_INVENTORY;
+                                break;
+                            }
                             case SDLK_H:
                                 if (!captive_live_session_active && !event.key.repeat) {
                                     help_return_mode = STATE_HOLAMAP;

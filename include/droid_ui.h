@@ -17,6 +17,7 @@ typedef struct {
     bool active;
     int chip_slot;
     int probe_droid, probe_slot;
+    bool return_to_holomap;
     bool entering_name;
     char name_entry[DROID_NAME_CAPACITY];
 } DroidUIState;
@@ -24,6 +25,8 @@ typedef struct {
 void droid_ui_init(DroidUIState *ui, int droid_idx);
 void droid_ui_select_droid(DroidUIState *ui, int droid_idx);
 bool droid_ui_cancel_probe(DroidUIState *ui);
+bool droid_ui_take_probe_for_holomap(DroidUIState *ui, const GameState *gs,
+                                     int *droid, int *slot);
 void droid_recalc_weapon_damage(Droid *d, const ItemDatabase *db);
 void droid_ui_render(const DroidUIState *ui, const GameState *gs,
                      const ItemDatabase *db, uint32_t *pixels, int width, int height);

@@ -74,7 +74,9 @@ void droid_ui_init(DroidUIState *ui, int droid_idx) {
 void droid_ui_select_droid(DroidUIState *ui, int droid_idx) {
     if (!ui || droid_idx < 0 || droid_idx >= 4) return;
     int source_droid = ui->probe_droid, source_slot = ui->probe_slot;
+    bool return_to_holomap = ui->return_to_holomap;
     droid_ui_init(ui, droid_idx);
+    ui->return_to_holomap = return_to_holomap;
     ui->probe_droid = source_droid;
     ui->probe_slot = source_slot;
     if (source_droid >= 0) ui->ui_mode = DROID_UI_INVENTORY;
@@ -83,6 +85,19 @@ void droid_ui_select_droid(DroidUIState *ui, int droid_idx) {
 bool droid_ui_cancel_probe(DroidUIState *ui) {
     if (!ui || ui->probe_droid < 0) return false;
     ui->probe_droid = ui->probe_slot = -1;
+    return true;
+}
+
+bool droid_ui_take_probe_for_holomap(DroidUIState *ui, const GameState *gs,
+                                     int *droid, int *slot) {
+    if (!ui || !gs || !droid || !slot || !ui->active || !ui->return_to_holomap ||
+        gs->game_type != GAME_CAPTIVE || ui->probe_droid < 0 || ui->probe_droid >= 4 ||
+        ui->probe_slot < 0 || ui->probe_slot >= (int)sizeof(gs->droids[0].items) ||
+        gs->droids[ui->probe_droid].items[ui->probe_slot] != ITEM_ID_PLANET_PROBE)
+        return false;
+    *droid = ui->probe_droid;
+    *slot = ui->probe_slot;
+    droid_ui_cancel_probe(ui);
     return true;
 }
 
@@ -236,6 +251,7 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
         draw_txt(pixels, width, height, px + 8, py + ph - 12, buf, 0xFFFFFF00);
     } else if (ui->probe_droid >= 0) {
         draw_txt(pixels, width, height, px + 8, py + ph - 12,
+                 ui->return_to_holomap ? _("H:HOLOMAP ESC:CANCEL") :
                  _("SELECT EMPTY SLOT TO MOVE PROBE"), 0xFFFFFF00);
     } else if (ui->chip_slot >= 0) {
         draw_txt(pixels, width, height, px + 8, py + ph - 12,
