@@ -2906,6 +2906,40 @@ static void test_captive_directional_cell_steps(void) {
     free(gs);
 }
 
+static void test_captive_live_directional_edges(void) {
+    GameState *gs = calloc(1u, sizeof(*gs));
+    assert(gs);
+    game_state_init(gs, GAME_CAPTIVE, 1);
+    gs->num_levels = 1;
+    gs->current_level = 0;
+    gs->party_x = gs->party_y = 10;
+    gs->captive_runtime_active = 1u;
+    gs->captive_gm_cx = 0u;
+    assert(captive_droid_connect_chip(&gs->droids[0], 0, "TEST"));
+    gs->droids[0].energy = gs->droids[0].energy_max = 10;
+    const int dx[] = {0, -1, 0, 1}, dy[] = {-1, 0, 1, 0};
+    const uint8_t codes[] = {0x20u, 0x38u, 0x39u, 0x3au};
+    MapCell *origin = &gs->levels[0].cells[10][10];
+    for (unsigned direction = 0; direction < 4u; ++direction) {
+        MapCell *target = &gs->levels[0].cells[10 + dy[direction]][10 + dx[direction]];
+        target->gm_source_type = 0u;
+        for (unsigned s = 0; s < 4u; ++s) {
+            for (unsigned t = 0; t < 4u; ++t) {
+                for (unsigned marked = 0; marked < 2u; ++marked) {
+                    origin->captive_code = codes[s];
+                    target->captive_code = codes[t];
+                    target->type = codes[t] == 0x3au ? CELL_WALL : CELL_FLOOR;
+                    target->flags = marked ? 0x80u : 0u;
+                    uint8_t edge = direction == 1u || direction == 2u ? codes[t] : codes[s];
+                    bool expected = !marked && edge != 0x3au && edge != 0x38u + (direction & 1u);
+                    assert(game_state_can_move_party(gs, dx[direction], dy[direction]) == expected);
+                }
+            }
+        }
+    }
+    free(gs);
+}
+
 static bool test_teleport_blocked(const void *context, int level, int x, int y) {
     const int *blocked_x = context;
     return blocked_x && level == 0 && x == *blocked_x && y == 10;
@@ -3208,6 +3242,7 @@ int main(void) {
     test_captive_direct_steps_use_live_marker();
     test_captive_openable_door_exit();
     test_captive_directional_cell_steps();
+    test_captive_live_directional_edges();
     test_captive_teleport_and_rollback_markers();
     test_captive_mission_rejects_invalid_handoff_without_mutation();
     test_captive_name_stats_match_cappo_initializer();

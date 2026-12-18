@@ -1469,3 +1469,17 @@ waypoint unreachable in the route audit. The next verification must establish
 the live interaction or map transition that permits reaching the waypoint
 before replacing the walkthrough. The passing walkthrough alone cannot prove
 original campaign parity.
+
+### Directional edges during dungeon movement
+
+The active native dungeon now checks the origin edge for north/east steps
+and the destination edge for west/south steps, matching CAPPO 6284.
+Directional edge codes can be entered from their permitted side even when
+the general map classification calls them walls. Live occupancy still blocks
+entry. The legacy path without GM provenance retains its prior behavior.
+
+Run `tools/verify_captive_setup_steps.py LOCAL_CAPPO BUILD/captive_step_fingerprint
+--mode dungeon` to compare 4,096 synthetic active-dungeon cases against CAPPO.
+The default mode checks the 4,096 setup cases separately. These comparisons
+cover movement classification, including markers, and do not establish full
+campaign parity.

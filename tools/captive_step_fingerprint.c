@@ -94,12 +94,13 @@ int main(int argc, char **argv) {
         putchar('\n');
         return 0;
     }
-    if (argc == 2 && !strcmp(argv[1], "--setup-direct")) {
+    if (argc == 2 && (!strcmp(argv[1], "--setup-direct") ||
+                      !strcmp(argv[1], "--dungeon-direct"))) {
         static GameState gs;
         game_state_init(&gs, GAME_CAPTIVE, 1);
         gs.num_levels = 1;
         gs.captive_runtime_active = 1u;
-        gs.captive_gm_cx = 2u;
+        gs.captive_gm_cx = !strcmp(argv[1], "--setup-direct") ? 2u : 0u;
         power_movement_probe(&gs);
         gs.party_x = gs.party_y = 10;
         captive_step_records_init(&gs.captive_step_records);

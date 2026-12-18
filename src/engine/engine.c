@@ -483,6 +483,22 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
     uint8_t raw = destination_cell->captive_code;
     uint8_t value = (uint8_t)(raw & 0x7Fu);
     if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+        gs->captive_gm_cx != 2u && destination_cell->gm_source_type != UINT16_MAX) {
+        /* CAPPO 6284 checks the edge on the origin for north/east
+         * and on the destination for west/south. */
+        unsigned direction = dx > 0 ? 3u : dx < 0 ? 1u : dy > 0 ? 2u : 0u;
+        uint8_t edge = (direction == 1u || direction == 2u) ? value :
+            (uint8_t)(gs->levels[gs->current_level].cells[gs->party_y][gs->party_x]
+                      .captive_code & 0x7fu);
+        if (edge == 0x3au || edge == 0x38u + (direction & 1u)) return false;
+        /* These codes describe directional edges. Once the relevant edge
+         * passes, the destination's general wall classification does not
+         * block the step. The live occupancy marker still applies. */
+        if (value >= 0x38u && value <= 0x3au &&
+            !(destination_cell->flags & 0x80u) &&
+            (destination == CELL_FLOOR || destination == CELL_WALL)) return true;
+    }
+    if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
         gs->captive_gm_cx == 2u && destination_cell->gm_source_type != UINT16_MAX) {
         /* CAPPO 6284 uses a different classifier in setup phase 1.
          * Its negative statuses still block movement, while 2A/2C/2E

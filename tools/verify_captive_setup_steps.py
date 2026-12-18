@@ -10,6 +10,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cappo", type=Path)
     parser.add_argument("helper", type=Path)
+    parser.add_argument("--mode", choices=("setup", "dungeon"), default="setup")
     args = parser.parse_args()
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
     from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CX,
@@ -20,7 +21,7 @@ def main():
         raise ValueError("unexpected CAPPO movement helper")
     image[0x2340:0x2342] = bytes.fromhex("0030")
     native = list(map(int, subprocess.check_output(
-        [str(args.helper.resolve()), "--setup-direct"], text=True).split()))
+        [str(args.helper.resolve()), f"--{args.mode}-direct"], text=True).split()))
     if len(native) != 4 * 128 * 4 * 2:
         raise ValueError("invalid native result count")
     cpu = Uc(UC_ARCH_X86, UC_MODE_16)
@@ -30,7 +31,7 @@ def main():
                        (UC_X86_REG_SS, 0x9000)):
         cpu.reg_write(reg, value)
     data = 0x30000
-    cpu.mem_write(data + 0x8cfd, b"\x01\x00")
+    cpu.mem_write(data + 0x8cfd, (1 if args.mode == "setup" else 3).to_bytes(2, "little"))
     cpu.mem_write(data + 0x5e97, bytes([255]) * 80)
     origin = 10 * 64 + 10
     differences = index = 0
@@ -50,10 +51,15 @@ def main():
                     if cpu.reg_read(UC_X86_REG_IP) != 0x7000:
                         raise ValueError("CAPPO movement did not return")
                     blocked = bool(cpu.reg_read(UC_X86_REG_CX) & 0x8000 or marker)
-                    differences += native[index] != blocked
+                    if native[index] != blocked:
+                        if differences < 16:
+                            print(f"Mismatch source={source:02x} target={code:02x} "
+                                  f"direction={direction} marker={marker} "
+                                  f"native_blocked={native[index]} original_blocked={int(blocked)}")
+                        differences += 1
                     index += 1
                     cpu.mem_write(data + 0x7cb3 + target, b"\x00")
-    print(f"Setup movement cases={index}, differences={differences}")
+    print(f"{args.mode} movement cases={index}, differences={differences}")
     return int(differences != 0)
 
 
