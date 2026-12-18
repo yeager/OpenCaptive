@@ -1100,6 +1100,10 @@ The setup selector uses CAPPO's non-dungeon movement classification. The
 native movement gate now applies it during selector 2, retaining the live
 marker and directional checks. The local `verify_captive_setup_steps.py`
 comparison checks 4,096 cases against CAPPO.
+The movement fingerprint supplies a powered test droid so the power gate
+cannot mask terrain results. A data-free regression checks that both open
+and blocked steps occur in the generated setup graph. This test fixture
+does not change the campaign's droid state.
 
 Generated iris records can reference both 0x44 and 0x4C cells. Import now
 retains the combination for both codes when the source and table agree.

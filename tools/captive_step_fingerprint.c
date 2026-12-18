@@ -8,6 +8,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Movement classification requires a powered party. These probes test terrain
+ * independently of the campaign's droid activation state. */
+static void power_movement_probe(GameState *gs) {
+    gs->droids[0].hp_max = 0;
+    gs->droids[0].chip_installed = true;
+    gs->droids[0].energy_max = 1;
+    gs->droids[0].energy = 1;
+}
+
 int main(int argc, char **argv) {
     if (argc == 5 && (!strcmp(argv[1], "--setup-result") ||
                       !strcmp(argv[1], "--reentry-result"))) {
@@ -75,6 +84,7 @@ int main(int argc, char **argv) {
         if (!game_state_new_captive_mission_with_gm_params(
                 &gs, 1, params[0], params[1], params[2], params[3])) return 2;
         gs.captive_runtime_active = 1u;
+        power_movement_probe(&gs);
         gs.captive_runtime.party_marker_underlay =
             (gs.levels[0].cells[gs.party_y][gs.party_x].captive_code & 0x80u) != 0u;
         static const int dx[] = {0, -1, 0, 1}, dy[] = {-1, 0, 1, 0};
@@ -90,6 +100,7 @@ int main(int argc, char **argv) {
         gs.num_levels = 1;
         gs.captive_runtime_active = 1u;
         gs.captive_gm_cx = 2u;
+        power_movement_probe(&gs);
         gs.party_x = gs.party_y = 10;
         captive_step_records_init(&gs.captive_step_records);
         static const int dx[] = {0, -1, 0, 1}, dy[] = {-1, 0, 1, 0};
@@ -148,6 +159,7 @@ int main(int argc, char **argv) {
         game_state_init(&gs, GAME_CAPTIVE, 1);
         gs.num_levels = 1;
         gs.captive_runtime_active = 1u;
+        power_movement_probe(&gs);
         gs.party_x = gs.party_y = 10;
         static const int vx[] = {0, 1, 0, -1}, vy[] = {-1, 0, 1, 0};
         for (unsigned code = 0; code < 128u; ++code)
@@ -216,6 +228,7 @@ int main(int argc, char **argv) {
         if (setup_steps && params[2] != 2u) return 2;
         if (setup_steps) {
             gs.captive_runtime_active = 1u;
+            power_movement_probe(&gs);
             /* The probe visits every origin independently. Restore the
              * generated landing cell's marker before comparing the map. */
             MapCell *entry = &gs.levels[0].cells[gs.party_y][gs.party_x];
