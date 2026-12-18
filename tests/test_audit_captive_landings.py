@@ -154,6 +154,21 @@ class LandingAuditTests(unittest.TestCase):
         summary = json.loads(output.getvalue())['seeds'][0]
         self.assertIn('live setup stopped at pending placement pass', summary['outcomes'])
 
+    def test_live_placement_snapshot_is_retained(self):
+        result = subprocess.CompletedProcess([], 1,
+            'Native live walk stopped at (36,12), tick 60, result=1 transition_failed=0\n'
+            'Native live placement snapshot: position=(36,12) source=105 state=0 '
+            'flags=69 timer=255 raw=158 party=(36,12)\n'
+            'Native point 30 route audit: setup walk failed\n')
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '30',
+                '--check-setup', '--explain-setup', '--json']), patch('subprocess.run', return_value=result), \
+             contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        snapshot = json.loads(output.getvalue())['seeds'][0]['live_placement_snapshots']['30']
+        self.assertEqual(snapshot['source'], 105)
+        self.assertEqual((snapshot['x'], snapshot['y']), (snapshot['party_x'], snapshot['party_y']))
+
     def test_json_retains_static_comparison_evidence(self):
         def run(command, **kwargs):
             return subprocess.CompletedProcess(command, 1,

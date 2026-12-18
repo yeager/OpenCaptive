@@ -6044,11 +6044,32 @@ static bool captive_check_native_step(GameState *walk, int dx, int dy,
         CaptiveDungeonRuntimeStep event;
         uint16_t frame;
         bool transition_failed;
-        if (captive_native_transition_tick(walk, bridge, actors, &event,
-                captive_runtime_module[scratch], &frame, &transition_failed)
-            != CAPTIVE_BRIDGE_DONE) {
-            fprintf(stderr, "Native live walk stopped at (%d,%d), tick %u\n",
-                    walk->party_x, walk->party_y, (unsigned)walk->tick);
+        CaptiveDungeonBridgeResult result = captive_native_transition_tick(walk, bridge,
+            actors, &event, captive_runtime_module[scratch], &frame, &transition_failed);
+        if (result != CAPTIVE_BRIDGE_DONE) {
+            fprintf(stderr, "Native live walk stopped at (%d,%d), tick %u, result=%d "
+                    "transition_failed=%u\n", walk->party_x, walk->party_y,
+                    (unsigned)walk->tick, result, (unsigned)transition_failed);
+            if (result == CAPTIVE_BRIDGE_EVENT)
+                fprintf(stderr, "Native live event: placement=%u offset=%zu reason=%s "
+                        "group=%u boundary=%u\n", (unsigned)event.placement_deferred,
+                        event.deferred_placement_offset,
+                        captive_cappo_placement_reason_name(event.deferred_placement_reason),
+                        (unsigned)event.group.record_offset, (unsigned)event.dispatch.boundary);
+            if (result == CAPTIVE_BRIDGE_EVENT && event.placement_deferred &&
+                event.deferred_placement_offset + 8u <= sizeof(walk->captive_runtime.slots.slots)) {
+                const uint8_t *slot = walk->captive_runtime.slots.slots + event.deferred_placement_offset;
+                unsigned x = slot[0], y = slot[1];
+                unsigned raw = 0xffu;
+                if (x < MAP_WIDTH && y < MAP_HEIGHT) {
+                    const MapCell *cell = &walk->levels[walk->current_level].cells[y][x];
+                    raw = (cell->captive_code & 0x7fu) | (cell->flags & 0x80u);
+                }
+                fprintf(stderr, "Native live placement snapshot: position=(%u,%u) source=%u "
+                        "state=%u flags=%u timer=%u raw=%u party=(%d,%d)\n", x, y,
+                        (unsigned)slot[2], (unsigned)slot[3], (unsigned)slot[5],
+                        (unsigned)slot[6], raw, walk->party_x, walk->party_y);
+            }
             return false;
         }
         game_state_tick_move_cooldown(walk);

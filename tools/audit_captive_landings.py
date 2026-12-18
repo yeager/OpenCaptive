@@ -145,6 +145,7 @@ def audit_seed(args, seed):
     boundaries = []
     placement_reasons = {}
     placement_contexts = {}
+    live_placement_snapshots = {}
     actor_waits = {}
     occupied_goals = {}
     setup_waits = {}
@@ -252,6 +253,13 @@ def audit_seed(args, seed):
                     target = re.fullmatch(r"Placement target: cell=(\d+) status=(-?\d+)", line)
                     if target and index in placement_contexts:
                         placement_contexts[index].update(target_cell=int(target[1]), target_status=int(target[2]))
+                    snapshot = re.fullmatch(
+                        r"Native live placement snapshot: position=\((\d+),(\d+)\) source=(\d+) "
+                        r"state=(\d+) flags=(\d+) timer=(\d+) raw=(\d+) party=\((-?\d+),(-?\d+)\)", line)
+                    if snapshot:
+                        live_placement_snapshots[index] = dict(zip(
+                            ("x", "y", "source", "state", "flags", "timer", "raw", "party_x", "party_y"),
+                            map(int, snapshot.groups())))
                     wait = re.fullmatch(r"Setup path after wait: ticks=(\d+) available=([01]) length=(\d+) result=(-?\d+)", line)
                     if wait:
                         setup_waits[index] = {"ticks": int(wait[1]), "available": wait[2] == "1",
@@ -403,6 +411,7 @@ def audit_seed(args, seed):
     if args.explain_setup:
         summary["setup_waits"] = setup_waits
         summary["placement_contexts"] = placement_contexts
+        summary["live_placement_snapshots"] = live_placement_snapshots
         summary["actor_waits"] = actor_waits
         summary["occupied_goals"] = occupied_goals
     if args.compare_static_original:
