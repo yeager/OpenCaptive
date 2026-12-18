@@ -2079,3 +2079,15 @@ repeat the check locally. The sample covers Mission 0001 only.
 The navigation motion accumulator now resets if it contains a nonfinite
 value, allowing subsequent valid pointer events to work. Invalid incoming
 events leave a valid accumulator unchanged.
+
+### Flight cadence verification
+
+The route checker now runs each selected flight with the local transit tables
+at virtual 30 Hz and 144 Hz rendering cadences. It compares arrival ticks,
+ship coordinates, heading and target. The unit test also covers 60 Hz and
+75 Hz with synthetic tables and routes from both point sets and the reserved
+destination.
+
+The local Mission 0001 seed-zero audit passed all ten marked routes with
+save/load and return checks. This verifies scheduler consistency for the
+sample and does not establish original DOS timing parity.

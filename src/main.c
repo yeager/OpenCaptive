@@ -6627,6 +6627,42 @@ static bool captive_check_first_base_walk(const GameState *gs,
     return ok;
 }
 
+/* Run the real transit tables with different virtual render cadences.
+ * The simulation must reach orbit on the same committed tick. */
+static bool captive_check_flight_cadence(const CaptiveNavigationFlight *start) {
+    if (!start || !captive_transit_tables_valid) return false;
+    const unsigned rates[] = {30u, 144u};
+    CaptiveNavigationFlight reference = {0};
+    unsigned reference_ticks = 0u;
+    for (unsigned r = 0u; r < sizeof(rates) / sizeof(rates[0]); ++r) {
+        CaptiveNavigationFlight flight = *start;
+        uint64_t last = 0u;
+        unsigned ticks = 0u;
+        for (unsigned frame = 1u; frame <= rates[r] * 740u && flight.phase != 6u; ++frame) {
+            uint64_t now = (uint64_t)frame * 1000u / rates[r];
+            unsigned due = captive_navigation_flight_ticks_due(&last, now);
+            while (due-- && flight.phase != 6u) {
+                if (!captive_navigation_flight_update(&flight,
+                        captive_transit_tables.direction_thresholds,
+                        captive_transit_tables.step_thresholds,
+                        captive_transit_tables.orbit_table)) return false;
+                ++ticks;
+            }
+        }
+        if (flight.phase != 6u) return false;
+        if (!r) {
+            reference = flight;
+            reference_ticks = ticks;
+        } else if (ticks != reference_ticks ||
+                   flight.ship_x_16_16 != reference.ship_x_16_16 ||
+                   flight.ship_y_16_16 != reference.ship_y_16_16 ||
+                   flight.heading != reference.heading ||
+                   flight.target_x != reference.target_x ||
+                   flight.target_y != reference.target_y) return false;
+    }
+    return true;
+}
+
 static bool captive_native_additional_route_check(
     GameState *gs, Automap *automap_state, CreatureList *creatures,
     PuzzleList *puzzles, uint16_t index, const TextureAtlas *atlas) {
@@ -6672,6 +6708,8 @@ static bool captive_native_additional_route_check(
     if (!holamap_route_point_under_cursor(&captive_holamap, &route) || route != index ||
         !captive_holamap_orbit(gs))
         return captive_route_check_failure(index, "route selection failed");
+    if (!captive_check_flight_cadence(&captive_native_flight))
+        return captive_route_check_failure(index, "flight cadence mismatch");
     unsigned updates = 0;
     uint16_t checked_phase = 0u;
     while (updates++ < 10000u) {

@@ -891,6 +891,55 @@ static void test_flight_tick_scheduling(void) {
     assert(captive_navigation_flight_ticks_due(NULL, 10u) == 0u);
 }
 
+/* Synthetic tables test scheduler consistency, independently of DOS parity. */
+static unsigned simulate_flight_at_frame_rate(unsigned fps, uint16_t route,
+                                              CaptiveNavigationFlight *out) {
+    uint16_t directions[CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT];
+    uint16_t steps[CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT];
+    uint16_t orbit[CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT] = {0};
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT; ++i)
+        directions[i] = (uint16_t)((i + 1u) * 4096u);
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT; ++i)
+        steps[i] = (uint16_t)((i + 1u) * 200u);
+    CaptiveNavigationPointSets points = {0};
+    points.set_a[0] = (CaptiveNavigationPoint){-512, -4608};
+    points.set_b[0] = (CaptiveNavigationPoint){8192, -4096};
+    points.set_b[99] = (CaptiveNavigationPoint){-12288, 6144};
+    points.reserved = (CaptiveNavigationPoint){123, 456};
+    points.reserved_valid = true;
+    assert(captive_navigation_flight_start(out, route, &points, directions));
+    uint64_t last = 0u;
+    unsigned ticks = 0u;
+    for (unsigned frame = 1u; frame <= fps * 740u; ++frame) {
+        uint64_t now = (uint64_t)frame * 1000u / fps;
+        unsigned due = captive_navigation_flight_ticks_due(&last, now);
+        while (due-- && out->phase != 6u) {
+            assert(captive_navigation_flight_update(out, directions, steps, orbit));
+            ++ticks;
+        }
+        if (out->phase == 6u) return ticks;
+    }
+    assert(!"Flight did not reach orbit");
+    return 0u;
+}
+
+static void test_flight_arrival_independent_of_frame_rate(void) {
+    CaptiveNavigationFlight reference, other;
+    const uint16_t routes[] = {0u, 1u, 51u, 150u};
+    const unsigned rates[] = {60u, 75u, 144u};
+    for (size_t r = 0u; r < sizeof(routes) / sizeof(routes[0]); ++r) {
+        unsigned ticks = simulate_flight_at_frame_rate(30u, routes[r], &reference);
+        for (size_t i = 0u; i < sizeof(rates) / sizeof(rates[0]); ++i) {
+            assert(simulate_flight_at_frame_rate(rates[i], routes[r], &other) == ticks);
+            assert(other.phase == reference.phase &&
+                   other.ship_x_16_16 == reference.ship_x_16_16 &&
+                   other.ship_y_16_16 == reference.ship_y_16_16 &&
+                   other.heading == reference.heading &&
+                   other.target_x == reference.target_x && other.target_y == reference.target_y);
+        }
+    }
+}
+
 static void test_failed_flight_update_preserves_checkpoint(void) {
     uint16_t directions[CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT] = {0};
     uint16_t steps[CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT] = {0};
@@ -1065,6 +1114,7 @@ int main(int argc, char **argv) {
     test_failed_flight_update_preserves_checkpoint();
     test_wheel_zoom_steps();
     test_flight_tick_scheduling();
+    test_flight_arrival_independent_of_frame_rate();
     test_landing_event_gate();
     test_reserved_world();
     test_return_marker_and_seed();
