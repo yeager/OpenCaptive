@@ -5548,3 +5548,6 @@ Three routes stopped at the existing pending placement boundary (22/23,
 
 Captive's help screens can now be closed with a left click inside the game
 view. The SDL flow checks returning to the holomap by clicking help.
+
+Planet probe drops outside the holomap work area now leave the probe and
+discovery state intact. The SDL flow checks rejected and valid drops.

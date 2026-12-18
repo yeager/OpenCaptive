@@ -3187,7 +3187,8 @@ static bool captive_native_drop_probe(GameState *gs, Holamap *map,
                                       int canvas_x, int canvas_y) {
     uint8_t type, dropped;
     uint16_t point_index, encoded_index;
-    if (!gs || !map || captive_native_reveal.active ||
+    if (!gs || !map || !holamap_contains_map_pixel(canvas_x, canvas_y) ||
+        captive_native_reveal.active ||
         captive_reveal_style.point_count < 2u || !map->navigation_points_valid ||
         map->navigation.scale > 8u ||
         !captive_navigation_reveal_target(&map->navigation_points,
@@ -9691,6 +9692,17 @@ int main(int argc, char *argv[]) {
                 gs.captive_discovery_mask = 0x03FFu;
                 holamap_set_discovery_mask(&captive_holamap, gs.captive_discovery_mask);
                 gs.droids[2].items[4] = ITEM_ID_PLANET_PROBE;
+                /* Reject a drop outside the map without consuming the probe
+                 * or beginning a reveal. */
+                if (captive_native_drop_probe(&gs, &captive_holamap, 2u, 4u, -1, 90) ||
+                    captive_native_drop_probe(&gs, &captive_holamap, 2u, 4u, 80, 180) ||
+                    gs.droids[2].items[4] != ITEM_ID_PLANET_PROBE ||
+                    gs.captive_discovery_mask != 0x03FFu || captive_native_reveal.active) {
+                    fprintf(stderr, "Native probe accepted an invalid drop\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
                 if (!captive_native_drop_probe(&gs, &captive_holamap, 2u, 4u, 80, 90) ||
                     captive_reveal_destination.discovery_mask != 0x07FFu ||
                     !captive_check_probe_flight_save(&gs)) {
@@ -15116,7 +15128,7 @@ int main(int argc, char *argv[]) {
                         _("Drag map: Pan"),
                         _("Mouse wheel: Zoom"),
                         _("Tab / Shift+Tab: Browse destinations"),
-                        _("P: Select planet probe"),
+                        _("P: Probe   Space/click: Drop"),
                         _("O / KP7: Travel to selected point"),
                         _("F5: Save   F9: Load"),
                         _("Esc: Return to menu"),
