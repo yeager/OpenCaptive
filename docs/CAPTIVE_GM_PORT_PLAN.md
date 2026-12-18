@@ -1123,11 +1123,16 @@ and clears stale entries from the previous session.
 
 ### Native GM door interaction
 
-Adjacent GM doors open only from their encoded direction. The native cell
-retains its original code and provenance while its runtime type becomes
-floor. Tests cover each facing and marker combination. The CAPPO 7054h return-phase gate now rejects opening
-when 931Eh exceeds one. Location-record side effects remain to be
-verified and implemented.
+Adjacent GM doors open only from their encoded direction. CAPPO 7054h
+also rejects phases above one and positions present in the 50h record bank.
+Opening sets bit 2 of the raw door code while preserving GM provenance. A
+matching 7B8Fh record clears its destination to 20h without moving the party.
+The native snapshot retains the consumed destination for save validation.
+The CDR8 runtime block stores these records and older blocks regenerate them.
+
+The local `tools/verify_captive_door_links.py CAPPO.EXE` check covers 150
+synthetic original-handler cases across phases, record slots, destinations
+and marker states. Native tests cover linked opening and save/load.
 
 A save/load regression test exercises all four door facings before and after
 opening and stepping through the door. It uses synthetic, internally consistent

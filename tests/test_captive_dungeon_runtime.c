@@ -304,6 +304,8 @@ static void test_level_initialization(void) {
     assert(captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     assert(restored.map_carved && !restored.camera_preview);
     /* Rebuild the old header before testing legacy versions. */
+    memmove(snapshot + 373u, snapshot + 501u, snapshot_size - 501u);
+    snapshot_size -= 128u;
     memmove(snapshot + 367u, snapshot + 373u, snapshot_size - 373u);
     snapshot_size -= 6u;
     snapshot[0] = 8u;

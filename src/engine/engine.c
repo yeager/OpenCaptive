@@ -494,12 +494,12 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
         uint8_t source = (direction == 1u || direction == 2u) ? value :
                          (uint8_t)(origin->captive_code & 0x7fu);
         if (source == 0x3au || source == 0x38u + (direction & 1u)) return false;
-        /* Opening a native door preserves its original GM code. The setup
+        /* Opening a native door retains its GM provenance. The setup
          * classifier otherwise rejects that code before reaching the shared
          * opened-door handling below. Live markers still block entry. */
         if (destination == CELL_FLOOR &&
             (uint8_t)destination_cell->gm_source_type == 0x22u &&
-            captive_is_door_code(raw)) return true;
+            (captive_is_door_code(raw) || captive_is_open_door_code(raw))) return true;
         if (destination == CELL_DOOR || destination == CELL_DOOR_LOCKED ||
             captive_iris_is_locked(destination)) return false;
         if (captive_iris_is_open(destination)) return true;
@@ -544,7 +544,8 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
          * runtime retain the marked-floor compatibility rule. */
         bool opened_gm_door = destination == CELL_FLOOR &&
             (uint8_t)destination_cell->gm_source_type == 0x22u &&
-            captive_is_door_code(destination_cell->captive_code);
+            (captive_is_door_code(destination_cell->captive_code) ||
+             captive_is_open_door_code(destination_cell->captive_code));
         uint8_t raw_cell = destination_cell->captive_code;
         uint8_t base_cell = (uint8_t)(raw_cell & 0x7Fu);
         bool marked_passable_cell = !gs->captive_runtime_active && destination == CELL_FLOOR &&
@@ -574,6 +575,14 @@ static bool captive_door_faces_step(const GameState *gs, int dx, int dy) {
         return false;
     int x = gs->party_x + dx, y = gs->party_y + dy;
     if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return false;
+    if (gs->captive_runtime_active && gs->captive_step_records.valid) {
+        /* CAPPO 2313h rejects a position already present in the 50h bank,
+         * regardless of the record's animation state. */
+        uint16_t position = (uint16_t)((y << 8) | x);
+        for (unsigned i = 0u; i < 4u; ++i)
+            if (gs->captive_step_records.code_50[i].position == position)
+                return false;
+    }
     const MapCell *cell = &gs->levels[gs->current_level].cells[y][x];
     /* The interaction dispatcher accepts the door only when the party
      * faces its encoded direction. Turning in place can satisfy that
@@ -611,8 +620,32 @@ bool game_state_captive_open_door(GameState *gs) {
     static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
     int sx = dx[gs->party_dir], sy = dy[gs->party_dir];
     if (!captive_door_faces_step(gs, sx, sy)) return false;
-    gs->levels[gs->current_level].cells[gs->party_y + sy][gs->party_x + sx].type =
-        CELL_FLOOR;
+    int x = gs->party_x + sx, y = gs->party_y + sy;
+    DungeonLevel *level = &gs->levels[gs->current_level];
+    MapCell *door = &level->cells[y][x];
+    door->type = CELL_FLOOR;
+    if (gs->captive_runtime_active) {
+        /* CAPPO 7073h sets bit 2. A matching 7B8Fh entry then clears
+         * its destination without relocating the party. */
+        door->captive_code |= 4u;
+        uint16_t position = (uint16_t)((y << 8) | x);
+        for (unsigned i = 0u; i < 32u; ++i) {
+            uint8_t *link = gs->captive_runtime.door_links + i * 4u;
+            if ((uint16_t)(link[0] | ((unsigned)link[1] << 8u)) != position)
+                continue;
+            unsigned tx = link[2], ty = link[3];
+            link[0] = link[1] = 0xffu;
+            if (tx < MAP_WIDTH && ty < MAP_HEIGHT) {
+                MapCell *target = &level->cells[ty][tx];
+                target->captive_code = 0x20u;
+                target->flags &= 0x7fu;
+                target->type = CELL_FLOOR;
+                target->captive_iris_index = 0u;
+                gs->captive_runtime.map_carved = true;
+            }
+            break;
+        }
+    }
     return true;
 }
 

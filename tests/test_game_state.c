@@ -2838,6 +2838,7 @@ static void test_captive_openable_door_exit(void) {
     for (unsigned phase = 0u; phase <= 4u; ++phase) {
         gs->captive_runtime.return_clock.phase = (uint16_t)phase;
         door->type = CELL_DOOR;
+        door->captive_code = 0x93u;
         assert(game_state_can_enter_after_opening_door(gs, 1, 0) == (phase <= 1u));
         assert(game_state_captive_open_door(gs) == (phase <= 1u));
         assert(door->type == (phase <= 1u ? CELL_FLOOR : CELL_DOOR));
@@ -2874,7 +2875,7 @@ static void test_captive_openable_door_exit(void) {
     assert(game_state_captive_open_door(gs));
     assert(!game_state_can_move_party(gs, 1, 0));
     door->flags = 0u;
-    assert(door->captive_code == 0x13u && game_state_can_move_party(gs, 1, 0));
+    assert(door->captive_code == 0x17u && game_state_can_move_party(gs, 1, 0));
     gs->levels[0].cells[10][10].captive_code = 0x3au;
     assert(!game_state_can_move_party(gs, 1, 0));
     gs->levels[0].cells[10][10].captive_code = 0x20u;

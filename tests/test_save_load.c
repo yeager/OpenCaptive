@@ -519,9 +519,68 @@ static void test_captive_door_interaction_round_trip(void) {
         assert(save_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
         assert(load_game(&saved, &creatures, &puzzles, save_path));
         door = &saved.levels[0].cells[10 + dy[dir]][10 + dx[dir]];
-        assert(door->type == CELL_FLOOR && door->captive_code == 0x10u + raw);
+        assert(door->type == CELL_FLOOR && door->captive_code == ((variant & 4u ? 0x14u : 0x10u) + raw));
         assert(game_state_can_move_party(&saved, -dx[dir], -dy[dir]));
     }
+}
+
+static void test_captive_door_link_round_trip(void) {
+    static GameState saved, loaded;
+    CreatureList actors = {0}, restored_actors = {0};
+    PuzzleList puzzles = {0}, restored_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    CaptiveCappoPlacementSlots slots;
+    assert(work && captive_cappo_placement_reset(&slots, 0u));
+    captive_gm_generate(work, 0u, 0u, 2u, 0u);
+    assert(captive_dungeon_runtime_init(&saved.captive_runtime, work,
+        (CaptiveSpawnClock){0}, &slots, 0u, 0u));
+    free(work);
+    saved.captive_runtime_active = 1u;
+    saved.party_x = saved.party_y = 10;
+    saved.party_dir = DIR_EAST;
+    MapCell *door = &saved.levels[0].cells[10][11];
+    door->type = CELL_DOOR;
+    door->gm_source_type = 0x0622u;
+    door->gm_selector = 1u;
+    door->captive_code = 0x13u;
+    door->flags = 0u;
+    unsigned tx = 0u, ty = 0u;
+    bool found = false;
+    for (unsigned y = 0; y < MAP_HEIGHT && !found; ++y)
+        for (unsigned x = 0; x < MAP_WIDTH; ++x) {
+            MapCell *cell = &saved.levels[0].cells[y][x];
+            if (cell->type == CELL_WALL && cell->gm_source_type != UINT16_MAX &&
+                (cell->captive_code & 0x7fu) != 0x20u) {
+                tx = x; ty = y; found = true; break;
+            }
+        }
+    assert(found);
+    memset(saved.captive_runtime.door_links, 0xff, sizeof(saved.captive_runtime.door_links));
+    uint8_t link[] = {11u, 10u, (uint8_t)tx, (uint8_t)ty};
+    memcpy(saved.captive_runtime.door_links, link, sizeof(link));
+    memcpy(saved.captive_runtime.door_links + 4u, link, sizeof(link));
+    captive_step_records_init(&saved.captive_step_records);
+    saved.captive_step_records.code_50[2].position = 0x0a0bu;
+    assert(!game_state_can_enter_after_opening_door(&saved, 1, 0));
+    assert(!game_state_captive_open_door(&saved));
+    saved.captive_step_records.code_50[2].position = 0xffffu;
+    assert(save_game(&saved, &actors, &puzzles, save_path));
+    assert(load_game(&loaded, &restored_actors, &restored_puzzles, save_path));
+    assert(game_state_captive_open_door(&loaded));
+    assert(loaded.party_x == 10 && loaded.party_y == 10);
+    assert(loaded.levels[0].cells[10][11].captive_code == 0x17u);
+    assert(loaded.levels[0].cells[ty][tx].captive_code == 0x20u);
+    assert(loaded.levels[0].cells[ty][tx].type == CELL_FLOOR);
+    assert(loaded.captive_runtime.door_links[0] == 0xffu &&
+           loaded.captive_runtime.door_links[1] == 0xffu);
+    assert(memcmp(loaded.captive_runtime.door_links + 4u, link, sizeof(link)) == 0);
+    assert(save_game(&loaded, &restored_actors, &restored_puzzles, save_path));
+    assert(load_game(&saved, &actors, &puzzles, save_path));
+    assert(saved.levels[0].cells[ty][tx].captive_code == 0x20u);
+    assert(saved.captive_runtime.door_links[2] == tx &&
+           saved.captive_runtime.door_links[3] == ty);
 }
 
 static void test_native_captive_landing_round_trip(void) {
@@ -2658,10 +2717,10 @@ static void test_dungeon_runtime_round_trip(void) {
     size_t marker_bytes = MAP_WIDTH * MAP_HEIGHT / 8u;
     size_t magic = (size_t)length - binding_bytes - marker_bytes -
                    CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES - 6u;
-    assert(memcmp(bytes + magic, "CDR7", 4u) == 0);
+    assert(memcmp(bytes + magic, "CDR8", 4u) == 0);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_runtime.placement_gate);
-    /* A valid older runtime header cannot describe a CDR7 block. */
+    /* A valid older runtime header cannot describe a CDR8 block. */
     legacy = fopen(save_path, "r+b");
     assert(legacy && fseek(legacy, (long)(magic + 6u), SEEK_SET) == 0 &&
            fputc(8, legacy) == 8 && fclose(legacy) == 0);
@@ -2674,6 +2733,15 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(loaded.captive_runtime.return_clock.phase == 2u &&
            loaded.captive_runtime.return_clock.countdown == 9u &&
            loaded.captive_runtime.return_position == 0x0a0bu);
+    /* Remove the door-link extension to construct a CDR7 fixture. */
+    memmove(bytes + magic + 6u + 373u, bytes + magic + 6u + 501u,
+            (size_t)length - (magic + 6u + 501u));
+    length -= 128;
+    bytes[magic + 3u] = '7';
+    bytes[magic + 6u] = 10u;
+    size_t return_size = (bytes[magic + 4u] | ((size_t)bytes[magic + 5u] << 8u)) - 128u;
+    bytes[magic + 4u] = (unsigned char)return_size;
+    bytes[magic + 5u] = (unsigned char)(return_size >> 8u);
     /* A CDR6 save predates the six dispatcher bytes but retains links. */
     unsigned char *old_links = malloc((size_t)length);
     assert(old_links);
@@ -3065,6 +3133,7 @@ int main(void) {
 #endif
     test_captive_auxiliary_reveal_round_trip();
     test_captive_door_interaction_round_trip();
+    test_captive_door_link_round_trip();
     test_mixed_group_binding_round_trip();
     test_setup_target_checkpoint();
     test_turn_clears_camera_preview();
