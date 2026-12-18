@@ -3987,9 +3987,15 @@ static bool captive_replay_setup_wait(GameState *walk, CaptiveDungeonBridge *bri
         CaptiveDungeonRuntimeStep event;
         uint16_t frame;
         bool failed;
-        if (captive_native_transition_tick(walk, bridge, actors, &event,
-                captive_runtime_module[scratch], &frame, &failed) != CAPTIVE_BRIDGE_DONE)
+        CaptiveDungeonBridgeResult result = captive_native_transition_tick(walk, bridge, actors,
+            &event, captive_runtime_module[scratch], &frame, &failed);
+        if (result != CAPTIVE_BRIDGE_DONE) {
+            if (result == CAPTIVE_BRIDGE_EVENT && event.placement_deferred)
+                fprintf(stderr, "Pending placement pass at ring offset %zu (reason=%s)\n",
+                        event.deferred_placement_offset,
+                        captive_cappo_placement_reason_name(event.deferred_placement_reason));
             return false;
+        }
         captive_native_update_camera(walk, frame);
         game_state_tick_move_cooldown(walk);
     }
@@ -4035,7 +4041,8 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         gs->party_y < 0 || gs->party_y >= MAP_HEIGHT ||
         gs->captive_setup_x < 0 || gs->captive_setup_x >= MAP_WIDTH ||
         gs->captive_setup_y < 0 || gs->captive_setup_y >= MAP_HEIGHT) return false;
-    if (getenv("OPEN_CAPTIVE_VERIFY_LIVE_WALK") && getenv("OPEN_CAPTIVE_VERIFY_INTERIOR_WALK") &&
+    bool starts_at_handoff = game_state_captive_setup_pending(gs);
+    if (!starts_at_handoff && getenv("OPEN_CAPTIVE_VERIFY_LIVE_WALK") && getenv("OPEN_CAPTIVE_VERIFY_INTERIOR_WALK") &&
         !captive_check_interior_walk(gs, actors)) return false;
     GameState *walk = malloc(sizeof(*walk));
     if (!walk) return false;
@@ -4517,6 +4524,8 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         if (ok) printf("Native point %u interior handoff verified\n", gs->captive_route_index);
         else fprintf(stderr, "Native point %u interior handoff or save failed\n",
                      gs->captive_route_index);
+        if (ok && starts_at_handoff && getenv("OPEN_CAPTIVE_VERIFY_INTERIOR_WALK"))
+            ok = captive_check_interior_walk(walk, &creatures);
     }
     /* Check the dungeon before the abandonment check changes its mode. */
     bool return_ok = true;
@@ -6214,8 +6223,10 @@ static bool captive_check_interior_walk(const GameState *gs, const CreatureList 
             if (path[j] == gs->captive_setup_y * MAP_WIDTH + gs->captive_setup_x)
                 reachable = false;
         if (reachable && length > max_reachable) max_reachable = length;
+        /* Small generated components can have fewer than eight steps.
+         * Exercise their longest available path and report its length. */
         if (reachable &&
-            length >= 8u && length <= 64u && length > best_length) {
+            length >= 1u && length <= 64u && length > best_length) {
             goal = candidate;
             best_length = length;
         }

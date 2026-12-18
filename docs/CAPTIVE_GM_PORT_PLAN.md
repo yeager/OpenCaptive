@@ -2282,3 +2282,14 @@ visits and 2,416 save checkpoints. A separate landing audit for seeds 5–12
 checked 1,200 routes. Eighty had landing markers and passed landing save/load.
 Seventy-nine passed the live setup and interior walks. Seed 10 route 42
 stopped at a destination-marker placement event and remains unresolved.
+
+### Immediate setup handoff and short interiors
+
+The live audit now performs the setup handoff before testing interior
+movement when LAND starts directly on the setup trigger. It also exercises
+the longest available path up to 64 steps when the generated component is
+shorter than eight steps. The reported step count remains visible.
+Seed 22, route 123 passes the handoff, interior, return and save checks.
+Across seeds 16–31, 154 marked routes passed and six remain unresolved.
+All six stopped at placement events, including seed 24, route 74 during
+the interior walk. All 160 marked routes passed the landing save check.

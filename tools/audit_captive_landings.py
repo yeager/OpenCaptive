@@ -309,6 +309,9 @@ def audit_seed(args, seed):
                 reason = "phase-three return walk failed"
             elif args.check_interior and f"Native point {index} interior walk failed" in lines:
                 reason = "live interior walk failed"
+            elif args.check_setup and has_failure and any(
+                line.startswith("Pending placement pass at ring offset ") for line in lines):
+                reason = "live setup stopped at pending placement pass"
             elif args.check_setup and index in occupied_goals:
                 reason = "live setup goal occupied"
             elif args.check_setup and index in actor_waits:
