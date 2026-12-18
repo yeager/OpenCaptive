@@ -363,11 +363,13 @@ static void test_level_initialization(void) {
     runtime.schedule.scanning = false;
     runtime.slots.slots[0] = 0u;
     runtime.slots.cursor = 40u;
+    runtime.placement_gate = true;
     uint16_t random_word = runtime.schedule.clock.random_word;
     captive_gm_generate(work, 2u, 0u, 2u, 0u);
     assert(captive_dungeon_runtime_enter_level(&runtime, work));
     assert(runtime.schedule.clock.random_word == random_word &&
            runtime.selector_random == 17u && runtime.slots.cursor == 40u &&
+           !runtime.placement_gate &&
            runtime.slots.slots[0] == 0x88u && runtime.slots.slots[1] == 0x88u);
     free(module); free(work);
 }

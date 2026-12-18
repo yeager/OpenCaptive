@@ -97,12 +97,57 @@ def verify(image):
     return 6
 
 
+def verify_dispatch_reset(image):
+    """Check the combined dispatcher and reset with a shared dungeon segment."""
+    from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
+    from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_ES,
+        UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_IP, UC_X86_REG_EFLAGS)
+
+    code, dungeon, stack = 0x40000, 0x0e3f0, 0x90000
+    for seed in (0, 0xffff):
+        cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+        cpu.mem_map(0, 0x100000)
+        cpu.mem_write(code, image[:0x10000])
+        for reg, value in ((UC_X86_REG_CS, 0x4000), (UC_X86_REG_DS, 0x0e3f),
+                (UC_X86_REG_ES, 0x0e3f), (UC_X86_REG_SS, 0x9000),
+                (UC_X86_REG_SP, 0xfffc), (UC_X86_REG_EFLAGS, 2)):
+            cpu.reg_write(reg, value)
+        def put(offset, value, size=2):
+            cpu.mem_write(dungeon + offset, value.to_bytes(size, "little"))
+        def get(offset, size=2):
+            return int.from_bytes(cpu.mem_read(dungeon + offset, size), "little")
+        for offset, value in ((0x92e2, 7), (0x92f4, 40), (0x92e4, 0),
+                (0x92e0, seed), (0x8cfd, 3), (0x931e, 2), (0x9320, 2)):
+            put(offset, value)
+        put(0x9297, 0xff, 1)
+        put(0x92c4, 0, 1)
+        cpu.mem_write(stack + 0xfffc, b"\x00\xff")
+
+        def intercept(machine, address, size, _):
+            if address - code not in (0xcb60, 0x55d4, 0x55ed, 0x5714,
+                                       0x5626, 0x0ce1, 0xd7cc, 0x53bf):
+                return
+            sp = machine.reg_read(UC_X86_REG_SP)
+            ret = int.from_bytes(machine.mem_read(stack + sp, 2), "little")
+            machine.reg_write(UC_X86_REG_SP, (sp + 2) & 0xffff)
+            machine.reg_write(UC_X86_REG_IP, ret)
+        cpu.hook_add(UC_HOOK_CODE, intercept)
+        cpu.emu_start(code + 0x6440, code + 0xff00, count=1000)
+        if cpu.reg_read(UC_X86_REG_IP) != 0xff00:
+            raise AssertionError("combined reset did not return")
+        if (get(0x92c4, 1), get(0x92e2), get(0x92f4), get(0x9297, 1),
+                get(0x92e0), get(0x931e)) != (1, 0xffff, 0, 0, (seed + 1) & 0xffff, 0):
+            raise AssertionError("combined reset state differs")
+    return 2
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cappo_exe", type=Path)
     args = parser.parse_args()
     image = unpack_lzexe(args.cappo_exe.read_bytes())
-    print(f"CAPPO reset continuation cases={verify(image)}, differences=0")
+    print(f"CAPPO reset continuation cases={verify(image)}, "
+          f"combined dispatcher cases={verify_dispatch_reset(image)}, differences=0")
 
 
 if __name__ == "__main__":

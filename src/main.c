@@ -3087,7 +3087,6 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
     /* WAIT is also a committed dispatcher result. A wrapped counter can
      * reach it without advancing the seed or entering a new map. */
     if (boundary == CAPTIVE_RETURN_RESET || boundary == CAPTIVE_RETURN_WAIT) {
-        uint16_t dungeon_route_aux = gs->captive_runtime.route_aux;
         uint16_t map_seed = gs->captive_navigation_snapshot.valid
             ? gs->captive_navigation_snapshot.map_seed : (uint16_t)gs->mission_seed;
         CaptiveNavigationPointSnapshot snapshot;
@@ -3102,9 +3101,9 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
         gs->captive_runtime.special_counter = state.special_counter;
         gs->captive_runtime.return_clock.phase = state.return_phase;
         if (boundary == CAPTIVE_RETURN_RESET) {
-            /* 5500 switches to the dungeon segment after updating the
-             * navigation segment. Its context word is independent. */
-            gs->captive_runtime.route_aux = dungeon_route_aux;
+            /* This dispatcher is entered with the native dungeon state.
+             * 64F1 sets the gate before 5500 reads the same segment. */
+            gs->captive_runtime.placement_gate = true;
             captive_dungeon_runtime_reset_continuation(&gs->captive_runtime);
         }
         gs->captive_runtime.camera_preview = false;
@@ -6205,7 +6204,8 @@ static bool captive_check_native_carving(const GameState *gs,
                                                             !entered && special->mission_seed == next_seed &&
                                                             !special->captive_runtime.navigation_dirty &&
                                                             !special->captive_runtime.special_counter &&
-                                                            special->captive_runtime.route_aux == 7u &&
+                                                            special->captive_runtime.route_aux == UINT16_MAX &&
+                                                            special->captive_runtime.placement_gate &&
                                                             captive_route_check_save_roundtrip(special,
                                                                 &seed_actors, &seed_puzzles, 1u);
                                                     }

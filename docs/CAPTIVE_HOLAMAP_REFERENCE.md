@@ -1188,12 +1188,16 @@ record. External calls are intercepted, so the probe does not establish
 their effects or a playable campaign departure. In particular, the active
 dungeon reset clears its own pending counter and selection. Its integration
 with the native runtime still needs verification against a live departure.
-The native reset continuation now clears the modeled dungeon counter and
-dirty byte when its placement gate is active, and preserves or initializes
-the dungeon's auxiliary context independently of the navigation segment.
-The inactive branch's external initialization calls remain unmodeled here.
-The native route check exercises the active reset through the dispatcher and
-verifies a save/load round trip with the placement gate set.
+The native dungeon dispatcher now applies the gate write at 64F1 before
+the 5500 continuation. With a shared dungeon segment this clears the pending
+counter and initializes the auxiliary context to FFFF. The local probe checks
+this combined path for two seeds. The native route check exercises the reset
+and verifies a save/load round trip.
+
+The shared-segment dispatch is a native modeling assumption. A live capture
+at 6440 during a campaign departure is still needed to establish the caller's
+segment and the later gate release. The inactive branch's external
+initialization calls remain unmodeled here.
 
 ### Local return-state capture
 
