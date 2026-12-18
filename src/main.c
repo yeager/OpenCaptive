@@ -9628,11 +9628,37 @@ int main(int argc, char *argv[]) {
                 captive_flow_check_stage = 12u;
                 continue;
             } else if (!captive_continue_check_requested &&
-                       captive_flow_check_stage == 12u &&
+                       captive_flow_check_stage == 12u && gs.mode == STATE_HOLAMAP) {
+                captive_flow_before_browse = captive_holamap;
+                holamap_apply_navigation_action(&captive_flow_before_browse,
+                                               CAPTIVE_NAV_ACTION_LEFT);
+                pushed = captive_flow_push_canvas_click(&renderer, 201.5f, 94.5f);
+                if (pushed) captive_flow_check_stage = 300u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage >= 300u && captive_flow_check_stage <= 303u &&
                        gs.mode == STATE_HOLAMAP) {
-                const SDL_Keycode keys[] = {SDLK_A, SDLK_KP_3};
-                pushed = captive_flow_push_keys(keys, 2u);
-                if (pushed) captive_flow_check_stage = 32u;
+                unsigned i = captive_flow_check_stage - 300u;
+                if (captive_holamap.navigation.x != captive_flow_before_browse.navigation.x ||
+                    captive_holamap.navigation.y != captive_flow_before_browse.navigation.y ||
+                    captive_holamap.navigation.scale != captive_flow_before_browse.navigation.scale) {
+                    fprintf(stderr, "Native holomap mouse control failed at step %u\n", i);
+                    running = false; exit_status = 1; break;
+                }
+                if (i < 3u) {
+                    static const float x[] = {251.5f, 251.5f, 201.5f};
+                    static const float y[] = {94.5f, 114.5f, 114.5f};
+                    static const CaptiveNavigationAction actions[] = {
+                        CAPTIVE_NAV_ACTION_RIGHT, CAPTIVE_NAV_ACTION_ZOOM_IN,
+                        CAPTIVE_NAV_ACTION_ZOOM_OUT};
+                    captive_flow_before_browse = captive_holamap;
+                    holamap_apply_navigation_action(&captive_flow_before_browse, actions[i]);
+                    pushed = captive_flow_push_canvas_click(&renderer, x[i], y[i]);
+                    if (pushed) ++captive_flow_check_stage;
+                } else {
+                    const SDL_Keycode keys[] = {SDLK_A, SDLK_KP_3};
+                    pushed = captive_flow_push_keys(keys, 2u);
+                    if (pushed) captive_flow_check_stage = 32u;
+                }
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 32u &&
                        gs.mode == STATE_HOLAMAP) {
