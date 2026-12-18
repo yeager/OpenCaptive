@@ -48,7 +48,7 @@ def main():
     cpu.hook_add(UC_HOOK_CODE, redraw, begin=0x17237, end=0x17237)
     rng = random.Random(44)
     count = 0
-    for cell in (*range(0x14), *range(0x18, 0x1C)):
+    for cell in (*range(0x14), *range(0x18, 0x1C), 0x2c, 0x2e):
         for flags in range(256):
             x, y = rng.randrange(1, 63), rng.randrange(1, 31)
             if flags < 8:
@@ -67,6 +67,7 @@ def main():
             if expire(native, image, len(module), cells, 2048, 3, ctypes.byref(steps)) != 1:
                 raise ValueError("Native expiration deferred")
             cpu.mem_write(0x1E3F0 + 0x5E97, b"\xff" * 16)
+            cpu.mem_write(0x1E3F0 + 0x8CFD, b"\x03\x00")
             cpu.mem_write(0x1E3F0 + 0x5EF5, original)
             cpu.mem_write(0x1E3F0 + 0x7CB3, original_grid)
             cpu.mem_write(0x9FFFC, b"\x00\x70")

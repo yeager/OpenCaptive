@@ -116,6 +116,18 @@ class LandingAuditTests(unittest.TestCase):
                          {'7': {'ticks': 101, 'available': False, 'length': 0, 'result': 1}})
         self.assertNotIn('private diagnostic', output.getvalue())
 
+    def test_json_retains_placement_context_only_for_explanation(self):
+        result = subprocess.CompletedProcess([], 1,
+            'Pending placement pass at ring offset 8 (reason=pending redraw)\n'
+            'Placement context: x=44 y=11 source=105 flags=85 timer=255 cell=76\n')
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',
+                '--explain-setup', '--json']), patch('subprocess.run', return_value=result), \
+             contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        context = json.loads(output.getvalue())['seeds'][0]['placement_contexts']['7']
+        self.assertEqual(context, dict(x=44, y=11, source=105, flags=85, timer=255, cell=76))
+
     def test_timeout_does_not_skip_later_routes(self):
         visited = []
 

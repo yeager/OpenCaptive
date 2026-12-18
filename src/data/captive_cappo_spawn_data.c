@@ -94,6 +94,9 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
         module_size > 0x0E3Fu * 16u + 0x9C3Eu + (record[5] & 15u)) {
         uint8_t cell = map[(size_t)record[1] * 64u + record[0]] & 0x7fu;
         bool no_redraw = cell <= 0x13u || (cell >= 0x18u && cell <= 0x1au);
+        /* 71EF returns without a redraw for these cells in mode 3. */
+        if (dungeon_mode == 3u && (cell == 0x2cu || cell == 0x2eu))
+            no_redraw = true;
         /* 71B1 calls 2331 for 1Bh. Without a matching 1Bh position,
          * the negative lookup result returns before the redraw. */
         if (cell == 0x1bu && records && records->valid) {

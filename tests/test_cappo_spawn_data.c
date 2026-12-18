@@ -49,6 +49,13 @@ int main(void) {
             assert(captive_cappo_placement_expire_on_map(expiring, module, table + 160u,
                 map, sizeof(map), 3u, &expiry_steps) == CAPTIVE_PLACEMENT_EXPIRED);
             assert(expiring[0] == 0xc0u && expiring[6] == 0u);
+            expiring[0] = 4u; expiring[1] = 3u; expiring[6] = 1u;
+            map[196] = 0xacu;
+            assert(captive_cappo_placement_expire_on_map(expiring, module, table + 160u,
+                map, sizeof(map), 2u, NULL) == CAPTIVE_PLACEMENT_DEFERRED);
+            assert(captive_cappo_placement_expire_on_map(expiring, module, table + 160u,
+                map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_EXPIRED);
+            assert(expiring[0] == 0xc0u && map[196] == 0xacu);
             map[196] = 0u;
         }
         assert(module);

@@ -94,6 +94,7 @@ def audit_seed(args, seed):
     failed_edge_roundtrips = []
     boundaries = []
     placement_reasons = {}
+    placement_contexts = {}
     setup_waits = {}
     static_comparisons = {}
     timed_out = False
@@ -137,6 +138,11 @@ def audit_seed(args, seed):
                 failed_edge_roundtrips.append(index)
             for line in lines:
                 if args.explain_setup:
+                    placement = re.fullmatch(
+                        r"Placement context: x=(\d+) y=(\d+) source=(\d+) flags=(\d+) timer=(\d+) cell=(\d+)", line)
+                    if placement:
+                        placement_contexts[index] = dict(zip(
+                            ("x", "y", "source", "flags", "timer", "cell"), map(int, placement.groups())))
                     wait = re.fullmatch(r"Setup path after wait: ticks=(\d+) available=([01]) length=(\d+) result=(-?\d+)", line)
                     if wait:
                         setup_waits[index] = {"ticks": int(wait[1]), "available": wait[2] == "1",
@@ -257,6 +263,7 @@ def audit_seed(args, seed):
         summary["placement_reasons"] = placement_reasons
     if args.explain_setup:
         summary["setup_waits"] = setup_waits
+        summary["placement_contexts"] = placement_contexts
     if args.compare_static_original:
         summary["static_comparisons"] = static_comparisons
     if args.check_return:

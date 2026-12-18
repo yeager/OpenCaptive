@@ -1799,3 +1799,15 @@ The 71B1 branch also returns without a redraw on a 1Bh cell when the
 2331 lookup finds no matching position in the 1Bh bank. Matching positions
 and unavailable banks remain deferred. The floor-expiry comparison covers
 the empty-bank case in addition to the ordinary cells, for 6,144 cases total.
+
+### Mode-dependent expiration and placement context
+
+Cells 2Ch and 2Eh also return without a redraw in dungeon mode 3.
+The floor-expiry comparison now covers 6,656 cases and four matching-position
+redraw boundaries. Other modes remain deferred.
+
+With `--explain-setup --json`, the landing audit includes the position,
+source, flags, timer and map byte from the last committed state at a deferred
+placement. Earlier changes within the atomic pass are not reflected in this
+snapshot. The diagnostic is intended for local investigation and does not
+include original media.

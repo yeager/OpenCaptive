@@ -4056,6 +4056,16 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                         fprintf(stderr, "Pending placement pass at ring offset %zu (reason=%s)", at,
                             captive_cappo_placement_reason_name(event.deferred_placement_reason));
                         fputc('\n', stderr);
+                        if (at + 8u <= sizeof(walk->captive_runtime.slots.slots)) {
+                            const uint8_t *slot = walk->captive_runtime.slots.slots + at;
+                            unsigned cell = 0xffu;
+                            if (slot[0] < 64u && slot[1] < 32u) {
+                                const MapCell *origin = &walk->levels[0].cells[slot[1]][slot[0]];
+                                cell = (origin->captive_code & 0x7fu) | (origin->flags & 0x80u);
+                            }
+                            fprintf(stderr, "Placement context: x=%u y=%u source=%u flags=%u timer=%u cell=%u\n",
+                                    slot[0], slot[1], slot[2], slot[5], slot[6], cell);
+                        }
                     }
                     else if (result == CAPTIVE_BRIDGE_EVENT)
                         fprintf(stderr, "Pending group offset=%u position=%04x boundary=%u "
