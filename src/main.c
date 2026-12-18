@@ -3864,7 +3864,7 @@ static bool captive_native_orbit_status_click(const OpenCaptiveRenderer *rendere
     float x, y;
     if (!button || button->button != SDL_BUTTON_LEFT || captive_live_session_active ||
         !window_to_canvas(renderer, button->x, button->y, &x, &y) ||
-        x < 40.0f || x >= 280.0f || y < 188.0f || y >= CAPTIVE_ORIGINAL_HEIGHT)
+        x < 32.0f || x >= 176.0f || y < 188.0f || y >= CAPTIVE_ORIGINAL_HEIGHT)
         return false;
     uint16_t index;
     CaptiveNavigationGmHandoff handoff;
@@ -8095,17 +8095,74 @@ static bool captive_dungeon_message_layout_check(void) {
     return first && second;
 }
 
-static void captive_draw_selected_planet(uint32_t *framebuffer) {
-    char planet[16], detail[48];
+/* Native navigation messages share the left-hand status panel. */
+static void captive_draw_navigation_panel_line(uint32_t *fb, int y, const char *text,
+                                               uint32_t color) {
+    if (!fb || !text || y < 171 || y > 191) return;
+    char line[128] = {0};
+    const char *p = text, *cut = text;
+    int length = 0;
+    while (*p && length < 23) {
+        const char *next = p;
+        utf8_decode(&next);
+        if ((size_t)(next - text) >= sizeof(line)) break;
+        if (length == 20) cut = p;
+        p = next;
+        ++length;
+    }
+    if (*p && length >= 20) {
+        size_t bytes = (size_t)(cut - text);
+        memcpy(line, text, bytes);
+        memcpy(line + bytes, "...", 4u);
+        length = 23;
+    } else {
+        memcpy(line, text, (size_t)(p - text));
+    }
+    for (int row = y; row < y + 8; ++row)
+        for (int x = 32; x < 176; ++x)
+            fb[row * CAPTIVE_ORIGINAL_WIDTH + x] = 0xFF303030u;
+    draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                     (32 + 176 - length * 6) / 2, y, line, color, 1);
+}
+
+static bool captive_navigation_panel_layout_check(void) {
+    static uint32_t pixels[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+    memset(pixels, 0, sizeof(pixels));
+    captive_draw_navigation_panel_line(pixels, 172, "000W-016S", 0xFFFFFF44u);
+    captive_draw_navigation_panel_line(pixels, 180, "PLANET BUTRE  LAND-LEV0", 0xFFFFFF44u);
+    captive_draw_navigation_panel_line(pixels, 190, "Landing data unavailable for this destination", 0xFFFFFF44u);
+    bool rows[3] = {false};
+    for (int y = 0; y < CAPTIVE_ORIGINAL_HEIGHT; ++y) {
+        for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x) {
+            uint32_t pixel = pixels[y * CAPTIVE_ORIGINAL_WIDTH + x];
+            if (pixel && (x < 32 || x >= 176 || y < 172 || y >= 198)) return false;
+            if (pixel == 0xFFFFFF44u) {
+                rows[0] |= y >= 172 && y < 179;
+                rows[1] |= y >= 180 && y < 187;
+                rows[2] |= y >= 190 && y < 197;
+            }
+        }
+    }
+    return rows[0] && rows[1] && rows[2];
+}
+
+static bool captive_selected_planet_detail(char *detail, size_t size) {
+    char planet[16];
     uint8_t level;
     bool has_level;
-    if (!holamap_landing_label(&captive_holamap, planet, &level, &has_level)) return;
+    if (!detail || !size ||
+        !holamap_landing_label(&captive_holamap, planet, &level, &has_level)) return false;
     if (has_level)
-        snprintf(detail, sizeof(detail), "PLANET %s  LAND-LEV%u", planet, (unsigned)level);
+        snprintf(detail, size, "PLANET %s  LAND-LEV%u", planet, (unsigned)level);
     else
-        snprintf(detail, sizeof(detail), "PLANET %s", planet);
-    draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
-                  178, detail, 0xFFFFFF44u, 1);
+        snprintf(detail, size, "PLANET %s", planet);
+    return true;
+}
+
+static void captive_draw_selected_planet(uint32_t *framebuffer) {
+    char detail[48];
+    if (captive_selected_planet_detail(detail, sizeof(detail)))
+        captive_draw_navigation_panel_line(framebuffer, 180, detail, 0xFFFFFF44u);
 }
 
 /* Open only with position records supplied by the dungeon runtime. */
@@ -10719,7 +10776,11 @@ int main(int argc, char *argv[]) {
                     running = false; exit_status = 1; break;
                 }
                 /* The first status click focuses the selected route. */
-                pushed = captive_flow_push_canvas_click(&renderer, 160.5f, 193.5f);
+                if (!captive_navigation_panel_layout_check()) {
+                    fprintf(stderr, "Native navigation panel layout failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                pushed = captive_flow_push_canvas_click(&renderer, 104.5f, 193.5f);
                 if (pushed) captive_flow_check_stage = 62u;
             } else if (captive_continue_check_requested &&
                        captive_flow_check_stage == 62u && gs.mode == STATE_ORBIT) {
@@ -10732,7 +10793,7 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
-                pushed = captive_flow_push_canvas_click(&renderer, 160.5f, 193.5f);
+                pushed = captive_flow_push_canvas_click(&renderer, 104.5f, 193.5f);
                 if (pushed) captive_flow_check_stage = 64u;
             } else if (captive_continue_check_requested &&
                        captive_flow_check_stage == 64u && gs.mode == STATE_GAME) {
@@ -17003,17 +17064,15 @@ int main(int argc, char *argv[]) {
                         SDL_GetTicks() < captive_landing_failure_until_ms)
                         label = captive_landing_failure_label
                             ? captive_landing_failure_label : _("Landing failed");
-                    captive_draw_selected_planet(framebuffer);
-                    char coordinates[10];
+                    char coordinates[10], detail[48];
                     if (captive_navigation_cursor_label(captive_holamap.navigation.x,
                             captive_holamap.navigation.y, captive_holamap.navigation.scale,
                             coordinates))
-                        draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                                      CAPTIVE_ORIGINAL_HEIGHT, 168, coordinates,
-                                      0xFFFFFF44u, 1);
-                    draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                                  CAPTIVE_ORIGINAL_HEIGHT, 190, label,
-                                  0xFFFFFF44u, 1);
+                        captive_draw_navigation_panel_line(framebuffer, 172, coordinates,
+                                                           0xFFFFFF44u);
+                    if (captive_selected_planet_detail(detail, sizeof(detail)))
+                        captive_draw_navigation_panel_line(framebuffer, 180, detail, 0xFFFFFF44u);
+                    captive_draw_navigation_panel_line(framebuffer, 190, label, 0xFFFFFF44u);
                 }
                 break;
 

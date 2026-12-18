@@ -4208,3 +4208,8 @@ Native dungeon movement guidance and transient notices are now drawn inside
 the message panel. Long text wraps to two lines using the native font's
 character advance. The SDL flow check verifies that the guidance occupies
 only the panel and that both lines contain visible text.
+
+Native navigation status now uses the left message panel for the selected
+planet and orbit coordinates and action. The action line remains clickable
+within that panel. The SDL flow check covers the panel bounds and both
+status-click transitions.
