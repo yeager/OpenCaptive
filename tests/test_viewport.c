@@ -257,6 +257,21 @@ static void test_adjacent_wall_controls(void) {
             assert(viewport_wall_control_at(&gs, x, y, NULL, NULL, NULL));
             wall->type = CELL_FLOOR;
             assert(!viewport_wall_control_at(&gs, x, y, NULL, NULL, NULL));
+            if (side == 0) {
+                /* A forward control without a wall is drawn at the feet. */
+                int floor_x = CAPTIVE_VIEWPORT_X + 64;
+                int floor_y = CAPTIVE_VIEWPORT_Y + 87;
+                assert(viewport_wall_control_at(&gs, floor_x, floor_y, &mx, &my, &face));
+                assert(mx == 10 && my == 10 && face == dir);
+                assert(viewport_wall_control_at(&gs, floor_x + 15, floor_y + 21,
+                                                NULL, NULL, NULL));
+                assert(!viewport_wall_control_at(&gs, floor_x + 16, floor_y,
+                                                 NULL, NULL, NULL));
+                assert(!viewport_wall_control_at(&gs, floor_x, floor_y - 1,
+                                                 NULL, NULL, NULL));
+                gs.levels[0].cells[10][10].ornament[dir] = ORNAMENT_PANEL;
+                assert(viewport_wall_control_at(&gs, floor_x, floor_y, NULL, NULL, NULL));
+            }
             gs.levels[0].cells[10][10].ornament[dir] = ORNAMENT_NONE;
         }
     }

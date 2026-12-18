@@ -2223,3 +2223,11 @@ this result does not resolve ordinary source-marker events.
 Held mouse turns use the same 75 ms repeat delay as keyboard turns, even
 when a simultaneous movement is cooling down. Held steps still follow the
 movement cooldown. Keyboard tests cover both cooldown states.
+
+### Floor control clicks
+
+The native viewport now accepts clicks on a forward button or panel drawn
+on the current cell's floor when no wall is directly ahead. The renderer
+and hit test share the floor bounds. Side controls still require a wall.
+The floor projection follows the existing native presentation and remains
+unverified against the original runtime.

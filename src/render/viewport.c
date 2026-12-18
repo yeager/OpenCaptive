@@ -363,6 +363,17 @@ static void render_front_ornament(const CaptiveViewWindow *window,
                   w, h, origin_x, origin_y, ornament);
 }
 
+/* The current cell's forward ornament is drawn on the floor when
+ * there is no wall directly ahead. Keep its click area on the same pixels. */
+static void party_floor_ornament_bounds(int *x, int *y, int *width, int *height) {
+    const RangeParams *rp = &range_params[0];
+    int cell_w = (rp->right_x - rp->left_x + 1) / 3;
+    *width = cell_w / 3;
+    *height = rp->wall_height / 5;
+    *x = rp->left_x + cell_w + (cell_w - *width) / 2;
+    *y = rp->bottom_y - *height - 2;
+}
+
 bool viewport_wall_control_at(const GameState *gs, int canvas_x, int canvas_y,
                               int *map_x, int *map_y, int *face) {
     static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
@@ -384,9 +395,20 @@ bool viewport_wall_control_at(const GameState *gs, int canvas_x, int canvas_y,
         int dir = (gs->party_dir + (side == 1 ? 3 : side == 2 ? 1 : 0)) & 3;
         int x = gs->party_x + dx[dir], y = gs->party_y + dy[dir];
         if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
-            gs->levels[gs->current_level].cells[y][x].type != CELL_WALL ||
             (party->ornament[dir] != ORNAMENT_BUTTON && party->ornament[dir] != ORNAMENT_PANEL))
             continue;
+        bool wall = gs->levels[gs->current_level].cells[y][x].type == CELL_WALL;
+        if (!wall && side != 0) continue;
+        if (!wall) {
+            int left, top, w, h;
+            party_floor_ornament_bounds(&left, &top, &w, &h);
+            int px = canvas_x - CAPTIVE_VIEWPORT_X, py = canvas_y - CAPTIVE_VIEWPORT_Y;
+            if (px < left || px >= left + w || py < top || py >= top + h) continue;
+            if (map_x) *map_x = gs->party_x;
+            if (map_y) *map_y = gs->party_y;
+            if (face) *face = dir;
+            return true;
+        }
         const RangeParams *rp = &range_params[side == 0 ? 1 : 0];
         int cell_w = (rp->right_x - rp->left_x + 1) / 3;
         int left = rp->left_x + cell_w, top, w, h;
@@ -765,12 +787,10 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
     const MapCell *party_cell = visible_cell_at(window, 0, 0);
     const MapCell *front_cell = visible_cell_at(window, 1, 0);
     if (party_cell && (!front_cell || front_cell->type != CELL_WALL)) {
-        const RangeParams *rp = &range_params[0];
-        int cell_w = (rp->right_x - rp->left_x + 1) / 3;
-        int w = cell_w / 3, h = rp->wall_height / 5;
+        int x, y, w, h;
+        party_floor_ornament_bounds(&x, &y, &w, &h);
         draw_ornament(work, CAPTIVE_DOS_VIEW_STRIDE, CAPTIVE_DOS_VIEW_HEIGHT,
-                      atlas, rp->left_x + cell_w + (cell_w - w) / 2,
-                      rp->bottom_y - h - 2, w, h, 0, 0,
+                      atlas, x, y, w, h, 0, 0,
                       party_cell->ornament[window->facing]);
     }
 
@@ -985,15 +1005,10 @@ void viewport_render(const CaptiveViewWindow *window,
                 cell->ornament[window->facing] != ORNAMENT_NONE) {
                 const MapCell *front = visible_cell_at(window, 1, 0);
                 if (!front || front->type != CELL_WALL) {
-                    int orn_w = cell_w / 3;
-                    int orn_h = rp->wall_height / 5;
-                    if (orn_w < 4) orn_w = 4;
-                    if (orn_h < 4) orn_h = 4;
+                    int x, y, w, h;
+                    party_floor_ornament_bounds(&x, &y, &w, &h);
                     draw_ornament(framebuffer, fb_width, fb_height,
-                                  atlas,
-                                  cell_left + (cell_w - orn_w) / 2,
-                                  rp->bottom_y - orn_h - 2,
-                                  orn_w, orn_h, vp_x, vp_y,
+                                  atlas, x, y, w, h, vp_x, vp_y,
                                   cell->ornament[window->facing]);
                 }
             }
