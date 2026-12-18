@@ -134,6 +134,19 @@ bool holamap_drag_end(Holamap *hm, HolamapDrag *drag, bool on_canvas, int x, int
     return click;
 }
 
+bool holamap_route_discovered(const Holamap *hm, uint16_t route) {
+    if (!hm || !hm->navigation_points_valid || route > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT)
+        return false;
+    uint8_t type;
+    if (!route) type = hm->navigation_points.reserved_valid ? 11u : 0u;
+    else if (route <= CAPTIVE_NAVIGATION_POINT_A_COUNT)
+        type = hm->navigation_points.metadata_a[route - 1u].type;
+    else
+        type = hm->navigation_points.metadata_b[
+            route - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u].type;
+    return captive_navigation_marker_discovered(hm->discovery_mask, type);
+}
+
 void holamap_set_discovery_mask(Holamap *hm, uint16_t mask) {
     if (!hm) return;
     hm->discovery_mask = (uint16_t)(mask & 0x07FFu);
@@ -144,19 +157,8 @@ void holamap_set_discovery_mask(Holamap *hm, uint16_t mask) {
     /* A restored or reduced discovery mask can invalidate an accepted
      * destination even when the cursor has not moved. */
     uint16_t route = hm->flight_target_index;
-    if (route != UINT16_MAX) {
-        uint8_t type = 0u;
-        if (hm->navigation_points_valid && route <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT) {
-            if (!route) type = hm->navigation_points.reserved_valid ? 11u : 0u;
-            else if (route <= CAPTIVE_NAVIGATION_POINT_A_COUNT)
-                type = hm->navigation_points.metadata_a[route - 1u].type;
-            else
-                type = hm->navigation_points.metadata_b[
-                    route - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u].type;
-        }
-        if (!captive_navigation_marker_discovered(hm->discovery_mask, type))
-            hm->flight_target_index = UINT16_MAX;
-    }
+    if (route != UINT16_MAX && !holamap_route_discovered(hm, route))
+        hm->flight_target_index = UINT16_MAX;
 }
 
 void holamap_set_navigation_points(

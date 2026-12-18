@@ -912,6 +912,7 @@ static void captive_holamap_reset(GameState *gs) {
         gs->captive_saved_orbit_valid = 0u;
         gs->mode = STATE_HOLAMAP; /* Fall back safely if the route cannot be restored. */
         if (captive_transit_tables_valid && captive_holamap.navigation_points_valid &&
+            holamap_route_discovered(&captive_holamap, flight.route_index) &&
             captive_navigation_flight_matches_points(&flight, &captive_holamap.navigation_points) &&
             captive_navigation_flight_matches_target(&flight, captive_transit_tables.orbit_table)) {
             captive_native_flight = flight;
@@ -3261,6 +3262,7 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
         if (flight.active && flight.phase == 6u &&
             (gs->captive_route_index || gs->captive_gm_cx == 1u) &&
             captive_transit_tables_valid &&
+            holamap_route_discovered(&captive_holamap, flight.route_index) &&
             captive_navigation_flight_matches_points(&flight, &captive_holamap.navigation_points) &&
             captive_navigation_flight_matches_target(&flight, captive_transit_tables.orbit_table)) {
             captive_native_flight = flight;

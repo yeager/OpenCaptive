@@ -84,6 +84,7 @@ bool holamap_drag_end(Holamap *hm, HolamapDrag *drag, bool on_canvas, int x, int
 void holamap_set_navigation_points(
     Holamap *hm, const CaptiveNavigationPointSets *points);
 void holamap_set_discovery_mask(Holamap *hm, uint16_t mask);
+bool holamap_route_discovered(const Holamap *hm, uint16_t route);
 /* Move the view toward a discovered marker at the current zoom. */
 bool holamap_focus_discovery(Holamap *hm, uint8_t marker_type);
 /* Zoom and pan to a specific discovered landing point. Leaves the view

@@ -2186,3 +2186,10 @@ The audit still reports the route as failed.
 Ship coordinates and the offset approach target now use explicit signed
 16-bit word conversion. A boundary test covers a target crossing the signed
 word limit and verifies the resulting heading and saved-target validation.
+
+### Restoring discovered flight destinations
+
+Navigation and dungeon saves now restore a flight or orbit token only when
+its route is still discovered under the restored discovery mask. The shared
+route check covers both point sets and the reserved destination. Invalid
+tokens fall back to the existing map or dungeon recovery path.

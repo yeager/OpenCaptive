@@ -572,8 +572,16 @@ static void test_discovery_mask_invalidates_target(void) {
     points.reserved_valid = true;
     holamap_set_navigation_points(&hm, &points);
     holamap_set_discovery_mask(&hm, 0x403u);
+    assert(!holamap_route_discovered(NULL, 1u));
+    assert(holamap_route_discovered(&hm, 0u));
+    assert(holamap_route_discovered(&hm, 1u));
+    assert(holamap_route_discovered(&hm, 51u));
+    assert(!holamap_route_discovered(&hm, 2u));
+    assert(!holamap_route_discovered(&hm, 151u));
     hm.flight_target_index = 1u;
     holamap_set_discovery_mask(&hm, 1u);
+    assert(!holamap_route_discovered(&hm, 0u));
+    assert(!holamap_route_discovered(&hm, 51u));
     assert(hm.flight_target_index == 1u);
     holamap_set_discovery_mask(&hm, 2u);
     assert(hm.flight_target_index == UINT16_MAX);
