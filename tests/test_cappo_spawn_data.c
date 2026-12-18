@@ -241,6 +241,21 @@ int main(void) {
         assert(captive_cappo_placement_expire_on_map(record, module, table + 160u,
             map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_UPDATED);
         assert(record[0] == 4u && record[3] == 1u && record[5] == 0x45u);
+        {
+            uint8_t positioned[8] = {4, 3, 0x70, 0x81, 0, 0x42, 4, 0};
+            assert(captive_cappo_placement_expire_on_map(positioned, module, table + 160u,
+                map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_UPDATED);
+            assert(positioned[3] == 1u && positioned[5] == 0x45u &&
+                   positioned[6] == 3u && map[196] == 0x80u);
+            positioned[0] = 62u;
+            positioned[3] = 0x81u;
+            positioned[5] = 0x42u;
+            positioned[6] = 4u;
+            map[254] = 0x80u;
+            assert(captive_cappo_placement_expire_on_map(positioned, module, table + 160u,
+                map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_DEFERRED);
+            map[254] = 0u;
+        }
         record[0] = 62u;
         record[5] = 0x42u;
         map[3u * 64u + 62u] = 0x80u;

@@ -49,7 +49,8 @@ def main():
     marker_end = grid_end + 2 * 256
     marked_end = marker_end + 2 * 256 * 3
     moving_end = marked_end + 3 * 4 * 128
-    for trial in range(moving_end + 512 + 1024):
+    marked_source_end = moving_end + 512 + 1024
+    for trial in range(marked_source_end + 3 * 4 * 256):
         record = bytearray((rng.randrange(1, 63), rng.randrange(1, 31), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256)))
@@ -110,6 +111,23 @@ def main():
             delta = (-64, -1, 64, 1)[direction]
             grid[origin] &= 0x7F
             grid[origin + delta] = 0x22 | (trial & 1)
+        if trial >= marked_source_end:
+            # A marked origin with a 70h record whose high bit skips 8933.
+            # Exercise each map offset, mode and nonmoving table selection.
+            case = trial - marked_source_end
+            mode = 1 + case // (4 * 256)
+            direction = (case // 256) % 4
+            offset = case % 256
+            record[0], record[1] = offset % 64, 4 + offset // 64
+            origin = record[1] * 64 + record[0]
+            delta = (-64, -1, 64, 1)[direction]
+            table = 0x0E3F * 16 + 0x9C0C
+            selector = next(i for i in range(16)
+                            if not module[table + 9 * direction + i] & 0x80)
+            record[2], record[3], record[5], record[6] = (
+                0x70, 0x80 | (offset & 0x7F), (direction << 6) | selector, 2)
+            grid = bytearray(2048)
+            grid[origin] = 0x80 | (offset & 0x7F)
         original = bytes(record)
         original_grid = bytes(grid)
         steps = StepRecords()

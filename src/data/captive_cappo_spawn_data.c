@@ -198,7 +198,9 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
         }
     } else {
         if (map[(size_t)record[1] * 64u + record[0]] & 0x80u) {
-            if (record[2] == 0x70u)
+            /* With the record's high bit set, 4E76 skips the external
+             * effect. The FE offset still has a separate continuation. */
+            if (record[2] == 0x70u && !(record[3] & 0x80u))
                 return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT);
             /* 4E76 returns for flagged records above 66h. At index FE,
              * 4EC4 clears the map marker before 4EA3 returns for 6Dh/6Eh. */
@@ -239,6 +241,25 @@ const char *captive_cappo_placement_reason_name(CaptivePlacementDeferredReason r
     return "unknown";
 }
 
+/* 501A appends a two-tick placement using the CAPPO data at A15E. */
+static void placement_append_redraw(CaptiveCappoPlacementSlots *slots,
+    const uint8_t *record, const uint8_t *module, size_t scratch) {
+    for (unsigned i = 0u; i < 32u; ++i) {
+        slots->cursor = (uint16_t)((slots->cursor + 8u) & 0xFFu);
+        uint8_t *next = slots->slots + slots->cursor;
+        if (!(next[1] & 0x80u)) continue;
+        next[0] = record[0];
+        next[1] = record[1];
+        next[2] = module[scratch + 1u];
+        next[3] = module[scratch + 2u];
+        next[4] = module[scratch + 3u];
+        next[5] = record[5];
+        next[6] = 2u;
+        next[7] = 0u;
+        break;
+    }
+}
+
 /* 4DF3/501A append a two-tick placement using the CAPPO data at A15E.
  * The rendering call at 4E54 has no map or slot effects. */
 static bool placement_pending_redraw(CaptiveCappoPlacementSlots *slots,
@@ -260,24 +281,36 @@ static bool placement_pending_redraw(CaptiveCappoPlacementSlots *slots,
     }
     --record[6];
     record[5] &= 0xEFu;
-    uint8_t flags = record[5], x = record[0], y = record[1];
-    for (unsigned i = 0u; i < 32u; ++i) {
-        slots->cursor = (uint16_t)((slots->cursor + 8u) & 0xFFu);
-        uint8_t *next = slots->slots + slots->cursor;
-        if (!(next[1] & 0x80u)) continue;
-        next[0] = x;
-        next[1] = y;
-        next[2] = module[scratch + 1u];
-        next[3] = module[scratch + 2u];
-        next[4] = module[scratch + 3u];
-        next[5] = flags;
-        next[6] = 2u;
-        next[7] = 0u;
-        break;
-    }
+    placement_append_redraw(slots, record, module, scratch);
     /* 4DF3 falls through 4E1D after the append. */
     record[0] = record[1] = 0xC0u;
     if (record[2] > 0x66u) record[3] &= 0x7Fu;
+    return true;
+}
+
+/* At offset FEh, 4EC4 clears the marker before 4EA3 redraws and
+ * appends a placement. This continuation needs the complete slot ring. */
+static bool placement_marked_origin_fe(CaptiveCappoPlacementSlots *slots,
+    size_t offset, const uint8_t *module, size_t size, uint8_t *map) {
+    const size_t table = 0x0E3Fu * 16u + 0x9C0Cu;
+    const size_t scratch = 0x0E3Fu * 16u + 0xA15Eu;
+    uint8_t *record = slots->slots + offset;
+    if (!module || size <= scratch + 3u || slots->cursor >= 256u ||
+        (slots->cursor & 7u) || record[0] >= 64u || record[1] >= 32u ||
+        record[2] != 0x70u || !(record[3] & 0x80u) ||
+        (record[5] & 0x10u) || record[6] == 1u) return false;
+    unsigned position = (unsigned)record[1] * 64u + record[0];
+    if ((position & 255u) != 0xFEu || !(map[position] & 0x80u)) return false;
+    unsigned flags = record[5];
+    unsigned index = 9u * (flags >> 6u) + (flags & 15u);
+    if (table + index >= size || (module[table + index] & 0x80u)) return false;
+    --record[6];
+    record[5] = (uint8_t)((flags & 0xE0u) | module[table + index]);
+    map[position] &= 0x7Fu;
+    record[6] = 1u;
+    placement_append_redraw(slots, record, module, scratch);
+    /* 4EB9 tail-calls 501A, leaving this slot for the next expiration. */
+    record[3] &= 0x7Fu;
     return true;
 }
 
@@ -299,6 +332,8 @@ bool captive_cappo_placement_expire_pass_detailed(CaptiveCappoPlacementSlots *sl
         if (placement_pending_redraw(&staged, offset, module, module_size,
                                      staged_map, dungeon_mode,
                                      records ? &staged_records : NULL))
+            continue;
+        if (placement_marked_origin_fe(&staged, offset, module, module_size, staged_map))
             continue;
         if (placement_expire_on_map(staged.slots + offset,
                 module, module_size, staged_map, sizeof(staged_map), dungeon_mode,

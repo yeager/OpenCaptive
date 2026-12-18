@@ -1870,3 +1870,25 @@ does not establish whether the occupants eventually move in the original game.
 The landing notice now offers recovery only when the current state permits it.
 An unavailable adjacent passage can also be reported without promising a
 return to orbit.
+
+### Marked origins in nonmoving placement updates
+
+The nonmoving 70h branch now advances on a marked origin when the record's
+high bit skips the external effect and the map offset is not FEh. The FEh
+continuation and records without the high bit remain deferred. The local
+placement-map oracle covers all 256 offsets in each direction and dungeon
+mode. It matched 10,945 supported updates overall without differences.
+
+The full slot pass also resolves the 70h marked FEh continuation. It clears
+the map marker, retains the current slot for its next expiration and appends
+the redraw placement through the ring cursor. The single-record API still
+defers this case because it cannot update the ring. The local
+`tools/verify_captive_marked_origin.py` compares 768 complete passes against
+CAPPO with drawing disabled. Build its shared library from
+`captive_cappo_spawn_data.c` and `captive_spawn_dispatch.c` with the project
+include directory. The comparison covers slots, cursor and map state.
+
+The current eight-seed audit recorded 80 save/load checks, 76 live setups,
+67 live returns and 9 direct returns. Two setups stopped at occupied goals
+and two at pending placement effects. Boundary recovery was available in
+76 cases. The audit covers Mission 0001 only.
