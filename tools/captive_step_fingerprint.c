@@ -47,6 +47,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (argc == 5 && (!strcmp(argv[1], "--setup-result") ||
+                      !strcmp(argv[1], "--landing-result") ||
                       !strcmp(argv[1], "--reentry-result"))) {
         bool reentry = !strcmp(argv[1], "--reentry-result");
         uint16_t params[3];
@@ -68,6 +69,9 @@ int main(int argc, char **argv) {
                                                (uint16_t)gs.party_y);
             gs.captive_runtime.return_clock.phase = continuation.return_phase;
             gs.captive_runtime.return_clock.countdown = continuation.countdown;
+        } else if (!strcmp(argv[1], "--landing-result")) {
+            if (!game_state_new_captive_mission_at_landing(
+                    &gs, 1, params[0], params[1], 2u, params[2])) return 2;
         } else {
             if (!game_state_new_captive_mission_at_landing(
                     &gs, 1, params[0], params[1], 2u, params[2])) return 2;
@@ -79,7 +83,10 @@ int main(int argc, char **argv) {
         for (unsigned i = 0u; i < sizeof(map); ++i)
             map[i] = gs.levels[0].cells[i / 64u][i % 64u].captive_code;
         sha256_digest(map, sizeof(map), digest);
-        printf("%d %d %u %u ", gs.party_x, gs.party_y, (unsigned)gs.party_dir, gs.captive_gm_cx);
+        if (!strcmp(argv[1], "--landing-result"))
+            printf("%d %d %u ", gs.captive_setup_x, gs.captive_setup_y, gs.captive_gm_cx);
+        else
+            printf("%d %d %u %u ", gs.party_x, gs.party_y, (unsigned)gs.party_dir, gs.captive_gm_cx);
         for (unsigned i = 0u; i < sizeof(digest); ++i) printf("%02x", digest[i]);
         printf(" %u %u\n", gs.captive_runtime.return_clock.phase,
                gs.captive_runtime.return_clock.countdown);

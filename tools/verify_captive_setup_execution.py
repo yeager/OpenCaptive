@@ -18,7 +18,9 @@ def main():
     parser.add_argument("gm", type=Path)
     parser.add_argument("cappo", type=Path)
     parser.add_argument("helper", type=Path)
-    parser.add_argument("--reentry", action="store_true", help="execute the 6500 reentry path")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--reentry", action="store_true", help="execute the 6500 reentry path")
+    mode.add_argument("--landing", action="store_true", help="execute the phase-one 54FD setup")
     parser.add_argument("params", nargs="+", type=int, help="AX BX DX, repeated per case")
     args = parser.parse_args()
     if len(args.params) % 3 or any(not 0 <= v <= 65535 for v in args.params):
@@ -76,7 +78,7 @@ def main():
             if ah == 0x4b:
                 params = struct.unpack("<4H", uc.mem_read(0x4f4, 8))
                 executions.append(params)
-                if params != (ax, bx, 2 if args.reentry else 0, dx):
+                if params != (ax, bx, 2 if args.reentry or args.landing else 0, dx):
                     raise ValueError("unexpected GM parameters")
                 work = generate(params)
                 for n in range(32):
@@ -103,7 +105,8 @@ def main():
 
         cpu.hook_add(UC_HOOK_INTR, dos)
         cpu.hook_add(UC_HOOK_CODE, skip_display)
-        cpu.emu_start(0x6500 if args.reentry else 0x4520, 0xff00, count=3_000_000)
+        cpu.emu_start(0x54fd if args.landing else 0x6500 if args.reentry else 0x4520,
+                      0xff00, count=3_000_000)
         if cpu.reg_read(UC_X86_REG_IP) != 0xff00 or len(executions) != 1:
             raise ValueError("CAPPO setup did not finish")
         pos = [int.from_bytes(cpu.mem_read(base + off, 2), "little")
@@ -111,10 +114,19 @@ def main():
         digest = hashlib.sha256(cpu.mem_read(base + 0x7cb3, 2048)).hexdigest()
         return_clock = [int.from_bytes(cpu.mem_read(base + off, 2), "little")
                         for off in (0x931e, 0x931c)]
-        expected = [*map(str, pos), "2" if args.reentry else "0", digest,
-                    *map(str, return_clock)]
+        if args.landing:
+            phase = int.from_bytes(cpu.mem_read(base + 0x8cfd, 2), "little")
+            if phase != 1:
+                raise ValueError("CAPPO did not retain the landing setup phase")
+            target = [int.from_bytes(cpu.mem_read(base + off, 2), "little")
+                      for off in (0x8cf5, 0x8cf7, 0x9320)]
+            expected = [*map(str, target), digest, *map(str, return_clock)]
+        else:
+            expected = [*map(str, pos), "2" if args.reentry else "0", digest,
+                        *map(str, return_clock)]
         native = subprocess.check_output(
-            [str(args.helper.resolve()), "--reentry-result" if args.reentry else "--setup-result",
+            [str(args.helper.resolve()), "--landing-result" if args.landing else
+             "--reentry-result" if args.reentry else "--setup-result",
              str(ax), str(bx), str(dx)],
             text=True).split()
         differences += native != expected

@@ -1140,6 +1140,14 @@ target alone cannot authorize return, including after a failed handoff or
 save/load. Other setup modes can have different transition events and remain
 unverified. Full campaign dispatch is still pending.
 
+The `--landing` mode of `tools/verify_captive_setup_execution.py` executes
+CAPPO's phase-one 54FD setup directly and runs local GM at its DOS EXEC
+boundary. It compares the copied 8CF5/8CF7 target, GM selector, map digest
+and return clock with the native landing state. Ten representative parameter
+sets and the locally blocked seed-47 route 12 matched. This confirms the
+generated target and initial map for those cases. It does not establish a
+valid walk to the target or the live campaign transition.
+
 `tools/verify_captive_navigation_arrival.py LOCAL_CAPPO_EXE NATIVE_LIBRARY`
 compares the gate and phase write against 1,000 local CPU cases. Build the
 library as described for the reentry verifier above.
