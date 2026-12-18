@@ -74,6 +74,26 @@ class LandingAuditTests(unittest.TestCase):
         self.assertIn('audit timed out: 1 1', output.getvalue())
         self.assertIn('no landing marker: 149', output.getvalue())
 
+    def test_abnormal_exit_and_conflicting_success_are_failures(self):
+        def run(command, **kwargs):
+            index = int(command[-1])
+            if index == 1:
+                return subprocess.CompletedProcess(command, -11,
+                    'Native point 1 route audit: no landing marker\n')
+            if index == 2:
+                return subprocess.CompletedProcess(command, 0,
+                    'Native point 2 route audit: no landing marker\n')
+            return subprocess.CompletedProcess(command, 1,
+                f'Native point {index} route audit: no landing marker\n')
+
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '1',
+                                        '--route', '2', '--route', '3']), \
+             patch('subprocess.run', side_effect=run), contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        self.assertIn('audit process failed: 2 1, 2', output.getvalue())
+        self.assertIn('no landing marker: 1', output.getvalue())
+
     def run_audit(self, check_saves, missing_save=False):
         directories = set()
 
@@ -87,7 +107,9 @@ class LandingAuditTests(unittest.TestCase):
                 self.assertTrue(os.path.isdir(directory))
                 directories.add(directory)
             if index == 1:
-                output = '' if missing_save else 'Native point 1 save/load round trip passed\n'
+                output = 'Native point 1 route check passed at (1,0)\n'
+                if not missing_save:
+                    output += 'Native point 1 save/load round trip passed\n'
                 return subprocess.CompletedProcess(command, 0, output)
             if index == 2:
                 return subprocess.CompletedProcess(command, 1,
@@ -144,7 +166,8 @@ class LandingAuditTests(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0, '')
             if index == 2:
                 return subprocess.CompletedProcess(command, 0,
-                    'Native point 2 setup walk: not applicable\n')
+                    'Native point 2 setup walk: not applicable\n'
+                    'Native point 2 route check passed at (1,0)\n')
             return subprocess.CompletedProcess(command, 1,
                 f'Native point {index} route audit: no landing marker\n')
 
@@ -155,6 +178,14 @@ class LandingAuditTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn('live setup walk not verified: 1 1', output.getvalue())
         self.assertIn('passed: 1 2', output.getvalue())
+
+    def test_empty_success_is_not_a_completed_route(self):
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '1']), \
+             patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0, '')), \
+             contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        self.assertIn('route completion not verified: 1 1', output.getvalue())
 
     def test_original_static_disconnection_remains_a_failed_audit(self):
         def run(command, **kwargs):

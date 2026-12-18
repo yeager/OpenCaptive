@@ -1591,6 +1591,10 @@ The landing audit distinguishes a deferred placement-clock pass from a pending
 group placement or other runtime event. A deferred pass remains a failed live
 setup check. The report retains the ring offset in the local process output.
 
+The audit also rejects abnormal process exits, contradictory success reports,
+and successful exits without the native route completion message. Missing
+landing markers are reported separately from failed live walks.
+
 For seed 65535 route 59, the local original comparison found 1,822 static
 reachable cells in both maps, zero graph differences, and an unreachable
 waypoint in both. The audit labels this case separately and still fails the

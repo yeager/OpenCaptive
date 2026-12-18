@@ -151,7 +151,11 @@ def audit_seed(args, seed):
             if no_setup_path and args.compare_static_original:
                 static_comparison = compare_static_original(args.compare_static_original, run.stdout)
                 emit(f"Route {index} static comparison: " + static_comparison)
-            if args.check_return and f"Native point {index} return walk failed" in lines:
+            failure_prefix = f"Native point {index} route audit: "
+            has_failure = any(line.startswith(failure_prefix) for line in lines)
+            if run.returncode not in (0, 1) or (run.returncode == 0 and has_failure):
+                reason = "audit process failed"
+            elif args.check_return and f"Native point {index} return walk failed" in lines:
                 reason = "phase-three return walk failed"
             elif args.check_setup and any(
                 line.startswith("Native live walk stopped at (") and line.endswith("result 1")
@@ -180,10 +184,17 @@ def audit_seed(args, seed):
                         reason = "live return not verified"
                     elif index not in boundary_recoveries:
                         reason = "boundary recovery not verified"
+                if reason == "passed" and not any(
+                    line.startswith(f"Native point {index} route check passed at (")
+                    for line in lines
+                ):
+                    reason = "route completion not verified"
             else:
                 prefix = f"Native point {index} route audit: "
                 reason = next((line[len(prefix):] for line in lines
                                if line.startswith(prefix)), "unclassified failure")
+                if reason == "passed":
+                    reason = "audit process failed"
             outcomes[reason].append(index)
     if seed is not None:
         emit(f"Navigation seed: {seed}")
