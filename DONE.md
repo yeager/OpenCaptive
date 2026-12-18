@@ -5523,3 +5523,7 @@ placement change. 158 passed and two stopped at flagged updates. Three
 redraw-only flagged countdown cases now advance natively. The local CAPPO
 oracle compared 3,456 such updates without differences, intercepting the
 redraw call. Routes 30/8 and 36/125 still require further placement support.
+
+Losing focus with a disk dialog open from the dungeon pause menu now preserves
+the paused state. The SDL flow checks cancellation, focus regain and reopening
+the dialog before saving and loading.

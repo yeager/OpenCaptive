@@ -10548,6 +10548,28 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 231u;
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 231u &&
                        captive_disk_dialog.open) {
+                SDL_Event lost = {0};
+                lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+                pushed = SDL_PushEvent(&lost);
+                if (pushed) captive_flow_check_stage = 310u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 310u &&
+                       native_navigation_focus_lost) {
+                if (captive_disk_dialog.open || gs.mode != STATE_PAUSE || !gs.paused ||
+                    gs.tick != captive_flow_focus_tick) {
+                    fprintf(stderr, "Native pause dialog focus cancellation failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                SDL_Event gained = {0};
+                gained.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
+                pushed = SDL_PushEvent(&gained);
+                if (pushed) captive_flow_check_stage = 311u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 311u &&
+                       !native_navigation_focus_lost && gs.mode == STATE_PAUSE) {
+                pushed = captive_flow_push_canvas_click(&renderer, 160.5f,
+                    (float)captive_pause_row_y(&gs, captive_pause_disk_first(&gs)) + 0.5f);
+                if (pushed) captive_flow_check_stage = 312u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 312u &&
+                       captive_disk_dialog.open) {
                 if (!captive_disk_dialog.saving || !gs.paused) { running = false; exit_status = 1; break; }
                 /* Never overwrite an existing save during the flow check. */
                 int slot = 0;
@@ -12038,7 +12060,7 @@ int main(int argc, char *argv[]) {
                 captive_disk_dialog.open = false;
                 captive_disk_dialog.confirm_overwrite = false;
                 captive_disk_wheel_remainder = 0.0f;
-                gs.paused = false;
+                gs.paused = gs.mode == STATE_PAUSE;
             }
 
             /* A native dungeon must stop immediately when its window loses
