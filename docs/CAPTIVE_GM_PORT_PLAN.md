@@ -2337,3 +2337,12 @@ Current-format save regression coverage now exercises all 24 iris indices.
 Each panel is saved after two inputs and the restored panel's response to
 each possible next input is compared with the original state. This checks
 persistence and continuation for those checkpoints using synthetic panels.
+
+### Sanitized native flow verification
+
+The Debug build with address and undefined-behavior sanitizers passed all
+88 CTest tests and the local native flow and transit-restart checks on
+macOS. The flow uses isolated temporary saves. To repeat it after building
+with `OPENCAPTIVE_SANITIZERS=ON`, run
+`ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 python3 tools/verify_captive_local_flow.py DATA_DIR BUILD_DIR --timeout 240`.
+This does not cover every generated landing route.
