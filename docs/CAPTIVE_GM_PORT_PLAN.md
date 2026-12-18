@@ -2047,3 +2047,13 @@ executable, the local data directory, and `--seed-range 32 63 --jobs 4
 Use `--summary` in place of `--json` for aggregate counts and the seed
 and route numbers of unresolved checks. The command retains the audit exit
 status.
+
+### Recovery from a damaged save preview
+
+Current checksummed saves can be loaded when only the optional preview
+signature is damaged. The preview remains unavailable until replaced by a
+new save. The loader still requires an intact payload checksum and an exact
+trailer size. Legacy saves retain their existing signature checks.
+
+The save tests cover recovery and payload corruption. The native SDL flow
+and transit restart checks also pass with the local data.

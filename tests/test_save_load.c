@@ -117,6 +117,33 @@ static void test_current_save_integrity(void) {
     assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
 }
 
+static void test_damaged_optional_preview(void) {
+    static GameState saved, loaded;
+    static CreatureList creatures, loaded_creatures;
+    static PuzzleList puzzles, loaded_puzzles;
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    saved.mode = STATE_HOLAMAP;
+    saved.gold = 42;
+    uint32_t pixel = 0xff123456u;
+    static uint32_t preview[SAVE_THUMB_PIXELS];
+    assert(save_game_with_thumbnail(&saved, &creatures, &puzzles, save_path, &pixel, 1, 1));
+    FILE *f = fopen(save_path, "r+b");
+    const long preview_size = 4L + SAVE_THUMB_PIXELS * 4L;
+    assert(f && fseek(f, -preview_size, SEEK_END) == 0);
+    assert(fputc('X', f) == 'X' && fclose(f) == 0);
+    /* The preview is unusable, but the verified gameplay payload survives. */
+    assert(!save_read_thumbnail(save_path, preview));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.gold == 42 && loaded.mode == STATE_HOLAMAP);
+    assert(save_game_is_captive(save_path));
+    /* A damaged payload must still fail even with a full-size preview. */
+    f = fopen(save_path, "r+b");
+    assert(f && fseek(f, 13 * 4, SEEK_SET) == 0);
+    assert(fputc(43, f) == 43 && fclose(f) == 0);
+    assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.gold == 42);
+}
+
 
 static void test_current_dungeon_checkpoint_damage(void) {
     static GameState saved, target, original;
@@ -2907,6 +2934,7 @@ int main(void) {
     test_turn_clears_camera_preview();
     test_live_passage_cell_round_trip();
     test_current_save_integrity();
+    test_damaged_optional_preview();
     test_current_dungeon_checkpoint_damage();
     test_dungeon_runtime_round_trip();
     test_captive_waypoint_round_trip();

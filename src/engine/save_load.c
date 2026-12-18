@@ -191,8 +191,9 @@ static bool verify_save_payload_crc(FILE *f) {
         long footer_end = end - (preview ? SAVE_THUMB_BLOCK_SIZE : 0L);
         uint32_t magic, stored, actual;
         if (footer_end < SAVE_INTEGRITY_SIZE) continue;
-        if (preview && (fseek(f, footer_end, SEEK_SET) != 0 ||
-            !read_u32_le(f, &magic) || magic != SAVE_THUMB_MAGIC)) continue;
+        /* A damaged optional preview must not invalidate an intact,
+         * checksummed payload. The loader still requires the exact trailer
+         * size and validates the payload layout independently. */
         if (fseek(f, footer_end - SAVE_INTEGRITY_SIZE, SEEK_SET) != 0 ||
             !read_u32_le(f, &magic) || magic != SAVE_INTEGRITY_MAGIC ||
             !read_u32_le(f, &stored) ||
@@ -1954,7 +1955,8 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         long thumb_offset = payload_end + state_size + state_growth +
                             (hdr.version == SAVE_VERSION ? SAVE_INTEGRITY_SIZE : 0L);
         if (fseek(f, thumb_offset, SEEK_SET) != 0 ||
-            !read_u32_le(f, &thumb_magic) || thumb_magic != SAVE_THUMB_MAGIC) {
+            !read_u32_le(f, &thumb_magic) ||
+            (thumb_magic != SAVE_THUMB_MAGIC && hdr.version != SAVE_VERSION)) {
             LOAD_FAIL();
         }
     }
