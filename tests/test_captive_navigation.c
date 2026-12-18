@@ -190,6 +190,15 @@ static void test_return_dispatch_boundaries(void) {
     assert(captive_navigation_return_dispatch(&points, &state) == CAPTIVE_RETURN_WAIT);
     assert(state.result == 2u);
     state = (CaptiveNavigationReturnState){
+        .dirty = 0xffu, .phase = 3u, .return_phase = 2u, .selector = 1u,
+        .special_counter = UINT16_MAX, .point_index = 1u, .marked_count = 9u,
+        .seed = 123u
+    };
+    assert(captive_navigation_return_dispatch(&points, &state) == CAPTIVE_RETURN_WAIT);
+    assert(state.dirty == 0xffu && !state.special_counter && state.result == 2u);
+    assert(state.seed == 123u && state.marked_count == 10u &&
+           (points.metadata_a[0].flags & 2u));
+    state = (CaptiveNavigationReturnState){
         .dirty = 1u, .phase = 3u, .return_phase = 2u
     };
     assert(captive_navigation_return_dispatch(&points, &state) == CAPTIVE_RETURN_REENTER);

@@ -4132,3 +4132,7 @@ Use repeated `--route` options to rerun selected routes without scanning all
 150. Combine with `--seed` and `--explain-setup` to report the stopped
 position, tick and pending ring offset. A selected-route pass covers only the
 specified routes and seeds. Run the full audit before claiming campaign coverage.
+
+The native return dispatcher commits the WAIT result after a counter wraps.
+A regression check verifies that the map markers and counters are retained
+without advancing the seed or entering a new map.

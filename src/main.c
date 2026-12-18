@@ -2701,7 +2701,9 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
         gs->captive_runtime.special_counter = state.special_counter;
         return true;
     }
-    if (boundary == CAPTIVE_RETURN_RESET) {
+    /* WAIT is also a committed dispatcher result. A wrapped counter can
+     * reach it without advancing the seed or entering a new map. */
+    if (boundary == CAPTIVE_RETURN_RESET || boundary == CAPTIVE_RETURN_WAIT) {
         uint16_t map_seed = gs->captive_navigation_snapshot.valid
             ? gs->captive_navigation_snapshot.map_seed : (uint16_t)gs->mission_seed;
         CaptiveNavigationPointSnapshot snapshot;
@@ -4925,6 +4927,37 @@ static bool captive_check_native_carving(const GameState *gs,
                                                         special->captive_runtime.navigation_dirty == 0u &&
                                                         !captive_edge_recovery;
                                                 captive_holamap.navigation_points = saved_points;
+                                            }
+                                            if (ok) {
+                                                /* A wrapped counter produces WAIT without a
+                                                 * seed advance. Commit its dispatcher state. */
+                                                Holamap saved_map = captive_holamap;
+                                                *special = *probe;
+                                                special->captive_gm_cx = 1u;
+                                                special->captive_runtime.navigation_dirty = 0xffu;
+                                                special->captive_runtime.special_counter = UINT16_MAX;
+                                                special->captive_runtime.return_clock.phase = 2u;
+                                                special->captive_marked_count = 9u;
+                                                CaptiveNavigationPointSets expected_points = saved_map.navigation_points;
+                                                CaptiveNavigationReturnState expected = {
+                                                    .dirty = 0xffu, .phase = 3u, .return_phase = 2u,
+                                                    .selector = 1u, .special_counter = UINT16_MAX,
+                                                    .point_index = special->captive_route_index,
+                                                    .marked_count = 9u, .seed = (uint16_t)special->mission_seed
+                                                };
+                                                bool entered = false;
+                                                ok = captive_navigation_return_dispatch(&expected_points, &expected) ==
+                                                    CAPTIVE_RETURN_WAIT &&
+                                                    captive_native_dispatch_special(special, &reentered_actors,
+                                                        &reentered_puzzles, NULL, &entered) && !entered &&
+                                                    special->mission_seed == expected.seed &&
+                                                    special->captive_marked_count == expected.marked_count &&
+                                                    special->captive_runtime.special_counter == expected.special_counter &&
+                                                    special->captive_runtime.navigation_dirty == expected.dirty &&
+                                                    special->captive_runtime.return_result == expected.result &&
+                                                    memcmp(&captive_holamap.navigation_points, &expected_points,
+                                                        sizeof(expected_points)) == 0;
+                                                captive_holamap = saved_map;
                                             }
                                             if (ok) {
                                                 /* A nonzero selector advances the seed at the
