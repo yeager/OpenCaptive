@@ -2489,7 +2489,14 @@ static bool captive_native_setup_route_valid(const GameState *gs) {
     if (!gs->captive_route_index && gs->captive_gm_cx == 1u) {
         /* The generated base retains its original seed even when the
          * navigation seed advances during a special return. */
-        return gs->captive_gm_ax == (uint16_t)(gs->captive_gm_dx * 11u + 10u);
+        CaptiveNavigationPointSets points;
+        bool have_points = gs->captive_navigation_snapshot.valid
+            ? captive_navigation_points_restore(&gs->captive_navigation_snapshot,
+                captive_navigation_displacements, &points)
+            : captive_navigation_points_generate((uint16_t)gs->mission_seed,
+                captive_navigation_displacements, &points);
+        return have_points && points.reserved_valid &&
+            gs->captive_gm_ax == (uint16_t)(gs->captive_gm_dx * 11u + 10u);
     }
     CaptiveNavigationPointSets points;
     CaptiveNavigationGmHandoff handoff = {gs->captive_gm_ax, gs->captive_gm_bx,
@@ -2526,8 +2533,10 @@ static bool captive_can_abandon_dungeon(const GameState *gs) {
 static bool captive_can_abandon_to_map(const GameState *gs) {
     return gs && gs->game_type == GAME_CAPTIVE && !captive_live_session_active &&
         gs->num_levels == 1 && gs->current_level == 0 &&
-        gs->captive_route_index != 0u && !captive_can_abandon_dungeon(gs) &&
-        (gs->captive_gm_cx == 0u || gs->captive_gm_cx == 2u || gs->captive_gm_cx == 6u) &&
+        !captive_can_abandon_dungeon(gs) &&
+        ((gs->captive_route_index == 0u && gs->captive_gm_cx == 1u) ||
+         (gs->captive_route_index != 0u &&
+          (gs->captive_gm_cx == 0u || gs->captive_gm_cx == 2u || gs->captive_gm_cx == 6u))) &&
         captive_native_setup_route_valid(gs);
 }
 
@@ -4288,6 +4297,15 @@ static bool captive_native_route_check(GameState *gs,
                 reserved_ok = reserved_ok && moved && captive_abandon_dungeon_to_orbit(&check->game) &&
                     check->game.mode == STATE_ORBIT && !check->game.paused &&
                     captive_route_check_abandoned_orbit_save(&check->game, 0u);
+                if (reserved_ok) {
+                    check->game.mode = STATE_PAUSE;
+                    check->game.paused = true;
+                    check->game.captive_saved_orbit_valid = 0u;
+                    reserved_ok = captive_can_abandon_to_map(&check->game) &&
+                        captive_abandon_dungeon_to_map(&check->game, &check->actors,
+                            &check->puzzles, &check->map) &&
+                        check->game.mode == STATE_HOLAMAP && !check->game.num_levels;
+                }
             }
             if (!reserved_ok) fprintf(stderr, "Reserved landing check failed: %s\n",
                 failure ? failure : "state or save validation");
