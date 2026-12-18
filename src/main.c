@@ -1756,6 +1756,18 @@ static void show_missing_data_dialog(const char *data_path) {
     show_missing_data_dialog_diag(data_path, -1);
 }
 
+/* A valid archive inventory alone does not guarantee that the native
+ * runtime tables were decoded. Keep the launcher open if initialization
+ * would leave navigation or player energy unavailable. */
+static bool captive_native_data_ready(SDL_Window *window) {
+    if (captive_starting_energy_valid && captive_navigation_points_valid &&
+        captive_transit_tables_valid) return true;
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Captive native data unavailable",
+        "The native navigation or starting-state data could not be decoded. "
+        "Check the configured local Captive game data and try again.", window);
+    return false;
+}
+
 static bool load_intro_anm(const DataVFS *vfs, ANMAnimation *anim) {
     size_t size;
     uint8_t *data = vfs_find_sha256(vfs,
@@ -13248,12 +13260,13 @@ int main(int argc, char *argv[]) {
                              * validation fails; the loader clears any cached
                              * values before attempting to read CAPPO.EXE. */
                             captive_load_navigation_points(&vfs);
-                            captive_init_native_state(&gs);
-                            gs.config = config;
                             if (!validate_data_path(&vfs)) {
                                 show_missing_data_dialog(config.data_path);
                                 break;
                             }
+                            if (!captive_native_data_ready(renderer.window)) break;
+                            captive_init_native_state(&gs);
+                            gs.config = config;
                             /* Starting from mission 1 resets the holomap
                              * view after binding its decoded points. */
                             captive_reset_session_presentation();
@@ -13318,6 +13331,7 @@ int main(int argc, char *argv[]) {
                                 show_missing_data_dialog_diag(config.data_path, vfs.num_zips);
                                 break;
                             }
+                            if (!captive_native_data_ready(renderer.window)) break;
                             textures_loaded = reload_captive_assets(&atlas, &vfs, &hud_bg, &shop_bg);
                             if (!textures_loaded) {
                                 show_missing_data_dialog_diag(config.data_path, vfs.num_zips);

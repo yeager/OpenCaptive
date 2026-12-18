@@ -1974,3 +1974,10 @@ the selected audit seed.
 Reserved landing and alternate setup phases also use the native pause and
 disk controls. The local route check exercises the reserved handoff's pause
 rows and verifies the alternate setup is recognized.
+
+### Native startup data validation
+
+New and continued native sessions now check that the navigation, transit and
+starting-state tables decoded successfully after validating the local data
+inventory. A decoding failure leaves the launcher open with a diagnostic.
+New-session state is initialized only after these checks pass.
