@@ -2332,3 +2332,8 @@ Reveal saves now verify that the stored interpolation can originate from
 an integer map position with the original step calculation. A trajectory
 that merely ends near the selected point is insufficient. Tests cover
 generated checkpoints and a modified fractional step.
+
+Current-format save regression coverage now exercises all 24 iris indices.
+Each panel is saved after two inputs and the restored panel's response to
+each possible next input is compared with the original state. This checks
+persistence and continuation for those checkpoints using synthetic panels.
