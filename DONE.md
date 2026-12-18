@@ -5596,3 +5596,8 @@ position, heading and map view before continuing to the next landing.
 Failed setup handoffs now stop processing the old waypoint immediately.
 The first-base check verifies that an item on the waypoint remains there
 after a rejected handoff and that the party can retry from the waypoint.
+
+Pause recovery now validates the generator handoff before offering an
+abandon action. An isolated landing with an unusable orbit token returns to
+the holomap, retaining the current navigation flags. The boundary check
+exercises this fallback and rejects a corrupted handoff.

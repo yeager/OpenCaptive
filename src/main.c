@@ -2135,6 +2135,9 @@ static CaptiveLandingStatus captive_native_landing_status(
     return CAPTIVE_LAND_READY;
 }
 
+static bool captive_native_setup_route_valid(const GameState *gs);
+static bool captive_can_abandon_dungeon(const GameState *gs);
+
 static bool captive_can_recover_landing(const GameState *gs) {
     return captive_isolated_landing && gs && gs->game_type == GAME_CAPTIVE &&
         !captive_live_session_active && gs->num_levels == 1 &&
@@ -2143,7 +2146,8 @@ static bool captive_can_recover_landing(const GameState *gs) {
         (captive_edge_recovery
             ? gs->party_y == 0 && gs->party_dir == DIR_NORTH &&
               gs->party_x == gs->captive_return_target
-            : game_state_captive_near_landing(gs));
+            : game_state_captive_near_landing(gs)) &&
+        captive_native_setup_route_valid(gs);
 }
 
 /* Route zero is the reserved destination when the GM selector is one. */
@@ -2431,13 +2435,20 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
 
 static bool captive_recover_isolated_landing(GameState *gs) {
     if (!captive_can_recover_landing(gs)) return false;
-    bool orbit_available = captive_isolated_orbit_available;
+    bool orbit_available = captive_isolated_orbit_available && captive_can_abandon_dungeon(gs);
+    if (!orbit_available && captive_holamap.navigation_points_valid) {
+        uint16_t map_seed = gs->captive_navigation_snapshot.valid
+            ? gs->captive_navigation_snapshot.map_seed : (uint16_t)gs->mission_seed;
+        if (!captive_navigation_points_capture(&gs->captive_navigation_snapshot, map_seed,
+                &captive_holamap.navigation_points)) return false;
+    }
     captive_isolated_landing = false;
     captive_isolated_orbit_available = false;
     captive_edge_recovery = false;
     captive_event_pause = false;
     gs->paused = false;
     if (orbit_available) {
+        captive_native_flight = gs->captive_saved_orbit;
         captive_native_flight_active = false;
         captive_orbit_arrived = true;
         captive_holamap.flight_target_index = captive_native_flight.route_index;
@@ -2529,7 +2540,8 @@ static bool captive_can_abandon_dungeon(const GameState *gs) {
         !captive_navigation_flight_matches_points(flight, &captive_holamap.navigation_points) ||
         !captive_navigation_flight_matches_target(flight, captive_transit_tables.orbit_table))
         return false;
-    return flight->route_index != 0u || gs->captive_gm_cx == 1u;
+    return (flight->route_index != 0u || gs->captive_gm_cx == 1u) &&
+        captive_native_setup_route_valid(gs);
 }
 
 /* A dungeon can have a verified route even when its orbit token is absent
@@ -2611,7 +2623,8 @@ static const char *pause_option_label(const GameState *gs, int row) {
         case 2: return _("QUIT");
         case 3:
             if (captive_can_recover_landing(gs))
-                return captive_isolated_orbit_available ? _("RETURN TO ORBIT") : _("RETURN TO HOLOMAP");
+                return captive_isolated_orbit_available && captive_can_abandon_dungeon(gs)
+                    ? _("RETURN TO ORBIT") : _("RETURN TO HOLOMAP");
             if (captive_can_abandon_to_map(gs)) return _("ABANDON TO HOLOMAP");
             return gs && gs->captive_gm_cx == 2u ? _("ABANDON LANDING") : _("ABANDON DUNGEON");
         default: return "";
@@ -2675,8 +2688,7 @@ static bool captive_native_retarget_orbit(GameState *gs) {
 }
 
 static bool captive_abandon_dungeon_to_orbit(GameState *gs) {
-    if (!captive_can_abandon_dungeon(gs) || gs->mode != STATE_PAUSE ||
-        !captive_native_setup_route_valid(gs)) return false;
+    if (!captive_can_abandon_dungeon(gs) || gs->mode != STATE_PAUSE) return false;
     captive_native_flight = gs->captive_saved_orbit;
     captive_native_flight_active = false;
     captive_orbit_arrived = true;
@@ -3661,6 +3673,53 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
     bool ok = captive_can_recover_landing(probe) && captive_edge_recovery &&
         probe->captive_runtime.navigation_dirty == 0xffu;
     if (ok) {
+        probe->captive_gm_ax ^= 1u;
+        ok = !captive_can_recover_landing(probe) &&
+            !captive_can_abandon_dungeon(probe) && !captive_can_abandon_to_map(probe);
+        probe->captive_gm_ax ^= 1u;
+    }
+    if (ok) {
+        GameState *fallback = malloc(sizeof(*fallback));
+        ok = fallback != NULL;
+        if (fallback) {
+            *fallback = *probe;
+            fallback->mode = STATE_PAUSE;
+            fallback->paused = true;
+            fallback->captive_saved_orbit_valid = 0u;
+            Holamap map_before = captive_holamap;
+            CaptiveNavigationFlight flight_before = captive_native_flight;
+            bool active_before = captive_native_flight_active;
+            bool arrived_before = captive_orbit_arrived;
+            bool isolated_before = captive_isolated_landing;
+            bool orbit_before = captive_isolated_orbit_available;
+            bool edge_before = captive_edge_recovery;
+            uint64_t generation_before = captive_input_reset_generation;
+            CaptiveNavigationPointSnapshot expected;
+            bool captured = captive_navigation_points_capture(&expected,
+                fallback->captive_navigation_snapshot.valid
+                    ? fallback->captive_navigation_snapshot.map_seed : (uint16_t)fallback->mission_seed,
+                &map_before.navigation_points);
+            captive_isolated_orbit_available = true;
+            ok = captured && captive_recover_isolated_landing(fallback) &&
+                fallback->mode == STATE_HOLAMAP && !fallback->num_levels &&
+                fallback->captive_navigation_snapshot.valid &&
+                fallback->captive_navigation_snapshot.map_seed == expected.map_seed &&
+                memcmp(fallback->captive_navigation_snapshot.flags, expected.flags,
+                    sizeof(expected.flags)) == 0 &&
+                captive_holamap.navigation_points_valid &&
+                captive_holamap.seed == fallback->mission_seed;
+            captive_holamap = map_before;
+            captive_native_flight = flight_before;
+            captive_native_flight_active = active_before;
+            captive_orbit_arrived = arrived_before;
+            captive_isolated_landing = isolated_before;
+            captive_isolated_orbit_available = orbit_before;
+            captive_edge_recovery = edge_before;
+            captive_input_reset_generation = generation_before;
+            free(fallback);
+        }
+    }
+    if (ok) {
         probe->mode = STATE_PAUSE;
         probe->paused = true;
         ok = captive_recover_isolated_landing(probe) && probe->mode == STATE_ORBIT &&
@@ -4342,6 +4401,12 @@ static bool captive_native_route_check(GameState *gs,
                 reserved_ok = captive_can_abandon_dungeon(&check->game) &&
                     captive_native_setup_route_valid(&check->game) &&
                     captive_native_flight.active && captive_native_flight.route_index == 0u;
+                /* A valid orbit token alone cannot authorize abandoning a
+                 * dungeon whose generator handoff fails validation. */
+                check->game.captive_gm_ax ^= 1u;
+                reserved_ok = reserved_ok && !captive_can_abandon_dungeon(&check->game) &&
+                    !captive_can_abandon_to_map(&check->game);
+                check->game.captive_gm_ax ^= 1u;
                 static const int dx[] = {0, 1, 0, -1}, dy[] = {1, 0, -1, 0};
                 bool moved = false;
                 for (unsigned d = 0u; reserved_ok && !moved && d < 4u; ++d)
