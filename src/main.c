@@ -4283,8 +4283,12 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         gs->captive_setup_x < 0 || gs->captive_setup_x >= MAP_WIDTH ||
         gs->captive_setup_y < 0 || gs->captive_setup_y >= MAP_HEIGHT) return false;
     bool starts_at_handoff = game_state_captive_setup_pending(gs);
-    if (!starts_at_handoff && getenv("OPEN_CAPTIVE_VERIFY_LIVE_WALK") && getenv("OPEN_CAPTIVE_VERIFY_INTERIOR_WALK") &&
-        !captive_check_interior_walk(gs, actors)) return false;
+    if (!starts_at_handoff && getenv("OPEN_CAPTIVE_VERIFY_LIVE_WALK") &&
+        getenv("OPEN_CAPTIVE_VERIFY_INTERIOR_WALK") &&
+        !captive_check_interior_walk(gs, actors)) {
+        fprintf(stderr, "Native point %u interior walk failed\n", gs->captive_route_index);
+        return false;
+    }
     GameState *walk = malloc(sizeof(*walk));
     if (!walk) return false;
     *walk = *gs;

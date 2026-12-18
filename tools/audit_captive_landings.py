@@ -346,12 +346,16 @@ def audit_seed(args, seed):
                 emit(f"Route {index} static comparison: " + static_comparison)
             failure_prefix = f"Native point {index} route audit: "
             has_failure = any(line.startswith(failure_prefix) for line in lines)
+            placement_pass = any(line.startswith(("Pending placement pass at ring offset ",
+                                                    "Native live event: placement=1 "))
+                                 for line in lines)
             if run.returncode not in (0, 1) or (run.returncode == 0 and has_failure):
                 reason = "audit process failed"
             elif args.check_return and f"Native point {index} return walk failed" in lines:
                 reason = "phase-three return walk failed"
             elif args.check_interior and f"Native point {index} interior walk failed" in lines:
-                reason = "live interior walk failed"
+                reason = ("live interior stopped at pending placement pass" if placement_pass
+                          else "live interior walk failed")
             elif args.check_setup and has_failure and any(
                 line.startswith("Pending placement pass at ring offset ") for line in lines):
                 reason = "live setup stopped at pending placement pass"
@@ -368,9 +372,6 @@ def audit_seed(args, seed):
                 for line in lines):
                 placement = any(line.startswith("Pending group ") and
                     re.search(r"\bwrites=[1-9][0-9]*\b", line) for line in lines)
-                placement_pass = any(line.startswith(("Pending placement pass at ring offset ",
-                                                      "Native live event: placement=1 "))
-                                     for line in lines)
                 reason = ("live setup stopped at pending placement pass" if placement_pass else
                           "live setup stopped at pending placement" if placement else
                           "live setup stopped at pending event")

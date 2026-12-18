@@ -2402,3 +2402,11 @@ The optional `--library` mode of
 native passes against local CAPPO across map positions and directions.
 Several observed campaign stops involve 69h records or occupied passages
 and remain unresolved.
+
+### Interior audit failure attribution
+
+The landing audit now distinguishes a placement pass that interrupts the
+sustained interior walk from one that interrupts the setup walk. For seed 2,
+route 30, setup without the interior check reached the waypoint in 53 steps.
+The sustained interior check stopped at tick 60 on a pending placement pass.
+The original continuation for this occupied source still needs implementation.

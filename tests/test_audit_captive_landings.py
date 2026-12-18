@@ -16,6 +16,20 @@ COMPARE = AUDIT.__globals__['compare_static_original']
 
 
 class LandingAuditTests(unittest.TestCase):
+    def test_interior_placement_failure_is_reported_at_the_right_stage(self):
+        result = subprocess.CompletedProcess([], 1,
+            'Native live walk stopped at (2,3), tick 4, result 1\n'
+            'Native live event: placement=1 offset=16 reason=source marker\n'
+            'Native point 7 interior walk failed\n'
+            'Native point 7 route audit: setup walk failed\n')
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',
+                '--check-setup', '--check-interior', '--json']), \
+             patch('subprocess.run', return_value=result), contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        self.assertEqual(json.loads(output.getvalue())['seeds'][0]['outcomes'],
+                         {'live interior stopped at pending placement pass': [7]})
+
     def test_required_landing_cannot_pass_as_an_unmarked_route(self):
         result = subprocess.CompletedProcess([], 1,
             'Native point 7 route audit: no landing marker\n')
