@@ -2327,3 +2327,8 @@ and whether the party occupies the target. For routes 10/42 and 24/57
 the moved slot uses selector zero and the party is at the target.
 The other six routes have the party at the source. Potential matches
 are reported without assuming that every record is active.
+
+Reveal saves now verify that the stored interpolation can originate from
+an integer map position with the original step calculation. A trajectory
+that merely ends near the selected point is insufficient. Tests cover
+generated checkpoints and a modified fractional step.

@@ -2470,7 +2470,7 @@ static bool captive_saved_reveal_valid(const GameState *gs) {
         target = points.set_a[index - 1u];
     else if (index)
         target = points.set_b[index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u];
-    return captive_navigation_reveal_matches_target(&gs->captive_saved_reveal,
+    return captive_navigation_reveal_reachable(&gs->captive_saved_reveal,
         (uint16_t)target.x, (uint16_t)target.y);
 }
 

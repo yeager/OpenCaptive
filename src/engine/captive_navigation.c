@@ -53,6 +53,26 @@ bool captive_navigation_reveal_matches_target(const CaptiveNavigationReveal *r,
            (y_unit ? ay == 0u : ay <= 0x8000u);
 }
 
+bool captive_navigation_reveal_reachable(const CaptiveNavigationReveal *r,
+    uint16_t target_x, uint16_t target_y) {
+    if (!captive_navigation_reveal_matches_target(r, target_x, target_y)) return false;
+    /* A checkpoint stores the remaining distance, but not the original
+     * distance. Recover possible integer starts using the same wrapping
+     * arithmetic as the animation, then reproduce the original step vector. */
+    for (uint32_t distance = r->remaining; distance <= 0x8000u; ++distance) {
+        uint32_t elapsed = distance - r->remaining;
+        uint32_t start_x = r->x + r->step_x * elapsed;
+        uint32_t start_y = r->y + r->step_y * elapsed;
+        if ((start_x | start_y) & 0xffffu) continue;
+        CaptiveNavigationReveal initial;
+        captive_navigation_reveal_start(&initial, (uint16_t)(start_x >> 16u),
+            (uint16_t)(start_y >> 16u), target_x, target_y);
+        if (initial.remaining == distance && initial.step_x == r->step_x &&
+            initial.step_y == r->step_y) return true;
+    }
+    return false;
+}
+
 bool captive_navigation_reveal_tick(CaptiveNavigationReveal *reveal) {
     if (!reveal || !reveal->active) return false;
     for (unsigned i = 0; i < 30u; ++i) {
