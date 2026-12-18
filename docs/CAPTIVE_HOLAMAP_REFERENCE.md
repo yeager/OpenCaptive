@@ -1447,3 +1447,24 @@ iris transition and a playable route around this occupant remain unverified.
 The local CAPPO instruction comparison also checks 384 iris step-classifier
 cases across directions, modes and marker states. This comparison covers the
 classifier alone and does not establish how opening an iris changes CAPPO's map.
+
+### Iris interaction and movement evidence
+
+The local iris press oracle now checks the entire synthetic map after each
+press, including the redraw lookup. Across 24,576 transitions it found no map
+byte changes. The native panel state likewise leaves the cell code and marker
+unchanged.
+
+`tools/verify_captive_iris_passage.py LOCAL_CAPPO_EXE` checks the player
+movement continuation with synthetic iris cells in three dungeon modes, four
+directions and both marker states. All 48 cases return zero through the blocked
+interaction branch. Presentation calls are intercepted, so the check does not
+establish their effects in a live session.
+
+The current native first-base walkthrough treats an opened panel as passable.
+That behavior remains a compatibility assumption and conflicts with the
+isolated movement gate above. Removing the bypass made the native first-base
+waypoint unreachable in the route audit. The next verification must establish
+the live interaction or map transition that permits reaching the waypoint
+before replacing the walkthrough. The passing walkthrough alone cannot prove
+original campaign parity.

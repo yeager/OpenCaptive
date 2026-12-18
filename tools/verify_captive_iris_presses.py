@@ -65,8 +65,13 @@ def main():
         opened.append(True)
         uc.emu_stop()
 
-    cpu.hook_add(UC_HOOK_CODE, redraw, begin=0x174E4, end=0x174E4)
-    record_address = 0x1E3F0 + 0x6000
+    # Execute the redraw's map lookup before stopping. The lookup must leave
+    # the dungeon map unchanged even when the iris reaches its open state.
+    cpu.hook_add(UC_HOOK_CODE, redraw, begin=0x174E7, end=0x174E7)
+    data = 0x1E3F0
+    record_address = data + 0x6000
+    map_address = data + 0x7CB3
+    map_checks = 0
     corners = ((70, 80), (136, 80), (70, 145), (136, 145))
     compared = 0
     reopened_compared = 0
@@ -77,6 +82,14 @@ def main():
             if not restore(ctypes.byref(cell), initial, False):
                 raise SystemExit("Native initial record rejected")
             cpu.mem_write(record_address, initial.to_bytes(2, "little"))
+            # Use synthetic map bytes, including both marker states. No
+            # original map data is written to disk.
+            map_bytes = bytearray((i * 37 + index) & 0xFF for i in range(2048))
+            map_bytes[21 * 64 + 22] = 0x44 | ((index & 1) << 7)
+            cpu.mem_write(map_address, bytes(map_bytes))
+            cpu.mem_write(data + 0x5E95, bytes((22, 21)))
+            cell.captive_code = 0x44
+            cell.flags = (index & 1) << 7
             for corner in inputs:
                 x, y = corners[corner]
                 opened.clear()
@@ -88,11 +101,16 @@ def main():
                 cpu.emu_start(0x17A5A, 0x17000, count=300)
                 if not opened and cpu.reg_read(UC_X86_REG_IP) != 0x7000:
                     raise SystemExit("CAPPO press did not return")
+                if bytes(cpu.mem_read(map_address, len(map_bytes))) != map_bytes:
+                    raise SystemExit(f"CAPPO changed the map at iris index {index}")
+                map_checks += 1
                 word = int.from_bytes(cpu.mem_read(record_address, 2), "little")
                 expected_cell = MapCell()
                 if not restore(ctypes.byref(expected_cell), word, bool(opened)):
                     raise SystemExit("CAPPO produced an invalid iris record")
                 accepted = press(ctypes.byref(cell), corner)
+                if cell.captive_code != 0x44 or cell.flags != (index & 1) << 7:
+                    raise SystemExit(f"Native iris changed map bytes at index {index}")
                 if accepted != (bool(opened) or bool((word >> 8) & 15)):
                     raise SystemExit(f"Iris acceptance mismatch at index {index}, input {inputs}")
                 if (cell.type != expected_cell.type or
@@ -126,7 +144,7 @@ def main():
                         reopened_compared += 1
                     break
     print(f"Native iris press transitions compared={compared}, "
-          f"open follow-ups={reopened_compared}, differences=0")
+          f"open follow-ups={reopened_compared}, map checks={map_checks}, differences=0")
 
 
 if __name__ == "__main__":
