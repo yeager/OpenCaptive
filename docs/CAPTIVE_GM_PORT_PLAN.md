@@ -2025,3 +2025,21 @@ and octave registers. The driver frequency table contains values wider than
 the OPL frequency register and cannot be indexed directly as MIDI notes.
 Unit tests check the resulting pitches across octaves. Native Captive music
 remains disabled pending listening verification of the full mix.
+
+### Landing audit, seeds 32–63
+
+The local Mission 0001 audit examined 4,800 routes across 32 seeds.
+Of these, 4,480 had no landing marker. All 320 marked routes passed
+save/load checks. Of those routes, 312 passed live setup and boundary
+recovery checks, with 268 live returns and 44 direct returns. No edge
+roundtrip mismatches were reported.
+
+Eight routes remain unresolved. Two failed the static setup walk (seeds
+36 and 47), three could not reach a setup waypoint (49, 52 and 54), and
+three stopped at a pending placement pass (51, 52 and 58). The audit
+exited with status 1. These results cover the sampled seeds and Mission
+0001 only and do not establish full campaign playability.
+
+Reproduce locally with `tools/audit_captive_landings.py`, the native
+executable, the local data directory, and `--seed-range 32 63 --jobs 4
+--check-saves --check-return --json`. Keep reports and original data local.
