@@ -2298,6 +2298,9 @@ static void captive_native_update_camera(GameState *gs, uint16_t view_frame) {
 /* A click on the cell ahead can request the same north-edge recovery as Enter.
  * Hit testing must leave the runtime untouched. */
 static bool captive_front_interaction_at(const GameState *gs, int x, int y) {
+    int camera_x, camera_y;
+    captive_view_display_origin(gs, &camera_x, &camera_y);
+    if (!gs || camera_x != gs->party_x || camera_y != gs->party_y) return false;
     if (viewport_front_door_at(gs, x, y)) return true;
     return gs && !captive_live_session_active && gs->mode == STATE_GAME &&
         !gs->paused && gs->captive_route_index && gs->party_y == 0 &&
@@ -14876,17 +14879,8 @@ int main(int argc, char *argv[]) {
                                sizeof(uint32_t));
                     else
                         memset(framebuffer, 0, sizeof(framebuffer));
-                    bool show_preview = gs.captive_runtime.camera_preview &&
-                        gs.captive_runtime.return_clock.phase == 4u &&
-                        (uint8_t)gs.party_dir == gs.captive_runtime.camera_preview_direction;
-                    int camera_x = gs.party_x, camera_y = gs.party_y;
-                    uint16_t camera;
-                    if (show_preview &&
-                        captive_navigation_camera_step((uint16_t)((gs.party_y << 8u) | gs.party_x),
-                            gs.captive_runtime.return_position, &camera)) {
-                        camera_x = camera & 255u;
-                        camera_y = camera >> 8u;
-                    }
+                    int camera_x, camera_y;
+                    captive_view_display_origin(&gs, &camera_x, &camera_y);
                     CaptiveViewWindow vw;
                     captive_view_window_build_at(&gs, camera_x, camera_y, &vw);
                     if (config.render_mode == CAPTIVE_RENDER_ORIGINAL)

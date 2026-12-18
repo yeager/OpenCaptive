@@ -247,6 +247,13 @@ static void test_adjacent_wall_controls(void) {
             int mx = -1, my = -1, face = -1;
             assert(viewport_wall_control_at(&gs, x, y, &mx, &my, &face));
             assert(mx == 10 && my == 10 && face == dir);
+            gs.captive_runtime.camera_preview = true;
+            gs.captive_runtime.camera_preview_direction = (uint8_t)facing;
+            gs.captive_runtime.return_clock.phase = 4u;
+            gs.captive_runtime.return_position = (12u << 8u) | 11u;
+            assert(!viewport_wall_control_at(&gs, x, y, NULL, NULL, NULL));
+            gs.captive_runtime.camera_preview = false;
+            assert(viewport_wall_control_at(&gs, x, y, NULL, NULL, NULL));
             wall->type = CELL_FLOOR;
             assert(!viewport_wall_control_at(&gs, x, y, NULL, NULL, NULL));
             gs.levels[0].cells[10][10].ornament[dir] = ORNAMENT_NONE;
@@ -293,6 +300,13 @@ static void test_captive_iris_panel_coordinates(void) {
             assert(hit_x == x && hit_y == y && corner == i);
         }
         assert(!viewport_iris_button_at(&gs, 100, 110, NULL, NULL, NULL));
+        gs.captive_runtime.camera_preview = true;
+        gs.captive_runtime.camera_preview_direction = (uint8_t)dir;
+        gs.captive_runtime.return_clock.phase = 4u;
+        gs.captive_runtime.return_position = (12u << 8u) | 11u;
+        assert(!viewport_iris_button_at(&gs, bounds[0][0], bounds[0][2],
+                                        NULL, NULL, NULL));
+        gs.captive_runtime.camera_preview = false;
         front->type = CELL_FLOOR;
         front->captive_iris_index = 0u;
     }

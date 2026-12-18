@@ -271,7 +271,7 @@ target_include_directories(test_map_gen PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME map_gen COMMAND test_map_gen)
 
 add_executable(test_captive_view_window tests/test_captive_view_window.c
-    src/engine/captive_view_window.c)
+    src/engine/captive_view_window.c src/engine/captive_navigation.c)
 target_include_directories(test_captive_view_window PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME captive_view_window COMMAND test_captive_view_window)
 
@@ -287,6 +287,7 @@ add_executable(test_viewport
     src/engine/captive_iris.c
     src/data/captive_cappo_descriptors.c
     src/engine/captive_view_window.c
+    src/engine/captive_navigation.c
     src/engine/creature_stats.c
     src/render/creature_sprite.c)
 target_include_directories(test_viewport PRIVATE ${CMAKE_SOURCE_DIR}/include)

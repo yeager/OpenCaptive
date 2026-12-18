@@ -374,6 +374,11 @@ bool viewport_wall_control_at(const GameState *gs, int canvas_x, int canvas_y,
         canvas_x < CAPTIVE_VIEWPORT_X || canvas_x >= CAPTIVE_VIEWPORT_X + CAPTIVE_VIEWPORT_WIDTH ||
         canvas_y < CAPTIVE_VIEWPORT_Y || canvas_y >= CAPTIVE_VIEWPORT_Y + CAPTIVE_VIEWPORT_HEIGHT)
         return false;
+    int camera_x, camera_y;
+    captive_view_display_origin(gs, &camera_x, &camera_y);
+    /* Wall controls are operated from the party's current cell. A displaced
+     * preview must not activate a control at the undisplayed position. */
+    if (camera_x != gs->party_x || camera_y != gs->party_y) return false;
     const MapCell *party = &gs->levels[gs->current_level].cells[gs->party_y][gs->party_x];
     for (int side = 0; side < 3; ++side) {
         int dir = (gs->party_dir + (side == 1 ? 3 : side == 2 ? 1 : 0)) & 3;
@@ -427,6 +432,9 @@ bool viewport_front_door_at(const GameState *gs, int canvas_x, int canvas_y) {
         gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST ||
         gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
         gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return false;
+    int camera_x, camera_y;
+    captive_view_display_origin(gs, &camera_x, &camera_y);
+    if (camera_x != gs->party_x || camera_y != gs->party_y) return false;
     int tx = gs->party_x + dx[gs->party_dir];
     int ty = gs->party_y + dy[gs->party_dir];
     if (tx < 0 || tx >= MAP_WIDTH || ty < 0 || ty >= MAP_HEIGHT) return false;
@@ -446,6 +454,9 @@ bool viewport_iris_button_at(const GameState *gs, int canvas_x, int canvas_y,
         canvas_y >= CAPTIVE_VIEWPORT_Y + CAPTIVE_VIEWPORT_HEIGHT)
         return false;
 
+    int camera_x, camera_y;
+    captive_view_display_origin(gs, &camera_x, &camera_y);
+
     /* CAPPO dispatches the panel only for the cell directly ahead. Once
      * its record is known, use the original fixed panel hit regions. */
     static const int panel_dx[4] = {0, 1, 0, -1};
@@ -454,7 +465,7 @@ bool viewport_iris_button_at(const GameState *gs, int canvas_x, int canvas_y,
     int front_y = gs->party_y + panel_dy[gs->party_dir];
     if (front_x >= 0 && front_x < MAP_WIDTH && front_y >= 0 && front_y < MAP_HEIGHT) {
         const MapCell *front = &gs->levels[gs->current_level].cells[front_y][front_x];
-        if (front->captive_iris_index &&
+        if (camera_x == gs->party_x && camera_y == gs->party_y && front->captive_iris_index &&
             (captive_iris_is_locked(front->type) || captive_iris_is_open(front->type))) {
             unsigned selected;
             if (!captive_iris_corner_at(canvas_x, canvas_y, &selected)) return false;
@@ -466,7 +477,7 @@ bool viewport_iris_button_at(const GameState *gs, int canvas_x, int canvas_y,
     }
 
     CaptiveViewWindow window;
-    captive_view_window_build(gs, &window);
+    captive_view_window_build_at(gs, camera_x, camera_y, &window);
     static const int fwd_dx[4] = {0, 1, 0, -1};
     static const int fwd_dy[4] = {-1, 0, 1, 0};
     /* Match captive_view_window_build(): positive lateral points to the
@@ -505,9 +516,9 @@ bool viewport_iris_button_at(const GameState *gs, int canvas_x, int canvas_y,
         else if (local_x >= w - hot_w && local_y >= h - hot_h) selected = 3u;
         else continue;
 
-        if (map_x) *map_x = gs->party_x + fwd_dx[direction] * forward +
+        if (map_x) *map_x = camera_x + fwd_dx[direction] * forward +
                              lat_dx[direction] * lateral;
-        if (map_y) *map_y = gs->party_y + fwd_dy[direction] * forward +
+        if (map_y) *map_y = camera_y + fwd_dy[direction] * forward +
                              lat_dy[direction] * lateral;
         if (corner) *corner = selected;
         return true;

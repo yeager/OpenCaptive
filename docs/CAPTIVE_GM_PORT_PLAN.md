@@ -1755,3 +1755,12 @@ this ordering.
 Landing recovery now checks occupancy at both the entered cell and the
 destination of a linked passage. This matches the guarded movement check.
 The SDL flow check covers an open link with a blocked destination.
+
+### Return preview interaction
+
+Rendering and hit testing share the temporary return-camera origin. While
+the preview is displaced, adjacent door, wall and indexed iris clicks are
+suppressed to avoid operating a control at the hidden party position.
+Turning or moving clears the preview. The viewport and camera tests cover
+both displaced and normal origins. Original input behavior during this
+temporary preview remains unverified.

@@ -95,6 +95,23 @@ void captive_view_window_build(const GameState *gs, CaptiveViewWindow *window) {
                                  gs ? gs->party_y : -1, window);
 }
 
+void captive_view_display_origin(const GameState *gs, int *x, int *y) {
+    if (!x || !y) return;
+    *x = gs ? gs->party_x : -1;
+    *y = gs ? gs->party_y : -1;
+    if (!gs || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT ||
+        !gs->captive_runtime.camera_preview || gs->captive_runtime.return_clock.phase != 4u ||
+        (uint8_t)gs->party_dir != gs->captive_runtime.camera_preview_direction) return;
+    uint16_t camera;
+    if (captive_navigation_camera_step((uint16_t)((gs->party_y << 8u) | gs->party_x),
+                                      gs->captive_runtime.return_position, &camera) &&
+        (camera & 255u) < MAP_WIDTH && (camera >> 8u) < MAP_HEIGHT) {
+        *x = camera & 255u;
+        *y = camera >> 8u;
+    }
+}
+
 void captive_view_window_build_at(const GameState *gs, int camera_x, int camera_y,
                                   CaptiveViewWindow *window) {
     if (!window) return;
