@@ -1432,6 +1432,18 @@ The audit still fails when the waypoint cannot be reached. Agreement between
 static graphs does not establish a successful live transition. Set
 `OPEN_CAPTIVE_TRACE_SETUP_PATH=1` for additional local target diagnostics.
 
+The audit reports `live setup goal occupied` when the live walk exhausts
+its 4,096-tick goal wait. With `--explain-setup --json`, `occupied_goals`
+records the wait duration and the party and goal coordinates. This is a
+failed live walk even if the static path exists. It does not prove that the
+goal is permanently occupied.
+
+For seeds 96–111, the local Mission 0001 audit checked 2,400 route entries.
+Of 160 entries with landing markers, 152 passed the requested save, setup
+and return checks. Four walks exhausted the occupied-goal wait, one had
+no static setup path, and three stopped at an unfinished runtime pass.
+These results do not establish full campaign parity.
+
 Repeat `--seed N` to audit multiple seeds and use `--jobs N` to run them concurrently. Reports retain the requested order. Each seed receives a separate temporary save directory, including when save checks are disabled. The directories are removed after the audit.
 
 An explicit `OPEN_CAPTIVE_SAVE_DIR` also disables the legacy working-directory read fallback, so isolated runs cannot pick up an unrelated save.

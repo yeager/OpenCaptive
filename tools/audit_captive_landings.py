@@ -137,6 +137,7 @@ def audit_seed(args, seed):
     placement_reasons = {}
     placement_contexts = {}
     actor_waits = {}
+    occupied_goals = {}
     setup_waits = {}
     static_comparisons = {}
     timed_out = False
@@ -184,6 +185,13 @@ def audit_seed(args, seed):
             ):
                 failed_edge_roundtrips.append(index)
             for line in lines:
+                goal_wait = re.fullmatch(
+                    r"Native setup goal remains occupied after (\d+) ticks: "
+                    r"goal=\((\d+),(\d+)\) party=\((\d+),(\d+)\)", line)
+                if goal_wait and args.check_setup:
+                    occupied_goals[index] = dict(zip(
+                        ("ticks", "goal_x", "goal_y", "party_x", "party_y"),
+                        map(int, goal_wait.groups())))
                 if args.explain_setup:
                     actor_wait = re.fullmatch(
                         r"Setup actor wait exhausted: x=(\d+) y=(\d+) goal_x=(\d+) goal_y=(\d+) "
@@ -253,6 +261,8 @@ def audit_seed(args, seed):
                 reason = "audit process failed"
             elif args.check_return and f"Native point {index} return walk failed" in lines:
                 reason = "phase-three return walk failed"
+            elif args.check_setup and index in occupied_goals:
+                reason = "live setup goal occupied"
             elif args.check_setup and index in actor_waits:
                 wait = actor_waits[index]
                 reason = ("live setup goal occupied" if
@@ -346,6 +356,7 @@ def audit_seed(args, seed):
         summary["setup_waits"] = setup_waits
         summary["placement_contexts"] = placement_contexts
         summary["actor_waits"] = actor_waits
+        summary["occupied_goals"] = occupied_goals
     if args.compare_static_original:
         summary["static_comparisons"] = static_comparisons
     if args.check_return:

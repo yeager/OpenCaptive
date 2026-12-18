@@ -201,6 +201,26 @@ class LandingAuditTests(unittest.TestCase):
         outcomes = json.loads(output.getvalue())['seeds'][0]['outcomes']
         self.assertEqual(outcomes, {'live setup goal occupied': [7]})
 
+    def test_wait_limit_reports_occupied_goal_without_explain_flag(self):
+        result = subprocess.CompletedProcess([], 1,
+            'Native setup goal remains occupied after 4096 ticks: goal=(45,11) party=(44,11)\n'
+            'Native point 7 route audit: static setup walk failed\n')
+        for explain in (False, True):
+            output = io.StringIO()
+            argv = ['audit', 'game', 'data', '--route', '7', '--check-setup', '--json']
+            if explain:
+                argv.append('--explain-setup')
+            with patch.object(sys, 'argv', argv), patch('subprocess.run', return_value=result), \
+                 contextlib.redirect_stdout(output):
+                self.assertEqual(AUDIT(), 1)
+            summary = json.loads(output.getvalue())['seeds'][0]
+            self.assertEqual(summary['outcomes'], {'live setup goal occupied': [7]})
+            if explain:
+                self.assertEqual(summary['occupied_goals']['7'],
+                                 dict(ticks=4096, goal_x=45, goal_y=11, party_x=44, party_y=11))
+            else:
+                self.assertNotIn('occupied_goals', summary)
+
     def test_timeout_does_not_skip_later_routes(self):
         visited = []
 
