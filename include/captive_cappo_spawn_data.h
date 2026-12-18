@@ -141,6 +141,13 @@ bool captive_cappo_placement_expire_pass_detailed(CaptiveCappoPlacementSlots *sl
     uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,
     CaptivePlacementDeferredReason *reason);
 /* Capture the failing slot from the staged pass before it is rolled back. */
+/* Resolve effect-free party-marker cases using the packed party position.
+ * UINT16_MAX leaves party-dependent continuations unresolved. */
+bool captive_cappo_placement_expire_pass_at_party(CaptiveCappoPlacementSlots *slots,
+    uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
+    uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,
+    CaptivePlacementDeferredReason *reason, CaptivePlacementFailureSnapshot *snapshot,
+    uint16_t party);
 bool captive_cappo_placement_expire_pass_inspect(CaptiveCappoPlacementSlots *slots,
     uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
     uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,

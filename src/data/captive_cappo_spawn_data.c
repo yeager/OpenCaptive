@@ -91,9 +91,25 @@ static bool placement_cell_no_redraw(uint8_t cell, uint16_t dungeon_mode,
     return true;
 }
 
+/* During the placement pass 92AFh gates redraws. At the party position,
+ * 8933h returns without effects if its selector matches none of the four
+ * orientation indices. Check every orientation so the result is independent
+ * of the current facing and slot permutation. */
+static bool placement_unmatched_party(const uint8_t *module, size_t size,
+    uint16_t party, uint16_t position, uint8_t selector) {
+    if (party == UINT16_MAX || party != position) return false;
+    const uint8_t order[4] = {0, 1, 2, 3};
+    for (unsigned direction = 0; direction < 4u; ++direction) {
+        uint8_t slots[4], matches;
+        if (!captive_cappo_party_selection(module, size, direction, order,
+                selector, 0u, slots, &matches) || matches) return false;
+    }
+    return true;
+}
+
 static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
     const uint8_t *module, size_t module_size, uint8_t *map, size_t map_size,
-    uint16_t dungeon_mode, CaptiveStepRecords *records,
+    uint16_t dungeon_mode, CaptiveStepRecords *records, uint16_t party,
     CaptivePlacementDeferredReason *reason) {
     if (reason) *reason = CAPTIVE_PLACEMENT_REASON_NONE;
     CaptivePlacementExpiry result = captive_cappo_placement_expire(record);
@@ -154,8 +170,11 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
         /* A marked destination reaches 4E76 after the position update.
          * For these records its sign-bit branch returns without an effect.
          * Other marked records still require the external continuation. */
+        uint16_t destination_position = (uint16_t)(((unsigned)y << 8u) | (unsigned)x);
         if ((destination & 0x80u) &&
-            (record[2] <= 0x66u || !(record[3] & 0x80u)))
+            (record[2] <= 0x66u || !(record[3] & 0x80u)) &&
+            !placement_unmatched_party(module, module_size, party,
+                                       destination_position, selection & 15u))
             return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_DESTINATION_MARKER);
         uint8_t status;
         uint16_t position = (uint16_t)(((unsigned)y << 8u) | (unsigned)x);
@@ -205,10 +224,15 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
             /* 4E76 returns for flagged records above 66h. At index FE,
              * 4EC4 clears the map marker before 4EA3 returns for 6Dh/6Eh. */
             unsigned index_low = ((unsigned)record[1] * 64u + record[0]) & 255u;
-            if (record[2] <= 0x66u || !(record[3] & 0x80u) ||
-                (index_low == 0xFEu && record[2] != 0x6Du && record[2] != 0x6Eu))
+            uint16_t position = (uint16_t)(((unsigned)record[1] << 8u) | record[0]);
+            bool unmatched_party = (record[2] <= 0x66u || !(record[3] & 0x80u)) &&
+                placement_unmatched_party(module, module_size, party, position, selection & 15u);
+            if ((!unmatched_party && (record[2] <= 0x66u || !(record[3] & 0x80u))) ||
+                (!unmatched_party && index_low == 0xFEu &&
+                 record[2] != 0x6Du && record[2] != 0x6Eu))
                 return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER);
-            if (index_low == 0xFEu) map[(size_t)record[1] * 64u + record[0]] &= 0x7Fu;
+            if (!unmatched_party && index_low == 0xFEu)
+                map[(size_t)record[1] * 64u + record[0]] &= 0x7Fu;
         }
         record[5] = (uint8_t)((flags & 0xE0u) | selection);
     }
@@ -221,7 +245,7 @@ CaptivePlacementExpiry captive_cappo_placement_expire_on_map(uint8_t record[8],
     const uint8_t *module, size_t module_size, uint8_t *map, size_t map_size,
     uint16_t dungeon_mode, CaptiveStepRecords *records) {
     return placement_expire_on_map(record, module, module_size, map, map_size,
-                                   dungeon_mode, records, NULL);
+                                   dungeon_mode, records, UINT16_MAX, NULL);
 }
 
 const char *captive_cappo_placement_reason_name(CaptivePlacementDeferredReason reason) {
@@ -347,10 +371,11 @@ static bool placement_blocked_step(CaptiveCappoPlacementSlots *slots,
     return true;
 }
 
-bool captive_cappo_placement_expire_pass_inspect(CaptiveCappoPlacementSlots *slots,
+bool captive_cappo_placement_expire_pass_at_party(CaptiveCappoPlacementSlots *slots,
     uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
     uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,
-    CaptivePlacementDeferredReason *reason, CaptivePlacementFailureSnapshot *snapshot) {
+    CaptivePlacementDeferredReason *reason, CaptivePlacementFailureSnapshot *snapshot,
+    uint16_t party) {
     if (reason) *reason = CAPTIVE_PLACEMENT_REASON_NONE;
     if (snapshot) memset(snapshot, 0, sizeof(*snapshot));
     if (!slots) return false;
@@ -374,7 +399,7 @@ bool captive_cappo_placement_expire_pass_inspect(CaptiveCappoPlacementSlots *slo
             continue;
         if (placement_expire_on_map(staged.slots + offset,
                 module, module_size, staged_map, sizeof(staged_map), dungeon_mode,
-                records ? &staged_records : NULL, reason) == CAPTIVE_PLACEMENT_DEFERRED) {
+                records ? &staged_records : NULL, party, reason) == CAPTIVE_PLACEMENT_DEFERRED) {
             if (deferred_offset) *deferred_offset = offset;
             if (snapshot) {
                 const uint8_t *slot = staged.slots + offset;
@@ -397,6 +422,15 @@ bool captive_cappo_placement_expire_pass_inspect(CaptiveCappoPlacementSlots *slo
     memcpy(map, staged_map, sizeof(staged_map));
     if (records) *records = staged_records;
     return true;
+}
+
+bool captive_cappo_placement_expire_pass_inspect(CaptiveCappoPlacementSlots *slots,
+    uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
+    uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,
+    CaptivePlacementDeferredReason *reason, CaptivePlacementFailureSnapshot *snapshot) {
+    return captive_cappo_placement_expire_pass_at_party(slots, gate, deferred_offset,
+        module, module_size, map, map_size, dungeon_mode, records, reason, snapshot,
+        UINT16_MAX);
 }
 
 bool captive_cappo_placement_expire_pass_detailed(CaptiveCappoPlacementSlots *slots,

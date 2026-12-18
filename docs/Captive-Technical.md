@@ -4185,3 +4185,10 @@ The landing audit records the proposed destination byte and the slot's
 fourth byte in live placement snapshots. It also recognizes placement events
 reported by the live bridge. These fields distinguish source and destination
 markers without establishing the original event outcome.
+
+The live placement pass can now resolve a party marker when the CAPPO
+selector matches no orientation indices. The original pass gates redraws,
+and the isolated continuation leaves the slot unchanged before countdown.
+The local oracle checks 24 unmatched cases across orientations and busy
+states. Matching selectors still require their external effects. The audit
+of seeds 0–15 continues to stop on seed 2 route 30 and seed 10 route 42.

@@ -59,7 +59,42 @@ def main():
                 len(draws) != int(not redraw_gate)):
                 raise ValueError(f"Unexpected continuation for {code:02x}/{redraw_gate}")
             compared += 1
-    print(f"Party-occupied placement continuations checked={compared}, differences=0")
+    # With redraw gated by the placement pass, selectors that match none of
+    # the orientation indices leave the slot unchanged for either busy state.
+    unmatched = 0
+    data = 0x0E3F * 16
+    for direction in range(4):
+        indices = module[data + 0x5E28 + 4 * direction:data + 0x5E2C + 4 * direction]
+        for selector in range(16):
+            pointer = int.from_bytes(module[data + 0x9C90 + 2 * selector:
+                                            data + 0x9C92 + 2 * selector], "little")
+            count = module[data + pointer]
+            candidates = module[data + pointer + 1:data + pointer + 2 + (count if count <= 128 else 0)]
+            if any(index in candidates for index in indices):
+                continue
+            for busy in (0, 1):
+                cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+                cpu.mem_map(0, 0x200000)
+                cpu.mem_write(0x10000, module)
+                record = bytes((23, 17, 0x69, 0, 0, selector, 4, 0))
+                cpu.mem_write(base + 0x5EF5, record)
+                cpu.mem_write(base + 0x5E80, bytes((23, 0, 17, 0)))
+                cpu.mem_write(base + 0x5E38, bytes(indices))
+                cpu.mem_write(base + 0x8D7B, bytes((busy, 0)))
+                cpu.mem_write(base + 0x92AF, b"\xff")
+                cpu.mem_write(0x9FFFC, b"\x00\x70")
+                for reg, value in ((UC_X86_REG_CS, 0x1000), (UC_X86_REG_DS, 0x1E3F),
+                                   (UC_X86_REG_SS, 0x9000), (UC_X86_REG_SP, 0xFFFC),
+                                   (UC_X86_REG_SI, 0x5EF5)):
+                    cpu.reg_write(reg, value)
+                cpu.emu_start(0x14E76, 0x17000, count=1000)
+                if (cpu.reg_read(UC_X86_REG_IP) != 0x7000 or
+                        bytes(cpu.mem_read(base + 0x5EF5, 8)) != record):
+                    raise ValueError(f"Unmatched party continuation differs at {direction}/{selector}/{busy}")
+                unmatched += 1
+    if not unmatched:
+        raise ValueError("No unmatched party selectors checked")
+    print(f"Party-occupied placement continuations checked={compared}, unmatched={unmatched}, differences=0")
 
 
 if __name__ == "__main__":

@@ -8,6 +8,54 @@
 
 int main(void) {
     {
+        const size_t data = 0x0e3fu * 16u;
+        const size_t table = data + 0x9c0cu;
+        const size_t size = data + 0xa162u;
+        uint8_t *module = calloc(size, 1u);
+        uint8_t map[2048] = {0};
+        assert(module);
+        for (unsigned d = 0; d < 4; ++d) {
+            const uint8_t row[4] = {0, 2, 6, 8};
+            memcpy(module + data + 0x5e28u + 4u * d, row, 4);
+        }
+        size_t pointer = data + 0x9c90u + 20u;
+        module[pointer] = 0x00u;
+        module[pointer + 1u] = 0x10u;
+        module[data + 0x1001u] = 0xffu;
+        module[table] = 10u;
+        module[table + 27u] = 0x8au;
+        for (unsigned moving = 0; moving < 2; ++moving) {
+            CaptiveCappoPlacementSlots slots;
+            assert(captive_cappo_placement_reset(&slots, 0u));
+            const uint8_t record[8] = {4, 3, 0x22, 0, 0, moving ? 0xc0 : 0, 4, 0};
+            memcpy(slots.slots, record, 8);
+            memset(map, 0, sizeof(map));
+            map[3u * 64u + 4u + moving] = 0xa0u;
+            size_t offset;
+            CaptivePlacementDeferredReason reason;
+            uint16_t party = (uint16_t)(0x0304u + moving);
+            assert(!captive_cappo_placement_expire_pass_at_party(&slots, 0, &offset,
+                module, size, map, sizeof(map), 3, NULL, &reason, NULL, UINT16_MAX));
+            assert(captive_cappo_placement_expire_pass_at_party(&slots, 0, &offset,
+                module, size, map, sizeof(map), 3, NULL, &reason, NULL, party));
+            assert(slots.slots[0] == 4u + moving && slots.slots[5] == (moving ? 0xcau : 10u)
+                && slots.slots[6] == 3u && map[3u * 64u + 4u + moving] == 0xa0u);
+        }
+        module[pointer] = 0u;
+        module[data + 0x1001u] = 2u;
+        CaptiveCappoPlacementSlots slots;
+        assert(captive_cappo_placement_reset(&slots, 0u));
+        const uint8_t record[8] = {4, 3, 0x22, 0, 0, 0, 4, 0};
+        memcpy(slots.slots, record, 8);
+        memset(map, 0, sizeof(map));
+        map[196] = 0xa0u;
+        size_t offset;
+        assert(!captive_cappo_placement_expire_pass_at_party(&slots, 0, &offset,
+            module, size, map, sizeof(map), 3, NULL, NULL, NULL, 0x0304u));
+        assert(!memcmp(slots.slots, record, 8));
+        free(module);
+    }
+    {
         const size_t data = 0x0e3fu * 16u + 0xa15eu;
         uint8_t *module = calloc(data + 4u, 1u);
         uint8_t map[2048] = {0};
