@@ -1884,6 +1884,11 @@ in the CAPPO oracle for this comparison.
 
 ### Expanded native landing audit
 
+The audit's `--check-reentry` option requires walked-edge GM reentry evidence
+and reports how many checks used a simulated return clock. Panel passage
+checks now advance the live runtime while an opened iris still has a blocking
+animation record. Seed 22 route 123 exposed the missing wait.
+
 The return walk check also exercises GM reentry and a save/load from the
 walked edge. When the independent return clock is below phase 2, the check
 uses a cloned checkpoint with a simulated phase 3 for this dispatch test.

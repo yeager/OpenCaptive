@@ -6921,6 +6921,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                 bool saved_edge = captive_edge_recovery;
                 uint64_t saved_generation = captive_input_reset_generation;
                 PuzzleList reentered_puzzles = *puzzles;
+                bool simulated_clock = walk->captive_runtime.return_clock.phase < 2u;
                 ok = reentered && reentered_actors;
                 if (ok) {
                     *reentered = *walk;
@@ -6929,7 +6930,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                      * the independent return clock. The live input then offers
                      * pause recovery. Test reentry separately at a dispatchable
                      * clock phase using this same walked checkpoint. */
-                    if (reentered->captive_runtime.return_clock.phase < 2u)
+                    if (simulated_clock)
                         reentered->captive_runtime.return_clock.phase = 3u;
                     ok = captive_native_finish_pending_edge(reentered, reentered_actors,
                         &reentered_puzzles, NULL) &&
@@ -6940,6 +6941,8 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                         !reentered->captive_runtime.navigation_dirty &&
                         captive_route_check_save_roundtrip(reentered, reentered_actors,
                             &reentered_puzzles, reentered->captive_route_index);
+                    if (ok) printf("Native point %u walked reentry verified (clock=%s)\n",
+                        walk->captive_route_index, simulated_clock ? "simulated" : "live");
                 }
                 captive_holamap = saved_map;
                 captive_isolated_landing = saved_landing;
@@ -7762,11 +7765,43 @@ static bool captive_native_additional_route_check(
                 ok = captive_iris_canvas_point(opened, x, y, sequence[i], &canvas_x, &canvas_y) &&
                     captive_native_iris_click(opened, canvas_x, canvas_y, x, y, sequence[i],
                                               &accepted) && accepted;
+                if (!ok) fprintf(stderr, "Landing iris click failed: direction=%u "
+                    "target=(%d,%d) press=%u corner=%u\n", d, x, y, i, sequence[i]);
             }
         }
-        if (ok) ok = game_state_move_party_guarded(opened, dx[d], dy[d],
+        if (ok && !door && !game_state_can_move_party(opened, dx[d], dy[d])) {
+            /* An opened iris can still have a blocking animation record.
+             * Advance the real runtime before attempting the passage. */
+            CaptiveDungeonBridge *bridge = calloc(1u, sizeof(*bridge));
+            CreatureList *moving = malloc(sizeof(*moving));
+            size_t scratch = 0x0e3fu * 16u + 0xa16cu;
+            ok = bridge && moving && captive_runtime_module &&
+                 scratch < captive_runtime_module_size && opened->captive_runtime_active;
+            if (ok) {
+                *moving = *creatures;
+                for (unsigned tick = 0u; tick < 32u &&
+                     !game_state_can_move_party(opened, dx[d], dy[d]); ++tick) {
+                    CaptiveDungeonRuntimeStep event;
+                    uint16_t frame;
+                    bool failed;
+                    if (captive_native_transition_tick(opened, bridge, moving, &event,
+                            captive_runtime_module[scratch], &frame, &failed) != CAPTIVE_BRIDGE_DONE) {
+                        ok = false;
+                        break;
+                    }
+                    game_state_tick_move_cooldown(opened);
+                }
+                if (ok) ok = game_state_move_party_guarded(opened, dx[d], dy[d],
+                    puzzle_destination_occupied, moving) &&
+                    opened->party_x == x && opened->party_y == y;
+            }
+            free(moving);
+            free(bridge);
+        } else if (ok) ok = game_state_move_party_guarded(opened, dx[d], dy[d],
                           puzzle_destination_occupied, creatures) &&
                      opened->party_x == x && opened->party_y == y;
+        if (!ok) fprintf(stderr, "Landing panel passage failed: direction=%u "
+            "target=(%d,%d) door=%u\n", d, x, y, (unsigned)door);
         free(opened);
         if (!ok) return captive_route_check_failure(index, "landing panel passage failed");
         if (setup_check_failed) return captive_route_check_failure(index, "setup walk failed");

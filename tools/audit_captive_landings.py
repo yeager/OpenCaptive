@@ -42,6 +42,8 @@ def main():
                         help="require a sustained live walk through the generated landing map")
     parser.add_argument("--check-return", action="store_true",
                         help="also require a live phase-three return walk after setup")
+    parser.add_argument("--check-reentry", action="store_true",
+                        help="also verify GM reentry from the walked edge, reporting simulated clocks")
     parser.add_argument("--explain-setup", action="store_true",
                         help="report raw cell-code counts at unreachable setup boundaries")
     parser.add_argument("--compare-static-original", nargs=3, type=Path,
@@ -61,6 +63,8 @@ def main():
         parser.error("--jobs must be positive")
     if args.explain_setup or args.check_interior:
         args.check_setup = True
+    if args.check_reentry:
+        args.check_return = True
     if args.check_return:
         args.check_setup = True
     if args.compare_static_original:
@@ -100,7 +104,8 @@ def aggregate_report(summaries):
                 failures.append(f"seed {summary.get('seed')}: {reason} "
                                 + ", ".join(map(str, routes)))
         for key in ("save_load", "flight_checkpoints", "live_setup", "walking_checkpoints", "live_interior", "live_return",
-                    "direct_return", "boundary_recovery", "failed_edge_roundtrips"):
+                    "direct_return", "boundary_recovery", "failed_edge_roundtrips",
+                    "reentry_checkpoints", "simulated_reentry_clocks"):
             if key in summary:
                 checks[key] += len(summary[key])
         for route, result in summary.get("static_comparisons", {}).items():
@@ -145,6 +150,8 @@ def audit_seed(args, seed):
     return_walks = []
     direct_returns = []
     boundary_recoveries = []
+    reentry_checkpoints = []
+    simulated_reentry_clocks = []
     failed_edge_roundtrips = []
     boundaries = []
     placement_reasons = {}
@@ -199,6 +206,13 @@ def audit_seed(args, seed):
                 direct_returns.append(index)
             if args.check_return and f"Native point {index} boundary recovery: passed" in lines:
                 boundary_recoveries.append(index)
+            if args.check_reentry:
+                for clock in ("live", "simulated"):
+                    if f"Native point {index} walked reentry verified (clock={clock})" in lines:
+                        reentry_checkpoints.append(index)
+                        if clock == "simulated":
+                            simulated_reentry_clocks.append(index)
+                        break
             if args.check_return and any(
                 line.startswith("Phase-three edge round trip failed (") for line in lines
             ):
@@ -393,6 +407,8 @@ def audit_seed(args, seed):
                         reason = "live return not verified"
                     elif index not in boundary_recoveries:
                         reason = "boundary recovery not verified"
+                    elif args.check_reentry and index not in reentry_checkpoints:
+                        reason = "walked reentry not verified"
                 if reason == "passed" and not any(
                     line.startswith(f"Native point {index} route check passed at (") or
                     line == f"Native point {index} landing panel passage verified"
@@ -467,6 +483,9 @@ def audit_seed(args, seed):
         summary["direct_return"] = direct_returns
         summary["boundary_recovery"] = boundary_recoveries
         summary["failed_edge_roundtrips"] = failed_edge_roundtrips
+    if args.check_reentry:
+        summary["reentry_checkpoints"] = reentry_checkpoints
+        summary["simulated_reentry_clocks"] = simulated_reentry_clocks
     return status, report, summary
 
 

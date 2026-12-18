@@ -618,13 +618,14 @@ class LandingAuditTests(unittest.TestCase):
                     'Native point 1 walking checkpoint verified\n'
                     'Phase-three direct edge return verified\n'
                     'Native point 1 boundary recovery: passed\n'
+                    'Native point 1 walked reentry verified (clock=simulated)\n'
                     'Native point 1 route check passed at (1,0)\n')
             return subprocess.CompletedProcess(command, 1,
                 'Native point 2 route audit: no landing marker\n')
 
         output = io.StringIO()
         argv = ['audit', 'game', 'data', '--route', '1', '--route', '2',
-                '--seed', '7', '--check-saves', '--check-return', '--json']
+                '--seed', '7', '--check-saves', '--check-reentry', '--json']
         with patch.object(sys, 'argv', argv), patch('subprocess.run', side_effect=run), \
              contextlib.redirect_stdout(output):
             self.assertEqual(AUDIT(), 0)
@@ -635,7 +636,26 @@ class LandingAuditTests(unittest.TestCase):
         for key in ('save_load', 'flight_checkpoints', 'live_setup', 'direct_return', 'boundary_recovery'):
             self.assertEqual(summary[key], [1])
         self.assertEqual(summary['live_return'], [])
+        self.assertEqual(summary['reentry_checkpoints'], [1])
+        self.assertEqual(summary['simulated_reentry_clocks'], [1])
         self.assertNotIn('private diagnostic', output.getvalue())
+
+    def test_reentry_check_rejects_missing_dispatch_evidence(self):
+        result = subprocess.CompletedProcess([], 0,
+            'Native point 1 live setup walk verified (2 ticks, 0 replans)\n'
+            'Native point 1 interior handoff verified\n'
+            'Native point 1 walking checkpoint verified\n'
+            'Phase-three direct edge return verified\n'
+            'Native point 1 boundary recovery: passed\n'
+            'Native point 1 route check passed at (1,0)\n')
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '1',
+                '--check-reentry', '--json']), patch('subprocess.run', return_value=result), \
+             contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        summary = json.loads(output.getvalue())['seeds'][0]
+        self.assertIn('walked reentry not verified', summary['outcomes'])
+        self.assertEqual(summary['reentry_checkpoints'], [])
 
     def test_multiple_seeds_are_isolated_and_reported_in_order(self):
         directories = {}
