@@ -1624,3 +1624,10 @@ whose destination requires no further handler. The local synthetic oracle
 compares record and map state across all four directions. The latest run
 matched 3,204 countdowns, including 1,934 moves. The strict landing audit
 still stops on other placement cases.
+
+The directional countdown adapter now handles additional plain cell
+classifications in dungeon modes 1, 2 and 3. Special classifications remain
+deferred. The local synthetic oracle checks all destination byte values in
+each direction and mode, alongside randomized cases. The latest run matched
+2,318 countdowns, including 885 moves. The strict landing audit remains
+under test for other placement cases.

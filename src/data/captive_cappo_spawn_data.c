@@ -27,7 +27,8 @@ CaptivePlacementExpiry captive_cappo_placement_expire(uint8_t record[8]) {
 }
 
 CaptivePlacementExpiry captive_cappo_placement_expire_on_map(uint8_t record[8],
-    const uint8_t *module, size_t module_size, const uint8_t *map, size_t map_size) {
+    const uint8_t *module, size_t module_size, const uint8_t *map, size_t map_size,
+    uint16_t dungeon_mode) {
     CaptivePlacementExpiry result = captive_cappo_placement_expire(record);
     if (result != CAPTIVE_PLACEMENT_DEFERRED || !record || !module || !map ||
         (record[5] & 0x10u) || record[6] == 1u || record[2] == 0x70u)
@@ -56,8 +57,15 @@ CaptivePlacementExpiry captive_cappo_placement_expire_on_map(uint8_t record[8],
         uint8_t probe = (direction == 1u || direction == 2u)
             ? destination : map[(size_t)record[1] * 64u + record[0]];
         probe &= 0x7Fu;
+        uint8_t cell = destination & 0x7Eu;
+        /* 6284 returns directly for these classifications. Mode 3 has
+         * additional branches that require separate handlers. */
+        bool plain = cell == 0x20u || cell == 0x60u ||
+            ((destination & 0x7Fu) > 0x1Bu && (destination & 0x7Fu) <= 0x3Fu &&
+             cell != 0x3Cu && (dungeon_mode != 3u ||
+             (cell != 0x2Eu && cell != 0x2Au && cell != 0x2Cu)));
         if ((destination & 0x80u) ||
-            ((destination & 0x7Eu) != 0x20u && (destination & 0x7Eu) != 0x60u) ||
+            !plain ||
             probe == 0x38u + (direction & 1u) || probe == 0x3Au)
             return CAPTIVE_PLACEMENT_DEFERRED;
         record[0] = (uint8_t)x;
@@ -75,14 +83,14 @@ CaptivePlacementExpiry captive_cappo_placement_expire_on_map(uint8_t record[8],
 
 bool captive_cappo_placement_expire_pass_on_map(CaptiveCappoPlacementSlots *slots,
     uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
-    const uint8_t *map, size_t map_size) {
+    const uint8_t *map, size_t map_size, uint16_t dungeon_mode) {
     if (!slots) return false;
     if (deferred_offset) *deferred_offset = sizeof(slots->slots);
     if (gate) return true;
     CaptiveCappoPlacementSlots staged = *slots;
     for (size_t offset = 0u; offset < sizeof(staged.slots); offset += 8u) {
         if (captive_cappo_placement_expire_on_map(staged.slots + offset,
-                module, module_size, map, map_size) == CAPTIVE_PLACEMENT_DEFERRED) {
+                module, module_size, map, map_size, dungeon_mode) == CAPTIVE_PLACEMENT_DEFERRED) {
             if (deferred_offset) *deferred_offset = offset;
             return false;
         }

@@ -22,7 +22,7 @@ def main():
     byte = ctypes.c_uint8
     ptr = ctypes.POINTER(byte)
     expire = lib.captive_cappo_placement_expire_on_map
-    expire.argtypes = [ptr, ptr, ctypes.c_size_t, ptr, ctypes.c_size_t]
+    expire.argtypes = [ptr, ptr, ctypes.c_size_t, ptr, ctypes.c_size_t, ctypes.c_uint16]
     expire.restype = ctypes.c_int
     mod = (byte * len(module)).from_buffer_copy(module)
     cpu = Uc(UC_ARCH_X86, UC_MODE_16)
@@ -34,17 +34,24 @@ def main():
     rng = random.Random(391)
     compared = 0
     movements = [0] * 4
-    for _ in range(12000):
+    for trial in range(12000 + 4 * 128 * 3):
         record = bytearray((rng.randrange(1, 63), rng.randrange(1, 31), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256)))
-        original = bytes(record)
         grid = bytearray(2048)
         origin = record[1] * 64 + record[0]
         grid[origin] = rng.randrange(256)
+        mode = 3
+        if trial >= 12000:
+            case = trial - 12000
+            mode = 1 + case // (4 * 128)
+            direction = (case // 128) % 4
+            record[5] = (record[5] & 0x3F) | (direction << 6)
         direction = record[5] >> 6
         delta = (-64, -1, 64, 1)[direction]
-        grid[origin + delta] = rng.choice((0x20, 0x21, 0x60, 0x61, 0xA0, 0x38, 0x3A))
+        grid[origin + delta] = ((trial - 12000) % 128 if trial >= 12000 else
+                                rng.choice((*range(0x80), 0xA0, 0x38, 0x3A)))
+        original = bytes(record)
         native = (byte * 8).from_buffer(record)
         cells = (byte * 2048).from_buffer(grid)
         # Compare only the newly supported branch, which previously deferred.
@@ -52,8 +59,9 @@ def main():
         old.argtypes = [ptr]
         old.restype = ctypes.c_int
         probe = (byte * 8).from_buffer_copy(original)
-        if old(probe) != 2 or expire(native, mod, len(module), cells, len(grid)) != 3:
+        if old(probe) != 2 or expire(native, mod, len(module), cells, len(grid), mode) != 3:
             continue
+        cpu.mem_write(0x1E3F0 + 0x8CFD, bytes((mode, 0)))
         cpu.mem_write(0x1E3F0 + 0x5EF5, original)
         cpu.mem_write(0x1E3F0 + 0x7CB3, bytes(grid))
         cpu.mem_write(0x9FFFC, b"\x00\x70")
@@ -61,7 +69,10 @@ def main():
         cpu.reg_write(UC_X86_REG_SI, 0x5EF5)
         cpu.emu_start(0x14C96, 0x17000, count=200)
         if cpu.reg_read(UC_X86_REG_IP) != 0x7000:
-            raise ValueError("countdown entered an unexpected handler")
+            raise ValueError(f"countdown entered an unexpected handler at trial {trial}, "
+                             f"mode={mode}, destination={grid[origin + delta]:02x}, "
+                             f"input={original.hex()}, origin={grid[origin]:02x}, "
+                             f"ip={cpu.reg_read(UC_X86_REG_IP):04x}")
         cpu.emu_start(0x15054, 0x1505E, count=30)
         observed = bytes(cpu.mem_read(0x1E3F0 + 0x5EF5, 8))
         if observed != bytes(record):

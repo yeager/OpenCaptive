@@ -93,7 +93,8 @@ CaptivePlacementExpiry captive_cappo_placement_expire(uint8_t record[8]);
 /* Resolve additional effect-free countdowns using the unpacked CAPPO table
  * and the current 64 by 32 map. Unresolved effects leave the record unchanged. */
 CaptivePlacementExpiry captive_cappo_placement_expire_on_map(uint8_t record[8],
-    const uint8_t *module, size_t module_size, const uint8_t *map, size_t map_size);
+    const uint8_t *module, size_t module_size, const uint8_t *map, size_t map_size,
+    uint16_t dungeon_mode);
 
 /* Apply the CS:5042 slot pass only when every required effect is known.
  * A nonzero gate (DS:92C4) skips the pass. On a deferred record the
@@ -102,7 +103,7 @@ bool captive_cappo_placement_expire_pass(CaptiveCappoPlacementSlots *slots,
                                          uint8_t gate, size_t *deferred_offset);
 bool captive_cappo_placement_expire_pass_on_map(CaptiveCappoPlacementSlots *slots,
     uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
-    const uint8_t *map, size_t map_size);
+    const uint8_t *map, size_t map_size, uint16_t dungeon_mode);
 
 /* Finish CS:9666..972C on a packed group. Direction is the live DL
  * direction, and random_word is DS:9308. Mutations are atomic on failure. */
