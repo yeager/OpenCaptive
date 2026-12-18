@@ -2726,6 +2726,26 @@ static void test_dungeon_runtime_round_trip(void) {
             }
         }
     assert(carved);
+    /* A passage opened during a dungeon scan remains open after saving,
+     * even after the return animation has finished. */
+    MapCell before_passage = *carved;
+    bool before_carving = saved.captive_runtime.map_carved;
+    unsigned before_phase = saved.captive_runtime.return_clock.phase;
+    carved->gm_source_type = 0x0024u;
+    carved->gm_selector = 1u;
+    carved->captive_code = 0x20u;
+    carved->type = CELL_FLOOR;
+    saved.captive_runtime.map_carved = true;
+    saved.captive_runtime.return_clock.phase = 0u;
+    assert(captive_gm_translate_cell(0x24u, 0u, 1u) == 0x22u);
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.captive_runtime.map_carved);
+    assert(loaded.levels[0].cells[carved_y][carved_x].captive_code == 0x20u);
+    assert(loaded.levels[0].cells[carved_y][carved_x].gm_source_type == 0x0024u);
+    *carved = before_passage;
+    saved.captive_runtime.map_carved = before_carving;
+    saved.captive_runtime.return_clock.phase = before_phase;
     carved->gm_source_type = 0x0016u;
     carved->gm_selector = 1u;
     carved->captive_code = 0x20u;
