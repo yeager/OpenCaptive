@@ -3030,7 +3030,7 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
     if (!reentered) return false;
     *reentered = false;
     if (!gs || !gs->captive_runtime_active ||
-        !gs->captive_runtime.navigation_dirty || !gs->captive_runtime.special_counter)
+        !gs->captive_runtime.navigation_dirty)
         return true;
     uint16_t phase;
     switch (gs->captive_gm_cx) {
@@ -6102,6 +6102,21 @@ static bool captive_check_native_carving(const GameState *gs,
                                                     special->captive_runtime.return_result == expected.result &&
                                                     memcmp(&captive_holamap.navigation_points, &expected_points,
                                                         sizeof(expected_points)) == 0;
+                                                /* The next tick must consume the dirty word even
+                                                 * though the counter wrapped to zero. */
+                                                if (ok) {
+                                                    CaptiveNavigationReturnBoundary next =
+                                                        captive_navigation_return_dispatch(&expected_points, &expected);
+                                                    ok = next == CAPTIVE_RETURN_WAIT &&
+                                                        captive_native_dispatch_special(special, &reentered_actors,
+                                                            &reentered_puzzles, NULL, &entered) && !entered &&
+                                                        special->captive_runtime.navigation_dirty == expected.dirty &&
+                                                        special->captive_runtime.special_counter == expected.special_counter &&
+                                                        special->captive_marked_count == expected.marked_count &&
+                                                        special->captive_runtime.return_result == expected.result &&
+                                                        memcmp(&captive_holamap.navigation_points, &expected_points,
+                                                            sizeof(expected_points)) == 0;
+                                                }
                                                 captive_holamap = saved_map;
                                             }
                                             if (ok) {

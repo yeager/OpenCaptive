@@ -2351,3 +2351,10 @@ macOS. The flow uses isolated temporary saves. To repeat it after building
 with `OPENCAPTIVE_SANITIZERS=ON`, run
 `ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 python3 tools/verify_captive_local_flow.py DATA_DIR BUILD_DIR --timeout 240`.
 This does not cover every generated landing route.
+
+### Return counter wrap
+
+A dirty return word is now dispatched even when the special counter has
+wrapped to zero. The route check compares the following tick with the native
+dispatcher, including the marker count and cleared dirty word. This prevents
+a wrapped checkpoint from remaining pending indefinitely.
