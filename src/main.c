@@ -124,6 +124,7 @@ static bool captive_starting_energy_valid;
 static bool captive_audio_tables_ready;
 static int captive_probe_droid = -1;
 static int captive_probe_slot = -1;
+static bool captive_probe_dungeon_overlay = false;
 static bool captive_probe_dragging;
 
 static void captive_apply_starting_energy(GameState *gs) {
@@ -837,15 +838,10 @@ static bool captive_edge_recovery;
 static int captive_isolated_x, captive_isolated_y;
 static uint32_t captive_isolated_seed;
 
-static void captive_holamap_reset(GameState *gs) {
-    memset(&captive_native_reveal, 0, sizeof(captive_native_reveal));
-    captive_isolated_landing = false;
-    captive_isolated_orbit_available = false;
-    captive_edge_recovery = false;
+/* Build the map presentation without clearing a live dungeon or flight. */
+static void captive_holamap_prepare(const GameState *gs) {
     uint32_t mission_seed = gs->mission_seed;
     uint16_t discovery_mask = gs->captive_discovery_mask;
-    captive_probe_droid = captive_probe_slot = -1;
-    captive_native_clear_flight();
     holamap_init(&captive_holamap, mission_seed);
     if ((gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT ||
          gs->mode == STATE_ORBIT) && gs->num_levels == 0 &&
@@ -899,6 +895,17 @@ static void captive_holamap_reset(GameState *gs) {
                                     captive_holamap_reference_width,
                                     captive_holamap_reference_height);
     }
+}
+
+static void captive_holamap_reset(GameState *gs) {
+    memset(&captive_native_reveal, 0, sizeof(captive_native_reveal));
+    captive_isolated_landing = false;
+    captive_isolated_orbit_available = false;
+    captive_edge_recovery = false;
+    captive_probe_droid = captive_probe_slot = -1;
+    captive_probe_dungeon_overlay = false;
+    captive_native_clear_flight();
+    captive_holamap_prepare(gs);
     if (gs->mode == STATE_HOLAMAP && gs->num_levels == 0 &&
         gs->captive_saved_reveal.active && captive_holamap.navigation_points_valid) {
         captive_native_reveal = gs->captive_saved_reveal;
@@ -3339,6 +3346,7 @@ static void captive_reset_session_presentation(void) {
     /* Input repeats and pause diagnostics belong to the previous session. */
     ++captive_input_reset_generation;
     captive_probe_droid = captive_probe_slot = -1;
+    captive_probe_dungeon_overlay = false;
     memset(&captive_native_reveal, 0, sizeof(captive_native_reveal));
     captive_event_pause = false;
     captive_event_pause_position = 0u;
@@ -10305,6 +10313,11 @@ int main(int argc, char *argv[]) {
     GameStateMode native_map_wheel_mode = STATE_MENU;
     unsigned captive_flow_check_stage = 0;
     uint8_t captive_flow_saved_probe_slot = 0u;
+    int captive_flow_dungeon_probe_record = -1;
+    int captive_flow_dungeon_probe_x = -1, captive_flow_dungeon_probe_y = -1;
+    uint16_t captive_flow_dungeon_probe_discovery = 0u;
+    static CaptiveDungeonRuntime captive_flow_probe_runtime;
+    static DungeonLevel captive_flow_probe_level;
     bool captive_flow_help_orbit_checked = false;
     bool captive_flow_retarget_checked = false;
     uint16_t captive_flow_retarget_index = UINT16_MAX;
@@ -11947,11 +11960,93 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Unconnected landing save/load failed\n");
                     running = false; exit_status = 1; break;
                 }
+                captive_flow_dungeon_probe_record = droid_ui_party_record(&gs, 0);
+                if (captive_flow_dungeon_probe_record < 0) {
+                    fprintf(stderr, "Native dungeon has no first party slot\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_dungeon_probe_x = gs.party_x;
+                captive_flow_dungeon_probe_y = gs.party_y;
+                captive_flow_saved_probe_slot = gs.droids[captive_flow_dungeon_probe_record].items[4];
+                gs.droids[captive_flow_dungeon_probe_record].items[4] = ITEM_ID_PLANET_PROBE;
                 const SDL_Keycode keys[] = {SDLK_F1};
                 pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 510u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 510u && gs.mode == STATE_INVENTORY) {
+                const SDL_Keycode keys[] = {SDLK_TAB, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN,
+                                            SDLK_DOWN, SDLK_RETURN, SDLK_H};
+                pushed = captive_flow_push_keys(keys, 7u);
+                if (pushed) captive_flow_check_stage = 511u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 511u && gs.mode == STATE_HOLAMAP) {
+                if (!captive_probe_dungeon_overlay || !gs.captive_runtime_active ||
+                    captive_probe_droid != captive_flow_dungeon_probe_record ||
+                    captive_probe_slot != 4 ||
+                    gs.droids[captive_flow_dungeon_probe_record].items[4] != ITEM_ID_PLANET_PROBE) {
+                    fprintf(stderr, "Native dungeon probe handoff failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_saved_discovery = gs.captive_discovery_mask;
+                captive_flow_probe_runtime = gs.captive_runtime;
+                captive_flow_probe_level = gs.levels[gs.current_level];
+                const SDL_Keycode keys[] = {SDLK_F5, SDLK_SPACE};
+                pushed = captive_flow_push_keys(keys, 2u);
+                if (pushed) captive_flow_check_stage = 513u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 513u && gs.mode == STATE_HOLAMAP &&
+                       !captive_native_reveal.active) {
+                if (!captive_probe_dungeon_overlay || captive_disk_dialog.open ||
+                    gs.droids[captive_flow_dungeon_probe_record].items[4] != 0u ||
+                    gs.captive_discovery_mask == captive_flow_saved_discovery ||
+                    memcmp(&gs.captive_runtime, &captive_flow_probe_runtime,
+                           sizeof(captive_flow_probe_runtime)) != 0 ||
+                    memcmp(&gs.levels[gs.current_level], &captive_flow_probe_level,
+                           sizeof(captive_flow_probe_level)) != 0) {
+                    fprintf(stderr, "Native dungeon probe discovery failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 512u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 512u && gs.mode == STATE_GAME) {
+                if (captive_probe_dungeon_overlay || captive_disk_dialog.open ||
+                    !gs.captive_runtime_active || gs.party_x != captive_flow_dungeon_probe_x ||
+                    gs.party_y != captive_flow_dungeon_probe_y ||
+                    gs.droids[captive_flow_dungeon_probe_record].items[4] != 0u ||
+                    gs.captive_discovery_mask == captive_flow_saved_discovery) {
+                    fprintf(stderr, "Native dungeon probe return failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_dungeon_probe_discovery = gs.captive_discovery_mask;
+                const SDL_Keycode keys[] = {SDLK_F5};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 514u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 514u && gs.mode == STATE_GAME &&
+                       strcmp(captive_save_notice, _("Game saved")) == 0) {
+                const SDL_Keycode keys[] = {SDLK_F9};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 515u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 515u && gs.mode == STATE_GAME &&
+                       strcmp(captive_save_notice, _("Game loaded")) == 0) {
+                if (gs.captive_discovery_mask != captive_flow_dungeon_probe_discovery ||
+                    gs.droids[captive_flow_dungeon_probe_record].items[4] != 0u ||
+                    gs.party_x != captive_flow_dungeon_probe_x ||
+                    gs.party_y != captive_flow_dungeon_probe_y || !gs.captive_runtime_active) {
+                    fprintf(stderr, "Native dungeon probe save/load failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                gs.captive_discovery_mask = captive_flow_saved_discovery;
+                holamap_set_discovery_mask(&captive_holamap, gs.captive_discovery_mask);
+                gs.droids[captive_flow_dungeon_probe_record].items[4] = captive_flow_saved_probe_slot;
+                const SDL_Keycode keys[] = {SDLK_F5, SDLK_F1};
+                pushed = captive_flow_push_keys(keys, 2u);
                 if (pushed) {
                     captive_flow_check_stage = 16u;
-                    printf("Flow check: unconnected landing restored; opening droid panels\n");
+                    printf("Flow check: dungeon probe return verified; opening droid panels\n");
                 }
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 16u &&
@@ -13504,6 +13599,73 @@ int main(int argc, char *argv[]) {
                 continue;
             }
 
+            /* The dungeon probe view keeps the dungeon and its scheduler alive.
+             * Navigation handoffs and navigation saves would discard them. */
+            if (captive_probe_dungeon_overlay && gs.mode == STATE_HOLAMAP &&
+                (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
+                 event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                 event.type == SDL_EVENT_MOUSE_BUTTON_UP ||
+                 event.type == SDL_EVENT_MOUSE_MOTION || event.type == SDL_EVENT_MOUSE_WHEEL)) {
+                if (captive_native_reveal.active) continue;
+                bool close = event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
+                             event.key.key == SDLK_ESCAPE;
+                close |= event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                         event.button.button == SDL_BUTTON_RIGHT;
+                if (close) {
+                    captive_probe_droid = captive_probe_slot = -1;
+                    captive_probe_dragging = false;
+                    captive_probe_dungeon_overlay = false;
+                    gs.mode = STATE_GAME;
+                    ++captive_input_reset_generation;
+                    captive_reanchor_modal_clocks(SDL_GetTicks());
+                    continue;
+                }
+                if (event.type == SDL_EVENT_KEY_DOWN) {
+                    switch (event.key.key) {
+                        case SDLK_UP: case SDLK_W: case SDLK_KP_8:
+                            holamap_apply_navigation_action(&captive_holamap, CAPTIVE_NAV_ACTION_UP);
+                            break;
+                        case SDLK_DOWN: case SDLK_S: case SDLK_KP_2:
+                            holamap_apply_navigation_action(&captive_holamap, CAPTIVE_NAV_ACTION_DOWN);
+                            break;
+                        case SDLK_LEFT: case SDLK_A: case SDLK_KP_4:
+                            holamap_apply_navigation_action(&captive_holamap, CAPTIVE_NAV_ACTION_LEFT);
+                            break;
+                        case SDLK_RIGHT: case SDLK_D: case SDLK_KP_6:
+                            holamap_apply_navigation_action(&captive_holamap, CAPTIVE_NAV_ACTION_RIGHT);
+                            break;
+                        case SDLK_EQUALS: case SDLK_PLUS: case SDLK_KP_3:
+                            holamap_zoom_in(&captive_holamap);
+                            break;
+                        case SDLK_MINUS: case SDLK_KP_1:
+                            holamap_zoom_out(&captive_holamap);
+                            break;
+                        case SDLK_SPACE:
+                            if (!event.key.repeat)
+                                captive_drop_selected_probe(&gs, CAPTIVE_NAVIGATION_FRAME_LEFT + 72,
+                                                            CAPTIVE_NAVIGATION_FRAME_TOP + 56);
+                            break;
+                        default: break;
+                    }
+                } else if (event.type == SDL_EVENT_MOUSE_WHEEL) {
+                    if (event.wheel.y > 0) holamap_zoom_in(&captive_holamap);
+                    if (event.wheel.y < 0) holamap_zoom_out(&captive_holamap);
+                } else if ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                            event.type == SDL_EVENT_MOUSE_BUTTON_UP) &&
+                           event.button.button == SDL_BUTTON_LEFT && captive_probe_droid >= 0) {
+                    float x, y;
+                    if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y)) {
+                        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && captive_probe_handle_at(x, y))
+                            captive_probe_dragging = true;
+                        else if ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || captive_probe_dragging) &&
+                                 holamap_contains_map_pixel((int)x, (int)y))
+                            captive_drop_selected_probe(&gs, (int)x, (int)y);
+                    }
+                    if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) captive_probe_dragging = false;
+                }
+                continue;
+            }
+
             if (captive_disk_dialog.open) {
                 bool confirm = false, cancel = false;
                 bool overwrite_approved = false;
@@ -14601,10 +14763,23 @@ int main(int argc, char *argv[]) {
                                     gs.mode = droid_ui.return_to_holomap ? STATE_HOLAMAP : STATE_GAME;
                                     break;
                                 case SDLK_H:
-                                    if (!event.key.repeat && droid_ui_take_probe_for_holomap(
-                                            &droid_ui, &gs, &captive_probe_droid,
-                                            &captive_probe_slot))
-                                        gs.mode = STATE_HOLAMAP;
+                                    if (!event.key.repeat && droid_ui.probe_droid >= 0 &&
+                                        (droid_ui.return_to_holomap ||
+                                        captive_native_dungeon_present(&gs))) {
+                                        bool from_dungeon = !droid_ui.return_to_holomap;
+                                        if (from_dungeon && (!captive_holamap.navigation_points_valid ||
+                                            captive_holamap.seed != gs.mission_seed))
+                                            captive_holamap_prepare(&gs);
+                                        if (captive_holamap.navigation_points_valid &&
+                                            droid_ui_take_probe_for_holomap(&droid_ui, &gs,
+                                                &captive_probe_droid, &captive_probe_slot)) {
+                                            captive_probe_dungeon_overlay = from_dungeon;
+                                            if (from_dungeon) ++captive_input_reset_generation;
+                                            holamap_set_discovery_mask(&captive_holamap,
+                                                                       gs.captive_discovery_mask);
+                                            gs.mode = STATE_HOLAMAP;
+                                        }
+                                    }
                                     break;
                                 case SDLK_UP:
                                     droid_ui_handle_key(&droid_ui, &gs, &item_db, 0x50);
@@ -16365,10 +16540,12 @@ int main(int argc, char *argv[]) {
                     draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                         CAPTIVE_ORIGINAL_HEIGHT, 160, 80, _("Zoom: KP 1/3"), 0xffccccccu, 1);
                     draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                        CAPTIVE_ORIGINAL_HEIGHT, 160, 95, _("Tab: select"), 0xffccccccu, 1);
+                        CAPTIVE_ORIGINAL_HEIGHT, 160, 95,
+                        captive_probe_dungeon_overlay ? _("Space: drop") : _("Tab: select"), 0xffccccccu, 1);
                     draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                        CAPTIVE_ORIGINAL_HEIGHT, 160, 110, _("KP 7: orbit"), 0xffccccccu, 1);
-                    captive_draw_native_route_hint(framebuffer);
+                        CAPTIVE_ORIGINAL_HEIGHT, 160, 110,
+                        captive_probe_dungeon_overlay ? _("Esc: dungeon") : _("KP 7: orbit"), 0xffccccccu, 1);
+                    if (!captive_probe_dungeon_overlay) captive_draw_native_route_hint(framebuffer);
                 }
                 if (!captive_live_session_active && captive_native_reveal.active)
                     holamap_render_probe_reveal(&captive_holamap, &captive_native_reveal,
@@ -16380,7 +16557,8 @@ int main(int argc, char *argv[]) {
                 if (captive_probe_droid >= 0) {
                     char probe_hint[80];
                     snprintf(probe_hint, sizeof(probe_hint),
-                             _("Droid %d slot %d: drag to map, Tab select"),
+                             captive_probe_dungeon_overlay ? _("Droid %d slot %d: drop probe") :
+                                 _("Droid %d slot %d: drag to map, Tab select"),
                              captive_probe_droid + 1, captive_probe_slot + 1);
                     uint32_t border = captive_probe_dragging ? 0xFFFFFFFFu : 0xFF887722u;
                     draw_rect(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
@@ -16392,7 +16570,12 @@ int main(int argc, char *argv[]) {
                                   probe_hint, 0xFFFFFF44u, 1);
                     draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                                   CAPTIVE_ORIGINAL_HEIGHT, 190,
-                                  _("Space/click drop, Esc cancel"), 0xFFFFFF44u, 1);
+                                  captive_probe_dungeon_overlay ? _("Space/click drop, Esc return") :
+                                      _("Space/click drop, Esc cancel"), 0xFFFFFF44u, 1);
+                } else if (captive_probe_dungeon_overlay && !captive_native_reveal.active) {
+                    draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                                  CAPTIVE_ORIGINAL_HEIGHT, 190,
+                                  _("Esc: return to dungeon"), 0xFFFFFF44u, 1);
                 }
                 /* The native fallback supplies controls when no capture is
                  * available. Reference views retain their original UI. */

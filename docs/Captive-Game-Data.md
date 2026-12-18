@@ -552,7 +552,14 @@ Surface types: LAND-MISS, LAND-LEV0, LAND
 The Planet Probe is a mission item recovered from a base computer. Its
 documented use is to drop it onto the space Holamap; CAPPO then reveals the
 next base. The original inventory interaction selects an item with the left
-mouse button and places it with a second click. See the [item reference](https://captive.atari.org/Tools/Items/Items.php), [inventory controls](https://captive.atari.org/Droids/Inventory.php), and [Holamap reference](https://captive.atari.org/Technical/Holamap/Holamap.php). The native inventory supports selecting and moving a probe. From the native Holamap, open inventory with I or F1–F4, select the probe and press H to return to the map with it selected. Dropping it commits the discovery. P on the Holamap also selects a carried probe directly. A direct drop from an active dungeon remains unimplemented.
+mouse button and places it with a second click. See the [item reference](https://captive.atari.org/Tools/Items/Items.php), [inventory controls](https://captive.atari.org/Droids/Inventory.php), and [Holamap reference](https://captive.atari.org/Technical/Holamap/Holamap.php). The native inventory supports selecting and moving a probe. From the native Holamap, open inventory with I or F1–F4, select the probe and press H to return to the map with it selected. Dropping it commits the discovery. P on the Holamap also selects a carried probe directly.
+
+The native dungeon inventory also opens a temporary map view with H after
+selecting a probe. The dungeon and its runtime remain in memory. Space or a
+map click launches the probe, and Escape or right-click returns after the
+reveal. Navigation saves are unavailable in this view. The discovery and
+inventory changes are saved with the dungeon after returning. The H shortcut
+is a native interface convenience for the original cross-screen interaction.
 
 ## Game messages
 

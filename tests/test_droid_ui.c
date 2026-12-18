@@ -319,6 +319,14 @@ static void test_captive_probe_holomap_handoff(void) {
     assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
     int droid = -1, slot = -1;
     assert(!droid_ui_take_probe_for_holomap(&ui, &gs, &droid, &slot));
+    gs.mode = STATE_INVENTORY;
+    gs.num_levels = 1;
+    gs.captive_runtime_active = 1u;
+    assert(droid_ui_take_probe_for_holomap(&ui, &gs, &droid, &slot));
+    assert(droid == 1 && slot == 3 && gs.droids[1].items[3] == ITEM_ID_PLANET_PROBE);
+    ui.probe_droid = 1;
+    ui.probe_slot = 3;
+    gs.captive_runtime_active = 0u;
     ui.return_to_holomap = true;
     droid_ui_select_droid(&ui, 2);
     assert(ui.return_to_holomap);
