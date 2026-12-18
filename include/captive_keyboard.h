@@ -14,6 +14,9 @@ SDL_Keycode captive_native_held_turn(const bool *state, int count);
 /* Successful steps wait on the simulation cooldown. Blocked steps retry
  * after a short host delay to avoid repeated interaction feedback. */
 uint64_t captive_native_move_repeat_deadline(uint64_t now, uint32_t cooldown);
+/* Turns repeat at the turn cadence even while a step is cooling down. */
+uint64_t captive_native_control_repeat_deadline(uint64_t now, SDL_Keycode key,
+                                               uint32_t cooldown);
 void captive_native_due_keys(const bool *state, int count, uint64_t now,
     uint64_t turn_deadline, uint64_t move_deadline, uint32_t move_cooldown,
     SDL_Keycode keys[2]);

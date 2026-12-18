@@ -2217,3 +2217,9 @@ flag toggle and the map marker stays unchanged. The slot pass at 5042 sets
 the redraw gate while scanning. The busy word is set by a separate routine
 and reset during initialization. Its live lifecycle is still unported, so
 this result does not resolve ordinary source-marker events.
+
+### Held mouse turns during movement
+
+Held mouse turns use the same 75 ms repeat delay as keyboard turns, even
+when a simultaneous movement is cooling down. Held steps still follow the
+movement cooldown. Keyboard tests cover both cooldown states.

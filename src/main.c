@@ -15073,8 +15073,8 @@ int main(int argc, char *argv[]) {
                 }
                 game_handle_input(&gs, &control, &automap_state);
                 uint64_t now = SDL_GetTicks();
-                native_dungeon_next_ms = captive_native_move_repeat_deadline(
-                    now, gs.mode == STATE_GAME ? gs.move_cooldown : 0u);
+                native_dungeon_next_ms = captive_native_control_repeat_deadline(
+                    now, control.key.key, gs.mode == STATE_GAME ? gs.move_cooldown : 0u);
             }
         }
 

@@ -7,6 +7,11 @@ int main(void) {
     assert(SDL_Init(SDL_INIT_EVENTS));
     assert(captive_native_move_repeat_deadline(100u, 2u) == 100u);
     assert(captive_native_move_repeat_deadline(100u, 0u) == 175u);
+    /* A simultaneous keyboard step must not accelerate a held mouse turn. */
+    assert(captive_native_control_repeat_deadline(100u, SDLK_KP_7, 0u) == 175u);
+    assert(captive_native_control_repeat_deadline(100u, SDLK_KP_7, 3u) == 175u);
+    assert(captive_native_control_repeat_deadline(100u, SDLK_KP_8, 3u) == 100u);
+    assert(captive_native_control_repeat_deadline(100u, SDLK_KP_8, 0u) == 175u);
     float turn = 0.0f;
     assert(captive_native_mouse_turn_steps(&turn, 2.0f) == 0);
     assert(captive_native_mouse_turn_steps(&turn, 3.0f) == 0);
