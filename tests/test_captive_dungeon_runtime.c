@@ -1,9 +1,33 @@
 #include "captive_dungeon_runtime.h"
 #include "captive_dungeon_bridge.h"
+#include "captive_cappo_spawn_data.h"
 
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
+
+static void test_party_selection(void) {
+    size_t size = 0x19000u, data = 0x0E3Fu * 16u;
+    uint8_t *module = calloc(size, 1u);
+    assert(module);
+    const uint8_t row[] = {8u, 2u, 6u, 0u};
+    memcpy(module + data + 0x5E28u + 4u, row, sizeof(row));
+    module[data + 0x9C90u + 6u] = 0x00u;
+    module[data + 0x9C90u + 7u] = 0x60u;
+    module[data + 0x6000u] = 1u;
+    module[data + 0x6001u] = 8u;
+    module[data + 0x6002u] = 0u;
+    const uint8_t order[] = {2u, 0u, 3u, 1u};
+    uint8_t slots[4], mask;
+    assert(captive_cappo_party_selection(module, size, 1u, order, 3u, 8u, slots, &mask));
+    const uint8_t expected[] = {2u, 0u, 8u, 6u};
+    assert(memcmp(slots, expected, sizeof(slots)) == 0 && mask == 6u);
+    const uint8_t duplicate[] = {0u, 1u, 1u, 3u};
+    assert(!captive_cappo_party_selection(module, size, 1u, duplicate, 3u, 0u, slots, &mask));
+    assert(memcmp(slots, expected, sizeof(slots)) == 0 && mask == 6u);
+    assert(!captive_cappo_party_selection(module, 10u, 1u, order, 3u, 0u, slots, &mask));
+    free(module);
+}
 
 static void test_actor_motion_sync(void) {
     CreatureList actors = {0};
@@ -407,6 +431,7 @@ static void test_return_map_bridge(void) {
 }
 
 int main(void) {
+    test_party_selection();
     test_return_map_bridge();
     test_actor_motion_sync();
     test_group_motion_sync();

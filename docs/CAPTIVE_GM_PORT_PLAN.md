@@ -1687,3 +1687,13 @@ events during a reveal and rejects advancement beyond the elapsed time.
 Native dungeon and movement clocks are also reanchored on focus transitions.
 The SDL flow check models a stale clock followed by focus gain and immediate
 resume, and checks that suspended time is excluded.
+
+The party selection helper resolves CS:5626's direction-dependent slot
+permutation and CS:93D9's selector lists. It accepts the live slot order and
+inactive-record mask explicitly. A local Unicorn comparison covered 24,576
+combinations without differences. Run
+`tools/verify_captive_party_selection.py` with the local CAPPO executable
+and a shared library built from `captive_cappo_spawn_data.c` and
+`captive_spawn_dispatch.c`. The placement event still needs authenticated
+live record state and its remaining effects before this helper can resolve
+the paused routes.

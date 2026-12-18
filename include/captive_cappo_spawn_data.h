@@ -9,6 +9,14 @@
 #define CAPTIVE_CAPPO_SPAWN_CANDIDATES 64u
 #define CAPTIVE_CAPPO_SPAWN_ROWS 3u
 
+/* Resolve the slot permutation from CS:5626 and the matching party records
+ * from CS:93D9. slot_order is the four-byte DS:8DBD permutation. The mask
+ * indexes the four runtime records in their iteration order. Inactive bits
+ * correspond to records whose state word is 2. No state is changed on failure. */
+bool captive_cappo_party_selection(const uint8_t *module, size_t size,
+    uint16_t direction, const uint8_t slot_order[4], uint8_t selector,
+    uint8_t inactive_mask, uint8_t slots[4], uint8_t *match_mask);
+
 /* CAPPO CS:9A26 resolves a GM candidate through a pointer table. The
  * pointed-to rows are five bytes each. Preserve their fields until the
  * selection and placement context has been resolved. */

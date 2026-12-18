@@ -3,6 +3,43 @@
 
 #include <string.h>
 
+bool captive_cappo_party_selection(const uint8_t *module, size_t size,
+    uint16_t direction, const uint8_t slot_order[4], uint8_t selector,
+    uint8_t inactive_mask, uint8_t slots[4], uint8_t *match_mask) {
+    const size_t data = 0x0E3Fu * 16u;
+    const size_t orders = data + 0x5E28u;
+    const size_t pointers = data + 0x9C90u;
+    if (!module || !slot_order || !slots || !match_mask || size < pointers + 32u)
+        return false;
+    uint8_t resolved[4] = {0}, seen = 0u, matches = 0u;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        unsigned slot = slot_order[i] & 3u;
+        if (seen & (1u << slot)) return false;
+        seen |= (uint8_t)(1u << slot);
+        resolved[slot] = module[orders + 4u * (direction & 3u) + i];
+    }
+    size_t pointer = pointers + 2u * (selector & 15u);
+    unsigned offset = module[pointer] | ((unsigned)module[pointer + 1u] << 8u);
+    if (offset > size - data - 1u) return false;
+    unsigned count = module[data + offset];
+    /* CS:93E9 decrements the byte before testing its sign. Values
+     * 81h..FFh therefore perform one comparison, and 80h performs 129. */
+    if (count > 128u) count = 0u;
+    if (count + 1u > size - data - offset - 1u) return false;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        if (inactive_mask & (1u << i)) continue;
+        for (unsigned j = 0u; j <= count; ++j) {
+            if (module[data + offset + 1u + j] == resolved[i]) {
+                matches |= (uint8_t)(1u << i);
+                break;
+            }
+        }
+    }
+    memcpy(slots, resolved, sizeof(resolved));
+    *match_mask = matches;
+    return true;
+}
+
 CaptivePlacementExpiry captive_cappo_placement_expire(uint8_t record[8]) {
     if (!record) return CAPTIVE_PLACEMENT_DEFERRED;
     /* CS:5048 skips slots with the sign bit in the first byte. CS:4C96
