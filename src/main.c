@@ -409,6 +409,14 @@ static bool captive_native_route_check(GameState *gs,
                                        Automap *automap_state,
                                        CreatureList *creatures,
                                        PuzzleList *puzzles);
+/* Keep the final help instruction inside the original 200-pixel canvas. */
+static int captive_help_line_y(size_t index, size_t count, int height) {
+    int step = 14;
+    if (count > 1u && step * (count - 1u) > (size_t)(height - 42))
+        step = (height - 42) / (int)(count - 1u);
+    return 30 + (int)index * step;
+}
+
 static bool captive_flow_help_pixels(const uint32_t *pixels) {
     unsigned title = 0u, body = 0u;
     for (int y = 5; y < 25; ++y)
@@ -418,6 +426,14 @@ static bool captive_flow_help_pixels(const uint32_t *pixels) {
         for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x)
             if (pixels[y * CAPTIVE_ORIGINAL_WIDTH + x] == 0xFFCCCCCCu) ++body;
     return title > 10u && body > 20u;
+}
+
+static bool captive_flow_help_footer_pixels(const uint32_t *pixels) {
+    unsigned body = 0u;
+    for (int y = 180; y < 197; ++y)
+        for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x)
+            if (pixels[y * CAPTIVE_ORIGINAL_WIDTH + x] == 0xFFCCCCCCu) ++body;
+    return body > 20u;
 }
 
 static bool captive_flow_push_keys(const SDL_Keycode *keys, size_t count) {
@@ -11161,7 +11177,8 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 140u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 140u && gs.mode == STATE_HELP) {
-                if (help_return_mode != STATE_HOLAMAP || !captive_flow_help_pixels(framebuffer)) {
+                if (help_return_mode != STATE_HOLAMAP || !captive_flow_help_pixels(framebuffer) ||
+                    !captive_flow_help_footer_pixels(framebuffer)) {
                     fprintf(stderr, "Holomap help rendering failed\n");
                     running = false; exit_status = 1; break;
                 }
@@ -12173,7 +12190,8 @@ int main(int argc, char *argv[]) {
                 captive_flow_check_stage = 21u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 142u && gs.mode == STATE_HELP) {
-                if (help_return_mode != STATE_ORBIT || !captive_flow_help_pixels(framebuffer)) {
+                if (help_return_mode != STATE_ORBIT || !captive_flow_help_pixels(framebuffer) ||
+                    !captive_flow_help_footer_pixels(framebuffer)) {
                     fprintf(stderr, "Orbit help rendering failed\n");
                     running = false; exit_status = 1; break;
                 }
@@ -17465,6 +17483,7 @@ int main(int argc, char *argv[]) {
                     };
                     const char *map_help[] = {
                         _("Arrows / WASD: Pan"),
+                        _("KP5: Center map"),
                         _("+ / - or KP3 / KP1: Zoom"),
                         _("Click marker: Focus route"),
                         _("Click elsewhere: Center"),
@@ -17479,6 +17498,7 @@ int main(int argc, char *argv[]) {
                     };
                     const char *orbit_help[] = {
                         _("Arrows / WASD: Pan"),
+                        _("KP5: Center map"),
                         _("+ / - or KP3 / KP1: Zoom"),
                         _("Click marker: Focus route"),
                         _("Tab / Shift+Tab: Browse destinations"),
@@ -17499,7 +17519,7 @@ int main(int argc, char *argv[]) {
                         flight ? _("FLIGHT CONTROLS") : orbit ? _("ORBIT CONTROLS") : _("HOLOMAP CONTROLS"),
                         0xFFFFFF44, 2);
                     for (size_t i = 0; i < count; ++i)
-                        draw_simple_text(framebuffer, pw, ph, 8, 30 + (int)i * 14,
+                        draw_simple_text(framebuffer, pw, ph, 8, captive_help_line_y(i, count, ph),
                                          lines[i], 0xFFCCCCCC, 1);
                     break;
                 }

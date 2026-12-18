@@ -1,5 +1,10 @@
 # OpenCaptive — TODO
 
+## Native navigation help
+
+- [x] Fit holomap and orbit help within the 320×200 canvas, document keypad
+      5 centering in both views, and check the footer in the SDL flow test.
+
 ## Native Captive flow audit (2026-12-09)
 - [x] Use SDL text input for the native password dialog so keyboard layouts
       produce the intended Latin characters. The SDL flow check exercises
