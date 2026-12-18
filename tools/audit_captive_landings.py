@@ -272,10 +272,12 @@ def audit_seed(args, seed):
                             (int(value) for value in snapshot.groups() if value is not None)))
                     selection = re.fullmatch(
                         r"Placement party selection: facing=(\d+) selector=(\d+) "
-                        r"potential_mask=(\d+) at_source=([01])(?: at_target=([01]))?", line)
+                        r"potential_mask=(\d+) at_source=([01])(?: at_target=([01]))?"
+                        r"(?: inactive_mask=(\d+) active_match_mask=(\d+) direction_mask=(\d+))?", line)
                     if selection:
                         placement_selections[index] = dict(zip(
-                            ("facing", "selector", "potential_mask", "at_source", "at_target"),
+                            ("facing", "selector", "potential_mask", "at_source", "at_target",
+                             "inactive_mask", "active_match_mask", "direction_mask"),
                             (int(value) for value in selection.groups() if value is not None)))
                     waiting = re.fullmatch(
                         r"Waiting placement context: position=\((\d+),(\d+)\) source=(\d+) "

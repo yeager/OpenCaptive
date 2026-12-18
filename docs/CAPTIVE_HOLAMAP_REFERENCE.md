@@ -1532,3 +1532,12 @@ those states occur. The audit reports these checkpoints separately. Save
 verification also compares both banks of position records, including flags.
 The subsequent runtime continuity check compares these records on every
 completed tick, up to 64 ticks or the first unsupported boundary.
+
+### Placement diagnostics
+
+With `--explain-setup`, placement selection reports the inactive droid mask,
+the union of active matching slots and the matching direction mask from the
+current facing through the remaining directions. These values describe the
+native selection at the stopped checkpoint. They do not resolve the pending
+position effect. For seed 47, route 12, the active mask is 7 and directions
+2 and 3 match.

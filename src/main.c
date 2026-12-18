@@ -4172,13 +4172,29 @@ static void captive_trace_placement_selection(const GameState *gs,
     if (!captive_cappo_party_selection(captive_runtime_module, captive_runtime_module_size,
             facing, gs->captive_party_order, (uint8_t)selector, 0u, slots, &matches))
         return;
+    uint8_t inactive = 0u, active_matches = 0u, matching_directions = 0u;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        const Droid *droid = &gs->droids[i];
+        if (!(droid->hp_max > 0 ? droid->hp > 0 : droid->chip_installed))
+            inactive |= (uint8_t)(1u << i);
+    }
+    for (unsigned direction = facing; direction < 4u; ++direction) {
+        uint8_t direction_matches;
+        if (!captive_cappo_party_selection(captive_runtime_module, captive_runtime_module_size,
+                direction, gs->captive_party_order, (uint8_t)selector, inactive,
+                slots, &direction_matches)) return;
+        active_matches |= direction_matches;
+        if (direction_matches) matching_directions |= (uint8_t)(1u << direction);
+    }
     static const int dx[4] = {0, -1, 0, 1}, dy[4] = {-1, 0, 1, 0};
     unsigned direction = slot[5] >> 6u;
     bool at_target = gs->party_x == (int)slot[0] + dx[direction] &&
                      gs->party_y == (int)slot[1] + dy[direction];
     fprintf(stderr, "Placement party selection: facing=%u selector=%u potential_mask=%u "
-            "at_source=%u at_target=%u\n", facing, selector, (unsigned)matches,
-            (unsigned)(gs->party_x == slot[0] && gs->party_y == slot[1]), (unsigned)at_target);
+            "at_source=%u at_target=%u inactive_mask=%u active_match_mask=%u direction_mask=%u\n",
+            facing, selector, (unsigned)matches,
+            (unsigned)(gs->party_x == slot[0] && gs->party_y == slot[1]), (unsigned)at_target,
+            (unsigned)inactive, (unsigned)active_matches, (unsigned)matching_directions);
 }
 
 static bool captive_replay_setup_wait(GameState *walk, CaptiveDungeonBridge *bridge,
