@@ -43,7 +43,9 @@ def main():
     rng = random.Random(391)
     compared = 0
     movements = [0] * 4
-    for trial in range(12000 + 4 * 128 * 3 + 2 * 256):
+    grid_end = 12000 + 4 * 128 * 3
+    marker_end = grid_end + 2 * 256
+    for trial in range(marker_end + 2 * 256 * 3):
         record = bytearray((rng.randrange(1, 63), rng.randrange(1, 31), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256)))
@@ -51,17 +53,25 @@ def main():
         origin = record[1] * 64 + record[0]
         grid[origin] = rng.randrange(256)
         mode = 3
-        if 12000 <= trial < 12000 + 4 * 128 * 3:
+        if 12000 <= trial < grid_end:
             case = trial - 12000
             mode = 1 + case // (4 * 128)
             direction = (case // 128) % 4
             record[5] = (record[5] & 0x3F) | (direction << 6)
+        elif trial >= marker_end:
+            case = trial - marker_end
+            mode = 1 + case // 512
+            record[5] = case % 256
         direction = record[5] >> 6
         delta = (-64, -1, 64, 1)[direction]
-        grid[origin + delta] = ((trial - 12000) % 128 if 12000 <= trial < 12000 + 4 * 128 * 3 else
-                                rng.choice((*range(0x80), 0xA0, 0x38, 0x3A)))
-        if trial >= 12000 + 4 * 128 * 3:
-            case = trial - (12000 + 4 * 128 * 3)
+        if 12000 <= trial < grid_end:
+            grid[origin + delta] = (trial - 12000) % 128
+        elif trial >= marker_end:
+            grid[origin + delta] = 0x3C + ((trial - marker_end) // 256 % 2)
+        else:
+            grid[origin + delta] = rng.choice((*range(0x80), 0xA0, 0x38, 0x3A))
+        if grid_end <= trial < marker_end:
+            case = trial - grid_end
             record[0:3] = bytes((62, 3, 0x6D + case // 256))
             record[3] |= 0x80
             record[5] = case % 256

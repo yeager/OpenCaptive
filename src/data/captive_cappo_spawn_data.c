@@ -63,7 +63,7 @@ CaptivePlacementExpiry captive_cappo_placement_expire_on_map(uint8_t record[8],
             return CAPTIVE_PLACEMENT_DEFERRED;
         /* 4D1E calls a separate effect when the low bits are zero. */
         bool flagged_move = status == 0xFCu;
-        if (status == 0xFFu || status == 0xFAu ||
+        if (status == 0xFFu ||
             (flagged_move && (destination & 7u) == 0u))
             return CAPTIVE_PLACEMENT_DEFERRED;
         if (flagged_move && (destination & 7u) == 7u) {
@@ -89,6 +89,10 @@ CaptivePlacementExpiry captive_cappo_placement_expire_on_map(uint8_t record[8],
         record[1] = (uint8_t)y;
         record[5] = (uint8_t)((flags & 0xE0u) | (selection & 15u));
         if (flagged_move) record[5] |= 0x10u;
+        if (status == 0xFAu) {
+            unsigned turn = (destination & 1u) ? 0x40u : 0xC0u;
+            record[5] = (uint8_t)((record[5] & 0x3Fu) | ((record[5] + turn) & 0xC0u));
+        }
     } else {
         if (map[(size_t)record[1] * 64u + record[0]] & 0x80u) {
             /* 4E76 returns for flagged records above 66h. At index FE,

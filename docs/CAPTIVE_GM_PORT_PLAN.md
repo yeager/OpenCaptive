@@ -1649,3 +1649,8 @@ placement ring, and save validation accepts the two verified marker changes.
 The local oracle compared 4,514 updates, including both position banks.
 Tests cover allocation, rollback and marker save/load. Strict landing
 checks still stop at other placement handlers.
+
+Mode-three placement turns now follow the 3Ch/3Dh continuation.
+The local oracle includes all flag values for both cells across three
+modes and matched 5,214 updates. Strict landing checks still stop at
+other placement cases.

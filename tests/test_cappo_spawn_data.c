@@ -79,6 +79,26 @@ int main(void) {
                 steps.code_50[0].state == 0u && steps.code_50[0].flags == 0x17u);
         }
         record[0] = 4u;
+        record[5] = 0x42u;
+        record[6] = 4u;
+        map[3u * 64u + 3u] = 0x3Cu;
+        assert(captive_cappo_placement_expire_on_map(record, module, table + 160u,
+            map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_UPDATED);
+        assert(record[0] == 3u && record[5] == 0x07u);
+        record[0] = 4u;
+        record[5] = 0x42u;
+        record[6] = 4u;
+        map[3u * 64u + 3u] = 0x3Du;
+        assert(captive_cappo_placement_expire_on_map(record, module, table + 160u,
+            map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_UPDATED);
+        assert(record[0] == 3u && record[5] == 0x87u);
+        record[0] = 4u;
+        record[5] = 0x42u;
+        record[6] = 4u;
+        assert(captive_cappo_placement_expire_on_map(record, module, table + 160u,
+            map, sizeof(map), 1u, NULL) == CAPTIVE_PLACEMENT_UPDATED);
+        assert(record[0] == 3u && record[5] == 0x47u);
+        record[0] = 4u;
         record[2] = 0x68u;
         record[3] = 0x81u;
         record[5] = 0x42u;
