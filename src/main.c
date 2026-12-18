@@ -2560,6 +2560,8 @@ static bool captive_native_advance_setup(GameState *gs, CreatureList *actors,
     if (ready) {
         *gs = *next;
         *actors = next_actors;
+        /* Held movement belongs to the old map, even across a setup handoff. */
+        ++captive_input_reset_generation;
         puzzle_init(level_puzzles);
         if (map) automap_restore_captive(map, gs);
         if (gs->captive_gm_cx == 0u && !captive_native_landing_has_exit(gs, actors) &&
@@ -2617,6 +2619,7 @@ static bool captive_native_commit_reentry(GameState *gs, CreatureList *actors,
     if (ready) {
         *gs = *next;
         *actors = next_actors;
+        ++captive_input_reset_generation;
         puzzle_init(level_puzzles);
         if (map) automap_restore_captive(map, gs);
         captive_holamap.navigation_points = *points;
@@ -5012,8 +5015,10 @@ static bool captive_check_native_carving(const GameState *gs,
                                                     &expected_count, &expected_seed);
                                                 CreatureList special_actors = reentered_actors;
                                                 PuzzleList special_puzzles = reentered_puzzles;
+                                                uint64_t generation = captive_input_reset_generation;
                                                 ok = captive_native_reenter(special, &special_actors,
                                                     &special_puzzles, NULL) &&
+                                                    captive_input_reset_generation == generation + 1u &&
                                                     special->captive_gm_cx == 2u &&
                                                     special->captive_marked_count == expected_count &&
                                                     special->captive_runtime.special_counter == counters[i] + 1u &&
@@ -5843,6 +5848,7 @@ static bool captive_check_first_base_walk(const GameState *gs,
                     *next = *walk;
                     PuzzleList next_puzzles = *puzzles;
                     next_actors = *actors;
+                    uint64_t input_generation = captive_input_reset_generation;
                     next->captive_gm_ax ^= 1u;
                     next->move_cooldown = 0u;
                     GameState *invalid = malloc(sizeof(*invalid));
@@ -5850,7 +5856,8 @@ static bool captive_check_first_base_walk(const GameState *gs,
                     if (invalid) {
                         *invalid = *next;
                         ok = !captive_native_advance_setup(next, &next_actors,
-                            &next_puzzles, NULL) && memcmp(next, invalid, sizeof(*next)) == 0;
+                            &next_puzzles, NULL) && memcmp(next, invalid, sizeof(*next)) == 0 &&
+                            captive_input_reset_generation == input_generation;
                         /* A failed handoff must leave the party on the
                          * waypoint so Enter can retry it. */
                         static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
@@ -5871,6 +5878,7 @@ static bool captive_check_first_base_walk(const GameState *gs,
                     }
                     *next = *walk;
                     ok = ok && captive_native_advance_setup(next, &next_actors, &next_puzzles, NULL) &&
+                        captive_input_reset_generation == input_generation + 1u &&
                         next->captive_gm_cx == 0u &&
                         next->captive_route_index == walk->captive_route_index &&
                         captive_route_check_save_roundtrip(next, &next_actors, &next_puzzles, 1u) &&

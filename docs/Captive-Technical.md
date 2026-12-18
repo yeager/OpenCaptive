@@ -4161,6 +4161,10 @@ transition without applying its entry changes. The path uses the auxiliary
 direction bits and fixed tables, so revisiting a cell cannot finish later.
 Tests cover cycles, a finishing branch and a step beyond the map boundary.
 
+Setup and reentry handoffs now release held native controls when the new map
+is committed. Failed handoffs retain the previous input state. Local checks
+cover both outcomes and verify the reset generation on reentry.
+
 The strict live setup audit now also requires evidence of the generated
 interior handoff and a save/load round trip after arrival. Local runs for
 navigation seeds 0, 1 and 2 verified ten landing routes each, including
