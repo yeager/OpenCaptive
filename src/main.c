@@ -2521,12 +2521,12 @@ static bool captive_can_abandon_dungeon(const GameState *gs) {
     return flight->route_index != 0u || gs->captive_gm_cx == 1u;
 }
 
-/* Older dungeon saves may have a verifiable route without an orbit token.
- * In that case the map can be restored, but an orbit must not be invented. */
+/* A dungeon can have a verified route even when its orbit token is absent
+ * or no longer matches the route. Restore the map without inventing an orbit. */
 static bool captive_can_abandon_to_map(const GameState *gs) {
     return gs && gs->game_type == GAME_CAPTIVE && !captive_live_session_active &&
         gs->num_levels == 1 && gs->current_level == 0 &&
-        !gs->captive_saved_orbit_valid && gs->captive_route_index != 0u &&
+        gs->captive_route_index != 0u && !captive_can_abandon_dungeon(gs) &&
         (gs->captive_gm_cx == 0u || gs->captive_gm_cx == 2u || gs->captive_gm_cx == 6u) &&
         captive_native_setup_route_valid(gs);
 }
@@ -2547,6 +2547,7 @@ static bool captive_abandon_dungeon_to_map(GameState *gs, CreatureList *actors,
         return false;
     captive_clear_dungeon_for_navigation(gs);
     gs->captive_navigation_snapshot = snapshot;
+    gs->captive_saved_orbit_valid = 0u;
     memset(&gs->captive_saved_orbit, 0, sizeof(gs->captive_saved_orbit));
     gs->paused = false;
     gs->mode = STATE_HOLAMAP;
@@ -11847,8 +11848,21 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Retargeted landing did not enter the selected dungeon\n");
                     running = false; exit_status = 1; break;
                 }
-                /* Simulate an older save without an orbit token. Loading it
-                 * must offer a confirmed return to the map. */
+                /* A structurally valid token can still name the wrong
+                 * point. Loading must offer map recovery for that case. */
+                gs.captive_saved_orbit.point_x ^= 1;
+                const SDL_Keycode keys[] = {SDLK_F5, SDLK_F9};
+                pushed = captive_flow_push_keys(keys, 2u);
+                if (pushed) captive_flow_check_stage = 359u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 359u && gs.mode == STATE_GAME) {
+                if (!gs.captive_saved_orbit_valid || captive_can_abandon_dungeon(&gs) ||
+                    !captive_can_abandon_to_map(&gs) ||
+                    strcmp(captive_save_notice, _("Game loaded")) != 0) {
+                    fprintf(stderr, "Mismatched orbit token recovery failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                /* Also exercise an older save with no token at all. */
                 gs.captive_saved_orbit_valid = 0u;
                 const SDL_Keycode keys[] = {SDLK_F5, SDLK_F9};
                 pushed = captive_flow_push_keys(keys, 2u);

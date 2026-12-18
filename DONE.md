@@ -5568,3 +5568,6 @@ A dungeon save with a verified route but no saved orbit token can now
 explicitly abandon to the holomap through the pause menu. The route snapshot
 and ship position are retained. The SDL flow saves and reloads a simulated
 tokenless dungeon and checks the confirmed return. No orbit state is fabricated.
+
+The same recovery is available when a saved orbit token does not match the
+verified route. The SDL flow checks both mismatched and absent tokens.
