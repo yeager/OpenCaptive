@@ -6716,7 +6716,7 @@ static bool captive_native_additional_route_check(
         if (!captive_navigation_flight_matches_target(&captive_native_flight,
                 captive_transit_tables.orbit_table))
             return captive_route_check_failure(index, "flight target mismatch");
-        if (checked_phase != captive_native_flight.phase) {
+        if (checked_phase != captive_native_flight.phase || updates % 127u == 0u) {
             checked_phase = captive_native_flight.phase;
             if (!captive_route_check_flight_checkpoint(gs, &captive_native_flight,
                     creatures, puzzles, index))
@@ -6741,6 +6741,7 @@ static bool captive_native_additional_route_check(
             !captive_navigation_flight_matches_target(&orbit, captive_transit_tables.orbit_table) ||
             !captive_route_check_flight_checkpoint(gs, &orbit, creatures, puzzles, index))
             return captive_route_check_failure(index, "orbit leg checkpoint continuity failed");
+        printf("Native point %u flight checkpoint continuity verified\n", (unsigned)index);
     }
     captive_native_flight_active = false;
     captive_native_publish_flight_position(gs);

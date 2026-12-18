@@ -2091,3 +2091,15 @@ destination.
 The local Mission 0001 seed-zero audit passed all ten marked routes with
 save/load and return checks. This verifies scheduler consistency for the
 sample and does not establish original DOS timing parity.
+
+### Flight checkpoint continuity during route audits
+
+With `--check-saves`, the landing audit now saves and reloads at each flight
+phase change and every 127 updates, then compares 32 subsequent updates.
+It also checks an active orbit leg. A missing continuity result fails the
+route check. The JSON report lists the verified routes under
+`flight_checkpoints`.
+
+The local Mission 0001 seed-zero audit passed all ten marked routes with
+these checks enabled. The checks exercise saved simulation state and its
+continuation, including the transit schedule.

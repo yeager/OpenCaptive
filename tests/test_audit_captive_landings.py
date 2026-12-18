@@ -256,6 +256,7 @@ class LandingAuditTests(unittest.TestCase):
                 output = 'Native point 1 route check passed at (1,0)\n'
                 if not missing_save:
                     output += 'Native point 1 save/load round trip passed\n'
+                    output += 'Native point 1 flight checkpoint continuity verified\n'
                 return subprocess.CompletedProcess(command, 0, output)
             if index == 2:
                 return subprocess.CompletedProcess(command, 1,
@@ -286,6 +287,22 @@ class LandingAuditTests(unittest.TestCase):
         status, output, _ = self.run_audit(True, missing_save=True)
         self.assertEqual(status, 1)
         self.assertIn('save/load not verified: 1 1', output)
+
+    def test_missing_flight_checkpoint_evidence_is_not_a_pass(self):
+        def run(command, **kwargs):
+            index = int(command[-1])
+            self.assertEqual(kwargs['env']['OPEN_CAPTIVE_FLIGHT_CHECKPOINT_ROUTE'], str(index))
+            return subprocess.CompletedProcess(command, 0,
+                f'Native point {index} save/load round trip passed\n'
+                f'Native point {index} route check passed at (1,0)\n')
+
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '1',
+                                         '--check-saves', '--json']), \
+             patch('subprocess.run', side_effect=run), contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        outcomes = json.loads(output.getvalue())['seeds'][0]['outcomes']
+        self.assertEqual(outcomes, {'flight checkpoint continuity not verified': [1]})
 
     def test_unreachable_setup_is_reported_even_when_process_fails(self):
         def run(command, **kwargs):
@@ -479,6 +496,7 @@ class LandingAuditTests(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0,
                     'private diagnostic text\n'
                     'Native point 1 save/load round trip passed\n'
+                    'Native point 1 flight checkpoint continuity verified\n'
                     'Native point 1 live setup walk verified (2 ticks, 0 replans)\n'
                     'Native point 1 interior handoff verified\n'
                     'Phase-three direct edge return verified\n'
@@ -497,7 +515,7 @@ class LandingAuditTests(unittest.TestCase):
         self.assertEqual(summary['seed'], 7)
         self.assertEqual(summary['routes_checked'], 2)
         self.assertEqual(summary['outcomes'], {'passed': [1], 'no landing marker': [2]})
-        for key in ('save_load', 'live_setup', 'direct_return', 'boundary_recovery'):
+        for key in ('save_load', 'flight_checkpoints', 'live_setup', 'direct_return', 'boundary_recovery'):
             self.assertEqual(summary[key], [1])
         self.assertEqual(summary['live_return'], [])
         self.assertNotIn('private diagnostic', output.getvalue())

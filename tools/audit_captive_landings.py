@@ -94,7 +94,7 @@ def aggregate_report(summaries):
             if reason not in ("passed", "no landing marker"):
                 failures.append(f"seed {summary.get('seed')}: {reason} "
                                 + ", ".join(map(str, routes)))
-        for key in ("save_load", "live_setup", "walking_checkpoints", "live_return",
+        for key in ("save_load", "flight_checkpoints", "live_setup", "walking_checkpoints", "live_return",
                     "direct_return", "boundary_recovery", "failed_edge_roundtrips"):
             if key in summary:
                 checks[key] += len(summary[key])
@@ -126,6 +126,7 @@ def audit_seed(args, seed):
     outcomes = defaultdict(list)
     terrain = []
     saves = []
+    flight_checkpoints = []
     setup_walks = []
     walking_checkpoints = []
     return_walks = []
@@ -146,11 +147,14 @@ def audit_seed(args, seed):
         if args.check_saves or args.check_setup:
             env["OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR"] = save_dir
         for index in args.route:
+            route_env = env.copy()
+            if args.check_saves:
+                route_env["OPEN_CAPTIVE_FLIGHT_CHECKPOINT_ROUTE"] = str(index)
             try:
                 run = subprocess.run(
                     [args.game, "--data", args.data, "--captive-route-index-check", str(index)] +
                     (["--captive-audit-seed", str(seed)] if seed is not None else []),
-                    env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    env=route_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                     text=True, timeout=30, check=False)
             except subprocess.TimeoutExpired:
                 # One slow route must not hide results for the remaining map.
@@ -233,6 +237,8 @@ def audit_seed(args, seed):
                     boundaries.append(f"Route {index} {detail}")
             if args.check_saves and f"Native point {index} save/load round trip passed" in lines:
                 saves.append(index)
+            if args.check_saves and f"Native point {index} flight checkpoint continuity verified" in lines:
+                flight_checkpoints.append(index)
             no_setup_path = args.check_setup and any(
                 line.startswith(f"Native point {index} setup walk: no static path")
                 for line in lines)
@@ -274,6 +280,8 @@ def audit_seed(args, seed):
             elif run.returncode == 0:
                 reason = ("save/load not verified" if args.check_saves and index not in saves
                           else "passed")
+                if reason == "passed" and args.check_saves and index not in flight_checkpoints:
+                    reason = "flight checkpoint continuity not verified"
                 if args.check_setup:
                     if index not in setup_walks and f"Native point {index} setup walk: not applicable" not in lines:
                         reason = "live setup walk not verified"
@@ -309,6 +317,7 @@ def audit_seed(args, seed):
     if args.check_saves:
         emit(f"Save/load verified: {len(saves)}" +
               (" " + ", ".join(map(str, saves)) if saves else ""))
+        emit(f"Flight checkpoints verified: {len(flight_checkpoints)}")
     if args.check_setup:
         emit(f"Live setup walks verified: {len(setup_walks)}" +
               (" " + ", ".join(map(str, setup_walks)) if setup_walks else ""))
@@ -328,6 +337,7 @@ def audit_seed(args, seed):
                "outcomes": dict(sorted(outcomes.items()))}
     if args.check_saves:
         summary["save_load"] = saves
+        summary["flight_checkpoints"] = flight_checkpoints
     if args.check_setup:
         summary["live_setup"] = setup_walks
         summary["walking_checkpoints"] = walking_checkpoints
