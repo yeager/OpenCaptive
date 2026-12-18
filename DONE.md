@@ -5601,3 +5601,6 @@ Pause recovery now validates the generator handoff before offering an
 abandon action. An isolated landing with an unusable orbit token returns to
 the holomap, retaining the current navigation flags. The boundary check
 exercises this fallback and rejects a corrupted handoff.
+
+Holomap recovery now restores the saved map view before displaying it and
+clears the abandoned dungeon's actor, puzzle and automap state.

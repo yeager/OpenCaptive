@@ -2462,8 +2462,8 @@ static bool captive_recover_isolated_landing(GameState *gs) {
         captive_clear_dungeon_for_navigation(gs);
         gs->captive_saved_orbit_valid = 0u;
         memset(&gs->captive_saved_orbit, 0, sizeof(gs->captive_saved_orbit));
-        captive_holamap_reset(gs);
         gs->mode = STATE_HOLAMAP;
+        captive_holamap_reset(gs);
     }
     ++captive_input_reset_generation;
     music_play_for_game(gs, MUSIC_HOLOMAP);
@@ -3687,6 +3687,11 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
             fallback->paused = true;
             fallback->captive_saved_orbit_valid = 0u;
             Holamap map_before = captive_holamap;
+            fallback->captive_view_valid = 1u;
+            fallback->captive_view_scale = map_before.navigation.scale;
+            fallback->captive_view_x = map_before.navigation.x;
+            fallback->captive_view_y = map_before.navigation.y;
+            fallback->captive_view_symbols_valid = 0u;
             CaptiveNavigationFlight flight_before = captive_native_flight;
             bool active_before = captive_native_flight_active;
             bool arrived_before = captive_orbit_arrived;
@@ -3707,6 +3712,9 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
                 memcmp(fallback->captive_navigation_snapshot.flags, expected.flags,
                     sizeof(expected.flags)) == 0 &&
                 captive_holamap.navigation_points_valid &&
+                captive_holamap.navigation.scale == map_before.navigation.scale &&
+                captive_holamap.navigation.x == map_before.navigation.x &&
+                captive_holamap.navigation.y == map_before.navigation.y &&
                 captive_holamap.seed == fallback->mission_seed;
             captive_holamap = map_before;
             captive_native_flight = flight_before;
@@ -14328,9 +14336,14 @@ int main(int argc, char *argv[]) {
                                     menu.settings_cursor = 0;
                                     gs.paused = true;
                                 } else if (pause_cursor == 3) {
-                                    if (captive_can_recover_landing(&gs))
-                                        captive_recover_isolated_landing(&gs);
-                                    else if (captive_can_abandon_dungeon(&gs) ||
+                                    if (captive_can_recover_landing(&gs)) {
+                                        if (captive_recover_isolated_landing(&gs) &&
+                                            gs.mode == STATE_HOLAMAP) {
+                                            combat_init(&creatures);
+                                            puzzle_init(&puzzles);
+                                            automap_init(&automap_state);
+                                        }
+                                    } else if (captive_can_abandon_dungeon(&gs) ||
                                              captive_can_abandon_to_map(&gs)) {
                                         if (!captive_abandon_confirmation)
                                             captive_abandon_confirmation = true;
