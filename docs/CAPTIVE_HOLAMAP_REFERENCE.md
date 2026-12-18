@@ -1458,8 +1458,9 @@ unchanged.
 `tools/verify_captive_iris_passage.py LOCAL_CAPPO_EXE` checks the player
 movement continuation with synthetic iris cells in three dungeon modes, four
 directions and both marker states. All 48 cases return zero through the blocked
-interaction branch. Presentation calls are intercepted, so the check does not
-establish their effects in a live session.
+interaction branch. The continuation executes with audio disabled and without
+intercepting its effect calls. The map remains unchanged in these synthetic
+cases. Live graphics, audio and campaign state remain unverified.
 
 The current native first-base walkthrough treats an opened panel as passable.
 That behavior remains a compatibility assumption and conflicts with the
