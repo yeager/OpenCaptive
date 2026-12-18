@@ -158,6 +158,12 @@ cell pass. A nearer wall therefore covers a distant iris. The viewport test
 checks visible and occluded sprites with synthetic textures and descriptors.
 The iris projection and animation still require comparison with CAPPO.
 
+The directly facing iris now uses a 64-by-64 square centered between the
+recovered corner hit regions. Both renderers and the foreground occlusion
+mask share these bounds. This projection is inferred from the source sheet
+dimensions and hit regions. Its exact placement still needs a live CAPPO
+comparison. Distant iris projection remains unchanged.
+
 ## Creature occlusion in the descriptor view
 
 The original-mode viewport now clips creature pixels against nearer wall

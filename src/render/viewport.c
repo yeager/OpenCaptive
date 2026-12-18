@@ -152,6 +152,21 @@ static bool projected_cell_bounds(int range, int lateral,
     return door_w > 0 && door_h > 0;
 }
 
+/* The front iris uses a square 64-pixel panel. Center it between the
+ * recovered corner hit regions in the 144-by-112 viewport. More distant
+ * panels retain the existing perspective projection. */
+static bool projected_iris_bounds(int range, int lateral,
+                                   int *left, int *top, int *width, int *height) {
+    if (!left || !top || !width || !height) return false;
+    if (range == 1 && lateral == 0) {
+        *left = 40;
+        *top = 26;
+        *width = *height = 64;
+        return true;
+    }
+    return projected_cell_bounds(range, lateral, left, top, width, height);
+}
+
 static void draw_iris_sprite(const TextureAtlas *atlas, uint32_t *framebuffer,
                              int fb_width, int fb_height,
                              int origin_x, int origin_y,
@@ -193,7 +208,7 @@ static void render_iris_cell(const CaptiveViewWindow *window, int i,
     if (!captive_iris_is_locked(cell->type) && !captive_iris_is_open(cell->type))
         return;
     int x, y, w, h;
-    if (!projected_cell_bounds(captive_visible_cell_positions[i].forward,
+    if (!projected_iris_bounds(captive_visible_cell_positions[i].forward,
                                captive_visible_cell_positions[i].lateral,
                                &x, &y, &w, &h)) return;
     draw_iris_sprite(atlas, framebuffer, fb_width, fb_height, origin_x, origin_y,
@@ -1183,8 +1198,12 @@ static int foreground_sprites(const CaptiveViewWindow *window, const TextureAtla
             ForegroundSprite sprite = {.texture = doors, .forward = forward,
                 .source_x = iris ? (iris_open ? 256 : 128) : 0,
                 .source_width = 64, .source_height = iris ? 64 : 80};
-            if (projected_cell_bounds(forward, lateral, &sprite.x, &sprite.y,
-                                      &sprite.width, &sprite.height))
+            bool projected = iris
+                ? projected_iris_bounds(forward, lateral, &sprite.x, &sprite.y,
+                                        &sprite.width, &sprite.height)
+                : projected_cell_bounds(forward, lateral, &sprite.x, &sprite.y,
+                                        &sprite.width, &sprite.height);
+            if (projected)
                 sprites[count++] = sprite;
         }
         if (!objects || !objects->indices || !objects->pixels ||

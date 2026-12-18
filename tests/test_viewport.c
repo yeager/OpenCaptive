@@ -511,6 +511,26 @@ int main(void) {
         }
     }
     atlas.door_sheet = 0;
+    /* The front panel is centered between its fixed corner controls. Both
+     * renderers must use the same square bounds. */
+    for (int y = 0; y < 64; ++y)
+        for (int x = 128; x < 192; ++x)
+            texture_pixels[y * 320 + x] = 0xFFEE00EEu;
+    depth_window.hidden[11] = true;
+    depth_window.hidden[14] = false;
+    depth_window.visible[14].type = CELL_IRIS_LOCKED_0;
+    for (int original = 0; original < 2; ++original) {
+        if (original)
+            viewport_render_original_descriptors(&depth_window, &atlas, framebuffer,
+                CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+        else
+            viewport_render(&depth_window, &atlas, framebuffer,
+                CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+        assert(framebuffer[81 * CAPTIVE_ORIGINAL_WIDTH + 72] == 0xFFEE00EEu);
+        assert(framebuffer[144 * CAPTIVE_ORIGINAL_WIDTH + 135] == 0xFFEE00EEu);
+        assert(framebuffer[110 * CAPTIVE_ORIGINAL_WIDTH + 100] == 0xFFEE00EEu);
+        assert(framebuffer[110 * CAPTIVE_ORIGINAL_WIDTH + 71] != 0xFFEE00EEu);
+    }
     for (int y = 0; y < 64; ++y)
         for (int x = 128; x < 320; ++x)
             texture_pixels[y * 320 + x] = 0xFF101010u;
@@ -1035,12 +1055,21 @@ int main(void) {
         framebuffer[i] = 0xFF010203;
     viewport_render_creatures_original(&gs, &creatures, &atlas, framebuffer,
         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
-    assert(!viewport_changed(framebuffer));
+    for (int y = 81; y < 145; ++y)
+        for (int x = 72; x < 136; ++x)
+            assert(framebuffer[y * CAPTIVE_ORIGINAL_WIDTH + x] == 0xFF010203u);
     for (int y = 0; y < 64; ++y)
         for (int x = 256; x < 320; ++x) texture_indices[y * 320 + x] = 0;
+    for (size_t i = 0; i < sizeof(framebuffer) / sizeof(framebuffer[0]); ++i)
+        framebuffer[i] = 0xFF010203u;
     viewport_render_creatures_original(&gs, &creatures, &atlas, framebuffer,
         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
-    assert(viewport_changed(framebuffer));
+    bool visible_through_iris = false;
+    for (int y = 81; y < 145; ++y)
+        for (int x = 72; x < 136; ++x)
+            if (framebuffer[y * CAPTIVE_ORIGINAL_WIDTH + x] != 0xFF010203u)
+                visible_through_iris = true;
+    assert(visible_through_iris);
     for (int y = 0; y < 64; ++y)
         for (int x = 256; x < 320; ++x) texture_indices[y * 320 + x] = 1;
     gs.levels[0].cells[9][10].type = CELL_FLOOR;
