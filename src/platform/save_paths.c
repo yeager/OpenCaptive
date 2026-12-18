@@ -1,4 +1,5 @@
 #include "save_paths.h"
+#include "data_vfs.h"
 
 #include <SDL3/SDL.h>
 #include <errno.h>

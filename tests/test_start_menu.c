@@ -7,7 +7,16 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
+#ifdef _WIN32
+#include <direct.h>
+#include <io.h>
+#define getcwd _getcwd
+#define chdir _chdir
+#define unlink _unlink
+#define rmdir _rmdir
+#else
 #include <unistd.h>
+#endif
 
 static SDL_Event key_event(SDL_Keycode key) {
     SDL_Event event;
@@ -296,8 +305,15 @@ int main(void) {
        Continue available. */
     char cwd[1024];
     assert(getcwd(cwd, sizeof(cwd)));
+#ifdef _WIN32
+    char temp_dir[1200];
+    assert(snprintf(temp_dir, sizeof(temp_dir), "%s/opencaptive-menu-save-%llu",
+                    cwd, (unsigned long long)SDL_GetTicksNS()) > 0);
+    assert(SDL_CreateDirectory(temp_dir));
+#else
     char temp_dir[] = "/tmp/opencaptive-menu-save-XXXXXX";
     assert(mkdtemp(temp_dir));
+#endif
     assert(chdir(temp_dir) == 0);
     FILE *invalid_save = fopen("opencaptive.sav", "wb");
     assert(invalid_save);

@@ -72,6 +72,10 @@
 #include <math.h>
 #include <sys/stat.h>
 #include <time.h>
+#if !defined(_WIN32) && !defined(__ANDROID__) && !(defined(__APPLE__) && TARGET_OS_IPHONE)
+#include <sys/types.h>
+#include <sys/wait.h>
+#endif
 
 
 /* A negative slot denotes the unnumbered save. */
@@ -777,6 +781,13 @@ static void captive_accept_live_frame(GameState *gs,
     }
 }
 
+#if defined(_WIN32) || defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE)
+static bool captive_start_live_session(const char *data_path, GameState *gs) {
+    (void)data_path;
+    (void)gs;
+    return false;
+}
+#else
 static bool captive_start_live_session(const char *data_path, GameState *gs) {
     if (!data_path || !gs || captive_live_session_active) return false;
 
@@ -843,6 +854,8 @@ static bool captive_start_live_session(const char *data_path, GameState *gs) {
     printf("Started authentic Captive session in embedded DOSBox-X bridge\n");
     return true;
 }
+#endif
+
 
 static bool captive_isolated_landing;
 static bool captive_isolated_orbit_available;

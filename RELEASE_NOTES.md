@@ -28,7 +28,7 @@
 - **(Captive)** Removed the remaining local landing timer that started a dungeon
   without CAPPO confirming arrival or supplying the original GM parameters.
 
-## v1.1.187 (2026-12-18)
+## v1.1.188 (2026-12-18)
 
 ### Added
 
@@ -42,6 +42,9 @@
   continuation. The direct holomap-to-dungeon shortcut has been removed.
 - Release packages exclude local game media and no longer require the
   unavailable reference-frame directories.
+
+- Fixed cross-platform builds by correcting math-library linkage and isolating
+  the desktop emulator bridge from Windows and mobile builds.
 
 ### Removed
 
