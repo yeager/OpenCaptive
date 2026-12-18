@@ -251,6 +251,15 @@ static void captive_reanchor_modal_clocks(uint64_t now) {
     captive_reveal_update_ms = now;
 }
 static GameStateMode help_return_mode = STATE_GAME;
+/* Help consumes its closing input. A held key must not also move the
+ * party or pan the map on the first frame back in play. */
+static void captive_close_help(GameState *gs) {
+    gs->mode = help_return_mode;
+    if (gs->game_type == GAME_CAPTIVE && !captive_live_session_active) {
+        ++captive_input_reset_generation;
+        captive_reanchor_modal_clocks(SDL_GetTicks());
+    }
+}
 /* Authenticated local CAPPO module and transient dungeon workspace. */
 static uint8_t *captive_runtime_module;
 static size_t captive_runtime_module_size;
@@ -10501,6 +10510,7 @@ int main(int argc, char *argv[]) {
     }
     uint64_t captive_flow_check_cancel_start_ms = 0u;
     uint64_t captive_flow_cancel_generation = 0u;
+    uint64_t captive_flow_help_generation = 0u;
     uint32_t captive_flow_popup_tick = 0u;
     uint32_t captive_flow_resume_tick = 0u;
     uint64_t captive_flow_resume_ms = 0u;
@@ -10734,10 +10744,15 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Holomap help rendering failed\n");
                     running = false; exit_status = 1; break;
                 }
+                captive_flow_help_generation = captive_input_reset_generation;
                 pushed = captive_flow_push_canvas_click(&renderer, 80.5f, 182.5f);
                 if (pushed) captive_flow_check_stage = 141u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 141u && gs.mode == STATE_HOLAMAP) {
+                if (captive_input_reset_generation == captive_flow_help_generation) {
+                    fprintf(stderr, "Native help did not reset held input\n");
+                    running = false; exit_status = 1; break;
+                }
                 pushed = captive_flow_push_canvas_click(&renderer, 116.5f, 103.5f);
                 if (pushed) captive_flow_check_stage = 10u;
             } else if (!captive_continue_check_requested &&
@@ -15657,14 +15672,14 @@ int main(int argc, char *argv[]) {
                     break;
                 case STATE_HELP:
                     if (event.type == SDL_EVENT_KEY_DOWN) {
-                        if (!event.key.repeat) gs.mode = help_return_mode;
+                        if (!event.key.repeat) captive_close_help(&gs);
                     } else if (gs.game_type == GAME_CAPTIVE &&
                                event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                                event.button.button == SDL_BUTTON_LEFT) {
                         float x, y;
                         if (window_to_canvas(&renderer, event.button.x, event.button.y,
                                              &x, &y))
-                            gs.mode = help_return_mode;
+                            captive_close_help(&gs);
                     }
                     break;
                 case STATE_CITY_MAP:
