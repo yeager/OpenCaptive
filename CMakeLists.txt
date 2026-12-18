@@ -973,6 +973,7 @@ target_include_directories(captive_navigation_points_check PRIVATE
 # in-memory threshold decoding while withholding all original table values.
 add_executable(captive_navigation_exe_check
     tools/captive_navigation_exe_check.c
+    src/data/captive_spawn_dispatch.c
     src/data/captive_cappo_spawn_data.c
     src/engine/captive_navigation.c
     src/data/captive_cappo_navigation_data.c src/data/captive_dos_map.c

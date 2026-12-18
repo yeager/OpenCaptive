@@ -1636,3 +1636,9 @@ Flagged placement records can now clear the map marker for the verified
 index-FE return cases. The pass stages both the ring and map, committing
 only after every record succeeds. Tests cover rollback after a later
 pending record. The local oracle matched 2,844 updates and map states.
+
+Placement movement now reuses the dungeon step classifier and its saved
+position records. The local oracle relocates the lookup segment and tests
+synthetic position banks. It matched 4,436 updates, including 2,534 moves.
+Build its shared library from both captive_cappo_spawn_data.c and
+captive_spawn_dispatch.c. Other placement handlers remain deferred.

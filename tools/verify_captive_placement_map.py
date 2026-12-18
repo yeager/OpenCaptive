@@ -21,13 +21,22 @@ def main():
     lib = ctypes.CDLL(str(args.library.resolve()))
     byte = ctypes.c_uint8
     ptr = ctypes.POINTER(byte)
+    class StepRecord(ctypes.Structure):
+        _fields_ = [("position", ctypes.c_uint16), ("state", byte), ("flags", byte)]
+
+    class StepRecords(ctypes.Structure):
+        _fields_ = [("code_1b", StepRecord * 4), ("code_50", StepRecord * 4), ("valid", byte)]
+
     expire = lib.captive_cappo_placement_expire_on_map
-    expire.argtypes = [ptr, ptr, ctypes.c_size_t, ptr, ctypes.c_size_t, ctypes.c_uint16]
+    expire.argtypes = [ptr, ptr, ctypes.c_size_t, ptr, ctypes.c_size_t, ctypes.c_uint16,
+                       ctypes.POINTER(StepRecords)]
     expire.restype = ctypes.c_int
     mod = (byte * len(module)).from_buffer_copy(module)
     cpu = Uc(UC_ARCH_X86, UC_MODE_16)
     cpu.mem_map(0, 0x200000)
     cpu.mem_write(0x10000, module)
+    # Relocate the data-segment immediate used by the position-record lookup.
+    cpu.mem_write(0x12340, b"\x3f\x1e")
     for reg, value in ((UC_X86_REG_CS, 0x1000), (UC_X86_REG_DS, 0x1E3F),
                        (UC_X86_REG_SS, 0x9000)):
         cpu.reg_write(reg, value)
@@ -60,6 +69,14 @@ def main():
             grid[origin] = 0xA0
         original = bytes(record)
         original_grid = bytes(grid)
+        steps = StepRecords()
+        steps.valid = 1
+        target = ((origin + delta) // 64 << 8) | ((origin + delta) % 64)
+        for bank in (steps.code_1b, steps.code_50):
+            for entry in bank:
+                entry.position = target if rng.randrange(4) == 0 else 0xFFFF
+                entry.state = rng.randrange(4)
+                entry.flags = 0
         native = (byte * 8).from_buffer(record)
         cells = (byte * 2048).from_buffer(grid)
         # Compare only the newly supported branch, which previously deferred.
@@ -67,15 +84,19 @@ def main():
         old.argtypes = [ptr]
         old.restype = ctypes.c_int
         probe = (byte * 8).from_buffer_copy(original)
-        if old(probe) != 2 or expire(native, mod, len(module), cells, len(grid), mode) != 3:
+        if old(probe) != 2 or expire(native, mod, len(module), cells, len(grid), mode,
+                                     ctypes.byref(steps)) != 3:
             continue
         cpu.mem_write(0x1E3F0 + 0x8CFD, bytes((mode, 0)))
+        for address, bank in ((0x5EA3, steps.code_1b), (0x5EB3, steps.code_50)):
+            for i, entry in enumerate(bank):
+                cpu.mem_write(0x1E3F0 + address - 4 * i, bytes(entry))
         cpu.mem_write(0x1E3F0 + 0x5EF5, original)
         cpu.mem_write(0x1E3F0 + 0x7CB3, original_grid)
         cpu.mem_write(0x9FFFC, b"\x00\x70")
         cpu.reg_write(UC_X86_REG_SP, 0xFFFC)
         cpu.reg_write(UC_X86_REG_SI, 0x5EF5)
-        cpu.emu_start(0x14C96, 0x17000, count=200)
+        cpu.emu_start(0x14C96, 0x17000, count=1000)
         if cpu.reg_read(UC_X86_REG_IP) != 0x7000:
             raise ValueError(f"countdown entered an unexpected handler at trial {trial}, "
                              f"mode={mode}, destination={grid[origin + delta]:02x}, "
