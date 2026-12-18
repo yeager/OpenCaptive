@@ -5487,3 +5487,8 @@ Native movement cooldown now advances at 60 Hz across render rates, including
 frames spanning multiple ticks. Host stalls are limited to eight cooldown
 ticks per update. Tests cover 5–50 ms frame intervals, pause, clock rewind
 and long stalls. The native SDL flow and transit restart passed locally.
+
+Changing destination from orbit after abandoning a dungeon now clears the
+old dungeon only after the new flight starts, while retaining navigation
+points. The chained landing check exercises the actual retarget path and
+checks the cleared runtime. All 87 tests and the local SDL flow passed.

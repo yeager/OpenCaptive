@@ -1286,17 +1286,7 @@ static bool captive_holamap_orbit(GameState *gs) {
     return true;
 }
 
-/* A ship already in orbit can select another destination. A live dungeon
- * must first be left through the existing pause or return controls. */
-static bool captive_native_retarget_orbit(GameState *gs) {
-    uint16_t route;
-    if (!gs || gs->mode != STATE_ORBIT || captive_live_session_active ||
-        !captive_orbit_arrived || gs->num_levels != 0 ||
-        !holamap_route_point_under_cursor(&captive_holamap, &route) ||
-        route == captive_native_flight.route_index)
-        return false;
-    return captive_holamap_orbit(gs);
-}
+static bool captive_native_retarget_orbit(GameState *gs);
 
 static bool captive_holamap_center_click(const OpenCaptiveRenderer *r,
                                         const SDL_MouseButtonEvent *button) {
@@ -2550,6 +2540,41 @@ static int pause_option_at_point(const GameState *gs, float x, float y, int widt
     int left = (width - chars * 6) / 2;
     int right = left + chars * 6;
     return x >= left - 8 && x < right + 8 ? row : -1;
+}
+
+/* A ship in orbit can select another destination after leaving a dungeon. */
+static bool captive_native_retarget_orbit(GameState *gs) {
+    uint16_t route;
+    if (!gs || gs->mode != STATE_ORBIT || captive_live_session_active ||
+        !captive_orbit_arrived ||
+        !holamap_route_point_under_cursor(&captive_holamap, &route) ||
+        route == captive_native_flight.route_index)
+        return false;
+    /* Returning from a dungeon retains its map until a new flight starts.
+     * Preserve the navigation snapshot before discarding that map. */
+    CaptiveNavigationPointSnapshot snapshot = {0};
+    bool discard_dungeon = gs->num_levels != 0;
+    if (discard_dungeon) {
+        if (!captive_can_abandon_dungeon(gs) || gs->mission_seed > UINT16_MAX)
+            return false;
+        snapshot = gs->captive_navigation_snapshot;
+        uint16_t map_seed = snapshot.valid ? snapshot.map_seed : (uint16_t)gs->mission_seed;
+        if (!captive_navigation_points_capture(&snapshot, map_seed,
+                                               &captive_holamap.navigation_points))
+            return false;
+    }
+    if (!captive_holamap_orbit(gs)) return false;
+    if (discard_dungeon) {
+        captive_clear_dungeon_for_navigation(gs);
+        gs->captive_navigation_snapshot = snapshot;
+        gs->captive_saved_orbit_valid = 0u;
+        memset(&gs->captive_saved_orbit, 0, sizeof(gs->captive_saved_orbit));
+        captive_isolated_landing = false;
+        captive_isolated_orbit_available = false;
+        captive_edge_recovery = false;
+        ++captive_input_reset_generation;
+    }
+    return true;
 }
 
 static bool captive_abandon_dungeon_to_orbit(GameState *gs) {
@@ -6152,8 +6177,12 @@ static bool captive_native_additional_route_check(
                 abandoned->paused = true;
                 ok = captive_abandon_dungeon_to_orbit(abandoned) &&
                     holamap_focus_landing_route(&captive_holamap, 1u) &&
-                    captive_holamap_orbit(abandoned) &&
+                    captive_native_retarget_orbit(abandoned) &&
                     abandoned->mode == STATE_SPACE_FLIGHT &&
+                    abandoned->num_levels == 0 &&
+                    !abandoned->captive_runtime_active &&
+                    !abandoned->captive_saved_orbit_valid &&
+                    abandoned->captive_navigation_snapshot.valid &&
                     captive_native_flight.route_index == 1u;
                 unsigned ticks = 0u;
                 while (ok && captive_native_flight.phase != 6u && ticks++ < 10000u)
@@ -13244,9 +13273,8 @@ int main(int argc, char *argv[]) {
                             case SDLK_O: case SDLK_KP_7:
                                 if (!event.key.repeat && !captive_live_session_active &&
                                     !captive_native_retarget_orbit(&gs))
-                                    captive_show_notice(gs.num_levels
-                                        ? _("Leave the dungeon before starting another flight.")
-                                        : _("Select another destination first."), 0xFFFFFF44);
+                                    captive_show_notice(
+                                        _("Select another destination first."), 0xFFFFFF44);
                                 break;
                             case SDLK_LEFT: case SDLK_A: case SDLK_KP_4:
                                 if (captive_live_session_active)
