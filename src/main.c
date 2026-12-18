@@ -4011,6 +4011,8 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     *saved_puzzles = puzzles;
     *walk = *gs;
     unsigned steps = 0u, opened = 0u, replans = 0u, goal_wait_ticks = 0u;
+    unsigned checkpoint_step = length > 2u ? length / 2u : 1u;
+    bool walking_checkpoint_checked = false;
     bool ok = true;
     unsigned live_ticks = 0u;
     CaptiveDungeonBridge *walk_bridge = live_walk ? calloc(1u, sizeof(*walk_bridge)) : NULL;
@@ -4251,7 +4253,20 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                         end_x, end_y, walk->party_x, walk->party_y,
                         (unsigned)walk->captive_gm_cx, length,
                         (unsigned)facing, (unsigned)walk->party_dir);
-            if (ok) ++steps;
+            if (ok) {
+                ++steps;
+                /* Check an actual intermediate walking state, before the
+                 * setup handoff replaces the generated map. */
+                if (live_walk && !walking_checkpoint_checked &&
+                    steps >= checkpoint_step && walk->captive_gm_cx == 2u &&
+                    getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR")) {
+                    walking_checkpoint_checked = true;
+                    ok = captive_route_check_save_roundtrip(walk, &creatures, &puzzles,
+                                                            gs->captive_route_index);
+                    if (ok) printf("Native point %u walking checkpoint verified\n",
+                                   gs->captive_route_index);
+                }
+            }
         }
     }
     if (ok) {

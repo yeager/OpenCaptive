@@ -16,6 +16,17 @@ COMPARE = AUDIT.__globals__['compare_static_original']
 
 
 class LandingAuditTests(unittest.TestCase):
+    def test_walking_checkpoint_is_reported(self):
+        result = subprocess.CompletedProcess([], 0,
+            'Native point 7 walking checkpoint verified\n'
+            'Native point 7 route check passed at (2,3)\n')
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',
+                '--check-setup', '--json']), patch('subprocess.run', return_value=result), \
+             contextlib.redirect_stdout(output):
+            AUDIT()
+        self.assertEqual(json.loads(output.getvalue())['seeds'][0]['walking_checkpoints'], [7])
+
     def test_seed_range_is_inclusive_and_deduplicated(self):
         visited = []
 

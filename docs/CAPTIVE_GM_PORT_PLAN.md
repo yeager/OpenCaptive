@@ -1934,3 +1934,11 @@ python3 tools/audit_captive_landings.py "$GAME" "$HOME/.opencaptive" \
 
 A nonzero exit indicates a failed or timed-out route. Reports can be large
 and the full range runs many separate game processes.
+
+### Walking checkpoints
+
+Live setup audits now save and reload an intermediate walking state before
+the map handoff, when the walk has an intermediate step. The audit reports
+these routes under `walking_checkpoints`. Seeds 0 through 3 produced 40
+verified walking checkpoints. Short walks without an intermediate state
+may have no checkpoint.

@@ -96,6 +96,7 @@ def audit_seed(args, seed):
     terrain = []
     saves = []
     setup_walks = []
+    walking_checkpoints = []
     return_walks = []
     direct_returns = []
     boundary_recoveries = []
@@ -133,6 +134,8 @@ def audit_seed(args, seed):
                 line.startswith(f"Native point {index} live setup walk verified (") for line in lines
             ):
                 setup_walks.append(index)
+            if args.check_setup and f"Native point {index} walking checkpoint verified" in lines:
+                walking_checkpoints.append(index)
             if args.check_return and any(
                 line.startswith("Phase-three live return walk verified (") for line in lines
             ):
@@ -278,6 +281,7 @@ def audit_seed(args, seed):
     if args.check_setup:
         emit(f"Live setup walks verified: {len(setup_walks)}" +
               (" " + ", ".join(map(str, setup_walks)) if setup_walks else ""))
+        emit(f"Walking checkpoints verified: {len(walking_checkpoints)}")
     if args.check_return:
         emit(f"Live return walks verified: {len(return_walks)}" +
               (" " + ", ".join(map(str, return_walks)) if return_walks else ""))
@@ -295,6 +299,7 @@ def audit_seed(args, seed):
         summary["save_load"] = saves
     if args.check_setup:
         summary["live_setup"] = setup_walks
+        summary["walking_checkpoints"] = walking_checkpoints
         summary["placement_reasons"] = placement_reasons
     if args.explain_setup:
         summary["setup_waits"] = setup_waits
