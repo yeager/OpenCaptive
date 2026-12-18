@@ -28,6 +28,31 @@
 - **(Captive)** Removed the remaining local landing timer that started a dungeon
   without CAPPO confirming arrival or supplying the original GM parameters.
 
+## v1.1.186 (2026-12-18)
+
+### Added
+
+- Native dungeon entry accepts the four original generation parameters and
+  preserves them, translated maps and auxiliary cell data in version-7 saves.
+- Native dungeon controls and F5/F9 save/load use the shared gameplay handler.
+
+### Changed
+
+- Landing and navigation state handling now follows the modeled original
+  continuation. The direct holomap-to-dungeon shortcut has been removed.
+- Release packages exclude local game media and no longer require the
+  unavailable reference-frame directories.
+
+### Removed
+
+- The local landing timer and direct holomap landing shortcut.
+
+### Known limitations
+
+- The complete native flight-to-landing campaign flow still requires
+  verification. Some landing cases remain unresolved. The developer dungeon
+  entry point is available for testing.
+
 ## v1.1.185 (2026-08-20)
 
 ### Added

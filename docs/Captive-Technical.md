@@ -16,7 +16,7 @@ original drag interaction and base-computer retrieval remain to be implemented. 
 route-43 diagnostic supplies two probes explicitly to test the discovery
 transaction before entering that route.
 
-> Documentation baseline: v1.1.185. Runtime parity claims remain scoped to the verified boundaries described below.
+> Documentation baseline: v1.1.186. Runtime parity claims remain scoped to the verified boundaries described below.
 
 For the repeatable original-runtime reference procedure, see
 [Captive DOSBox-X startup](Captive-DOSBox-X-Startup.md). It records the

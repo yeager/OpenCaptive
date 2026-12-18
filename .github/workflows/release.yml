@@ -21,6 +21,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+      - name: Check that local game media is excluded
+        run: python3 tools/check_no_original_media.py
       - name: Install dependencies
         run: |
           sudo apt-get update
@@ -58,12 +60,6 @@ jobs:
           mkdir -p opencaptive-linux-x86_64/data opencaptive-linux-x86_64/po opencaptive-linux-x86_64/assets
           cp build/opencaptive opencaptive-linux-x86_64/
           cp data/DejaVuSansMono-Bold.ttf opencaptive-linux-x86_64/data/
-          cp -R assets/menu assets/captive opencaptive-linux-x86_64/assets/
-          cp tools/dosbox-x-captive.conf opencaptive-linux-x86_64/assets/captive/dosbox-x-captive.conf
-          cp tools/captive_dosbox_sequence.expect opencaptive-linux-x86_64/assets/captive/
-          cp tools/verify_captive_live_replay.sh opencaptive-linux-x86_64/assets/captive/
-          cp tools/verify_captive_live_mouse.sh opencaptive-linux-x86_64/assets/captive/
-          cp tools/verify_captive_target_route.sh opencaptive-linux-x86_64/assets/captive/
           cp po/*.po opencaptive-linux-x86_64/po/
           cp README.md LICENSE opencaptive-linux-x86_64/
           tar czf opencaptive-linux-x86_64.tar.gz opencaptive-linux-x86_64/
@@ -85,12 +81,6 @@ jobs:
           mkdir -p deb/usr/share/opencaptive/assets
           cp build/opencaptive deb/usr/bin/
           cp data/DejaVuSansMono-Bold.ttf deb/usr/share/opencaptive/data/
-          cp -R assets/menu assets/captive deb/usr/share/opencaptive/assets/
-          cp tools/dosbox-x-captive.conf deb/usr/share/opencaptive/assets/captive/dosbox-x-captive.conf
-          cp tools/captive_dosbox_sequence.expect deb/usr/share/opencaptive/assets/captive/
-          cp tools/verify_captive_live_replay.sh deb/usr/share/opencaptive/assets/captive/
-          cp tools/verify_captive_live_mouse.sh deb/usr/share/opencaptive/assets/captive/
-          cp tools/verify_captive_target_route.sh deb/usr/share/opencaptive/assets/captive/
           cp po/*.po deb/usr/share/opencaptive/po/
           cp README.md LICENSE deb/usr/share/doc/opencaptive/
           mkdir -p deb/usr/share/icons
@@ -110,12 +100,6 @@ jobs:
           mkdir -p rpmbuild/SOURCES/opencaptive-${PKG_VERSION}/assets
           cp data/DejaVuSansMono-Bold.ttf rpmbuild/SOURCES/opencaptive-${PKG_VERSION}/data/
           cp po/*.po rpmbuild/SOURCES/opencaptive-${PKG_VERSION}/po/
-          cp -R assets/menu assets/captive rpmbuild/SOURCES/opencaptive-${PKG_VERSION}/assets/
-          cp tools/dosbox-x-captive.conf rpmbuild/SOURCES/opencaptive-${PKG_VERSION}/assets/captive/dosbox-x-captive.conf
-          cp tools/captive_dosbox_sequence.expect rpmbuild/SOURCES/opencaptive-${PKG_VERSION}/assets/captive/
-          cp tools/verify_captive_live_replay.sh rpmbuild/SOURCES/opencaptive-${PKG_VERSION}/assets/captive/
-          cp tools/verify_captive_live_mouse.sh rpmbuild/SOURCES/opencaptive-${PKG_VERSION}/assets/captive/
-          cp tools/verify_captive_target_route.sh rpmbuild/SOURCES/opencaptive-${PKG_VERSION}/assets/captive/
           tar czf rpmbuild/SOURCES/opencaptive-${PKG_VERSION}.tar.gz \
             -C rpmbuild/SOURCES opencaptive-${PKG_VERSION}
           printf '%s\n' \
@@ -142,7 +126,6 @@ jobs:
             "mkdir -p %{buildroot}/usr/share/opencaptive/assets" \
             "cp data/DejaVuSansMono-Bold.ttf %{buildroot}/usr/share/opencaptive/data/" \
             "cp po/*.po %{buildroot}/usr/share/opencaptive/po/" \
-            "cp -R assets/menu assets/captive %{buildroot}/usr/share/opencaptive/assets/" \
             "mkdir -p %{buildroot}/usr/share/doc/opencaptive" \
             "cp README.md LICENSE %{buildroot}/usr/share/doc/opencaptive/" \
             "" \
@@ -150,8 +133,6 @@ jobs:
             "/usr/bin/opencaptive" \
             "/usr/share/opencaptive/data/DejaVuSansMono-Bold.ttf" \
             "/usr/share/opencaptive/po/*" \
-            "/usr/share/opencaptive/assets/menu/*" \
-            "/usr/share/opencaptive/assets/captive/*" \
             "/usr/share/doc/opencaptive/README.md" \
             "/usr/share/doc/opencaptive/LICENSE" \
             > rpmbuild/SPECS/opencaptive.spec
@@ -203,12 +184,6 @@ jobs:
           cp build/opencaptive AppDir/usr/bin/
           cp data/DejaVuSansMono-Bold.ttf AppDir/usr/share/opencaptive/data/
           cp po/*.po AppDir/usr/share/opencaptive/po/
-          cp -R assets/menu assets/captive AppDir/usr/share/opencaptive/assets/
-          cp tools/dosbox-x-captive.conf AppDir/usr/share/opencaptive/assets/captive/dosbox-x-captive.conf
-          cp tools/captive_dosbox_sequence.expect AppDir/usr/share/opencaptive/assets/captive/
-          cp tools/verify_captive_live_replay.sh AppDir/usr/share/opencaptive/assets/captive/
-          cp tools/verify_captive_live_mouse.sh AppDir/usr/share/opencaptive/assets/captive/
-          cp tools/verify_captive_target_route.sh AppDir/usr/share/opencaptive/assets/captive/
           printf '%s\n' '[Desktop Entry]' 'Name=OpenCaptive' 'Exec=opencaptive' 'Icon=opencaptive' 'Type=Application' 'Categories=Game;' > AppDir/usr/share/applications/opencaptive.desktop
           rsvg-convert -w 256 -h 256 assets/icon.svg -o AppDir/usr/share/icons/hicolor/256x256/apps/opencaptive.png
       - name: Download linuxdeploy
@@ -216,6 +191,8 @@ jobs:
           wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
           chmod +x linuxdeploy-x86_64.AppImage
       - name: Build AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
           ./linuxdeploy-x86_64.AppImage --appdir AppDir --output appimage
           mv OpenCaptive-*.AppImage opencaptive-x86_64.AppImage 2>/dev/null || \
@@ -250,13 +227,6 @@ jobs:
           cp assets/icon.icns "$APP/Contents/Resources/OpenCaptive.icns"
           cp build/opencaptive "$APP/Contents/MacOS/OpenCaptive"
           cp data/DejaVuSansMono-Bold.ttf "$APP/Contents/Resources/data/"
-          cp -R assets/menu assets/captive "$APP/Contents/Resources/assets/"
-          cp tools/dosbox-x-captive.conf "$APP/Contents/Resources/assets/captive/dosbox-x-captive.conf"
-          cp tools/captive_dosbox_sequence.expect "$APP/Contents/Resources/assets/captive/"
-          cp tools/verify_captive_live_replay.sh "$APP/Contents/Resources/assets/captive/"
-          cp tools/verify_captive_live_mouse.sh "$APP/Contents/Resources/assets/captive/"
-          cp tools/verify_captive_target_route.sh "$APP/Contents/Resources/assets/captive/"
-          test -s "$APP/Contents/Resources/assets/captive/dosbox-x-captive.conf"
           cp po/*.po "$APP/Contents/Resources/po/"
           cp -R assets/lproj/*.lproj "$APP/Contents/Resources/"
           # Bundle all non-system dylibs recursively
@@ -377,13 +347,6 @@ jobs:
           copy ${{ github.workspace }}\SDL3_ttf-install\bin\SDL3_ttf.dll dist\
           copy ${{ github.workspace }}\zlib-install\bin\zlib.dll dist\ 2>nul || copy ${{ github.workspace }}\zlib-install\bin\zlib1.dll dist\ 2>nul || echo No zlib DLL found
           copy data\DejaVuSansMono-Bold.ttf dist\data\
-          xcopy /E /I /Y assets\menu dist\assets\menu
-          xcopy /E /I /Y assets\captive dist\assets\captive
-          copy tools\dosbox-x-captive.conf dist\assets\captive\dosbox-x-captive.conf
-          copy tools\captive_dosbox_sequence.expect dist\assets\captive\captive_dosbox_sequence.expect
-          copy tools\verify_captive_live_replay.sh dist\assets\captive\verify_captive_live_replay.sh
-          copy tools\verify_captive_live_mouse.sh dist\assets\captive\verify_captive_live_mouse.sh
-          copy tools\verify_captive_target_route.sh dist\assets\captive\verify_captive_target_route.sh
           copy po\*.po dist\po\
           copy README.md dist\
           copy LICENSE dist\
@@ -410,7 +373,6 @@ jobs:
           echo Source: "dist\zlib*.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
           echo Source: "dist\data\*"; DestDir: "{app}\data"; Flags: ignoreversion
           echo Source: "dist\po\*"; DestDir: "{app}\po"; Flags: ignoreversion
-          echo Source: "dist\assets\*"; DestDir: "{app}\assets"; Flags: recursesubdirs ignoreversion
           echo Source: "dist\README.md"; DestDir: "{app}"; Flags: ignoreversion
           echo Source: "dist\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
           echo Source: "dist\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
@@ -519,7 +481,6 @@ jobs:
           ls -la build-ios/opencaptive* 2>/dev/null || true
           cp "$BINARY" "$APP/OpenCaptive"
           cp data/DejaVuSansMono-Bold.ttf "$APP/data/"
-          cp -R assets/menu assets/captive "$APP/assets/"
           cp po/*.po "$APP/po/"
           sed "s/\$(VERSION)/$VERSION/g" assets/Info-iOS.plist > "$APP/Info.plist"
           # Compile LaunchScreen storyboard
@@ -627,7 +588,6 @@ jobs:
 
           # Copy game resources to APK assets
           cp data/DejaVuSansMono-Bold.ttf apk-project/app/src/main/assets/data/
-          cp -R assets/menu assets/captive apk-project/app/src/main/assets/assets/
           cp po/*.po apk-project/app/src/main/assets/po/
 
           # Copy native libs
@@ -745,6 +705,10 @@ jobs:
             echo "Release version $REQUESTED_VERSION does not match CMake version $PROJECT_VERSION" >&2
             exit 1
           fi
+      - name: Install package inspection tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm
       - name: Verify release artifacts
         shell: bash
         run: |
@@ -761,18 +725,9 @@ jobs:
           test -s artifacts/windows-x64/OpenCaptive-*.exe
           test -s artifacts/ios-arm64/OpenCaptive-ios-arm64.ipa
           test -s artifacts/android/OpenCaptive-android.apk
-          tar -tzf artifacts/linux-x86_64/opencaptive-linux-x86_64.tar.gz | grep -F 'assets/captive/captive_dosbox_sequence.expect'
-          tar -tzf artifacts/linux-x86_64/opencaptive-linux-x86_64.tar.gz | grep -F 'assets/captive/verify_captive_live_replay.sh'
-          tar -tzf artifacts/linux-x86_64/opencaptive-linux-x86_64.tar.gz | grep -F 'assets/captive/verify_captive_live_mouse.sh'
-          tar -tzf artifacts/linux-x86_64/opencaptive-linux-x86_64.tar.gz | grep -F 'assets/captive/verify_captive_target_route.sh'
-          dpkg-deb -c artifacts/linux-x86_64/opencaptive_*.deb | grep -F 'usr/share/opencaptive/assets/captive/captive_dosbox_sequence.expect'
-          dpkg-deb -c artifacts/linux-x86_64/opencaptive_*.deb | grep -F 'usr/share/opencaptive/assets/captive/verify_captive_live_replay.sh'
-          dpkg-deb -c artifacts/linux-x86_64/opencaptive_*.deb | grep -F 'usr/share/opencaptive/assets/captive/verify_captive_live_mouse.sh'
-          dpkg-deb -c artifacts/linux-x86_64/opencaptive_*.deb | grep -F 'usr/share/opencaptive/assets/captive/verify_captive_target_route.sh'
-          rpm -qpl artifacts/linux-x86_64/opencaptive-*.rpm | grep -F '/usr/share/opencaptive/assets/captive/captive_dosbox_sequence.expect'
-          rpm -qpl artifacts/linux-x86_64/opencaptive-*.rpm | grep -F '/usr/share/opencaptive/assets/captive/verify_captive_live_replay.sh'
-          rpm -qpl artifacts/linux-x86_64/opencaptive-*.rpm | grep -F '/usr/share/opencaptive/assets/captive/verify_captive_live_mouse.sh'
-          rpm -qpl artifacts/linux-x86_64/opencaptive-*.rpm | grep -F '/usr/share/opencaptive/assets/captive/verify_captive_target_route.sh'
+          tar -tzf artifacts/linux-x86_64/opencaptive-linux-x86_64.tar.gz | grep -F 'data/DejaVuSansMono-Bold.ttf'
+          dpkg-deb -c artifacts/linux-x86_64/opencaptive_*.deb | grep -F 'usr/share/opencaptive/data/DejaVuSansMono-Bold.ttf'
+          rpm -qpl artifacts/linux-x86_64/opencaptive-*.rpm | grep -F '/usr/share/opencaptive/data/DejaVuSansMono-Bold.ttf'
       - name: Extract version-specific release notes
         shell: bash
         run: |

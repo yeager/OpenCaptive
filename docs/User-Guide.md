@@ -1,6 +1,6 @@
 # User Guide
 
-> Updated for v1.1.185. The launcher caches unchanged data-scan results and asks which verified version to launch when several versions are present.
+> Updated for v1.1.186. The launcher caches unchanged data-scan results and asks which verified version to launch when several versions are present.
 
 > The native Captive path opens the verified holomap, follows Mission 0001 to
 > orbit, and lands at the authenticated `LAND-LEV0` first-base point. The
