@@ -259,6 +259,12 @@ static bool valid_saved_orbit(const CaptiveNavigationFlight *flight) {
             flight->vector.x == 0u && flight->vector.y == 0u &&
             flight->vector.magnitude == 0u && flight->target_x == flight->point_x &&
             flight->target_y == flight->point_y;
+    /* A signed 16-bit coordinate difference has magnitude at most 32768.
+     * During an active transit the remaining budget can only decrease.
+     * Completed legs retain the underflow sentinel until the next leg. */
+    if (flight->vector.magnitude > 0x8000u ||
+        ((flight->phase == 2u || flight->phase == 4u || flight->orbit_leg_active) &&
+         flight->schedule.remaining > flight->vector.magnitude)) return false;
     return flight->schedule.step_count >= 1u &&
         flight->schedule.step_count <= CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT &&
         flight->schedule.step_delay >= 1u && flight->schedule.step_delay <= 10u;

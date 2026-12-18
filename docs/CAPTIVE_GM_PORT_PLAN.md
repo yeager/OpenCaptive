@@ -2002,3 +2002,9 @@ selectors remains unverified.
 The native flight view now accepts mouse-wheel zoom over the map, using the
 same fractional wheel handling as the holomap and orbit views. The SDL flow
 check zooms in both directions during flight and checks the route is retained.
+
+### Transit save validation
+
+Save and load validation rejects transit checkpoints whose remaining distance
+exceeds the initial vector magnitude, and magnitudes outside the signed-word
+range. Completed legs retain their underflow sentinel until the next leg.

@@ -818,6 +818,18 @@ static void test_captive_transit_round_trip(void) {
         assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     }
     saved.captive_saved_orbit.schedule.step_delay = valid_delay;
+    /* A transit cannot have more distance remaining than its initial vector.
+     * The completed-leg sentinel is permitted only outside active transit. */
+    CaptiveNavigationFlight original_flight = saved.captive_saved_orbit;
+    saved.captive_saved_orbit.phase = 2u;
+    saved.captive_saved_orbit.target_y = saved.captive_saved_orbit.point_y;
+    saved.captive_saved_orbit.target_heading = 128u;
+    saved.captive_saved_orbit.schedule.remaining = 124u;
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
+    saved.captive_saved_orbit.schedule.remaining = 123u;
+    saved.captive_saved_orbit.vector.magnitude = 0x8001u;
+    assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
+    saved.captive_saved_orbit = original_flight;
     FILE *damaged = fopen(save_path, "r+b");
     assert(damaged && fseek(damaged, -455L, SEEK_END) == 0);
     unsigned char state_bytes[455];
