@@ -192,6 +192,29 @@ class LandingAuditTests(unittest.TestCase):
             self.assertEqual(AUDIT(), 1)
         self.assertIn('route completion not verified: 1 1', output.getvalue())
 
+    def test_setup_walk_requires_interior_handoff(self):
+        output = io.StringIO()
+        lines = ('Native point 1 live setup walk verified (10 ticks, 0 replans)\n'
+                 'Native point 1 route check passed at (1,0)\n')
+        for verified in (False, True):
+            evidence = lines + ('Native point 1 interior handoff verified\n' if verified else '')
+            output = io.StringIO()
+            with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '1', '--check-setup']), \
+                 patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0, evidence)), \
+                 contextlib.redirect_stdout(output):
+                self.assertEqual(AUDIT(), 0 if verified else 1)
+            if not verified:
+                self.assertIn('interior handoff or save not verified', output.getvalue())
+
+    def test_panel_only_landing_is_a_valid_passage(self):
+        evidence = ('Native point 1 live setup walk verified (0 ticks, 0 replans)\n'
+                    'Native point 1 interior handoff verified\n'
+                    'Native point 1 landing panel passage verified\n')
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '1', '--check-setup']), \
+             patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0, evidence)), \
+             contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(AUDIT(), 0)
+
     def test_original_static_disconnection_remains_a_failed_audit(self):
         def run(command, **kwargs):
             index = int(command[-1])
@@ -273,7 +296,9 @@ class LandingAuditTests(unittest.TestCase):
             index = int(command[-1])
             if index == 1:
                 return subprocess.CompletedProcess(command, 0,
-                    "Native point 1 live setup walk verified (2 ticks, 0 replans)\n")
+                    "Native point 1 live setup walk verified (2 ticks, 0 replans)\n"
+                    "Native point 1 interior handoff verified\n"
+                    "Native point 1 route check passed at (1,0)\n")
             return subprocess.CompletedProcess(command, 1,
                 f"Native point {index} route audit: no landing marker\n")
 

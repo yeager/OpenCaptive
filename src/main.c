@@ -3860,6 +3860,20 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     if (ok) {
         ok = walk->captive_gm_cx == 0u && walk->captive_runtime_active;
     }
+    /* Verify the generated interior and its checkpoint for every live route.
+     * The walk above already performs the normal setup handoff on arrival. */
+    if (ok && live_walk) {
+        ok = walk->captive_route_index == gs->captive_route_index &&
+            walk->mission == gs->mission && walk->captive_gm_ax == gs->captive_gm_ax &&
+            walk->captive_gm_bx == gs->captive_gm_bx &&
+            walk->captive_gm_dx == gs->captive_gm_dx &&
+            captive_native_setup_route_valid(walk) &&
+            captive_route_check_save_roundtrip(walk, &creatures, &puzzles,
+                                               gs->captive_route_index);
+        if (ok) printf("Native point %u interior handoff verified\n", gs->captive_route_index);
+        else fprintf(stderr, "Native point %u interior handoff or save failed\n",
+                     gs->captive_route_index);
+    }
     /* Check the dungeon before the abandonment check changes its mode. */
     bool return_ok = true;
     if (ok && live_walk && getenv("OPEN_CAPTIVE_VERIFY_RETURN_WALK")) {

@@ -94,7 +94,8 @@ def audit_seed(args, seed):
     timed_out = False
     with tempfile.TemporaryDirectory(prefix="opencaptive-route-audit-") as save_dir:
         env["OPEN_CAPTIVE_SAVE_DIR"] = save_dir
-        if args.check_saves:
+        # Live setup verifies the interior checkpoint as well as the handoff.
+        if args.check_saves or args.check_setup:
             env["OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR"] = save_dir
         for index in args.route:
             try:
@@ -179,13 +180,16 @@ def audit_seed(args, seed):
                 if args.check_setup:
                     if index not in setup_walks and f"Native point {index} setup walk: not applicable" not in lines:
                         reason = "live setup walk not verified"
+                    elif index in setup_walks and f"Native point {index} interior handoff verified" not in lines:
+                        reason = "interior handoff or save not verified"
                 if args.check_return and reason == "passed" and index in setup_walks:
                     if index not in return_walks and index not in direct_returns:
                         reason = "live return not verified"
                     elif index not in boundary_recoveries:
                         reason = "boundary recovery not verified"
                 if reason == "passed" and not any(
-                    line.startswith(f"Native point {index} route check passed at (")
+                    line.startswith(f"Native point {index} route check passed at (") or
+                    line == f"Native point {index} landing panel passage verified"
                     for line in lines
                 ):
                     reason = "route completion not verified"

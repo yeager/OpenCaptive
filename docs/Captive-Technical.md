@@ -4144,3 +4144,9 @@ invalid schedule across all five phases.
 Loading a native dungeon with an unverifiable route now pauses runtime
 processing and allows an earlier save to be loaded. The local route check
 exercises a corrupted handoff.
+
+The strict live setup audit now also requires evidence of the generated
+interior handoff and a save/load round trip after arrival. Local runs for
+navigation seeds 0, 1 and 2 verified ten landing routes each, including
+setup and return checks. Other seeds still have unresolved cases. These
+checks cover Mission 0001 and do not establish full campaign completion.
