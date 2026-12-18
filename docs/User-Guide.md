@@ -262,6 +262,8 @@ control buttons and disk icon. Click the buttons or use the corresponding
 keypad keys. Dimmed buttons are unavailable in the current view.
 In native navigation, keypad 5 centers the view on the ship. The live
 CAPPO session retains the original keypad behavior.
+When a native dungeon door blocks a step, face it and press Enter or click
+the door in the viewport. A door can remain unavailable during a transition.
 Left-click it to open the load dialog. Use the arrow keys, mouse wheel, number
 keys 1–9 or 0 for slot 10, or click a slot. Home selects Quick Save.
 Press Enter or click OK. Escape or right-click cancels. Available save

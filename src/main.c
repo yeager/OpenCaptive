@@ -9667,7 +9667,8 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                     if (game_state_captive_open_door(gs)) {
                         sfx_play(&sfx, SFX_DOOR_OPEN);
                         door_flash_ttl = 4;
-                    }
+                    } else
+                        captive_show_notice(_("Door cannot open from this position yet."), 0xFFFFFF44);
                     return;
                 }
                 combat_interact(gs, &item_db);
@@ -9919,6 +9920,10 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 sfx_play(&sfx, SFX_DOOR_OPEN);
             }
             sfx_play(&sfx, SFX_STEP);
+        } else if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+                   cell == CELL_DOOR && lvl->cells[ny][nx].gm_source_type != UINT16_MAX &&
+                   (lvl->cells[ny][nx].gm_source_type & 0xFFu) == 0x22u) {
+            captive_show_notice(_("Face the door and press Enter, or click it to open."), 0xFFFFFF44);
         } else if (cell == CELL_DOOR_LOCKED) {
             sfx_play(&sfx, SFX_DOOR_LOCKED);
         } else if (gs->game_type == GAME_CAPTIVE && !captive_live_session_active &&
@@ -9966,6 +9971,54 @@ static bool captive_check_panel_backdrop(const GameState *gs, const TextureAtlas
     bool changed = memcmp(first, second, sizeof(first)) != 0;
     free(turned);
     return changed;
+}
+
+/* Exercise the blocked-door feedback on a copy of the live dungeon. */
+static bool captive_check_door_feedback(const GameState *original) {
+    GameState *probe = malloc(sizeof(*probe));
+    if (!probe) return false;
+    *probe = *original;
+    probe->mode = STATE_GAME;
+    probe->paused = false;
+    probe->move_cooldown = 0u;
+    probe->captive_gm_cx = 0u;
+    probe->selected_droid = 0;
+    probe->droids[0].hp_max = probe->droids[0].hp = 1;
+    probe->droids[0].energy_max = probe->droids[0].energy = 10;
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    int direction = -1;
+    for (int d = 0; d < 4; ++d) {
+        int x = probe->party_x + dx[d], y = probe->party_y + dy[d];
+        if (x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT &&
+            !puzzle_destination_occupied(&creatures, probe->current_level, x, y)) {
+            direction = d;
+            MapCell *door = &probe->levels[probe->current_level].cells[y][x];
+            door->type = CELL_DOOR;
+            door->captive_code = 0x10u;
+            door->gm_source_type = 0x22u;
+            door->flags &= 0x7fu;
+            break;
+        }
+    }
+    char notice[sizeof(captive_save_notice)];
+    memcpy(notice, captive_save_notice, sizeof(notice));
+    uint32_t color = captive_save_notice_color;
+    uint64_t until = captive_save_notice_until;
+    bool ok = direction >= 0;
+    if (ok) {
+        probe->party_dir = (Direction)direction;
+        SDL_Event input = {0};
+        input.type = SDL_EVENT_KEY_DOWN;
+        input.key.key = SDLK_W;
+        game_handle_input(probe, &input, NULL);
+        ok = probe->party_x == original->party_x && probe->party_y == original->party_y &&
+             strcmp(captive_save_notice, _("Face the door and press Enter, or click it to open.")) == 0;
+    }
+    memcpy(captive_save_notice, notice, sizeof(notice));
+    captive_save_notice_color = color;
+    captive_save_notice_until = until;
+    free(probe);
+    return ok;
 }
 
 int main(int argc, char *argv[]) {
@@ -12473,6 +12526,10 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 3u &&
                        gs.mode == STATE_GAME && gs.num_levels > 0) {
+                if (!captive_check_door_feedback(&gs)) {
+                    fprintf(stderr, "Native blocked-door feedback check failed\n");
+                    running = false; exit_status = 1; break;
+                }
                 if (!captive_native_view_check(&gs, &atlas, true)) {
                     fprintf(stderr, "Native dungeon viewport check failed\n");
                     running = false;
