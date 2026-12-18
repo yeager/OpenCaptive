@@ -51,10 +51,16 @@ static void opl2_load_patch(OPL2 *opl, int ch, int patch_idx) {
 
 static void opl2_note_on(OPL2 *opl, int ch, uint8_t note) {
     if (ch < 0 || ch >= 9) return;
-    int fnum_idx = note & 0x7F;
-    if (fnum_idx >= 128) fnum_idx = 127;
-    uint16_t fnum = captive_opl2_ftable[fnum_idx];
-    int block = (note >> 5) & 7;
+    /* MIDI notes use twelve semitones per octave. The driver's frequency
+     * table is not an array of OPL register values indexed by MIDI note. */
+    double frequency = 440.0 * pow(2.0, ((double)(note & 0x7Fu) - 69.0) / 12.0);
+    double number = frequency * 1048576.0 / OPL2_SAMPLE_RATE;
+    int block = 0;
+    while (number > 1023.0 && block < 7) {
+        number *= 0.5;
+        ++block;
+    }
+    uint16_t fnum = number >= 1023.0 ? 1023u : (uint16_t)(number + 0.5);
     opl2_write(opl, 0xA0 + ch, fnum & 0xFF);
     opl2_write(opl, 0xB0 + ch, 0x20 | ((block & 7) << 2) | ((fnum >> 8) & 3));
 }

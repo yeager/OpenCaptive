@@ -2017,3 +2017,11 @@ The SDL flow check verifies the new-game target and empty dungeon state.
 
 Startup also requires the decoded runtime module and dungeon descriptors.
 The flow check verifies that a missing module is rejected before launch.
+
+### MIDI pitch conversion
+
+The shared MIDI player now converts semitone note numbers to OPL frequency
+and octave registers. The driver frequency table contains values wider than
+the OPL frequency register and cannot be indexed directly as MIDI notes.
+Unit tests check the resulting pitches across octaves. Native Captive music
+remains disabled pending listening verification of the full mix.

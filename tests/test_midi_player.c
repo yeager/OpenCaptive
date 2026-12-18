@@ -149,6 +149,30 @@ static void test_high_quality_filter(void) {
     ASSERT(high_quality.high_quality, "HQ MIDI mode remains enabled");
 }
 
+static void test_midi_note_pitch(void) {
+    const uint8_t notes[] = {48, 60, 69, 81};
+    for (size_t n = 0; n < sizeof(notes); ++n) {
+        uint8_t data[sizeof(test_midi)];
+        memcpy(data, test_midi, sizeof(data));
+        size_t note_offset = 0;
+        for (size_t i = 0; i + 2 < sizeof(data); ++i)
+            if (data[i] == 0x90 && data[i + 1] == 0x3c) note_offset = i + 1;
+        assert(note_offset);
+        data[note_offset] = notes[n];
+        MIDIPlayer player;
+        assert(midi_load(&player, data, sizeof(data)));
+        midi_play(&player, false);
+        int16_t samples[1024];
+        midi_render(&player, samples, 1024);
+        assert(player.voices[0].active);
+        const OPL2Channel *channel = &player.opl.channels[0];
+        double actual = channel->fnum * (double)(1u << channel->block) *
+                        OPL2_SAMPLE_RATE / 1048576.0;
+        double expected = 440.0 * pow(2.0, ((double)notes[n] - 69.0) / 12.0);
+        ASSERT(fabs(actual - expected) / expected < 0.005, "MIDI note pitch");
+    }
+}
+
 static void test_loop(void) {
     MIDIPlayer mp;
     midi_load(&mp, test_midi, sizeof(test_midi));
@@ -171,6 +195,7 @@ int main(void) {
     test_master_volume();
     test_sample_rate();
     test_high_quality_filter();
+    test_midi_note_pitch();
     test_loop();
     if (failures) {
         printf("%d test(s) FAILED\n", failures);
