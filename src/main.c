@@ -3302,7 +3302,11 @@ static bool captive_check_probe_flight_save(const GameState *gs) {
         snprintf(leaf, sizeof(leaf), "probe-flight-check-%u.sav", attempt);
         if (!save_path_for_write(app_save_directory, leaf, path, sizeof(path))) return false;
         FILE *file = fopen(path, "wbx");
-        if (file) { fclose(file); reserved = true; break; }
+        if (file) {
+            if (fclose(file) != 0) { remove(path); return false; }
+            reserved = true;
+            break;
+        }
         if (errno != EEXIST) return false;
     }
     if (!reserved) return false;
@@ -4156,6 +4160,54 @@ static bool captive_native_view_check(const GameState *gs, const TextureAtlas *a
 
 static bool captive_route_check_abandoned_orbit_save(const GameState *gs, uint16_t index);
 
+/* Resume navigation after a seed advance using the actual save format. */
+static bool captive_check_navigation_save(GameState *gs) {
+    if (!gs || gs->mode != STATE_HOLAMAP || gs->num_levels) return false;
+    char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+    bool reserved = false;
+    for (unsigned attempt = 0u; attempt < 128u; ++attempt) {
+        snprintf(leaf, sizeof(leaf), "navigation-seed-check-%u.sav", attempt);
+        if (!save_path_for_write(app_save_directory, leaf, path, sizeof(path))) return false;
+        FILE *file = fopen(path, "wbx");
+        if (file) { fclose(file); reserved = true; break; }
+        if (errno != EEXIST) return false;
+    }
+    if (!reserved) return false;
+    GameState *loaded = calloc(1u, sizeof(*loaded));
+    CreatureList *actors = calloc(1u, sizeof(*actors));
+    PuzzleList *puzzles = calloc(1u, sizeof(*puzzles));
+    if (loaded) loaded->config = gs->config;
+    bool ok = loaded && actors && puzzles && captive_save_holomap(gs, path) &&
+        load_game(loaded, actors, puzzles, path) &&
+        loaded->mode == STATE_HOLAMAP && !loaded->num_levels &&
+        loaded->mission_seed == gs->mission_seed &&
+        loaded->captive_gm_bx == gs->captive_gm_bx &&
+        loaded->captive_marked_count == gs->captive_marked_count &&
+        loaded->captive_discovery_mask == gs->captive_discovery_mask &&
+        loaded->captive_ship_x_16_16 == gs->captive_ship_x_16_16 &&
+        loaded->captive_ship_y_16_16 == gs->captive_ship_y_16_16 &&
+        loaded->captive_ship_heading == gs->captive_ship_heading &&
+        loaded->captive_navigation_snapshot.valid;
+    if (ok) {
+        CaptiveNavigationPointSets expected = captive_holamap.navigation_points;
+        uint16_t scale = captive_holamap.navigation.scale;
+        uint16_t x = captive_holamap.navigation.x, y = captive_holamap.navigation.y;
+        captive_holamap_reset(loaded);
+        ok = captive_holamap.navigation_points_valid &&
+            captive_holamap.seed == loaded->mission_seed &&
+            captive_holamap.navigation.scale == scale &&
+            captive_holamap.navigation.x == x && captive_holamap.navigation.y == y &&
+            captive_holamap.ship_world_x_16_16 == loaded->captive_ship_x_16_16 &&
+            captive_holamap.ship_world_y_16_16 == loaded->captive_ship_y_16_16 &&
+            captive_holamap.ship_heading == loaded->captive_ship_heading &&
+            memcmp(&captive_holamap.navigation_points, &expected, sizeof(expected)) == 0;
+        if (ok) *gs = *loaded;
+    }
+    free(puzzles); free(actors); free(loaded);
+    if (remove(path) != 0) ok = false;
+    return ok;
+}
+
 /* End-to-end native Mission 0001 check. This diagnostic deliberately drives
  * the same recovered transform, route resolver, flight update and LAND gate
  * used by the interactive event loop. Every map move below is a normal
@@ -4256,7 +4308,9 @@ static bool captive_native_route_check(GameState *gs,
             if (!game_state_drop_planet_probe(&check->game, 0, 1, &type)) break;
         }
         holamap_set_discovery_mask(&captive_holamap, check->game.captive_discovery_mask);
-        bool reserved_ok = holamap_focus_landing_route(&captive_holamap, 0u) &&
+        bool reserved_ok = captive_check_navigation_save(&check->game) &&
+            check->game.captive_gm_bx == selected_handoff.bx &&
+            holamap_focus_landing_route(&captive_holamap, 0u) &&
             captive_holamap_orbit(&check->game);
         for (unsigned tick = 0u; reserved_ok && captive_native_flight.phase != 6u && tick < 10000u; ++tick)
             reserved_ok = captive_navigation_flight_update(&captive_native_flight,
@@ -4281,6 +4335,7 @@ static bool captive_native_route_check(GameState *gs,
             const char *failure = NULL;
             reserved_ok = reserved_ok && captive_native_land(&check->game, &check->map,
                 &check->actors, &check->puzzles, &failure) && check->game.captive_gm_cx == 1u &&
+                check->game.captive_gm_bx == selected_handoff.bx &&
                 captive_route_check_save_roundtrip(&check->game, &check->actors, &check->puzzles, 0u);
             if (reserved_ok) {
                 captive_restore_landing_recovery(&check->game, &check->actors);
@@ -4367,6 +4422,7 @@ static bool captive_native_route_check(GameState *gs,
                             check->game.paused = true;
                             reserved_ok = reserved_ok && captive_abandon_dungeon_to_orbit(&check->game) &&
                                 captive_leave_native_orbit(&check->game) &&
+                                captive_check_navigation_save(&check->game) &&
                                 holamap_focus_landing_route(&captive_holamap, 1u) &&
                                 captive_holamap_orbit(&check->game);
                             ticks = 0u;

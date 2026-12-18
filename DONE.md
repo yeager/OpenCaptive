@@ -5588,3 +5588,7 @@ diagnostic state.
 The route check now also advances the seed on an ordinary landing, returns
 through orbit to the holomap, and revisits the marked point. It checks the
 visited handoff and a save round trip at the second landing.
+
+Navigation checkpoints are now saved and loaded between seed advances in the
+route check. The check compares the retained route word, point table, ship
+position, heading and map view before continuing to the next landing.
