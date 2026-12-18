@@ -241,6 +241,9 @@ def audit_seed(args, seed):
                     if motion and index in occupied_goals:
                         occupied_goals[index]["motion"] = dict(zip(
                             ("flags", "direction", "special", "mobile"), map(int, motion.groups())))
+                    exits = re.fullmatch(r"Setup blocker terrain exits: mask=(\d+)", line)
+                    if exits and index in occupied_goals:
+                        occupied_goals[index]["terrain_exit_mask"] = int(exits[1])
                     approach = re.fullmatch(
                         r"Setup blocker approach: direction=(\d+) target=(\d+) iris_open=([01]) status=(-?\d+)", line)
                     if approach and index in occupied_goals:

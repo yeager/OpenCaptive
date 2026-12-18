@@ -4545,6 +4545,32 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                                         group.header_bytes[1] & 3u,
                                         (group.header_bytes[1] & 0x20u) != 0u,
                                         (group.header_bytes[1] & 8u) != 0u);
+                            /* Report the actor's terrain exits separately from
+                             * the party approach. An occupied goal can be
+                             * enclosed even while its timer advances. */
+                            static const int exit_dx[4] = {0, -1, 0, 1};
+                            static const int exit_dy[4] = {-1, 0, 1, 0};
+                            unsigned exits = 0u;
+                            const MapCell *origin_cell = &walk->levels[0].cells[
+                                goal / MAP_WIDTH][goal % MAP_WIDTH];
+                            for (unsigned d = 0u; d < 4u; ++d) {
+                                int nx = goal % MAP_WIDTH + exit_dx[d];
+                                int ny = goal / MAP_WIDTH + exit_dy[d];
+                                if (nx < 0 || nx >= MAP_WIDTH || ny < 0 || ny >= MAP_HEIGHT)
+                                    continue;
+                                const MapCell *neighbor = &walk->levels[0].cells[ny][nx];
+                                uint8_t status;
+                                if (!(neighbor->flags & 0x80u) &&
+                                    captive_spawn_step_status_mode(origin_cell->captive_code & 0x7fu,
+                                        neighbor->captive_code & 0x7fu, (uint8_t)d,
+                                        (uint16_t)((ny << 8) | nx),
+                                        walk->captive_gm_cx == 2u ? 1u : 3u,
+                                        &walk->captive_step_records, &status) &&
+                                    (status == 0u || status == 0xfau ||
+                                     status == 0xfbu || status == 0xfdu))
+                                    exits |= 1u << d;
+                            }
+                            fprintf(stderr, "Setup blocker terrain exits: mask=%u\n", exits);
                             int gx = goal % MAP_WIDTH, gy = goal / MAP_WIDTH;
                             int dx_to_party = walk->party_x - gx, dy_to_party = walk->party_y - gy;
                             if (abs(dx_to_party) + abs(dy_to_party) == 1) {

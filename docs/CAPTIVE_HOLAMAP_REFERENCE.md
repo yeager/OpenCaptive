@@ -1444,6 +1444,12 @@ returns `0xFC` for that underlying cell even with the occupancy marker removed.
 `--explain-setup --json` records the direction, flags and classifier result.
 This identifies a native obstruction to the direct approach. The original
 iris transition and a playable route around this occupant remain unverified.
+`--explain-setup --json` also reports `terrain_exit_mask` for an occupied
+goal. Bits 0 through 3 correspond to CAPPO north, west, south and east.
+This tests adjacent terrain using the active step classifier and excludes
+marked cells. It does not account for candidate-specific movement rules.
+For this route the mask is zero, so waiting for ordinary terrain movement
+alone cannot clear the goal under the current classifier.
 The local CAPPO instruction comparison also checks 384 iris step-classifier
 cases across directions, modes and marker states. This comparison covers the
 classifier alone and does not establish how opening an iris changes CAPPO's map.
