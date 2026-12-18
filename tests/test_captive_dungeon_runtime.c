@@ -6,6 +6,41 @@
 #include <stdlib.h>
 #include <string.h>
 
+static void test_legacy_instance_resolution(void) {
+    CaptiveDungeonSchedule schedule = {0};
+    schedule.valid = true;
+    schedule.size = 44u;
+    schedule.records[0] = 5u;
+    schedule.records[1] = 6u;
+    schedule.records[2] = 24u;
+    schedule.records[24] = 5u;
+    schedule.records[25] = 6u;
+    schedule.records[26] = 16u;
+    schedule.records[40] = 0x82u;
+    schedule.records[41] = 0x88u;
+    schedule.records[42] = 0x81u;
+    schedule.records[43] = 0x88u;
+    schedule.initial_selectors[0] = 1u;
+    schedule.initial_selectors[1] = 2u;
+    schedule.initial_selectors[3] = 3u;
+    uint16_t offset = 0u, instance = 0u;
+    assert(captive_dungeon_schedule_find_unique_instance(&schedule, 5u, 6u, 2u,
+        &offset, &instance));
+    assert(offset == CAPTIVE_DUNGEON_RECORD_START && instance == 1u);
+    schedule.initial_selectors[3] = 2u;
+    assert(!captive_dungeon_schedule_find_unique_instance(&schedule, 5u, 6u, 2u,
+        &offset, &instance));
+    schedule.initial_selectors[3] = 3u;
+    schedule.initial_selectors[0] = 2u;
+    assert(!captive_dungeon_schedule_find_unique_instance(&schedule, 5u, 6u, 2u,
+        &offset, &instance));
+    assert(!captive_dungeon_schedule_find_unique_instance(&schedule, 4u, 6u, 2u,
+        &offset, &instance));
+    schedule.records[2] = 8u;
+    assert(!captive_dungeon_schedule_find_unique_instance(&schedule, 5u, 6u, 2u,
+        &offset, &instance));
+}
+
 static void test_party_selection(void) {
     size_t size = 0x19000u, data = 0x0E3Fu * 16u;
     uint8_t *module = calloc(size, 1u);
@@ -432,6 +467,7 @@ static void test_return_map_bridge(void) {
 }
 
 int main(void) {
+    test_legacy_instance_resolution();
     test_party_selection();
     test_return_map_bridge();
     test_actor_motion_sync();

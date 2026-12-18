@@ -4141,6 +4141,21 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                             "code=%u flags=%u replans=%u tick=%u goal_wait=%u\n",
                             x, y, gs->captive_setup_x, gs->captive_setup_y,
                             cell->captive_code, cell->flags, replans, walk->tick, goal_wait_ticks);
+                    for (int i = 0; i < creatures.num_creatures; ++i) {
+                        const Creature *actor = &creatures.creatures[i];
+                        if (!actor->active || actor->level != 0 ||
+                            actor->x != gs->captive_setup_x || actor->y != gs->captive_setup_y)
+                            continue;
+                        CaptiveGmSpawnGroup group;
+                        uint8_t selector;
+                        bool bound = captive_dungeon_schedule_group_at(&walk->captive_runtime.schedule,
+                            actor->captive_group_offset, &group, &selector);
+                        fprintf(stderr, "Setup blocker: group=%u instance=%u bound=%u position=%u "
+                            "counter=%u threshold=%u\n",
+                            (unsigned)actor->captive_group_offset, (unsigned)actor->captive_group_instance,
+                            (unsigned)bound, bound ? (unsigned)group.packed_position : 65535u,
+                            bound ? group.header_bytes[2] : 0u, bound ? group.header_bytes[3] : 0u);
+                    }
                 }
                 ok = false;
                 break;

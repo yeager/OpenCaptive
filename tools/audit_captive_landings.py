@@ -148,6 +148,13 @@ def audit_seed(args, seed):
                             map(int, actor_wait.groups()[:8])))
                         if actor_wait[9] is not None:
                             actor_waits[index]["goal_wait"] = int(actor_wait[9])
+                    blocker = re.fullmatch(
+                        r"Setup blocker: group=(\d+) instance=(\d+) bound=([01]) position=(\d+) "
+                        r"counter=(\d+) threshold=(\d+)", line)
+                    if blocker and index in actor_waits:
+                        actor_waits[index].setdefault("blockers", []).append(dict(zip(
+                            ("group", "instance", "bound", "position", "counter", "threshold"),
+                            map(int, blocker.groups()))))
                     placement = re.fullmatch(
                         r"Placement context: x=(\d+) y=(\d+) source=(\d+) flags=(\d+) timer=(\d+) cell=(\d+)"
                         r"(?: record_high=(\d+) party_x=(-?\d+) party_y=(-?\d+))?", line)

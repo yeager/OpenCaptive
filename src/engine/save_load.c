@@ -696,27 +696,31 @@ static bool runtime_decode_instance_token(const CaptiveDungeonSchedule *schedule
     return false;
 }
 
-/* Older runtime saves did not carry group identities. Recover a binding
- * only when position and species uniquely identify a single-instance group. */
+/* Older saves lack instance tokens. Bind only unique position/species matches,
+ * and leave both actors unbound if they resolve to the same instance. */
 static void runtime_bind_legacy_actors(const CaptiveDungeonSchedule *schedule,
                                        CreatureList *actors) {
+    uint16_t offsets[MAX_CREATURES] = {0}, instances[MAX_CREATURES] = {0};
     for (int i = 0; i < actors->num_creatures; ++i) {
         Creature *actor = &actors->creatures[i];
-        uint16_t found = 0u;
-        for (size_t at = 0u; at + 4u < schedule->size;) {
-            const uint8_t *record = schedule->records + at;
-            unsigned length = record[2] | ((unsigned)record[3] << 8u);
-            if (length & 0x8000u) break;
-            if (length == 16u && actor->level == 0 &&
-                actor->x == record[0] && actor->y == record[1] &&
-                (unsigned)actor->type == schedule->initial_selectors[at / 8u]) {
-                if (found) { found = 0u; break; }
-                found = (uint16_t)(CAPTIVE_DUNGEON_RECORD_START + at);
-            }
-            at += length;
-        }
-        actor->captive_group_offset = found;
+        actor->captive_group_offset = 0u;
         actor->captive_group_instance = 0u;
+        if (actor->level == 0 && actor->x >= 0 && actor->x < 64 &&
+            actor->y >= 0 && actor->y < 32 && actor->type >= 0 && actor->type < 32)
+            captive_dungeon_schedule_find_unique_instance(schedule,
+                (uint8_t)actor->x, (uint8_t)actor->y, (uint8_t)actor->type,
+                &offsets[i], &instances[i]);
+    }
+    for (int i = 0; i < actors->num_creatures; ++i) {
+        if (!offsets[i]) continue;
+        bool unique = true;
+        for (int j = 0; j < actors->num_creatures; ++j)
+            if (i != j && offsets[i] == offsets[j] && instances[i] == instances[j])
+                unique = false;
+        if (unique) {
+            actors->creatures[i].captive_group_offset = offsets[i];
+            actors->creatures[i].captive_group_instance = instances[i];
+        }
     }
 }
 

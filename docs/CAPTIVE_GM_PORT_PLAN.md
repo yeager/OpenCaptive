@@ -926,9 +926,11 @@ a live placement handler.
 Represented actors now retain their group record offset. Movement checks the
 binding and the previous position, so actors of the same species cannot be
 confused after a group changes position. CDR3 saves the bindings and validates
-their record boundaries and species on load. CDR1 and CDR2 remain readable,
-with bindings recovered only where position and species uniquely identify a
-single-instance group. Tests cover legacy formats and invalid bindings.
+their record boundaries and species on load. CDR1 and CDR2 remain readable.
+Bindings are recovered where position and initial species uniquely identify an
+instance, including within a group containing several instances. Actors that
+resolve to the same instance remain unbound. Tests cover legacy formats,
+instance resolution and invalid bindings.
 
 Actor bindings use the initial GM selector, reconstructed from the generated
 level on load. CAPPO may change the live selector during group processing.

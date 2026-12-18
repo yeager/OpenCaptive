@@ -65,6 +65,31 @@ bool captive_dungeon_schedule_instance_species(const CaptiveDungeonSchedule *s,
     return true;
 }
 
+bool captive_dungeon_schedule_find_unique_instance(const CaptiveDungeonSchedule *s,
+    uint8_t x, uint8_t y, uint8_t species, uint16_t *offset, uint16_t *instance) {
+    if (!offset || !instance || !valid_chain(s)) return false;
+    bool found = false;
+    uint16_t found_offset = 0u, found_instance = 0u;
+    for (size_t at = 0u; at + 4u < s->size;) {
+        unsigned length = word_at(s->records + at + 2u);
+        if (length & 0x8000u) break;
+        if (s->records[at] == x && s->records[at + 1u] == y) {
+            for (unsigned i = 0u; i < length / 8u - 1u; ++i) {
+                if (s->initial_selectors[at / 8u + i] != species) continue;
+                if (found) return false;
+                found = true;
+                found_offset = (uint16_t)(RECORD_START + at);
+                found_instance = (uint16_t)i;
+            }
+        }
+        at += length;
+    }
+    if (!found) return false;
+    *offset = found_offset;
+    *instance = found_instance;
+    return true;
+}
+
 bool captive_dungeon_schedule_group_at(const CaptiveDungeonSchedule *s,
     uint16_t offset, CaptiveGmSpawnGroup *group, uint8_t *species) {
     if (!group || !species || !valid_chain(s) || offset < RECORD_START) return false;
