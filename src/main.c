@@ -2878,7 +2878,9 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
         case 1u: phase = 3u; break;
         case 2u: phase = 1u; break;
         case 6u: phase = 2u; break;
-        default: return true;
+    /* A dirty counter must advance or stop the runtime. Returning success
+     * here would leave it pending on every subsequent tick. */
+    default: return false;
     }
     if (!captive_holamap.navigation_points_valid || gs->mission_seed > UINT16_MAX)
         return false;
@@ -5717,6 +5719,21 @@ static bool captive_check_native_carving(const GameState *gs,
                                                     memcmp(&captive_holamap.navigation_points, &expected_points,
                                                         sizeof(expected_points)) == 0;
                                                 captive_holamap = saved_map;
+                                            }
+                                            if (ok) {
+                                                /* Unknown selectors must stop without changing
+                                                 * the pending state or reporting a reentry. */
+                                                *special = *probe;
+                                                special->captive_gm_cx = UINT16_MAX;
+                                                special->captive_runtime.navigation_dirty = 0xffu;
+                                                special->captive_runtime.special_counter = 1u;
+                                                CreatureList unknown_actors = reentered_actors;
+                                                PuzzleList unknown_puzzles = reentered_puzzles;
+                                                bool entered = true;
+                                                ok = !captive_native_dispatch_special(special,
+                                                    &unknown_actors, &unknown_puzzles, NULL, &entered) &&
+                                                    !entered && special->captive_runtime.navigation_dirty == 0xffu &&
+                                                    special->captive_runtime.special_counter == 1u;
                                             }
                                             if (ok) {
                                                 /* A nonzero selector advances the seed at the

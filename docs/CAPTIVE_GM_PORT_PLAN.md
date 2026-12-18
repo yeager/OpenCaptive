@@ -1988,3 +1988,11 @@ The multi-level Captive transition path now applies the same auxiliary map
 visibility rule as party relocation on arrival. The test covers neighboring
 cells and the cell family that suppresses discovery. Native GM handoffs use
 their separate single-level setup path.
+
+### Unsupported navigation return selectors
+
+A dirty return counter with an unknown selector now stops the native runtime
+through the existing recovery path. Previously it reported success without
+advancing the counter. The local route check verifies that this case leaves
+the pending state unchanged and does not report reentry. Support for additional
+selectors remains unverified.
