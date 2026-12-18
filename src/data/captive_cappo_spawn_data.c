@@ -26,6 +26,47 @@ CaptivePlacementExpiry captive_cappo_placement_expire(uint8_t record[8]) {
     return CAPTIVE_PLACEMENT_EXPIRED;
 }
 
+CaptivePlacementExpiry captive_cappo_placement_expire_on_map(uint8_t record[8],
+    const uint8_t *module, size_t module_size, const uint8_t *map, size_t map_size) {
+    CaptivePlacementExpiry result = captive_cappo_placement_expire(record);
+    if (result != CAPTIVE_PLACEMENT_DEFERRED || !record || !module || !map ||
+        (record[5] & 0x10u) || record[6] == 1u || record[2] == 0x70u)
+        return result;
+
+    /* CS:4CD1 selects a byte from the data table. A negative table byte
+     * or map cell enters an external handler, so leave those cases pending. */
+    size_t table = 0x0E3Fu * 16u + 0x9C0Cu;
+    unsigned flags = record[5];
+    size_t index = 9u * (flags >> 6u) + (flags & 15u);
+    if (table > module_size || index >= module_size - table ||
+        record[0] >= 64u || record[1] >= 32u || map_size < 2048u ||
+        (module[table + index] & 0x80u) ||
+        (map[(size_t)record[1] * 64u + record[0]] & 0x80u))
+        return CAPTIVE_PLACEMENT_DEFERRED;
+    record[6] = (uint8_t)(record[6] - 1u);
+    record[5] = (uint8_t)((flags & 0xE0u) | module[table + index]);
+    if (record[2] > 0x66u) record[3] &= 0x7Fu;
+    return CAPTIVE_PLACEMENT_UPDATED;
+}
+
+bool captive_cappo_placement_expire_pass_on_map(CaptiveCappoPlacementSlots *slots,
+    uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
+    const uint8_t *map, size_t map_size) {
+    if (!slots) return false;
+    if (deferred_offset) *deferred_offset = sizeof(slots->slots);
+    if (gate) return true;
+    CaptiveCappoPlacementSlots staged = *slots;
+    for (size_t offset = 0u; offset < sizeof(staged.slots); offset += 8u) {
+        if (captive_cappo_placement_expire_on_map(staged.slots + offset,
+                module, module_size, map, map_size) == CAPTIVE_PLACEMENT_DEFERRED) {
+            if (deferred_offset) *deferred_offset = offset;
+            return false;
+        }
+    }
+    *slots = staged;
+    return true;
+}
+
 bool captive_cappo_placement_expire_pass(CaptiveCappoPlacementSlots *slots,
                                          uint8_t gate, size_t *deferred_offset) {
     if (!slots) return false;

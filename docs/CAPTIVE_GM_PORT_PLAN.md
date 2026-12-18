@@ -1609,3 +1609,12 @@ and a handoff with the route identity removed.
 Quick-load notices now report an unverifiable route when loading leaves
 the dungeon paused. The isolated save round trip checks that a mismatched
 route pauses and retains its identifier for recovery.
+
+Map-dependent placement countdowns now use the unpacked local CAPPO table
+when both the table entry and current map cell avoid external handlers.
+The full placement pass remains atomic when another record needs an effect.
+Build a shared library from src/data/captive_cappo_spawn_data.c with the
+project include directory and run tools/verify_captive_placement_map.py with
+the local CAPPO executable and library path to compare synthetic records in
+Unicorn. The local run compared 1,255 updates without differences.
+The three-seed landing audit still reports pending placement passes.

@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Compare map-dependent countdown updates with local CAPPO in Unicorn."""
+import argparse
+import ctypes
+from pathlib import Path
+import random
+
+from verify_captive_gm_map import unpack_lzexe
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("cappo", type=Path)
+    parser.add_argument("library", type=Path, help="shared build of captive_cappo_spawn_data.c")
+    args = parser.parse_args()
+    from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
+    from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_SS,
+                                   UC_X86_REG_SP, UC_X86_REG_SI, UC_X86_REG_IP)
+
+    module = unpack_lzexe(args.cappo.read_bytes())
+    lib = ctypes.CDLL(str(args.library.resolve()))
+    byte = ctypes.c_uint8
+    ptr = ctypes.POINTER(byte)
+    expire = lib.captive_cappo_placement_expire_on_map
+    expire.argtypes = [ptr, ptr, ctypes.c_size_t, ptr, ctypes.c_size_t]
+    expire.restype = ctypes.c_int
+    mod = (byte * len(module)).from_buffer_copy(module)
+    cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+    cpu.mem_map(0, 0x200000)
+    cpu.mem_write(0x10000, module)
+    for reg, value in ((UC_X86_REG_CS, 0x1000), (UC_X86_REG_DS, 0x1E3F),
+                       (UC_X86_REG_SS, 0x9000)):
+        cpu.reg_write(reg, value)
+    rng = random.Random(391)
+    compared = 0
+    for _ in range(12000):
+        record = bytearray((rng.randrange(64), rng.randrange(32), rng.randrange(256),
+                            rng.randrange(256), rng.randrange(256), rng.randrange(256),
+                            rng.randrange(256), rng.randrange(256)))
+        original = bytes(record)
+        grid = bytearray(2048)
+        grid[record[1] * 64 + record[0]] = rng.randrange(256)
+        native = (byte * 8).from_buffer(record)
+        cells = (byte * 2048).from_buffer(grid)
+        # Compare only the newly supported branch, which previously deferred.
+        old = lib.captive_cappo_placement_expire
+        old.argtypes = [ptr]
+        old.restype = ctypes.c_int
+        probe = (byte * 8).from_buffer_copy(original)
+        if old(probe) != 2 or expire(native, mod, len(module), cells, len(grid)) != 3:
+            continue
+        cpu.mem_write(0x1E3F0 + 0x5EF5, original)
+        cpu.mem_write(0x1E3F0 + 0x7CB3, bytes(grid))
+        cpu.mem_write(0x9FFFC, b"\x00\x70")
+        cpu.reg_write(UC_X86_REG_SP, 0xFFFC)
+        cpu.reg_write(UC_X86_REG_SI, 0x5EF5)
+        cpu.emu_start(0x14C96, 0x17000, count=200)
+        if cpu.reg_read(UC_X86_REG_IP) != 0x7000:
+            raise ValueError("countdown entered an unexpected handler")
+        cpu.emu_start(0x15054, 0x1505E, count=30)
+        observed = bytes(cpu.mem_read(0x1E3F0 + 0x5EF5, 8))
+        if observed != bytes(record):
+            raise ValueError(f"map-dependent countdown differs from CAPPO at sample {compared}: "
+                             f"input={original.hex()} native={record.hex()} oracle={observed.hex()}")
+        compared += 1
+    if not compared:
+        raise ValueError("no map-dependent countdowns compared")
+    print(f"Map-dependent countdowns compared={compared}, differences=0")
+
+
+if __name__ == "__main__":
+    main()

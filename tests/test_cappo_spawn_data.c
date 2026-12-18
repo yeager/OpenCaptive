@@ -7,6 +7,23 @@
 #include <string.h>
 
 int main(void) {
+    {
+        const size_t table = 0x0e3fu * 16u + 0x9c0cu;
+        uint8_t *module = calloc(table + 160u, 1u);
+        uint8_t map[2048] = {0};
+        uint8_t record[8] = {4, 3, 0x22, 0x81, 0, 0x42, 4, 0};
+        assert(module);
+        module[table + 11u] = 5u;
+        map[3u * 64u + 4u] = 0x80u;
+        assert(captive_cappo_placement_expire_on_map(record, module, table + 160u,
+            map, sizeof(map)) == CAPTIVE_PLACEMENT_DEFERRED);
+        assert(record[3] == 0x81u && record[5] == 0x42u && record[6] == 4u);
+        map[3u * 64u + 4u] = 0u;
+        assert(captive_cappo_placement_expire_on_map(record, module, table + 160u,
+            map, sizeof(map)) == CAPTIVE_PLACEMENT_UPDATED);
+        assert(record[3] == 0x81u && record[5] == 0x45u && record[6] == 3u);
+        free(module);
+    }
     CaptiveCappoPlacementSlots ring = {0};
     memset(ring.slots, 0x80, sizeof(ring.slots));
     ring.cursor = 24u;

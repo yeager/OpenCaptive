@@ -174,8 +174,9 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
     if (actors) staged = *actors;
     if (!gs->captive_runtime.schedule.scanning) {
         size_t offset;
-        if (!captive_cappo_placement_expire_pass(&gs->captive_runtime.slots,
-                gs->captive_runtime.placement_gate, &offset)) {
+        if (!captive_cappo_placement_expire_pass_on_map(&gs->captive_runtime.slots,
+                gs->captive_runtime.placement_gate, &offset, module, module_size,
+                bridge->map, sizeof(bridge->map))) {
             /* The pass is atomic. Keep the last safe state available for
              * saving until this external placement effect is implemented. */
             memset(step, 0, sizeof(*step));
