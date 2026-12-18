@@ -2123,3 +2123,10 @@ audit distinguishes an explicitly reported missing static path from a live
 placement interruption. A local check of seed 75, route 143 still stops at
 a source-marker placement effect. This effect remains deferred, so the
 route is not verified playable.
+
+### Host clock resets during play
+
+When the host clock moves backwards, the native tick and movement clocks
+reanchor their timestamps while retaining the partial simulation tick.
+Tests cover the next tick and movement cooldown after the reset. Elapsed
+time during a clock reset is discarded.

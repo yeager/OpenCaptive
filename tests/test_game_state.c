@@ -900,15 +900,17 @@ static void test_native_ticks_use_active_play_time(void) {
     game_state_update_native_ticks(&gs, &clock, 20000);
     assert(gs.tick == 70u);
     game_state_update_native_ticks(&gs, &clock, 1);
-    assert(gs.tick == 70u && clock.tick_millis == 0u);
+    assert(gs.tick == 70u && clock.tick_millis == 80u);
+    game_state_update_native_ticks(&gs, &clock, 17u);
+    assert(gs.tick == 71u && clock.tick_millis == 40u);
     /* A restored dungeon starts a fresh host clock with its saved fraction. */
     gs.captive_runtime_active = 1u;
     gs.captive_runtime.tick_fraction = 940u;
     clock = (GameNativeTickClock){0};
     game_state_update_native_ticks(&gs, &clock, 100u);
-    assert(gs.tick == 70u && clock.tick_millis == 940u);
+    assert(gs.tick == 71u && clock.tick_millis == 940u);
     game_state_update_native_ticks(&gs, &clock, 101u);
-    assert(gs.tick == 71u && gs.captive_runtime.tick_fraction == 0u);
+    assert(gs.tick == 72u && gs.captive_runtime.tick_fraction == 0u);
 }
 
 static void test_native_move_cooldown_uses_host_clock(void) {
@@ -962,6 +964,14 @@ static void test_native_move_cooldown_uses_host_clock(void) {
     assert(gs.move_cooldown == 4u && clock.tick_millis == 0u);
     game_state_update_native_move_cooldown(&gs, &clock, 19u);
     assert(gs.move_cooldown == 3u && clock.tick_millis == 20u);
+
+    /* A clock-origin change must retain the partial movement tick. */
+    game_state_update_native_move_cooldown(&gs, &clock, 30u);
+    assert(gs.move_cooldown == 3u && clock.tick_millis == 680u);
+    game_state_update_native_move_cooldown(&gs, &clock, 1u);
+    assert(gs.move_cooldown == 3u && clock.tick_millis == 680u);
+    game_state_update_native_move_cooldown(&gs, &clock, 7u);
+    assert(gs.move_cooldown == 2u && clock.tick_millis == 40u);
 }
 
 

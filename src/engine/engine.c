@@ -718,8 +718,9 @@ void game_state_update_native_ticks(GameState *gs, GameNativeTickClock *clock,
         return;
     }
     if (!clock->initialized || now_ms < clock->last_update_ms) {
-        if (clock->initialized) clock->tick_millis = 0u;
-        else if (gs->captive_runtime_active)
+        /* A host clock reset changes the time origin, not the simulation
+         * phase. On a fresh clock, restore the saved dungeon fraction. */
+        if (!clock->initialized && gs->captive_runtime_active)
             clock->tick_millis = gs->captive_runtime.tick_fraction;
         if (gs->captive_runtime_active)
             gs->captive_runtime.tick_fraction = (uint16_t)clock->tick_millis;
@@ -751,9 +752,9 @@ void game_state_update_native_move_cooldown(GameState *gs,
     }
 
     if (!clock->initialized || now_ms < clock->last_update_ms) {
+        if (!clock->initialized) clock->tick_millis = 0u;
         clock->initialized = true;
         clock->last_update_ms = now_ms;
-        clock->tick_millis = 0u;
         return;
     }
 
