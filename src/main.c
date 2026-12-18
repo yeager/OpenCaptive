@@ -136,6 +136,7 @@ static void captive_init_native_state(GameState *gs) {
 }
 static CaptiveNavigationFlight captive_native_flight;
 static bool captive_native_flight_active;
+static uint64_t captive_input_reset_generation;
 static uint64_t captive_native_flight_update_ms;
 static CaptiveNavigationReveal captive_native_reveal;
 static CaptiveCappoRevealStyle captive_reveal_style;
@@ -205,11 +206,19 @@ static void captive_native_clear_flight(void) {
     memset(&captive_native_flight, 0, sizeof(captive_native_flight));
 }
 
+/* Both transit and orbit use the flight model. Drop its token if either
+ * surface can no longer advance, keeping the last published ship position. */
+static void captive_native_abort_navigation(GameState *gs) {
+    captive_native_clear_flight();
+    gs->mode = STATE_HOLAMAP;
+    /* Held flight controls must be released before acting on the map. */
+    ++captive_input_reset_generation;
+}
+
 static bool captive_native_cancel_flight(GameState *gs) {
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->mode != STATE_SPACE_FLIGHT ||
         captive_live_session_active || !captive_native_flight_active) return false;
-    captive_native_clear_flight();
-    gs->mode = STATE_HOLAMAP;
+    captive_native_abort_navigation(gs);
     return true;
 }
 
@@ -1992,7 +2001,6 @@ static char captive_save_notice[64];
 static uint32_t captive_save_notice_color;
 static uint64_t captive_save_notice_until;
 static bool captive_event_pause;
-static uint64_t captive_input_reset_generation;
 static uint16_t captive_event_pause_position;
 static int pause_cursor;
 enum { CAPTIVE_PAUSE_PLACEMENT = UINT16_MAX, CAPTIVE_PAUSE_RUNTIME_FAILURE = UINT16_MAX - 1u };
@@ -9228,6 +9236,7 @@ int main(int argc, char *argv[]) {
             captive_flow_timeout_ms = (uint64_t)seconds * 1000u;
     }
     uint64_t captive_flow_check_cancel_start_ms = 0u;
+    uint64_t captive_flow_cancel_generation = 0u;
     uint32_t captive_flow_popup_tick = 0u;
     uint32_t captive_flow_resume_tick = 0u;
     uint64_t captive_flow_resume_ms = 0u;
@@ -10135,13 +10144,15 @@ int main(int argc, char *argv[]) {
                     break;
                 }
                 printf("Native in-flight save/load restored the flight state\n");
+                captive_flow_cancel_generation = captive_input_reset_generation;
                 pushed = captive_flow_push_canvas_button(&renderer, 80.5f, 90.5f,
                                                         SDL_BUTTON_RIGHT);
                 if (pushed) captive_flow_check_stage = 20u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 20u &&
                        gs.mode == STATE_HOLAMAP) {
-                if (captive_native_flight_active || captive_orbit_arrived ||
+                if (captive_input_reset_generation != captive_flow_cancel_generation + 1u ||
+                    captive_native_flight_active || captive_orbit_arrived ||
                     captive_native_flight.route_index != 0u ||
                     captive_holamap.flight_target_index != UINT16_MAX ||
                     captive_holamap.ship_world_x_16_16 != gs.captive_ship_x_16_16 ||
@@ -11569,6 +11580,27 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Retargeted orbit retained the old dungeon or route\n");
                     running = false; exit_status = 1; break;
                 }
+                /* Exercise recovery from an invalid orbit model. Keep the
+                 * verified state only for continuing this diagnostic. */
+                captive_flow_saved_flight = captive_native_flight;
+                captive_flow_cancel_generation = captive_input_reset_generation;
+                captive_native_flight.phase = 0u;
+                captive_native_flight_update_ms = SDL_GetTicks() >= 74u
+                    ? SDL_GetTicks() - 74u : 0u;
+                captive_flow_check_stage = 308u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 308u && gs.mode == STATE_HOLAMAP) {
+                if (captive_orbit_arrived || captive_native_flight_active ||
+                    captive_holamap.flight_target_index != UINT16_MAX ||
+                    captive_input_reset_generation != captive_flow_cancel_generation + 1u) {
+                    fprintf(stderr, "Invalid native orbit did not recover to the map\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_native_flight = captive_flow_saved_flight;
+                captive_orbit_arrived = true;
+                captive_holamap.flight_target_index = captive_native_flight.route_index;
+                captive_native_flight_update_ms = SDL_GetTicks();
+                gs.mode = STATE_ORBIT;
                 const SDL_Keycode keys[] = {SDLK_RETURN};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 305u;
@@ -11763,8 +11795,26 @@ int main(int argc, char *argv[]) {
                         captive_transit_tables.direction_thresholds,
                         captive_transit_tables.step_thresholds,
                         captive_transit_tables.orbit_table)) {
-                    captive_native_clear_flight();
-                    gs.mode = STATE_HOLAMAP;
+                    /* An abandoned dungeon may still be retained in orbit.
+                     * Use the normal departure transaction before returning
+                     * to the map. If it cannot be saved, keep the dungeon. */
+                    if (gs.mode == STATE_ORBIT && gs.num_levels > 0) {
+                        if (!captive_holamap.navigation_points_valid ||
+                            !captive_leave_native_orbit(&gs)) {
+                            captive_native_clear_flight();
+                            gs.mode = STATE_GAME;
+                            gs.paused = false;
+                            ++captive_input_reset_generation;
+                            captive_show_notice(_("Orbit interrupted. Returned to the dungeon."),
+                                                0xFFFFFF44);
+                        } else
+                            captive_show_notice(_("Flight interrupted. Select a destination to retry."),
+                                                0xFFFFFF44);
+                    } else {
+                        captive_native_abort_navigation(&gs);
+                        captive_show_notice(_("Flight interrupted. Select a destination to retry."),
+                                            0xFFFFFF44);
+                    }
                     fprintf(stderr,
                             "Native CAPPO flight model rejected its state\n");
                     break;

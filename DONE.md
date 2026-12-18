@@ -5496,3 +5496,8 @@ checks the cleared runtime. All 87 tests and the local SDL flow passed.
 The SDL flow check now leaves the dungeon through the pause menu, selects
 another destination, starts a new flight, saves and reloads in transit, then
 lands at that destination. The local flow and all 87 tests passed.
+
+Cancelling flight now releases held navigation input before returning to the
+map. A rejected flight or orbit state also returns to a usable view with a
+notice. If an abandoned dungeon cannot be safely left, it remains available.
+The SDL flow injects an invalid orbit state and verifies recovery.
