@@ -1,5 +1,9 @@
 # Captive technical notes
 
+The SDL flow verifier saves at the initial landing before any droid chip is
+connected. It turns the party, reloads through F9, and checks the restored
+position, facing and movement prerequisite before connecting the droids.
+
 ## Native probe discovery
 
 CAPPO's `CS:E2E4` scans the discovery bits at `DS:92F2` in order using

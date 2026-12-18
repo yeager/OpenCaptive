@@ -11509,11 +11509,39 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native unconnected movement gate failed\n");
                     running = false; exit_status = 1; break;
                 }
+                captive_flow_pause_direction = gs.party_dir;
+                const SDL_Keycode keys[] = {SDLK_F5};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) {
+                    captive_flow_check_stage = 401u;
+                }
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 401u && gs.mode == STATE_GAME &&
+                       strcmp(captive_save_notice, _("Game saved")) == 0) {
+                const SDL_Keycode keys[] = {SDLK_D};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 402u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 402u && gs.mode == STATE_GAME &&
+                       gs.party_dir != captive_flow_pause_direction) {
+                const SDL_Keycode keys[] = {SDLK_F9};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 403u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 403u && gs.mode == STATE_GAME &&
+                       strcmp(captive_save_notice, _("Game loaded")) == 0) {
+                if (gs.party_dir != captive_flow_pause_direction ||
+                    gs.party_x != captive_flow_check_entry_x ||
+                    gs.party_y != captive_flow_check_entry_y ||
+                    !captive_movement_hint(&gs)) {
+                    fprintf(stderr, "Unconnected landing save/load failed\n");
+                    running = false; exit_status = 1; break;
+                }
                 const SDL_Keycode keys[] = {SDLK_F1};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) {
                     captive_flow_check_stage = 16u;
-                    printf("Flow check: opening the droid panels\n");
+                    printf("Flow check: unconnected landing restored; opening droid panels\n");
                 }
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 16u &&
