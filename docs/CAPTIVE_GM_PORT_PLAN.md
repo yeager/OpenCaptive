@@ -1850,3 +1850,17 @@ destinations, where 4D86 skips the additional map effect. Other positioned
 effects remain deferred. The local placement-map comparison covers 7,885
 updates, including these branches, without differences. Drawing is disabled
 in the CAPPO oracle for this comparison.
+
+### Expanded native landing audit
+
+The strict Mission 0001 audit was also run with navigation seeds 1, 2, 7,
+31, 70, 255, 1024 and 32768, using `--check-saves --check-return
+--explain-setup`. Of 1,200 route entries, 1,120 had no landing marker.
+All 80 marked entries passed landing save/load, and 78 passed the live setup
+and return checks. Seed 255 routes 81 and 98 stopped with an occupied setup
+goal after 257 replans. These cases remain open. The audit covers Mission 0001
+and does not establish later mission progression.
+
+The landing notice now offers recovery only when the current state permits it.
+An unavailable adjacent passage can also be reported without promising a
+return to orbit.
