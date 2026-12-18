@@ -377,7 +377,7 @@ Inside the panel, F1–F4 or 1–4 switch party slots. A selected planet probe
 remains selected when switching. Press H with a probe selected to open the
 map, then click the map or press Space to launch it. Escape returns to the
 dungeon and leaves an unlaunched probe in inventory.
-After the reveal finishes, F5 saves the underlying dungeon and F9 loads the
+F5 saves the underlying dungeon, including a reveal in progress. F9 loads the
 selected quicksave into its saved view. An unlaunched probe remains in inventory.
 
 In a native dungeon the droid panel overlays the current dungeon view. The

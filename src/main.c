@@ -898,6 +898,8 @@ static void captive_holamap_prepare(const GameState *gs) {
 }
 
 static void captive_holamap_reset(GameState *gs) {
+    bool dungeon_reveal = gs->mode == STATE_GAME && gs->captive_runtime_active &&
+                          gs->captive_saved_reveal.active;
     memset(&captive_native_reveal, 0, sizeof(captive_native_reveal));
     captive_isolated_landing = false;
     captive_isolated_orbit_available = false;
@@ -906,7 +908,13 @@ static void captive_holamap_reset(GameState *gs) {
     captive_probe_dungeon_overlay = false;
     captive_native_clear_flight();
     captive_holamap_prepare(gs);
-    if (gs->mode == STATE_HOLAMAP && gs->num_levels == 0 &&
+    if (dungeon_reveal && gs->captive_view_valid) {
+        holamap_restore_view(&captive_holamap, gs->captive_view_scale,
+            gs->captive_view_x, gs->captive_view_y, gs->captive_view_symbols_valid != 0u,
+            gs->captive_view_symbol_mode, gs->captive_view_symbol_limit);
+        captive_holamap.focused_discovery = gs->captive_view_focused_discovery;
+    }
+    if ((dungeon_reveal || (gs->mode == STATE_HOLAMAP && gs->num_levels == 0)) &&
         gs->captive_saved_reveal.active && captive_holamap.navigation_points_valid) {
         captive_native_reveal = gs->captive_saved_reveal;
         captive_reveal_destination = captive_holamap;
@@ -916,6 +924,10 @@ static void captive_holamap_reset(GameState *gs) {
             gs->captive_reveal_symbol_mode, gs->captive_reveal_symbol_limit);
         captive_reveal_destination.focused_discovery = gs->captive_reveal_focus;
         captive_reveal_update_ms = SDL_GetTicks();
+        if (dungeon_reveal) {
+            captive_probe_dungeon_overlay = true;
+            gs->mode = STATE_HOLAMAP;
+        }
     }
     memset(&gs->captive_saved_reveal, 0, sizeof(gs->captive_saved_reveal));
     if ((gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT ||
@@ -2550,6 +2562,48 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
     return saved;
 }
 
+/* A dungeon probe reveal needs both the dungeon and the map animation.
+ * The ordinary navigation save intentionally discards the dungeon. */
+static bool captive_save_dungeon_reveal(const GameState *gs, const CreatureList *actors,
+    const PuzzleList *level_puzzles, const char *path) {
+    if (!gs || !gs->captive_runtime_active || !captive_native_reveal.active ||
+        !captive_holamap.navigation_points_valid) return false;
+    GameState *snapshot = malloc(sizeof(*snapshot));
+    if (!snapshot) return false;
+    *snapshot = *gs;
+    snapshot->mode = STATE_GAME;
+    uint16_t seed = snapshot->captive_navigation_snapshot.valid
+        ? snapshot->captive_navigation_snapshot.map_seed : (uint16_t)snapshot->mission_seed;
+    bool ok = snapshot->mission_seed <= UINT16_MAX &&
+        captive_navigation_points_capture(&snapshot->captive_navigation_snapshot,
+            seed, &captive_holamap.navigation_points);
+    const Holamap *view = &captive_holamap;
+    const Holamap *destination = &captive_reveal_destination;
+    snapshot->captive_saved_reveal = captive_native_reveal;
+    snapshot->captive_reveal_mask = destination->discovery_mask;
+    snapshot->captive_reveal_scale = destination->navigation.scale;
+    snapshot->captive_reveal_x = destination->navigation.x;
+    snapshot->captive_reveal_y = destination->navigation.y;
+    snapshot->captive_reveal_symbol_mode = destination->navigation_symbol_mode;
+    snapshot->captive_reveal_symbol_limit = destination->navigation_symbol_limit;
+    snapshot->captive_reveal_focus = destination->focused_discovery;
+    snapshot->captive_view_valid = snapshot->captive_view_symbols_valid = 1u;
+    snapshot->captive_view_scale = view->navigation.scale;
+    snapshot->captive_view_x = view->navigation.x;
+    snapshot->captive_view_y = view->navigation.y;
+    snapshot->captive_view_symbol_mode = view->navigation_symbol_mode;
+    snapshot->captive_view_symbol_limit = view->navigation_symbol_limit;
+    snapshot->captive_view_focused_discovery = view->focused_discovery;
+    bool captured = ok;
+    bool target_valid = captured && captive_saved_reveal_valid(snapshot);
+    ok = target_valid && save_game_with_thumbnail(snapshot, actors, level_puzzles, path, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    if (!ok) fprintf(stderr, "Dungeon reveal save failed: capture=%u target=%u levels=%d\n",
+        (unsigned)captured, (unsigned)target_valid, snapshot->num_levels);
+    free(snapshot);
+    return ok;
+}
+
 static bool captive_recover_isolated_landing(GameState *gs) {
     if (!captive_can_recover_landing(gs)) return false;
     bool orbit_available = captive_isolated_orbit_available && captive_can_abandon_dungeon(gs);
@@ -3312,8 +3366,11 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
     memset(&captive_native_move_clock, 0, sizeof(captive_native_move_clock));
     memset(&captive_native_tick_clock, 0, sizeof(captive_native_tick_clock));
     if (gs && gs->game_type == GAME_CAPTIVE && gs->num_levels == 1 &&
-        (gs->captive_saved_orbit_valid || gs->captive_navigation_snapshot.valid))
-        captive_holamap_reset(gs);
+        (gs->captive_saved_orbit_valid || gs->captive_navigation_snapshot.valid)) {
+        /* Presentation resumes a saved reveal after route validation. */
+        if (gs->captive_saved_reveal.active) captive_holamap_prepare(gs);
+        else captive_holamap_reset(gs);
+    }
     captive_restore_route_index(gs);
     bool orbit_available = false;
     if (gs && gs->captive_saved_orbit_valid && captive_navigation_points_valid &&
@@ -3397,10 +3454,13 @@ static void restore_loaded_game_presentation(GameState *gs,
                      0xFFFFFF44);
     }
     if (gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT ||
-        gs->mode == STATE_ORBIT) {
+        gs->mode == STATE_ORBIT ||
+        (gs->mode == STATE_GAME && gs->captive_runtime_active &&
+         gs->captive_saved_reveal.active)) {
         bool restoring_route = gs->captive_saved_orbit_valid != 0u;
         captive_holamap_reset(gs);
-        captive_loaded_route_unverified = restoring_route && gs->mode == STATE_HOLAMAP;
+        captive_loaded_route_unverified = restoring_route && gs->mode == STATE_HOLAMAP &&
+                                          !captive_probe_dungeon_overlay;
         music_play_for_game(gs, MUSIC_HOLOMAP);
     } else {
         if (automap_state) automap_restore_captive(automap_state, gs);
@@ -12061,9 +12121,40 @@ int main(int argc, char *argv[]) {
                 }
                 captive_flow_probe_runtime = gs.captive_runtime;
                 captive_flow_probe_level = gs.levels[gs.current_level];
-                const SDL_Keycode keys[] = {SDLK_SPACE};
+                const SDL_Keycode keys[] = {SDLK_SPACE, SDLK_F5};
+                pushed = captive_flow_push_keys(keys, 2u);
+                if (pushed) captive_flow_check_stage = 519u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 519u && gs.mode == STATE_HOLAMAP) {
+                if (strcmp(captive_save_notice, _("Game saved")) != 0 ||
+                    !captive_native_reveal.active) {
+                    fprintf(stderr, "Native dungeon reveal save failed: %s\n", captive_save_notice);
+                    running = false; exit_status = 1; break;
+                }
+                pushed = captive_flow_push_canvas_click(&renderer, 275.5f, 114.5f);
+                if (pushed) captive_flow_check_stage = 520u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 520u && captive_disk_dialog.open) {
+                if (captive_disk_dialog.saving || !captive_disk_dialog.has_save) {
+                    fprintf(stderr, "Native dungeon reveal load dialog failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_RETURN};
                 pushed = captive_flow_push_keys(keys, 1u);
-                if (pushed) captive_flow_check_stage = 513u;
+                if (pushed) captive_flow_check_stage = 521u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 521u && !captive_disk_dialog.open &&
+                       strcmp(captive_save_notice, _("Game saved")) != 0) {
+                if (!captive_probe_dungeon_overlay || !gs.captive_runtime_active ||
+                    !captive_native_reveal.active ||
+                    strcmp(captive_save_notice, _("Game loaded")) != 0 ||
+                    gs.droids[captive_flow_dungeon_probe_record].items[4] != 0u) {
+                    fprintf(stderr, "Native dungeon reveal save/load failed: overlay=%u runtime=%u reveal=%u notice=%s\n",
+                        (unsigned)captive_probe_dungeon_overlay, (unsigned)gs.captive_runtime_active,
+                        (unsigned)captive_native_reveal.active, captive_save_notice);
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_check_stage = 513u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 513u && gs.mode == STATE_HOLAMAP &&
                        !captive_native_reveal.active) {
@@ -13672,18 +13763,45 @@ int main(int argc, char *argv[]) {
 
             /* The dungeon probe view keeps the dungeon and its scheduler alive.
              * Save or load the underlying dungeon, never a navigation save. */
-            if (captive_probe_dungeon_overlay && gs.mode == STATE_HOLAMAP &&
+            if (captive_probe_dungeon_overlay && !captive_disk_dialog.open &&
+                gs.mode == STATE_HOLAMAP &&
                 (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
                  event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
                  event.type == SDL_EVENT_MOUSE_BUTTON_UP ||
                  event.type == SDL_EVENT_MOUSE_MOTION || event.type == SDL_EVENT_MOUSE_WHEEL)) {
-                if (captive_native_reveal.active) continue;
+                if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+                    SDL_Keycode shortcut = captive_disk_mouse_shortcut(&renderer, &event.button);
+                    if (shortcut) {
+                        memcpy(captive_disk_dialog.background, framebuffer,
+                               sizeof(captive_disk_dialog.background));
+                        captive_disk_dialog.open = true;
+                        captive_disk_wheel_remainder = 0.0f;
+                        captive_disk_dialog.saving = shortcut == SDLK_F5;
+                        captive_disk_select_slot(quicksave_slot);
+                        captive_disk_feedback();
+                        gs.paused = true;
+                        continue;
+                    }
+                }
                 if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
                     (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)) {
                     if (event.key.key == SDLK_F5) {
-                        gs.mode = STATE_GAME;
-                        game_handle_input(&gs, &event, &automap_state);
-                        gs.mode = STATE_HOLAMAP;
+                        if (captive_native_reveal.active) {
+                            char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+                            if (quicksave_slot >= 0)
+                                snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
+                            else
+                                snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+                            bool saved = save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
+                                captive_save_dungeon_reveal(&gs, &creatures, &puzzles, path);
+                            captive_finish_dialog_io(saved);
+                            captive_show_notice(saved ? _("Game saved") : _("Could not save game"),
+                                saved ? 0xFFFFFF44 : 0xFFFF4444);
+                        } else {
+                            gs.mode = STATE_GAME;
+                            game_handle_input(&gs, &event, &automap_state);
+                            gs.mode = STATE_HOLAMAP;
+                        }
                     } else {
                         char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
                         if (quicksave_slot >= 0)
@@ -13706,6 +13824,7 @@ int main(int argc, char *argv[]) {
                     }
                     continue;
                 }
+                if (captive_native_reveal.active) continue;
                 bool close = event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
                              event.key.key == SDLK_ESCAPE;
                 close |= event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
@@ -13857,6 +13976,15 @@ int main(int argc, char *argv[]) {
                 SDL_Event key = {0};
                 key.type = SDL_EVENT_KEY_DOWN;
                 key.key.key = captive_disk_dialog.saving ? SDLK_F5 : SDLK_F9;
+                if (captive_probe_dungeon_overlay && gs.mode == STATE_HOLAMAP) {
+                    /* Re-enter the overlay handler before any navigation
+                     * handler can interpret this as a map-only save. */
+                    if (!SDL_PushEvent(&key)) {
+                        captive_finish_dialog_io(false);
+                        captive_show_notice(_("Could not complete disk operation"), 0xFFFF4444);
+                    }
+                    continue;
+                }
                 event = key;
             }
 

@@ -355,8 +355,10 @@ static bool valid_saved_reveal(const GameState *gs) {
     return !r->active ||
         (r->remaining <= 0x8000u && x_bounded && y_bounded &&
          (x_dominant || y_dominant) &&
-         gs->game_type == GAME_CAPTIVE && gs->num_levels == 0 &&
-         !gs->captive_saved_orbit_valid && next_discovery &&
+         gs->game_type == GAME_CAPTIVE && (gs->num_levels == 0 || gs->num_levels == 1) &&
+         (!gs->captive_saved_orbit_valid ||
+          (gs->num_levels == 1 && valid_saved_orbit_context(gs, &gs->captive_saved_orbit))) &&
+         next_discovery &&
          gs->captive_view_valid && gs->captive_reveal_scale <= 8u &&
          gs->captive_reveal_mask <= 0x07FFu &&
          gs->captive_reveal_mask == expected_mask &&
@@ -1330,6 +1332,8 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
                       gs->current_level == 0 && creatures && puzzles &&
                       creatures->num_creatures == 0 && puzzles->num_puzzles == 0;
     if (!gs || !creatures || !puzzles || !path || gs->game_type != GAME_CAPTIVE ||
+        (gs->captive_saved_reveal.active && gs->num_levels != 0 &&
+         !gs->captive_runtime_active) ||
         gs->mission <= 0 || gs->base_id < 0 ||
         (!navigation && (gs->num_levels < 1 || gs->current_level < 0 ||
                          gs->current_level >= gs->num_levels)) ||
@@ -1964,6 +1968,11 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         }
     }
     if (fclose(f) != 0) {
+        free(restored);
+        return false;
+    }
+    if (restored->captive_saved_reveal.active && restored->num_levels != 0 &&
+        !restored->captive_runtime_active) {
         free(restored);
         return false;
     }
