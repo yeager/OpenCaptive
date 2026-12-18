@@ -1738,3 +1738,10 @@ that the cell can be opened or that the live waypoint is reachable.
 For seed 65535 route 59, both graphs require at least two blocked steps,
 and the directional comparison has no differences. The live audit remains
 failed until a genuine runtime route is demonstrated.
+
+### Loaded route verification notice
+
+A navigation save can contain a structurally valid flight token that names
+the wrong point. Loading falls back to the holomap when route verification
+fails and displays a verification warning. The SDL flow check exercises this
+fallback. The save format is unchanged.

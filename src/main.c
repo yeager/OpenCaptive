@@ -2011,6 +2011,7 @@ static int msg_scroll_offset;
 static char captive_save_notice[64];
 static uint32_t captive_save_notice_color;
 static uint64_t captive_save_notice_until;
+static bool captive_loaded_route_unverified;
 static bool captive_event_pause;
 static uint16_t captive_event_pause_position;
 static size_t captive_pause_placement_offset;
@@ -3178,6 +3179,7 @@ static void captive_reset_session_presentation(void) {
 static void restore_loaded_game_presentation(GameState *gs,
     CreatureList *actors, PuzzleList *level_puzzles, Automap *automap_state) {
     if (!gs || !actors || !level_puzzles) return;
+    captive_loaded_route_unverified = false;
     captive_reset_session_presentation();
     uint16_t loaded_route_index = gs->captive_route_index;
     /* Restore and validate the route before using it for a setup handoff.
@@ -3216,7 +3218,9 @@ static void restore_loaded_game_presentation(GameState *gs,
     }
     if (gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT ||
         gs->mode == STATE_ORBIT) {
+        bool restoring_route = gs->captive_saved_orbit_valid != 0u;
         captive_holamap_reset(gs);
+        captive_loaded_route_unverified = restoring_route && gs->mode == STATE_HOLAMAP;
         music_play_for_game(gs, MUSIC_HOLOMAP);
     } else {
         if (automap_state) automap_restore_captive(automap_state, gs);
@@ -3227,8 +3231,10 @@ static void restore_loaded_game_presentation(GameState *gs,
 static void captive_show_loaded_notice(const GameState *gs) {
     bool stopped = gs && gs->mode == STATE_PAUSE && captive_event_pause &&
         captive_event_pause_position == CAPTIVE_PAUSE_RUNTIME_FAILURE;
-    captive_show_notice(stopped ? _("Loaded route could not be verified.") : _("Game loaded"),
-                        stopped ? 0xFFFF4444 : 0xFFFFFF44);
+    bool unverified = stopped || captive_loaded_route_unverified;
+    captive_show_notice(unverified ? _("Loaded route could not be verified.") : _("Game loaded"),
+                        unverified ? 0xFFFF4444 : 0xFFFFFF44);
+    captive_loaded_route_unverified = false;
 }
 
 static void captive_navigation_quick_io(GameState *gs, CreatureList *creatures,
@@ -12100,6 +12106,18 @@ int main(int argc, char *argv[]) {
                     captive_holamap.flight_target_index != UINT16_MAX ||
                     captive_input_reset_generation != captive_flow_cancel_generation + 1u) {
                     fprintf(stderr, "Invalid native orbit did not recover to the map\n");
+                    running = false; exit_status = 1; break;
+                }
+                /* Loading a well-formed token for the wrong point must also
+                 * report the fallback, even when the file itself loaded. */
+                gs.captive_saved_orbit_valid = 1u;
+                gs.captive_saved_orbit = captive_flow_saved_flight;
+                gs.captive_saved_orbit.point_x ^= 1u;
+                restore_loaded_game_presentation(&gs, &creatures, &puzzles, &automap_state);
+                captive_show_loaded_notice(&gs);
+                if (gs.mode != STATE_HOLAMAP || gs.captive_saved_orbit_valid ||
+                    strcmp(captive_save_notice, _("Loaded route could not be verified.")) != 0) {
+                    fprintf(stderr, "Invalid loaded route did not report map recovery\n");
                     running = false; exit_status = 1; break;
                 }
                 captive_native_flight = captive_flow_saved_flight;
