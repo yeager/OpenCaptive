@@ -563,6 +563,37 @@ static void test_reserved_focus_preserves_pan_lattice(void) {
     assert(hm.navigation.x == x && hm.navigation.y == y);
 }
 
+static void test_discovery_mask_invalidates_target(void) {
+    Holamap hm;
+    CaptiveNavigationPointSets points = {0};
+    holamap_init(&hm, 1u);
+    points.metadata_a[0].type = 1u;
+    points.metadata_b[0].type = 2u;
+    points.reserved_valid = true;
+    holamap_set_navigation_points(&hm, &points);
+    holamap_set_discovery_mask(&hm, 0x403u);
+    hm.flight_target_index = 1u;
+    holamap_set_discovery_mask(&hm, 1u);
+    assert(hm.flight_target_index == 1u);
+    holamap_set_discovery_mask(&hm, 2u);
+    assert(hm.flight_target_index == UINT16_MAX);
+    hm.flight_target_index = 51u;
+    holamap_set_discovery_mask(&hm, 3u);
+    assert(hm.flight_target_index == 51u);
+    hm.flight_target_index = 0u;
+    holamap_set_discovery_mask(&hm, 0x403u);
+    assert(hm.flight_target_index == 0u);
+    holamap_set_discovery_mask(&hm, 3u);
+    assert(hm.flight_target_index == UINT16_MAX);
+    hm.flight_target_index = 0u;
+    hm.navigation_points.reserved_valid = false;
+    holamap_set_discovery_mask(&hm, 0x7ffu);
+    assert(hm.flight_target_index == UINT16_MAX);
+    hm.flight_target_index = 151u;
+    holamap_set_discovery_mask(&hm, 0x7ffu);
+    assert(hm.flight_target_index == UINT16_MAX);
+}
+
 static void test_browse_discovered_routes(void) {
     Holamap hm;
     CaptiveNavigationPointSets points = {0};
@@ -1664,6 +1695,7 @@ int main(int argc, char **argv) {
     test_pick_visible_landing_route();
     test_focus_landing_at_pan_lattice_boundary();
     test_reserved_focus_preserves_pan_lattice();
+    test_discovery_mask_invalidates_target();
     test_browse_discovered_routes();
     test_landing_label_uses_discovery_and_point_index();
     test_probe_focus_follows_zoom_until_manual_pan();

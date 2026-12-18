@@ -141,6 +141,22 @@ void holamap_set_discovery_mask(Holamap *hm, uint16_t mask) {
         !captive_navigation_marker_discovered(hm->discovery_mask,
                                               hm->focused_discovery))
         hm->focused_discovery = 0u;
+    /* A restored or reduced discovery mask can invalidate an accepted
+     * destination even when the cursor has not moved. */
+    uint16_t route = hm->flight_target_index;
+    if (route != UINT16_MAX) {
+        uint8_t type = 0u;
+        if (hm->navigation_points_valid && route <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT) {
+            if (!route) type = hm->navigation_points.reserved_valid ? 11u : 0u;
+            else if (route <= CAPTIVE_NAVIGATION_POINT_A_COUNT)
+                type = hm->navigation_points.metadata_a[route - 1u].type;
+            else
+                type = hm->navigation_points.metadata_b[
+                    route - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u].type;
+        }
+        if (!captive_navigation_marker_discovered(hm->discovery_mask, type))
+            hm->flight_target_index = UINT16_MAX;
+    }
 }
 
 void holamap_set_navigation_points(

@@ -2152,3 +2152,10 @@ Prepared flight legs must retain a normalized signed 16.16 vector.
 Save writing and loading reject vectors with an out-of-range component,
 no unit major axis, or an invalid zero-distance representation. Phase one
 continues to require an unprepared zero vector.
+
+### Restored discovery masks
+
+Applying a discovery mask now clears a selected holomap destination if its
+marker is no longer discovered or its route is unavailable. The reserved
+destination also requires a valid reserved point. Tests cover both point
+sets and the reserved destination.
