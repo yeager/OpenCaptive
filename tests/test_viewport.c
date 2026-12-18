@@ -271,6 +271,16 @@ static void test_adjacent_wall_controls(void) {
                                                  NULL, NULL, NULL));
                 gs.levels[0].cells[10][10].ornament[dir] = ORNAMENT_PANEL;
                 assert(viewport_wall_control_at(&gs, floor_x, floor_y, NULL, NULL, NULL));
+                /* A locked iris has the same frontal ornament projection
+                 * as a wall. It must not also expose a floor control. */
+                wall->type = CELL_IRIS_LOCKED_0;
+                assert(viewport_wall_control_at(&gs, x, y, &mx, &my, &face));
+                assert(mx == 10 && my == 10 && face == dir);
+                assert(!viewport_wall_control_at(&gs, floor_x, floor_y, NULL, NULL, NULL));
+                wall->type = CELL_IRIS_OPEN;
+                assert(!viewport_wall_control_at(&gs, x, y, NULL, NULL, NULL));
+                assert(viewport_wall_control_at(&gs, floor_x, floor_y, NULL, NULL, NULL));
+                wall->type = CELL_FLOOR;
             }
             gs.levels[0].cells[10][10].ornament[dir] = ORNAMENT_NONE;
         }
@@ -635,6 +645,47 @@ int main(void) {
     viewport_render(&window, &atlas, framebuffer,
                     CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
     assert(memcmp(wall_less_panel, framebuffer, sizeof(framebuffer)) != 0);
+
+    /* A locked iris uses the frontal ornament, without a duplicate at
+     * the party's feet, in both rendering paths. */
+    TextureAtlas iris_atlas = atlas;
+    iris_atlas.icon_sheet = 2;
+    MapCell neighborhood[3][3];
+    for (int y = 0; y < 3; ++y)
+        for (int x = 0; x < 3; ++x) {
+            neighborhood[y][x] = gs.levels[0].cells[9 + y][9 + x];
+            gs.levels[0].cells[9 + y][9 + x].type = CELL_FLOOR;
+        }
+    gs.levels[0].cells[9][10].type = CELL_IRIS_LOCKED_0;
+    for (int original = 0; original < 2; ++original) {
+        gs.levels[0].cells[10][10].ornament[DIR_NORTH] = ORNAMENT_NONE;
+        captive_view_window_build(&gs, &window);
+        memset(framebuffer, 0, sizeof(framebuffer));
+        if (original)
+            viewport_render_original_descriptors(&window, &iris_atlas, framebuffer,
+                CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+        else
+            viewport_render(&window, &iris_atlas, framebuffer,
+                CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+        memcpy(depth_sorted, framebuffer, sizeof(framebuffer));
+        gs.levels[0].cells[10][10].ornament[DIR_NORTH] = ORNAMENT_BUTTON;
+        captive_view_window_build(&gs, &window);
+        memset(framebuffer, 0, sizeof(framebuffer));
+        if (original)
+            viewport_render_original_descriptors(&window, &iris_atlas, framebuffer,
+                CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+        else
+            viewport_render(&window, &iris_atlas, framebuffer,
+                CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+        assert(memcmp(depth_sorted, framebuffer, sizeof(framebuffer)) != 0);
+        for (int y = CAPTIVE_VIEWPORT_Y + 87; y < CAPTIVE_VIEWPORT_Y + 109; ++y)
+            for (int x = CAPTIVE_VIEWPORT_X + 64; x < CAPTIVE_VIEWPORT_X + 80; ++x)
+                assert(depth_sorted[y * CAPTIVE_ORIGINAL_WIDTH + x] ==
+                       framebuffer[y * CAPTIVE_ORIGINAL_WIDTH + x]);
+    }
+    for (int y = 0; y < 3; ++y)
+        for (int x = 0; x < 3; ++x)
+            gs.levels[0].cells[9 + y][9 + x] = neighborhood[y][x];
 
     /* Directional wall textures must rotate with the player.  The fixture
      * uses a distinct source panel for each absolute map direction; a fixed

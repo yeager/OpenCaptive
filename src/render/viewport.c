@@ -397,7 +397,10 @@ bool viewport_wall_control_at(const GameState *gs, int canvas_x, int canvas_y,
         if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
             (party->ornament[dir] != ORNAMENT_BUTTON && party->ornament[dir] != ORNAMENT_PANEL))
             continue;
-        bool wall = gs->levels[gs->current_level].cells[y][x].type == CELL_WALL;
+        CellType type = gs->levels[gs->current_level].cells[y][x].type;
+        /* A locked iris is drawn with a frontal wall ornament. Side panels
+         * still require an adjacent wall. */
+        bool wall = type == CELL_WALL || (side == 0 && captive_iris_is_locked(type));
         if (!wall && side != 0) continue;
         if (!wall) {
             int left, top, w, h;
@@ -758,7 +761,8 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
                         atlas->wall_sheets[wall_set], work,
                         CAPTIVE_DOS_VIEW_STRIDE);
                 }
-                if (cell->type == CELL_WALL || captive_iris_is_locked(cell->type))
+                if ((cell->type == CELL_WALL || captive_iris_is_locked(cell->type)) &&
+                    (range != 1 || lateral != 0))
                     render_front_ornament(window, atlas, range, lateral, work,
                         CAPTIVE_DOS_VIEW_STRIDE, CAPTIVE_DOS_VIEW_HEIGHT, 0, 0);
                 /* Draw the door in the same back-to-front pass as its wall.
@@ -786,7 +790,12 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
     render_original_side_panels(window, atlas, 0, work);
     const MapCell *party_cell = visible_cell_at(window, 0, 0);
     const MapCell *front_cell = visible_cell_at(window, 1, 0);
-    if (party_cell && (!front_cell || front_cell->type != CELL_WALL)) {
+    if (front_cell && (front_cell->type == CELL_WALL ||
+                       captive_iris_is_locked(front_cell->type)))
+        render_front_ornament(window, atlas, 1, 0, work,
+                              CAPTIVE_DOS_VIEW_STRIDE, CAPTIVE_DOS_VIEW_HEIGHT, 0, 0);
+    if (party_cell && (!front_cell || (front_cell->type != CELL_WALL &&
+                                      !captive_iris_is_locked(front_cell->type)))) {
         int x, y, w, h;
         party_floor_ornament_bounds(&x, &y, &w, &h);
         draw_ornament(work, CAPTIVE_DOS_VIEW_STRIDE, CAPTIVE_DOS_VIEW_HEIGHT,
@@ -903,7 +912,7 @@ void viewport_render(const CaptiveViewWindow *window,
              * frontal wall that cell is one step nearer to the party.  At
              * range zero, the visible side walls are backed by the party's
              * cell instead. */
-            if (forward > 0) {
+            if (forward > 0 && (forward != 1 || lateral != 0)) {
                 render_front_ornament(window, atlas, forward, lateral,
                     framebuffer, fb_width, fb_height, vp_x, vp_y);
             } else if (lateral == -1 || lateral == 1) {
@@ -1004,7 +1013,8 @@ void viewport_render(const CaptiveViewWindow *window,
             if (forward == 0 && lateral == 0 &&
                 cell->ornament[window->facing] != ORNAMENT_NONE) {
                 const MapCell *front = visible_cell_at(window, 1, 0);
-                if (!front || front->type != CELL_WALL) {
+                if (!front || (front->type != CELL_WALL &&
+                               !captive_iris_is_locked(front->type))) {
                     int x, y, w, h;
                     party_floor_ornament_bounds(&x, &y, &w, &h);
                     draw_ornament(framebuffer, fb_width, fb_height,
@@ -1029,6 +1039,13 @@ void viewport_render(const CaptiveViewWindow *window,
         render_iris_cell(window, i, atlas, framebuffer, fb_width, fb_height,
                          vp_x, vp_y);
     }
+    /* The range-zero floor pass can cover the near frontal ornament.
+     * Draw that control after the floor so its visible position matches
+     * the wall-control hit test. */
+    const MapCell *front = visible_cell_at(window, 1, 0);
+    if (front && (front->type == CELL_WALL || captive_iris_is_locked(front->type)))
+        render_front_ornament(window, atlas, 1, 0, framebuffer, fb_width, fb_height,
+                              vp_x, vp_y);
 }
 
 typedef struct {

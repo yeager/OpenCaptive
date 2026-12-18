@@ -2232,6 +2232,12 @@ and hit test share the floor bounds. Side controls still require a wall.
 The floor projection follows the existing native presentation and remains
 unverified against the original runtime.
 
+Locked irises now use the same frontal control projection and hit area as
+walls. The nearest frontal ornament is drawn after the floor pass in both
+viewport renderers, preventing that pass from hiding it. Synthetic tests
+cover the wall, floor and iris hit areas and the two renderers. The exact
+original ornament placement remains unverified.
+
 ### Occupied setup goal diagnostics
 
 The local landing audit with `--check-setup --explain-setup` now reports
