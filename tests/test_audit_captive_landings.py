@@ -235,6 +235,23 @@ class LandingAuditTests(unittest.TestCase):
         self.assertIn('setup waypoint statically unreachable in original and native maps: 1 1',
                       output.getvalue())
 
+    def test_static_comparison_with_blocked_step_details(self):
+        evidence = ('Native point 1 setup walk: no static path (7 cells)\n'
+                    'Native point 1 route audit: static setup walk failed\n')
+        base = 'original reachable=False, native reachable=False, graph differences=0, verifier exit='
+        for exit_code in (0, 1):
+            output = io.StringIO()
+            detail = base + str(exit_code) + ', original minimum blocked steps=2, native minimum blocked steps=2'
+            with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '1',
+                                            '--compare-static-original', 'gm', 'cappo', 'helper']), \
+                 patch.dict(AUDIT.__globals__, compare_static_original=lambda *_: detail), \
+                 patch('subprocess.run', return_value=subprocess.CompletedProcess([], 1, evidence)), \
+                 contextlib.redirect_stdout(output):
+                self.assertEqual(AUDIT(), 1)
+            expected = ('setup waypoint statically unreachable in original and native maps'
+                        if exit_code == 0 else 'setup waypoint unreachable')
+            self.assertIn(expected + ': 1 1', output.getvalue())
+
     def test_pending_placement_is_distinguished_from_unreachable_waypoint(self):
         def run(command, **kwargs):
             index = int(command[-1])

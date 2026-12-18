@@ -171,8 +171,11 @@ def audit_seed(args, seed):
             elif no_setup_path and (run.returncode == 0 or
                 f"Native point {index} route audit: static setup walk failed" in lines):
                 reason = ("setup waypoint statically unreachable in original and native maps"
-                    if static_comparison == "original reachable=False, native reachable=False, "
-                                            "graph differences=0, verifier exit=0"
+                    if static_comparison is not None and re.fullmatch(
+                        r"original reachable=False, native reachable=False, "
+                        r"graph differences=0, verifier exit=0"
+                        r"(?:, (?:original|native) minimum blocked steps=\d+)*",
+                        static_comparison)
                     else "setup waypoint unreachable")
             elif run.returncode == 0:
                 reason = ("save/load not verified" if args.check_saves and index not in saves
