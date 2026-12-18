@@ -54,6 +54,10 @@ bool captive_native_turn_key(SDL_Keycode key) {
     return key == SDLK_A || key == SDLK_D || key == SDLK_KP_7 || key == SDLK_KP_9;
 }
 
+bool captive_native_interaction_key(SDL_Keycode key) {
+    return key == SDLK_F || key == SDLK_RETURN || key == SDLK_KP_ENTER;
+}
+
 SDL_Keycode captive_native_dungeon_control_key(CaptiveNavigationAction action) {
     switch (action) {
         case CAPTIVE_NAV_ACTION_UP: return SDLK_KP_8;

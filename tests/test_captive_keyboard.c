@@ -139,6 +139,12 @@ int main(void) {
                                        &(uint8_t){0}, &(uint8_t){0}));
     assert(!captive_replay_decode_viewport(0xBFu, 0xFFu, &(int){0}, &(int){0}));
     assert(!captive_replay_decode_viewport(1u, 0u, &(int){0}, &(int){0}));
+    assert(captive_native_interaction_key(SDLK_F));
+    assert(captive_native_interaction_key(SDLK_RETURN));
+    assert(captive_native_interaction_key(SDLK_KP_ENTER));
+    assert(!captive_native_interaction_key(SDLK_W));
+    assert(!captive_native_interaction_key(SDLK_F5));
+    assert(!captive_native_interaction_key(SDLK_SPACE));
     SDL_Quit();
     return 0;
 }

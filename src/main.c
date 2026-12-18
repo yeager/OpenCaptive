@@ -8439,6 +8439,7 @@ static void liberation_handle_input(GameState *gs, const SDL_Event *event) {
         case SDLK_F:
         case SDLK_RETURN:
         case SDLK_KP_ENTER: {
+            if (gs->game_type == GAME_CAPTIVE && event->key.repeat) return;
             if (lib_nav.facing < CITY_DIR_NORTH || lib_nav.facing > CITY_DIR_WEST)
                 break;
             int fwd_dx = (int[]){0,1,0,-1}[lib_nav.facing];
@@ -13413,6 +13414,13 @@ int main(int argc, char *argv[]) {
                 if (event.key.repeat) continue;
                 native_pan_keyboard_next_ms = SDL_GetTicks() + 75u;
             }
+
+            /* Ignore host-generated repeats before recording an interaction.
+             * Held movement uses its own simulation cadence. */
+            if (gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME &&
+                event.type == SDL_EVENT_KEY_DOWN && event.key.repeat &&
+                captive_native_interaction_key(event.key.key))
+                continue;
 
             if (custom.replay_record && gs.game_type == GAME_CAPTIVE &&
                 gs.mode == STATE_GAME && event.type == SDL_EVENT_KEY_DOWN) {

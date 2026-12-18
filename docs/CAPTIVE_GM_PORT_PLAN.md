@@ -2238,6 +2238,12 @@ viewport renderers, preventing that pass from hiding it. Synthetic tests
 cover the wall, floor and iris hit areas and the two renderers. The exact
 original ornament placement remains unverified.
 
+### Single-press dungeon interactions
+
+The interaction keys F, Enter and keypad Enter now ignore host key repeats
+in the dungeon. Repeated host events are discarded before replay recording.
+Movement retains its separate simulation-controlled repeat cadence.
+
 ### Occupied setup goal diagnostics
 
 The local landing audit with `--check-setup --explain-setup` now reports
