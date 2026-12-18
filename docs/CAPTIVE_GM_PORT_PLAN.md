@@ -1684,3 +1684,6 @@ Focus and minimize events reanchor the native flight and probe clocks.
 This also covers a suspended host that delivers loss and gain in one event
 batch before the next simulation frame. The local flow check queues both
 events during a reveal and rejects advancement beyond the elapsed time.
+Native dungeon and movement clocks are also reanchored on focus transitions.
+The SDL flow check models a stale clock followed by focus gain and immediate
+resume, and checks that suspended time is excluded.

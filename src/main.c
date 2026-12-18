@@ -9066,6 +9066,8 @@ int main(int argc, char *argv[]) {
     uint64_t captive_flow_check_start_ms = SDL_GetTicks();
     uint64_t captive_flow_check_cancel_start_ms = 0u;
     uint32_t captive_flow_popup_tick = 0u;
+    uint32_t captive_flow_resume_tick = 0u;
+    uint64_t captive_flow_resume_ms = 0u;
     uint64_t captive_flow_move_attempt_ms = 0u;
     CaptiveNavigationFlight captive_flow_saved_flight = {0};
     uint8_t captive_flow_flight_view_scale = 0u;
@@ -10572,6 +10574,13 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Focus loss left a hidden settings modal\n");
                     running = false; exit_status = 1; break;
                 }
+                /* Model a suspended host whose clock was last sampled
+                 * before focus returned. Resume is queued in the same batch. */
+                captive_flow_resume_tick = gs.tick;
+                captive_flow_resume_ms = SDL_GetTicks();
+                captive_native_tick_clock.initialized = true;
+                captive_native_tick_clock.last_update_ms = captive_flow_resume_ms > 1000u
+                    ? captive_flow_resume_ms - 1000u : 0u;
                 SDL_Event gained = {0};
                 gained.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
                 const SDL_Keycode keys[] = {SDLK_ESCAPE};
@@ -10579,6 +10588,11 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 240u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 240u && gs.mode == STATE_GAME) {
+                uint64_t elapsed = SDL_GetTicks() - captive_flow_resume_ms;
+                if ((uint32_t)(gs.tick - captive_flow_resume_tick) > elapsed * 60u / 1000u + 2u) {
+                    fprintf(stderr, "Native dungeon consumed suspended time on resume\n");
+                    running = false; exit_status = 1; break;
+                }
                 captive_flow_check_stage = 162u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 162u && !runtime_popup.open) {
@@ -11541,6 +11555,16 @@ int main(int argc, char *argv[]) {
                 event.type == SDL_EVENT_WINDOW_MINIMIZED ||
                 event.type == SDL_EVENT_WINDOW_RESTORED) {
                 uint64_t now = SDL_GetTicks();
+                if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active) {
+                    /* A pause and resume can be processed before another
+                     * simulation frame. Preserve the fractional dungeon tick
+                     * while discarding elapsed host time. */
+                    captive_native_tick_clock.initialized = false;
+                    captive_native_tick_clock.last_update_ms = now;
+                    captive_native_move_clock.initialized = false;
+                    captive_native_move_clock.last_update_ms = now;
+                    captive_native_move_clock.remainder_ms = 0u;
+                }
                 if (captive_native_reveal.active) captive_reveal_update_ms = now;
                 if (captive_native_flight_active || captive_orbit_arrived)
                     captive_native_flight_update_ms = now;
