@@ -1745,3 +1745,7 @@ A navigation save can contain a structurally valid flight token that names
 the wrong point. Loading falls back to the holomap when route verification
 fails and displays a verification warning. The SDL flow check exercises this
 fallback. The save format is unchanged.
+
+The Continue menu also prioritizes route verification warnings over the
+alternate-save notification when both apply. The SDL fallback check covers
+this ordering.

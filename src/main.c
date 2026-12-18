@@ -3237,6 +3237,17 @@ static void captive_show_loaded_notice(const GameState *gs) {
     captive_loaded_route_unverified = false;
 }
 
+/* Continue can load a valid file whose navigation token cannot be verified.
+ * Give that warning priority over the alternate-slot notice. */
+static void captive_show_continue_notice(const GameState *gs, bool used_fallback) {
+    if (captive_loaded_route_unverified ||
+        (gs && gs->mode == STATE_PAUSE && captive_event_pause &&
+         captive_event_pause_position == CAPTIVE_PAUSE_RUNTIME_FAILURE))
+        captive_show_loaded_notice(gs);
+    else if (used_fallback)
+        captive_show_notice(_("Another valid save loaded"), 0xFFFFFF44);
+}
+
 static void captive_navigation_quick_io(GameState *gs, CreatureList *creatures,
     PuzzleList *puzzles, Automap *automap, bool saving) {
     char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
@@ -12114,7 +12125,7 @@ int main(int argc, char *argv[]) {
                 gs.captive_saved_orbit = captive_flow_saved_flight;
                 gs.captive_saved_orbit.point_x ^= 1u;
                 restore_loaded_game_presentation(&gs, &creatures, &puzzles, &automap_state);
-                captive_show_loaded_notice(&gs);
+                captive_show_continue_notice(&gs, true);
                 if (gs.mode != STATE_HOLAMAP || gs.captive_saved_orbit_valid ||
                     strcmp(captive_save_notice, _("Loaded route could not be verified.")) != 0) {
                     fprintf(stderr, "Invalid loaded route did not report map recovery\n");
@@ -12983,8 +12994,7 @@ int main(int argc, char *argv[]) {
                                 if (loaded) {
                                     restore_loaded_game_presentation(&gs, &creatures, &puzzles, &automap_state);
                                     quicksave_slot = continue_slot;
-                                    if (used_fallback)
-                                        captive_show_notice(_("Another valid save loaded"), 0xFFFFFF44);
+                                    captive_show_continue_notice(&gs, used_fallback);
                                 } else {
                                     /* Keep the launcher open when no save
                                      * can be loaded. Starting a new game here
