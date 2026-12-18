@@ -2170,3 +2170,13 @@ pixels of nearer projected objects. Object drawing and masking share the
 existing compatibility projection and source frames. The test checks both
 opaque and transparent object pixels. Original object projection geometry
 remains to be verified.
+
+### Setup connectivity recheck
+
+The local live setup audit for seeds 36, 47 and 77 checked 450 routes.
+Twenty-seven marked routes passed. Two stopped with an occupied setup goal.
+For seed 77, route 76, the original and native static movement graphs matched
+with zero differences. Both required at least two blocked steps to reach the
+waypoint in that static model. This comparison does not establish whether
+later runtime changes or other interactions can make the waypoint reachable.
+The audit still reports the route as failed.
