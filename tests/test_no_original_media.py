@@ -4,7 +4,7 @@ import sys
 import tempfile
 import unittest
 
-from tools.check_no_original_media import is_local_media_path
+from tools.check_no_original_media import has_media_signature, is_local_media_path
 
 
 class MediaGuardTests(unittest.TestCase):
@@ -74,6 +74,26 @@ class MediaGuardTests(unittest.TestCase):
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 1)
             self.assertIn("original.EXE", result.stderr)
+
+    def test_renamed_media_and_lfs_pointers_are_rejected(self):
+        script = pathlib.Path(__file__).resolve().parents[1] / "tools/check_no_original_media.py"
+        signatures = (b"MZ", b"PK\x03\x04", b"\x89PNG\r\n\x1a\n",
+                      b"version https://git-lfs.github.com/spec/v1\n")
+        for signature in signatures:
+            self.assertTrue(has_media_signature(signature + b"synthetic"))
+        self.assertTrue(has_media_signature(bytes(32769) + b"CD001"))
+        self.assertFalse(has_media_signature(b"ordinary source text"))
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            for i, signature in enumerate(signatures):
+                (root / f"renamed-{i}.txt").write_bytes(signature + b"synthetic")
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            result = subprocess.run([sys.executable, str(script)], cwd=root,
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            for i in range(len(signatures)):
+                self.assertIn(f"renamed-{i}.txt", result.stderr)
 
     def test_local_media_symlink_is_rejected(self):
         script = pathlib.Path(__file__).resolve().parents[1] / "tools/check_no_original_media.py"

@@ -51,26 +51,47 @@ def local_file_hashes(directory: pathlib.Path) -> set[bytes]:
     return hashes
 
 
-def matching_index_blobs(entries, hashes):
+def has_media_signature(prefix: bytes) -> bool:
+    """Recognize common media and archive formats even after a rename."""
+    signatures = (
+        b"MZ", b"\x7fELF", b"PK\x03\x04", b"PK\x05\x06",
+        b"7z\xbc\xaf\x27\x1c", b"\x1f\x8b", b"Rar!\x1a\x07",
+        b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a",
+        b"RIFF", b"OggS", b"fLaC", b"ID3",
+        b"version https://git-lfs.github.com/spec/v1\n",
+    )
+    return prefix.startswith(signatures) or prefix[32769:32774] == b"CD001"
+
+
+def matching_media_blobs(entries, hashes):
+    # A Git blob can occur in many outgoing commits. Inspect it only once.
+    matches = {}
     with subprocess.Popen(["git", "cat-file", "--batch"], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE) as process:
         for oid, name in entries:
-            process.stdin.write(oid + b"\n")
-            process.stdin.flush()
-            header = process.stdout.readline().split()
-            if len(header) != 3 or header[1] != b"blob":
-                raise ValueError("Could not read Git index blob")
-            remaining = int(header[2])
-            digest = hashlib.sha256()
-            while remaining:
-                chunk = process.stdout.read(min(remaining, 1024 * 1024))
-                if not chunk:
+            if oid not in matches:
+                process.stdin.write(oid + b"\n")
+                process.stdin.flush()
+                header = process.stdout.readline().split()
+                if len(header) != 3 or header[1] != b"blob":
+                    raise ValueError("Could not read Git index blob")
+                remaining = int(header[2])
+                digest = hashlib.sha256()
+                prefix = process.stdout.read(min(remaining, 32774))
+                if len(prefix) != min(remaining, 32774):
                     raise ValueError("Incomplete Git index blob")
-                digest.update(chunk)
-                remaining -= len(chunk)
-            if process.stdout.read(1) != b"\n":
-                raise ValueError("Invalid Git index blob response")
-            if digest.digest() in hashes:
+                remaining -= len(prefix)
+                digest.update(prefix)
+                while remaining:
+                    chunk = process.stdout.read(min(remaining, 1024 * 1024))
+                    if not chunk:
+                        raise ValueError("Incomplete Git index blob")
+                    digest.update(chunk)
+                    remaining -= len(chunk)
+                if process.stdout.read(1) != b"\n":
+                    raise ValueError("Invalid Git index blob response")
+                matches[oid] = has_media_signature(prefix) or digest.digest() in hashes
+            if matches[oid]:
                 yield name
 
 
@@ -130,9 +151,9 @@ def main() -> int:
     rejected = {name for mode, oid, name in entries
                 if is_local_media_path(name) or
                 (mode == b"120000" and local_media_link(oid, name, args.local_data))}
-    if args.local_data:
-        blobs = [(oid, name) for _, oid, name in entries]
-        rejected.update(matching_index_blobs(blobs, local_file_hashes(args.local_data)))
+    hashes = local_file_hashes(args.local_data) if args.local_data else set()
+    blobs = [(oid, name) for mode, oid, name in entries if mode != b"120000"]
+    rejected.update(matching_media_blobs(blobs, hashes))
     for name in sorted(rejected):
         print(f"Local media must stay outside Git: {name}", file=sys.stderr)
     if rejected:

@@ -5477,3 +5477,8 @@ All 100 passed save/load. 99 passed live setup and boundary recovery, including
 at a deferred placement pass during setup. The normal native flow and
 fresh-process transit continuation also passed. This does not verify a full
 campaign.
+
+The Git media guard also checks blob signatures for renamed executables,
+archives, common image/audio formats, ISO headers and Git LFS pointers.
+It checks outgoing history as well as the index. Signature checks complement
+local SHA-256 comparisons and filename rules.
