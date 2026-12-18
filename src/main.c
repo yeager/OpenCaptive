@@ -10816,6 +10816,25 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native flight map zoom restore failed\n");
                     running = false; exit_status = 1; break;
                 }
+                pushed = captive_flow_push_canvas_wheel(&renderer, 90.5f, 80.5f,
+                    captive_flow_flight_view_scale == 8u ? 1.0f : -1.0f);
+                if (pushed) captive_flow_check_stage = 237u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 237u &&
+                       gs.mode == STATE_SPACE_FLIGHT) {
+                if (captive_holamap.navigation.scale == captive_flow_flight_view_scale) {
+                    fprintf(stderr, "Native flight wheel zoom failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                pushed = captive_flow_push_canvas_wheel(&renderer, 90.5f, 80.5f,
+                    captive_flow_flight_view_scale == 8u ? -1.0f : 1.0f);
+                if (pushed) captive_flow_check_stage = 238u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 238u &&
+                       gs.mode == STATE_SPACE_FLIGHT) {
+                if (captive_holamap.navigation.scale != captive_flow_flight_view_scale ||
+                    captive_native_flight.route_index != captive_flow_saved_flight.route_index) {
+                    fprintf(stderr, "Native flight wheel zoom restore failed\n");
+                    running = false; exit_status = 1; break;
+                }
                 pushed = captive_flow_push_canvas_button(&renderer, 275.5f, 114.5f,
                                                          SDL_BUTTON_RIGHT);
                 if (pushed) captive_flow_check_stage = 170u;
@@ -13198,7 +13217,8 @@ int main(int argc, char *argv[]) {
             }
             if (event.type == SDL_EVENT_MOUSE_WHEEL &&
                 gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
-                (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT)) {
+                (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT ||
+                 gs.mode == STATE_SPACE_FLIGHT)) {
                 float x, y;
                 if (window_to_canvas(&renderer, event.wheel.mouse_x,
                         event.wheel.mouse_y, &x, &y) &&

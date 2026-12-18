@@ -1996,3 +1996,9 @@ through the existing recovery path. Previously it reported success without
 advancing the counter. The local route check verifies that this case leaves
 the pending state unchanged and does not report reentry. Support for additional
 selectors remains unverified.
+
+### Flight map wheel zoom
+
+The native flight view now accepts mouse-wheel zoom over the map, using the
+same fractional wheel handling as the holomap and orbit views. The SDL flow
+check zooms in both directions during flight and checks the route is retained.
