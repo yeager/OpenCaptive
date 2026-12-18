@@ -20,7 +20,8 @@ class LandingAuditTests(unittest.TestCase):
         summaries = [
             {"seed": 1, "routes_checked": 3,
              "outcomes": {"passed": [1], "no landing marker": [2],
-                          "setup waypoint unreachable": [3]}, "save_load": [1, 3]},
+                          "setup waypoint unreachable": [3]}, "save_load": [1, 3],
+             "static_comparisons": {3: "original reachable=False, native reachable=False"}},
             {"seed": 2, "routes_checked": 2,
              "outcomes": {"passed": [1, 2]}, "save_load": [1, 2]},
             {"seed": 3, "error": "audit could not run"},
@@ -31,6 +32,7 @@ class LandingAuditTests(unittest.TestCase):
         self.assertIn("save_load: 4", report)
         self.assertIn("seed 1: setup waypoint unreachable 3", report)
         self.assertIn("seed 3: audit could not run", report)
+        self.assertIn("seed 1, route 3: original reachable=False, native reachable=False", report)
 
     def test_summary_and_json_are_mutually_exclusive(self):
         with patch.object(sys, 'argv', ['audit', 'game', 'data', '--summary', '--json']), \

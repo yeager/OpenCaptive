@@ -1433,6 +1433,7 @@ It requires the same Python Unicorn dependency as `verify_captive_landing_steps.
 The audit still fails when the waypoint cannot be reached. Agreement between
 static graphs does not establish a successful live transition. Set
 `OPEN_CAPTIVE_TRACE_SETUP_PATH=1` for additional local target diagnostics.
+With `--summary`, requested static comparisons are shown per seed and route.
 
 The audit reports `live setup goal occupied` when the live walk exhausts
 its 4,096-tick goal wait. With `--explain-setup --json`, `occupied_goals`

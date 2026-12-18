@@ -86,6 +86,7 @@ def aggregate_report(summaries):
     counts = Counter()
     checks = Counter()
     failures = []
+    comparisons = []
     for summary in summaries:
         if "error" in summary:
             failures.append(f"seed {summary.get('seed')}: {summary['error']}")
@@ -98,10 +99,13 @@ def aggregate_report(summaries):
                     "direct_return", "boundary_recovery", "failed_edge_roundtrips"):
             if key in summary:
                 checks[key] += len(summary[key])
+        for route, result in summary.get("static_comparisons", {}).items():
+            comparisons.append(f"seed {summary.get('seed')}, route {route}: {result}")
     lines = [f"Seeds: {len(summaries)}",
              f"Routes checked: {sum(s.get('routes_checked', 0) for s in summaries)}"]
     lines.extend(f"{reason}: {count}" for reason, count in sorted(counts.items()))
     lines.extend(f"{key}: {count}" for key, count in sorted(checks.items()))
+    lines.extend(comparisons)
     lines.extend(failures)
     return "\n".join(lines)
 
