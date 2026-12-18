@@ -808,6 +808,23 @@ static void test_flight_target_validation(void) {
     assert(!captive_navigation_flight_matches_target(NULL, orbit));
 }
 
+static void test_flight_word_boundaries(void) {
+    uint16_t directions[CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT] = {0};
+    uint16_t steps[CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT] = {0};
+    uint16_t orbit[CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT] = {0};
+    CaptiveNavigationFlight flight = {
+        .active = true, .phase = 2u, .route_index = 1u,
+        .point_x = INT16_MIN, .point_y = INT16_MIN + 10,
+        .ship_x_16_16 = 0x80000000u, .ship_y_16_16 = 0xffff0000u,
+        .schedule = {.remaining = 0u, .step_count = 1u}
+    };
+    assert(captive_navigation_flight_update(&flight, directions, steps, orbit));
+    assert(flight.phase == 3u && flight.target_y == INT16_MAX - 69);
+    assert(flight.target_heading == captive_navigation_direction_code(
+        INT16_MIN, -1, INT16_MIN, INT16_MAX - 69, directions));
+    assert(captive_navigation_flight_matches_target(&flight, orbit));
+}
+
 static void test_authentic_linked_flight_route(void) {
     uint16_t direction_thresholds[CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT];
     uint16_t step_thresholds[CAPTIVE_NAVIGATION_TRANSIT_STEP_THRESHOLD_COUNT];
@@ -1158,6 +1175,7 @@ int main(int argc, char **argv) {
     test_navigation_seed_inventory();
     test_flight_matches_restored_points();
     test_flight_target_validation();
+    test_flight_word_boundaries();
     test_authentic_linked_flight_route();
     puts("All Captive navigation tests passed.");
     return 0;

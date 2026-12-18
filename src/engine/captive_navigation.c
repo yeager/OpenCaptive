@@ -554,27 +554,27 @@ bool captive_navigation_flight_matches_points(const CaptiveNavigationFlight *fli
     return point.x == flight->point_x && point.y == flight->point_y;
 }
 
+static int16_t navigation_signed_word(uint16_t value) {
+    return value < 0x8000u ? (int16_t)value
+                           : (int16_t)((int32_t)value - 0x10000);
+}
+
 static void flight_set_heading(CaptiveNavigationFlight *flight,
                                const uint16_t *thresholds) {
-    int16_t x = (int16_t)(flight->ship_x_16_16 >> 16u);
-    int16_t y = (int16_t)(flight->ship_y_16_16 >> 16u);
+    int16_t x = navigation_signed_word((uint16_t)(flight->ship_x_16_16 >> 16u));
+    int16_t y = navigation_signed_word((uint16_t)(flight->ship_y_16_16 >> 16u));
     flight->target_heading = captive_navigation_direction_code(
         x, y, flight->target_x, flight->target_y, thresholds);
 }
 
 static void flight_prepare_transit(CaptiveNavigationFlight *flight) {
-    int16_t x = (int16_t)(flight->ship_x_16_16 >> 16u);
-    int16_t y = (int16_t)(flight->ship_y_16_16 >> 16u);
+    int16_t x = navigation_signed_word((uint16_t)(flight->ship_x_16_16 >> 16u));
+    int16_t y = navigation_signed_word((uint16_t)(flight->ship_y_16_16 >> 16u));
     captive_navigation_vector_16_16(x, y, flight->target_x,
                                     flight->target_y, &flight->vector);
     flight->schedule.remaining = flight->vector.magnitude;
     flight->schedule.step_count = 10u;
     flight->schedule.step_delay = 1u;
-}
-
-static int16_t navigation_signed_word(uint16_t value) {
-    return value < 0x8000u ? (int16_t)value
-                           : (int16_t)((int32_t)value - 0x10000);
 }
 
 static int16_t flight_orbit_component(
@@ -733,8 +733,9 @@ static bool captive_navigation_flight_update_staged(
                 return false;
             if (arrived && flight->phase == 2u) {
                 flight->target_x = flight->point_x;
-                flight->target_y = (int16_t)(flight->point_y -
-                    (flight->route_index && flight->route_index <= 50u ? 0x50 : 0x20));
+                flight->target_y = navigation_signed_word((uint16_t)(
+                    (uint16_t)flight->point_y -
+                    (flight->route_index && flight->route_index <= 50u ? 0x50u : 0x20u)));
                 flight->phase = 3u;
                 flight_set_heading(flight, direction_thresholds);
             } else if (arrived && flight->phase == 4u) {

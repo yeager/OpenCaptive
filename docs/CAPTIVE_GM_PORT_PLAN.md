@@ -2180,3 +2180,9 @@ with zero differences. Both required at least two blocked steps to reach the
 waypoint in that static model. This comparison does not establish whether
 later runtime changes or other interactions can make the waypoint reachable.
 The audit still reports the route as failed.
+
+### Flight word boundaries
+
+Ship coordinates and the offset approach target now use explicit signed
+16-bit word conversion. A boundary test covers a target crossing the signed
+word limit and verifies the resulting heading and saved-target validation.
