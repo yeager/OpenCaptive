@@ -2,11 +2,19 @@
 
 ## v1.1.192 (2026-12-19)
 
+### Added
+
+- Added per-input iris save verification to the landing audit.
+
 ### Changed
 
 - Validate native dungeon routes before replacing a running game on load.
 - Verify save and load continuity at each setup movement and iris input.
 - Improve setup handoff, door traversal and landing audit diagnostics.
+
+### Removed
+
+- No features removed.
 
 ### Known limitations
 
