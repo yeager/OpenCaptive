@@ -77,6 +77,7 @@ def main():
                 entry.position = target if rng.randrange(4) == 0 else 0xFFFF
                 entry.state = rng.randrange(4)
                 entry.flags = 0
+        initial_steps = StepRecords.from_buffer_copy(bytes(steps))
         native = (byte * 8).from_buffer(record)
         cells = (byte * 2048).from_buffer(grid)
         # Compare only the newly supported branch, which previously deferred.
@@ -88,7 +89,7 @@ def main():
                                      ctypes.byref(steps)) != 3:
             continue
         cpu.mem_write(0x1E3F0 + 0x8CFD, bytes((mode, 0)))
-        for address, bank in ((0x5EA3, steps.code_1b), (0x5EB3, steps.code_50)):
+        for address, bank in ((0x5EA3, initial_steps.code_1b), (0x5EB3, initial_steps.code_50)):
             for i, entry in enumerate(bank):
                 cpu.mem_write(0x1E3F0 + address - 4 * i, bytes(entry))
         cpu.mem_write(0x1E3F0 + 0x5EF5, original)
@@ -106,9 +107,16 @@ def main():
         observed = bytes(cpu.mem_read(0x1E3F0 + 0x5EF5, 8))
         if observed != bytes(record):
             raise ValueError(f"map-dependent countdown differs from CAPPO at sample {compared}: "
-                             f"input={original.hex()} native={record.hex()} oracle={observed.hex()}")
+                             f"input={original.hex()} native={record.hex()} oracle={observed.hex()} "
+                             f"destination={original_grid[origin + delta]:02x} "
+                             f"bank1={[hex(e.position) for e in steps.code_1b]} "
+                             f"bank50={[(hex(e.position), e.state) for e in steps.code_50]}")
         if bytes(cpu.mem_read(0x1E3F0 + 0x7CB3, 2048)) != bytes(grid):
             raise ValueError("map-dependent countdown unexpectedly changed the map")
+        for address, bank in ((0x5EA3, steps.code_1b), (0x5EB3, steps.code_50)):
+            for i, entry in enumerate(bank):
+                if bytes(cpu.mem_read(0x1E3F0 + address - 4 * i, 4)) != bytes(entry):
+                    raise ValueError("map-dependent countdown differs in position bank")
         if record[:2] != original[:2]:
             movements[direction] += 1
         compared += 1

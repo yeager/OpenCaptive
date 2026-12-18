@@ -170,6 +170,7 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
         }
     }
     CaptiveDungeonRuntime original = gs->captive_runtime;
+    CaptiveStepRecords staged_records = gs->captive_step_records;
     CreatureList staged;
     if (actors) staged = *actors;
     if (!gs->captive_runtime.schedule.scanning) {
@@ -178,7 +179,7 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
                 gs->captive_runtime.placement_gate, &offset, module, module_size,
                 bridge->map, sizeof(bridge->map),
                 gs->captive_gm_cx == 2u ? 1u : gs->captive_gm_cx == 6u ? 2u : 3u,
-                &gs->captive_step_records)) {
+                &staged_records)) {
             /* The pass is atomic. Keep the last safe state available for
              * saving until this external placement effect is implemented. */
             memset(step, 0, sizeof(*step));
@@ -197,7 +198,7 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
         CaptiveDungeonRuntimeResult next = captive_dungeon_runtime_next(
             &gs->captive_runtime, module, module_size, &bridge->work, bridge->map,
             sizeof(bridge->map), (uint8_t)gs->party_x, (uint8_t)gs->party_y,
-            source_high, &gs->captive_step_records, bridge->instances,
+            source_high, &staged_records, bridge->instances,
             sizeof(bridge->instances) / sizeof(bridge->instances[0]), step, gs->captive_gm_cx == 2u ? 1u : gs->captive_gm_cx == 6u ? 2u : 3u);
         if (next == CAPTIVE_RUNTIME_INVALID) {
             gs->captive_runtime = original;
@@ -246,7 +247,7 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
         for (int x = 0; x < MAP_WIDTH; ++x) {
             MapCell *cell = &gs->levels[0].cells[y][x];
             uint8_t live = bridge->map[(size_t)y * MAP_WIDTH + x];
-            /* Only the verified passage transition may change the low bits. */
+            /* Commit only the verified passage and position-marker changes. */
             if ((cell->captive_code & 0x7Eu) == 0x22u &&
                 (live & 0x7Fu) == ((cell->captive_code & 0x7Fu) - 2u)) {
                 cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) |
@@ -254,10 +255,18 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
                 /* Keep the native collision and rendering type in sync with
                  * the newly opened raw passage. Preserve cell metadata. */
                 cell->type = CELL_FLOOR;
+            } else if (((cell->captive_code & 0x7Fu) == 0x47u ||
+                        (cell->captive_code & 0x7Fu) == 0x4Fu) &&
+                       (live & 0x7Fu) == ((cell->captive_code & 0x7Fu) | 0x10u)) {
+                cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) | (live & 0x7Fu));
+                cell->type = captive_is_door_code(live) ? CELL_DOOR :
+                    captive_gm_output_cell_is_blocked(live) ? CELL_WALL : CELL_FLOOR;
+                gs->captive_runtime.map_carved = true;
             }
             cell->flags = (uint8_t)((cell->flags & 0x7Fu) | (live & 0x80u));
         }
     if (actors) *actors = staged;
+    gs->captive_step_records = staged_records;
     return result;
 }
 

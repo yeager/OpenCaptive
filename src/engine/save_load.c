@@ -1262,7 +1262,8 @@ static bool valid_gm_source_metadata(const MapCell *cell, bool carving) {
          ((baseline & 0x7Eu) == 0x28u && current == baseline - 2u) ||
          (baseline == 0x1Bu && current == 0x20u) ||
          ((baseline == 0x48u || baseline == 0x4Bu || baseline == 0x40u ||
-           baseline == 0x43u) && current == (baseline | 0x10u))));
+           baseline == 0x43u || baseline == 0x47u || baseline == 0x4Fu) &&
+          current == (baseline | 0x10u))));
 }
 
 /* A consumed link clears its destination. Its retired record retains the

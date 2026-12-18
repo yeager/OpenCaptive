@@ -29,7 +29,7 @@ CaptivePlacementExpiry captive_cappo_placement_expire(uint8_t record[8]) {
 
 CaptivePlacementExpiry captive_cappo_placement_expire_on_map(uint8_t record[8],
     const uint8_t *module, size_t module_size, uint8_t *map, size_t map_size,
-    uint16_t dungeon_mode, const CaptiveStepRecords *records) {
+    uint16_t dungeon_mode, CaptiveStepRecords *records) {
     CaptivePlacementExpiry result = captive_cappo_placement_expire(record);
     if (result != CAPTIVE_PLACEMENT_DEFERRED || !record || !module || !map ||
         (record[5] & 0x10u) || record[6] == 1u || record[2] == 0x70u)
@@ -61,11 +61,30 @@ CaptivePlacementExpiry captive_cappo_placement_expire_on_map(uint8_t record[8],
                 map[(size_t)record[1] * 64u + record[0]], destination, (uint8_t)direction,
                 position, dungeon_mode, records, &status))
             return CAPTIVE_PLACEMENT_DEFERRED;
-        /* 4D1E needs a separate handler when the low bits are zero or seven. */
+        /* 4D1E calls a separate effect when the low bits are zero. */
         bool flagged_move = status == 0xFCu;
         if (status == 0xFFu || status == 0xFAu ||
-            (flagged_move && ((destination & 7u) == 0u || (destination & 7u) == 7u)))
+            (flagged_move && (destination & 7u) == 0u))
             return CAPTIVE_PLACEMENT_DEFERRED;
+        if (flagged_move && (destination & 7u) == 7u) {
+            /* 74E4 checks the 50h position bank before marking a new cell.
+             * An already marked cell needs no further change here. */
+            if (!records || !records->valid) return CAPTIVE_PLACEMENT_DEFERRED;
+            if (!(destination & 0x10u)) {
+                bool found = false;
+                int available = -1;
+                for (unsigned i = 0u; i < 4u; ++i) {
+                    uint16_t at = records->code_50[i].position;
+                    if (at == position) found = true;
+                    if ((at & 0x8000u) && available < 0) available = (int)i;
+                }
+                if (!found && available >= 0) {
+                    records->code_50[available] = (CaptiveStepRecord){position, 0u,
+                        (uint8_t)((destination & 15u) | 0x10u)};
+                    map[(size_t)y * 64u + (unsigned)x] |= 0x10u;
+                }
+            }
+        }
         record[0] = (uint8_t)x;
         record[1] = (uint8_t)y;
         record[5] = (uint8_t)((flags & 0xE0u) | (selection & 15u));
@@ -89,23 +108,27 @@ CaptivePlacementExpiry captive_cappo_placement_expire_on_map(uint8_t record[8],
 
 bool captive_cappo_placement_expire_pass_on_map(CaptiveCappoPlacementSlots *slots,
     uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
-    uint8_t *map, size_t map_size, uint16_t dungeon_mode, const CaptiveStepRecords *records) {
+    uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records) {
     if (!slots) return false;
     if (deferred_offset) *deferred_offset = sizeof(slots->slots);
     if (gate) return true;
     if (!map || map_size < 2048u) return false;
     CaptiveCappoPlacementSlots staged = *slots;
+    CaptiveStepRecords staged_records;
+    if (records) staged_records = *records;
     uint8_t staged_map[2048];
     memcpy(staged_map, map, sizeof(staged_map));
     for (size_t offset = 0u; offset < sizeof(staged.slots); offset += 8u) {
         if (captive_cappo_placement_expire_on_map(staged.slots + offset,
-                module, module_size, staged_map, sizeof(staged_map), dungeon_mode, records) == CAPTIVE_PLACEMENT_DEFERRED) {
+                module, module_size, staged_map, sizeof(staged_map), dungeon_mode,
+                records ? &staged_records : NULL) == CAPTIVE_PLACEMENT_DEFERRED) {
             if (deferred_offset) *deferred_offset = offset;
             return false;
         }
     }
     *slots = staged;
     memcpy(map, staged_map, sizeof(staged_map));
+    if (records) *records = staged_records;
     return true;
 }
 

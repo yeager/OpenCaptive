@@ -2723,8 +2723,21 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(loaded.levels[0].cells[carved_y][carved_x].captive_code == 0x20u);
     carved->captive_code = 0x7Eu;
     assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
+    for (unsigned variant = 0u; variant < 2u; ++variant) {
+        uint8_t baseline = variant ? 0x4Fu : 0x47u;
+        carved->gm_source_type = (uint16_t)((baseline << 8u) | 0x2Cu);
+        carved->gm_selector = 1u;
+        assert(captive_gm_translate_cell(0x2Cu, baseline, 1u) == baseline);
+        carved->captive_code = baseline | 0x10u;
+        carved->type = CELL_WALL;
+        assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        assert(loaded.levels[0].cells[carved_y][carved_x].captive_code == (baseline | 0x10u));
+    }
     /* A consumed link can clear a destination whose original code was 1B.
      * Only the matching retired record authorizes that change. */
+    carved->gm_source_type = 0x0016u;
+    carved->gm_selector = 1u;
     carved->captive_code = 0u;
     carved->type = CELL_FLOOR;
     uint8_t *link = saved.captive_runtime.links;

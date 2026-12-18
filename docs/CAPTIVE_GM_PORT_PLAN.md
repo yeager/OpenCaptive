@@ -1642,3 +1642,10 @@ position records. The local oracle relocates the lookup segment and tests
 synthetic position banks. It matched 4,436 updates, including 2,534 moves.
 Build its shared library from both captive_cappo_spawn_data.c and
 captive_spawn_dispatch.c. Other placement handlers remain deferred.
+
+The verified 74E4 continuation can allocate a 50h position record and
+mark its map cell. The bridge stages position records with the map and
+placement ring, and save validation accepts the two verified marker changes.
+The local oracle compared 4,514 updates, including both position banks.
+Tests cover allocation, rollback and marker save/load. Strict landing
+checks still stop at other placement handlers.

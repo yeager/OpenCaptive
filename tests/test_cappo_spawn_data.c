@@ -58,6 +58,26 @@ int main(void) {
         assert(captive_cappo_placement_expire_on_map(record, module, table + 160u,
             map, sizeof(map), 3u, &steps) == CAPTIVE_PLACEMENT_UPDATED);
         assert(record[0] == 3u && record[5] == 0x57u);
+        {
+            CaptiveCappoPlacementSlots pass = {0};
+            memset(pass.slots, 0x80, sizeof(pass.slots));
+            const uint8_t move[8] = {4, 3, 0x22, 0, 0, 0x42, 4, 0};
+            const uint8_t stop[8] = {4, 3, 0x22, 0, 0, 0, 1, 0};
+            memcpy(pass.slots, move, 8u);
+            memcpy(pass.slots + 8u, stop, 8u);
+            captive_step_records_init(&steps);
+            map[3u * 64u + 3u] = 0x47u;
+            size_t deferred = 0u;
+            assert(!captive_cappo_placement_expire_pass_on_map(&pass, 0u, &deferred,
+                module, table + 160u, map, sizeof(map), 3u, &steps));
+            assert(deferred == 8u && map[195] == 0x47u &&
+                steps.code_50[0].position == 0xffffu);
+            pass.slots[8] = 0x80u;
+            assert(captive_cappo_placement_expire_pass_on_map(&pass, 0u, &deferred,
+                module, table + 160u, map, sizeof(map), 3u, &steps));
+            assert(map[195] == 0x57u && steps.code_50[0].position == 0x0303u &&
+                steps.code_50[0].state == 0u && steps.code_50[0].flags == 0x17u);
+        }
         record[0] = 4u;
         record[2] = 0x68u;
         record[3] = 0x81u;
