@@ -119,7 +119,9 @@ class LandingAuditTests(unittest.TestCase):
     def test_json_retains_placement_context_only_for_explanation(self):
         result = subprocess.CompletedProcess([], 1,
             'Pending placement pass at ring offset 8 (reason=pending redraw)\n'
-            'Placement context: x=44 y=11 source=105 flags=85 timer=255 cell=76\n')
+            'Placement context: x=44 y=11 source=105 flags=85 timer=255 cell=76\n'
+            'Setup actor wait exhausted: x=45 y=11 goal_x=45 goal_y=11 '
+            'code=160 flags=128 replans=257 tick=325\n')
         output = io.StringIO()
         with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',
                 '--explain-setup', '--json']), patch('subprocess.run', return_value=result), \
@@ -127,6 +129,9 @@ class LandingAuditTests(unittest.TestCase):
             self.assertEqual(AUDIT(), 1)
         context = json.loads(output.getvalue())['seeds'][0]['placement_contexts']['7']
         self.assertEqual(context, dict(x=44, y=11, source=105, flags=85, timer=255, cell=76))
+        wait = json.loads(output.getvalue())['seeds'][0]['actor_waits']['7']
+        self.assertEqual(wait, dict(x=45, y=11, goal_x=45, goal_y=11, code=160,
+                                    flags=128, replans=257, tick=325))
 
     def test_timeout_does_not_skip_later_routes(self):
         visited = []

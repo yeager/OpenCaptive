@@ -27,6 +27,21 @@ int main(void) {
         assert(slots.slots[248] == 0xc0u && slots.slots[249] == 0xc0u &&
                slots.slots[251] == 1u && slots.slots[253] == 0x45u &&
                slots.slots[254] == 254u);
+        assert(captive_cappo_placement_reset(&slots, 0u));
+        const uint8_t low_pending[8] = {4, 3, 0x22, 0x81, 0, 0x55, 2, 0};
+        memcpy(slots.slots + 248u, low_pending, 8u);
+        map[196] = 0x1bu;
+        CaptiveStepRecords steps;
+        captive_step_records_init(&steps);
+        steps.code_1b[0].position = 0x0304u;
+        assert(!captive_cappo_placement_expire_pass_on_map(&slots, 0u, &deferred,
+            module, data + 4u, map, sizeof(map), 3u, &steps));
+        assert(deferred == 248u && slots.cursor == 0u);
+        steps.code_1b[0].position = 0xffffu;
+        assert(captive_cappo_placement_expire_pass_on_map(&slots, 0u, &deferred,
+            module, data + 4u, map, sizeof(map), 3u, &steps));
+        assert(slots.slots[248] == 0xc0u && slots.slots[249] == 0xc0u &&
+               slots.slots[251] == 0x81u && slots.slots[254] == 1u);
         free(module);
     }
     {

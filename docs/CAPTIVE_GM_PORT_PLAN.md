@@ -1818,7 +1818,8 @@ The placement pass now handles the 4DF3 continuation for sources above 66h
 that fall through to 4E1D. It clears the pending flag, appends the two-tick
 placement from the CAPPO data at A15E, advances the ring cursor and retires
 the current slot. The existing special continuations remain separate.
-Cases at or below 66h still need their map effects.
+For sources at or below 66h, the same continuation is supported when the
+origin cell has a verified no-redraw return. Other map effects remain deferred.
 
 `tools/verify_captive_pending_redraw.py` compares 2,048 individual updates
 and 256 complete ring passes with local CAPPO in Unicorn. Drawing is disabled
@@ -1829,3 +1830,8 @@ data. It does not establish that all runtime paths leave that data unchanged.
 Seed 30 route 8 and seed 36 route 125 advance past the previous pending
 redraw boundary. Their live setup walks still fail at an occupied step.
 Seed 22 route 23 remains deferred on a source marker.
+
+The pending-redraw comparison also covers the no-redraw map branches for
+low sources. Setup diagnostics report exhausted actor replans with the
+blocked cell and goal. In the two routes above, the actor occupied the
+setup goal itself after 257 replans.

@@ -4088,7 +4088,18 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         game_state_captive_step_endpoint(walk, x, y, &end_x, &end_y);
         if (live_walk && (combat_cell_occupied(&creatures, 0, x, y) ||
                           combat_cell_occupied(&creatures, 0, end_x, end_y))) {
-            if (++replans > 256u) { ok = false; break; }
+            if (++replans > 256u) {
+                if (getenv("OPEN_CAPTIVE_TRACE_SETUP_PATH") ||
+                    getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT")) {
+                    const MapCell *cell = &walk->levels[0].cells[y][x];
+                    fprintf(stderr, "Setup actor wait exhausted: x=%d y=%d goal_x=%d goal_y=%d "
+                            "code=%u flags=%u replans=%u tick=%u\n",
+                            x, y, gs->captive_setup_x, gs->captive_setup_y,
+                            cell->captive_code, cell->flags, replans, walk->tick);
+                }
+                ok = false;
+                break;
+            }
             unsigned pending_length = length;
             if (!captive_check_replan(walk, &creatures, goal, path, &length, true)) {
                 /* The actor may move on a later tick. Keep the pending step. */

@@ -80,6 +80,17 @@ static CaptivePlacementExpiry placement_deferred(CaptivePlacementDeferredReason 
     return CAPTIVE_PLACEMENT_DEFERRED;
 }
 
+static bool placement_cell_no_redraw(uint8_t cell, uint16_t dungeon_mode,
+    uint16_t position, const CaptiveStepRecords *records) {
+    cell &= 0x7fu;
+    if (cell <= 0x13u || (cell >= 0x18u && cell <= 0x1au)) return true;
+    if (dungeon_mode == 3u && (cell == 0x2cu || cell == 0x2eu)) return true;
+    if (cell != 0x1bu || !records || !records->valid) return false;
+    for (unsigned i = 0u; i < 4u; ++i)
+        if (records->code_1b[i].position == position) return false;
+    return true;
+}
+
 static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
     const uint8_t *module, size_t module_size, uint8_t *map, size_t map_size,
     uint16_t dungeon_mode, CaptiveStepRecords *records,
@@ -92,20 +103,9 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
         map_size >= 2048u && record[6] == 1u && record[2] <= 0x66u &&
         record[0] < 64u && record[1] < 32u &&
         module_size > 0x0E3Fu * 16u + 0x9C3Eu + (record[5] & 15u)) {
-        uint8_t cell = map[(size_t)record[1] * 64u + record[0]] & 0x7fu;
-        bool no_redraw = cell <= 0x13u || (cell >= 0x18u && cell <= 0x1au);
-        /* 71EF returns without a redraw for these cells in mode 3. */
-        if (dungeon_mode == 3u && (cell == 0x2cu || cell == 0x2eu))
-            no_redraw = true;
-        /* 71B1 calls 2331 for 1Bh. Without a matching 1Bh position,
-         * the negative lookup result returns before the redraw. */
-        if (cell == 0x1bu && records && records->valid) {
-            uint16_t position = (uint16_t)(((unsigned)record[1] << 8u) | record[0]);
-            no_redraw = true;
-            for (unsigned i = 0u; i < 4u; ++i)
-                if (records->code_1b[i].position == position) no_redraw = false;
-        }
-        if (no_redraw) {
+        uint8_t cell = map[(size_t)record[1] * 64u + record[0]];
+        uint16_t position = (uint16_t)(((unsigned)record[1] << 8u) | record[0]);
+        if (placement_cell_no_redraw(cell, dungeon_mode, position, records)) {
             record[6] = 0u;
             record[0] = record[1] = 0xc0u;
             return CAPTIVE_PLACEMENT_EXPIRED;
@@ -235,16 +235,22 @@ const char *captive_cappo_placement_reason_name(CaptivePlacementDeferredReason r
 /* 4DF3/501A append a two-tick placement using the CAPPO data at A15E.
  * The rendering call at 4E54 has no map or slot effects. */
 static bool placement_pending_redraw(CaptiveCappoPlacementSlots *slots,
-    size_t offset, const uint8_t *module, size_t module_size) {
+    size_t offset, const uint8_t *module, size_t module_size,
+    const uint8_t *map, uint16_t dungeon_mode, const CaptiveStepRecords *records) {
     const size_t scratch = 0x0E3Fu * 16u + 0xA15Eu;
     if (!slots || !module || scratch + 4u > module_size ||
         slots->cursor >= sizeof(slots->slots) || (slots->cursor & 7u))
         return false;
     uint8_t *record = slots->slots + offset;
-    if ((record[0] & 0x80u) || record[2] <= 0x66u ||
-        !(record[5] & 0x10u) || record[6] == 1u ||
+    if ((record[0] & 0x80u) || !(record[5] & 0x10u) || record[6] == 1u ||
         record[2] == 0x60u || record[2] == 0x61u || record[2] == 0x6Cu)
         return false;
+    if (record[2] <= 0x66u) {
+        if (!map || record[0] >= 64u || record[1] >= 32u) return false;
+        uint16_t position = (uint16_t)(((unsigned)record[1] << 8u) | record[0]);
+        if (!placement_cell_no_redraw(map[(size_t)record[1] * 64u + record[0]],
+                                      dungeon_mode, position, records)) return false;
+    }
     --record[6];
     record[5] &= 0xEFu;
     uint8_t flags = record[5], x = record[0], y = record[1];
@@ -264,7 +270,7 @@ static bool placement_pending_redraw(CaptiveCappoPlacementSlots *slots,
     }
     /* 4DF3 falls through 4E1D after the append. */
     record[0] = record[1] = 0xC0u;
-    record[3] &= 0x7Fu;
+    if (record[2] > 0x66u) record[3] &= 0x7Fu;
     return true;
 }
 
@@ -283,7 +289,9 @@ bool captive_cappo_placement_expire_pass_detailed(CaptiveCappoPlacementSlots *sl
     uint8_t staged_map[2048];
     memcpy(staged_map, map, sizeof(staged_map));
     for (size_t offset = 0u; offset < sizeof(staged.slots); offset += 8u) {
-        if (placement_pending_redraw(&staged, offset, module, module_size))
+        if (placement_pending_redraw(&staged, offset, module, module_size,
+                                     staged_map, dungeon_mode,
+                                     records ? &staged_records : NULL))
             continue;
         if (placement_expire_on_map(staged.slots + offset,
                 module, module_size, staged_map, sizeof(staged_map), dungeon_mode,

@@ -47,7 +47,10 @@ def main():
             entry[0] |= 0x80
             entry[1] |= 0x80
             slots.slots[offset:offset + 8] = entry
-        source = rng.choice([n for n in range(0x67, 256) if n != 0x6C])
+        low_source = trial % 2 == 0
+        source = rng.choice([n for n in range(0x67) if n not in (0x60, 0x61)]
+                            if low_source else
+                            [n for n in range(0x67, 256) if n != 0x6C])
         entry = bytearray((rng.randrange(64), rng.randrange(32), source,
                            rng.randrange(256), rng.randrange(256),
                            rng.randrange(256) | 0x10,
@@ -56,12 +59,17 @@ def main():
         slots.cursor = rng.randrange(32) * 8
         original, cursor = bytes(slots.slots), slots.cursor
         grid = (byte * 2048)()
+        if low_source:
+            grid[entry[1] * 64 + entry[0]] = rng.choice(
+                [*range(0x14), *range(0x18, 0x1B), 0x2C, 0x2E]) | (rng.randrange(2) << 7)
         offset = ctypes.c_size_t()
         if not run(ctypes.byref(slots), 0, ctypes.byref(offset), image, len(module),
                    grid, 2048, 3, None, None):
             raise ValueError("Native pending pass deferred")
         base = 0x1E3F0
         cpu.mem_write(base + 0x5EF5, original)
+        cpu.mem_write(base + 0x7CB3, bytes(grid))
+        cpu.mem_write(base + 0x8CFD, b"\x03\x00")
         cpu.mem_write(base + 0x5FF5, cursor.to_bytes(2, "little"))
         cpu.mem_write(0x9FFFC, b"\x00\x70")
         cpu.reg_write(UC_X86_REG_DS, 0x1E3F)
@@ -73,7 +81,8 @@ def main():
         cpu.emu_start(0x15054, 0x1505E, count=30)
         actual = bytes(cpu.mem_read(base + 0x5EF5, 256))
         actual_cursor = int.from_bytes(cpu.mem_read(base + 0x5FF5, 2), "little")
-        if actual != bytes(slots.slots) or actual_cursor != slots.cursor:
+        if (actual != bytes(slots.slots) or actual_cursor != slots.cursor or
+            bytes(cpu.mem_read(base + 0x7CB3, 2048)) != bytes(grid)):
             raise ValueError(f"Pending placement mismatch at trial {trial}")
     for trial in range(256):
         slots = Slots()
