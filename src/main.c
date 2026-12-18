@@ -12035,8 +12035,34 @@ int main(int argc, char *argv[]) {
                 captive_flow_saved_discovery = gs.captive_discovery_mask;
                 captive_flow_probe_runtime = gs.captive_runtime;
                 captive_flow_probe_level = gs.levels[gs.current_level];
-                const SDL_Keycode keys[] = {SDLK_F5, SDLK_SPACE};
+                const SDL_Keycode keys[] = {SDLK_F5, SDLK_F9};
                 pushed = captive_flow_push_keys(keys, 2u);
+                if (pushed) captive_flow_check_stage = 517u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 517u && gs.mode == STATE_GAME &&
+                       strcmp(captive_save_notice, _("Game loaded")) == 0) {
+                if (captive_probe_dungeon_overlay || !gs.captive_runtime_active ||
+                    gs.party_x != captive_flow_dungeon_probe_x ||
+                    gs.party_y != captive_flow_dungeon_probe_y ||
+                    gs.droids[captive_flow_dungeon_probe_record].items[4] != ITEM_ID_PLANET_PROBE) {
+                    fprintf(stderr, "Native dungeon overlay save/load failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_F1, SDLK_TAB, SDLK_DOWN, SDLK_DOWN,
+                    SDLK_DOWN, SDLK_DOWN, SDLK_RETURN, SDLK_H};
+                pushed = captive_flow_push_keys(keys, 8u);
+                if (pushed) captive_flow_check_stage = 518u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 518u && gs.mode == STATE_HOLAMAP) {
+                if (!captive_probe_dungeon_overlay || captive_probe_droid != captive_flow_dungeon_probe_record ||
+                    captive_probe_slot != 4) {
+                    fprintf(stderr, "Native dungeon overlay reopen failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_probe_runtime = gs.captive_runtime;
+                captive_flow_probe_level = gs.levels[gs.current_level];
+                const SDL_Keycode keys[] = {SDLK_SPACE};
+                pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 513u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 513u && gs.mode == STATE_HOLAMAP &&
@@ -13645,13 +13671,41 @@ int main(int argc, char *argv[]) {
             }
 
             /* The dungeon probe view keeps the dungeon and its scheduler alive.
-             * Navigation handoffs and navigation saves would discard them. */
+             * Save or load the underlying dungeon, never a navigation save. */
             if (captive_probe_dungeon_overlay && gs.mode == STATE_HOLAMAP &&
                 (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
                  event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
                  event.type == SDL_EVENT_MOUSE_BUTTON_UP ||
                  event.type == SDL_EVENT_MOUSE_MOTION || event.type == SDL_EVENT_MOUSE_WHEEL)) {
                 if (captive_native_reveal.active) continue;
+                if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
+                    (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)) {
+                    if (event.key.key == SDLK_F5) {
+                        gs.mode = STATE_GAME;
+                        game_handle_input(&gs, &event, &automap_state);
+                        gs.mode = STATE_HOLAMAP;
+                    } else {
+                        char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+                        if (quicksave_slot >= 0)
+                            snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
+                        else
+                            snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+                        bool loaded = save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
+                            captive_load_game(&gs, &creatures, &puzzles, path);
+                        captive_finish_dialog_io(loaded);
+                        if (loaded) {
+                            captive_probe_dungeon_overlay = false;
+                            captive_probe_droid = captive_probe_slot = -1;
+                            captive_probe_dragging = false;
+                            ++captive_input_reset_generation;
+                            restore_loaded_game_presentation(&gs, &creatures, &puzzles, &automap_state);
+                            captive_show_loaded_notice(&gs);
+                        } else {
+                            captive_show_notice(_("Could not load game"), 0xFFFF4444);
+                        }
+                    }
+                    continue;
+                }
                 bool close = event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
                              event.key.key == SDLK_ESCAPE;
                 close |= event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
