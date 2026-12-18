@@ -1618,3 +1618,9 @@ project include directory and run tools/verify_captive_placement_map.py with
 the local CAPPO executable and library path to compare synthetic records in
 Unicorn. The local run compared 1,255 updates without differences.
 The three-seed landing audit still reports pending placement passes.
+
+The map-dependent placement adapter also handles plain directional moves
+whose destination requires no further handler. The local synthetic oracle
+compares record and map state across all four directions. The latest run
+matched 3,204 countdowns, including 1,934 moves. The strict landing audit
+still stops on other placement cases.

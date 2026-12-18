@@ -22,6 +22,14 @@ int main(void) {
         assert(captive_cappo_placement_expire_on_map(record, module, table + 160u,
             map, sizeof(map)) == CAPTIVE_PLACEMENT_UPDATED);
         assert(record[3] == 0x81u && record[5] == 0x45u && record[6] == 3u);
+        record[5] = 0x42u;
+        record[6] = 4u;
+        module[table + 11u] = 0x87u;
+        map[3u * 64u + 4u] = 0x80u;
+        map[3u * 64u + 3u] = 0x20u;
+        assert(captive_cappo_placement_expire_on_map(record, module, table + 160u,
+            map, sizeof(map)) == CAPTIVE_PLACEMENT_UPDATED);
+        assert(record[0] == 3u && record[1] == 3u && record[5] == 0x47u && record[6] == 3u);
         free(module);
     }
     CaptiveCappoPlacementSlots ring = {0};

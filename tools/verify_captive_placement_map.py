@@ -33,13 +33,18 @@ def main():
         cpu.reg_write(reg, value)
     rng = random.Random(391)
     compared = 0
+    movements = [0] * 4
     for _ in range(12000):
-        record = bytearray((rng.randrange(64), rng.randrange(32), rng.randrange(256),
+        record = bytearray((rng.randrange(1, 63), rng.randrange(1, 31), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256)))
         original = bytes(record)
         grid = bytearray(2048)
-        grid[record[1] * 64 + record[0]] = rng.randrange(256)
+        origin = record[1] * 64 + record[0]
+        grid[origin] = rng.randrange(256)
+        direction = record[5] >> 6
+        delta = (-64, -1, 64, 1)[direction]
+        grid[origin + delta] = rng.choice((0x20, 0x21, 0x60, 0x61, 0xA0, 0x38, 0x3A))
         native = (byte * 8).from_buffer(record)
         cells = (byte * 2048).from_buffer(grid)
         # Compare only the newly supported branch, which previously deferred.
@@ -62,10 +67,14 @@ def main():
         if observed != bytes(record):
             raise ValueError(f"map-dependent countdown differs from CAPPO at sample {compared}: "
                              f"input={original.hex()} native={record.hex()} oracle={observed.hex()}")
+        if bytes(cpu.mem_read(0x1E3F0 + 0x7CB3, 2048)) != bytes(grid):
+            raise ValueError("map-dependent countdown unexpectedly changed the map")
+        if record[:2] != original[:2]:
+            movements[direction] += 1
         compared += 1
-    if not compared:
-        raise ValueError("no map-dependent countdowns compared")
-    print(f"Map-dependent countdowns compared={compared}, differences=0")
+    if not compared or not all(movements):
+        raise ValueError("missing countdown or movement direction coverage")
+    print(f"Map-dependent countdowns compared={compared}, movements={sum(movements)}, differences=0")
 
 
 if __name__ == "__main__":

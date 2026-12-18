@@ -33,18 +33,42 @@ CaptivePlacementExpiry captive_cappo_placement_expire_on_map(uint8_t record[8],
         (record[5] & 0x10u) || record[6] == 1u || record[2] == 0x70u)
         return result;
 
-    /* CS:4CD1 selects a byte from the data table. A negative table byte
-     * or map cell enters an external handler, so leave those cases pending. */
+    /* CS:4CD1 selects a byte from the data table. Only resolve branches
+     * whose map and record effects can be applied here. */
     size_t table = 0x0E3Fu * 16u + 0x9C0Cu;
     unsigned flags = record[5];
     size_t index = 9u * (flags >> 6u) + (flags & 15u);
     if (table > module_size || index >= module_size - table ||
-        record[0] >= 64u || record[1] >= 32u || map_size < 2048u ||
-        (module[table + index] & 0x80u) ||
-        (map[(size_t)record[1] * 64u + record[0]] & 0x80u))
+        record[0] >= 64u || record[1] >= 32u || map_size < 2048u)
         return CAPTIVE_PLACEMENT_DEFERRED;
+    uint8_t selection = module[table + index];
+    if (selection & 0x80u) {
+        /* CS:4D03 follows the selected direction. Resolve only the plain
+         * destination case of 6284, where no additional handler is called. */
+        unsigned direction = flags >> 6u;
+        static const int dx[4] = {0, -1, 0, 1};
+        static const int dy[4] = {-1, 0, 1, 0};
+        int x = (int)record[0] + dx[direction];
+        int y = (int)record[1] + dy[direction];
+        if (record[2] == 0x72u || x < 0 || x >= 64 || y < 0 || y >= 32)
+            return CAPTIVE_PLACEMENT_DEFERRED;
+        uint8_t destination = map[(size_t)y * 64u + (unsigned)x];
+        uint8_t probe = (direction == 1u || direction == 2u)
+            ? destination : map[(size_t)record[1] * 64u + record[0]];
+        probe &= 0x7Fu;
+        if ((destination & 0x80u) ||
+            ((destination & 0x7Eu) != 0x20u && (destination & 0x7Eu) != 0x60u) ||
+            probe == 0x38u + (direction & 1u) || probe == 0x3Au)
+            return CAPTIVE_PLACEMENT_DEFERRED;
+        record[0] = (uint8_t)x;
+        record[1] = (uint8_t)y;
+        record[5] = (uint8_t)((flags & 0xE0u) | (selection & 15u));
+    } else {
+        if (map[(size_t)record[1] * 64u + record[0]] & 0x80u)
+            return CAPTIVE_PLACEMENT_DEFERRED;
+        record[5] = (uint8_t)((flags & 0xE0u) | selection);
+    }
     record[6] = (uint8_t)(record[6] - 1u);
-    record[5] = (uint8_t)((flags & 0xE0u) | module[table + index]);
     if (record[2] > 0x66u) record[3] &= 0x7Fu;
     return CAPTIVE_PLACEMENT_UPDATED;
 }
