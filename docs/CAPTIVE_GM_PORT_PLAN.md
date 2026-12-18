@@ -2207,3 +2207,13 @@ ornaments, including pixels extending beyond the wall descriptor. Rendering
 and occlusion share the ornament bounds. A synthetic test covers transparent
 and opaque icon pixels. Original ornament projection geometry remains
 unverified.
+
+### Placement at the party position
+
+The local CAPPO oracle in `tools/verify_captive_placement_party_marker.py`
+checks the isolated 4E76 continuation when the slot matches the party and
+the 8D7B busy word is set. Across 512 cases, the redraw gate controls the
+flag toggle and the map marker stays unchanged. The slot pass at 5042 sets
+the redraw gate while scanning. The busy word is set by a separate routine
+and reset during initialization. Its live lifecycle is still unported, so
+this result does not resolve ordinary source-marker events.
