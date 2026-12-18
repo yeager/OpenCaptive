@@ -4203,3 +4203,8 @@ local navigation target. The remaining interpolation is checked with DOS
 word wrapping and minor-axis rounding. A failed check leaves the current
 session intact. The SDL flow check also exercises a checksummed save with a
 displaced reveal trajectory.
+
+Native dungeon movement guidance and transient notices are now drawn inside
+the message panel. Long text wraps to two lines using the native font's
+character advance. The SDL flow check verifies that the guidance occupies
+only the panel and that both lines contain visible text.

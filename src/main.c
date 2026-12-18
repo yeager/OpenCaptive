@@ -8026,6 +8026,75 @@ static void draw_centered(uint32_t *fb, int pw, int ph,
     draw_simple_text(fb, pw, ph, (pw - tw) / 2, y, text, color, scale);
 }
 
+/* Keep native dungeon guidance inside the message panel. The panel is
+ * narrower than the screen, so wrap at word boundaries using the same
+ * six-pixel character advance as draw_simple_text. */
+static void captive_draw_dungeon_message(uint32_t *fb, int w, int h,
+                                         const char *text, uint32_t color) {
+    enum { LEFT = 32, RIGHT = 176, TOP = 180, BOTTOM = 198, COLUMNS = 23 };
+    if (!fb || !text || w < RIGHT || h < BOTTOM) return;
+    char lines[2][128] = {{0}};
+    const char *p = text;
+    unsigned count = 0u;
+    while (*p && count < 2u) {
+        while (*p == ' ') ++p;
+        if (!*p) break;
+        const char *start = p, *end = p, *space = NULL;
+        unsigned columns = 0u;
+        while (*p && columns < COLUMNS) {
+            if (*p == ' ') space = p;
+            utf8_decode(&p);
+            if ((size_t)(p - start) >= sizeof(lines[0])) break;
+            end = p;
+            ++columns;
+        }
+        if (*p && space && *p != ' ') end = space;
+        if (end == start) return;
+        size_t bytes = (size_t)(end - start);
+        memcpy(lines[count++], start, bytes);
+        p = end;
+    }
+    while (*p == ' ') ++p;
+    if (*p && count == 2u) {
+        size_t length = strlen(lines[1]);
+        for (unsigned i = 0u; i < 3u && length; ++i) {
+            do { --length; } while (length && (lines[1][length] & 0xC0) == 0x80);
+        }
+        memcpy(lines[1] + length, "...", 4u);
+    }
+    for (int y = TOP; y < BOTTOM; ++y)
+        for (int x = LEFT; x < RIGHT; ++x)
+            fb[y * w + x] = 0xFF303030u;
+    for (unsigned i = 0u; i < count; ++i) {
+        int length = 0;
+        const char *q = lines[i];
+        while (*q) { utf8_decode(&q); ++length; }
+        int x = (LEFT + RIGHT - length * 6) / 2;
+        int y = count == 1u ? TOP + 5 : TOP + 1 + (int)i * 8;
+        draw_simple_text(fb, w, h, x, y, lines[i], color, 1);
+    }
+}
+
+/* Exercise the same panel renderer used by the live dungeon. */
+static bool captive_dungeon_message_layout_check(void) {
+    static uint32_t pixels[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+    memset(pixels, 0, sizeof(pixels));
+    captive_draw_dungeon_message(pixels, CAPTIVE_ORIGINAL_WIDTH,
+        CAPTIVE_ORIGINAL_HEIGHT, "F1-F4: open droid panels to connect chips", 0xFFFFFF44u);
+    bool first = false, second = false;
+    for (int y = 0; y < CAPTIVE_ORIGINAL_HEIGHT; ++y) {
+        for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x) {
+            uint32_t pixel = pixels[y * CAPTIVE_ORIGINAL_WIDTH + x];
+            if (pixel && (x < 32 || x >= 176 || y < 180 || y >= 198)) return false;
+            if (pixel == 0xFFFFFF44u) {
+                first |= y >= 181 && y < 188;
+                second |= y >= 189 && y < 196;
+            }
+        }
+    }
+    return first && second;
+}
+
 static void captive_draw_selected_planet(uint32_t *framebuffer) {
     char planet[16], detail[48];
     uint8_t level;
@@ -12108,7 +12177,8 @@ int main(int argc, char *argv[]) {
                 }
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 400u && gs.mode == STATE_GAME) {
-                if (gs.party_x != captive_flow_check_entry_x ||
+                if (!captive_dungeon_message_layout_check() ||
+                    gs.party_x != captive_flow_check_entry_x ||
                     gs.party_y != captive_flow_check_entry_y ||
                     !captive_movement_hint(&gs) ||
                     strcmp(captive_save_notice, _("Connect a droid chip to move.")) != 0) {
@@ -17319,8 +17389,8 @@ int main(int argc, char *argv[]) {
             SDL_GetTicks() >= captive_save_notice_until) {
             const char *hint = captive_movement_hint(&gs);
             if (hint)
-                draw_centered(framebuffer, frame_width, frame_height, frame_height - 10,
-                              hint, 0xFFFFFF44u, 1);
+                captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
+                                            hint, 0xFFFFFF44u);
         }
 
         if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
@@ -17328,9 +17398,12 @@ int main(int argc, char *argv[]) {
              gs.mode == STATE_SPACE_FLIGHT || gs.mode == STATE_ORBIT ||
              gs.mode == STATE_PAUSE) &&
             SDL_GetTicks() < captive_save_notice_until) {
-            int notice_y = gs.mode == STATE_GAME ? frame_height - 10 : frame_height - 35;
-            draw_centered(framebuffer, frame_width, frame_height, notice_y,
-                          captive_save_notice, captive_save_notice_color, 1);
+            if (gs.mode == STATE_GAME)
+                captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
+                                            captive_save_notice, captive_save_notice_color);
+            else
+                draw_centered(framebuffer, frame_width, frame_height, frame_height - 35,
+                              captive_save_notice, captive_save_notice_color, 1);
         }
 
         if (runtime_popup.open && gs.mode == STATE_GAME)
