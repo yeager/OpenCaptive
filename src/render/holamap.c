@@ -562,6 +562,23 @@ bool holamap_pick_landing_route(const Holamap *hm, int canvas_x, int canvas_y,
     return true;
 }
 
+bool holamap_prepare_landing_view(Holamap *hm, uint16_t point_index) {
+    if (!hm || point_index > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT) return false;
+    Holamap candidate = *hm;
+    uint16_t resolved;
+    if (candidate.navigation.scale != 0u ||
+        !holamap_route_point_under_cursor(&candidate, &resolved) || resolved != point_index ||
+        (point_index && !holamap_landing_point_under_cursor(&candidate, point_index))) {
+        if (!holamap_focus_landing_route(&candidate, point_index)) return false;
+    }
+    if (!holamap_route_point_under_cursor(&candidate, &resolved) || resolved != point_index ||
+        (point_index && !holamap_landing_point_under_cursor(&candidate, point_index)))
+        return false;
+    candidate.flight_target_index = point_index;
+    *hm = candidate;
+    return true;
+}
+
 bool holamap_focus_next_route(Holamap *hm, uint16_t after, bool reverse,
                               uint16_t *point_index) {
     if (!hm || !point_index || after > CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT)

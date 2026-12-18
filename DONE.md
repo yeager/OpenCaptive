@@ -5535,3 +5535,8 @@ close, covering host suspension between simulation frames.
 Focusing a different holomap landing point now clears the previous displayed
 flight target. Refocusing the same point retains it. Tests cover both and
 rejected focus requests.
+
+Arrival now verifies that the restored map view resolves to the flight's
+landing route before entering orbit. If it cannot, the ship remains at its
+published position and the player returns to the holomap to retry. Tests cover
+ordinary and reserved destinations and failed view preparation.

@@ -568,6 +568,16 @@ static void test_browse_discovered_routes(void) {
     assert(holamap_focus_landing_route(&hm, 1u) && hm.flight_target_index == 1u);
     assert(!holamap_focus_landing_route(&hm, 150u) && hm.flight_target_index == 1u);
     assert(holamap_focus_landing_route(&hm, 51u) && hm.flight_target_index == UINT16_MAX);
+    holamap_zoom_out(&hm);
+    assert(holamap_prepare_landing_view(&hm, 1u));
+    assert(hm.navigation.scale == 0u && hm.flight_target_index == 1u);
+    uint16_t resolved;
+    assert(holamap_route_point_under_cursor(&hm, &resolved) && resolved == 1u);
+    Holamap unchanged = hm;
+    assert(!holamap_prepare_landing_view(&hm, 150u));
+    assert(hm.navigation.x == unchanged.navigation.x &&
+           hm.navigation.y == unchanged.navigation.y &&
+           hm.flight_target_index == unchanged.flight_target_index);
     uint16_t index = 0u;
     assert(holamap_focus_next_route(&hm, 0u, false, &index) && index == 1u);
     assert(holamap_landing_point_under_cursor(&hm, index));
@@ -579,6 +589,7 @@ static void test_browse_discovered_routes(void) {
     points.reserved_valid = true;
     holamap_set_navigation_points(&hm, &points);
     holamap_set_discovery_mask(&hm, 0x403u);
+    assert(holamap_prepare_landing_view(&hm, 0u) && hm.flight_target_index == 0u);
     assert(holamap_focus_next_route(&hm, 1u, true, &index) && index == 0u);
     assert(holamap_route_point_under_cursor(&hm, &index) && index == 0u);
     assert(holamap_focus_next_route(&hm, 0u, false, &index) && index == 1u);

@@ -89,6 +89,9 @@ bool holamap_focus_discovery(Holamap *hm, uint8_t marker_type);
 /* Zoom and pan to a specific discovered landing point. Leaves the view
  * unchanged if the point cannot pass CAPPO's landing gate. */
 bool holamap_focus_landing_route(Holamap *hm, uint16_t point_index);
+/* Restore the landing view on arrival, publishing the target only if the
+ * cursor resolves to the requested route. Failure leaves the view unchanged. */
+bool holamap_prepare_landing_view(Holamap *hm, uint16_t point_index);
 /* Find a discovered route marker near a canvas pixel without changing the view. */
 bool holamap_pick_landing_route(const Holamap *hm, int canvas_x, int canvas_y,
                                 uint16_t *point_index);

@@ -11943,18 +11943,18 @@ int main(int argc, char *argv[]) {
                 captive_native_publish_flight_position(&gs);
                 if (captive_native_flight.phase == 6U &&
                     gs.mode == STATE_SPACE_FLIGHT) {
+                    /* Panning during transit can move the cursor away from
+                     * the destination. Do not publish an unusable orbit. */
+                    if (!holamap_prepare_landing_view(&captive_holamap,
+                                                       captive_native_flight.route_index)) {
+                        captive_native_abort_navigation(&gs);
+                        captive_show_notice(_("Landing view unavailable. Select a destination to retry."),
+                                            0xFFFFFF44);
+                        break;
+                    }
                     captive_native_flight_active = false;
                     captive_orbit_arrived = true;
                     gs.mode = STATE_ORBIT;
-                    /* Panning during transit can move the cursor away from
-                     * the destination. Restore the landing view on arrival. */
-                    uint16_t cursor_route;
-                    if (captive_holamap.navigation.scale != 0u ||
-                        !holamap_route_point_under_cursor(&captive_holamap, &cursor_route) ||
-                        cursor_route != captive_native_flight.route_index)
-                        (void)holamap_focus_landing_route(&captive_holamap,
-                                                         captive_native_flight.route_index);
-                    captive_holamap.flight_target_index = captive_native_flight.route_index;
                     printf("Native CAPPO flight reached verified orbit phase "
                            "for route %u\n",
                            captive_native_flight.route_index);
