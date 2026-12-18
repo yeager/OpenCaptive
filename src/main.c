@@ -2521,16 +2521,61 @@ static bool captive_can_abandon_dungeon(const GameState *gs) {
     return flight->route_index != 0u || gs->captive_gm_cx == 1u;
 }
 
+/* Older dungeon saves may have a verifiable route without an orbit token.
+ * In that case the map can be restored, but an orbit must not be invented. */
+static bool captive_can_abandon_to_map(const GameState *gs) {
+    return gs && gs->game_type == GAME_CAPTIVE && !captive_live_session_active &&
+        gs->num_levels == 1 && gs->current_level == 0 &&
+        !gs->captive_saved_orbit_valid && gs->captive_route_index != 0u &&
+        (gs->captive_gm_cx == 0u || gs->captive_gm_cx == 2u || gs->captive_gm_cx == 6u) &&
+        captive_native_setup_route_valid(gs);
+}
+
+static bool captive_abandon_dungeon_to_map(GameState *gs, CreatureList *actors,
+                                            PuzzleList *level_puzzles, Automap *map) {
+    if (!gs || !actors || !level_puzzles || !map || gs->mode != STATE_PAUSE ||
+        !captive_can_abandon_to_map(gs)) return false;
+    CaptiveNavigationPointSets points;
+    uint16_t map_seed = gs->captive_navigation_snapshot.valid
+        ? gs->captive_navigation_snapshot.map_seed : (uint16_t)gs->mission_seed;
+    bool restored = gs->captive_navigation_snapshot.valid
+        ? captive_navigation_points_restore(&gs->captive_navigation_snapshot,
+            captive_navigation_displacements, &points)
+        : captive_navigation_points_generate(map_seed, captive_navigation_displacements, &points);
+    CaptiveNavigationPointSnapshot snapshot;
+    if (!restored || !captive_navigation_points_capture(&snapshot, map_seed, &points))
+        return false;
+    captive_clear_dungeon_for_navigation(gs);
+    gs->captive_navigation_snapshot = snapshot;
+    memset(&gs->captive_saved_orbit, 0, sizeof(gs->captive_saved_orbit));
+    gs->paused = false;
+    gs->mode = STATE_HOLAMAP;
+    captive_event_pause = false;
+    captive_event_pause_position = 0u;
+    captive_holamap_reset(gs);
+    combat_init(actors);
+    puzzle_init(level_puzzles);
+    automap_init(map);
+    ++captive_input_reset_generation;
+    music_play_for_game(gs, MUSIC_HOLOMAP);
+    return true;
+}
+
+static bool captive_pause_can_leave_dungeon(const GameState *gs) {
+    return captive_can_recover_landing(gs) || captive_can_abandon_dungeon(gs) ||
+        captive_can_abandon_to_map(gs);
+}
+
 /* Keep the visible pause rows and their mouse hit areas in sync. */
 static int captive_pause_option_count(const GameState *gs) {
     if (gs && gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active)
-        return (captive_can_recover_landing(gs) || captive_can_abandon_dungeon(gs) ? 4 : 3) + 2;
-    return captive_can_recover_landing(gs) || captive_can_abandon_dungeon(gs) ? 4 : 3;
+        return (captive_pause_can_leave_dungeon(gs) ? 4 : 3) + 2;
+    return captive_pause_can_leave_dungeon(gs) ? 4 : 3;
 }
 
 static int captive_pause_disk_first(const GameState *gs) {
     if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active) return -1;
-    return captive_can_recover_landing(gs) || captive_can_abandon_dungeon(gs) ? 4 : 3;
+    return captive_pause_can_leave_dungeon(gs) ? 4 : 3;
 }
 
 static SDL_Keycode captive_pause_disk_key(const GameState *gs, int row) {
@@ -2553,6 +2598,7 @@ static const char *pause_option_label(const GameState *gs, int row) {
         case 3:
             if (captive_can_recover_landing(gs))
                 return captive_isolated_orbit_available ? _("RETURN TO ORBIT") : _("RETURN TO HOLOMAP");
+            if (captive_can_abandon_to_map(gs)) return _("ABANDON TO HOLOMAP");
             return gs && gs->captive_gm_cx == 2u ? _("ABANDON LANDING") : _("ABANDON DUNGEON");
         default: return "";
     }
@@ -11801,8 +11847,39 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Retargeted landing did not enter the selected dungeon\n");
                     running = false; exit_status = 1; break;
                 }
+                /* Simulate an older save without an orbit token. Loading it
+                 * must offer a confirmed return to the map. */
+                gs.captive_saved_orbit_valid = 0u;
+                const SDL_Keycode keys[] = {SDLK_F5, SDLK_F9};
+                pushed = captive_flow_push_keys(keys, 2u);
+                if (pushed) captive_flow_check_stage = 360u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 360u && gs.mode == STATE_GAME) {
+                if (gs.captive_saved_orbit_valid || !captive_can_abandon_to_map(&gs) ||
+                    strcmp(captive_save_notice, _("Game loaded")) != 0) {
+                    fprintf(stderr, "Legacy dungeon did not offer map recovery\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 361u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 361u && gs.mode == STATE_PAUSE) {
+                const SDL_Keycode keys[] = {SDLK_DOWN, SDLK_DOWN, SDLK_DOWN,
+                                             SDLK_RETURN, SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 5u);
+                if (pushed) captive_flow_check_stage = 362u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 362u && gs.mode == STATE_HOLAMAP) {
+                if (gs.num_levels || gs.captive_runtime_active ||
+                    !gs.captive_navigation_snapshot.valid || gs.paused ||
+                    !captive_holamap.navigation_points_valid) {
+                    fprintf(stderr, "Legacy dungeon map recovery failed\n");
+                    running = false; exit_status = 1; break;
+                }
                 printf("Native menu-to-dungeon flow check passed: route, orbit, "
-                       "LAND, iris clicks, passage, save/load, abandonment and retargeted landing\n");
+                       "LAND, iris clicks, passage, save/load, abandonment, "
+                       "retargeted landing and legacy map recovery\n");
                 running = false;
                 exit_status = 0;
                 break;
@@ -13978,12 +14055,17 @@ int main(int argc, char *argv[]) {
                                 } else if (pause_cursor == 3) {
                                     if (captive_can_recover_landing(&gs))
                                         captive_recover_isolated_landing(&gs);
-                                    else if (captive_can_abandon_dungeon(&gs)) {
+                                    else if (captive_can_abandon_dungeon(&gs) ||
+                                             captive_can_abandon_to_map(&gs)) {
                                         if (!captive_abandon_confirmation)
                                             captive_abandon_confirmation = true;
                                         else {
                                             captive_abandon_confirmation = false;
-                                            if (!captive_abandon_dungeon_to_orbit(&gs))
+                                            bool left = captive_can_abandon_dungeon(&gs)
+                                                ? captive_abandon_dungeon_to_orbit(&gs)
+                                                : captive_abandon_dungeon_to_map(&gs, &creatures,
+                                                    &puzzles, &automap_state);
+                                            if (!left)
                                                 msg_push(_("Unable to verify the landing."), 0xFFFFFF44);
                                         }
                                     }

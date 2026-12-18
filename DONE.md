@@ -5563,3 +5563,8 @@ and 69/10 now pass setup and return. A sweep of seeds 41–80 passed 390 of
 path. For the latter, local original and native movement graphs matched,
 with two minimum blocked steps in each. JSON reports can retain that
 comparison under `static_comparisons`.
+
+A dungeon save with a verified route but no saved orbit token can now
+explicitly abandon to the holomap through the pause menu. The route snapshot
+and ship position are retained. The SDL flow saves and reloads a simulated
+tokenless dungeon and checks the confirmed return. No orbit state is fabricated.
