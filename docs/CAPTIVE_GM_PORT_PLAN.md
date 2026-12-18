@@ -2014,3 +2014,6 @@ range. Completed legs retain their underflow sentinel until the next leg.
 The new-game menu prepares the holomap before entering the loading state.
 Loading preserves that prepared presentation and resumes its explicit target.
 The SDL flow check verifies the new-game target and empty dungeon state.
+
+Startup also requires the decoded runtime module and dungeon descriptors.
+The flow check verifies that a missing module is rejected before launch.

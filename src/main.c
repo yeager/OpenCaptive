@@ -1759,11 +1759,16 @@ static void show_missing_data_dialog(const char *data_path) {
 /* A valid archive inventory alone does not guarantee that the native
  * runtime tables were decoded. Keep the launcher open if initialization
  * would leave navigation or player energy unavailable. */
+static bool captive_native_data_available(void) {
+    return captive_starting_energy_valid && captive_navigation_points_valid &&
+        captive_transit_tables_valid && captive_runtime_module &&
+        captive_cappo_descriptors_ready();
+}
+
 static bool captive_native_data_ready(SDL_Window *window) {
-    if (captive_starting_energy_valid && captive_navigation_points_valid &&
-        captive_transit_tables_valid) return true;
+    if (captive_native_data_available()) return true;
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Captive native data unavailable",
-        "The native navigation or starting-state data could not be decoded. "
+        "The native navigation, dungeon or starting-state data could not be decoded. "
         "Check the configured local Captive game data and try again.", window);
     return false;
 }
@@ -10131,8 +10136,16 @@ int main(int argc, char *argv[]) {
                        captive_flow_check_stage == 1u &&
                        gs.mode == STATE_HOLAMAP) {
                 if (fade_target != STATE_HOLAMAP || gs.game_type != GAME_CAPTIVE ||
-                    gs.num_levels != 0) {
+                    gs.num_levels != 0 || !captive_native_data_available()) {
                     fprintf(stderr, "Native new game did not prepare the holomap destination\n");
+                    running = false; exit_status = 1; break;
+                }
+                uint8_t *saved_module = captive_runtime_module;
+                captive_runtime_module = NULL;
+                bool missing_module_rejected = !captive_native_data_available();
+                captive_runtime_module = saved_module;
+                if (!missing_module_rejected) {
+                    fprintf(stderr, "Native startup accepted a missing runtime module\n");
                     running = false; exit_status = 1; break;
                 }
                 const SDL_Keycode keys[] = {SDLK_H};
