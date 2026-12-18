@@ -9,7 +9,9 @@
 #endif
 
 #define CROSS_SAVE_MAGIC 0x4F435356 /* "OCSV" */
-#define CROSS_SAVE_VERSION 9
+#define CROSS_SAVE_VERSION 10
+#define CROSS_SAVE_VERSION_PARTY_ORDER 10
+#define CROSS_SAVE_VERSION_IRIS_INDEX 9
 #define CROSS_SAVE_VERSION_IRIS_MASK 8
 #define CROSS_SAVE_VERSION_PREVIOUS 6
 #define CROSS_SAVE_VERSION_IRIS 6
@@ -154,6 +156,12 @@ bool cross_save_export(const void *game_state_ptr, const char *path) {
         gs->base_id < 0 || gs->gold < 0 ||
         gs->generators_total < 0 || gs->generators_destroyed < 0 ||
         gs->generators_destroyed > gs->generators_total) return false;
+    unsigned seen = 0u;
+    for (unsigned i = 0; i < 4u; ++i) {
+        unsigned value = gs->captive_party_order[i];
+        if (value >= 4u || (seen & (1u << value))) return false;
+        seen |= 1u << value;
+    }
     for (int d = 0; d < 4; d++) {
         const Droid *dr = &gs->droids[d];
         if (dr->hp < 0 || dr->hp_max < 0 || dr->hp > dr->hp_max ||
@@ -298,6 +306,7 @@ bool cross_save_export(const void *game_state_ptr, const char *path) {
         for (int y = 0; y < MAP_HEIGHT; ++y)
             for (int x = 0; x < MAP_WIDTH; ++x)
                 WRITE_OR_FAIL(&gs->levels[l].cells[y][x].captive_iris_index, 1, 1);
+    WRITE_OR_FAIL(gs->captive_party_order, 1, 4);
 
     bool ok = fclose(fp) == 0;
     if (!ok) {
@@ -338,7 +347,7 @@ bool cross_save_import(void *game_state_ptr, const char *path) {
         IMPORT_FAIL();
     }
     if (!read_le32(fp, &version) ||
-        (version != CROSS_SAVE_VERSION && version != 8u &&
+        (version != CROSS_SAVE_VERSION && version != CROSS_SAVE_VERSION_IRIS_INDEX && version != 8u &&
          version != CROSS_SAVE_VERSION_DROID_CHARACTER &&
          version != CROSS_SAVE_VERSION_PREVIOUS &&
          version != CROSS_SAVE_VERSION_DROID_20 &&
@@ -509,7 +518,7 @@ bool cross_save_import(void *game_state_ptr, const char *path) {
             IMPORT_FAIL();
         gs->difficulty = diff;
     }
-    if (version >= CROSS_SAVE_VERSION) {
+    if (version >= CROSS_SAVE_VERSION_IRIS_INDEX) {
         for (int l = 0; l < gs->num_levels; ++l)
             for (int y = 0; y < MAP_HEIGHT; ++y)
                 for (int x = 0; x < MAP_WIDTH; ++x) {
@@ -521,6 +530,17 @@ bool cross_save_import(void *game_state_ptr, const char *path) {
                           (cell->type > CELL_IRIS_INVALID_14))))
                         IMPORT_FAIL();
                 }
+    }
+
+    for (unsigned i = 0; i < 4u; ++i) gs->captive_party_order[i] = (uint8_t)i;
+    if (version >= CROSS_SAVE_VERSION_PARTY_ORDER) {
+        unsigned seen = 0u;
+        if (!read_exact(fp, gs->captive_party_order, 1, 4)) IMPORT_FAIL();
+        for (unsigned i = 0; i < 4u; ++i) {
+            unsigned value = gs->captive_party_order[i];
+            if (value >= 4u || (seen & (1u << value))) IMPORT_FAIL();
+            seen |= 1u << value;
+        }
     }
 
     long payload_end = ftell(fp);

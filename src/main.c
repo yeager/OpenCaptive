@@ -9102,6 +9102,7 @@ int main(int argc, char *argv[]) {
     uint64_t native_input_generation = captive_input_reset_generation;
     bool native_wait_for_key_release = false;
     bool native_navigation_focus_lost = false;
+    int native_droid_drag_slot = -1;
     bool native_navigation_minimized = false;
     uint64_t native_probe_focus_check_ms = 0u;
     CaptiveNavigationReveal native_probe_focus_before = {0};
@@ -10334,9 +10335,32 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 16u &&
                        gs.mode == STATE_INVENTORY) {
+                if (captive_flow_check_droid == 0u) {
+                    pushed = captive_flow_push_canvas_drag(&renderer, 30, 160, 166, 160);
+                    if (pushed) captive_flow_check_stage = 250u;
+                } else {
+                    const SDL_Keycode keys[] = {SDLK_TAB, SDLK_RETURN};
+                    pushed = captive_flow_push_keys(keys, 2u) &&
+                        captive_flow_push_key_repeat(SDLK_RETURN);
+                    if (pushed) captive_flow_check_stage = 219u;
+                }
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 250u && gs.mode == STATE_INVENTORY) {
+                if (gs.captive_party_order[0] != 2u || gs.captive_party_order[2] != 0u ||
+                    droid_ui.droid_idx != 0) {
+                    fprintf(stderr, "Native party slot drag failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                pushed = captive_flow_push_canvas_drag(&renderer, 166, 160, 30, 160);
+                if (pushed) captive_flow_check_stage = 251u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 251u && gs.mode == STATE_INVENTORY) {
+                if (gs.captive_party_order[0] != 0u || gs.captive_party_order[2] != 2u) {
+                    fprintf(stderr, "Native party slot drag restore failed\n");
+                    running = false; exit_status = 1; break;
+                }
                 const SDL_Keycode keys[] = {SDLK_TAB, SDLK_RETURN};
-                pushed = captive_flow_push_keys(keys, 2u) &&
-                    captive_flow_push_key_repeat(SDLK_RETURN);
+                pushed = captive_flow_push_keys(keys, 2u) && captive_flow_push_key_repeat(SDLK_RETURN);
                 if (pushed) captive_flow_check_stage = 219u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 219u && gs.mode == STATE_INVENTORY) {
@@ -11540,6 +11564,11 @@ int main(int argc, char *argv[]) {
             if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
                 event.type == SDL_EVENT_WINDOW_MINIMIZED)
                 native_mouse_turn_remainder = 0.0f;
+            if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+                event.type == SDL_EVENT_WINDOW_MINIMIZED)
+                native_droid_drag_slot = -1;
+            if (event.type == SDL_EVENT_MOUSE_BUTTON_UP && gs.mode != STATE_INVENTORY)
+                native_droid_drag_slot = -1;
             if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
                 native_navigation_focus_lost = true;
             else if (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED)
@@ -12531,6 +12560,17 @@ int main(int argc, char *argv[]) {
                     }
                     break;
                 case STATE_INVENTORY:
+                    if (gs.game_type == GAME_CAPTIVE &&
+                        event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
+                        event.button.button == SDL_BUTTON_LEFT) {
+                        float cx, cy;
+                        if (native_droid_drag_slot >= 0 &&
+                            window_to_canvas(&renderer, event.button.x, event.button.y, &cx, &cy)) {
+                            int target = droid_ui_party_slot_at((int)cx, (int)cy);
+                            (void)droid_ui_swap_party_slots(&gs, native_droid_drag_slot, target);
+                        }
+                        native_droid_drag_slot = -1;
+                    }
                     if (gs.game_type == GAME_CAPTIVE && event.type == SDL_EVENT_KEY_DOWN &&
                         event.key.repeat && (event.key.key == SDLK_RETURN ||
                                              event.key.key == SDLK_KP_ENTER))
@@ -12539,9 +12579,12 @@ int main(int argc, char *argv[]) {
                         event.button.button == SDL_BUTTON_LEFT &&
                         gs.game_type == GAME_CAPTIVE) {
                         float cx, cy;
-                        if (window_to_canvas(&renderer, event.button.x, event.button.y, &cx, &cy))
+                        if (window_to_canvas(&renderer, event.button.x, event.button.y, &cx, &cy)) {
+                            native_droid_drag_slot = droid_ui.active && !droid_ui.entering_name
+                                ? droid_ui_party_slot_at((int)cx, (int)cy) : -1;
                             droid_ui_handle_click(&droid_ui, &gs, &item_db, (int)cx, (int)cy,
                                                   CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                        }
                     }
                     if (event.type == SDL_EVENT_KEY_DOWN) {
                         if (gs.game_type == GAME_CAPTIVE && droid_ui.entering_name) {

@@ -52,6 +52,7 @@ void game_state_init(GameState *gs, GameType type, int mission) {
     gs->captive_ship_heading = 0x0040u;
     gs->base_id = 0;
     gs->selected_droid = 0;
+    for (unsigned i = 0u; i < 4u; ++i) gs->captive_party_order[i] = (uint8_t)i;
     gs->party_dir = DIR_NORTH;
     gs->gold = 100;
 

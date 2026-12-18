@@ -359,6 +359,8 @@ static void test_replay(void) {
 static void test_cross_save(void) {
     static GameState gs;
     memset(&gs, 0, sizeof(gs));
+    const uint8_t party_order[4] = {2, 1, 0, 3};
+    memcpy(gs.captive_party_order, party_order, sizeof(party_order));
     gs.game_type = GAME_CAPTIVE;
     gs.party_x = 10;
     gs.party_y = 20;
@@ -397,7 +399,7 @@ static void test_cross_save(void) {
     assert(fclose(header) == 0);
     assert(header_bytes[0] == 0x56 && header_bytes[1] == 0x53 &&
            header_bytes[2] == 0x43 && header_bytes[3] == 0x4F);
-    assert(header_bytes[4] == 9 && header_bytes[5] == 0 &&
+    assert(header_bytes[4] == 10 && header_bytes[5] == 0 &&
            header_bytes[6] == 0 && header_bytes[7] == 0);
 
     GameState gs2;
@@ -408,6 +410,28 @@ static void test_cross_save(void) {
     gs2.config.brightness = 81;
     gs2.config.data_path = data_path;
     assert(cross_save_import(&gs2, path));
+    assert(memcmp(gs2.captive_party_order, party_order, sizeof(party_order)) == 0);
+    {
+        FILE *source = fopen(path, "rb");
+        assert(source && fseek(source, 0, SEEK_END) == 0);
+        long length = ftell(source);
+        assert(length > 12 && fseek(source, 0, SEEK_SET) == 0);
+        uint8_t *bytes = malloc((size_t)length);
+        assert(bytes && fread(bytes, 1, (size_t)length, source) == (size_t)length);
+        assert(fclose(source) == 0);
+        bytes[4] = 9u;
+        const char *legacy_path = "test_opencaptive_cross_v9.ocsv";
+        FILE *legacy = fopen(legacy_path, "wb");
+        assert(legacy && fwrite(bytes, 1, (size_t)length - 4u, legacy) == (size_t)length - 4u);
+        assert(fclose(legacy) == 0);
+        static GameState old;
+        memset(&old, 0, sizeof(old));
+        const uint8_t initial[4] = {0, 1, 2, 3};
+        assert(cross_save_import(&old, legacy_path));
+        assert(memcmp(old.captive_party_order, initial, sizeof(initial)) == 0);
+        remove(legacy_path);
+        free(bytes);
+    }
 
     assert(gs2.game_type == GAME_CAPTIVE);
     assert(gs2.mode == STATE_GAME);
@@ -443,15 +467,15 @@ static void test_cross_save(void) {
         assert(file && fseek(file, 0, SEEK_END) == 0);
         long length = ftell(file);
         size_t index_bytes = (size_t)gs.num_levels * MAP_WIDTH * MAP_HEIGHT;
-        assert(length > 0 && (size_t)length > index_bytes &&
+        assert(length > 0 && (size_t)length > index_bytes + 4u &&
                fseek(file, 0, SEEK_SET) == 0);
         uint8_t *bytes = malloc((size_t)length);
         assert(bytes && fread(bytes, 1, (size_t)length, file) == (size_t)length);
         assert(fclose(file) == 0);
         bytes[4] = 8;
         file = fopen(path, "wb");
-        assert(file && fwrite(bytes, 1, (size_t)length - index_bytes, file) ==
-               (size_t)length - index_bytes && fclose(file) == 0);
+        assert(file && fwrite(bytes, 1, (size_t)length - index_bytes - 4u, file) ==
+               (size_t)length - index_bytes - 4u && fclose(file) == 0);
         free(bytes);
         GameState legacy = {0};
         assert(cross_save_import(&legacy, path));
@@ -479,7 +503,7 @@ static void test_cross_save(void) {
         size_t v7_payload = header_size + droid_count * v7_stride;
         size_t v6_payload = header_size + droid_count * v6_stride;
         size_t v6_size = (size_t)v7_size - (v7_payload - v6_payload) -
-                         (size_t)gs.num_levels * MAP_WIDTH * MAP_HEIGHT;
+                         (size_t)gs.num_levels * MAP_WIDTH * MAP_HEIGHT - 4u;
         uint8_t *v6_bytes = malloc(v6_size);
         assert(v6_bytes);
         memcpy(v6_bytes, v7_bytes, header_size);
@@ -526,7 +550,7 @@ static void test_cross_save(void) {
     const size_t current_droid_stride = 74U;
     const size_t v4_size = (size_t)v5_size -
                            (current_droid_stride - v3_droid_size) * droid_count -
-                           (size_t)gs.num_levels * MAP_WIDTH * MAP_HEIGHT;
+                           (size_t)gs.num_levels * MAP_WIDTH * MAP_HEIGHT - 4u;
     uint8_t *v3_bytes = malloc(v4_size);
     assert(v3_bytes);
     memcpy(v3_bytes, v5_bytes, cross_header_size);
@@ -541,7 +565,7 @@ static void test_cross_save(void) {
     size_t v3_level_offset = cross_header_size + droid_count * v3_droid_size;
     memcpy(v3_bytes + v3_level_offset, v5_bytes + v5_level_offset,
            (size_t)v5_size - v5_level_offset -
-           (size_t)gs.num_levels * MAP_WIDTH * MAP_HEIGHT);
+           (size_t)gs.num_levels * MAP_WIDTH * MAP_HEIGHT - 4u);
     v3_bytes[4] = 4;
     free(v5_bytes);
     long v3_size = (long)v4_size;
@@ -647,7 +671,7 @@ static void test_cross_save(void) {
     const size_t removed_size = (current_droid_stride - v1_droid_size) * droid_count;
     assert((size_t)v2_size > cross_header_size + removed_size);
     size_t v1_size = (size_t)v2_size - removed_size - 1U -
-                     (size_t)gs.num_levels * MAP_WIDTH * MAP_HEIGHT;
+                     (size_t)gs.num_levels * MAP_WIDTH * MAP_HEIGHT - 4u;
     uint8_t *v1_bytes = malloc(v1_size);
     assert(v1_bytes);
     memcpy(v1_bytes, v2_bytes, cross_header_size);
@@ -662,7 +686,7 @@ static void test_cross_save(void) {
     size_t v1_level_offset = cross_header_size + droid_count * v1_droid_size;
     memcpy(v1_bytes + v1_level_offset, v2_bytes + v2_level_offset,
            (size_t)v2_size - v2_level_offset - 1U -
-           (size_t)gs.num_levels * MAP_WIDTH * MAP_HEIGHT);
+           (size_t)gs.num_levels * MAP_WIDTH * MAP_HEIGHT - 4u);
     v1_bytes[4] = 1;
     FILE *v1_file = fopen(legacy_path, "wb");
     assert(v1_file);

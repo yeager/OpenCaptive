@@ -1697,3 +1697,11 @@ and a shared library built from `captive_cappo_spawn_data.c` and
 `captive_spawn_dispatch.c`. The placement event still needs authenticated
 live record state and its remaining effects before this helper can resolve
 the paused routes.
+
+The native droid panel now retains the CAPPO DS:8DBD slot-to-record
+permutation. Dragging between tabs provides a desktop input for swapping
+slots. Selection and inventory remain bound to the droid record. State
+extension 18 and portable save version 10 store the permutation, validate
+it on load, and default older saves to the initial order. SDL flow checks
+exercise swaps in both directions. The original CAPPO interaction uses its
+own control bank, so the drag gesture is an input adaptation.

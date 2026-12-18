@@ -83,6 +83,7 @@ static void test_pending_chip_removed_before_socket_selection(void) {
 static void test_droid_selector_clicks(void) {
     static GameState gs;
     memset(&gs, 0, sizeof(gs));
+    for (unsigned i = 0; i < 4; ++i) gs.captive_party_order[i] = (uint8_t)i;
     ItemDatabase db;
     item_db_init(&db);
     DroidUIState ui;
@@ -97,6 +98,27 @@ static void test_droid_selector_clicks(void) {
     ui.entering_name = true;
     assert(!droid_ui_handle_click(&ui, &gs, &db, 30, 160, 320, 200));
     assert(gs.selected_droid == 3 && ui.droid_idx == 3);
+}
+
+static void test_captive_party_slots(void) {
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    for (unsigned i = 0; i < 4; ++i) gs.captive_party_order[i] = (uint8_t)i;
+    assert(droid_ui_party_slot_at(24, 153) == 0);
+    assert(droid_ui_party_slot_at(90, 153) == -1);
+    assert(droid_ui_party_slot_at(24, 170) == -1);
+    assert(droid_ui_swap_party_slots(&gs, 0, 2));
+    assert(!droid_ui_swap_party_slots(&gs, 0, 0));
+    assert(!droid_ui_swap_party_slots(&gs, 0, 4));
+    ItemDatabase db;
+    item_db_init(&db);
+    DroidUIState ui;
+    droid_ui_init(&ui, 0);
+    assert(droid_ui_handle_click(&ui, &gs, &db, 30, 160, 320, 200));
+    assert(ui.droid_idx == 2 && gs.selected_droid == 2);
+    gs.captive_party_order[1] = gs.captive_party_order[0];
+    assert(!droid_ui_swap_party_slots(&gs, 0, 3));
 }
 
 static void test_battery_rejects_invalid_energy_state(void) {
@@ -247,6 +269,7 @@ static void test_captive_probe_transfer(void) {
     static GameState gs;
     memset(&gs, 0, sizeof(gs));
     gs.game_type = GAME_CAPTIVE;
+    for (unsigned i = 0; i < 4; ++i) gs.captive_party_order[i] = (uint8_t)i;
     gs.droids[0].items[2] = ITEM_ID_PLANET_PROBE;
     gs.droids[2].items[1] = ITEM_ID_DROID_CHIP;
     ItemDatabase db;
@@ -278,6 +301,7 @@ static void test_captive_probe_transfer(void) {
 }
 
 int main(void) {
+    test_captive_party_slots();
     test_captive_probe_transfer();
     test_droid_selector_clicks();
     test_captive_chip_name_commit_and_cancel();

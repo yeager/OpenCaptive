@@ -97,6 +97,28 @@ enum {
     DROID_TAB_HEIGHT = 17
 };
 
+int droid_ui_party_slot_at(int x, int y) {
+    if (y < DROID_TABS_Y || y >= DROID_TABS_Y + DROID_TAB_HEIGHT ||
+        x < DROID_TABS_X || x >= DROID_TABS_X + 4 * DROID_TAB_WIDTH ||
+        (x - DROID_TABS_X) % DROID_TAB_WIDTH >= DROID_TAB_WIDTH - 2) return -1;
+    return (x - DROID_TABS_X) / DROID_TAB_WIDTH;
+}
+
+bool droid_ui_swap_party_slots(GameState *gs, int first, int second) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || first < 0 || first >= 4 ||
+        second < 0 || second >= 4 || first == second) return false;
+    uint8_t seen = 0u;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        unsigned value = gs->captive_party_order[i];
+        if (value >= 4u || (seen & (1u << value))) return false;
+        seen |= (uint8_t)(1u << value);
+    }
+    uint8_t previous = gs->captive_party_order[first];
+    gs->captive_party_order[first] = gs->captive_party_order[second];
+    gs->captive_party_order[second] = previous;
+    return true;
+}
+
 void droid_ui_render(const DroidUIState *ui, const GameState *gs,
                      const ItemDatabase *db, uint32_t *pixels, int width, int height) {
     if (!ui || !gs || !db || !pixels || width <= 0 || height <= 0 ||
@@ -191,11 +213,13 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
     /* Keep the selector visible for mouse and keyboard users alike. */
     for (int i = 0; gs->game_type == GAME_CAPTIVE && i < 4; ++i) {
         int x = DROID_TABS_X + i * DROID_TAB_WIDTH;
-        bool selected = i == ui->droid_idx;
+        unsigned record = gs->captive_party_order[i];
+        if (record >= 4u) continue;
+        bool selected = record == (unsigned)ui->droid_idx;
         fill(pixels, width, height, x, DROID_TABS_Y,
              DROID_TAB_WIDTH - 2, DROID_TAB_HEIGHT,
              selected ? 0xFF222266 : 0xFF15153A);
-        snprintf(buf, sizeof(buf), "DROID %d", i + 1);
+        snprintf(buf, sizeof(buf), "DROID %u", record + 1u);
         draw_txt(pixels, width, height, x + 7, DROID_TABS_Y + 5, buf,
                  selected ? 0xFFFFFF00 : 0xFFAAAAAA);
     }
@@ -449,9 +473,10 @@ bool droid_ui_handle_click(DroidUIState *ui, GameState *gs, const ItemDatabase *
 
     if (my >= DROID_TABS_Y && my < DROID_TABS_Y + DROID_TAB_HEIGHT &&
         mx >= DROID_TABS_X && mx < DROID_TABS_X + 4 * DROID_TAB_WIDTH) {
-        int di = (mx - DROID_TABS_X) / DROID_TAB_WIDTH;
-        if ((mx - DROID_TABS_X) % DROID_TAB_WIDTH >= DROID_TAB_WIDTH - 2)
-            return false;
+        int slot = droid_ui_party_slot_at(mx, my);
+        if (slot < 0) return false;
+        int di = gs->game_type == GAME_CAPTIVE ? gs->captive_party_order[slot] : slot;
+        if (di >= 4) return false;
         gs->selected_droid = di;
         droid_ui_select_droid(ui, di);
         return true;

@@ -21,6 +21,16 @@ static const char save_path[] = "opencaptive-test-save.bin";
 
 /* Historical fixtures retain the v16 state extension without record flags. */
 static void strip_step_flags(unsigned char *bytes, size_t *length) {
+    for (size_t i = 0; i + 467u <= *length; ++i) {
+        if (memcmp(bytes + i, "OST1", 4) == 0 && bytes[i + 4] == 18u &&
+            bytes[i + 5] == 0u && bytes[i + 6] == 0xD3u && bytes[i + 7] == 1u) {
+            bytes[i + 4] = 17u;
+            bytes[i + 6] = 0xCFu;
+            memmove(bytes + i + 463u, bytes + i + 467u, *length - i - 467u);
+            *length -= 4u;
+            break;
+        }
+    }
     size_t found = *length;
     for (size_t i = 0; i + 455u <= *length; ++i)
         if (memcmp(bytes + i, "OST1", 4) == 0 && bytes[i + 4] == 16u &&
@@ -76,9 +86,12 @@ static void test_current_save_integrity(void) {
     test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
     saved.mode = STATE_HOLAMAP;
     saved.gold = 10;
+    saved.captive_party_order[0] = 2u;
+    saved.captive_party_order[2] = 0u;
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.gold == 10);
+    assert(memcmp(loaded.captive_party_order, saved.captive_party_order, 4) == 0);
     /* A changed gold value remains structurally valid. */
     FILE *f = fopen(save_path, "r+b");
     assert(f && fseek(f, 13 * 4, SEEK_SET) == 0 && fputc(11, f) == 11 && fclose(f) == 0);

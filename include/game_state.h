@@ -277,6 +277,7 @@ typedef struct {
 
     // UI state
     int         selected_droid;  // 0-3
+    uint8_t     captive_party_order[4]; /* CAPPO DS:8DBD, display slot to record. */
     bool        map_overlay;
     bool        paused;
 } GameState;

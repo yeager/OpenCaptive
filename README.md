@@ -68,6 +68,9 @@ floor changes. Hold an arrow to keep moving. Iris controls are clicked on
 the projected door. Press M to toggle the full-level map overlay. It shows
 visited cells only, unless the reveal-map option is enabled. The overlay is
 an OpenCaptive convenience.
+In the native droid panel, drag one droid tab onto another to swap their
+positions. The selected droid keeps its identity. Slot order is preserved
+in normal saves and portable cross-saves.
 The native dungeon tracks active play time at 60 ticks per second. Menus and
 pauses suspend the clock, and long host stalls are capped on resume. Movement
 cooldown advances with committed dungeon ticks, including during replay.
