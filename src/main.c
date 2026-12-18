@@ -2424,6 +2424,53 @@ static bool captive_leave_native_orbit(GameState *gs) {
     return true;
 }
 
+/* A reveal consumes a probe before the animation finishes. Verify its
+ * endpoint against the restored point table before accepting a save. */
+static bool captive_saved_reveal_valid(const GameState *gs) {
+    if (!gs || !gs->captive_saved_reveal.active) return gs != NULL;
+    if (!captive_navigation_points_valid || gs->mission_seed > UINT16_MAX) return false;
+    CaptiveNavigationPointSets points;
+    bool generated = gs->captive_navigation_snapshot.valid
+        ? captive_navigation_points_restore(&gs->captive_navigation_snapshot,
+            captive_navigation_displacements, &points)
+        : captive_navigation_points_generate((uint16_t)gs->mission_seed,
+            captive_navigation_displacements, &points);
+    uint8_t type;
+    uint16_t index, encoded;
+    if (!generated || !captive_navigation_reveal_target(&points,
+            gs->captive_discovery_mask, &type, &index, &encoded) || index != encoded)
+        return false;
+    CaptiveNavigationPoint target = points.reserved;
+    if (index && index <= CAPTIVE_NAVIGATION_POINT_A_COUNT)
+        target = points.set_a[index - 1u];
+    else if (index)
+        target = points.set_b[index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u];
+    return captive_navigation_reveal_matches_target(&gs->captive_saved_reveal,
+        (uint16_t)target.x, (uint16_t)target.y);
+}
+
+/* Keep the current session intact when a structurally valid save contains
+ * an inconsistent reveal trajectory. */
+static bool captive_load_game(GameState *gs, CreatureList *actors,
+    PuzzleList *level_puzzles, const char *path) {
+    GameState *loaded = malloc(sizeof(*loaded));
+    CreatureList *loaded_actors = malloc(sizeof(*loaded_actors));
+    PuzzleList *loaded_puzzles = malloc(sizeof(*loaded_puzzles));
+    if (loaded) loaded->config = gs->config;
+    bool ok = loaded && loaded_actors && loaded_puzzles &&
+        load_game(loaded, loaded_actors, loaded_puzzles, path) &&
+        captive_saved_reveal_valid(loaded);
+    if (ok) {
+        *gs = *loaded;
+        *actors = *loaded_actors;
+        *level_puzzles = *loaded_puzzles;
+    }
+    free(loaded);
+    free(loaded_actors);
+    free(loaded_puzzles);
+    return ok;
+}
+
 /* A returned holomap may still have the last generated level in memory.
  * A navigation save contains only the ship and roster, as on a fresh map. */
 static bool captive_save_holomap(const GameState *gs, const char *path) {
@@ -2490,7 +2537,7 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
     snapshot->captive_view_focused_discovery = saved_map->focused_discovery;
     CreatureList no_creatures = {0};
     PuzzleList no_puzzles = {0};
-    bool saved = save_game_with_thumbnail(snapshot, &no_creatures, &no_puzzles, path,
+    bool saved = captive_saved_reveal_valid(snapshot) && save_game_with_thumbnail(snapshot, &no_creatures, &no_puzzles, path,
         framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
     free(snapshot);
     return saved;
@@ -3384,7 +3431,7 @@ static void captive_navigation_quick_io(GameState *gs, CreatureList *creatures,
         ? save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
           captive_save_holomap(gs, path)
         : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
-          load_game(gs, creatures, puzzles, path);
+          captive_load_game(gs, creatures, puzzles, path);
     captive_finish_dialog_io(ok);
     if (ok && !saving)
         restore_loaded_game_presentation(gs, creatures, puzzles, automap);
@@ -3498,6 +3545,24 @@ static bool captive_check_probe_flight_save(const GameState *gs) {
         restored->captive_view_scale == captive_holamap.navigation.scale &&
         memcmp(restored->droids[2].items, gs->droids[2].items,
                sizeof(gs->droids[2].items)) == 0;
+    if (ok) {
+        /* A checksummed save with a displaced reveal must be rejected before
+         * it can replace the current session. */
+        GameState *damaged = malloc(sizeof(*damaged));
+        GameState *untouched = malloc(sizeof(*untouched));
+        ok = damaged && untouched;
+        if (ok) {
+            *damaged = *restored;
+            damaged->captive_saved_reveal.x ^= 0x10000u;
+            *untouched = *gs;
+            ok = !captive_saved_reveal_valid(damaged) &&
+                save_game(damaged, actors, puzzles, path) &&
+                !captive_load_game(untouched, actors, puzzles, path) &&
+                memcmp(untouched, gs, sizeof(*gs)) == 0;
+        }
+        free(damaged);
+        free(untouched);
+    }
     if (ok) {
         Holamap original_map = captive_holamap;
         Holamap original_destination = captive_reveal_destination;
@@ -9124,7 +9189,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             else
                 snprintf(leaf, sizeof(leaf), "opencaptive.sav");
             bool loaded = save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
-                load_game(gs, &creatures, &puzzles, path);
+                captive_load_game(gs, &creatures, &puzzles, path);
             captive_finish_dialog_io(loaded);
             if (!loaded) {
                 fprintf(stderr, "Could not load Captive save\n");
@@ -14755,7 +14820,7 @@ int main(int argc, char *argv[]) {
                             ? save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
                               captive_save_holomap(&gs, path)
                             : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
-                              load_game(&gs, &creatures, &puzzles, path);
+                              captive_load_game(&gs, &creatures, &puzzles, path);
                         captive_finish_dialog_io(ok);
                         if (ok && !saving) {
                             restore_loaded_game_presentation(&gs, &creatures, &puzzles, &automap_state);

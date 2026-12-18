@@ -32,6 +32,27 @@ void captive_navigation_reveal_start(CaptiveNavigationReveal *reveal,
     };
 }
 
+bool captive_navigation_reveal_matches_target(const CaptiveNavigationReveal *r,
+    uint16_t target_x, uint16_t target_y) {
+    if (!r || !r->active || r->remaining > 0x8000u) return false;
+    bool x_unit = r->step_x == 0x10000u || r->step_x == 0xffff0000u;
+    bool y_unit = r->step_y == 0x10000u || r->step_y == 0xffff0000u;
+    if ((!x_unit && !y_unit) ||
+        (r->step_x > 0x10000u && r->step_x < 0xffff0000u) ||
+        (r->step_y > 0x10000u && r->step_y < 0xffff0000u)) return false;
+    /* The original divides the minor-axis step with truncation. Project
+     * the remaining moves using word wrap; the major axis lands exactly,
+     * and the minor axis can retain less than half a unit of rounding. */
+    uint32_t end_x = r->x - r->step_x * (uint32_t)r->remaining;
+    uint32_t end_y = r->y - r->step_y * (uint32_t)r->remaining;
+    uint32_t dx = end_x - ((uint32_t)target_x << 16u);
+    uint32_t dy = end_y - ((uint32_t)target_y << 16u);
+    uint32_t ax = (dx & 0x80000000u) ? 0u - dx : dx;
+    uint32_t ay = (dy & 0x80000000u) ? 0u - dy : dy;
+    return (x_unit ? ax == 0u : ax <= 0x8000u) &&
+           (y_unit ? ay == 0u : ay <= 0x8000u);
+}
+
 bool captive_navigation_reveal_tick(CaptiveNavigationReveal *reveal) {
     if (!reveal || !reveal->active) return false;
     for (unsigned i = 0; i < 30u; ++i) {

@@ -51,6 +51,9 @@ typedef struct {
 void captive_navigation_reveal_start(CaptiveNavigationReveal *reveal,
     uint16_t start_x, uint16_t start_y, uint16_t target_x, uint16_t target_y);
 /* One original update performs up to 30 substeps. True signals completion. */
+/* Verify that the remaining interpolation reaches the selected world point. */
+bool captive_navigation_reveal_matches_target(const CaptiveNavigationReveal *reveal,
+    uint16_t target_x, uint16_t target_y);
 bool captive_navigation_reveal_tick(CaptiveNavigationReveal *reveal);
 /* CAPPO DCF7 projects the reveal's integer coordinates into map pixels. */
 bool captive_navigation_reveal_project(const CaptiveNavigationReveal *reveal,

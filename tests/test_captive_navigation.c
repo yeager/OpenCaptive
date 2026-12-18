@@ -30,6 +30,35 @@ static void test_reveal_interpolation(void) {
     assert(!captive_navigation_reveal_project(&r, 16u, 0u, 0u, 0u, 0u, &x, &y));
 }
 
+static void test_reveal_checkpoint_target(void) {
+    uint32_t random = 0x12345678u;
+    for (unsigned i = 0; i < 2048u; ++i) {
+        uint16_t words[4];
+        for (unsigned j = 0; j < 4u; ++j) {
+            random = random * 1664525u + 1013904223u;
+            words[j] = (uint16_t)(random >> 16u);
+        }
+        CaptiveNavigationReveal reveal;
+        captive_navigation_reveal_start(&reveal, words[0], words[1], words[2], words[3]);
+        assert(captive_navigation_reveal_matches_target(&reveal, words[2], words[3]));
+        for (unsigned tick = 0; tick < 3u && reveal.active; ++tick) {
+            (void)captive_navigation_reveal_tick(&reveal);
+            if (!reveal.active) break;
+            assert(captive_navigation_reveal_matches_target(&reveal, words[2], words[3]));
+            CaptiveNavigationReveal damaged = reveal;
+            damaged.x ^= 0x10000u;
+            assert(!captive_navigation_reveal_matches_target(&damaged, words[2], words[3]));
+            damaged = reveal;
+            damaged.step_x = 0x20000u;
+            assert(!captive_navigation_reveal_matches_target(&damaged, words[2], words[3]));
+        }
+    }
+    CaptiveNavigationReveal zero;
+    captive_navigation_reveal_start(&zero, 0u, 0u, 0u, 0u);
+    assert(captive_navigation_reveal_matches_target(&zero, 0u, 0u));
+    assert(!captive_navigation_reveal_matches_target(NULL, 0u, 0u));
+}
+
 static int reveal_project_stream(void) {
     unsigned x, y, scale, ox, oy, sx, sy;
     while (scanf("%u %u %u %u %u %u %u", &x, &y, &scale, &ox, &oy, &sx, &sy) == 7) {
@@ -1150,6 +1179,7 @@ int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "--reveal-target") == 0) return reveal_target_stream();
     if (argc == 2 && strcmp(argv[1], "--reveal-line") == 0) return reveal_line_stream();
     test_reveal_interpolation();
+    test_reveal_checkpoint_target();
     test_reveal_target();
     test_return_map_step();
     test_return_path_validation();

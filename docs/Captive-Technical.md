@@ -4197,3 +4197,9 @@ Flight checkpoint validation now recomputes the target heading during
 stationary turns and checks low-byte alignment during transit. This rejects
 corrupted turn targets before resuming a saved flight. Native sweeps for
 seeds 0 and 10 each verified 302 visits and 2,416 save checkpoints.
+
+Probe-reveal saves now validate the projected endpoint against the next
+local navigation target. The remaining interpolation is checked with DOS
+word wrapping and minor-axis rounding. A failed check leaves the current
+session intact. The SDL flow check also exercises a checksummed save with a
+displaced reveal trajectory.
