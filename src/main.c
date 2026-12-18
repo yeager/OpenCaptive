@@ -2534,6 +2534,8 @@ static bool captive_saved_reveal_valid(const GameState *gs) {
 
 /* Keep the current session intact when a structurally valid save contains
  * an inconsistent reveal trajectory. */
+static void captive_restore_route_index(GameState *gs);
+
 static bool captive_load_game(GameState *gs, CreatureList *actors,
     PuzzleList *level_puzzles, const char *path) {
     GameState *loaded = malloc(sizeof(*loaded));
@@ -2543,6 +2545,14 @@ static bool captive_load_game(GameState *gs, CreatureList *actors,
     bool ok = loaded && loaded_actors && loaded_puzzles &&
         load_game(loaded, loaded_actors, loaded_puzzles, path) &&
         captive_saved_reveal_valid(loaded);
+    if (ok && loaded->mode == STATE_GAME && loaded->captive_runtime_active) {
+        /* Resolve legacy route indices on the staged state. A bad route must
+         * leave the current game and its presentation available. */
+        uint16_t saved_route = loaded->captive_route_index;
+        captive_restore_route_index(loaded);
+        ok = (!saved_route || loaded->captive_route_index == saved_route) &&
+             captive_native_setup_route_valid(loaded);
+    }
     if (ok) {
         *gs = *loaded;
         *actors = *loaded_actors;
@@ -4407,7 +4417,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     *saved_puzzles = puzzles;
     *walk = *gs;
     unsigned steps = 0u, opened = 0u, replans = 0u, goal_wait_ticks = 0u;
-    unsigned step_saves = 0u;
+    unsigned step_saves = 0u, iris_openings = 0u, iris_corner_saves = 0u;
     bool every_step_save = live_walk && getenv("OPEN_CAPTIVE_VERIFY_EVERY_STEP_SAVE") != NULL;
     const char *step_save_dir = getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR");
     if (every_step_save && (!step_save_dir || !*step_save_dir)) {
@@ -4741,7 +4751,13 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                     ok = captive_iris_canvas_point(walk, x, y, sequence[i], &canvas_x, &canvas_y) &&
                         captive_native_iris_click(walk, canvas_x, canvas_y, x, y, sequence[i],
                                                   &accepted) && accepted;
+                    if (ok && every_step_save) {
+                        ok = captive_route_check_save_roundtrip(walk, &creatures, &puzzles,
+                                                                gs->captive_route_index);
+                        if (ok) ++iris_corner_saves;
+                    }
                 }
+                if (ok) ++iris_openings;
                 if (ok && live_walk) {
                     ok = captive_replay_setup_wait(walk, walk_bridge, &creatures, 1u);
                     if (ok && getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR")) {
@@ -4872,6 +4888,9 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     if (every_step_save && ok && step_saves == steps)
         printf("Native point %u step saves verified (%u steps)\n",
                gs->captive_route_index, step_saves);
+    if (every_step_save && ok && iris_corner_saves == iris_openings * 4u)
+        printf("Native point %u iris corner saves verified (%u openings, %u saves)\n",
+               gs->captive_route_index, iris_openings, iris_corner_saves);
     creatures = *saved_actors;
     puzzles = *saved_puzzles;
     free(walk_bridge);
@@ -5946,6 +5965,42 @@ static bool captive_route_check_save_roundtrip(
 
 /* Exercise the navigation save path after returning from a dungeon.
  * The caller restores the live diagnostic session after this check. */
+/* A structurally valid save can still contain an inconsistent route token.
+ * Loading it must not replace the game currently in memory. */
+static bool captive_check_invalid_route_load(const GameState *source) {
+    const char *directory = getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR");
+    if (!directory || !*directory) return true;
+    char path[SAVE_DIRECTORY_MAX + 64];
+    if (!save_path_for_write(directory, "route-invalid-load-check.sav", path, sizeof(path)))
+        return false;
+    FILE *reservation = fopen(path, "wbx");
+    if (!reservation) return false;
+    if (fclose(reservation) != 0) { remove(path); return false; }
+    GameState *invalid = malloc(sizeof(*invalid));
+    GameState *current = malloc(sizeof(*current));
+    CreatureList *actors = calloc(1u, sizeof(*actors));
+    PuzzleList *level_puzzles = calloc(1u, sizeof(*level_puzzles));
+    bool ok = invalid && current && actors && level_puzzles;
+    if (ok) {
+        *invalid = *source;
+        *current = *source;
+        invalid->captive_route_index = source->captive_route_index == 2u ? 3u : 2u;
+        invalid->captive_saved_orbit_valid = 0u;
+        ok = !captive_native_setup_route_valid(invalid) &&
+            save_game(invalid, &creatures, &puzzles, path) &&
+            load_game(invalid, actors, level_puzzles, path) &&
+            !captive_native_setup_route_valid(invalid);
+        memset(actors, 0, sizeof(*actors));
+        memset(level_puzzles, 0, sizeof(*level_puzzles));
+        ok = ok && !captive_load_game(current, actors, level_puzzles, path) &&
+             memcmp(current, source, sizeof(*current)) == 0 &&
+             actors->num_creatures == 0 && level_puzzles->num_puzzles == 0;
+    }
+    free(level_puzzles); free(actors); free(current); free(invalid);
+    if (remove(path) != 0) ok = false;
+    return ok;
+}
+
 static bool captive_route_check_orbit_roundtrip(GameState *orbit) {
     const char *directory = getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR");
     if (!directory || !directory[0]) return true;
@@ -7013,6 +7068,7 @@ static bool captive_check_first_base_walk(const GameState *gs,
                                           const PuzzleList *puzzles) {
     if (!gs || !actors || !puzzles || !captive_is_first_base_fixture(gs))
         return false;
+    if (!captive_check_invalid_route_load(gs)) return false;
     GameState *walk = malloc(sizeof(*walk));
     if (!walk) return false;
     /* A blocked native step must leave the party in place and explain why. */

@@ -2419,3 +2419,12 @@ temporary directory and verifies that the number of successful round trips
 matches the number of steps. This option also enables the setup and save
 checks. For local seed 2, route 30, all 53 setup steps passed. The separate
 sustained interior walk can still encounter a pending placement event.
+
+### Rejecting inconsistent dungeon routes on load
+
+The native load wrapper now resolves and validates a dungeon route on the
+staged state before replacing the current game. An explicit route index
+must remain valid; older saves without an index can still resolve it from
+the handoff. The first-base save audit writes a structurally valid save
+with an inconsistent route, confirms the file decodes, and checks that
+loading it leaves the current game and actor and puzzle lists unchanged.
