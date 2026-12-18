@@ -5592,3 +5592,7 @@ visited handoff and a save round trip at the second landing.
 Navigation checkpoints are now saved and loaded between seed advances in the
 route check. The check compares the retained route word, point table, ship
 position, heading and map view before continuing to the next landing.
+
+Failed setup handoffs now stop processing the old waypoint immediately.
+The first-base check verifies that an item on the waypoint remains there
+after a rejected handoff and that the party can retry from the waypoint.

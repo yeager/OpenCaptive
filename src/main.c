@@ -6187,6 +6187,33 @@ static bool captive_check_first_base_walk(const GameState *gs,
                         ok = !captive_native_advance_setup(next, &next_actors,
                             &next_puzzles, NULL) && memcmp(next, invalid, sizeof(*next)) == 0 &&
                             captive_input_reset_generation == input_generation;
+                        /* A failed live handoff must leave the old waypoint's
+                         * contents untouched until the transition succeeds. */
+                        GameState *attempt = malloc(sizeof(*attempt));
+                        bool handoff_step_tested = false;
+                        if (attempt) {
+                            static const int sx[4] = {0, 1, 0, -1}, sy[4] = {-1, 0, 1, 0};
+                            static const SDL_Keycode step_keys[4] = {SDLK_W, SDLK_E, SDLK_S, SDLK_Q};
+                            for (unsigned d = 0u; d < 4u && !handoff_step_tested; ++d) {
+                                *attempt = *invalid;
+                                int wx = attempt->party_x, wy = attempt->party_y;
+                                if (!game_state_move_party(attempt, sx[d], sy[d]) ||
+                                    attempt->party_x != wx + sx[d] || attempt->party_y != wy + sy[d] ||
+                                    !game_state_can_move_party(attempt, -sx[d], -sy[d])) continue;
+                                attempt->levels[0].cells[wy][wx].item_id = ITEM_ID_PLANET_PROBE;
+                                attempt->droids[attempt->selected_droid].items[9] = 0u;
+                                attempt->move_cooldown = 0u;
+                                unsigned direction = (d + 2u + 4u - (unsigned)attempt->party_dir) % 4u;
+                                SDL_Event step = {0};
+                                step.type = SDL_EVENT_KEY_DOWN;
+                                step.key.key = step_keys[direction];
+                                game_handle_input(attempt, &step, NULL);
+                                handoff_step_tested = game_state_captive_setup_pending(attempt) &&
+                                    attempt->levels[0].cells[wy][wx].item_id == ITEM_ID_PLANET_PROBE;
+                            }
+                            free(attempt);
+                        }
+                        ok = ok && handoff_step_tested;
                         /* A failed handoff must leave the party on the
                          * waypoint so Enter can retry it. */
                         static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
@@ -8556,6 +8583,9 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                     return;
                 captive_show_notice(_("Unable to load the next dungeon phase. Press Enter to retry."),
                          0xFFFFFF44);
+                /* The old map remains active for retry. Do not collect items
+                 * or trigger further cell effects at the handoff waypoint. */
+                return;
             }
             /* A teleporter may move the party while resolving the step.
              * All post-movement effects must use the actual landing cell,
