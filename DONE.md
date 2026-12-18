@@ -5584,3 +5584,7 @@ destination check discovers the destination through probes, advances the
 navigation seed, and verifies a subsequent flight, landing and save round trip
 using the retained point table. This exercises the handoff with a seeded
 diagnostic state.
+
+The route check now also advances the seed on an ordinary landing, returns
+through orbit to the holomap, and revisits the marked point. It checks the
+visited handoff and a save round trip at the second landing.

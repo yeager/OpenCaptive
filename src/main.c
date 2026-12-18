@@ -4350,6 +4350,47 @@ static bool captive_native_route_check(GameState *gs,
                             captive_route_check_save_roundtrip(&check->game, &check->actors,
                                 &check->puzzles, 1u);
                         if (!reserved_ok && landing_failure) failure = landing_failure;
+                        if (reserved_ok) {
+                            /* Complete another special return on an ordinary
+                             * route, then revisit the now-marked destination. */
+                            uint16_t next_seed = (uint16_t)(seed + 1u);
+                            bool reentered = false;
+                            check->game.captive_runtime.navigation_dirty = 0xffu;
+                            check->game.captive_runtime.special_counter = 40u;
+                            reserved_ok = check->game.captive_gm_cx == 2u &&
+                                captive_native_dispatch_special(&check->game, &check->actors,
+                                    &check->puzzles, &check->map, &reentered) && !reentered &&
+                                check->game.mission_seed == next_seed &&
+                                captive_holamap.seed == next_seed &&
+                                (captive_holamap.navigation_points.metadata_a[0].flags & 2u);
+                            check->game.mode = STATE_PAUSE;
+                            check->game.paused = true;
+                            reserved_ok = reserved_ok && captive_abandon_dungeon_to_orbit(&check->game) &&
+                                captive_leave_native_orbit(&check->game) &&
+                                holamap_focus_landing_route(&captive_holamap, 1u) &&
+                                captive_holamap_orbit(&check->game);
+                            ticks = 0u;
+                            while (reserved_ok && captive_native_flight.phase != 6u && ticks++ < 10000u)
+                                reserved_ok = captive_navigation_flight_update(&captive_native_flight,
+                                    captive_transit_tables.direction_thresholds,
+                                    captive_transit_tables.step_thresholds,
+                                    captive_transit_tables.orbit_table);
+                            if (reserved_ok && captive_native_flight.phase == 6u) {
+                                captive_native_publish_flight_position(&check->game);
+                                captive_native_flight_active = false;
+                                captive_orbit_arrived = true;
+                                check->game.mode = STATE_ORBIT;
+                                reserved_ok = holamap_focus_landing_route(&captive_holamap, 1u) &&
+                                    captive_native_land(&check->game, &check->map, &check->actors,
+                                        &check->puzzles, &landing_failure) &&
+                                    check->game.captive_gm_cx == 6u &&
+                                    check->game.captive_gm_dx == next_seed &&
+                                    captive_native_setup_route_valid(&check->game) &&
+                                    captive_route_check_save_roundtrip(&check->game, &check->actors,
+                                        &check->puzzles, 1u);
+                                if (!reserved_ok && landing_failure) failure = landing_failure;
+                            } else reserved_ok = false;
+                        }
                     } else reserved_ok = false;
                 }
             }
