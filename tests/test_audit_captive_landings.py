@@ -133,6 +133,19 @@ class LandingAuditTests(unittest.TestCase):
         self.assertEqual(wait, dict(x=45, y=11, goal_x=45, goal_y=11, code=160,
                                     flags=128, replans=257, tick=325))
 
+    def test_occupied_goal_is_reported_as_live_failure(self):
+        result = subprocess.CompletedProcess([], 1,
+            'Setup actor wait exhausted: x=45 y=11 goal_x=45 goal_y=11 '
+            'code=160 flags=128 replans=257 tick=325\n'
+            'Native point 7 route audit: static setup walk failed\n')
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',
+                '--explain-setup', '--json']), patch('subprocess.run', return_value=result), \
+             contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        outcomes = json.loads(output.getvalue())['seeds'][0]['outcomes']
+        self.assertEqual(outcomes, {'live setup goal occupied': [7]})
+
     def test_timeout_does_not_skip_later_routes(self):
         visited = []
 

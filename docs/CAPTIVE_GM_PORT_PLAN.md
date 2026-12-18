@@ -1835,3 +1835,9 @@ The pending-redraw comparison also covers the no-redraw map branches for
 low sources. Setup diagnostics report exhausted actor replans with the
 blocked cell and goal. In the two routes above, the actor occupied the
 setup goal itself after 257 replans.
+
+The audit now classifies occupied goals separately from unreachable terrain.
+An attempted native step onto an occupied setup goal displays a notice.
+The notice offers landing abandonment only when the orbit can be restored.
+The eight-seed landing audit with save checks verified 80 landing save/load
+round trips. Six marked routes still failed their setup checks.

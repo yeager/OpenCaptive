@@ -8793,6 +8793,13 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             sfx_play(&sfx, SFX_STEP);
         } else if (cell == CELL_DOOR_LOCKED) {
             sfx_play(&sfx, SFX_DOOR_LOCKED);
+        } else if (gs->game_type == GAME_CAPTIVE && !captive_live_session_active &&
+                   gs->captive_gm_cx == 2u &&
+                   nx == gs->captive_setup_x && ny == gs->captive_setup_y &&
+                   combat_cell_occupied(&creatures, gs->current_level, nx, ny)) {
+            captive_show_notice(captive_can_abandon_dungeon(gs)
+                ? _("Setup destination occupied. Wait or abandon landing from Pause.")
+                : _("Setup destination occupied."), 0xFFFFFF44);
         }
     }
 }

@@ -191,6 +191,11 @@ def audit_seed(args, seed):
                 reason = "audit process failed"
             elif args.check_return and f"Native point {index} return walk failed" in lines:
                 reason = "phase-three return walk failed"
+            elif args.check_setup and index in actor_waits:
+                wait = actor_waits[index]
+                reason = ("live setup goal occupied" if
+                          (wait["x"], wait["y"]) == (wait["goal_x"], wait["goal_y"])
+                          else "live setup path occupied")
             elif args.check_setup and any(
                 line.startswith("Native live walk stopped at (") and line.endswith("result 1")
                 for line in lines):
