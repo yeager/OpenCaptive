@@ -84,6 +84,10 @@ typedef struct {
 typedef struct {
     CaptiveNavigationLabelTables tables;
     CaptiveCappoNavigationGlyph glyphs[CAPTIVE_CAPPO_NAV_GLYPH_COUNT];
+    /* D21E coordinate labels use styles 2, 4 and 6. Style 4 is above. */
+    CaptiveCappoNavigationGlyph coordinate_glyphs[2][CAPTIVE_CAPPO_NAV_GLYPH_COUNT];
+    uint32_t coordinate_advance[3];
+    bool coordinate_valid;
     uint32_t advance[2];
     uint16_t center_scale[2];
     int16_t offset_y[2];

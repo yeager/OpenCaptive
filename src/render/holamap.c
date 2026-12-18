@@ -1,4 +1,5 @@
 #include "holamap.h"
+#include "captive_navigation_grid.h"
 #include "dos_vga_reference.h"
 #include "pl5_decoder.h"
 
@@ -6,8 +7,8 @@
 
 #define CAPPO_NAVIGATION_CURSOR_X 72u
 #define CAPPO_NAVIGATION_CURSOR_Y 56u
-#define CAPPO_NAVIGATION_WORK_LEFT 3
-#define CAPPO_NAVIGATION_WORK_TOP 35
+#define CAPPO_NAVIGATION_WORK_LEFT CAPTIVE_NAVIGATION_FRAME_LEFT
+#define CAPPO_NAVIGATION_WORK_TOP CAPTIVE_NAVIGATION_FRAME_TOP
 #define CAPPO_NAVIGATION_WORK_WIDTH 144u
 #define CAPPO_NAVIGATION_WORK_HEIGHT 112u
 
@@ -900,23 +901,24 @@ static void holamap_native_background(uint32_t *framebuffer, int width, int heig
     for (size_t i = 0; i < (size_t)width * (size_t)height; ++i)
         framebuffer[i] = 0xff000000u;
     const uint32_t border = 0xff405060u;
-    for (int x = 2; x <= 147; ++x) {
-        framebuffer[34 * width + x] = border;
-        framebuffer[147 * width + x] = border;
+    for (int x = CAPPO_NAVIGATION_WORK_LEFT - 1; x <= CAPPO_NAVIGATION_WORK_LEFT + 144; ++x) {
+        framebuffer[(CAPPO_NAVIGATION_WORK_TOP - 1) * width + x] = border;
+        framebuffer[(CAPPO_NAVIGATION_WORK_TOP + 112) * width + x] = border;
     }
-    for (int y = 35; y < 147; ++y) {
-        framebuffer[y * width + 2] = border;
-        framebuffer[y * width + 147] = border;
+    for (int y = CAPPO_NAVIGATION_WORK_TOP; y < CAPPO_NAVIGATION_WORK_TOP + 112; ++y) {
+        framebuffer[y * width + CAPPO_NAVIGATION_WORK_LEFT - 1] = border;
+        framebuffer[y * width + CAPPO_NAVIGATION_WORK_LEFT + 144] = border;
     }
 }
 
 static void holamap_native_cursor(uint32_t *framebuffer, int width) {
     const uint32_t cursor = 0xffffff44u;
     for (int d = 3; d <= 6; ++d) {
-        const int positions[4] = {91 * width + 75 - d, 91 * width + 75 + d,
-            (91 - d) * width + 75, (91 + d) * width + 75};
+        const int positions[4] = {(CAPPO_NAVIGATION_WORK_TOP + 56) * width + CAPPO_NAVIGATION_WORK_LEFT + 72 - d, (CAPPO_NAVIGATION_WORK_TOP + 56) * width + CAPPO_NAVIGATION_WORK_LEFT + 72 + d,
+            (CAPPO_NAVIGATION_WORK_TOP + 56 - d) * width + CAPPO_NAVIGATION_WORK_LEFT + 72, (CAPPO_NAVIGATION_WORK_TOP + 56 + d) * width + CAPPO_NAVIGATION_WORK_LEFT + 72};
         for (unsigned i = 0u; i < 4u; ++i)
-            if (framebuffer[positions[i]] == 0xff000000u)
+            if (framebuffer[positions[i]] == 0xff000000u ||
+                framebuffer[positions[i]] == pl5_default_palette[20])
                 framebuffer[positions[i]] = cursor;
     }
 }
@@ -1051,6 +1053,114 @@ static void holamap_draw_scale2_label(const Holamap *hm, uint32_t *framebuffer,
     }
 }
 
+/* Reference PNGs may contain the captured VGA color with display scaling. */
+static bool holamap_grid_color(uint32_t color) {
+    if (color == pl5_default_palette[20]) return true;
+    unsigned r = (color >> 16) & 255u;
+    unsigned g = (color >> 8) & 255u;
+    unsigned b = color & 255u;
+    return r >= 60u && r <= 145u && g >= 30u && g <= 100u &&
+           b >= 15u && b <= 65u && r > g && g > b;
+}
+
+/* D21E/D293 draw the four-digit navigation seed in the upper margin. */
+static void holamap_draw_coordinate_label(const Holamap *hm,
+    uint32_t *framebuffer, int width, int height) {
+    const CaptiveCappoNavigationLabels *labels = hm->navigation_labels;
+    if (hm->navigation.scale < 6u || hm->navigation.scale > 8u ||
+        !labels || !labels->coordinate_valid || hm->seed > UINT16_MAX)
+        return;
+    if (hm->reference_rgba && hm->navigation.scale == 8u &&
+        hm->navigation.x == 72u && hm->navigation.y == 56u && hm->seed == 0u)
+        return;
+    unsigned style = hm->navigation.scale - 6u;
+    int32_t shift = holamap_arithmetic_shift(-0x2e00, hm->navigation.scale);
+    uint16_t x = (uint16_t)(hm->navigation.x + shift);
+    uint16_t y = (uint16_t)(hm->navigation.y + shift);
+    uint32_t position = (uint32_t)x << 16u;
+    uint16_t value = (uint16_t)(hm->seed + 1u);
+    static const unsigned divisors[4] = {1000u, 100u, 10u, 1u};
+    const CaptiveCappoNavigationGlyph *glyphs = style == 0u
+        ? labels->coordinate_glyphs[0] : style == 1u
+        ? labels->glyphs : labels->coordinate_glyphs[1];
+    for (unsigned digit = 0; digit < 4u; ++digit) {
+        unsigned count = 0;
+        while (value < 0x8000u && value >= divisors[digit]) {
+            value = (uint16_t)(value - divisors[digit]);
+            ++count;
+        }
+        char ch = (char)(0x30u + count);
+        for (size_t i = 0; i < CAPTIVE_CAPPO_NAV_GLYPH_COUNT; ++i) {
+            const CaptiveCappoNavigationGlyph *glyph = &glyphs[i];
+            if (!glyph->valid || glyph->glyph != ch) continue;
+            uint16_t column = (uint16_t)(position >> 16u);
+            for (size_t p = 0; p < glyph->point_count; ++p)
+                holamap_draw_work_point(framebuffer, width, height,
+                    (uint16_t)(column + glyph->points[p].x),
+                    (uint16_t)(y + glyph->points[p].y), pl5_default_palette[17]);
+            break;
+        }
+        position += labels->coordinate_advance[style];
+    }
+}
+
+static void holamap_render_navigation_grid(const Holamap *hm,
+    uint32_t *framebuffer, int fb_width) {
+    if (hm->reference_rgba) {
+        /* Remove the opening D21E label before composing the current view.
+         * At scales 0 through 5 the original omits it entirely. */
+        if (hm->navigation.scale != 8u || hm->navigation.x != 72u ||
+            hm->navigation.y != 56u || hm->seed != 0u) {
+            for (int y = 62; y <= 66; ++y)
+                for (int x = 57; x <= 155; ++x) {
+                    size_t at = (size_t)y * (size_t)fb_width + (size_t)x;
+                    uint32_t color = framebuffer[at];
+                    unsigned red = (color >> 16) & 255u;
+                    unsigned green = (color >> 8) & 255u;
+                    unsigned blue = color & 255u;
+                    if (red >= 128u && red == green && green == blue)
+                        framebuffer[at] = pl5_default_palette[16];
+                }
+        }
+        /* The VGA screen contains static artwork beneath the navigation grid.
+         * Remove the opening grid at its original positions, preserving the
+         * surrounding artwork, then draw the grid for the current transform. */
+        uint32_t grid[CAPTIVE_NAVIGATION_GRID_WIDTH * CAPTIVE_NAVIGATION_GRID_HEIGHT] = {0};
+        captive_navigation_grid_draw(grid, CAPTIVE_NAVIGATION_GRID_WIDTH, 8u, 72u, 56u, 1u);
+        for (unsigned y = 0; y < CAPTIVE_NAVIGATION_GRID_HEIGHT; ++y)
+            for (unsigned x = 0; x < CAPTIVE_NAVIGATION_GRID_WIDTH; ++x) {
+                size_t at = (size_t)(y + CAPPO_NAVIGATION_WORK_TOP) * (size_t)fb_width +
+                            x + CAPPO_NAVIGATION_WORK_LEFT;
+                if (grid[y * CAPTIVE_NAVIGATION_GRID_WIDTH + x] &&
+                    holamap_grid_color(framebuffer[at]))
+                    framebuffer[at] = pl5_default_palette[16];
+            }
+    }
+    if (!hm->reference_rgba) {
+        captive_navigation_grid_draw(framebuffer + CAPPO_NAVIGATION_WORK_TOP * fb_width +
+                                    CAPPO_NAVIGATION_WORK_LEFT, (size_t)fb_width,
+                                    hm->navigation.scale, hm->navigation.x,
+                                    hm->navigation.y, pl5_default_palette[20]);
+        return;
+    }
+    uint32_t current[CAPTIVE_NAVIGATION_GRID_WIDTH * CAPTIVE_NAVIGATION_GRID_HEIGHT] = {0};
+    captive_navigation_grid_draw(current, CAPTIVE_NAVIGATION_GRID_WIDTH,
+        hm->navigation.scale, hm->navigation.x, hm->navigation.y, 1u);
+    for (unsigned y = 0; y < CAPTIVE_NAVIGATION_GRID_HEIGHT; ++y)
+        for (unsigned x = 0; x < CAPTIVE_NAVIGATION_GRID_WIDTH; ++x) {
+            if (!current[y * CAPTIVE_NAVIGATION_GRID_WIDTH + x]) continue;
+            size_t at = (size_t)(y + CAPPO_NAVIGATION_WORK_TOP) * (size_t)fb_width +
+                        x + CAPPO_NAVIGATION_WORK_LEFT;
+            /* The cursor and other overlays are above the grid. */
+            uint32_t color = framebuffer[at];
+            unsigned r = (color >> 16) & 255u;
+            unsigned g = (color >> 8) & 255u;
+            unsigned b = color & 255u;
+            if (r <= 24u && g <= 24u && b <= 24u)
+                framebuffer[at] = pl5_default_palette[20];
+        }
+}
+
 bool holamap_render_navigation_points(const Holamap *hm,
                                              uint32_t *framebuffer,
                                              int fb_width, int fb_height) {
@@ -1126,15 +1236,12 @@ bool holamap_render_navigation_points(const Holamap *hm,
     /* Scale 2 also supports D710's C444=0x1F label continuation.
      * The other supported symbol scales return before label drawing. */
     uint32_t point_colors[CAPTIVE_NAVIGATION_POINT_A_COUNT];
-    uint32_t source_colors[CAPTIVE_NAVIGATION_POINT_A_COUNT];
-    bool source_visible[CAPTIVE_NAVIGATION_POINT_A_COUNT];
     uint32_t fallback_color = 0;
     bool fallback_has_color = false;
     for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
         int x, y;
-        source_visible[i] = holamap_projected_pixel(&opening[i], &x, &y);
         point_colors[i] = 0;
-        if (!source_visible[i] || !hm->reference_rgba) continue;
+        if (!holamap_projected_pixel(&opening[i], &x, &y) || !hm->reference_rgba) continue;
         uint32_t color = holamap_reference_pixel(hm, x, y);
         /* Black is a valid VGA pixel. Keep it as a fallback when every
          * opening point is black, while preferring a visible color when
@@ -1146,7 +1253,6 @@ bool holamap_render_navigation_points(const Holamap *hm,
             fallback_has_color = true;
         }
     }
-    memcpy(source_colors, point_colors, sizeof(source_colors));
     /* The opening image supplies the erase colors. The point passes use
      * CAPPO's palette table independently of the pixels in that image. */
     bool source_palette = hm->navigation_labels &&
@@ -1174,44 +1280,21 @@ bool holamap_render_navigation_points(const Holamap *hm,
         holamap_native_background(framebuffer, fb_width, fb_height);
     }
 
-    /* Remove known opening points as a group. Adjacent points of the same
-     * color must not be mistaken for a label or UI detail. Read neighbors
-     * from the immutable reference so the result is independent of order. */
-    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
-        if (!source_visible[i] || !source_colors[i]) continue;
-        int x, y;
-        if (!holamap_projected_pixel(&opening[i], &x, &y)) continue;
-        bool removable = true;
-        for (int dy = -1; dy <= 1 && removable; ++dy) {
-            for (int dx = -1; dx <= 1; ++dx) {
-                if (dx == 0 && dy == 0) continue;
-                int nx = x + dx, ny = y + dy;
-                if (nx < 0 || nx >= fb_width || ny < 0 || ny >= fb_height)
-                    continue;
-                uint32_t neighbor = holamap_reference_pixel(hm, nx, ny);
-                if ((neighbor & 0x00FFFFFFu) == 0) continue;
-                bool another_point = false;
-                if (neighbor == source_colors[i]) {
-                    for (size_t j = 0; j < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++j) {
-                        int px, py;
-                        if (source_visible[j] && source_colors[j] == neighbor &&
-                            holamap_projected_pixel(&opening[j], &px, &py) &&
-                            px == nx && py == ny) {
-                            another_point = true;
-                            break;
-                        }
-                    }
-                }
-                if (!another_point) {
-                    removable = false;
-                    break;
-                }
-            }
+    /* Opening point callbacks plot at the projected origins. Clear their
+     * pixels before drawing the current grid and symbols. */
+    if (hm->reference_rgba) {
+        for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
+            int x, y;
+            if (!holamap_projected_pixel(&opening[i], &x, &y)) continue;
+            uint32_t color = holamap_reference_pixel(hm, x, y);
+            if ((!source_palette && color != pl5_default_palette[20]) ||
+                color == pl5_default_palette[17] || color == pl5_default_palette[31])
+                framebuffer[(size_t)y * (size_t)fb_width + (size_t)x] =
+                    pl5_default_palette[16];
         }
-        if (removable)
-            framebuffer[(size_t)y * (size_t)fb_width + (size_t)x] =
-                0xFF000000u;
     }
+    holamap_render_navigation_grid(hm, framebuffer, fb_width);
+    holamap_draw_coordinate_label(hm, framebuffer, fb_width, fb_height);
 
     for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
         uint32_t color = point_colors[i] ? point_colors[i] : fallback_color;
@@ -1442,15 +1525,30 @@ bool holamap_render_navigation_points(const Holamap *hm,
 static void holamap_render_native_points(const Holamap *hm, uint32_t *fb,
                                         int width, int height, bool preserve_frame) {
     if (width != DOS_VGA_FRAME_WIDTH || height != DOS_VGA_FRAME_HEIGHT) return;
+    if (!preserve_frame) holamap_native_background(fb, width, height);
     if (preserve_frame) {
-        /* The captured opening frame supplies the surrounding controls. Clear
-         * its map contents before projecting the current navigation state. */
-        for (int y = 35; y < 147; ++y)
-            for (int x = 3; x < 147; ++x)
-                fb[y * width + x] = 0xff000000u;
-    } else {
-        holamap_native_background(fb, width, height);
+        CaptiveDosNavigationMapPoint original[CAPTIVE_NAVIGATION_POINT_A_COUNT];
+        CaptiveDosNavigationScreenPoint projected[CAPTIVE_NAVIGATION_POINT_A_COUNT];
+        const CaptiveNavigationPointSets *reference = hm->reference_navigation_points_valid
+            ? &hm->reference_navigation_points : &hm->navigation_points;
+        CaptiveDosNavigationState opening = {.scale = 8u, .x = 72u, .y = 56u};
+        for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
+            original[i] = (CaptiveDosNavigationMapPoint){
+                .world_x = reference->set_a[i].x, .world_y = reference->set_a[i].y};
+        if (captive_dos_navigation_points_project(original,
+                CAPTIVE_NAVIGATION_POINT_A_COUNT, &opening, projected,
+                CAPTIVE_NAVIGATION_POINT_A_COUNT)) {
+            for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i) {
+                int x, y;
+                if (!holamap_projected_pixel(&projected[i], &x, &y)) continue;
+                uint32_t color = holamap_reference_pixel(hm, x, y);
+                if (color == pl5_default_palette[17] || color == pl5_default_palette[31])
+                    fb[y * width + x] = pl5_default_palette[16];
+            }
+        }
     }
+    holamap_render_navigation_grid(hm, fb, width);
+    holamap_draw_coordinate_label(hm, fb, width, height);
     if (hm->navigation.scale <= 8u) {
         /* Draw discovery markers last so coincident points cannot hide them. */
         for (unsigned pass = 0u; pass < 2u; ++pass)
@@ -1596,14 +1694,13 @@ bool holamap_render_cappo_points(const uint8_t *memory, size_t memory_size,
         return false;
 
     /* The recovered CAPPO work window is 144x112 inside a 160-byte row.
-     * The original blit starts at VGA frame coordinate (3,35); this is
-     * distinct from the larger mouse hit-test rectangle around the map. */
+     * The original blit starts at the navigation frame origin. */
     uint32_t original[DOS_VGA_FRAME_SIZE];
     if (!dos_vga_reference_decode(memory, memory_size, original,
                                   DOS_VGA_FRAME_SIZE))
         return false;
     memcpy(framebuffer, original, sizeof(original));
-    const int left = 3, top = 35;
+    const int left = CAPPO_NAVIGATION_WORK_LEFT, top = CAPPO_NAVIGATION_WORK_TOP;
     const size_t code_base = (size_t)cs_segment * 16U;
     if (code_base + 0x000AU >= memory_size) return false;
     bool planar_mode = memory[code_base + 0x000AU] != 0U;

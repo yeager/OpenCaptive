@@ -560,6 +560,23 @@ bool captive_cappo_navigation_labels_from_exe(
          * primitive and advances the row for each non-space character. */
         if (!captive_cappo_navigation_glyphs_from_exe(
                 packed_exe, packed_size, 4u, labels->glyphs)) ok = false;
+        labels->coordinate_valid = true;
+        for (size_t i = 0; i < 3u; ++i) {
+            size_t style = 2u + 2u * i;
+            size_t at = base + 0xC832u + 2u * style;
+            if (at + 4u > size) {
+                labels->coordinate_valid = false;
+                break;
+            }
+            labels->coordinate_advance[i] = read_u16(module + at) |
+                ((uint32_t)read_u16(module + at + 2u) << 16u);
+            if (!labels->coordinate_advance[i]) labels->coordinate_valid = false;
+        }
+        if (!captive_cappo_navigation_glyphs_from_exe(
+                packed_exe, packed_size, 2u, labels->coordinate_glyphs[0]) ||
+            !captive_cappo_navigation_glyphs_from_exe(
+                packed_exe, packed_size, 6u, labels->coordinate_glyphs[1]))
+            labels->coordinate_valid = false;
         labels->palette_index = (uint8_t)(module[0x10ADu + 0x18u] >> 4u);
         /* CF18 and CF08 select colors 0x11 and 0x14. The planar
          * color table supplies the low four bits of the holomap's

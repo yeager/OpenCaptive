@@ -1,3 +1,4 @@
+#include "captive_navigation_grid.h"
 #include "captive_cappo_navigation_data.h"
 #include "captive_dos_map.h"
 #include "captive_navigation_points.h"
@@ -51,10 +52,10 @@ static void report_map_translation(const uint8_t *opening, const uint8_t *panned
     for (int dy = -8; dy <= 8; ++dy) {
         for (int dx = -8; dx <= 8; ++dx) {
             size_t matches = 0u, pairs = 0u;
-            for (int y = 35; y < 147; ++y) {
-                for (int x = 3; x < 147; ++x) {
+            for (int y = CAPTIVE_NAVIGATION_FRAME_TOP; y < CAPTIVE_NAVIGATION_FRAME_TOP + 112; ++y) {
+                for (int x = CAPTIVE_NAVIGATION_FRAME_LEFT; x < CAPTIVE_NAVIGATION_FRAME_LEFT + 144; ++x) {
                     int ox = x - dx, oy = y - dy;
-                    if (ox < 3 || ox >= 147 || oy < 35 || oy >= 147) continue;
+                    if (ox < CAPTIVE_NAVIGATION_FRAME_LEFT || ox >= CAPTIVE_NAVIGATION_FRAME_LEFT + 144 || oy < CAPTIVE_NAVIGATION_FRAME_TOP || oy >= CAPTIVE_NAVIGATION_FRAME_TOP + 112) continue;
                     unsigned a = opening[DOS_VGA_FRAME_OFFSET +
                         (size_t)oy * DOS_VGA_FRAME_WIDTH + (size_t)ox] & 31u;
                     unsigned b = panned[DOS_VGA_FRAME_OFFSET +
@@ -79,10 +80,10 @@ static void report_map_translation(const uint8_t *opening, const uint8_t *panned
     }
     printf("Live map best translation=(%d,%d), matching nonblack pixels=%zu/%zu\n",
            best_dx, best_dy, best_matches, best_pairs);
-    int min_x = 147, min_y = 147, max_x = -1, max_y = -1;
+    int min_x = CAPTIVE_NAVIGATION_FRAME_LEFT + 144, min_y = CAPTIVE_NAVIGATION_FRAME_TOP + 112, max_x = -1, max_y = -1;
     size_t changed = 0u, transitions[32][32] = {{0}};
-    for (int y = 35; y < 147; ++y) {
-        for (int x = 3; x < 147; ++x) {
+    for (int y = CAPTIVE_NAVIGATION_FRAME_TOP; y < CAPTIVE_NAVIGATION_FRAME_TOP + 112; ++y) {
+        for (int x = CAPTIVE_NAVIGATION_FRAME_LEFT; x < CAPTIVE_NAVIGATION_FRAME_LEFT + 144; ++x) {
             size_t at = DOS_VGA_FRAME_OFFSET + (size_t)y * DOS_VGA_FRAME_WIDTH + (size_t)x;
             unsigned a = opening[at] & 31u, b = panned[at] & 31u;
             if ((pl5_default_palette[a] & 0x00FFFFFFu) ==
@@ -182,14 +183,14 @@ static int check_native_frame(const char *exe_path, const char *opening_path,
                 projected[i].y >= 112u) continue;
             ++visible;
             size_t at = DOS_VGA_FRAME_OFFSET +
-                (projected[i].y + 35u) * DOS_VGA_FRAME_WIDTH + projected[i].x + 3u;
+                (projected[i].y + CAPTIVE_NAVIGATION_FRAME_TOP) * DOS_VGA_FRAME_WIDTH + projected[i].x + CAPTIVE_NAVIGATION_FRAME_LEFT;
             if (pl5_default_palette[opening[at] & 31u] & 0x00ffffffu) ++nonblack;
         }
     }
     printf("Opening scale=%u offset=(%u,%u) seed=%u visible=%zu colored=%zu\n",
            opening_state.scale, opening_state.x, opening_state.y, seed, visible, nonblack);
     Holamap hm;
-    holamap_init(&hm, 1);
+    holamap_init(&hm, seed);
     holamap_set_reference_frame(&hm, rgba, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
     holamap_set_navigation_points(&hm, &points);
     holamap_set_eight_point_pattern(&hm, vectors);
@@ -237,6 +238,8 @@ static int check_native_frame(const char *exe_path, const char *opening_path,
         holamap_render(&hm, actual, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
     size_t differences = 0, original_changes = 0, native_changes = 0;
     size_t missed = 0, extra = 0;
+    size_t mismatch_colors[33][33] = {{0}};
+    int white_min_x = 320, white_min_y = 200, white_max_x = -1, white_max_y = -1;
     size_t original_palette[32] = {0};
     CaptiveDosNavigationMapPoint all_points[CAPTIVE_DOS_NAV_POINT_SET_B_COUNT +
                                           CAPTIVE_DOS_NAV_POINT_SET_A_COUNT];
@@ -253,21 +256,35 @@ static int check_native_frame(const char *exe_path, const char *opening_path,
         !captive_dos_navigation_points_project(all_points, origin_count, &state,
             new_origins, origin_count)) goto done;
     size_t old_distance[4] = {0}, new_distance[4] = {0};
-    for (int y = 35; y < 147; ++y)
-        for (int x = 3; x < 147; ++x) {
+    for (int y = CAPTIVE_NAVIGATION_FRAME_TOP; y < CAPTIVE_NAVIGATION_FRAME_TOP + 112; ++y)
+        for (int x = CAPTIVE_NAVIGATION_FRAME_LEFT; x < CAPTIVE_NAVIGATION_FRAME_LEFT + 144; ++x) {
             size_t i = (size_t)y * DOS_VGA_FRAME_WIDTH + (size_t)x;
             uint32_t before = pl5_default_palette[opening[DOS_VGA_FRAME_OFFSET + i] & 31u];
             if (expected[i] != before) {
                 ++original_changes;
                 unsigned index = dump[DOS_VGA_FRAME_OFFSET + i] & 31u;
                 ++original_palette[index];
-                unsigned old_d = nearest_projected_origin(old_origins, origin_count, x - 3, y - 35);
-                unsigned new_d = nearest_projected_origin(new_origins, origin_count, x - 3, y - 35);
+                unsigned old_d = nearest_projected_origin(old_origins, origin_count, x - CAPTIVE_NAVIGATION_FRAME_LEFT, y - CAPTIVE_NAVIGATION_FRAME_TOP);
+                unsigned new_d = nearest_projected_origin(new_origins, origin_count, x - CAPTIVE_NAVIGATION_FRAME_LEFT, y - CAPTIVE_NAVIGATION_FRAME_TOP);
                 ++old_distance[old_d <= 4 ? 0 : old_d <= 8 ? 1 : old_d <= 16 ? 2 : 3];
                 ++new_distance[new_d <= 4 ? 0 : new_d <= 8 ? 1 : new_d <= 16 ? 2 : 3];
             }
             if (actual[i] != before) ++native_changes;
             if (actual[i] != expected[i]) {
+                unsigned expected_index = dump[DOS_VGA_FRAME_OFFSET + i] & 31u;
+                unsigned actual_index = 32u;
+                for (unsigned c = 0; c < 32u; ++c)
+                    if (actual[i] == pl5_default_palette[c]) {
+                        actual_index = c;
+                        break;
+                    }
+                ++mismatch_colors[expected_index][actual_index];
+                if (expected_index == 16u && actual_index == 17u) {
+                    if (x < white_min_x) white_min_x = x;
+                    if (x > white_max_x) white_max_x = x;
+                    if (y < white_min_y) white_min_y = y;
+                    if (y > white_max_y) white_max_y = y;
+                }
                 ++differences;
                 if (actual[i] == before) ++missed;
                 if (expected[i] == before) ++extra;
@@ -279,6 +296,27 @@ static int check_native_frame(const char *exe_path, const char *opening_path,
     for (unsigned index = 0; index < 32; ++index)
         if (original_palette[index]) printf(" %u=%zu", index, original_palette[index]);
     putchar('\n');
+    if (getenv("CAPTIVE_NATIVE_STYLE_DIAGNOSTICS")) {
+        printf("Most frequent mismatches (expected/actual palette):");
+        for (unsigned rank = 0; rank < 6u; ++rank) {
+            size_t best = 0u;
+            unsigned expected_index = 0u, actual_index = 0u;
+            for (unsigned e = 0; e < 32u; ++e)
+                for (unsigned a = 0; a <= 32u; ++a)
+                    if (mismatch_colors[e][a] > best) {
+                        best = mismatch_colors[e][a];
+                        expected_index = e;
+                        actual_index = a;
+                    }
+            if (!best) break;
+            printf(" %u/%u=%zu", expected_index, actual_index, best);
+            mismatch_colors[expected_index][actual_index] = 0u;
+        }
+        putchar('\n');
+        if (white_max_x >= 0)
+            printf("Black/white mismatch bounds=(%d,%d)-(%d,%d)\n",
+                   white_min_x, white_min_y, white_max_x, white_max_y);
+    }
     printf("Changed pixel distance to origins (<=4/8/16/>16): old=%zu/%zu/%zu/%zu new=%zu/%zu/%zu/%zu\n",
            old_distance[0], old_distance[1], old_distance[2], old_distance[3],
            new_distance[0], new_distance[1], new_distance[2], new_distance[3]);
@@ -335,8 +373,8 @@ int main(int argc, char **argv) {
         int first_x = -1, first_y = -1;
         size_t shown = 0u;
         bool reported_draw_state = false;
-        for (int y = 35; y < 147; ++y) {
-            for (int x = 3; x < 147; ++x) {
+        for (int y = CAPTIVE_NAVIGATION_FRAME_TOP; y < CAPTIVE_NAVIGATION_FRAME_TOP + 112; ++y) {
+            for (int x = CAPTIVE_NAVIGATION_FRAME_LEFT; x < CAPTIVE_NAVIGATION_FRAME_LEFT + 144; ++x) {
                 size_t at = (size_t)y * DOS_VGA_FRAME_WIDTH + (size_t)x;
                 if (actual[at] == expected[at]) continue;
                 if (first_x < 0) { first_x = x; first_y = y; }
@@ -487,8 +525,8 @@ scale3_cleanup:
         if (!point->visible || point->x >= 144u || point->y >= 112u) continue;
         ++visible_points;
         uint32_t pixel = opening_pixels[
-            ((size_t)point->y + 35u) * DOS_VGA_FRAME_WIDTH +
-            (size_t)point->x + 3u];
+            ((size_t)point->y + CAPTIVE_NAVIGATION_FRAME_TOP) * DOS_VGA_FRAME_WIDTH +
+            (size_t)point->x + CAPTIVE_NAVIGATION_FRAME_LEFT];
         if ((pixel & 0x00FFFFFFu) != 0u) ++colored_source_points;
     }
 
@@ -509,14 +547,14 @@ scale3_cleanup:
         for (int x = 0; x < DOS_VGA_FRAME_WIDTH; ++x) {
             size_t i = (size_t)y * DOS_VGA_FRAME_WIDTH + (size_t)x;
             if (opening_pixels[i] != expected[i]) {
-                if (x >= 3 && x < 147 && y >= 35 && y < 147)
+                if (x >= CAPTIVE_NAVIGATION_FRAME_LEFT && x < CAPTIVE_NAVIGATION_FRAME_LEFT + 144 && y >= CAPTIVE_NAVIGATION_FRAME_TOP && y < CAPTIVE_NAVIGATION_FRAME_TOP + 112)
                     ++original_map_change;
                 else
                     ++original_outside_change;
             }
             if (opening_pixels[i] != actual[i]) ++native_changed;
             if (actual[i] == expected[i]) continue;
-            if (x >= 3 && x < 147 && y >= 35 && y < 147)
+            if (x >= CAPTIVE_NAVIGATION_FRAME_LEFT && x < CAPTIVE_NAVIGATION_FRAME_LEFT + 144 && y >= CAPTIVE_NAVIGATION_FRAME_TOP && y < CAPTIVE_NAVIGATION_FRAME_TOP + 112)
                 ++map_diff;
             else
                 ++outside_diff;

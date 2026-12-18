@@ -511,7 +511,7 @@ int main(void) {
         CAPTIVE_DOS_NAV_POINTS_A, composed, sizeof(composed)));
     assert(composed[58U * CAPTIVE_DOS_NAV_WORK_WIDTH + 72U] == 0x18);
 
-    /* D456 uses twenty (dx,dy) pairs and returns without a label at C444=97. */
+    /* D456 uses twenty (dx,dy) pairs. D710 returns for C444 > 0x95. */
     projection_state.scale = 4;
     put_word(memory, nav_base + 0xC444U, 0x97);
     put_word(memory, nav_base + CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_PATTERN_OFFSET, 2);
@@ -523,6 +523,10 @@ int main(void) {
     assert(composed[59U * CAPTIVE_DOS_NAV_WORK_WIDTH + 74U] == 0x18);
     assert(composed[58U * CAPTIVE_DOS_NAV_WORK_WIDTH + 72U] == 0);
     put_word(memory, nav_base + 0xC444U, 0x96);
+    assert(captive_dos_navigation_point_set_plot(
+        memory, 0x100000u, nav_ds, cs, &projection_state,
+        CAPTIVE_DOS_NAV_POINTS_A, composed, sizeof(composed)));
+    put_word(memory, nav_base + 0xC444U, 0x95);
     assert(!captive_dos_navigation_point_set_plot(
         memory, 0x100000u, nav_ds, cs, &projection_state,
         CAPTIVE_DOS_NAV_POINTS_A, composed, sizeof(composed)));

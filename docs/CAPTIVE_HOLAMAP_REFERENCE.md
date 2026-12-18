@@ -1360,3 +1360,39 @@ level when available. Selection information remains visible when the current
 flight route points elsewhere. Landing still requires a matching route.
 The map hides this information during probe placement and reveal animation.
 The native overlay placement is not yet verified against every original frame.
+
+### Native navigation grid
+
+The renderer removes the opening grid from the reference and draws the
+current grid before the point passes, preserving surrounding artwork. CAPPO's
+CDDB clear fills a 160-byte-stride buffer, and D036 draws the four edges and
+seven interior lines in each direction. The visible VGA origin is (32,55),
+confirmed against a local opening frame. The native grid reproduces the VGA branch's signed shifts,
+16-bit offsets, inclusive endpoints and D0BB boundary flags. The surrounding
+controls continue to use the optional local reference frame.
+
+To compare the grid independently, build a local shared library and run
+the instruction comparison with the local executable.
+
+```sh
+cc -std=c99 -O2 -shared -fPIC -Iinclude src/engine/captive_navigation_grid.c -o /tmp/opencaptive-grid.dylib
+python3 tools/verify_captive_navigation_grid.py /path/to/local/CAPPO.EXE /tmp/opencaptive-grid.dylib
+```
+
+This checks the visible 144×112 pixels at all nine scales and at additional
+offsets. The grid comparison does not establish full frame parity. Cursor,
+labels, other overlays and the surrounding controls still require separate
+verification. Original executable data and captures remain local.
+
+The visible origin is verified by comparing D036's grid with the local VGA
+opening frame. The old (3,35) assumption displaced point rendering and
+pointer input. The renderer and input now share (32,55). The grid is drawn
+over the static screen while preserving overlapping overlays. At scales
+0–5 the opening coordinate label is removed. At scales 6–8 D21E's label
+uses the local glyph tables and the current navigation seed and transform.
+
+A local centered-cursor sweep verified the grid against 469 emulated D036
+cases. One scale-4 frame matched the native composition across the visible
+map window. Other sampled frames still differed, including differences
+associated with the live pointer and overlays. Full parity across arbitrary
+views and seeds remains unverified.

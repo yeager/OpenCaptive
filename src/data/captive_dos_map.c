@@ -828,11 +828,8 @@ bool captive_dos_navigation_point_set_plot_covered(
                                continuation_limit <= 0x95U;
         bool symmetric_early_return = symmetric_symbol &&
                                       continuation_limit > 0x95U;
-        /* D456 enters D710 with BX=8. Its C442!=0 path only
-         * returns without a label when C444 is 0x97. */
-        if (callback == CAPTIVE_DOS_NAV_SYMMETRIC_SCALE4_CALLBACK)
-            symmetric_early_return = memory[continuation_mode_at] != 0U &&
-                                     continuation_limit == 0x97U;
+        /* D456 also enters D710 with BX=8. D710 returns immediately
+         * when C444 exceeds 0x95, before examining C442. */
         if ((callback == CAPTIVE_DOS_NAV_SYMMETRIC_POINT_CALLBACK &&
              !scale3_no_label && !symmetric_early_return) ||
             (callback == CAPTIVE_DOS_NAV_EIGHT_POINT_CALLBACK &&

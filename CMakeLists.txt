@@ -161,7 +161,7 @@ set(OPENCAPTIVE_SOURCES
     src/data/ctv_decoder.c
     src/render/renderer.c
     src/render/hud.c
-    src/render/holamap.c
+    src/render/holamap.c src/engine/captive_navigation_grid.c
     src/render/creature_sprite.c
     src/render/object_sprite.c
     src/engine/creature_stats.c
@@ -599,7 +599,7 @@ add_executable(test_holamap tests/test_holamap.c
     src/engine/captive_landing.c src/engine/captive_navigation.c
     src/data/captive_cappo_navigation_data.c src/data/sha256.c
     src/engine/captive_navigation_labels.c
-    src/render/holamap.c src/engine/captive_data.c
+    src/render/holamap.c src/engine/captive_navigation_grid.c src/engine/captive_data.c
     src/data/captive_dos_map.c src/data/dos_vga_reference.c
     src/data/pl5_decoder.c)
 target_include_directories(test_holamap PRIVATE ${CMAKE_SOURCE_DIR}/include)
@@ -612,7 +612,7 @@ add_executable(captive_holamap_pan_check
     tools/captive_holamap_pan_check.c
     src/engine/captive_navigation.c
     src/engine/captive_navigation_labels.c
-    src/render/holamap.c src/engine/captive_data.c
+    src/render/holamap.c src/engine/captive_navigation_grid.c src/engine/captive_data.c
     src/engine/captive_navigation_points.c
     src/data/captive_cappo_navigation_data.c src/data/captive_dos_map.c
     src/data/dos_vga_reference.c src/data/pl5_decoder.c src/data/sha256.c
@@ -624,7 +624,7 @@ add_executable(test_space_nav tests/test_space_nav.c
     src/engine/captive_navigation.c
     src/engine/captive_navigation_labels.c
     src/engine/captive_space_nav.c src/engine/captive_data.c
-    src/render/holamap.c src/data/captive_dos_map.c
+    src/render/holamap.c src/engine/captive_navigation_grid.c src/data/captive_dos_map.c
     src/data/dos_vga_reference.c src/data/pl5_decoder.c)
 target_include_directories(test_space_nav PRIVATE ${CMAKE_SOURCE_DIR}/include)
 if(NOT WIN32)

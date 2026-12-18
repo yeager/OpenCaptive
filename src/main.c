@@ -1,4 +1,5 @@
 #include "opencaptive.h"
+#include "captive_navigation_grid.h"
 #ifdef __APPLE__
 #include <TargetConditionals.h>
 #endif
@@ -520,8 +521,9 @@ static bool captive_flow_check_marker_picks(const Holamap *map) {
                 &projected, 1u)) return false;
         if (!projected.visible) continue;
         uint16_t picked;
-        if (!holamap_pick_landing_route(&view, 3 + projected.x, 35 + projected.y,
-                &picked) || !holamap_focus_landing_route(&view, picked) ||
+        if (!holamap_pick_landing_route(&view,
+                CAPTIVE_NAVIGATION_FRAME_LEFT + projected.x,
+                CAPTIVE_NAVIGATION_FRAME_TOP + projected.y, &picked) || !holamap_focus_landing_route(&view, picked) ||
             !holamap_landing_point_under_cursor(&view, picked)) return false;
         ++checked;
     }
@@ -3413,8 +3415,8 @@ static bool captive_native_drop_probe(GameState *gs, Holamap *map,
         target = a ? map->navigation_points.set_a[index] : map->navigation_points.set_b[index];
     }
     uint32_t scale = 1u << map->navigation.scale;
-    uint16_t start_x = (uint16_t)((uint32_t)(canvas_x - 3 - map->navigation.x) * scale);
-    uint16_t start_y = (uint16_t)((uint32_t)(canvas_y - 35 - map->navigation.y) * scale);
+    uint16_t start_x = (uint16_t)((uint32_t)(canvas_x - CAPTIVE_NAVIGATION_FRAME_LEFT - map->navigation.x) * scale);
+    uint16_t start_y = (uint16_t)((uint32_t)(canvas_y - CAPTIVE_NAVIGATION_FRAME_TOP - map->navigation.y) * scale);
     captive_navigation_reveal_start(&captive_native_reveal, start_x, start_y,
                                     (uint16_t)target.x, (uint16_t)target.y);
     captive_reveal_destination = candidate;
@@ -10239,7 +10241,7 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 141u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 141u && gs.mode == STATE_HOLAMAP) {
-                pushed = captive_flow_push_canvas_click(&renderer, 87.5f, 83.5f);
+                pushed = captive_flow_push_canvas_click(&renderer, 116.5f, 103.5f);
                 if (pushed) captive_flow_check_stage = 10u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 10u && gs.mode == STATE_HOLAMAP) {
@@ -10250,7 +10252,7 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
-                pushed = captive_flow_push_canvas_click(&renderer, 63.5f, 99.5f);
+                pushed = captive_flow_push_canvas_click(&renderer, 92.5f, 119.5f);
                 if (pushed) captive_flow_check_stage = 11u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 11u && gs.mode == STATE_HOLAMAP) {
@@ -10261,8 +10263,8 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
-                pushed = captive_flow_push_canvas_drag(&renderer, 80.5f, 90.5f,
-                                                        92.5f, 82.5f);
+                pushed = captive_flow_push_canvas_drag(&renderer, 109.5f, 110.5f,
+                                                        121.5f, 102.5f);
                 if (pushed) captive_flow_check_stage = 111u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 111u && gs.mode == STATE_HOLAMAP) {
@@ -10273,8 +10275,8 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
-                pushed = captive_flow_push_canvas_drag(&renderer, 92.5f, 82.5f,
-                                                        80.5f, 90.5f);
+                pushed = captive_flow_push_canvas_drag(&renderer, 121.5f, 102.5f,
+                                                        109.5f, 110.5f);
                 if (pushed) captive_flow_check_stage = 112u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 112u && gs.mode == STATE_HOLAMAP) {
@@ -10332,7 +10334,7 @@ int main(int argc, char *argv[]) {
                 captive_flow_saved_discovery = gs.captive_discovery_mask;
                 captive_flow_before_browse = captive_holamap;
                 captive_holamap.navigation_points_valid = false;
-                pushed = captive_flow_push_canvas_click(&renderer, 80.5f, 90.5f);
+                pushed = captive_flow_push_canvas_click(&renderer, 109.5f, 110.5f);
                 if (pushed) captive_flow_check_stage = 113u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 113u && gs.mode == STATE_HOLAMAP) {
@@ -10359,7 +10361,7 @@ int main(int argc, char *argv[]) {
                     running = false; exit_status = 1; break;
                 }
                 pushed = captive_flow_push_canvas_drag(&renderer, 160.5f, 182.5f,
-                                                        80.5f, 90.5f);
+                                                        109.5f, 110.5f);
                 if (pushed) captive_flow_check_stage = 114u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 114u && gs.mode == STATE_HOLAMAP) {
@@ -10456,7 +10458,7 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
-                if (!captive_native_drop_probe(&gs, &captive_holamap, 2u, 4u, 80, 90) ||
+                if (!captive_native_drop_probe(&gs, &captive_holamap, 2u, 4u, 109, 110) ||
                     captive_reveal_destination.discovery_mask != 0x07FFu ||
                     !captive_check_probe_flight_save(&gs)) {
                     fprintf(stderr, "Native reserved-point reveal failed\n");
@@ -10653,13 +10655,16 @@ int main(int argc, char *argv[]) {
                     CaptiveDosNavigationScreenPoint projected;
                     if (!captive_dos_navigation_points_project(&point, 1u,
                             &captive_holamap.navigation, &projected, 1u) || !projected.visible ||
-                        !holamap_pick_landing_route(&captive_holamap, 3 + projected.x,
-                            35 + projected.y, &captive_flow_expected_click)) {
+                        !holamap_pick_landing_route(&captive_holamap,
+                            CAPTIVE_NAVIGATION_FRAME_LEFT + projected.x,
+                            CAPTIVE_NAVIGATION_FRAME_TOP + projected.y,
+                            &captive_flow_expected_click)) {
                         fprintf(stderr, "Native route marker cannot be clicked\n");
                         running = false; exit_status = 1; break;
                     }
                     pushed = captive_flow_push_canvas_click(&renderer,
-                        3.5f + projected.x, 35.5f + projected.y);
+                        CAPTIVE_NAVIGATION_FRAME_LEFT + 0.5f + projected.x,
+                        CAPTIVE_NAVIGATION_FRAME_TOP + 0.5f + projected.y);
                     if (pushed) captive_flow_check_stage = 146u;
                     continue;
                 }
@@ -10828,7 +10833,7 @@ int main(int argc, char *argv[]) {
                 /* A stale drag can outlive a load in the same event batch. */
                 captive_flow_saved_navigation = captive_holamap.navigation;
                 SDL_Event release;
-                if (!holamap_drag_begin(&native_map_drag, 80, 90) ||
+                if (!holamap_drag_begin(&native_map_drag, 109, 110) ||
                     !captive_flow_canvas_button_event(&renderer, 110.5f, 110.5f,
                                                      SDL_BUTTON_LEFT, &release)) {
                     running = false; exit_status = 1; break;
@@ -11013,7 +11018,7 @@ int main(int argc, char *argv[]) {
                 }
                 printf("Native in-flight save/load restored the flight state\n");
                 captive_flow_cancel_generation = captive_input_reset_generation;
-                pushed = captive_flow_push_canvas_button(&renderer, 80.5f, 90.5f,
+                pushed = captive_flow_push_canvas_button(&renderer, 109.5f, 110.5f,
                                                         SDL_BUTTON_RIGHT);
                 if (pushed) captive_flow_check_stage = 20u;
             } else if (!captive_continue_check_requested &&
@@ -14391,8 +14396,8 @@ int main(int argc, char *argv[]) {
                             case SDLK_SPACE:
                                 if (!captive_live_session_active && !event.key.repeat &&
                                     captive_probe_droid >= 0) {
-                                    /* The fixed holomap cursor is at (75,91). */
-                                    captive_drop_selected_probe(&gs, 75, 91);
+                                    /* The fixed holomap cursor is at the map center. */
+                                    captive_drop_selected_probe(&gs, CAPTIVE_NAVIGATION_FRAME_LEFT + 72, CAPTIVE_NAVIGATION_FRAME_TOP + 56);
                                 }
                                 break;
                             case SDLK_KP_7:
