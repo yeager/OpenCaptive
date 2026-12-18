@@ -25,7 +25,7 @@ static bool path_join(const char *directory, const char *leaf,
 bool save_paths_init(char *directory, size_t capacity) {
     if (!directory || capacity == 0) return false;
     directory[0] = '\0';
-    const char *override = getenv("OPEN_CAPTIVE_SAVE_DIR");
+    const char *override = SDL_getenv_unsafe("OPEN_CAPTIVE_SAVE_DIR");
     if (override && override[0]) {
         size_t length = strlen(override);
         if (length >= capacity) {
@@ -67,7 +67,7 @@ bool save_path_for_read(const char *directory, const char *leaf,
     }
 
     /* An explicit save directory also isolates reads from legacy CWD files. */
-    const char *override = getenv("OPEN_CAPTIVE_SAVE_DIR");
+    const char *override = SDL_getenv_unsafe("OPEN_CAPTIVE_SAVE_DIR");
     if (directory && override && override[0] && strcmp(directory, override) == 0)
         return path_join(directory, leaf, path, capacity);
 
