@@ -4213,3 +4213,7 @@ Native navigation status now uses the left message panel for the selected
 planet and orbit coordinates and action. The action line remains clickable
 within that panel. The SDL flow check covers the panel bounds and both
 status-click transitions.
+
+A rejected native ORBIT request now explains how to select a discovered
+destination with Tab. Missing navigation data is reported separately. The
+SDL flow check exercises an invalid request at the initial map zoom.

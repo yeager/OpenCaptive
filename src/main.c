@@ -294,6 +294,7 @@ static uint64_t captive_dos_dump_mtime_ns;
 static bool captive_native_land(GameState *gs, Automap *automap_state,
                                 CreatureList *creatures,
                                 PuzzleList *puzzles, const char **failure);
+static bool captive_request_holamap_orbit(GameState *gs);
 static bool captive_native_request_land(GameState *gs, Automap *automap_state,
                                         CreatureList *creatures, PuzzleList *puzzles);
 static void game_handle_input(GameState *gs, const SDL_Event *event,
@@ -1410,7 +1411,7 @@ static bool captive_holamap_mouse_move(const OpenCaptiveRenderer *r,
             /* A flight command needs CAPPO's real destination and current
              * route state. A local cursor near a marker in a separate
              * checkpoint does not establish either. */
-            return captive_holamap_orbit(gs);
+            return captive_request_holamap_orbit(gs);
         case CAPTIVE_NAV_ACTION_LAND:
         case CAPTIVE_NAV_ACTION_NONE:
         default: return false;
@@ -2115,6 +2116,22 @@ static void captive_show_notice(const char *text, uint32_t color) {
     snprintf(captive_save_notice, sizeof(captive_save_notice), "%s", text);
     captive_save_notice_color = color;
     captive_save_notice_until = SDL_GetTicks() + 1800u;
+}
+
+/* User-facing orbit requests explain a rejected selection. Live CAPPO
+ * retains its own response and input handling. */
+static bool captive_request_holamap_orbit(GameState *gs) {
+    if (captive_holamap_orbit(gs)) return true;
+    if (!gs || captive_live_session_active) return false;
+    uint16_t route;
+    const char *message = !captive_transit_tables_valid ||
+        !captive_holamap.navigation_points_valid
+        ? _("Navigation data unavailable")
+        : !holamap_route_point_under_cursor(&captive_holamap, &route)
+            ? _("Select a discovered point with Tab")
+            : _("Could not start flight");
+    captive_show_notice(message, 0xFFFFFF44u);
+    return false;
 }
 
 /* Keep the movement prerequisite visible until the party can walk. This is
@@ -10898,6 +10915,17 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native help did not reset held input\n");
                     running = false; exit_status = 1; break;
                 }
+                const SDL_Keycode keys[] = {SDLK_O};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 142u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 142u && gs.mode == STATE_HOLAMAP) {
+                if (captive_native_flight_active ||
+                    strcmp(captive_save_notice, _("Select a discovered point with Tab")) != 0) {
+                    fprintf(stderr, "Invalid native orbit did not explain selection failure\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_save_notice_until = 0u;
                 pushed = captive_flow_push_canvas_click(&renderer, 116.5f, 103.5f);
                 if (pushed) captive_flow_check_stage = 10u;
             } else if (!captive_continue_check_requested &&
@@ -15415,11 +15443,12 @@ int main(int argc, char *argv[]) {
                                 }
                                 break;
                             case SDLK_KP_7:
-                                (void)captive_holamap_orbit(&gs);
+                                if (captive_live_session_active || !event.key.repeat)
+                                    (void)captive_request_holamap_orbit(&gs);
                                 break;
                             case SDLK_O:
                                 if (!captive_live_session_active && !event.key.repeat)
-                                    (void)captive_holamap_orbit(&gs);
+                                    (void)captive_request_holamap_orbit(&gs);
                                 break;
                             case SDLK_MINUS:
                                 if (captive_live_session_active)
@@ -17457,7 +17486,7 @@ int main(int argc, char *argv[]) {
              gs.mode == STATE_SPACE_FLIGHT || gs.mode == STATE_ORBIT ||
              gs.mode == STATE_PAUSE) &&
             SDL_GetTicks() < captive_save_notice_until) {
-            if (gs.mode == STATE_GAME)
+            if (gs.mode == STATE_GAME || gs.mode == STATE_HOLAMAP)
                 captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
                                             captive_save_notice, captive_save_notice_color);
             else
