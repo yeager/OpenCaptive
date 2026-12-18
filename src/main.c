@@ -4096,7 +4096,7 @@ static bool captive_check_interior_walk(const GameState *gs, const CreatureList 
 /* Report potential selector matches without assuming the live status of
  * individual droid records. This is diagnostic information only. */
 static void captive_trace_placement_selection(const GameState *gs,
-    const CaptivePlacementFailureSnapshot *snapshot) {
+    const CaptivePlacementFailureSnapshot *snapshot, CaptivePlacementDeferredReason reason) {
     if (!gs || !snapshot || !snapshot->valid || !captive_runtime_module ||
         !getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT")) return;
     const uint8_t *slot = snapshot->record;
@@ -4104,15 +4104,22 @@ static void captive_trace_placement_selection(const GameState *gs,
     unsigned index = 9u * (slot[5] >> 6u) + (slot[5] & 15u);
     if (table >= captive_runtime_module_size || index >= captive_runtime_module_size - table)
         return;
-    unsigned selector = captive_runtime_module[table + index] & 15u;
+    /* A moved slot reaches 4E76 with the low selector bits cleared.
+     * An unmoved slot already contains the table's new selector. */
+    unsigned selector = reason == CAPTIVE_PLACEMENT_REASON_DESTINATION_MARKER
+        ? 0u : captive_runtime_module[table + index] & 15u;
     uint8_t slots[4], matches;
     unsigned facing = captive_raw_direction(gs->party_dir);
     if (!captive_cappo_party_selection(captive_runtime_module, captive_runtime_module_size,
             facing, gs->captive_party_order, (uint8_t)selector, 0u, slots, &matches))
         return;
+    static const int dx[4] = {0, -1, 0, 1}, dy[4] = {-1, 0, 1, 0};
+    unsigned direction = slot[5] >> 6u;
+    bool at_target = gs->party_x == (int)slot[0] + dx[direction] &&
+                     gs->party_y == (int)slot[1] + dy[direction];
     fprintf(stderr, "Placement party selection: facing=%u selector=%u potential_mask=%u "
-            "at_source=%u\n", facing, selector, (unsigned)matches,
-            (unsigned)(gs->party_x == slot[0] && gs->party_y == slot[1]));
+            "at_source=%u at_target=%u\n", facing, selector, (unsigned)matches,
+            (unsigned)(gs->party_x == slot[0] && gs->party_y == slot[1]), (unsigned)at_target);
 }
 
 static bool captive_replay_setup_wait(GameState *walk, CaptiveDungeonBridge *bridge,
@@ -4138,7 +4145,8 @@ static bool captive_replay_setup_wait(GameState *walk, CaptiveDungeonBridge *bri
                         slot[0], slot[1], slot[2], slot[3], slot[5], slot[6],
                         event.placement_snapshot.map_cell, event.placement_snapshot.target_cell,
                         walk->party_x, walk->party_y);
-                captive_trace_placement_selection(walk, &event.placement_snapshot);
+                captive_trace_placement_selection(walk, &event.placement_snapshot,
+                                                  event.deferred_placement_reason);
             }
             return false;
         }
@@ -4381,7 +4389,8 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                         fprintf(stderr, "Pending placement pass at ring offset %zu (reason=%s)", at,
                             captive_cappo_placement_reason_name(event.deferred_placement_reason));
                         fputc('\n', stderr);
-                        captive_trace_placement_selection(walk, &event.placement_snapshot);
+                        captive_trace_placement_selection(walk, &event.placement_snapshot,
+                                                          event.deferred_placement_reason);
                         if (at + 8u <= sizeof(walk->captive_runtime.slots.slots)) {
                             const uint8_t *slot = walk->captive_runtime.slots.slots + at;
                             unsigned cell = 0xffu;
@@ -6292,7 +6301,8 @@ static bool captive_check_native_step(GameState *walk, int dx, int dy,
                         (unsigned)slot[6], (unsigned)event.placement_snapshot.map_cell,
                         walk->party_x, walk->party_y, (unsigned)slot[3],
                         (unsigned)event.placement_snapshot.target_cell);
-                captive_trace_placement_selection(walk, &event.placement_snapshot);
+                captive_trace_placement_selection(walk, &event.placement_snapshot,
+                                                  event.deferred_placement_reason);
             }
             return false;
         }

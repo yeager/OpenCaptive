@@ -2321,3 +2321,9 @@ and busy-word states. Selector checks at the party position use the current
 facing. A repeat of the 0–31 sweep still found eight unresolved routes,
 with the party on the affected cell or destination. Their remaining
 continuations require further verification.
+
+The placement trace now reports the selector actually passed to 8933h
+and whether the party occupies the target. For routes 10/42 and 24/57
+the moved slot uses selector zero and the party is at the target.
+The other six routes have the party at the source. Potential matches
+are reported without assuming that every record is active.
