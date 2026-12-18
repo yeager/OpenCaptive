@@ -2326,6 +2326,7 @@ static bool captive_leave_native_orbit(GameState *gs) {
     captive_isolated_orbit_available = false;
     captive_edge_recovery = false;
     gs->mode = STATE_HOLAMAP;
+    ++captive_input_reset_generation;
     return true;
 }
 
@@ -2426,6 +2427,7 @@ static bool captive_recover_isolated_landing(GameState *gs) {
         captive_holamap_reset(gs);
         gs->mode = STATE_HOLAMAP;
     }
+    ++captive_input_reset_generation;
     music_play_for_game(gs, MUSIC_HOLOMAP);
     return true;
 }
@@ -2524,6 +2526,8 @@ static bool captive_abandon_dungeon_to_orbit(GameState *gs) {
     captive_event_pause = false;
     gs->paused = false;
     gs->mode = STATE_ORBIT;
+    /* A held dungeon control must not become an orbit navigation input. */
+    ++captive_input_reset_generation;
     music_play_for_game(gs, MUSIC_HOLOMAP);
     return true;
 }
@@ -3279,6 +3283,9 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     captive_native_flight_active = false;
     captive_orbit_arrived = false;
     captive_event_pause = false;
+    /* Stop held map controls at the LAND boundary. The player can press
+     * movement again after releasing the navigation keys. */
+    ++captive_input_reset_generation;
     automap_restore_captive(automap_state, gs);
     puzzle_init(puzzles);
     music_play_for_game(gs, MUSIC_BASE);
@@ -6010,10 +6017,13 @@ static bool captive_native_additional_route_check(
         }
     }
     const char *failure = "no selectable landing cursor";
+    uint64_t input_generation = captive_input_reset_generation;
     if (!selected || !captive_native_land(gs, automap_state, creatures, puzzles, &failure)) {
         fprintf(stderr, "Native point %u landing: %s\n", index, failure);
         return captive_route_check_failure(index, failure);
     }
+    if (captive_input_reset_generation != input_generation + 1u)
+        return captive_route_check_failure(index, "landing input reset failed");
     CaptiveNavigationSurfaceSelection selection;
     CaptiveNavigationGmHandoff handoff;
     if (!captive_navigation_surface_selection((uint16_t)captive_holamap.seed,
