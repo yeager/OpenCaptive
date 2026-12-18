@@ -2130,3 +2130,10 @@ When the host clock moves backwards, the native tick and movement clocks
 reanchor their timestamps while retaining the partial simulation tick.
 Tests cover the next tick and movement cooldown after the reset. Elapsed
 time during a clock reset is discarded.
+
+### Held dungeon movement
+
+Held keyboard and mouse movement now becomes eligible again when the native
+movement cooldown expires. Blocked attempts retain a short retry delay.
+Turning retains its separate repeat timing. The initial mouse hold delay
+is unchanged.

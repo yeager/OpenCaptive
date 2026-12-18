@@ -94,6 +94,10 @@ SDL_Keycode captive_native_held_movement(const bool *state, int count) {
     return 0;
 }
 
+uint64_t captive_native_move_repeat_deadline(uint64_t now, uint32_t cooldown) {
+    return cooldown ? now : now + 75u;
+}
+
 void captive_native_due_keys(const bool *state, int count, uint64_t now,
     uint64_t turn_deadline, uint64_t move_deadline, uint32_t move_cooldown,
     SDL_Keycode keys[2]) {

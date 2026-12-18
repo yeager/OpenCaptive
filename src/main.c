@@ -13916,6 +13916,15 @@ int main(int argc, char *argv[]) {
                         /* Native dungeon input shares Captive's regular
                          * movement, interaction, save and load handlers. */
                         game_handle_input(&gs, &event, &automap_state);
+                        /* Successful steps are throttled by the committed
+                         * movement cooldown. Keep a held key ready as soon
+                         * as that cooldown expires. Failed attempts retain
+                         * the short retry delay. */
+                        if (event.type == SDL_EVENT_KEY_DOWN &&
+                            captive_native_movement_key(event.key.key) &&
+                            !captive_native_turn_key(event.key.key) &&
+                            gs.move_cooldown && gs.mode == STATE_GAME)
+                            native_keyboard_next_ms = SDL_GetTicks();
                     } else if (gs.game_type == GAME_LIBERATION) {
                         if (liberation_intro_active && event.type == SDL_EVENT_KEY_DOWN) {
                             liberation_intro_active = false;
@@ -15053,7 +15062,9 @@ int main(int argc, char *argv[]) {
                         replay_record_input(&replay, gs.tick, action, 0u);
                 }
                 game_handle_input(&gs, &control, &automap_state);
-                native_dungeon_next_ms = SDL_GetTicks() + 75u;
+                uint64_t now = SDL_GetTicks();
+                native_dungeon_next_ms = captive_native_move_repeat_deadline(
+                    now, gs.mode == STATE_GAME ? gs.move_cooldown : 0u);
             }
         }
 
@@ -15090,7 +15101,8 @@ int main(int argc, char *argv[]) {
                 }
                 game_handle_input(&gs, &control, &automap_state);
                 if (i == 0u) native_turn_next_ms = now + 75u;
-                else native_keyboard_next_ms = now + 75u;
+                else native_keyboard_next_ms = captive_native_move_repeat_deadline(
+                    now, gs.mode == STATE_GAME ? gs.move_cooldown : 0u);
             }
         }
 
