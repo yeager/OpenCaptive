@@ -1530,3 +1530,5 @@ With `--check-setup --check-saves`, the live setup walk checks a save
 round trip during iris animation and while standing on an open iris when
 those states occur. The audit reports these checkpoints separately. Save
 verification also compares both banks of position records, including flags.
+The subsequent runtime continuity check compares these records on every
+completed tick, up to 64 ticks or the first unsupported boundary.

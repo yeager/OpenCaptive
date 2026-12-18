@@ -5437,6 +5437,19 @@ static bool captive_route_actor_state_equal(const Creature *a, const Creature *b
         a->captive_group_instance == b->captive_group_instance;
 }
 
+static bool captive_route_step_records_equal(const CaptiveStepRecords *a,
+                                              const CaptiveStepRecords *b) {
+    if (a->valid != b->valid) return false;
+    for (unsigned bank = 0u; bank < 2u; ++bank) {
+        const CaptiveStepRecord *ra = bank ? a->code_50 : a->code_1b;
+        const CaptiveStepRecord *rb = bank ? b->code_50 : b->code_1b;
+        for (unsigned i = 0u; i < 4u; ++i)
+            if (ra[i].position != rb[i].position || ra[i].state != rb[i].state ||
+                ra[i].flags != rb[i].flags) return false;
+    }
+    return true;
+}
+
 /* Try each adjacent move on independent copies of both checkpoints. This
  * includes linked destinations and their occupancy guards. */
 static bool captive_route_check_move_continuity(const GameState *original,
@@ -5518,7 +5531,9 @@ static bool captive_route_check_runtime_continuity(const GameState *original,
                   sa.writes.rejected == sb.writes.rejected &&
                   (!sa.has_special || (sa.special.action == sb.special.action &&
                    sa.special.position == sb.special.position && sa.special.cell == sb.special.cell)))) &&
-                ca->num_creatures == cb->num_creatures;
+                ca->num_creatures == cb->num_creatures &&
+                captive_route_step_records_equal(&a->captive_step_records,
+                                                  &b->captive_step_records);
             uint8_t ea[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES], eb[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
             size_t na = captive_dungeon_runtime_encode(&a->captive_runtime, ea, sizeof(ea));
             size_t nb = captive_dungeon_runtime_encode(&b->captive_runtime, eb, sizeof(eb));
@@ -5608,16 +5623,8 @@ static bool captive_route_check_save_roundtrip(
             restored_puzzles->num_puzzles == puzzles->num_puzzles;
         if (!ok) fprintf(stderr, "Native point %u save header mismatch\n", index);
         if (ok) {
-            ok = restored->captive_step_records.valid == gs->captive_step_records.valid;
-            for (unsigned bank = 0u; ok && bank < 2u; ++bank) {
-                const CaptiveStepRecord *a = bank ? gs->captive_step_records.code_50 :
-                    gs->captive_step_records.code_1b;
-                const CaptiveStepRecord *b = bank ? restored->captive_step_records.code_50 :
-                    restored->captive_step_records.code_1b;
-                for (unsigned i = 0u; ok && i < 4u; ++i)
-                    ok = a[i].position == b[i].position && a[i].state == b[i].state &&
-                         a[i].flags == b[i].flags;
-            }
+            ok = captive_route_step_records_equal(&gs->captive_step_records,
+                                                   &restored->captive_step_records);
             if (!ok) fprintf(stderr, "Native point %u position records differ after load\n", index);
         }
         for (int y = 0; ok && y < MAP_HEIGHT; ++y)
