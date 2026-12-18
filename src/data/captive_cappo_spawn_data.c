@@ -52,12 +52,19 @@ CaptivePlacementExpiry captive_cappo_placement_expire_on_map(uint8_t record[8],
         static const int dy[4] = {-1, 0, 1, 0};
         int x = (int)record[0] + dx[direction];
         int y = (int)record[1] + dy[direction];
-        if (record[2] == 0x72u || x < 0 || x >= 64 || y < 0 || y >= 32)
+        if (record[2] == 0x70u || record[2] == 0x72u ||
+            x < 0 || x >= 64 || y < 0 || y >= 32)
             return CAPTIVE_PLACEMENT_DEFERRED;
         uint8_t destination = map[(size_t)y * 64u + (unsigned)x];
+        /* A marked destination reaches 4E76 after the position update.
+         * For these records its sign-bit branch returns without an effect.
+         * Other marked records still require the external continuation. */
+        if ((destination & 0x80u) &&
+            (record[2] <= 0x66u || !(record[3] & 0x80u)))
+            return CAPTIVE_PLACEMENT_DEFERRED;
         uint8_t status;
         uint16_t position = (uint16_t)(((unsigned)y << 8u) | (unsigned)x);
-        if ((destination & 0x80u) || !captive_spawn_step_status_mode(
+        if (!captive_spawn_step_status_mode(
                 map[(size_t)record[1] * 64u + record[0]], destination, (uint8_t)direction,
                 position, dungeon_mode, records, &status))
             return CAPTIVE_PLACEMENT_DEFERRED;

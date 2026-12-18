@@ -142,6 +142,20 @@ int main(void) {
         assert(captive_cappo_placement_expire_pass_on_map(&slots, 0u, &offset,
             module, table + 160u, map, sizeof(map), 3u, NULL));
         assert(map[254] == 0u && slots.slots[3] == 1u);
+        /* A marked destination can still advance when 4E76 returns
+         * immediately for the record's sign flag. */
+        const uint8_t marked[8] = {4, 3, 0x69, 0x80, 0, 0x42, 2, 0};
+        memcpy(record, marked, sizeof(record));
+        module[table + 11u] = 0x87u;
+        map[195] = 0xccu;
+        assert(captive_cappo_placement_expire_on_map(record, module, table + 160u,
+            map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_UPDATED);
+        assert(record[0] == 3u && record[3] == 0u && record[5] == 0x57u &&
+               record[6] == 1u && map[195] == 0xccu);
+        memcpy(record, marked, sizeof(record));
+        record[3] = 0u;
+        assert(captive_cappo_placement_expire_on_map(record, module, table + 160u,
+            map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_DEFERRED);
         free(module);
     }
     CaptiveCappoPlacementSlots ring = {0};

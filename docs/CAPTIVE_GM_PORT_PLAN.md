@@ -1672,3 +1672,10 @@ and clears expired map marks. Branches requiring an additional effect
 remain deferred. The local idle-countdown oracle compared 299,008
 synthetic cases, with sound and redraw calls intercepted at their boundaries.
 Save tests cover the reverse marker transition.
+
+Marked destination movement can now advance when the placement record's
+sign flag makes the 4E76 continuation return immediately. Other marked
+destinations still defer. The local CAPPO oracle matched 6,353 countdowns,
+including 4,242 moves, with no differences. The three previously stopped
+routes advance further before reaching another pending placement effect.
+The strict landing audit remains incomplete.

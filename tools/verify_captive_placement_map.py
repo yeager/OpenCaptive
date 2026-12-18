@@ -45,7 +45,8 @@ def main():
     movements = [0] * 4
     grid_end = 12000 + 4 * 128 * 3
     marker_end = grid_end + 2 * 256
-    for trial in range(marker_end + 2 * 256 * 3):
+    marked_end = marker_end + 2 * 256 * 3
+    for trial in range(marked_end + 3 * 4 * 128):
         record = bytearray((rng.randrange(1, 63), rng.randrange(1, 31), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256)))
@@ -60,12 +61,24 @@ def main():
             record[5] = (record[5] & 0x3F) | (direction << 6)
         elif trial >= marker_end:
             case = trial - marker_end
-            mode = 1 + case // 512
-            record[5] = case % 256
+            if trial < marked_end:
+                mode = 1 + case // 512
+                record[5] = case % 256
+            else:
+                case = trial - marked_end
+                mode = 1 + case // 512
+                direction = (case // 128) % 4
+                table = 0x0E3F * 16 + 0x9C0C
+                selector = next(i for i in range(16)
+                                if module[table + 9 * direction + i] & 0x80)
+                record[2], record[3], record[5], record[6] = (
+                    0x69, 0x80, (direction << 6) | selector, 2)
         direction = record[5] >> 6
         delta = (-64, -1, 64, 1)[direction]
         if 12000 <= trial < grid_end:
             grid[origin + delta] = (trial - 12000) % 128
+        elif trial >= marked_end:
+            grid[origin + delta] = 0x80 | ((trial - marked_end) % 128)
         elif trial >= marker_end:
             grid[origin + delta] = 0x3C + ((trial - marker_end) // 256 % 2)
         else:
