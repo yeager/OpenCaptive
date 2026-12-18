@@ -612,21 +612,11 @@ static MenuResult version_popup_start(StartMenu *menu) {
     return MENU_RESULT_START_LIBERATION;
 }
 
-static long save_file_mtime_fraction(const struct stat *st) {
-#if defined(__APPLE__)
-    return st->st_mtimespec.tv_nsec;
-#elif defined(_WIN32)
-    return 0;
-#else
-    return st->st_mtim.tv_nsec;
-#endif
-}
-
-static bool save_file_is_newer(const struct stat *candidate,
-                               const struct stat *previous) {
-    if (candidate->st_mtime != previous->st_mtime)
-        return candidate->st_mtime > previous->st_mtime;
-    return save_file_mtime_fraction(candidate) > save_file_mtime_fraction(previous);
+/* SDL exposes modification times at native filesystem precision, including
+ * Windows FILETIME's subsecond resolution. Saves in the same second must
+ * still be ordered by their actual write time. */
+static bool save_file_info(const char *path, SDL_PathInfo *info) {
+    return SDL_GetPathInfo(path, info) && info->type == SDL_PATHTYPE_FILE;
 }
 
 static void start_menu_scan_saves(StartMenu *menu, unsigned excluded) {
@@ -635,30 +625,30 @@ static void start_menu_scan_saves(StartMenu *menu, unsigned excluded) {
     ++save_preview_generation;
     menu->captive_save_exists = false;
     menu->captive_save_slot = -1;
-    struct stat newest = {0};
+    SDL_PathInfo newest = {0};
     for (int slot = 0; slot < 10; ++slot) {
         if (excluded & (1u << slot)) continue;
         char path[SAVE_DIRECTORY_MAX + 64];
-        struct stat st;
+        SDL_PathInfo info;
         char leaf[64];
         snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", slot);
         if (!save_path_for_read(menu->save_directory, leaf, path,
                                 sizeof(path))) continue;
-        if (stat(path, &st) == 0 && S_ISREG(st.st_mode) &&
-            (!menu->captive_save_exists || save_file_is_newer(&st, &newest)) &&
+        if (save_file_info(path, &info) &&
+            (!menu->captive_save_exists || info.modify_time > newest.modify_time) &&
             save_game_is_captive(path)) {
             menu->captive_save_slot = slot;
-            newest = st;
+            newest = info;
             menu->captive_save_exists = true;
         }
     }
     char path[SAVE_DIRECTORY_MAX + 64];
-    struct stat unnumbered;
+    SDL_PathInfo unnumbered;
     if (!(excluded & (1u << 10)) &&
         save_path_for_read(menu->save_directory, "opencaptive.sav", path,
                            sizeof(path)) &&
-        stat(path, &unnumbered) == 0 && S_ISREG(unnumbered.st_mode) &&
-        (!menu->captive_save_exists || save_file_is_newer(&unnumbered, &newest)) &&
+        save_file_info(path, &unnumbered) &&
+        (!menu->captive_save_exists || unnumbered.modify_time > newest.modify_time) &&
         save_game_is_captive(path)) {
         menu->captive_save_exists = true;
         menu->captive_save_slot = -1;

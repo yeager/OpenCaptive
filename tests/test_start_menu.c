@@ -10,7 +10,7 @@
 #ifdef _WIN32
 #include <direct.h>
 #include <io.h>
-#include <sys/utime.h>
+#include <windows.h>
 #include <fcntl.h>
 #define getcwd _getcwd
 #define chdir _chdir
@@ -22,10 +22,22 @@
 
 #ifdef _WIN32
 static int test_set_file_times(const char *path, const struct timespec times[2]) {
-    struct _utimbuf value;
-    value.actime = times[0].tv_sec;
-    value.modtime = times[1].tv_sec;
-    return _utime(path, &value);
+    HANDLE file = CreateFileA(path, FILE_WRITE_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) return -1;
+    FILETIME converted[2];
+    for (unsigned i = 0; i < 2; ++i) {
+        ULARGE_INTEGER ticks;
+        ticks.QuadPart = UINT64_C(116444736000000000) +
+            (uint64_t)times[i].tv_sec * UINT64_C(10000000) +
+            (uint64_t)times[i].tv_nsec / 100u;
+        converted[i].dwLowDateTime = ticks.LowPart;
+        converted[i].dwHighDateTime = ticks.HighPart;
+    }
+    BOOL ok = SetFileTime(file, NULL, &converted[0], &converted[1]);
+    CloseHandle(file);
+    return ok ? 0 : -1;
 }
 static int test_truncate_file(const char *path, long size) {
     int fd = _open(path, _O_RDWR | _O_BINARY);
@@ -364,11 +376,7 @@ int main(void) {
         {.tv_sec = 100, .tv_nsec = 100}, {.tv_sec = 100, .tv_nsec = 100}
     };
     const struct timespec slot5_times[2] = {
-#ifdef _WIN32
-        {.tv_sec = 101, .tv_nsec = 0}, {.tv_sec = 101, .tv_nsec = 0}
-#else
         {.tv_sec = 100, .tv_nsec = 900}, {.tv_sec = 100, .tv_nsec = 900}
-#endif
     };
     const struct timespec invalid_slot_times[2] = {
         {.tv_sec = 300, .tv_nsec = 0}, {.tv_sec = 300, .tv_nsec = 0}

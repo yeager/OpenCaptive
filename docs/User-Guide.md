@@ -146,8 +146,9 @@ The start menu uses a 9-item card layout:
 ### Continue row
 
 Appears when a valid save exists. Captive Continue selects the newest valid
-numbered or unnumbered Captive save. F5 and F9 then use the selected save
-target. With multiple quicksave slots enabled, F6 cycles to the next slot.
+numbered or unnumbered Captive save. The selection uses the filesystem
+modification time, including subsecond precision where available. F5 and F9
+then use the selected save target. With multiple quicksave slots enabled, F6 cycles to the next slot.
 
 New saves are stored in the operating system's per-user OpenCaptive data
 directory. Existing saves in the launch working directory remain available and
