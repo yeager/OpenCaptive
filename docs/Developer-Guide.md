@@ -23,6 +23,16 @@ Always test both Debug and Release configurations. Test targets compile with ass
 ctest --test-dir build -j4 --output-on-failure
 ```
 
+The macOS build workflow also runs the test suite with address and
+undefined-behavior sanitizers. To reproduce that check locally
+
+```bash
+cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug \
+  -DCMAKE_C_COMPILER=clang -DOPENCAPTIVE_SANITIZERS=ON
+cmake --build build-sanitize -j4
+UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build-sanitize -j4 --output-on-failure
+```
+
 - 60 tests covering decoders, game logic, rendering, combat, save/load, localization catalogs, and release metadata.
 - Some viewport tests require original game data files and will fail or timeout without them.
 - Run a subset with `-R <pattern>`:
