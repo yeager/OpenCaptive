@@ -767,23 +767,6 @@ add_executable(test_liberation_city_text tests/test_liberation_city_text.c
 target_include_directories(test_liberation_city_text PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME liberation_city_text COMMAND test_liberation_city_text)
 
-# The tests use assert() for both execution and verification.  Release builds
-# define NDEBUG, which would otherwise turn those test expressions into no-ops.
-function(opencaptive_enable_test_assertions target)
-    if(MSVC)
-        target_compile_options(${target} PRIVATE /UNDEBUG)
-    else()
-        target_compile_options(${target} PRIVATE -UNDEBUG)
-    endif()
-endfunction()
-
-get_property(opencaptive_directory_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
-foreach(test_target IN LISTS opencaptive_directory_targets)
-    if(test_target MATCHES "^test_")
-        opencaptive_enable_test_assertions(${test_target})
-    endif()
-endforeach()
-
 # --- Tools ---
 
 add_executable(pl5_to_bmp
@@ -1066,3 +1049,20 @@ add_executable(test_captive_password tests/test_captive_password.c src/data/capt
     src/engine/captive_password_dialog.c)
 target_include_directories(test_captive_password PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME captive_password COMMAND test_captive_password)
+
+# The tests use assert() for both execution and verification.  Release builds
+# define NDEBUG, which would otherwise turn those test expressions into no-ops.
+function(opencaptive_enable_test_assertions target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /UNDEBUG)
+    else()
+        target_compile_options(${target} PRIVATE -UNDEBUG)
+    endif()
+endfunction()
+
+get_property(opencaptive_directory_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(test_target IN LISTS opencaptive_directory_targets)
+    if(test_target MATCHES "^test_")
+        opencaptive_enable_test_assertions(${test_target})
+    endif()
+endforeach()

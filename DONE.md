@@ -5456,3 +5456,7 @@ graph in the original and native implementations, with two minimum blocked
 steps to the setup waypoint in each. This remains a failed live setup check.
 Seeds 0, 42 and 100 each passed all ten marked Mission 0001 landing checks,
 including saves, setup and return or direct edge recovery.
+
+Release test assertions are now enabled after all test targets are defined.
+A fresh Release build exposed a hang in the dungeon runtime test when its
+assertions were compiled out. All 87 tests passed with assertions enabled.
