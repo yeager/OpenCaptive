@@ -11420,7 +11420,9 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 310u &&
                        native_navigation_focus_lost) {
                 if (captive_disk_dialog.open || gs.mode != STATE_PAUSE || !gs.paused ||
-                    gs.tick != captive_flow_focus_tick) {
+                    gs.tick != captive_flow_focus_tick || !native_wait_for_key_release ||
+                    native_pan_held != CAPTIVE_NAV_ACTION_NONE ||
+                    native_dungeon_held != CAPTIVE_NAV_ACTION_NONE) {
                     fprintf(stderr, "Native pause dialog focus cancellation failed\n");
                     running = false; exit_status = 1; break;
                 }
@@ -12373,7 +12375,10 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 210u && native_navigation_focus_lost) {
                 if (captive_disk_dialog.open || captive_disk_dialog.confirm_overwrite ||
-                    gs.mode != STATE_PAUSE || !gs.paused) {
+                    gs.mode != STATE_PAUSE || !gs.paused || !native_wait_for_key_release ||
+                    native_map_drag.active || captive_probe_dragging ||
+                    native_pan_held != CAPTIVE_NAV_ACTION_NONE ||
+                    native_dungeon_held != CAPTIVE_NAV_ACTION_NONE) {
                     fprintf(stderr, "Native disk focus cancellation failed\n");
                     running = false; exit_status = 1; break;
                 }
@@ -12979,6 +12984,7 @@ int main(int argc, char *argv[]) {
             if (native_input_generation != captive_input_reset_generation) {
                 native_input_generation = captive_input_reset_generation;
                 native_map_drag.active = false;
+                captive_probe_dragging = false;
                 native_droid_drag_slot = -1;
                 native_pan_held = CAPTIVE_NAV_ACTION_NONE;
                 native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
@@ -13044,6 +13050,14 @@ int main(int argc, char *argv[]) {
                 event.type == SDL_EVENT_WINDOW_MINIMIZED) {
                 native_droid_drag_slot = -1;
                 captive_probe_dragging = false;
+                if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active) {
+                    /* Minimized windows may retain keyboard focus on some
+                     * hosts. Never repeat a control across that boundary. */
+                    native_map_drag.active = false;
+                    native_pan_held = CAPTIVE_NAV_ACTION_NONE;
+                    native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
+                    native_wait_for_key_release = true;
+                }
             }
             if (gs.mode != STATE_HOLAMAP || captive_probe_droid < 0 ||
                 event.type == SDL_EVENT_KEY_DOWN)
@@ -14943,7 +14957,7 @@ int main(int argc, char *argv[]) {
         if (native_input_generation != captive_input_reset_generation) {
             native_input_generation = captive_input_reset_generation;
             native_map_drag.active = false;
-                captive_probe_dragging = false;
+            captive_probe_dragging = false;
             native_droid_drag_slot = -1;
             native_pan_held = CAPTIVE_NAV_ACTION_NONE;
             native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
@@ -14952,7 +14966,8 @@ int main(int argc, char *argv[]) {
             native_turn_next_ms = 0u;
             native_wait_for_key_release = true;
         }
-        if (native_wait_for_key_release) {
+        if (native_wait_for_key_release && !native_navigation_focus_lost &&
+            !native_navigation_minimized) {
             int key_count = 0;
             const bool *keys = SDL_GetKeyboardState(&key_count);
             if (!captive_native_held_movement(keys, key_count) &&
@@ -14993,6 +15008,7 @@ int main(int argc, char *argv[]) {
             (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT ||
              gs.mode == STATE_SPACE_FLIGHT) &&
             !native_wait_for_key_release &&
+            !native_navigation_focus_lost && !native_navigation_minimized &&
             !gs.paused && !captive_disk_dialog.open && !runtime_popup.open &&
             native_pan_held == CAPTIVE_NAV_ACTION_NONE &&
             SDL_GetKeyboardFocus() == renderer.window &&
@@ -15038,6 +15054,7 @@ int main(int argc, char *argv[]) {
 
         if (gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME &&
             !native_wait_for_key_release &&
+            !native_navigation_focus_lost && !native_navigation_minimized &&
             !gs.paused && !captive_live_session_active && !runtime_popup.open &&
             captive_password_dialog.result != CAPTIVE_DIALOG_OPEN &&
             !custom.replay_playback &&

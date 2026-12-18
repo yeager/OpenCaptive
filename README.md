@@ -50,6 +50,8 @@ Press H in the native holomap or orbit view for controls. Press any key to
 return to the same view.
 The native dungeon pauses when the game window loses focus or is minimized.
 Resume from the pause menu after returning to the window.
+Held navigation controls and unfinished map drags are released on focus loss
+or minimization. Release held movement keys before resuming navigation.
 Native flight advances at the measured 74 ms cadence. After a long host stall,
 it discards excess pending ticks to keep the interface responsive.
 Press P in the native holomap to select a carried planet probe, then
