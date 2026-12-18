@@ -474,6 +474,8 @@ bool holamap_focus_landing_route(Holamap *hm, uint16_t point_index) {
                 candidate.navigation_points.reserved.y, &candidate.navigation.y) ||
             !holamap_lookup_point(&candidate, &resolved) || resolved)
             return false;
+        if (candidate.flight_target_index != point_index)
+            candidate.flight_target_index = UINT16_MAX;
         *hm = candidate;
         return true;
     }
@@ -513,6 +515,10 @@ bool holamap_focus_landing_route(Holamap *hm, uint16_t point_index) {
                 candidate.navigation.x = cx;
                 candidate.navigation.y = cy;
                 if (holamap_landing_point_under_cursor(&candidate, point_index)) {
+                    /* A newly focused point must not display the old flight
+                     * target. Refocusing the current target keeps it visible. */
+                    if (candidate.flight_target_index != point_index)
+                        candidate.flight_target_index = UINT16_MAX;
                     *hm = candidate;
                     return true;
                 }

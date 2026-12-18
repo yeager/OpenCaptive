@@ -5531,3 +5531,7 @@ the dialog before saving and loading.
 Closing or cancelling a disk dialog now reanchors native simulation and flight
 clocks immediately. The SDL flow checks a stale flight timestamp on dialog
 close, covering host suspension between simulation frames.
+
+Focusing a different holomap landing point now clears the previous displayed
+flight target. Refocusing the same point retains it. Tests cover both and
+rejected focus requests.

@@ -564,6 +564,10 @@ static void test_browse_discovered_routes(void) {
         .marker_x = 15, .marker_y = 15, .type = 2};
     holamap_set_navigation_points(&hm, &points);
     holamap_set_discovery_mask(&hm, 3u);
+    hm.flight_target_index = 1u;
+    assert(holamap_focus_landing_route(&hm, 1u) && hm.flight_target_index == 1u);
+    assert(!holamap_focus_landing_route(&hm, 150u) && hm.flight_target_index == 1u);
+    assert(holamap_focus_landing_route(&hm, 51u) && hm.flight_target_index == UINT16_MAX);
     uint16_t index = 0u;
     assert(holamap_focus_next_route(&hm, 0u, false, &index) && index == 1u);
     assert(holamap_landing_point_under_cursor(&hm, index));
