@@ -9232,6 +9232,9 @@ int main(int argc, char *argv[]) {
     uint16_t captive_flow_retarget_game_mask = 0u;
     bool captive_flow_focus_checked = false;
     uint32_t captive_flow_focus_tick = 0u;
+    int captive_flow_pause_saved_dir = 0;
+    int captive_flow_pause_saved_slot = -1;
+    int captive_flow_pause_previous_slot = -1;
     uint16_t captive_flow_expected_browse = 0u;
     uint16_t captive_flow_expected_click = 0u;
     bool captive_flow_click_checked = false;
@@ -10546,21 +10549,57 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 231u &&
                        captive_disk_dialog.open) {
                 if (!captive_disk_dialog.saving || !gs.paused) { running = false; exit_status = 1; break; }
-                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                /* Never overwrite an existing save during the flow check. */
+                int slot = 0;
+                for (; slot < 10; ++slot) {
+                    captive_disk_select_slot(slot);
+                    if (!captive_disk_dialog.slot_exists) break;
+                }
+                if (slot == 10) {
+                    fprintf(stderr, "Native pause check needs a free save slot\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_pause_previous_slot = quicksave_slot;
+                captive_flow_pause_saved_slot = slot;
+                captive_flow_pause_saved_dir = gs.party_dir;
+                const SDL_Keycode keys[] = {SDLK_RETURN};
                 pushed = captive_flow_push_keys(keys, 1u);
-                if (pushed) captive_flow_check_stage = 232u;
-            } else if (!captive_continue_check_requested && captive_flow_check_stage == 232u &&
+                if (pushed) captive_flow_check_stage = 300u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 300u &&
                        !captive_disk_dialog.open && gs.mode == STATE_PAUSE) {
-                if (!gs.paused) { running = false; exit_status = 1; break; }
+                char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+                snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", captive_flow_pause_saved_slot);
+                if (!gs.paused || quicksave_slot != captive_flow_pause_saved_slot ||
+                    !save_path_for_read(app_save_directory, leaf, path, sizeof(path)) ||
+                    !save_game_is_captive(path)) {
+                    fprintf(stderr, "Native pause save failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                gs.party_dir = (Direction)((captive_flow_pause_saved_dir + 1) & 3);
                 pushed = captive_flow_push_canvas_click(&renderer, 160.5f,
                     (float)captive_pause_row_y(&gs, captive_pause_disk_first(&gs) + 1) + 0.5f);
                 if (pushed) captive_flow_check_stage = 233u;
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 233u &&
                        captive_disk_dialog.open) {
                 if (captive_disk_dialog.saving || !gs.paused) { running = false; exit_status = 1; break; }
+                const SDL_Keycode keys[] = {SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 301u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 301u &&
+                       !captive_disk_dialog.open && gs.mode == STATE_GAME) {
+                if ((int)gs.party_dir != captive_flow_pause_saved_dir) {
+                    fprintf(stderr, "Native pause load did not restore direction\n");
+                    running = false; exit_status = 1; break;
+                }
+                quicksave_slot = captive_flow_pause_previous_slot;
                 const SDL_Keycode keys[] = {SDLK_ESCAPE};
                 pushed = captive_flow_push_keys(keys, 1u);
-                if (pushed) captive_flow_check_stage = 234u;
+                if (pushed) captive_flow_check_stage = 302u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 302u &&
+                       gs.mode == STATE_PAUSE) {
+                captive_flow_focus_tick = gs.tick;
+                captive_flow_check_stage = 234u;
+                continue;
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 234u &&
                        !captive_disk_dialog.open && gs.mode == STATE_PAUSE) {
                 if (!gs.paused || gs.tick != captive_flow_focus_tick) { running = false; exit_status = 1; break; }

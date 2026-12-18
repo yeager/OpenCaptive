@@ -5512,3 +5512,8 @@ keyboard-selectable rows. Closing either dialog keeps the dungeon paused.
 The SDL flow exercises both dialogs and checks that the simulation does not
 advance. Placement audit failures distinguish source and destination markers.
 Seed 22, route 23 stops at a source marker overlapping the party.
+
+The SDL flow now also writes a free slot through the pause menu, changes the
+in-memory facing direction and loads that slot to check restoration. The
+check refuses to overwrite an occupied slot. The local flow runner uses an
+isolated temporary save directory.
