@@ -256,6 +256,8 @@ static uint8_t *captive_runtime_module;
 static size_t captive_runtime_module_size;
 static CaptivePasswordDialog captive_password_dialog;
 static CaptiveDungeonBridge *captive_dungeon_bridge;
+/* Reused by the single-threaded SDL simulation between idle ticks. */
+static CaptiveDungeonBridge *captive_idle_bridge_checkpoint;
 /* Keep the original CAPPO timer moving after ORBIT has been requested.  The
  * timer belongs to DOSBox-X; this timestamp only throttles WAIT commands so
  * the host UI does not flood the live FIFO. */
@@ -2346,8 +2348,10 @@ static CaptiveDungeonBridgeResult captive_native_transition_tick(GameState *gs,
         checkpoint->bridge = *bridge;
     } else {
         /* A failed scan rolls back game state and actors, but can change the
-         * bridge scratch space. Preserve that smaller object for rollback. */
-        idle_bridge = malloc(sizeof(*idle_bridge));
+         * bridge scratch space. Reuse its checkpoint across idle ticks. */
+        if (!captive_idle_bridge_checkpoint)
+            captive_idle_bridge_checkpoint = malloc(sizeof(*captive_idle_bridge_checkpoint));
+        idle_bridge = captive_idle_bridge_checkpoint;
         if (!idle_bridge) {
             *transition_failed = true;
             return CAPTIVE_BRIDGE_INVALID;
@@ -2365,7 +2369,6 @@ static CaptiveDungeonBridgeResult captive_native_transition_tick(GameState *gs,
         *actors = checkpoint->actors;
         *bridge = checkpoint->bridge;
     } else if (result != CAPTIVE_BRIDGE_DONE && idle_bridge) *bridge = *idle_bridge;
-    free(idle_bridge);
     free(checkpoint);
     return result;
 }
@@ -17387,6 +17390,7 @@ int main(int argc, char *argv[]) {
     free(captive_dos_memory);
     free(captive_runtime_module);
     free(captive_dungeon_bridge);
+    free(captive_idle_bridge_checkpoint);
     renderer_shutdown(&renderer);
     i18n_free();
     SDL_Quit();
