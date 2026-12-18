@@ -368,6 +368,9 @@ starting chip in the droid panel to begin moving. Exact health initialization,
 other mission entry states, CAPPO save compatibility and DOS pixel parity
 remain open.
 
+In a native dungeon the droid panel overlays the current dungeon view. The
+panel layout itself still differs from the original CAPPO layout.
+
 To verify both the native flow and saving during flight across a process
 restart with local media, run the following command from the project root.
 
