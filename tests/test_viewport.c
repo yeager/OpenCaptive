@@ -234,6 +234,56 @@ static void test_original_descriptor_depth_bands(const TextureAtlas *atlas,
     memcpy(captive_cappo_descriptors, saved, sizeof(saved));
 }
 
+static void test_original_view_current_cell_objects(const TextureAtlas *atlas,
+                                                      uint32_t *framebuffer) {
+    TextureAtlas test_atlas = *atlas;
+    test_atlas.object_sheet = 2; /* Synthetic green sheet. */
+    CaptiveViewWindow window = {0};
+    for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) window.hidden[i] = true;
+    window.hidden[17] = false; /* Party cell, range zero and center. */
+    window.visible[17].type = CELL_FLOOR;
+    viewport_render_original_descriptors(&window, &test_atlas, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    memcpy(depth_sorted, framebuffer, CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT *
+           sizeof(*framebuffer));
+    for (unsigned kind = 0u; kind < 2u; ++kind) {
+        window.visible[17].type = kind ? CELL_PRESSURE_PLATE : CELL_FLOOR;
+        window.visible[17].item_id = kind ? 0u : 1u;
+        viewport_render_original_descriptors(&window, &test_atlas, framebuffer,
+            CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+        int x = CAPTIVE_VIEWPORT_X + 72;
+        int y = CAPTIVE_VIEWPORT_Y + 95;
+        assert(framebuffer[y * CAPTIVE_ORIGINAL_WIDTH + x] ==
+               atlas->gfx.textures[2].pixels[0]);
+        assert(depth_sorted[y * CAPTIVE_ORIGINAL_WIDTH + x] !=
+               framebuffer[y * CAPTIVE_ORIGINAL_WIDTH + x]);
+        assert(framebuffer[(CAPTIVE_VIEWPORT_Y + 70) * CAPTIVE_ORIGINAL_WIDTH + x] ==
+               depth_sorted[(CAPTIVE_VIEWPORT_Y + 70) * CAPTIVE_ORIGINAL_WIDTH + x]);
+    }
+    /* Transparent source indices leave the underlying floor visible. */
+    static uint8_t mask[320 * 200];
+    memset(mask, 0, sizeof(mask));
+    for (int y = 0; y < OBJECT_FRAME_H; ++y)
+        for (int x = 0; x < OBJECT_FRAME_W / 2; ++x)
+            mask[y * 320 + 8 * OBJECT_FRAME_W + x] = 1u;
+    test_atlas.gfx.textures[2].indices = mask;
+    window.visible[17].type = CELL_FLOOR;
+    window.visible[17].item_id = 1u;
+    viewport_render_original_descriptors(&window, &test_atlas, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    int row = CAPTIVE_VIEWPORT_Y + 95;
+    int left = CAPTIVE_VIEWPORT_X + 62, right = CAPTIVE_VIEWPORT_X + 82;
+    assert(framebuffer[row * CAPTIVE_ORIGINAL_WIDTH + left] ==
+           atlas->gfx.textures[2].pixels[0]);
+    assert(framebuffer[row * CAPTIVE_ORIGINAL_WIDTH + right] ==
+           depth_sorted[row * CAPTIVE_ORIGINAL_WIDTH + right]);
+    window.hidden[17] = true;
+    viewport_render_original_descriptors(&window, &test_atlas, framebuffer,
+        CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    assert(memcmp(depth_sorted, framebuffer, CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT *
+                  sizeof(*framebuffer)) == 0);
+}
+
 static void test_incomplete_viewport_sheets(const TextureAtlas *atlas,
                                              uint32_t *framebuffer) {
     TextureAtlas incomplete = *atlas;
@@ -1161,6 +1211,7 @@ int main(void) {
                .source_offset == 0x5678u);
 
     test_original_descriptor_depth_bands(&atlas, framebuffer);
+    test_original_view_current_cell_objects(&atlas, framebuffer);
     test_incomplete_viewport_sheets(&atlas, framebuffer);
 
     return 0;

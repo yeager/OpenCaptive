@@ -138,3 +138,9 @@ Viewport sheet sampling and descriptor blits tolerate missing pixel or index
 planes. Incomplete sheets are skipped by the descriptor pass. A synthetic
 regression test exercises both missing-plane cases under the viewport renderer.
 This resilience check does not establish original-frame pixel parity.
+
+The descriptor view now also draws objects on the party's current cell,
+including floor items and pressure plates. It uses the same native object
+projection as the enhanced view. Synthetic tests cover visibility and
+transparent source indices. Exact CAPPO placement for these objects remains
+unverified.

@@ -830,6 +830,16 @@ void viewport_render_original_descriptors(const CaptiveViewWindow *window,
     }
     render_original_side_panels(window, atlas, 0, work);
     const MapCell *party_cell = visible_cell_at(window, 0, 0);
+    /* Objects on the party's own cell remain visible at their feet. The
+     * descriptor pass above covers ranges one through four, so use the
+     * shared object projection for this nearest cell as in the other view. */
+    if (party_cell) {
+        const RangeParams *rp = &range_params[0];
+        int width = (rp->right_x - rp->left_x + 1) / 3;
+        render_cell_objects(party_cell, rp, rp->left_x + width, width,
+                            atlas, work, CAPTIVE_DOS_VIEW_STRIDE,
+                            CAPTIVE_DOS_VIEW_HEIGHT, 0, 0);
+    }
     const MapCell *front_cell = visible_cell_at(window, 1, 0);
     if (front_cell && (front_cell->type == CELL_WALL ||
                        captive_iris_is_locked(front_cell->type)))
