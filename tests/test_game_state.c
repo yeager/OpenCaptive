@@ -888,52 +888,53 @@ static void test_native_move_cooldown_uses_host_clock(void) {
     test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
     assert(game_state_new_captive_mission(&gs, 1));
     gs.move_cooldown = 2;
+    game_state_update_native_move_cooldown(&gs, &clock, 1000u);
+    game_state_update_native_move_cooldown(&gs, &clock, 1016u);
+    assert(gs.move_cooldown == 2 && clock.tick_millis == 960u);
+    game_state_update_native_move_cooldown(&gs, &clock, 1017u);
+    assert(gs.move_cooldown == 1 && clock.tick_millis == 20u);
+    game_state_update_native_move_cooldown(&gs, &clock, 1034u);
+    assert(gs.move_cooldown == 0 && clock.tick_millis == 0u);
 
-    game_state_update_native_move_cooldown(&gs, &clock, 1000);
-    assert(gs.move_cooldown == 2);
-    game_state_update_native_move_cooldown(&gs, &clock, 1015);
-    assert(gs.move_cooldown == 2);
-    game_state_update_native_move_cooldown(&gs, &clock, 1016);
-    assert(gs.move_cooldown == 1);
-    game_state_update_native_move_cooldown(&gs, &clock, 1047);
-    assert(gs.move_cooldown == 0);
-    game_state_update_native_move_cooldown(&gs, &clock, 1048);
-    assert(gs.move_cooldown == 0);
-
+    /* A pause reanchors the clock without consuming cooldown. */
     gs.move_cooldown = 3;
     gs.mode = STATE_PAUSE;
-    game_state_update_native_move_cooldown(&gs, &clock, 1100);
-    assert(gs.move_cooldown == 3 && clock.remainder_ms == 0);
+    game_state_update_native_move_cooldown(&gs, &clock, 1100u);
     gs.mode = STATE_GAME;
-    game_state_update_native_move_cooldown(&gs, &clock, 1115);
-    assert(gs.move_cooldown == 3);
-    game_state_update_native_move_cooldown(&gs, &clock, 1131);
-    assert(gs.move_cooldown == 2);
-    game_state_update_native_move_cooldown(&gs, &clock, 1500);
-    assert(gs.move_cooldown == 1);
+    game_state_update_native_move_cooldown(&gs, &clock, 5000u);
+    assert(gs.move_cooldown == 3 && clock.tick_millis == 0u);
+    game_state_update_native_move_cooldown(&gs, &clock, 5034u);
+    assert(gs.move_cooldown == 1 && clock.tick_millis == 40u);
     gs.paused = true;
-    game_state_update_native_move_cooldown(&gs, &clock, 5000);
-    game_state_update_native_move_cooldown(&gs, &clock, 9000);
-    assert(gs.move_cooldown == 1 && clock.remainder_ms == 0);
+    game_state_update_native_move_cooldown(&gs, &clock, 9000u);
     gs.paused = false;
-    game_state_update_native_move_cooldown(&gs, &clock, 9015);
-    assert(gs.move_cooldown == 1);
-    game_state_update_native_move_cooldown(&gs, &clock, 9016);
-    assert(gs.move_cooldown == 1 && clock.remainder_ms == 1u);
-    game_state_update_native_move_cooldown(&gs, &clock, 9031);
+    game_state_update_native_move_cooldown(&gs, &clock, 10000u);
+    assert(gs.move_cooldown == 1 && clock.tick_millis == 0u);
+    game_state_update_native_move_cooldown(&gs, &clock, 10017u);
     assert(gs.move_cooldown == 0);
 
-    /* A clock starting at zero and a host clock rewind both reanchor. */
+    /* Low frame rates consume multiple ticks, matching high frame rates. */
+    for (unsigned frame_ms = 5u; frame_ms <= 50u; frame_ms += 5u) {
+        clock = (GameMoveCooldownClock){0};
+        gs.move_cooldown = CAPTIVE_MOVE_COOLDOWN_MAX;
+        game_state_update_native_move_cooldown(&gs, &clock, 0u);
+        for (unsigned ms = frame_ms; ms <= 100u; ms += frame_ms)
+            game_state_update_native_move_cooldown(&gs, &clock, ms);
+        if (100u % frame_ms)
+            game_state_update_native_move_cooldown(&gs, &clock, 100u);
+        assert(gs.move_cooldown == 2u);
+    }
     clock = (GameMoveCooldownClock){0};
-    gs.move_cooldown = 2;
+    gs.move_cooldown = 12u;
     game_state_update_native_move_cooldown(&gs, &clock, 0u);
-    game_state_update_native_move_cooldown(&gs, &clock, 12u);
-    assert(gs.move_cooldown == 2 && clock.remainder_ms == 12u);
+    game_state_update_native_move_cooldown(&gs, &clock, 5000u);
+    assert(gs.move_cooldown == 4u); /* Host stalls are bounded. */
     game_state_update_native_move_cooldown(&gs, &clock, 2u);
-    assert(gs.move_cooldown == 2 && clock.remainder_ms == 0u);
-    game_state_update_native_move_cooldown(&gs, &clock, 18u);
-    assert(gs.move_cooldown == 1);
+    assert(gs.move_cooldown == 4u && clock.tick_millis == 0u);
+    game_state_update_native_move_cooldown(&gs, &clock, 19u);
+    assert(gs.move_cooldown == 3u && clock.tick_millis == 20u);
 }
+
 
 static void test_puzzle_rejects_invalid_level(void) {
     PuzzleList puzzles;

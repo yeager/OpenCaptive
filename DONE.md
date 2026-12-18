@@ -5482,3 +5482,8 @@ The Git media guard also checks blob signatures for renamed executables,
 archives, common image/audio formats, ISO headers and Git LFS pointers.
 It checks outgoing history as well as the index. Signature checks complement
 local SHA-256 comparisons and filename rules.
+
+Native movement cooldown now advances at 60 Hz across render rates, including
+frames spanning multiple ticks. Host stalls are limited to eight cooldown
+ticks per update. Tests cover 5–50 ms frame intervals, pause, clock rewind
+and long stalls. The native SDL flow and transit restart passed locally.

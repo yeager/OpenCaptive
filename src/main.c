@@ -9927,7 +9927,7 @@ int main(int argc, char *argv[]) {
                 captive_orbit_arrived = true;
                 captive_flight_path_set = true;
                 captive_landing_requested = true;
-                captive_native_move_clock.remainder_ms = 9u;
+                captive_native_move_clock.tick_millis = 540u;
                 captive_native_tick_clock.tick_millis = 999u;
                 native_pan_held = CAPTIVE_NAV_ACTION_UP;
                 native_dungeon_held = CAPTIVE_NAV_ACTION_UP;
@@ -9943,7 +9943,7 @@ int main(int argc, char *argv[]) {
                 if (strcmp(captive_save_notice, _("Game loaded")) != 0 ||
                     captive_native_flight_active || captive_orbit_arrived ||
                     captive_flight_path_set || captive_landing_requested ||
-                    captive_native_move_clock.remainder_ms != 0u ||
+                    captive_native_move_clock.tick_millis != 0u ||
                     captive_native_tick_clock.tick_millis != 0u ||
                     native_pan_held != CAPTIVE_NAV_ACTION_NONE ||
                     native_dungeon_held != CAPTIVE_NAV_ACTION_NONE ||
@@ -11790,7 +11790,7 @@ int main(int argc, char *argv[]) {
                     captive_native_tick_clock.last_update_ms = now;
                     captive_native_move_clock.initialized = false;
                     captive_native_move_clock.last_update_ms = now;
-                    captive_native_move_clock.remainder_ms = 0u;
+                    captive_native_move_clock.tick_millis = 0u;
                 }
                 if (captive_native_reveal.active) captive_reveal_update_ms = now;
                 if (captive_native_flight_active || captive_orbit_arrived)
@@ -13782,7 +13782,7 @@ int main(int argc, char *argv[]) {
             if (gs.game_type == GAME_CAPTIVE && (runtime_popup.open ||
                 captive_password_dialog.result == CAPTIVE_DIALOG_OPEN)) {
                 captive_native_move_clock.last_update_ms = SDL_GetTicks();
-                captive_native_move_clock.remainder_ms = 0u;
+                captive_native_move_clock.tick_millis = 0u;
                 captive_native_move_clock.initialized = false;
             } else {
                 game_state_update_native_move_cooldown(

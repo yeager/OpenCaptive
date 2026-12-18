@@ -743,28 +743,31 @@ void game_state_update_native_move_cooldown(GameState *gs,
         gs->paused || gs->num_levels <= 0 || gs->move_cooldown == 0) {
         clock->initialized = false;
         clock->last_update_ms = now_ms;
-        clock->remainder_ms = 0;
+        clock->tick_millis = 0;
         return;
     }
 
     if (!clock->initialized || now_ms < clock->last_update_ms) {
         clock->initialized = true;
         clock->last_update_ms = now_ms;
-        clock->remainder_ms = 0u;
+        clock->tick_millis = 0u;
         return;
     }
 
     uint64_t elapsed = now_ms - clock->last_update_ms;
     clock->last_update_ms = now_ms;
-    /* Advance at most one input tick per host frame, even after a stall. */
-    if (elapsed > 16u) elapsed = 16u;
-    clock->remainder_ms += (uint32_t)elapsed;
-    while (clock->remainder_ms >= 16u && gs->move_cooldown > 0) {
+    /* Match the native simulation's 60 Hz cadence at any render rate.
+     * Bound elapsed time after a host stall to eight simulation ticks. */
+    if (elapsed > 134u) elapsed = 134u;
+    uint32_t advance = (uint32_t)elapsed * 60u;
+    if (advance > 8000u) advance = 8000u;
+    clock->tick_millis += advance;
+    while (clock->tick_millis >= 1000u && gs->move_cooldown > 0) {
         game_state_tick_move_cooldown(gs);
-        clock->remainder_ms -= 16u;
+        clock->tick_millis -= 1000u;
     }
     if (gs->move_cooldown == 0) {
-        clock->remainder_ms = 0;
+        clock->tick_millis = 0;
         clock->initialized = false;
     }
 }

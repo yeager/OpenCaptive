@@ -103,7 +103,7 @@ typedef struct {
 
 typedef struct {
     uint64_t last_update_ms;
-    uint32_t remainder_ms;
+    uint32_t tick_millis; /* thousandths of a 60 Hz tick */
     bool initialized;
 } GameMoveCooldownClock;
 
