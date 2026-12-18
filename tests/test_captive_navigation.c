@@ -522,6 +522,10 @@ static void test_authentic_angle_stepper(void) {
 
     assert(!captive_navigation_angle_advance(NULL, 0u, &aligned));
     assert(!captive_navigation_angle_advance(&angle, 0u, NULL));
+    angle = 2u;
+    aligned = false;
+    assert(!captive_navigation_angle_advance(&angle, 3u, &aligned));
+    assert(angle == 2u && !aligned);
 }
 
 static void test_authentic_fixed_vector_shape(void) {

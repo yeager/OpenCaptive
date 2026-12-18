@@ -2261,3 +2261,15 @@ The extended trace also reports timer changes and the map's occupancy bit.
 Both routes retained the occupancy bit while the bound group's timer changed
 on each sampled wait. This rules out a completely frozen group timer in these
 native runs. It leaves original-runtime reachability unresolved.
+
+### Navigation stability checks
+
+The flight turn step now rejects odd target headings before mutating the
+heading. Native target headings are even, and a turn clears the low bit,
+so an odd target could otherwise prevent alignment indefinitely.
+
+Local flight sweeps for seeds 2, 47, 511 and 65535 each verified 302 route
+visits and 2,416 save checkpoints. A separate landing audit for seeds 5–12
+checked 1,200 routes. Eighty had landing markers and passed landing save/load.
+Seventy-nine passed the live setup and interior walks. Seed 10 route 42
+stopped at a destination-marker placement event and remains unresolved.

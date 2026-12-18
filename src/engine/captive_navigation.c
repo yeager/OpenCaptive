@@ -859,7 +859,9 @@ uint16_t captive_navigation_direction_code(
 
 bool captive_navigation_angle_advance(uint16_t *current, uint16_t target,
                                       bool *aligned) {
-    if (!current || !aligned) return false;
+    /* Each turn clears bit zero. An odd target cannot be reached after a
+     * turn, so reject it before advancing the flight state. */
+    if (!current || !aligned || (target & 1u)) return false;
 
     /* DFE3 subtracts the target's low byte from AL. Equality completes the
      * turn; otherwise the sign chooses CX=+2 or -2, which is subtracted from
