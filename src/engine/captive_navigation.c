@@ -1045,8 +1045,14 @@ int captive_navigation_quantize_motion(float *remainder, float delta,
                                        CaptiveNavigationAction *actions,
                                        int action_capacity) {
     int count = 0;
-    if (!remainder || !actions || action_capacity <= 0 || threshold <= 0.0f ||
-        !isfinite(threshold) || !isfinite(delta) || !isfinite(*remainder))
+    if (!remainder) return 0;
+    /* A poisoned accumulator must not disable later valid pointer motion. */
+    if (!isfinite(*remainder)) {
+        *remainder = 0.0f;
+        return 0;
+    }
+    if (!actions || action_capacity <= 0 || threshold <= 0.0f ||
+        !isfinite(threshold) || !isfinite(delta))
         return 0;
     /* A large host event must not spend unbounded time producing actions
      * that cannot fit in the caller's buffer. Retain the fractional step

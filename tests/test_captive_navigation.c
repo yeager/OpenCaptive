@@ -349,6 +349,15 @@ static void test_mouse_motion_quantization(void) {
                &remainder, 1.0f, NAN, CAPTIVE_NAV_ACTION_LEFT,
                CAPTIVE_NAV_ACTION_RIGHT, actions, 4) == 0);
     assert(remainder == -1.0f);
+    remainder = NAN;
+    assert(captive_navigation_quantize_motion(
+               &remainder, 12.0f, 12.0f, CAPTIVE_NAV_ACTION_LEFT,
+               CAPTIVE_NAV_ACTION_RIGHT, actions, 4) == 0);
+    assert(remainder == 0.0f);
+    assert(captive_navigation_quantize_motion(
+               &remainder, 12.0f, 12.0f, CAPTIVE_NAV_ACTION_LEFT,
+               CAPTIVE_NAV_ACTION_RIGHT, actions, 4) == 1);
+    assert(actions[0] == CAPTIVE_NAV_ACTION_RIGHT);
 }
 
 static void test_generated_navigation_labels(void) {

@@ -2057,3 +2057,24 @@ trailer size. Legacy saves retain their existing signature checks.
 
 The save tests cover recovery and payload corruption. The native SDL flow
 and transit restart checks also pass with the local data.
+
+### Landing audit, seeds 64–95
+
+The local Mission 0001 audit checked 4,800 routes. Of 320 marked routes,
+all 320 passed save/load checks and 311 passed live setup and boundary
+recovery. There were 279 live returns and 32 direct returns, with no failed
+edge roundtrips. Nine routes remain unresolved
+
+- Static setup walk failed for seeds 64, 73, 86 and 91.
+- A setup waypoint was unreachable for seed 77.
+- Live setup stopped at a pending placement pass for seeds 75, 78, 85 and 95.
+
+The audit exited with status 1. Run `tools/audit_captive_landings.py` with
+`--seed-range 64 95 --jobs 4 --check-saves --check-return --summary` to
+repeat the check locally. The sample covers Mission 0001 only.
+
+### Pointer motion recovery
+
+The navigation motion accumulator now resets if it contains a nonfinite
+value, allowing subsequent valid pointer events to work. Invalid incoming
+events leave a valid accumulator unchanged.
