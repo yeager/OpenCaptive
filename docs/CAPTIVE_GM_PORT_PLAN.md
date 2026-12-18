@@ -1605,3 +1605,7 @@ Loading an active native dungeon validates its handoff even when all route
 identity fields are absent. An unverifiable handoff stays paused so the player
 can load an earlier save. The route 1 check exercises both a modified handoff
 and a handoff with the route identity removed.
+
+Quick-load notices now report an unverifiable route when loading leaves
+the dungeon paused. The isolated save round trip checks that a mismatched
+route pauses and retains its identifier for recovery.

@@ -3057,6 +3057,13 @@ static void restore_loaded_game_presentation(GameState *gs,
     }
 }
 
+static void captive_show_loaded_notice(const GameState *gs) {
+    bool stopped = gs && gs->mode == STATE_PAUSE && captive_event_pause &&
+        captive_event_pause_position == CAPTIVE_PAUSE_RUNTIME_FAILURE;
+    captive_show_notice(stopped ? _("Loaded route could not be verified.") : _("Game loaded"),
+                        stopped ? 0xFFFF4444 : 0xFFFFFF44);
+}
+
 static void captive_navigation_quick_io(GameState *gs, CreatureList *creatures,
     PuzzleList *puzzles, Automap *automap, bool saving) {
     char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
@@ -3071,7 +3078,8 @@ static void captive_navigation_quick_io(GameState *gs, CreatureList *creatures,
           load_game(gs, creatures, puzzles, path);
     if (ok && !saving)
         restore_loaded_game_presentation(gs, creatures, puzzles, automap);
-    captive_show_notice(ok
+    if (ok && !saving) captive_show_loaded_notice(gs);
+    else captive_show_notice(ok
         ? (saving ? _("Game saved") : _("Game loaded"))
         : (saving ? _("Could not save game") : _("Could not load game")),
         ok ? 0xFFFFFF44 : 0xFFFF4444);
@@ -4497,7 +4505,7 @@ static bool captive_route_check_save_roundtrip(
                             bool event_pause = captive_event_pause;
                             uint16_t event_position = captive_event_pause_position;
                             int probe_droid = captive_probe_droid, probe_slot = captive_probe_slot;
-                            /* A mismatched route must be cleared before the
+                            /* A mismatched route must pause before the
                              * loaded setup target can trigger a handoff. */
                             uint16_t wrong_route = 0u;
                             CaptiveNavigationGmHandoff handoff = {
@@ -4513,7 +4521,8 @@ static bool captive_route_check_save_roundtrip(
                             if (wrong_route) {
                                 restored->captive_route_index = wrong_route;
                                 restore_loaded_game_presentation(restored, actors, restored_puzzles, NULL);
-                                ok = restored->captive_route_index == 0u &&
+                                ok = restored->mode == STATE_PAUSE && restored->paused &&
+                                    restored->captive_route_index == wrong_route && captive_event_pause &&
                                     restored->captive_gm_cx == handoff.cx;
                             } else ok = false;
                             if (ok) ok = load_game(restored, actors, restored_puzzles, path);
@@ -7946,7 +7955,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 return;
             }
             restore_loaded_game_presentation(gs, &creatures, &puzzles, automap_state);
-            captive_show_notice(_("Game loaded"), 0xFFFFFF44);
+            captive_show_loaded_notice(gs);
             return;
         }
         case SDLK_F7:
@@ -12782,7 +12791,8 @@ int main(int argc, char *argv[]) {
                         if (ok && !saving) {
                             restore_loaded_game_presentation(&gs, &creatures, &puzzles, &automap_state);
                         }
-                        captive_show_notice(ok
+                        if (ok && !saving) captive_show_loaded_notice(&gs);
+                        else captive_show_notice(ok
                             ? (saving ? _("Game saved") : _("Game loaded"))
                             : (saving ? _("Could not save game") : _("Could not load game")),
                             ok ? 0xFFFFFF44 : 0xFFFF4444);
