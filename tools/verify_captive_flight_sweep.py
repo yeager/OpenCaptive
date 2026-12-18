@@ -8,6 +8,16 @@ import subprocess
 import tempfile
 
 
+def isolated_environment(directory):
+    """Keep local verification independent of the caller's game profile."""
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith("OPEN_CAPTIVE_")}
+    env.update(HOME=directory, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy",
+               OPEN_CAPTIVE_SAVE_DIR=directory,
+               OPEN_CAPTIVE_FLIGHT_SWEEP_SAVE_DIR=directory)
+    return env
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game", type=Path, help="built opencaptive executable")
@@ -19,8 +29,7 @@ def main():
         parser.error("seeds must be between 0 and 65535")
     for seed in args.seed or [None]:
         with tempfile.TemporaryDirectory(prefix="opencaptive-flight-sweep-") as directory:
-            env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy",
-                       OPEN_CAPTIVE_FLIGHT_SWEEP_SAVE_DIR=directory)
+            env = isolated_environment(directory)
             command = [str(args.game.resolve()), "--data", str(args.data.resolve()),
                        "--captive-flight-sweep"]
             if seed is not None:
