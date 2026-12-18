@@ -1541,3 +1541,12 @@ current facing through the remaining directions. These values describe the
 native selection at the stopped checkpoint. They do not resolve the pending
 position effect. For seed 47, route 12, the active mask is 7 and directions
 2 and 3 match.
+
+### Setup return-clock reset
+
+The local setup oracle accepts `--initial-clock PHASE COUNT` to seed
+DS:931E and DS:931C before execution. With count 99 and each phase 0–3,
+the ordinary 4520 setup and 54FD landing both finish with a zero clock.
+The 6500 reentry finishes at phase 4, count 0. All twelve comparisons
+matched the native helper. Phase 4 is excluded from this setup experiment
+because it can prevent the ordinary handoff.

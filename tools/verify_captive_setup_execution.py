@@ -21,10 +21,15 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--reentry", action="store_true", help="execute the 6500 reentry path")
     mode.add_argument("--landing", action="store_true", help="execute the phase-one 54FD setup")
+    parser.add_argument("--initial-clock", nargs=2, type=int, metavar=("PHASE", "COUNT"),
+                        help="seed the original return clock before setup (phase 0–3)")
     parser.add_argument("params", nargs="+", type=int, help="AX BX DX, repeated per case")
     args = parser.parse_args()
     if len(args.params) % 3 or any(not 0 <= v <= 65535 for v in args.params):
         parser.error("provide groups of three 16-bit words")
+    if args.initial_clock and not (0 <= args.initial_clock[0] <= 3 and
+                                   0 <= args.initial_clock[1] <= 65535):
+        parser.error("initial clock requires phase 0–3 and a 16-bit count")
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE, UC_HOOK_INTR
     from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_AH, UC_X86_REG_CS,
         UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS, UC_X86_REG_SP,
@@ -64,7 +69,8 @@ def main():
             (UC_X86_REG_SP, 0xfffc), (UC_X86_REG_EFLAGS, 2)):
             cpu.reg_write(reg, value)
         cpu.mem_write(0x9fffc, b"\x00\xff")
-        for offset, value in ((0x8cfd, 1), (0x931e, 3 if args.reentry else 0),
+        clock_phase, clock_count = args.initial_clock or (3 if args.reentry else 0, 0)
+        for offset, value in ((0x8cfd, 1), (0x931e, clock_phase), (0x931c, clock_count),
             (0x5e80, 7), (0x5e82, 9), (0x5e84, 0),
             (0x8cf5, 7), (0x8cf7, 9), (0x92e4, 1), (0x5e86, ax),
             (0x92ec, bx), (0x92e0, dx)):
