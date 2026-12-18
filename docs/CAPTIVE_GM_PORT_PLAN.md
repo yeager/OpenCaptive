@@ -1884,6 +1884,12 @@ in the CAPPO oracle for this comparison.
 
 ### Expanded native landing audit
 
+The latest local sweep of seeds 0–5 checked 900 routes. Sixty had landing
+markers and all 60 passed save/load. Fifty-nine passed live setup and interior
+checks. Seed 2 route 30 stopped at a source-marker placement pass. The return
+check recorded 52 live returns and 7 direct returns among the 59 successful
+routes. The sweep exited with status 1 because the placement remains unresolved.
+
 The strict Mission 0001 audit was also run with navigation seeds 1, 2, 7,
 31, 70, 255, 1024 and 32768, using `--check-saves --check-return
 --explain-setup`. Of 1,200 route entries, 1,120 had no landing marker.
