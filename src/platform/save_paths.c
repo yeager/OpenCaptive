@@ -1,6 +1,7 @@
 #include "save_paths.h"
 
 #include <SDL3/SDL.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -52,11 +53,16 @@ bool save_path_for_read(const char *directory, const char *leaf,
                         char *path, size_t capacity) {
     if (!leaf || !leaf[0] || !path || capacity == 0) return false;
     char preferred[SAVE_DIRECTORY_MAX];
-    if (directory && directory[0] &&
-        path_join(directory, leaf, preferred, sizeof(preferred))) {
+    if (directory && directory[0]) {
+        if (!path_join(directory, leaf, preferred, sizeof(preferred))) return false;
         struct stat st;
-        if (stat(preferred, &st) == 0 && S_ISREG(st.st_mode))
+        if (stat(preferred, &st) == 0) {
+            if (!S_ISREG(st.st_mode)) return false;
             return path_join(directory, leaf, path, capacity);
+        }
+        /* Only a missing preferred save permits the legacy fallback.
+         * Permission errors and invalid directories must remain visible. */
+        if (errno != ENOENT) return false;
     }
 
     /* An explicit save directory also isolates reads from legacy CWD files. */

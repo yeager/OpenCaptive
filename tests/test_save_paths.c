@@ -31,6 +31,11 @@ int main(void) {
     assert(SDL_setenv_unsafe("OPEN_CAPTIVE_SAVE_DIR", "", 1) == 0);
     assert(save_path_for_read(nested, legacy_leaf, output, sizeof(output)));
     assert(strcmp(output, legacy_leaf) == 0);
+    /* A directory occupying the preferred filename must never cause a
+     * different legacy save to be loaded. */
+    assert(SDL_CreateDirectory(preferred));
+    assert(!save_path_for_read(nested, legacy_leaf, output, sizeof(output)));
+    assert(SDL_RemovePath(preferred));
     assert(remove(legacy_leaf) == 0);
 
     snprintf(invalid, sizeof(invalid), "%s/file", root);
