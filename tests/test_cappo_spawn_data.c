@@ -39,6 +39,34 @@ int main(void) {
         assert(captive_cappo_placement_expire_on_map(record, module, table + 160u,
             map, sizeof(map), 1u) == CAPTIVE_PLACEMENT_UPDATED);
         assert(record[0] == 3u && record[5] == 0x47u && record[6] == 3u);
+        record[0] = 4u;
+        record[2] = 0x68u;
+        record[3] = 0x81u;
+        record[5] = 0x42u;
+        record[6] = 4u;
+        module[table + 11u] = 5u;
+        assert(captive_cappo_placement_expire_on_map(record, module, table + 160u,
+            map, sizeof(map), 3u) == CAPTIVE_PLACEMENT_UPDATED);
+        assert(record[0] == 4u && record[3] == 1u && record[5] == 0x45u);
+        record[0] = 62u;
+        record[5] = 0x42u;
+        map[3u * 64u + 62u] = 0x80u;
+        assert(captive_cappo_placement_expire_on_map(record, module, table + 160u,
+            map, sizeof(map), 3u) == CAPTIVE_PLACEMENT_DEFERRED);
+        CaptiveCappoPlacementSlots slots = {0};
+        memset(slots.slots, 0x80, sizeof(slots.slots));
+        const uint8_t first[8] = {62, 3, 0x6d, 0x81, 0, 0x42, 4, 0};
+        const uint8_t pending[8] = {4, 3, 0x22, 0, 0, 0, 1, 0};
+        memcpy(slots.slots, first, 8u);
+        memcpy(slots.slots + 8u, pending, 8u);
+        size_t offset = 0u;
+        assert(!captive_cappo_placement_expire_pass_on_map(&slots, 0u, &offset,
+            module, table + 160u, map, sizeof(map), 3u));
+        assert(offset == 8u && map[254] == 0x80u && !memcmp(slots.slots, first, 8u));
+        slots.slots[8] = 0x80u;
+        assert(captive_cappo_placement_expire_pass_on_map(&slots, 0u, &offset,
+            module, table + 160u, map, sizeof(map), 3u));
+        assert(map[254] == 0u && slots.slots[3] == 1u);
         free(module);
     }
     CaptiveCappoPlacementSlots ring = {0};

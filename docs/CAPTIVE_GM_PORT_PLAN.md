@@ -1631,3 +1631,8 @@ deferred. The local synthetic oracle checks all destination byte values in
 each direction and mode, alongside randomized cases. The latest run matched
 2,318 countdowns, including 885 moves. The strict landing audit remains
 under test for other placement cases.
+
+Flagged placement records can now clear the map marker for the verified
+index-FE return cases. The pass stages both the ring and map, committing
+only after every record succeeds. Tests cover rollback after a later
+pending record. The local oracle matched 2,844 updates and map states.

@@ -34,7 +34,7 @@ def main():
     rng = random.Random(391)
     compared = 0
     movements = [0] * 4
-    for trial in range(12000 + 4 * 128 * 3):
+    for trial in range(12000 + 4 * 128 * 3 + 2 * 256):
         record = bytearray((rng.randrange(1, 63), rng.randrange(1, 31), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256)))
@@ -42,16 +42,24 @@ def main():
         origin = record[1] * 64 + record[0]
         grid[origin] = rng.randrange(256)
         mode = 3
-        if trial >= 12000:
+        if 12000 <= trial < 12000 + 4 * 128 * 3:
             case = trial - 12000
             mode = 1 + case // (4 * 128)
             direction = (case // 128) % 4
             record[5] = (record[5] & 0x3F) | (direction << 6)
         direction = record[5] >> 6
         delta = (-64, -1, 64, 1)[direction]
-        grid[origin + delta] = ((trial - 12000) % 128 if trial >= 12000 else
+        grid[origin + delta] = ((trial - 12000) % 128 if 12000 <= trial < 12000 + 4 * 128 * 3 else
                                 rng.choice((*range(0x80), 0xA0, 0x38, 0x3A)))
+        if trial >= 12000 + 4 * 128 * 3:
+            case = trial - (12000 + 4 * 128 * 3)
+            record[0:3] = bytes((62, 3, 0x6D + case // 256))
+            record[3] |= 0x80
+            record[5] = case % 256
+            origin = 3 * 64 + 62
+            grid[origin] = 0xA0
         original = bytes(record)
+        original_grid = bytes(grid)
         native = (byte * 8).from_buffer(record)
         cells = (byte * 2048).from_buffer(grid)
         # Compare only the newly supported branch, which previously deferred.
@@ -63,7 +71,7 @@ def main():
             continue
         cpu.mem_write(0x1E3F0 + 0x8CFD, bytes((mode, 0)))
         cpu.mem_write(0x1E3F0 + 0x5EF5, original)
-        cpu.mem_write(0x1E3F0 + 0x7CB3, bytes(grid))
+        cpu.mem_write(0x1E3F0 + 0x7CB3, original_grid)
         cpu.mem_write(0x9FFFC, b"\x00\x70")
         cpu.reg_write(UC_X86_REG_SP, 0xFFFC)
         cpu.reg_write(UC_X86_REG_SI, 0x5EF5)

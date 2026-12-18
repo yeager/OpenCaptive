@@ -27,7 +27,7 @@ CaptivePlacementExpiry captive_cappo_placement_expire(uint8_t record[8]) {
 }
 
 CaptivePlacementExpiry captive_cappo_placement_expire_on_map(uint8_t record[8],
-    const uint8_t *module, size_t module_size, const uint8_t *map, size_t map_size,
+    const uint8_t *module, size_t module_size, uint8_t *map, size_t map_size,
     uint16_t dungeon_mode) {
     CaptivePlacementExpiry result = captive_cappo_placement_expire(record);
     if (result != CAPTIVE_PLACEMENT_DEFERRED || !record || !module || !map ||
@@ -72,8 +72,15 @@ CaptivePlacementExpiry captive_cappo_placement_expire_on_map(uint8_t record[8],
         record[1] = (uint8_t)y;
         record[5] = (uint8_t)((flags & 0xE0u) | (selection & 15u));
     } else {
-        if (map[(size_t)record[1] * 64u + record[0]] & 0x80u)
-            return CAPTIVE_PLACEMENT_DEFERRED;
+        if (map[(size_t)record[1] * 64u + record[0]] & 0x80u) {
+            /* 4E76 returns for flagged records above 66h. At index FE,
+             * 4EC4 clears the map marker before 4EA3 returns for 6Dh/6Eh. */
+            unsigned index_low = ((unsigned)record[1] * 64u + record[0]) & 255u;
+            if (record[2] <= 0x66u || !(record[3] & 0x80u) ||
+                (index_low == 0xFEu && record[2] != 0x6Du && record[2] != 0x6Eu))
+                return CAPTIVE_PLACEMENT_DEFERRED;
+            if (index_low == 0xFEu) map[(size_t)record[1] * 64u + record[0]] &= 0x7Fu;
+        }
         record[5] = (uint8_t)((flags & 0xE0u) | selection);
     }
     record[6] = (uint8_t)(record[6] - 1u);
@@ -83,19 +90,23 @@ CaptivePlacementExpiry captive_cappo_placement_expire_on_map(uint8_t record[8],
 
 bool captive_cappo_placement_expire_pass_on_map(CaptiveCappoPlacementSlots *slots,
     uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
-    const uint8_t *map, size_t map_size, uint16_t dungeon_mode) {
+    uint8_t *map, size_t map_size, uint16_t dungeon_mode) {
     if (!slots) return false;
     if (deferred_offset) *deferred_offset = sizeof(slots->slots);
     if (gate) return true;
+    if (!map || map_size < 2048u) return false;
     CaptiveCappoPlacementSlots staged = *slots;
+    uint8_t staged_map[2048];
+    memcpy(staged_map, map, sizeof(staged_map));
     for (size_t offset = 0u; offset < sizeof(staged.slots); offset += 8u) {
         if (captive_cappo_placement_expire_on_map(staged.slots + offset,
-                module, module_size, map, map_size, dungeon_mode) == CAPTIVE_PLACEMENT_DEFERRED) {
+                module, module_size, staged_map, sizeof(staged_map), dungeon_mode) == CAPTIVE_PLACEMENT_DEFERRED) {
             if (deferred_offset) *deferred_offset = offset;
             return false;
         }
     }
     *slots = staged;
+    memcpy(map, staged_map, sizeof(staged_map));
     return true;
 }
 
