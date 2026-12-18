@@ -3523,6 +3523,54 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
 static bool captive_check_phase_three_edge(const GameState *gs,
     const CreatureList *actors, const PuzzleList *puzzles);
 
+static bool captive_replay_setup_wait(GameState *walk, CaptiveDungeonBridge *bridge,
+                                      CreatureList *actors, unsigned ticks) {
+    size_t scratch = 0x0e3fu * 16u + 0xa16cu;
+    if (!walk || !bridge || !actors || !captive_runtime_module ||
+        scratch >= captive_runtime_module_size || ticks > 256u) return false;
+    for (unsigned i = 0u; i < ticks; ++i) {
+        CaptiveDungeonRuntimeStep event;
+        uint16_t frame;
+        bool failed;
+        if (captive_native_transition_tick(walk, bridge, actors, &event,
+                captive_runtime_module[scratch], &frame, &failed) != CAPTIVE_BRIDGE_DONE)
+            return false;
+        captive_native_update_camera(walk, frame);
+        game_state_tick_move_cooldown(walk);
+    }
+    return true;
+}
+
+/* Check the same wait used by the setup planner against individual native
+ * ticks on a separate copy of the first-base fixture. */
+static bool captive_check_setup_wait_replay(const GameState *gs, const CreatureList *actors) {
+    GameState *replayed = malloc(sizeof(*replayed)), *direct = malloc(sizeof(*direct));
+    CreatureList *a = malloc(sizeof(*a)), *b = malloc(sizeof(*b));
+    CaptiveDungeonBridge *ab = calloc(1u, sizeof(*ab)), *bb = calloc(1u, sizeof(*bb));
+    bool ok = replayed && direct && a && b && ab && bb;
+    size_t scratch = 0x0e3fu * 16u + 0xa16cu;
+    if (ok) {
+        *replayed = *direct = *gs;
+        *a = *b = *actors;
+        ok = captive_replay_setup_wait(replayed, ab, a, 2u);
+        for (unsigned i = 0u; ok && i < 2u; ++i) {
+            CaptiveDungeonRuntimeStep event;
+            uint16_t frame;
+            bool failed;
+            ok = captive_native_transition_tick(direct, bb, b, &event,
+                captive_runtime_module[scratch], &frame, &failed) == CAPTIVE_BRIDGE_DONE;
+            if (ok) {
+                captive_native_update_camera(direct, frame);
+                game_state_tick_move_cooldown(direct);
+            }
+        }
+        if (ok) ok = !memcmp(replayed, direct, sizeof(*direct)) &&
+            !memcmp(a, b, sizeof(*a)) && !memcmp(ab, bb, sizeof(*ab));
+    }
+    free(replayed); free(direct); free(a); free(b); free(ab); free(bb);
+    return ok;
+}
+
 static bool captive_check_setup_walk(const GameState *gs, const CreatureList *actors,
                                      const PuzzleList *level_puzzles) {
     if (!gs || !actors || level_puzzles != &puzzles || gs->captive_gm_cx != 2u ||
@@ -3544,6 +3592,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     int start = gs->party_y * MAP_WIDTH + gs->party_x;
     int goal = gs->captive_setup_y * MAP_WIDTH + gs->captive_setup_x;
     unsigned head = 0u, tail = 0u, length = 0u;
+    unsigned setup_wait_ticks = 0u;
     queue[tail++] = start;
     parent[start] = start;
     while (head < tail && parent[goal] < 0) {
@@ -3567,9 +3616,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         }
     }
     if (parent[goal] < 0) {
-        printf("Native point %u setup walk: no static path (%u cells)\n",
-               gs->captive_route_index, tail);
-        if (getenv("OPEN_CAPTIVE_TRACE_SETUP_PATH") || getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT")) {
+        if (live_walk || getenv("OPEN_CAPTIVE_TRACE_SETUP_PATH") || getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT")) {
             const MapCell *target = &gs->levels[0].cells[gs->captive_setup_y][gs->captive_setup_x];
             printf("Setup target: type=%u code=%02x flags=%02x source=%04x occupied=%u\n",
                    (unsigned)target->type, target->captive_code, target->flags,
@@ -3597,39 +3644,47 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                             captive_runtime_module[scratch], &frame, &failed);
                     if (result != CAPTIVE_BRIDGE_DONE)
                         break;
+                    captive_native_update_camera(timed, frame);
+                    game_state_tick_move_cooldown(timed);
                     path_available = captive_check_replan(timed, moving, goal,
                         timed_path, &path_length, true);
                 }
-                printf("Setup path after wait: ticks=%u available=%u length=%u result=%d\n",
-                       tick, path_available ? 1u : 0u, path_length, result);
+                if (getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT") || getenv("OPEN_CAPTIVE_TRACE_SETUP_PATH"))
+                    printf("Setup path after wait: ticks=%u available=%u length=%u result=%d\n",
+                           tick, path_available ? 1u : 0u, path_length, result);
+                if (live_walk && path_available && tick) setup_wait_ticks = tick;
             }
             free(bridge); free(moving); free(timed);
         }
-        /* Count distinct cells bordering the reachable region. This is a
-         * diagnostic, not a claim that every boundary cell is traversable. */
-        bool seen[MAP_WIDTH * MAP_HEIGHT] = {false};
-        unsigned codes[256] = {0u}, occupied = 0u;
-        for (unsigned i = 0; i < tail; ++i) {
-            int x = queue[i] % MAP_WIDTH, y = queue[i] / MAP_WIDTH;
-            for (unsigned d = 0; d < 4u; ++d) {
-                int nx = x + dx[d], ny = y + dy[d];
-                if (nx < 0 || nx >= MAP_WIDTH || ny < 0 || ny >= MAP_HEIGHT) continue;
-                int at = ny * MAP_WIDTH + nx;
-                if (parent[at] >= 0 || seen[at]) continue;
-                seen[at] = true;
-                ++codes[gs->levels[0].cells[ny][nx].captive_code];
-                if (!live_walk && combat_cell_occupied(actors, 0, nx, ny)) ++occupied;
+        if (!setup_wait_ticks) {
+            printf("Native point %u setup walk: no static path (%u cells)\n",
+                   gs->captive_route_index, tail);
+            /* Count distinct cells bordering the reachable region. This is a
+             * diagnostic, not a claim that every boundary cell is traversable. */
+            bool seen[MAP_WIDTH * MAP_HEIGHT] = {false};
+            unsigned codes[256] = {0u}, occupied = 0u;
+            for (unsigned i = 0; i < tail; ++i) {
+                int x = queue[i] % MAP_WIDTH, y = queue[i] / MAP_WIDTH;
+                for (unsigned d = 0; d < 4u; ++d) {
+                    int nx = x + dx[d], ny = y + dy[d];
+                    if (nx < 0 || nx >= MAP_WIDTH || ny < 0 || ny >= MAP_HEIGHT) continue;
+                    int at = ny * MAP_WIDTH + nx;
+                    if (parent[at] >= 0 || seen[at]) continue;
+                    seen[at] = true;
+                    ++codes[gs->levels[0].cells[ny][nx].captive_code];
+                    if (!live_walk && combat_cell_occupied(actors, 0, nx, ny)) ++occupied;
+                }
             }
+            printf("Native point %u setup boundary: occupied=%u", gs->captive_route_index, occupied);
+            for (unsigned code = 0; code < 256u; ++code)
+                if (codes[code]) printf(" %02X=%u", code, codes[code]);
+            putchar('\n');
+            free(walk);
+            /* A requested setup walk must reach its waypoint on every route. */
+            return false;
         }
-        printf("Native point %u setup boundary: occupied=%u", gs->captive_route_index, occupied);
-        for (unsigned code = 0; code < 256u; ++code)
-            if (codes[code]) printf(" %02X=%u", code, codes[code]);
-        putchar('\n');
-        free(walk);
-        /* A requested setup walk must reach its waypoint on every route. */
-        return false;
     }
-    for (int pos = goal; pos != start && length < MAP_WIDTH * MAP_HEIGHT;
+    for (int pos = goal; !setup_wait_ticks && pos != start && length < MAP_WIDTH * MAP_HEIGHT;
          pos = parent[pos]) path[length++] = via[pos];
     /* Input handling uses the live actor and puzzle lists. Restore both after
      * the diagnostic handoff so the enclosing route check remains unchanged. */
@@ -3649,7 +3704,16 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     size_t scratch = 0x0e3fu * 16u + 0xa16cu;
     if (live_walk && (!walk_bridge || !captive_runtime_module ||
                       scratch >= captive_runtime_module_size)) ok = false;
+    if (ok && setup_wait_ticks) {
+        /* Replay the same wait on the actual input-test state before walking.
+         * Keep the bridge across the wait and subsequent movement ticks. */
+        ok = captive_replay_setup_wait(walk, walk_bridge, &creatures, setup_wait_ticks);
+        if (ok) ok = captive_check_replan(walk, &creatures, goal, path, &length, true);
+        if (ok) printf("Native point %u setup wait replayed (%u ticks)\n",
+                       gs->captive_route_index, setup_wait_ticks);
+    }
     if (live_walk && ok && captive_is_first_base_fixture(gs) && length) {
+        ok = captive_check_setup_wait_replay(gs, actors);
         /* Verify that a temporary blocker is excluded from a newly planned path,
          * then verify the route is restored when the blocker is removed. */
         CreatureList blocked = creatures;

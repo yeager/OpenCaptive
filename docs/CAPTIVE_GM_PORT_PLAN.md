@@ -1595,6 +1595,14 @@ The audit also rejects abnormal process exits, contradictory success reports,
 and successful exits without the native route completion message. Missing
 landing markers are reported separately from failed live walks.
 
+The live setup-walk verifier can wait up to 256 native ticks when its initial
+terrain search finds no path. A path discovered during the wait is replayed
+from the original state with the same bridge carried into movement. Failed
+ticks and unreached waypoints still fail the check. The first-base fixture
+compares a two-tick wait replay with individual native ticks on a separate
+copy. This verifies the wait replay machinery; a naturally opening path
+remains to be demonstrated on a generated route.
+
 For seed 65535 route 59, the local original comparison found 1,822 static
 reachable cells in both maps, zero graph differences, and an unreachable
 waypoint in both. The audit labels this case separately and still fails the
