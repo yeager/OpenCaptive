@@ -94,6 +94,7 @@ def audit_seed(args, seed):
     failed_edge_roundtrips = []
     boundaries = []
     placement_reasons = {}
+    static_comparisons = {}
     timed_out = False
     with tempfile.TemporaryDirectory(prefix="opencaptive-route-audit-") as save_dir:
         env["HOME"] = save_dir
@@ -161,6 +162,7 @@ def audit_seed(args, seed):
             static_comparison = None
             if no_setup_path and args.compare_static_original:
                 static_comparison = compare_static_original(args.compare_static_original, run.stdout)
+                static_comparisons[index] = static_comparison
                 emit(f"Route {index} static comparison: " + static_comparison)
             failure_prefix = f"Native point {index} route audit: "
             has_failure = any(line.startswith(failure_prefix) for line in lines)
@@ -246,6 +248,8 @@ def audit_seed(args, seed):
     if args.check_setup:
         summary["live_setup"] = setup_walks
         summary["placement_reasons"] = placement_reasons
+    if args.compare_static_original:
+        summary["static_comparisons"] = static_comparisons
     if args.check_return:
         summary["live_return"] = return_walks
         summary["direct_return"] = direct_returns

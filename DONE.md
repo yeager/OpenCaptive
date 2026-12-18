@@ -5555,3 +5555,11 @@ discovery state intact. The SDL flow checks rejected and valid drops.
 Session handoffs now cancel map and inventory drags before processing the
 next queued event. The SDL flow checks that a stale map release cannot pan
 the restored view.
+
+A live setup audit now advances the native scan when a newly blocked path
+has no immediate detour, then retries within the existing limit. Seeds 45/124
+and 69/10 now pass setup and return. A sweep of seeds 41–80 passed 390 of
+400 marked routes. Six stopped at pending placement and four had no static
+path. For the latter, local original and native movement graphs matched,
+with two minimum blocked steps in each. JSON reports can retain that
+comparison under `static_comparisons`.

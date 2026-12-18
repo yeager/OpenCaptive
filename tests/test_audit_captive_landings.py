@@ -84,6 +84,24 @@ class LandingAuditTests(unittest.TestCase):
             self.assertEqual(COMPARE(['gm', 'cappo', 'helper'], output),
                              'local comparison could not complete')
 
+    def test_json_retains_static_comparison_evidence(self):
+        def run(command, **kwargs):
+            return subprocess.CompletedProcess(command, 1,
+                'Native point 7 setup walk: no static path (20 cells)\n'
+                'Native point 7 route audit: static setup walk failed\n')
+
+        evidence = ('original reachable=False, native reachable=False, '
+                    'graph differences=0, verifier exit=0')
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',
+                '--check-setup', '--compare-static-original', 'gm', 'cappo', 'helper',
+                '--json']), patch('subprocess.run', side_effect=run), \
+             patch.dict(AUDIT.__globals__, {'compare_static_original': lambda *_: evidence}), \
+             contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        self.assertEqual(json.loads(output.getvalue())['seeds'][0]['static_comparisons'],
+                         {'7': evidence})
+
     def test_timeout_does_not_skip_later_routes(self):
         visited = []
 

@@ -3898,17 +3898,31 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         int sx = x - walk->party_x, sy = y - walk->party_y;
         unsigned d = 0u;
         while (d < 4u && (dx[d] != sx || dy[d] != sy)) ++d;
-        if (d == 4u) { ok = false; break; }
+        if (d == 4u) {
+            fprintf(stderr, "Native setup path disconnected: (%d,%d) -> (%d,%d)\n",
+                    walk->party_x, walk->party_y, x, y);
+            ok = false;
+            break;
+        }
         if (live_walk && !game_state_can_move_party(walk, sx, sy) &&
             !game_state_can_enter_after_opening_door(walk, sx, sy) &&
             !captive_native_can_pass_iris(walk, sx, sy)) {
             /* The initial plan may have crossed a cell occupied at that
              * time. Its live marker can remain after the actor moves.
              * Replan using the committed map before attempting an input. */
-            if (++replans > 256u ||
-                !captive_check_replan(walk, &creatures, goal, path, &length, true)) {
+            if (++replans > 256u) {
+                fprintf(stderr, "Native setup path unavailable after movement: "
+                        "(%d,%d) -> (%d,%d), replans=%u\n",
+                        walk->party_x, walk->party_y, x, y, replans);
                 ok = false;
                 break;
+            }
+            unsigned pending_length = length;
+            if (!captive_check_replan(walk, &creatures, goal, path, &length, true)) {
+                /* A live marker can outlast the actor's current position.
+                 * Retain the step and advance the native scan before retrying. */
+                length = pending_length;
+                path[length++] = pos;
             }
             continue;
         }
@@ -3958,11 +3972,23 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                 ok = walk->party_x == end_x && walk->party_y == end_y && walk->party_dir == facing;
             else
                 ok = length == 0u && end_y * MAP_WIDTH + end_x == goal;
+            if (!ok)
+                fprintf(stderr, "Native setup movement mismatch: expected=(%d,%d) "
+                        "actual=(%d,%d) phase=%u remaining=%u facing=%u/%u\n",
+                        end_x, end_y, walk->party_x, walk->party_y,
+                        (unsigned)walk->captive_gm_cx, length,
+                        (unsigned)facing, (unsigned)walk->party_dir);
             if (ok) ++steps;
         }
     }
     if (ok) {
         ok = walk->captive_gm_cx == 0u && walk->captive_runtime_active;
+        if (!ok)
+            fprintf(stderr, "Native setup ended without handoff: position=(%d,%d) "
+                    "goal=(%d,%d) phase=%u pending=%u clock=%u\n",
+                    walk->party_x, walk->party_y, walk->captive_setup_x, walk->captive_setup_y,
+                    (unsigned)walk->captive_gm_cx, game_state_captive_setup_pending(walk) ? 1u : 0u,
+                    (unsigned)walk->captive_runtime.return_clock.phase);
     }
     /* Verify the generated interior and its checkpoint for every live route.
      * The walk above already performs the normal setup handoff on arrival. */

@@ -1423,6 +1423,8 @@ Use `--seed N` with `tools/audit_captive_landings.py` to select a navigation see
 
 For a failed static setup path, `--compare-static-original GM_EXE CAPPO_EXE NATIVE_HELPER`
 also compares the native movement graph with the locally emulated original.
+Use the built `captive_step_fingerprint` executable as the native helper.
+JSON reports include the bounded comparison results under `static_comparisons`.
 It requires the same Python Unicorn dependency as `verify_captive_landing_steps.py`.
 The audit still fails when the waypoint cannot be reached. Agreement between
 static graphs does not establish a successful live transition. Set
