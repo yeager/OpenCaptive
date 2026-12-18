@@ -186,6 +186,12 @@ static bool captive_orbit_arrived;
 static bool captive_landing_requested;
 static uint64_t captive_landing_failure_until_ms;
 static const char *captive_landing_failure_label;
+static bool captive_native_flight_checkpoint_valid(const CaptiveNavigationFlight *flight) {
+    return captive_transit_tables_valid &&
+        captive_navigation_flight_matches_target(flight, captive_transit_tables.orbit_table) &&
+        captive_navigation_flight_matches_direction(flight, captive_transit_tables.direction_thresholds);
+}
+
 /* CAPPO's pyramid control centers on the live 98C6:98C8 / 98CA:98CC
  * position words used by the transit routine. Keep the map view in sync. */
 static void captive_native_publish_flight_position(GameState *gs) {
@@ -313,7 +319,7 @@ static bool captive_native_flight_sweep(const GameState *gs,
                 ++checkpoints;
             }
             if (!captive_navigation_flight_matches_points(&flight, &captive_holamap.navigation_points) ||
-                !captive_navigation_flight_matches_target(&flight, captive_transit_tables.orbit_table) ||
+                !captive_native_flight_checkpoint_valid(&flight) ||
                 !captive_navigation_flight_update(&flight, captive_transit_tables.direction_thresholds,
                     captive_transit_tables.step_thresholds, captive_transit_tables.orbit_table)) {
                 fprintf(stderr, "Flight sweep failed at route %u tick %u\n", route, tick);
@@ -337,7 +343,7 @@ static bool captive_native_flight_sweep(const GameState *gs,
             uint16_t previous_angle = flight.orbit_angle;
             if (!captive_navigation_flight_update(&flight, captive_transit_tables.direction_thresholds,
                     captive_transit_tables.step_thresholds, captive_transit_tables.orbit_table) ||
-                !captive_navigation_flight_matches_target(&flight, captive_transit_tables.orbit_table)) {
+                !captive_native_flight_checkpoint_valid(&flight)) {
                 fprintf(stderr, "Flight sweep orbit failed at route %u\n", route);
                 return false;
             }
@@ -914,7 +920,7 @@ static void captive_holamap_reset(GameState *gs) {
         if (captive_transit_tables_valid && captive_holamap.navigation_points_valid &&
             holamap_route_discovered(&captive_holamap, flight.route_index) &&
             captive_navigation_flight_matches_points(&flight, &captive_holamap.navigation_points) &&
-            captive_navigation_flight_matches_target(&flight, captive_transit_tables.orbit_table)) {
+            captive_native_flight_checkpoint_valid(&flight)) {
             captive_native_flight = flight;
             captive_holamap.flight_target_index = flight.route_index;
             captive_native_flight_update_ms = SDL_GetTicks();
@@ -2596,7 +2602,7 @@ static bool captive_can_abandon_dungeon(const GameState *gs) {
         !captive_transit_tables_valid ||
         !holamap_route_discovered(&captive_holamap, flight->route_index) ||
         !captive_navigation_flight_matches_points(flight, &captive_holamap.navigation_points) ||
-        !captive_navigation_flight_matches_target(flight, captive_transit_tables.orbit_table))
+        !captive_native_flight_checkpoint_valid(flight))
         return false;
     return (flight->route_index != 0u || gs->captive_gm_cx == 1u) &&
         captive_native_setup_route_valid(gs);
@@ -3266,7 +3272,7 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
             captive_transit_tables_valid &&
             holamap_route_discovered(&captive_holamap, flight.route_index) &&
             captive_navigation_flight_matches_points(&flight, &captive_holamap.navigation_points) &&
-            captive_navigation_flight_matches_target(&flight, captive_transit_tables.orbit_table)) {
+            captive_native_flight_checkpoint_valid(&flight)) {
             captive_native_flight = flight;
             orbit_available = true;
         }
@@ -5028,7 +5034,7 @@ static bool captive_flight_save_check(const GameState *gs,
         ok = loaded->captive_saved_orbit_valid &&
             loaded->mode == (flight->phase < 6u ? STATE_SPACE_FLIGHT : STATE_ORBIT) &&
             captive_navigation_flight_matches_points(&b, &captive_holamap.navigation_points) &&
-            captive_navigation_flight_matches_target(&b, captive_transit_tables.orbit_table) &&
+            captive_native_flight_checkpoint_valid(&b) &&
             captive_flight_states_equal(&a, &b);
         for (unsigned i = 0u; ok && i < 32u; ++i)
             ok = captive_navigation_flight_update(&a, captive_transit_tables.direction_thresholds,
@@ -6993,8 +6999,7 @@ static bool captive_native_additional_route_check(
     unsigned updates = 0;
     uint16_t checked_phase = 0u;
     while (updates++ < 10000u) {
-        if (!captive_navigation_flight_matches_target(&captive_native_flight,
-                captive_transit_tables.orbit_table))
+        if (!captive_native_flight_checkpoint_valid(&captive_native_flight))
             return captive_route_check_failure(index, "flight target mismatch");
         if (checked_phase != captive_native_flight.phase || updates % 127u == 0u) {
             checked_phase = captive_native_flight.phase;
@@ -7018,7 +7023,7 @@ static bool captive_native_additional_route_check(
         if (!captive_navigation_flight_update(&orbit, captive_transit_tables.direction_thresholds,
                 captive_transit_tables.step_thresholds, captive_transit_tables.orbit_table) ||
             !orbit.orbit_leg_active ||
-            !captive_navigation_flight_matches_target(&orbit, captive_transit_tables.orbit_table) ||
+            !captive_native_flight_checkpoint_valid(&orbit) ||
             !captive_route_check_flight_checkpoint(gs, &orbit, creatures, puzzles, index))
             return captive_route_check_failure(index, "orbit leg checkpoint continuity failed");
         printf("Native point %u flight checkpoint continuity verified\n", (unsigned)index);

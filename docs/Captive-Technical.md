@@ -4192,3 +4192,8 @@ and the isolated continuation leaves the slot unchanged before countdown.
 The local oracle checks 24 unmatched cases across orientations and busy
 states. Matching selectors still require their external effects. The audit
 of seeds 0–15 continues to stop on seed 2 route 30 and seed 10 route 42.
+
+Flight checkpoint validation now recomputes the target heading during
+stationary turns and checks low-byte alignment during transit. This rejects
+corrupted turn targets before resuming a saved flight. Native sweeps for
+seeds 0 and 10 each verified 302 visits and 2,416 save checkpoints.

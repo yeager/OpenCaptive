@@ -292,6 +292,9 @@ bool captive_navigation_flight_matches_points(const CaptiveNavigationFlight *fli
 /* Check the target against the orbit table after validating the route point. */
 bool captive_navigation_flight_matches_target(const CaptiveNavigationFlight *flight,
     const uint16_t orbit_table[CAPTIVE_NAVIGATION_ORBIT_TABLE_COUNT]);
+/* Validate the turn target at stationary phases and alignment at transit phases. */
+bool captive_navigation_flight_matches_direction(const CaptiveNavigationFlight *flight,
+    const uint16_t thresholds[CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT]);
 /* A failed update leaves the flight checkpoint unchanged. */
 bool captive_navigation_flight_update(
     CaptiveNavigationFlight *flight,

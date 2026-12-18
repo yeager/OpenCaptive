@@ -559,6 +559,23 @@ static int16_t navigation_signed_word(uint16_t value) {
                            : (int16_t)((int32_t)value - 0x10000);
 }
 
+bool captive_navigation_flight_matches_direction(const CaptiveNavigationFlight *flight,
+    const uint16_t thresholds[CAPTIVE_NAVIGATION_DIRECTION_THRESHOLD_COUNT]) {
+    if (!flight || !thresholds || !flight->active || flight->phase < 1u ||
+        flight->phase > 6u || (flight->target_heading & 1u)) return false;
+    if (flight->phase == 1u || flight->phase == 3u) {
+        int16_t x = navigation_signed_word((uint16_t)(flight->ship_x_16_16 >> 16u));
+        int16_t y = navigation_signed_word((uint16_t)(flight->ship_y_16_16 >> 16u));
+        return flight->target_heading == captive_navigation_direction_code(
+            x, y, flight->target_x, flight->target_y, thresholds);
+    }
+    if (flight->phase == 5u && flight->target_heading != 0x40u) return false;
+    /* Alignment compares the low byte, which can wrap independently of the
+     * high byte during a turn. */
+    return flight->phase == 5u ||
+        (uint8_t)flight->heading == (uint8_t)flight->target_heading;
+}
+
 static void flight_set_heading(CaptiveNavigationFlight *flight,
                                const uint16_t *thresholds) {
     int16_t x = navigation_signed_word((uint16_t)(flight->ship_x_16_16 >> 16u));
