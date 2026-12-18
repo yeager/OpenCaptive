@@ -1041,6 +1041,9 @@ bool game_state_change_floor(GameState *gs, int direction) {
         }
         origin->flags |= MAP_CELL_FLAG_VISITED;
         arrival->flags |= MAP_CELL_FLAG_VISITED;
+        /* Floor transitions must reveal the arrival neighborhood just like
+         * other party relocations. The map uses the auxiliary visibility bit. */
+        captive_reveal_auxiliary(&gs->levels[level], x, y);
     }
     gs->current_level = level;
     gs->party_x = x;

@@ -1981,3 +1981,10 @@ New and continued native sessions now check that the navigation, transit and
 starting-state tables decoded successfully after validating the local data
 inventory. A decoding failure leaves the launcher open with a diagnostic.
 New-session state is initialized only after these checks pass.
+
+### Map discovery on floor transitions
+
+The multi-level Captive transition path now applies the same auxiliary map
+visibility rule as party relocation on arrival. The test covers neighboring
+cells and the cell family that suppresses discovery. Native GM handoffs use
+their separate single-level setup path.

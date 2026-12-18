@@ -2667,6 +2667,26 @@ static void test_captive_auxiliary_reveal_follows_movement(void) {
     free(gs);
 }
 
+static void test_captive_floor_transition_reveals_arrival(void) {
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(gs);
+    game_state_init(gs, GAME_CAPTIVE, 1);
+    gs->num_levels = 2;
+    gs->party_x = gs->party_y = 5;
+    gs->levels[0].cells[5][5].type = CELL_STAIRS_DOWN;
+    gs->levels[1].cells[7][8].type = CELL_STAIRS_UP;
+    gs->levels[1].cells[7][8].captive_aux = 0x23u;
+    gs->levels[1].cells[7][9].captive_aux = 0x34u;
+    assert(game_state_change_floor(gs, 1));
+    assert(gs->levels[1].cells[7][8].captive_aux == 0xA3u);
+    assert(gs->levels[1].cells[7][9].captive_aux == 0xB4u);
+    assert(gs->levels[1].cells[8][9].captive_aux == 0u);
+    gs->levels[0].cells[5][5].captive_code = 0x60u;
+    assert(game_state_change_floor(gs, -1));
+    assert(gs->levels[0].cells[5][5].captive_aux == 0u);
+    free(gs);
+}
+
 static void test_captive_record_steps_use_live_marker(void) {
     static GameState gs;
     game_state_init(&gs, GAME_CAPTIVE, 1);
@@ -3148,6 +3168,7 @@ int main(void) {
     test_captive_landing_preserves_campaign_and_handoff();
     test_captive_party_marker_follows_successful_steps();
     test_captive_auxiliary_reveal_follows_movement();
+    test_captive_floor_transition_reveals_arrival();
     test_captive_record_steps_use_live_marker();
     test_captive_direct_steps_use_live_marker();
     test_captive_openable_door_exit();
