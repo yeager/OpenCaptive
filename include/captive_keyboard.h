@@ -29,6 +29,9 @@ SDL_Keycode captive_native_held_movement(const bool *state, int count);
 /* Replay codes preserve native dungeon movement semantics across layouts. */
 bool captive_replay_encode_key(SDL_Keycode key, uint8_t *action);
 SDL_Keycode captive_replay_decode_key(uint8_t action);
+/* Modal password edits occupy distinct replay actions. */
+#define CAPTIVE_REPLAY_PASSWORD_TEXT 0x40u
+#define CAPTIVE_REPLAY_PASSWORD_KEY  0x41u
 /* Viewport clicks use the reserved 0x80..0xBF action range and one parameter byte. */
 bool captive_replay_encode_viewport(int x, int y, uint8_t *action, uint8_t *param);
 bool captive_replay_decode_viewport(uint8_t action, uint8_t param, int *x, int *y);

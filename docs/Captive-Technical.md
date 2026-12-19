@@ -4359,3 +4359,8 @@ The route audit checks recovery after loading and changing position or facing.
 Native map-transition clicks are recorded as viewport input. Playback runs
 the same checked transition handler as a live click. The local carving
 diagnostic compares the resulting clock and position with direct input.
+
+Password dialog text and edit keys are recorded as local replay actions.
+Playback applies them while the world clock is suspended. Local recordings
+contain the entered text. The landing diagnostic exercises cancellation and
+confirmation through the replay handler.

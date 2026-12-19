@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.222 (2026-12-19)
+
+### Added
+
+- Verify password cancellation and acceptance through replay input.
+
+### Changed
+
+- Preserve native password edits in local recordings and replay them while the world is paused.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some landing routes still lack a verified continuous return clock.
+- Original game data is excluded from packages.
+
 ## v1.1.221 (2026-12-19)
 
 ### Added

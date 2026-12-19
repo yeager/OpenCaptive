@@ -3944,6 +3944,22 @@ static bool captive_puzzle_interact(GameState *gs, Automap *map, PuzzleList *lev
 /* Replay the same viewport hit test as a real click in the current state. */
 static void captive_replay_apply(GameState *gs, Automap *map, PuzzleList *level_puzzles,
                                  CreatureList *actors, const ReplayInput *input) {
+    if (input->action == CAPTIVE_REPLAY_PASSWORD_TEXT ||
+        input->action == CAPTIVE_REPLAY_PASSWORD_KEY) {
+        if (captive_password_dialog.result != CAPTIVE_DIALOG_OPEN) return;
+        uint8_t key = input->param;
+        bool text = input->action == CAPTIVE_REPLAY_PASSWORD_TEXT;
+        if ((text && !((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9') ||
+                       key == ' ')) ||
+            (!text && key != 1u && key != 2u && key != 27u)) return;
+        (void)captive_password_dialog_key(&captive_password_dialog, key,
+            (uint16_t)(captive_password_dialog.entry.length * 6u));
+        if (captive_password_dialog.result != CAPTIVE_DIALOG_OPEN) {
+            if (captive_native_window) SDL_StopTextInput(captive_native_window);
+            captive_finish_landing_password(gs);
+        }
+        return;
+    }
     int x, y, map_x, map_y;
     unsigned corner;
     int face;
@@ -10179,9 +10195,8 @@ static bool captive_check_landing_password(const GameState *source) {
             if (captive_password_dialog.result != CAPTIVE_DIALOG_OPEN) continue;
             ++opened;
             if (probe->party_x != px || probe->party_y != py) break;
-            (void)captive_password_dialog_key(&captive_password_dialog, 27u, 0u);
-            SDL_StopTextInput(captive_native_window);
-            captive_finish_landing_password(probe);
+            ReplayInput edit = {.action = CAPTIVE_REPLAY_PASSWORD_KEY, .param = 27u};
+            captive_replay_apply(probe, NULL, NULL, NULL, &edit);
             if (probe->captive_runtime.landing_record_used) continue;
             input.key.key = SDLK_RETURN;
             game_handle_input(probe, &input, NULL);
@@ -10190,14 +10205,17 @@ static bool captive_check_landing_password(const GameState *source) {
             char password[CAPTIVE_PASSWORD_CAPACITY];
             bool generated = captive_password_generate(&captive_password_dialog.tables,
                 (uint16_t)record, probe->captive_gm_ax, true, password);
-            for (size_t i = 0u; generated && password[i]; ++i)
-                generated = captive_password_dialog_key(&captive_password_dialog,
-                    (uint8_t)password[i], (uint16_t)(i * 6u)) == CAPTIVE_DIALOG_OPEN;
-            if (generated)
-                generated = captive_password_dialog_key(&captive_password_dialog, 2u, 0u) ==
-                    CAPTIVE_DIALOG_ACCEPTED;
-            SDL_StopTextInput(captive_native_window);
-            captive_finish_landing_password(probe);
+            for (size_t i = 0u; generated && password[i]; ++i) {
+                edit = (ReplayInput){.action = CAPTIVE_REPLAY_PASSWORD_TEXT,
+                                     .param = (uint8_t)password[i]};
+                captive_replay_apply(probe, NULL, NULL, NULL, &edit);
+                generated = captive_password_dialog.result == CAPTIVE_DIALOG_OPEN;
+            }
+            if (generated) {
+                edit = (ReplayInput){.action = CAPTIVE_REPLAY_PASSWORD_KEY, .param = 2u};
+                captive_replay_apply(probe, NULL, NULL, NULL, &edit);
+                generated = captive_password_dialog.result == CAPTIVE_DIALOG_ACCEPTED;
+            }
             if (generated) ++accepted;
             ok = generated && probe->captive_runtime.landing_record_used == (1u << record) &&
                 !captive_open_landing_password(probe);
@@ -10241,24 +10259,31 @@ static bool captive_check_landing_password(const GameState *source) {
     return ok;
 }
 
-static void captive_password_handle_key(SDL_Keycode key) {
+static uint8_t captive_password_edit_key(SDL_Keycode key) {
     uint8_t input = 0u;
     if (key == SDLK_ESCAPE) input = 27u;
     else if (key == SDLK_BACKSPACE) input = 1u;
     else if (key == SDLK_RETURN || key == SDLK_KP_ENTER) input = 2u;
+    return input;
+}
+
+static void captive_password_handle_key(SDL_Keycode key) {
+    uint8_t input = captive_password_edit_key(key);
     (void)captive_password_dialog_key(&captive_password_dialog, input,
         (uint16_t)(captive_password_dialog.entry.length * 6u));
 }
 
 /* Password fragments use the original uppercase Latin alphabet. SDL supplies
  * the characters produced by the active keyboard layout. */
-static void captive_password_handle_text(const char *text) {
+static void captive_password_handle_text(const char *text, ReplaySystem *recording,
+                                         uint32_t tick) {
     if (!text) return;
     for (const unsigned char *p = (const unsigned char *)text; *p; ++p) {
         uint8_t c = *p;
         if (c >= 'a' && c <= 'z') c = (uint8_t)(c - 'a' + 'A');
         if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' '))
             continue;
+        if (recording) replay_record_input(recording, tick, CAPTIVE_REPLAY_PASSWORD_TEXT, c);
         (void)captive_password_dialog_key(&captive_password_dialog, c,
             (uint16_t)(captive_password_dialog.entry.length * 6u));
     }
@@ -16416,8 +16441,12 @@ int main(int argc, char *argv[]) {
                  event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP ||
                  event.type == SDL_EVENT_MOUSE_WHEEL)) {
                 if (event.type == SDL_EVENT_TEXT_INPUT)
-                    captive_password_handle_text(event.text.text);
+                    captive_password_handle_text(event.text.text,
+                        custom.replay_record ? &replay : NULL, gs.tick);
                 else if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+                    uint8_t key = captive_password_edit_key(event.key.key);
+                    if (key && custom.replay_record)
+                        replay_record_input(&replay, gs.tick, CAPTIVE_REPLAY_PASSWORD_KEY, key);
                     captive_password_handle_key(event.key.key);
                     if (captive_password_dialog.result != CAPTIVE_DIALOG_OPEN) {
                         SDL_StopTextInput(renderer.window);
@@ -16430,6 +16459,8 @@ int main(int argc, char *argv[]) {
                  event.type == SDL_EVENT_WINDOW_MINIMIZED) &&
                 captive_password_dialog.result == CAPTIVE_DIALOG_OPEN)
             {
+                if (custom.replay_record)
+                    replay_record_input(&replay, gs.tick, CAPTIVE_REPLAY_PASSWORD_KEY, 27u);
                 (void)captive_password_dialog_key(&captive_password_dialog, 27u, 0u);
                 SDL_StopTextInput(renderer.window);
                 captive_finish_landing_password(&gs);
@@ -18841,6 +18872,16 @@ int main(int argc, char *argv[]) {
         } else {
             captive_placement_move_clock = (GameMoveCooldownClock){0};
         }
+        /* Modal editing freezes the world clock. Consume its recorded edits
+         * without advancing the simulation or swallowing later world input. */
+        while (custom.replay_playback && captive_password_dialog.result == CAPTIVE_DIALOG_OPEN &&
+               replay.playback_pos >= 0 && replay.playback_pos < replay.count) {
+            const ReplayInput *next = &replay.inputs[replay.playback_pos];
+            if (next->tick > gs.tick || (next->action != CAPTIVE_REPLAY_PASSWORD_TEXT &&
+                                         next->action != CAPTIVE_REPLAY_PASSWORD_KEY)) break;
+            ++replay.playback_pos;
+            captive_replay_apply(&gs, &automap_state, &puzzles, &creatures, next);
+        }
         uint32_t previous_native_tick = gs.tick;
         if (!captive_live_session_active && gs.game_type == GAME_CAPTIVE &&
             (runtime_popup.open || captive_password_dialog.result == CAPTIVE_DIALOG_OPEN)) {
@@ -18862,7 +18903,8 @@ int main(int argc, char *argv[]) {
                     while ((input = replay_next(&replay, gs.tick)) != NULL) {
                         captive_replay_apply(&gs, &automap_state, &puzzles, &creatures, input);
                     }
-                    if (gs.mode != STATE_GAME || gs.paused) break;
+                    if (gs.mode != STATE_GAME || gs.paused ||
+                        captive_password_dialog.result == CAPTIVE_DIALOG_OPEN) break;
                 }
                 CaptiveDungeonRuntimeStep step;
                 size_t scratch = 0x0E3Fu * 16u + 0xA16Cu;
