@@ -93,6 +93,21 @@ def main():
         grid[position] = 0x80 | (trial & 0x7F)
         compare(make_slots((trial // 24) % 32 * 8, record), grid, mode, trial)
 
+    high_compared = 0
+    for code in range(0x67, 0x100):
+        for direction in range(4):
+            for selector in range(16):
+                if module[table + 9 * direction + selector] & 0x80:
+                    continue
+                position = 254 + 256 * ((code + selector) % 8)
+                record = bytes((position % 64, position // 64, code, 0x81,
+                                selector & 1, (direction << 6) | selector, 2, 0))
+                grid = (byte * 2048)()
+                grid[position] = 0xAB
+                compare(make_slots(248, record), grid, 1 + code % 3,
+                        f"high/{code:02x}/{direction}/{selector}")
+                high_compared += 1
+
     compared = 0
     dx, dy = (0, -1, 0, 1), (-1, 0, 1, 0)
     for mode in range(1, 4):
@@ -148,7 +163,7 @@ def main():
         grid[12 * 64 + 20], grid[y * 64 + x] = origin, target
         compare(make_slots(248, record), grid, mode, f"random/{trial}")
         random_compared += 1
-    print(f"Marked origins=768, blocked destinations={compared}, "
+    print(f"Marked origins=768, high records={high_compared}, blocked destinations={compared}, "
           f"marked FE destinations={fe_compared}, random blocked={random_compared}, differences=0")
 
 

@@ -2541,3 +2541,11 @@ The synthetic pass test checks the ring and map changes. Run
 `tools/verify_captive_marked_origin_6d6e.py LOCAL_CAPPO` with Unicorn
 installed to compare 162 isolated original continuations. Other source-marker
 effects remain deferred.
+
+The marked-origin pass now covers all high record codes at FEh for
+nonmoving selections. Codes 6Fh and 71h, and 6Ah with a nonzero
+fourth byte, skip selection before reaching the marked-origin branch.
+The full-pass oracle in `tools/verify_captive_marked_origin.py` compares
+4,131 high-code cases including the resulting slot ring and map.
+Drawing is disabled in this comparison. It does not establish parity
+for party-position effects or other marked origins.

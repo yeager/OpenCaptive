@@ -198,7 +198,7 @@ int main(void) {
     }
     {
         const size_t table = 0x0e3fu * 16u + 0x9c0cu;
-        uint8_t *module = calloc(table + 160u, 1u);
+        uint8_t *module = calloc(table + 0x800u, 1u);
         uint8_t map[2048] = {0};
         uint8_t record[8] = {4, 3, 0x22, 0x81, 0, 0x42, 4, 0};
         {
@@ -424,6 +424,24 @@ int main(void) {
             module, table + 160u, map, sizeof(map), 3u, NULL));
         assert(map[254] == 0x2bu && slots.slots[3] == 1u &&
                slots.slots[6] == 3u && slots.slots[8] == 0x80u);
+        /* 69h appends a redraw, while 6Fh and 71h skip selection entirely. */
+        for (unsigned code = 0x69u; code <= 0x71u; ++code) {
+            if (code != 0x69u && code != 0x6fu && code != 0x71u) continue;
+            memset(&slots, 0x80, sizeof(slots));
+            slots.cursor = 248u;
+            memcpy(slots.slots + 248u, first, 8u);
+            slots.slots[250] = (uint8_t)code;
+            map[254] = 0xabu;
+            assert(captive_cappo_placement_expire_pass_on_map(&slots, 0u, &offset,
+                module, table + 0x800u, map, sizeof(map), 3u, NULL));
+            if (code == 0x69u) {
+                assert(map[254] == 0x2bu && slots.slots[254] == 1u &&
+                       slots.cursor == 0u && slots.slots[0] == 62u);
+            } else {
+                assert(map[254] == 0xabu && slots.slots[254] == 3u &&
+                       slots.cursor == 248u);
+            }
+        }
         /* A marked destination can still advance when 4E76 returns
          * immediately for the record's sign flag. */
         const uint8_t marked[8] = {4, 3, 0x69, 0x80, 0, 0x42, 2, 0};

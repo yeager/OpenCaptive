@@ -316,7 +316,7 @@ static bool placement_pending_redraw(CaptiveCappoPlacementSlots *slots,
 }
 
 /* At offset FEh, 4EC4 clears the marker. 4EA3 returns immediately
- * for 6Dh/6Eh; other supported records redraw and append a placement. */
+ * for 6Dh/6Eh and appends a placement for the other high records. */
 static bool placement_marked_origin_fe(CaptiveCappoPlacementSlots *slots,
     size_t offset, const uint8_t *module, size_t size, uint8_t *map) {
     const size_t table = 0x0E3Fu * 16u + 0x9C0Cu;
@@ -324,7 +324,8 @@ static bool placement_marked_origin_fe(CaptiveCappoPlacementSlots *slots,
     uint8_t *record = slots->slots + offset;
     if (!module || size <= scratch + 3u || slots->cursor >= 256u ||
         (slots->cursor & 7u) || record[0] >= 64u || record[1] >= 32u ||
-        (record[2] != 0x6Du && record[2] != 0x6Eu && record[2] != 0x70u) ||
+        record[2] <= 0x66u || record[2] == 0x6Fu || record[2] == 0x71u ||
+        (record[2] == 0x6Au && record[4] != 0u) ||
         !(record[3] & 0x80u) ||
         (record[5] & 0x10u) || record[6] == 1u) return false;
     unsigned position = (unsigned)record[1] * 64u + record[0];
