@@ -1,5 +1,16 @@
 # OpenCaptive Release Notes
 
+## v1.1.213 (2026-12-19)
+
+### Added
+
+- Report structured interior walk diagnostics in landing audits.
+
+### Known limitations
+
+- Some generated landings still lack a verified interior or return path.
+- Original game data must be supplied locally and is excluded from packages.
+
 ## v1.1.212 (2026-12-19)
 
 ### Added
