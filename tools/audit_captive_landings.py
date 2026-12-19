@@ -98,9 +98,11 @@ def aggregate_report(summaries):
     """Summarize route outcomes without including diagnostic game output."""
     counts = Counter()
     checks = Counter()
+    reentry_phases = Counter()
     failures = []
     comparisons = []
     for summary in summaries:
+        reentry_phases.update(summary.get("walked_return_clock_phases", {}).values())
         if "error" in summary:
             failures.append(f"seed {summary.get('seed')}: {summary['error']}")
         for reason, routes in summary.get("outcomes", {}).items():
@@ -119,6 +121,8 @@ def aggregate_report(summaries):
              f"Routes checked: {sum(s.get('routes_checked', 0) for s in summaries)}"]
     lines.extend(f"{reason}: {count}" for reason, count in sorted(counts.items()))
     lines.extend(f"{key}: {count}" for key, count in sorted(checks.items()))
+    lines.extend(f"walked return clock phase {phase}: {count}"
+                 for phase, count in sorted(reentry_phases.items()))
     lines.extend(comparisons)
     lines.extend(failures)
     return "\n".join(lines)
@@ -160,6 +164,7 @@ def audit_seed(args, seed):
     boundary_recoveries = []
     reentry_checkpoints = []
     simulated_reentry_clocks = []
+    walked_return_clock_phases = {}
     failed_edge_roundtrips = []
     boundaries = []
     placement_reasons = {}
@@ -215,6 +220,10 @@ def audit_seed(args, seed):
             if args.check_return and f"Native point {index} boundary recovery: passed" in lines:
                 boundary_recoveries.append(index)
             if args.check_reentry:
+                for line in lines:
+                    phase = re.fullmatch(rf"Native point {index} walked return clock phase (\d+)", line)
+                    if phase:
+                        walked_return_clock_phases[index] = int(phase[1])
                 if f"Native point {index} walked reentry verified (clock=live)" in lines:
                     reentry_checkpoints.append(index)
                 if f"Native point {index} walked reentry simulated" in lines:
@@ -514,6 +523,7 @@ def audit_seed(args, seed):
     if args.check_reentry:
         summary["reentry_checkpoints"] = reentry_checkpoints
         summary["simulated_reentry_clocks"] = simulated_reentry_clocks
+        summary["walked_return_clock_phases"] = walked_return_clock_phases
     return status, report, summary
 
 

@@ -68,15 +68,19 @@ class LandingAuditTests(unittest.TestCase):
             {"seed": 1, "routes_checked": 3,
              "outcomes": {"passed": [1], "no landing marker": [2],
                           "setup waypoint unreachable": [3]}, "save_load": [1, 3],
-             "static_comparisons": {3: "original reachable=False, native reachable=False"}},
+             "static_comparisons": {3: "original reachable=False, native reachable=False"},
+             "walked_return_clock_phases": {1: 0, 3: 1}},
             {"seed": 2, "routes_checked": 2,
-             "outcomes": {"passed": [1, 2]}, "save_load": [1, 2]},
+             "outcomes": {"passed": [1, 2]}, "save_load": [1, 2],
+             "walked_return_clock_phases": {2: 0}},
             {"seed": 3, "error": "audit could not run"},
         ]
         report = AUDIT.__globals__['aggregate_report'](summaries)
         self.assertIn("Routes checked: 5", report)
         self.assertIn("passed: 3", report)
         self.assertIn("save_load: 4", report)
+        self.assertIn("walked return clock phase 0: 2", report)
+        self.assertIn("walked return clock phase 1: 1", report)
         self.assertIn("seed 1: setup waypoint unreachable 3", report)
         self.assertIn("seed 3: audit could not run", report)
         self.assertIn("seed 1, route 3: original reachable=False, native reachable=False", report)
@@ -86,6 +90,21 @@ class LandingAuditTests(unittest.TestCase):
              contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
             AUDIT()
         self.assertEqual(error.exception.code, 2)
+
+    def test_walked_return_clock_phase_is_reported(self):
+        result = subprocess.CompletedProcess([], 0,
+            'Native point 7 walked return clock phase 0\n'
+            'Native point 7 walked reentry simulated\n'
+            'Native point 7 route check passed at (2,3)\n')
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',
+                '--check-reentry', '--json']), patch('subprocess.run', return_value=result), \
+             contextlib.redirect_stdout(output):
+            AUDIT()
+        summary = json.loads(output.getvalue())['seeds'][0]
+        self.assertEqual(summary['walked_return_clock_phases'], {'7': 0})
+        self.assertEqual(summary['simulated_reentry_clocks'], [7])
+        self.assertEqual(summary['reentry_checkpoints'], [])
 
     def test_walking_checkpoint_is_reported(self):
         result = subprocess.CompletedProcess([], 0,

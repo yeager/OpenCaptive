@@ -7231,6 +7231,9 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                 uint64_t saved_generation = captive_input_reset_generation;
                 PuzzleList reentered_puzzles = *puzzles;
                 bool simulated_clock = walk->captive_runtime.return_clock.phase < 2u;
+                printf("Native point %u walked return clock phase %u\n",
+                       walk->captive_route_index,
+                       (unsigned)walk->captive_runtime.return_clock.phase);
                 ok = reentered && reentered_actors;
                 if (ok) {
                     *reentered = *walk;

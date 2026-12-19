@@ -2517,3 +2517,17 @@ The local CAPPO comparison now follows 570 route and counter cases through
 reserved selection, marker types, seed and counter wrap, and dirty clearing.
 The comparison stops at an external dispatch boundary or when dirty clears.
 It checks dispatcher words and marker flags, not a complete live campaign.
+
+### Walked return clock diagnostics
+
+The landing audit now reports the return clock phase observed at the walked
+edge before any simulated reentry. For Mission 0001 seeds 61–63, 29 of 30
+marked routes passed per-step saves and the interior walk. All 29 reached
+the edge with clock phase 0, so strict live reentry was unverified. Seed 62,
+route 111 stopped at a deferred runtime placement pass. The audit exited
+with status 1.
+
+Reproduce locally with `tools/audit_captive_landings.py GAME DATA
+--seed-range 61 63 --check-every-step --check-interior --check-reentry
+--jobs 3 --summary`. The phase report describes the tested walk and does
+not establish that a natural return can be initiated.
