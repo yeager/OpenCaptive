@@ -2620,3 +2620,16 @@ with landing markers, 26 passed the complete walked return check. Six stopped
 in the interior, six failed the return walk, and two stopped on a placement
 pass during setup or interior walking. These are audit outcomes, and do not
 establish full playability for the remaining routes.
+
+### Fresh interior movement comparison
+
+The optional local movement oracle accepts `--all-cells --live-interior`
+with GM selector 0. It compares the powered native phase-three gate against
+CAPPO's movement helper and the special statuses accepted by the player
+continuation. It starts with a fresh map and fresh step records, so it does
+not cover changes made by live scans or occupied actors.
+
+Six locally generated maps (48,000 directed steps) matched the original
+classification. This comparison supports the static gate and leaves the
+live placement and isolated-landing failures unresolved. No original files
+are written by the oracle.

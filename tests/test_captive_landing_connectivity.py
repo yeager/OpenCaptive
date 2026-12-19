@@ -4,7 +4,18 @@ import unittest
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from verify_captive_landing_steps import minimum_blocked_steps
+from verify_captive_landing_steps import minimum_blocked_steps, step_blocked
+
+
+class StepGateTests(unittest.TestCase):
+    def test_live_special_statuses_do_not_override_markers(self):
+        for status in (0xFA, 0xFB, 0xFD):
+            self.assertTrue(step_blocked(status, 0))
+            self.assertFalse(step_blocked(status, 0, True))
+            self.assertTrue(step_blocked(status, 0x80, True))
+        for status in (0xFC, 0xFE, 0xFF):
+            self.assertTrue(step_blocked(status, 0, True))
+        self.assertFalse(step_blocked(0, 0, True))
 
 
 class MinimumBlockedStepsTests(unittest.TestCase):

@@ -15,6 +15,12 @@ from verify_captive_gm_map import (load_gm_image, original_map_bytes,
                                    read_dos_executable, unpack_lzexe)
 
 
+def step_blocked(status, target, live_interior=False):
+    """Apply the player continuation's special statuses when requested."""
+    return bool((status & 0x80 and not (live_interior and status in (0xFA, 0xFB, 0xFD)))
+                or target & 0x80)
+
+
 def minimum_blocked_steps(blocks, start, goal, width=64, height=32):
     """Return blocked destination cells on a path minimizing blocks, then length.
 
@@ -61,6 +67,8 @@ def main():
     parser.add_argument("native_helper", type=Path)
     parser.add_argument("--all-cells", action="store_true",
                         help="compare every in-bounds map step before runtime changes")
+    parser.add_argument("--live-interior", action="store_true",
+                        help="compare the native phase-three movement gate on a fresh map")
     parser.add_argument("--setup-connectivity", action="store_true",
                         help="compare static landing-to-waypoint graphs (requires --all-cells)")
     parser.add_argument("--explain-connectivity", action="store_true",
@@ -73,6 +81,8 @@ def main():
         parser.error("--explain-connectivity requires --setup-connectivity")
     if args.setup_connectivity and args.params[2] != 2:
         parser.error("--setup-connectivity requires GM selector 2")
+    if args.live_interior and (not args.all_cells or args.setup_connectivity or args.params[2] != 0):
+        parser.error("--live-interior requires --all-cells and GM selector 0")
     if any(not 0 <= p <= 65535 for p in args.params):
         parser.error("parameters must be 16-bit words")
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
@@ -89,6 +99,7 @@ def main():
     landing = (x, y)
     native = list(map(int, subprocess.check_output(
         [str(args.native_helper.resolve()),
+         "--generated-live-steps" if args.live_interior else
          "--generated-setup-steps" if args.setup_connectivity else
          "--generated-map-steps" if args.all_cells else "--generated-landing",
          *map(str, args.params)]).split()))
@@ -115,6 +126,7 @@ def main():
         cpu.reg_write(reg, value)
     differences = passages = record_steps = checked = landing_differences = 0
     differing_codes = Counter()
+    differing_edges = Counter()
     original_blocks = [True] * (64 * 32 * 4) if args.setup_connectivity else None
     origins = ((px, py) for py in range(32) for px in range(64)) if args.all_cells else [(x, y)]
     for (x, y), direction in ((origin, d) for origin in origins for d in range(4)):
@@ -137,7 +149,9 @@ def main():
             raise ValueError("movement helper did not return")
         status = cpu.reg_read(UC_X86_REG_CX) >> 8
         target = cpu.mem_read(data + cpu.reg_read(UC_X86_REG_DI), 1)[0]
-        blocked = bool(status & 0x80 or target & 0x80)
+        # The phase-three player continuation at 7E5B accepts these three
+        # special statuses after 6284. The destination marker still blocks.
+        blocked = step_blocked(status, target, args.live_interior)
         passages += not blocked
         index = (y * 64 + x) * 4 + direction if args.all_cells else direction
         if original_blocks is not None:
@@ -148,6 +162,9 @@ def main():
                 landing_differences += 1
             code = cells[ny * 64 + nx] if 0 <= nx < 64 and 0 <= ny < 32 else -1
             differing_codes[code] += 1
+            if args.live_interior:
+                differing_edges[(cells[y * 64 + x] & 0x7f, code & 0x7f,
+                                 direction, blocked)] += 1
         checked += 1
     print(f"{'Map' if args.all_cells else 'Landing'} directions checked={checked}, original passages={passages}, "
           f"differences={differences}, fresh-record steps={record_steps}")
@@ -192,6 +209,10 @@ def main():
         print("Differing destination codes: " + ", ".join(
             f"{code:02x}={count}" for code, count in sorted(differing_codes.items())))
         print(f"Differences entering the GM landing marker: {landing_differences}")
+    if differing_edges:
+        print("Live edge differences (origin, destination, direction, original blocked): " +
+              ", ".join(f"{a:02x}/{b:02x}/{d}/{int(v)}={n}"
+                        for (a, b, d, v), n in sorted(differing_edges.items())))
     return int(differences != 0 or connectivity_difference)
 
 

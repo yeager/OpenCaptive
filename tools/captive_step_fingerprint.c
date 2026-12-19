@@ -281,6 +281,7 @@ int main(int argc, char **argv) {
     static const int dy[4] = {-1, 0, 1, 0};
     if (argc == 6 && (!strcmp(argv[1], "--generated-landing") ||
                       !strcmp(argv[1], "--generated-map-steps") ||
+                      !strcmp(argv[1], "--generated-live-steps") ||
                       !strcmp(argv[1], "--generated-setup-steps"))) {
         uint16_t params[4];
         for (int i = 0; i < 4; ++i) {
@@ -293,12 +294,29 @@ int main(int argc, char **argv) {
         }
         static GameState gs;
         game_state_init(&gs, GAME_CAPTIVE, 1);
-        if (!game_state_new_captive_mission_at_landing(
-                &gs, 1, params[0], params[1], params[2], params[3])) return 2;
+        bool live_steps = !strcmp(argv[1], "--generated-live-steps");
+        bool generated = live_steps
+            ? game_state_new_captive_mission_with_gm_params(
+                &gs, 1, params[0], params[1], params[2], params[3])
+            : game_state_new_captive_mission_at_landing(
+                &gs, 1, params[0], params[1], params[2], params[3]);
+        if (!generated) return 2;
         /* Print in CAPPO direction order, matching --landing. */
         static const int map_dx[4] = {0, -1, 0, 1};
         bool setup_steps = !strcmp(argv[1], "--generated-setup-steps");
         if (setup_steps && params[2] != 2u) return 2;
+        if (live_steps && params[2] != 0u) return 2;
+        if (live_steps) {
+            gs.captive_runtime_active = 1u;
+            power_movement_probe(&gs);
+            /* Compare the fresh generated map before any party marker or
+             * runtime changes, matching the original oracle's input. */
+            for (int y = 0; y < MAP_HEIGHT; ++y)
+                for (int x = 0; x < MAP_WIDTH; ++x) {
+                    MapCell *cell = &gs.levels[0].cells[y][x];
+                    cell->flags = (uint8_t)((cell->flags & 0x7fu) | (cell->captive_code & 0x80u));
+                }
+        }
         if (setup_steps) {
             gs.captive_runtime_active = 1u;
             power_movement_probe(&gs);
@@ -307,7 +325,7 @@ int main(int argc, char **argv) {
             MapCell *entry = &gs.levels[0].cells[gs.party_y][gs.party_x];
             entry->flags = (uint8_t)((entry->flags & 0x7fu) | (entry->captive_code & 0x80u));
         }
-        if (!strcmp(argv[1], "--generated-map-steps") || setup_steps) {
+        if (!strcmp(argv[1], "--generated-map-steps") || setup_steps || live_steps) {
             for (int y = 0; y < MAP_HEIGHT; ++y) {
                 for (int x = 0; x < MAP_WIDTH; ++x) {
                     gs.party_x = x;
