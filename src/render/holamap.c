@@ -1039,11 +1039,17 @@ static void holamap_draw_fixed_label(const CaptiveCappoFixedLabel *label, uint32
     uint32_t position = (uint32_t)(uint16_t)(x + label->offset_x) << 16u;
     uint16_t row = (uint16_t)(y + label->offset_y);
     uint32_t color = pl5_default_palette[label->palette_index];
-    /* At style 8 D29B plots a single point for each non-space character. */
+    /* D338 falls through to D348 for the fourth pixel of the square. */
     for (size_t i = 0; i < sizeof(label->text) && label->text[i]; ++i) {
-        if (label->text[i] != ' ')
-            holamap_draw_work_point(framebuffer, width, height,
-                                    (uint16_t)(position >> 16u), row, color);
+        if (label->text[i] != ' ') {
+            uint16_t column = (uint16_t)(position >> 16u);
+            holamap_draw_work_point(framebuffer, width, height, column, row, color);
+            if (label->square) {
+                holamap_draw_work_point(framebuffer, width, height, (uint16_t)(column - 1u), row, color);
+                holamap_draw_work_point(framebuffer, width, height, (uint16_t)(column - 1u), (uint16_t)(row - 1u), color);
+                holamap_draw_work_point(framebuffer, width, height, column, (uint16_t)(row - 1u), color);
+            }
+        }
         position += label->advance_16_16;
     }
 }
@@ -1075,6 +1081,8 @@ static void holamap_draw_scale2_label(const Holamap *hm, uint32_t *framebuffer,
                 holamap_draw_work_point(framebuffer, width, height,
                                         (uint16_t)(column - 1u),
                                         (uint16_t)(row - 1u), color);
+                holamap_draw_work_point(framebuffer, width, height,
+                                        column, (uint16_t)(row - 1u), color);
             } else {
                 for (size_t g = 0; g < CAPTIVE_CAPPO_NAV_GLYPH_COUNT; ++g) {
                     const CaptiveCappoNavigationGlyph *glyph = &labels->glyphs[g];

@@ -1337,7 +1337,7 @@ static void test_authentic_scale0124_symmetric_callbacks(void) {
     holamap_set_symmetric_patterns(&hm, symmetric_patterns);
     CaptiveCappoFixedLabel scale4_label = {
         .text = "A", .advance_16_16 = 0x10000u,
-        .offset_x = 4, .offset_y = 4, .palette_index = 8, .valid = true
+        .offset_x = 4, .offset_y = 4, .palette_index = 8, .square = true, .valid = true
     };
     holamap_set_scale4_label(&hm, &scale4_label);
     for (int i = 0; i < 8; ++i) holamap_zoom_in(&hm);
@@ -1377,6 +1377,9 @@ static void test_authentic_scale0124_symmetric_callbacks(void) {
     assert(framebuffer[113U * DOS_VGA_FRAME_WIDTH + 104U] != 0xFF4488CCU);
     assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 104U] == 0xFF4488CCU);
     assert(framebuffer[115U * DOS_VGA_FRAME_WIDTH + 108U] == pl5_default_palette[8]);
+    assert(framebuffer[115U * DOS_VGA_FRAME_WIDTH + 107U] == pl5_default_palette[8]);
+    assert(framebuffer[114U * DOS_VGA_FRAME_WIDTH + 108U] == pl5_default_palette[8]);
+    assert(framebuffer[114U * DOS_VGA_FRAME_WIDTH + 107U] == pl5_default_palette[8]);
 
     free(framebuffer);
     free(rgba);
@@ -1650,11 +1653,11 @@ static void test_scale2_procedural_labels(void) {
     holamap_render(&hm, framebuffer, 320, 200);
     for (int i = 0; i < 4; ++i)
         assert(framebuffer[116 * 320 + 104 + i * 2] == pl5_default_palette[2]);
-    /* D338 draws three pixels for each non-space style-6 character. */
+    /* D338 falls through to D348 and draws a 2-by-2 square. */
     assert(framebuffer[120 * 320 + 104] == pl5_default_palette[2]);
     assert(framebuffer[120 * 320 + 103] == pl5_default_palette[2]);
     assert(framebuffer[119 * 320 + 103] == pl5_default_palette[2]);
-    assert(framebuffer[119 * 320 + 104] != pl5_default_palette[2]);
+    assert(framebuffer[119 * 320 + 104] == pl5_default_palette[2]);
     hm.navigation_symbol_limit = 0x97;
     holamap_render(&hm, framebuffer, 320, 200);
     /* The final frame's C444 is overwritten by later drawing passes.

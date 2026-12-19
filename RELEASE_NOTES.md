@@ -1,5 +1,20 @@
 # OpenCaptive Release Notes
 
+## v1.1.258 (2026-12-19)
+
+### Changed
+
+- Correct fixed holomap label colors in chunky mode and render style 6 as a 2-by-2 square.
+- Correct the fourth pixel of the scale-2 label primitive.
+
+### Added
+
+- Add a local CAPPO instruction-emulation check for fixed label styles.
+
+### Known limitations
+
+- Full holomap frame parity and some generated dungeon routes remain unverified.
+
 ## v1.1.257 (2026-12-19)
 
 ### Added

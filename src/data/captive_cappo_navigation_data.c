@@ -455,6 +455,11 @@ bool captive_cappo_navigation_transit_tables_from_exe(
     return ok;
 }
 
+static uint8_t captive_cappo_label_palette(const uint8_t *module) {
+    /* D34C writes the byte directly in chunky mode. */
+    return module[0x0Au] == 0u ? 0x18u : (uint8_t)(module[0x10ADu + 0x18u] >> 4u);
+}
+
 static bool captive_cappo_fixed_label_from_exe(
     const uint8_t *packed_exe, size_t packed_size, unsigned scale_index,
     CaptiveCappoScale5Label *label) {
@@ -480,14 +485,14 @@ static bool captive_cappo_fixed_label_from_exe(
     if (ok) {
         /* D710 subtracts two from the callback's label style.
          * D681 returns the fixed string and D78D centers its origin.
-         * D29B uses the 16.16 advance and plots one dot per non-space
-         * character at this style. */
+         * D29B uses the 16.16 advance for each non-space character. */
         uint16_t scale = read_u16(module + base + 0xC4C0u + 2u * scale_index);
         decoded.offset_x = -(int16_t)(((length - 1u) * scale) >> 3u);
         decoded.offset_y = (int16_t)read_u16(module + base + 0xC4D4u + 2u * scale_index);
         decoded.advance_16_16 = (uint32_t)read_u16(module + base + advance_at) |
             ((uint32_t)read_u16(module + base + advance_at + 2u) << 16u);
-        decoded.palette_index = (uint8_t)(module[0x10ADu + 0x18u] >> 4u);
+        decoded.palette_index = captive_cappo_label_palette(module);
+        decoded.square = scale_index == 3u;
         decoded.valid = decoded.advance_16_16 != 0u;
         ok = decoded.valid;
     }
@@ -556,8 +561,7 @@ bool captive_cappo_navigation_labels_from_exe(
             if (!labels->advance[i])
                 ok = false;
         }
-        /* Style 4 uses vector glyphs. Style 6 uses D338's three-pixel
-         * primitive and advances the row for each non-space character. */
+        /* Style 4 uses vector glyphs. Style 6 uses D338's square primitive. */
         if (!captive_cappo_navigation_glyphs_from_exe(
                 packed_exe, packed_size, 4u, labels->glyphs)) ok = false;
         labels->coordinate_valid = true;
@@ -577,7 +581,7 @@ bool captive_cappo_navigation_labels_from_exe(
             !captive_cappo_navigation_glyphs_from_exe(
                 packed_exe, packed_size, 6u, labels->coordinate_glyphs[1]))
             labels->coordinate_valid = false;
-        labels->palette_index = (uint8_t)(module[0x10ADu + 0x18u] >> 4u);
+        labels->palette_index = captive_cappo_label_palette(module);
         /* CF18 and CF08 select colors 0x11 and 0x14. The planar
          * color table supplies the low four bits of the holomap's
          * VGA palette bank, observed at indices 16 through 31. */

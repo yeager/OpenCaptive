@@ -60,6 +60,7 @@ typedef struct {
     uint32_t advance_16_16;
     int16_t offset_x, offset_y;
     uint8_t palette_index;
+    bool square;
     bool valid;
 } CaptiveCappoFixedLabel;
 typedef CaptiveCappoFixedLabel CaptiveCappoScale5Label;

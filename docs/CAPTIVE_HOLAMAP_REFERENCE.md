@@ -388,8 +388,10 @@ At scale 4 with C442=FF/C444=96 it also draws the fixed D710 label using
 the corresponding spacing and offsets from the local executable. The
 snapshot diagnostic rejects this label continuation until it can render it.
 At scale 2, the second pass uses D338 for each non-space style-6 character.
-It plots the origin, the pixel to its left, and the pixel above that left
-pixel. The native renderer and its regression test use this three-pixel shape.
+D338 falls through to D348 and plots a 2-by-2 square. The same primitive
+is used by the scale-4 fixed label. In chunky mode D34C writes palette index
+0x18 directly. The local `verify_captive_fixed_label.py` probe compares
+both fixed-label styles with the emulated original routine.
 The other scale-5 states remain gated. A local instruction-emulation check
 matched the label positions at six locations, including clipping boundaries.
 This verifies label geometry. The native background and point colors still

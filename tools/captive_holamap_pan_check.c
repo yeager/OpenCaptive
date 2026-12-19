@@ -339,6 +339,24 @@ done:
 }
 
 int main(int argc, char **argv) {
+    if (argc == 3 && strcmp(argv[1], "--label-info") == 0) {
+        size_t size = 0u;
+        uint8_t *exe = read_file(argv[2], &size);
+        CaptiveCappoFixedLabel labels[2];
+        bool ok = exe && captive_cappo_scale4_label_from_exe(exe, size, &labels[0]) &&
+                  captive_cappo_scale5_label_from_exe(exe, size, &labels[1]);
+        free(exe);
+        if (!ok) return 1;
+        for (size_t i = 0; i < 2u; ++i) {
+            printf("%d %d %u %u %u ", labels[i].offset_x, labels[i].offset_y,
+                   (unsigned)labels[i].advance_16_16, labels[i].palette_index,
+                   (unsigned)labels[i].square);
+            for (size_t j = 0; j < sizeof(labels[i].text) && labels[i].text[j]; ++j)
+                printf("%02x", (unsigned)(unsigned char)labels[i].text[j]);
+            putchar('\n');
+        }
+        return 0;
+    }
     if (argc == 5 && strcmp(argv[1], "--native-frame") == 0)
         return check_native_frame(argv[2], argv[3], argv[4]);
     if (argc == 4 &&
