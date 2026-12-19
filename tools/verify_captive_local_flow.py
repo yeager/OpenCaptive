@@ -59,6 +59,28 @@ def main():
                               ("sanitizer", "runtime error", "timed out", "failed", "could not"))]
                     print("\n".join(dict.fromkeys(errors + lines[-12:])))
                     return 1
+        # Exercise repeated navigation resets through the native dispatcher.
+        # This uses synthetic counter inputs and keeps all saves local.
+        profile = root / "navigation-resets"
+        profile.mkdir()
+        env = dict(base_env, HOME=str(profile), OPEN_CAPTIVE_SAVE_DIR=str(profile),
+                   OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR=str(profile),
+                   OPEN_CAPTIVE_VERIFY_SETUP_WALK="1",
+                   OPEN_CAPTIVE_VERIFY_LIVE_WALK="1",
+                   OPEN_CAPTIVE_VERIFY_RETURN_WALK="1")
+        print("Checking ten-cycle navigation reset continuity", flush=True)
+        try:
+            result = subprocess.run(
+                [str(executable), "--data", str(data), "--captive-route-index-check",
+                 "1", "--captive-audit-seed", "0"], env=env,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                timeout=args.timeout + 30, check=False)
+        except subprocess.TimeoutExpired:
+            print("Navigation reset check timed out")
+            return 1
+        if result.returncode or "Native ten-cycle navigation reset and save continuity verified" not in result.stdout:
+            print("Navigation reset check failed")
+            return 1
     print("Native flow and transit restart verified; temporary saves removed.")
     return 0
 

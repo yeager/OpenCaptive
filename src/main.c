@@ -6558,6 +6558,25 @@ static bool captive_check_native_carving(const GameState *gs,
                                                             special->captive_runtime.placement_gate &&
                                                             captive_route_check_save_roundtrip(special,
                                                                 &seed_actors, &seed_puzzles, 1u);
+                                                        /* Exercise successive dispatcher resets against
+                                                         * the same map snapshot. The navigation seed
+                                                         * advances while the point table stays fixed. */
+                                                        for (unsigned cycle = 0u; ok && cycle < 10u; ++cycle) {
+                                                            uint16_t before = (uint16_t)special->mission_seed;
+                                                            uint16_t map_seed = special->captive_navigation_snapshot.map_seed;
+                                                            special->captive_runtime.navigation_dirty = 0xffu;
+                                                            special->captive_runtime.special_counter = 40u;
+                                                            entered = false;
+                                                            ok = captive_native_dispatch_special(special,
+                                                                &seed_actors, &seed_puzzles, NULL, &entered) &&
+                                                                !entered && special->mission_seed == (uint16_t)(before + 1u) &&
+                                                                captive_holamap.seed == special->mission_seed &&
+                                                                special->captive_navigation_snapshot.valid &&
+                                                                special->captive_navigation_snapshot.map_seed == map_seed &&
+                                                                captive_route_check_save_roundtrip(special,
+                                                                    &seed_actors, &seed_puzzles, 1u);
+                                                        }
+                                                        if (ok) puts("Native ten-cycle navigation reset and save continuity verified");
                                                     }
                                                 }
                                                 captive_holamap.seed = old_seed;

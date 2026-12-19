@@ -4239,3 +4239,8 @@ still tests the handoff, but reports its result as simulated and fails the
 strict reentry requirement. Reaching the edge before opening a passage can
 leave the return clock at zero. The game now explains the available recovery
 options at that edge.
+
+The local first-base diagnostic also exercises ten successive dispatcher
+resets with synthetic special-counter inputs. Each reset checks the advancing
+navigation seed, retained point-table seed and a real save/load round trip.
+This covers reset continuity and does not establish a naturally played campaign.
