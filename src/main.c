@@ -8930,6 +8930,10 @@ static bool captive_touch_pause_at(float x, float y) {
     return x >= 276.0f && x < 320.0f && y >= 0.0f && y < 22.0f;
 }
 
+static bool captive_touch_map_at(float x, float y) {
+    return x >= 224.0f && x < 274.0f && y >= 0.0f && y < 22.0f;
+}
+
 static SDL_Keycode captive_touch_navigation_key(GameStateMode mode, float x, float y) {
     if (y < 132.0f || y >= 152.0f || x < 184.0f || x >= 320.0f)
         return SDLK_UNKNOWN;
@@ -8973,6 +8977,12 @@ static void captive_draw_touch_pause(uint32_t *fb) {
               278, 2, 42, 18, 0xFF182430u);
     draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
                      283, 7, _("PAUSE"), 0xFFFFFFFFu, 1);
+    draw_rect(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+              224, 0, 50, 22, 0xFF8899AAu);
+    draw_rect(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+              226, 2, 46, 18, 0xFF182430u);
+    draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                     238, 7, _("MAP"), 0xFFFFFFFFu, 1);
 }
 
 static void captive_draw_touch_dungeon_controls(uint32_t *fb) {
@@ -11398,6 +11408,7 @@ int main(int argc, char *argv[]) {
     unsigned captive_flow_check_stage = 0;
     bool captive_flow_touch_checked = false;
     int captive_flow_touch_direction = 0;
+    bool captive_flow_touch_map_before = false;
     uint8_t captive_flow_saved_probe_slot = 0u;
     int captive_flow_dungeon_probe_record = -1;
     int captive_flow_dungeon_probe_x = -1, captive_flow_dungeon_probe_y = -1;
@@ -11533,6 +11544,21 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 323u &&
                        gs.mode == STATE_GAME) {
                 if (gs.party_dir != captive_flow_touch_direction) {
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_touch_map_before = gs.map_overlay;
+                pushed = captive_flow_push_canvas_click(&renderer, 248.0f, 11.0f);
+                if (pushed) captive_flow_check_stage = 324u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 324u &&
+                       gs.mode == STATE_GAME) {
+                if (gs.map_overlay == captive_flow_touch_map_before) {
+                    running = false; exit_status = 1; break;
+                }
+                pushed = captive_flow_push_canvas_click(&renderer, 248.0f, 11.0f);
+                if (pushed) captive_flow_check_stage = 325u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 325u &&
+                       gs.mode == STATE_GAME) {
+                if (gs.map_overlay != captive_flow_touch_map_before) {
                     running = false; exit_status = 1; break;
                 }
                 captive_flow_touch_checked = true;
@@ -15248,11 +15274,11 @@ int main(int argc, char *argv[]) {
                 event.button.button == SDL_BUTTON_LEFT) {
                 float x, y;
                 if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y) &&
-                    captive_touch_pause_at(x, y)) {
-                    /* Dispatch through the same pause path as the Escape key. */
+                    (captive_touch_pause_at(x, y) || captive_touch_map_at(x, y))) {
+                    SDL_Keycode key = captive_touch_pause_at(x, y) ? SDLK_ESCAPE : SDLK_M;
                     memset(&event, 0, sizeof(event));
                     event.type = SDL_EVENT_KEY_DOWN;
-                    event.key.key = SDLK_ESCAPE;
+                    event.key.key = key;
                 }
             }
             if (captive_touch_pause_enabled() && gs.game_type == GAME_CAPTIVE &&
