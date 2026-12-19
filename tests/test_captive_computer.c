@@ -26,7 +26,7 @@ int main(void) {
                 }
                 assert(!captive_computer_adjacent_entry(&c, 0));
             }
-            assert(!captive_computer_pointer(&c, 100, 131));
+            assert(!captive_computer_pointer(&c, 67, 131));
             assert(captive_computer_pointer(&c, 76, 0));
             assert(c.page == 0 && c.panel == panel);
             assert(!captive_computer_adjacent_entry(&c, 1));
