@@ -2636,6 +2636,8 @@ static bool captive_find_paused_recovery(GameState *gs, const CreatureList *acto
 }
 
 static bool captive_run_paused_recovery(GameState *gs, const CreatureList *actors, Automap *map);
+static bool captive_audit_recover_adjustment(GameState *walk, CreatureList *actors,
+    CaptiveDungeonBridge *bridge, int goal);
 
 /* Exercise a real placement selector with one active party record. */
 static bool captive_check_safe_paused_swap(const GameState *source, const CreatureList *actors) {
@@ -2679,6 +2681,21 @@ static bool captive_check_safe_paused_swap(const GameState *source, const Creatu
                         if (!droid_ui_swap_party_slots(swapped, a, b) ||
                             !captive_preview_placement_tick(swapped, actors, captive_dungeon_bridge, NULL))
                             continue;
+                        /* Check the audit path against this same stopped tick
+                         * without altering the interactive fixture. */
+                        CaptiveDungeonBridge *audit_bridge = malloc(sizeof(*audit_bridge));
+                        CreatureList *audit_actors = malloc(sizeof(*audit_actors));
+                        *swapped = *probe;
+                        bool audit_ok = audit_bridge && audit_actors && captive_dungeon_bridge;
+                        if (audit_ok) {
+                            *audit_bridge = *captive_dungeon_bridge;
+                            *audit_actors = *actors;
+                            audit_ok = captive_audit_recover_adjustment(swapped,
+                                audit_actors, audit_bridge,
+                                probe->party_y * MAP_WIDTH + probe->party_x);
+                        }
+                        free(audit_bridge); free(audit_actors);
+                        if (!audit_ok) continue;
                         captive_event_pause = true;
                         captive_event_pause_position = CAPTIVE_PAUSE_PLACEMENT;
                         found = captive_run_paused_recovery(probe, actors, NULL) &&
@@ -7586,6 +7603,67 @@ static bool captive_audit_recover_step(GameState *walk, CreatureList *actors,
     return ok;
 }
 
+/* Exercise the same turn/swap search offered by the placement pause.
+ * Keep presentation globals isolated and commit only a completed tick with
+ * a route to the original goal. */
+static bool captive_audit_recover_adjustment(GameState *walk, CreatureList *actors,
+    CaptiveDungeonBridge *bridge, int goal) {
+    const size_t scratch = 0x0E3Fu * 16u + 0xA16Cu;
+    if (!walk || !actors || !bridge || !captive_runtime_module ||
+        scratch >= captive_runtime_module_size) return false;
+    GameState *probe = malloc(sizeof(*probe));
+    CreatureList *moving = malloc(sizeof(*moving));
+    CaptiveDungeonBridge *local = malloc(sizeof(*local));
+    if (!probe || !moving || !local) {
+        free(probe); free(moving); free(local);
+        return false;
+    }
+    *probe = *walk; *moving = *actors; *local = *bridge;
+    CaptiveDungeonRuntimeStep event = {0};
+    uint16_t frame = 0u;
+    bool failed = false, ok = false;
+    if (captive_native_transition_tick(probe, local, moving, &event,
+            captive_runtime_module[scratch], &frame, &failed) != CAPTIVE_BRIDGE_EVENT ||
+        !event.placement_deferred) {
+        free(probe); free(moving); free(local);
+        return false;
+    }
+    CaptiveDungeonBridge *saved_bridge = captive_dungeon_bridge;
+    bool saved_pause = captive_event_pause, saved_adjusted = captive_pause_placement_adjusted;
+    bool saved_checked = captive_pause_retry_checked, saved_pending = captive_pause_background_pending;
+    uint16_t saved_position = captive_event_pause_position;
+    size_t saved_offset = captive_pause_placement_offset;
+    CaptivePlacementDeferredReason saved_reason = captive_pause_placement_reason;
+    int saved_slot = captive_pause_party_slot;
+    unsigned saved_mask = captive_pause_retry_mask;
+    captive_dungeon_bridge = local;
+    captive_stop_runtime_at(CAPTIVE_PAUSE_PLACEMENT);
+    *probe = *walk; *moving = *actors; *local = *bridge;
+    probe->mode = STATE_PAUSE; probe->paused = true;
+    if (captive_find_paused_recovery(probe, moving)) {
+        probe->mode = STATE_GAME; probe->paused = false;
+        if (captive_native_transition_tick(probe, local, moving, &event,
+                captive_runtime_module[scratch], &frame, &failed) == CAPTIVE_BRIDGE_DONE) {
+            int path[MAP_WIDTH * MAP_HEIGHT];
+            unsigned length = 0u;
+            game_state_tick_move_cooldown(probe);
+            ok = captive_check_replan(probe, moving, goal, path, &length, true);
+            for (unsigned i = 0u; ok && i < length; ++i)
+                if (path[i] == probe->captive_setup_y * MAP_WIDTH + probe->captive_setup_x)
+                    ok = false;
+        }
+    }
+    captive_dungeon_bridge = saved_bridge;
+    captive_event_pause = saved_pause; captive_event_pause_position = saved_position;
+    captive_pause_placement_adjusted = saved_adjusted; captive_pause_party_slot = saved_slot;
+    captive_pause_retry_checked = saved_checked; captive_pause_retry_mask = saved_mask;
+    captive_pause_background_pending = saved_pending;
+    captive_pause_placement_offset = saved_offset; captive_pause_placement_reason = saved_reason;
+    if (ok) { *walk = *probe; *actors = *moving; *bridge = *local; }
+    free(probe); free(moving); free(local);
+    return ok;
+}
+
 /* Exercise a sustained walk in the generated interior with the live tick
  * bridge. Select a reachable waypoint without changing the map or party. */
 static bool captive_check_interior_walk_impl(const GameState *gs, const CreatureList *actors,
@@ -7717,7 +7795,7 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
     }
     *walk = *gs;
     *moving = *actors;
-    unsigned steps = 0u, attempts = 0u, wait_ticks = 0u, step_saves = 0u, openings = 0u, recoveries = 0u;
+    unsigned steps = 0u, attempts = 0u, wait_ticks = 0u, step_saves = 0u, openings = 0u, recoveries = 0u, adjustments = 0u;
     bool every_step_save = getenv("OPEN_CAPTIVE_VERIFY_EVERY_STEP_SAVE") != NULL;
     const char *save_dir = getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR");
     if (every_step_save && (!save_dir || !save_dir[0])) {
@@ -7738,7 +7816,18 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
             /* A moving occupant can temporarily seal the only approach. */
             while (!available && wait_ticks < 256u) {
                 if (!captive_replay_setup_wait(walk, bridge, moving, 1u)) {
-                    if (!captive_audit_recover_step(walk, moving, bridge, goal)) break;
+                    if (!captive_audit_recover_step(walk, moving, bridge, goal)) {
+                        if (!getenv("OPEN_CAPTIVE_VERIFY_PLACEMENT_RECOVERY") ||
+                            !captive_audit_recover_adjustment(walk, moving, bridge, goal)) break;
+                        ++adjustments;
+                        if (every_step_save) {
+                            ok = captive_route_check_save_roundtrip(walk, moving, level_puzzles,
+                                                                    gs->captive_route_index);
+                            if (!ok) break;
+                        }
+                        available = captive_check_replan(walk, moving, goal, path, &length, true) && length;
+                        break;
+                    }
                     ++steps; ++recoveries;
                     if (every_step_save) {
                         ok = captive_route_check_save_roundtrip(walk, moving, level_puzzles,
@@ -7793,6 +7882,19 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
                 continue;
             }
 
+            if (walk->party_x == old_x && walk->party_y == old_y &&
+                getenv("OPEN_CAPTIVE_VERIFY_PLACEMENT_RECOVERY") &&
+                captive_audit_recover_adjustment(walk, moving, bridge, goal)) {
+                ++adjustments;
+                if (every_step_save && !captive_route_check_save_roundtrip(walk, moving,
+                        level_puzzles, gs->captive_route_index)) {
+                    ok = false;
+                    break;
+                }
+                ok = captive_check_replan(walk, moving, goal, path, &length, true);
+                continue;
+            }
+
             if (attempts <= 4u || attempts == 128u)
                 fprintf(stderr, "Native interior step blocked: from=(%d,%d) via=(%d,%d) "
                         "mode=%d cooldown=%u power=%u tick=%u\n", old_x, old_y,
@@ -7831,6 +7933,9 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
         if (recoveries)
             printf("Native point %u interior recovery steps verified (%u steps)\n",
                    gs->captive_route_index, recoveries);
+        if (adjustments)
+            printf("Native point %u interior recovery adjustments verified (%u adjustments)\n",
+                   gs->captive_route_index, adjustments);
         if (openings)
             printf("Native point %u interior openings verified (%u openings)\n",
                    gs->captive_route_index, openings);
@@ -8056,7 +8161,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                         (unsigned)walk->captive_runtime.navigation_dirty);
         }
     }
-    unsigned return_recoveries = 0u;
+    unsigned return_recoveries = 0u, return_adjustments = 0u;
     unsigned return_attempts = 0u;
     while (ok && length && return_attempts++ < MAP_WIDTH * MAP_HEIGHT) {
         int pos = path[--length];
@@ -8093,6 +8198,17 @@ static bool captive_check_phase_three_edge(const GameState *gs,
             ok = captive_check_replan(walk, moving, goal, path, &length, true);
             continue;
         }
+        if (!ok && !save_failed && live && getenv("OPEN_CAPTIVE_VERIFY_PLACEMENT_RECOVERY") &&
+            captive_audit_recover_adjustment(walk, moving, bridge, goal)) {
+            ++return_adjustments;
+            if (every_step_save && !captive_route_check_save_roundtrip(walk, moving, puzzles,
+                    gs->captive_route_index)) {
+                save_failed = true;
+                break;
+            }
+            ok = captive_check_replan(walk, moving, goal, path, &length, true);
+            continue;
+        }
         /* The live scan can change a cell after the static path was built.
          * Replan from the actual state when that step is no longer possible. */
         if (!ok && !save_failed && live && (walk->party_x != goal || walk->party_y != 0)) {
@@ -8122,6 +8238,9 @@ static bool captive_check_phase_three_edge(const GameState *gs,
             captive_route_check_save_roundtrip(walk, actors, puzzles, 1u);
         if (!ok) fprintf(stderr, "Return edge state: x=%d y=%d dirty=%u ready=%d\n",
                          walk->party_x, walk->party_y, dirty, game_state_captive_return_ready(walk));
+        if (ok && return_adjustments)
+            printf("Native point %u return recovery adjustments verified (%u adjustments)\n",
+                   gs->captive_route_index, return_adjustments);
         if (ok && return_recoveries)
             printf("Native point %u return recovery steps verified (%u steps)\n",
                    gs->captive_route_index, return_recoveries);

@@ -64,6 +64,8 @@ class LandingAuditTests(unittest.TestCase):
             'Native point 7 interior walk verified (3 steps, 3 attempts)',
             'Native point 7 interior recovery steps verified (1 steps)',
             'Native point 7 return recovery steps verified (2 steps)',
+            'Native point 7 interior recovery adjustments verified (1 adjustments)',
+            'Native point 7 return recovery adjustments verified (3 adjustments)',
             'Phase-three live return walk verified (3 steps)',
             'Native point 7 boundary recovery: passed',
         ]))
@@ -76,6 +78,8 @@ class LandingAuditTests(unittest.TestCase):
         self.assertEqual(summary['outcomes'], {'passed': [7]})
         self.assertEqual(summary['interior_recovery_steps'], {'7': 1})
         self.assertEqual(summary['return_recovery_steps'], {'7': 2})
+        self.assertEqual(summary['interior_recovery_adjustments'], {'7': 1})
+        self.assertEqual(summary['return_recovery_adjustments'], {'7': 3})
         self.assertEqual(summary['continuous_setup_interior'], [])
 
     def test_continuous_reentry_excludes_simulated_clock(self):

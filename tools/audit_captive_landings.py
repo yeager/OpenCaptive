@@ -228,6 +228,8 @@ def audit_seed(args, seed):
     marker_retry_directions = {}
     interior_recoveries = {}
     return_recoveries = {}
+    interior_adjustments = {}
+    return_adjustments = {}
     placement_recovery_controls = {}
     actor_waits = {}
     occupied_goals = {}
@@ -273,6 +275,11 @@ def audit_seed(args, seed):
                     if recovery:
                         target = interior_recoveries if recovery[1] == "interior" else return_recoveries
                         target[index] = int(recovery[2])
+                    adjustment = re.fullmatch(
+                        rf"Native point {index} (interior|return) recovery adjustments verified \((\d+) adjustments\)", line)
+                    if adjustment:
+                        target = interior_adjustments if adjustment[1] == "interior" else return_adjustments
+                        target[index] = int(adjustment[2])
             if args.check_interior and any(re.fullmatch(
                 rf"Native point {index} interior walk verified \([1-9]\d* steps, \d+ attempts\)", line)
                 for line in lines):
@@ -618,7 +625,7 @@ def audit_seed(args, seed):
     if args.check_interior:
         summary["live_interior"] = interior_walks
         continuous = set(setup_walks) & set(verified_handoffs) & set(interior_walks)
-        continuous.difference_update(interior_recoveries)
+        continuous.difference_update(interior_recoveries, interior_adjustments)
         summary["continuous_setup_interior"] = sorted(continuous)
     if args.explain_setup:
         summary["setup_waits"] = setup_waits
@@ -641,13 +648,15 @@ def audit_seed(args, seed):
     if args.check_placement_recovery:
         summary["interior_recovery_steps"] = interior_recoveries
         summary["return_recovery_steps"] = return_recoveries
+        summary["interior_recovery_adjustments"] = interior_adjustments
+        summary["return_recovery_adjustments"] = return_adjustments
     if args.check_reentry:
         summary["reentry_checkpoints"] = reentry_checkpoints
         summary["simulated_reentry_clocks"] = simulated_reentry_clocks
         summary["walked_return_clock_phases"] = walked_return_clock_phases
         if args.check_interior:
             summary["continuous_reentry"] = sorted(continuous & (set(return_walks) | set(direct_returns)) &
-                set(boundary_recoveries) & set(reentry_checkpoints) - set(return_recoveries))
+                set(boundary_recoveries) & set(reentry_checkpoints) - set(return_recoveries) - set(return_adjustments))
     return status, report, summary
 
 

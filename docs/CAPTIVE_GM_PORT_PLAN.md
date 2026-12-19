@@ -2834,3 +2834,9 @@ interrupted walk or failed return edge. It includes position, movement
 availability and wait counts, and excludes raw map records. A zero maximum
 distance after the initial wait indicates that no suitable interior waypoint
 was found. It does not establish that the original game has the same limit.
+
+The optional placement recovery audit also tries the paused turn and party
+swap search when a guarded step cannot recover. It commits only a successful
+native tick with a path to the original goal. Adjustments are reported
+separately and excluded from uninterrupted walk results. On the 19 failing
+routes from the eight-seed audit, no adjustment produced a new passing route.
