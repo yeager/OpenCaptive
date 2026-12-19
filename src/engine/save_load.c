@@ -6,6 +6,7 @@
 #include "inventory.h"
 #include "captive_gm_translate.h"
 #include "captive_iris.h"
+#include "captive_landing_event.h"
 #include "captive_dos_map_load.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -1318,6 +1319,9 @@ static bool valid_gm_source_metadata(const MapCell *cell, bool carving) {
     /* CAPPO 9853 opens this passage by subtracting two. Preserve the
      * authenticated GM inputs while accepting that one live map mutation. */
     return baseline == current ||
+        (carving && current != baseline &&
+         current == captive_landing_redraw_cell(baseline) &&
+         cell->type == (captive_gm_output_cell_is_blocked(current) ? CELL_WALL : CELL_FLOOR)) ||
         ((uint8_t)cell->gm_source_type == 0x22u &&
          baseline >= 0x10u && baseline <= 0x13u &&
          current == (baseline | 4u) && cell->type == CELL_FLOOR) ||

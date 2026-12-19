@@ -3114,6 +3114,15 @@ static void captive_finish_landing_password(GameState *gs) {
         captive_password_dialog.event.event == 0x5bu &&
         captive_password_dialog.event.records[record] == UINT16_MAX) {
         gs->captive_runtime.landing_record_used |= (uint8_t)(1u << record);
+        /* The native renderer redraws every frame. Apply the completed
+         * ordinary-cell redraw at the party position before the next tick. */
+        if (gs->party_x >= 0 && gs->party_x < MAP_WIDTH &&
+            gs->party_y >= 0 && gs->party_y < MAP_HEIGHT && gs->current_level == 0) {
+            MapCell *cell = &gs->levels[0].cells[gs->party_y][gs->party_x];
+            uint8_t before = cell->captive_code;
+            cell->captive_code = captive_landing_redraw_cell(before);
+            if (cell->captive_code != before) gs->captive_runtime.map_carved = true;
+        }
         captive_show_notice(_("Password accepted."), 0xFFFFFF44);
     }
 }

@@ -52,6 +52,16 @@ bool captive_landing_event_commit(CaptiveLandingEventState *state, bool confirme
     return true;
 }
 
+uint8_t captive_landing_redraw_cell(uint8_t cell) {
+    uint8_t family = cell & 0x7eu;
+    /* 71B1 queues the redraw and 74A5 clears bit zero for these cells.
+     * 22h/23h enter 98E8 instead and require a separate handler. */
+    if ((family >= 0x1eu && family <= 0x28u && family != 0x22u) ||
+        family == 0x34u || family == 0x36u || family == 0x60u)
+        return cell & 0xfeu;
+    return cell;
+}
+
 bool captive_panel_selection(uint16_t phase, uint16_t forward_position,
                              const uint16_t positions[9], unsigned *selection) {
     if (phase != 3u || !positions || !selection) return false;

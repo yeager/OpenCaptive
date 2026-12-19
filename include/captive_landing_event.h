@@ -29,6 +29,9 @@ bool captive_landing_event_prepare(const CaptiveLandingEventState *state,
 /* Apply the 7811 branch only after the caller has resolved the dialog.
  * The caller must handle the subsequent 71A1 boundary. */
 bool captive_landing_event_commit(CaptiveLandingEventState *state, bool confirmed);
+/* Final cell byte after CAPPO's 71A1/73D1 redraw for the ordinary
+ * cell families. Other families may require external handlers. */
+uint8_t captive_landing_redraw_cell(uint8_t cell);
 /* Compare the entered text with the generated password before committing.
  * The caller supplies the authenticated seed, index and helper entry mode. */
 bool captive_landing_event_password(CaptiveLandingEventState *state,

@@ -5,6 +5,14 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--redraw-cell")) {
+        unsigned cell;
+        while (scanf("%u", &cell) == 1) {
+            if (cell > 255u) return 2;
+            printf("%u\n", (unsigned)captive_landing_redraw_cell((uint8_t)cell));
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--link")) {
         unsigned source, seed;
         while (scanf("%u %u", &source, &seed) == 2) {

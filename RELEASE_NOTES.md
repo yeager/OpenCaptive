@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.245 (2026-12-19)
+
+### Added
+
+- Apply the ordinary-cell redraw following an accepted landing password.
+
+### Changed
+
+- Preserve verified redraw changes in saves and compare them against local CAPPO.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Special cell effects and authentic base-computer probe transfer remain incomplete.
+- Some live landing and return routes still fail verification.
+
 ## v1.1.244 (2026-12-19)
 
 ### Added

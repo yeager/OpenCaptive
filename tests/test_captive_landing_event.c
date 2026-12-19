@@ -4,6 +4,13 @@
 #include <string.h>
 
 int main(void) {
+    for (unsigned raw = 0u; raw < 256u; ++raw) {
+        unsigned family = raw & 0x7eu;
+        bool ordinary = (family >= 0x1eu && family <= 0x28u && family != 0x22u) ||
+                        family == 0x34u || family == 0x36u || family == 0x60u;
+        assert(captive_landing_redraw_cell((uint8_t)raw) ==
+               (ordinary ? (raw & 0xfeu) : raw));
+    }
     uint8_t links[96], map[2048];
     memset(links, 0xff, sizeof(links));
     memset(map, 0, sizeof(map));

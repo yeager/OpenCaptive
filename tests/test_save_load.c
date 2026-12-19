@@ -2885,6 +2885,24 @@ static void test_dungeon_runtime_round_trip(void) {
         assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
         *cell = original;
     }
+    {
+        MapCell *cell = &saved.levels[0].cells[3][4];
+        MapCell original = *cell;
+        bool carved = saved.captive_runtime.map_carved;
+        assert(captive_gm_translate_cell(0x0du, 0u, 1u) == 0x21u);
+        cell->gm_source_type = 0x0du;
+        cell->gm_selector = 1u;
+        cell->captive_code = 0x20u;
+        cell->type = CELL_FLOOR;
+        saved.captive_runtime.map_carved = true;
+        assert(save_game(&saved, &creatures, &puzzles, save_path));
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        assert(loaded.levels[0].cells[3][4].captive_code == 0x20u);
+        cell->captive_code = 0x24u;
+        assert(!save_game(&saved, &creatures, &puzzles, save_path));
+        *cell = original;
+        saved.captive_runtime.map_carved = carved;
+    }
     saved.captive_runtime.party_marker_underlay = true;
     saved.captive_runtime.placement_gate = true;
     saved.captive_runtime.selected_panel = 9u;
