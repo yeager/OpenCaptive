@@ -2465,3 +2465,8 @@ origin at (18,10) had four adjacent 26h cells, all rejected by the current
 movement gate. This does not establish whether the original permits that
 walk. The existing reentry test still uses a relocated checkpoint, and
 natural carve-to-edge traversal remains unverified.
+
+The local CAPPO player-continuation oracle now includes 26h and 27h.
+All 224 combinations of destination, direction, facing and marker matched
+the native movement result. The 26h observation above therefore has direct
+support at the player-movement boundary.

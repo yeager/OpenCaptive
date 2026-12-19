@@ -46,7 +46,7 @@ def main():
         [str(args.helper.resolve()), "--special-steps"], text=True).split()))
     index = 0
     data = 0x30000
-    for code in (0x1c, 0x1d, 0x30, 0x3c, 0x3d):
+    for code in (0x1c, 0x1d, 0x26, 0x27, 0x30, 0x3c, 0x3d):
         for direction, (dx, dy) in enumerate(((0, -1), (-1, 0), (0, 1), (1, 0))):
             for facing in range(4):
                 for marker in range(2):

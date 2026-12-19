@@ -56,7 +56,7 @@ int main(int argc, char **argv) {
         gs.captive_gm_cx = 0u;
         power_movement_probe(&gs);
         static const int dx[] = {0, -1, 0, 1}, dy[] = {-1, 0, 1, 0};
-        static const uint8_t codes[] = {0x1c, 0x1d, 0x30, 0x3c, 0x3d};
+        static const uint8_t codes[] = {0x1c, 0x1d, 0x26, 0x27, 0x30, 0x3c, 0x3d};
         for (unsigned c = 0; c < sizeof(codes); ++c)
             for (unsigned dir = 0; dir < 4; ++dir)
                 for (unsigned facing = 0; facing < 4; ++facing)
