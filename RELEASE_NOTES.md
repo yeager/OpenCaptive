@@ -1,5 +1,25 @@
 # OpenCaptive Release Notes
 
+## v1.1.252 (2026-12-19)
+
+### Added
+
+- Open native computer panels and navigate their initial tabs and back control.
+- Compare common computer controls with local CAPPO execution.
+
+### Changed
+
+- Record computer navigation in native input replays.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Computer page commands and authentic probe acquisition remain incomplete.
+- Computer visuals use a native panel layout.
+
 ## v1.1.251 (2026-12-19)
 
 ### Added

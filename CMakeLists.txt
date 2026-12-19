@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(OpenCaptive VERSION 1.1.251 LANGUAGES C)
+project(OpenCaptive VERSION 1.1.252 LANGUAGES C)
 
 # Detect a release version mismatch before compiling any targets.
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/include/opencaptive.h" OPENCAPTIVE_VERSION_HEADER)
@@ -88,6 +88,7 @@ set(OPENCAPTIVE_SOURCES
     src/engine/captive_navigation.c
     src/engine/captive_landing.c
     src/engine/captive_landing_event.c
+    src/engine/captive_computer.c
     src/engine/captive_landing_password.c
     src/engine/captive_password_dialog.c
     src/engine/captive_navigation_labels.c
@@ -1086,3 +1087,10 @@ foreach(test_target IN LISTS opencaptive_directory_targets)
         opencaptive_enable_test_assertions(${test_target})
     endif()
 endforeach()
+
+add_executable(test_captive_computer tests/test_captive_computer.c src/engine/captive_computer.c)
+target_include_directories(test_captive_computer PRIVATE ${CMAKE_SOURCE_DIR}/include)
+add_test(NAME captive_computer COMMAND test_captive_computer)
+add_executable(captive_computer_fingerprint tools/captive_computer_fingerprint.c
+    src/engine/captive_computer.c)
+target_include_directories(captive_computer_fingerprint PRIVATE ${CMAKE_SOURCE_DIR}/include)

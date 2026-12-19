@@ -1,0 +1,36 @@
+#include "captive_computer.h"
+
+bool captive_computer_open(CaptiveComputer *computer, unsigned panel) {
+    if (!computer || panel < 1u || panel > 9u) return false;
+    *computer = (CaptiveComputer){(uint8_t)panel, 0u};
+    return true;
+}
+
+void captive_computer_close(CaptiveComputer *computer) {
+    if (computer) *computer = (CaptiveComputer){0};
+}
+
+bool captive_computer_pointer(CaptiveComputer *computer, int x, int y) {
+    if (!computer || !computer->panel || computer->panel > 9u ||
+        computer->page > 9u || x < 0 || x >= 320 || y < 0 || y >= 200)
+        return false;
+    /* A click below the computer area exits the panel (CAPPO A990). */
+    if (y >= 157) {
+        captive_computer_close(computer);
+        return true;
+    }
+    /* CAPPO A9D3 is reached from the upper area and tests the back strip.
+     * The initial page closes; deeper pages return to their parent. */
+    if (y < 79 && x >= 76 && x <= 130) {
+        if (!computer->page) captive_computer_close(computer);
+        else computer->page = computer->page >= 5u ? 1u : 0u;
+        return true;
+    }
+    /* AA1E is the initial page's handler. Other pages have their own
+     * command dispatchers and must not inherit these tab actions. */
+    if (!computer->page && y >= 121) {
+        computer->page = y < 131 ? 1u : y < 140 ? 2u : y < 149 ? 3u : 4u;
+        return true;
+    }
+    return false;
+}

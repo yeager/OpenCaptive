@@ -4469,3 +4469,18 @@ prefix for points 1–50, and the moon prefix for points 51–150. The
 native target hint now follows that classification and retains the
 generated name and optional landing level. Its placement and typography
 remain native interface hints.
+
+### Computer panel navigation
+
+Selecting a generated computer panel opens a native modal view. Its initial
+page offers four tabs and a close control. Back returns to the parent page,
+and clicking below the panel closes it. Escape and keys 1–4 provide keyboard
+access. The simulation clock is held while the panel is open and navigation
+is recorded in input replays.
+
+The common controls follow the CAPPO A9D3 and AA1E boundaries. Run
+`python3 tools/verify_captive_computer.py LOCAL_CAPPO_EXE BUILD_DIR/captive_computer_fingerprint`
+to compare those boundaries with local execution. The comparison covers the
+back strip and initial tabs. Page-specific commands and authentic probe
+acquisition remain unimplemented. The panel artwork and labels use native
+placeholders.

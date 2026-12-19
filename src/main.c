@@ -18,6 +18,7 @@
 #include "captive_data.h"
 #include "captive_dos_map_load.h"
 #include "captive_navigation.h"
+#include "captive_computer.h"
 #include "captive_scene_assets.h"
 #include "holamap.h"
 #include "music.h"
@@ -130,6 +131,20 @@ static int captive_probe_droid = -1;
 static int captive_probe_slot = -1;
 static bool captive_probe_dungeon_overlay = false;
 static bool captive_probe_dragging;
+static CaptiveComputer captive_computer;
+
+/* Replay and keyboard use the same common controls as the pointer. */
+static bool captive_computer_command(unsigned command) {
+    if (!captive_computer.panel || command > 5u) return false;
+    if (command == 5u) {
+        captive_computer_close(&captive_computer);
+        return true;
+    }
+    if (!command) return captive_computer_pointer(&captive_computer, 100, 70);
+    if (captive_computer.page) return false;
+    static const int rows[] = {121, 131, 140, 149};
+    return captive_computer_pointer(&captive_computer, 100, rows[command - 1u]);
+}
 
 static void captive_apply_starting_energy(GameState *gs) {
     if (!gs || !captive_starting_energy_valid) return;
@@ -3134,9 +3149,7 @@ static void captive_finish_landing_password(GameState *gs) {
 static bool captive_select_computer_panel(GameState *gs) {
     unsigned panel;
     if (!game_state_captive_select_panel(gs, &panel)) return false;
-    char message[64];
-    snprintf(message, sizeof(message), _("Computer panel %u selected"), panel);
-    captive_show_notice(message, 0xFFFFFF44);
+    (void)captive_computer_open(&captive_computer, panel);
     sfx_play(&sfx, SFX_BUTTON);
     return true;
 }
@@ -4062,6 +4075,10 @@ static bool captive_puzzle_interact(GameState *gs, Automap *map, PuzzleList *lev
 /* Replay the same viewport hit test as a real click in the current state. */
 static void captive_replay_apply(GameState *gs, Automap *map, PuzzleList *level_puzzles,
                                  CreatureList *actors, const ReplayInput *input) {
+    if (input->action == CAPTIVE_REPLAY_COMPUTER) {
+        (void)captive_computer_command(input->param);
+        return;
+    }
     if (input->action == CAPTIVE_REPLAY_PASSWORD_TEXT ||
         input->action == CAPTIVE_REPLAY_PASSWORD_KEY) {
         if (captive_password_dialog.result != CAPTIVE_DIALOG_OPEN) return;
@@ -10677,7 +10694,21 @@ static bool captive_check_computer_panel(const GameState *base, const CaptiveGmW
             SDL_Event input = {0};
             input.type = SDL_EVENT_KEY_DOWN; input.key.key = SDLK_RETURN;
             game_handle_input(probe, &input, NULL);
-            if (probe->captive_runtime.selected_panel != i + 1u) continue;
+            if (probe->captive_runtime.selected_panel != i + 1u ||
+                captive_computer.panel != i + 1u || captive_computer.page != 0u) {
+                captive_computer_close(&captive_computer);
+                continue;
+            }
+            ReplayInput tab = {.action = CAPTIVE_REPLAY_COMPUTER, .param = 2u};
+            captive_replay_apply(probe, NULL, NULL, NULL, &tab);
+            bool controls_ok = captive_computer.page == 2u;
+            tab.param = 0u;
+            captive_replay_apply(probe, NULL, NULL, NULL, &tab);
+            controls_ok = controls_ok && captive_computer.panel == i + 1u &&
+                          captive_computer.page == 0u;
+            captive_replay_apply(probe, NULL, NULL, NULL, &tab);
+            controls_ok = controls_ok && !captive_computer.panel;
+            if (!controls_ok) break;
             probe->captive_runtime.selected_panel = 0u;
             for (int vy = 0; vy < CAPTIVE_ORIGINAL_HEIGHT && !ok; ++vy)
                 for (int vx = 0; vx < CAPTIVE_ORIGINAL_WIDTH && !ok; ++vx) {
@@ -10686,7 +10717,9 @@ static bool captive_check_computer_panel(const GameState *base, const CaptiveGmW
                         !captive_replay_encode_viewport(vx, vy, &action, &param)) continue;
                     ReplayInput click = {.action = action, .param = param};
                     captive_replay_apply(probe, NULL, NULL, NULL, &click);
-                    ok = probe->captive_runtime.selected_panel == i + 1u;
+                    ok = probe->captive_runtime.selected_panel == i + 1u &&
+                         captive_computer.panel == i + 1u;
+                    captive_computer_close(&captive_computer);
                 }
         }
     }
@@ -10894,6 +10927,30 @@ static void draw_rect(uint32_t *fb, int pw, int ph,
         if (py < 0 || py >= ph) continue;
         for (int px = x; px < x + w; px++)
             if (px >= 0 && px < pw) fb[py * pw + px] = color;
+    }
+}
+
+static void captive_computer_render(uint32_t *fb, int w, int h) {
+    if (!captive_computer.panel || w != CAPTIVE_ORIGINAL_WIDTH ||
+        h != CAPTIVE_ORIGINAL_HEIGHT) return;
+    draw_rect(fb, w, h, 68, 0, 252, 157, 0xff081810u);
+    draw_rect(fb, w, h, 76, 64, 55, 14, 0xff245037u);
+    draw_simple_text(fb, w, h, 82, 68, captive_computer.page ? _("BACK") : _("CLOSE"),
+                    0xffaaffbbu, 1);
+    char text[48];
+    snprintf(text, sizeof(text), _("Computer %u"), (unsigned)captive_computer.panel);
+    draw_simple_text(fb, w, h, 160, 12, text, 0xffaaffbbu, 1);
+    snprintf(text, sizeof(text), _("Page %u"), (unsigned)captive_computer.page);
+    draw_simple_text(fb, w, h, 160, 26, text, 0xffffffffu, 1);
+    if (!captive_computer.page) {
+        static const int rows[] = {121, 131, 140, 149};
+        for (int i = 0; i < 4; ++i) {
+            snprintf(text, sizeof(text), "%d", i + 1);
+            draw_rect(fb, w, h, 76, rows[i], 55, 8, 0xff245037u);
+            draw_simple_text(fb, w, h, 82, rows[i], text, 0xffaaffbbu, 1);
+        }
+    } else {
+        draw_simple_text(fb, w, h, 160, 44, _("Commands unavailable"), 0xffcccc99u, 1);
     }
 }
 
@@ -16983,6 +17040,30 @@ int main(int argc, char *argv[]) {
                 running = false;
                 break;
             }
+            if (captive_computer.panel &&
+                (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
+                 event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP ||
+                 event.type == SDL_EVENT_MOUSE_WHEEL)) {
+                unsigned command = 6u;
+                if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+                    if (event.key.key == SDLK_ESCAPE) command = 0u;
+                    else if (event.key.key >= SDLK_1 && event.key.key <= SDLK_4)
+                        command = (unsigned)(event.key.key - SDLK_1) + 1u;
+                } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                           event.button.button == SDL_BUTTON_LEFT) {
+                    float x, y;
+                    if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y)) {
+                        CaptiveComputer before = captive_computer;
+                        if (captive_computer_pointer(&captive_computer, (int)x, (int)y)) {
+                            command = captive_computer.panel ? captive_computer.page : 5u;
+                            captive_computer = before;
+                        }
+                    }
+                }
+                if (command <= 5u && captive_computer_command(command) && custom.replay_record)
+                    replay_record_input(&replay, gs.tick, CAPTIVE_REPLAY_COMPUTER, (uint8_t)command);
+                continue;
+            }
             if (droid_name_text_active) {
                 if (event.type == SDL_EVENT_TEXT_INPUT) {
                     captive_droid_name_handle_text(&droid_ui, &gs, event.text.text);
@@ -19345,7 +19426,7 @@ int main(int argc, char *argv[]) {
             float mouse_x, mouse_y, canvas_x, canvas_y;
             SDL_MouseButtonFlags buttons = SDL_GetMouseState(&mouse_x, &mouse_y);
             if (gs.game_type != GAME_CAPTIVE || gs.mode != STATE_GAME || gs.paused ||
-                captive_live_session_active || runtime_popup.open ||
+                captive_live_session_active || runtime_popup.open || captive_computer.panel ||
                 captive_password_dialog.result == CAPTIVE_DIALOG_OPEN || custom.replay_playback ||
                 SDL_GetMouseFocus() != renderer.window ||
                 !(buttons & SDL_BUTTON_LMASK) ||
@@ -19378,6 +19459,7 @@ int main(int argc, char *argv[]) {
             !native_wait_for_key_release &&
             !native_navigation_focus_lost && !native_navigation_minimized &&
             !gs.paused && !captive_live_session_active && !runtime_popup.open &&
+            !captive_computer.panel &&
             captive_password_dialog.result != CAPTIVE_DIALOG_OPEN &&
             !custom.replay_playback &&
             SDL_GetKeyboardFocus() == renderer.window) {
@@ -19436,7 +19518,7 @@ int main(int argc, char *argv[]) {
          * committed ticks as the dungeon runtime. Other modes retain the
          * host-clock adapter. */
         if (!gs.captive_runtime_active) {
-            if (gs.game_type == GAME_CAPTIVE && (runtime_popup.open ||
+            if (gs.game_type == GAME_CAPTIVE && (runtime_popup.open || captive_computer.panel ||
                 captive_password_dialog.result == CAPTIVE_DIALOG_OPEN)) {
                 captive_native_move_clock.last_update_ms = SDL_GetTicks();
                 captive_native_move_clock.tick_millis = 0u;
@@ -19467,9 +19549,17 @@ int main(int argc, char *argv[]) {
             ++replay.playback_pos;
             captive_replay_apply(&gs, &automap_state, &puzzles, &creatures, next);
         }
+        while (custom.replay_playback && captive_computer.panel &&
+               replay.playback_pos >= 0 && replay.playback_pos < replay.count) {
+            const ReplayInput *next = &replay.inputs[replay.playback_pos];
+            if (next->tick > gs.tick || next->action != CAPTIVE_REPLAY_COMPUTER) break;
+            ++replay.playback_pos;
+            captive_replay_apply(&gs, &automap_state, &puzzles, &creatures, next);
+        }
         uint32_t previous_native_tick = gs.tick;
         if (!captive_live_session_active && gs.game_type == GAME_CAPTIVE &&
-            (runtime_popup.open || captive_password_dialog.result == CAPTIVE_DIALOG_OPEN)) {
+            (runtime_popup.open || captive_computer.panel ||
+             captive_password_dialog.result == CAPTIVE_DIALOG_OPEN)) {
             /* Keep the fractional tick and reanchor on closing settings. */
             captive_native_tick_clock.initialized = false;
             captive_native_tick_clock.last_update_ms = SDL_GetTicks();
@@ -19488,7 +19578,7 @@ int main(int argc, char *argv[]) {
                     while ((input = replay_next(&replay, gs.tick)) != NULL) {
                         captive_replay_apply(&gs, &automap_state, &puzzles, &creatures, input);
                     }
-                    if (gs.mode != STATE_GAME || gs.paused ||
+                    if (gs.mode != STATE_GAME || gs.paused || captive_computer.panel ||
                         captive_password_dialog.result == CAPTIVE_DIALOG_OPEN) break;
                 }
                 CaptiveDungeonRuntimeStep step;
@@ -20814,6 +20904,8 @@ int main(int argc, char *argv[]) {
 
         captive_password_render(framebuffer, frame_width, frame_height);
         captive_disk_dialog_render(framebuffer, frame_width, frame_height);
+        if (gs.mode == STATE_GAME)
+            captive_computer_render(framebuffer, frame_width, frame_height);
 
         if (capture_frame_path) {
             if (!write_frame_ppm(capture_frame_path, framebuffer, frame_width, frame_height)) {

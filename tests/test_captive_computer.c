@@ -1,0 +1,35 @@
+#include "captive_computer.h"
+#include <assert.h>
+
+int main(void) {
+    CaptiveComputer c = {0};
+    assert(!captive_computer_open(&c, 0));
+    assert(!captive_computer_open(&c, 10));
+    assert(!captive_computer_pointer(&c, 76, 20));
+    for (unsigned panel = 1; panel <= 9; ++panel) {
+        assert(captive_computer_open(&c, panel));
+        assert(c.panel == panel && c.page == 0);
+        const int rows[] = {121, 131, 140, 149};
+        for (unsigned i = 0; i < 4; ++i) {
+            assert(captive_computer_pointer(&c, 100, rows[i]));
+            assert(c.page == i + 1);
+            assert(!captive_computer_pointer(&c, 100, 131));
+            assert(captive_computer_pointer(&c, 76, 0));
+            assert(c.page == 0 && c.panel == panel);
+        }
+        c.page = 5;
+        assert(captive_computer_pointer(&c, 130, 78));
+        assert(c.page == 1);
+        assert(captive_computer_pointer(&c, 130, 78));
+        assert(c.page == 0);
+        assert(!captive_computer_pointer(&c, 75, 20));
+        assert(!captive_computer_pointer(&c, 131, 20));
+        assert(captive_computer_pointer(&c, 100, 20));
+        assert(!c.panel && !c.page);
+        assert(captive_computer_open(&c, panel));
+        assert(!captive_computer_pointer(&c, 100, 200));
+        assert(captive_computer_pointer(&c, 10, 157));
+        assert(!c.panel);
+    }
+    return 0;
+}
