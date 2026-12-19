@@ -2633,3 +2633,16 @@ Six locally generated maps (48,000 directed steps) matched the original
 classification. This comparison supports the static gate and leaves the
 live placement and isolated-landing failures unresolved. No original files
 are written by the oracle.
+
+### Retrying a marker pause after turning
+
+The pause screen offers a marker retry for source and destination marker
+stops. Turn with Left/Right or A/D, then select Retry Marker. The runtime
+previews the complete stopped tick on copies of the game, actors and bridge.
+It resumes only if that tick can finish. The preview is discarded and the
+normal game loop commits the tick. A failed preview leaves the game paused.
+Other unsupported events retain the existing save/load or abandon options.
+
+This recovery can help when facing changes the selected party records. It
+cannot resolve effects that remain unsupported in every direction. No event
+is skipped and the underlying placement implementation remains incomplete.

@@ -2123,6 +2123,7 @@ static bool captive_event_pause;
 static uint16_t captive_event_pause_position;
 static size_t captive_pause_placement_offset;
 static CaptivePlacementDeferredReason captive_pause_placement_reason;
+static bool captive_pause_placement_turned;
 static int pause_cursor;
 enum { CAPTIVE_PAUSE_PLACEMENT = UINT16_MAX, CAPTIVE_PAUSE_RUNTIME_FAILURE = UINT16_MAX - 1u };
 
@@ -2132,6 +2133,7 @@ static void captive_stop_runtime_at(uint16_t position) {
     captive_event_pause_position = position;
     captive_pause_placement_offset = 0u;
     captive_pause_placement_reason = CAPTIVE_PLACEMENT_REASON_NONE;
+    captive_pause_placement_turned = false;
 }
 
 static struct {
@@ -2470,6 +2472,47 @@ static CaptiveDungeonBridgeResult captive_native_transition_tick(GameState *gs,
     } else if (result != CAPTIVE_BRIDGE_DONE && idle_bridge) *bridge = *idle_bridge;
     free(checkpoint);
     return result;
+}
+
+/* A marker can depend on the party's facing. Retry only after an explicit
+ * turn and a complete, isolated simulation of the stopped tick. */
+static bool captive_marker_retry_available(void) {
+    return captive_event_pause && captive_event_pause_position == CAPTIVE_PAUSE_PLACEMENT &&
+        (captive_pause_placement_reason == CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER ||
+         captive_pause_placement_reason == CAPTIVE_PLACEMENT_REASON_DESTINATION_MARKER);
+}
+
+static bool captive_retry_marker_pause(GameState *gs, const CreatureList *actors) {
+    const size_t scratch = 0x0E3Fu * 16u + 0xA16Cu;
+    if (!gs || !actors || gs->mode != STATE_PAUSE || !gs->paused ||
+        !captive_marker_retry_available() || !captive_pause_placement_turned ||
+        !captive_runtime_module || scratch >= captive_runtime_module_size) return false;
+    GameState *probe = malloc(sizeof(*probe));
+    CreatureList *moving = malloc(sizeof(*moving));
+    CaptiveDungeonBridge *bridge = calloc(1u, sizeof(*bridge));
+    if (!probe || !moving || !bridge) {
+        free(probe); free(moving); free(bridge);
+        return false;
+    }
+    *probe = *gs;
+    probe->mode = STATE_GAME;
+    probe->paused = false;
+    *moving = *actors;
+    if (captive_dungeon_bridge) *bridge = *captive_dungeon_bridge;
+    CaptiveDungeonRuntimeStep step = {0};
+    uint16_t frame = 0u;
+    bool failed = false;
+    bool ok = captive_native_transition_tick(probe, bridge, moving, &step,
+        captive_runtime_module[scratch], &frame, &failed) == CAPTIVE_BRIDGE_DONE;
+    free(probe); free(moving); free(bridge);
+    if (!ok) return false;
+    /* The preview is discarded. The normal game loop commits the tick. */
+    gs->mode = STATE_GAME;
+    gs->paused = false;
+    captive_stop_runtime_at(0u);
+    captive_event_pause = false;
+    captive_reanchor_modal_clocks(SDL_GetTicks());
+    return true;
 }
 
 static void captive_native_update_camera(GameState *gs, uint16_t view_frame) {
@@ -2962,7 +3005,8 @@ static const char *pause_option_label(const GameState *gs, int row) {
     SDL_Keycode disk = captive_pause_disk_key(gs, row);
     if (disk) return disk == SDLK_F5 ? _("SAVE GAME") : _("LOAD GAME");
     switch (row) {
-        case 0: return captive_event_pause ? _("RESUME UNAVAILABLE") : _("RESUME");
+        case 0: return captive_marker_retry_available() ? _("RETRY MARKER") :
+            captive_event_pause ? _("RESUME UNAVAILABLE") : _("RESUME");
         case 1: return _("SETTINGS");
         case 2: return _("QUIT");
         case 3:
@@ -17215,6 +17259,15 @@ int main(int argc, char *argv[]) {
                         }
                     } else if (event.type == SDL_EVENT_KEY_DOWN) {
                         switch (event.key.key) {
+                            case SDLK_LEFT: case SDLK_RIGHT:
+                            case SDLK_A: case SDLK_D:
+                                if (captive_marker_retry_available() && !event.key.repeat) {
+                                    int turn = event.key.key == SDLK_LEFT || event.key.key == SDLK_A
+                                        ? -1 : 1;
+                                    if (game_state_turn_party(&gs, turn))
+                                        captive_pause_placement_turned = true;
+                                }
+                                break;
                             case SDLK_ESCAPE:
                                 if (captive_abandon_confirmation) {
                                     captive_abandon_confirmation = false;
@@ -17252,6 +17305,12 @@ int main(int argc, char *argv[]) {
                                 }
                                 if (pause_cursor != 3) captive_abandon_confirmation = false;
                                 if (pause_cursor == 0) {
+                                    if (captive_marker_retry_available()) {
+                                        if (!captive_retry_marker_pause(&gs, &creatures))
+                                            captive_show_notice(_("Marker still blocked. Turn and retry."),
+                                                                0xFFFFFF44);
+                                        break;
+                                    }
                                     if (captive_event_pause) break;
                                     gs.mode = STATE_GAME;
                                     gs.paused = false;
@@ -18598,6 +18657,7 @@ int main(int argc, char *argv[]) {
                         draw_centered(framebuffer, pw, ph, compact_pause ? 49 : 70, event_text, 0xFFFFFF44, 1);
                     }
                     draw_centered(framebuffer, pw, ph, ph - 30,
+                                  captive_marker_retry_available() ? _("LEFT/RIGHT: TURN  ENTER: RETRY") :
                                   captive_event_pause ? _("LOAD A SAVE OR ABANDON")
                                                       : _("ESC: RESUME  F6: SLOT"), 0xFFAAAAAA, 1);
                     draw_centered(framebuffer, pw, ph, ph - 15,
