@@ -182,7 +182,70 @@ def main():
                         f"original={bytes(cpu.mem_read(base + 0x5EF5, 8)).hex()} "
                         f"cursor={slots.cursor}/{int.from_bytes(cpu.mem_read(base + 0x5FF5, 2), 'little')}")
                 checked += 1
-        print(f"Native unflagged 70h with party elsewhere checked={checked}")
+        class Party(ctypes.Structure):
+            _fields_ = [("position", ctypes.c_uint16), ("facing", ctypes.c_uint),
+                        ("order", byte * 4), ("inactive_mask", byte)]
+
+        run_party = lib.captive_cappo_placement_expire_pass_with_party
+        run_party.argtypes = [ctypes.POINTER(Slots), byte, ctypes.POINTER(ctypes.c_size_t),
+                              ctypes.POINTER(byte), ctypes.c_size_t, ctypes.POINTER(byte),
+                              ctypes.c_size_t, ctypes.c_uint16, ctypes.c_void_p,
+                              ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(Party)]
+        run_party.restype = ctypes.c_bool
+        same_unmatched = 0
+        data = 0x0E3F * 16
+        for facing in range(4):
+            indices = module[data + 0x5E28 + 4 * facing:data + 0x5E2C + 4 * facing]
+            for direction in range(4):
+                for selector in range(16):
+                    selection = module[table + 9 * direction + selector]
+                    if selection & 0x80:
+                        continue
+                    pointer = int.from_bytes(module[data + 0x9C90 + 2 * selection:
+                                                    data + 0x9C92 + 2 * selection], "little")
+                    count = module[data + pointer]
+                    candidates = module[data + pointer + 1:
+                                        data + pointer + 2 + (count if count <= 128 else 0)]
+                    for inactive in range(16):
+                        if any(not (inactive & (1 << i)) and index in candidates
+                               for i, index in enumerate(indices)):
+                            continue
+                        record = bytes((20, 12, 0x70, 0, 0, direction << 6 | selector, 4, 0))
+                        slots = Slots()
+                        for i in range(0, 256, 8):
+                            slots.slots[i] = slots.slots[i + 1] = 0xC0
+                        slots.slots[0:8] = record
+                        original = bytes(slots.slots)
+                        grid = (byte * 2048)()
+                        grid[12 * 64 + 20] = 0xA0
+                        offset = ctypes.c_size_t()
+                        party = Party(0x0C14, facing, (byte * 4)(0, 1, 2, 3), inactive)
+                        if not run_party(ctypes.byref(slots), 0, ctypes.byref(offset), image,
+                                         len(module), grid, 2048, 3, None, None, None,
+                                         ctypes.byref(party)):
+                            raise ValueError(f"Unmatched native pass deferred at {facing}/{direction}/{selector}/{inactive}")
+                        cpu.mem_write(base + 0x5EF5, original)
+                        cpu.mem_write(base + 0x7CB3, bytes(grid))
+                        cpu.mem_write(base + 0x5E80, bytes((20, 0, 12, 0)))
+                        cpu.mem_write(base + 0x5E38, bytes(indices))
+                        cpu.mem_write(base + 0x8D7B, b"\x00\x00")
+                        cpu.mem_write(base + 0x92AF, b"\xff")
+                        cpu.mem_write(base + 0x5FF5, b"\x00\x00")
+                        for i in range(4):
+                            cpu.mem_write(base + 0x8DC7 + i * 0x10E + 0x32,
+                                          (2 if inactive & (1 << i) else 0).to_bytes(2, "little"))
+                        cpu.reg_write(UC_X86_REG_DS, 0x1E3F)
+                        cpu.reg_write(UC_X86_REG_SP, 0xFFFC)
+                        cpu.emu_start(0x15042, 0x15063, count=50000)
+                        if (cpu.reg_read(UC_X86_REG_IP) != 0x5063 or
+                            bytes(cpu.mem_read(base + 0x5EF5, 256)) != bytes(slots.slots) or
+                            bytes(cpu.mem_read(base + 0x7CB3, 2048)) != bytes(grid)):
+                            raise ValueError(f"Same-position pass differs at {facing}/{direction}/{selector}/{inactive}")
+                        same_unmatched += 1
+        if not same_unmatched:
+            raise ValueError("No same-position unmatched cases checked")
+        print(f"Native unflagged 70h with party elsewhere checked={checked}, "
+              f"same-position unmatched={same_unmatched}")
     print(f"Placement continuations checked={compared}, elsewhere={elsewhere}, unmatched={unmatched}, differences=0")
 
 

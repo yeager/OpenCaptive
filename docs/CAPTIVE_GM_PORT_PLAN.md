@@ -2549,3 +2549,11 @@ The full-pass oracle in `tools/verify_captive_marked_origin.py` compares
 4,131 high-code cases including the resulting slot ring and map.
 Drawing is disabled in this comparison. It does not establish parity
 for party-position effects or other marked origins.
+
+### Unmatched party at a marked origin
+
+An unflagged 70h record can now advance when the party occupies the origin
+but no active slot matches the selected list. The local party-marker oracle
+compares 720 such full passes with varying facing, selector and inactive
+masks. Matching and unknown party states remain deferred. The synthetic
+test also checks that a matching party still stops the pass.

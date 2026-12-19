@@ -442,6 +442,19 @@ int main(void) {
                        slots.cursor == 248u);
             }
         }
+        memset(&slots, 0, sizeof(slots));
+        memset(slots.slots, 0x80, sizeof(slots.slots));
+        const uint8_t unflagged[8] = {4, 3, 0x70, 0, 0, 0x42, 4, 0};
+        memcpy(slots.slots, unflagged, 8u);
+        map[196] = 0xa0u;
+        CaptivePlacementParty party = {0x0304u, 0u, {0u, 1u, 2u, 3u}, 15u};
+        assert(captive_cappo_placement_expire_pass_with_party(&slots, 0u, &offset,
+            module, table + 0x800u, map, sizeof(map), 3u, NULL, NULL, NULL, &party));
+        assert(slots.slots[5] == 0x45u && slots.slots[6] == 3u && map[196] == 0xa0u);
+        memcpy(slots.slots, unflagged, 8u);
+        party.inactive_mask = 0u;
+        assert(!captive_cappo_placement_expire_pass_with_party(&slots, 0u, &offset,
+            module, table + 0x800u, map, sizeof(map), 3u, NULL, NULL, NULL, &party));
         /* A marked destination can still advance when 4E76 returns
          * immediately for the record's sign flag. */
         const uint8_t marked[8] = {4, 3, 0x69, 0x80, 0, 0x42, 2, 0};
