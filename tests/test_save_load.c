@@ -2854,6 +2854,60 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(captive_dungeon_runtime_init(&saved.captive_runtime, work, clock,
                                         &slots, 17u, 1u));
     saved.captive_runtime_active = 1u;
+    /* A generated link must retain its consumed record and map changes
+     * when saving after the party crosses it. */
+    {
+        static GameState linked, before;
+        CreatureList linked_actors = {0};
+        static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+        bool crossed = false;
+        for (unsigned parameter = 0u; parameter < 32u && !crossed; ++parameter) {
+            test_game_state_init_with_droids(&linked, GAME_CAPTIVE, 1);
+            if (!game_state_new_captive_mission_with_gm_params(&linked, 1, 1u,
+                    (uint16_t)parameter, 0u, 0u)) continue;
+            captive_gm_generate(work, 1u, (uint16_t)parameter, 0u, 0u);
+            assert(captive_dungeon_runtime_init(&linked.captive_runtime, work, clock,
+                                               &slots, 17u, 1u));
+            linked.captive_runtime_active = 1u;
+            size_t skipped = 0u;
+            memset(&linked_actors, 0, sizeof(linked_actors));
+            if (combat_import_captive_native_groups(&linked, &linked_actors, &skipped) !=
+                CAPTIVE_IMPORT_OK) continue;
+            for (unsigned i = 0u; i < 16u && !crossed; ++i) {
+                const uint8_t *link = linked.captive_runtime.links + i * 6u;
+                if (link[0] >= MAP_WIDTH || link[1] >= MAP_HEIGHT ||
+                    link[2] >= MAP_WIDTH || link[3] >= MAP_HEIGHT ||
+                    (linked.levels[0].cells[link[1]][link[0]].captive_code & 0x7fu) != 0x36u)
+                    continue;
+                for (unsigned d = 0u; d < 4u && !crossed; ++d) {
+                    int x = (int)link[0] - dx[d], y = (int)link[1] - dy[d];
+                    if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
+                        (linked.levels[0].cells[y][x].flags & 0x80u)) continue;
+                    before = linked;
+                    if (game_state_relocate_party(&linked, x, y) &&
+                        game_state_move_party(&linked, dx[d], dy[d]) &&
+                        linked.party_x == link[2] && linked.party_y == link[3]) {
+                        assert(linked.captive_runtime.links[i * 6u] == 0xffu);
+                        assert(save_game(&linked, &linked_actors, &puzzles, save_path));
+                        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+                        assert(loaded.party_x == linked.party_x && loaded.party_y == linked.party_y &&
+                            loaded.captive_runtime.map_carved &&
+                            !memcmp(loaded.captive_runtime.links, linked.captive_runtime.links,
+                                    sizeof(linked.captive_runtime.links)));
+                        const MapCell *destination =
+                            &loaded.levels[0].cells[loaded.party_y][loaded.party_x];
+                        assert(destination->captive_code == 0u &&
+                               (destination->flags & 0x80u) &&
+                               loaded.captive_runtime.links[i * 6u + 1u] <= 0x7fu);
+                        crossed = true;
+                    }
+                    linked = before;
+                }
+            }
+        }
+        assert(crossed);
+        captive_gm_generate(work, 0u, 0u, 2u, 0u);
+    }
     /* A scheduled actor can share an unmarked cell with the party. */
     {
         static GameState original;

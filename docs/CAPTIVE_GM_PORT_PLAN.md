@@ -3029,3 +3029,5 @@ committing the input. The route audit still reports unresolved paths.
 Native landing exit checks use the live movement gate for occupancy.
 Actor records without a map marker no longer cause false blocked notices.
 The local flow checks an unmarked linked destination and a marked entry.
+The save/load test also crosses a generated link and checks its retired
+record, destination marker and party position after loading.
