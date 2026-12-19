@@ -2531,3 +2531,13 @@ Reproduce locally with `tools/audit_captive_landings.py GAME DATA
 --seed-range 61 63 --check-every-step --check-interior --check-reentry
 --jobs 3 --summary`. The phase report describes the tested walk and does
 not establish that a natural return can be initiated.
+
+### Marked origins for 6Dh and 6Eh
+
+The placement pass now handles the nonmoving 6Dh/6Eh branch at an
+FEh-offset marked origin. CAPPO clears the map marker and returns without
+appending a redraw slot. The surrounding pass clears the record's sign bit.
+The synthetic pass test checks the ring and map changes. Run
+`tools/verify_captive_marked_origin_6d6e.py LOCAL_CAPPO` with Unicorn
+installed to compare 162 isolated original continuations. Other source-marker
+effects remain deferred.

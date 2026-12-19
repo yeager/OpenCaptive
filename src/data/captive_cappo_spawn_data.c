@@ -315,8 +315,8 @@ static bool placement_pending_redraw(CaptiveCappoPlacementSlots *slots,
     return true;
 }
 
-/* At offset FEh, 4EC4 clears the marker before 4EA3 redraws and
- * appends a placement. This continuation needs the complete slot ring. */
+/* At offset FEh, 4EC4 clears the marker. 4EA3 returns immediately
+ * for 6Dh/6Eh; other supported records redraw and append a placement. */
 static bool placement_marked_origin_fe(CaptiveCappoPlacementSlots *slots,
     size_t offset, const uint8_t *module, size_t size, uint8_t *map) {
     const size_t table = 0x0E3Fu * 16u + 0x9C0Cu;
@@ -324,7 +324,8 @@ static bool placement_marked_origin_fe(CaptiveCappoPlacementSlots *slots,
     uint8_t *record = slots->slots + offset;
     if (!module || size <= scratch + 3u || slots->cursor >= 256u ||
         (slots->cursor & 7u) || record[0] >= 64u || record[1] >= 32u ||
-        record[2] != 0x70u || !(record[3] & 0x80u) ||
+        (record[2] != 0x6Du && record[2] != 0x6Eu && record[2] != 0x70u) ||
+        !(record[3] & 0x80u) ||
         (record[5] & 0x10u) || record[6] == 1u) return false;
     unsigned position = (unsigned)record[1] * 64u + record[0];
     if ((position & 255u) != 0xFEu || !(map[position] & 0x80u)) return false;
@@ -334,6 +335,10 @@ static bool placement_marked_origin_fe(CaptiveCappoPlacementSlots *slots,
     --record[6];
     record[5] = (uint8_t)((flags & 0xE0u) | module[table + index]);
     map[position] &= 0x7Fu;
+    if (record[2] == 0x6Du || record[2] == 0x6Eu) {
+        record[3] &= 0x7Fu;
+        return true;
+    }
     record[6] = 1u;
     placement_append_redraw(slots, record, module, scratch);
     /* 4EB9 tail-calls 501A, leaving this slot for the next expiration. */

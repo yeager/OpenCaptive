@@ -415,6 +415,15 @@ int main(void) {
         assert(captive_cappo_placement_expire_pass_on_map(&slots, 0u, &offset,
             module, table + 160u, map, sizeof(map), 3u, NULL));
         assert(map[254] == 0u && slots.slots[3] == 1u);
+        /* 6Eh also clears the FE marker without appending a redraw slot. */
+        memset(slots.slots, 0x80, sizeof(slots.slots));
+        memcpy(slots.slots, first, 8u);
+        slots.slots[2] = 0x6eu;
+        map[254] = 0xabu;
+        assert(captive_cappo_placement_expire_pass_on_map(&slots, 0u, &offset,
+            module, table + 160u, map, sizeof(map), 3u, NULL));
+        assert(map[254] == 0x2bu && slots.slots[3] == 1u &&
+               slots.slots[6] == 3u && slots.slots[8] == 0x80u);
         /* A marked destination can still advance when 4E76 returns
          * immediately for the record's sign flag. */
         const uint8_t marked[8] = {4, 3, 0x69, 0x80, 0, 0x42, 2, 0};
