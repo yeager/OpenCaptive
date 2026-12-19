@@ -4434,3 +4434,12 @@ external call. The latter must remain deferred. The oracle stops at the
 external call boundary and does not establish its effect. Install Unicorn
 locally and supply a shared build of the placement and spawn-dispatch
 sources with `--library` to repeat the comparison.
+
+### Reveal launch bounds
+
+The native save loader reconstructs candidate reveal launches at whole
+30-substep boundaries. A candidate must also map to a pixel inside the
+144 by 112 navigation window at the saved scale and offsets. The inverse
+projection uses the same 16-bit wrapping arithmetic as the drop handler.
+The tests cover all scales, window corners, wrapped offsets and an
+otherwise reachable trajectory with an impossible launch coordinate.

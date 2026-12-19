@@ -1,4 +1,5 @@
 #include "captive_navigation.h"
+#include "captive_navigation_grid.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -53,8 +54,18 @@ bool captive_navigation_reveal_matches_target(const CaptiveNavigationReveal *r,
            (y_unit ? ay == 0u : ay <= 0x8000u);
 }
 
-bool captive_navigation_reveal_reachable(const CaptiveNavigationReveal *r,
-    uint16_t target_x, uint16_t target_y) {
+static bool captive_reveal_origin_in_view(uint16_t word, uint16_t view,
+                                          uint16_t scale, unsigned extent) {
+    uint32_t factor = 1u << scale;
+    if (word % factor) return false;
+    uint32_t period = 65536u / factor;
+    return ((word / factor + (uint32_t)view) % period) < extent;
+}
+
+static bool captive_reveal_reachable(const CaptiveNavigationReveal *r,
+    uint16_t target_x, uint16_t target_y, bool require_view, uint16_t scale,
+    uint16_t view_x, uint16_t view_y) {
+    if (require_view && scale > 8u) return false;
     if (!captive_navigation_reveal_matches_target(r, target_x, target_y)) return false;
     /* A checkpoint stores the remaining distance, but not the original
      * distance. Recover possible integer starts using the same wrapping
@@ -66,6 +77,11 @@ bool captive_navigation_reveal_reachable(const CaptiveNavigationReveal *r,
         uint32_t start_x = r->x + r->step_x * elapsed;
         uint32_t start_y = r->y + r->step_y * elapsed;
         if ((start_x | start_y) & 0xffffu) continue;
+        if (require_view &&
+            (!captive_reveal_origin_in_view((uint16_t)(start_x >> 16u), view_x,
+                                            scale, CAPTIVE_NAVIGATION_GRID_WIDTH) ||
+             !captive_reveal_origin_in_view((uint16_t)(start_y >> 16u), view_y,
+                                            scale, CAPTIVE_NAVIGATION_GRID_HEIGHT))) continue;
         CaptiveNavigationReveal initial;
         captive_navigation_reveal_start(&initial, (uint16_t)(start_x >> 16u),
             (uint16_t)(start_y >> 16u), target_x, target_y);
@@ -73,6 +89,17 @@ bool captive_navigation_reveal_reachable(const CaptiveNavigationReveal *r,
             initial.step_y == r->step_y) return true;
     }
     return false;
+}
+
+bool captive_navigation_reveal_reachable(const CaptiveNavigationReveal *r,
+    uint16_t target_x, uint16_t target_y) {
+    return captive_reveal_reachable(r, target_x, target_y, false, 0u, 0u, 0u);
+}
+
+bool captive_navigation_reveal_from_view(const CaptiveNavigationReveal *r,
+    uint16_t target_x, uint16_t target_y, uint16_t scale, uint16_t view_x,
+    uint16_t view_y) {
+    return captive_reveal_reachable(r, target_x, target_y, true, scale, view_x, view_y);
 }
 
 bool captive_navigation_reveal_tick(CaptiveNavigationReveal *reveal) {

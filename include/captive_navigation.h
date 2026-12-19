@@ -58,6 +58,10 @@ bool captive_navigation_reveal_matches_target(const CaptiveNavigationReveal *rev
  * after a whole number of 30-substep updates. */
 bool captive_navigation_reveal_reachable(const CaptiveNavigationReveal *reveal,
     uint16_t target_x, uint16_t target_y);
+/* Also require a launch pixel inside the visible navigation window. */
+bool captive_navigation_reveal_from_view(const CaptiveNavigationReveal *reveal,
+    uint16_t target_x, uint16_t target_y, uint16_t scale, uint16_t view_x,
+    uint16_t view_y);
 bool captive_navigation_reveal_tick(CaptiveNavigationReveal *reveal);
 /* CAPPO DCF7 projects the reveal's integer coordinates into map pixels. */
 bool captive_navigation_reveal_project(const CaptiveNavigationReveal *reveal,

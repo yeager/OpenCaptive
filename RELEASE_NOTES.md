@@ -1,5 +1,23 @@
 # OpenCaptive Release Notes
 
+## v1.1.247 (2026-12-19)
+
+### Added
+
+- Test reveal launches at navigation window boundaries and wrapped offsets.
+
+### Changed
+
+- Require saved probe trajectories to originate within the visible map.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Computer commands, probe acquisition and some live landing routes remain incomplete.
+
 ## v1.1.246 (2026-12-19)
 
 ### Added

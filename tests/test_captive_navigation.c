@@ -55,6 +55,30 @@ static void test_reveal_checkpoint_target(void) {
             assert(!captive_navigation_reveal_matches_target(&damaged, words[2], words[3]));
         }
     }
+    /* Reconstruct launches from every edge of the visible map, including
+     * wrapped DOS offsets and checkpoints after an entire update. */
+    for (unsigned scale = 0u; scale <= 8u; ++scale) {
+        const unsigned px[] = {0u, 143u, 0u, 143u, 72u};
+        const unsigned py[] = {0u, 0u, 111u, 111u, 56u};
+        for (unsigned i = 0u; i < 5u; ++i) {
+            uint16_t vx = 65490u, vy = 60000u;
+            uint16_t sx = (uint16_t)((px[i] - (unsigned)vx) * (1u << scale));
+            uint16_t sy = (uint16_t)((py[i] - (unsigned)vy) * (1u << scale));
+            CaptiveNavigationReveal r;
+            captive_navigation_reveal_start(&r, sx, sy, 1000u, 2000u);
+            assert(captive_navigation_reveal_from_view(&r, 1000u, 2000u,
+                                                       scale, vx, vy));
+            (void)captive_navigation_reveal_tick(&r);
+            if (r.active)
+                assert(captive_navigation_reveal_from_view(&r, 1000u, 2000u,
+                                                           scale, vx, vy));
+        }
+    }
+    CaptiveNavigationReveal impossible;
+    captive_navigation_reveal_start(&impossible, 32768u, 1u, 0u, 1u);
+    assert(captive_navigation_reveal_reachable(&impossible, 0u, 1u));
+    assert(!captive_navigation_reveal_from_view(&impossible, 0u, 1u, 8u, 0u, 0u));
+    assert(!captive_navigation_reveal_from_view(&impossible, 0u, 1u, 9u, 0u, 0u));
     CaptiveNavigationReveal zero;
     captive_navigation_reveal_start(&zero, 0u, 0u, 0u, 0u);
     assert(captive_navigation_reveal_matches_target(&zero, 0u, 0u));

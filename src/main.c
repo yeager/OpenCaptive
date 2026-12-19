@@ -3241,8 +3241,9 @@ static bool captive_saved_reveal_valid(const GameState *gs) {
         target = points.set_a[index - 1u];
     else if (index)
         target = points.set_b[index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u];
-    return captive_navigation_reveal_reachable(&gs->captive_saved_reveal,
-        (uint16_t)target.x, (uint16_t)target.y);
+    return captive_navigation_reveal_from_view(&gs->captive_saved_reveal,
+        (uint16_t)target.x, (uint16_t)target.y, gs->captive_view_scale,
+        gs->captive_view_x, gs->captive_view_y);
 }
 
 /* Keep the current session intact when a structurally valid save contains
