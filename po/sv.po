@@ -1114,3 +1114,6 @@ msgstr "positionseffekt"
 
 msgid "unknown"
 msgstr "okänd"
+
+msgid "1-4: SWAP  F5: SAVE  F9: LOAD"
+msgstr "1-4: BYT PLATS  F5: SPARA  F9: LADDA"

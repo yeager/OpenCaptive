@@ -111,6 +111,10 @@ Leaving native orbit for the holomap clears the abandoned dungeon state while
 preserving live navigation flags. This also applies after stranded-landing
 recovery.
 The pause menu asks for a second selection before abandoning a dungeon.
+During a placement pause, select two numbered party slots with keys 1–4
+or the numbered controls to swap their order. Retry checks the next runtime
+tick before resuming. Swapping can change which active slots match a
+placement selector. It does not guarantee that the placement can continue.
 Escape cancels the confirmation.
 The original emulator route remains available as a local reference; its
 save/load round trip still needs verification.

@@ -2125,7 +2125,8 @@ static bool captive_event_pause;
 static uint16_t captive_event_pause_position;
 static size_t captive_pause_placement_offset;
 static CaptivePlacementDeferredReason captive_pause_placement_reason;
-static bool captive_pause_placement_turned;
+static bool captive_pause_placement_adjusted;
+static int captive_pause_party_slot = -1;
 static bool captive_pause_retry_checked;
 static unsigned captive_pause_retry_mask;
 static bool captive_pause_background_pending;
@@ -2139,7 +2140,8 @@ static void captive_stop_runtime_at(uint16_t position) {
     captive_event_pause_position = position;
     captive_pause_placement_offset = 0u;
     captive_pause_placement_reason = CAPTIVE_PLACEMENT_REASON_NONE;
-    captive_pause_placement_turned = false;
+    captive_pause_placement_adjusted = false;
+    captive_pause_party_slot = -1;
     captive_pause_retry_checked = false;
     captive_pause_retry_mask = 0u;
 }
@@ -2496,7 +2498,7 @@ static bool captive_placement_retry_available(void) {
 static void captive_turn_paused_placement(GameState *gs, int turn) {
     if (captive_placement_pause() && (turn == -1 || turn == 1) &&
         game_state_turn_party(gs, turn)) {
-        captive_pause_placement_turned = true;
+        captive_pause_placement_adjusted = true;
         captive_pause_background_pending = true;
     }
 }
@@ -2551,7 +2553,7 @@ static bool captive_placement_retry_directions(const GameState *gs, const Creatu
 
 static bool captive_retry_placement_pause(GameState *gs, const CreatureList *actors) {
     if (!gs || gs->mode != STATE_PAUSE || !gs->paused || !captive_placement_retry_available() ||
-        !captive_pause_placement_turned ||
+        !captive_pause_placement_adjusted ||
         !captive_preview_placement_tick(gs, actors, captive_dungeon_bridge, NULL)) return false;
     /* The preview is discarded. The normal game loop commits the tick. */
     gs->mode = STATE_GAME;
@@ -2559,6 +2561,30 @@ static bool captive_retry_placement_pause(GameState *gs, const CreatureList *act
     captive_stop_runtime_at(0u);
     captive_event_pause = false;
     captive_reanchor_modal_clocks(SDL_GetTicks());
+    return true;
+}
+
+/* Party display order affects CAPPO's placement selector. Swap only in the
+ * paused session and retain the normal complete-tick check before resuming. */
+static bool captive_select_paused_party_slot(GameState *gs, const CreatureList *actors, int slot) {
+    if (!gs || !actors || gs->mode != STATE_PAUSE || !gs->paused ||
+        !captive_placement_pause() || slot < 0 || slot >= 4) return false;
+    if (captive_pause_party_slot < 0) {
+        captive_pause_party_slot = slot;
+        return true;
+    }
+    int first = captive_pause_party_slot;
+    captive_pause_party_slot = -1;
+    if (first == slot) return true;
+    if (!droid_ui_swap_party_slots(gs, first, slot)) return false;
+    captive_pause_placement_adjusted = true;
+    captive_pause_background_pending = true;
+    unsigned directions = 0u;
+    bool checked = captive_placement_retry_directions(gs, actors, captive_dungeon_bridge, &directions);
+    if (captive_preview_placement_tick(gs, actors, captive_dungeon_bridge, NULL))
+        directions |= 1u << (unsigned)gs->party_dir;
+    captive_pause_retry_checked = checked;
+    captive_pause_retry_mask = directions;
     return true;
 }
 
@@ -2722,7 +2748,7 @@ static bool captive_open_paused_placement_door(GameState *gs, const CreatureList
         captive_reanchor_modal_clocks(SDL_GetTicks());
     } else {
         /* The door is open, but the party still needs to take a step. */
-        captive_pause_placement_turned = true;
+        captive_pause_placement_adjusted = true;
         captive_pause_retry_checked = false;
         captive_pause_retry_mask = 0u;
     }
@@ -3347,6 +3373,12 @@ static SDL_Keycode captive_pause_step_at_point(float x, float y, int width) {
     if (x < 56) return y < 112 ? SDLK_W : SDLK_S;
     if (x >= width - 56) return y < 112 ? SDLK_Q : SDLK_E;
     return SDLK_UNKNOWN;
+}
+
+static int captive_pause_party_slot_at_point(float x, float y, int width) {
+    if (!captive_placement_pause() || width < 160 || x < width - 56 || x >= width ||
+        y < 135 || y >= 166) return -1;
+    return (y < 151 ? 0 : 2) + (x < width - 28 ? 0 : 1);
 }
 
 /* A ship in orbit can select another destination after leaving a dungeon. */
@@ -14629,10 +14661,10 @@ int main(int argc, char *argv[]) {
                 if (turn_ok) {
                     *turned = gs;
                     captive_turn_paused_placement(turned, 1);
-                    turn_ok = captive_pause_placement_turned && turned->party_dir != gs.party_dir &&
+                    turn_ok = captive_pause_placement_adjusted && turned->party_dir != gs.party_dir &&
                         captive_pause_background_pending;
                     captive_pause_background_pending = false;
-                    captive_pause_placement_turned = false;
+                    captive_pause_placement_adjusted = false;
                     captive_pause_retry_checked = true;
                     captive_pause_retry_mask = 0u;
                     turn_ok = turn_ok && !captive_placement_retry_available() &&
@@ -14645,6 +14677,29 @@ int main(int argc, char *argv[]) {
                         turned->party_x == old_x && turned->party_y == old_y;
                     captive_pause_retry_mask = 1u;
                     turn_ok = turn_ok && captive_placement_retry_available();
+                    captive_pause_retry_checked = false;
+                    captive_pause_retry_mask = 0u;
+                }
+                if (turn_ok) {
+                    /* Swapping twice restores the original order, and the
+                     * paused session remains paused throughout. */
+                    *turned = gs;
+                    uint8_t order[4];
+                    memcpy(order, turned->captive_party_order, sizeof(order));
+                    turn_ok = captive_pause_party_slot_at_point(280, 140, 320) == 0 &&
+                        captive_pause_party_slot_at_point(310, 156, 320) == 3 &&
+                        captive_pause_party_slot_at_point(200, 140, 320) == -1 &&
+                        !captive_select_paused_party_slot(turned, &creatures, 4) &&
+                        captive_select_paused_party_slot(turned, &creatures, 0) &&
+                        captive_select_paused_party_slot(turned, &creatures, 3) &&
+                        turned->captive_party_order[0] == order[3] &&
+                        turned->captive_party_order[3] == order[0] &&
+                        captive_select_paused_party_slot(turned, &creatures, 0) &&
+                        captive_select_paused_party_slot(turned, &creatures, 3) &&
+                        !memcmp(order, turned->captive_party_order, sizeof(order)) &&
+                        turned->mode == STATE_PAUSE && turned->paused;
+                    captive_pause_party_slot = -1;
+                    captive_pause_placement_adjusted = false;
                     captive_pause_retry_checked = false;
                     captive_pause_retry_mask = 0u;
                 }
@@ -14708,10 +14763,10 @@ int main(int argc, char *argv[]) {
                     captive_pause_placement_reason = CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT;
                     *turned = gs;
                     captive_turn_paused_placement(turned, 1);
-                    turn_ok = captive_placement_pause() && captive_pause_placement_turned &&
+                    turn_ok = captive_placement_pause() && captive_pause_placement_adjusted &&
                         turned->party_dir != gs.party_dir &&
                         captive_pause_step_at_point(12, 100, CAPTIVE_ORIGINAL_WIDTH) == SDLK_W;
-                    captive_pause_placement_turned = false;
+                    captive_pause_placement_adjusted = false;
                     captive_pause_placement_reason = CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER;
                 }
                 if (turn_ok) {
@@ -17897,6 +17952,11 @@ int main(int argc, char *argv[]) {
                         float canvas_x, my;
                         if (!window_to_canvas(&renderer, event.button.x, event.button.y, &canvas_x, &my))
                             break;
+                        int party_slot = captive_pause_party_slot_at_point(canvas_x, my, renderer.canvas_width);
+                        if (party_slot >= 0) {
+                            captive_select_paused_party_slot(&gs, &creatures, party_slot);
+                            break;
+                        }
                         SDL_Keycode step_key = captive_pause_step_at_point(canvas_x, my,
                             renderer.canvas_width);
                         if (step_key != SDLK_UNKNOWN) {
@@ -17920,6 +17980,11 @@ int main(int argc, char *argv[]) {
                             goto pause_activate;
                         }
                     } else if (event.type == SDL_EVENT_KEY_DOWN) {
+                        if (captive_placement_pause() && !event.key.repeat &&
+                            event.key.key >= SDLK_1 && event.key.key <= SDLK_4) {
+                            captive_select_paused_party_slot(&gs, &creatures, (int)(event.key.key - SDLK_1));
+                            break;
+                        }
                         if (captive_placement_pause() && !event.key.repeat &&
                             event.key.key == SDLK_F) {
                             if (!captive_open_paused_placement_door(&gs, &creatures))
@@ -19341,6 +19406,12 @@ int main(int argc, char *argv[]) {
                     draw_simple_text(framebuffer, pw, ph, 8, 140, _("OPEN"), 0xFFFFFF44, 1);
                     draw_simple_text(framebuffer, pw, ph, pw - 48, 99, _("LEFT"), 0xFFFFFF44, 1);
                     draw_simple_text(framebuffer, pw, ph, pw - 48, 117, _("RIGHT"), 0xFFFFFF44, 1);
+                    for (int slot = 0; slot < 4; ++slot) {
+                        char digit[2] = {(char)('1' + slot), '\0'};
+                        draw_simple_text(framebuffer, pw, ph, pw - 44 + (slot % 2) * 24,
+                                         140 + (slot / 2) * 16, digit,
+                                         slot == captive_pause_party_slot ? 0xFFFFFFFF : 0xFFFFFF44, 1);
+                    }
                 }
                 if (captive_abandon_confirmation)
                     draw_centered(framebuffer, pw, ph, compact_pause ? 49 : 70,
@@ -19365,6 +19436,7 @@ int main(int argc, char *argv[]) {
                                   captive_event_pause ? _("LOAD A SAVE OR ABANDON")
                                                       : _("ESC: RESUME  F6: SLOT"), 0xFFAAAAAA, 1);
                     draw_centered(framebuffer, pw, ph, ph - 15,
+                                  captive_placement_pause() ? _("1-4: SWAP  F5: SAVE  F9: LOAD") :
                                   _("F5: SAVE  F9: LOAD"), 0xFFAAAAAA, 1);
                 } else draw_centered(framebuffer, pw, ph, ph - 20,
                                      _("ESC: RESUME"), 0xFF666666, 1);

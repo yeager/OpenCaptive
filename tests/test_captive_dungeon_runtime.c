@@ -76,6 +76,16 @@ static void test_party_selection(void) {
     assert(captive_cappo_party_selection(module, size, 1u, order, 3u, 8u, slots, &mask));
     const uint8_t expected[] = {2u, 0u, 8u, 6u};
     assert(memcmp(slots, expected, sizeof(slots)) == 0 && mask == 6u);
+    const uint8_t swapped[] = {0u, 2u, 3u, 1u};
+    assert(captive_cappo_party_selection(module, size, 1u, order, 3u, 2u, slots, &mask));
+    assert(mask == 4u);
+    assert(captive_cappo_party_selection(module, size, 1u, swapped, 3u, 2u, slots, &mask));
+    assert(mask == 1u);
+    assert(captive_cappo_party_selection(module, size, 1u, order, 3u, 6u, slots, &mask));
+    assert(mask == 0u);
+    assert(captive_cappo_party_selection(module, size, 1u, swapped, 3u, 6u, slots, &mask));
+    assert(mask == 1u);
+    assert(captive_cappo_party_selection(module, size, 1u, order, 3u, 8u, slots, &mask));
     const uint8_t duplicate[] = {0u, 1u, 1u, 3u};
     assert(!captive_cappo_party_selection(module, size, 1u, duplicate, 3u, 0u, slots, &mask));
     assert(memcmp(slots, expected, sizeof(slots)) == 0 && mask == 6u);
