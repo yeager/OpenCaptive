@@ -820,12 +820,13 @@ void game_state_update_native_ticks(GameState *gs, GameNativeTickClock *clock,
         gs->captive_runtime.tick_fraction = (uint16_t)clock->tick_millis;
 }
 
-void game_state_update_native_move_cooldown(GameState *gs,
-                                            GameMoveCooldownClock *clock,
-                                            uint64_t now_ms) {
+static void update_native_move_cooldown(GameState *gs, GameMoveCooldownClock *clock,
+                                        uint64_t now_ms, bool placement_pause) {
     if (!clock) return;
-    if (!gs || gs->game_type != GAME_CAPTIVE || gs->mode != STATE_GAME ||
-        gs->paused || gs->num_levels <= 0 || gs->move_cooldown == 0) {
+    bool active = gs && ((gs->mode == STATE_GAME && !gs->paused) ||
+        (placement_pause && gs->mode == STATE_PAUSE && gs->paused));
+    if (!gs || gs->game_type != GAME_CAPTIVE || !active ||
+        gs->num_levels <= 0 || gs->move_cooldown == 0) {
         clock->initialized = false;
         clock->last_update_ms = now_ms;
         clock->tick_millis = 0;
@@ -855,6 +856,16 @@ void game_state_update_native_move_cooldown(GameState *gs,
         clock->tick_millis = 0;
         clock->initialized = false;
     }
+}
+
+void game_state_update_native_move_cooldown(GameState *gs, GameMoveCooldownClock *clock,
+                                            uint64_t now_ms) {
+    update_native_move_cooldown(gs, clock, now_ms, false);
+}
+
+void game_state_update_placement_move_cooldown(GameState *gs, GameMoveCooldownClock *clock,
+                                               uint64_t now_ms) {
+    update_native_move_cooldown(gs, clock, now_ms, true);
 }
 
 static bool restore_captive_iris_records(DungeonLevel *level,

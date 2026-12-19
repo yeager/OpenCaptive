@@ -356,6 +356,11 @@ void game_state_tick_move_cooldown(GameState *gs);
 void game_state_update_native_move_cooldown(GameState *gs,
                                             GameMoveCooldownClock *clock,
                                             uint64_t now_ms);
+/* Drain only the input throttle during a placement pause. The caller must
+ * reanchor the clock when another modal or a focus loss intervenes. */
+void game_state_update_placement_move_cooldown(GameState *gs,
+                                               GameMoveCooldownClock *clock,
+                                               uint64_t now_ms);
 /* Advance the native dungeon's elapsed game ticks while play is active. */
 void game_state_update_native_ticks(GameState *gs, GameNativeTickClock *clock,
                                     uint64_t now_ms);

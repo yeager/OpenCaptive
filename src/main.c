@@ -242,6 +242,7 @@ static bool captive_native_cancel_flight(GameState *gs) {
 /* The native Captive dungeon deliberately skips the old compatibility game
  * tick, but its movement throttle still needs a real 60 Hz clock. */
 static GameMoveCooldownClock captive_native_move_clock;
+static GameMoveCooldownClock captive_placement_move_clock;
 static GameNativeTickClock captive_native_tick_clock;
 /* A modal may open and close between simulation frames, including after a
  * host suspension. Discard its elapsed wall time at the close boundary. */
@@ -251,6 +252,7 @@ static void captive_reanchor_modal_clocks(uint64_t now) {
     captive_native_move_clock.initialized = false;
     captive_native_move_clock.last_update_ms = now;
     captive_native_move_clock.tick_millis = 0u;
+    captive_placement_move_clock = (GameMoveCooldownClock){0};
     captive_native_flight_update_ms = now;
     captive_reveal_update_ms = now;
 }
@@ -2564,6 +2566,7 @@ static void captive_pause_for_placement(GameState *gs, const CreatureList *actor
     captive_stop_runtime_at(CAPTIVE_PAUSE_PLACEMENT);
     captive_pause_placement_offset = step->deferred_placement_offset;
     captive_pause_placement_reason = step->deferred_placement_reason;
+    captive_placement_move_clock = (GameMoveCooldownClock){0};
     if (captive_placement_pause())
         captive_pause_retry_checked = captive_placement_retry_directions(gs, actors, bridge,
             &captive_pause_retry_mask);
@@ -15645,6 +15648,7 @@ int main(int argc, char *argv[]) {
                     captive_native_move_clock.initialized = false;
                     captive_native_move_clock.last_update_ms = now;
                     captive_native_move_clock.tick_millis = 0u;
+                    captive_placement_move_clock = (GameMoveCooldownClock){0};
                 }
                 if (captive_native_reveal.active) captive_reveal_update_ms = now;
                 if (captive_native_flight_active || captive_orbit_arrived)
@@ -17951,6 +17955,17 @@ int main(int argc, char *argv[]) {
                 game_state_update_native_move_cooldown(
                     &gs, &captive_native_move_clock, SDL_GetTicks());
             }
+        }
+        /* A placement stop freezes the world. The input throttle may still
+         * expire so the player can attempt a fully previewed recovery step. */
+        if (gs.game_type == GAME_CAPTIVE && gs.mode == STATE_PAUSE &&
+            captive_placement_pause() && !runtime_popup.open && !captive_disk_dialog.open &&
+            captive_password_dialog.result != CAPTIVE_DIALOG_OPEN &&
+            !native_navigation_focus_lost && !native_navigation_minimized) {
+            game_state_update_placement_move_cooldown(&gs, &captive_placement_move_clock,
+                                                       SDL_GetTicks());
+        } else {
+            captive_placement_move_clock = (GameMoveCooldownClock){0};
         }
         uint32_t previous_native_tick = gs.tick;
         if (!captive_live_session_active && gs.game_type == GAME_CAPTIVE &&

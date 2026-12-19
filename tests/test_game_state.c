@@ -1007,6 +1007,32 @@ static void test_native_move_cooldown_uses_host_clock(void) {
 }
 
 
+static void test_placement_pause_drains_only_input_cooldown(void) {
+    GameState gs;
+    GameMoveCooldownClock clock = {0};
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission(&gs, 1));
+    gs.mode = STATE_PAUSE;
+    gs.paused = true;
+    gs.move_cooldown = 3u;
+    uint32_t tick = gs.tick;
+    uint16_t fraction = gs.captive_runtime.tick_fraction;
+    game_state_update_placement_move_cooldown(&gs, &clock, 1000u);
+    game_state_update_placement_move_cooldown(&gs, &clock, 1034u);
+    assert(gs.move_cooldown == 1u && gs.tick == tick &&
+           gs.captive_runtime.tick_fraction == fraction && gs.paused);
+    /* Reanchor on a modal or focus boundary. */
+    clock = (GameMoveCooldownClock){0};
+    game_state_update_placement_move_cooldown(&gs, &clock, 9000u);
+    assert(gs.move_cooldown == 1u);
+    game_state_update_placement_move_cooldown(&gs, &clock, 9017u);
+    assert(gs.move_cooldown == 0u && gs.tick == tick && gs.paused);
+    gs.move_cooldown = 2u;
+    gs.mode = STATE_MENU;
+    game_state_update_placement_move_cooldown(&gs, &clock, 9500u);
+    assert(gs.move_cooldown == 2u && !clock.initialized);
+}
+
 static void test_puzzle_rejects_invalid_level(void) {
     PuzzleList puzzles;
     DungeonLevel level;
@@ -3388,6 +3414,7 @@ int main(void) {
     test_native_captive_requires_connected_droid();
     test_native_ticks_use_active_play_time();
     test_native_move_cooldown_uses_host_clock();
+    test_placement_pause_drains_only_input_cooldown();
     test_new_mission_rejects_null_state();
     test_generated_missions_link_puzzles_to_locked_doors();
     test_generated_mission_progression_reaches_generators();

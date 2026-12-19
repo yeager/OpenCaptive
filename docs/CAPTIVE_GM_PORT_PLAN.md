@@ -2789,3 +2789,9 @@ simulation of the entire stopped tick. This can recover a placement whose
 outcome changes with party state. Unsupported effects remain paused when
 the simulation cannot advance. The native flow check covers controls for
 a non-marker placement reason as well.
+
+During a placement pause, only the movement input cooldown can expire on
+the host clock. The dungeon tick and its saved fraction remain frozen.
+Focus changes and other modals reanchor the input clock. This lets a step
+be attempted after a stop that occurred during movement cooldown, subject
+to the existing complete-tick preview.
