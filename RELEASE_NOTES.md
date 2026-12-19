@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.199 (2026-12-19)
+
+### Added
+
+- Add touch navigation shortcuts for selecting and finding destinations.
+
+### Changed
+
+- Exercise touch probe selection in the local flow check.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Touch controls are verified with simulated desktop input. Mobile hardware
+  and natural campaign completion remain unverified.
+
 ## v1.1.198 (2026-12-19)
 
 ### Added

@@ -8930,6 +8930,39 @@ static bool captive_touch_pause_at(float x, float y) {
     return x >= 276.0f && x < 320.0f && y >= 0.0f && y < 22.0f;
 }
 
+static SDL_Keycode captive_touch_navigation_key(GameStateMode mode, float x, float y) {
+    if (y < 132.0f || y >= 152.0f || x < 184.0f || x >= 320.0f)
+        return SDLK_UNKNOWN;
+    if (mode == STATE_ORBIT) {
+        if (x < 230.0f) return SDLK_L;
+        if (x < 274.0f) return SDLK_TAB;
+        return SDLK_ESCAPE;
+    }
+    if (mode == STATE_HOLAMAP)
+        return x < 274.0f ? SDLK_TAB : SDLK_ESCAPE;
+    return SDLK_UNKNOWN;
+}
+
+static void captive_draw_touch_navigation(uint32_t *fb, GameStateMode mode) {
+    static const char *const orbit_labels[] = {"FIND", "NEXT", "BACK"};
+    static const char *const map_labels[] = {"NEXT", "BACK"};
+    static const int orbit_edges[] = {184, 230, 274, 320};
+    static const int map_edges[] = {184, 274, 320};
+    const char *const *labels = mode == STATE_ORBIT ? orbit_labels : map_labels;
+    const int *edges = mode == STATE_ORBIT ? orbit_edges : map_edges;
+    int count = mode == STATE_ORBIT ? 3 : 2;
+    for (int i = 0; i < count; ++i) {
+        int width = edges[i + 1] - edges[i];
+        draw_rect(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                  edges[i], 132, width - 1, 20, 0xFF8899AAu);
+        draw_rect(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                  edges[i] + 1, 133, width - 3, 18, 0xFF182430u);
+        draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                         edges[i] + (width - 24) / 2, 138, labels[i],
+                         0xFFFFFFFFu, 1);
+    }
+}
+
 static void captive_draw_touch_pause(uint32_t *fb) {
     draw_rect(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
               276, 0, 44, 22, 0xFF8899AAu);
@@ -11469,7 +11502,15 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 320u;
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 320u &&
                        gs.mode == STATE_PAUSE) {
-                if (!gs.paused) { running = false; exit_status = 1; break; }
+                if (!gs.paused ||
+                    captive_touch_navigation_key(STATE_ORBIT, 200, 140) != SDLK_L ||
+                    captive_touch_navigation_key(STATE_ORBIT, 250, 140) != SDLK_TAB ||
+                    captive_touch_navigation_key(STATE_ORBIT, 300, 140) != SDLK_ESCAPE ||
+                    captive_touch_navigation_key(STATE_HOLAMAP, 200, 140) != SDLK_TAB ||
+                    captive_touch_navigation_key(STATE_HOLAMAP, 300, 140) != SDLK_ESCAPE ||
+                    captive_touch_navigation_key(STATE_HOLAMAP, 200, 152) != SDLK_UNKNOWN) {
+                    running = false; exit_status = 1; break;
+                }
                 pushed = captive_flow_push_canvas_click(&renderer, 160.0f,
                     (float)captive_pause_row_y(&gs, 0) + 0.5f);
                 if (pushed) captive_flow_check_stage = 321u;
@@ -11767,7 +11808,9 @@ int main(int argc, char *argv[]) {
                     break;
                 }
                 const SDL_Keycode keys[] = {SDLK_TAB};
-                pushed = captive_flow_push_keys(keys, 1u);
+                pushed = captive_touch_pause_enabled()
+                    ? captive_flow_push_canvas_click(&renderer, 225.0f, 142.0f)
+                    : captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 37u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 37u && gs.mode == STATE_HOLAMAP) {
@@ -15206,6 +15249,22 @@ int main(int argc, char *argv[]) {
                     event.key.key = SDLK_ESCAPE;
                 }
             }
+            if (captive_touch_pause_enabled() && gs.game_type == GAME_CAPTIVE &&
+                !captive_live_session_active && !captive_disk_dialog.open &&
+                !runtime_popup.open && !captive_native_reveal.active &&
+                (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT) &&
+                event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                event.button.button == SDL_BUTTON_LEFT) {
+                float x, y;
+                if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y)) {
+                    SDL_Keycode key = captive_touch_navigation_key(gs.mode, x, y);
+                    if (key != SDLK_UNKNOWN) {
+                        memset(&event, 0, sizeof(event));
+                        event.type = SDL_EVENT_KEY_DOWN;
+                        event.key.key = key;
+                    }
+                }
+            }
             switch (gs.mode) {
                 case STATE_MENU: {
                     menu_idle_ticks = 0;
@@ -18372,6 +18431,11 @@ int main(int argc, char *argv[]) {
             captive_draw_touch_pause(framebuffer);
             captive_draw_touch_dungeon_controls(framebuffer);
         }
+        if (captive_touch_pause_enabled() && gs.game_type == GAME_CAPTIVE &&
+            !captive_live_session_active && !captive_disk_dialog.open &&
+            !runtime_popup.open && !captive_native_reveal.active &&
+            (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT))
+            captive_draw_touch_navigation(framebuffer, gs.mode);
         renderer_present(&renderer, framebuffer);
         if (config.fps_limit > 0 || custom.speed_control) {
             uint64_t elapsed = SDL_GetTicks() - frame_started;
