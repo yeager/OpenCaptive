@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.228 (2026-12-19)
+
+### Added
+
+- Verify rejection of inconsistent ship positions in flight saves.
+
+### Changed
+
+- Validate map ship position and heading against the saved flight token.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Natural reentry remains unverified on sampled routes.
+- Original game data is excluded from packages.
+
 ## v1.1.227 (2026-12-19)
 
 ### Added

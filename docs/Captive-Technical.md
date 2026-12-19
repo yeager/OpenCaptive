@@ -4391,3 +4391,11 @@ When landing recovery can only return to the holomap, the pause menu asks
 for a second selection before discarding the dungeon. Escape or selecting
 another row cancels the confirmation. Recovery to a verified orbit remains
 available immediately.
+
+### Flight save consistency
+
+A navigation save with a flight or orbit token must also contain the same
+ship position and heading in the map state. The loader rejects mismatches
+before replacing the current session. The flight checkpoint audit checks
+that a mismatched ship position leaves the current game and its entities
+unchanged.

@@ -3206,7 +3206,10 @@ static bool captive_loaded_flight_valid(const GameState *gs) {
     bool generated = captive_loaded_navigation_points(gs, &points);
     const CaptiveNavigationFlight *flight = &gs->captive_saved_orbit;
     if (!generated || !captive_navigation_flight_matches_points(flight, &points) ||
-        !captive_native_flight_checkpoint_valid(flight)) return false;
+        !captive_native_flight_checkpoint_valid(flight) ||
+        gs->captive_ship_x_16_16 != flight->ship_x_16_16 ||
+        gs->captive_ship_y_16_16 != flight->ship_y_16_16 ||
+        gs->captive_ship_heading != flight->heading) return false;
     uint16_t route = flight->route_index;
     uint8_t type = !route ? (points.reserved_valid ? 11u : 0u) :
         route <= CAPTIVE_NAVIGATION_POINT_A_COUNT ? points.metadata_a[route - 1u].type :
@@ -6255,6 +6258,9 @@ static bool captive_flight_save_check(const GameState *gs,
         snapshot->captive_discovery_mask = 0x07ffu;
         snapshot->captive_saved_orbit_valid = 1u;
         snapshot->captive_saved_orbit = *flight;
+        snapshot->captive_ship_x_16_16 = flight->ship_x_16_16;
+        snapshot->captive_ship_y_16_16 = flight->ship_y_16_16;
+        snapshot->captive_ship_heading = flight->heading;
         ok = save_game(snapshot, actors, puzzles, path) &&
              load_game(loaded, loaded_actors, loaded_puzzles, path);
     }
@@ -6295,6 +6301,19 @@ static bool captive_flight_save_check(const GameState *gs,
                     *before_actors = *loaded_actors;
                     *before_puzzles = *loaded_puzzles;
                     ok = !captive_load_game(loaded, loaded_actors, loaded_puzzles, path) &&
+                        memcmp(before, loaded, sizeof(*before)) == 0 &&
+                        memcmp(before_actors, loaded_actors, sizeof(*before_actors)) == 0 &&
+                        memcmp(before_puzzles, loaded_puzzles, sizeof(*before_puzzles)) == 0;
+                }
+                if (ok) {
+                    /* The map ship and flight token must describe the same
+                     * checkpoint before the current session is replaced. */
+                    *snapshot = *before;
+                    snapshot->mode = STATE_HOLAMAP;
+                    snapshot->captive_ship_x_16_16 ^= 1u;
+                    ok = save_game(snapshot, loaded_actors, loaded_puzzles, path) &&
+                        !captive_loaded_flight_valid(snapshot) &&
+                        !captive_load_game(loaded, loaded_actors, loaded_puzzles, path) &&
                         memcmp(before, loaded, sizeof(*before)) == 0 &&
                         memcmp(before_actors, loaded_actors, sizeof(*before_actors)) == 0 &&
                         memcmp(before_puzzles, loaded_puzzles, sizeof(*before_puzzles)) == 0;
