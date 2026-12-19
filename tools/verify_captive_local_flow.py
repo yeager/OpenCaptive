@@ -65,6 +65,10 @@ def main():
                         "Native touch pause and resume verified" not in result.stdout):
                     print("Native touch pause and resume was not verified")
                     return 1
+                if (name == "native flow" and option == "--captive-flow-check" and
+                        "Native touch droid panel and return verified" not in result.stdout):
+                    print("Native touch droid panel and return was not verified")
+                    return 1
         # Exercise repeated navigation resets through the native dispatcher.
         # This uses synthetic counter inputs and keeps all saves local.
         profile = root / "navigation-resets"

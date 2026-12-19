@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.202 (2026-12-19)
+
+### Added
+
+- Open and close the native dungeon droid panel with touch controls.
+
+### Changed
+
+- Verify touch panel navigation in the local flow check.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Touch controls have been checked with simulated desktop input. Physical
+  mobile testing and natural campaign completion remain outstanding.
+
 ## v1.1.201 (2026-12-19)
 
 ### Added

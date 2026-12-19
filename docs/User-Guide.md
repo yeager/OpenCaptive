@@ -214,7 +214,8 @@ The settings panel contains 24 configurable items with vertical scrolling:
 
 On Android and iOS, tap **PAUSE** in the upper-right corner of the native
 dungeon view to open the pause menu. Tap its save, load or resume rows to use
-them. Tap **MAP** to toggle the dungeon map. The numbered dungeon buttons
+them. Tap **DROIDS** to open the droid panel and **BACK** to return.
+Tap **MAP** to toggle the dungeon map. The numbered dungeon buttons
 use the numeric keypad directions. Hold
 a direction to repeat movement. On the Holomap, tap **PROBE** to select a
 planet probe, **NEXT** to select the next destination or cycle probes, or

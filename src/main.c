@@ -8937,6 +8937,21 @@ static bool captive_touch_map_at(float x, float y) {
     return x >= 224.0f && x < 274.0f && y >= 0.0f && y < 22.0f;
 }
 
+static bool captive_touch_droids_at(float x, float y) {
+    return x >= 160.0f && x < 222.0f && y >= 0.0f && y < 22.0f;
+}
+
+static void captive_draw_touch_panel_button(uint32_t *fb, int x, int width,
+                                            const char *label) {
+    draw_rect(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+              x, 0, width, 22, 0xFF8899AAu);
+    draw_rect(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+              x + 2, 2, width - 4, 18, 0xFF182430u);
+    draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                     x + (width - (int)strlen(label) * 6) / 2, 7,
+                     label, 0xFFFFFFFFu, 1);
+}
+
 static SDL_Keycode captive_touch_navigation_key(GameStateMode mode, float x, float y) {
     if (y < 132.0f || y >= 152.0f || x < 184.0f || x >= 320.0f)
         return SDLK_UNKNOWN;
@@ -11410,6 +11425,7 @@ int main(int argc, char *argv[]) {
     GameStateMode native_map_wheel_mode = STATE_MENU;
     unsigned captive_flow_check_stage = 0;
     bool captive_flow_touch_checked = false;
+    bool captive_flow_touch_panel_checked = false;
     int captive_flow_touch_direction = 0;
     bool captive_flow_touch_map_before = false;
     uint8_t captive_flow_saved_probe_slot = 0u;
@@ -11513,6 +11529,20 @@ int main(int argc, char *argv[]) {
             }
             bool pushed = true;
             if (!captive_continue_check_requested && captive_touch_pause_enabled() &&
+                !captive_flow_touch_panel_checked && captive_flow_check_stage == 3u &&
+                gs.mode == STATE_GAME && captive_native_dungeon_present(&gs)) {
+                pushed = captive_flow_push_canvas_click(&renderer, 190.0f, 11.0f);
+                if (pushed) captive_flow_check_stage = 326u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 326u &&
+                       gs.mode == STATE_INVENTORY) {
+                pushed = captive_flow_push_canvas_click(&renderer, 298.0f, 11.0f);
+                if (pushed) captive_flow_check_stage = 327u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 327u &&
+                       gs.mode == STATE_GAME) {
+                captive_flow_touch_panel_checked = true;
+                captive_flow_check_stage = 3u;
+                printf("Native touch droid panel and return verified\n");
+            } else if (!captive_continue_check_requested && captive_touch_pause_enabled() &&
                 !captive_flow_touch_checked && captive_flow_check_stage == 3u &&
                 gs.mode == STATE_GAME && captive_native_dungeon_present(&gs)) {
                 pushed = captive_flow_push_canvas_click(&renderer, 298.0f, 11.0f);
@@ -15277,11 +15307,25 @@ int main(int argc, char *argv[]) {
                 event.button.button == SDL_BUTTON_LEFT) {
                 float x, y;
                 if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y) &&
-                    (captive_touch_pause_at(x, y) || captive_touch_map_at(x, y))) {
-                    SDL_Keycode key = captive_touch_pause_at(x, y) ? SDLK_ESCAPE : SDLK_M;
+                    (captive_touch_pause_at(x, y) || captive_touch_map_at(x, y) ||
+                     captive_touch_droids_at(x, y))) {
+                    SDL_Keycode key = captive_touch_pause_at(x, y) ? SDLK_ESCAPE :
+                        captive_touch_map_at(x, y) ? SDLK_M : SDLK_I;
                     memset(&event, 0, sizeof(event));
                     event.type = SDL_EVENT_KEY_DOWN;
                     event.key.key = key;
+                }
+            }
+            if (captive_touch_pause_enabled() && gs.game_type == GAME_CAPTIVE &&
+                gs.mode == STATE_INVENTORY && !droid_ui.entering_name &&
+                event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                event.button.button == SDL_BUTTON_LEFT) {
+                float x, y;
+                if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y) &&
+                    captive_touch_pause_at(x, y)) {
+                    memset(&event, 0, sizeof(event));
+                    event.type = SDL_EVENT_KEY_DOWN;
+                    event.key.key = SDLK_ESCAPE;
                 }
             }
             if (captive_touch_pause_enabled() && gs.game_type == GAME_CAPTIVE &&
@@ -18465,7 +18509,11 @@ int main(int argc, char *argv[]) {
         {
             captive_draw_touch_pause(framebuffer);
             captive_draw_touch_dungeon_controls(framebuffer);
+            captive_draw_touch_panel_button(framebuffer, 160, 62, "DROIDS");
         }
+        if (captive_touch_pause_enabled() && gs.game_type == GAME_CAPTIVE &&
+            gs.mode == STATE_INVENTORY && !droid_ui.entering_name)
+            captive_draw_touch_panel_button(framebuffer, 276, 44, "BACK");
         if (captive_touch_pause_enabled() && gs.game_type == GAME_CAPTIVE &&
             !captive_live_session_active && !captive_disk_dialog.open &&
             !runtime_popup.open && !captive_native_reveal.active &&
