@@ -1889,6 +1889,11 @@ comparison covers 12,779 updates without differences. Marked destinations
 and moves requiring additional flag effects remain deferred. The expanded
 landing audit still reports placement stops and failed return walks.
 
+The 72h source bypasses the flag continuation at 4D18. The 70h source
+can advance when the destination does not require the additional 4E54
+continuation for low codes 0 or 7. The local comparison now covers 13,248
+matching updates. Remaining marked destinations and flag effects defer.
+
 ### Expanded native landing audit
 
 The audit's `--check-reentry` option requires walked-edge GM reentry evidence

@@ -184,10 +184,11 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
                 position, dungeon_mode, records, &status))
             return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_MAP_EFFECT);
         /* 4D1E calls a separate effect when the low bits are zero. */
-        bool flagged_move = status == 0xFCu;
-        /* These sources have an additional flag continuation. */
-        if (flagged_move && (record[2] == 0x70u || record[2] == 0x72u) &&
-            (destination & 0x7Eu) != 0x22u)
+        /* 4D18 bypasses the flag continuation for source 72h. */
+        bool flagged_move = status == 0xFCu && record[2] != 0x72u;
+        /* Source 70h has an additional continuation for low codes 0 and 7. */
+        if (flagged_move && record[2] == 0x70u &&
+            ((destination & 7u) == 0u || (destination & 7u) == 7u))
             return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT);
         if (status == 0xFFu ||
             (flagged_move && (destination & 7u) == 0u))

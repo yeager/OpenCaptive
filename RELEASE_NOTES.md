@@ -1,5 +1,25 @@
 # OpenCaptive Release Notes
 
+## v1.1.236 (2026-12-19)
+
+### Added
+
+- Add tests for source-specific placement flag handling.
+
+### Changed
+
+- Match the 72h flag bypass and resolve additional 70h moves.
+- Expand the local placement comparison to 13,248 matching updates.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some marked destinations and additional flag continuations remain deferred.
+- Original game data is excluded from packages.
+
 ## v1.1.235 (2026-12-19)
 
 ### Added
