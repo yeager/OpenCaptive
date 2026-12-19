@@ -2999,3 +2999,9 @@ iris handler as the dungeon viewport. Escape closes the panel, preserving
 partial input. Opening the iris refreshes the placement retry check.
 The native flow compares the paused input with ordinary iris input on
 isolated state copies, including the map and step records.
+
+With `--check-placement-recovery`, the audit can also turn toward an
+indexed iris and enter its combination through the paused panel. It clears
+partial input by repeating a pressed corner. A recovery is accepted only
+after a complete tick or guarded step and a new path check. The four-seed
+sample still has 29 complete returns out of 40 marked routes.

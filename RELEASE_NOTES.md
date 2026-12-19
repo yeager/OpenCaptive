@@ -1,5 +1,23 @@
 # OpenCaptive Release Notes
 
+## v1.1.264 (2026-12-19)
+
+### Added
+
+- Check iris recovery during the optional live placement audit.
+
+### Changed
+
+- The audit clears partial iris input through the ordinary panel controls before retrying.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- The four-seed audit still has incomplete interior and return routes.
+
 ## v1.1.263 (2026-12-19)
 
 ### Added

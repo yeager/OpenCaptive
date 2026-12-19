@@ -2969,6 +2969,8 @@ static int captive_paused_iris_corner_at(float x, float y) {
     return (y >= 108 ? 2 : 0) + (x >= 160 ? 1 : 0);
 }
 
+static bool captive_audit_open_paused_iris(GameState *probe, const CreatureList *actors);
+
 /* Compare paused panel input with ordinary iris input on isolated copies. */
 static bool captive_check_paused_iris(const GameState *source, const CreatureList *actors) {
     GameState *paused = malloc(sizeof(*paused)), *direct = malloc(sizeof(*direct));
@@ -3004,6 +3006,39 @@ static bool captive_check_paused_iris(const GameState *source, const CreatureLis
                     sizeof(paused->captive_step_records));
     }
     ok = ok && captive_iris_is_open(cell->type) && !captive_pause_iris_open;
+    if (ok) {
+        /* The audit helper should solve the same panel using the pause
+         * controls when a complete tick or guarded step is available. */
+        *paused = *source;
+        paused->mode = STATE_PAUSE;
+        paused->paused = true;
+        int x = paused->party_x, y = paused->party_y;
+        static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+        unsigned direction = (unsigned)paused->party_dir;
+        if (direction >= 4u) ok = false;
+        else {
+            x += dx[direction]; y += dy[direction];
+            if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) ok = false;
+            else {
+                MapCell *target = &paused->levels[paused->current_level].cells[y][x];
+                target->type = CELL_IRIS_LOCKED_0;
+                target->captive_iris_index = 9u;
+                target->captive_code = 0x44u;
+                target->flags &= 0x7fu;
+                (void)captive_iris_press_at(paused, x, y, sequence[0]);
+                ok = captive_iris_pressed_count(target->type) == 1u &&
+                     captive_audit_open_paused_iris(paused, actors) &&
+                     captive_iris_is_open(target->type);
+                if (ok) {
+                    target->type = CELL_IRIS_LOCKED_0;
+                    (void)captive_iris_press_at(paused, x, y, sequence[1]);
+                    ok = captive_iris_pressed_count(target->type) == 1u &&
+                         captive_audit_open_paused_iris(paused, actors) &&
+                         captive_iris_is_open(target->type);
+                }
+            }
+        }
+    }
     captive_pause_iris_open = old_open;
     captive_pause_placement_adjusted = old_adjusted;
     captive_pause_background_pending = old_pending;
@@ -8236,6 +8271,50 @@ static bool captive_audit_recover_step(GameState *walk, CreatureList *actors,
     return ok;
 }
 
+/* The audit may enter an indexed iris combination using the same inputs
+ * offered by the pause panel. Only accept an opening followed by a complete
+ * tick or a guarded step. */
+static bool captive_audit_open_paused_iris(GameState *probe, const CreatureList *actors) {
+    GameState *original = malloc(sizeof(*original));
+    if (!original) return false;
+    *original = *probe;
+    static const int turns[] = {0, 1, -1, 2};
+    static const SDL_Keycode keys[] = {SDLK_W, SDLK_S, SDLK_Q, SDLK_E};
+    bool found = false;
+    for (unsigned t = 0u; t < 4u && !found; ++t) {
+        *probe = *original;
+        if (turns[t] && !game_state_turn_party(probe, turns[t])) continue;
+        if (!captive_open_paused_iris(probe)) continue;
+        const MapCell *cell = &probe->levels[probe->current_level].cells[
+            captive_pause_iris_y][captive_pause_iris_x];
+        unsigned index = cell->captive_iris_index - 1u;
+        uint16_t record = (uint16_t)(((index & 15u) << 12u) | (index >> 4u));
+        uint8_t sequence[4];
+        if (!captive_iris_sequence_from_record(record, sequence)) continue;
+        if (captive_iris_pressed_count(cell->type)) {
+            /* Repeating an already pressed corner clears a partial panel. */
+            unsigned corner = sequence[0];
+            if (cell->type >= CELL_IRIS_INVALID_1 && cell->type <= CELL_IRIS_INVALID_14) {
+                unsigned mask = (unsigned)(cell->type - CELL_IRIS_INVALID_1) + 1u;
+                corner = 0u;
+                while (corner < 4u && !(mask & (1u << corner))) ++corner;
+            }
+            captive_press_paused_iris(probe, actors, corner);
+        }
+        for (unsigned i = 0u; i < 4u; ++i) captive_press_paused_iris(probe, actors, sequence[i]);
+        if (!captive_iris_is_open(cell->type)) continue;
+        if (captive_preview_placement_tick(probe, actors, captive_dungeon_bridge, NULL)) {
+            found = true;
+            continue;
+        }
+        for (unsigned k = 0u; k < 4u && !found; ++k)
+            found = captive_step_paused_placement(probe, actors, NULL, keys[k]);
+    }
+    if (!found) *probe = *original;
+    free(original);
+    return found;
+}
+
 /* Exercise the same turn/swap search offered by the placement pause.
  * Keep presentation globals isolated and commit only a completed tick with
  * a route to the original goal. */
@@ -8269,6 +8348,8 @@ static bool captive_audit_recover_adjustment(GameState *walk, CreatureList *acto
     CaptivePlacementDeferredReason saved_reason = captive_pause_placement_reason;
     int saved_slot = captive_pause_party_slot;
     unsigned saved_mask = captive_pause_retry_mask;
+    bool saved_iris_open = captive_pause_iris_open;
+    int saved_iris_x = captive_pause_iris_x, saved_iris_y = captive_pause_iris_y;
     captive_dungeon_bridge = local;
     captive_stop_runtime_at(CAPTIVE_PAUSE_PLACEMENT);
     *probe = *walk; *moving = *actors; *local = *bridge;
@@ -8279,6 +8360,8 @@ static bool captive_audit_recover_adjustment(GameState *walk, CreatureList *acto
         PuzzleList saved_puzzles = puzzles;
         creatures = *moving;
         recovered = captive_recover_placement_swap_step(probe, moving, NULL);
+        if (!recovered)
+            recovered = captive_audit_open_paused_iris(probe, moving);
         creatures = saved_actors;
         puzzles = saved_puzzles;
     }
@@ -8300,6 +8383,8 @@ static bool captive_audit_recover_adjustment(GameState *walk, CreatureList *acto
     captive_pause_placement_adjusted = saved_adjusted; captive_pause_party_slot = saved_slot;
     captive_pause_retry_checked = saved_checked; captive_pause_retry_mask = saved_mask;
     captive_pause_background_pending = saved_pending;
+    captive_pause_iris_open = saved_iris_open;
+    captive_pause_iris_x = saved_iris_x; captive_pause_iris_y = saved_iris_y;
     captive_pause_placement_offset = saved_offset; captive_pause_placement_reason = saved_reason;
     if (ok) { *walk = *probe; *actors = *moving; *bridge = *local; }
     free(probe); free(moving); free(local);
