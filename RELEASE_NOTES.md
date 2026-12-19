@@ -1,5 +1,28 @@
 # OpenCaptive Release Notes
 
+## v1.1.208 (2026-12-19)
+
+### Added
+
+- Add pointer movement controls during marker pauses.
+- Restore pending placement controls after loading a save.
+
+### Changed
+
+- Rebuild transient dungeon state on session restore.
+- Include native door and iris interactions in interior audits.
+- Show placement-specific recovery guidance.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some generated landings still stop at unresolved placement events or lack a verified interior return path.
+- Original game data must be supplied locally and is excluded from packages.
+
+
 ## v1.1.207 (2026-12-19)
 
 ### Added
