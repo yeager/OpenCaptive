@@ -309,6 +309,14 @@ int main(void) {
             assert(captive_cappo_placement_expire_on_map(positioned, module, table + 160u,
                 map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_UPDATED);
             assert(positioned[0] == 3u && positioned[5] == 0x55u);
+            for (unsigned source = 0x70u; source <= 0x72u; source += 2u) {
+                positioned[0] = 4u; positioned[2] = (uint8_t)source;
+                positioned[3] = 0x80u; positioned[5] = 0x42u; positioned[6] = 4u;
+                map[195] = 0xa2u;
+                assert(captive_cappo_placement_expire_on_map(positioned, module, table + 160u,
+                    map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_UPDATED);
+                assert(positioned[0] == 3u && positioned[5] == 0x45u && map[195] == 0xa2u);
+            }
             map[195] = 0u;
         }
         module[table + 11u] = 5u;

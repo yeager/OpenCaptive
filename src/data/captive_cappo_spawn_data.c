@@ -166,7 +166,8 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
          * 929B is clear, so 985C returns without a map effect unless the
          * cell is 22h/23h. Those cells bypass 985C at 4D86. The guard is set
          * only inside 98E3 and cleared before that routine returns. */
-        if ((record[2] == 0x70u || record[2] == 0x72u) && (destination & 0x80u))
+        if ((record[2] == 0x70u || record[2] == 0x72u) && (destination & 0x80u) &&
+            !(record[3] & 0x80u))
             return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_DESTINATION_MARKER);
         /* A marked destination reaches 4E76 after the position update.
          * For these records its sign-bit branch returns without an effect.

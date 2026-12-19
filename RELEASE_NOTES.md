@@ -1,5 +1,25 @@
 # OpenCaptive Release Notes
 
+## v1.1.237 (2026-12-19)
+
+### Added
+
+- Compare marked destinations with sign-flagged placement records.
+
+### Changed
+
+- Advance 70h/72h records when the marked-destination continuation returns immediately.
+- The local placement comparison now covers 15,513 matching updates.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Active placement interactions and some flag continuations remain deferred.
+- Original game data is excluded from packages.
+
 ## v1.1.236 (2026-12-19)
 
 ### Added

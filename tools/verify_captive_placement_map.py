@@ -51,7 +51,8 @@ def main():
     moving_end = marked_end + 3 * 4 * 128
     marked_source_end = moving_end + 512 + 1024
     marked_origin_end = marked_source_end + 3 * 4 * 256
-    for trial in range(marked_origin_end + 3 * 4 * 128 * 2):
+    unmarked_destination_end = marked_origin_end + 3 * 4 * 128 * 2
+    for trial in range(unmarked_destination_end + 3 * 4 * 128 * 2):
         record = bytearray((rng.randrange(1, 63), rng.randrange(1, 31), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256)))
@@ -132,7 +133,8 @@ def main():
         if trial >= marked_origin_end:
             # 985C is called for non-22h destinations with its recursion
             # guard clear. Compare the full continuation for both sources.
-            case = trial - marked_origin_end
+            marked_destination = trial >= unmarked_destination_end
+            case = trial - (unmarked_destination_end if marked_destination else marked_origin_end)
             mode = 1 + case // (4 * 128 * 2)
             direction = (case // (128 * 2)) % 4
             destination = (case // 2) % 128
@@ -141,10 +143,11 @@ def main():
             selector = next(i for i in range(16)
                             if module[table + 9 * direction + i] & 0x80)
             record[2], record[3], record[5], record[6] = (
-                0x70 if case % 2 else 0x72, 0, (direction << 6) | selector, 4)
+                0x70 if case % 2 else 0x72, 0x80 if marked_destination else 0,
+                (direction << 6) | selector, 4)
             grid = bytearray(2048)
             grid[origin] = 0x20
-            grid[origin + delta] = destination
+            grid[origin + delta] = destination | (0x80 if marked_destination else 0)
         original = bytes(record)
         original_grid = bytes(grid)
         steps = StepRecords()

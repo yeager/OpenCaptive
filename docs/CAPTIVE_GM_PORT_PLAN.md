@@ -1894,6 +1894,11 @@ can advance when the destination does not require the additional 4E54
 continuation for low codes 0 or 7. The local comparison now covers 13,248
 matching updates. Remaining marked destinations and flag effects defer.
 
+Marked destinations also advance for 70h/72h records with the sign flag
+set in byte 3. The 4E76 continuation returns immediately for those records.
+The local comparison now covers 15,513 matching updates. Active interactions
+and additional flag continuations remain deferred.
+
 ### Expanded native landing audit
 
 The audit's `--check-reentry` option requires walked-edge GM reentry evidence
