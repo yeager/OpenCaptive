@@ -384,9 +384,12 @@ int main(void) {
             pass.slots[8 + 5] = 0u;
             pass.slots[8 + 2] = 0x70u;
             module[table] = 0x80u;
+            uint8_t prior_target = map[132];
+            map[132] = 0xc7u;
             assert(!captive_cappo_placement_expire_pass_detailed(&pass, 0u, &deferred,
                 module, table + 160u, map, sizeof(map), 3u, &steps, &reason));
-            assert(deferred == 8u && reason == CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT);
+            assert(deferred == 8u && reason == CAPTIVE_PLACEMENT_REASON_DESTINATION_MARKER);
+            map[132] = prior_target;
             module[table] = 0u;
             memcpy(pass.slots + 8u, stop, 8u);
             assert(map[195] == 0x47u && steps.code_50[0].position == 0xffffu);

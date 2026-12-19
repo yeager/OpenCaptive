@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.235 (2026-12-19)
+
+### Added
+
+- Expand the local placement-map comparison to 12,779 matching updates.
+
+### Changed
+
+- Resolve additional unmarked placement moves when the map effect returns without changes.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Placement moves requiring additional flag effects and marked destinations can still defer.
+- Original game data is excluded from packages.
+
 ## v1.1.234 (2026-12-19)
 
 ### Added

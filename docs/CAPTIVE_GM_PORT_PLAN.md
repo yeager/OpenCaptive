@@ -1882,6 +1882,13 @@ effects remain deferred. The local placement-map comparison covers 7,885
 updates, including these branches, without differences. Drawing is disabled
 in the CAPPO oracle for this comparison.
 
+The 70h/72h moving continuations now also accept unmarked destinations
+when the step has no additional flag continuation. At the outer placement
+pass, 929Bh is clear and 985Ch returns without changing the map. The local
+comparison covers 12,779 updates without differences. Marked destinations
+and moves requiring additional flag effects remain deferred. The expanded
+landing audit still reports placement stops and failed return walks.
+
 ### Expanded native landing audit
 
 The audit's `--check-reentry` option requires walked-edge GM reentry evidence

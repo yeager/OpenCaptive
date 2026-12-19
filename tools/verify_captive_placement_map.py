@@ -50,7 +50,8 @@ def main():
     marked_end = marker_end + 2 * 256 * 3
     moving_end = marked_end + 3 * 4 * 128
     marked_source_end = moving_end + 512 + 1024
-    for trial in range(marked_source_end + 3 * 4 * 256):
+    marked_origin_end = marked_source_end + 3 * 4 * 256
+    for trial in range(marked_origin_end + 3 * 4 * 128 * 2):
         record = bytearray((rng.randrange(1, 63), rng.randrange(1, 31), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256)))
@@ -111,7 +112,7 @@ def main():
             delta = (-64, -1, 64, 1)[direction]
             grid[origin] &= 0x7F
             grid[origin + delta] = 0x22 | (trial & 1)
-        if trial >= marked_source_end:
+        if marked_source_end <= trial < marked_origin_end:
             # A marked origin with a 70h record whose high bit skips 8933.
             # Exercise each map offset, mode and nonmoving table selection.
             case = trial - marked_source_end
@@ -128,6 +129,22 @@ def main():
                 0x70, 0x80 | (offset & 0x7F), (direction << 6) | selector, 2)
             grid = bytearray(2048)
             grid[origin] = 0x80 | (offset & 0x7F)
+        if trial >= marked_origin_end:
+            # 985C is called for non-22h destinations with its recursion
+            # guard clear. Compare the full continuation for both sources.
+            case = trial - marked_origin_end
+            mode = 1 + case // (4 * 128 * 2)
+            direction = (case // (128 * 2)) % 4
+            destination = (case // 2) % 128
+            delta = (-64, -1, 64, 1)[direction]
+            table = 0x0E3F * 16 + 0x9C0C
+            selector = next(i for i in range(16)
+                            if module[table + 9 * direction + i] & 0x80)
+            record[2], record[3], record[5], record[6] = (
+                0x70 if case % 2 else 0x72, 0, (direction << 6) | selector, 4)
+            grid = bytearray(2048)
+            grid[origin] = 0x20
+            grid[origin + delta] = destination
         original = bytes(record)
         original_grid = bytes(grid)
         steps = StepRecords()
@@ -150,6 +167,7 @@ def main():
                                      ctypes.byref(steps)) != 3:
             continue
         cpu.mem_write(0x1E3F0 + 0x8CFD, bytes((mode, 0)))
+        cpu.mem_write(0x1E3F0 + 0x929B, b"\x00")
         for address, bank in ((0x5EA3, initial_steps.code_1b), (0x5EB3, initial_steps.code_50)):
             for i, entry in enumerate(bank):
                 cpu.mem_write(0x1E3F0 + address - 4 * i, bytes(entry))

@@ -162,10 +162,10 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
         if (x < 0 || x >= 64 || y < 0 || y >= 32)
             return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_BOUNDARY);
         uint8_t destination = map[(size_t)y * 64u + (unsigned)x];
-        /* 4D86 skips its external map effect for 22h/23h destinations. */
-        if ((record[2] == 0x70u || record[2] == 0x72u) &&
-            (destination & 0x7Eu) != 0x22u)
-            return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT);
+        /* 4D86 calls 985C for other cells. At the outer placement pass,
+         * 929B is clear, so 985C returns without a map effect unless the
+         * cell is 22h/23h. Those cells bypass 985C at 4D86. The guard is set
+         * only inside 98E3 and cleared before that routine returns. */
         if ((record[2] == 0x70u || record[2] == 0x72u) && (destination & 0x80u))
             return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_DESTINATION_MARKER);
         /* A marked destination reaches 4E76 after the position update.
@@ -185,6 +185,10 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
             return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_MAP_EFFECT);
         /* 4D1E calls a separate effect when the low bits are zero. */
         bool flagged_move = status == 0xFCu;
+        /* These sources have an additional flag continuation. */
+        if (flagged_move && (record[2] == 0x70u || record[2] == 0x72u) &&
+            (destination & 0x7Eu) != 0x22u)
+            return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT);
         if (status == 0xFFu ||
             (flagged_move && (destination & 7u) == 0u))
             return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_MAP_EFFECT);
