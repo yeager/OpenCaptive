@@ -1,10 +1,22 @@
 # OpenCaptive Release Notes
 
-## v1.1.204 (2026-12-19)
+## v1.1.205 (2026-12-19)
+
+### Added
+
+- Add a shared temporary asset cache for landing audit workers.
+
+### Changed
 
 - Preserve valid directional dungeon positions when saving and loading.
-- Share a temporary asset cache across landing audit workers while keeping
-  their saves isolated.
+- Keep audit saves isolated per worker.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
 - Natural campaign completion and live-clock reentry remain unverified.
 
 ## v1.1.202 (2026-12-19)
