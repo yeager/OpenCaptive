@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.248 (2026-12-19)
+
+### Added
+
+- Check marked and unmarked player steps through native input.
+
+### Changed
+
+- Use live map markers for native party movement and setup planning.
+- Align placement recovery previews with the native movement gate.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Computer commands, probe acquisition and some placement-stopped routes remain incomplete.
+
 ## v1.1.247 (2026-12-19)
 
 ### Added

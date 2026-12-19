@@ -4443,3 +4443,12 @@ The native save loader reconstructs candidate reveal launches at whole
 projection uses the same 16-bit wrapping arithmetic as the drop handler.
 The tests cover all scales, window corners, wrapped offsets and an
 otherwise reachable trajectory with an impossible launch coordinate.
+
+### Player movement and live markers
+
+The native player step follows the live map's high bit. An actor record
+without that bit does not independently block the party. This also applies
+to setup path planning and placement recovery previews. The first-base
+input check exercises both marked and unmarked cells with an actor
+record present. The local CAPPO player-gate oracle compares 4,096 cases
+per phase, including both marker values.
