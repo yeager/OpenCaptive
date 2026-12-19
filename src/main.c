@@ -19355,7 +19355,7 @@ int main(int argc, char *argv[]) {
                                 captive_pause_retry_checked && !captive_pause_retry_mask
                                     ? _("Placement %u: %s (no turn retry)") : _("Placement %u: %s"),
                                 (unsigned)(captive_pause_placement_offset / 8u),
-                                captive_cappo_placement_reason_name(captive_pause_placement_reason));
+                                _(captive_cappo_placement_reason_name(captive_pause_placement_reason)));
                         else snprintf(event_text, sizeof(event_text), _("Unsupported event at (%u,%u)"),
                             captive_event_pause_position & 255u, captive_event_pause_position >> 8u);
                         draw_centered(framebuffer, pw, ph, compact_pause ? 49 : 70, event_text, 0xFFFFFF44, 1);

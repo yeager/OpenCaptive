@@ -1042,3 +1042,75 @@ msgstr "R:BYT NAMN  S:BYT VAPEN  ENTER:STARTA"
 
 #~ msgid "VIEW RECONSTRUCTION"
 #~ msgstr "VISA REKONSTRUKTION"
+
+msgid "< TURN"
+msgstr "< SVÄNG"
+
+msgid "TURN >"
+msgstr "SVÄNG >"
+
+msgid "FWD"
+msgstr "FRAM"
+
+msgid "OPEN"
+msgstr "ÖPPNA"
+
+msgid "LEFT"
+msgstr "VÄNSTER"
+
+msgid "RIGHT"
+msgstr "HÖGER"
+
+msgid "Placement %u: %s"
+msgstr "Placering %u: %s"
+
+msgid "Placement %u: %s (no turn retry)"
+msgstr "Placering %u: %s (ingen svängväg)"
+
+msgid "W/S/Q/E: STEP  A/D: TURN  F: OPEN"
+msgstr "W/S/Q/E: STEG  A/D: SVÄNG  F: ÖPPNA"
+
+msgid "LOAD A SAVE OR ABANDON"
+msgstr "LADDA ELLER LÄMNA"
+
+msgid "ESC: RESUME  F6: SLOT"
+msgstr "ESC: FORTSÄTT  F6: PLATS"
+
+msgid "F5: SAVE  F9: LOAD"
+msgstr "F5: SPARA  F9: LADDA"
+
+msgid "none"
+msgstr "ingen"
+
+msgid "record"
+msgstr "post"
+
+msgid "table or map bounds"
+msgstr "tabell- eller kartgräns"
+
+msgid "movement boundary"
+msgstr "rörelsegräns"
+
+msgid "destination marker"
+msgstr "målmarkör"
+
+msgid "source marker"
+msgstr "startmarkör"
+
+msgid "map effect"
+msgstr "karteffekt"
+
+msgid "step record"
+msgstr "stegpost"
+
+msgid "expiration effect"
+msgstr "utgångseffekt"
+
+msgid "pending redraw"
+msgstr "väntande omritning"
+
+msgid "position effect"
+msgstr "positionseffekt"
+
+msgid "unknown"
+msgstr "okänd"

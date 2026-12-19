@@ -113,6 +113,16 @@ static void test_unknown_escape_at_buffer_end_is_truncated(void) {
     remove("po/zz.po");
 }
 
+static void test_placement_recovery_strings_are_catalogued(void) {
+    i18n_init("sv");
+    assert(strcmp(_("W/S/Q/E: STEP  A/D: TURN  F: OPEN"),
+                  "W/S/Q/E: STEG  A/D: SVÄNG  F: ÖPPNA") == 0);
+    assert(strcmp(_("Placement %u: %s"), "Placering %u: %s") == 0);
+    assert(strcmp(_("destination marker"), "målmarkör") == 0);
+    assert(strcmp(_("source marker"), "startmarkör") == 0);
+    i18n_free();
+}
+
 int main(void) {
     printf("i18n tests:\n");
     TEST(test_unknown_escape_at_buffer_end_is_truncated);
@@ -125,6 +135,7 @@ int main(void) {
     TEST(test_macro_works);
     TEST(test_holomap_strings_are_catalogued);
     TEST(test_droid_ui_strings_are_catalogued);
+    TEST(test_placement_recovery_strings_are_catalogued);
     printf("%d tests passed\n", tests_run);
     return 0;
 }
