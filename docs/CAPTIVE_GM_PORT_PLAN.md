@@ -2456,3 +2456,12 @@ accepts a matching transition failure only when both copies roll back to
 the same runtime and map state. It still rejects mismatched outcomes and
 invalid bridge scans. This checks recovery consistency, not successful
 carving of an invalid path.
+
+### Natural walking after a completed carve
+
+An exploratory first-base check attempted to walk from the actual completed
+carve to the return edge, retaining the live return clock. The first tested
+origin at (18,10) had four adjacent 26h cells, all rejected by the current
+movement gate. This does not establish whether the original permits that
+walk. The existing reentry test still uses a relocated checkpoint, and
+natural carve-to-edge traversal remains unverified.
