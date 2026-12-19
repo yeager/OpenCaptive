@@ -1,5 +1,23 @@
 # OpenCaptive Release Notes
 
+## v1.1.262 (2026-12-19)
+
+### Added
+
+- Check computer suspension and resume in the native dungeon flow.
+
+### Changed
+
+- Close the computer panel on focus loss and when loading a session so the pause menu remains usable.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some generated dungeon routes still fail full interior and return checks.
+
 ## v1.1.261 (2026-12-19)
 
 ### Added

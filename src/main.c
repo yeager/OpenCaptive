@@ -133,6 +133,11 @@ static bool captive_probe_dungeon_overlay = false;
 static bool captive_probe_dragging;
 static CaptiveComputer captive_computer;
 
+static void captive_close_computer(GameState *gs) {
+    captive_computer_close(&captive_computer);
+    if (gs) gs->captive_runtime.selected_panel = 0u;
+}
+
 /* Replay and keyboard use the same common controls as the pointer. */
 static bool captive_computer_command(GameState *gs, unsigned command) {
     if (!captive_computer.panel || command > 9u) return false;
@@ -141,8 +146,7 @@ static bool captive_computer_command(GameState *gs, unsigned command) {
         return captive_computer_pointer(&captive_computer, 68 + 19 * (int)(command - 6u), 124);
     }
     if (command == 5u) {
-        captive_computer_close(&captive_computer);
-        if (gs) gs->captive_runtime.selected_panel = 0u;
+        captive_close_computer(gs);
         return true;
     }
     if (!command) {
@@ -4432,6 +4436,7 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
 /* Host input and timing belong to the previous session when starting or
  * loading a game. The map and any saved flight are restored separately. */
 static void captive_reset_session_presentation(void) {
+    captive_close_computer(NULL);
     memset(&captive_password_dialog, 0, sizeof(captive_password_dialog));
     /* Input repeats and pause diagnostics belong to the previous session. */
     ++captive_input_reset_generation;
@@ -4452,6 +4457,7 @@ static void restore_loaded_game_presentation(GameState *gs,
     if (!gs || !actors || !level_puzzles) return;
     captive_loaded_route_unverified = false;
     captive_reset_session_presentation();
+    gs->captive_runtime.selected_panel = 0u;
     /* A loaded session can share generator parameters with the previous one
      * while requiring a fresh transient workspace. */
     captive_dungeon_bridge_reset(captive_dungeon_bridge);
@@ -15861,6 +15867,30 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 162u && !runtime_popup.open) {
                 printf("Native dungeon settings suspension verified\n");
+                if (!captive_computer_open(&captive_computer, 1u)) {
+                    fprintf(stderr, "Could not open computer for focus check\n");
+                    running = false; exit_status = 1; break;
+                }
+                gs.captive_runtime.selected_panel = 1u;
+                SDL_Event lost = {0};
+                lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+                pushed = SDL_PushEvent(&lost);
+                if (pushed) captive_flow_check_stage = 900u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 900u) {
+                if (gs.mode != STATE_PAUSE || !gs.paused || captive_computer.panel ||
+                    gs.captive_runtime.selected_panel) {
+                    fprintf(stderr, "Focus loss left a hidden computer modal\n");
+                    running = false; exit_status = 1; break;
+                }
+                SDL_Event gained = {0};
+                gained.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = SDL_PushEvent(&gained) && captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 901u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 901u && gs.mode == STATE_GAME) {
+                printf("Native dungeon computer suspension verified\n");
                 const SDL_Keycode keys[] = {SDLK_ESCAPE};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 163u;
@@ -17127,7 +17157,7 @@ int main(int argc, char *argv[]) {
                 running = false;
                 break;
             }
-            if (captive_computer.panel &&
+            if (gs.mode == STATE_GAME && captive_computer.panel &&
                 (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
                  event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP ||
                  event.type == SDL_EVENT_MOUSE_WHEEL)) {
@@ -17283,6 +17313,7 @@ int main(int argc, char *argv[]) {
                 /* The settings popup is only visible in gameplay. Close it
                  * before pausing so it cannot consume the pause menu input. */
                 runtime_popup.open = false;
+                captive_close_computer(&gs);
                 memcpy(pause_background, framebuffer, sizeof(pause_background));
                 pause_cursor = 0;
                 gs.mode = STATE_PAUSE;

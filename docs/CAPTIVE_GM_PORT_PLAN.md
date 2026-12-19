@@ -2982,3 +2982,11 @@ asks the player to wait. The north-facing return instruction appears when
 the clock can dispatch it. The boundary check covers all three states.
 The four-seed audit still reports 29 complete walked returns out of 40
 marked routes. Sealed starts and pending placement effects remain unresolved.
+
+### Computer suspension
+
+The computer panel closes when the native dungeon loses focus. Its selected
+panel is cleared so the pause menu can receive input. Starting or loading a
+session also clears the transient computer presentation. The native flow
+check opens the panel, sends a focus-loss event and resumes through the pause
+menu.
