@@ -4452,3 +4452,9 @@ to setup path planning and placement recovery previews. The first-base
 input check exercises both marked and unmarked cells with an actor
 record present. The local CAPPO player-gate oracle compares 4,096 cases
 per phase, including both marker values.
+
+Native saves also permit a scheduled actor to share the party's cell
+when the party marker replaced an unmarked cell. The actor must resolve
+to its authenticated group and instance. Legacy saves and overlaps
+with a marked underlay remain rejected. The save/load test exercises
+the round trip and rejects a missing group binding.

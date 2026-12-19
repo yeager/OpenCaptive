@@ -1234,15 +1234,23 @@ static bool valid_creature_runtime_state(const Creature *c) {
 }
 
 static bool valid_creature_placement(const CreatureList *creatures, int index,
-                                     int party_level, int party_x, int party_y,
-                                     bool native_groups) {
-    if (!creatures || index < 0 || index >= creatures->num_creatures)
+                                     const GameState *gs) {
+    if (!creatures || !gs || index < 0 || index >= creatures->num_creatures)
         return false;
     const Creature *current = &creatures->creatures[index];
     if (!current->active) return true;
-    if (current->level == party_level && current->x == party_x &&
-        current->y == party_y)
-        return false;
+    bool native_groups = gs->captive_runtime_active == 1u;
+    if (current->level == gs->current_level && current->x == gs->party_x &&
+        current->y == gs->party_y) {
+        /* Native steps may enter a cell containing an unmarked scheduled
+         * actor. The party's own marker must have replaced an unmarked cell. */
+        uint8_t species;
+        if (!native_groups || gs->captive_runtime.party_marker_underlay ||
+            !current->captive_group_offset ||
+            !captive_dungeon_schedule_instance_species(&gs->captive_runtime.schedule,
+                current->captive_group_offset, current->captive_group_instance, &species) ||
+            species != (unsigned)current->type) return false;
+    }
     for (int other_index = 0; other_index < index; other_index++) {
         const Creature *other = &creatures->creatures[other_index];
         if (other->active && other->level == current->level &&
@@ -1408,9 +1416,7 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
             c->damage_max < c->damage_min || c->defense < 0 ||
             !valid_actor_position(gs, c) ||
             !valid_creature_runtime_state(c) ||
-            !valid_creature_placement(creatures, i, gs->current_level,
-                                       gs->party_x, gs->party_y,
-                                       gs->captive_runtime_active == 1u))
+            !valid_creature_placement(creatures, i, gs))
             return false;
     }
     for (int i = 0; i < puzzles->num_puzzles; i++) {
@@ -2011,8 +2017,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                 if (!valid_gm_cell_for_save(restored, level, x, y)) LOAD_FAIL();
     for (int i = 0; i < restored_creatures.num_creatures; ++i)
         if (!valid_actor_position(restored, &restored_creatures.creatures[i]) ||
-            !valid_creature_placement(&restored_creatures, i, restored->current_level,
-                restored->party_x, restored->party_y, restored->captive_runtime_active == 1u))
+            !valid_creature_placement(&restored_creatures, i, restored))
             LOAD_FAIL();
     if (hdr.num_levels == 0 && state_size != SAVE_STATE_ORBIT_BLOCK_SIZE &&
         state_size != SAVE_STATE_V12_BLOCK_SIZE &&

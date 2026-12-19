@@ -6668,9 +6668,9 @@ static bool captive_route_check_move_continuity(const GameState *original,
         *a = *original;
         *b = *restored;
         bool moved_a = game_state_move_party_guarded(a, dx[d], dy[d],
-                                                     puzzle_destination_occupied, actors);
+            original->captive_runtime_active ? NULL : puzzle_destination_occupied, actors);
         bool moved_b = game_state_move_party_guarded(b, dx[d], dy[d],
-                                                     puzzle_destination_occupied, restored_actors);
+            restored->captive_runtime_active ? NULL : puzzle_destination_occupied, restored_actors);
         ok = moved_a == moved_b && a->party_x == b->party_x && a->party_y == b->party_y &&
             a->current_level == b->current_level &&
             a->captive_runtime.map_carved == b->captive_runtime.map_carved &&

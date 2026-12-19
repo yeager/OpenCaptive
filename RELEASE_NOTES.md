@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.249 (2026-12-19)
+
+### Added
+
+- Test native saves with an authenticated actor sharing the party cell.
+
+### Changed
+
+- Accept native party overlap when the underlying cell was unmarked.
+- Retain group binding checks on save and load.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Computer commands, probe acquisition and some placement-stopped routes remain incomplete.
+
 ## v1.1.248 (2026-12-19)
 
 ### Added

@@ -2854,6 +2854,44 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(captive_dungeon_runtime_init(&saved.captive_runtime, work, clock,
                                         &slots, 17u, 1u));
     saved.captive_runtime_active = 1u;
+    /* A scheduled actor can share an unmarked cell with the party. */
+    {
+        static GameState original;
+        original = saved;
+        int index = -1;
+        for (int i = 0; i < creatures.num_creatures; ++i) {
+            const Creature *actor = &creatures.creatures[i];
+            const MapCell *cell = &saved.levels[0].cells[actor->y][actor->x];
+            CaptiveGmSpawnGroup group;
+            uint8_t species;
+            if (actor->active && actor->captive_group_offset &&
+                cell->type == CELL_FLOOR &&
+                captive_dungeon_schedule_group_at(&saved.captive_runtime.schedule,
+                    actor->captive_group_offset, &group, &species) &&
+                !(group.header_bytes[1] & 4u) &&
+                (actor->x != saved.party_x || actor->y != saved.party_y)) {
+                index = i;
+                break;
+            }
+        }
+        assert(index >= 0);
+        Creature *actor = &creatures.creatures[index];
+        /* Simulate the live marker having cleared since the initial map. */
+        saved.levels[0].cells[actor->y][actor->x].flags &= 0x7fu;
+        assert(game_state_relocate_party(&saved, actor->x, actor->y));
+        assert(!saved.captive_runtime.party_marker_underlay);
+        assert(save_game(&saved, &creatures, &puzzles, save_path));
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        assert(loaded.party_x == actor->x && loaded.party_y == actor->y);
+        saved.captive_runtime.party_marker_underlay = true;
+        assert(!save_game(&saved, &creatures, &puzzles, save_path));
+        saved.captive_runtime.party_marker_underlay = false;
+        uint16_t offset = actor->captive_group_offset;
+        actor->captive_group_offset = 0u;
+        assert(!save_game(&saved, &creatures, &puzzles, save_path));
+        actor->captive_group_offset = offset;
+        saved = original;
+    }
     /* A bound native actor may stand on a blocked translated surface.
      * The same position without its group binding must remain invalid. */
     {
