@@ -6158,6 +6158,7 @@ static bool captive_check_native_carving(const GameState *gs,
                     if (captive_native_carving_path_valid(probe, entry_bridge)) ok = false;
                     probe->captive_runtime.return_position = position;
                     unsigned aux_at = (position >> 8u) * 64u + (position & 255u) + 32u;
+                    if (aux_at >= 2048u) ok = false;
                     if (ok && aux_at < 2048u) {
                         MapCell *aux = &probe->levels[0].cells[aux_at / 64u][aux_at % 64u];
                         uint8_t saved_aux = aux->captive_aux, quadrant[16];
