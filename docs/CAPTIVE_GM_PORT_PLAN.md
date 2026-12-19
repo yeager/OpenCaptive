@@ -2582,3 +2582,9 @@ return after route validation, even if the party has turned or moved. The
 recovery menu remains available only at the validated edge position. The
 walked-edge check now saves and reloads a south-facing pending request before
 testing its handoff. A dispatchable clock is still required for reentry.
+
+A pending edge request also waits for any active special-group counter.
+The normal dispatcher advances that counter. Attempting an immediate edge
+handoff during the count could otherwise pause the runtime on a refresh
+boundary. The walked-edge check verifies that a pending counter leaves the
+request unchanged until the dispatcher can finish it.

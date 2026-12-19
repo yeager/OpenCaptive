@@ -3254,6 +3254,7 @@ static bool captive_native_finish_pending_edge(GameState *gs, CreatureList *acto
     PuzzleList *level_puzzles, Automap *map) {
     return gs && captive_edge_recovery &&
         gs->captive_runtime_active && gs->captive_runtime.navigation_dirty &&
+        !gs->captive_runtime.special_counter &&
         gs->captive_runtime.return_clock.phase >= 2u &&
         gs->captive_runtime.return_clock.phase <= 4u &&
         captive_native_reenter(gs, actors, level_puzzles, map);
@@ -7431,6 +7432,14 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                         reentered->captive_runtime.return_clock.phase = 3u;
                     /* The interaction was already recorded at the edge.
                      * Turning during the wait must not strand that request. */
+                    if (ok) {
+                        reentered->captive_runtime.special_counter = 1u;
+                        ok = !captive_native_finish_pending_edge(reentered, reentered_actors,
+                            &reentered_puzzles, NULL) &&
+                            reentered->captive_runtime.special_counter == 1u &&
+                            reentered->captive_runtime.navigation_dirty != 0u;
+                        reentered->captive_runtime.special_counter = 0u;
+                    }
                     ok = ok && captive_native_finish_pending_edge(reentered, reentered_actors,
                         &reentered_puzzles, NULL) &&
                         reentered->mode == STATE_GAME &&
@@ -10333,7 +10342,8 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 return;
             }
             if (captive_request_edge_recovery(gs)) {
-                if (gs->captive_runtime.return_clock.phase >= 2u &&
+                if (!gs->captive_runtime.special_counter &&
+                    gs->captive_runtime.return_clock.phase >= 2u &&
                     gs->captive_runtime.return_clock.phase <= 4u) {
                     if (captive_native_reenter(gs, &creatures, &puzzles, automap_state))
                         captive_show_notice(_("Dungeon reentry complete."), 0xFFFFFF44);
@@ -10341,7 +10351,9 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                         captive_show_notice(_("Unable to resume the dungeon. Pause to recover."), 0xFFFFFF44);
                     return;
                 }
-                captive_show_notice(gs->captive_runtime.return_clock.phase == 0u
+                captive_show_notice(gs->captive_runtime.special_counter
+                    ? _("Return pending. Waiting for the current transition.")
+                    : gs->captive_runtime.return_clock.phase == 0u
                     ? _("Open a passage before returning, or pause to recover.")
                     : _("Return point reached. Pause to recover."), 0xFFFFFF44);
                 return;
@@ -17432,7 +17444,8 @@ int main(int argc, char *argv[]) {
                 if (captive_edge_recovery &&
                     gs.captive_runtime.return_clock.phase >= 2u &&
                     gs.captive_runtime.return_clock.phase <= 4u &&
-                    gs.captive_runtime.navigation_dirty) {
+                    gs.captive_runtime.navigation_dirty &&
+                    !gs.captive_runtime.special_counter) {
                     if (captive_native_finish_pending_edge(&gs, &creatures, &puzzles,
                                                           &automap_state)) {
                         msg_push(_("Dungeon reentry complete."), 0xFFFFFF44);
