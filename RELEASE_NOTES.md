@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.226 (2026-12-19)
+
+### Added
+
+- Add an optional natural return-clock audit with checked map-transition detours.
+
+### Changed
+
+- Report when no checked return transition is reachable during the audit.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Natural reentry remains unverified on the sampled routes.
+- Original game data is excluded from packages.
+
 ## v1.1.225 (2026-12-19)
 
 ### Added

@@ -6987,6 +6987,9 @@ static bool captive_route_check_orbit_roundtrip(GameState *orbit) {
 
 /* Walk the first base using ordinary movement, then open and enter its iris.
  * The diagnostic uses a copy so it cannot change the route's saved state. */
+static bool captive_audit_start_adjacent_carving(GameState *walk,
+    CaptiveDungeonBridge *bridge);
+
 /* Exercise carving on a copy of the generated map, including save/resume. */
 static bool captive_check_native_carving(const GameState *gs,
     const CreatureList *actors, const PuzzleList *level_puzzles) {
@@ -7093,6 +7096,13 @@ static bool captive_check_native_carving(const GameState *gs,
                                     played->captive_runtime.return_clock.countdown == 100u &&
                                     played->captive_runtime.return_position ==
                                         probe->captive_runtime.return_position;
+                            }
+                            if (ok) {
+                                *played = *probe;
+                                played->captive_runtime.return_clock =
+                                    (CaptiveNavigationReturnClock){0u, 0u};
+                                ok = captive_audit_start_adjacent_carving(played, entry_bridge) &&
+                                     played->captive_runtime.return_clock.phase == 1u;
                             }
                         }
                         free(played);
@@ -8141,6 +8151,114 @@ static bool captive_check_interior_walk(const GameState *gs, const CreatureList 
     return captive_check_interior_walk_impl(gs, actors, level_puzzles, end, end_actors, true);
 }
 
+/* Try a real map transition from the current walking checkpoint. This is
+ * optional in the route audit because opening a passage changes the map. */
+static bool captive_audit_start_adjacent_carving(GameState *walk,
+    CaptiveDungeonBridge *bridge) {
+    if (!walk || !bridge ||
+        !bridge->initialized || walk->captive_runtime.return_clock.phase != 0u)
+        return false;
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    GameState *probe = malloc(sizeof(*probe));
+    if (!probe) return false;
+    bool started = false;
+    for (unsigned d = 0u; d < 4u && !started; ++d) {
+        int x = walk->party_x + dx[d], y = walk->party_y + dy[d];
+        if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
+            (walk->levels[0].cells[y][x].captive_code & 0x7eu) != 0x28u)
+            continue;
+        *probe = *walk;
+        probe->party_dir = (Direction)d;
+        if (!captive_native_start_carving(probe, 0x52, 0x5d) ||
+            !captive_native_carving_path_valid(probe, bridge)) continue;
+        SDL_Event input = {0};
+        input.type = SDL_EVENT_KEY_DOWN;
+        input.key.key = SDLK_D;
+        for (unsigned turns = 0u; walk->party_dir != (Direction)d && turns < 4u; ++turns)
+            game_handle_input(walk, &input, NULL);
+        if (walk->party_dir != (Direction)d) continue;
+        CaptiveDungeonBridge *saved = captive_dungeon_bridge;
+        captive_dungeon_bridge = bridge;
+        input.key.key = SDLK_F;
+        game_handle_input(walk, &input, NULL);
+        captive_dungeon_bridge = saved;
+        started = walk->captive_runtime.return_clock.phase == 1u;
+        if (started)
+            printf("Native point %u return carving started at (%d,%d)\n",
+                   walk->captive_route_index, x, y);
+    }
+    free(probe);
+    return started;
+}
+
+/* Look for a reachable transition when the shortest return path misses all
+ * of them. Every candidate is walked on a disposable simulation first. */
+static bool captive_audit_carving_detour(GameState *walk, CreatureList *actors,
+    CaptiveDungeonBridge *bridge, int goal) {
+    if (!getenv("OPEN_CAPTIVE_VERIFY_NATURAL_REENTRY") || !walk || !actors || !bridge)
+        return false;
+    if (captive_audit_start_adjacent_carving(walk, bridge)) return true;
+    enum { CANDIDATES = MAP_WIDTH * MAP_HEIGHT * 4 };
+    struct Candidate { int pos, score; } candidates[CANDIDATES];
+    unsigned count = 0u;
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    for (int y = 0; y < MAP_HEIGHT; ++y) for (int x = 0; x < MAP_WIDTH; ++x) {
+        if ((walk->levels[0].cells[y][x].captive_code & 0x7eu) != 0x28u) continue;
+        for (unsigned d = 0u; d < 4u; ++d) {
+            int px = x - dx[d], py = y - dy[d];
+            if (px < 0 || px >= MAP_WIDTH || py < 0 || py >= MAP_HEIGHT) continue;
+            if (combat_cell_occupied(actors, 0, px, py)) continue;
+            int score = abs(px - walk->party_x) + abs(py - walk->party_y) +
+                        abs(px - goal % MAP_WIDTH) + py;
+            unsigned at = 0u;
+            while (at < count && candidates[at].score <= score) ++at;
+            if (at >= CANDIDATES) continue;
+            if (count < CANDIDATES) ++count;
+            for (unsigned j = count - 1u; j > at; --j) candidates[j] = candidates[j - 1u];
+            candidates[at] = (struct Candidate){py * MAP_WIDTH + px, score};
+        }
+    }
+    GameState *trial = malloc(sizeof(*trial));
+    CreatureList *moving = malloc(sizeof(*moving));
+    CaptiveDungeonBridge *local = malloc(sizeof(*local));
+    if (!trial || !moving || !local) {
+        free(trial); free(moving); free(local);
+        return false;
+    }
+    bool found = false;
+    unsigned reachable = 0u, walked = 0u, initialized = 0u;
+    int path[MAP_WIDTH * MAP_HEIGHT];
+    for (unsigned i = 0u; i < count && !found; ++i) {
+        *trial = *walk; *moving = *actors; *local = *bridge;
+        unsigned length = 0u;
+        if (!captive_check_replan(trial, moving, candidates[i].pos, path, &length, true))
+            continue;
+        ++reachable;
+        bool ok = true;
+        while (length && ok) {
+            int pos = path[--length], x = pos % MAP_WIDTH, y = pos / MAP_WIDTH;
+            int sx = x - trial->party_x, sy = y - trial->party_y;
+            if (!game_state_can_move_party(trial, sx, sy))
+                ok = captive_check_open_passage(trial, x, y, local, moving);
+            if (ok) ok = captive_check_native_step(trial, sx, sy, local, moving);
+        }
+        if (ok && !local->initialized)
+            ok = captive_replay_setup_wait(trial, local, moving, 1u);
+        if (ok) ++walked;
+        if (ok && local->initialized) ++initialized;
+        if (ok && captive_audit_start_adjacent_carving(trial, local) &&
+            captive_check_replan(trial, moving, goal, path, &length, true)) {
+            *walk = *trial; *actors = *moving; *bridge = *local;
+            found = true;
+        }
+    }
+    if (!found)
+        printf("Native point %u carving detour candidates=%u reachable=%u walked=%u initialized=%u\n",
+               walk->captive_route_index, count, reachable, walked, initialized);
+    free(trial); free(moving); free(local);
+    return found;
+}
+
 static bool captive_check_phase_three_edge(const GameState *gs,
     const CreatureList *actors, const PuzzleList *puzzles) {
     if (!gs || !actors || !puzzles || gs->captive_gm_cx != 0u ||
@@ -8247,6 +8365,19 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         path[length++] = via[pos];
     }
     *walk = *gs;
+    bool natural_detour_failed = false;
+    if (live && getenv("OPEN_CAPTIVE_VERIFY_NATURAL_REENTRY")) {
+        ok = captive_audit_carving_detour(walk, moving, bridge, goal);
+        if (ok) {
+            start = walk->party_y * MAP_WIDTH + walk->party_x;
+            ok = captive_check_replan(walk, moving, goal, path, &length, true);
+        } else {
+            natural_detour_failed = true;
+            length = 0u;
+            printf("Native point %u no reachable checked return carving found\n",
+                   walk->captive_route_index);
+        }
+    }
     unsigned steps = live ? 0u : length;
     unsigned return_saves = 0u;
     bool every_step_save = live && getenv("OPEN_CAPTIVE_VERIFY_EVERY_STEP_SAVE") != NULL;
@@ -8260,7 +8391,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     /* A live interior walk can end while the return corridor is temporarily
      * closed. Apply the same bounded wait used for a blocked step before
      * declaring the initial return path unavailable. */
-    if (!ok && live) {
+    if (!ok && live && !natural_detour_failed) {
         unsigned waited_ticks = 0u;
         while (!ok && waited_ticks < 256u &&
                captive_replay_setup_wait(walk, bridge, moving, 1u)) {
@@ -8341,7 +8472,10 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     }
     unsigned return_recoveries = 0u, return_adjustments = 0u;
     unsigned return_attempts = 0u;
+    if (ok && live)
+        (void)captive_audit_start_adjacent_carving(walk, bridge);
     while (ok && length && return_attempts++ < MAP_WIDTH * MAP_HEIGHT) {
+        if (live) (void)captive_audit_start_adjacent_carving(walk, bridge);
         int pos = path[--length];
         if (getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT"))
             fprintf(stderr, "Return step (%d,%d) -> (%d,%d) target_flags=%u underlay=%u\n",
@@ -8405,6 +8539,19 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         }
     }
     if (length || return_attempts >= MAP_WIDTH * MAP_HEIGHT) ok = false;
+    if (ok && live && getenv("OPEN_CAPTIVE_VERIFY_NATURAL_REENTRY")) {
+        /* Let the actual transition advance before marking the edge.
+         * Never manufacture a dispatchable clock for this audit. */
+        unsigned ticks = 0u;
+        while (walk->captive_runtime.return_clock.phase == 1u && ticks < 256u &&
+               captive_replay_setup_wait(walk, bridge, moving, 1u))
+            ++ticks;
+        ok = walk->captive_runtime.return_clock.phase >= 2u &&
+             walk->captive_runtime.return_clock.phase <= 4u;
+        printf("Native point %u natural return clock: phase=%u waited=%u\n",
+               walk->captive_route_index,
+               (unsigned)walk->captive_runtime.return_clock.phase, ticks);
+    }
     if (ok) {
         uint8_t dirty = 0u;
         walk->party_dir = DIR_NORTH;

@@ -48,6 +48,8 @@ def main():
                         help="try verified recovery steps during interior and return walks")
     parser.add_argument("--check-reentry", action="store_true",
                         help="require GM reentry from the walked edge without changing the clock")
+    parser.add_argument("--check-natural-reentry", action="store_true",
+                        help="try a real adjacent map transition during the return walk and require its live clock")
     parser.add_argument("--explain-setup", action="store_true",
                         help="report raw cell-code counts at unreachable setup boundaries")
     parser.add_argument("--compare-static-original", nargs=3, type=Path,
@@ -73,6 +75,10 @@ def main():
     if args.check_placement_recovery:
         args.check_interior = True
         args.check_return = True
+    if args.check_natural_reentry:
+        args.check_reentry = True
+        args.check_interior = True
+        args.check_placement_recovery = True
     if args.check_reentry:
         args.check_return = True
     if args.check_return:
@@ -198,6 +204,8 @@ def audit_seed(args, seed):
         env["OPEN_CAPTIVE_LANDING_PARAMETERS"] = "1"
     if args.check_return:
         env["OPEN_CAPTIVE_VERIFY_RETURN_WALK"] = "1"
+    if args.check_natural_reentry:
+        env["OPEN_CAPTIVE_VERIFY_NATURAL_REENTRY"] = "1"
     if args.check_interior:
         env["OPEN_CAPTIVE_VERIFY_INTERIOR_WALK"] = "1"
     outcomes = defaultdict(list)
@@ -488,6 +496,11 @@ def audit_seed(args, seed):
                                  for line in lines)
             if run.returncode not in (0, 1) or (run.returncode == 0 and has_failure):
                 reason = "audit process failed"
+            elif args.check_natural_reentry and any(
+                line.startswith(f"Native point {index} no reachable checked return carving found")
+                for line in lines
+            ):
+                reason = "no reachable checked return carving"
             elif args.check_return and f"Native point {index} return walk failed" in lines:
                 reason = "phase-three return walk failed"
             elif args.check_interior and f"Native point {index} interior walk failed" in lines:

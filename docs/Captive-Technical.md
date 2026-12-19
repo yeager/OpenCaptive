@@ -4372,3 +4372,15 @@ reaches phase four.
 
 The carving diagnostic also replays a front-cell click and compares its
 return clock and position with the direct command.
+
+### Natural return-clock audit
+
+Use `tools/audit_captive_landings.py GAME DATA --check-natural-reentry`
+to require a real checked map transition during the return walk. The audit
+tries reachable adjacent transition cells, walks to a candidate on a
+disposable state, and uses the normal interaction input. It then replans
+the return and advances the simulation without assigning a clock phase.
+The search is based on the current map and does not prove that every
+possible gameplay sequence has been explored. A route with no reachable
+checked transition is reported as a failure. The ordinary audit remains
+available for separately testing recovery with a simulated clock.
