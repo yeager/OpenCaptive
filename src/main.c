@@ -3247,11 +3247,12 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
     return true;
 }
 
-/* A return interaction can arrive while the map transition is still running.
- * Resume it once the return clock passes phase one and the party remains at the edge. */
+/* A recorded return interaction survives turning or moving away while
+ * the map transition runs. CAPPO dispatches the dirty word without
+ * checking the party position a second time. */
 static bool captive_native_finish_pending_edge(GameState *gs, CreatureList *actors,
     PuzzleList *level_puzzles, Automap *map) {
-    return gs && captive_edge_recovery && captive_can_recover_landing(gs) &&
+    return gs && captive_edge_recovery &&
         gs->captive_runtime_active && gs->captive_runtime.navigation_dirty &&
         gs->captive_runtime.return_clock.phase >= 2u &&
         gs->captive_runtime.return_clock.phase <= 4u &&
@@ -7397,6 +7398,9 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                      * clock phase using this same walked checkpoint. */
                     if (simulated_clock)
                         reentered->captive_runtime.return_clock.phase = 3u;
+                    /* The interaction was already recorded at the edge.
+                     * Turning during the wait must not strand that request. */
+                    reentered->party_dir = DIR_SOUTH;
                     ok = captive_native_finish_pending_edge(reentered, reentered_actors,
                         &reentered_puzzles, NULL) &&
                         reentered->mode == STATE_GAME &&
@@ -17391,7 +17395,7 @@ int main(int argc, char *argv[]) {
                     }
                     if (reentered) break;
                 }
-                if (captive_edge_recovery && captive_can_recover_landing(&gs) &&
+                if (captive_edge_recovery &&
                     gs.captive_runtime.return_clock.phase >= 2u &&
                     gs.captive_runtime.return_clock.phase <= 4u &&
                     gs.captive_runtime.navigation_dirty) {

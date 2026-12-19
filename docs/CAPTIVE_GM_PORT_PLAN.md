@@ -2566,3 +2566,11 @@ A linked step can end outside the adjacent cell. The previous check incorrectly
 rejected that result. Seed 2 route 30 now passes the interior and per-step save
 checks. Its phase-three return walk remains unreachable from the chosen end
 point in the current graph, so the complete return check still fails.
+
+### Turning after a return interaction
+
+A recorded north-edge interaction now resumes when the return clock becomes
+dispatchable even if the party has since turned or moved. The original
+dispatcher reads the dirty word and clock without rechecking the position.
+The walked-edge check turns the party before exercising the pending handoff.
+Explicit orbit recovery remains restricted to its validated position.
