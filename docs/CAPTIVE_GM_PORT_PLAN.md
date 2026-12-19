@@ -2953,3 +2953,14 @@ Run `python3 tools/verify_captive_landing_redraw.py LOCAL_CAPPO_EXE BUILD_DIR/ca
 to compare the completed redraw against local CAPPO. The check covers
 both marker-bit values and both password phases. The separate 98E8
 effect and other special cell continuations remain outside this handler.
+
+### Reveal checkpoint cadence
+
+A saved active probe reveal is captured between updates. Each update
+advances 30 interpolation substeps. Checkpoint validation now reconstructs
+only starts separated by whole updates. A trajectory that reaches the
+correct target can still be invalid if it was captured mid-update.
+
+The local flow check exercises rejection through the staged loader and
+checks that the current session remains unchanged. The interpolation
+comparison accepts a local DOS archive or CAPPO executable.

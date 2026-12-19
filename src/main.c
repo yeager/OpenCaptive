@@ -4647,6 +4647,36 @@ static bool captive_check_probe_flight_save(const GameState *gs) {
                 save_game(damaged, actors, puzzles, path) &&
                 !captive_load_game(untouched, actors, puzzles, path) &&
                 memcmp(untouched, gs, sizeof(*gs)) == 0;
+            if (ok) {
+                /* A single substep has the right endpoint but cannot be a
+                 * saved frame. Exercise rejection through the real loader. */
+                CaptiveNavigationPointSets points;
+                uint8_t type;
+                uint16_t index, encoded;
+                ok = captive_loaded_navigation_points(restored, &points) &&
+                    captive_navigation_reveal_target(&points, restored->captive_discovery_mask,
+                                                     &type, &index, &encoded) && index == encoded;
+                if (ok) {
+                    CaptiveNavigationPoint target = points.reserved;
+                    if (index && index <= CAPTIVE_NAVIGATION_POINT_A_COUNT)
+                        target = points.set_a[index - 1u];
+                    else if (index)
+                        target = points.set_b[index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u];
+                    *damaged = *restored;
+                    CaptiveNavigationReveal *partial = &damaged->captive_saved_reveal;
+                    captive_navigation_reveal_start(partial, (uint16_t)(target.x - 30),
+                        (uint16_t)(target.y - 40), (uint16_t)target.x, (uint16_t)target.y);
+                    partial->x -= partial->step_x;
+                    partial->y -= partial->step_y;
+                    --partial->remaining;
+                    ok = captive_navigation_reveal_matches_target(partial,
+                            (uint16_t)target.x, (uint16_t)target.y) &&
+                        !captive_saved_reveal_valid(damaged) &&
+                        save_game(damaged, actors, puzzles, path) &&
+                        !captive_load_game(untouched, actors, puzzles, path) &&
+                        memcmp(untouched, gs, sizeof(*gs)) == 0;
+                }
+            }
         }
         free(damaged);
         free(untouched);

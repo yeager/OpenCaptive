@@ -60,6 +60,12 @@ static void test_reveal_checkpoint_target(void) {
     assert(captive_navigation_reveal_matches_target(&zero, 0u, 0u));
     assert(!captive_navigation_reveal_matches_target(NULL, 0u, 0u));
     captive_navigation_reveal_start(&zero, 40u, 60u, 70u, 100u);
+    CaptiveNavigationReveal partial = zero;
+    partial.x -= partial.step_x;
+    partial.y -= partial.step_y;
+    --partial.remaining;
+    assert(captive_navigation_reveal_matches_target(&partial, 70u, 100u));
+    assert(!captive_navigation_reveal_reachable(&partial, 70u, 100u));
     assert(!captive_navigation_reveal_tick(&zero));
     assert(captive_navigation_reveal_reachable(&zero, 70u, 100u));
     ++zero.step_x;

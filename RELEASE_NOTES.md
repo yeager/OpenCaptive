@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.246 (2026-12-19)
+
+### Added
+
+- Check rejection of mid-update probe reveal saves through the native loader.
+
+### Changed
+
+- Validate reveal checkpoints against whole 30-substep updates.
+- Accept local DOS archives in the reveal interpolation verifier.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Computer commands, probe acquisition and some live landing routes remain incomplete.
+
 ## v1.1.245 (2026-12-19)
 
 ### Added

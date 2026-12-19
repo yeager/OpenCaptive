@@ -59,7 +59,9 @@ bool captive_navigation_reveal_reachable(const CaptiveNavigationReveal *r,
     /* A checkpoint stores the remaining distance, but not the original
      * distance. Recover possible integer starts using the same wrapping
      * arithmetic as the animation, then reproduce the original step vector. */
-    for (uint32_t distance = r->remaining; distance <= 0x8000u; ++distance) {
+    /* Checkpoints are taken between updates. Each active update advances
+     * exactly 30 substeps, including the update that reaches remaining 0. */
+    for (uint32_t distance = r->remaining; distance <= 0x8000u; distance += 30u) {
         uint32_t elapsed = distance - r->remaining;
         uint32_t start_x = r->x + r->step_x * elapsed;
         uint32_t start_y = r->y + r->step_y * elapsed;

@@ -9,7 +9,7 @@ import subprocess
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
 from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_SS,
                                UC_X86_REG_SP, UC_X86_REG_IP)
-from verify_captive_gm_map import unpack_lzexe
+from verify_captive_gm_map import read_dos_executable, unpack_lzexe
 
 
 def main():
@@ -17,7 +17,7 @@ def main():
     parser.add_argument("cappo", type=Path)
     parser.add_argument("native_test", type=Path)
     args = parser.parse_args()
-    image = unpack_lzexe(args.cappo.read_bytes())
+    image = unpack_lzexe(read_dos_executable(args.cappo, "CAPPO.EXE"))
     if image[0xe1a1:0xe1a4] != bytes.fromhex("a1fc98") or image[0xe386:0xe38b] != bytes.fromhex("833ef09801"):
         raise ValueError("Unexpected CAPPO reveal routines")
     cpu = Uc(UC_ARCH_X86, UC_MODE_16)

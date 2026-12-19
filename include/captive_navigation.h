@@ -55,7 +55,7 @@ void captive_navigation_reveal_start(CaptiveNavigationReveal *reveal,
 bool captive_navigation_reveal_matches_target(const CaptiveNavigationReveal *reveal,
     uint16_t target_x, uint16_t target_y);
 /* Verify that the checkpoint can be reached from an integer starting point
- * using the original interpolation and its remaining substeps. */
+ * after a whole number of 30-substep updates. */
 bool captive_navigation_reveal_reachable(const CaptiveNavigationReveal *reveal,
     uint16_t target_x, uint16_t target_y);
 bool captive_navigation_reveal_tick(CaptiveNavigationReveal *reveal);
