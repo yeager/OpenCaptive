@@ -244,8 +244,87 @@ def main():
                         same_unmatched += 1
         if not same_unmatched:
             raise ValueError("No same-position unmatched cases checked")
+        # Cover the remaining record classes at a marked party position.
+        # Only compare native passes that claim to have resolved the record.
+        # Stop at external effects, which require separate state modelling.
+        from unicorn import UC_HOOK_CODE
+        # Install hooks before executing any code on this CPU. Translated
+        # blocks from the earlier checks can otherwise bypass new hooks.
+        cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+        cpu.mem_map(0, 0x200000)
+        cpu.mem_write(0x10000, module)
+        cpu.mem_write(0x1000E, b"\x00")
+        for reg, value in ((UC_X86_REG_CS, 0x1000), (UC_X86_REG_DS, 0x1E3F),
+                           (UC_X86_REG_SS, 0x9000)):
+            cpu.reg_write(reg, value)
+        external = []
+        def stop_external(uc, address, size, data):
+            external.append(address)
+            uc.emu_stop()
+        for address in (0x14E54, 0x1501A, 0x18999, 0x14E0C):
+            cpu.hook_add(UC_HOOK_CODE, stop_external, begin=address, end=address)
+        classes = 0
+        deferred_safe = []
+        external_cases = 0
+        for facing in range(4):
+            indices = module[data + 0x5E28 + 4 * facing:data + 0x5E2C + 4 * facing]
+            for direction in range(4):
+                for selector in range(16):
+                    if module[table + 9 * direction + selector] & 0x80:
+                        continue
+                    for code in range(0x73):
+                        for flag in (0, 0x80):
+                            for inactive in (0, 1, 3, 7, 15):
+                                record = bytes((20, 12, code, flag, 0,
+                                                direction << 6 | selector, 4, 0))
+                                slots = Slots()
+                                for i in range(0, 256, 8):
+                                    slots.slots[i] = slots.slots[i + 1] = 0xC0
+                                slots.slots[0:8] = record
+                                original = bytes(slots.slots)
+                                grid = (byte * 2048)()
+                                grid[12 * 64 + 20] = 0xA0
+                                offset = ctypes.c_size_t()
+                                party = Party(0x0C14, facing, (byte * 4)(0, 1, 2, 3), inactive)
+                                accepted = run_party(ctypes.byref(slots), 0, ctypes.byref(offset), image,
+                                                 len(module), grid, 2048, 3, None, None, None,
+                                                 ctypes.byref(party))
+                                cpu.mem_write(base + 0x5EF5, original)
+                                cpu.mem_write(base + 0x7CB3, bytes(grid))
+                                cpu.mem_write(base + 0x5E80, bytes((20, 0, 12, 0)))
+                                cpu.mem_write(base + 0x5E38, bytes(indices))
+                                cpu.mem_write(base + 0x8D7B, b"\x00\x00")
+                                cpu.mem_write(base + 0x92AF, b"\xff")
+                                cpu.mem_write(base + 0x5FF5, b"\x00\x00")
+                                for i in range(4):
+                                    cpu.mem_write(base + 0x8DC7 + i * 0x10E + 0x32,
+                                                  (2 if inactive & (1 << i) else 0).to_bytes(2, "little"))
+                                cpu.reg_write(UC_X86_REG_DS, 0x1E3F)
+                                cpu.reg_write(UC_X86_REG_SP, 0xFFFC)
+                                external.clear()
+                                cpu.emu_start(0x15042, 0x15063, count=50000)
+                                if external:
+                                    if accepted:
+                                        raise ValueError(f"Native pass skipped an external effect at "
+                                                         f"{facing}/{direction}/{code}/{flag}/{inactive}")
+                                    external_cases += 1
+                                    continue
+                                if not accepted:
+                                    deferred_safe.append((facing, direction, code, flag, inactive))
+                                    continue
+                                if (cpu.reg_read(UC_X86_REG_IP) != 0x5063 or
+                                    bytes(cpu.mem_read(base + 0x5EF5, 256)) != bytes(slots.slots) or
+                                    int.from_bytes(cpu.mem_read(base + 0x5FF5, 2), "little") != slots.cursor or
+                                    bytes(cpu.mem_read(base + 0x7CB3, 2048)) != bytes(grid)):
+                                    raise ValueError(f"Marked record differs at {facing}/{direction}/{code}/{flag}")
+                                classes += 1
+        if deferred_safe:
+            raise ValueError(f"Native pass deferred without an external call: {deferred_safe[:8]}")
+        if not classes:
+            raise ValueError("No additional marked record classes checked")
         print(f"Native unflagged 70h with party elsewhere checked={checked}, "
-              f"same-position unmatched={same_unmatched}")
+              f"same-position unmatched={same_unmatched}, marked classes={classes}, "
+              f"external effects deferred={external_cases}")
     print(f"Placement continuations checked={compared}, elsewhere={elsewhere}, unmatched={unmatched}, differences=0")
 
 

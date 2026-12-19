@@ -4423,3 +4423,14 @@ when the simpler recovery attempts fail. Each candidate is previewed on
 a copy and must pass the complete next-tick check. The normal paused-step
 input commits the accepted movement. Some audited routes still stop at
 placement boundaries and require further investigation.
+
+### Marked placement oracle coverage
+
+The optional native-library mode of
+`tools/verify_captive_placement_party_marker.py` compares marked records
+across facing, nonmoving selectors, record classes and five inactive masks.
+The local run checks 60,048 resolved cases and 64,152 cases that require an
+external call. The latter must remain deferred. The oracle stops at the
+external call boundary and does not establish its effect. Install Unicorn
+locally and supply a shared build of the placement and spawn-dispatch
+sources with `--library` to repeat the comparison.

@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.234 (2026-12-19)
+
+### Added
+
+- Expand the local marked-placement oracle across selectors and record classes.
+
+### Changed
+
+- Require external placement calls to remain deferred in the comparison.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- External placement effects remain unimplemented.
+- Original game data is excluded from packages.
+
 ## v1.1.233 (2026-12-19)
 
 ### Added
