@@ -214,7 +214,8 @@ The settings panel contains 24 configurable items with vertical scrolling:
 
 On Android and iOS, tap **PAUSE** in the upper-right corner of the native
 dungeon view to open the pause menu. Tap its save, load or resume rows to use
-them. The button is also available on desktop for testing by setting
+them. The numbered dungeon buttons use the numeric keypad directions. Hold
+a direction to repeat movement. The buttons are also available on desktop by setting
 `OPEN_CAPTIVE_TOUCH_CONTROLS=1`.
 
 ### Movement

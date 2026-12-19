@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.198 (2026-12-19)
+
+### Added
+
+- Show touch movement and turn buttons in the native dungeon.
+
+### Changed
+
+- Verify touch turns alongside pause and resume in the local flow check.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Touch controls have been checked through simulated input on desktop.
+  Mobile hardware verification remains outstanding.
+
 ## v1.1.197 (2026-12-19)
 
 ### Added
