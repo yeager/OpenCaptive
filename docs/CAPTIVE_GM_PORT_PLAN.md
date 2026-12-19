@@ -2499,3 +2499,13 @@ The current save CRC uses an immutable four-bit lookup table. The on-disk
 CRC-32 remains unchanged. Tests compare it with the standard check vector
 and an independent bitwise implementation across a buffer boundary. The
 save loader is also tested against modified version fields on current saves.
+
+### Additional landing setup sample
+
+For Mission 0001, seeds 61–70 were checked with live setup and save/load.
+Of 1,500 routes, 1,400 had no landing marker. 99 of the 100 marked routes
+passed. Seed 64, route 142 stopped at a deferred runtime placement pass.
+This sample does not verify return walks or campaign completion.
+
+Run `tools/audit_captive_landings.py GAME DATA --seed-range 61 70
+--check-setup --check-saves --jobs 4 --summary` locally to repeat the sample.

@@ -1,5 +1,25 @@
 # OpenCaptive Release Notes
 
+## v1.1.200 (2026-12-19)
+
+### Added
+
+- Add touch access to planet probes and the dungeon map.
+
+### Changed
+
+- Speed up save CRC-32 without changing the save format.
+- Expand save corruption tests and document additional landing checks.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some landing setup paths remain unresolved. Natural campaign completion
+  and physical mobile controls remain unverified.
+
 ## v1.1.199 (2026-12-19)
 
 ### Added
