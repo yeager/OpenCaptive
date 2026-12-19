@@ -348,8 +348,8 @@ static bool placement_marked_origin_fe(CaptiveCappoPlacementSlots *slots,
 }
 
 /* A rejected directional step reaches 4DA1 before the position is changed.
- * Outside its 19h/1Bh cases, 69h redraws at the old position, appends,
- * then retires the slot. */
+ * Outside its 19h/1Bh cases, high records take the 4DEE continuation.
+ * The 6Ch record toggles its redraw flag; other high records append and retire. */
 static bool placement_blocked_step(CaptiveCappoPlacementSlots *slots,
     size_t offset, const uint8_t *module, size_t size, const uint8_t *map,
     uint16_t mode, const CaptiveStepRecords *records) {
@@ -358,7 +358,9 @@ static bool placement_blocked_step(CaptiveCappoPlacementSlots *slots,
     uint8_t *record = slots->slots + offset;
     if (!module || size <= scratch + 3u || slots->cursor >= 256u ||
         (slots->cursor & 7u) || record[0] >= 64u || record[1] >= 32u ||
-        record[2] != 0x69u || (record[5] & 0x10u) || record[6] == 1u)
+        record[2] < 0x67u || record[2] > 0x72u || record[2] == 0x6Fu ||
+        record[2] == 0x71u || (record[2] == 0x6Au && record[4] != 0u) ||
+        (record[5] & 0x10u) || record[6] == 1u)
         return false;
     unsigned flags = record[5], direction = flags >> 6u;
     unsigned index = 9u * direction + (flags & 15u);
@@ -374,6 +376,11 @@ static bool placement_blocked_step(CaptiveCappoPlacementSlots *slots,
         status != 0xFFu) return false;
     --record[6];
     record[5] &= 0xEFu;
+    if (record[2] == 0x6Cu) {
+        record[5] ^= 0x80u;
+        record[3] &= 0x7Fu;
+        return true;
+    }
     placement_append_redraw(slots, record, module, scratch);
     record[0] = record[1] = 0xC0u;
     record[3] &= 0x7Fu;

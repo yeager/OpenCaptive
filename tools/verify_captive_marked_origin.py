@@ -157,14 +157,36 @@ def main():
                          None, ctypes.byref(status)) or status.value != 0xFF:
             continue
         selectors = [i for i in range(16) if module[table + 9 * direction + i] & 0x80]
-        record = bytes((20, 12, 0x69, rng.randrange(256), 0,
+        code = rng.choice((0x67, 0x68, 0x69, 0x6A, 0x6B, 0x6C, 0x6D, 0x6E, 0x70, 0x72))
+        record = bytes((20, 12, code, rng.randrange(256), 0,
                         (direction << 6) | rng.choice(selectors), 4, 0))
         grid = (byte * 2048)()
         grid[12 * 64 + 20], grid[y * 64 + x] = origin, target
         compare(make_slots(248, record), grid, mode, f"random/{trial}")
         random_compared += 1
+    high_blocked = 0
+    for code in (0x67, 0x68, 0x69, 0x6A, 0x6B, 0x6C, 0x6D, 0x6E, 0x70, 0x72):
+        for mode in range(1, 4):
+            for direction in range(4):
+                x, y = 20 + dx[direction], 12 + dy[direction]
+                status = byte()
+                if not status_fn(0x20, 0x80, direction, (y << 8) | x, mode,
+                                 None, ctypes.byref(status)) or status.value != 0xFF:
+                    continue
+                for selector in range(16):
+                    if not module[table + 9 * direction + selector] & 0x80:
+                        continue
+                    for timer in (0, 2, 255):
+                        record = bytes((20, 12, code, 0x81, 0,
+                                        direction << 6 | selector, timer, 0))
+                        grid = (byte * 2048)()
+                        grid[12 * 64 + 20], grid[y * 64 + x] = 0x20, 0x80
+                        compare(make_slots(248, record), grid, mode,
+                                f"high-blocked/{code:02x}/{mode}/{direction}/{selector}/{timer}")
+                        high_blocked += 1
     print(f"Marked origins=768, high records={high_compared}, blocked destinations={compared}, "
-          f"marked FE destinations={fe_compared}, random blocked={random_compared}, differences=0")
+          f"marked FE destinations={fe_compared}, random blocked={random_compared}, "
+          f"high blocked={high_blocked}, differences=0")
 
 
 if __name__ == "__main__":

@@ -2663,3 +2663,16 @@ retry controls. If none can complete the stopped tick, the pause reports that
 no turn retry is available. The preview uses copies and leaves the stopped
 state unchanged. Allocation failure while building the direction list leaves
 the availability check unknown and retains the manual retry option.
+
+### Blocked high-code placement steps
+
+A rejected directional placement step now handles the high-code 4DEE
+continuation for 67h through 72h where selection is active. The existing
+short-circuit codes and special 19h/1Bh destinations retain their separate
+handling. Code 6Ch toggles its redraw flag in place, while the other handled
+codes append a redraw and retire the original slot.
+
+The local full-pass oracle compared 3,330 additional high-code cases with
+CAPPO. The four-seed, 600-route audit improved from 26 to 28 complete walked
+returns. Eight marked routes still failed or stopped, so this does not
+establish full campaign playability.
