@@ -2580,6 +2580,27 @@ static bool captive_saved_reveal_valid(const GameState *gs) {
  * an inconsistent reveal trajectory. */
 static void captive_restore_route_index(GameState *gs);
 
+/* Validate the saved flight against the same point table and discovery mask
+ * used by the navigation view before replacing the current session. */
+static bool captive_loaded_flight_valid(const GameState *gs) {
+    if (!gs || !gs->captive_saved_orbit_valid || !captive_navigation_points_valid ||
+        !captive_transit_tables_valid || gs->mission_seed > UINT16_MAX) return false;
+    CaptiveNavigationPointSets points;
+    bool generated = gs->captive_navigation_snapshot.valid
+        ? captive_navigation_points_restore(&gs->captive_navigation_snapshot,
+            captive_navigation_displacements, &points)
+        : captive_navigation_points_generate((uint16_t)gs->mission_seed,
+            captive_navigation_displacements, &points);
+    const CaptiveNavigationFlight *flight = &gs->captive_saved_orbit;
+    if (!generated || !captive_navigation_flight_matches_points(flight, &points) ||
+        !captive_native_flight_checkpoint_valid(flight)) return false;
+    uint16_t route = flight->route_index;
+    uint8_t type = !route ? (points.reserved_valid ? 11u : 0u) :
+        route <= CAPTIVE_NAVIGATION_POINT_A_COUNT ? points.metadata_a[route - 1u].type :
+        points.metadata_b[route - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u].type;
+    return captive_navigation_marker_discovered(gs->captive_discovery_mask, type);
+}
+
 static bool captive_load_game(GameState *gs, CreatureList *actors,
     PuzzleList *level_puzzles, const char *path) {
     GameState *loaded = malloc(sizeof(*loaded));
@@ -2589,6 +2610,9 @@ static bool captive_load_game(GameState *gs, CreatureList *actors,
     bool ok = loaded && loaded_actors && loaded_puzzles &&
         load_game(loaded, loaded_actors, loaded_puzzles, path) &&
         captive_saved_reveal_valid(loaded);
+    if (ok && loaded->num_levels == 0 &&
+        (loaded->mode == STATE_SPACE_FLIGHT || loaded->mode == STATE_ORBIT))
+        ok = captive_loaded_flight_valid(loaded);
     if (ok && loaded->mode == STATE_GAME && loaded->captive_runtime_active) {
         /* Resolve legacy route indices on the staged state. A bad route must
          * leave the current game and its presentation available. */
@@ -5487,6 +5511,35 @@ static bool captive_flight_save_check(const GameState *gs,
                  captive_navigation_flight_update(&b, captive_transit_tables.direction_thresholds,
                     captive_transit_tables.step_thresholds, captive_transit_tables.orbit_table) &&
                  captive_flight_states_equal(&a, &b);
+        if (ok && flight->phase == 1u) {
+            /* A structurally valid flight can still point at the wrong
+             * destination. The interactive loader must leave the session
+             * intact when the point table disagrees. */
+            GameState *before = malloc(sizeof(*before));
+            CreatureList *before_actors = malloc(sizeof(*before_actors));
+            PuzzleList *before_puzzles = malloc(sizeof(*before_puzzles));
+            ok = before && before_actors && before_puzzles &&
+                captive_load_game(loaded, loaded_actors, loaded_puzzles, path);
+            if (ok) {
+                *before = *loaded;
+                *snapshot = *loaded;
+                snapshot->mode = STATE_HOLAMAP;
+                snapshot->captive_saved_orbit.point_x ^= 1;
+                snapshot->captive_saved_orbit.target_x ^= 1u;
+                ok = save_game(snapshot, loaded_actors, loaded_puzzles, path) &&
+                    load_game(snapshot, loaded_actors, loaded_puzzles, path) &&
+                    !captive_loaded_flight_valid(snapshot);
+                if (ok) {
+                    *before_actors = *loaded_actors;
+                    *before_puzzles = *loaded_puzzles;
+                    ok = !captive_load_game(loaded, loaded_actors, loaded_puzzles, path) &&
+                        memcmp(before, loaded, sizeof(*before)) == 0 &&
+                        memcmp(before_actors, loaded_actors, sizeof(*before_actors)) == 0 &&
+                        memcmp(before_puzzles, loaded_puzzles, sizeof(*before_puzzles)) == 0;
+                }
+            }
+            free(before_puzzles); free(before_actors); free(before);
+        }
     }
     free(loaded_puzzles); free(loaded_actors); free(loaded); free(snapshot);
     if (remove(path) != 0) ok = false;

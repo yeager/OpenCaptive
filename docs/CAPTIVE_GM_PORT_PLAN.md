@@ -2476,3 +2476,11 @@ live movement checks. The previous comparison used the helper's sign bit
 alone and reported false differences for statuses accepted by the caller.
 The revised run compared 444 direct cases and 4,096 dungeon cases with zero
 differences. Record-dependent cells still require their separate checks.
+
+### Rejecting inconsistent flight checkpoints on load
+
+The interactive loader now validates a saved transit or orbit against the
+restored point table, discovery mask and native flight tables before replacing
+the current session. A local phase-one checkpoint test changes the destination
+while retaining a structurally readable save. The loader rejects it and leaves
+the current game unchanged. Valid checkpoints continue to load.
