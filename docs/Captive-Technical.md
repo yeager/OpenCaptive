@@ -4247,6 +4247,11 @@ SDL flow check exercises an invalid request at the initial map zoom.
 
 For a route expected to contain a landing, pass `--require-landing` to
 `tools/audit_captive_landings.py`. An absent marker then fails the audit.
+
+Landing audit workers use separate temporary save directories and share one
+temporary asset cache for the duration of the audit. The cache is removed
+after all workers finish. Set `OPEN_CAPTIVE_CACHE_HOME` to an existing local
+directory to override the normal cache home when running the game directly.
 Without this flag, unmarked routes remain normal results in a map-wide sweep.
 
 A local strict run with setup, interior, return and save checks covered all

@@ -79,11 +79,15 @@ def main():
         first, last = args.seed_range
         seeds.extend(range(first, last + 1))
     seeds = list(dict.fromkeys(seeds)) or [None]
-    if args.jobs == 1 or len(seeds) == 1:
-        results = [audit_seed(args, seed) for seed in seeds]
-    else:
-        with ThreadPoolExecutor(max_workers=min(args.jobs, len(seeds))) as pool:
-            results = list(pool.map(lambda seed: audit_seed(args, seed), seeds))
+    # Saves remain isolated per seed. The immutable asset cache can be shared
+    # across workers and is removed after every worker has finished.
+    with tempfile.TemporaryDirectory(prefix="opencaptive-audit-cache-") as cache_home:
+        args.cache_home = cache_home
+        if args.jobs == 1 or len(seeds) == 1:
+            results = [audit_seed(args, seed) for seed in seeds]
+        else:
+            with ThreadPoolExecutor(max_workers=min(args.jobs, len(seeds))) as pool:
+                results = list(pool.map(lambda seed: audit_seed(args, seed), seeds))
     if args.json:
         print(json.dumps({"seeds": [summary for _, _, summary in results]}, sort_keys=True))
     elif args.summary:
@@ -180,6 +184,8 @@ def audit_seed(args, seed):
     timed_out = False
     with tempfile.TemporaryDirectory(prefix="opencaptive-route-audit-") as save_dir:
         env["HOME"] = save_dir
+        if getattr(args, "cache_home", None):
+            env["OPEN_CAPTIVE_CACHE_HOME"] = args.cache_home
         env["OPEN_CAPTIVE_SAVE_DIR"] = save_dir
         # Live setup verifies the interior checkpoint as well as the handoff.
         if args.check_saves or args.check_setup:

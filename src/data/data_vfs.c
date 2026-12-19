@@ -807,7 +807,8 @@ static void cache_tree_metadata(SHA256Context *ctx, const char *path,
 }
 
 static const char *vfs_cache_home(void) {
-    const char *home = getenv("HOME");
+    const char *home = getenv("OPEN_CAPTIVE_CACHE_HOME");
+    if (!home || !home[0]) home = getenv("HOME");
     /* Windows normally exposes the user directory as USERPROFILE rather
      * than HOME.  Without this fallback the scanner cache silently becomes
      * process-local on a standard Windows installation. */

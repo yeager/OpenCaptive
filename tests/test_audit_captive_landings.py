@@ -755,12 +755,16 @@ class LandingAuditTests(unittest.TestCase):
 
     def test_multiple_seeds_are_isolated_and_reported_in_order(self):
         directories = {}
+        caches = set()
 
         def run(command, **kwargs):
             index = int(command[4])
             seed = int(command[6])
             directory = kwargs['env']['OPEN_CAPTIVE_SAVE_DIR']
             self.assertTrue(os.path.isdir(directory))
+            cache = kwargs['env']['OPEN_CAPTIVE_CACHE_HOME']
+            self.assertTrue(os.path.isdir(cache))
+            caches.add(cache)
             directories[seed] = directory
             reason = 'landing has no immediate passage' if seed == 7 and index == 1 else 'no landing marker'
             return subprocess.CompletedProcess(command, 1, f'Native point {index} route audit: {reason}\n')
@@ -771,6 +775,8 @@ class LandingAuditTests(unittest.TestCase):
              contextlib.redirect_stdout(output):
             self.assertEqual(AUDIT(), 1)
         self.assertNotEqual(directories[7], directories[8])
+        self.assertEqual(len(caches), 1)
+        self.assertTrue(all(not os.path.exists(path) for path in caches))
         self.assertTrue(all(not os.path.exists(path) for path in directories.values()))
         self.assertLess(output.getvalue().index('Navigation seed: 8'),
                         output.getvalue().index('Navigation seed: 7'))
