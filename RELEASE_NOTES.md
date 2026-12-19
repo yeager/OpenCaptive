@@ -1,5 +1,25 @@
 # OpenCaptive Release Notes
 
+## v1.1.269 (2026-12-20)
+
+### Added
+
+- Exercise facing iris controls with Alt number keys.
+
+### Changed
+
+- Preserve valid saves when an iris closes beneath the party.
+- Enable assertions in every test target and correct computer pointer boundary tests.
+- Improve native save slot selection and dungeon placement map handling.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some generated interior and return routes remain unverified.
+
 ## v1.1.268 (2026-12-19)
 
 ### Added
