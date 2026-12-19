@@ -1,6 +1,6 @@
 # OpenCaptive
 
-**Current release: v1.1.231**
+**Current release: v1.1.232**
 
 A modern C/SDL3 reimplementation of **Captive** (1990) and **Liberation: Captive 2** (1993) by Antony Crowther, published by Mindscape.
 
@@ -43,6 +43,8 @@ pan step. Use the arrow keys to refine the position and keypad 1/3 to zoom.
 Drag with the left mouse button to pan in four-pixel steps. Dragging is a
 native convenience whose original-runtime behavior has not been verified.
 The mouse wheel also zooms when the pointer is over the native map.
+At maximum zoom, the native point hint marks an exact landing target with
+LAND TARGET. Orbit and the selected flight route are still required to land.
 Press Tab or Shift+Tab to cycle through discovered landing points. This native
 convenience zooms to a selectable point. During probe selection, Tab still
 cycles the carried probes.

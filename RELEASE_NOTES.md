@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.232 (2026-12-19)
+
+### Added
+
+- Show a landing-target hint at the exact scale-zero cursor position.
+
+### Changed
+
+- Verify target hints against the landing hit test across authenticated routes.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- The hint is a native convenience and does not replace the orbit landing gate.
+- Original game data is excluded from packages.
+
 ## v1.1.231 (2026-12-19)
 
 ### Added

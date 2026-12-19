@@ -2261,6 +2261,13 @@ typedef enum {
     CAPTIVE_LAND_RESERVED_LOCKED
 } CaptiveLandingStatus;
 
+/* The LAND hint and the orbit gate must use the same scale-zero hit test. */
+static bool captive_holamap_landing_target(const Holamap *map, uint16_t index) {
+    uint16_t landing;
+    return map && map->navigation.scale == 0u &&
+        holamap_landing_target_under_cursor(map, &landing) && landing == index;
+}
+
 static CaptiveLandingStatus captive_native_landing_status(
     const GameState *gs, uint16_t *landing_index,
     CaptiveNavigationGmHandoff *handoff) {
@@ -9433,6 +9440,12 @@ static bool captive_native_additional_route_check(
     if (!holamap_landing_target_under_cursor(&focused, &focused_index) ||
         focused_index != index)
         return captive_route_check_failure(index, "focused marker lost on zoom");
+    if (!captive_holamap_landing_target(&focused, index))
+        return captive_route_check_failure(index, "landing target hint unavailable");
+    Holamap coarse_hint = focused;
+    holamap_zoom_out(&coarse_hint);
+    if (captive_holamap_landing_target(&coarse_hint, index))
+        return captive_route_check_failure(index, "landing hint at incorrect scale");
     for (unsigned i = 0; i < 8u; ++i)
         holamap_apply_navigation_action(&captive_holamap, CAPTIVE_NAV_ACTION_ZOOM_IN);
     if (!captive_check_pan_to(&captive_holamap, 72 - point.x, 56 - point.y))
@@ -10652,10 +10665,13 @@ static void captive_password_render(uint32_t *fb, int w, int h) {
 
 static void captive_draw_native_route_hint(uint32_t *fb) {
     uint16_t index;
-    char text[48];
-    if (holamap_route_point_under_cursor(&captive_holamap, &index))
-        snprintf(text, sizeof(text), _("Point %u"), (unsigned)index);
-    else
+    char text[64];
+    if (holamap_route_point_under_cursor(&captive_holamap, &index)) {
+        if (captive_holamap_landing_target(&captive_holamap, index))
+            snprintf(text, sizeof(text), _("Point %u - LAND TARGET"), (unsigned)index);
+        else
+            snprintf(text, sizeof(text), _("Point %u"), (unsigned)index);
+    } else
         snprintf(text, sizeof(text), "%s", _("No point at cursor"));
     draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
                      160, 130, text, 0xffffff44u, 1);
