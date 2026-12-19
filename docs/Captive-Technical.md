@@ -4415,3 +4415,11 @@ the idle result or verifies a save round trip after reentry. Use
 `--check-automatic-edge` to require this observation in the audit.
 The natural reentry audit includes this check. A dispatchable clock is
 still required to demonstrate natural reentry on a real route.
+
+### Combined placement recovery
+
+FIND checks party swaps together with facing changes and a guarded step
+when the simpler recovery attempts fail. Each candidate is previewed on
+a copy and must pass the complete next-tick check. The normal paused-step
+input commits the accepted movement. Some audited routes still stop at
+placement boundaries and require further investigation.

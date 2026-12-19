@@ -2993,6 +2993,40 @@ static bool captive_find_paused_door_recovery(const GameState *gs,
     return found;
 }
 
+/* A placement can require both a different party order and a step. Search
+ * on copies, then apply only a combination whose next tick succeeds. */
+static bool captive_recover_placement_swap_step(GameState *gs,
+    const CreatureList *actors, Automap *map) {
+    if (!gs || !actors || gs->mode != STATE_PAUSE || !gs->paused ||
+        !captive_placement_pause() || gs->move_cooldown) return false;
+    GameState *probe = malloc(sizeof(*probe)), *original = malloc(sizeof(*original));
+    if (!probe || !original) { free(probe); free(original); return false; }
+    *original = *gs;
+    static const int turns[] = {0, 1, -1, 2};
+    static const SDL_Keycode keys[] = {SDLK_W, SDLK_S, SDLK_Q, SDLK_E};
+    bool found = false;
+    for (unsigned t = 0u; t < 4u && !found; ++t) {
+        for (int a = 0; a < 4 && !found; ++a) {
+            for (int b = a + 1; b < 4 && !found; ++b) {
+                *probe = *original;
+                if (!game_state_turn_party(probe, turns[t]) ||
+                    !droid_ui_swap_party_slots(probe, a, b)) continue;
+                for (unsigned k = 0u; k < 4u && !found; ++k) {
+                    if (!captive_preview_placement_step(probe, actors, captive_dungeon_bridge,
+                                                        keys[k])) continue;
+                    *gs = *probe;
+                    if (captive_step_paused_placement(gs, actors, map, keys[k]))
+                        found = true;
+                    else
+                        *gs = *original;
+                }
+            }
+        }
+    }
+    free(probe); free(original);
+    return found;
+}
+
 /* R may also take one normal movement step when turns and swaps cannot
  * unblock the tick. The guarded step performs its own complete-tick preview. */
 static bool captive_run_paused_recovery(GameState *gs, const CreatureList *actors, Automap *map) {
@@ -3010,6 +3044,7 @@ static bool captive_run_paused_recovery(GameState *gs, const CreatureList *actor
     static const SDL_Keycode keys[] = {SDLK_W, SDLK_S, SDLK_Q, SDLK_E};
     for (unsigned i = 0u; i < 4u; ++i)
         if (captive_step_paused_placement(gs, actors, map, keys[i])) return true;
+    if (captive_recover_placement_swap_step(gs, actors, map)) return true;
     int turn = 0;
     if (!captive_find_paused_door_recovery(gs, actors, &turn)) return false;
     int direction = turn < 0 ? -1 : 1;
@@ -7972,7 +8007,16 @@ static bool captive_audit_recover_adjustment(GameState *walk, CreatureList *acto
     captive_stop_runtime_at(CAPTIVE_PAUSE_PLACEMENT);
     *probe = *walk; *moving = *actors; *local = *bridge;
     probe->mode = STATE_PAUSE; probe->paused = true;
-    if (captive_find_paused_recovery(probe, moving)) {
+    bool recovered = captive_find_paused_recovery(probe, moving);
+    if (!recovered) {
+        CreatureList saved_actors = creatures;
+        PuzzleList saved_puzzles = puzzles;
+        creatures = *moving;
+        recovered = captive_recover_placement_swap_step(probe, moving, NULL);
+        creatures = saved_actors;
+        puzzles = saved_puzzles;
+    }
+    if (recovered) {
         probe->mode = STATE_GAME; probe->paused = false;
         if (captive_native_transition_tick(probe, local, moving, &event,
                 captive_runtime_module[scratch], &frame, &failed) == CAPTIVE_BRIDGE_DONE) {

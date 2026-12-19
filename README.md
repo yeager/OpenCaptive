@@ -1,6 +1,6 @@
 # OpenCaptive
 
-**Current release: v1.1.232**
+**Current release: v1.1.233**
 
 A modern C/SDL3 reimplementation of **Captive** (1990) and **Liberation: Captive 2** (1993) by Antony Crowther, published by Mindscape.
 
@@ -120,6 +120,7 @@ tick before resuming. Swapping can change which active slots match a
 placement selector. It does not guarantee that the placement can continue.
 Press R or select FIND to retry in place when the next tick is clear.
 Otherwise it searches turns and party swaps, then tries a guarded step.
+FIND can also combine a party swap with a turn and a guarded step.
 If needed, it also searches for a door that can be opened after turning.
 Opening must allow a complete tick or a guarded step and tick. A verified
 recovery resumes play.

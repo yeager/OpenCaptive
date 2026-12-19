@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.233 (2026-12-19)
+
+### Added
+
+- Search combined party swaps and guarded steps during placement recovery.
+
+### Changed
+
+- Include the combined recovery in the local placement audit.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some sampled routes still stop at placement boundaries.
+- Original game data is excluded from packages.
+
 ## v1.1.232 (2026-12-19)
 
 ### Added
