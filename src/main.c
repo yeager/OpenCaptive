@@ -14238,11 +14238,42 @@ int main(int argc, char *argv[]) {
                     captive_pause_retry_checked = false;
                     captive_pause_retry_mask = 0u;
                 }
+                if (turn_ok) {
+                    /* Exercise a successful step on a disposable session. The
+                     * ordinary input handler uses the global actor and puzzle
+                     * lists, so restore those after each attempt. */
+                    CreatureList *saved_actors = malloc(sizeof(*saved_actors));
+                    PuzzleList *saved_puzzles = malloc(sizeof(*saved_puzzles));
+                    turn_ok = saved_actors && saved_puzzles;
+                    bool stepped = false;
+                    if (turn_ok) {
+                        *saved_actors = creatures;
+                        *saved_puzzles = puzzles;
+                        const SDL_Keycode keys[] = {SDLK_W, SDLK_S, SDLK_Q, SDLK_E};
+                        for (unsigned i = 0u; i < 4u && !stepped; ++i) {
+                            *turned = gs;
+                            turned->move_cooldown = 0u;
+                            stepped = captive_step_paused_marker(turned, &creatures, NULL, keys[i]);
+                            if (stepped)
+                                turn_ok = turned->mode == STATE_GAME && !turned->paused &&
+                                    (turned->party_x != gs.party_x || turned->party_y != gs.party_y);
+                            creatures = *saved_actors;
+                            puzzles = *saved_puzzles;
+                        }
+                        turn_ok = turn_ok && stepped;
+                    }
+                    free(saved_actors); free(saved_puzzles);
+                    captive_event_pause = true;
+                    captive_event_pause_position = CAPTIVE_PAUSE_PLACEMENT;
+                    captive_pause_placement_offset = 24u;
+                    captive_pause_placement_reason = CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER;
+                }
                 free(turned);
                 if (!turn_ok) {
                     fprintf(stderr, "Marker pause turn controls failed\n");
                     running = false; exit_status = 1; break;
                 }
+                printf("Marker pause movement and controls verified\n");
                 captive_stop_runtime_at(CAPTIVE_PAUSE_RUNTIME_FAILURE);
                 const SDL_Keycode retry[] = {SDLK_ESCAPE, SDLK_RETURN};
                 pushed = captive_flow_push_keys(retry, 2u);
