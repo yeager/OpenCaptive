@@ -44,6 +44,8 @@ def main():
                         help="require a sustained live walk through the generated landing map")
     parser.add_argument("--check-return", action="store_true",
                         help="also require a live phase-three return walk after setup")
+    parser.add_argument("--check-placement-recovery", action="store_true",
+                        help="try verified recovery steps during interior and return walks")
     parser.add_argument("--check-reentry", action="store_true",
                         help="require GM reentry from the walked edge without changing the clock")
     parser.add_argument("--explain-setup", action="store_true",
@@ -68,6 +70,9 @@ def main():
     if args.check_every_step:
         args.check_setup = True
         args.check_saves = True
+    if args.check_placement_recovery:
+        args.check_interior = True
+        args.check_return = True
     if args.check_reentry:
         args.check_return = True
     if args.check_return:
@@ -149,6 +154,8 @@ def audit_seed(args, seed):
         env["OPEN_CAPTIVE_VERIFY_EVERY_STEP_SAVE"] = "1"
     if args.explain_setup:
         env["OPEN_CAPTIVE_TRACE_SETUP_WAIT"] = "1"
+    if args.check_placement_recovery:
+        env["OPEN_CAPTIVE_VERIFY_PLACEMENT_RECOVERY"] = "1"
     if args.compare_static_original:
         env["OPEN_CAPTIVE_LANDING_PARAMETERS"] = "1"
     if args.check_return:
@@ -181,6 +188,8 @@ def audit_seed(args, seed):
     live_placement_snapshots = {}
     placement_selections = {}
     marker_retry_directions = {}
+    interior_recoveries = {}
+    return_recoveries = {}
     placement_recovery_controls = {}
     actor_waits = {}
     occupied_goals = {}
@@ -214,6 +223,13 @@ def audit_seed(args, seed):
                 emit(f"Route {index}: audit could not run ({type(error).__name__})")
                 return 2, report, {"seed": seed, "status": 2, "error": "audit could not run"}
             lines = run.stdout.splitlines()
+            if args.check_placement_recovery:
+                for line in lines:
+                    recovery = re.fullmatch(
+                        rf"Native point {index} (interior|return) recovery steps verified \((\d+) steps\)", line)
+                    if recovery:
+                        target = interior_recoveries if recovery[1] == "interior" else return_recoveries
+                        target[index] = int(recovery[2])
             if args.check_interior and any(re.fullmatch(
                 rf"Native point {index} interior walk verified \([1-9]\d* steps, \d+ attempts\)", line)
                 for line in lines):
@@ -437,7 +453,7 @@ def audit_seed(args, seed):
                 reason = ("live setup goal occupied" if
                           (wait["x"], wait["y"]) == (wait["goal_x"], wait["goal_y"])
                           else "live setup path occupied")
-            elif args.check_setup and any(
+            elif args.check_setup and run.returncode != 0 and any(
                 line.startswith("Native live walk stopped at (") and
                 re.search(r"result(?:=| )1(?:\s|$)", line)
                 for line in lines):
@@ -559,6 +575,7 @@ def audit_seed(args, seed):
     if args.check_interior:
         summary["live_interior"] = interior_walks
         continuous = set(setup_walks) & set(verified_handoffs) & set(interior_walks)
+        continuous.difference_update(interior_recoveries)
         summary["continuous_setup_interior"] = sorted(continuous)
     if args.explain_setup:
         summary["setup_waits"] = setup_waits
@@ -576,13 +593,16 @@ def audit_seed(args, seed):
         summary["direct_return"] = direct_returns
         summary["boundary_recovery"] = boundary_recoveries
         summary["failed_edge_roundtrips"] = failed_edge_roundtrips
+    if args.check_placement_recovery:
+        summary["interior_recovery_steps"] = interior_recoveries
+        summary["return_recovery_steps"] = return_recoveries
     if args.check_reentry:
         summary["reentry_checkpoints"] = reentry_checkpoints
         summary["simulated_reentry_clocks"] = simulated_reentry_clocks
         summary["walked_return_clock_phases"] = walked_return_clock_phases
         if args.check_interior:
             summary["continuous_reentry"] = sorted(continuous & (set(return_walks) | set(direct_returns)) &
-                set(boundary_recoveries) & set(reentry_checkpoints))
+                set(boundary_recoveries) & set(reentry_checkpoints) - set(return_recoveries))
     return status, report, summary
 
 

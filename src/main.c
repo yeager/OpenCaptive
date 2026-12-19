@@ -7348,6 +7348,75 @@ static bool captive_check_replan(const GameState *walk, const CreatureList *acto
     return found;
 }
 
+/* Opt-in audit of a real recovery input. Keep the strict walk unchanged
+ * unless the caller explicitly requests recovery. No puzzle mutations are
+ * accepted here because the audit owns a separate puzzle list. */
+static bool captive_audit_recover_step(GameState *walk, CreatureList *actors,
+    CaptiveDungeonBridge *bridge, int goal) {
+    const size_t scratch = 0x0E3Fu * 16u + 0xA16Cu;
+    if (!getenv("OPEN_CAPTIVE_VERIFY_PLACEMENT_RECOVERY") || !walk || !actors || !bridge ||
+        !captive_runtime_module || scratch >= captive_runtime_module_size) return false;
+    GameState *probe = malloc(sizeof(*probe));
+    CreatureList *moving = malloc(sizeof(*moving)), *saved_actors = malloc(sizeof(*saved_actors));
+    PuzzleList *saved_puzzles = malloc(sizeof(*saved_puzzles));
+    CaptiveDungeonBridge *local = malloc(sizeof(*local));
+    if (!probe || !moving || !saved_actors || !saved_puzzles || !local) {
+        free(probe); free(moving); free(saved_actors); free(saved_puzzles); free(local);
+        return false;
+    }
+    *probe = *walk; *moving = *actors; *local = *bridge;
+    CaptiveDungeonRuntimeStep event = {0};
+    uint16_t frame = 0u;
+    bool failed = false, ok = false;
+    CaptiveDungeonBridgeResult result = captive_native_transition_tick(probe, local, moving,
+        &event, captive_runtime_module[scratch], &frame, &failed);
+    if (result == CAPTIVE_BRIDGE_EVENT && event.placement_deferred) {
+        static const SDL_Keycode keys[] = {SDLK_W, SDLK_S, SDLK_Q, SDLK_E};
+        *saved_actors = creatures;
+        *saved_puzzles = puzzles;
+        for (unsigned i = 0u; i < 4u && !ok; ++i) {
+            if (!captive_preview_placement_step(walk, actors, bridge, keys[i])) continue;
+            *probe = *walk;
+            probe->mode = STATE_GAME; probe->paused = false; probe->move_cooldown = 0u;
+            creatures = *actors; puzzles = *saved_puzzles;
+            SDL_Event input = {0};
+            input.type = SDL_EVENT_KEY_DOWN; input.key.key = keys[i];
+            game_handle_input(probe, &input, NULL);
+            *moving = creatures; *local = *bridge;
+            bool unchanged = !memcmp(&puzzles, saved_puzzles, sizeof(puzzles));
+            if (unchanged && probe->mode == STATE_GAME &&
+                (probe->party_x != walk->party_x || probe->party_y != walk->party_y) &&
+                !game_state_captive_setup_pending(probe) &&
+                captive_native_transition_tick(probe, local, moving, &event,
+                    captive_runtime_module[scratch], &frame, &failed) == CAPTIVE_BRIDGE_DONE) {
+                int path[MAP_WIDTH * MAP_HEIGHT];
+                unsigned length = 0u;
+                game_state_tick_move_cooldown(probe);
+                bool reachable = false;
+                for (unsigned wait = 0u; wait <= 256u; ++wait) {
+                    reachable = captive_check_replan(probe, moving, goal, path, &length, true);
+                    for (unsigned j = 0u; reachable && j < length; ++j)
+                        if (path[j] == probe->captive_setup_y * MAP_WIDTH + probe->captive_setup_x)
+                            reachable = false;
+                    if (reachable || wait == 256u ||
+                        !captive_replay_setup_wait(probe, local, moving, 1u)) break;
+                    game_state_tick_move_cooldown(probe);
+                }
+                if (getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT"))
+                    fprintf(stderr, "Recovery candidate input=%u position=(%d,%d) reachable=%u\n",
+                            i, probe->party_x, probe->party_y, (unsigned)reachable);
+                if (reachable) {
+                    *walk = *probe; *actors = *moving; *bridge = *local;
+                    ok = true;
+                }
+            }
+        }
+        creatures = *saved_actors; puzzles = *saved_puzzles;
+    }
+    free(probe); free(moving); free(saved_actors); free(saved_puzzles); free(local);
+    return ok;
+}
+
 /* Exercise a sustained walk in the generated interior with the live tick
  * bridge. Select a reachable waypoint without changing the map or party. */
 static bool captive_check_interior_walk_impl(const GameState *gs, const CreatureList *actors,
@@ -7479,7 +7548,7 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
     }
     *walk = *gs;
     *moving = *actors;
-    unsigned steps = 0u, attempts = 0u, wait_ticks = 0u, step_saves = 0u, openings = 0u;
+    unsigned steps = 0u, attempts = 0u, wait_ticks = 0u, step_saves = 0u, openings = 0u, recoveries = 0u;
     bool every_step_save = getenv("OPEN_CAPTIVE_VERIFY_EVERY_STEP_SAVE") != NULL;
     const char *save_dir = getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR");
     if (every_step_save && (!save_dir || !save_dir[0])) {
@@ -7499,14 +7568,26 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
             bool available = captive_check_replan(walk, moving, goal, path, &length, true) && length;
             /* A moving occupant can temporarily seal the only approach. */
             while (!available && wait_ticks < 256u) {
-                if (!captive_replay_setup_wait(walk, bridge, moving, 1u)) break;
+                if (!captive_replay_setup_wait(walk, bridge, moving, 1u)) {
+                    if (!captive_audit_recover_step(walk, moving, bridge, goal)) break;
+                    ++steps; ++recoveries;
+                    if (every_step_save) {
+                        ok = captive_route_check_save_roundtrip(walk, moving, level_puzzles,
+                                                                gs->captive_route_index);
+                        if (!ok) break;
+                        ++step_saves;
+                    }
+                    available = captive_check_replan(walk, moving, goal, path, &length, true) && length;
+                    break;
+                }
                 ++wait_ticks;
                 available = captive_check_replan(walk, moving, goal, path, &length, true) && length;
             }
-            if (!available) {
+            if (!ok || (!available && walk->party_y * MAP_WIDTH + walk->party_x != goal)) {
                 ok = false;
                 break;
             }
+            if (walk->party_y * MAP_WIDTH + walk->party_x == goal) break;
         }
         if (!length) {
             ok = false;
@@ -7530,6 +7611,19 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
         if (!game_state_can_move_party(walk, sx, sy)) { ok = false; break; }
         if (!captive_check_native_step(walk, next % MAP_WIDTH - old_x,
                 next / MAP_WIDTH - old_y, bridge, moving)) {
+            if (walk->party_x == old_x && walk->party_y == old_y &&
+                captive_audit_recover_step(walk, moving, bridge, goal)) {
+                ++steps; ++recoveries;
+                if (every_step_save) {
+                    ok = captive_route_check_save_roundtrip(walk, moving, level_puzzles,
+                                                            gs->captive_route_index);
+                    if (!ok) break;
+                    ++step_saves;
+                }
+                ok = captive_check_replan(walk, moving, goal, path, &length, true);
+                continue;
+            }
+
             if (attempts <= 4u || attempts == 128u)
                 fprintf(stderr, "Native interior step blocked: from=(%d,%d) via=(%d,%d) "
                         "mode=%d cooldown=%u power=%u tick=%u\n", old_x, old_y,
@@ -7565,6 +7659,9 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
     if (ok) {
         printf("Native point %u interior walk verified (%u steps, %u attempts)\n",
                gs->captive_route_index, steps, attempts);
+        if (recoveries)
+            printf("Native point %u interior recovery steps verified (%u steps)\n",
+                   gs->captive_route_index, recoveries);
         if (openings)
             printf("Native point %u interior openings verified (%u openings)\n",
                    gs->captive_route_index, openings);
@@ -7790,6 +7887,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                         (unsigned)walk->captive_runtime.navigation_dirty);
         }
     }
+    unsigned return_recoveries = 0u;
     unsigned return_attempts = 0u;
     while (ok && length && return_attempts++ < MAP_WIDTH * MAP_HEIGHT) {
         int pos = path[--length];
@@ -7813,6 +7911,18 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                 fprintf(stderr, "Native point %u return step %u save failed\n",
                         gs->captive_route_index, steps);
             }
+        }
+        if (!ok && !save_failed && live &&
+            captive_audit_recover_step(walk, moving, bridge, goal)) {
+            ++steps; ++return_recoveries;
+            if (every_step_save) {
+                ok = captive_route_check_save_roundtrip(walk, moving, puzzles,
+                                                       gs->captive_route_index);
+                if (!ok) { save_failed = true; break; }
+                ++return_saves;
+            }
+            ok = captive_check_replan(walk, moving, goal, path, &length, true);
+            continue;
         }
         /* The live scan can change a cell after the static path was built.
          * Replan from the actual state when that step is no longer possible. */
@@ -7843,6 +7953,9 @@ static bool captive_check_phase_three_edge(const GameState *gs,
             captive_route_check_save_roundtrip(walk, actors, puzzles, 1u);
         if (!ok) fprintf(stderr, "Return edge state: x=%d y=%d dirty=%u ready=%d\n",
                          walk->party_x, walk->party_y, dirty, game_state_captive_return_ready(walk));
+        if (ok && return_recoveries)
+            printf("Native point %u return recovery steps verified (%u steps)\n",
+                   gs->captive_route_index, return_recoveries);
         if (ok) {
             /* Restoring an edge checkpoint must preserve whether the
              * interaction occurred. Isolate the presentation globals. */

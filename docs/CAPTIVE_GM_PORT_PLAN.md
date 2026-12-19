@@ -2815,3 +2815,15 @@ check exercises a synthetic adjacent door on a disposable session.
 Placement-pause views are refreshed after turning or opening a door.
 An immediate F5 in the same event batch also refreshes the view before
 writing the save thumbnail.
+
+The optional `--check-placement-recovery` landing audit attempts a verified
+ordinary step when an interior or return walk encounters a placement stop.
+It checks the next tick, replans toward the original goal and may wait up
+to 256 ticks for a path. Recovery counts are reported separately. Use
+`--check-every-step` to check saves for recovered steps too. Setup stops
+are still reported as failures. A recovered walk does not count as an
+uninterrupted interior or reentry checkpoint.
+
+With seeds 0, 2, 22 and 73, this mode passed 30 of 40 marked routes through
+setup, interior and return with per-step saves. Seed 2 route 46 required
+six return recovery steps. The remaining ten routes are unresolved.
