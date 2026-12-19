@@ -4045,6 +4045,8 @@ static const char *captive_blocked_passage_notice(const GameState *gs) {
 /* Stage the new map and its runtime before replacing any live state.
  * This also permits retrying a failed handoff while standing on the target. */
 static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *creatures);
+static void captive_update_landing_recovery(GameState *gs,
+    const CreatureList *actors, bool orbit_available);
 static bool captive_native_advance_setup(GameState *gs, CreatureList *actors,
                                         PuzzleList *level_puzzles, Automap *map) {
     if (!gs || !actors || !level_puzzles || captive_live_session_active ||
@@ -4069,6 +4071,9 @@ static bool captive_native_advance_setup(GameState *gs, CreatureList *actors,
         ++captive_input_reset_generation;
         puzzle_init(level_puzzles);
         if (map) automap_restore_captive(map, gs);
+        /* Recovery belongs to the new map, including when a handoff happens
+         * through Enter or a relocation instead of the movement handler. */
+        captive_update_landing_recovery(gs, actors, captive_native_landing_orbit_available(gs));
         if (gs->captive_gm_cx == 0u && !captive_native_landing_has_exit(gs, actors))
             captive_show_notice(captive_blocked_passage_notice(gs), 0xFFFFFF44);
     }
@@ -9778,8 +9783,14 @@ static bool captive_check_first_base_walk(const GameState *gs,
                         free(invalid);
                     }
                     *next = *walk;
+                    /* Simulate recovery left over from the previous map. */
+                    captive_edge_recovery = true;
+                    captive_isolated_landing = true;
+                    captive_isolated_seed = UINT32_MAX;
                     ok = ok && captive_native_advance_setup(next, &next_actors, &next_puzzles, NULL) &&
                         captive_input_reset_generation == input_generation + 1u &&
+                        !captive_edge_recovery &&
+                        (!captive_isolated_landing || captive_isolated_seed == next->mission_seed) &&
                         next->captive_gm_cx == 0u &&
                         next->captive_route_index == walk->captive_route_index &&
                         captive_route_check_save_roundtrip(next, &next_actors, &next_puzzles, 1u) &&
