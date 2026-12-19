@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.230 (2026-12-19)
+
+### Added
+
+- Audit automatic edge dispatch from walked landing checkpoints.
+
+### Changed
+
+- Check automatic dispatch and save continuity on disposable route states.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Natural reentry remains unverified on sampled routes.
+- Original game data is excluded from packages.
+
 ## v1.1.229 (2026-12-19)
 
 ### Added

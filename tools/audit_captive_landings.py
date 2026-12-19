@@ -50,6 +50,8 @@ def main():
                         help="require GM reentry from the walked edge without changing the clock")
     parser.add_argument("--check-natural-reentry", action="store_true",
                         help="try a real adjacent map transition during the return walk and require its live clock")
+    parser.add_argument("--check-automatic-edge", action="store_true",
+                        help="require the walked edge to pass the automatic dispatcher without a key press")
     parser.add_argument("--explain-setup", action="store_true",
                         help="report raw cell-code counts at unreachable setup boundaries")
     parser.add_argument("--compare-static-original", nargs=3, type=Path,
@@ -75,10 +77,13 @@ def main():
     if args.check_placement_recovery:
         args.check_interior = True
         args.check_return = True
+    if args.check_automatic_edge:
+        args.check_return = True
     if args.check_natural_reentry:
         args.check_reentry = True
         args.check_interior = True
         args.check_placement_recovery = True
+        args.check_automatic_edge = True
     if args.check_reentry:
         args.check_return = True
     if args.check_return:
@@ -226,6 +231,7 @@ def audit_seed(args, seed):
     boundary_recoveries = []
     reentry_checkpoints = []
     simulated_reentry_clocks = []
+    automatic_edges = {}
     walked_return_clock_phases = {}
     failed_edge_roundtrips = []
     boundaries = []
@@ -308,6 +314,16 @@ def audit_seed(args, seed):
                 direct_returns.append(index)
             if args.check_return and f"Native point {index} boundary recovery: passed" in lines:
                 boundary_recoveries.append(index)
+            if args.check_automatic_edge:
+                # The route checker may run the walk twice. Keep the final
+                # observation and require both observations to agree.
+                observations = [tuple(map(int, match.groups())) for line in lines
+                    if (match := re.fullmatch(
+                        rf"Native point {index} automatic edge dispatch: phase=(\d+) reentered=([01])",
+                        line))]
+                if observations and len(set(observations)) == 1:
+                    phase, entered = observations[0]
+                    automatic_edges[index] = {"phase": phase, "reentered": bool(entered)}
             if args.check_reentry:
                 for line in lines:
                     phase = re.fullmatch(rf"Native point {index} walked return clock phase (\d+)", line)
@@ -565,6 +581,11 @@ def audit_seed(args, seed):
                         reason = "return per-step save continuity not verified"
                     elif index not in boundary_recoveries:
                         reason = "boundary recovery not verified"
+                    elif args.check_automatic_edge and index not in automatic_edges:
+                        reason = "automatic edge dispatch not verified"
+                    elif (args.check_automatic_edge and automatic_edges[index]["phase"] >= 2
+                          and not automatic_edges[index]["reentered"]):
+                        reason = "dispatchable automatic edge did not reenter"
                     elif args.check_reentry and index not in reentry_checkpoints:
                         reason = ("walked reentry required a simulated clock"
                                   if index in simulated_reentry_clocks
@@ -658,6 +679,8 @@ def audit_seed(args, seed):
         summary["direct_return"] = direct_returns
         summary["boundary_recovery"] = boundary_recoveries
         summary["failed_edge_roundtrips"] = failed_edge_roundtrips
+    if args.check_automatic_edge:
+        summary["automatic_edges"] = automatic_edges
     if args.check_placement_recovery:
         summary["interior_recovery_steps"] = interior_recoveries
         summary["return_recovery_steps"] = return_recoveries

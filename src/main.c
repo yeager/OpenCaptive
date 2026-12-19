@@ -5034,6 +5034,55 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
     return ok;
 }
 
+/* Exercise the same automatic dispatcher used in play on the walked
+ * checkpoint. Keep the original walk available for recovery checks. */
+static bool captive_check_walked_auto_edge(const GameState *walk,
+    const CreatureList *actors, const PuzzleList *level_puzzles) {
+    GameState *probe = malloc(sizeof(*probe));
+    CreatureList *moving = malloc(sizeof(*moving));
+    PuzzleList *local_puzzles = malloc(sizeof(*local_puzzles));
+    CaptiveDungeonBridge *bridge_before = captive_dungeon_bridge
+        ? malloc(sizeof(*bridge_before)) : NULL;
+    if (!probe || !moving || !local_puzzles || (captive_dungeon_bridge && !bridge_before)) {
+        free(probe); free(moving); free(local_puzzles); free(bridge_before);
+        return false;
+    }
+    if (bridge_before) *bridge_before = *captive_dungeon_bridge;
+    Holamap saved_map = captive_holamap;
+    bool saved_landing = captive_isolated_landing;
+    bool saved_orbit = captive_isolated_orbit_available;
+    bool saved_edge = captive_edge_recovery;
+    uint64_t generation = captive_input_reset_generation;
+    *probe = *walk; *moving = *actors; *local_puzzles = *level_puzzles;
+    SDL_Event turn = {0};
+    turn.type = SDL_EVENT_KEY_DOWN;
+    turn.key.key = SDLK_D;
+    for (unsigned i = 0u; probe->party_dir != DIR_NORTH && i < 4u; ++i)
+        game_handle_input(probe, &turn, NULL);
+    uint16_t phase = probe->captive_runtime.return_clock.phase;
+    uint16_t counter = probe->captive_runtime.special_counter;
+    bool reentered = false;
+    bool ok = probe->party_dir == DIR_NORTH &&
+        captive_native_dispatch_frame(probe, moving, local_puzzles, NULL, &reentered);
+    if (ok && reentered)
+        ok = probe->captive_gm_cx == 2u &&
+            captive_route_check_save_roundtrip(probe, moving, local_puzzles,
+                                               probe->captive_route_index);
+    else if (ok && !counter)
+        ok = phase <= 1u && probe->captive_runtime.navigation_dirty == 0u;
+    if (ok)
+        printf("Native point %u automatic edge dispatch: phase=%u reentered=%u\n",
+               walk->captive_route_index, phase, (unsigned)reentered);
+    if (bridge_before) *captive_dungeon_bridge = *bridge_before;
+    captive_holamap = saved_map;
+    captive_isolated_landing = saved_landing;
+    captive_isolated_orbit_available = saved_orbit;
+    captive_edge_recovery = saved_edge;
+    captive_input_reset_generation = generation;
+    free(bridge_before); free(local_puzzles); free(moving); free(probe);
+    return ok;
+}
+
 static bool captive_check_phase_three_edge(const GameState *gs,
     const CreatureList *actors, const PuzzleList *puzzles);
 static bool captive_check_interior_walk(const GameState *gs, const CreatureList *actors,
@@ -8627,6 +8676,8 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         }
     }
     if (length || return_attempts >= MAP_WIDTH * MAP_HEIGHT) ok = false;
+    if (ok && live)
+        ok = captive_check_walked_auto_edge(walk, moving, puzzles);
     if (ok && live && getenv("OPEN_CAPTIVE_VERIFY_NATURAL_REENTRY")) {
         /* Let the actual transition advance before marking the edge.
          * Never manufacture a dispatchable clock for this audit. */

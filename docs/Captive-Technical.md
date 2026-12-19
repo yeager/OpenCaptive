@@ -4408,3 +4408,10 @@ The native world tick now runs the same check before dispatching the return.
 The boundary diagnostic checks both an idle clock and a dispatchable clock
 on disposable states. A naturally reached dispatchable clock remains
 unverified on the sampled landing routes.
+
+The landing route checker also exercises the automatic dispatcher on a
+copy of the walked checkpoint, facing north through normal input. It checks
+the idle result or verifies a save round trip after reentry. Use
+`--check-automatic-edge` to require this observation in the audit.
+The natural reentry audit includes this check. A dispatchable clock is
+still required to demonstrate natural reentry on a real route.
