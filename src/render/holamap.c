@@ -377,6 +377,24 @@ bool holamap_landing_label(const Holamap *hm, char name[16],
     return true;
 }
 
+bool holamap_target_label(const Holamap *hm, HolamapTargetLabel *label) {
+    uint16_t index;
+    if (!label || !holamap_route_point_under_cursor(hm, &index)) return false;
+    HolamapTargetLabel result = {0};
+    if (!index) {
+        /* D5E8 selects the station label for the reserved point. */
+        result.kind = HOLAMAP_TARGET_STATION;
+    } else {
+        if (!holamap_landing_label(hm, result.name, &result.level, &result.has_level))
+            return false;
+        /* D5EC switches to the moon prefix after the first 50 points. */
+        result.kind = index <= CAPTIVE_NAVIGATION_POINT_A_COUNT
+            ? HOLAMAP_TARGET_PLANET : HOLAMAP_TARGET_MOON;
+    }
+    *label = result;
+    return true;
+}
+
 /* Panning changes each offset by four. Keep a focused view on that same
  * input lattice so subsequent keyboard movement can reach nearby cells. */
 static uint16_t holamap_nearest_pan_offset(uint16_t current, int32_t target) {

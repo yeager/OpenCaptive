@@ -136,6 +136,19 @@ bool holamap_landing_target_under_cursor(const Holamap *hm,
  * A previously visited point has no LAND-LEV label in the original panel. */
 bool holamap_landing_label(const Holamap *hm, char name[16],
                             uint8_t *level, bool *has_level);
+typedef enum {
+    HOLAMAP_TARGET_PLANET,
+    HOLAMAP_TARGET_MOON,
+    HOLAMAP_TARGET_STATION
+} HolamapTargetKind;
+typedef struct {
+    HolamapTargetKind kind;
+    char name[16];
+    uint8_t level;
+    bool has_level;
+} HolamapTargetLabel;
+/* Resolve the same target used by CAPPO's planet, moon and station panel. */
+bool holamap_target_label(const Holamap *hm, HolamapTargetLabel *label);
 /* Resolve the selected marker into CAPPO's surface and GM handoff words. */
 bool holamap_landing_handoff_under_cursor(
     const Holamap *hm, uint16_t *point_index,

@@ -4458,3 +4458,11 @@ when the party marker replaced an unmarked cell. The actor must resolve
 to its authenticated group and instance. Legacy saves and overlaps
 with a marked underlay remain rejected. The save/load test exercises
 the round trip and rejects a missing group binding.
+
+### Selected navigation target labels
+
+CAPPO D5E8/D5EC chooses the station for the reserved point, the planet
+prefix for points 1–50, and the moon prefix for points 51–150. The
+native target hint now follows that classification and retains the
+generated name and optional landing level. Its placement and typography
+remain native interface hints.

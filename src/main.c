@@ -10597,22 +10597,24 @@ static bool captive_navigation_panel_layout_check(void) {
            pixels[107 * CAPTIVE_ORIGINAL_WIDTH + 269] == 0xffffff44u;
 }
 
-static bool captive_selected_planet_detail(char *detail, size_t size) {
-    char planet[16];
-    uint8_t level;
-    bool has_level;
-    if (!detail || !size ||
-        !holamap_landing_label(&captive_holamap, planet, &level, &has_level)) return false;
-    if (has_level)
-        snprintf(detail, size, "PLANET %s  LAND-LEV%u", planet, (unsigned)level);
+static bool captive_selected_target_detail(char *detail, size_t size) {
+    HolamapTargetLabel target;
+    if (!detail || !size || !holamap_target_label(&captive_holamap, &target)) return false;
+    if (target.kind == HOLAMAP_TARGET_STATION)
+        snprintf(detail, size, "SPACE-STATION");
+    else if (target.has_level)
+        snprintf(detail, size, "%s %s  LAND-LEV%u",
+                 target.kind == HOLAMAP_TARGET_MOON ? "MOON" : "PLANET",
+                 target.name, (unsigned)target.level);
     else
-        snprintf(detail, size, "PLANET %s", planet);
+        snprintf(detail, size, "%s %s",
+                 target.kind == HOLAMAP_TARGET_MOON ? "MOON" : "PLANET", target.name);
     return true;
 }
 
-static void captive_draw_selected_planet(uint32_t *framebuffer) {
+static void captive_draw_selected_target(uint32_t *framebuffer) {
     char detail[48];
-    if (captive_selected_planet_detail(detail, sizeof(detail)))
+    if (captive_selected_target_detail(detail, sizeof(detail)))
         captive_draw_navigation_panel_line(framebuffer, 180, detail, 0xFFFFFF44u);
 }
 
@@ -20253,7 +20255,7 @@ int main(int argc, char *argv[]) {
                         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                 if (!captive_live_session_active && !captive_native_reveal.active &&
                     captive_probe_droid < 0)
-                    captive_draw_selected_planet(framebuffer);
+                    captive_draw_selected_target(framebuffer);
                 if (captive_probe_droid >= 0) {
                     char probe_hint[80];
                     snprintf(probe_hint, sizeof(probe_hint),
@@ -20350,7 +20352,7 @@ int main(int argc, char *argv[]) {
                             coordinates))
                         captive_draw_navigation_panel_line(framebuffer, 172, coordinates,
                                                            0xFFFFFF44u);
-                    if (captive_selected_planet_detail(detail, sizeof(detail)))
+                    if (captive_selected_target_detail(detail, sizeof(detail)))
                         captive_draw_navigation_panel_line(framebuffer, 180, detail, 0xFFFFFF44u);
                     captive_draw_navigation_panel_line(framebuffer, 190, label, 0xFFFFFF44u);
                 }

@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.250 (2026-12-19)
+
+### Added
+
+- Test planet, moon and reserved station target labels.
+
+### Changed
+
+- Display the correct target type in native navigation hints.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Target hint typography and placement differ from CAPPO.
+- Computer commands, probe acquisition and some placement-stopped routes remain incomplete.
+
 ## v1.1.249 (2026-12-19)
 
 ### Added

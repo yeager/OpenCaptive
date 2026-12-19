@@ -677,12 +677,27 @@ static void test_landing_label_uses_discovery_and_point_index(void) {
     holamap_set_discovery_mask(&hm, 3u);
     assert(holamap_landing_label(&hm, name, &level, &has_level));
     assert(strcmp(name, "ABCD") == 0 && level == 1 && has_level);
+    HolamapTargetLabel target;
+    assert(holamap_target_label(&hm, &target));
+    assert(target.kind == HOLAMAP_TARGET_MOON && !strcmp(target.name, "ABCD") &&
+           target.level == 1 && target.has_level);
     hm.flight_target_index = UINT16_MAX;
     assert(holamap_landing_label(&hm, name, &level, &has_level));
     assert(strcmp(name, "ABCD") == 0 && level == 1 && has_level);
     points.metadata_b[0].flags = 2;
     holamap_set_navigation_points(&hm, &points);
     assert(holamap_landing_label(&hm, name, &level, &has_level) && !has_level);
+    points.set_a[0] = points.set_b[0];
+    points.metadata_a[0] = points.metadata_b[0];
+    holamap_set_navigation_points(&hm, &points);
+    assert(holamap_target_label(&hm, &target) && target.kind == HOLAMAP_TARGET_PLANET);
+    points.reserved = points.set_a[0];
+    points.reserved_valid = true;
+    holamap_set_navigation_points(&hm, &points);
+    assert(!holamap_target_label(&hm, &target));
+    holamap_set_discovery_mask(&hm, 1u << 10);
+    assert(holamap_target_label(&hm, &target) && target.kind == HOLAMAP_TARGET_STATION &&
+           !target.has_level);
 }
 
 static void test_probe_focus_follows_zoom_until_manual_pan(void) {
