@@ -1,5 +1,19 @@
 # OpenCaptive Release Notes
 
+## v1.1.201 (2026-12-19)
+
+### Added
+
+- Add a Windows regression test for replacing a temporarily locked save.
+
+### Changed
+
+- Retry save replacement briefly after Windows sharing and access errors.
+
+### Removed
+
+- No features removed.
+
 ## v1.1.200 (2026-12-19)
 
 ### Added

@@ -35,8 +35,39 @@ static void test_save_payload_crc(void) {
     assert(fclose(stream) == 0);
 }
 
+#ifdef _WIN32
+static DWORD WINAPI release_checkpoint_reader(LPVOID handle) {
+    Sleep(60);
+    CloseHandle((HANDLE)handle);
+    return 0;
+}
+
+static void test_replace_after_reader_releases(void) {
+    const char *destination = "opencaptive-replace-destination.tmp";
+    const char *source = "opencaptive-replace-source.tmp";
+    FILE *f = fopen(destination, "wb");
+    assert(f && fputc('A', f) == 'A' && fclose(f) == 0);
+    f = fopen(source, "wb");
+    assert(f && fputc('B', f) == 'B' && fclose(f) == 0);
+    HANDLE reader = CreateFileA(destination, GENERIC_READ, FILE_SHARE_READ,
+                                NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    assert(reader != INVALID_HANDLE_VALUE);
+    HANDLE thread = CreateThread(NULL, 0, release_checkpoint_reader, reader, 0, NULL);
+    assert(thread);
+    assert(save_replace_file(source, destination));
+    assert(WaitForSingleObject(thread, INFINITE) == WAIT_OBJECT_0);
+    CloseHandle(thread);
+    f = fopen(destination, "rb");
+    assert(f && fgetc(f) == 'B' && fclose(f) == 0);
+    assert(remove(destination) == 0);
+}
+#endif
+
 int main(void) {
     test_save_payload_crc();
+#ifdef _WIN32
+    test_replace_after_reader_releases();
+#endif
 #ifndef _WIN32
     char directory[] = "opencaptive-save-directory-XXXXXX";
     assert(mkdtemp(directory));

@@ -35,8 +35,17 @@ static inline bool save_file_sync(FILE *stream) {
 static inline bool save_replace_file(const char *temporary, const char *path) {
     if (!temporary || !path || !*path) return false;
 #ifdef _WIN32
-    return MoveFileExA(temporary, path,
-        MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+    /* A reader or file scanner can briefly hold the destination without
+     * delete sharing. Retry only transient Windows sharing failures. */
+    for (unsigned attempt = 0u; ; ++attempt) {
+        if (MoveFileExA(temporary, path,
+                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
+        DWORD error = GetLastError();
+        if (attempt == 7u ||
+            (error != ERROR_SHARING_VIOLATION && error != ERROR_LOCK_VIOLATION &&
+             error != ERROR_ACCESS_DENIED)) return false;
+        Sleep(attempt < 3u ? (10u << attempt) : 80u);
+    }
 #else
     const char *slash = strrchr(path, '/');
     size_t length = slash ? (size_t)(slash - path) : 0u;
