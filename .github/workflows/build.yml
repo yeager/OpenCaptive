@@ -93,9 +93,11 @@ jobs:
           cmake --install SDL3-build --config Release
       - name: Install SDL3_ttf
         run: |
-          git clone --depth 1 --filter=blob:none --recurse-submodules --shallow-submodules https://github.com/libsdl-org/SDL_ttf.git SDL3_ttf-src
+          ./tools/fetch_sdl_ttf.ps1
           cmake -S SDL3_ttf-src -B SDL3_ttf-build -DCMAKE_INSTALL_PREFIX=${{ github.workspace }}/SDL3_ttf-install -DCMAKE_PREFIX_PATH=${{ github.workspace }}/SDL3-install
+          if ($LASTEXITCODE -ne 0) { throw 'SDL_ttf configuration failed' }
           cmake --build SDL3_ttf-build --config Release
+          if ($LASTEXITCODE -ne 0) { throw 'SDL_ttf build failed' }
           cmake --install SDL3_ttf-build --config Release
       - name: Build
         run: |
