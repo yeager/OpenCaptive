@@ -1,5 +1,26 @@
 # OpenCaptive Release Notes
 
+## v1.1.207 (2026-12-19)
+
+### Added
+
+- Add guidance at sealed return edges and movement controls during marker pauses.
+- Verify placement continuations against the locally supplied original program.
+
+### Changed
+
+- Handle additional blocked placement redraws and selected destination continuations.
+- Verify ordinary movement from a simulated marker pause in the native flow.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some live landing routes still stop or lack a verified interior return walk.
+- Original game data must be supplied locally and is not included in the packages.
+
 ## v1.1.206 (2026-12-19)
 
 ### Added
