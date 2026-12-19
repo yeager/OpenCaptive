@@ -1,5 +1,17 @@
 # OpenCaptive Release Notes
 
+## v1.1.241 (2026-12-19)
+
+### Added
+
+- Resume local landing audits from an input-validated checkpoint.
+- Bound parallel audit work and retry execution failures on resume.
+
+### Known limitations
+
+- Active placement interactions can still defer on some landing routes.
+- Original game data remains excluded from packages.
+
 ## v1.1.240 (2026-12-19)
 
 ### Added

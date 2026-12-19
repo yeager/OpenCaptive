@@ -6,6 +6,7 @@ from pathlib import Path
 import runpy
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -16,6 +17,57 @@ COMPARE = AUDIT.__globals__['compare_static_original']
 
 
 class LandingAuditTests(unittest.TestCase):
+    def test_checkpoint_resumes_and_rejects_changed_inputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data = root / 'data'
+            data.mkdir()
+            media = data / 'local.dat'
+            media.write_bytes(b'local fixture')
+            game = root / 'game'
+            game.write_bytes(b'game fixture')
+            checkpoint = root / 'checkpoint.json'
+            argv = ['audit', str(game), str(data), '--seed', '7', '--seed', '8',
+                    '--route', '1', '--checkpoint', str(checkpoint), '--json']
+            calls = []
+
+            def audit(args, seed):
+                calls.append(seed)
+                return 0, ['report'], {'seed': seed, 'status': 0, 'outcomes': {'passed': [1]}}
+
+            with patch.object(sys, 'argv', argv), patch.dict(AUDIT.__globals__, audit_seed=audit), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(AUDIT(), 0)
+                self.assertEqual(AUDIT(), 0)
+            self.assertEqual(calls, [7, 8])
+            media.write_bytes(b'changed fixture')
+            with patch.object(sys, 'argv', argv), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    AUDIT()
+            self.assertEqual(error.exception.code, 2)
+
+    def test_checkpoint_retries_execution_errors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data = root / 'data'
+            data.mkdir()
+            game = root / 'game'
+            game.write_bytes(b'fixture')
+            argv = ['audit', str(game), str(data), '--seed', '7', '--route', '1',
+                    '--checkpoint', str(root / 'checkpoint.json'), '--json']
+            calls = []
+
+            def audit(args, seed):
+                calls.append(seed)
+                status = 2 if len(calls) == 1 else 0
+                return status, [], {'seed': seed, 'status': status}
+
+            with patch.object(sys, 'argv', argv), patch.dict(AUDIT.__globals__, audit_seed=audit), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(AUDIT(), 2)
+                self.assertEqual(AUDIT(), 0)
+            self.assertEqual(calls, [7, 7])
+
     def test_walk_diagnostics_exclude_raw_map_values(self):
         parse = AUDIT.__globals__['parse_walk_diagnostics']
         detail = parse([

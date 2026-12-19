@@ -2905,3 +2905,13 @@ The save tests cover generated landing positions, marker removal, movement,
 legacy type migration and consumed-record round trips. The local flow
 also saves and reloads after accepting a generated landing password.
 A four-seed live audit still found unresolved interior and return routes.
+
+### Resuming local landing audits
+
+Use `--checkpoint /path/outside/game-data/audit.json` to save completed seed
+results. Repeating the command resumes those seeds. Failed gameplay checks are
+retained as results, while execution errors and timeouts are retried. The
+checkpoint is bound to the executable, audit script, local data contents and
+check options. Changing these inputs requires a new checkpoint. Seed lists and
+worker counts may change between runs. Checkpointing rejects symlinked data
+entries and supports one writer per checkpoint file. Keep the file local.

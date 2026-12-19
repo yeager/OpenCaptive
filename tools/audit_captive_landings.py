@@ -5,15 +5,17 @@ Original media is read locally by the game. The report contains only route
 indices and outcomes. Exit status is nonzero if a marked route fails.
 """
 import argparse
+import hashlib
 import json
 from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
+import threading
 
 
 def main():
@@ -34,6 +36,8 @@ def main():
                         help="show aggregate counts and unresolved routes across seeds")
     parser.add_argument("--jobs", type=int, default=1,
                         help="number of seeds to audit concurrently")
+    parser.add_argument("--checkpoint", type=Path,
+                        help="resume completed seeds from a local checkpoint file")
     parser.add_argument("--check-saves", action="store_true",
                         help="verify save/load in an isolated temporary directory")
     parser.add_argument("--check-every-step", action="store_true",
@@ -95,15 +99,79 @@ def main():
         first, last = args.seed_range
         seeds.extend(range(first, last + 1))
     seeds = list(dict.fromkeys(seeds)) or [None]
+    checkpoint = None
+    completed = {}
+    if args.checkpoint:
+        try:
+            fingerprint = audit_fingerprint(args)
+            checkpoint = {"version": 1, "fingerprint": fingerprint, "results": {}}
+            if args.checkpoint.exists():
+                checkpoint = json.loads(args.checkpoint.read_text())
+                if not isinstance(checkpoint, dict) or checkpoint.get("version") != 1 or checkpoint.get("fingerprint") != fingerprint:
+                    raise ValueError("checkpoint does not match the game, data or audit options")
+                if not isinstance(checkpoint.get("results"), dict):
+                    raise ValueError("invalid checkpoint results")
+                for key, result in checkpoint["results"].items():
+                    if (not isinstance(result, list) or len(result) != 3 or
+                            result[0] not in (0, 1) or not isinstance(result[1], list) or
+                            not isinstance(result[2], dict) or str(result[2].get("seed")) != key or
+                            result[2].get("status") != result[0]):
+                        raise ValueError("invalid checkpoint result")
+            completed = checkpoint["results"]
+        except (OSError, ValueError, TypeError) as error:
+            parser.error(f"cannot open checkpoint: {error}")
     # Saves remain isolated per seed. The immutable asset cache can be shared
     # across workers and is removed after every worker has finished.
     with tempfile.TemporaryDirectory(prefix="opencaptive-audit-cache-") as cache_home:
         args.cache_home = cache_home
-        if args.jobs == 1 or len(seeds) == 1:
-            results = [audit_seed(args, seed) for seed in seeds]
-        else:
-            with ThreadPoolExecutor(max_workers=min(args.jobs, len(seeds))) as pool:
-                results = list(pool.map(lambda seed: audit_seed(args, seed), seeds))
+        args.cancel = threading.Event()
+        results_by_seed = {}
+        pending = []
+        for seed in seeds:
+            key = str(seed)
+            if key in completed:
+                results_by_seed[seed] = completed[key]
+            else:
+                pending.append(seed)
+
+        def accept(seed, result):
+            results_by_seed[seed] = result
+            # Timeouts and execution errors are retried on the next run.
+            if checkpoint is not None and result[0] != 2:
+                completed[str(seed)] = result
+                write_audit_checkpoint(args.checkpoint, checkpoint)
+
+        try:
+            if args.jobs == 1 or len(pending) <= 1:
+                for seed in pending:
+                    accept(seed, audit_seed(args, seed))
+            else:
+                with ThreadPoolExecutor(max_workers=min(args.jobs, len(pending))) as pool:
+                    remaining = iter(pending)
+                    futures = {}
+                    def submit_next():
+                        try:
+                            seed = next(remaining)
+                        except StopIteration:
+                            return
+                        futures[pool.submit(audit_seed, args, seed)] = seed
+                    for _ in range(min(args.jobs, len(pending))):
+                        submit_next()
+                    try:
+                        while futures:
+                            ready, _ = wait(futures, return_when=FIRST_COMPLETED)
+                            for future in ready:
+                                seed = futures.pop(future)
+                                accept(seed, future.result())
+                                submit_next()
+                    except BaseException:
+                        args.cancel.set()
+                        for future in futures:
+                            future.cancel()
+                        raise
+        except OSError as error:
+            parser.error(f"cannot write checkpoint: {error}")
+        results = [results_by_seed[seed] for seed in seeds]
     if args.json:
         print(json.dumps({"seeds": [summary for _, _, summary in results]}, sort_keys=True))
     elif args.summary:
@@ -112,6 +180,68 @@ def main():
         for _, report, _ in results:
             print("\n".join(report))
     return max(status for status, _, _ in results)
+
+
+def audit_fingerprint(args):
+    """Bind cached results to the executable, local inputs and audit settings."""
+    digest = hashlib.sha256()
+
+    def add_file(path):
+        file_digest = hashlib.sha256()
+        with Path(path).open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                file_digest.update(chunk)
+        digest.update(file_digest.digest())
+
+    data = Path(args.data).resolve()
+    if not data.is_dir():
+        raise ValueError("local data directory not found")
+    if args.checkpoint.resolve().is_relative_to(data):
+        raise ValueError("checkpoint must be outside the local data directory")
+    add_file(args.game)
+    add_file(__file__)
+    def fail(error):
+        raise error
+
+    for root, dirs, files in os.walk(data, onerror=fail):
+        dirs.sort()
+        files.sort()
+        for name in dirs:
+            if Path(root, name).is_symlink():
+                raise ValueError("checkpointing does not support symlinked data directories")
+        for name in files:
+            path = Path(root, name)
+            if path.is_symlink() or not path.is_file():
+                raise ValueError("local data contains a non-file entry")
+            relative = os.fsencode(path.relative_to(data))
+            digest.update(len(relative).to_bytes(8, "little"))
+            digest.update(relative)
+            add_file(path)
+    settings = {key: value for key, value in vars(args).items()
+                if key.startswith("check_") or key == "explain_setup"}
+    settings["routes"] = list(args.route)
+    if args.compare_static_original:
+        for path in args.compare_static_original:
+            add_file(path)
+        settings["compare_static_original"] = True
+    digest.update(json.dumps(settings, sort_keys=True).encode())
+    return digest.hexdigest()
+
+
+def write_audit_checkpoint(path, checkpoint):
+    """Replace the local checkpoint only after the new JSON is complete."""
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         prefix=".audit-", delete=False) as stream:
+            temporary = Path(stream.name)
+            json.dump(checkpoint, stream, sort_keys=True)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def aggregate_report(summaries):
@@ -260,6 +390,8 @@ def audit_seed(args, seed):
         if args.check_saves or args.check_setup:
             env["OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR"] = save_dir
         for index in args.route:
+            if getattr(args, "cancel", None) and args.cancel.is_set():
+                return 2, report, {"seed": seed, "status": 2, "error": "audit cancelled"}
             route_env = env.copy()
             if args.check_saves:
                 route_env["OPEN_CAPTIVE_FLIGHT_CHECKPOINT_ROUTE"] = str(index)
