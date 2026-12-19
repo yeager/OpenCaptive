@@ -4369,3 +4369,6 @@ F and front-cell clicks can activate native map transitions in setup phase
 zero through the same checked command used by the command-area interaction.
 The carving diagnostic verifies keyboard reentry after the return clock
 reaches phase four.
+
+The carving diagnostic also replays a front-cell click and compares its
+return clock and position with the direct command.

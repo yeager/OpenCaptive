@@ -3080,7 +3080,7 @@ static bool captive_front_interaction_at(const GameState *gs, int x, int y) {
     if (viewport_front_door_at(gs, x, y) || viewport_front_shop_at(gs, x, y))
         return true;
     if (gs->game_type == GAME_CAPTIVE && gs->mode == STATE_GAME && !gs->paused &&
-        gs->captive_runtime_active &&
+        gs->captive_runtime_active && gs->current_level == 0 &&
         gs->party_dir >= DIR_NORTH && gs->party_dir <= DIR_WEST) {
         static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
         int tx = gs->party_x + dx[gs->party_dir], ty = gs->party_y + dy[gs->party_dir];
@@ -7057,6 +7057,29 @@ static bool captive_check_native_carving(const GameState *gs,
                                 played->captive_runtime.return_clock.countdown == 100u &&
                                 played->captive_runtime.return_position == probe->captive_runtime.return_position &&
                                 !played->captive_runtime.camera_preview;
+                            if (ok) {
+                                int hit_x = -1, hit_y = -1;
+                                for (int vy = 0; vy < CAPTIVE_ORIGINAL_HEIGHT && hit_x < 0; ++vy)
+                                    for (int vx = 0; vx < CAPTIVE_ORIGINAL_WIDTH; ++vx)
+                                        if (viewport_front_cell_at(vx, vy)) {
+                                            hit_x = vx;
+                                            hit_y = vy;
+                                            break;
+                                        }
+                                *played = *probe;
+                                played->captive_runtime.return_clock =
+                                    (CaptiveNavigationReturnClock){4u, 196u};
+                                ok = hit_x >= 0 && captive_front_interaction_at(played, hit_x, hit_y) &&
+                                    captive_replay_encode_viewport(hit_x, hit_y, &input.action, &input.param);
+                                if (ok) {
+                                    captive_dungeon_bridge = entry_bridge;
+                                    captive_replay_apply(played, NULL, NULL, NULL, &input);
+                                    captive_dungeon_bridge = saved_bridge;
+                                    ok = played->captive_runtime.return_clock.phase == 1u &&
+                                        played->captive_runtime.return_clock.countdown == 100u &&
+                                        played->captive_runtime.return_position == probe->captive_runtime.return_position;
+                                }
+                            }
                             if (ok) {
                                 played->captive_runtime.return_clock =
                                     (CaptiveNavigationReturnClock){4u, 196u};

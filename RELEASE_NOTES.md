@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.225 (2026-12-19)
+
+### Added
+
+- Verify front-cell map transition clicks through replay.
+
+### Changed
+
+- Restrict native front-cell interaction to the active dungeon level.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Natural return timing remains unverified on some landing routes.
+- Original game data is excluded from packages.
+
 ## v1.1.224 (2026-12-19)
 
 ### Added
