@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.244 (2026-12-19)
+
+### Added
+
+- Try guarded placement recovery during the optional live setup audit.
+
+### Changed
+
+- Report recovered setup routes separately from continuous walks.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some landing routes still stop at pending placements or fail interior and return checks.
+- Computer commands and authentic probe retrieval remain incomplete.
+
 ## v1.1.243 (2026-12-19)
 
 ### Added

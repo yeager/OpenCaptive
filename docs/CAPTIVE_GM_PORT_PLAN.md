@@ -2928,3 +2928,13 @@ Local verification compares panel records against GM and checks the
 CAPPO copy descriptor. Keyboard and front-view click selection are
 covered by the local flow test. Computer command handling and authentic
 probe retrieval still require implementation and verification.
+
+### Setup placement recovery in the local audit
+
+With `--check-placement-recovery`, the live setup walk also tries the
+guarded placement recovery inputs when a tick stops. It replans from
+the committed state only after a complete tick and a route to the original
+waypoint have been checked. The JSON report records
+`setup_placement_recoveries` separately. Routes using recovery are excluded
+from `continuous_setup_interior`. A successful recovery does not establish
+an uninterrupted walk.

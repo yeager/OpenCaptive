@@ -134,6 +134,26 @@ class LandingAuditTests(unittest.TestCase):
         self.assertEqual(summary['return_recovery_adjustments'], {'7': 3})
         self.assertEqual(summary['continuous_setup_interior'], [])
 
+    def test_setup_recovery_is_excluded_from_continuous_walk(self):
+        result = subprocess.CompletedProcess([], 0, '\n'.join([
+            'Native point 7 setup placement recovery verified',
+            'Native point 7 route check passed at (1,0)',
+            'Native point 7 live setup walk verified (5 ticks, 1 replans)',
+            'Native point 7 interior handoff verified',
+            'Native point 7 walking checkpoint verified',
+            'Native point 7 interior walk verified (3 steps, 1 attempts)',
+            'Phase-three live return walk verified (3 steps)',
+            'Native point 7 boundary recovery: passed',
+        ]))
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',
+                '--check-setup', '--check-interior', '--check-placement-recovery', '--json']), \
+             patch('subprocess.run', return_value=result), contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 0)
+        summary = json.loads(output.getvalue())['seeds'][0]
+        self.assertEqual(summary['setup_placement_recoveries'], [7])
+        self.assertEqual(summary['continuous_setup_interior'], [])
+
     def test_continuous_reentry_excludes_simulated_clock(self):
         for live in (False, True):
             lines = [

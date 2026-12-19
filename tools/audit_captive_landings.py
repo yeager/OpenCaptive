@@ -264,7 +264,7 @@ def aggregate_report(summaries):
                     "interior_step_save_checks", "return_step_save_checks",
                     "direct_return", "boundary_recovery", "failed_edge_roundtrips",
                     "reentry_checkpoints", "simulated_reentry_clocks", "continuous_setup_interior",
-                    "continuous_reentry"):
+                    "continuous_reentry", "setup_placement_recoveries"):
             if key in summary:
                 checks[key] += len(summary[key])
         for route, result in summary.get("static_comparisons", {}).items():
@@ -350,6 +350,7 @@ def audit_seed(args, seed):
     iris_animation_checkpoints = []
     iris_occupied_checkpoints = []
     setup_walks = []
+    setup_recoveries = []
     verified_handoffs = []
     walking_checkpoints = []
     step_save_checks = []
@@ -434,6 +435,8 @@ def audit_seed(args, seed):
                 line.startswith(f"Native point {index} live setup walk verified (") for line in lines
             ):
                 setup_walks.append(index)
+            if args.check_setup and f"Native point {index} setup placement recovery verified" in lines:
+                setup_recoveries.append(index)
             if args.check_setup and f"Native point {index} walking checkpoint verified" in lines:
                 walking_checkpoints.append(index)
             if args.check_setup and f"Native point {index} interior handoff verified" in lines:
@@ -780,6 +783,7 @@ def audit_seed(args, seed):
         summary["iris_occupied_checkpoints"] = iris_occupied_checkpoints
     if args.check_setup:
         summary["live_setup"] = setup_walks
+        summary["setup_placement_recoveries"] = setup_recoveries
         summary["walking_checkpoints"] = walking_checkpoints
         summary["placement_reasons"] = placement_reasons
     if args.check_every_step:
@@ -791,7 +795,7 @@ def audit_seed(args, seed):
     if args.check_interior:
         summary["live_interior"] = interior_walks
         continuous = set(setup_walks) & set(verified_handoffs) & set(interior_walks)
-        continuous.difference_update(interior_recoveries, interior_adjustments)
+        continuous.difference_update(setup_recoveries, interior_recoveries, interior_adjustments)
         summary["continuous_setup_interior"] = sorted(continuous)
     if args.explain_setup:
         summary["setup_waits"] = setup_waits

@@ -2650,6 +2650,8 @@ static bool captive_find_paused_door_recovery(const GameState *gs,
     const CreatureList *actors, int *turn);
 static bool captive_audit_recover_adjustment(GameState *walk, CreatureList *actors,
     CaptiveDungeonBridge *bridge, int goal);
+static bool captive_audit_recover_step(GameState *walk, CreatureList *actors,
+    CaptiveDungeonBridge *bridge, int goal);
 
 /* Exercise a real placement selector with one active party record. */
 static bool captive_check_safe_paused_swap(const GameState *source, const CreatureList *actors) {
@@ -5462,6 +5464,23 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                     &view_frame, &transition_failed);
                 ++live_ticks;
                 if (result != CAPTIVE_BRIDGE_DONE) {
+                    if (result == CAPTIVE_BRIDGE_EVENT && event.placement_deferred &&
+                        getenv("OPEN_CAPTIVE_VERIFY_PLACEMENT_RECOVERY") &&
+                        replans < 256u) {
+                        /* Recover through the same guarded inputs offered by
+                         * the placement pause, then plan from the new state. */
+                        bool recovered = captive_audit_recover_adjustment(
+                            walk, &creatures, walk_bridge, goal) ||
+                            captive_audit_recover_step(walk, &creatures, walk_bridge, goal);
+                        if (recovered && captive_check_replan(walk, &creatures, goal,
+                                                             path, &length, true)) {
+                            ++replans;
+                            printf("Native point %u setup placement recovery verified\n",
+                                   gs->captive_route_index);
+                            game_state_tick_move_cooldown(walk);
+                            continue;
+                        }
+                    }
                     fprintf(stderr, "Native live walk stopped at (%d,%d), tick %u, result %d\n",
                             walk->party_x, walk->party_y, (unsigned)walk->tick, result);
                     if (result == CAPTIVE_BRIDGE_EVENT && event.placement_deferred) {
@@ -5513,7 +5532,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                 captive_native_update_camera(walk, view_frame);
                 game_state_tick_move_cooldown(walk);
             } while (walk->move_cooldown);
-            if (!ok) break;
+            if (!ok || !length) break;
         }
         int pos = path[--length], x = pos % MAP_WIDTH, y = pos / MAP_WIDTH;
         int end_x, end_y;
