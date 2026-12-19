@@ -4294,3 +4294,14 @@ later runtime changes make that waypoint reachable.
 All 93 walked reentries in this sample required a simulated clock. The audit
 recorded live return-clock phase zero at each walked edge. These checks cover
 the handoff with a simulated clock and leave natural reentry unverified.
+
+The landing audit now reports `continuous_setup_interior` only for routes
+with a verified live setup walk, interior handoff and interior walk. The
+separate `live_interior` count can include independently checked interiors.
+With reentry checks enabled, `continuous_reentry` additionally requires a
+verified return, boundary recovery and live-clock reentry. Simulated clocks
+never count toward it. Placement traces report the active selector matches
+for the current facing separately from the mask of matching directions.
+
+A local strict sample of seeds 73, 74 and 77 found 26 continuous setup and
+interior walks out of 30 marked routes, and no continuous live-clock reentries.

@@ -4301,12 +4301,14 @@ static void captive_trace_placement_selection(const GameState *gs,
         if (!(droid->hp_max > 0 ? droid->hp > 0 : droid->chip_installed))
             inactive |= (uint8_t)(1u << i);
     }
-    for (unsigned direction = facing; direction < 4u; ++direction) {
+    for (unsigned direction = 0u; direction < 4u; ++direction) {
         uint8_t direction_matches;
         if (!captive_cappo_party_selection(captive_runtime_module, captive_runtime_module_size,
                 direction, gs->captive_party_order, (uint8_t)selector, inactive,
                 slots, &direction_matches)) return;
-        active_matches |= direction_matches;
+        /* Report active matches for the live facing separately from the
+         * directions that would match after turning. */
+        if (direction == facing) active_matches = direction_matches;
         if (direction_matches) matching_directions |= (uint8_t)(1u << direction);
     }
     static const int dx[4] = {0, -1, 0, 1}, dy[4] = {-1, 0, 1, 0};

@@ -16,6 +16,48 @@ COMPARE = AUDIT.__globals__['compare_static_original']
 
 
 class LandingAuditTests(unittest.TestCase):
+    def test_continuous_walk_requires_setup_handoff_and_interior(self):
+        for setup, handoff, interior in ((True, True, True), (False, True, True),
+                                         (True, False, True), (True, True, False)):
+            lines = ['Native point 7 route check passed at (1,0)']
+            if setup:
+                lines.append('Native point 7 live setup walk verified (5 ticks, 0 replans)')
+            if handoff:
+                lines.append('Native point 7 interior handoff verified')
+            if interior:
+                lines.append('Native point 7 interior walk verified (3 steps, 1 attempts)')
+            result = subprocess.CompletedProcess([], 0, '\n'.join(lines))
+            output = io.StringIO()
+            with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',
+                    '--check-interior', '--json']), patch('subprocess.run', return_value=result), \
+                 contextlib.redirect_stdout(output):
+                AUDIT()
+            summary = json.loads(output.getvalue())['seeds'][0]
+            self.assertEqual(summary['continuous_setup_interior'],
+                             [7] if setup and handoff and interior else [])
+
+    def test_continuous_reentry_excludes_simulated_clock(self):
+        for live in (False, True):
+            lines = [
+                'Native point 7 route check passed at (1,0)',
+                'Native point 7 live setup walk verified (5 ticks, 0 replans)',
+                'Native point 7 interior handoff verified',
+                'Native point 7 walking checkpoint verified',
+                'Native point 7 interior walk verified (3 steps, 1 attempts)',
+                'Phase-three live return walk verified (3 steps)',
+                'Native point 7 boundary recovery: passed',
+                'Native point 7 walked reentry verified (clock=live)' if live else
+                'Native point 7 walked reentry simulated',
+            ]
+            result = subprocess.CompletedProcess([], 0, '\n'.join(lines))
+            output = io.StringIO()
+            with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',
+                    '--check-interior', '--check-reentry', '--json']), \
+                 patch('subprocess.run', return_value=result), contextlib.redirect_stdout(output):
+                AUDIT()
+            summary = json.loads(output.getvalue())['seeds'][0]
+            self.assertEqual(summary['continuous_reentry'], [7] if live else [])
+
     def test_every_step_requires_matching_save_count(self):
         for count, iris_saves, expected in ((2, 4, 0), (1, 4, 1), (2, 3, 1)):
             result = subprocess.CompletedProcess([], 0,

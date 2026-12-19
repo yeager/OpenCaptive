@@ -107,6 +107,27 @@ int main(void) {
         assert(captive_cappo_placement_expire_pass_with_party(&slots, 0, &offset,
             module, size, map, sizeof(map), 3, NULL, NULL, NULL, &party));
         assert(slots.slots[6] == 3u);
+        /* 4CFC stores the table result before 4E76 calls 8933. */
+        const uint8_t selected[8] = {4, 3, 0x22, 0, 0, 5, 4, 0};
+        memcpy(slots.slots, selected, sizeof(selected));
+        module[table + 5u] = 10u;
+        module[data + 0x9c90u + 10u] = 0u;
+        module[data + 0x9c91u + 10u] = 0x11u;
+        module[data + 0x9c90u + 20u] = 0u;
+        module[data + 0x9c91u + 20u] = 0x10u;
+        module[data + 0x1100u] = 0u;
+        module[data + 0x1101u] = 0xffu;
+        module[data + 0x1001u] = 2u;
+        party.inactive_mask = 0u;
+        assert(!captive_cappo_placement_expire_pass_with_party(&slots, 0, &offset,
+            module, size, map, sizeof(map), 3, NULL, NULL, NULL, &party));
+        assert(!memcmp(slots.slots, selected, sizeof(selected)));
+        memcpy(slots.slots, selected, sizeof(selected));
+        module[data + 0x1101u] = 2u;
+        module[data + 0x1001u] = 0xffu;
+        assert(captive_cappo_placement_expire_pass_with_party(&slots, 0, &offset,
+            module, size, map, sizeof(map), 3, NULL, NULL, NULL, &party));
+        assert(slots.slots[6] == 3u);
         free(module);
     }
     {

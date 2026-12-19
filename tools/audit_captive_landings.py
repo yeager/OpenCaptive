@@ -112,7 +112,8 @@ def aggregate_report(summaries):
                                 + ", ".join(map(str, routes)))
         for key in ("save_load", "flight_checkpoints", "live_setup", "walking_checkpoints", "step_save_checks", "live_interior", "live_return",
                     "direct_return", "boundary_recovery", "failed_edge_roundtrips",
-                    "reentry_checkpoints", "simulated_reentry_clocks"):
+                    "reentry_checkpoints", "simulated_reentry_clocks", "continuous_setup_interior",
+                    "continuous_reentry"):
             if key in summary:
                 checks[key] += len(summary[key])
         for route, result in summary.get("static_comparisons", {}).items():
@@ -156,6 +157,7 @@ def audit_seed(args, seed):
     iris_animation_checkpoints = []
     iris_occupied_checkpoints = []
     setup_walks = []
+    verified_handoffs = []
     walking_checkpoints = []
     step_save_checks = []
     interior_walks = []
@@ -211,6 +213,8 @@ def audit_seed(args, seed):
                 setup_walks.append(index)
             if args.check_setup and f"Native point {index} walking checkpoint verified" in lines:
                 walking_checkpoints.append(index)
+            if args.check_setup and f"Native point {index} interior handoff verified" in lines:
+                verified_handoffs.append(index)
             if args.check_return and any(
                 line.startswith("Phase-three live return walk verified (") for line in lines
             ):
@@ -506,6 +510,8 @@ def audit_seed(args, seed):
         summary["step_save_checks"] = step_save_checks
     if args.check_interior:
         summary["live_interior"] = interior_walks
+        continuous = set(setup_walks) & set(verified_handoffs) & set(interior_walks)
+        summary["continuous_setup_interior"] = sorted(continuous)
     if args.explain_setup:
         summary["setup_waits"] = setup_waits
         summary["placement_contexts"] = placement_contexts
@@ -524,6 +530,9 @@ def audit_seed(args, seed):
         summary["reentry_checkpoints"] = reentry_checkpoints
         summary["simulated_reentry_clocks"] = simulated_reentry_clocks
         summary["walked_return_clock_phases"] = walked_return_clock_phases
+        if args.check_interior:
+            summary["continuous_reentry"] = sorted(continuous & (set(return_walks) | set(direct_returns)) &
+                set(boundary_recoveries) & set(reentry_checkpoints))
     return status, report, summary
 
 
