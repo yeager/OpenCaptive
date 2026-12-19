@@ -3080,12 +3080,15 @@ static bool captive_front_interaction_at(const GameState *gs, int x, int y) {
     if (viewport_front_door_at(gs, x, y) || viewport_front_shop_at(gs, x, y))
         return true;
     if (gs->game_type == GAME_CAPTIVE && gs->mode == STATE_GAME && !gs->paused &&
-        gs->captive_runtime_active && gs->captive_runtime.return_clock.phase <= 1u &&
+        gs->captive_runtime_active &&
         gs->party_dir >= DIR_NORTH && gs->party_dir <= DIR_WEST) {
         static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
         int tx = gs->party_x + dx[gs->party_dir], ty = gs->party_y + dy[gs->party_dir];
         if (tx >= 0 && tx < MAP_WIDTH && ty >= 0 && ty < MAP_HEIGHT &&
-            (gs->levels[0].cells[ty][tx].captive_code & 0x7fu) == 0x2eu &&
+            (((gs->levels[0].cells[ty][tx].captive_code & 0x7fu) == 0x2eu &&
+              gs->captive_runtime.return_clock.phase <= 1u) ||
+             (gs->captive_gm_cx == 0u &&
+              (gs->levels[0].cells[ty][tx].captive_code & 0x7eu) == 0x28u)) &&
             viewport_front_cell_at(x, y)) return true;
     }
     return gs && !captive_live_session_active && gs->mode == STATE_GAME &&
@@ -7002,6 +7005,8 @@ static bool captive_check_native_carving(const GameState *gs,
                 *probe = *gs;
                 if (!game_state_relocate_party(probe, px, py)) continue;
                 probe->party_dir = (Direction)d;
+                if (py == 0 && d == DIR_NORTH && px == probe->captive_return_target)
+                    continue;
                 /* CAPPO 711E gates on setup phase and command, independently
                  * of the previous return animation phase. Exercise reentry. */
                 probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){4u, 196u};
@@ -7052,6 +7057,20 @@ static bool captive_check_native_carving(const GameState *gs,
                                 played->captive_runtime.return_clock.countdown == 100u &&
                                 played->captive_runtime.return_position == probe->captive_runtime.return_position &&
                                 !played->captive_runtime.camera_preview;
+                            if (ok) {
+                                played->captive_runtime.return_clock =
+                                    (CaptiveNavigationReturnClock){4u, 196u};
+                                SDL_Event interact = {0};
+                                interact.type = SDL_EVENT_KEY_DOWN;
+                                interact.key.key = SDLK_F;
+                                captive_dungeon_bridge = entry_bridge;
+                                game_handle_input(played, &interact, NULL);
+                                captive_dungeon_bridge = saved_bridge;
+                                ok = played->captive_runtime.return_clock.phase == 1u &&
+                                    played->captive_runtime.return_clock.countdown == 100u &&
+                                    played->captive_runtime.return_position ==
+                                        probe->captive_runtime.return_position;
+                            }
                         }
                         free(played);
                     }
@@ -11591,6 +11610,14 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             int tx = gs->party_x + fwd_x;
             int ty = gs->party_y + fwd_y;
             int face = (gs->party_dir + 2) % 4;
+            /* Keyboard interaction uses the same checked command as the
+             * original command-area click. No map changes occur on rejection. */
+            if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+                gs->captive_gm_cx == 0u && tx >= 0 && tx < MAP_WIDTH &&
+                ty >= 0 && ty < MAP_HEIGHT &&
+                (gs->levels[gs->current_level].cells[ty][tx].captive_code & 0x7eu) == 0x28u &&
+                captive_native_start_checked_carving(gs, 0x52, 0x5d,
+                                                       &captive_dungeon_bridge)) return;
             if (gs->game_type == GAME_CAPTIVE && captive_open_landing_password(gs)) return;
             {
                 bool has_clipboard = false;

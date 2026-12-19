@@ -1,5 +1,16 @@
 # OpenCaptive Release Notes
 
+## v1.1.223 (2026-12-19)
+
+### Changed
+
+- Allow F and front-cell clicks to activate checked native map transitions after return animation.
+
+### Known limitations
+
+- Some landing routes still lack a verified continuous return clock.
+- Original game data is excluded from packages.
+
 ## v1.1.222 (2026-12-19)
 
 ### Added

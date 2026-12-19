@@ -4364,3 +4364,8 @@ Password dialog text and edit keys are recorded as local replay actions.
 Playback applies them while the world clock is suspended. Local recordings
 contain the entered text. The landing diagnostic exercises cancellation and
 confirmation through the replay handler.
+
+F and front-cell clicks can activate native map transitions in setup phase
+zero through the same checked command used by the command-area interaction.
+The carving diagnostic verifies keyboard reentry after the return clock
+reaches phase four.
