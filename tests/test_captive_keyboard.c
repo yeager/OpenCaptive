@@ -10,6 +10,13 @@ int main(void) {
     assert(captive_native_disk_chooser_key(SDLK_F5, SDL_KMOD_NONE) == SDLK_UNKNOWN);
     assert(captive_native_disk_chooser_key(SDLK_F9, SDL_KMOD_CTRL) == SDLK_UNKNOWN);
     assert(captive_native_disk_chooser_key(SDLK_F6, SDL_KMOD_SHIFT) == SDLK_UNKNOWN);
+    for (int i = 0; i < 4; ++i) {
+        assert(captive_native_iris_corner_key(SDLK_1 + i, SDL_KMOD_LALT) == i);
+        assert(captive_native_iris_corner_key(SDLK_1 + i, SDL_KMOD_RALT) == i);
+        assert(captive_native_iris_corner_key(SDLK_1 + i, SDL_KMOD_NONE) == -1);
+    }
+    assert(captive_native_iris_corner_key(SDLK_5, SDL_KMOD_ALT) == -1);
+    assert(captive_native_iris_corner_key(SDLK_1, SDL_KMOD_ALT | SDL_KMOD_CTRL) == -1);
     assert(captive_native_move_repeat_deadline(100u, 2u) == 100u);
     assert(captive_native_move_repeat_deadline(100u, 0u) == 175u);
     /* A simultaneous keyboard step must not accelerate a held mouse turn. */

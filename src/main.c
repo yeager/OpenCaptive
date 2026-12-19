@@ -16613,9 +16613,16 @@ int main(int argc, char *argv[]) {
                 const MapCell *iris =
                     &gs.levels[gs.current_level].cells[21][22];
                 if (captive_flow_check_iris_index < 4u) {
-                    pushed = captive_flow_push_iris_click(
-                        &renderer, &gs, 22, 21,
-                        iris_code[captive_flow_check_iris_index]);
+                    unsigned corner = iris_code[captive_flow_check_iris_index];
+                    if (captive_flow_check_iris_index < 2u)
+                        pushed = captive_flow_push_iris_click(&renderer, &gs, 22, 21, corner);
+                    else {
+                        SDL_Event key = {0};
+                        key.type = SDL_EVENT_KEY_DOWN;
+                        key.key.key = SDLK_1 + corner;
+                        key.key.mod = SDL_KMOD_LALT;
+                        pushed = SDL_PushEvent(&key);
+                    }
                     if (pushed) ++captive_flow_check_iris_index;
                 } else if (captive_iris_is_open(iris->type)) {
                     captive_flow_check_stage = 9u;
@@ -18096,6 +18103,39 @@ int main(int argc, char *argv[]) {
                 event.type == SDL_EVENT_KEY_DOWN && event.key.repeat &&
                 captive_native_interaction_key(event.key.key))
                 continue;
+
+            /* Keyboard corner controls use the same visible viewport hit and
+             * replay coordinates as a click on the facing iris. */
+            if (gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME &&
+                gs.captive_runtime_active && !gs.paused && !captive_live_session_active &&
+                gs.current_level >= 0 && gs.current_level < gs.num_levels &&
+                gs.current_level < MAX_LEVELS && gs.party_dir >= DIR_NORTH && gs.party_dir <= DIR_WEST &&
+                !runtime_popup.open && !captive_computer.panel && !captive_disk_dialog.open &&
+                event.type == SDL_EVENT_KEY_DOWN) {
+                int corner = captive_native_iris_corner_key(event.key.key, event.key.mod);
+                if (corner >= 0) {
+                    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+                    int x = gs.party_x + dx[gs.party_dir], y = gs.party_y + dy[gs.party_dir];
+                    int cx, cy;
+                    bool accepted = false;
+                    if (!event.key.repeat && x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT &&
+                        gs.levels[gs.current_level].cells[y][x].captive_iris_index &&
+                        captive_iris_canvas_point(&gs, x, y, (unsigned)corner, &cx, &cy) &&
+                        captive_native_iris_click(&gs, cx, cy, x, y, (unsigned)corner, &accepted)) {
+                        if (custom.replay_record) {
+                            uint8_t action, param;
+                            if (captive_replay_encode_viewport(cx, cy, &action, &param))
+                                replay_record_input(&replay, gs.tick, action, param);
+                        }
+                        captive_show_notice(accepted ?
+                            (captive_iris_is_open(gs.levels[gs.current_level].cells[y][x].type)
+                                ? _("Iris open") : _("Iris control accepted"))
+                            : _("Iris sequence reset"), 0xFFFFFF44);
+                    } else if (!event.key.repeat)
+                        captive_show_notice(_("No facing iris control available."), 0xFFFFFF44);
+                    continue;
+                }
+            }
 
             if (custom.replay_record && gs.game_type == GAME_CAPTIVE &&
                 gs.mode == STATE_GAME && event.type == SDL_EVENT_KEY_DOWN) {

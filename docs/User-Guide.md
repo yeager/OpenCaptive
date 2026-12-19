@@ -505,3 +505,6 @@ The native iris reports the number of distinct controls entered in the message
 log. The count includes incorrect orders and does not reveal the solution.
 Repeating a control or completing an incorrect sequence resets the panel.
 Opening and resetting also appear in the log.
+When facing an indexed iris, use Alt+1 through Alt+4 for its four corners
+in top-left, top-right, bottom-left, bottom-right order. Plain 1–4 still
+select droids. The mouse controls remain available.

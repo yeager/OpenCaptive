@@ -63,6 +63,13 @@ bool captive_native_interaction_key(SDL_Keycode key) {
     return key == SDLK_F || key == SDLK_RETURN || key == SDLK_KP_ENTER;
 }
 
+int captive_native_iris_corner_key(SDL_Keycode key, SDL_Keymod modifiers) {
+    if (!(modifiers & SDL_KMOD_ALT) ||
+        (modifiers & (SDL_KMOD_CTRL | SDL_KMOD_GUI | SDL_KMOD_SHIFT)) ||
+        key < SDLK_1 || key > SDLK_4) return -1;
+    return (int)(key - SDLK_1);
+}
+
 SDL_Keycode captive_native_dungeon_control_key(CaptiveNavigationAction action) {
     switch (action) {
         case CAPTIVE_NAV_ACTION_UP: return SDLK_KP_8;
