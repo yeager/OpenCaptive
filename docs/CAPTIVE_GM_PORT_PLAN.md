@@ -2588,3 +2588,9 @@ The normal dispatcher advances that counter. Attempting an immediate edge
 handoff during the count could otherwise pause the runtime on a refresh
 boundary. The walked-edge check verifies that a pending counter leaves the
 request unchanged until the dispatcher can finish it.
+
+The movement recovery update now retains a recorded pending edge request
+when the party takes another step. Previously the update cleared the
+presentation token while leaving the dirty word set. The walked-edge test
+tries a guarded step on the restored checkpoint before completing the
+handoff. Explicit recovery remains limited to the recorded edge position.

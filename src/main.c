@@ -3513,6 +3513,11 @@ static bool captive_check_linked_landing_exit(const GameState *source) {
  * exit. Offer the existing explicit recovery option only at that boundary. */
 static void captive_update_landing_recovery(GameState *gs,
     const CreatureList *actors, bool orbit_available) {
+    /* A step after the edge interaction must not discard the recorded
+     * request while its clock is still pending. */
+    if (captive_edge_recovery && gs && gs->captive_runtime_active &&
+        gs->captive_runtime.navigation_dirty && gs->captive_gm_cx == 0u &&
+        gs->mission_seed == captive_isolated_seed) return;
     captive_isolated_landing = false;
     captive_isolated_orbit_available = false;
     captive_edge_recovery = false;
@@ -7431,7 +7436,18 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                     if (simulated_clock)
                         reentered->captive_runtime.return_clock.phase = 3u;
                     /* The interaction was already recorded at the edge.
-                     * Turning during the wait must not strand that request. */
+                     * Moving during the wait must not strand that request. */
+                    if (ok) {
+                        static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+                        for (unsigned d = 0u; d < 4u; ++d) {
+                            if (!game_state_move_party_guarded(reentered, dx[d], dy[d],
+                                    puzzle_destination_occupied, reentered_actors)) continue;
+                            captive_update_landing_recovery(reentered, reentered_actors,
+                                                            captive_isolated_orbit_available);
+                            ok = captive_edge_recovery;
+                            break;
+                        }
+                    }
                     if (ok) {
                         reentered->captive_runtime.special_counter = 1u;
                         ok = !captive_native_finish_pending_edge(reentered, reentered_actors,
