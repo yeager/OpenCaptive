@@ -178,6 +178,22 @@ int main(void) {
         assert(slots.slots[248] == 0xc0u && slots.slots[249] == 0xc0u &&
                slots.slots[251] == 1u && slots.slots[254] == 3u &&
                map[11u * 64u + 20u] == 0x80u);
+        /* Low records retain byte 3 on the rejected-step redraw path. */
+        for (unsigned code = 0x22u; code <= 0x60u; code += 0x3eu) {
+            assert(captive_cappo_placement_reset(&slots, 0u));
+            const uint8_t low[8] = {20, 12, (uint8_t)code, 0x81, 0, 0, 4, 0};
+            memcpy(slots.slots + 248u, low, 8u);
+            map[12u * 64u + 20u] = 2u;
+            assert(captive_cappo_placement_expire_pass_on_map(&slots, 0u, &deferred,
+                module, data + 4u, map, sizeof(map), 3u, NULL));
+            assert(slots.slots[251] == 0x81u && slots.slots[254] == 3u);
+            if (code == 0x60u) {
+                assert(slots.cursor == 0u && slots.slots[248] == 20u && slots.slots[253] == 0x80u);
+            } else {
+                assert(slots.cursor == 8u && slots.slots[248] == 0xc0u && slots.slots[8] == 20u);
+            }
+        }
+        map[12u * 64u + 20u] = 0x20u;
         /* 6Ch toggles its redraw flag in place, while 6Dh appends a redraw. */
         for (unsigned code = 0x6cu; code <= 0x6du; ++code) {
             assert(captive_cappo_placement_reset(&slots, 0u));

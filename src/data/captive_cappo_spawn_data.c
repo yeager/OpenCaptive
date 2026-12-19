@@ -358,7 +358,7 @@ static bool placement_blocked_step(CaptiveCappoPlacementSlots *slots,
     uint8_t *record = slots->slots + offset;
     if (!module || size <= scratch + 3u || slots->cursor >= 256u ||
         (slots->cursor & 7u) || record[0] >= 64u || record[1] >= 32u ||
-        record[2] < 0x67u || record[2] > 0x72u || record[2] == 0x6Fu ||
+        record[2] > 0x72u || record[2] == 0x6Fu ||
         record[2] == 0x71u || (record[2] == 0x6Au && record[4] != 0u) ||
         (record[5] & 0x10u) || record[6] == 1u)
         return false;
@@ -373,6 +373,15 @@ static bool placement_blocked_step(CaptiveCappoPlacementSlots *slots,
     if (!captive_spawn_step_status_mode(map[record[1] * 64u + record[0]], target,
             (uint8_t)direction, (uint16_t)((y << 8) | x), mode, records, &status) ||
         status != 0xFFu) return false;
+    if (record[2] <= 0x66u) {
+        uint16_t position = (uint16_t)(((unsigned)record[1] << 8u) | record[0]);
+        bool selected = (flags & 0x20u) && ((flags & 15u) == 4u ||
+            (size > 0x0E3Fu * 16u + 0x9C3Au + direction &&
+             (flags & 15u) == module[0x0E3Fu * 16u + 0x9C3Au + direction]));
+        if (!(target == 0x19u && selected) && record[2] != 0x60u && record[2] != 0x61u &&
+            !placement_cell_no_redraw(map[record[1] * 64u + record[0]], mode,
+                                      position, records)) return false;
+    }
     if (target == 0x19u || target == 0x1Bu) {
         /* 4DA1 checks bit 5 and the selector before its special cell path. */
         bool selected = (flags & 0x20u) && ((flags & 15u) == 4u ||
@@ -402,21 +411,21 @@ static bool placement_blocked_step(CaptiveCappoPlacementSlots *slots,
                 record[1] = (flags & 15u) == 4u ? (uint8_t)y : (uint8_t)direction;
                 record[5] = (uint8_t)((flags & 0xE0u) | (module[table + index] & 15u));
                 --record[6];
-                record[3] &= 0x7Fu;
+                if (record[2] > 0x66u) record[3] &= 0x7Fu;
                 return true;
             }
         }
     }
     --record[6];
     record[5] &= 0xEFu;
-    if (record[2] == 0x6Cu) {
+    if (record[2] == 0x6Cu || record[2] == 0x60u || record[2] == 0x61u) {
         record[5] ^= 0x80u;
-        record[3] &= 0x7Fu;
+        if (record[2] > 0x66u) record[3] &= 0x7Fu;
         return true;
     }
     placement_append_redraw(slots, record, module, scratch);
     record[0] = record[1] = 0xC0u;
-    record[3] &= 0x7Fu;
+    if (record[2] > 0x66u) record[3] &= 0x7Fu;
     return true;
 }
 

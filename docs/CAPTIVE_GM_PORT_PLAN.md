@@ -2699,3 +2699,16 @@ only when the complete placement pass succeeds.
 The local full-pass oracle compared 1,665 additional cases, including bank
 contents, without differences. All 89 project tests passed. The 600-route
 audit remains at 28 complete walked returns.
+
+### Blocked low-code placement steps
+
+The rejected-step continuation now handles low-code records when the origin
+cell can be proven to need no additional redraw effect. Codes 60h and 61h
+toggle the flag in place. Other handled records append the redraw and retire
+the original slot without clearing byte 3. Selected 19h and 1Bh destinations
+use the existing continuation where applicable.
+
+The local full-pass oracle compared 8,343 low-code blocked cases and 216
+low-code special-destination cases without differences. All 89 project tests
+passed. The 600-route audit remains at 28 complete walked returns, with eight
+marked routes failing or stopping.

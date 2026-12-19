@@ -180,6 +180,26 @@ def main():
         grid[12 * 64 + 20], grid[y * 64 + x] = origin, target
         compare(make_slots(248, record), grid, mode, f"random/{trial}")
         random_compared += 1
+    low_blocked = 0
+    for code in range(0x67):
+        for mode in range(1, 4):
+            for direction in range(4):
+                x, y = 20 + dx[direction], 12 + dy[direction]
+                status = byte()
+                if not status_fn(0x02, 0x80, direction, (y << 8) | x, mode,
+                                 None, ctypes.byref(status)) or status.value != 0xFF:
+                    continue
+                for selector in (0, 4, 9, 15):
+                    if not module[table + 9 * direction + selector] & 0x80:
+                        continue
+                    for timer in (0, 2, 255):
+                        record = bytes((20, 12, code, 0x81, 0,
+                                        direction << 6 | selector, timer, 0))
+                        grid = (byte * 2048)()
+                        grid[12 * 64 + 20], grid[y * 64 + x] = 0x02, 0x80
+                        compare(make_slots(248, record), grid, mode,
+                                f"low-blocked/{code:02x}/{mode}/{direction}/{selector}/{timer}")
+                        low_blocked += 1
     high_blocked = 0
     for code in (0x67, 0x68, 0x69, 0x6A, 0x6B, 0x6C, 0x6D, 0x6E, 0x70, 0x72):
         for mode in range(1, 4):
@@ -200,6 +220,25 @@ def main():
                         compare(make_slots(248, record), grid, mode,
                                 f"high-blocked/{code:02x}/{mode}/{direction}/{selector}/{timer}")
                         high_blocked += 1
+    low_special = 0
+    for code in (0x02, 0x60, 0x61, 0x66):
+        for mode in range(1, 4):
+            for direction in range(4):
+                x, y = 20 + dx[direction], 12 + dy[direction]
+                for selector in (0, 4, 9, 15):
+                    if not module[table + 9 * direction + selector] & 0x80:
+                        continue
+                    for target in (0x19, 0x1B):
+                        records = StepRecords()
+                        ctypes.memset(ctypes.byref(records), 0xFF, ctypes.sizeof(records))
+                        records.valid = 1
+                        record = bytes((20, 12, code, 0x81, 0,
+                            direction << 6 | 0x20 | selector, 4, 0))
+                        grid = (byte * 2048)()
+                        grid[12 * 64 + 20], grid[y * 64 + x] = 0x02, target
+                        compare(make_slots(248, record), grid, mode,
+                                f"low-special/{code:02x}/{mode}/{direction}/{selector}/{target}", records)
+                        low_special += 1
     special_19 = 0
     for code in (0x69, 0x6C, 0x6D):
         for mode in range(1, 4):
@@ -247,7 +286,7 @@ def main():
                         special_1b += 1
     print(f"Marked origins=768, high records={high_compared}, blocked destinations={compared}, "
           f"marked FE destinations={fe_compared}, random blocked={random_compared}, "
-          f"high blocked={high_blocked}, special 19h={special_19}, "
+          f"low blocked={low_blocked}, low special={low_special}, high blocked={high_blocked}, special 19h={special_19}, "
           f"special 1Bh={special_1b}, differences=0")
 
 
