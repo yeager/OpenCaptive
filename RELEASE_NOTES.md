@@ -1,5 +1,23 @@
 # OpenCaptive Release Notes
 
+## v1.1.197 (2026-12-19)
+
+### Added
+
+- Add a touch pause button in the native dungeon view on mobile.
+
+### Changed
+
+- Exercise touch pause and resume in the local native flow verification.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Mobile hardware verification and natural campaign completion remain outstanding.
+
 ## v1.1.196 (2026-12-19)
 
 ### Added

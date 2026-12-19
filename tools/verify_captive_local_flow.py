@@ -43,6 +43,8 @@ def main():
             for option, transit in checks:
                 if transit:
                     env["OPEN_CAPTIVE_TRANSIT_CHECK"] = "1"
+                if name == "native flow" and option == "--captive-flow-check":
+                    env["OPEN_CAPTIVE_TOUCH_CONTROLS"] = "1"
                 print(f"Checking {name} {option}", flush=True)
                 try:
                     result = subprocess.run(
@@ -58,6 +60,10 @@ def main():
                     errors = [line for line in lines if any(word in line.lower() for word in
                               ("sanitizer", "runtime error", "timed out", "failed", "could not"))]
                     print("\n".join(dict.fromkeys(errors + lines[-12:])))
+                    return 1
+                if (name == "native flow" and option == "--captive-flow-check" and
+                        "Native touch pause and resume verified" not in result.stdout):
+                    print("Native touch pause and resume was not verified")
                     return 1
         # Exercise repeated navigation resets through the native dispatcher.
         # This uses synthetic counter inputs and keeps all saves local.

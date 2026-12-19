@@ -8916,6 +8916,29 @@ static void draw_rect(uint32_t *fb, int pw, int ph,
     }
 }
 
+/* Touch devices need a way to enter the existing pause and disk menus. */
+static bool captive_touch_pause_enabled(void) {
+#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
+    return true;
+#else
+    const char *enabled = getenv("OPEN_CAPTIVE_TOUCH_CONTROLS");
+    return enabled && strcmp(enabled, "1") == 0;
+#endif
+}
+
+static bool captive_touch_pause_at(float x, float y) {
+    return x >= 276.0f && x < 320.0f && y >= 0.0f && y < 22.0f;
+}
+
+static void captive_draw_touch_pause(uint32_t *fb) {
+    draw_rect(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+              276, 0, 44, 22, 0xFF8899AAu);
+    draw_rect(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+              278, 2, 42, 18, 0xFF182430u);
+    draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                     283, 7, _("PAUSE"), 0xFFFFFFFFu, 1);
+}
+
 static void captive_disk_select_slot(int slot) {
     if (slot < -1 || slot > 9) return;
     captive_disk_dialog.slot = slot;
@@ -11321,6 +11344,7 @@ int main(int argc, char *argv[]) {
     float captive_disk_wheel_remainder = 0.0f;
     GameStateMode native_map_wheel_mode = STATE_MENU;
     unsigned captive_flow_check_stage = 0;
+    bool captive_flow_touch_checked = false;
     uint8_t captive_flow_saved_probe_slot = 0u;
     int captive_flow_dungeon_probe_record = -1;
     int captive_flow_dungeon_probe_x = -1, captive_flow_dungeon_probe_y = -1;
@@ -11421,7 +11445,23 @@ int main(int argc, char *argv[]) {
                 break;
             }
             bool pushed = true;
-            if (captive_continue_check_requested &&
+            if (!captive_continue_check_requested && captive_touch_pause_enabled() &&
+                !captive_flow_touch_checked && captive_flow_check_stage == 3u &&
+                gs.mode == STATE_GAME && captive_native_dungeon_present(&gs)) {
+                pushed = captive_flow_push_canvas_click(&renderer, 298.0f, 11.0f);
+                if (pushed) captive_flow_check_stage = 320u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 320u &&
+                       gs.mode == STATE_PAUSE) {
+                if (!gs.paused) { running = false; exit_status = 1; break; }
+                pushed = captive_flow_push_canvas_click(&renderer, 160.0f,
+                    (float)captive_pause_row_y(&gs, 0) + 0.5f);
+                if (pushed) captive_flow_check_stage = 321u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 321u &&
+                       gs.mode == STATE_GAME && !gs.paused) {
+                captive_flow_touch_checked = true;
+                captive_flow_check_stage = 3u;
+                printf("Native touch pause and resume verified\n");
+            } else if (captive_continue_check_requested &&
                 captive_flow_check_stage == 0u && gs.mode == STATE_MENU) {
                 if (menu.show_setup_popup) {
                     const SDL_Keycode keys[] = {SDLK_RETURN};
@@ -15119,6 +15159,21 @@ int main(int argc, char *argv[]) {
                 continue;
             }
 
+            if (captive_touch_pause_enabled() && captive_native_dungeon_present(&gs) &&
+                gs.mode == STATE_GAME && !gs.paused && !runtime_popup.open &&
+                captive_password_dialog.result != CAPTIVE_DIALOG_OPEN &&
+                !captive_disk_dialog.open && !captive_probe_dungeon_overlay &&
+                event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                event.button.button == SDL_BUTTON_LEFT) {
+                float x, y;
+                if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y) &&
+                    captive_touch_pause_at(x, y)) {
+                    /* Dispatch through the same pause path as the Escape key. */
+                    memset(&event, 0, sizeof(event));
+                    event.type = SDL_EVENT_KEY_DOWN;
+                    event.key.key = SDLK_ESCAPE;
+                }
+            }
             switch (gs.mode) {
                 case STATE_MENU: {
                     menu_idle_ticks = 0;
@@ -18261,6 +18316,11 @@ int main(int argc, char *argv[]) {
                 framebuffer[pi] = (mask & 0xFF000000) | ((uint32_t)r << 16) | ((uint32_t)g2 << 8) | b;
             }
         }
+        if (captive_touch_pause_enabled() && gs.mode == STATE_GAME &&
+            captive_native_dungeon_present(&gs) && !gs.paused && !runtime_popup.open &&
+            captive_password_dialog.result != CAPTIVE_DIALOG_OPEN &&
+            !captive_disk_dialog.open && !captive_probe_dungeon_overlay)
+            captive_draw_touch_pause(framebuffer);
         renderer_present(&renderer, framebuffer);
         if (config.fps_limit > 0 || custom.speed_control) {
             uint64_t elapsed = SDL_GetTicks() - frame_started;
