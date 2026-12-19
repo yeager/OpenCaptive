@@ -2495,7 +2495,10 @@ static bool captive_placement_retry_available(void) {
 
 static void captive_turn_paused_placement(GameState *gs, int turn) {
     if (captive_placement_pause() && (turn == -1 || turn == 1) &&
-        game_state_turn_party(gs, turn)) captive_pause_placement_turned = true;
+        game_state_turn_party(gs, turn)) {
+        captive_pause_placement_turned = true;
+        captive_pause_background_pending = true;
+    }
 }
 
 /* Test a complete tick without committing any game or bridge changes. */
@@ -2710,6 +2713,7 @@ static bool captive_open_paused_placement_door(GameState *gs, const CreatureList
         step = captive_preview_placement_step(probe, actors, captive_dungeon_bridge, keys[i]);
     free(probe);
     if ((!resume && !step) || !game_state_captive_open_door(gs)) return false;
+    captive_pause_background_pending = true;
     if (resume) {
         gs->mode = STATE_GAME;
         gs->paused = false;
@@ -14512,7 +14516,9 @@ int main(int argc, char *argv[]) {
                 if (turn_ok) {
                     *turned = gs;
                     captive_turn_paused_placement(turned, 1);
-                    turn_ok = captive_pause_placement_turned && turned->party_dir != gs.party_dir;
+                    turn_ok = captive_pause_placement_turned && turned->party_dir != gs.party_dir &&
+                        captive_pause_background_pending;
+                    captive_pause_background_pending = false;
                     captive_pause_placement_turned = false;
                     captive_pause_retry_checked = true;
                     captive_pause_retry_mask = 0u;
@@ -17750,6 +17756,13 @@ int main(int argc, char *argv[]) {
                     if (captive_native_dungeon_present(&gs) &&
                         event.type == SDL_EVENT_KEY_DOWN &&
                         (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)) {
+                        /* A turn and save can arrive in the same event batch,
+                         * before the pause screen has rendered its new view. */
+                        if (captive_pause_background_pending && event.key.key == SDLK_F5) {
+                            captive_render_dungeon_view(&gs, &atlas, hud_bg, config.render_mode,
+                                                        pause_background);
+                            captive_pause_background_pending = false;
+                        }
                         game_handle_input(&gs, &event, &automap_state);
                         break;
                     }

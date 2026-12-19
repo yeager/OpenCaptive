@@ -2811,3 +2811,7 @@ ahead. The native door interaction is accepted only when a complete tick or
 a guarded step and tick can follow on a copy. If a step is required, the
 pause remains open with the door unlocked for that step. The native flow
 check exercises a synthetic adjacent door on a disposable session.
+
+Placement-pause views are refreshed after turning or opening a door.
+An immediate F5 in the same event batch also refreshes the view before
+writing the save thumbnail.
