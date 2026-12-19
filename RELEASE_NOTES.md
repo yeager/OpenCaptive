@@ -1,6 +1,6 @@
 # OpenCaptive Release Notes
 
-## v1.1.258 (2026-12-19)
+## v1.1.259 (2026-12-19)
 
 ### Changed
 
@@ -10,6 +10,10 @@
 ### Added
 
 - Add a local CAPPO instruction-emulation check for fixed label styles.
+
+### Removed
+
+- No features removed.
 
 ### Known limitations
 
