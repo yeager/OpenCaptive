@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.206 (2026-12-19)
+
+### Added
+
+- Add a local comparison of the active dungeon movement gate against the original.
+
+### Changed
+
+- Advance live audit ticks before rejecting temporarily closed interior and return paths.
+- Preserve pending edge returns across movement and reloads.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some live placement effects and campaign routes remain unverified.
+
 ## v1.1.205 (2026-12-19)
 
 ### Added
