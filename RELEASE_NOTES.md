@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.229 (2026-12-19)
+
+### Added
+
+- Verify automatic north-edge dispatch with idle and dispatchable clocks.
+
+### Changed
+
+- Check the north return edge on each committed dungeon tick without requiring Enter.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Natural reentry still requires a dispatchable clock or a special counter.
+- Original game data is excluded from packages.
+
 ## v1.1.228 (2026-12-19)
 
 ### Added

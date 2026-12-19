@@ -3921,6 +3921,16 @@ static bool captive_native_finish_pending_edge(GameState *gs, CreatureList *acto
         captive_native_reenter(gs, actors, level_puzzles, map);
 }
 
+/* CAPPO's viewport path checks the north edge while drawing the current
+ * position. It does not require an interaction key. Run the check once per
+ * committed world tick before the return dispatcher. */
+static bool captive_native_dispatch_frame(GameState *gs, CreatureList *actors,
+    PuzzleList *level_puzzles, Automap *map, bool *reentered) {
+    if (gs && gs->captive_runtime_active && !gs->captive_runtime.navigation_dirty)
+        (void)game_state_captive_mark_return_edge(gs);
+    return captive_native_dispatch_special(gs, actors, level_puzzles, map, reentered);
+}
+
 /* Probe the indexed iris on a temporary cell, then restore it exactly.
  * The movement gate still decides whether the opened cell is traversable. */
 static bool puzzle_destination_occupied(const void *context, int level, int x, int y) {
@@ -4897,9 +4907,47 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
     input.key.key = SDLK_D;
     for (unsigned i = 0u; probe->party_dir != DIR_NORTH && i < 4u; ++i)
         game_handle_input(probe, &input, NULL);
+    bool automatic_ok = false;
+    GameState *automatic = malloc(sizeof(*automatic));
+    if (automatic && probe->party_dir == DIR_NORTH) {
+        *automatic = *probe;
+        automatic->captive_runtime.return_clock = (CaptiveNavigationReturnClock){0u, 0u};
+        automatic->captive_runtime.navigation_dirty = 0u;
+        bool marked = game_state_captive_mark_return_edge(automatic);
+        automatic->captive_runtime.navigation_dirty = 0u;
+        bool reentered = false;
+        automatic_ok = marked &&
+            captive_native_dispatch_frame(automatic, actors, level_puzzles, map, &reentered) &&
+            !reentered && automatic->captive_runtime.navigation_dirty == 0u;
+        if (automatic_ok) {
+            /* A dispatchable clock must hand off without a key press. */
+            CaptiveDungeonBridge *bridge_before = captive_dungeon_bridge
+                ? malloc(sizeof(*bridge_before)) : NULL;
+            bool can_test = !captive_dungeon_bridge || bridge_before;
+            if (bridge_before) *bridge_before = *captive_dungeon_bridge;
+            uint64_t generation_before = captive_input_reset_generation;
+            *automatic = *probe;
+            automatic->captive_runtime.return_clock = (CaptiveNavigationReturnClock){2u, 0u};
+            automatic->captive_runtime.navigation_dirty = 0u;
+            automatic->captive_runtime.special_counter = 0u;
+            reentered = false;
+            automatic_ok = can_test &&
+                captive_native_dispatch_frame(automatic, actors, level_puzzles, map, &reentered) &&
+                reentered && automatic->captive_gm_cx == 2u &&
+                automatic->captive_runtime.navigation_dirty == 0u;
+            if (bridge_before) *captive_dungeon_bridge = *bridge_before;
+            free(bridge_before);
+            captive_holamap = saved_map;
+            captive_isolated_landing = saved_landing;
+            captive_isolated_orbit_available = saved_orbit;
+            captive_edge_recovery = saved_edge;
+            captive_input_reset_generation = generation_before;
+        }
+    }
+    free(automatic);
     input.key.key = SDLK_RETURN;
     if (probe->party_dir == DIR_NORTH) game_handle_input(probe, &input, NULL);
-    bool ok = captive_can_recover_landing(probe) && captive_edge_recovery &&
+    bool ok = automatic_ok && captive_can_recover_landing(probe) && captive_edge_recovery &&
         probe->captive_runtime.navigation_dirty == 0xffu;
     if (ok) {
         probe->captive_gm_ax ^= 1u;
@@ -19179,7 +19227,7 @@ int main(int argc, char *argv[]) {
                  * interaction is waiting for the animation. */
                 if (!captive_edge_recovery || gs.captive_runtime.special_counter) {
                     bool reentered;
-                    if (!captive_native_dispatch_special(&gs, &creatures, &puzzles,
+                    if (!captive_native_dispatch_frame(&gs, &creatures, &puzzles,
                                                          &automap_state, &reentered)) {
                         memcpy(pause_background, framebuffer, sizeof(pause_background));
                         pause_cursor = 0;

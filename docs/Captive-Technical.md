@@ -4399,3 +4399,12 @@ ship position and heading in the map state. The loader rejects mismatches
 before replacing the current session. The flight checkpoint audit checks
 that a mismatched ship position leaves the current game and its entities
 unchanged.
+
+### Automatic north-edge check
+
+CAPPO's viewport branch at 6F5F checks the player's position and facing
+before the 700E map-mode check. It sets the return flag without a key press.
+The native world tick now runs the same check before dispatching the return.
+The boundary diagnostic checks both an idle clock and a dispatchable clock
+on disposable states. A naturally reached dispatchable clock remains
+unverified on the sampled landing routes.
