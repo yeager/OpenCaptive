@@ -1,6 +1,7 @@
 #include "captive_dungeon_runtime.h"
 #include "captive_dungeon_bridge.h"
 #include "captive_cappo_spawn_data.h"
+#include "captive_iris.h"
 
 #include <assert.h>
 #include <stdlib.h>
@@ -338,6 +339,51 @@ static void test_placement_map_mark_commit(void) {
     free(module); free(work); free(bridge); free(gs);
 }
 
+static void test_iris_expiration_reopens_panel(void) {
+    GameState *gs = calloc(1u, sizeof(*gs));
+    CaptiveDungeonBridge *bridge = calloc(1u, sizeof(*bridge));
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    uint8_t *module = calloc(0x19000u, 1u);
+    assert(gs && bridge && work && module);
+    captive_gm_generate(work, 1u, 0u, 0u, 0u);
+    gs->game_type = GAME_CAPTIVE;
+    gs->num_levels = 1;
+    gs->captive_gm_ax = 1u;
+    gs->captive_runtime_active = 1u;
+    gs->party_x = 20; gs->party_y = 10;
+    CaptiveCappoPlacementSlots slots;
+    memset(&slots, 0xff, sizeof(slots));
+    slots.cursor = 0u;
+    assert(captive_dungeon_runtime_init(&gs->captive_runtime, work,
+        (CaptiveSpawnClock){0}, &slots, 0u, 0u));
+    gs->captive_runtime.schedule.size = 4u;
+    memcpy(gs->captive_runtime.schedule.records, (uint8_t[]){0x82u, 0x88u, 0x81u, 0x88u}, 4u);
+    module[0x0e3fu * 16u + 0x9c0cu] = 0x80u;
+    for (unsigned variant = 0u; variant < 4u; ++variant) {
+        captive_step_records_init(&gs->captive_step_records);
+        MapCell *iris = &gs->levels[0].cells[9][10];
+        iris->captive_code = (variant & 1u) ? 0x5cu : 0x54u;
+        /* A manually closed panel may already have new input in progress. */
+        iris->type = (variant & 2u) ? CELL_IRIS_LOCKED_1 : CELL_IRIS_OPEN;
+        iris->captive_iris_index = 9u;
+        gs->captive_step_records.code_50[0] = (CaptiveStepRecord){0x090au, 0u, 4u};
+        CaptiveDungeonRuntimeStep step;
+        assert(game_state_captive_runtime_advance_tick(gs, bridge, module, 0x19000u,
+            0u, &step, NULL) == CAPTIVE_BRIDGE_DONE);
+        assert(iris->captive_code == ((variant & 1u) ? 0x4cu : 0x44u));
+        assert(iris->type == ((variant & 2u) ? CELL_IRIS_LOCKED_1 : CELL_IRIS_LOCKED_0) &&
+               iris->captive_iris_index == 9u);
+        uint8_t corners[5];
+        unsigned count;
+        assert(captive_iris_input_sequence(iris, corners, &count) &&
+               count == ((variant & 2u) ? 3u : 4u));
+        for (unsigned i = 0u; i < count; ++i)
+            assert(captive_iris_press_at(gs, 10, 9, corners[i]));
+        assert(iris->type == CELL_IRIS_OPEN);
+    }
+    free(module); free(work); free(bridge); free(gs);
+}
+
 static void test_level_initialization(void) {
     CaptiveGmWork *work = malloc(sizeof(*work));
     size_t base = 0x0e3fu * 16u, size = base + 0x9400u;
@@ -584,6 +630,7 @@ int main(void) {
     test_group_motion_sync();
     test_game_state_bridge();
     test_placement_map_mark_commit();
+    test_iris_expiration_reopens_panel();
     test_level_initialization();
     test_special_template_continues_scan();
     CaptiveGmWork *work = malloc(sizeof(*work));

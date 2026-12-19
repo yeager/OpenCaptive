@@ -3046,3 +3046,8 @@ Previously the bridge committed marks on 47h and 4Fh cells only, leaving
 the corresponding position record out of sync for the reversal cases.
 The runtime test exercises all four marks and the save test checks their
 round trips against generated cell provenance.
+
+When an iris timer clears the open map bit, the native bridge restores the
+locked panel state and retains its combination index. If the panel was
+manually closed and already has new input, that progress is retained.
+Runtime tests cover both iris cell codes and reopening after expiration.

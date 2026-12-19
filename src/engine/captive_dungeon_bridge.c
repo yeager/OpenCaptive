@@ -1,6 +1,7 @@
 #include "captive_dungeon_bridge.h"
 #include "captive_dos_map_load.h"
 #include "captive_direction.h"
+#include "captive_iris.h"
 
 #include <string.h>
 
@@ -349,7 +350,14 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_advance_tick(GameState *gs
                 uint8_t before = raw;
                 if (captive_step_record_50_countdown(record, &raw) && raw != before) {
                     cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) | (raw & 0x7Fu));
-                    cell->type = captive_is_door_code(raw) ? CELL_DOOR :
+                    /* Expiring an opened iris clears bit 4. Keep its panel
+                     * identity so it can be opened again after the timer. */
+                    if (cell->captive_iris_index && cell->captive_iris_index <= 24u &&
+                        (captive_iris_is_open(cell->type) || captive_iris_is_locked(cell->type)) &&
+                        ((raw & 0x7fu) == 0x44u || (raw & 0x7fu) == 0x4cu)) {
+                        if (captive_iris_is_open(cell->type)) cell->type = CELL_IRIS_LOCKED_0;
+                    }
+                    else cell->type = captive_is_door_code(raw) ? CELL_DOOR :
                         captive_gm_output_cell_is_blocked(raw & 0x7fu) ? CELL_WALL : CELL_FLOOR;
                     gs->captive_runtime.map_carved = true;
                 }

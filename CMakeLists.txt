@@ -1051,6 +1051,7 @@ add_test(NAME captive_keyboard COMMAND test_captive_keyboard)
 
 add_executable(test_captive_dungeon_runtime tests/test_captive_dungeon_runtime.c
     src/engine/captive_dungeon_bridge.c
+    src/engine/captive_iris.c
     src/engine/captive_navigation.c
     src/data/captive_dungeon_runtime.c src/data/captive_dungeon_schedule.c
     src/data/captive_spawn_dispatch.c src/data/captive_cappo_spawn_data.c
