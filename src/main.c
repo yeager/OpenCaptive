@@ -3812,6 +3812,19 @@ static bool captive_abandon_dungeon_to_orbit(GameState *gs) {
     return true;
 }
 
+/* A generated interior can have no usable adjacent passage. Keep the
+ * available return action visible even if the saved orbit cannot be restored. */
+static const char *captive_blocked_passage_notice(const GameState *gs) {
+    if (gs && gs->party_y == 0 && gs->party_x == gs->captive_return_target &&
+        game_state_captive_return_ready(gs))
+        return _("Face north, press Enter to request return.");
+    if (captive_can_abandon_dungeon(gs))
+        return _("Passage blocked. Pause to return to orbit.");
+    if (captive_can_abandon_to_map(gs))
+        return _("Passage blocked. Pause to return to holomap.");
+    return _("No adjacent passage available.");
+}
+
 /* Stage the new map and its runtime before replacing any live state.
  * This also permits retrying a failed handoff while standing on the target. */
 static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *creatures);
@@ -3839,13 +3852,8 @@ static bool captive_native_advance_setup(GameState *gs, CreatureList *actors,
         ++captive_input_reset_generation;
         puzzle_init(level_puzzles);
         if (map) automap_restore_captive(map, gs);
-        if (gs->captive_gm_cx == 0u && !captive_native_landing_has_exit(gs, actors)) {
-            if (gs->party_y == 0 && gs->party_x == gs->captive_return_target &&
-                game_state_captive_return_ready(gs))
-                captive_show_notice(_("Face north, press Enter to request return."), 0xFFFFFF44);
-            else if (captive_can_abandon_dungeon(gs))
-                captive_show_notice(_("Passage blocked. Pause to return to orbit."), 0xFFFFFF44);
-        }
+        if (gs->captive_gm_cx == 0u && !captive_native_landing_has_exit(gs, actors))
+            captive_show_notice(captive_blocked_passage_notice(gs), 0xFFFFFF44);
     }
     free(next);
     return ready;
@@ -5920,6 +5928,30 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
             captive_native_setup_route_valid(walk) &&
             captive_route_check_save_roundtrip(walk, &creatures, &puzzles,
                                                gs->captive_route_index);
+        if (ok && walk->captive_gm_cx == 0u && !captive_native_landing_has_exit(walk, &creatures)) {
+            const char *notice = captive_blocked_passage_notice(walk);
+            bool return_edge = walk->party_y == 0 && walk->party_x == walk->captive_return_target &&
+                game_state_captive_return_ready(walk);
+            bool can_leave = captive_can_abandon_dungeon(walk) || captive_can_abandon_to_map(walk);
+            ok = notice && (return_edge || (can_leave && captive_pause_can_leave_dungeon(walk)));
+            if (ok && !return_edge && captive_can_abandon_dungeon(walk)) {
+                /* A loaded dungeon can lack its orbit token. The same
+                 * blocked passage must then advertise the map fallback. */
+                GameState *fallback = malloc(sizeof(*fallback));
+                ok = fallback != NULL;
+                if (fallback) {
+                    *fallback = *walk;
+                    fallback->captive_saved_orbit_valid = 0u;
+                    ok = captive_can_abandon_to_map(fallback) &&
+                        captive_pause_can_leave_dungeon(fallback) &&
+                        strcmp(captive_blocked_passage_notice(fallback),
+                               _("Passage blocked. Pause to return to holomap.")) == 0 &&
+                        strcmp(pause_option_label(fallback, 3), _("ABANDON TO HOLOMAP")) == 0;
+                    free(fallback);
+                }
+            }
+            if (ok) printf("Native point %u blocked passage recovery available\n", gs->captive_route_index);
+        }
         if (ok) printf("Native point %u interior handoff verified\n", gs->captive_route_index);
         else fprintf(stderr, "Native point %u interior handoff or save failed\n",
                      gs->captive_route_index);

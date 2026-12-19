@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.256 (2026-12-19)
+
+### Added
+
+- Check recovery availability at blocked interior handoffs.
+
+### Changed
+
+- Show the holomap fallback when an isolated interior has no restorable orbit.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some generated interiors have no immediately usable passage.
+- Full landing and return continuity remains unverified on several routes.
+
 ## v1.1.255 (2026-12-19)
 
 ### Added

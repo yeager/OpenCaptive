@@ -4507,3 +4507,11 @@ A marked destination is checked using the selector written into the slot
 before the party check. A matching party member leaves the effect deferred.
 The local comparison in `tools/verify_captive_placement_destination.py`
 checks complete slot passes through the first external effect using CAPPO.
+
+### Blocked interior handoffs
+
+When a generated interior has no adjacent passage, the notice identifies
+the available return action. A valid saved orbit permits returning to orbit;
+otherwise the pause menu can offer a return to the holomap. The route audit
+checks the fallback notice and pause label when an isolated handoff occurs.
+This recovery discards the dungeon when returning to the holomap.
