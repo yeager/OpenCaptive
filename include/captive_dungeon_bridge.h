@@ -25,6 +25,10 @@ typedef struct {
     bool initialized;
 } CaptiveDungeonBridge;
 
+/* Discard transient workspace after loading a save or replacing a level,
+ * including when the new level has the same generator parameters. */
+void captive_dungeon_bridge_reset(CaptiveDungeonBridge *bridge);
+
 typedef enum {
     CAPTIVE_BRIDGE_INVALID = -1,
     CAPTIVE_BRIDGE_DONE,

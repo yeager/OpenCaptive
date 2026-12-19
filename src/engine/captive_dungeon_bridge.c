@@ -4,6 +4,10 @@
 
 #include <string.h>
 
+void captive_dungeon_bridge_reset(CaptiveDungeonBridge *bridge) {
+    if (bridge) memset(bridge, 0, sizeof(*bridge));
+}
+
 static bool return_map_available(const GameState *gs) {
     return gs && gs->game_type == GAME_CAPTIVE && gs->num_levels == 1 &&
         gs->current_level == 0 && gs->captive_runtime_active;

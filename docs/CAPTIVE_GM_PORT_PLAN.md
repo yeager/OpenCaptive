@@ -2735,3 +2735,13 @@ The local flow check covers the paused controls, rejected movement while
 cooling down, and a successful ordinary step from a simulated marker pause.
 Escape from an actual deferred marker still depends on the generated map and
 requires additional live-route coverage.
+
+### Transient dungeon workspace on restore
+
+The dungeon bridge workspace is cleared after loading a session and after
+successful landing, setup and reentry handoffs. The next scan rebuilds it even
+when the generator parameters match the previous session. The saved runtime
+schedule remains authoritative.
+
+The runtime test checks reset and regeneration with unchanged parameters.
+The local native flow and transit restart checks passed.

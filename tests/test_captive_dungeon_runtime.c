@@ -155,6 +155,12 @@ static void test_game_state_bridge(void) {
     CaptiveGmWork *work = malloc(sizeof(*work));
     uint8_t *module = calloc(0x19000u, 1u);
     assert(gs && bridge && work && module);
+    captive_dungeon_bridge_reset(NULL);
+    memset(bridge, 0x5a, sizeof(*bridge));
+    captive_dungeon_bridge_reset(bridge);
+    assert(!bridge->initialized);
+    const unsigned char *cleared = (const unsigned char *)bridge;
+    for (size_t i = 0u; i < sizeof(*bridge); ++i) assert(cleared[i] == 0u);
     captive_gm_generate(work, 1u, 0u, 0u, 0u);
     CaptiveGmSpawnGroup groups[256];
     size_t count = 0u;
@@ -219,6 +225,15 @@ static void test_game_state_bridge(void) {
     assert(gs->tick == original_tick &&
            !memcmp(&gs->captive_runtime, &deferred_runtime, sizeof(deferred_runtime)));
     assert(!memcmp(&original_actors, &actors, sizeof(actors)));
+    /* A restored session may use the same generator parameters. The old
+     * workspace must still be discarded and regenerated. */
+    bridge->work.b[0] ^= 0xffu;
+    captive_dungeon_bridge_reset(bridge);
+    assert(game_state_captive_runtime_scan_recoverable(gs, bridge, module, 0x19000u,
+        0u, &step, &actors) == CAPTIVE_BRIDGE_EVENT);
+    assert(bridge->initialized && bridge->work.b[0] == work->b[0]);
+    assert(memcmp(&deferred_runtime, &gs->captive_runtime, sizeof(deferred_runtime)) == 0);
+    assert(memcmp(&original_level, &gs->levels[0], sizeof(original_level)) == 0);
     gs->captive_runtime.placement_gate = true;
     assert(game_state_captive_runtime_scan_recoverable(gs, bridge, module, 0x19000u,
         0u, &step, &actors) == CAPTIVE_BRIDGE_EVENT);

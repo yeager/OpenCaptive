@@ -3222,6 +3222,7 @@ static bool captive_native_advance_setup(GameState *gs, CreatureList *actors,
     if (ready) {
         *gs = *next;
         *actors = next_actors;
+        captive_dungeon_bridge_reset(captive_dungeon_bridge);
         /* Held movement belongs to the old map, even across a setup handoff. */
         ++captive_input_reset_generation;
         puzzle_init(level_puzzles);
@@ -3285,6 +3286,7 @@ static bool captive_native_commit_reentry(GameState *gs, CreatureList *actors,
     if (ready) {
         *gs = *next;
         *actors = next_actors;
+        captive_dungeon_bridge_reset(captive_dungeon_bridge);
         ++captive_input_reset_generation;
         puzzle_init(level_puzzles);
         if (map) automap_restore_captive(map, gs);
@@ -3786,6 +3788,9 @@ static void restore_loaded_game_presentation(GameState *gs,
     if (!gs || !actors || !level_puzzles) return;
     captive_loaded_route_unverified = false;
     captive_reset_session_presentation();
+    /* A loaded session can share generator parameters with the previous one
+     * while requiring a fresh transient workspace. */
+    captive_dungeon_bridge_reset(captive_dungeon_bridge);
     uint16_t loaded_route_index = gs->captive_route_index;
     /* Restore and validate the route before using it for a setup handoff.
      * A stale route index must not advance a loaded dungeon. */
@@ -4160,6 +4165,7 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     bool has_exit = captive_native_landing_has_exit(candidate, &candidate_creatures);
     *gs = *candidate;
     *creatures = candidate_creatures;
+    captive_dungeon_bridge_reset(captive_dungeon_bridge);
     free(candidate);
     if (failure) *failure = NULL;
 
