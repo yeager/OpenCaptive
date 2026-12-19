@@ -5240,10 +5240,9 @@ static void captive_trace_placement_selection(const GameState *gs,
     unsigned index = 9u * (slot[5] >> 6u) + (slot[5] & 15u);
     if (table >= captive_runtime_module_size || index >= captive_runtime_module_size - table)
         return;
-    /* A moved slot reaches 4E76 with the low selector bits cleared.
-     * An unmoved slot already contains the table's new selector. */
-    unsigned selector = reason == CAPTIVE_PLACEMENT_REASON_DESTINATION_MARKER
-        ? 0u : captive_runtime_module[table + index] & 15u;
+    (void)reason;
+    /* Both moved and unmoved slots use the updated table selector. */
+    unsigned selector = captive_runtime_module[table + index] & 15u;
     uint8_t slots[4], matches;
     unsigned facing = captive_raw_direction(gs->party_dir);
     if (!captive_cappo_party_selection(captive_runtime_module, captive_runtime_module_size,

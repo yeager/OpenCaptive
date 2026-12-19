@@ -4500,3 +4500,10 @@ Run `python3 tools/verify_captive_placement_boundaries.py LOCAL_CAPPO_EXE PLACEM
 with a shared build of `captive_cappo_spawn_data.c` and
 `captive_spawn_dispatch.c` to compare complete slot passes. The local comparison
 checks the slot ring, cursor and map. Unsupported cases remain deferred.
+
+### Destination marker placement
+
+A marked destination is checked using the selector written into the slot
+before the party check. A matching party member leaves the effect deferred.
+The local comparison in `tools/verify_captive_placement_destination.py`
+checks complete slot passes through the first external effect using CAPPO.

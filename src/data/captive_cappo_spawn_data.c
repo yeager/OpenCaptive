@@ -176,7 +176,7 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
         if ((destination & 0x80u) &&
             (record[2] <= 0x66u || !(record[3] & 0x80u)) &&
             !placement_unmatched_party(module, module_size, party,
-                                       destination_position, 0u))
+                                       destination_position, selection & 15u))
             return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_DESTINATION_MARKER);
         uint8_t status;
         uint16_t position = (uint16_t)(((unsigned)y << 8u) | (unsigned)x);

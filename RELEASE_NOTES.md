@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.255 (2026-12-19)
+
+### Added
+
+- Compare destination marker placement passes with local CAPPO execution.
+
+### Changed
+
+- Use the updated slot selector for destination party matching and diagnostics.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Active destination effects can still pause the dungeon.
+- Computer commands and authentic probe acquisition remain incomplete.
+
 ## v1.1.254 (2026-12-19)
 
 ### Added

@@ -2392,7 +2392,8 @@ continuations require further verification.
 
 The placement trace now reports the selector actually passed to 8933h
 and whether the party occupies the target. For routes 10/42 and 24/57
-the moved slot uses selector zero and the party is at the target.
+the party is at the target. Both moved and unmoved slots use the updated
+table selector before the party check.
 The other six routes have the party at the source. Potential matches
 are reported without assuming that every record is active.
 
