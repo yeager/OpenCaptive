@@ -1,5 +1,6 @@
 /* Native movement classifications for the optional local CAPPO oracle. */
 #include "captive_gm_translate.h"
+#include "captive_gm_generator.h"
 #include "captive_dos_map_load.h"
 #include "captive_direction.h"
 #include "game_state.h"
@@ -117,8 +118,22 @@ int main(int argc, char **argv) {
         else
             printf("%d %d %u %u ", gs.party_x, gs.party_y, (unsigned)gs.party_dir, gs.captive_gm_cx);
         for (unsigned i = 0u; i < sizeof(digest); ++i) printf("%02x", digest[i]);
-        printf(" %u %u\n", gs.captive_runtime.return_clock.phase,
+        printf(" %u %u ", gs.captive_runtime.return_clock.phase,
                gs.captive_runtime.return_clock.countdown);
+        /* The desktop initializes runtime tables from the generated work segment
+         * when it enters the dungeon. Compare the same source buffers here. */
+        static CaptiveGmWork work;
+        captive_gm_generate(&work, gs.captive_gm_ax, gs.captive_gm_bx,
+                            gs.captive_gm_cx, gs.captive_gm_dx);
+        unsigned doors = captive_gm_wget(&work, 0x3590u);
+        unsigned links = captive_gm_wget(&work, 0x3592u);
+        if (doors + 128u > sizeof(work.b) || links + 96u > sizeof(work.b)) return 2;
+        sha256_digest(work.b + doors, 128u, digest);
+        for (unsigned i = 0u; i < sizeof(digest); ++i) printf("%02x", digest[i]);
+        putchar(' ');
+        sha256_digest(work.b + links, 96u, digest);
+        for (unsigned i = 0u; i < sizeof(digest); ++i) printf("%02x", digest[i]);
+        putchar('\n');
         return 0;
     }
     if (argc == 2 && !strcmp(argv[1], "--setup-facing")) {

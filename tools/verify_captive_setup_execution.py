@@ -10,13 +10,13 @@ from pathlib import Path
 import struct
 import subprocess
 
-from verify_captive_gm_map import unpack_lzexe
+from verify_captive_gm_map import load_gm_image, read_dos_executable, unpack_lzexe
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("gm", type=Path)
-    parser.add_argument("cappo", type=Path)
+    parser.add_argument("gm", type=Path, help="Local GM executable or DOS ZIP archive")
+    parser.add_argument("cappo", type=Path, help="Local CAPPO executable or DOS ZIP archive")
     parser.add_argument("helper", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--reentry", action="store_true", help="execute the 6500 reentry path")
@@ -34,8 +34,8 @@ def main():
     from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_AH, UC_X86_REG_CS,
         UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS, UC_X86_REG_SP,
         UC_X86_REG_IP, UC_X86_REG_EFLAGS)
-    gm = bytearray(unpack_lzexe(args.gm.read_bytes()))
-    cap = unpack_lzexe(args.cappo.read_bytes())
+    gm = bytearray(load_gm_image(read_dos_executable(args.gm, "GM.EXE")))
+    cap = unpack_lzexe(read_dos_executable(args.cappo, "CAPPO.EXE"))
     if gm[0x25:0x28] != bytes.fromhex("b8cf02") or \
        cap[0x4520:0x4524] != bytes.fromhex("833efd8c") or \
        cap[0x0dbc:0x0dc0] != bytes.fromhex("33ff8edf"):
@@ -58,6 +58,7 @@ def main():
         return bytes(cpu.mem_read(0x12cf0, 0x7000))
 
     differences = 0
+    differing_fields = {}
     base = 0xe3f0
     for i in range(0, len(args.params), 3):
         ax, bx, dx = args.params[i:i + 3]
@@ -120,23 +121,29 @@ def main():
         digest = hashlib.sha256(cpu.mem_read(base + 0x7cb3, 2048)).hexdigest()
         return_clock = [int.from_bytes(cpu.mem_read(base + off, 2), "little")
                         for off in (0x931e, 0x931c)]
+        links = [hashlib.sha256(cpu.mem_read(base + off, size)).hexdigest()
+                 for off, size in ((0x7b8f, 128), (0x7c2f, 96))]
         if args.landing:
             phase = int.from_bytes(cpu.mem_read(base + 0x8cfd, 2), "little")
             if phase != 1:
                 raise ValueError("CAPPO did not retain the landing setup phase")
             target = [int.from_bytes(cpu.mem_read(base + off, 2), "little")
                       for off in (0x8cf5, 0x8cf7, 0x9320)]
-            expected = [*map(str, target), digest, *map(str, return_clock)]
+            expected = [*map(str, target), digest, *map(str, return_clock), *links]
         else:
             expected = [*map(str, pos), "2" if args.reentry else "0", digest,
-                        *map(str, return_clock)]
+                        *map(str, return_clock), *links]
         native = subprocess.check_output(
             [str(args.helper.resolve()), "--landing-result" if args.landing else
              "--reentry-result" if args.reentry else "--setup-result",
              str(ax), str(bx), str(dx)],
             text=True).split()
         differences += native != expected
-    print(f"CAPPO setup executions={len(args.params) // 3}, differences={differences}")
+        for field in range(max(len(native), len(expected))):
+            if field >= len(native) or field >= len(expected) or native[field] != expected[field]:
+                differing_fields[field] = differing_fields.get(field, 0) + 1
+    print(f"CAPPO setup executions={len(args.params) // 3}, differences={differences}, "
+          f"fields={differing_fields}")
     return int(differences != 0)
 
 
