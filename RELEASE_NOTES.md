@@ -1,5 +1,12 @@
 # OpenCaptive Release Notes
 
+## v1.1.204 (2026-12-19)
+
+- Preserve valid directional dungeon positions when saving and loading.
+- Share a temporary asset cache across landing audit workers while keeping
+  their saves isolated.
+- Natural campaign completion and live-clock reentry remain unverified.
+
 ## v1.1.202 (2026-12-19)
 
 ### Added
