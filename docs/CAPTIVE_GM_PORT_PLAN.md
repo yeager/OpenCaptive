@@ -2484,3 +2484,11 @@ restored point table, discovery mask and native flight tables before replacing
 the current session. A local phase-one checkpoint test changes the destination
 while retaining a structurally readable save. The loader rejects it and leaves
 the current game unchanged. Valid checkpoints continue to load.
+
+### Landing recovery before droid initialization
+
+The terrain-only exit probe now supplies a positive energy capacity as well
+as energy to its temporary roster. This keeps an uninitialized or zero-capacity
+droid from making an otherwise usable passage look stranded. The linked-exit
+check covers both an empty roster and an active droid with zero capacity,
+and confirms the live roster is unchanged.

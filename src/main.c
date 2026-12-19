@@ -3405,6 +3405,8 @@ static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *c
         for (int i = 0; i < 4; ++i)
             if (game_state_captive_droid_active(&powered->droids[i])) {
                 active = true;
+                if (powered->droids[i].energy_max < 1)
+                    powered->droids[i].energy_max = 1;
                 powered->droids[i].energy = 1;
             }
         /* This is a terrain-only probe before the player may have
@@ -3412,6 +3414,7 @@ static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *c
         if (!active) {
             powered->droids[0].hp_max = 0;
             powered->droids[0].chip_installed = true;
+            powered->droids[0].energy_max = 1;
             powered->droids[0].energy = 1;
         }
         gs = powered;
@@ -3462,6 +3465,14 @@ static bool captive_check_linked_landing_exit(const GameState *source) {
     const uint8_t record[6] = {11u, 10u, 20u, 12u, 0u, 0u};
     memcpy(probe->captive_runtime.links, record, sizeof(record));
     bool ok = captive_native_landing_has_exit(probe, actors);
+    /* A terrain probe must work before connection and with an active
+     * droid whose energy capacity has not yet been initialized. */
+    memset(probe->droids, 0, sizeof(probe->droids));
+    ok = ok && captive_native_landing_has_exit(probe, actors);
+    probe->droids[0].hp_max = probe->droids[0].hp = 1;
+    Droid unpowered = probe->droids[0];
+    ok = ok && captive_native_landing_has_exit(probe, actors) &&
+        memcmp(&unpowered, &probe->droids[0], sizeof(unpowered)) == 0;
     actors->num_creatures = 1;
     actors->creatures[0].active = true;
     actors->creatures[0].level = 0;
