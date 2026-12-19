@@ -2687,6 +2687,14 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
         snapshot->captive_saved_orbit = captive_native_flight;
     }
     snapshot->mode = STATE_HOLAMAP;
+    /* Apply the same navigation checks used on load before replacing a save.
+     * The saved orbit token also restores flights from a holomap-mode header. */
+    CaptiveNavigationPointSets saved_points;
+    if (!captive_loaded_navigation_points(snapshot, &saved_points) ||
+        (snapshot->captive_saved_orbit_valid && !captive_loaded_flight_valid(snapshot))) {
+        free(snapshot);
+        return false;
+    }
     /* Navigation saves omit the dungeon and its runtime schedule. */
     captive_clear_dungeon_for_navigation(snapshot);
     const Holamap *saved_map = &captive_holamap;
@@ -6195,7 +6203,16 @@ static bool captive_route_check_orbit_roundtrip(GameState *orbit) {
     bool captured = captive_navigation_points_capture(&expected,
         (uint16_t)orbit->mission_seed, &captive_holamap.navigation_points);
     bool ok = captured && restored && actors && puzzles && map &&
-        captive_save_holomap(orbit, path) && load_game(restored, actors, puzzles, path);
+        captive_save_holomap(orbit, path);
+    if (ok) {
+        /* An invalid live orbit must not overwrite the valid save. */
+        CaptiveNavigationFlight saved_flight = captive_native_flight;
+        captive_native_flight.point_x ^= 1u;
+        bool rejected = !captive_save_holomap(orbit, path);
+        captive_native_flight = saved_flight;
+        ok = rejected && captive_load_game(restored, actors, puzzles, path) &&
+            restored->captive_saved_orbit.point_x == saved_flight.point_x;
+    }
     if (ok) {
         captive_holamap_reset(restored);
         CaptiveNavigationPointSnapshot actual;

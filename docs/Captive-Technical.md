@@ -4250,3 +4250,8 @@ Plain navigation saves now require a restorable CAPPO point table and a
 checks valid map loads and rejection of an out-of-range seed without changing
 the current game. Its flight-model sweep includes unselectable generated
 points, so interactive load validation is exercised on selectable points.
+
+Navigation saves also validate the captured point table and any flight or
+orbit token before replacing the destination file. The orbit round-trip
+diagnostic checks that a mismatched live destination is rejected and the
+previous valid save remains loadable.
