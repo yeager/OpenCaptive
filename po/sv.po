@@ -1117,3 +1117,9 @@ msgstr "okänd"
 
 msgid "1-4: SWAP  F5: SAVE  F9: LOAD"
 msgstr "1-4: BYT PLATS  F5: SPARA  F9: LADDA"
+
+msgid "No safe party swap available."
+msgstr "Inget säkert byte av droidordning finns."
+
+msgid "R: SAFE SWAP  1-4: SWAP  F5: SAVE  F9: LOAD"
+msgstr "R: SÄKERT BYTE  1-4: BYT PLATS  F5: SPARA  F9: LADDA"

@@ -116,6 +116,9 @@ or the numbered controls to swap their order. Each control shows the slot
 and droid record number, for example `1:4`. Retry checks the next runtime
 tick before resuming. Swapping can change which active slots match a
 placement selector. It does not guarantee that the placement can continue.
+Press R or select SWAP to search the six possible pairs. A pair is applied
+only when a simulation of the stopped tick succeeds. The game remains
+paused so you can choose Retry.
 Escape cancels the confirmation.
 The original emulator route remains available as a local reference; its
 save/load round trip still needs verification.
