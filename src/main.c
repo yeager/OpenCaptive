@@ -2636,6 +2636,8 @@ static bool captive_find_paused_recovery(GameState *gs, const CreatureList *acto
 }
 
 static bool captive_run_paused_recovery(GameState *gs, const CreatureList *actors, Automap *map);
+static bool captive_find_paused_door_recovery(const GameState *gs,
+    const CreatureList *actors, int *turn);
 static bool captive_audit_recover_adjustment(GameState *walk, CreatureList *actors,
     CaptiveDungeonBridge *bridge, int goal);
 
@@ -2957,6 +2959,30 @@ static bool captive_step_paused_placement(GameState *gs, const CreatureList *act
     return true;
 }
 
+/* Find a door interaction followed by a complete tick or a guarded step.
+ * The search leaves the paused session and its presentation untouched. */
+static bool captive_find_paused_door_recovery(const GameState *gs,
+    const CreatureList *actors, int *turn) {
+    if (!gs || !actors || !turn || gs->mode != STATE_PAUSE || !gs->paused ||
+        !captive_placement_pause()) return false;
+    GameState *probe = malloc(sizeof(*probe));
+    if (!probe) return false;
+    static const int turns[] = {0, 1, -1, 2};
+    static const SDL_Keycode keys[] = {SDLK_W, SDLK_S, SDLK_Q, SDLK_E};
+    bool found = false;
+    for (unsigned i = 0u; i < 4u && !found; ++i) {
+        *probe = *gs;
+        if (!game_state_turn_party(probe, turns[i]) ||
+            !game_state_captive_open_door(probe)) continue;
+        found = captive_preview_placement_tick(probe, actors, captive_dungeon_bridge, NULL);
+        for (unsigned k = 0u; !found && !gs->move_cooldown && k < 4u; ++k)
+            found = captive_preview_placement_step(probe, actors, captive_dungeon_bridge, keys[k]);
+        if (found) *turn = turns[i];
+    }
+    free(probe);
+    return found;
+}
+
 /* R may also take one normal movement step when turns and swaps cannot
  * unblock the tick. The guarded step performs its own complete-tick preview. */
 static bool captive_run_paused_recovery(GameState *gs, const CreatureList *actors, Automap *map) {
@@ -2972,6 +2998,15 @@ static bool captive_run_paused_recovery(GameState *gs, const CreatureList *actor
     if (captive_find_paused_recovery(gs, actors))
         return captive_retry_placement_pause(gs, actors);
     static const SDL_Keycode keys[] = {SDLK_W, SDLK_S, SDLK_Q, SDLK_E};
+    for (unsigned i = 0u; i < 4u; ++i)
+        if (captive_step_paused_placement(gs, actors, map, keys[i])) return true;
+    int turn = 0;
+    if (!captive_find_paused_door_recovery(gs, actors, &turn)) return false;
+    int direction = turn < 0 ? -1 : 1;
+    unsigned count = turn == 2 ? 2u : turn != 0 ? 1u : 0u;
+    for (unsigned i = 0u; i < count; ++i) captive_turn_paused_placement(gs, direction);
+    if (!captive_open_paused_placement_door(gs, actors)) return false;
+    if (gs->mode == STATE_GAME) return true;
     for (unsigned i = 0u; i < 4u; ++i)
         if (captive_step_paused_placement(gs, actors, map, keys[i])) return true;
     return false;
@@ -15026,7 +15061,13 @@ int main(int argc, char *argv[]) {
                         door->captive_code = (uint8_t)(0x10u | captive_raw_direction(turned->party_dir));
                         door->flags &= 0x7fu;
                         turned->captive_runtime.return_clock.phase = 0u;
-                        turn_ok = captive_open_paused_placement_door(turned, &creatures) &&
+                        int door_turn = 99;
+                        turn_ok = game_state_turn_party(turned, 1) &&
+                            captive_find_paused_door_recovery(turned, &creatures, &door_turn) &&
+                            door_turn != 0 && game_state_turn_party(turned, -1) &&
+                            captive_find_paused_door_recovery(turned, &creatures, &door_turn) &&
+                            door_turn == 0 &&
+                            captive_open_paused_placement_door(turned, &creatures) &&
                             door->type == CELL_FLOOR;
                         captive_event_pause = true;
                         captive_event_pause_position = CAPTIVE_PAUSE_PLACEMENT;

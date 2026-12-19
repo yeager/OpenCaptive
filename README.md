@@ -117,8 +117,10 @@ and droid record number, for example `1:4`. Retry checks the next runtime
 tick before resuming. Swapping can change which active slots match a
 placement selector. It does not guarantee that the placement can continue.
 Press R or select FIND to retry in place when the next tick is clear.
-Otherwise it searches turns and party swaps, then tries one guarded
-movement step. A verified turn, swap or step resumes play.
+Otherwise it searches turns and party swaps, then tries a guarded step.
+If needed, it also searches for a door that can be opened after turning.
+Opening must allow a complete tick or a guarded step and tick. A verified
+recovery resumes play.
 Escape cancels the confirmation.
 The original emulator route remains available as a local reference; its
 save/load round trip still needs verification.

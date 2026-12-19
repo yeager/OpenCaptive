@@ -1,5 +1,25 @@
 # OpenCaptive Release Notes
 
+## v1.1.215 (2026-12-19)
+
+### Added
+
+- Search for verified door recovery when placement FIND cannot use a turn, swap or step.
+
+### Changed
+
+- Verify paused door search and opening in the native flow check.
+- Include paused adjustment checks in landing audits.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some generated landings still lack a verified interior or return path.
+- Original game data must be supplied locally and is excluded from packages.
+
 ## v1.1.214 (2026-12-19)
 
 ### Added

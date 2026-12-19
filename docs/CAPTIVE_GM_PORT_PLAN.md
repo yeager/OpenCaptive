@@ -2840,3 +2840,9 @@ swap search when a guarded step cannot recover. It commits only a successful
 native tick with a path to the original goal. Adjustments are reported
 separately and excluded from uninterrupted walk results. On the 19 failing
 routes from the eight-seed audit, no adjustment produced a new passing route.
+
+Placement FIND also checks the four facings for an adjacent door when
+turns, swaps and ordinary steps cannot recover. It uses the same guarded
+door interaction as OPEN and requires a complete tick or a step followed
+by that tick. The local flow check exercises finding a door after turning
+and opening it on a disposable session.
