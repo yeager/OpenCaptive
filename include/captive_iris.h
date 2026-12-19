@@ -23,6 +23,9 @@ bool captive_iris_corner_at(int x, int y, unsigned *corner);
 /* Decode the five-bit combination index stored in a CAPPO iris record.
  * The index is split between bits 12..15 and bit 0 of the record word. */
 bool captive_iris_sequence_from_record(uint16_t record, uint8_t sequence[4]);
+/* Plan the remaining presses for a locked panel. An incorrect partial
+ * sequence starts with a repeated button to clear the panel. */
+bool captive_iris_input_sequence(const MapCell *cell, uint8_t corners[5], unsigned *count);
 /* Restore a panel's code index and partial input from CAPPO's record word. */
 bool captive_iris_restore_record(MapCell *cell, uint16_t record, bool open);
 

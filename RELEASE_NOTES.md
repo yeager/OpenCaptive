@@ -1,5 +1,23 @@
 # OpenCaptive Release Notes
 
+## v1.1.266 (2026-12-19)
+
+### Added
+
+- Test remaining iris input across all combinations and partial states.
+
+### Changed
+
+- Resume valid iris input and clear incorrect input before retrying in route checks.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some generated dungeon routes still fail full interior and return checks.
+
 ## v1.1.265 (2026-12-19)
 
 ### Added

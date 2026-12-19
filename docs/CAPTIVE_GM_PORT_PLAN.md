@@ -3013,3 +3013,11 @@ simulation remains paused. Escape returns to the placement pause. Changes
 to droids or party order trigger a fresh recovery preview. Opening and
 closing an unchanged panel does not enable a retry. The native flow checks
 the paused clock, battery input and return to the pause screen.
+
+## Iris input and movement verification
+
+Route checks now resume a valid partial iris sequence and clear an incorrect
+partial sequence through a repeated button. Tests cover all 24 indices and
+all encoded locked states. Local exhaustive CAPPO movement comparisons on
+setup and dungeon fixtures each checked 131,072 cases with no differences.
+The full interior and return audit remains incomplete.

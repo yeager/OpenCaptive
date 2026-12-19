@@ -249,6 +249,36 @@ static void test_liberation_init_keeps_compatibility_roster(void) {
     }
 }
 
+static void test_iris_remaining_input(void) {
+    uint8_t corners[5];
+    unsigned count;
+    MapCell cell = {0};
+    assert(!captive_iris_input_sequence(NULL, corners, &count));
+    for (unsigned index = 1u; index <= 24u; ++index) {
+        cell.captive_iris_index = (uint8_t)index;
+        for (unsigned state = 0u; state < 18u; ++state) {
+            cell.type = state < 4u ? (CellType)(CELL_IRIS_LOCKED_0 + state)
+                                  : (CellType)(CELL_IRIS_INVALID_1 + state - 4u);
+            CellType initial = cell.type;
+            assert(captive_iris_input_sequence(&cell, corners, &count));
+            assert(cell.type == initial && count >= 1u && count <= 5u);
+            for (unsigned i = 0u; i < count; ++i) {
+                bool accepted = captive_iris_press(&cell, corners[i]);
+                if (!accepted) {
+                    assert(i == 0u && initial >= CELL_IRIS_INVALID_1 &&
+                           initial <= CELL_IRIS_INVALID_14 &&
+                           cell.type == CELL_IRIS_LOCKED_0);
+                }
+            }
+            assert(captive_iris_is_open(cell.type));
+            assert(!captive_iris_input_sequence(&cell, corners, &count));
+        }
+    }
+    cell.type = CELL_IRIS_LOCKED_0;
+    cell.captive_iris_index = 25u;
+    assert(!captive_iris_input_sequence(&cell, corners, &count));
+}
+
 static void test_first_base_iris_native_sequence(void) {
     MapCell cell = {
         .type = CELL_WALL,
@@ -3437,6 +3467,7 @@ int main(void) {
     test_captive_character_commit_matches_cappo_fields();
     test_captive_init_has_inactive_droids_and_their_chips();
     test_liberation_init_keeps_compatibility_roster();
+    test_iris_remaining_input();
     test_first_base_iris_native_sequence();
     test_multiple_iris_records();
     test_generated_landing_iris_indices();

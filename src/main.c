@@ -4367,13 +4367,14 @@ static bool captive_native_can_pass_iris(GameState *gs, int dx, int dy) {
         cell->captive_iris_index > 24u) return false;
     MapCell original = *cell;
     CaptiveStepRecords original_records = gs->captive_step_records;
-    unsigned index = cell->captive_iris_index - 1u;
-    uint16_t record = (uint16_t)(((index & 15u) << 12u) | (index >> 4u));
-    uint8_t sequence[4];
-    bool opened = captive_iris_sequence_from_record(record, sequence);
-    cell->type = CELL_IRIS_LOCKED_0;
-    for (unsigned i = 0u; opened && i < 4u; ++i)
-        opened = captive_iris_press(cell, sequence[i]);
+    uint8_t corners[5];
+    unsigned count = 0u;
+    bool reset = cell->type >= CELL_IRIS_INVALID_1 && cell->type <= CELL_IRIS_INVALID_14;
+    bool opened = captive_iris_input_sequence(cell, corners, &count);
+    for (unsigned i = 0u; opened && i < count; ++i) {
+        bool accepted = captive_iris_press(cell, corners[i]);
+        opened = accepted || (reset && i == 0u && cell->type == CELL_IRIS_LOCKED_0);
+    }
     if (opened && captive_iris_is_open(cell->type)) {
         uint16_t position = (uint16_t)((y << 8) | x);
         captive_iris_apply_open(cell, &gs->captive_step_records, position);
@@ -8103,16 +8104,16 @@ static bool captive_check_open_passage(GameState *walk, int x, int y,
     if (captive_iris_is_locked(cell->type) && cell->captive_iris_index &&
         cell->captive_iris_index <= 24u) {
         if (!bridge || !moving) return false;
-        unsigned index = cell->captive_iris_index - 1u;
-        uint16_t record = (uint16_t)(((index & 15u) << 12u) | (index >> 4u));
-        uint8_t sequence[4];
-        bool ok = captive_iris_sequence_from_record(record, sequence);
-        for (unsigned i = 0u; ok && i < 4u; ++i) {
+        uint8_t corners[5];
+        unsigned count = 0u;
+        bool reset = cell->type >= CELL_IRIS_INVALID_1 && cell->type <= CELL_IRIS_INVALID_14;
+        bool ok = captive_iris_input_sequence(cell, corners, &count);
+        for (unsigned i = 0u; ok && i < count; ++i) {
             int canvas_x, canvas_y;
             bool accepted = false;
-            ok = captive_iris_canvas_point(walk, x, y, sequence[i], &canvas_x, &canvas_y) &&
-                 captive_native_iris_click(walk, canvas_x, canvas_y, x, y, sequence[i], &accepted) &&
-                 accepted;
+            ok = captive_iris_canvas_point(walk, x, y, corners[i], &canvas_x, &canvas_y) &&
+                 captive_native_iris_click(walk, canvas_x, canvas_y, x, y, corners[i], &accepted) &&
+                 (accepted || (reset && i == 0u && cell->type == CELL_IRIS_LOCKED_0));
         }
         return ok && captive_replay_setup_wait(walk, bridge, moving, 1u) &&
             captive_replay_setup_wait(walk, bridge, moving, 1u);
@@ -8318,21 +8319,11 @@ static bool captive_audit_open_paused_iris(GameState *probe, const CreatureList 
         if (!captive_open_paused_iris(probe)) continue;
         const MapCell *cell = &probe->levels[probe->current_level].cells[
             captive_pause_iris_y][captive_pause_iris_x];
-        unsigned index = cell->captive_iris_index - 1u;
-        uint16_t record = (uint16_t)(((index & 15u) << 12u) | (index >> 4u));
-        uint8_t sequence[4];
-        if (!captive_iris_sequence_from_record(record, sequence)) continue;
-        if (captive_iris_pressed_count(cell->type)) {
-            /* Repeating an already pressed corner clears a partial panel. */
-            unsigned corner = sequence[0];
-            if (cell->type >= CELL_IRIS_INVALID_1 && cell->type <= CELL_IRIS_INVALID_14) {
-                unsigned mask = (unsigned)(cell->type - CELL_IRIS_INVALID_1) + 1u;
-                corner = 0u;
-                while (corner < 4u && !(mask & (1u << corner))) ++corner;
-            }
-            captive_press_paused_iris(probe, actors, corner);
-        }
-        for (unsigned i = 0u; i < 4u; ++i) captive_press_paused_iris(probe, actors, sequence[i]);
+        uint8_t corners[5];
+        unsigned count = 0u;
+        if (!captive_iris_input_sequence(cell, corners, &count)) continue;
+        for (unsigned i = 0u; i < count; ++i)
+            captive_press_paused_iris(probe, actors, corners[i]);
         if (!captive_iris_is_open(cell->type)) continue;
         if (captive_preview_placement_tick(probe, actors, captive_dungeon_bridge, NULL)) {
             found = true;
