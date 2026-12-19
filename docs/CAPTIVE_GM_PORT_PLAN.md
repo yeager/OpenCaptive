@@ -2574,3 +2574,11 @@ dispatchable even if the party has since turned or moved. The original
 dispatcher reads the dirty word and clock without rechecking the position.
 The walked-edge check turns the party before exercising the pending handoff.
 Explicit orbit recovery remains restricted to its validated position.
+
+### Reloading a turned-away return
+
+A saved dirty edge request with no special-group counter restores the pending
+return after route validation, even if the party has turned or moved. The
+recovery menu remains available only at the validated edge position. The
+walked-edge check now saves and reloads a south-facing pending request before
+testing its handoff. A dispatchable clock is still required for reentry.

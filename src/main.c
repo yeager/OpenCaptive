@@ -3590,11 +3590,19 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
         }
     }
     captive_update_landing_recovery(gs, actors, orbit_available);
-    /* Restore the recovery UI only for an interaction already recorded in
-     * the save. Standing at the edge alone must not set the dirty byte. */
-    if (!captive_isolated_landing && gs && gs->captive_runtime_active &&
-        gs->captive_runtime.navigation_dirty)
-        (void)captive_request_edge_recovery(gs);
+    /* A recorded edge interaction has a dirty byte and no special-group
+     * counter. The party may have moved since the interaction was recorded. */
+    if (gs && gs->captive_runtime_active && gs->captive_gm_cx == 0u &&
+        gs->captive_route_index && gs->captive_return_target < MAP_WIDTH &&
+        gs->captive_runtime.navigation_dirty == 0xffu &&
+        !gs->captive_runtime.special_counter && captive_native_setup_route_valid(gs)) {
+        captive_edge_recovery = true;
+        captive_isolated_landing = true;
+        captive_isolated_orbit_available = orbit_available;
+        captive_isolated_x = gs->captive_return_target;
+        captive_isolated_y = 0;
+        captive_isolated_seed = gs->mission_seed;
+    }
 }
 
 /* Host input and timing belong to the previous session when starting or
@@ -7379,6 +7387,10 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                 GameState *reentered = malloc(sizeof(*reentered));
                 CreatureList *reentered_actors = malloc(sizeof(*reentered_actors));
                 Holamap saved_map = captive_holamap;
+                CaptiveNavigationFlight saved_flight = captive_native_flight;
+                bool saved_active = captive_native_flight_active;
+                bool saved_arrived = captive_orbit_arrived;
+                uint64_t saved_time = captive_native_flight_update_ms;
                 bool saved_landing = captive_isolated_landing;
                 bool saved_orbit = captive_isolated_orbit_available;
                 bool saved_edge = captive_edge_recovery;
@@ -7392,6 +7404,25 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                 if (ok) {
                     *reentered = *walk;
                     *reentered_actors = *actors;
+                    reentered->party_dir = DIR_SOUTH;
+                    const char *directory = getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR");
+                    if (directory && directory[0]) {
+                        char path[SAVE_DIRECTORY_MAX + 64];
+                        bool named = save_path_for_write(directory, "pending-edge-check.sav",
+                                                        path, sizeof(path));
+                        FILE *reservation = named ? fopen(path, "wbx") : NULL;
+                        ok = reservation != NULL;
+                        if (reservation) {
+                            ok = fclose(reservation) == 0 &&
+                                save_game(reentered, reentered_actors, &reentered_puzzles, path) &&
+                                load_game(reentered, reentered_actors, &reentered_puzzles, path);
+                            if (remove(path) != 0) ok = false;
+                        }
+                        if (ok) {
+                            captive_restore_landing_recovery(reentered, reentered_actors);
+                            ok = captive_edge_recovery && !captive_can_recover_landing(reentered);
+                        }
+                    }
                     /* A walk can reach the edge before a carve has advanced
                      * the independent return clock. The live input then offers
                      * pause recovery. Test reentry separately at a dispatchable
@@ -7400,8 +7431,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                         reentered->captive_runtime.return_clock.phase = 3u;
                     /* The interaction was already recorded at the edge.
                      * Turning during the wait must not strand that request. */
-                    reentered->party_dir = DIR_SOUTH;
-                    ok = captive_native_finish_pending_edge(reentered, reentered_actors,
+                    ok = ok && captive_native_finish_pending_edge(reentered, reentered_actors,
                         &reentered_puzzles, NULL) &&
                         reentered->mode == STATE_GAME &&
                         reentered->captive_gm_cx == 2u &&
@@ -7416,6 +7446,10 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                         walk->captive_route_index);
                 }
                 captive_holamap = saved_map;
+                captive_native_flight = saved_flight;
+                captive_native_flight_active = saved_active;
+                captive_orbit_arrived = saved_arrived;
+                captive_native_flight_update_ms = saved_time;
                 captive_isolated_landing = saved_landing;
                 captive_isolated_orbit_available = saved_orbit;
                 captive_edge_recovery = saved_edge;
