@@ -1,10 +1,18 @@
 # OpenCaptive Release Notes
 
-## v1.1.223 (2026-12-19)
+## v1.1.224 (2026-12-19)
+
+### Added
+
+- Verify keyboard reentry to native map transitions.
 
 ### Changed
 
 - Allow F and front-cell clicks to activate checked native map transitions after return animation.
+
+### Removed
+
+- No features removed.
 
 ### Known limitations
 
