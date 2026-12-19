@@ -1,5 +1,26 @@
 # OpenCaptive Release Notes
 
+## v1.1.194 (2026-12-19)
+
+### Added
+
+- Added runtime validation and fallback when continuing from the start menu.
+
+### Changed
+
+- Retry Windows SDL_ttf dependency downloads in build and release workflows.
+- Require a naturally dispatchable return clock in strict landing audits.
+- Explain passage opening and recovery at the dungeon return point.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some landing placement events remain unsupported. Full natural campaign
+  completion and reentry from every generated landing remain unverified.
+
 ## v1.1.193 (2026-12-19)
 
 ### Added
