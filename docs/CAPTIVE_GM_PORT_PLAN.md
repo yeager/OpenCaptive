@@ -2557,3 +2557,12 @@ but no active slot matches the selected list. The local party-marker oracle
 compares 720 such full passes with varying facing, selector and inactive
 masks. Matching and unknown party states remain deferred. The synthetic
 test also checks that a matching party still stops the pass.
+
+### Save verification across linked cells
+
+The per-step save check compares the actual movement result on the original
+and restored states, including facing, link retirement and changed map codes.
+A linked step can end outside the adjacent cell. The previous check incorrectly
+rejected that result. Seed 2 route 30 now passes the interior and per-step save
+checks. Its phase-three return walk remains unreachable from the chosen end
+point in the current graph, so the complete return check still fails.

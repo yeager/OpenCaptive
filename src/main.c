@@ -6122,14 +6122,22 @@ static bool captive_route_check_save_roundtrip(
             if (expected) *expected = *gs;
             ok = ok && game_state_move_party(expected, dx[d], dy[d]) &&
                 game_state_move_party(restored, dx[d], dy[d]) &&
-                restored->party_x == gs->party_x + dx[d] &&
-                restored->party_y == gs->party_y + dy[d] &&
+                /* A step can traverse a landing link or turn the party.
+                 * Compare the complete resulting position and facing. */
+                restored->party_x == expected->party_x &&
+                restored->party_y == expected->party_y &&
+                restored->party_dir == expected->party_dir &&
                 restored->captive_runtime.party_marker_underlay ==
-                    expected->captive_runtime.party_marker_underlay;
+                    expected->captive_runtime.party_marker_underlay &&
+                restored->captive_runtime.map_carved == expected->captive_runtime.map_carved &&
+                !memcmp(restored->captive_runtime.links, expected->captive_runtime.links,
+                        sizeof(expected->captive_runtime.links));
             for (int y = 0; ok && y < MAP_HEIGHT; ++y)
                 for (int x = 0; ok && x < MAP_WIDTH; ++x)
                     ok = (restored->levels[0].cells[y][x].flags & 0x80u) ==
-                         (expected->levels[0].cells[y][x].flags & 0x80u);
+                         (expected->levels[0].cells[y][x].flags & 0x80u) &&
+                         restored->levels[0].cells[y][x].captive_code ==
+                         expected->levels[0].cells[y][x].captive_code;
             free(expected);
         }
         else if (ok && captive_can_recover_landing(gs)) {
