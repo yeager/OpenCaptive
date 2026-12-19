@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.217 (2026-12-19)
+
+### Added
+
+- Open the landing password dialog when attempting to step forward into a matching cell.
+
+### Changed
+
+- Exercise forward movement in the native landing password flow check.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- The subsequent base-computer event and probe transfer remain unverified.
+- Original game data is excluded from packages.
+
 ## v1.1.216 (2026-12-19)
 
 ### Added

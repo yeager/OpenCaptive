@@ -2849,8 +2849,8 @@ and opening it on a disposable session.
 
 ### Landing-cell password interaction
 
-Facing a 2Eh cell and pressing Enter or F now opens the native password
-dialog when the forward position matches an unused generated CAPPO 601Dh
+Facing a 2Eh cell and pressing Enter or F, or attempting a forward step,
+opens the native password dialog when the forward position matches an unused generated CAPPO 601Dh
 record and the return phase is at most one. A front-cell click invokes the
 same interaction. Successful submission consumes the matching record.
 Cancellation and rejection leave it available. Runtime snapshots preserve

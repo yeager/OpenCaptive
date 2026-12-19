@@ -10136,14 +10136,17 @@ static bool captive_check_landing_password(const GameState *source) {
             if (py == 0 && d == DIR_NORTH && px == probe->captive_return_target) continue;
             SDL_Event input = {0};
             input.type = SDL_EVENT_KEY_DOWN;
-            input.key.key = SDLK_RETURN;
+            input.key.key = SDLK_KP_8;
             game_handle_input(probe, &input, NULL);
             if (captive_password_dialog.result != CAPTIVE_DIALOG_OPEN) continue;
+            if (probe->party_x != px || probe->party_y != py) break;
             (void)captive_password_dialog_key(&captive_password_dialog, 27u, 0u);
             SDL_StopTextInput(captive_native_window);
             captive_finish_landing_password(probe);
-            if (probe->captive_runtime.landing_record_used ||
-                !captive_open_landing_password(probe)) continue;
+            if (probe->captive_runtime.landing_record_used) continue;
+            input.key.key = SDLK_RETURN;
+            game_handle_input(probe, &input, NULL);
+            if (captive_password_dialog.result != CAPTIVE_DIALOG_OPEN) continue;
             char password[CAPTIVE_PASSWORD_CAPACITY];
             bool generated = captive_password_generate(&captive_password_dialog.tables,
                 (uint16_t)record, probe->captive_gm_ax, true, password);
@@ -11685,6 +11688,12 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                                        : _("Connect a droid chip to move."), 0xFFFFAA44);
             return;
         }
+        /* CAPPO checks the forward cell during movement dispatch. A matching
+         * landing record opens its dialog without moving the party into it. */
+        if (gs->game_type == GAME_CAPTIVE &&
+            nx == gs->party_x + (int[]){0, 1, 0, -1}[gs->party_dir] &&
+            ny == gs->party_y + (int[]){-1, 0, 1, 0}[gs->party_dir] &&
+            captive_open_landing_password(gs)) return;
         if (captive_native_dungeon_present(gs)) {
             int end_x, end_y;
             game_state_captive_step_endpoint(gs, nx, ny, &end_x, &end_y);
