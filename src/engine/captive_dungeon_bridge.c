@@ -288,7 +288,9 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
                  * the newly opened raw passage. Preserve cell metadata. */
                 cell->type = CELL_FLOOR;
                 gs->captive_runtime.map_carved = true;
-            } else if (((cell->captive_code & 0x7Fu) == 0x47u ||
+            } else if (((cell->captive_code & 0x7Fu) == 0x40u ||
+                        (cell->captive_code & 0x7Fu) == 0x48u ||
+                        (cell->captive_code & 0x7Fu) == 0x47u ||
                         (cell->captive_code & 0x7Fu) == 0x4Fu) &&
                        (live & 0x7Fu) == ((cell->captive_code & 0x7Fu) | 0x10u)) {
                 cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) | (live & 0x7Fu));

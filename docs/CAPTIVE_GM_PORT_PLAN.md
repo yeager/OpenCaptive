@@ -3040,3 +3040,9 @@ landing recovery state from the new map.
 The fourth computer tab also accepts left/right and A/D to cycle the four
 entries. These optional keyboard controls use the same selection and replay
 commands as clicking an entry. Other computer commands remain incomplete.
+
+Placement updates that mark a 40h or 48h cell now reach the live map.
+Previously the bridge committed marks on 47h and 4Fh cells only, leaving
+the corresponding position record out of sync for the reversal cases.
+The runtime test exercises all four marks and the save test checks their
+round trips against generated cell provenance.

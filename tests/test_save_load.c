@@ -3260,8 +3260,9 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(loaded.levels[0].cells[carved_y][carved_x].captive_code == 0x20u);
     carved->captive_code = 0x7Eu;
     assert(!save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
-    for (unsigned variant = 0u; variant < 2u; ++variant) {
-        uint8_t baseline = variant ? 0x4Fu : 0x47u;
+    const uint8_t marked_baselines[] = {0x40u, 0x48u, 0x47u, 0x4fu};
+    for (unsigned variant = 0u; variant < sizeof(marked_baselines); ++variant) {
+        uint8_t baseline = marked_baselines[variant];
         carved->gm_source_type = (uint16_t)((baseline << 8u) | 0x2Cu);
         carved->gm_selector = 1u;
         assert(captive_gm_translate_cell(0x2Cu, baseline, 1u) == baseline);

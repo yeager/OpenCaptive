@@ -293,6 +293,51 @@ static void test_game_state_bridge(void) {
     free(module); free(work); free(bridge); free(gs);
 }
 
+static void test_placement_map_mark_commit(void) {
+    GameState *gs = calloc(1u, sizeof(*gs));
+    CaptiveDungeonBridge *bridge = calloc(1u, sizeof(*bridge));
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    uint8_t *module = calloc(0x19000u, 1u);
+    assert(gs && bridge && work && module);
+    captive_gm_generate(work, 1u, 0u, 0u, 0u);
+    gs->game_type = GAME_CAPTIVE;
+    gs->num_levels = 1;
+    gs->captive_gm_ax = 1u;
+    gs->captive_runtime_active = 1u;
+    gs->party_x = 20; gs->party_y = 10;
+    captive_step_records_init(&gs->captive_step_records);
+    CaptiveCappoPlacementSlots slots;
+    memset(&slots, 0xff, sizeof(slots));
+    slots.cursor = 0u;
+    assert(captive_dungeon_runtime_init(&gs->captive_runtime, work,
+        (CaptiveSpawnClock){0}, &slots, 0u, 0u));
+    /* A valid empty scan isolates the placement pass from group updates. */
+    CaptiveDungeonSchedule *schedule = &gs->captive_runtime.schedule;
+    schedule->size = 4u;
+    memcpy(schedule->records, (uint8_t[]){0x82u, 0x88u, 0x81u, 0x88u}, 4u);
+    module[0x0e3fu * 16u + 0x9c0cu] = 0x80u;
+    const uint8_t codes[] = {0x40u, 0x48u, 0x47u, 0x4fu};
+    for (unsigned i = 0u; i < sizeof(codes); ++i) {
+        memset(&gs->captive_runtime.slots.slots, 0xff, sizeof(slots.slots));
+        uint8_t *slot = gs->captive_runtime.slots.slots;
+        memset(slot, 0, 8u);
+        slot[0] = 10u; slot[1] = 10u; slot[2] = 0x70u; slot[3] = 0x80u; slot[6] = 4u;
+        MapCell *origin = &gs->levels[0].cells[10][10];
+        MapCell *target = &gs->levels[0].cells[9][10];
+        origin->captive_code = 0x20u;
+        target->captive_code = codes[i];
+        gs->captive_runtime.map_carved = false;
+        captive_step_records_init(&gs->captive_step_records);
+        CaptiveDungeonRuntimeStep step;
+        assert(game_state_captive_runtime_advance_tick(gs, bridge, module, 0x19000u,
+            0u, &step, NULL) == CAPTIVE_BRIDGE_DONE);
+        assert(target->captive_code == (codes[i] | 0x10u));
+        assert(gs->captive_runtime.map_carved);
+        assert(gs->captive_step_records.code_50[0].position == 0x090au);
+    }
+    free(module); free(work); free(bridge); free(gs);
+}
+
 static void test_level_initialization(void) {
     CaptiveGmWork *work = malloc(sizeof(*work));
     size_t base = 0x0e3fu * 16u, size = base + 0x9400u;
@@ -538,6 +583,7 @@ int main(void) {
     test_actor_motion_sync();
     test_group_motion_sync();
     test_game_state_bridge();
+    test_placement_map_mark_commit();
     test_level_initialization();
     test_special_template_continues_scan();
     CaptiveGmWork *work = malloc(sizeof(*work));
