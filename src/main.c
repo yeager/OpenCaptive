@@ -2482,6 +2482,11 @@ static bool captive_marker_retry_available(void) {
          captive_pause_placement_reason == CAPTIVE_PLACEMENT_REASON_DESTINATION_MARKER);
 }
 
+static void captive_turn_paused_marker(GameState *gs, int turn) {
+    if (captive_marker_retry_available() && (turn == -1 || turn == 1) &&
+        game_state_turn_party(gs, turn)) captive_pause_placement_turned = true;
+}
+
 static bool captive_retry_marker_pause(GameState *gs, const CreatureList *actors) {
     const size_t scratch = 0x0E3Fu * 16u + 0xA16Cu;
     if (!gs || !actors || gs->mode != STATE_PAUSE || !gs->paused ||
@@ -3038,6 +3043,16 @@ static int pause_option_at_point(const GameState *gs, float x, float y, int widt
     int left = (width - chars * 6) / 2;
     int right = left + chars * 6;
     return x >= left - 8 && x < right + 8 ? row : -1;
+}
+
+/* Side controls share the first pause row without overlapping its action. */
+static int captive_pause_turn_at_point(const GameState *gs, float x, float y, int width) {
+    if (!captive_marker_retry_available() || width <= 0 || x < 0 || x >= width) return 0;
+    int top = captive_pause_row_y(gs, 0);
+    if (y < top - 8 || y >= top + 16) return 0;
+    if (x < width / 4) return -1;
+    if (x >= width - width / 4) return 1;
+    return 0;
 }
 
 /* A ship in orbit can select another destination after leaving a dungeon. */
@@ -14092,6 +14107,27 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Unsupported event allowed an unsafe resume\n");
                     running = false; exit_status = 1; break;
                 }
+                /* The same marker controls must work through canvas hit testing
+                 * on touch devices. Keep the actual paused state unchanged. */
+                GameState *turned = malloc(sizeof(*turned));
+                bool turn_ok = turned &&
+                    captive_pause_turn_at_point(&gs, 12, 65, CAPTIVE_ORIGINAL_WIDTH) == -1 &&
+                    captive_pause_turn_at_point(&gs, CAPTIVE_ORIGINAL_WIDTH - 12, 65,
+                                                CAPTIVE_ORIGINAL_WIDTH) == 1 &&
+                    captive_pause_turn_at_point(&gs, CAPTIVE_ORIGINAL_WIDTH / 2, 65,
+                                                CAPTIVE_ORIGINAL_WIDTH) == 0 &&
+                    !captive_retry_marker_pause(&gs, &creatures);
+                if (turn_ok) {
+                    *turned = gs;
+                    captive_turn_paused_marker(turned, 1);
+                    turn_ok = captive_pause_placement_turned && turned->party_dir != gs.party_dir;
+                    captive_pause_placement_turned = false;
+                }
+                free(turned);
+                if (!turn_ok) {
+                    fprintf(stderr, "Marker pause turn controls failed\n");
+                    running = false; exit_status = 1; break;
+                }
                 captive_stop_runtime_at(CAPTIVE_PAUSE_RUNTIME_FAILURE);
                 const SDL_Keycode retry[] = {SDLK_ESCAPE, SDLK_RETURN};
                 pushed = captive_flow_push_keys(retry, 2u);
@@ -17252,6 +17288,11 @@ int main(int argc, char *argv[]) {
                         float canvas_x, my;
                         if (!window_to_canvas(&renderer, event.button.x, event.button.y, &canvas_x, &my))
                             break;
+                        int turn = captive_pause_turn_at_point(&gs, canvas_x, my, renderer.canvas_width);
+                        if (turn) {
+                            captive_turn_paused_marker(&gs, turn);
+                            break;
+                        }
                         int clicked = pause_option_at_point(&gs, canvas_x, my, renderer.canvas_width);
                         if (clicked >= 0) {
                             pause_cursor = clicked;
@@ -17264,8 +17305,7 @@ int main(int argc, char *argv[]) {
                                 if (captive_marker_retry_available() && !event.key.repeat) {
                                     int turn = event.key.key == SDLK_LEFT || event.key.key == SDLK_A
                                         ? -1 : 1;
-                                    if (game_state_turn_party(&gs, turn))
-                                        captive_pause_placement_turned = true;
+                                    captive_turn_paused_marker(&gs, turn);
                                 }
                                 break;
                             case SDLK_ESCAPE:
@@ -18640,6 +18680,11 @@ int main(int argc, char *argv[]) {
                              (i == pause_cursor) ? ">" : " ", pause_option_label(&gs, i));
                     draw_centered(framebuffer, pw, ph, captive_pause_row_y(&gs, i), buf, c, 1);
                 }
+                if (captive_marker_retry_available()) {
+                    int y = captive_pause_row_y(&gs, 0) + 1;
+                    draw_simple_text(framebuffer, pw, ph, 8, y, _("< TURN"), 0xFFFFFF44, 1);
+                    draw_simple_text(framebuffer, pw, ph, pw - 44, y, _("TURN >"), 0xFFFFFF44, 1);
+                }
                 if (captive_abandon_confirmation)
                     draw_centered(framebuffer, pw, ph, compact_pause ? 49 : 70,
                         _("Progress will be lost. Select again to confirm."), 0xFFFFFF44, 1);
@@ -18657,7 +18702,7 @@ int main(int argc, char *argv[]) {
                         draw_centered(framebuffer, pw, ph, compact_pause ? 49 : 70, event_text, 0xFFFFFF44, 1);
                     }
                     draw_centered(framebuffer, pw, ph, ph - 30,
-                                  captive_marker_retry_available() ? _("LEFT/RIGHT: TURN  ENTER: RETRY") :
+                                  captive_marker_retry_available() ? _("TURN, THEN SELECT RETRY") :
                                   captive_event_pause ? _("LOAD A SAVE OR ABANDON")
                                                       : _("ESC: RESUME  F6: SLOT"), 0xFFAAAAAA, 1);
                     draw_centered(framebuffer, pw, ph, ph - 15,

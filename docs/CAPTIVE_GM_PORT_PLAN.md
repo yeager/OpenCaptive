@@ -2646,3 +2646,7 @@ Other unsupported events retain the existing save/load or abandon options.
 This recovery can help when facing changes the selected party records. It
 cannot resolve effects that remain unsupported in every direction. No event
 is skipped and the underlying placement implementation remains incomplete.
+
+On touch and mouse devices, the marker pause also shows turn controls on
+either side of Retry Marker. Select a side to turn, then select Retry Marker.
+The same preview gate applies to both keyboard and pointer input.
