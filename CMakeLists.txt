@@ -1,5 +1,15 @@
 cmake_minimum_required(VERSION 3.20)
 project(OpenCaptive VERSION 1.1.209 LANGUAGES C)
+
+# Detect a release version mismatch before compiling any targets.
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/include/opencaptive.h" OPENCAPTIVE_VERSION_HEADER)
+foreach(part MAJOR MINOR PATCH)
+    string(REGEX MATCH "#define OPENCAPTIVE_VERSION_${part}[ \t]+([0-9]+)" version_match "${OPENCAPTIVE_VERSION_HEADER}")
+    if(NOT version_match OR NOT CMAKE_MATCH_1 STREQUAL "${PROJECT_VERSION_${part}}")
+        message(FATAL_ERROR "Header version ${part} must match project version ${PROJECT_VERSION}")
+    endif()
+endforeach()
+unset(OPENCAPTIVE_VERSION_HEADER)
 if(APPLE)
     enable_language(OBJC)
 endif()
