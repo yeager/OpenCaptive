@@ -4339,3 +4339,7 @@ and reloads after each successful interior movement. The reported count must
 match the interior walk length. With `--check-return`, the audit also saves
 and reloads after each return step and checks the reported count against the
 return walk length. A direct edge return can have zero steps.
+
+Route save checks also compare the selected droid, party order, connection,
+health, energy and status fields before and after loading, including during
+the sustained runtime comparison.

@@ -5668,6 +5668,25 @@ static bool captive_route_actor_state_equal(const Creature *a, const Creature *b
         a->captive_group_instance == b->captive_group_instance;
 }
 
+/* Movement and placement selection depend on the live party's health,
+ * energy and connection state. Compare these explicitly across saves. */
+static bool captive_route_party_state_equal(const GameState *a, const GameState *b) {
+    if (a->selected_droid != b->selected_droid ||
+        memcmp(a->captive_party_order, b->captive_party_order,
+               sizeof(a->captive_party_order)) != 0) return false;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        const Droid *x = &a->droids[i], *y = &b->droids[i];
+        if (x->chip_installed != y->chip_installed || x->hp != y->hp ||
+            x->hp_max != y->hp_max || x->energy != y->energy ||
+            x->energy_max != y->energy_max || x->status != y->status ||
+            x->poison_timer != y->poison_timer || x->stun_timer != y->stun_timer ||
+            memcmp(x->character_values, y->character_values, sizeof(x->character_values)) ||
+            memcmp(x->body_part_hp, y->body_part_hp, sizeof(x->body_part_hp)))
+            return false;
+    }
+    return true;
+}
+
 static bool captive_route_step_records_equal(const CaptiveStepRecords *a,
                                               const CaptiveStepRecords *b) {
     if (a->valid != b->valid) return false;
@@ -5776,6 +5795,7 @@ static bool captive_route_check_runtime_continuity(const GameState *original,
                   (!sa.has_special || (sa.special.action == sb.special.action &&
                    sa.special.position == sb.special.position && sa.special.cell == sb.special.cell)))) &&
                 ca->num_creatures == cb->num_creatures &&
+                captive_route_party_state_equal(a, b) &&
                 captive_route_step_records_equal(&a->captive_step_records,
                                                   &b->captive_step_records);
             uint8_t ea[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES], eb[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
@@ -5875,6 +5895,10 @@ static bool captive_route_check_save_roundtrip(
             actors->num_creatures == creatures->num_creatures &&
             restored_puzzles->num_puzzles == puzzles->num_puzzles;
         if (!ok) fprintf(stderr, "Native point %u save header mismatch\n", index);
+        if (ok && !captive_route_party_state_equal(gs, restored)) {
+            fprintf(stderr, "Native point %u party state differs after load\n", index);
+            ok = false;
+        }
         if (ok) {
             ok = captive_route_step_records_equal(&gs->captive_step_records,
                                                    &restored->captive_step_records);
