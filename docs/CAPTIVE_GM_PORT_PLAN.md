@@ -3025,3 +3025,7 @@ The full interior and return audit remains incomplete.
 Placement recovery can now try an adjacent indexed iris through the paused
 panel controls. It previews the stopped tick or a guarded step before
 committing the input. The route audit still reports unresolved paths.
+
+Native landing exit checks use the live movement gate for occupancy.
+Actor records without a map marker no longer cause false blocked notices.
+The local flow checks an unmarked linked destination and a marked entry.

@@ -4472,15 +4472,16 @@ static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *c
     for (unsigned i = 0; i < 4u; ++i) {
         int nx = x + dx[i], ny = y + dy[i];
         if (nx < 0 || nx >= MAP_WIDTH || ny < 0 || ny >= MAP_HEIGHT ||
-            combat_cell_occupied(creatures, gs->current_level, nx, ny)) continue;
+            (!gs->captive_runtime_active &&
+             combat_cell_occupied(creatures, gs->current_level, nx, ny))) continue;
         if (game_state_can_move_party(gs, dx[i], dy[i]) ||
             game_state_can_enter_after_opening_door(gs, dx[i], dy[i]) ||
             captive_native_can_pass_iris(gs, dx[i], dy[i])) {
-            /* A linked passage can lead to a different cell. The movement
-             * guard checks both cells, so recovery must check both too. */
+            /* Legacy movement guards check both ends of a linked passage.
+             * Native movement follows the live map instead. */
             int end_x, end_y;
             game_state_captive_step_endpoint(gs, nx, ny, &end_x, &end_y);
-            if ((end_x != nx || end_y != ny) &&
+            if (!gs->captive_runtime_active && (end_x != nx || end_y != ny) &&
                 combat_cell_occupied(creatures, gs->current_level, end_x, end_y)) continue;
             free(powered);
             return true;
@@ -4490,7 +4491,7 @@ static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *c
     return false;
 }
 
-/* A linked exit is usable only if its destination is unoccupied. */
+/* Native movement follows map markers, including when a link is consumed. */
 static bool captive_check_linked_landing_exit(const GameState *source) {
     GameState *probe = malloc(sizeof(*probe));
     CreatureList *actors = calloc(1u, sizeof(*actors));
@@ -4498,6 +4499,7 @@ static bool captive_check_linked_landing_exit(const GameState *source) {
     *probe = *source;
     probe->party_x = 10;
     probe->party_y = 10;
+    probe->captive_runtime_active = 1u;
     probe->captive_gm_cx = 0u;
     probe->captive_step_records.valid = 0u;
     static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
@@ -4527,7 +4529,16 @@ static bool captive_check_linked_landing_exit(const GameState *source) {
     actors->creatures[0].level = 0;
     actors->creatures[0].x = 20;
     actors->creatures[0].y = 12;
+    ok = ok && captive_native_landing_has_exit(probe, actors);
+    actors->creatures[0].x = 11;
+    actors->creatures[0].y = 10;
+    ok = ok && captive_native_landing_has_exit(probe, actors);
+    link->flags |= 0x80u;
     ok = ok && !captive_native_landing_has_exit(probe, actors);
+    link->flags &= 0x7fu;
+    probe->droids[0].energy_max = probe->droids[0].energy = 1;
+    ok = ok && game_state_move_party(probe, 1, 0) &&
+        probe->party_x == 20 && probe->party_y == 12;
     free(actors);
     free(probe);
     return ok;
@@ -10180,7 +10191,7 @@ static bool captive_native_additional_route_check(
     for (int i = 0; i < 4; ++i) {
         int x = gs->party_x + dx[i], y = gs->party_y + dy[i];
         if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
-            combat_cell_occupied(creatures, 0, x, y)) continue;
+            (!gs->captive_runtime_active && combat_cell_occupied(creatures, 0, x, y))) continue;
         *probe = *gs;
         if (!game_state_move_party(probe, dx[i], dy[i])) continue;
         if (first_step < 0) first_step = i;
@@ -10229,7 +10240,7 @@ static bool captive_native_additional_route_check(
     for (unsigned d = 0u; d < 4u; ++d) {
         int x = gs->party_x + dx[d], y = gs->party_y + dy[d];
         if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
-            combat_cell_occupied(creatures, 0, x, y)) continue;
+            (!gs->captive_runtime_active && combat_cell_occupied(creatures, 0, x, y))) continue;
         bool door = game_state_can_enter_after_opening_door(gs, dx[d], dy[d]);
         if (!door && !captive_native_can_pass_iris(gs, dx[d], dy[d])) continue;
         GameState *opened = malloc(sizeof(*opened));
@@ -10278,13 +10289,13 @@ static bool captive_native_additional_route_check(
                     game_state_tick_move_cooldown(opened);
                 }
                 if (ok) ok = game_state_move_party_guarded(opened, dx[d], dy[d],
-                    puzzle_destination_occupied, moving) &&
+                    opened->captive_runtime_active ? NULL : puzzle_destination_occupied, moving) &&
                     opened->party_x == x && opened->party_y == y;
             }
             free(moving);
             free(bridge);
         } else if (ok) ok = game_state_move_party_guarded(opened, dx[d], dy[d],
-                          puzzle_destination_occupied, creatures) &&
+                          opened->captive_runtime_active ? NULL : puzzle_destination_occupied, creatures) &&
                      opened->party_x == x && opened->party_y == y;
         if (!ok) fprintf(stderr, "Landing panel passage failed: direction=%u "
             "target=(%d,%d) door=%u\n", d, x, y, (unsigned)door);

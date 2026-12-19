@@ -1,5 +1,23 @@
 # OpenCaptive Release Notes
 
+## v1.1.268 (2026-12-19)
+
+### Added
+
+- Test native linked passage movement with unmarked actor records.
+
+### Changed
+
+- Landing exit checks now follow live map markers for native movement.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some generated interior and return routes remain unverified.
+
 ## v1.1.267 (2026-12-19)
 
 ### Added
