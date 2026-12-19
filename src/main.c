@@ -2319,6 +2319,51 @@ static bool captive_native_start_carving(GameState *gs, int canvas_x, int canvas
     return true;
 }
 
+/* The timed entry uses the same tables as the subsequent map steps. Check
+ * the entire path before accepting a click when the bridge is available. */
+static bool captive_native_carving_path_valid(const GameState *gs,
+                                               const CaptiveDungeonBridge *bridge) {
+    size_t base = 0x0e3fu * 16u + 0x5e18u;
+    size_t tail = 0x0e3fu * 16u + 0x8cb3u;
+    if (!gs || !bridge || !bridge->initialized || !captive_runtime_module ||
+        base + 24u > captive_runtime_module_size || tail + 32u > captive_runtime_module_size)
+        return false;
+    uint16_t directions[12], special[8];
+    for (unsigned i = 0u; i < 12u; ++i)
+        directions[i] = (uint16_t)(captive_runtime_module[base + 2u*i] |
+            ((uint16_t)captive_runtime_module[base + 2u*i + 1u] << 8));
+    for (unsigned i = 0u; i < 8u; ++i)
+        special[i] = (uint16_t)(bridge->work.b[16u + 2u*i] |
+            ((uint16_t)bridge->work.b[17u + 2u*i] << 8));
+    return game_state_captive_return_path_valid(gs, gs->captive_runtime.return_position,
+        captive_runtime_module + tail, directions, bridge->work.b, special);
+}
+
+static bool captive_native_start_checked_carving(GameState *gs, int x, int y,
+                                                  CaptiveDungeonBridge **bridge_ptr) {
+    if (!gs || !bridge_ptr) return false;
+    CaptiveNavigationReturnClock clock = gs->captive_runtime.return_clock;
+    uint16_t position = gs->captive_runtime.return_position;
+    bool camera = gs->captive_runtime.camera_preview;
+    if (!captive_native_start_carving(gs, x, y)) return false;
+    if (!*bridge_ptr) *bridge_ptr = calloc(1u, sizeof(**bridge_ptr));
+    CaptiveDungeonBridge *bridge = *bridge_ptr;
+    uint16_t params[] = {gs->captive_gm_ax, gs->captive_gm_bx,
+                         gs->captive_gm_cx, gs->captive_gm_dx};
+    if (bridge && (!bridge->initialized || memcmp(params, bridge->params, sizeof(params)))) {
+        captive_gm_generate(&bridge->work, params[0], params[1], params[2], params[3]);
+        memcpy(bridge->params, params, sizeof(params));
+        bridge->initialized = true;
+    }
+    if (!captive_native_carving_path_valid(gs, bridge)) {
+        gs->captive_runtime.return_clock = clock;
+        gs->captive_runtime.return_position = position;
+        gs->captive_runtime.camera_preview = camera;
+        captive_show_notice(_("This dungeon path cannot be opened."), 0xFFFFFF44);
+    }
+    return true;
+}
+
 static bool captive_native_carving_tick(GameState *gs, const CaptiveDungeonBridge *bridge,
                                          uint16_t *view_frame) {
     if (view_frame) *view_frame = 0u;
@@ -2346,8 +2391,7 @@ static bool captive_native_carving_tick(GameState *gs, const CaptiveDungeonBridg
             if (tick == CAPTIVE_RETURN_TICK_ENTRY) {
                 /* Validate the deterministic path before changing the map.
                  * A cycle or invalid table entry cannot finish the animation. */
-                if (game_state_captive_return_path_valid(gs, runtime->return_position,
-                        captive_runtime_module + tail, directions, header, special) &&
+                if (captive_native_carving_path_valid(gs, bridge) &&
                     game_state_captive_return_entry_map(gs, runtime->return_position)) return true;
             } else {
                 CaptiveNavigationReturnStep step = game_state_captive_return_map_step(gs,
@@ -6104,6 +6148,33 @@ static bool captive_check_native_carving(const GameState *gs,
                     captive_gm_generate(&entry_bridge->work, probe->captive_gm_ax,
                         probe->captive_gm_bx, probe->captive_gm_cx, probe->captive_gm_dx);
                     entry_bridge->initialized = true;
+                    entry_bridge->params[0] = probe->captive_gm_ax;
+                    entry_bridge->params[1] = probe->captive_gm_bx;
+                    entry_bridge->params[2] = probe->captive_gm_cx;
+                    entry_bridge->params[3] = probe->captive_gm_dx;
+                    ok = captive_native_carving_path_valid(probe, entry_bridge);
+                    uint16_t position = probe->captive_runtime.return_position;
+                    probe->captive_runtime.return_position = UINT16_MAX;
+                    if (captive_native_carving_path_valid(probe, entry_bridge)) ok = false;
+                    probe->captive_runtime.return_position = position;
+                    unsigned aux_at = (position >> 8u) * 64u + (position & 255u) + 32u;
+                    if (ok && aux_at < 2048u) {
+                        MapCell *aux = &probe->levels[0].cells[aux_at / 64u][aux_at % 64u];
+                        uint8_t saved_aux = aux->captive_aux, quadrant[16];
+                        memcpy(quadrant, entry_bridge->work.b, sizeof(quadrant));
+                        aux->captive_aux = (uint8_t)((saved_aux & 0xf8u) | 4u);
+                        memset(entry_bridge->work.b, 0, sizeof(quadrant));
+                        CaptiveNavigationReturnClock clock = probe->captive_runtime.return_clock;
+                        bool camera = probe->captive_runtime.camera_preview;
+                        ok = !captive_native_carving_path_valid(probe, entry_bridge) &&
+                            captive_native_start_checked_carving(probe, 0x52, 0x5d, &entry_bridge) &&
+                            probe->captive_runtime.return_clock.phase == clock.phase &&
+                            probe->captive_runtime.return_clock.countdown == clock.countdown &&
+                            probe->captive_runtime.return_position == position &&
+                            probe->captive_runtime.camera_preview == camera;
+                        aux->captive_aux = saved_aux;
+                        memcpy(entry_bridge->work.b, quadrant, sizeof(quadrant));
+                    }
                 }
                 for (unsigned tick = 0u; tick < 100u && ok; ++tick)
                     ok = captive_native_carving_tick(probe, entry_bridge, NULL);
@@ -15291,7 +15362,8 @@ int main(int argc, char *argv[]) {
                         unsigned corner;
                         if (window_to_canvas(&renderer, event.button.x,
                                              event.button.y, &canvas_x, &canvas_y) &&
-                            captive_native_start_carving(&gs, (int)canvas_x, (int)canvas_y)) {
+                            captive_native_start_checked_carving(&gs, (int)canvas_x,
+                                (int)canvas_y, &captive_dungeon_bridge)) {
                             /* The original command starts the timed map operation. */
                         } else if (window_to_canvas(&renderer, event.button.x,
                                              event.button.y,

@@ -2432,3 +2432,12 @@ loading it leaves the current game and actor and puzzle lists unchanged.
 The per-step landing audit also requires the iris checkpoint count to match
 four saved inputs per opening. This catches missing iris checks even when all
 walking checkpoints pass. Local seed 2, route 30 passed the combined audit.
+
+### Checking a carve before starting its timer
+
+The native click handler now checks the complete auxiliary-map path before
+starting the timed carve. It refreshes the bridge when the dungeon generation
+parameters change. An invalid or cyclic path leaves the previous clock,
+position and camera state intact and shows a notice. The entry tick repeats
+the check before changing the map. The local carving check exercises an
+invalid path and verifies that the click preserves the previous state.
