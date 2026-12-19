@@ -118,8 +118,7 @@ tick before resuming. Swapping can change which active slots match a
 placement selector. It does not guarantee that the placement can continue.
 Press R or select FIND to retry in place when the next tick is clear.
 Otherwise it searches turns and party swaps, then tries one guarded
-movement step. Turns and swaps leave the game paused for Retry. A
-successful step resumes play.
+movement step. A verified turn, swap or step resumes play.
 Escape cancels the confirmation.
 The original emulator route remains available as a local reference; its
 save/load round trip still needs verification.

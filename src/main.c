@@ -2635,6 +2635,8 @@ static bool captive_find_paused_recovery(GameState *gs, const CreatureList *acto
         captive_select_paused_party_slot(gs, actors, second);
 }
 
+static bool captive_run_paused_recovery(GameState *gs, const CreatureList *actors, Automap *map);
+
 /* Exercise a real placement selector with one active party record. */
 static bool captive_check_safe_paused_swap(const GameState *source, const CreatureList *actors) {
     if (!source || !actors || !captive_runtime_module || !source->captive_runtime_active ||
@@ -2679,10 +2681,9 @@ static bool captive_check_safe_paused_swap(const GameState *source, const Creatu
                             continue;
                         captive_event_pause = true;
                         captive_event_pause_position = CAPTIVE_PAUSE_PLACEMENT;
-                        found = captive_find_paused_recovery(probe, actors) &&
+                        found = captive_run_paused_recovery(probe, actors, NULL) &&
                             memcmp(probe->captive_party_order, source->captive_party_order, 4) &&
                             captive_preview_placement_tick(probe, actors, captive_dungeon_bridge, NULL) &&
-                            captive_retry_placement_pause(probe, actors) &&
                             probe->mode == STATE_GAME && !probe->paused;
                     }
                 }
@@ -2951,7 +2952,8 @@ static bool captive_run_paused_recovery(GameState *gs, const CreatureList *actor
         captive_pause_retry_mask = 1u << (unsigned)gs->party_dir;
         return captive_retry_placement_pause(gs, actors);
     }
-    if (captive_find_paused_recovery(gs, actors)) return true;
+    if (captive_find_paused_recovery(gs, actors))
+        return captive_retry_placement_pause(gs, actors);
     static const SDL_Keycode keys[] = {SDLK_W, SDLK_S, SDLK_Q, SDLK_E};
     for (unsigned i = 0u; i < 4u; ++i)
         if (captive_step_paused_placement(gs, actors, map, keys[i])) return true;
