@@ -1,5 +1,26 @@
 # OpenCaptive Release Notes
 
+## v1.1.212 (2026-12-19)
+
+### Added
+
+- Add a placement recovery search for turns, party swaps and guarded steps.
+- Show party record numbers during placement swaps.
+
+### Changed
+
+- Resume immediately after a verified recovery.
+- Preserve party order through placement-pause saves and loads.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some generated landings still stop at pending placement events or lack a verified return path.
+- Original game data must be supplied locally and is excluded from packages.
+
 ## v1.1.211 (2026-12-19)
 
 ### Added
