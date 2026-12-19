@@ -39,7 +39,7 @@ jobs:
           sudo ldconfig
       - name: Build SDL3_ttf
         run: |
-          git clone --depth 1 --filter=blob:none --recurse-submodules --shallow-submodules https://github.com/libsdl-org/SDL_ttf.git SDL3_ttf-src
+          bash tools/fetch_sdl_ttf.sh
           cmake -S SDL3_ttf-src -B SDL3_ttf-build -DCMAKE_INSTALL_PREFIX=/usr/local -G Ninja -DCMAKE_BUILD_TYPE=Release
           ninja -C SDL3_ttf-build
           sudo ninja -C SDL3_ttf-build install
