@@ -2598,9 +2598,12 @@ handoff. Explicit recovery remains limited to the recorded edge position.
 ### Interior waypoint selection for return audits
 
 When checking a round trip, the interior walk prefers a waypoint with a
-static path back to the recorded return edge. The probe relocates the party
-marker before checking the directed movement graph. If no such waypoint is
+static path back to the recorded return edge. The probe walks the candidate
+path on a copy, including link retirement, before checking the directed
+movement graph. If no such waypoint is
 available within the walk limit, the interior and return checks still run
 separately. Live ticks can change the map after this probe, so only the
-subsequent walked return establishes a successful round trip. Seed 2 route 30
-still fails that return check with the current runtime.
+subsequent walked return establishes a successful round trip. When the
+initial return corridor is closed, the live check advances up to 256 ticks
+and replans. Seed 2 route 30 now completes the return after seven ticks of
+waiting, with save checks on each walked step.

@@ -6968,11 +6968,18 @@ static bool captive_check_interior_walk(const GameState *gs, const CreatureList 
         }
         if (reachable && return_probe && length > best_length && length <= 64u) {
             unsigned return_length;
-            /* Relocate the marker too, or the original landing cell remains
-             * occupied in the probe and falsely blocks the return path. */
+            /* Walk the candidate path on a copy. Entering a linked cell can
+             * retire its link and change the map, so relocating directly to
+             * the endpoint can incorrectly suggest a return is possible. */
             *return_probe = *gs;
-            reachable = game_state_relocate_party(return_probe, candidate % MAP_WIDTH,
-                                                   candidate / MAP_WIDTH) &&
+            for (unsigned j = length; reachable && j > 0u; --j) {
+                int next = path[j - 1u];
+                reachable = game_state_move_party(return_probe,
+                    next % MAP_WIDTH - return_probe->party_x,
+                    next / MAP_WIDTH - return_probe->party_y);
+            }
+            reachable = reachable &&
+                return_probe->party_y * MAP_WIDTH + return_probe->party_x == candidate &&
                 captive_check_replan(return_probe, actors, gs->captive_return_target,
                                      path, &return_length, false);
         }
@@ -7205,8 +7212,6 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         }
     }
     bool ok = parent[goal] >= 0;
-    if (!ok) fprintf(stderr, "Phase-three return edge (%d,0) unreachable in %u cells\n",
-                     goal, tail);
     for (int pos = goal; ok && pos != start; pos = parent[pos]) {
         if (pos < 0 || length >= MAP_WIDTH * MAP_HEIGHT) { ok = false; break; }
         path[length++] = via[pos];
@@ -7222,6 +7227,22 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     }
     bool save_failed = false;
     bool direct_edge = false;
+    /* A live interior walk can end while the return corridor is temporarily
+     * closed. Apply the same bounded wait used for a blocked step before
+     * declaring the initial return path unavailable. */
+    if (!ok && live) {
+        unsigned waited_ticks = 0u;
+        while (!ok && waited_ticks < 256u &&
+               captive_replay_setup_wait(walk, bridge, moving, 1u)) {
+            ++waited_ticks;
+            ok = captive_check_replan(walk, moving, goal, path, &length, false) && length > 0u;
+        }
+        if (waited_ticks)
+            printf("Native point %u initial return path waited %u ticks, available=%u\n",
+                   walk->captive_route_index, waited_ticks, (unsigned)ok);
+    }
+    if (!ok) fprintf(stderr, "Phase-three return edge (%d,0) unavailable after checking %u cells\n",
+                     goal, tail);
     if (ok && start == goal) {
         /* The generated phase can start on the edge. Leave and return
          * through a real step so the check also covers re-entry. */
