@@ -4309,3 +4309,12 @@ The interior walk now starts from the actual setup handoff and its final
 state is used for the return walk. The boundary recovery check remains a
 separate check at the initial landing boundary. Earlier interior counts could
 include walks started independently of the setup path.
+
+The live return-walk audit replans when a runtime change invalidates a planned
+step and waits up to 256 ticks when no path is immediately available. In seed
+74 route 34, the return cell became marked during the walk. The wait stopped
+at an unsupported placement event after 20 ticks, so the return remains
+unverified. A separate seed-74 route 123 boundary comparison matched the
+original's four static movement checks and found the generated entry sealed.
+These observations do not establish that the original runtime cannot clear
+either boundary later.

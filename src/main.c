@@ -6823,6 +6823,17 @@ static bool captive_check_native_step(GameState *walk, int dx, int dy,
     input.key.key = SDLK_W;
     game_handle_input(walk, &input, NULL);
     creatures = saved;
+    if (walk->party_x != x || walk->party_y != y)
+        fprintf(stderr, "Native step did not reach (%d,%d): actual=(%d,%d) "
+                "facing=%u mode=%u cooldown=%u movable=%u occupied=%u power=%u "
+                "origin=%u/%u target=%u/%u\n", x, y,
+                walk->party_x, walk->party_y, (unsigned)walk->party_dir, (unsigned)walk->mode,
+                (unsigned)walk->move_cooldown, (unsigned)game_state_can_move_party(walk, dx, dy),
+                (unsigned)combat_cell_occupied(actors, walk->current_level, x, y),
+                (unsigned)game_state_captive_party_has_power(walk),
+                walk->levels[0].cells[walk->party_y][walk->party_x].captive_code,
+                walk->levels[0].cells[walk->party_y][walk->party_x].flags,
+                walk->levels[0].cells[y][x].captive_code, walk->levels[0].cells[y][x].flags);
     return walk->party_x == x && walk->party_y == y;
 }
 
@@ -6874,6 +6885,12 @@ static bool captive_check_replan(const GameState *walk, const CreatureList *acto
 static bool captive_check_interior_walk(const GameState *gs, const CreatureList *actors,
                                        GameState *end, CreatureList *end_actors) {
     if (!gs || !actors) return false;
+    if (getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT"))
+        fprintf(stderr, "Interior start (%d,%d) code=%u flags=%u underlay=%u\n",
+                gs->party_x, gs->party_y,
+                gs->levels[0].cells[gs->party_y][gs->party_x].captive_code,
+                gs->levels[0].cells[gs->party_y][gs->party_x].flags,
+                (unsigned)gs->captive_runtime.party_marker_underlay);
     int path[MAP_WIDTH * MAP_HEIGHT];
     unsigned length, best_length = 0u, max_reachable = 0u;
     int goal = -1;
@@ -6896,6 +6913,16 @@ static bool captive_check_interior_walk(const GameState *gs, const CreatureList 
         fprintf(stderr, "Native interior walk has no suitable waypoint from (%d,%d), "
                 "max distance=%u power=%u\n", gs->party_x, gs->party_y, max_reachable,
                 game_state_captive_party_has_power(gs) ? 1u : 0u);
+        static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+        for (unsigned d = 0u; d < 4u; ++d) {
+            int x = gs->party_x + dx[d], y = gs->party_y + dy[d];
+            if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
+            const MapCell *cell = &gs->levels[gs->current_level].cells[y][x];
+            fprintf(stderr, "Native interior neighbor: direction=%u code=%u flags=%u "
+                    "type=%u movable=%u occupied=%u\n", d, cell->captive_code, cell->flags,
+                    (unsigned)cell->type, (unsigned)game_state_can_move_party(gs, dx[d], dy[d]),
+                    (unsigned)combat_cell_occupied(actors, 0, x, y));
+        }
         return false;
     }
     GameState *walk = malloc(sizeof(*walk));
@@ -6965,6 +6992,11 @@ static bool captive_check_interior_walk(const GameState *gs, const CreatureList 
     if (ok) {
         printf("Native point %u interior walk verified (%u steps, %u attempts)\n",
                gs->captive_route_index, steps, attempts);
+        if (getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT"))
+            fprintf(stderr, "Interior end (%d,%d) return flags=%u underlay=%u\n",
+                    walk->party_x, walk->party_y,
+                    walk->levels[0].cells[0][walk->captive_return_target].flags,
+                    (unsigned)walk->captive_runtime.party_marker_underlay);
         if (end) *end = *walk;
         if (end_actors) *end_actors = *moving;
     }
@@ -7076,7 +7108,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         path[length++] = via[pos];
     }
     *walk = *gs;
-    unsigned steps = length;
+    unsigned steps = live ? 0u : length;
     bool direct_edge = false;
     if (ok && start == goal) {
         /* The generated phase can start on the edge. Leave and return
@@ -7126,11 +7158,33 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                         (unsigned)walk->captive_runtime.navigation_dirty);
         }
     }
-    while (ok && length) {
+    unsigned return_attempts = 0u;
+    while (ok && length && return_attempts++ < MAP_WIDTH * MAP_HEIGHT) {
         int pos = path[--length];
+        if (getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT"))
+            fprintf(stderr, "Return step (%d,%d) -> (%d,%d) target_flags=%u underlay=%u\n",
+                    walk->party_x, walk->party_y, pos % MAP_WIDTH, pos / MAP_WIDTH,
+                    walk->levels[0].cells[0][goal].flags,
+                    (unsigned)walk->captive_runtime.party_marker_underlay);
         ok = captive_check_native_step(walk, pos % MAP_WIDTH - walk->party_x,
             pos / MAP_WIDTH - walk->party_y, bridge, moving);
+        if (ok && live) ++steps;
+        /* The live scan can change a cell after the static path was built.
+         * Replan from the actual state when that step is no longer possible. */
+        if (!ok && live && (walk->party_x != goal || walk->party_y != 0)) {
+            ok = captive_check_replan(walk, moving, goal, path, &length, false) && length > 0u;
+            unsigned waited_ticks = 0u;
+            while (!ok && waited_ticks < 256u &&
+                   captive_replay_setup_wait(walk, bridge, moving, 1u)) {
+                ++waited_ticks;
+                ok = captive_check_replan(walk, moving, goal, path, &length, false) && length > 0u;
+            }
+            if (waited_ticks)
+                printf("Native point %u return path waited %u ticks, available=%u\n",
+                       walk->captive_route_index, waited_ticks, (unsigned)ok);
+        }
     }
+    if (length || return_attempts >= MAP_WIDTH * MAP_HEIGHT) ok = false;
     if (ok) {
         uint8_t dirty = 0u;
         walk->party_dir = DIR_NORTH;
