@@ -193,8 +193,11 @@ def main():
                              f"destination={original_grid[origin + delta]:02x} "
                              f"bank1={[hex(e.position) for e in steps.code_1b]} "
                              f"bank50={[(hex(e.position), e.state) for e in steps.code_50]}")
-        if bytes(cpu.mem_read(0x1E3F0 + 0x7CB3, 2048)) != bytes(grid):
-            raise ValueError("map-dependent countdown unexpectedly changed the map")
+        observed_grid = bytes(cpu.mem_read(0x1E3F0 + 0x7CB3, 2048))
+        if observed_grid != bytes(grid):
+            raise ValueError(f"map-dependent countdown unexpectedly changed the map at trial {trial}: "
+                             f"input={original.hex()} differences="
+                             f"{[(i, a, b) for i, (a, b) in enumerate(zip(grid, observed_grid)) if a != b][:4]}")
         for address, bank in ((0x5EA3, steps.code_1b), (0x5EB3, steps.code_50)):
             for i, entry in enumerate(bank):
                 if bytes(cpu.mem_read(0x1E3F0 + address - 4 * i, 4)) != bytes(entry):

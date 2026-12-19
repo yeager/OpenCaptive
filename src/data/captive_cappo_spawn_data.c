@@ -187,14 +187,13 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
         /* 4D1E calls a separate effect when the low bits are zero. */
         /* 4D18 bypasses the flag continuation for source 72h. */
         bool flagged_move = status == 0xFCu && record[2] != 0x72u;
-        /* Source 70h has an additional continuation for low codes 0 and 7. */
-        if (flagged_move && record[2] == 0x70u &&
-            ((destination & 7u) == 0u || (destination & 7u) == 7u))
-            return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT);
+        /* 4D3F redraws and reverses the direction for these plain cells. */
+        bool reverse_move = flagged_move && record[2] == 0x70u &&
+            (destination == 0x40u || destination == 0x48u);
         if (status == 0xFFu ||
-            (flagged_move && (destination & 7u) == 0u))
+            (flagged_move && (destination & 7u) == 0u && !reverse_move))
             return placement_deferred(reason, CAPTIVE_PLACEMENT_REASON_MAP_EFFECT);
-        if (flagged_move && (destination & 7u) == 7u) {
+        if (flagged_move && ((destination & 7u) == 7u || reverse_move)) {
             /* 74E4 checks the 50h position bank before marking a new cell.
              * An already marked cell needs no further change here. */
             if (!records || !records->valid)
@@ -217,7 +216,8 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
         record[0] = (uint8_t)x;
         record[1] = (uint8_t)y;
         record[5] = (uint8_t)((flags & 0xE0u) | (selection & 15u));
-        if (flagged_move) record[5] |= 0x10u;
+        if (reverse_move) record[5] ^= 0x80u;
+        else if (flagged_move) record[5] |= 0x10u;
         if (status == 0xFAu) {
             unsigned turn = (destination & 1u) ? 0x40u : 0xC0u;
             record[5] = (uint8_t)((record[5] & 0x3Fu) | ((record[5] + turn) & 0xC0u));

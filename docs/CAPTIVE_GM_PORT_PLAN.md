@@ -1899,6 +1899,11 @@ set in byte 3. The 4E76 continuation returns immediately for those records.
 The local comparison now covers 15,513 matching updates. Active interactions
 and additional flag continuations remain deferred.
 
+Source 70h also handles low-code 7 destinations through the existing
+position-bank update. Plain 40h/48h cells reverse direction and update the
+position bank. Other low-code 0 destinations remain deferred. The local
+comparison covers 15,601 matching updates with drawing disabled.
+
 ### Expanded native landing audit
 
 The audit's `--check-reentry` option requires walked-edge GM reentry evidence

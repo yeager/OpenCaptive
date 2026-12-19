@@ -1,5 +1,27 @@
 # OpenCaptive Release Notes
 
+## v1.1.238 (2026-12-19)
+
+### Added
+
+- Add a regression test for source 70h movement into low-code 7 cells.
+- Test direction reversal and position-bank updates for plain 40h/48h cells.
+
+### Changed
+
+- Resolve the corresponding placement flag and position-bank updates.
+- Advance source 70h direction reversals on plain 40h/48h cells.
+- The local placement comparison covers 15,601 matching updates.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Other drawing continuations and active placement interactions can still defer.
+- Original game data is excluded from packages.
+
 ## v1.1.237 (2026-12-19)
 
 ### Added

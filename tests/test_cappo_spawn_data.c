@@ -317,6 +317,21 @@ int main(void) {
                     map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_UPDATED);
                 assert(positioned[0] == 3u && positioned[5] == 0x45u && map[195] == 0xa2u);
             }
+            CaptiveStepRecords movement_steps;
+            captive_step_records_init(&movement_steps);
+            positioned[0] = 4u; positioned[2] = 0x70u; positioned[3] = 0u;
+            positioned[5] = 0x42u; positioned[6] = 4u; map[195] = 0x47u;
+            assert(captive_cappo_placement_expire_on_map(positioned, module, table + 160u,
+                map, sizeof(map), 3u, &movement_steps) == CAPTIVE_PLACEMENT_UPDATED);
+            assert(positioned[0] == 3u && positioned[5] == 0x55u && map[195] == 0x57u &&
+                movement_steps.code_50[0].position == 0x0303u);
+            captive_step_records_init(&movement_steps);
+            positioned[0] = 4u; positioned[5] = 0x42u; positioned[6] = 4u;
+            map[195] = 0x48u;
+            assert(captive_cappo_placement_expire_on_map(positioned, module, table + 160u,
+                map, sizeof(map), 3u, &movement_steps) == CAPTIVE_PLACEMENT_UPDATED);
+            assert(positioned[0] == 3u && positioned[5] == 0xc5u && map[195] == 0x58u &&
+                movement_steps.code_50[0].position == 0x0303u);
             map[195] = 0u;
         }
         module[table + 11u] = 5u;
