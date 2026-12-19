@@ -959,8 +959,9 @@ CAPPO-specific analysis. The import test exercises all four raw headings.
 CAPPO 7855 checks the setup phase and scans nine position words in order.
 The native gate returns the first matching one-based selection. The local
 `verify_captive_panel_selection.py LOCAL_CAPPO_EXE BUILD_DIR/captive_landing_event_fingerprint`
-comparison checks this boundary against CAPPO. The dialog continuation and
-initialization of the nine position words remain unimplemented.
+comparison checks this boundary against CAPPO. The native runtime now generates
+the nine positions from GM and retains the selected index in saves. Computer
+command handling and authentic probe retrieval remain unimplemented.
 
 The local landing audit with `--check-setup --check-saves` found ten marked
 Mission 0001 routes. Five had no static path to the setup waypoint, three had
