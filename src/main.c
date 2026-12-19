@@ -4051,8 +4051,12 @@ static bool captive_native_orbit_status_click(const OpenCaptiveRenderer *rendere
     uint16_t index;
     CaptiveNavigationGmHandoff handoff;
     CaptiveLandingStatus status = captive_native_landing_status(gs, &index, &handoff);
-    if (status == CAPTIVE_LAND_READY)
-        return captive_native_request_land(gs, automap_state, creatures, puzzles);
+    if (status == CAPTIVE_LAND_READY) {
+        /* The status line owns this click even if landing fails. Otherwise
+         * the same click can reach another orbit control. */
+        (void)captive_native_request_land(gs, automap_state, creatures, puzzles);
+        return true;
+    }
     if (status == CAPTIVE_LAND_SELECT_POINT || status == CAPTIVE_LAND_OTHER_ROUTE) {
         if (!holamap_focus_landing_route(&captive_holamap, captive_native_flight.route_index))
             captive_show_notice(_("Landing point cannot be focused"), 0xFFFFAA44);
@@ -11815,6 +11819,24 @@ int main(int argc, char *argv[]) {
                 if (captive_native_landing_status(&gs, &index, &handoff) != CAPTIVE_LAND_READY ||
                     index != 1u) {
                     fprintf(stderr, "Orbit status click did not focus the landing point\n");
+                    running = false;
+                    exit_status = 1;
+                    break;
+                }
+                /* Force staging failure and verify the status click is
+                 * consumed without changing the orbit state. */
+                SDL_Event failed_click;
+                uint64_t saved_failure_until = captive_landing_failure_until_ms;
+                const char *saved_failure_label = captive_landing_failure_label;
+                bool consumed = captive_flow_canvas_button_event(&renderer, 104.5f,
+                    193.5f, SDL_BUTTON_LEFT, &failed_click) &&
+                    captive_native_orbit_status_click(&renderer, &failed_click.button,
+                        &gs, NULL, &creatures, &puzzles) && gs.mode == STATE_ORBIT &&
+                    captive_landing_failure_label != NULL;
+                captive_landing_failure_until_ms = saved_failure_until;
+                captive_landing_failure_label = saved_failure_label;
+                if (!consumed) {
+                    fprintf(stderr, "Failed landing click escaped the orbit status control\n");
                     running = false;
                     exit_status = 1;
                     break;

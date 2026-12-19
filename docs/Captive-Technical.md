@@ -4343,3 +4343,7 @@ return walk length. A direct edge return can have zero steps.
 Route save checks also compare the selected droid, party order, connection,
 health, energy and status fields before and after loading, including during
 the sustained runtime comparison.
+
+The native orbit status line consumes a LAND click even if staging fails.
+The transit-restart flow check forces a staging failure and verifies that the
+orbit remains active before retrying the click normally.
