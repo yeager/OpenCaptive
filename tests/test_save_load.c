@@ -2854,6 +2854,40 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(captive_dungeon_runtime_init(&saved.captive_runtime, work, clock,
                                         &slots, 17u, 1u));
     saved.captive_runtime_active = 1u;
+    /* A timed iris can close after the party has entered it. */
+    {
+        static GameState on_iris;
+        on_iris = saved;
+        int ix = -1, iy = -1;
+        for (int y = 0; y < MAP_HEIGHT && ix < 0; ++y)
+            for (int x = 0; x < MAP_WIDTH; ++x) {
+                const MapCell *candidate = &on_iris.levels[0].cells[y][x];
+                if (candidate->type != CELL_FLOOR || (candidate->flags & 0x80u) ||
+                    (x == on_iris.party_x && y == on_iris.party_y)) continue;
+                bool occupied = false;
+                for (int i = 0; i < creatures.num_creatures; ++i)
+                    if (creatures.creatures[i].level == 0 && creatures.creatures[i].x == x &&
+                        creatures.creatures[i].y == y) occupied = true;
+                if (!occupied) { ix = x; iy = y; break; }
+            }
+        assert(ix >= 0);
+        MapCell *panel = &on_iris.levels[0].cells[iy][ix];
+        panel->gm_source_type = 0x0415u;
+        panel->gm_selector = 1u;
+        panel->captive_iris_index = 9u;
+        panel->captive_code = 0x54u;
+        panel->type = CELL_IRIS_OPEN;
+        on_iris.captive_runtime.map_carved = true;
+        assert(game_state_relocate_party(&on_iris, ix, iy));
+        panel->captive_code = 0x44u;
+        panel->type = CELL_IRIS_LOCKED_0;
+        assert(save_game(&on_iris, &creatures, &puzzles, save_path));
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        assert(loaded.party_x == ix && loaded.party_y == iy);
+        assert(loaded.levels[0].cells[iy][ix].type == CELL_IRIS_LOCKED_0);
+        panel->flags &= 0x7fu;
+        assert(!save_game(&on_iris, &creatures, &puzzles, save_path));
+    }
     /* A generated link must retain its consumed record and map changes
      * when saving after the party crosses it. */
     {

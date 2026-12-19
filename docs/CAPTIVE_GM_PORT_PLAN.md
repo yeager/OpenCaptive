@@ -3051,3 +3051,5 @@ When an iris timer clears the open map bit, the native bridge restores the
 locked panel state and retains its combination index. If the panel was
 manually closed and already has new input, that progress is retained.
 Runtime tests cover both iris cell codes and reopening after expiration.
+Save validation also accepts a party standing on an indexed iris that closed
+underneath it, provided the live party marker and GM provenance agree.
