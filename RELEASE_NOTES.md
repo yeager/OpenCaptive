@@ -1,5 +1,25 @@
 # OpenCaptive Release Notes
 
+## v1.1.239 (2026-12-19)
+
+### Added
+
+- Compare position-bank states for additional direction reversals.
+
+### Changed
+
+- Handle source 70h reversals on 50h/58h and eligible marked cells.
+- The local placement comparison covers 16,156 matching updates.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Active placement interactions can still defer.
+- Original game data is excluded from packages.
+
 ## v1.1.238 (2026-12-19)
 
 ### Added

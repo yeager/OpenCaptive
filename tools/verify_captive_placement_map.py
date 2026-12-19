@@ -52,7 +52,8 @@ def main():
     marked_source_end = moving_end + 512 + 1024
     marked_origin_end = marked_source_end + 3 * 4 * 256
     unmarked_destination_end = marked_origin_end + 3 * 4 * 128 * 2
-    for trial in range(unmarked_destination_end + 3 * 4 * 128 * 2):
+    marked_destination_end = unmarked_destination_end + 3 * 4 * 128 * 2
+    for trial in range(marked_destination_end + 4 * 8 * 4 * 4):
         record = bytearray((rng.randrange(1, 63), rng.randrange(1, 31), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256)))
@@ -130,7 +131,7 @@ def main():
                 0x70, 0x80 | (offset & 0x7F), (direction << 6) | selector, 2)
             grid = bytearray(2048)
             grid[origin] = 0x80 | (offset & 0x7F)
-        if trial >= marked_origin_end:
+        if marked_origin_end <= trial < marked_destination_end:
             # 985C is called for non-22h destinations with its recursion
             # guard clear. Compare the full continuation for both sources.
             marked_destination = trial >= unmarked_destination_end
@@ -148,6 +149,20 @@ def main():
             grid = bytearray(2048)
             grid[origin] = 0x20
             grid[origin + delta] = destination | (0x80 if marked_destination else 0)
+        if trial >= marked_destination_end:
+            case = trial - marked_destination_end
+            direction = case // (8 * 4 * 4)
+            destination = (0x40, 0x48, 0x50, 0x58, 0xC0, 0xC8, 0xD0, 0xD8)[
+                (case // 16) % 8]
+            delta = (-64, -1, 64, 1)[direction]
+            table = 0x0E3F * 16 + 0x9C0C
+            selector = next(i for i in range(16)
+                            if module[table + 9 * direction + i] & 0x80)
+            record[2], record[3], record[5], record[6] = (
+                0x70, 0x80 if destination & 0x80 else 0, (direction << 6) | selector, 4)
+            grid = bytearray(2048)
+            grid[origin] = 0x20
+            grid[origin + delta] = destination
         original = bytes(record)
         original_grid = bytes(grid)
         steps = StepRecords()
@@ -158,6 +173,12 @@ def main():
                 entry.position = target if rng.randrange(4) == 0 else 0xFFFF
                 entry.state = rng.randrange(4)
                 entry.flags = 0
+        if trial >= marked_destination_end:
+            for entry in steps.code_50:
+                entry.position, entry.state, entry.flags = 0xFFFF, 0, 0
+            steps.code_50[(case // 4) % 4].position = target
+            steps.code_50[(case // 4) % 4].state = case % 4
+            steps.code_50[(case // 4) % 4].flags = destination & 15 | 0x10
         initial_steps = StepRecords.from_buffer_copy(bytes(steps))
         native = (byte * 8).from_buffer(record)
         cells = (byte * 2048).from_buffer(grid)

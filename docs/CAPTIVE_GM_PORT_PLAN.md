@@ -1904,6 +1904,10 @@ position-bank update. Plain 40h/48h cells reverse direction and update the
 position bank. Other low-code 0 destinations remain deferred. The local
 comparison covers 15,601 matching updates with drawing disabled.
 
+The reversal continuation also handles 50h/58h and eligible marked cells.
+The local comparison exercises position-bank states and covers 16,156
+matching updates with drawing disabled. Active interactions remain deferred.
+
 ### Expanded native landing audit
 
 The audit's `--check-reentry` option requires walked-edge GM reentry evidence
