@@ -17962,6 +17962,10 @@ int main(int argc, char *argv[]) {
                     }
                     captive_show_notice(transition_failed
                         ? _("Dungeon map transition could not advance.")
+                        : result == CAPTIVE_BRIDGE_EVENT && step.placement_deferred
+                            ? (captive_marker_pause()
+                                ? _("Placement paused. Turn, step, or load a save.")
+                                : _("Placement paused. Load a save or abandon."))
                         : result == CAPTIVE_BRIDGE_EVENT
                             ? _("Dungeon event requires an unsupported effect.")
                             : _("Dungeon runtime could not advance."), 0xFFFFFF44);
