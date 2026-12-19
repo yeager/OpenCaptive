@@ -1908,6 +1908,10 @@ The reversal continuation also handles 50h/58h and eligible marked cells.
 The local comparison exercises position-bank states and covers 16,156
 matching updates with drawing disabled. Active interactions remain deferred.
 
+The 4D3F reversal applies to all source classes except 72h, which bypasses
+the flag continuation. The local comparison now covers 16,387 matching
+updates across source classes, with drawing disabled.
+
 ### Expanded native landing audit
 
 The audit's `--check-reentry` option requires walked-edge GM reentry evidence

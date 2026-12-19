@@ -188,7 +188,7 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
         /* 4D18 bypasses the flag continuation for source 72h. */
         bool flagged_move = status == 0xFCu && record[2] != 0x72u;
         /* 4D3F redraws and reverses direction for these cell codes. */
-        bool reverse_move = flagged_move && record[2] == 0x70u &&
+        bool reverse_move = flagged_move &&
             ((destination & 0x7Fu) == 0x40u || (destination & 0x7Fu) == 0x48u ||
              (destination & 0x7Fu) == 0x50u || (destination & 0x7Fu) == 0x58u);
         if (status == 0xFFu ||

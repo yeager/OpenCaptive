@@ -332,6 +332,15 @@ int main(void) {
                 map, sizeof(map), 3u, &movement_steps) == CAPTIVE_PLACEMENT_UPDATED);
             assert(positioned[0] == 3u && positioned[5] == 0xc5u && map[195] == 0x58u &&
                 movement_steps.code_50[0].position == 0x0303u);
+            const uint8_t sources[] = {0x22u, 0x66u, 0x69u, 0x6cu};
+            for (unsigned i = 0u; i < sizeof(sources); ++i) {
+                captive_step_records_init(&movement_steps);
+                positioned[0] = 4u; positioned[2] = sources[i]; positioned[3] = 0u;
+                positioned[5] = 0x42u; positioned[6] = 4u; map[195] = 0x48u;
+                assert(captive_cappo_placement_expire_on_map(positioned, module, table + 160u,
+                    map, sizeof(map), 3u, &movement_steps) == CAPTIVE_PLACEMENT_UPDATED);
+                assert(positioned[0] == 3u && positioned[5] == 0xc5u && map[195] == 0x58u);
+            }
             positioned[0] = 4u; positioned[5] = 0x42u; positioned[6] = 4u;
             assert(captive_cappo_placement_expire_on_map(positioned, module, table + 160u,
                 map, sizeof(map), 3u, &movement_steps) == CAPTIVE_PLACEMENT_UPDATED);

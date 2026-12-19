@@ -1,5 +1,25 @@
 # OpenCaptive Release Notes
 
+## v1.1.240 (2026-12-19)
+
+### Added
+
+- Compare direction reversals across placement source classes.
+
+### Changed
+
+- Apply the verified reversal continuation to additional source records.
+- The local placement comparison covers 16,387 matching updates.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Active placement interactions can still defer.
+- Original game data is excluded from packages.
+
 ## v1.1.239 (2026-12-19)
 
 ### Added

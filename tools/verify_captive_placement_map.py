@@ -53,7 +53,8 @@ def main():
     marked_origin_end = marked_source_end + 3 * 4 * 256
     unmarked_destination_end = marked_origin_end + 3 * 4 * 128 * 2
     marked_destination_end = unmarked_destination_end + 3 * 4 * 128 * 2
-    for trial in range(marked_destination_end + 4 * 8 * 4 * 4):
+    bank_end = marked_destination_end + 4 * 8 * 4 * 4
+    for trial in range(bank_end + 4 * 8 * 4):
         record = bytearray((rng.randrange(1, 63), rng.randrange(1, 31), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256), rng.randrange(256),
                             rng.randrange(256), rng.randrange(256)))
@@ -149,7 +150,7 @@ def main():
             grid = bytearray(2048)
             grid[origin] = 0x20
             grid[origin + delta] = destination | (0x80 if marked_destination else 0)
-        if trial >= marked_destination_end:
+        if marked_destination_end <= trial < bank_end:
             case = trial - marked_destination_end
             direction = case // (8 * 4 * 4)
             destination = (0x40, 0x48, 0x50, 0x58, 0xC0, 0xC8, 0xD0, 0xD8)[
@@ -160,6 +161,20 @@ def main():
                             if module[table + 9 * direction + i] & 0x80)
             record[2], record[3], record[5], record[6] = (
                 0x70, 0x80 if destination & 0x80 else 0, (direction << 6) | selector, 4)
+            grid = bytearray(2048)
+            grid[origin] = 0x20
+            grid[origin + delta] = destination
+        if trial >= bank_end:
+            case = trial - bank_end
+            direction = case // (8 * 4)
+            source = (0x22, 0x60, 0x66, 0x67, 0x69, 0x6C, 0x70, 0x72)[(case // 4) % 8]
+            destination = (0x40, 0x48, 0x50, 0x58)[case % 4]
+            delta = (-64, -1, 64, 1)[direction]
+            table = 0x0E3F * 16 + 0x9C0C
+            selector = next(i for i in range(16)
+                            if module[table + 9 * direction + i] & 0x80)
+            record[2], record[3], record[5], record[6] = (
+                source, 0, (direction << 6) | selector, 4)
             grid = bytearray(2048)
             grid[origin] = 0x20
             grid[origin + delta] = destination
