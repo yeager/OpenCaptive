@@ -652,7 +652,7 @@ class LandingAuditTests(unittest.TestCase):
                     'Native point 1 walking checkpoint verified\n'
                     'Phase-three direct edge return verified\n'
                     'Native point 1 boundary recovery: passed\n'
-                    'Native point 1 walked reentry verified (clock=simulated)\n'
+                    'Native point 1 walked reentry simulated\n'
                     'Native point 1 route check passed at (1,0)\n')
             return subprocess.CompletedProcess(command, 1,
                 'Native point 2 route audit: no landing marker\n')
@@ -662,15 +662,16 @@ class LandingAuditTests(unittest.TestCase):
                 '--seed', '7', '--check-saves', '--check-reentry', '--json']
         with patch.object(sys, 'argv', argv), patch('subprocess.run', side_effect=run), \
              contextlib.redirect_stdout(output):
-            self.assertEqual(AUDIT(), 0)
+            self.assertEqual(AUDIT(), 1)
         summary = json.loads(output.getvalue())['seeds'][0]
         self.assertEqual(summary['seed'], 7)
         self.assertEqual(summary['routes_checked'], 2)
-        self.assertEqual(summary['outcomes'], {'passed': [1], 'no landing marker': [2]})
+        self.assertEqual(summary['outcomes'], {
+            'walked reentry required a simulated clock': [1], 'no landing marker': [2]})
         for key in ('save_load', 'flight_checkpoints', 'live_setup', 'direct_return', 'boundary_recovery'):
             self.assertEqual(summary[key], [1])
         self.assertEqual(summary['live_return'], [])
-        self.assertEqual(summary['reentry_checkpoints'], [1])
+        self.assertEqual(summary['reentry_checkpoints'], [])
         self.assertEqual(summary['simulated_reentry_clocks'], [1])
         self.assertNotIn('private diagnostic', output.getvalue())
 

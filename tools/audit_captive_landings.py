@@ -45,7 +45,7 @@ def main():
     parser.add_argument("--check-return", action="store_true",
                         help="also require a live phase-three return walk after setup")
     parser.add_argument("--check-reentry", action="store_true",
-                        help="also verify GM reentry from the walked edge, reporting simulated clocks")
+                        help="require GM reentry from the walked edge without changing the clock")
     parser.add_argument("--explain-setup", action="store_true",
                         help="report raw cell-code counts at unreachable setup boundaries")
     parser.add_argument("--compare-static-original", nargs=3, type=Path,
@@ -215,12 +215,10 @@ def audit_seed(args, seed):
             if args.check_return and f"Native point {index} boundary recovery: passed" in lines:
                 boundary_recoveries.append(index)
             if args.check_reentry:
-                for clock in ("live", "simulated"):
-                    if f"Native point {index} walked reentry verified (clock={clock})" in lines:
-                        reentry_checkpoints.append(index)
-                        if clock == "simulated":
-                            simulated_reentry_clocks.append(index)
-                        break
+                if f"Native point {index} walked reentry verified (clock=live)" in lines:
+                    reentry_checkpoints.append(index)
+                if f"Native point {index} walked reentry simulated" in lines:
+                    simulated_reentry_clocks.append(index)
             if args.check_return and any(
                 line.startswith("Phase-three edge round trip failed (") for line in lines
             ):
@@ -432,7 +430,9 @@ def audit_seed(args, seed):
                     elif index not in boundary_recoveries:
                         reason = "boundary recovery not verified"
                     elif args.check_reentry and index not in reentry_checkpoints:
-                        reason = "walked reentry not verified"
+                        reason = ("walked reentry required a simulated clock"
+                                  if index in simulated_reentry_clocks
+                                  else "walked reentry not verified")
                 if reason == "passed" and not any(
                     line.startswith(f"Native point {index} route check passed at (") or
                     line == f"Native point {index} landing panel passage verified"

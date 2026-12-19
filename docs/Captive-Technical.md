@@ -4232,3 +4232,10 @@ The start menu now uses the same staged checkpoint validation as quickload.
 If a readable save fails runtime validation, Continue tries the remaining
 saves without replacing the current session with the rejected checkpoint.
 The menu regression covers rejection and fallback.
+
+The strict landing audit counts walked reentry only when the return clock
+reaches a dispatchable phase naturally. A separate simulated-clock check
+still tests the handoff, but reports its result as simulated and fails the
+strict reentry requirement. Reaching the edge before opening a passage can
+leave the return clock at zero. The game now explains the available recovery
+options at that edge.

@@ -7171,8 +7171,10 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                         !reentered->captive_runtime.navigation_dirty &&
                         captive_route_check_save_roundtrip(reentered, reentered_actors,
                             &reentered_puzzles, reentered->captive_route_index);
-                    if (ok) printf("Native point %u walked reentry verified (clock=%s)\n",
-                        walk->captive_route_index, simulated_clock ? "simulated" : "live");
+                    if (ok) printf(simulated_clock
+                        ? "Native point %u walked reentry simulated\n"
+                        : "Native point %u walked reentry verified (clock=live)\n",
+                        walk->captive_route_index);
                 }
                 captive_holamap = saved_map;
                 captive_isolated_landing = saved_landing;
@@ -9963,7 +9965,9 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                         captive_show_notice(_("Unable to resume the dungeon. Pause to recover."), 0xFFFFFF44);
                     return;
                 }
-                captive_show_notice(_("Return point reached. Pause to recover."), 0xFFFFFF44);
+                captive_show_notice(gs->captive_runtime.return_clock.phase == 0u
+                    ? _("Open a passage before returning, or pause to recover.")
+                    : _("Return point reached. Pause to recover."), 0xFFFFFF44);
                 return;
             }
             const DungeonLevel *cur = &gs->levels[gs->current_level];
