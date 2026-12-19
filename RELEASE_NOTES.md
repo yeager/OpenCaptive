@@ -1,5 +1,25 @@
 # OpenCaptive Release Notes
 
+## v1.1.243 (2026-12-19)
+
+### Added
+
+- Select generated computer panels from the native dungeon with Enter or a front-view click.
+- Preserve the selected panel in saves.
+
+### Changed
+
+- Compare generated panel records with local GM and verify their CAPPO copy descriptor.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Computer commands and authentic probe retrieval remain unimplemented.
+- Some live placement interactions still defer.
+
 ## v1.1.242 (2026-12-19)
 
 ### Added

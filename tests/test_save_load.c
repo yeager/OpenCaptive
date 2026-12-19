@@ -2887,6 +2887,7 @@ static void test_dungeon_runtime_round_trip(void) {
     }
     saved.captive_runtime.party_marker_underlay = true;
     saved.captive_runtime.placement_gate = true;
+    saved.captive_runtime.selected_panel = 9u;
     saved.captive_runtime.return_clock = (CaptiveNavigationReturnClock){2u, 9u};
     saved.captive_runtime.return_position = 0x0a0bu;
     /* A live CAPPO selector can change while the imported actor retains
@@ -2916,7 +2917,20 @@ static void test_dungeon_runtime_round_trip(void) {
     size_t marker_bytes = MAP_WIDTH * MAP_HEIGHT / 8u;
     size_t magic = (size_t)length - binding_bytes - marker_bytes -
                    CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES - 6u;
-    assert(memcmp(bytes + magic, "CDR8", 4u) == 0);
+    assert(memcmp(bytes + magic, "CDR9", 4u) == 0);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.captive_runtime.selected_panel == 9u);
+    /* Convert to the preceding CDR8 format before testing older fixtures. */
+    memmove(bytes + magic + 6u + 501u, bytes + magic + 6u + 502u,
+            (size_t)length - (magic + 6u + 502u));
+    --length;
+    bytes[magic + 3u] = '8';
+    bytes[magic + 6u] = 12u;
+    size_t panel_size = (bytes[magic + 4u] | ((size_t)bytes[magic + 5u] << 8u)) - 1u;
+    bytes[magic + 4u] = (unsigned char)panel_size;
+    bytes[magic + 5u] = (unsigned char)(panel_size >> 8u);
+    legacy = fopen(save_path, "wb");
+    assert(legacy && fwrite(bytes, 1, (size_t)length, legacy) == (size_t)length && fclose(legacy) == 0);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_runtime.placement_gate);
     /* A valid older runtime header cannot describe a CDR8 block. */

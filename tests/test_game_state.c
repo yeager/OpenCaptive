@@ -25,6 +25,45 @@ static int generator_count(const GameState *gs) {
     return count;
 }
 
+static void test_captive_computer_panel_selection(void) {
+    GameState *gs = calloc(1u, sizeof(*gs));
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    assert(gs && work);
+    game_state_init(gs, GAME_CAPTIVE, 1);
+    gs->mode = STATE_GAME;
+    gs->num_levels = 1;
+    gs->current_level = 0;
+    gs->captive_runtime_active = 1u;
+    gs->captive_gm_ax = 3u;
+    gs->captive_gm_bx = 2u;
+    gs->captive_gm_dx = 1u;
+    captive_gm_generate(work, 3u, 2u, 0u, 1u);
+    unsigned tested = 0u;
+    for (unsigned i = 0u; i < 9u; ++i) {
+        uint16_t pos = captive_gm_wget(work, CAPTIVE_GM_PANEL_RECORDS + 2u * i);
+        unsigned x = pos & 255u, y = pos >> 8u;
+        if (x == 0u || x >= MAP_WIDTH || y >= MAP_HEIGHT) continue;
+        gs->party_x = (int)x - 1;
+        gs->party_y = (int)y;
+        gs->party_dir = DIR_EAST;
+        uint8_t raw = work->b[CAPTIVE_GM_OUTPUT_MAP + y * MAP_WIDTH + x];
+        assert((raw & 0x7eu) == 0x2cu);
+        gs->levels[0].cells[y][x].captive_code = raw;
+        unsigned selected = 0u;
+        assert(game_state_captive_select_panel(gs, &selected));
+        assert(selected == i + 1u && gs->captive_runtime.selected_panel == selected);
+        gs->paused = true;
+        assert(!game_state_captive_select_panel(gs, &selected));
+        gs->paused = false;
+        gs->levels[0].cells[y][x].captive_code = 0x2eu;
+        assert(!game_state_captive_select_panel(gs, &selected));
+        ++tested;
+    }
+    assert(tested);
+    free(work);
+    free(gs);
+}
+
 static bool test_link_destination_blocked(const void *context, int level, int x, int y) {
     const int *blocked_x = context;
     return blocked_x && level == 0 && x == *blocked_x && y == 12;
@@ -3371,6 +3410,7 @@ static void test_optional_local_cappo_handoff(void) {
 }
 
 int main(void) {
+    test_captive_computer_panel_selection();
     test_captive_generated_link_step();
     test_live_steps_without_gm_provenance();
     test_optional_local_cappo_handoff();

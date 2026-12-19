@@ -319,6 +319,7 @@ static void test_level_initialization(void) {
     runtime.route_aux = 0x9876u;
     runtime.placement_gate = true;
     runtime.landing_record_used = 3u;
+    runtime.selected_panel = 9u;
     size_t snapshot_size = captive_dungeon_runtime_encode(&runtime, snapshot, sizeof(snapshot));
     CaptiveDungeonRuntime restored;
     assert(snapshot_size && captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
@@ -329,6 +330,10 @@ static void test_level_initialization(void) {
     assert(restored.return_context == 0x1234u && restored.return_result == 0xfffeu &&
            restored.route_aux == 0x9876u);
     assert(restored.placement_gate && restored.landing_record_used == 3u);
+    assert(restored.selected_panel == 9u);
+    snapshot[501] = 10u;
+    assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
+    snapshot[501] = 9u;
     runtime.return_clock = (CaptiveNavigationReturnClock){4u, 201u};
     runtime.camera_preview = true;
     runtime.camera_preview_direction = 3u;
@@ -343,6 +348,8 @@ static void test_level_initialization(void) {
     assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     snapshot[265] = 4u;
     snapshot[266] = 0u;
+    memmove(snapshot + 501u, snapshot + 502u, snapshot_size - 502u);
+    --snapshot_size;
     /* Version 11 has the same header and no consumed-record bits. */
     snapshot[0] = 11u;
     snapshot[5] &= (uint8_t)~0x60u;

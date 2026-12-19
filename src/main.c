@@ -3116,6 +3116,16 @@ static void captive_finish_landing_password(GameState *gs) {
     }
 }
 
+static bool captive_select_computer_panel(GameState *gs) {
+    unsigned panel;
+    if (!game_state_captive_select_panel(gs, &panel)) return false;
+    char message[64];
+    snprintf(message, sizeof(message), _("Computer panel %u selected"), panel);
+    captive_show_notice(message, 0xFFFFFF44);
+    sfx_play(&sfx, SFX_BUTTON);
+    return true;
+}
+
 static bool captive_front_interaction_at(const GameState *gs, int x, int y) {
     int camera_x, camera_y;
     captive_view_display_origin(gs, &camera_x, &camera_y);
@@ -3131,7 +3141,9 @@ static bool captive_front_interaction_at(const GameState *gs, int x, int y) {
             (((gs->levels[0].cells[ty][tx].captive_code & 0x7fu) == 0x2eu &&
               gs->captive_runtime.return_clock.phase <= 1u) ||
              (gs->captive_gm_cx == 0u &&
-              (gs->levels[0].cells[ty][tx].captive_code & 0x7eu) == 0x28u)) &&
+              (gs->levels[0].cells[ty][tx].captive_code & 0x7eu) == 0x28u) ||
+             ((gs->captive_gm_cx == 0u || gs->captive_gm_cx == 1u) &&
+              (gs->levels[0].cells[ty][tx].captive_code & 0x7eu) == 0x2cu)) &&
             viewport_front_cell_at(x, y)) return true;
     }
     return gs && !captive_live_session_active && gs->mode == STATE_GAME &&
@@ -10531,6 +10543,45 @@ static bool captive_native_password_open(SDL_Window *window, const GameState *gs
 
 /* Verify the generated position, dialog and one-time record update together
  * on a disposable native session. */
+static bool captive_check_computer_panel(const GameState *base, const CaptiveGmWork *work) {
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    GameState *probe = malloc(sizeof(*probe));
+    if (!probe) return false;
+    bool ok = false;
+    for (unsigned i = 0u; i < 9u && !ok; ++i) {
+        uint16_t pos = captive_gm_wget(work, CAPTIVE_GM_PANEL_RECORDS + 2u * i);
+        int x = pos & 255u, y = pos >> 8u;
+        if (x >= MAP_WIDTH || y >= MAP_HEIGHT ||
+            (base->levels[0].cells[y][x].captive_code & 0x7eu) != 0x2cu) continue;
+        for (unsigned d = 0u; d < 4u && !ok; ++d) {
+            int px = x - dx[d], py = y - dy[d];
+            if (px < 0 || px >= MAP_WIDTH || py < 0 || py >= MAP_HEIGHT ||
+                base->levels[0].cells[py][px].type != CELL_FLOOR) continue;
+            *probe = *base;
+            probe->mode = STATE_GAME; probe->paused = false;
+            probe->captive_runtime.selected_panel = 0u;
+            if (!game_state_relocate_party(probe, px, py)) continue;
+            probe->party_dir = (Direction)d;
+            SDL_Event input = {0};
+            input.type = SDL_EVENT_KEY_DOWN; input.key.key = SDLK_RETURN;
+            game_handle_input(probe, &input, NULL);
+            if (probe->captive_runtime.selected_panel != i + 1u) continue;
+            probe->captive_runtime.selected_panel = 0u;
+            for (int vy = 0; vy < CAPTIVE_ORIGINAL_HEIGHT && !ok; ++vy)
+                for (int vx = 0; vx < CAPTIVE_ORIGINAL_WIDTH && !ok; ++vx) {
+                    uint8_t action, param;
+                    if (!captive_front_interaction_at(probe, vx, vy) ||
+                        !captive_replay_encode_viewport(vx, vy, &action, &param)) continue;
+                    ReplayInput click = {.action = action, .param = param};
+                    captive_replay_apply(probe, NULL, NULL, NULL, &click);
+                    ok = probe->captive_runtime.selected_panel == i + 1u;
+                }
+        }
+    }
+    free(probe);
+    return ok;
+}
+
 static bool captive_check_landing_password(const GameState *source) {
     if (!source || !source->captive_runtime_active || !captive_native_window) return false;
     GameState *probe = malloc(sizeof(*probe)), *base = malloc(sizeof(*base));
@@ -10550,6 +10601,10 @@ static bool captive_check_landing_password(const GameState *source) {
     /* This generated fixture no longer belongs to the source flight route. */
     base->captive_saved_orbit_valid = 0u;
     base->captive_runtime_active = 1u;
+    if (!captive_check_computer_panel(base, work)) {
+        fprintf(stderr, "Native computer panel interaction failed\n");
+        free(probe); free(base); free(work); return false;
+    }
     bool ok = false;
     unsigned candidates = 0u, opened = 0u, reopened = 0u, accepted = 0u;
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
@@ -11987,6 +12042,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 captive_native_start_checked_carving(gs, 0x52, 0x5d,
                                                        &captive_dungeon_bridge)) return;
             if (gs->game_type == GAME_CAPTIVE && captive_open_landing_password(gs)) return;
+            if (gs->game_type == GAME_CAPTIVE && captive_select_computer_panel(gs)) return;
             {
                 bool has_clipboard = false;
                 for (int di = 0; di < 4; di++)

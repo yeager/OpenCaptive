@@ -6,7 +6,7 @@ import random
 import struct
 import subprocess
 
-from verify_captive_gm_map import unpack_lzexe
+from verify_captive_gm_map import read_dos_executable, unpack_lzexe
 
 
 def main():
@@ -18,7 +18,7 @@ def main():
     from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_SS,
                                    UC_X86_REG_SP, UC_X86_REG_IP)
 
-    image = unpack_lzexe(args.cappo_exe.read_bytes())
+    image = unpack_lzexe(read_dos_executable(args.cappo_exe, "CAPPO.EXE"))
     if image[0x7855:0x785a] != bytes.fromhex("833efd8c03"):
         raise ValueError("unexpected CAPPO panel entry")
     rng = random.Random(7855)

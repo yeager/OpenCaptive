@@ -6,7 +6,7 @@
 #include "captive_gm_spawn_placement.h"
 #include "captive_navigation.h"
 
-#define CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES (501u + 16u + CAPTIVE_DUNGEON_RECORD_CAPACITY)
+#define CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES (502u + 16u + CAPTIVE_DUNGEON_RECORD_CAPACITY)
 
 /* Mutable CAPPO group state. Clock and slot initialization must come from
  * the caller's handoff. The placement ring is retained across scans. */
@@ -34,6 +34,7 @@ typedef struct {
     bool map_carved; /* Return-map changes survive the animation clock. */
     uint8_t camera_preview_direction;
     uint8_t landing_record_used; /* Two consumed CAPPO 601Dh records. */
+    uint8_t selected_panel; /* CAPPO 8D03, one-based, zero before selection. */
 } CaptiveDungeonRuntime;
 
 typedef enum {

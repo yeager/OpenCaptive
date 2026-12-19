@@ -2915,3 +2915,16 @@ checkpoint is bound to the executable, audit script, local data contents and
 check options. Changing these inputs requires a new checkpoint. Seed lists and
 worker counts may change between runs. Checkpointing rejects symlinked data
 entries and supports one writer per checkpoint file. Keep the file local.
+
+### Native computer panel selection
+
+CAPPO copies nine two-byte GM panel positions from work offset 0x3DE2
+to its data segment at 0x600B. The native selection path now uses
+the generated positions when interacting with a front-facing computer.
+The selected one-based panel index is retained in CDR9 saves, with
+older runtime saves still supported.
+
+Local verification compares panel records against GM and checks the
+CAPPO copy descriptor. Keyboard and front-view click selection are
+covered by the local flow test. Computer command handling and authentic
+probe retrieval still require implementation and verification.

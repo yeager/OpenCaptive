@@ -318,6 +318,9 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy);
 bool game_state_can_enter_after_opening_door(const GameState *gs, int dx, int dy);
 /* Open the adjacent GM door only from its encoded facing. */
 bool game_state_captive_open_door(GameState *gs);
+/* Select the generated computer panel directly ahead, when CAPPO is in
+ * its phase-three dungeon. Returns the one-based panel index on success. */
+bool game_state_captive_select_panel(GameState *gs, unsigned *selection);
 bool game_state_move_party(GameState *gs, int dx, int dy);
 /* Check both the stepped cell and any linked destination before committing. */
 bool game_state_move_party_guarded(GameState *gs, int dx, int dy,

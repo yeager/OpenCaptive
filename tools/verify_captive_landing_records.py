@@ -6,19 +6,25 @@ from pathlib import Path
 import struct
 import subprocess
 
-from verify_captive_gm_map import unpack_lzexe
+from verify_captive_gm_map import read_dos_executable, unpack_lzexe
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("gm", type=Path)
     parser.add_argument("helper", type=Path)
+    parser.add_argument("--cappo", type=Path, help="verify the panel copy descriptor in local CAPPO")
     args = parser.parse_args()
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
     from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_ES,
         UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_IP, UC_X86_REG_EFLAGS)
 
-    gm = bytearray(unpack_lzexe(args.gm.read_bytes()))
+    gm = bytearray(unpack_lzexe(read_dos_executable(args.gm, "GM.EXE")))
+    if args.cappo:
+        cap = unpack_lzexe(read_dos_executable(args.cappo, "CAPPO.EXE"))
+        destination, segment, size = struct.unpack_from("<3H", cap, 0x0E3F * 16 + 0x1204 + 2 * 6)
+        if (destination, segment, size) != (0x600B, 0x0E3F, 18):
+            raise ValueError("Unexpected CAPPO panel copy descriptor")
     if gm[0x25:0x28] != bytes.fromhex("b8cf02"):
         raise ValueError("Unexpected GM entry")
     gm[0x26:0x28] = struct.pack("<H", 0x12cf)
@@ -44,8 +50,16 @@ def main():
                         "--landing-digest", *map(str, (ax, bx, cx, dx))], text=True).strip()
                     if digest != native:
                         raise ValueError(f"Landing records differ for parameters {ax, bx, cx, dx}")
+                    source = struct.unpack("<H", cpu.mem_read(0x12cf0 + 0x6df0 + 2 * 2, 2))[0]
+                    if source != 0x3DE2:
+                        raise ValueError("Unexpected GM panel source")
+                    digest = hashlib.sha256(cpu.mem_read(0x12cf0 + source, 18)).hexdigest()
+                    native = subprocess.check_output([str(args.helper.resolve()),
+                        "--panel-digest", *map(str, (ax, bx, cx, dx))], text=True).strip()
+                    if digest != native:
+                        raise ValueError(f"Panel records differ for parameters {ax, bx, cx, dx}")
                     count += 1
-    print(f"Landing record comparisons={count}, differences=0")
+    print(f"Landing and panel record comparisons={count}, differences=0")
 
 
 if __name__ == "__main__":

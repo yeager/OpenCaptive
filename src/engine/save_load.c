@@ -110,15 +110,17 @@ typedef struct {
 #define SAVE_RUNTIME_LINKS_MAGIC 0x36524443u /* CDR6 */
 #define SAVE_RUNTIME_RETURN_MAGIC 0x37524443u /* CDR7 */
 #define SAVE_RUNTIME_DOORS_MAGIC 0x38524443u /* CDR8 */
+#define SAVE_RUNTIME_PANELS_MAGIC 0x39524443u /* CDR9 */
 #define SAVE_RUNTIME_BINDINGS_BYTES (MAX_CREATURES * 2u)
 #define SAVE_RUNTIME_BINDINGS_BLOCK_SIZE (SAVE_RUNTIME_MARKERS_BLOCK_SIZE + SAVE_RUNTIME_BINDINGS_BYTES)
 #define SAVE_RUNTIME_MARKER_BYTES (MAP_WIDTH * MAP_HEIGHT / 8u)
 #define SAVE_RUNTIME_MARKERS_BLOCK_SIZE (SAVE_RUNTIME_BLOCK_SIZE + SAVE_RUNTIME_MARKER_BYTES)
-#define SAVE_RUNTIME_BLOCK_SIZE (CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES - 230L)
+#define SAVE_RUNTIME_BLOCK_SIZE (CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES - 231L)
 #define SAVE_RUNTIME_CARVING_BLOCK_SIZE (SAVE_RUNTIME_INSTANCES_BLOCK_SIZE + 6L)
 #define SAVE_RUNTIME_LINKS_BLOCK_SIZE (SAVE_RUNTIME_CARVING_BLOCK_SIZE + 96L)
 #define SAVE_RUNTIME_RETURN_BLOCK_SIZE (SAVE_RUNTIME_LINKS_BLOCK_SIZE + 6L)
 #define SAVE_RUNTIME_DOORS_BLOCK_SIZE (SAVE_RUNTIME_RETURN_BLOCK_SIZE + 128L)
+#define SAVE_RUNTIME_PANELS_BLOCK_SIZE (SAVE_RUNTIME_DOORS_BLOCK_SIZE + 1L)
 #define SAVE_RUNTIME_INSTANCES_BLOCK_SIZE (SAVE_RUNTIME_BINDINGS_BLOCK_SIZE)
 
 typedef struct {
@@ -751,7 +753,7 @@ static bool write_dungeon_runtime(FILE *f, const GameState *gs, const CreatureLi
     CaptiveDungeonRuntime checked;
     bool valid = captive_dungeon_runtime_decode(&checked, data, size, generated);
     free(generated);
-    if (!valid || size > UINT16_MAX || !write_u32_le(f, SAVE_RUNTIME_DOORS_MAGIC) ||
+    if (!valid || size > UINT16_MAX || !write_u32_le(f, SAVE_RUNTIME_PANELS_MAGIC) ||
         !write_u16_le(f, (uint16_t)size) || fwrite(data, 1, sizeof(data), f) != sizeof(data))
         return false;
     /* The raw code retains GM's original high bit. Live occupancy changes
@@ -780,18 +782,26 @@ static bool read_dungeon_runtime(FILE *f, GameState *gs, CreatureList *actors) {
         (magic != SAVE_RUNTIME_MAGIC && magic != SAVE_RUNTIME_MARKERS_MAGIC &&
          magic != SAVE_RUNTIME_BINDINGS_MAGIC && magic != SAVE_RUNTIME_INSTANCES_MAGIC &&
          magic != SAVE_RUNTIME_CARVING_MAGIC && magic != SAVE_RUNTIME_LINKS_MAGIC &&
-         magic != SAVE_RUNTIME_RETURN_MAGIC && magic != SAVE_RUNTIME_DOORS_MAGIC) ||
+         magic != SAVE_RUNTIME_RETURN_MAGIC && magic != SAVE_RUNTIME_DOORS_MAGIC &&
+         magic != SAVE_RUNTIME_PANELS_MAGIC) ||
          !read_u16_le(f, &size)) return false;
-    size_t old_max = sizeof(data) - 128u;
-    size_t stored = magic == SAVE_RUNTIME_DOORS_MAGIC ? sizeof(data) :
+    size_t old_max = sizeof(data) - 129u;
+    size_t stored = magic == SAVE_RUNTIME_PANELS_MAGIC ? sizeof(data) :
+        magic == SAVE_RUNTIME_DOORS_MAGIC ? sizeof(data) - 1u :
         magic == SAVE_RUNTIME_RETURN_MAGIC ? old_max :
         magic == SAVE_RUNTIME_LINKS_MAGIC ? old_max - 6u :
         magic == SAVE_RUNTIME_CARVING_MAGIC ? old_max - 102u : old_max - 108u;
     if (size > stored || fread(data, 1, stored, f) != stored)
         return false;
+    if (magic == SAVE_RUNTIME_PANELS_MAGIC) {
+        if (data[0] != 13u) return false;
+        magic = SAVE_RUNTIME_DOORS_MAGIC;
+    } else if (magic == SAVE_RUNTIME_DOORS_MAGIC && data[0] > 12u) {
+        return false;
+    }
     /* The outer block determines which fields follow it. Reject a runtime
      * header from a different format before interpreting those fields. */
-    if (!size || (magic == SAVE_RUNTIME_DOORS_MAGIC && (data[0] < 11u || data[0] > 12u)) ||
+    if (!size || (magic == SAVE_RUNTIME_DOORS_MAGIC && (data[0] < 11u || data[0] > 13u)) ||
         (magic == SAVE_RUNTIME_RETURN_MAGIC && (data[0] < 9u || data[0] > 10u)) ||
         (magic == SAVE_RUNTIME_LINKS_MAGIC && data[0] != 8u) ||
         (magic == SAVE_RUNTIME_CARVING_MAGIC && (data[0] < 4u || data[0] > 7u)) ||
@@ -1870,7 +1880,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     const long runtime_sizes[] = {0, SAVE_RUNTIME_BLOCK_SIZE,
         SAVE_RUNTIME_MARKERS_BLOCK_SIZE, SAVE_RUNTIME_BINDINGS_BLOCK_SIZE,
         SAVE_RUNTIME_CARVING_BLOCK_SIZE, SAVE_RUNTIME_LINKS_BLOCK_SIZE, SAVE_RUNTIME_RETURN_BLOCK_SIZE,
-        SAVE_RUNTIME_DOORS_BLOCK_SIZE};
+        SAVE_RUNTIME_DOORS_BLOCK_SIZE, SAVE_RUNTIME_PANELS_BLOCK_SIZE};
     const long state_sizes[] = {SAVE_STATE_BLOCK_SIZE, SAVE_STATE_FLAGS_BLOCK_SIZE, SAVE_STATE_MARKED_BLOCK_SIZE,
                                 SAVE_STATE_REVEAL_BLOCK_SIZE};
     for (size_t j = 0; j < sizeof(state_sizes) / sizeof(state_sizes[0]) && !state_growth; ++j) {
@@ -1883,6 +1893,8 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
             }
         }
     }
+    bool runtime_panels = trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_PANELS_BLOCK_SIZE ||
+        trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_PANELS_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE;
     bool runtime_doors = trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_DOORS_BLOCK_SIZE ||
         trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_DOORS_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE;
     bool runtime_return = trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_RETURN_BLOCK_SIZE ||
@@ -1895,12 +1907,12 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_BINDINGS_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE;
     bool runtime_markers = trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_MARKERS_BLOCK_SIZE ||
         trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_MARKERS_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE;
-    bool has_runtime = runtime_doors || runtime_return || runtime_links || runtime_carving || runtime_bindings || runtime_markers ||
+    bool has_runtime = runtime_panels || runtime_doors || runtime_return || runtime_links || runtime_carving || runtime_bindings || runtime_markers ||
         trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_BLOCK_SIZE ||
         trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE;
     long state_size = 0;
     if (has_runtime) state_size = SAVE_STATE_ORBIT_BLOCK_SIZE +
-        (runtime_doors ? SAVE_RUNTIME_DOORS_BLOCK_SIZE : runtime_return ? SAVE_RUNTIME_RETURN_BLOCK_SIZE : runtime_links ? SAVE_RUNTIME_LINKS_BLOCK_SIZE :
+        (runtime_panels ? SAVE_RUNTIME_PANELS_BLOCK_SIZE : runtime_doors ? SAVE_RUNTIME_DOORS_BLOCK_SIZE : runtime_return ? SAVE_RUNTIME_RETURN_BLOCK_SIZE : runtime_links ? SAVE_RUNTIME_LINKS_BLOCK_SIZE :
          runtime_carving ? SAVE_RUNTIME_CARVING_BLOCK_SIZE :
          runtime_bindings ? SAVE_RUNTIME_BINDINGS_BLOCK_SIZE :
          runtime_markers ? SAVE_RUNTIME_MARKERS_BLOCK_SIZE : SAVE_RUNTIME_BLOCK_SIZE);
@@ -1945,6 +1957,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         state_size = SAVE_STATE_ORBIT_BLOCK_SIZE;
     bool has_state = state_size != 0;
     bool has_thumb = trailing == SAVE_THUMB_BLOCK_SIZE ||
+                     trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_PANELS_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_DOORS_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_RETURN_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
                      trailing == SAVE_STATE_ORBIT_BLOCK_SIZE + SAVE_RUNTIME_LINKS_BLOCK_SIZE + SAVE_THUMB_BLOCK_SIZE ||
@@ -1983,7 +1996,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     if (has_runtime) {
         long runtime_start = ftell(f);
         if (!read_dungeon_runtime(f, restored, &restored_creatures) ||
-            ftell(f) != runtime_start + (runtime_doors ? SAVE_RUNTIME_DOORS_BLOCK_SIZE : runtime_return ? SAVE_RUNTIME_RETURN_BLOCK_SIZE : runtime_links ? SAVE_RUNTIME_LINKS_BLOCK_SIZE :
+            ftell(f) != runtime_start + (runtime_panels ? SAVE_RUNTIME_PANELS_BLOCK_SIZE : runtime_doors ? SAVE_RUNTIME_DOORS_BLOCK_SIZE : runtime_return ? SAVE_RUNTIME_RETURN_BLOCK_SIZE : runtime_links ? SAVE_RUNTIME_LINKS_BLOCK_SIZE :
          runtime_carving ? SAVE_RUNTIME_CARVING_BLOCK_SIZE :
                 runtime_bindings ? SAVE_RUNTIME_BINDINGS_BLOCK_SIZE :
                 runtime_markers ? SAVE_RUNTIME_MARKERS_BLOCK_SIZE : SAVE_RUNTIME_BLOCK_SIZE)) LOAD_FAIL();

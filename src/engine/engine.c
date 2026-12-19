@@ -680,6 +680,35 @@ bool game_state_captive_open_door(GameState *gs) {
     return true;
 }
 
+bool game_state_captive_select_panel(GameState *gs, unsigned *selection) {
+    if (!gs || !selection || gs->game_type != GAME_CAPTIVE ||
+        gs->mode != STATE_GAME || gs->paused || !gs->captive_runtime_active ||
+        gs->num_levels != 1 || gs->current_level != 0 ||
+        (gs->captive_gm_cx != 0u && gs->captive_gm_cx != 1u) ||
+        gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT ||
+        gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST) return false;
+    uint16_t position;
+    if (!captive_landing_event_forward_position((uint8_t)gs->party_x,
+            (uint8_t)gs->party_y, captive_raw_direction(gs->party_dir), &position)) return false;
+    unsigned x = position & 255u, y = position >> 8u;
+    if (x >= MAP_WIDTH || y >= MAP_HEIGHT ||
+        (gs->levels[0].cells[y][x].captive_code & 0x7eu) != 0x2cu) return false;
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    if (!work) return false;
+    captive_gm_generate(work, gs->captive_gm_ax, gs->captive_gm_bx,
+                        gs->captive_gm_cx, gs->captive_gm_dx);
+    uint16_t records[9];
+    for (unsigned i = 0u; i < 9u; ++i)
+        records[i] = captive_gm_wget(work, CAPTIVE_GM_PANEL_RECORDS + 2u * i);
+    free(work);
+    unsigned panel;
+    if (!captive_panel_selection(3u, position, records, &panel)) return false;
+    gs->captive_runtime.selected_panel = (uint8_t)panel;
+    *selection = panel;
+    return true;
+}
+
 void game_state_captive_step_endpoint(const GameState *gs, int x, int y,
                                       int *end_x, int *end_y) {
     if (!end_x || !end_y) return;
