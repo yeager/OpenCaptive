@@ -2722,3 +2722,15 @@ menu remains available for an authenticated abandon operation.
 
 The four-seed walk audit found six interior failures starting at the return
 edge with no traversable neighbor. These remain unverified interior walks.
+
+### Moving from a paused placement marker
+
+The marker pause accepts W/S/Q/E to attempt an ordinary movement step, and
+A/D or the edge controls to turn. A step is first checked against movement
+and occupancy rules and a complete preview of the stopped tick. The normal
+input handler performs the committed step. Failed previews leave the session
+paused. Turning remains available when no facing alone resolves the marker.
+
+The local flow check covers the paused controls and rejected movement while
+cooling down. Successful marker escape still depends on the generated map and
+requires additional live-route coverage.

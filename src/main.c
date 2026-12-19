@@ -2480,15 +2480,19 @@ static CaptiveDungeonBridgeResult captive_native_transition_tick(GameState *gs,
 
 /* A marker can depend on the party's facing. Retry only after an explicit
  * turn and a complete, isolated simulation of the stopped tick. */
-static bool captive_marker_retry_available(void) {
+static bool captive_marker_pause(void) {
     return captive_event_pause && captive_event_pause_position == CAPTIVE_PAUSE_PLACEMENT &&
-        (!captive_pause_retry_checked || captive_pause_retry_mask != 0u) &&
         (captive_pause_placement_reason == CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER ||
          captive_pause_placement_reason == CAPTIVE_PLACEMENT_REASON_DESTINATION_MARKER);
 }
 
+static bool captive_marker_retry_available(void) {
+    return captive_marker_pause() &&
+        (!captive_pause_retry_checked || captive_pause_retry_mask != 0u);
+}
+
 static void captive_turn_paused_marker(GameState *gs, int turn) {
-    if (captive_marker_retry_available() && (turn == -1 || turn == 1) &&
+    if (captive_marker_pause() && (turn == -1 || turn == 1) &&
         game_state_turn_party(gs, turn)) captive_pause_placement_turned = true;
 }
 
@@ -2547,6 +2551,59 @@ static bool captive_retry_marker_pause(GameState *gs, const CreatureList *actors
     /* The preview is discarded. The normal game loop commits the tick. */
     gs->mode = STATE_GAME;
     gs->paused = false;
+    captive_stop_runtime_at(0u);
+    captive_event_pause = false;
+    captive_reanchor_modal_clocks(SDL_GetTicks());
+    return true;
+}
+
+static bool puzzle_destination_occupied(const void *context, int level, int x, int y);
+
+/* A paused marker can sometimes be resolved by stepping away. Preview the
+ * ordinary move and the stopped tick before accepting the input. */
+static bool captive_step_paused_marker(GameState *gs, const CreatureList *actors, Automap *map,
+                                       SDL_Keycode key) {
+    if (!gs || !actors || gs->mode != STATE_PAUSE || !gs->paused ||
+        !captive_marker_pause() || gs->move_cooldown || game_state_captive_setup_pending(gs))
+        return false;
+    static const int vx[] = {0, 1, 0, -1}, vy[] = {-1, 0, 1, 0};
+    int direction = (int)gs->party_dir;
+    if (direction < 0 || direction >= 4) return false;
+    switch (key) {
+        case SDLK_W: break;
+        case SDLK_S: direction = (direction + 2) & 3; break;
+        case SDLK_Q: direction = (direction + 3) & 3; break;
+        case SDLK_E: direction = (direction + 1) & 3; break;
+        default: return false;
+    }
+    int x = gs->party_x + vx[direction], y = gs->party_y + vy[direction], ex, ey;
+    if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return false;
+    game_state_captive_step_endpoint(gs, x, y, &ex, &ey);
+    if (ex == gs->party_x && ey == gs->party_y) return false;
+    if (combat_cell_occupied(actors, gs->current_level, x, y) ||
+        combat_cell_occupied(actors, gs->current_level, ex, ey)) return false;
+    GameState *probe = malloc(sizeof(*probe));
+    if (!probe) return false;
+    *probe = *gs;
+    probe->mode = STATE_GAME;
+    probe->paused = false;
+    bool ok = game_state_move_party_guarded(probe, vx[direction], vy[direction],
+                                            puzzle_destination_occupied, actors) &&
+        captive_preview_marker_tick(probe, actors, captive_dungeon_bridge, NULL);
+    free(probe);
+    if (!ok) return false;
+    int old_x = gs->party_x, old_y = gs->party_y;
+    gs->mode = STATE_GAME;
+    gs->paused = false;
+    SDL_Event input = {0};
+    input.type = SDL_EVENT_KEY_DOWN;
+    input.key.key = key;
+    game_handle_input(gs, &input, map);
+    if (gs->party_x == old_x && gs->party_y == old_y) {
+        gs->mode = STATE_PAUSE;
+        gs->paused = true;
+        return false;
+    }
     captive_stop_runtime_at(0u);
     captive_event_pause = false;
     captive_reanchor_modal_clocks(SDL_GetTicks());
@@ -3080,7 +3137,7 @@ static int pause_option_at_point(const GameState *gs, float x, float y, int widt
 
 /* Side controls share the first pause row without overlapping its action. */
 static int captive_pause_turn_at_point(const GameState *gs, float x, float y, int width) {
-    if (!captive_marker_retry_available() || width <= 0 || x < 0 || x >= width) return 0;
+    if (!captive_marker_pause() || width <= 0 || x < 0 || x >= width) return 0;
     int top = captive_pause_row_y(gs, 0);
     if (y < top - 8 || y >= top + 16) return 0;
     if (x < width / 4) return -1;
@@ -14169,7 +14226,13 @@ int main(int argc, char *argv[]) {
                     captive_pause_retry_checked = true;
                     captive_pause_retry_mask = 0u;
                     turn_ok = turn_ok && !captive_marker_retry_available() &&
-                        captive_pause_turn_at_point(&gs, 12, 65, CAPTIVE_ORIGINAL_WIDTH) == 0;
+                        captive_pause_turn_at_point(&gs, 12, 65, CAPTIVE_ORIGINAL_WIDTH) == -1;
+                    turned->mode = STATE_PAUSE;
+                    turned->paused = true;
+                    turned->move_cooldown = 1u;
+                    int old_x = turned->party_x, old_y = turned->party_y;
+                    turn_ok = turn_ok && !captive_step_paused_marker(turned, &creatures, NULL, SDLK_W) &&
+                        turned->party_x == old_x && turned->party_y == old_y;
                     captive_pause_retry_mask = 1u;
                     turn_ok = turn_ok && captive_marker_retry_available();
                     captive_pause_retry_checked = false;
@@ -17351,10 +17414,17 @@ int main(int argc, char *argv[]) {
                             goto pause_activate;
                         }
                     } else if (event.type == SDL_EVENT_KEY_DOWN) {
+                        if (captive_marker_pause() && !event.key.repeat &&
+                            (event.key.key == SDLK_W || event.key.key == SDLK_S ||
+                             event.key.key == SDLK_Q || event.key.key == SDLK_E)) {
+                            if (!captive_step_paused_marker(&gs, &creatures, &automap_state, event.key.key))
+                                captive_show_notice(_("Step unavailable. Turn or load a save."), 0xFFFFFF44);
+                            break;
+                        }
                         switch (event.key.key) {
                             case SDLK_LEFT: case SDLK_RIGHT:
                             case SDLK_A: case SDLK_D:
-                                if (captive_marker_retry_available() && !event.key.repeat) {
+                                if (captive_marker_pause() && !event.key.repeat) {
                                     int turn = event.key.key == SDLK_LEFT || event.key.key == SDLK_A
                                         ? -1 : 1;
                                     captive_turn_paused_marker(&gs, turn);
@@ -18736,7 +18806,7 @@ int main(int argc, char *argv[]) {
                              (i == pause_cursor) ? ">" : " ", pause_option_label(&gs, i));
                     draw_centered(framebuffer, pw, ph, captive_pause_row_y(&gs, i), buf, c, 1);
                 }
-                if (captive_marker_retry_available()) {
+                if (captive_marker_pause()) {
                     int y = captive_pause_row_y(&gs, 0) + 1;
                     draw_simple_text(framebuffer, pw, ph, 8, y, _("< TURN"), 0xFFFFFF44, 1);
                     draw_simple_text(framebuffer, pw, ph, pw - 44, y, _("TURN >"), 0xFFFFFF44, 1);
@@ -18760,7 +18830,7 @@ int main(int argc, char *argv[]) {
                         draw_centered(framebuffer, pw, ph, compact_pause ? 49 : 70, event_text, 0xFFFFFF44, 1);
                     }
                     draw_centered(framebuffer, pw, ph, ph - 30,
-                                  captive_marker_retry_available() ? _("TURN, THEN SELECT RETRY") :
+                                  captive_marker_pause() ? _("W/S/Q/E: STEP  A/D: TURN") :
                                   captive_event_pause ? _("LOAD A SAVE OR ABANDON")
                                                       : _("ESC: RESUME  F6: SLOT"), 0xFFAAAAAA, 1);
                     draw_centered(framebuffer, pw, ph, ph - 15,
