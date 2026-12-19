@@ -3977,6 +3977,13 @@ completion of a campaign.
 Seeds 11 through 20 added 100 marked routes, all of which passed the live
 interior walk and save/load checks. Of these, 88 used boundary recovery in
 the return check.
+Seeds 21 through 40 passed 192 of 200 marked routes. Eight stopped at pending
+placement passes. Seeds 41 through 60 passed 189 of 200, with eight pending
+placement passes and three statically unreachable setup waypoints. For those
+three waypoints, comparison with the original showed identical reachable
+regions and two blocked steps on the shortest such path. The
+`--compare-static-original` option takes `captive_step_fingerprint` as its
+third argument. Static connectivity does not account for every runtime change.
 
 ### Native orbit map panel
 

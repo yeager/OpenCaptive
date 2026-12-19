@@ -49,8 +49,8 @@ def main():
     parser.add_argument("--explain-setup", action="store_true",
                         help="report raw cell-code counts at unreachable setup boundaries")
     parser.add_argument("--compare-static-original", nargs=3, type=Path,
-                        metavar=("GM_EXE", "CAPPO_EXE", "NATIVE_HELPER"),
-                        help="compare unreachable static setup graphs with local originals")
+                        metavar=("GM_EXE", "CAPPO_EXE", "STEP_HELPER"),
+                        help="compare static setup graphs using local originals and captive_step_fingerprint")
     args = parser.parse_args()
     if args.json and args.summary:
         parser.error("--json and --summary cannot be used together")
