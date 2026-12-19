@@ -3949,7 +3949,9 @@ static void captive_replay_apply(GameState *gs, Automap *map, PuzzleList *level_
     int face;
     if (captive_replay_decode_viewport(input->action, input->param, &x, &y)) {
         bool accepted;
-        if (viewport_iris_button_at(gs, x, y, &map_x, &map_y, &corner)) {
+        if (captive_native_start_checked_carving(gs, x, y, &captive_dungeon_bridge)) {
+            return;
+        } else if (viewport_iris_button_at(gs, x, y, &map_x, &map_y, &corner)) {
             (void)captive_native_iris_click(gs, x, y, map_x, map_y, corner, &accepted);
         } else if (level_puzzles && actors &&
                    viewport_wall_control_at(gs, x, y, &map_x, &map_y, &face)) {
@@ -7016,6 +7018,27 @@ static bool captive_check_native_carving(const GameState *gs,
                     entry_bridge->params[2] = probe->captive_gm_cx;
                     entry_bridge->params[3] = probe->captive_gm_dx;
                     ok = captive_native_carving_path_valid(probe, entry_bridge);
+                    if (ok) {
+                        GameState *played = malloc(sizeof(*played));
+                        ReplayInput input = {0};
+                        CaptiveDungeonBridge *saved_bridge = captive_dungeon_bridge;
+                        if (!played || !captive_replay_encode_viewport(0x52, 0x5d,
+                                                                      &input.action, &input.param)) {
+                            ok = false;
+                        } else {
+                            *played = *probe;
+                            played->captive_runtime.return_clock = (CaptiveNavigationReturnClock){4u, 196u};
+                            played->captive_runtime.camera_preview = true;
+                            captive_dungeon_bridge = entry_bridge;
+                            captive_replay_apply(played, NULL, NULL, NULL, &input);
+                            captive_dungeon_bridge = saved_bridge;
+                            ok = played->captive_runtime.return_clock.phase == 1u &&
+                                played->captive_runtime.return_clock.countdown == 100u &&
+                                played->captive_runtime.return_position == probe->captive_runtime.return_position &&
+                                !played->captive_runtime.camera_preview;
+                        }
+                        free(played);
+                    }
                     uint16_t position = probe->captive_runtime.return_position;
                     probe->captive_runtime.return_position = UINT16_MAX;
                     if (captive_native_carving_path_valid(probe, entry_bridge)) ok = false;
@@ -17361,7 +17384,12 @@ int main(int argc, char *argv[]) {
                                              event.button.y, &canvas_x, &canvas_y) &&
                             captive_native_start_checked_carving(&gs, (int)canvas_x,
                                 (int)canvas_y, &captive_dungeon_bridge)) {
-                            /* The original command starts the timed map operation. */
+                            if (custom.replay_record) {
+                                uint8_t action, param;
+                                if (captive_replay_encode_viewport((int)canvas_x, (int)canvas_y,
+                                                                   &action, &param))
+                                    replay_record_input(&replay, gs.tick, action, param);
+                            }
                         } else if (window_to_canvas(&renderer, event.button.x,
                                              event.button.y,
                                              &canvas_x, &canvas_y) &&

@@ -4355,3 +4355,7 @@ option remains available after turning or moving. Recovery still requires
 the same mission seed, a valid route and the pending navigation flag.
 The isolated-landing recovery continues to require the original position.
 The route audit checks recovery after loading and changing position or facing.
+
+Native map-transition clicks are recorded as viewport input. Playback runs
+the same checked transition handler as a live click. The local carving
+diagnostic compares the resulting clock and position with direct input.

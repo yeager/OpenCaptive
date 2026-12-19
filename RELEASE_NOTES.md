@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.221 (2026-12-19)
+
+### Added
+
+- Verify native map-transition clicks through replay decoding.
+
+### Changed
+
+- Record and replay dungeon map-transition clicks.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some landing routes still lack a verified continuous return clock.
+- Original game data is excluded from packages.
+
 ## v1.1.220 (2026-12-19)
 
 ### Added
