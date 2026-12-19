@@ -2509,3 +2509,11 @@ This sample does not verify return walks or campaign completion.
 
 Run `tools/audit_captive_landings.py GAME DATA --seed-range 61 70
 --check-setup --check-saves --jobs 4 --summary` locally to repeat the sample.
+
+### Navigation return counter sequences
+
+The local CAPPO comparison now follows 570 route and counter cases through
+10,725 dispatcher calls. It covers every numbered route, table boundaries,
+reserved selection, marker types, seed and counter wrap, and dirty clearing.
+The comparison stops at an external dispatch boundary or when dirty clears.
+It checks dispatcher words and marker flags, not a complete live campaign.

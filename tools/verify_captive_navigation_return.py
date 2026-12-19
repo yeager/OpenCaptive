@@ -238,6 +238,69 @@ def verify_special_counter_sequence(module, lib, reserved=False):
     print(f"CAPPO special counter matched 40 successive calls (reserved={reserved})")
 
 
+def verify_route_counter_sequences(module, lib):
+    """Compare repeated dispatches at route-table boundaries and counter wrap."""
+    dispatch = lib.captive_navigation_return_dispatch
+    dispatch.argtypes = [c.POINTER(Points), c.POINTER(ReturnState)]
+    dispatch.restype = c.c_int
+    cases = [(index, 2, 1, 1) for index in range(1, 151)]
+    cases += list(product((0, 1, 49, 50, 51, 100, 150), (0, 1, 2, 6, 14),
+                          (0, 1, 10), (1, 39, 40, 65535)))
+    cs, ds = 0x1000, 0x5000
+    base = ds * 16
+    boundaries = {0x6524: 0x6524, 0x6483: 0x6483, 0x6480: 0x6480,
+                  0x64ee: 0x64ee, 0x64ff: 0x64f9, 0x6506: 0x6500}
+    calls = 0
+    for index, selector, marker_type, counter in cases:
+        state = ReturnState(dirty=0xFF, phase=1, selector=selector,
+                            special_counter=counter, point_index=index,
+                            marked_count=65535, seed=65535, route_aux=77)
+        points = Points()
+        marker = None
+        if index:
+            marker = points.ma[index - 1] if index <= 50 else points.mb[index - 51]
+            marker.type, marker.flags = marker_type, 0x81
+        machine = Uc(UC_ARCH_X86, UC_MODE_16)
+        machine.mem_map(0, 0x100000)
+        machine.mem_write(cs * 16, module[:0x10000])
+        machine.reg_write(UC_X86_REG_CS, cs)
+        machine.reg_write(UC_X86_REG_DS, ds)
+        machine.reg_write(UC_X86_REG_EFLAGS, 2)
+        for name, offset in OFFSETS.items():
+            machine.mem_write(base + offset, struct.pack(
+                "<B" if name == "dirty" else "<H", getattr(state, name)))
+        if marker is not None:
+            machine.mem_write(base + 0x9652 + 4 * (index - 1),
+                              bytes((marker.flags, marker.type)))
+        reached = []
+        def stop(uc, address, size, user):
+            offset = address - cs * 16
+            if offset in boundaries:
+                reached.append(boundaries[offset])
+                uc.emu_stop()
+        machine.hook_add(UC_HOOK_CODE, stop)
+        for tick in range(42):
+            reached.clear()
+            result = dispatch(c.byref(points), c.byref(state))
+            machine.emu_start(cs * 16 + 0x6440, 0, count=150)
+            calls += 1
+            assert reached == [result], (index, selector, counter, tick, reached, result)
+            for name, offset in OFFSETS.items():
+                size = 1 if name == "dirty" else 2
+                actual = int.from_bytes(machine.mem_read(base + offset, size), "little")
+                assert getattr(state, name) == actual, (index, tick, name)
+            if marker is not None:
+                actual = machine.mem_read(base + 0x9652 + 4 * (index - 1), 1)[0]
+                assert marker.flags == actual, (index, tick, "marker flags")
+            # A wrapped counter can clear dirty before a terminal boundary.
+            # The live loop will not dispatch again until a new event sets it.
+            if not state.dirty or result in (0x64ee, 0x64f9, 0x6500):
+                break
+        else:
+            raise AssertionError(("counter did not finish", index, selector, counter))
+    print(f"CAPPO route counter sequences matched {len(cases)} cases, {calls} dispatches")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("exe", help="local authenticated CAPPO.EXE")
@@ -316,6 +379,7 @@ def main():
     verify_dispatch(module, lib, rng)
     verify_special_counter_sequence(module, lib)
     verify_special_counter_sequence(module, lib, reserved=True)
+    verify_route_counter_sequences(module, lib)
 
 
 if __name__ == "__main__":
