@@ -2187,6 +2187,7 @@ static void captive_stop_runtime_at(uint16_t position) {
 
 static struct {
     bool open, saving, has_thumbnail, has_save, slot_exists, confirm_overwrite;
+    bool occupied[11];
     int slot;
     uint32_t thumbnail[SAVE_THUMB_PIXELS];
     uint32_t background[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
@@ -11443,32 +11444,45 @@ static void captive_draw_touch_dungeon_controls(uint32_t *fb) {
     }
 }
 
+static bool captive_disk_slot_exists(int slot) {
+    if (slot < -1 || slot > 9) return false;
+    char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+    if (slot >= 0) snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", slot);
+    else snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+    SDL_PathInfo info;
+    if (save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
+        SDL_GetPathInfo(path, &info) && info.type != SDL_PATHTYPE_NONE) return true;
+    if (!save_path_for_read(app_save_directory, leaf, path, sizeof(path))) return false;
+    FILE *existing = fopen(path, "rb");
+    if (!existing) return false;
+    fclose(existing);
+    return true;
+}
+
 static void captive_disk_select_slot(int slot) {
     if (slot < -1 || slot > 9) return;
     captive_disk_dialog.slot = slot;
     captive_disk_dialog.has_thumbnail = false;
     captive_disk_dialog.has_save = false;
-    captive_disk_dialog.slot_exists = false;
+    captive_disk_dialog.slot_exists = captive_disk_slot_exists(slot);
+    captive_disk_dialog.occupied[slot + 1] = captive_disk_dialog.slot_exists;
     captive_disk_dialog.confirm_overwrite = false;
     char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
     if (slot >= 0) snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", slot);
     else snprintf(leaf, sizeof(leaf), "opencaptive.sav");
-    /* Overwrite protection concerns the destination, even when it cannot
-     * be opened as a save. Check the write path before resolving legacy reads. */
-    SDL_PathInfo info;
-    if (save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
-        SDL_GetPathInfo(path, &info) && info.type != SDL_PATHTYPE_NONE)
-        captive_disk_dialog.slot_exists = true;
     if (save_path_for_read(app_save_directory, leaf, path, sizeof(path))) {
-        FILE *existing = fopen(path, "rb");
-        if (existing) {
-            captive_disk_dialog.slot_exists = true;
-            fclose(existing);
-        }
         captive_disk_dialog.has_save = save_game_is_captive(path);
         captive_disk_dialog.has_thumbnail = captive_disk_dialog.has_save &&
             save_read_thumbnail(path, captive_disk_dialog.thumbnail);
     }
+}
+
+static void captive_disk_open(bool saving) {
+    captive_disk_dialog.open = true;
+    captive_disk_dialog.saving = saving;
+    for (int slot = -1; slot < 10; ++slot)
+        captive_disk_dialog.occupied[slot + 1] = captive_disk_slot_exists(slot);
+    captive_disk_select_slot(quicksave_slot);
 }
 
 static void captive_disk_feedback(void) {
@@ -11511,6 +11525,8 @@ static void captive_disk_dialog_render(uint32_t *fb, int w, int h) {
                          slot == captive_disk_dialog.slot ? ">" : " ", 0xFFFFFF44, 1);
         draw_simple_text(fb, w, h, 66, 35 + i * 12, label,
                          slot == captive_disk_dialog.slot ? 0xFFFFFF44 : 0xFFBBBBBB, 1);
+        if (captive_disk_dialog.occupied[i])
+            draw_simple_text(fb, w, h, 133, 35 + i * 12, "X", 0xFF88CC99u, 1);
     }
     if (captive_disk_dialog.has_thumbnail) {
         for (int y = 0; y < SAVE_THUMB_H; ++y)
@@ -11528,6 +11544,7 @@ static void captive_disk_dialog_render(uint32_t *fb, int w, int h) {
                         ? 0xFFFFFF44 : 0xFF666666, 1);
     draw_simple_text(fb, w, h, 169, 136, _("ESC: CANCEL"), 0xFFBBBBBB, 1);
     draw_simple_text(fb, w, h, 169, 158, _("0-9: SLOT"), 0xFFBBBBBB, 1);
+    draw_simple_text(fb, w, h, 169, 170, _("X: EXISTS"), 0xFF88CC99u, 1);
 }
 
 static const char *popup_toggle(bool value) {
@@ -15550,6 +15567,27 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native pause check needs a free save slot\n");
                     running = false; exit_status = 1; break;
                 }
+                if (getenv("OPEN_CAPTIVE_ISOLATED_FLOW_CHECK")) {
+                    char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+                    snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", slot);
+                    if (!save_path_for_write(app_save_directory, leaf, path, sizeof(path))) {
+                        running = false; exit_status = 1; break;
+                    }
+                    FILE *fixture = fopen(path, "wbx");
+                    if (!fixture) { running = false; exit_status = 1; break; }
+                    fclose(fixture);
+                    captive_disk_open(true);
+                    captive_disk_select_slot(slot);
+                    bool marked = captive_disk_dialog.occupied[slot + 1] &&
+                        captive_disk_dialog.slot_exists && !captive_disk_dialog.has_save;
+                    bool removed = remove(path) == 0;
+                    captive_disk_open(true);
+                    if (!marked || !removed || captive_disk_dialog.occupied[slot + 1]) {
+                        fprintf(stderr, "Save slot occupancy display failed\n");
+                        running = false; exit_status = 1; break;
+                    }
+                    captive_disk_select_slot(slot);
+                }
                 captive_flow_pause_previous_slot = quicksave_slot;
                 captive_flow_pause_saved_slot = slot;
                 captive_flow_pause_saved_dir = gs.party_dir;
@@ -17712,10 +17750,8 @@ int main(int argc, char *argv[]) {
                     }
                     memcpy(captive_disk_dialog.background, framebuffer,
                            sizeof(captive_disk_dialog.background));
-                    captive_disk_dialog.open = true;
                     captive_disk_wheel_remainder = 0.0f;
-                    captive_disk_dialog.saving = shortcut == SDLK_F5;
-                    captive_disk_select_slot(quicksave_slot);
+                    captive_disk_open(shortcut == SDLK_F5);
                     captive_disk_feedback();
                     native_pan_held = CAPTIVE_NAV_ACTION_NONE;
                     native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
@@ -17737,10 +17773,8 @@ int main(int argc, char *argv[]) {
                     if (shortcut) {
                         memcpy(captive_disk_dialog.background, framebuffer,
                                sizeof(captive_disk_dialog.background));
-                        captive_disk_dialog.open = true;
                         captive_disk_wheel_remainder = 0.0f;
-                        captive_disk_dialog.saving = shortcut == SDLK_F5;
-                        captive_disk_select_slot(quicksave_slot);
+                        captive_disk_open(shortcut == SDLK_F5);
                         captive_disk_feedback();
                         gs.paused = true;
                         continue;
@@ -17957,10 +17991,8 @@ int main(int argc, char *argv[]) {
                 if (shortcut) {
                     memcpy(captive_disk_dialog.background, framebuffer,
                            sizeof(captive_disk_dialog.background));
-                    captive_disk_dialog.open = true;
                     captive_disk_wheel_remainder = 0.0f;
-                    captive_disk_dialog.saving = shortcut == SDLK_F5;
-                    captive_disk_select_slot(quicksave_slot);
+                    captive_disk_open(shortcut == SDLK_F5);
                     captive_disk_feedback();
                     native_pan_held = CAPTIVE_NAV_ACTION_NONE;
                     native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
@@ -19834,10 +19866,8 @@ int main(int argc, char *argv[]) {
                                 if (disk_key) {
                                     memcpy(captive_disk_dialog.background, framebuffer,
                                            sizeof(captive_disk_dialog.background));
-                                    captive_disk_dialog.open = true;
                                     captive_disk_wheel_remainder = 0.0f;
-                                    captive_disk_dialog.saving = disk_key == SDLK_F5;
-                                    captive_disk_select_slot(quicksave_slot);
+                                    captive_disk_open(disk_key == SDLK_F5);
                                     captive_disk_feedback();
                                     gs.paused = true;
                                     break;

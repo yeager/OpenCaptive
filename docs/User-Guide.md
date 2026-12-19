@@ -281,7 +281,8 @@ keys 1–9 or 0 for slot 10, or click a slot. Home selects Quick Save.
 Press Enter or click OK. Escape or right-click cancels. Available save
 previews appear in the dialog. F5 and F9 still operate on the selected slot
 directly. Shift+F5 and Shift+F9 open the slot dialog from the native dungeon
-or navigation views. Saving to an occupied slot asks for confirmation in the dialog.
+or navigation views. An X marks an existing file, including an invalid save.
+Saving to an occupied slot asks for confirmation in the dialog.
 If saving or loading from the dialog fails, the previous quick slot remains
 selected.
 If saving fails repeatedly, check free disk space and write permissions in the
