@@ -1,5 +1,19 @@
 # OpenCaptive Release Notes
 
+## v1.1.210 (2026-12-19)
+
+### Changed
+
+- Refresh the dungeon view after actions during placement pauses.
+- Allow a nearby door to open during a placement pause when the action is verified.
+- Keep movement cooldowns usable during placement recovery.
+- Report recovered walks separately from continuous landing audits.
+
+### Known limitations
+
+- Some generated landings still stop at pending placement events or lack a verified return path.
+- Original game data must be supplied locally and is excluded from packages.
+
 ## v1.1.209 (2026-12-19)
 
 ### Added
