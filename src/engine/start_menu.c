@@ -683,8 +683,9 @@ static void start_menu_cycle_captive_save(StartMenu *menu) {
 
 bool start_menu_load_captive_save(StartMenu *menu, GameState *gs,
                                   CreatureList *creatures, PuzzleList *puzzles,
+                                  CaptiveSaveLoader loader,
                                   int *loaded_slot, bool *used_fallback) {
-    if (!menu || !gs || !creatures || !puzzles || !loaded_slot || !used_fallback)
+    if (!menu || !gs || !creatures || !puzzles || !loader || !loaded_slot || !used_fallback)
         return false;
     unsigned excluded = 0u;
     for (unsigned attempt = 0; attempt < 11u; ++attempt) {
@@ -697,7 +698,7 @@ bool start_menu_load_captive_save(StartMenu *menu, GameState *gs,
         else
             snprintf(leaf, sizeof(leaf), "opencaptive.sav");
         if (save_path_for_read(menu->save_directory, leaf, path, sizeof(path)) &&
-            load_game(gs, creatures, puzzles, path)) {
+            loader(gs, creatures, puzzles, path)) {
             *loaded_slot = slot;
             *used_fallback = attempt > 0u;
             return true;

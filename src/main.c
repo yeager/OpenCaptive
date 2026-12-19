@@ -15176,6 +15176,7 @@ int main(int argc, char *argv[]) {
                                 bool used_fallback = false;
                                 bool loaded = start_menu_load_captive_save(
                                     &menu, &gs, &creatures, &puzzles,
+                                    captive_load_game,
                                     &continue_slot, &used_fallback);
                                 if (loaded) {
                                     restore_loaded_game_presentation(&gs, &creatures, &puzzles, &automap_state);

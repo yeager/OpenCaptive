@@ -114,10 +114,13 @@ void start_menu_check_data(StartMenu *menu, const char *data_path);
 void start_menu_start_scan(StartMenu *menu, const char *data_path,
                            bool show_progress);
 void start_menu_check_saves(StartMenu *menu);
-/* Load the advertised save, rescanning once if it changed while the menu
+typedef bool (*CaptiveSaveLoader)(GameState *, CreatureList *, PuzzleList *,
+                                 const char *);
+/* Load the advertised save, rescanning if it changed while the menu
  * was open. Outputs are updated only on a successful load. */
 bool start_menu_load_captive_save(StartMenu *menu, GameState *gs,
                                   CreatureList *creatures, PuzzleList *puzzles,
+                                  CaptiveSaveLoader loader,
                                   int *loaded_slot, bool *used_fallback);
 /* Deterministic source choice used when a scan finds one or more Liberation
  * sources and no popup selection is required. */

@@ -4227,3 +4227,8 @@ ten marked routes for navigation seed 1. All ten passed. For seed 2, nine of
 ten passed and route 30 stopped at a pending placement pass during setup.
 The flight and initial save checks passed for all ten seed-2 routes. These
 results cover the generated Mission 0001 routes for those seeds only.
+
+The start menu now uses the same staged checkpoint validation as quickload.
+If a readable save fails runtime validation, Continue tries the remaining
+saves without replacing the current session with the rejected checkpoint.
+The menu regression covers rejection and fallback.

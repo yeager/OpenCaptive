@@ -55,6 +55,13 @@ static int test_truncate_file(const char *path, long size) {
 }
 #endif
 
+/* Model a save rejected by the runtime's checkpoint validation. */
+static bool reject_slot9(GameState *gs, CreatureList *creatures,
+                         PuzzleList *puzzles, const char *path) {
+    if (strstr(path, "opencaptive_slot9.sav")) return false;
+    return load_game(gs, creatures, puzzles, path);
+}
+
 static SDL_Event key_event(SDL_Keycode key) {
     SDL_Event event;
     memset(&event, 0, sizeof(event));
@@ -414,7 +421,7 @@ int main(void) {
     int loaded_slot = -2;
     bool used_fallback = false;
     assert(start_menu_load_captive_save(&menu, &restored_game,
-        &restored_creatures, &restored_puzzles, &loaded_slot, &used_fallback));
+        &restored_creatures, &restored_puzzles, load_game, &loaded_slot, &used_fallback));
     assert(loaded_slot == 2 && used_fallback && restored_game.mission == 1);
     assert(rename("hidden-slot5", "opencaptive_slot5.sav") == 0);
     /* An unnumbered save made after numbered saves must take precedence. */
@@ -429,7 +436,7 @@ int main(void) {
     used_fallback = false;
     restored_game.gold = 123;
     assert(!start_menu_load_captive_save(&menu, &restored_game,
-        &restored_creatures, &restored_puzzles, &loaded_slot, &used_fallback));
+        &restored_creatures, &restored_puzzles, load_game, &loaded_slot, &used_fallback));
     assert(!menu.captive_save_exists && loaded_slot == -2 &&
            !used_fallback && restored_game.gold == 123);
     assert(rename("hidden-legacy", "opencaptive.sav") == 0);
@@ -458,20 +465,31 @@ int main(void) {
     loaded_slot = -2;
     used_fallback = false;
     assert(start_menu_load_captive_save(&menu, &restored_game,
-        &restored_creatures, &restored_puzzles, &loaded_slot, &used_fallback));
+        &restored_creatures, &restored_puzzles, load_game, &loaded_slot, &used_fallback));
     assert(loaded_slot == 9 && !used_fallback &&
            restored_game.mode == STATE_ORBIT &&
            restored_game.captive_saved_orbit_valid &&
            restored_game.captive_saved_orbit.route_index == 42u);
+    /* A structurally readable checkpoint rejected by the runtime must
+       fall back to another save, just like a truncated file. */
+    loaded_slot = -2;
+    used_fallback = false;
+    assert(start_menu_load_captive_save(&menu, &restored_game,
+        &restored_creatures, &restored_puzzles, reject_slot9,
+        &loaded_slot, &used_fallback));
+    assert(loaded_slot != 9 && loaded_slot >= -1 && used_fallback);
+    start_menu_check_saves(&menu);
+    assert(menu.captive_save_slot == 9);
     /* A stale invalid selection must leave the loaded state untouched and
        restore the menu's normal scan results. */
+    int previous_mode = restored_game.mode;
     menu.captive_save_slot = 100;
     loaded_slot = -2;
     used_fallback = false;
     assert(!start_menu_load_captive_save(&menu, &restored_game,
-        &restored_creatures, &restored_puzzles, &loaded_slot, &used_fallback));
+        &restored_creatures, &restored_puzzles, load_game, &loaded_slot, &used_fallback));
     assert(loaded_slot == -2 && !used_fallback && menu.captive_save_slot == 9 &&
-           restored_game.mode == STATE_ORBIT);
+           restored_game.mode == previous_mode);
     assert(chdir(cwd) == 0);
     const char *test_saves[] = {
         "opencaptive.sav", "opencaptive_slot2.sav",
