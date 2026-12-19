@@ -2449,3 +2449,10 @@ function used during play. It compares carving frames, transition failures,
 camera updates, runtime snapshots and map state over up to 64 ticks. The
 warm-bridge check remains in place to detect stale transient workspace.
 Local flow and transit-restart checks passed.
+
+The recovery audit also constructs synthetic return-clock phases. Some
+synthetic positions cannot complete a carve. The resume comparison now
+accepts a matching transition failure only when both copies roll back to
+the same runtime and map state. It still rejects mismatched outcomes and
+invalid bridge scans. This checks recovery consistency, not successful
+carving of an invalid path.

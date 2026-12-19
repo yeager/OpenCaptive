@@ -5641,7 +5641,11 @@ static bool captive_route_check_runtime_continuity(const GameState *original,
                 captive_native_update_camera(a, frame_a);
                 captive_native_update_camera(b, frame_b);
             }
-            ok = ra != CAPTIVE_BRIDGE_INVALID && ra == rb && a->tick == b->tick &&
+            /* A synthetic recovery checkpoint can reach an invalid carve.
+             * Both copies must stop at the same transition with the same
+             * rolled-back state, just as interactive play does. */
+            ok = (ra != CAPTIVE_BRIDGE_INVALID || (failed_a && failed_b)) &&
+                ra == rb && a->tick == b->tick &&
                 frame_a == frame_b && failed_a == failed_b &&
                 (ra != CAPTIVE_BRIDGE_EVENT ||
                  (sa.placement_deferred == sb.placement_deferred &&
@@ -5671,7 +5675,16 @@ static bool captive_route_check_runtime_continuity(const GameState *original,
             for (int i = 0; ok && i < ca->num_creatures; ++i)
                 ok = captive_route_actor_state_equal(&ca->creatures[i], &cb->creatures[i]);
             if (!ok)
-                fprintf(stderr, "Restored dungeon runtime diverged at tick %u\n", tick);
+                fprintf(stderr, "Restored dungeon runtime diverged at tick %u "
+                    "(results=%d/%d frames=%u/%u failures=%u/%u "
+                    "clocks=%u:%u/%u:%u positions=%04x/%04x start=%u:%u@%04x runtime=%zu/%zu)\n",
+                    tick, ra, rb, frame_a, frame_b, (unsigned)failed_a, (unsigned)failed_b,
+                    a->captive_runtime.return_clock.phase, a->captive_runtime.return_clock.countdown,
+                    b->captive_runtime.return_clock.phase, b->captive_runtime.return_clock.countdown,
+                    a->captive_runtime.return_position, b->captive_runtime.return_position,
+                    original->captive_runtime.return_clock.phase,
+                    original->captive_runtime.return_clock.countdown,
+                    original->captive_runtime.return_position, na, nb);
             if (ra != CAPTIVE_BRIDGE_DONE) break;
         }
     }

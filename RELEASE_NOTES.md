@@ -1,5 +1,26 @@
 # OpenCaptive Release Notes
 
+## v1.1.193 (2026-12-19)
+
+### Added
+
+- Added local save-resume checks through the interactive carving transition.
+
+### Changed
+
+- Validate the complete carving path before starting its timer.
+- Compare camera and map state during native save-resume verification.
+- Compare matching rolled-back transitions at synthetic recovery checkpoints.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some occupied placement events remain unimplemented. Full natural campaign
+  completion and return from every generated landing remain unverified.
+
 ## v1.1.192 (2026-12-19)
 
 ### Added
