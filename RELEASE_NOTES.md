@@ -1,5 +1,23 @@
 # OpenCaptive Release Notes
 
+## v1.1.263 (2026-12-19)
+
+### Added
+
+- Allow manual iris input from the placement pause screen.
+
+### Changed
+
+- The pause controls identify the door and iris interaction.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some generated dungeon routes still fail full interior and return checks.
+
 ## v1.1.262 (2026-12-19)
 
 ### Added

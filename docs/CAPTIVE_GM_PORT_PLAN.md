@@ -2990,3 +2990,12 @@ panel is cleared so the pause menu can receive input. Starting or loading a
 session also clears the transient computer presentation. The native flow
 check opens the panel, sends a focus-loss event and resumes through the pause
 menu.
+
+### Iris input during a placement stop
+
+Press F or select OPEN while facing an indexed locked iris to enter its
+four corner inputs. Keys 1–4 and the four touch targets use the same
+iris handler as the dungeon viewport. Escape closes the panel, preserving
+partial input. Opening the iris refreshes the placement retry check.
+The native flow compares the paused input with ordinary iris input on
+isolated state copies, including the map and step records.

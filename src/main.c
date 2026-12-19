@@ -2162,11 +2162,14 @@ static int captive_pause_party_slot = -1;
 static bool captive_pause_retry_checked;
 static unsigned captive_pause_retry_mask;
 static bool captive_pause_background_pending;
+static bool captive_pause_iris_open;
+static int captive_pause_iris_x, captive_pause_iris_y;
 static int pause_cursor;
 enum { CAPTIVE_PAUSE_PLACEMENT = UINT16_MAX, CAPTIVE_PAUSE_RUNTIME_FAILURE = UINT16_MAX - 1u };
 
 /* A failed runtime transition cannot safely be resumed by dismissing pause. */
 static void captive_stop_runtime_at(uint16_t position) {
+    captive_pause_iris_open = false;
     captive_pause_background_pending = false;
     captive_event_pause = true;
     captive_event_pause_position = position;
@@ -2926,6 +2929,90 @@ static bool captive_open_paused_placement_door(GameState *gs, const CreatureList
         captive_pause_retry_mask = 0u;
     }
     return true;
+}
+
+/* An iris can be operated while a placement tick is stopped. Keep the
+ * ordinary panel input and its map changes, then retry through the usual
+ * recovery controls. */
+static bool captive_open_paused_iris(GameState *gs) {
+    if (!gs || gs->mode != STATE_PAUSE || !gs->paused || !captive_placement_pause() ||
+        gs->current_level < 0 || gs->current_level >= gs->num_levels ||
+        gs->current_level >= MAX_LEVELS || gs->party_dir < DIR_NORTH ||
+        gs->party_dir > DIR_WEST) return false;
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    int x = gs->party_x + dx[gs->party_dir], y = gs->party_y + dy[gs->party_dir];
+    if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return false;
+    const MapCell *cell = &gs->levels[gs->current_level].cells[y][x];
+    if (!captive_iris_is_locked(cell->type) || !cell->captive_iris_index ||
+        cell->captive_iris_index > 24u) return false;
+    captive_pause_iris_x = x;
+    captive_pause_iris_y = y;
+    captive_pause_iris_open = true;
+    return true;
+}
+
+static void captive_press_paused_iris(GameState *gs, const CreatureList *actors, unsigned corner) {
+    if (!gs || !actors || !captive_pause_iris_open || !captive_placement_pause() ||
+        gs->mode != STATE_PAUSE || !gs->paused || corner >= 4u) return;
+    (void)captive_iris_press_at(gs, captive_pause_iris_x, captive_pause_iris_y, corner);
+    captive_pause_background_pending = true;
+    const MapCell *cell = &gs->levels[gs->current_level].cells[captive_pause_iris_y][captive_pause_iris_x];
+    if (captive_iris_is_open(cell->type)) {
+        captive_pause_iris_open = false;
+        captive_pause_placement_adjusted = true;
+        captive_refresh_placement_retry(gs, actors);
+    }
+}
+
+static int captive_paused_iris_corner_at(float x, float y) {
+    if (x < 112 || x >= 208 || y < 72 || y >= 144) return -1;
+    return (y >= 108 ? 2 : 0) + (x >= 160 ? 1 : 0);
+}
+
+/* Compare paused panel input with ordinary iris input on isolated copies. */
+static bool captive_check_paused_iris(const GameState *source, const CreatureList *actors) {
+    GameState *paused = malloc(sizeof(*paused)), *direct = malloc(sizeof(*direct));
+    if (!paused || !direct) { free(paused); free(direct); return false; }
+    bool old_open = captive_pause_iris_open, old_adjusted = captive_pause_placement_adjusted;
+    bool old_pending = captive_pause_background_pending, old_checked = captive_pause_retry_checked;
+    unsigned old_mask = captive_pause_retry_mask;
+    int old_x = captive_pause_iris_x, old_y = captive_pause_iris_y;
+    *paused = *source;
+    paused->mode = STATE_PAUSE;
+    paused->paused = true;
+    paused->current_level = 0;
+    paused->party_x = paused->party_y = 10;
+    paused->party_dir = DIR_NORTH;
+    MapCell *cell = &paused->levels[0].cells[9][10];
+    cell->type = CELL_IRIS_LOCKED_0;
+    cell->captive_iris_index = 9u;
+    cell->captive_code = 0x44u;
+    cell->flags &= 0x7fu;
+    *direct = *paused;
+    uint8_t sequence[4];
+    bool ok = captive_iris_sequence_from_record((uint16_t)(8u << 12u), sequence) &&
+        captive_paused_iris_corner_at(112, 72) == 0 &&
+        captive_paused_iris_corner_at(207, 143) == 3 &&
+        captive_paused_iris_corner_at(208, 143) == -1 &&
+        captive_open_paused_iris(paused);
+    for (unsigned i = 0; ok && i < 4u; ++i) {
+        (void)captive_iris_press_at(direct, 10, 9, sequence[i]);
+        captive_press_paused_iris(paused, actors, sequence[i]);
+        ok = !memcmp(&paused->levels[0].cells[9][10], &direct->levels[0].cells[9][10],
+                     sizeof(MapCell)) &&
+            !memcmp(&paused->captive_step_records, &direct->captive_step_records,
+                    sizeof(paused->captive_step_records));
+    }
+    ok = ok && captive_iris_is_open(cell->type) && !captive_pause_iris_open;
+    captive_pause_iris_open = old_open;
+    captive_pause_placement_adjusted = old_adjusted;
+    captive_pause_background_pending = old_pending;
+    captive_pause_retry_checked = old_checked;
+    captive_pause_retry_mask = old_mask;
+    captive_pause_iris_x = old_x;
+    captive_pause_iris_y = old_y;
+    free(paused); free(direct);
+    return ok;
 }
 
 /* Report which recovery inputs would pass the complete-tick preview.
@@ -4437,6 +4524,7 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
  * loading a game. The map and any saved flight are restored separately. */
 static void captive_reset_session_presentation(void) {
     captive_close_computer(NULL);
+    captive_pause_iris_open = false;
     memset(&captive_password_dialog, 0, sizeof(captive_password_dialog));
     /* Input repeats and pause diagnostics belong to the previous session. */
     ++captive_input_reset_generation;
@@ -15905,6 +15993,10 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 164u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 164u) {
+                if (!captive_check_paused_iris(&gs, &creatures)) {
+                    fprintf(stderr, "Paused iris input differs from ordinary input\n");
+                    running = false; exit_status = 1; break;
+                }
                 if (gs.mode != STATE_PAUSE || !gs.paused || !captive_event_pause ||
                     captive_event_pause_position != CAPTIVE_PAUSE_PLACEMENT ||
                     captive_pause_placement_offset != 24u ||
@@ -17303,6 +17395,9 @@ int main(int argc, char *argv[]) {
                 if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active)
                     captive_reanchor_modal_clocks(SDL_GetTicks());
             }
+            if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+                event.type == SDL_EVENT_WINDOW_MINIMIZED)
+                captive_pause_iris_open = false;
 
             /* A native dungeon must stop immediately when its window loses
              * focus. Release held controls before the next simulation frame. */
@@ -17415,6 +17510,22 @@ int main(int argc, char *argv[]) {
                 continue;
             }
 
+            if (captive_pause_iris_open && gs.mode == STATE_PAUSE) {
+                int corner = -1;
+                if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+                    if (event.key.key == SDLK_ESCAPE) captive_pause_iris_open = false;
+                    else if (event.key.key >= SDLK_1 && event.key.key <= SDLK_4)
+                        corner = (int)(event.key.key - SDLK_1);
+                } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+                    float x, y;
+                    if (event.button.button == SDL_BUTTON_RIGHT) captive_pause_iris_open = false;
+                    else if (event.button.button == SDL_BUTTON_LEFT &&
+                             window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y))
+                        corner = captive_paused_iris_corner_at(x, y);
+                }
+                if (corner >= 0) captive_press_paused_iris(&gs, &creatures, (unsigned)corner);
+                continue;
+            }
             if (captive_disk_dialog.open) {
                 bool confirm = false, cancel = false;
                 bool overwrite_approved = false;
@@ -19329,8 +19440,9 @@ int main(int argc, char *argv[]) {
                             break;
                         }
                         if (captive_placement_pause() && canvas_x < 56 && my >= 135 && my < 153) {
-                            if (!captive_open_paused_placement_door(&gs, &creatures))
-                                captive_show_notice(_("No door recovery available."), 0xFFFFFF44);
+                            if (!captive_open_paused_placement_door(&gs, &creatures) &&
+                                !captive_open_paused_iris(&gs))
+                                captive_show_notice(_("No door or iris available."), 0xFFFFFF44);
                             break;
                         }
                         int turn = captive_pause_turn_at_point(&gs, canvas_x, my, renderer.canvas_width);
@@ -19356,8 +19468,9 @@ int main(int argc, char *argv[]) {
                         }
                         if (captive_placement_pause() && !event.key.repeat &&
                             event.key.key == SDLK_F) {
-                            if (!captive_open_paused_placement_door(&gs, &creatures))
-                                captive_show_notice(_("No door recovery available."), 0xFFFFFF44);
+                            if (!captive_open_paused_placement_door(&gs, &creatures) &&
+                                !captive_open_paused_iris(&gs))
+                                captive_show_notice(_("No door or iris available."), 0xFFFFFF44);
                             break;
                         }
                         if (captive_placement_pause() && !event.key.repeat &&
@@ -20824,7 +20937,7 @@ int main(int argc, char *argv[]) {
                         draw_centered(framebuffer, pw, ph, compact_pause ? 49 : 70, event_text, 0xFFFFFF44, 1);
                     }
                     draw_centered(framebuffer, pw, ph, ph - 30,
-                                  captive_placement_pause() ? _("W/S/Q/E: STEP  A/D: TURN  F: OPEN") :
+                                  captive_placement_pause() ? _("W/S/Q/E: STEP  A/D: TURN  F: DOOR/IRIS") :
                                   captive_event_pause ? _("LOAD A SAVE OR ABANDON")
                                                       : _("ESC: RESUME  F6: SLOT"), 0xFFAAAAAA, 1);
                     draw_centered(framebuffer, pw, ph, ph - 15,
@@ -20832,6 +20945,24 @@ int main(int argc, char *argv[]) {
                                   _("F5: SAVE  F9: LOAD"), 0xFFAAAAAA, 1);
                 } else draw_centered(framebuffer, pw, ph, ph - 20,
                                      _("ESC: RESUME"), 0xFF666666, 1);
+                if (captive_pause_iris_open && captive_placement_pause()) {
+                    draw_rect(framebuffer, pw, ph, 96, 42, 128, 132, 0xff081810u);
+                    draw_centered(framebuffer, pw, ph, 52, _("IRIS PANEL"), 0xffaaffbbu, 1);
+                    for (int corner = 0; corner < 4; ++corner) {
+                        int x = 112 + (corner & 1) * 48;
+                        int y = 72 + (corner >> 1) * 36;
+                        char label[4];
+                        snprintf(label, sizeof(label), "%d", corner + 1);
+                        draw_rect(framebuffer, pw, ph, x + 1, y + 1, 46, 34, 0xff245037u);
+                        draw_simple_text(framebuffer, pw, ph, x + 20, y + 13, label, 0xffaaffbbu, 1);
+                    }
+                    char progress[32];
+                    CellType type = gs.levels[gs.current_level].cells[captive_pause_iris_y][captive_pause_iris_x].type;
+                    snprintf(progress, sizeof(progress), _("Pressed %u/4"),
+                             captive_iris_pressed_count(type));
+                    draw_centered(framebuffer, pw, ph, 60, progress, 0xffcccc99u, 1);
+                    draw_centered(framebuffer, pw, ph, 156, _("1-4: PRESS  ESC: BACK"), 0xffaaffbbu, 1);
+                }
                 break;
             }
 
