@@ -134,13 +134,19 @@ static bool captive_probe_dragging;
 static CaptiveComputer captive_computer;
 
 /* Replay and keyboard use the same common controls as the pointer. */
-static bool captive_computer_command(unsigned command) {
+static bool captive_computer_command(GameState *gs, unsigned command) {
     if (!captive_computer.panel || command > 5u) return false;
     if (command == 5u) {
         captive_computer_close(&captive_computer);
+        if (gs) gs->captive_runtime.selected_panel = 0u;
         return true;
     }
-    if (!command) return captive_computer_pointer(&captive_computer, 100, 70);
+    if (!command) {
+        bool changed = captive_computer_pointer(&captive_computer, 100, 70);
+        if (changed && !captive_computer.panel && gs)
+            gs->captive_runtime.selected_panel = 0u;
+        return changed;
+    }
     if (captive_computer.page) return false;
     static const int rows[] = {121, 131, 140, 149};
     return captive_computer_pointer(&captive_computer, 100, rows[command - 1u]);
@@ -4076,7 +4082,7 @@ static bool captive_puzzle_interact(GameState *gs, Automap *map, PuzzleList *lev
 static void captive_replay_apply(GameState *gs, Automap *map, PuzzleList *level_puzzles,
                                  CreatureList *actors, const ReplayInput *input) {
     if (input->action == CAPTIVE_REPLAY_COMPUTER) {
-        (void)captive_computer_command(input->param);
+        (void)captive_computer_command(gs, input->param);
         return;
     }
     if (input->action == CAPTIVE_REPLAY_PASSWORD_TEXT ||
@@ -10707,7 +10713,8 @@ static bool captive_check_computer_panel(const GameState *base, const CaptiveGmW
             controls_ok = controls_ok && captive_computer.panel == i + 1u &&
                           captive_computer.page == 0u;
             captive_replay_apply(probe, NULL, NULL, NULL, &tab);
-            controls_ok = controls_ok && !captive_computer.panel;
+            controls_ok = controls_ok && !captive_computer.panel &&
+                          !probe->captive_runtime.selected_panel;
             if (!controls_ok) break;
             probe->captive_runtime.selected_panel = 0u;
             for (int vy = 0; vy < CAPTIVE_ORIGINAL_HEIGHT && !ok; ++vy)
@@ -10951,6 +10958,10 @@ static void captive_computer_render(uint32_t *fb, int w, int h) {
         }
     } else {
         draw_simple_text(fb, w, h, 160, 44, _("Commands unavailable"), 0xffcccc99u, 1);
+        if (captive_computer.page <= 6u) {
+            draw_rect(fb, w, h, 76, 149, 55, 8, 0xff245037u);
+            draw_simple_text(fb, w, h, 82, 149, _("BACK"), 0xffaaffbbu, 1);
+        }
     }
 }
 
@@ -17055,12 +17066,13 @@ int main(int argc, char *argv[]) {
                     if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y)) {
                         CaptiveComputer before = captive_computer;
                         if (captive_computer_pointer(&captive_computer, (int)x, (int)y)) {
-                            command = captive_computer.panel ? captive_computer.page : 5u;
+                            command = !captive_computer.panel ? 5u :
+                                before.page ? 0u : captive_computer.page;
                             captive_computer = before;
                         }
                     }
                 }
-                if (command <= 5u && captive_computer_command(command) && custom.replay_record)
+                if (command <= 5u && captive_computer_command(&gs, command) && custom.replay_record)
                     replay_record_input(&replay, gs.tick, CAPTIVE_REPLAY_COMPUTER, (uint8_t)command);
                 continue;
             }

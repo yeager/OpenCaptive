@@ -20,10 +20,12 @@ def main():
     image = unpack_lzexe(read_dos_executable(args.cappo_exe, "CAPPO.EXE"))
     if image[0xa9d3:0xa9d6] != bytes.fromhex("83f94c"):
         raise ValueError("unexpected CAPPO computer control entry")
-    # Restrict the comparison to the common back strip and initial-page tabs.
+    # Compare common back strips and initial-page tabs.
     cases = [(p, x, y) for p in range(10) for x in (76, 100, 130)
              for y in (0, 40, 75, 76, 78)]
     cases += [(0, 100, y) for y in range(121, 157)]
+    cases += [(p, x, y) for p in range(1, 7) for x in (0, 75, 100, 131, 319)
+              for y in (149, 152, 156)]
     native = subprocess.check_output([str(args.helper.resolve())],
         input="".join(f"{p} {x} {y}\n" for p, x, y in cases), text=True).splitlines()
     if len(native) != len(cases):
@@ -48,7 +50,8 @@ def main():
         cpu.reg_write(UC_X86_REG_CX, x)
         cpu.reg_write(UC_X86_REG_DX, y)
         # Enter the initial-page tab handler for the tab strip.
-        start = 0x1aa1e if y >= 121 else 0x1a9d3
+        handlers = (0xaa1e, 0xabca, 0xaac5, 0xaa7a, 0xaa43, 0xab03, 0xab3b)
+        start = 0x10000 + (handlers[page] if y >= 121 else 0xa9d3)
         cpu.emu_start(start, 0x17000, count=100)
         ip = cpu.reg_read(UC_X86_REG_IP)
         if ip not in (0x7000, 0xaa0e):

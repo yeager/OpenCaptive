@@ -26,6 +26,11 @@ bool captive_computer_pointer(CaptiveComputer *computer, int x, int y) {
         else computer->page = computer->page >= 5u ? 1u : 0u;
         return true;
     }
+    /* The first six subpages also return through the bottom strip. */
+    if (computer->page >= 1u && computer->page <= 6u && y >= 149) {
+        computer->page = computer->page >= 5u ? 1u : 0u;
+        return true;
+    }
     /* AA1E is the initial page's handler. Other pages have their own
      * command dispatchers and must not inherit these tab actions. */
     if (!computer->page && y >= 121) {

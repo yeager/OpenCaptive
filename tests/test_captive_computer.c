@@ -18,6 +18,18 @@ int main(void) {
             assert(c.page == 0 && c.panel == panel);
         }
         c.page = 5;
+        assert(!captive_computer_pointer(&c, 100, 148));
+        assert(captive_computer_pointer(&c, 100, 149));
+        assert(c.page == 1);
+        for (unsigned page = 1; page <= 4; ++page) {
+            c.page = (uint8_t)page;
+            assert(captive_computer_pointer(&c, 100, 156));
+            assert(c.page == 0 && c.panel == panel);
+        }
+        c.page = 6;
+        assert(captive_computer_pointer(&c, 100, 156));
+        assert(c.page == 1);
+        c.page = 5;
         assert(captive_computer_pointer(&c, 130, 78));
         assert(c.page == 1);
         assert(captive_computer_pointer(&c, 130, 78));

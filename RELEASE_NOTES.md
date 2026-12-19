@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.253 (2026-12-19)
+
+### Added
+
+- Support the bottom return control on the first six computer subpages.
+
+### Changed
+
+- Clear the selected computer panel when closing it.
+- Expand the local CAPPO control comparison.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Page-specific commands and authentic probe acquisition remain incomplete.
+
 ## v1.1.252 (2026-12-19)
 
 ### Added

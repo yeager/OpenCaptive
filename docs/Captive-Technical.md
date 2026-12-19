@@ -4484,3 +4484,7 @@ to compare those boundaries with local execution. The comparison covers the
 back strip and initial tabs. Page-specific commands and authentic probe
 acquisition remain unimplemented. The panel artwork and labels use native
 placeholders.
+
+The first six subpages also accept the bottom return strip. Pages 1–4 return
+to the initial page, while pages 5–6 return to page 1. Closing the panel clears
+the selected panel index in the dungeon runtime.
