@@ -365,6 +365,21 @@ def audit_seed(args, seed):
                 emit(f"Route {index} static comparison: " + static_comparison)
             failure_prefix = f"Native point {index} route audit: "
             has_failure = any(line.startswith(failure_prefix) for line in lines)
+            step_saves_valid = False
+            if args.check_every_step and index in setup_walks:
+                saves_match = next((re.fullmatch(
+                    rf"Native point {index} step saves verified \((\d+) steps\)", line)
+                    for line in lines if line.startswith(f"Native point {index} step saves verified ")), None)
+                walk_match = next((re.fullmatch(
+                    rf"Native point {index} setup walk: handoff passed \((\d+) steps, \d+ openings\)", line)
+                    for line in lines if line.startswith(f"Native point {index} setup walk: handoff passed ")), None)
+                iris_match = next((re.fullmatch(
+                    rf"Native point {index} iris corner saves verified \((\d+) openings, (\d+) saves\)", line)
+                    for line in lines if line.startswith(f"Native point {index} iris corner saves verified ")), None)
+                step_saves_valid = bool(saves_match and walk_match and saves_match[1] == walk_match[1]
+                    and iris_match and int(iris_match[2]) == 4 * int(iris_match[1]))
+                if step_saves_valid:
+                    step_save_checks.append(index)
             placement_pass = any(line.startswith(("Pending placement pass at ring offset ",
                                                     "Native live event: placement=1 "))
                                  for line in lines)
@@ -420,21 +435,8 @@ def audit_seed(args, seed):
                             for line in lines)
                         if not short_walk:
                             reason = "walking checkpoint save not verified"
-                if args.check_every_step and reason == "passed" and index in setup_walks:
-                    saves_match = next((re.fullmatch(
-                        rf"Native point {index} step saves verified \((\d+) steps\)", line)
-                        for line in lines if line.startswith(f"Native point {index} step saves verified ")), None)
-                    walk_match = next((re.fullmatch(
-                        rf"Native point {index} setup walk: handoff passed \((\d+) steps, \d+ openings\)", line)
-                        for line in lines if line.startswith(f"Native point {index} setup walk: handoff passed ")), None)
-                    iris_match = next((re.fullmatch(
-                        rf"Native point {index} iris corner saves verified \((\d+) openings, (\d+) saves\)", line)
-                        for line in lines if line.startswith(f"Native point {index} iris corner saves verified ")), None)
-                    if not saves_match or not walk_match or saves_match[1] != walk_match[1] or \
-                            not iris_match or int(iris_match[2]) != 4 * int(iris_match[1]):
-                        reason = "per-step save continuity not verified"
-                    else:
-                        step_save_checks.append(index)
+                if args.check_every_step and reason == "passed" and index in setup_walks and not step_saves_valid:
+                    reason = "per-step save continuity not verified"
                 if args.check_interior and reason == "passed" and index in setup_walks and index not in interior_walks:
                     reason = "live interior walk not verified"
                 if args.check_return and reason == "passed" and index in setup_walks:

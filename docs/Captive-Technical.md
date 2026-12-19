@@ -4303,5 +4303,9 @@ verified return, boundary recovery and live-clock reentry. Simulated clocks
 never count toward it. Placement traces report the active selector matches
 for the current facing separately from the mask of matching directions.
 
-A local strict sample of seeds 73, 74 and 77 found 26 continuous setup and
+A local strict sample of seeds 73, 74 and 77 found 22 continuous setup and
 interior walks out of 30 marked routes, and no continuous live-clock reentries.
+The interior walk now starts from the actual setup handoff and its final
+state is used for the return walk. The boundary recovery check remains a
+separate check at the initial landing boundary. Earlier interior counts could
+include walks started independently of the setup path.

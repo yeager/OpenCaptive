@@ -4273,7 +4273,8 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
 
 static bool captive_check_phase_three_edge(const GameState *gs,
     const CreatureList *actors, const PuzzleList *puzzles);
-static bool captive_check_interior_walk(const GameState *gs, const CreatureList *actors);
+static bool captive_check_interior_walk(const GameState *gs, const CreatureList *actors,
+                                       GameState *end, CreatureList *end_actors);
 
 /* Report potential selector matches without assuming the live status of
  * individual droid records. This is diagnostic information only. */
@@ -4395,13 +4396,6 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         gs->party_y < 0 || gs->party_y >= MAP_HEIGHT ||
         gs->captive_setup_x < 0 || gs->captive_setup_x >= MAP_WIDTH ||
         gs->captive_setup_y < 0 || gs->captive_setup_y >= MAP_HEIGHT) return false;
-    bool starts_at_handoff = game_state_captive_setup_pending(gs);
-    if (!starts_at_handoff && getenv("OPEN_CAPTIVE_VERIFY_LIVE_WALK") &&
-        getenv("OPEN_CAPTIVE_VERIFY_INTERIOR_WALK") &&
-        !captive_check_interior_walk(gs, actors)) {
-        fprintf(stderr, "Native point %u interior walk failed\n", gs->captive_route_index);
-        return false;
-    }
     GameState *walk = malloc(sizeof(*walk));
     if (!walk) return false;
     *walk = *gs;
@@ -4935,6 +4929,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                     (unsigned)walk->captive_gm_cx, game_state_captive_setup_pending(walk) ? 1u : 0u,
                     (unsigned)walk->captive_runtime.return_clock.phase);
     }
+    bool boundary_recovered = false;
     /* Verify the generated interior and its checkpoint for every live route.
      * The walk above already performs the normal setup handoff on arrival. */
     if (ok && live_walk) {
@@ -4948,17 +4943,23 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         if (ok) printf("Native point %u interior handoff verified\n", gs->captive_route_index);
         else fprintf(stderr, "Native point %u interior handoff or save failed\n",
                      gs->captive_route_index);
-        if (ok && starts_at_handoff && getenv("OPEN_CAPTIVE_VERIFY_INTERIOR_WALK"))
-            ok = captive_check_interior_walk(walk, &creatures);
+        /* Recovery is available at the landing boundary. Check it before
+         * walking into the interior, which moves the party away from it. */
+        if (ok && getenv("OPEN_CAPTIVE_VERIFY_RETURN_WALK")) {
+            boundary_recovered = captive_check_boundary_recovery(walk);
+            printf("Native point %u boundary recovery: %s\n", gs->captive_route_index,
+                   boundary_recovered ? "passed" : "failed");
+        }
+        if (ok && getenv("OPEN_CAPTIVE_VERIFY_INTERIOR_WALK")) {
+            ok = captive_check_interior_walk(walk, &creatures, walk, &creatures);
+            if (!ok) fprintf(stderr, "Native point %u interior walk failed\n", gs->captive_route_index);
+        }
     }
     /* Check the dungeon before the abandonment check changes its mode. */
     bool return_ok = true;
     if (ok && live_walk && getenv("OPEN_CAPTIVE_VERIFY_RETURN_WALK")) {
-        bool recovered = captive_check_boundary_recovery(walk);
-        printf("Native point %u boundary recovery: %s\n", gs->captive_route_index,
-               recovered ? "passed" : "failed");
         return_ok = captive_check_phase_three_edge(walk, &creatures, &puzzles);
-        return_ok = return_ok && recovered;
+        return_ok = return_ok && boundary_recovered;
         if (!return_ok) fprintf(stderr, "Native point %u return walk failed\n", gs->captive_route_index);
     }
     if (ok && live_walk && captive_is_first_base_fixture(gs)) {
@@ -6870,7 +6871,8 @@ static bool captive_check_replan(const GameState *walk, const CreatureList *acto
 
 /* Exercise a sustained walk in the generated interior with the live tick
  * bridge. Select a reachable waypoint without changing the map or party. */
-static bool captive_check_interior_walk(const GameState *gs, const CreatureList *actors) {
+static bool captive_check_interior_walk(const GameState *gs, const CreatureList *actors,
+                                       GameState *end, CreatureList *end_actors) {
     if (!gs || !actors) return false;
     int path[MAP_WIDTH * MAP_HEIGHT];
     unsigned length, best_length = 0u, max_reachable = 0u;
@@ -6960,8 +6962,12 @@ static bool captive_check_interior_walk(const GameState *gs, const CreatureList 
         ++steps;
     }
     ok = ok && walk->party_y * MAP_WIDTH + walk->party_x == goal;
-    if (ok) printf("Native point %u interior walk verified (%u steps, %u attempts)\n",
-                   gs->captive_route_index, steps, attempts);
+    if (ok) {
+        printf("Native point %u interior walk verified (%u steps, %u attempts)\n",
+               gs->captive_route_index, steps, attempts);
+        if (end) *end = *walk;
+        if (end_actors) *end_actors = *moving;
+    }
     else fprintf(stderr, "Native interior walk stopped at (%d,%d), goal=(%d,%d), "
                  "steps=%u attempts=%u\n", walk->party_x, walk->party_y,
                  goal % MAP_WIDTH, goal / MAP_WIDTH, steps, attempts);
