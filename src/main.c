@@ -2659,13 +2659,11 @@ static bool captive_check_placement_pause_save(const GameState *source,
 
 static bool puzzle_destination_occupied(const void *context, int level, int x, int y);
 
-/* A paused marker can sometimes be resolved by stepping away. Preview the
- * ordinary move and the stopped tick before accepting the input. */
-static bool captive_step_paused_placement(GameState *gs, const CreatureList *actors, Automap *map,
-                                       SDL_Keycode key) {
-    if (!gs || !actors || gs->mode != STATE_PAUSE || !gs->paused ||
-        !captive_placement_pause() || gs->move_cooldown || game_state_captive_setup_pending(gs))
-        return false;
+/* Preview the same guarded step and complete tick used by placement recovery.
+ * The input cooldown is checked by the caller. */
+static bool captive_preview_placement_step(const GameState *gs, const CreatureList *actors,
+    const CaptiveDungeonBridge *bridge, SDL_Keycode key) {
+    if (!gs || !actors || game_state_captive_setup_pending(gs)) return false;
     static const int vx[] = {0, 1, 0, -1}, vy[] = {-1, 0, 1, 0};
     int direction = (int)gs->party_dir;
     if (direction < 0 || direction >= 4) return false;
@@ -2687,11 +2685,72 @@ static bool captive_step_paused_placement(GameState *gs, const CreatureList *act
     *probe = *gs;
     probe->mode = STATE_GAME;
     probe->paused = false;
+    probe->move_cooldown = 0u;
     bool ok = game_state_move_party_guarded(probe, vx[direction], vy[direction],
                                             puzzle_destination_occupied, actors) &&
-        captive_preview_placement_tick(probe, actors, captive_dungeon_bridge, NULL);
+        captive_preview_placement_tick(probe, actors, bridge, NULL);
     free(probe);
-    if (!ok) return false;
+    return ok;
+}
+
+/* Report which recovery inputs would pass the complete-tick preview.
+ * This is diagnostic only and never advances the audited walk. */
+static void captive_trace_placement_controls(const GameState *gs, const CreatureList *actors,
+    const CaptiveDungeonBridge *bridge) {
+    if (!getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT")) return;
+    static const SDL_Keycode keys[] = {SDLK_W, SDLK_S, SDLK_Q, SDLK_E};
+    unsigned steps = 0u, turns = 0u;
+    for (unsigned i = 0u; i < 4u; ++i)
+        if (captive_preview_placement_step(gs, actors, bridge, keys[i])) steps |= 1u << i;
+    unsigned committed = 0u;
+    /* Exercise the normal input path and the following tick on disposable
+     * copies. A preview alone can miss effects of stepping onto a puzzle. */
+    GameState *walk = malloc(sizeof(*walk));
+    CreatureList *moving = malloc(sizeof(*moving));
+    CaptiveDungeonBridge *local = malloc(sizeof(*local));
+    CreatureList *saved_actors = malloc(sizeof(*saved_actors));
+    PuzzleList *saved_puzzles = malloc(sizeof(*saved_puzzles));
+    if (walk && moving && local && saved_actors && saved_puzzles && bridge) {
+        *saved_actors = creatures;
+        *saved_puzzles = puzzles;
+        const size_t scratch = 0x0E3Fu * 16u + 0xA16Cu;
+        for (unsigned i = 0u; i < 4u && scratch < captive_runtime_module_size; ++i) {
+            if (!(steps & (1u << i))) continue;
+            *walk = *gs;
+            walk->mode = STATE_GAME;
+            walk->paused = false;
+            walk->move_cooldown = 0u;
+            creatures = *actors;
+            puzzles = *saved_puzzles;
+            SDL_Event input = {0};
+            input.type = SDL_EVENT_KEY_DOWN;
+            input.key.key = keys[i];
+            game_handle_input(walk, &input, NULL);
+            *moving = creatures;
+            *local = *bridge;
+            CaptiveDungeonRuntimeStep event = {0};
+            uint16_t frame = 0u;
+            bool failed = false;
+            if (walk->mode == STATE_GAME &&
+                (walk->party_x != gs->party_x || walk->party_y != gs->party_y) &&
+                captive_native_transition_tick(walk, local, moving, &event,
+                    captive_runtime_module[scratch], &frame, &failed) == CAPTIVE_BRIDGE_DONE)
+                committed |= 1u << i;
+        }
+        creatures = *saved_actors;
+        puzzles = *saved_puzzles;
+    }
+    free(walk); free(moving); free(local); free(saved_actors); free(saved_puzzles);
+    bool checked = captive_placement_retry_directions(gs, actors, bridge, &turns);
+    fprintf(stderr, "Placement recovery controls: steps=%u committed=%u turns=%u checked=%u\n",
+            steps, committed, turns, (unsigned)checked);
+}
+
+static bool captive_step_paused_placement(GameState *gs, const CreatureList *actors, Automap *map,
+                                       SDL_Keycode key) {
+    if (!gs || !actors || gs->mode != STATE_PAUSE || !gs->paused ||
+        !captive_placement_pause() || gs->move_cooldown ||
+        !captive_preview_placement_step(gs, actors, captive_dungeon_bridge, key)) return false;
     int old_x = gs->party_x, old_y = gs->party_y;
     gs->mode = STATE_GAME;
     gs->paused = false;
@@ -4634,6 +4693,8 @@ static bool captive_replay_setup_wait(GameState *walk, CaptiveDungeonBridge *bri
                 fprintf(stderr, "Pending placement pass at ring offset %zu (reason=%s)\n",
                         event.deferred_placement_offset,
                         captive_cappo_placement_reason_name(event.deferred_placement_reason));
+            if (result == CAPTIVE_BRIDGE_EVENT && event.placement_deferred)
+                captive_trace_placement_controls(walk, actors, bridge);
             if (getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT") && event.placement_snapshot.valid) {
                 const uint8_t *slot = event.placement_snapshot.record;
                 fprintf(stderr, "Waiting placement context: position=(%u,%u) source=%u "
@@ -4897,6 +4958,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                         fputc('\n', stderr);
                         captive_trace_placement_selection(walk, &event.placement_snapshot,
                                                           event.deferred_placement_reason);
+                        captive_trace_placement_controls(walk, &creatures, walk_bridge);
                         if (at + 8u <= sizeof(walk->captive_runtime.slots.slots)) {
                             const uint8_t *slot = walk->captive_runtime.slots.slots + at;
                             unsigned cell = 0xffu;
@@ -7161,6 +7223,8 @@ static bool captive_check_native_step(GameState *walk, int dx, int dy,
                         event.deferred_placement_offset,
                         captive_cappo_placement_reason_name(event.deferred_placement_reason),
                         (unsigned)event.group.record_offset, (unsigned)event.dispatch.boundary);
+            if (result == CAPTIVE_BRIDGE_EVENT && event.placement_deferred)
+                captive_trace_placement_controls(walk, actors, bridge);
             if (result == CAPTIVE_BRIDGE_EVENT && event.placement_deferred &&
                 event.placement_snapshot.valid) {
                 const uint8_t *slot = event.placement_snapshot.record;

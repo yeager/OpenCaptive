@@ -329,6 +329,21 @@ class LandingAuditTests(unittest.TestCase):
         summary = json.loads(output.getvalue())['seeds'][0]
         self.assertIn('live setup stopped at pending placement pass', summary['outcomes'])
 
+    def test_recovery_controls_do_not_count_as_a_completed_walk(self):
+        result = subprocess.CompletedProcess([], 1,
+            'Pending placement pass at ring offset 8 (reason=source marker)\n'
+            'Placement recovery controls: steps=2 committed=2 turns=0 checked=1\n'
+            'Native point 112 route audit: setup walk failed\n')
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '112',
+                '--explain-setup', '--json']), patch('subprocess.run', return_value=result), \
+             contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        summary = json.loads(output.getvalue())['seeds'][0]
+        self.assertEqual(summary['placement_recovery_controls']['112'],
+                         {'steps': 2, 'committed': 2, 'turns': 0, 'checked': 1})
+        self.assertEqual(summary['live_setup'], [])
+
     def test_live_placement_snapshot_is_retained(self):
         result = subprocess.CompletedProcess([], 1,
             'Native live walk stopped at (36,12), tick 60, result=1 transition_failed=0\n'

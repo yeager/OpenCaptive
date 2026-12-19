@@ -2795,3 +2795,13 @@ the host clock. The dungeon tick and its saved fraction remain frozen.
 Focus changes and other modals reanchor the input clock. This lets a step
 be attempted after a stop that occurred during movement cooldown, subject
 to the existing complete-tick preview.
+
+With `--explain-setup --json`, placement failures include recovery control
+masks. Step bits 0–3 correspond to W, S, Q and E. The committed mask
+records inputs that also passed the ordinary movement handler and the next
+native tick on disposable copies. Turn bits use native direction indices.
+These checks do not mark the original uninterrupted walk as passed.
+
+For seed 73, route 112, S passed the input and tick check while no turn
+resolved the stop. This verifies one recovery step, not the remainder of
+the route after that step.

@@ -181,6 +181,7 @@ def audit_seed(args, seed):
     live_placement_snapshots = {}
     placement_selections = {}
     marker_retry_directions = {}
+    placement_recovery_controls = {}
     actor_waits = {}
     occupied_goals = {}
     setup_waits = {}
@@ -322,6 +323,11 @@ def audit_seed(args, seed):
                             ("facing", "selector", "potential_mask", "at_source", "at_target",
                              "inactive_mask", "active_match_mask", "direction_mask"),
                             (int(value) for value in selection.groups() if value is not None)))
+                    controls = re.fullmatch(
+                        r"Placement recovery controls: steps=(\d+) committed=(\d+) turns=(\d+) checked=([01])", line)
+                    if controls:
+                        placement_recovery_controls[index] = dict(zip(
+                            ("steps", "committed", "turns", "checked"), map(int, controls.groups())))
                     retry = re.fullmatch(r"Marker retry directions: mask=(\d+)", line)
                     if retry:
                         marker_retry_directions[index] = int(retry[1])
@@ -560,6 +566,7 @@ def audit_seed(args, seed):
         summary["live_placement_snapshots"] = live_placement_snapshots
         summary["placement_selections"] = placement_selections
         summary["marker_retry_directions"] = marker_retry_directions
+        summary["placement_recovery_controls"] = placement_recovery_controls
         summary["actor_waits"] = actor_waits
         summary["occupied_goals"] = occupied_goals
     if args.compare_static_original:
