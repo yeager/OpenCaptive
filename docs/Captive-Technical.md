@@ -3741,6 +3741,9 @@ The route diagnostic checks that focus path against local Mission 0001 markers.
 
 Press P on the holomap to select a carried probe. Tab cycles through probes
 by droid and inventory slot, and the hint identifies the current selection.
+In the native inventory, select a carried probe and press H, click the
+Holomap command, or drag the probe onto that command. Dropping elsewhere
+leaves the probe in inventory. The command uses the native panel layout.
 Click the map to deploy the selected probe, or press Space to deploy at the
 fixed cursor. The SDL flow check exercises keyboard deployment after a failed
 mouse attempt. Selection can be cancelled with

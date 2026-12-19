@@ -3628,6 +3628,23 @@ static bool captive_native_dungeon_present(const GameState *gs) {
           (gs->captive_gm_cx == 2u || gs->captive_gm_cx == 6u)));
 }
 
+static bool captive_open_probe_holomap(GameState *gs, DroidUIState *ui) {
+    if (!gs || !ui || ui->probe_droid < 0 ||
+        (!ui->return_to_holomap && !captive_native_dungeon_present(gs))) return false;
+    bool from_dungeon = !ui->return_to_holomap;
+    if (from_dungeon && (!captive_holamap.navigation_points_valid ||
+                         captive_holamap.seed != gs->mission_seed))
+        captive_holamap_prepare(gs);
+    if (!captive_holamap.navigation_points_valid ||
+        !droid_ui_take_probe_for_holomap(ui, gs, &captive_probe_droid, &captive_probe_slot))
+        return false;
+    captive_probe_dungeon_overlay = from_dungeon;
+    if (from_dungeon) ++captive_input_reset_generation;
+    holamap_set_discovery_mask(&captive_holamap, gs->captive_discovery_mask);
+    gs->mode = STATE_HOLAMAP;
+    return true;
+}
+
 static int captive_pause_option_count(const GameState *gs) {
     if (captive_native_dungeon_present(gs))
         return (captive_pause_can_leave_dungeon(gs) ? 4 : 3) + 2;
@@ -13492,6 +13509,7 @@ int main(int argc, char *argv[]) {
     bool native_wait_for_key_release = false;
     bool native_navigation_focus_lost = false;
     int native_droid_drag_slot = -1;
+    bool native_probe_dragging = false;
     bool native_navigation_minimized = false;
     uint64_t native_probe_focus_check_ms = 0u;
     CaptiveNavigationReveal native_probe_focus_before = {0};
@@ -16952,6 +16970,7 @@ int main(int argc, char *argv[]) {
                 native_map_drag.active = false;
                 captive_probe_dragging = false;
                 native_droid_drag_slot = -1;
+                native_probe_dragging = false;
                 native_pan_held = CAPTIVE_NAV_ACTION_NONE;
                 native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
                 native_pan_next_ms = native_pan_keyboard_next_ms = 0u;
@@ -17024,6 +17043,7 @@ int main(int argc, char *argv[]) {
             if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
                 event.type == SDL_EVENT_WINDOW_MINIMIZED) {
                 native_droid_drag_slot = -1;
+                native_probe_dragging = false;
                 captive_probe_dragging = false;
                 if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active) {
                     /* Minimized windows may retain keyboard focus on some
@@ -17037,6 +17057,7 @@ int main(int argc, char *argv[]) {
             if (gs.mode != STATE_HOLAMAP || captive_probe_droid < 0 ||
                 event.type == SDL_EVENT_KEY_DOWN)
                 captive_probe_dragging = false;
+            if (gs.mode != STATE_INVENTORY) native_probe_dragging = false;
             if (event.type == SDL_EVENT_MOUSE_BUTTON_UP && gs.mode != STATE_INVENTORY)
                 native_droid_drag_slot = -1;
             if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
@@ -18246,6 +18267,16 @@ int main(int argc, char *argv[]) {
                 case STATE_INVENTORY:
                     if (gs.game_type == GAME_CAPTIVE &&
                         event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
+                        event.button.button == SDL_BUTTON_LEFT && native_probe_dragging) {
+                        float cx, cy;
+                        native_probe_dragging = false;
+                        if (window_to_canvas(&renderer, event.button.x, event.button.y, &cx, &cy) &&
+                            droid_ui_probe_holomap_target_at((int)cx, (int)cy))
+                            (void)captive_open_probe_holomap(&gs, &droid_ui);
+                        break;
+                    }
+                    if (gs.game_type == GAME_CAPTIVE &&
+                        event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
                         event.button.button == SDL_BUTTON_LEFT) {
                         float cx, cy;
                         if (native_droid_drag_slot >= 0 &&
@@ -18264,6 +18295,21 @@ int main(int argc, char *argv[]) {
                         gs.game_type == GAME_CAPTIVE) {
                         float cx, cy;
                         if (window_to_canvas(&renderer, event.button.x, event.button.y, &cx, &cy)) {
+                            int probe_slot = droid_ui_probe_slot_at(&droid_ui, &gs, (int)cx, (int)cy);
+                            if (probe_slot >= 0) {
+                                droid_ui.ui_mode = DROID_UI_INVENTORY;
+                                droid_ui.cursor = probe_slot;
+                                droid_ui.probe_droid = droid_ui.droid_idx;
+                                droid_ui.probe_slot = probe_slot;
+                                native_probe_dragging = true;
+                                native_droid_drag_slot = -1;
+                                break;
+                            }
+                            if (droid_ui.probe_droid >= 0 &&
+                                droid_ui_probe_holomap_target_at((int)cx, (int)cy)) {
+                                (void)captive_open_probe_holomap(&gs, &droid_ui);
+                                break;
+                            }
                             native_droid_drag_slot = droid_ui.active && !droid_ui.entering_name
                                 ? droid_ui_party_slot_at((int)cx, (int)cy) : -1;
                             droid_ui_handle_click(&droid_ui, &gs, &item_db, (int)cx, (int)cy,
@@ -18372,23 +18418,8 @@ int main(int argc, char *argv[]) {
                                     gs.mode = droid_ui.return_to_holomap ? STATE_HOLAMAP : STATE_GAME;
                                     break;
                                 case SDLK_H:
-                                    if (!event.key.repeat && droid_ui.probe_droid >= 0 &&
-                                        (droid_ui.return_to_holomap ||
-                                        captive_native_dungeon_present(&gs))) {
-                                        bool from_dungeon = !droid_ui.return_to_holomap;
-                                        if (from_dungeon && (!captive_holamap.navigation_points_valid ||
-                                            captive_holamap.seed != gs.mission_seed))
-                                            captive_holamap_prepare(&gs);
-                                        if (captive_holamap.navigation_points_valid &&
-                                            droid_ui_take_probe_for_holomap(&droid_ui, &gs,
-                                                &captive_probe_droid, &captive_probe_slot)) {
-                                            captive_probe_dungeon_overlay = from_dungeon;
-                                            if (from_dungeon) ++captive_input_reset_generation;
-                                            holamap_set_discovery_mask(&captive_holamap,
-                                                                       gs.captive_discovery_mask);
-                                            gs.mode = STATE_HOLAMAP;
-                                        }
-                                    }
+                                    if (!event.key.repeat)
+                                        (void)captive_open_probe_holomap(&gs, &droid_ui);
                                     break;
                                 case SDLK_UP:
                                     droid_ui_handle_key(&droid_ui, &gs, &item_db, 0x50);
@@ -19247,6 +19278,7 @@ int main(int argc, char *argv[]) {
             native_map_drag.active = false;
             captive_probe_dragging = false;
             native_droid_drag_slot = -1;
+            native_probe_dragging = false;
             native_pan_held = CAPTIVE_NAV_ACTION_NONE;
             native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
             native_pan_next_ms = native_pan_keyboard_next_ms = 0u;

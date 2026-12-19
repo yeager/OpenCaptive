@@ -1,5 +1,25 @@
 # OpenCaptive Release Notes
 
+## v1.1.251 (2026-12-19)
+
+### Added
+
+- Allow dropping a carried planet probe onto the Holomap command in the native inventory.
+- Test probe inventory and command hit areas.
+
+### Changed
+
+- Share the Holomap handoff between keyboard and mouse controls.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Computer commands and authentic probe acquisition remain incomplete.
+- The inventory command uses the native panel layout.
+
 ## v1.1.250 (2026-12-19)
 
 ### Added

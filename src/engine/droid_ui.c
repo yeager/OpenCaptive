@@ -114,6 +114,21 @@ enum {
     DROID_TAB_HEIGHT = 17
 };
 
+bool droid_ui_probe_holomap_target_at(int x, int y) {
+    /* Match the command drawn at (28, 178), excluding ESC:CANCEL. */
+    return x >= 28 && x < 82 && y >= 177 && y < 186;
+}
+
+int droid_ui_probe_slot_at(const DroidUIState *ui, const GameState *gs, int x, int y) {
+    if (!ui || !gs || !ui->active || ui->entering_name ||
+        gs->game_type != GAME_CAPTIVE || ui->droid_idx < 0 || ui->droid_idx >= 4 ||
+        x < 164 || x >= 296 || y < 47 || y >= 148) return -1;
+    int slot = (y - 47) / 10;
+    if (slot >= 10 || gs->droids[ui->droid_idx].items[slot] != ITEM_ID_PLANET_PROBE)
+        return -1;
+    return slot;
+}
+
 int droid_ui_party_slot_at(int x, int y) {
     if (y < DROID_TABS_Y || y >= DROID_TABS_Y + DROID_TAB_HEIGHT ||
         x < DROID_TABS_X || x >= DROID_TABS_X + 4 * DROID_TAB_WIDTH ||

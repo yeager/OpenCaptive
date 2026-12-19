@@ -339,7 +339,33 @@ static void test_captive_probe_holomap_handoff(void) {
     assert(!droid_ui_take_probe_for_holomap(&ui, &gs, &droid, &slot));
 }
 
+static void test_captive_probe_mouse_targets(void) {
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    gs.droids[2].items[0] = ITEM_ID_PLANET_PROBE;
+    gs.droids[2].items[9] = ITEM_ID_PLANET_PROBE;
+    DroidUIState ui;
+    droid_ui_init(&ui, 2);
+    assert(droid_ui_probe_slot_at(&ui, &gs, 164, 47) == 0);
+    assert(droid_ui_probe_slot_at(&ui, &gs, 295, 146) == 9);
+    assert(droid_ui_probe_slot_at(&ui, &gs, 164, 57) == -1);
+    assert(droid_ui_probe_slot_at(&ui, &gs, 163, 47) == -1);
+    assert(droid_ui_probe_slot_at(&ui, &gs, 296, 47) == -1);
+    assert(droid_ui_probe_slot_at(&ui, &gs, 164, 147) == -1);
+    assert(droid_ui_probe_holomap_target_at(28, 177));
+    assert(droid_ui_probe_holomap_target_at(81, 185));
+    assert(!droid_ui_probe_holomap_target_at(82, 185));
+    assert(!droid_ui_probe_holomap_target_at(28, 186));
+    ui.entering_name = true;
+    assert(droid_ui_probe_slot_at(&ui, &gs, 164, 47) == -1);
+    ui.entering_name = false;
+    gs.game_type = GAME_LIBERATION;
+    assert(droid_ui_probe_slot_at(&ui, &gs, 164, 47) == -1);
+}
+
 int main(void) {
+    test_captive_probe_mouse_targets();
     test_captive_party_slots();
     test_captive_probe_transfer();
     test_captive_probe_holomap_handoff();

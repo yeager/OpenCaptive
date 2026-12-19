@@ -27,6 +27,9 @@ void droid_ui_select_droid(DroidUIState *ui, int droid_idx);
 bool droid_ui_cancel_probe(DroidUIState *ui);
 bool droid_ui_take_probe_for_holomap(DroidUIState *ui, const GameState *gs,
                                      int *droid, int *slot);
+/* The native inventory's Holomap command is also a mouse drop target. */
+bool droid_ui_probe_holomap_target_at(int x, int y);
+int droid_ui_probe_slot_at(const DroidUIState *ui, const GameState *gs, int x, int y);
 void droid_recalc_weapon_damage(Droid *d, const ItemDatabase *db);
 void droid_ui_render(const DroidUIState *ui, const GameState *gs,
                      const ItemDatabase *db, uint32_t *pixels, int width, int height);
