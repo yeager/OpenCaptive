@@ -2772,3 +2772,13 @@ For example, seed 22 route 94 now completes the interior and return checks
 with per-step saves. This does not establish that every generated landing
 has a traversable interior. Sealed boundaries and pending placement events
 remain audit failures.
+
+The live return audit now also considers native door and indexed-iris
+interactions when an open route cannot be found. It first waits for a
+temporarily closed open route to become available. Opening an iris advances
+the live simulation, so the subsequent movement and save checks remain
+part of the verification. This changes audit coverage only.
+
+The four-seed sweep (0, 2, 22 and 73) passed 29 of 40 marked routes through
+setup, interior and return, with per-step saves. The remaining routes still
+include sealed interior boundaries and pending placement events.

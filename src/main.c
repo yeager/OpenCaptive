@@ -7103,6 +7103,41 @@ static bool captive_check_native_carving(const GameState *gs,
     return ok;
 }
 
+/* Open a planned passage through the same interactions as the live view. */
+static bool captive_check_open_passage(GameState *walk, int x, int y,
+    CaptiveDungeonBridge *bridge, CreatureList *moving) {
+    int sx = x - walk->party_x, sy = y - walk->party_y;
+    if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
+        abs(sx) + abs(sy) != 1) return false;
+    Direction facing = sx == 1 ? DIR_EAST : sx == -1 ? DIR_WEST :
+                       sy == 1 ? DIR_SOUTH : DIR_NORTH;
+    SDL_Event input = {0};
+    input.type = SDL_EVENT_KEY_DOWN;
+    input.key.key = SDLK_D;
+    for (unsigned turns = 0u; walk->party_dir != facing && turns < 4u; ++turns)
+        game_handle_input(walk, &input, NULL);
+    if (walk->party_dir != facing) return false;
+    MapCell *cell = &walk->levels[walk->current_level].cells[y][x];
+    if (captive_iris_is_locked(cell->type) && cell->captive_iris_index &&
+        cell->captive_iris_index <= 24u) {
+        if (!bridge || !moving) return false;
+        unsigned index = cell->captive_iris_index - 1u;
+        uint16_t record = (uint16_t)(((index & 15u) << 12u) | (index >> 4u));
+        uint8_t sequence[4];
+        bool ok = captive_iris_sequence_from_record(record, sequence);
+        for (unsigned i = 0u; ok && i < 4u; ++i) {
+            int canvas_x, canvas_y;
+            bool accepted = false;
+            ok = captive_iris_canvas_point(walk, x, y, sequence[i], &canvas_x, &canvas_y) &&
+                 captive_native_iris_click(walk, canvas_x, canvas_y, x, y, sequence[i], &accepted) &&
+                 accepted;
+        }
+        return ok && captive_replay_setup_wait(walk, bridge, moving, 1u) &&
+            captive_replay_setup_wait(walk, bridge, moving, 1u);
+    }
+    return game_state_captive_open_door(walk);
+}
+
 /* Walk the generated second map to the return edge. */
 static bool captive_check_native_step(GameState *walk, int dx, int dy,
     CaptiveDungeonBridge *bridge, CreatureList *actors) {
@@ -7385,37 +7420,13 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
         uint32_t old_tick = walk->tick;
         int sx = next % MAP_WIDTH - old_x, sy = next / MAP_WIDTH - old_y;
         if (!game_state_can_move_party(walk, sx, sy)) {
-            Direction facing = sx == 1 ? DIR_EAST : sx == -1 ? DIR_WEST :
-                               sy == 1 ? DIR_SOUTH : DIR_NORTH;
-            SDL_Event input = {0};
-            input.type = SDL_EVENT_KEY_DOWN;
-            input.key.key = SDLK_D;
-            for (unsigned turns = 0u; walk->party_dir != facing && turns < 4u; ++turns)
-                game_handle_input(walk, &input, NULL);
-            if (walk->party_dir != facing) { ok = false; break; }
-            MapCell *cell = &walk->levels[walk->current_level].cells[next / MAP_WIDTH][next % MAP_WIDTH];
-            if (captive_iris_is_locked(cell->type) && cell->captive_iris_index &&
-                cell->captive_iris_index <= 24u) {
-                unsigned index = cell->captive_iris_index - 1u;
-                uint16_t record = (uint16_t)(((index & 15u) << 12u) | (index >> 4u));
-                uint8_t sequence[4];
-                ok = captive_iris_sequence_from_record(record, sequence);
-                for (unsigned i = 0u; ok && i < 4u; ++i) {
-                    int canvas_x, canvas_y;
-                    bool accepted = false;
-                    ok = captive_iris_canvas_point(walk, next % MAP_WIDTH, next / MAP_WIDTH,
-                                                  sequence[i], &canvas_x, &canvas_y) &&
-                         captive_native_iris_click(walk, canvas_x, canvas_y,
-                             next % MAP_WIDTH, next / MAP_WIDTH, sequence[i], &accepted) && accepted;
-                }
-                if (ok) ok = captive_replay_setup_wait(walk, bridge, moving, 1u);
-                if (ok) ok = captive_replay_setup_wait(walk, bridge, moving, 1u);
-            } else {
-                ok = game_state_captive_open_door(walk);
+            if (!captive_check_open_passage(walk, next % MAP_WIDTH, next / MAP_WIDTH, bridge, moving)) {
+                ok = false;
+                break;
             }
-            if (!ok) break;
             ++openings;
         }
+        if (!game_state_can_move_party(walk, sx, sy)) { ok = false; break; }
         if (!captive_check_native_step(walk, next % MAP_WIDTH - old_x,
                 next / MAP_WIDTH - old_y, bridge, moving)) {
             if (attempts <= 4u || attempts == 128u)
@@ -7547,30 +7558,38 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     int parent[MAP_WIDTH * MAP_HEIGHT], queue[MAP_WIDTH * MAP_HEIGHT];
     int via[MAP_WIDTH * MAP_HEIGHT];
     int path[MAP_WIDTH * MAP_HEIGHT];
-    for (unsigned i = 0; i < MAP_WIDTH * MAP_HEIGHT; ++i) parent[i] = -1;
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     int start = gs->party_y * MAP_WIDTH + gs->party_x;
     int goal = gs->captive_return_target;
     unsigned head = 0u, tail = 0u, length = 0u;
-    queue[tail++] = start;
-    parent[start] = start;
-    while (head < tail && parent[goal] < 0) {
-        int pos = queue[head++];
-        walk->party_x = pos % MAP_WIDTH;
-        walk->party_y = pos / MAP_WIDTH;
-        for (unsigned d = 0; d < 4u; ++d) {
-            int x = walk->party_x + dx[d], y = walk->party_y + dy[d];
-            if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
-            if (combat_cell_occupied(actors, 0, x, y) ||
-                !game_state_can_move_party(walk, dx[d], dy[d])) continue;
-            int ex, ey;
-            game_state_captive_step_endpoint(walk, x, y, &ex, &ey);
-            int next = ey * MAP_WIDTH + ex;
-            if (parent[next] >= 0 || combat_cell_occupied(actors, 0, ex, ey)) continue;
-            parent[next] = pos;
-            via[next] = y * MAP_WIDTH + x;
-            queue[tail++] = next;
+    /* Prefer an already open route. Opening a passage can advance the
+     * live clock, so use it only when the open route is unavailable. */
+    for (unsigned pass = 0u; pass < (live ? 2u : 1u); ++pass) {
+        for (unsigned i = 0; i < MAP_WIDTH * MAP_HEIGHT; ++i) parent[i] = -1;
+        head = tail = 0u;
+        queue[tail++] = start;
+        parent[start] = start;
+        while (head < tail && parent[goal] < 0) {
+            int pos = queue[head++];
+            walk->party_x = pos % MAP_WIDTH;
+            walk->party_y = pos / MAP_WIDTH;
+            for (unsigned d = 0; d < 4u; ++d) {
+                int x = walk->party_x + dx[d], y = walk->party_y + dy[d];
+                if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
+                if (combat_cell_occupied(actors, 0, x, y) ||
+                    (!game_state_can_move_party(walk, dx[d], dy[d]) &&
+                     !(pass && (game_state_can_enter_after_opening_door(walk, dx[d], dy[d]) ||
+                                captive_native_can_pass_iris(walk, dx[d], dy[d]))))) continue;
+                int ex, ey;
+                game_state_captive_step_endpoint(walk, x, y, &ex, &ey);
+                int next = ey * MAP_WIDTH + ex;
+                if (parent[next] >= 0 || combat_cell_occupied(actors, 0, ex, ey)) continue;
+                parent[next] = pos;
+                via[next] = y * MAP_WIDTH + x;
+                queue[tail++] = next;
+            }
         }
+        if (parent[goal] >= 0) break;
     }
     bool ok = parent[goal] >= 0;
     for (int pos = goal; ok && pos != start; pos = parent[pos]) {
@@ -7598,6 +7617,8 @@ static bool captive_check_phase_three_edge(const GameState *gs,
             ++waited_ticks;
             ok = captive_check_replan(walk, moving, goal, path, &length, false) && length > 0u;
         }
+        if (!ok)
+            ok = captive_check_replan(walk, moving, goal, path, &length, true) && length > 0u;
         if (waited_ticks)
             printf("Native point %u initial return path waited %u ticks, available=%u\n",
                    walk->captive_route_index, waited_ticks, (unsigned)ok);
@@ -7676,7 +7697,10 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                     walk->party_x, walk->party_y, pos % MAP_WIDTH, pos / MAP_WIDTH,
                     walk->levels[0].cells[0][goal].flags,
                     (unsigned)walk->captive_runtime.party_marker_underlay);
-        ok = captive_check_native_step(walk, pos % MAP_WIDTH - walk->party_x,
+        int sx = pos % MAP_WIDTH - walk->party_x, sy = pos / MAP_WIDTH - walk->party_y;
+        if (live && !game_state_can_move_party(walk, sx, sy))
+            ok = captive_check_open_passage(walk, pos % MAP_WIDTH, pos / MAP_WIDTH, bridge, moving);
+        if (ok) ok = captive_check_native_step(walk, pos % MAP_WIDTH - walk->party_x,
             pos / MAP_WIDTH - walk->party_y, bridge, moving);
         if (ok && live) ++steps;
         if (ok && every_step_save) {
@@ -7699,6 +7723,8 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                 ++waited_ticks;
                 ok = captive_check_replan(walk, moving, goal, path, &length, false) && length > 0u;
             }
+            if (!ok)
+                ok = captive_check_replan(walk, moving, goal, path, &length, true) && length > 0u;
             if (waited_ticks)
                 printf("Native point %u return path waited %u ticks, available=%u\n",
                        walk->captive_route_index, waited_ticks, (unsigned)ok);
