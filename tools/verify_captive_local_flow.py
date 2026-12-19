@@ -29,6 +29,10 @@ def main():
     base_env.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
     with tempfile.TemporaryDirectory(prefix="opencaptive-local-flow-") as temporary:
         root = Path(temporary)
+        # Share only the asset cache. Profiles and their saves remain isolated.
+        cache_home = root / "asset-cache"
+        cache_home.mkdir()
+        base_env["OPEN_CAPTIVE_CACHE_HOME"] = str(cache_home)
         for name, checks in (
             ("native flow", (("--captive-route-check", False),
                              ("--captive-flow-check", False))),

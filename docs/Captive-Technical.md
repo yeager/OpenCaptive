@@ -4329,3 +4329,7 @@ classification is a wall. Save validation accepts the party on those cells
 when the original GM provenance matches and there is no underlying marker.
 Round-trip tests cover the three directional cell families used by the movement
 classifier and reject a marked underlay.
+
+The local flow verifier shares a temporary asset cache across its native,
+transit and navigation-reset profiles. Each profile still has separate saves.
+The temporary directory is removed when the verifier exits.

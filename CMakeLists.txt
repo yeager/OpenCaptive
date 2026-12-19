@@ -482,6 +482,8 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_captive_gm_image.py)
     add_test(NAME captive_landing_audit
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_audit_captive_landings.py)
+    add_test(NAME captive_local_flow_environment
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_captive_local_flow_environment.py)
     add_test(NAME captive_step_probe
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_captive_step_probe.py
                 $<TARGET_FILE:captive_step_fingerprint>)
