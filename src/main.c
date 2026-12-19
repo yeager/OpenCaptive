@@ -4349,7 +4349,7 @@ static bool captive_replay_setup_wait(GameState *walk, CaptiveDungeonBridge *bri
     if (!walk || !bridge || !actors || !captive_runtime_module ||
         scratch >= captive_runtime_module_size || ticks > 256u) return false;
     for (unsigned i = 0u; i < ticks; ++i) {
-        CaptiveDungeonRuntimeStep event;
+        CaptiveDungeonRuntimeStep event = {0};
         uint16_t frame;
         bool failed;
         CaptiveDungeonBridgeResult result = captive_native_transition_tick(walk, bridge, actors,
@@ -6934,9 +6934,8 @@ static bool captive_check_replan(const GameState *walk, const CreatureList *acto
 
 /* Exercise a sustained walk in the generated interior with the live tick
  * bridge. Select a reachable waypoint without changing the map or party. */
-static bool captive_check_interior_walk(const GameState *gs, const CreatureList *actors,
-                                       const PuzzleList *level_puzzles,
-                                       GameState *end, CreatureList *end_actors) {
+static bool captive_check_interior_walk_impl(const GameState *gs, const CreatureList *actors,
+    const PuzzleList *level_puzzles, GameState *end, CreatureList *end_actors, bool allow_wait) {
     if (!gs || !actors || !level_puzzles) return false;
     if (getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT"))
         fprintf(stderr, "Interior start (%d,%d) code=%u flags=%u underlay=%u\n",
@@ -7002,6 +7001,43 @@ static bool captive_check_interior_walk(const GameState *gs, const CreatureList 
         goal = fallback_goal;
     }
     if (goal < 0) {
+        /* A generated landing can initially be surrounded by cells that a
+         * live scan will change. Wait on a copy before declaring it isolated. */
+        if (allow_wait) {
+            GameState *waited = malloc(sizeof(*waited));
+            CreatureList *moving = malloc(sizeof(*moving));
+            CaptiveDungeonBridge *bridge = calloc(1u, sizeof(*bridge));
+            if (!waited || !moving || !bridge) {
+                free(waited); free(moving); free(bridge);
+                return false;
+            }
+            *waited = *gs;
+            *moving = *actors;
+            static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+            bool available = false;
+            unsigned ticks = 0u;
+            while (!available && ticks < 256u &&
+                   captive_replay_setup_wait(waited, bridge, moving, 1u)) {
+                ++ticks;
+                for (unsigned d = 0u; d < 4u; ++d) {
+                    int x = waited->party_x + dx[d], y = waited->party_y + dy[d];
+                    if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
+                        (x == waited->captive_setup_x && y == waited->captive_setup_y) ||
+                        combat_cell_occupied(moving, 0, x, y)) continue;
+                    int ex, ey;
+                    game_state_captive_step_endpoint(waited, x, y, &ex, &ey);
+                    if ((ex == waited->captive_setup_x && ey == waited->captive_setup_y) ||
+                        combat_cell_occupied(moving, 0, ex, ey)) continue;
+                    if (game_state_can_move_party(waited, dx[d], dy[d])) available = true;
+                }
+            }
+            if (ticks) printf("Native point %u initial interior waited %u ticks, available=%u\n",
+                              gs->captive_route_index, ticks, (unsigned)available);
+            bool ok = available && captive_check_interior_walk_impl(waited, moving,
+                level_puzzles, end, end_actors, false);
+            free(waited); free(moving); free(bridge);
+            if (available) return ok;
+        }
         fprintf(stderr, "Native interior walk has no suitable waypoint from (%d,%d), "
                 "max distance=%u power=%u\n", gs->party_x, gs->party_y, max_reachable,
                 game_state_captive_party_has_power(gs) ? 1u : 0u);
@@ -7117,6 +7153,11 @@ static bool captive_check_interior_walk(const GameState *gs, const CreatureList 
     if (wait_ticks) printf("Native interior walk waited %u ticks\n", wait_ticks);
     free(walk); free(moving); free(bridge);
     return ok;
+}
+
+static bool captive_check_interior_walk(const GameState *gs, const CreatureList *actors,
+    const PuzzleList *level_puzzles, GameState *end, CreatureList *end_actors) {
+    return captive_check_interior_walk_impl(gs, actors, level_puzzles, end, end_actors, true);
 }
 
 static bool captive_check_phase_three_edge(const GameState *gs,

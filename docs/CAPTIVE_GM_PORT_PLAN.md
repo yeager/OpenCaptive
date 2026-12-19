@@ -2607,3 +2607,16 @@ subsequent walked return establishes a successful round trip. When the
 initial return corridor is closed, the live check advances up to 256 ticks
 and replans. Seed 2 route 30 now completes the return after seven ticks of
 waiting, with save checks on each walked step.
+
+### Initially isolated interior checkpoints
+
+The live interior audit now advances up to 256 ordinary ticks when no
+interior waypoint is initially reachable. It resumes only after a legal,
+unoccupied adjacent step is available. The tick may instead stop on an
+unsupported placement event. The wait does not create or alter passages.
+
+A full audit of seeds 0, 2, 22 and 73 covered 600 routes. Of the 40 routes
+with landing markers, 26 passed the complete walked return check. Six stopped
+in the interior, six failed the return walk, and two stopped on a placement
+pass during setup or interior walking. These are audit outcomes, and do not
+establish full playability for the remaining routes.
