@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Compare native movement classification with local CAPPO in Unicorn.
 
-Only direct cell statuses are checked. Record-dependent cells and the separate
-player marker-bit gate require runtime state and are outside this comparison.
-No executable or memory image is written.
+Direct cell statuses and the dungeon caller's handling of them are checked
+separately. Record-dependent cells require separate checks. No executable or
+memory image is written.
 """
 import argparse
 from pathlib import Path
@@ -36,11 +36,6 @@ def main():
                        (UC_X86_REG_SS, 0x9000), (UC_X86_REG_EFLAGS, 2)):
         cpu.reg_write(reg, value)
     checked = differences = 0
-    live = list(map(int, subprocess.check_output(
-        [str(args.native_helper.resolve()), "--live-direct"], text=True).split()))
-    if len(live) != 128 * 4 * 4:
-        raise ValueError("invalid live movement result")
-    live_checked = live_differences = 0
     for code in range(128):
         # These branches consult position records rather than returning a
         # classification from the cell alone.
@@ -62,14 +57,17 @@ def main():
             blocked = bool(cpu.reg_read(UC_X86_REG_CX) & 0x8000)
             differences += blocked != bool(native[code * 4 + direction])
             checked += 1
-            for baseline in range(2):
-                for marker in range(2):
-                    index = ((code * 4 + direction) * 2 + baseline) * 2 + marker
-                    live_differences += bool(live[index]) != (blocked or bool(marker))
-                    live_checked += 1
     print(f"Direct movement cases checked={checked}, differences={differences}")
-    print(f"Live direct movement cases={live_checked}, differences={live_differences}")
-    return int(differences != 0 or live_differences != 0)
+    if differences:
+        return 1
+    # The dungeon caller accepts some negative helper statuses. Compare
+    # against the phase-aware oracle rather than the helper's sign bit.
+    import sys
+    subprocess.run([sys.executable,
+                    str(Path(__file__).with_name("verify_captive_setup_steps.py")),
+                    str(args.cappo_exe), str(args.native_helper), "--mode", "dungeon"],
+                   check=True)
+    return 0
 
 
 if __name__ == "__main__":

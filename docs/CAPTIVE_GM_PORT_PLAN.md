@@ -2470,3 +2470,9 @@ The local CAPPO player-continuation oracle now includes 26h and 27h.
 All 224 combinations of destination, direction, facing and marker matched
 the native movement result. The 26h observation above therefore has direct
 support at the player-movement boundary.
+
+The direct movement verifier now uses the dungeon-phase continuation for
+live movement checks. The previous comparison used the helper's sign bit
+alone and reported false differences for statuses accepted by the caller.
+The revised run compared 444 direct cases and 4,096 dungeon cases with zero
+differences. Record-dependent cells still require their separate checks.
