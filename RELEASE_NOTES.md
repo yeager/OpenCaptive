@@ -1,5 +1,23 @@
 # OpenCaptive Release Notes
 
+## v1.1.265 (2026-12-19)
+
+### Added
+
+- Open droid panels from a placement pause to use batteries or adjust the party.
+
+### Changed
+
+- Return to the placement pause and recheck recovery after a droid changes.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some generated dungeon routes still fail full interior and return checks.
+
 ## v1.1.264 (2026-12-19)
 
 ### Added

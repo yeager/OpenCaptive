@@ -3005,3 +3005,11 @@ indexed iris and enter its combination through the paused panel. It clears
 partial input by repeating a pressed corner. A recovery is accepted only
 after a complete tick or guarded step and a new path check. The four-seed
 sample still has 29 complete returns out of 40 marked routes.
+
+### Droid panels during a placement stop
+
+F1–F4 or the DROIDS control opens the existing droid panel while the
+simulation remains paused. Escape returns to the placement pause. Changes
+to droids or party order trigger a fresh recovery preview. Opening and
+closing an unchanged panel does not enable a retry. The native flow checks
+the paused clock, battery input and return to the pause screen.

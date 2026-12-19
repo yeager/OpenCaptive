@@ -2163,6 +2163,9 @@ static bool captive_pause_retry_checked;
 static unsigned captive_pause_retry_mask;
 static bool captive_pause_background_pending;
 static bool captive_pause_iris_open;
+static bool captive_pause_inventory_open;
+static Droid captive_pause_inventory_droids[4];
+static uint8_t captive_pause_inventory_order[4];
 static int captive_pause_iris_x, captive_pause_iris_y;
 static int pause_cursor;
 enum { CAPTIVE_PAUSE_PLACEMENT = UINT16_MAX, CAPTIVE_PAUSE_RUNTIME_FAILURE = UINT16_MAX - 1u };
@@ -2170,6 +2173,7 @@ enum { CAPTIVE_PAUSE_PLACEMENT = UINT16_MAX, CAPTIVE_PAUSE_RUNTIME_FAILURE = UIN
 /* A failed runtime transition cannot safely be resumed by dismissing pause. */
 static void captive_stop_runtime_at(uint16_t position) {
     captive_pause_iris_open = false;
+    captive_pause_inventory_open = false;
     captive_pause_background_pending = false;
     captive_event_pause = true;
     captive_event_pause_position = position;
@@ -2615,6 +2619,32 @@ static void captive_refresh_placement_retry(GameState *gs, const CreatureList *a
         directions |= 1u << (unsigned)gs->party_dir;
     captive_pause_retry_checked = checked;
     captive_pause_retry_mask = directions;
+}
+
+static bool captive_open_paused_inventory(GameState *gs, int slot) {
+    if (!gs || gs->mode != STATE_PAUSE || !gs->paused || !captive_placement_pause())
+        return false;
+    int record = droid_ui_party_record(gs, slot);
+    if (record < 0) return false;
+    gs->selected_droid = record;
+    memcpy(captive_pause_inventory_droids, gs->droids, sizeof(gs->droids));
+    memcpy(captive_pause_inventory_order, gs->captive_party_order, sizeof(gs->captive_party_order));
+    droid_ui_init(&droid_ui, record);
+    captive_pause_inventory_open = true;
+    gs->mode = STATE_INVENTORY;
+    return true;
+}
+
+static void captive_close_paused_inventory(GameState *gs, const CreatureList *actors) {
+    captive_pause_inventory_open = false;
+    gs->mode = STATE_PAUSE;
+    gs->paused = true;
+    if (memcmp(captive_pause_inventory_droids, gs->droids, sizeof(gs->droids)) ||
+        memcmp(captive_pause_inventory_order, gs->captive_party_order, sizeof(gs->captive_party_order))) {
+        captive_pause_placement_adjusted = true;
+        captive_pause_background_pending = true;
+        captive_refresh_placement_retry(gs, actors);
+    }
 }
 
 static bool captive_select_paused_party_slot(GameState *gs, const CreatureList *actors, int slot) {
@@ -3778,7 +3808,7 @@ static bool captive_native_dungeon_present(const GameState *gs) {
 }
 
 static bool captive_open_probe_holomap(GameState *gs, DroidUIState *ui) {
-    if (!gs || !ui || ui->probe_droid < 0 ||
+    if (!gs || !ui || captive_pause_inventory_open || ui->probe_droid < 0 ||
         (!ui->return_to_holomap && !captive_native_dungeon_present(gs))) return false;
     bool from_dungeon = !ui->return_to_holomap;
     if (from_dungeon && (!captive_holamap.navigation_points_valid ||
@@ -4560,6 +4590,7 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
 static void captive_reset_session_presentation(void) {
     captive_close_computer(NULL);
     captive_pause_iris_open = false;
+    captive_pause_inventory_open = false;
     memset(&captive_password_dialog, 0, sizeof(captive_password_dialog));
     /* Input repeats and pause diagnostics belong to the previous session. */
     ++captive_input_reset_generation;
@@ -13794,6 +13825,8 @@ int main(int argc, char *argv[]) {
     uint64_t captive_flow_cancel_generation = 0u;
     uint64_t captive_flow_help_generation = 0u;
     uint32_t captive_flow_popup_tick = 0u;
+    Droid captive_flow_saved_droid = {0};
+    int captive_flow_saved_droid_index = -1;
     uint32_t captive_flow_resume_tick = 0u;
     uint64_t captive_flow_resume_ms = 0u;
     uint64_t captive_flow_move_attempt_ms = 0u;
@@ -16078,6 +16111,59 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 164u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 164u) {
+                captive_flow_popup_tick = gs.tick;
+                captive_flow_check_cancel_start_ms = SDL_GetTicks();
+                const SDL_Keycode keys[] = {SDLK_F1};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 902u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 902u &&
+                       SDL_GetTicks() - captive_flow_check_cancel_start_ms >= 250u) {
+                bool ok = gs.mode == STATE_INVENTORY && gs.paused &&
+                    captive_pause_inventory_open && gs.tick == captive_flow_popup_tick;
+                if (ok) {
+                    captive_flow_saved_droid_index = gs.selected_droid;
+                    Droid *droid = &gs.droids[gs.selected_droid];
+                    captive_flow_saved_droid = *droid;
+                    droid->energy_max = 100;
+                    droid->energy = 25;
+                    droid->items[0] = 8u;
+                }
+                if (!ok) {
+                    fprintf(stderr, "Paused droid charging failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_TAB, SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 2u);
+                if (pushed) captive_flow_check_stage = 905u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 905u) {
+                if (captive_flow_saved_droid_index < 0 ||
+                    gs.droids[captive_flow_saved_droid_index].energy <= 25 ||
+                    gs.droids[captive_flow_saved_droid_index].items[0] != 0u ||
+                    gs.tick != captive_flow_popup_tick) {
+                    fprintf(stderr, "Paused battery input failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 903u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 903u) {
+                if (gs.mode != STATE_PAUSE || !gs.paused || captive_pause_inventory_open ||
+                    !captive_placement_pause() || gs.tick != captive_flow_popup_tick ||
+                    !captive_pause_placement_adjusted) {
+                    fprintf(stderr, "Paused droid panel did not return to placement pause\n");
+                    running = false; exit_status = 1; break;
+                }
+                gs.droids[captive_flow_saved_droid_index] = captive_flow_saved_droid;
+                captive_pause_placement_adjusted = false;
+                captive_pause_retry_checked = false;
+                captive_pause_retry_mask = 0u;
+                captive_pause_background_pending = false;
+                captive_flow_check_stage = 904u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 904u) {
                 if (!captive_check_paused_iris(&gs, &creatures)) {
                     fprintf(stderr, "Paused iris input differs from ordinary input\n");
                     running = false; exit_status = 1; break;
@@ -18813,6 +18899,10 @@ int main(int argc, char *argv[]) {
                                         droid_ui.chip_slot = -1;
                                         break;
                                     }
+                                    if (captive_pause_inventory_open) {
+                                        captive_close_paused_inventory(&gs, &creatures);
+                                        break;
+                                    }
                                     gs.mode = droid_ui.return_to_holomap ? STATE_HOLAMAP : STATE_GAME;
                                     break;
                                 case SDLK_H:
@@ -19507,6 +19597,10 @@ int main(int argc, char *argv[]) {
                         float canvas_x, my;
                         if (!window_to_canvas(&renderer, event.button.x, event.button.y, &canvas_x, &my))
                             break;
+                        if (captive_placement_pause() && canvas_x < 56 && my >= 76 && my < 92) {
+                            (void)captive_open_paused_inventory(&gs, 0);
+                            break;
+                        }
                         int party_slot = captive_pause_party_slot_at_point(canvas_x, my, renderer.canvas_width);
                         if (party_slot >= 0) {
                             captive_select_paused_party_slot(&gs, &creatures, party_slot);
@@ -19541,6 +19635,11 @@ int main(int argc, char *argv[]) {
                             goto pause_activate;
                         }
                     } else if (event.type == SDL_EVENT_KEY_DOWN) {
+                        if (captive_placement_pause() && !event.key.repeat &&
+                            event.key.key >= SDLK_F1 && event.key.key <= SDLK_F4) {
+                            (void)captive_open_paused_inventory(&gs, (int)(event.key.key - SDLK_F1));
+                            break;
+                        }
                         if (captive_placement_pause() && !event.key.repeat && event.key.key == SDLK_R) {
                             if (!captive_run_paused_recovery(&gs, &creatures, &automap_state))
                                 captive_show_notice(_("No verified recovery available."), 0xFFFFFF44);
@@ -20988,6 +21087,7 @@ int main(int argc, char *argv[]) {
                 if (captive_placement_pause()) {
                     int y = captive_pause_row_y(&gs, 0) + 1;
                     draw_simple_text(framebuffer, pw, ph, 8, y, _("< TURN"), 0xFFFFFF44, 1);
+                    draw_simple_text(framebuffer, pw, ph, 8, 80, _("DROIDS"), 0xFFFFFF44, 1);
                     draw_simple_text(framebuffer, pw, ph, pw - 44, y, _("TURN >"), 0xFFFFFF44, 1);
                     draw_simple_text(framebuffer, pw, ph, 8, 99, _("FWD"), 0xFFFFFF44, 1);
                     draw_simple_text(framebuffer, pw, ph, 8, 117, _("BACK"), 0xFFFFFF44, 1);
@@ -21026,7 +21126,7 @@ int main(int argc, char *argv[]) {
                                   captive_event_pause ? _("LOAD A SAVE OR ABANDON")
                                                       : _("ESC: RESUME  F6: SLOT"), 0xFFAAAAAA, 1);
                     draw_centered(framebuffer, pw, ph, ph - 15,
-                                  captive_placement_pause() ? _("R: RECOVER  1-4: SWAP  F5: SAVE  F9: LOAD") :
+                                  captive_placement_pause() ? _("R: RECOVER  F1-F4: DROIDS  F5/F9: DISK") :
                                   _("F5: SAVE  F9: LOAD"), 0xFFAAAAAA, 1);
                 } else draw_centered(framebuffer, pw, ph, ph - 20,
                                      _("ESC: RESUME"), 0xFF666666, 1);
