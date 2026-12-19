@@ -2693,6 +2693,38 @@ static bool captive_preview_placement_step(const GameState *gs, const CreatureLi
     return ok;
 }
 
+/* A door can be opened while the placement tick is stopped. Accept the
+ * interaction only if a complete tick or a guarded recovery step can follow. */
+static bool captive_open_paused_placement_door(GameState *gs, const CreatureList *actors) {
+    if (!gs || !actors || gs->mode != STATE_PAUSE || !gs->paused ||
+        !captive_placement_pause()) return false;
+    GameState *probe = malloc(sizeof(*probe));
+    if (!probe) return false;
+    *probe = *gs;
+    bool opened = game_state_captive_open_door(probe);
+    bool resume = opened && captive_preview_placement_tick(probe, actors,
+        captive_dungeon_bridge, NULL);
+    bool step = false;
+    static const SDL_Keycode keys[] = {SDLK_W, SDLK_S, SDLK_Q, SDLK_E};
+    for (unsigned i = 0u; opened && !resume && !step && i < 4u; ++i)
+        step = captive_preview_placement_step(probe, actors, captive_dungeon_bridge, keys[i]);
+    free(probe);
+    if ((!resume && !step) || !game_state_captive_open_door(gs)) return false;
+    if (resume) {
+        gs->mode = STATE_GAME;
+        gs->paused = false;
+        captive_stop_runtime_at(0u);
+        captive_event_pause = false;
+        captive_reanchor_modal_clocks(SDL_GetTicks());
+    } else {
+        /* The door is open, but the party still needs to take a step. */
+        captive_pause_placement_turned = true;
+        captive_pause_retry_checked = false;
+        captive_pause_retry_mask = 0u;
+    }
+    return true;
+}
+
 /* Report which recovery inputs would pass the complete-tick preview.
  * This is diagnostic only and never advances the audited walk. */
 static void captive_trace_placement_controls(const GameState *gs, const CreatureList *actors,
@@ -14528,6 +14560,30 @@ int main(int argc, char *argv[]) {
                     captive_pause_placement_reason = CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER;
                 }
                 if (turn_ok) {
+                    /* A synthetic adjacent door must use the native opening
+                     * path on a disposable paused session. */
+                    *turned = gs;
+                    static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+                    unsigned d = (unsigned)turned->party_dir;
+                    int x = d < 4u ? turned->party_x + dx[d] : -1;
+                    int y = d < 4u ? turned->party_y + dy[d] : -1;
+                    turn_ok = x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT;
+                    if (turn_ok) {
+                        MapCell *door = &turned->levels[turned->current_level].cells[y][x];
+                        door->type = CELL_DOOR;
+                        door->gm_source_type = 0x22u;
+                        door->captive_code = (uint8_t)(0x10u | captive_raw_direction(turned->party_dir));
+                        door->flags &= 0x7fu;
+                        turned->captive_runtime.return_clock.phase = 0u;
+                        turn_ok = captive_open_paused_placement_door(turned, &creatures) &&
+                            door->type == CELL_FLOOR;
+                        captive_event_pause = true;
+                        captive_event_pause_position = CAPTIVE_PAUSE_PLACEMENT;
+                        captive_pause_placement_offset = 24u;
+                        captive_pause_placement_reason = CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER;
+                    }
+                }
+                if (turn_ok) {
                     /* A non-marker placement reason must expose the same
                      * controls, while still requiring a successful preview. */
                     captive_pause_placement_reason = CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT;
@@ -17722,6 +17778,11 @@ int main(int argc, char *argv[]) {
                                 captive_show_notice(_("Step unavailable. Turn or load a save."), 0xFFFFFF44);
                             break;
                         }
+                        if (captive_placement_pause() && canvas_x < 56 && my >= 135 && my < 153) {
+                            if (!captive_open_paused_placement_door(&gs, &creatures))
+                                captive_show_notice(_("No door recovery available."), 0xFFFFFF44);
+                            break;
+                        }
                         int turn = captive_pause_turn_at_point(&gs, canvas_x, my, renderer.canvas_width);
                         if (turn) {
                             captive_turn_paused_placement(&gs, turn);
@@ -17733,6 +17794,12 @@ int main(int argc, char *argv[]) {
                             goto pause_activate;
                         }
                     } else if (event.type == SDL_EVENT_KEY_DOWN) {
+                        if (captive_placement_pause() && !event.key.repeat &&
+                            event.key.key == SDLK_F) {
+                            if (!captive_open_paused_placement_door(&gs, &creatures))
+                                captive_show_notice(_("No door recovery available."), 0xFFFFFF44);
+                            break;
+                        }
                         if (captive_placement_pause() && !event.key.repeat &&
                             (event.key.key == SDLK_W || event.key.key == SDLK_S ||
                              event.key.key == SDLK_Q || event.key.key == SDLK_E)) {
@@ -19145,6 +19212,7 @@ int main(int argc, char *argv[]) {
                     draw_simple_text(framebuffer, pw, ph, pw - 44, y, _("TURN >"), 0xFFFFFF44, 1);
                     draw_simple_text(framebuffer, pw, ph, 8, 99, _("FWD"), 0xFFFFFF44, 1);
                     draw_simple_text(framebuffer, pw, ph, 8, 117, _("BACK"), 0xFFFFFF44, 1);
+                    draw_simple_text(framebuffer, pw, ph, 8, 140, _("OPEN"), 0xFFFFFF44, 1);
                     draw_simple_text(framebuffer, pw, ph, pw - 48, 99, _("LEFT"), 0xFFFFFF44, 1);
                     draw_simple_text(framebuffer, pw, ph, pw - 48, 117, _("RIGHT"), 0xFFFFFF44, 1);
                 }
@@ -19167,7 +19235,7 @@ int main(int argc, char *argv[]) {
                         draw_centered(framebuffer, pw, ph, compact_pause ? 49 : 70, event_text, 0xFFFFFF44, 1);
                     }
                     draw_centered(framebuffer, pw, ph, ph - 30,
-                                  captive_placement_pause() ? _("W/S/Q/E: STEP  A/D: TURN") :
+                                  captive_placement_pause() ? _("W/S/Q/E: STEP  A/D: TURN  F: OPEN") :
                                   captive_event_pause ? _("LOAD A SAVE OR ABANDON")
                                                       : _("ESC: RESUME  F6: SLOT"), 0xFFAAAAAA, 1);
                     draw_centered(framebuffer, pw, ph, ph - 15,

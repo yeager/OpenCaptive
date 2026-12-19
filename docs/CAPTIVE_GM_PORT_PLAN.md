@@ -2805,3 +2805,9 @@ These checks do not mark the original uninterrupted walk as passed.
 For seed 73, route 112, S passed the input and tick check while no turn
 resolved the stop. This verifies one recovery step, not the remainder of
 the route after that step.
+
+During placement recovery, F or the OPEN control can open the door directly
+ahead. The native door interaction is accepted only when a complete tick or
+a guarded step and tick can follow on a copy. If a step is required, the
+pause remains open with the door unlocked for that step. The native flow
+check exercises a synthetic adjacent door on a disposable session.
