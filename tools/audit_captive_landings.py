@@ -139,6 +139,44 @@ def aggregate_report(summaries):
     return "\n".join(lines)
 
 
+def parse_walk_diagnostics(lines):
+    """Summarize live walk failures without retaining map bytes or records."""
+    detail = {}
+    for line in lines:
+        match = re.fullmatch(
+            r"Native interior walk has no suitable waypoint from \((\d+),(\d+)\), "
+            r"max distance=(\d+) power=([01])", line)
+        if match:
+            detail["interior_start"] = {
+                "position": [int(match[1]), int(match[2])],
+                "max_distance": int(match[3]), "powered": bool(int(match[4])),
+            }
+        match = re.fullmatch(
+            r"Native interior neighbor: direction=(\d+) code=\d+ flags=\d+ "
+            r"type=\d+ movable=([01]) occupied=([01])", line)
+        if match and "interior_start" in detail:
+            detail["interior_start"].setdefault("neighbors", {})[match[1]] = {
+                "movable": bool(int(match[2])), "occupied": bool(int(match[3])),
+            }
+        match = re.fullmatch(
+            r"Native point (\d+) initial interior waited (\d+) ticks, available=([01])", line)
+        if match:
+            detail["initial_wait"] = {"ticks": int(match[2]), "available": bool(int(match[3]))}
+        match = re.fullmatch(
+            r"Native interior walk stopped at \((\d+),(\d+)\), goal=\((\d+),(\d+)\), "
+            r"steps=(\d+) attempts=(\d+)", line)
+        if match:
+            detail["interior_stop"] = {
+                "position": [int(match[1]), int(match[2])],
+                "goal": [int(match[3]), int(match[4])],
+                "steps": int(match[5]), "attempts": int(match[6]),
+            }
+        match = re.fullmatch(r"Phase-three edge round trip failed \(phase=(\d+), dirty=(\d+)\)", line)
+        if match:
+            detail["return_edge"] = {"phase": int(match[1]), "dirty": int(match[2])}
+    return detail
+
+
 def audit_seed(args, seed):
     report = []
     def emit(line):
@@ -195,6 +233,7 @@ def audit_seed(args, seed):
     occupied_goals = {}
     setup_waits = {}
     static_comparisons = {}
+    walk_diagnostics = {}
     timed_out = False
     with tempfile.TemporaryDirectory(prefix="opencaptive-route-audit-") as save_dir:
         env["HOME"] = save_dir
@@ -223,6 +262,10 @@ def audit_seed(args, seed):
                 emit(f"Route {index}: audit could not run ({type(error).__name__})")
                 return 2, report, {"seed": seed, "status": 2, "error": "audit could not run"}
             lines = run.stdout.splitlines()
+            if args.explain_setup and args.check_interior:
+                detail = parse_walk_diagnostics(lines)
+                if detail:
+                    walk_diagnostics[index] = detail
             if args.check_placement_recovery:
                 for line in lines:
                     recovery = re.fullmatch(
@@ -586,6 +629,8 @@ def audit_seed(args, seed):
         summary["placement_recovery_controls"] = placement_recovery_controls
         summary["actor_waits"] = actor_waits
         summary["occupied_goals"] = occupied_goals
+        if args.check_interior:
+            summary["walk_diagnostics"] = walk_diagnostics
     if args.compare_static_original:
         summary["static_comparisons"] = static_comparisons
     if args.check_return:

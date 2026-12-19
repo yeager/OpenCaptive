@@ -2827,3 +2827,10 @@ uninterrupted interior or reentry checkpoint.
 With seeds 0, 2, 22 and 73, this mode passed 30 of 40 marked routes through
 setup, interior and return with per-step saves. Seed 2 route 46 required
 six return recovery steps. The remaining ten routes are unresolved.
+
+The landing audit with `--check-interior --explain-setup --json` also
+reports `walk_diagnostics` for routes with an interior start failure,
+interrupted walk or failed return edge. It includes position, movement
+availability and wait counts, and excludes raw map records. A zero maximum
+distance after the initial wait indicates that no suitable interior waypoint
+was found. It does not establish that the original game has the same limit.

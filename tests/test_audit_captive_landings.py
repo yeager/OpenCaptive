@@ -16,6 +16,23 @@ COMPARE = AUDIT.__globals__['compare_static_original']
 
 
 class LandingAuditTests(unittest.TestCase):
+    def test_walk_diagnostics_exclude_raw_map_values(self):
+        parse = AUDIT.__globals__['parse_walk_diagnostics']
+        detail = parse([
+            'Native point 7 initial interior waited 256 ticks, available=0',
+            'Native interior walk has no suitable waypoint from (48,0), max distance=0 power=1',
+            'Native interior neighbor: direction=2 code=7 flags=0 type=0 movable=0 occupied=1',
+            'Native interior walk stopped at (2,1), goal=(4,1), steps=2 attempts=3',
+            'Phase-three edge round trip failed (phase=2, dirty=0)',
+        ])
+        self.assertEqual(detail['interior_start']['neighbors']['2'],
+                         {'movable': False, 'occupied': True})
+        self.assertEqual(detail['initial_wait'], {'ticks': 256, 'available': False})
+        self.assertEqual(detail['interior_stop']['goal'], [4, 1])
+        self.assertEqual(detail['return_edge'], {'phase': 2, 'dirty': 0})
+        self.assertNotIn('code', json.dumps(detail))
+        self.assertEqual(parse(['unrelated output']), {})
+
     def test_continuous_walk_requires_setup_handoff_and_interior(self):
         for setup, handoff, interior in ((True, True, True), (False, True, True),
                                          (True, False, True), (True, True, False)):
