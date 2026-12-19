@@ -3031,3 +3031,8 @@ Actor records without a map marker no longer cause false blocked notices.
 The local flow checks an unmarked linked destination and a marked entry.
 The save/load test also crosses a generated link and checks its retired
 record, destination marker and party position after loading.
+
+An explicit return request at an idle clock now leaves the pending state
+unchanged. The boundary check exercises Enter at the idle edge and separately
+checks dispatchable requests and save continuity. Map handoffs also refresh
+landing recovery state from the new map.

@@ -3403,7 +3403,16 @@ static bool captive_request_edge_recovery(GameState *gs) {
         gs->num_levels != 1 || gs->current_level != 0 ||
         !gs->captive_route_index || captive_live_session_active)
         return false;
+    uint8_t previous_dirty = gs->captive_runtime.navigation_dirty;
     if (!game_state_captive_mark_return_edge(gs)) return false;
+    /* An idle clock cannot dispatch an edge request. Report the boundary to
+     * the input handler without retaining a pending request indefinitely. */
+    if (!gs->captive_runtime.special_counter &&
+        (gs->captive_runtime.return_clock.phase < 2u ||
+         gs->captive_runtime.return_clock.phase > 4u)) {
+        gs->captive_runtime.navigation_dirty = previous_dirty;
+        return true;
+    }
     captive_edge_recovery = true;
     captive_isolated_landing = true;
     captive_isolated_orbit_available = captive_native_flight.active &&
@@ -5343,8 +5352,17 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
     }
     free(automatic);
     input.key.key = SDLK_RETURN;
-    if (probe->party_dir == DIR_NORTH) game_handle_input(probe, &input, NULL);
-    bool ok = notice_ok && automatic_ok && captive_can_recover_landing(probe) && captive_edge_recovery &&
+    if (probe->party_dir == DIR_NORTH) {
+        probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){0u, 0u};
+        probe->captive_runtime.navigation_dirty = 0u;
+        captive_edge_recovery = false;
+        game_handle_input(probe, &input, NULL);
+        notice_ok = notice_ok && !captive_edge_recovery &&
+            !probe->captive_runtime.navigation_dirty;
+        probe->captive_runtime.return_clock.phase = 2u;
+    }
+    bool requested = probe->party_dir == DIR_NORTH && captive_request_edge_recovery(probe);
+    bool ok = notice_ok && automatic_ok && requested && captive_can_recover_landing(probe) && captive_edge_recovery &&
         probe->captive_runtime.navigation_dirty == 0xffu;
     if (ok) {
         probe->captive_gm_ax ^= 1u;
@@ -9280,11 +9298,18 @@ static bool captive_check_phase_three_edge(const GameState *gs,
             bool old_edge = captive_edge_recovery;
             int old_x = captive_isolated_x, old_y = captive_isolated_y;
             uint32_t old_seed = captive_isolated_seed;
+            bool simulated_clock = walk->captive_runtime.return_clock.phase < 2u;
             SDL_Event interaction = {0};
             interaction.type = SDL_EVENT_KEY_DOWN;
             interaction.key.key = SDLK_RETURN;
             game_handle_input(walk, &interaction, NULL);
-            ok = captive_can_recover_landing(walk) && captive_edge_recovery;
+            if (simulated_clock) {
+                ok = !captive_edge_recovery && !walk->captive_runtime.navigation_dirty;
+                /* The separate reentry test still needs a dispatchable clock. */
+                walk->captive_runtime.return_clock.phase = 2u;
+                ok = ok && captive_request_edge_recovery(walk);
+            }
+            ok = ok && captive_can_recover_landing(walk) && captive_edge_recovery;
             if (ok) {
                 /* Check the actual GM reentry from the walked edge, while
                  * retaining the original checkpoint for the orbit check. */
@@ -9300,7 +9325,6 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                 bool saved_edge = captive_edge_recovery;
                 uint64_t saved_generation = captive_input_reset_generation;
                 PuzzleList reentered_puzzles = *puzzles;
-                bool simulated_clock = walk->captive_runtime.return_clock.phase < 2u;
                 printf("Native point %u walked return clock phase %u\n",
                        walk->captive_route_index,
                        (unsigned)walk->captive_runtime.return_clock.phase);
@@ -12547,9 +12571,11 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                         captive_show_notice(_("Unable to resume the dungeon. Pause to recover."), 0xFFFFFF44);
                     return;
                 }
-                captive_show_notice(gs->captive_runtime.special_counter
+                captive_show_notice(gs->captive_runtime.special_counter ||
+                    gs->captive_runtime.return_clock.phase == 1u
                     ? _("Return pending. Waiting for the current transition.")
-                    : gs->captive_runtime.return_clock.phase == 0u
+                    : gs->captive_runtime.return_clock.phase < 2u ||
+                      gs->captive_runtime.return_clock.phase > 4u
                     ? _("Open a passage before returning, or pause to recover.")
                     : _("Return point reached. Pause to recover."), 0xFFFFFF44);
                 return;
