@@ -37,7 +37,7 @@ def main():
     parser.add_argument("--check-saves", action="store_true",
                         help="verify save/load in an isolated temporary directory")
     parser.add_argument("--check-every-step", action="store_true",
-                        help="also verify save/load after every setup step and iris input")
+                        help="verify saves after each setup step, iris input and requested interior step")
     parser.add_argument("--check-setup", action="store_true",
                         help="require a live walk to each generated setup waypoint")
     parser.add_argument("--check-interior", action="store_true",
@@ -164,6 +164,7 @@ def audit_seed(args, seed):
     verified_handoffs = []
     walking_checkpoints = []
     step_save_checks = []
+    interior_step_save_checks = []
     interior_walks = []
     return_walks = []
     direct_returns = []
@@ -386,6 +387,15 @@ def audit_seed(args, seed):
                     and iris_match and int(iris_match[2]) == 4 * int(iris_match[1]))
                 if step_saves_valid:
                     step_save_checks.append(index)
+                if args.check_interior and index in interior_walks:
+                    interior_walk = next((re.fullmatch(
+                        rf"Native point {index} interior walk verified \(([1-9]\d*) steps, \d+ attempts\)", line)
+                        for line in lines if line.startswith(f"Native point {index} interior walk verified ")), None)
+                    interior_saves = next((re.fullmatch(
+                        rf"Native point {index} interior step saves verified \(([1-9]\d*) steps\)", line)
+                        for line in lines if line.startswith(f"Native point {index} interior step saves verified ")), None)
+                    if interior_walk and interior_saves and interior_walk[1] == interior_saves[1]:
+                        interior_step_save_checks.append(index)
             placement_pass = any(line.startswith(("Pending placement pass at ring offset ",
                                                     "Native live event: placement=1 "))
                                  for line in lines)
@@ -445,6 +455,9 @@ def audit_seed(args, seed):
                     reason = "per-step save continuity not verified"
                 if args.check_interior and reason == "passed" and index in setup_walks and index not in interior_walks:
                     reason = "live interior walk not verified"
+                if (args.check_every_step and args.check_interior and reason == "passed"
+                        and index in interior_walks and index not in interior_step_save_checks):
+                    reason = "interior per-step save continuity not verified"
                 if args.check_return and reason == "passed" and index in setup_walks:
                     if index not in return_walks and index not in direct_returns:
                         reason = "live return not verified"
@@ -516,6 +529,8 @@ def audit_seed(args, seed):
         summary["placement_reasons"] = placement_reasons
     if args.check_every_step:
         summary["step_save_checks"] = step_save_checks
+        if args.check_interior:
+            summary["interior_step_save_checks"] = interior_step_save_checks
     if args.check_interior:
         summary["live_interior"] = interior_walks
         continuous = set(setup_walks) & set(verified_handoffs) & set(interior_walks)

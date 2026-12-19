@@ -4333,3 +4333,8 @@ classifier and reject a marked underlay.
 The local flow verifier shares a temporary asset cache across its native,
 transit and navigation-reset profiles. Each profile still has separate saves.
 The temporary directory is removed when the verifier exits.
+
+With `--check-every-step --check-interior`, the landing audit also saves
+and reloads after each successful interior movement. The reported count must
+match the interior walk length. Return-walk steps remain covered by the
+separate return and edge checkpoint checks.

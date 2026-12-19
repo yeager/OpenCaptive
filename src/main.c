@@ -4274,6 +4274,7 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
 static bool captive_check_phase_three_edge(const GameState *gs,
     const CreatureList *actors, const PuzzleList *puzzles);
 static bool captive_check_interior_walk(const GameState *gs, const CreatureList *actors,
+                                       const PuzzleList *level_puzzles,
                                        GameState *end, CreatureList *end_actors);
 
 /* Report potential selector matches without assuming the live status of
@@ -4951,7 +4952,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                    boundary_recovered ? "passed" : "failed");
         }
         if (ok && getenv("OPEN_CAPTIVE_VERIFY_INTERIOR_WALK")) {
-            ok = captive_check_interior_walk(walk, &creatures, walk, &creatures);
+            ok = captive_check_interior_walk(walk, &creatures, &puzzles, walk, &creatures);
             if (!ok) fprintf(stderr, "Native point %u interior walk failed\n", gs->captive_route_index);
         }
     }
@@ -6883,8 +6884,9 @@ static bool captive_check_replan(const GameState *walk, const CreatureList *acto
 /* Exercise a sustained walk in the generated interior with the live tick
  * bridge. Select a reachable waypoint without changing the map or party. */
 static bool captive_check_interior_walk(const GameState *gs, const CreatureList *actors,
+                                       const PuzzleList *level_puzzles,
                                        GameState *end, CreatureList *end_actors) {
-    if (!gs || !actors) return false;
+    if (!gs || !actors || !level_puzzles) return false;
     if (getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT"))
         fprintf(stderr, "Interior start (%d,%d) code=%u flags=%u underlay=%u\n",
                 gs->party_x, gs->party_y,
@@ -6934,7 +6936,13 @@ static bool captive_check_interior_walk(const GameState *gs, const CreatureList 
     }
     *walk = *gs;
     *moving = *actors;
-    unsigned steps = 0u, attempts = 0u, wait_ticks = 0u;
+    unsigned steps = 0u, attempts = 0u, wait_ticks = 0u, step_saves = 0u;
+    bool every_step_save = getenv("OPEN_CAPTIVE_VERIFY_EVERY_STEP_SAVE") != NULL;
+    const char *save_dir = getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR");
+    if (every_step_save && (!save_dir || !save_dir[0])) {
+        free(walk); free(moving); free(bridge);
+        return false;
+    }
     bool ok = captive_check_replan(walk, moving, goal, path, &length, false);
     while (walk->party_y * MAP_WIDTH + walk->party_x != goal && attempts++ < 128u) {
         if (!ok) break;
@@ -6987,11 +6995,24 @@ static bool captive_check_interior_walk(const GameState *gs, const CreatureList 
         }
         --length;
         ++steps;
+        if (every_step_save) {
+            if (!captive_route_check_save_roundtrip(walk, moving, level_puzzles,
+                                                    gs->captive_route_index)) {
+                fprintf(stderr, "Native point %u interior step %u save failed\n",
+                        gs->captive_route_index, steps);
+                ok = false;
+                break;
+            }
+            ++step_saves;
+        }
     }
     ok = ok && walk->party_y * MAP_WIDTH + walk->party_x == goal;
     if (ok) {
         printf("Native point %u interior walk verified (%u steps, %u attempts)\n",
                gs->captive_route_index, steps, attempts);
+        if (every_step_save)
+            printf("Native point %u interior step saves verified (%u steps)\n",
+                   gs->captive_route_index, step_saves);
         if (getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT"))
             fprintf(stderr, "Interior end (%d,%d) return flags=%u underlay=%u\n",
                     walk->party_x, walk->party_y,
