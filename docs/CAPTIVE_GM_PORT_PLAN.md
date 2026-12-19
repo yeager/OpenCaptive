@@ -3021,3 +3021,7 @@ partial sequence through a repeated button. Tests cover all 24 indices and
 all encoded locked states. Local exhaustive CAPPO movement comparisons on
 setup and dungeon fixtures each checked 131,072 cases with no differences.
 The full interior and return audit remains incomplete.
+
+Placement recovery can now try an adjacent indexed iris through the paused
+panel controls. It previews the stopped tick or a guarded step before
+committing the input. The route audit still reports unresolved paths.

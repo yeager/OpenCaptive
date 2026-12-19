@@ -3214,6 +3214,55 @@ static bool captive_recover_placement_swap_step(GameState *gs,
     return found;
 }
 
+/* Try an adjacent iris using the same paused controls as the player. Commit
+ * only when the stopped tick or a guarded step can complete afterward. */
+static bool captive_recover_placement_iris(GameState *gs, const CreatureList *actors,
+                                            Automap *map) {
+    if (!gs || !actors || gs->mode != STATE_PAUSE || !gs->paused ||
+        !captive_placement_pause() || gs->current_level < 0 ||
+        gs->current_level >= gs->num_levels || gs->current_level >= MAX_LEVELS)
+        return false;
+    GameState *probe = malloc(sizeof(*probe));
+    if (!probe) return false;
+    static const int turns[] = {0, 1, -1, 2};
+    static const SDL_Keycode keys[] = {SDLK_W, SDLK_S, SDLK_Q, SDLK_E};
+    bool found = false;
+    int turn = 0;
+    SDL_Keycode step = SDLK_UNKNOWN;
+    uint8_t corners[5];
+    unsigned count = 0u;
+    for (unsigned t = 0u; t < 4u && !found; ++t) {
+        *probe = *gs;
+        if (!game_state_turn_party(probe, turns[t])) continue;
+        static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+        int x = probe->party_x + dx[probe->party_dir];
+        int y = probe->party_y + dy[probe->party_dir];
+        if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
+        MapCell *cell = &probe->levels[probe->current_level].cells[y][x];
+        if (!captive_iris_input_sequence(cell, corners, &count)) continue;
+        for (unsigned i = 0u; i < count; ++i) (void)captive_iris_press_at(probe, x, y, corners[i]);
+        if (!captive_iris_is_open(cell->type)) continue;
+        found = captive_preview_placement_tick(probe, actors, captive_dungeon_bridge, NULL);
+        step = SDLK_UNKNOWN;
+        for (unsigned k = 0u; !found && !gs->move_cooldown && k < 4u; ++k) {
+            if (captive_preview_placement_step(probe, actors, captive_dungeon_bridge, keys[k])) {
+                found = true;
+                step = keys[k];
+            }
+        }
+        if (found) turn = turns[t];
+    }
+    free(probe);
+    if (!found) return false;
+    unsigned n = turn == 2 ? 2u : turn != 0 ? 1u : 0u;
+    for (unsigned i = 0u; i < n; ++i) captive_turn_paused_placement(gs, turn < 0 ? -1 : 1);
+    if (!captive_open_paused_iris(gs)) return false;
+    for (unsigned i = 0u; i < count; ++i) captive_press_paused_iris(gs, actors, corners[i]);
+    if (captive_pause_iris_open) return false;
+    if (step != SDLK_UNKNOWN) return captive_step_paused_placement(gs, actors, map, step);
+    return captive_retry_placement_pause(gs, actors);
+}
+
 /* R may also take one normal movement step when turns and swaps cannot
  * unblock the tick. The guarded step performs its own complete-tick preview. */
 static bool captive_run_paused_recovery(GameState *gs, const CreatureList *actors, Automap *map) {
@@ -3233,7 +3282,8 @@ static bool captive_run_paused_recovery(GameState *gs, const CreatureList *actor
         if (captive_step_paused_placement(gs, actors, map, keys[i])) return true;
     if (captive_recover_placement_swap_step(gs, actors, map)) return true;
     int turn = 0;
-    if (!captive_find_paused_door_recovery(gs, actors, &turn)) return false;
+    if (!captive_find_paused_door_recovery(gs, actors, &turn))
+        return captive_recover_placement_iris(gs, actors, map);
     int direction = turn < 0 ? -1 : 1;
     unsigned count = turn == 2 ? 2u : turn != 0 ? 1u : 0u;
     for (unsigned i = 0u; i < count; ++i) captive_turn_paused_placement(gs, direction);
@@ -8383,6 +8433,8 @@ static bool captive_audit_recover_adjustment(GameState *walk, CreatureList *acto
         creatures = *moving;
         recovered = captive_recover_placement_swap_step(probe, moving, NULL);
         if (!recovered)
+            recovered = captive_recover_placement_iris(probe, moving, NULL);
+        if (!recovered)
             recovered = captive_audit_open_paused_iris(probe, moving);
         creatures = saved_actors;
         puzzles = saved_puzzles;
@@ -10187,18 +10239,20 @@ static bool captive_native_additional_route_check(
         bool ok;
         if (door) ok = game_state_captive_open_door(opened);
         else {
-            unsigned iris = opened->levels[0].cells[y][x].captive_iris_index - 1u;
-            uint16_t record = (uint16_t)(((iris & 15u) << 12u) | (iris >> 4u));
-            uint8_t sequence[4];
-            ok = captive_iris_sequence_from_record(record, sequence);
-            for (unsigned i = 0u; ok && i < 4u; ++i) {
+            MapCell *panel = &opened->levels[0].cells[y][x];
+            bool reset = panel->type >= CELL_IRIS_INVALID_1 && panel->type <= CELL_IRIS_INVALID_14;
+            uint8_t corners[5];
+            unsigned count = 0u;
+            ok = captive_iris_input_sequence(panel, corners, &count);
+            for (unsigned i = 0u; ok && i < count; ++i) {
                 int canvas_x, canvas_y;
                 bool accepted = false;
-                ok = captive_iris_canvas_point(opened, x, y, sequence[i], &canvas_x, &canvas_y) &&
-                    captive_native_iris_click(opened, canvas_x, canvas_y, x, y, sequence[i],
-                                              &accepted) && accepted;
+                ok = captive_iris_canvas_point(opened, x, y, corners[i], &canvas_x, &canvas_y) &&
+                    captive_native_iris_click(opened, canvas_x, canvas_y, x, y, corners[i],
+                                              &accepted) &&
+                    (accepted || (reset && i == 0u && panel->type == CELL_IRIS_LOCKED_0));
                 if (!ok) fprintf(stderr, "Landing iris click failed: direction=%u "
-                    "target=(%d,%d) press=%u corner=%u\n", d, x, y, i, sequence[i]);
+                    "target=(%d,%d) press=%u corner=%u\n", d, x, y, i, corners[i]);
             }
         }
         if (ok && !door && !game_state_can_move_party(opened, dx[d], dy[d])) {

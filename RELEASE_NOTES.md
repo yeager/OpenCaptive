@@ -1,5 +1,23 @@
 # OpenCaptive Release Notes
 
+## v1.1.267 (2026-12-19)
+
+### Added
+
+- Placement recovery can try adjacent iris panels using the paused controls.
+
+### Changed
+
+- Landing passage checks resume partial iris input.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some generated interior and return routes remain unverified.
+
 ## v1.1.266 (2026-12-19)
 
 ### Added
