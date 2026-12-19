@@ -2763,3 +2763,12 @@ The pause screen provides forward, backward and lateral step controls at its
 edges. Pointer input uses the same preview and movement handler as W/S/Q/E.
 The local flow check verifies all four hit regions and rejects the center
 region. Physical touch-device testing remains outstanding.
+
+Interior audit passage planning now includes doors and indexed irises that
+can be opened through the native interaction paths. The walk performs the
+interaction before stepping and advances iris animation through the live
+bridge. Successful walks report the number of openings when any were used.
+For example, seed 22 route 94 now completes the interior and return checks
+with per-step saves. This does not establish that every generated landing
+has a traversable interior. Sealed boundaries and pending placement events
+remain audit failures.

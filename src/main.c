@@ -7237,7 +7237,7 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
     if (getenv("OPEN_CAPTIVE_VERIFY_RETURN_WALK") && !return_probe) return false;
     if (return_probe) *return_probe = *gs;
     for (int candidate = 0; candidate < MAP_WIDTH * MAP_HEIGHT; ++candidate) {
-        bool reachable = captive_check_replan(gs, actors, candidate, path, &length, false);
+        bool reachable = captive_check_replan(gs, actors, candidate, path, &length, true);
         for (unsigned j = 0u; reachable && j < length; ++j)
             if (path[j] == gs->captive_setup_y * MAP_WIDTH + gs->captive_setup_x)
                 reachable = false;
@@ -7261,7 +7261,7 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
             reachable = reachable &&
                 return_probe->party_y * MAP_WIDTH + return_probe->party_x == candidate &&
                 captive_check_replan(return_probe, actors, gs->captive_return_target,
-                                     path, &return_length, false);
+                                     path, &return_length, true);
         }
         /* Small generated components can have fewer than eight steps.
          * Exercise their longest available path and report its length. */
@@ -7343,26 +7343,29 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
     }
     *walk = *gs;
     *moving = *actors;
-    unsigned steps = 0u, attempts = 0u, wait_ticks = 0u, step_saves = 0u;
+    unsigned steps = 0u, attempts = 0u, wait_ticks = 0u, step_saves = 0u, openings = 0u;
     bool every_step_save = getenv("OPEN_CAPTIVE_VERIFY_EVERY_STEP_SAVE") != NULL;
     const char *save_dir = getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR");
     if (every_step_save && (!save_dir || !save_dir[0])) {
         free(walk); free(moving); free(bridge);
         return false;
     }
-    bool ok = captive_check_replan(walk, moving, goal, path, &length, false);
+    bool ok = captive_check_replan(walk, moving, goal, path, &length, true);
     while (walk->party_y * MAP_WIDTH + walk->party_x != goal && attempts++ < 128u) {
         if (!ok) break;
         int next = length ? path[length - 1u] : -1;
         int nx = next % MAP_WIDTH, ny = next / MAP_WIDTH;
-        if (next < 0 || !game_state_can_move_party(walk, nx - walk->party_x, ny - walk->party_y) ||
+        if (next < 0 ||
+            (!game_state_can_move_party(walk, nx - walk->party_x, ny - walk->party_y) &&
+             !game_state_can_enter_after_opening_door(walk, nx - walk->party_x, ny - walk->party_y) &&
+             !captive_native_can_pass_iris(walk, nx - walk->party_x, ny - walk->party_y)) ||
             combat_cell_occupied(moving, 0, nx, ny)) {
-            bool available = captive_check_replan(walk, moving, goal, path, &length, false) && length;
+            bool available = captive_check_replan(walk, moving, goal, path, &length, true) && length;
             /* A moving occupant can temporarily seal the only approach. */
             while (!available && wait_ticks < 256u) {
                 if (!captive_replay_setup_wait(walk, bridge, moving, 1u)) break;
                 ++wait_ticks;
-                available = captive_check_replan(walk, moving, goal, path, &length, false) && length;
+                available = captive_check_replan(walk, moving, goal, path, &length, true) && length;
             }
             if (!available) {
                 ok = false;
@@ -7380,6 +7383,39 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
         next = path[length - 1u];
         int old_x = walk->party_x, old_y = walk->party_y;
         uint32_t old_tick = walk->tick;
+        int sx = next % MAP_WIDTH - old_x, sy = next / MAP_WIDTH - old_y;
+        if (!game_state_can_move_party(walk, sx, sy)) {
+            Direction facing = sx == 1 ? DIR_EAST : sx == -1 ? DIR_WEST :
+                               sy == 1 ? DIR_SOUTH : DIR_NORTH;
+            SDL_Event input = {0};
+            input.type = SDL_EVENT_KEY_DOWN;
+            input.key.key = SDLK_D;
+            for (unsigned turns = 0u; walk->party_dir != facing && turns < 4u; ++turns)
+                game_handle_input(walk, &input, NULL);
+            if (walk->party_dir != facing) { ok = false; break; }
+            MapCell *cell = &walk->levels[walk->current_level].cells[next / MAP_WIDTH][next % MAP_WIDTH];
+            if (captive_iris_is_locked(cell->type) && cell->captive_iris_index &&
+                cell->captive_iris_index <= 24u) {
+                unsigned index = cell->captive_iris_index - 1u;
+                uint16_t record = (uint16_t)(((index & 15u) << 12u) | (index >> 4u));
+                uint8_t sequence[4];
+                ok = captive_iris_sequence_from_record(record, sequence);
+                for (unsigned i = 0u; ok && i < 4u; ++i) {
+                    int canvas_x, canvas_y;
+                    bool accepted = false;
+                    ok = captive_iris_canvas_point(walk, next % MAP_WIDTH, next / MAP_WIDTH,
+                                                  sequence[i], &canvas_x, &canvas_y) &&
+                         captive_native_iris_click(walk, canvas_x, canvas_y,
+                             next % MAP_WIDTH, next / MAP_WIDTH, sequence[i], &accepted) && accepted;
+                }
+                if (ok) ok = captive_replay_setup_wait(walk, bridge, moving, 1u);
+                if (ok) ok = captive_replay_setup_wait(walk, bridge, moving, 1u);
+            } else {
+                ok = game_state_captive_open_door(walk);
+            }
+            if (!ok) break;
+            ++openings;
+        }
         if (!captive_check_native_step(walk, next % MAP_WIDTH - old_x,
                 next / MAP_WIDTH - old_y, bridge, moving)) {
             if (attempts <= 4u || attempts == 128u)
@@ -7417,6 +7453,9 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
     if (ok) {
         printf("Native point %u interior walk verified (%u steps, %u attempts)\n",
                gs->captive_route_index, steps, attempts);
+        if (openings)
+            printf("Native point %u interior openings verified (%u openings)\n",
+                   gs->captive_route_index, openings);
         if (every_step_save)
             printf("Native point %u interior step saves verified (%u steps)\n",
                    gs->captive_route_index, step_saves);
