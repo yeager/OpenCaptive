@@ -885,6 +885,31 @@ static void test_navigation_without_reference_frame(void) {
     holamap_render(&hm, framebuffer, DOS_VGA_FRAME_WIDTH, DOS_VGA_FRAME_HEIGHT);
     assert(framebuffer[111u * DOS_VGA_FRAME_WIDTH + 104u] == pl5_default_palette[31]);
     assert(framebuffer[111u * DOS_VGA_FRAME_WIDTH + 101u] == 0xffffff44u);
+    /* CAPPO gates marker overlays independently from discovery. */
+    hm.reference_width = 320;
+    hm.reference_height = 200;
+    hm.navigation.scale = 7u;
+    hm.navigation.marker_enabled = true;
+    assert(holamap_render_navigation_points(&hm, framebuffer, 320, 200));
+    assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 104u] == pl5_default_palette[31]);
+    hm.navigation.marker_enabled = false;
+    assert(holamap_render_navigation_points(&hm, framebuffer, 320, 200));
+    assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 104u] != pl5_default_palette[31]);
+    hm.navigation.marker_enabled = true;
+    holamap_set_discovery_mask(&hm, 0u);
+    assert(holamap_render_navigation_points(&hm, framebuffer, 320, 200));
+    assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 104u] != pl5_default_palette[31]);
+    points.set_a[0] = (CaptiveNavigationPoint){30000, 30000};
+    points.set_b[0] = (CaptiveNavigationPoint){0, 0};
+    points.metadata_b[0].type = 1u;
+    holamap_set_navigation_points(&hm, &points);
+    holamap_set_discovery_mask(&hm, 1u);
+    hm.navigation.scale = 6u;
+    assert(holamap_render_navigation_points(&hm, framebuffer, 320, 200));
+    assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 104u] == pl5_default_palette[31]);
+    hm.navigation.marker_enabled = false;
+    assert(holamap_render_navigation_points(&hm, framebuffer, 320, 200));
+    assert(framebuffer[111U * DOS_VGA_FRAME_WIDTH + 104u] != pl5_default_palette[31]);
     free(framebuffer);
 }
 

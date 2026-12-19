@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.257 (2026-12-19)
+
+### Added
+
+- Compare navigation point metadata and marker gates in the local frame probe.
+
+### Changed
+
+- Respect the separate marker-enable bit when composing simple holomap symbols.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- The original runtime conditions that change the marker-enable bit remain unknown.
+- Several zoom levels and generated dungeon routes still lack full parity.
+
 ## v1.1.256 (2026-12-19)
 
 ### Added

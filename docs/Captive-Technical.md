@@ -4515,3 +4515,11 @@ the available return action. A valid saved orbit permits returning to orbit;
 otherwise the pause menu can offer a return to the holomap. The route audit
 checks the fallback notice and pause label when an isolated handoff occurs.
 This recovery discards the dungeon when returning to the holomap.
+
+### Holomap marker overlay gate
+
+The simple navigation callbacks apply the CAPPO marker-enable bit before
+drawing a discovered-type overlay. The native map initializes this bit on
+and synchronizes its type mask with discovery. The original conditions that
+change the bit are still unknown. The local frame probe can supply the
+decoded bit and mask and compare point metadata against the runtime dump.

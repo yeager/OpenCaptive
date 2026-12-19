@@ -213,9 +213,12 @@ static int check_native_frame(const char *exe_path, const char *opening_path,
            hm.navigation_symbol_mode, hm.navigation_symbol_limit,
            labels.point_palette[0], labels.point_palette[1]);
     printf("Native view scale=%u offset=(%u,%u)\n", state.scale, state.x, state.y);
+    if (getenv("CAPTIVE_NATIVE_STYLE_DIAGNOSTICS"))
+        printf("CAPPO marker gate=%u mask=%04x native discovery=%04x\n",
+               state.marker_enabled, state.marker_mask, hm.discovery_mask);
     for (unsigned set = 0; set < 2; ++set) {
         CaptiveDosNavigationMapPoint live[CAPTIVE_DOS_NAV_POINT_SET_B_COUNT];
-        size_t count = 0, matched = 0, visible_count = 0;
+        size_t count = 0, matched = 0, visible_count = 0, metadata_matches = 0;
         if (!captive_dos_navigation_point_set_decode(dump, dump_size, 0x1663,
                 set ? CAPTIVE_DOS_NAV_POINTS_B : CAPTIVE_DOS_NAV_POINTS_A,
                 live, CAPTIVE_DOS_NAV_POINT_SET_B_COUNT, &count)) continue;
@@ -225,10 +228,16 @@ static int check_native_frame(const char *exe_path, const char *opening_path,
         for (size_t i = 0; i < count; ++i) {
             CaptiveNavigationPoint p = set ? points.set_b[i] : points.set_a[i];
             if (live[i].world_x == p.x && live[i].world_y == p.y) ++matched;
+            CaptiveNavigationPointMetadata meta = set ? points.metadata_b[i] : points.metadata_a[i];
+            if (live[i].marker_type == meta.type && live[i].marker_x == meta.marker_x &&
+                live[i].marker_y == meta.marker_y && live[i].marker_flags == meta.flags)
+                ++metadata_matches;
             if (projected_live[i].visible) ++visible_count;
         }
         printf("Native set %c coordinates match=%zu/%zu live visible=%zu\n",
                set ? 'B' : 'A', matched, count, visible_count);
+        if (getenv("CAPTIVE_NATIVE_STYLE_DIAGNOSTICS"))
+            printf("Native set %c metadata match=%zu/%zu\n", set ? 'B' : 'A', metadata_matches, count);
     }
     memset(actual, 0, sizeof(actual));
     bool composed = holamap_render_navigation_points(

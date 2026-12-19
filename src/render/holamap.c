@@ -65,6 +65,8 @@ void holamap_init(Holamap *hm, uint32_t mission_seed) {
         .scale = 8,
         .x = 0x48,
         .y = 0x38,
+        .marker_enabled = true,
+        .marker_mask = 1u,
     };
 }
 
@@ -150,6 +152,7 @@ bool holamap_route_discovered(const Holamap *hm, uint16_t route) {
 void holamap_set_discovery_mask(Holamap *hm, uint16_t mask) {
     if (!hm) return;
     hm->discovery_mask = (uint16_t)(mask & 0x07FFu);
+    hm->navigation.marker_mask = hm->discovery_mask;
     if (hm->focused_discovery &&
         !captive_navigation_marker_discovered(hm->discovery_mask,
                                               hm->focused_discovery))
@@ -1442,8 +1445,8 @@ bool holamap_render_navigation_points(const Holamap *hm,
         }
         /* D74C's simple callbacks invoke D38A for enabled marker types.
          * The marker is plotted at the projected point origin. */
-        if (captive_navigation_marker_discovered(
-                hm->discovery_mask, hm->navigation_points.metadata_a[i].type))
+        if (hm->navigation.marker_enabled && captive_navigation_marker_discovered(
+                hm->navigation.marker_mask, hm->navigation_points.metadata_a[i].type))
             holamap_draw_work_point(framebuffer, fb_width, fb_height,
                                    current[i].x, current[i].y,
                                    pl5_default_palette[0x1Fu]);
@@ -1538,8 +1541,8 @@ bool holamap_render_navigation_points(const Holamap *hm,
                     holamap_draw_work_point(framebuffer, fb_width, fb_height,
                                             projected_b[i].x, projected_b[i].y,
                                             set_b_color);
-                    if (captive_navigation_marker_discovered(
-                            hm->discovery_mask,
+                    if (hm->navigation.marker_enabled && captive_navigation_marker_discovered(
+                            hm->navigation.marker_mask,
                             hm->navigation_points.metadata_b[i].type))
                         holamap_draw_work_point(
                             framebuffer, fb_width, fb_height,
