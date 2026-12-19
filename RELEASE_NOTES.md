@@ -1,12 +1,19 @@
 # OpenCaptive Release Notes
 
-## v1.1.195 (2026-12-19)
+## v1.1.196 (2026-12-19)
+
+### Added
+
+- Add reproducible randomized comparisons against the local original generator.
 
 ### Changed
 
 - Match original map generation for occupied cells, byte sign flags and loop boundaries.
 - Validate navigation checkpoints before writing and loading saves.
-- Add reproducible randomized comparisons against the local original generator.
+
+### Removed
+
+- No features removed.
 
 ### Known limitations
 
