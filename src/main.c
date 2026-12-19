@@ -8938,19 +8938,22 @@ static SDL_Keycode captive_touch_navigation_key(GameStateMode mode, float x, flo
         if (x < 274.0f) return SDLK_TAB;
         return SDLK_ESCAPE;
     }
-    if (mode == STATE_HOLAMAP)
-        return x < 274.0f ? SDLK_TAB : SDLK_ESCAPE;
+    if (mode == STATE_HOLAMAP) {
+        if (x < 230.0f) return SDLK_P;
+        if (x < 274.0f) return SDLK_TAB;
+        return SDLK_ESCAPE;
+    }
     return SDLK_UNKNOWN;
 }
 
 static void captive_draw_touch_navigation(uint32_t *fb, GameStateMode mode) {
     static const char *const orbit_labels[] = {"FIND", "NEXT", "BACK"};
-    static const char *const map_labels[] = {"NEXT", "BACK"};
+    static const char *const map_labels[] = {"PROBE", "NEXT", "BACK"};
     static const int orbit_edges[] = {184, 230, 274, 320};
-    static const int map_edges[] = {184, 274, 320};
+    static const int map_edges[] = {184, 230, 274, 320};
     const char *const *labels = mode == STATE_ORBIT ? orbit_labels : map_labels;
     const int *edges = mode == STATE_ORBIT ? orbit_edges : map_edges;
-    int count = mode == STATE_ORBIT ? 3 : 2;
+    int count = 3;
     for (int i = 0; i < count; ++i) {
         int width = edges[i + 1] - edges[i];
         draw_rect(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
@@ -11506,7 +11509,8 @@ int main(int argc, char *argv[]) {
                     captive_touch_navigation_key(STATE_ORBIT, 200, 140) != SDLK_L ||
                     captive_touch_navigation_key(STATE_ORBIT, 250, 140) != SDLK_TAB ||
                     captive_touch_navigation_key(STATE_ORBIT, 300, 140) != SDLK_ESCAPE ||
-                    captive_touch_navigation_key(STATE_HOLAMAP, 200, 140) != SDLK_TAB ||
+                    captive_touch_navigation_key(STATE_HOLAMAP, 200, 140) != SDLK_P ||
+                    captive_touch_navigation_key(STATE_HOLAMAP, 250, 140) != SDLK_TAB ||
                     captive_touch_navigation_key(STATE_HOLAMAP, 300, 140) != SDLK_ESCAPE ||
                     captive_touch_navigation_key(STATE_HOLAMAP, 200, 152) != SDLK_UNKNOWN) {
                     running = false; exit_status = 1; break;
@@ -11781,7 +11785,9 @@ int main(int argc, char *argv[]) {
                 gs.droids[2].items[4] = ITEM_ID_PLANET_PROBE;
                 gs.captive_discovery_mask = 0x07FFu;
                 const SDL_Keycode keys[] = {SDLK_P};
-                pushed = captive_flow_push_keys(keys, 1u);
+                pushed = captive_touch_pause_enabled()
+                    ? captive_flow_push_canvas_click(&renderer, 205.0f, 142.0f)
+                    : captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 115u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 115u && gs.mode == STATE_HOLAMAP) {
@@ -11809,7 +11815,7 @@ int main(int argc, char *argv[]) {
                 }
                 const SDL_Keycode keys[] = {SDLK_TAB};
                 pushed = captive_touch_pause_enabled()
-                    ? captive_flow_push_canvas_click(&renderer, 225.0f, 142.0f)
+                    ? captive_flow_push_canvas_click(&renderer, 250.0f, 142.0f)
                     : captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 37u;
             } else if (!captive_continue_check_requested &&
