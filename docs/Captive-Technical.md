@@ -4336,5 +4336,6 @@ The temporary directory is removed when the verifier exits.
 
 With `--check-every-step --check-interior`, the landing audit also saves
 and reloads after each successful interior movement. The reported count must
-match the interior walk length. Return-walk steps remain covered by the
-separate return and edge checkpoint checks.
+match the interior walk length. With `--check-return`, the audit also saves
+and reloads after each return step and checks the reported count against the
+return walk length. A direct edge return can have zero steps.

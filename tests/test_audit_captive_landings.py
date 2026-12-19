@@ -103,6 +103,33 @@ class LandingAuditTests(unittest.TestCase):
             summary = json.loads(output.getvalue())['seeds'][0]
             self.assertEqual(summary['interior_step_save_checks'], [7] if expected == 0 else [])
 
+    def test_return_step_saves_must_match_walk(self):
+        for saved_steps, expected in ((3, 0), (2, 1), (None, 1)):
+            lines = [
+                'Native point 7 save/load round trip passed',
+                'Native point 7 flight checkpoint continuity verified',
+                'Native point 7 live setup walk verified (5 ticks, 0 replans)',
+                'Native point 7 interior handoff verified',
+                'Native point 7 walking checkpoint verified',
+                'Native point 7 setup walk: handoff passed (2 steps, 1 openings)',
+                'Native point 7 step saves verified (2 steps)',
+                'Native point 7 iris corner saves verified (1 openings, 4 saves)',
+                'Phase-three return edge reached in 3 steps and saved',
+                'Phase-three live return walk verified (5 ticks)',
+                'Native point 7 boundary recovery: passed',
+                'Native point 7 route check passed at (1,0)',
+            ]
+            if saved_steps is not None:
+                lines.append(f'Native point 7 return step saves verified ({saved_steps} steps)')
+            result = subprocess.CompletedProcess([], 0, '\n'.join(lines))
+            output = io.StringIO()
+            with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',
+                    '--check-every-step', '--check-return', '--json']), \
+                 patch('subprocess.run', return_value=result), contextlib.redirect_stdout(output):
+                self.assertEqual(AUDIT(), expected)
+            summary = json.loads(output.getvalue())['seeds'][0]
+            self.assertEqual(summary['return_step_save_checks'], [7] if expected == 0 else [])
+
     def test_interior_placement_failure_is_reported_at_the_right_stage(self):
         result = subprocess.CompletedProcess([], 1,
             'Native live walk stopped at (2,3), tick 4, result 1\n'

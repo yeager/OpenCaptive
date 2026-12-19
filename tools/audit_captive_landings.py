@@ -37,7 +37,7 @@ def main():
     parser.add_argument("--check-saves", action="store_true",
                         help="verify save/load in an isolated temporary directory")
     parser.add_argument("--check-every-step", action="store_true",
-                        help="verify saves after each setup step, iris input and requested interior step")
+                        help="verify saves after each setup step, iris input and requested interior or return step")
     parser.add_argument("--check-setup", action="store_true",
                         help="require a live walk to each generated setup waypoint")
     parser.add_argument("--check-interior", action="store_true",
@@ -115,6 +115,7 @@ def aggregate_report(summaries):
                 failures.append(f"seed {summary.get('seed')}: {reason} "
                                 + ", ".join(map(str, routes)))
         for key in ("save_load", "flight_checkpoints", "live_setup", "walking_checkpoints", "step_save_checks", "live_interior", "live_return",
+                    "interior_step_save_checks", "return_step_save_checks",
                     "direct_return", "boundary_recovery", "failed_edge_roundtrips",
                     "reentry_checkpoints", "simulated_reentry_clocks", "continuous_setup_interior",
                     "continuous_reentry"):
@@ -165,6 +166,7 @@ def audit_seed(args, seed):
     walking_checkpoints = []
     step_save_checks = []
     interior_step_save_checks = []
+    return_step_save_checks = []
     interior_walks = []
     return_walks = []
     direct_returns = []
@@ -396,6 +398,15 @@ def audit_seed(args, seed):
                         for line in lines if line.startswith(f"Native point {index} interior step saves verified ")), None)
                     if interior_walk and interior_saves and interior_walk[1] == interior_saves[1]:
                         interior_step_save_checks.append(index)
+                if args.check_return:
+                    return_steps = next((re.fullmatch(
+                        r"Phase-three return edge reached in (\d+) steps and saved", line)
+                        for line in lines if line.startswith("Phase-three return edge reached in ")), None)
+                    return_saves = next((re.fullmatch(
+                        rf"Native point {index} return step saves verified \((\d+) steps\)", line)
+                        for line in lines if line.startswith(f"Native point {index} return step saves verified ")), None)
+                    if return_steps and return_saves and return_steps[1] == return_saves[1]:
+                        return_step_save_checks.append(index)
             placement_pass = any(line.startswith(("Pending placement pass at ring offset ",
                                                     "Native live event: placement=1 "))
                                  for line in lines)
@@ -461,6 +472,8 @@ def audit_seed(args, seed):
                 if args.check_return and reason == "passed" and index in setup_walks:
                     if index not in return_walks and index not in direct_returns:
                         reason = "live return not verified"
+                    elif args.check_every_step and index not in return_step_save_checks:
+                        reason = "return per-step save continuity not verified"
                     elif index not in boundary_recoveries:
                         reason = "boundary recovery not verified"
                     elif args.check_reentry and index not in reentry_checkpoints:
@@ -531,6 +544,8 @@ def audit_seed(args, seed):
         summary["step_save_checks"] = step_save_checks
         if args.check_interior:
             summary["interior_step_save_checks"] = interior_step_save_checks
+        if args.check_return:
+            summary["return_step_save_checks"] = return_step_save_checks
     if args.check_interior:
         summary["live_interior"] = interior_walks
         continuous = set(setup_walks) & set(verified_handoffs) & set(interior_walks)

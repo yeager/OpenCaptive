@@ -7130,6 +7130,14 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     }
     *walk = *gs;
     unsigned steps = live ? 0u : length;
+    unsigned return_saves = 0u;
+    bool every_step_save = live && getenv("OPEN_CAPTIVE_VERIFY_EVERY_STEP_SAVE") != NULL;
+    const char *save_dir = getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR");
+    if (every_step_save && (!save_dir || !save_dir[0])) {
+        free(bridge); free(moving); free(walk); free(waited);
+        return false;
+    }
+    bool save_failed = false;
     bool direct_edge = false;
     if (ok && start == goal) {
         /* The generated phase can start on the edge. Leave and return
@@ -7154,13 +7162,29 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                 *walk = *gs;
                 if (!reversible) continue;
             }
+            unsigned attempt_saves = 0u;
             returned = captive_check_native_step(walk, dx[d], dy[d], bridge,
-                            live ? moving : NULL) &&
-                captive_check_native_step(walk, -dx[d], -dy[d], bridge,
-                            live ? moving : NULL);
+                                                live ? moving : NULL);
+            if (returned && every_step_save) {
+                returned = captive_route_check_save_roundtrip(walk, moving, puzzles,
+                                                            gs->captive_route_index);
+                if (returned) ++attempt_saves;
+                else save_failed = true;
+            }
+            if (returned)
+                returned = captive_check_native_step(walk, -dx[d], -dy[d], bridge,
+                                                     live ? moving : NULL);
+            if (returned && every_step_save) {
+                returned = captive_route_check_save_roundtrip(walk, moving, puzzles,
+                                                            gs->captive_route_index);
+                if (returned) ++attempt_saves;
+                else save_failed = true;
+            }
+            if (returned) return_saves = attempt_saves;
             /* A failed live attempt may have advanced the simulation.
              * Retry the next direction from the same checkpoint. */
             if (live && !returned) { *bridge = *saved_bridge; *moving = *saved_actors; }
+            if (save_failed) break;
         }
         free(saved_bridge); free(saved_actors);
         ok = returned;
@@ -7170,7 +7194,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
             /* The generated entry may already be on the return edge.
              * Exercise the actual edge interaction below even if no
              * reversible walking step exists from that cell. */
-            direct_edge = live && walk->party_x == goal && walk->party_y == 0 &&
+            direct_edge = !save_failed && live && walk->party_x == goal && walk->party_y == 0 &&
                 game_state_captive_return_ready(walk);
             ok = direct_edge;
             if (!direct_edge)
@@ -7190,9 +7214,19 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         ok = captive_check_native_step(walk, pos % MAP_WIDTH - walk->party_x,
             pos / MAP_WIDTH - walk->party_y, bridge, moving);
         if (ok && live) ++steps;
+        if (ok && every_step_save) {
+            ok = captive_route_check_save_roundtrip(walk, moving, puzzles,
+                                                   gs->captive_route_index);
+            if (ok) ++return_saves;
+            else {
+                save_failed = true;
+                fprintf(stderr, "Native point %u return step %u save failed\n",
+                        gs->captive_route_index, steps);
+            }
+        }
         /* The live scan can change a cell after the static path was built.
          * Replan from the actual state when that step is no longer possible. */
-        if (!ok && live && (walk->party_x != goal || walk->party_y != 0)) {
+        if (!ok && !save_failed && live && (walk->party_x != goal || walk->party_y != 0)) {
             ok = captive_check_replan(walk, moving, goal, path, &length, false) && length > 0u;
             unsigned waited_ticks = 0u;
             while (!ok && waited_ticks < 256u &&
@@ -7376,6 +7410,9 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     if (!ok) fprintf(stderr, "Phase-three return check failed at (%d,%d), goal=%d, steps=%u, remaining=%u\n",
                      walk->party_x, walk->party_y, goal, steps, length);
     if (ok) printf("Phase-three return edge reached in %u steps and saved\n", steps);
+    if (ok && every_step_save)
+        printf("Native point %u return step saves verified (%u steps)\n",
+               gs->captive_route_index, return_saves);
     if (ok && live && direct_edge)
         puts("Phase-three direct edge return verified");
     else if (ok && live)
