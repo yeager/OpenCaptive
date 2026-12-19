@@ -14,16 +14,22 @@ int main(void) {
             assert(captive_computer_pointer(&c, 100, rows[i]));
             assert(c.page == i + 1);
             if (c.page == 4u) {
+                assert(captive_computer_adjacent_entry(&c, 1) == 1u);
+                assert(captive_computer_adjacent_entry(&c, -1) == 4u);
                 assert(!captive_computer_pointer(&c, 67, 124));
                 assert(!captive_computer_pointer(&c, 143, 124));
                 for (unsigned droid = 1; droid <= 4; ++droid) {
                     assert(captive_computer_pointer(&c, 68 + 19 * (int)(droid - 1), 124));
                     assert(c.selected_entry == droid && c.page == 4u);
+                    assert(captive_computer_adjacent_entry(&c, 1) == droid % 4u + 1u);
+                    assert(captive_computer_adjacent_entry(&c, -1) == (droid + 2u) % 4u + 1u);
                 }
+                assert(!captive_computer_adjacent_entry(&c, 0));
             }
             assert(!captive_computer_pointer(&c, 100, 131));
             assert(captive_computer_pointer(&c, 76, 0));
             assert(c.page == 0 && c.panel == panel);
+            assert(!captive_computer_adjacent_entry(&c, 1));
         }
         c.page = 5;
         assert(!captive_computer_pointer(&c, 100, 148));

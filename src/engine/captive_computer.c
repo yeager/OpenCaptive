@@ -10,6 +10,13 @@ void captive_computer_close(CaptiveComputer *computer) {
     if (computer) *computer = (CaptiveComputer){0};
 }
 
+unsigned captive_computer_adjacent_entry(const CaptiveComputer *computer, int direction) {
+    if (!computer || !computer->panel || computer->panel > 9u || computer->page != 4u ||
+        computer->selected_entry > 4u || (direction != -1 && direction != 1)) return 0u;
+    if (!computer->selected_entry) return direction < 0 ? 4u : 1u;
+    return (unsigned)((int)computer->selected_entry + direction + 3) % 4u + 1u;
+}
+
 bool captive_computer_pointer(CaptiveComputer *computer, int x, int y) {
     if (!computer || !computer->panel || computer->panel > 9u ||
         computer->page > 9u || x < 0 || x >= 320 || y < 0 || y >= 200)

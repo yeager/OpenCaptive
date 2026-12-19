@@ -11326,6 +11326,7 @@ static void captive_computer_render(uint32_t *fb, int w, int h) {
         }
     } else if (captive_computer.page == 4u) {
         draw_simple_text(fb, w, h, 160, 44, _("Select entry"), 0xffcccc99u, 1);
+        draw_simple_text(fb, w, h, 160, 54, _("Use 1-4 or left/right"), 0xffcccc99u, 1);
         for (int i = 0; i < 4; ++i) {
             int x = 68 + 19 * i;
             draw_rect(fb, w, h, x, 124, 18, 10,
@@ -17523,6 +17524,12 @@ int main(int argc, char *argv[]) {
                     else if (event.key.key >= SDLK_1 && event.key.key <= SDLK_4)
                         command = (unsigned)(event.key.key - SDLK_1) +
                             (captive_computer.page == 4u ? 6u : 1u);
+                    else if (event.key.key == SDLK_LEFT || event.key.key == SDLK_A ||
+                             event.key.key == SDLK_RIGHT || event.key.key == SDLK_D) {
+                        int direction = event.key.key == SDLK_LEFT || event.key.key == SDLK_A ? -1 : 1;
+                        unsigned entry = captive_computer_adjacent_entry(&captive_computer, direction);
+                        if (entry) command = 5u + entry;
+                    }
                 } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                            event.button.button == SDL_BUTTON_LEFT) {
                     float x, y;

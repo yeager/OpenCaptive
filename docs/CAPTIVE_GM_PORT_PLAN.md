@@ -3036,3 +3036,7 @@ An explicit return request at an idle clock now leaves the pending state
 unchanged. The boundary check exercises Enter at the idle edge and separately
 checks dispatchable requests and save continuity. Map handoffs also refresh
 landing recovery state from the new map.
+
+The fourth computer tab also accepts left/right and A/D to cycle the four
+entries. These optional keyboard controls use the same selection and replay
+commands as clicking an entry. Other computer commands remain incomplete.
