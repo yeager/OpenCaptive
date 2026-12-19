@@ -6947,12 +6947,35 @@ static bool captive_check_interior_walk(const GameState *gs, const CreatureList 
     int path[MAP_WIDTH * MAP_HEIGHT];
     unsigned length, best_length = 0u, max_reachable = 0u;
     int goal = -1;
+    int fallback_goal = -1;
+    unsigned fallback_length = 0u;
+    /* A directed link can lead into a component with no route back to the
+     * return edge. When checking a round trip, choose a waypoint whose
+     * return path can also be walked on the generated map. */
+    GameState *return_probe = getenv("OPEN_CAPTIVE_VERIFY_RETURN_WALK")
+        ? malloc(sizeof(*return_probe)) : NULL;
+    if (getenv("OPEN_CAPTIVE_VERIFY_RETURN_WALK") && !return_probe) return false;
+    if (return_probe) *return_probe = *gs;
     for (int candidate = 0; candidate < MAP_WIDTH * MAP_HEIGHT; ++candidate) {
         bool reachable = captive_check_replan(gs, actors, candidate, path, &length, false);
         for (unsigned j = 0u; reachable && j < length; ++j)
             if (path[j] == gs->captive_setup_y * MAP_WIDTH + gs->captive_setup_x)
                 reachable = false;
         if (reachable && length > max_reachable) max_reachable = length;
+        if (reachable && length <= 64u && length > fallback_length) {
+            fallback_goal = candidate;
+            fallback_length = length;
+        }
+        if (reachable && return_probe && length > best_length && length <= 64u) {
+            unsigned return_length;
+            /* Relocate the marker too, or the original landing cell remains
+             * occupied in the probe and falsely blocks the return path. */
+            *return_probe = *gs;
+            reachable = game_state_relocate_party(return_probe, candidate % MAP_WIDTH,
+                                                   candidate / MAP_WIDTH) &&
+                captive_check_replan(return_probe, actors, gs->captive_return_target,
+                                     path, &return_length, false);
+        }
         /* Small generated components can have fewer than eight steps.
          * Exercise their longest available path and report its length. */
         if (reachable &&
@@ -6961,6 +6984,15 @@ static bool captive_check_interior_walk(const GameState *gs, const CreatureList 
             best_length = length;
         }
         if (best_length == 64u) break;
+    }
+    bool checking_return = return_probe != NULL;
+    free(return_probe);
+    if (goal < 0 && fallback_goal >= 0) {
+        /* Still exercise the interior; the return check will independently
+         * report the missing path from the walked checkpoint. */
+        if (checking_return) fprintf(stderr, "Native interior has no round-trip waypoint "
+                                 "within 64 steps; checking interior separately\n");
+        goal = fallback_goal;
     }
     if (goal < 0) {
         fprintf(stderr, "Native interior walk has no suitable waypoint from (%d,%d), "

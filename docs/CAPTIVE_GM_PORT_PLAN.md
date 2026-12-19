@@ -2594,3 +2594,13 @@ when the party takes another step. Previously the update cleared the
 presentation token while leaving the dirty word set. The walked-edge test
 tries a guarded step on the restored checkpoint before completing the
 handoff. Explicit recovery remains limited to the recorded edge position.
+
+### Interior waypoint selection for return audits
+
+When checking a round trip, the interior walk prefers a waypoint with a
+static path back to the recorded return edge. The probe relocates the party
+marker before checking the directed movement graph. If no such waypoint is
+available within the walk limit, the interior and return checks still run
+separately. Live ticks can change the map after this probe, so only the
+subsequent walked return establishes a successful round trip. Seed 2 route 30
+still fails that return check with the current runtime.
