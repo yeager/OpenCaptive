@@ -5629,11 +5629,20 @@ static bool captive_route_check_runtime_continuity(const GameState *original,
          * same unsupported boundary that would pause interactive play. */
         for (unsigned tick = 0u; ok && tick < 64u; ++tick) {
             CaptiveDungeonRuntimeStep sa = {0}, sb = {0};
-            CaptiveDungeonBridgeResult ra = game_state_captive_runtime_advance_tick(
-                a, bridge, captive_runtime_module, captive_runtime_module_size, high, &sa, ca);
-            CaptiveDungeonBridgeResult rb = game_state_captive_runtime_advance_tick(
-                b, loaded_bridge, captive_runtime_module, captive_runtime_module_size, high, &sb, cb);
+            uint16_t frame_a = 0u, frame_b = 0u;
+            bool failed_a = false, failed_b = false;
+            CaptiveDungeonBridgeResult ra = captive_native_transition_tick(
+                a, bridge, ca, &sa, high, &frame_a, &failed_a);
+            CaptiveDungeonBridgeResult rb = captive_native_transition_tick(
+                b, loaded_bridge, cb, &sb, high, &frame_b, &failed_b);
+            if (ra == CAPTIVE_BRIDGE_DONE && rb == CAPTIVE_BRIDGE_DONE) {
+                game_state_tick_move_cooldown(a);
+                game_state_tick_move_cooldown(b);
+                captive_native_update_camera(a, frame_a);
+                captive_native_update_camera(b, frame_b);
+            }
             ok = ra != CAPTIVE_BRIDGE_INVALID && ra == rb && a->tick == b->tick &&
+                frame_a == frame_b && failed_a == failed_b &&
                 (ra != CAPTIVE_BRIDGE_EVENT ||
                  (sa.placement_deferred == sb.placement_deferred &&
                   (!sa.placement_deferred || sa.deferred_placement_offset == sb.deferred_placement_offset) &&

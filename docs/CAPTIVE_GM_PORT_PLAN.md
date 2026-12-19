@@ -2441,3 +2441,11 @@ parameters change. An invalid or cyclic path leaves the previous clock,
 position and camera state intact and shows a notice. The entry tick repeats
 the check before changing the map. The local carving check exercises an
 invalid path and verifies that the click preserves the previous state.
+
+### Resuming the interactive transition after a load
+
+The save continuity audit now runs both copies through the same transition
+function used during play. It compares carving frames, transition failures,
+camera updates, runtime snapshots and map state over up to 64 ticks. The
+warm-bridge check remains in place to detect stale transient workspace.
+Local flow and transit-restart checks passed.
