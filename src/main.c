@@ -2126,11 +2126,13 @@ static CaptivePlacementDeferredReason captive_pause_placement_reason;
 static bool captive_pause_placement_turned;
 static bool captive_pause_retry_checked;
 static unsigned captive_pause_retry_mask;
+static bool captive_pause_background_pending;
 static int pause_cursor;
 enum { CAPTIVE_PAUSE_PLACEMENT = UINT16_MAX, CAPTIVE_PAUSE_RUNTIME_FAILURE = UINT16_MAX - 1u };
 
 /* A failed runtime transition cannot safely be resumed by dismissing pause. */
 static void captive_stop_runtime_at(uint16_t position) {
+    captive_pause_background_pending = false;
     captive_event_pause = true;
     captive_event_pause_position = position;
     captive_pause_placement_offset = 0u;
@@ -2555,6 +2557,103 @@ static bool captive_retry_marker_pause(GameState *gs, const CreatureList *actors
     captive_event_pause = false;
     captive_reanchor_modal_clocks(SDL_GetTicks());
     return true;
+}
+
+static void captive_pause_for_placement(GameState *gs, const CreatureList *actors,
+    const CaptiveDungeonBridge *bridge, const CaptiveDungeonRuntimeStep *step) {
+    memcpy(pause_background, framebuffer, sizeof(pause_background));
+    pause_cursor = 0;
+    captive_stop_runtime_at(CAPTIVE_PAUSE_PLACEMENT);
+    captive_pause_placement_offset = step->deferred_placement_offset;
+    captive_pause_placement_reason = step->deferred_placement_reason;
+    if (captive_marker_pause())
+        captive_pause_retry_checked = captive_marker_retry_directions(gs, actors, bridge,
+            &captive_pause_retry_mask);
+    gs->mode = STATE_PAUSE;
+    gs->paused = true;
+}
+
+/* A save stores the last committed tick. Reconstruct the placement pause if
+ * the next tick would stop, without advancing the loaded state. */
+static void captive_restore_placement_pause(GameState *gs, const CreatureList *actors) {
+    const size_t scratch = 0x0E3Fu * 16u + 0xA16Cu;
+    if (!gs || !actors || gs->game_type != GAME_CAPTIVE || gs->mode != STATE_GAME ||
+        gs->captive_saved_reveal.active || !gs->captive_runtime_active || !captive_runtime_module ||
+        scratch >= captive_runtime_module_size) return;
+    GameState *probe = malloc(sizeof(*probe));
+    CreatureList *moving = malloc(sizeof(*moving));
+    CaptiveDungeonBridge *bridge = calloc(1u, sizeof(*bridge));
+    if (!probe || !moving || !bridge) {
+        free(probe); free(moving); free(bridge);
+        return;
+    }
+    *probe = *gs;
+    *moving = *actors;
+    CaptiveDungeonRuntimeStep step = {0};
+    uint16_t frame = 0u;
+    bool failed = false;
+    CaptiveDungeonBridgeResult result = captive_native_transition_tick(probe, bridge, moving,
+        &step, captive_runtime_module[scratch], &frame, &failed);
+    if (result == CAPTIVE_BRIDGE_EVENT && step.placement_deferred) {
+        captive_pause_for_placement(gs, actors, bridge, &step);
+        captive_pause_background_pending = true;
+    }
+    free(probe); free(moving); free(bridge);
+}
+
+/* Check the save/load boundary with a deliberately pending placement. */
+static bool captive_check_placement_pause_save(const GameState *source,
+    const CreatureList *actors, const PuzzleList *level_puzzles) {
+    if (!source || !actors || !level_puzzles || !source->captive_runtime_active) return false;
+    char path[SAVE_DIRECTORY_MAX + 64], leaf[64];
+    bool reserved = false;
+    for (unsigned i = 0u; i < 128u; ++i) {
+        snprintf(leaf, sizeof(leaf), "placement-pause-check-%u.sav", i);
+        if (!save_path_for_write(app_save_directory, leaf, path, sizeof(path))) return false;
+        FILE *file = fopen(path, "wbx");
+        if (file) {
+            if (fclose(file) != 0) { remove(path); return false; }
+            reserved = true;
+            break;
+        }
+        if (errno != EEXIST) return false;
+    }
+    if (!reserved) return false;
+    GameState *snapshot = malloc(sizeof(*snapshot)), *loaded = malloc(sizeof(*loaded));
+    CreatureList *loaded_actors = malloc(sizeof(*loaded_actors));
+    PuzzleList *loaded_puzzles = malloc(sizeof(*loaded_puzzles));
+    bool ok = snapshot && loaded && loaded_actors && loaded_puzzles;
+    if (ok) {
+        *snapshot = *source;
+        unsigned pos = 2048u;
+        for (unsigned i = 0u; i < 2048u; ++i)
+            if ((snapshot->levels[0].cells[i / 64u][i % 64u].captive_code & 0x7fu) == 0x20u) {
+                pos = i;
+                break;
+            }
+        ok = pos < 2048u && !snapshot->captive_runtime.schedule.scanning &&
+            captive_cappo_placement_reset(&snapshot->captive_runtime.slots, 0u);
+        if (ok) {
+            uint8_t *slot = snapshot->captive_runtime.slots.slots;
+            slot[0] = (uint8_t)(pos % 64u); slot[1] = (uint8_t)(pos / 64u);
+            slot[2] = 0x22u; slot[6] = 1u;
+            snapshot->mode = STATE_PAUSE; snapshot->paused = true;
+            ok = save_game(snapshot, actors, level_puzzles, path) &&
+                load_game(loaded, loaded_actors, loaded_puzzles, path);
+        }
+        if (ok) {
+            CaptiveDungeonRuntime before = loaded->captive_runtime;
+            captive_restore_placement_pause(loaded, loaded_actors);
+            ok = loaded->mode == STATE_PAUSE && loaded->paused && captive_event_pause &&
+                captive_event_pause_position == CAPTIVE_PAUSE_PLACEMENT &&
+                captive_pause_placement_offset == 0u && captive_pause_background_pending &&
+                !memcmp(&before, &loaded->captive_runtime, sizeof(before));
+        }
+    }
+    free(snapshot); free(loaded); free(loaded_actors); free(loaded_puzzles);
+    captive_pause_background_pending = false;
+    remove(path);
+    return ok;
 }
 
 static bool puzzle_destination_occupied(const void *context, int level, int x, int y);
@@ -3777,6 +3876,7 @@ static void captive_reset_session_presentation(void) {
     memset(&captive_native_reveal, 0, sizeof(captive_native_reveal));
     captive_event_pause = false;
     captive_event_pause_position = 0u;
+    captive_pause_background_pending = false;
     memset(&captive_native_move_clock, 0, sizeof(captive_native_move_clock));
     memset(&captive_native_tick_clock, 0, sizeof(captive_native_tick_clock));
 }
@@ -3826,6 +3926,7 @@ static void restore_loaded_game_presentation(GameState *gs,
             msg_push(_("Unable to load the next dungeon phase. Press Enter to retry."),
                      0xFFFFFF44);
     }
+    captive_restore_placement_pause(gs, actors);
     if (gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT ||
         gs->mode == STATE_ORBIT ||
         (gs->mode == STATE_GAME && gs->captive_runtime_active &&
@@ -3844,8 +3945,11 @@ static void restore_loaded_game_presentation(GameState *gs,
 static void captive_show_loaded_notice(const GameState *gs) {
     bool stopped = gs && gs->mode == STATE_PAUSE && captive_event_pause &&
         captive_event_pause_position == CAPTIVE_PAUSE_RUNTIME_FAILURE;
+    bool placement = gs && gs->mode == STATE_PAUSE && captive_event_pause &&
+        captive_event_pause_position == CAPTIVE_PAUSE_PLACEMENT;
     bool unverified = stopped || captive_loaded_route_unverified;
-    captive_show_notice(unverified ? _("Loaded route could not be verified.") : _("Game loaded"),
+    captive_show_notice(unverified ? _("Loaded route could not be verified.") :
+                        placement ? _("Game loaded at a placement pause.") : _("Game loaded"),
                         unverified ? 0xFFFF4444 : 0xFFFFFF44);
     captive_loaded_route_unverified = false;
 }
@@ -3854,6 +3958,8 @@ static void captive_show_loaded_notice(const GameState *gs) {
  * Give that warning priority over the alternate-slot notice. */
 static void captive_show_continue_notice(const GameState *gs, bool used_fallback) {
     if (captive_loaded_route_unverified ||
+        (gs && gs->mode == STATE_PAUSE && captive_event_pause &&
+         captive_event_pause_position == CAPTIVE_PAUSE_PLACEMENT) ||
         (gs && gs->mode == STATE_PAUSE && captive_event_pause &&
          captive_event_pause_position == CAPTIVE_PAUSE_RUNTIME_FAILURE))
         captive_show_loaded_notice(gs);
@@ -14274,6 +14380,15 @@ int main(int argc, char *argv[]) {
                     captive_pause_placement_offset = 24u;
                     captive_pause_placement_reason = CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER;
                 }
+                if (turn_ok) {
+                    turn_ok = captive_check_placement_pause_save(&gs, &creatures, &puzzles);
+                    captive_event_pause = true;
+                    captive_event_pause_position = CAPTIVE_PAUSE_PLACEMENT;
+                    captive_pause_placement_offset = 24u;
+                    captive_pause_placement_reason = CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER;
+                    captive_pause_retry_checked = false;
+                    captive_pause_retry_mask = 0u;
+                }
                 free(turned);
                 if (!turn_ok) {
                     fprintf(stderr, "Marker pause turn controls failed\n");
@@ -17772,21 +17887,16 @@ int main(int argc, char *argv[]) {
                         &creatures, &step, captive_runtime_module[scratch],
                         &view_frame, &transition_failed);
                 if (result != CAPTIVE_BRIDGE_DONE) {
-                    memcpy(pause_background, framebuffer, sizeof(pause_background));
-                    pause_cursor = 0;
-                    captive_stop_runtime_at(result != CAPTIVE_BRIDGE_EVENT
-                        ? CAPTIVE_PAUSE_RUNTIME_FAILURE : step.placement_deferred
-                        ? CAPTIVE_PAUSE_PLACEMENT : step.group.packed_position);
                     if (result == CAPTIVE_BRIDGE_EVENT && step.placement_deferred) {
-                        captive_pause_placement_offset = step.deferred_placement_offset;
-                        captive_pause_placement_reason = step.deferred_placement_reason;
-                        if (step.deferred_placement_reason == CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER ||
-                            step.deferred_placement_reason == CAPTIVE_PLACEMENT_REASON_DESTINATION_MARKER)
-                            captive_pause_retry_checked = captive_marker_retry_directions(&gs,
-                                &creatures, captive_dungeon_bridge, &captive_pause_retry_mask);
+                        captive_pause_for_placement(&gs, &creatures, captive_dungeon_bridge, &step);
+                    } else {
+                        memcpy(pause_background, framebuffer, sizeof(pause_background));
+                        pause_cursor = 0;
+                        captive_stop_runtime_at(result != CAPTIVE_BRIDGE_EVENT
+                            ? CAPTIVE_PAUSE_RUNTIME_FAILURE : step.group.packed_position);
+                        gs.mode = STATE_PAUSE;
+                        gs.paused = true;
                     }
-                    gs.mode = STATE_PAUSE;
-                    gs.paused = true;
                     captive_show_notice(transition_failed
                         ? _("Dungeon map transition could not advance.")
                         : result == CAPTIVE_BRIDGE_EVENT
@@ -18829,6 +18939,12 @@ int main(int argc, char *argv[]) {
                     ? LIBERATION_SCREEN_WIDTH : CAPTIVE_ORIGINAL_WIDTH;
                 int ph = (gs.game_type == GAME_LIBERATION && !lib_in_dungeon)
                     ? LIBERATION_SCREEN_HEIGHT : CAPTIVE_ORIGINAL_HEIGHT;
+                if (captive_pause_background_pending && gs.game_type == GAME_CAPTIVE &&
+                    gs.num_levels > 0) {
+                    captive_render_dungeon_view(&gs, &atlas, hud_bg, config.render_mode,
+                                                pause_background);
+                    captive_pause_background_pending = false;
+                }
                 memcpy(framebuffer, pause_background,
                        (size_t)pw * ph * sizeof(uint32_t));
                 for (int i = 0; i < pw * ph; i++)

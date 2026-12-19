@@ -2745,3 +2745,14 @@ schedule remains authoritative.
 
 The runtime test checks reset and regeneration with unchanged parameters.
 The local native flow and transit restart checks passed.
+
+### Restoring a placement pause
+
+Loading a dungeon previews the next tick on a copy. If the tick encounters a
+placement boundary, the pause controls are restored without advancing the
+saved runtime. The pause background is rendered from the loaded dungeon.
+Reveal playback retains its own presentation until it finishes.
+
+The local flow check saves and reloads a synthetic pending placement and
+checks that the restored pause preserves the runtime. Actual marker escape
+still depends on the generated route.
