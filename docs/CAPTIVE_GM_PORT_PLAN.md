@@ -2756,3 +2756,10 @@ Reveal playback retains its own presentation until it finishes.
 The local flow check saves and reloads a synthetic pending placement and
 checks that the restored pause preserves the runtime. Actual marker escape
 still depends on the generated route.
+
+### Pointer controls for marker pauses
+
+The pause screen provides forward, backward and lateral step controls at its
+edges. Pointer input uses the same preview and movement handler as W/S/Q/E.
+The local flow check verifies all four hit regions and rejects the center
+region. Physical touch-device testing remains outstanding.

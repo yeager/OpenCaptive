@@ -3244,6 +3244,15 @@ static int captive_pause_turn_at_point(const GameState *gs, float x, float y, in
     return 0;
 }
 
+/* Marker recovery also needs movement controls on touch-only devices. */
+static SDL_Keycode captive_pause_step_at_point(float x, float y, int width) {
+    if (!captive_marker_pause() || width < 160 || x < 0 || x >= width ||
+        y < 94 || y >= 130) return SDLK_UNKNOWN;
+    if (x < 56) return y < 112 ? SDLK_W : SDLK_S;
+    if (x >= width - 56) return y < 112 ? SDLK_Q : SDLK_E;
+    return SDLK_UNKNOWN;
+}
+
 /* A ship in orbit can select another destination after leaving a dungeon. */
 static bool captive_native_retarget_orbit(GameState *gs) {
     uint16_t route;
@@ -14324,6 +14333,14 @@ int main(int argc, char *argv[]) {
                  * on touch devices. Keep the actual paused state unchanged. */
                 GameState *turned = malloc(sizeof(*turned));
                 bool turn_ok = turned &&
+                    captive_pause_step_at_point(12, 100, CAPTIVE_ORIGINAL_WIDTH) == SDLK_W &&
+                    captive_pause_step_at_point(12, 120, CAPTIVE_ORIGINAL_WIDTH) == SDLK_S &&
+                    captive_pause_step_at_point(CAPTIVE_ORIGINAL_WIDTH - 12, 100,
+                        CAPTIVE_ORIGINAL_WIDTH) == SDLK_Q &&
+                    captive_pause_step_at_point(CAPTIVE_ORIGINAL_WIDTH - 12, 120,
+                        CAPTIVE_ORIGINAL_WIDTH) == SDLK_E &&
+                    captive_pause_step_at_point(CAPTIVE_ORIGINAL_WIDTH / 2, 100,
+                        CAPTIVE_ORIGINAL_WIDTH) == SDLK_UNKNOWN &&
                     captive_pause_turn_at_point(&gs, 12, 65, CAPTIVE_ORIGINAL_WIDTH) == -1 &&
                     captive_pause_turn_at_point(&gs, CAPTIVE_ORIGINAL_WIDTH - 12, 65,
                                                 CAPTIVE_ORIGINAL_WIDTH) == 1 &&
@@ -17555,6 +17572,13 @@ int main(int argc, char *argv[]) {
                         float canvas_x, my;
                         if (!window_to_canvas(&renderer, event.button.x, event.button.y, &canvas_x, &my))
                             break;
+                        SDL_Keycode step_key = captive_pause_step_at_point(canvas_x, my,
+                            renderer.canvas_width);
+                        if (step_key != SDLK_UNKNOWN) {
+                            if (!captive_step_paused_marker(&gs, &creatures, &automap_state, step_key))
+                                captive_show_notice(_("Step unavailable. Turn or load a save."), 0xFFFFFF44);
+                            break;
+                        }
                         int turn = captive_pause_turn_at_point(&gs, canvas_x, my, renderer.canvas_width);
                         if (turn) {
                             captive_turn_paused_marker(&gs, turn);
@@ -18963,6 +18987,10 @@ int main(int argc, char *argv[]) {
                     int y = captive_pause_row_y(&gs, 0) + 1;
                     draw_simple_text(framebuffer, pw, ph, 8, y, _("< TURN"), 0xFFFFFF44, 1);
                     draw_simple_text(framebuffer, pw, ph, pw - 44, y, _("TURN >"), 0xFFFFFF44, 1);
+                    draw_simple_text(framebuffer, pw, ph, 8, 99, _("FWD"), 0xFFFFFF44, 1);
+                    draw_simple_text(framebuffer, pw, ph, 8, 117, _("BACK"), 0xFFFFFF44, 1);
+                    draw_simple_text(framebuffer, pw, ph, pw - 48, 99, _("LEFT"), 0xFFFFFF44, 1);
+                    draw_simple_text(framebuffer, pw, ph, pw - 48, 117, _("RIGHT"), 0xFFFFFF44, 1);
                 }
                 if (captive_abandon_confirmation)
                     draw_centered(framebuffer, pw, ph, compact_pause ? 49 : 70,
