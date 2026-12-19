@@ -791,7 +791,7 @@ static bool read_dungeon_runtime(FILE *f, GameState *gs, CreatureList *actors) {
         return false;
     /* The outer block determines which fields follow it. Reject a runtime
      * header from a different format before interpreting those fields. */
-    if (!size || (magic == SAVE_RUNTIME_DOORS_MAGIC && data[0] != 11u) ||
+    if (!size || (magic == SAVE_RUNTIME_DOORS_MAGIC && (data[0] < 11u || data[0] > 12u)) ||
         (magic == SAVE_RUNTIME_RETURN_MAGIC && (data[0] < 9u || data[0] > 10u)) ||
         (magic == SAVE_RUNTIME_LINKS_MAGIC && data[0] != 8u) ||
         (magic == SAVE_RUNTIME_CARVING_MAGIC && (data[0] < 4u || data[0] > 7u)) ||

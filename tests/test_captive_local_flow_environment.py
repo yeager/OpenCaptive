@@ -29,6 +29,7 @@ class FlowEnvironmentTests(unittest.TestCase):
             caches.add(cache)
             profiles.add(profile)
             return subprocess.CompletedProcess(command, 0,
+                "Native landing password interaction verified\n"
                 "Native touch pause and resume verified\n"
                 "Native touch droid panel and return verified\n"
                 "Native ten-cycle navigation reset and save continuity verified\n")

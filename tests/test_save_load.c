@@ -567,6 +567,7 @@ static void test_captive_door_interaction_round_trip(void) {
             assert(captive_dungeon_runtime_init(&saved.captive_runtime, work,
                 (CaptiveSpawnClock){0}, &slots, 0u, 0u));
             saved.captive_runtime_active = 1u;
+            saved.captive_runtime.landing_record_used = 2u;
             free(work);
         }
         saved.party_x = saved.party_y = 10;
@@ -583,6 +584,7 @@ static void test_captive_door_interaction_round_trip(void) {
         door->captive_code = (uint8_t)(0x10u + raw);
         assert(save_game(&saved, &creatures, &puzzles, save_path));
         assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        if (variant & 4u) assert(loaded.captive_runtime.landing_record_used == 2u);
         assert(game_state_captive_open_door(&loaded));
         /* Save while standing outside the opened door, then cross it. */
         assert(save_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));

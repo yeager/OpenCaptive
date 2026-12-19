@@ -262,6 +262,7 @@ void captive_gm_generate_output(CaptiveGmWork *w);
 /* Work-segment offset of the finished output level map (2048 bytes, 64x32 row-major)
  * and the parallel second map, after captive_gm_run / captive_gm_generate_output. */
 #define CAPTIVE_GM_OUTPUT_MAP  0x5A68u
+#define CAPTIVE_GM_LANDING_RECORDS 0x3DF6u
 #define CAPTIVE_GM_SECOND_MAP  0x6288u
 
 /*

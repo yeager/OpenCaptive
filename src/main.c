@@ -270,6 +270,8 @@ static void captive_close_help(GameState *gs) {
 static uint8_t *captive_runtime_module;
 static size_t captive_runtime_module_size;
 static CaptivePasswordDialog captive_password_dialog;
+static SDL_Window *captive_native_window;
+static int captive_password_pending_record = -1;
 static CaptiveDungeonBridge *captive_dungeon_bridge;
 /* Reused by the single-threaded SDL simulation between idle ticks. */
 static CaptiveDungeonBridge *captive_idle_bridge_checkpoint;
@@ -3022,12 +3024,70 @@ static void captive_native_update_camera(GameState *gs, uint16_t view_frame) {
 
 /* A click on the cell ahead can request the same north-edge recovery as Enter.
  * Hit testing must leave the runtime untouched. */
+static bool captive_native_password_open(SDL_Window *window, const GameState *gs,
+    const CaptiveLandingEventState *event, uint16_t mission_word);
+
+/* CAPPO 7811 compares the forward position against two GM-generated words.
+ * Only a matching 2Eh cell can open the corresponding entry dialog. */
+static bool captive_open_landing_password(GameState *gs) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
+        gs->mode != STATE_GAME || gs->paused || gs->current_level != 0 ||
+        gs->num_levels != 1 || gs->captive_runtime.return_clock.phase > 1u)
+        return false;
+    uint16_t position;
+    if (!captive_landing_event_forward_position((uint8_t)gs->party_x,
+            (uint8_t)gs->party_y, captive_raw_direction(gs->party_dir), &position))
+        return false;
+    unsigned x = position & 255u, y = position >> 8u;
+    if (x >= MAP_WIDTH || y >= MAP_HEIGHT ||
+        (gs->levels[0].cells[y][x].captive_code & 0x7fu) != 0x2eu) return false;
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    if (!work) return false;
+    captive_gm_generate(work, gs->captive_gm_ax, gs->captive_gm_bx,
+                        gs->captive_gm_cx, gs->captive_gm_dx);
+    CaptiveLandingEventState event = {
+        .interaction_count = gs->captive_runtime.return_clock.phase,
+        .position = position
+    };
+    for (unsigned i = 0u; i < 2u; ++i)
+        event.records[i] = (gs->captive_runtime.landing_record_used & (1u << i))
+            ? UINT16_MAX : captive_gm_wget(work, CAPTIVE_GM_LANDING_RECORDS + 2u * i);
+    free(work);
+    unsigned record;
+    if (!captive_landing_event_prepare(&event, &record) ||
+        !captive_native_password_open(captive_native_window, gs, &event, gs->captive_gm_ax))
+        return false;
+    captive_password_pending_record = (int)record;
+    return true;
+}
+
+static void captive_finish_landing_password(GameState *gs) {
+    int record = captive_password_pending_record;
+    captive_password_pending_record = -1;
+    if (record < 0 || record >= 2 || !gs || !gs->captive_runtime_active) return;
+    if (captive_password_dialog.result == CAPTIVE_DIALOG_ACCEPTED &&
+        captive_password_dialog.event.event == 0x5bu &&
+        captive_password_dialog.event.records[record] == UINT16_MAX) {
+        gs->captive_runtime.landing_record_used |= (uint8_t)(1u << record);
+        captive_show_notice(_("Password accepted."), 0xFFFFFF44);
+    }
+}
+
 static bool captive_front_interaction_at(const GameState *gs, int x, int y) {
     int camera_x, camera_y;
     captive_view_display_origin(gs, &camera_x, &camera_y);
     if (!gs || camera_x != gs->party_x || camera_y != gs->party_y) return false;
     if (viewport_front_door_at(gs, x, y) || viewport_front_shop_at(gs, x, y))
         return true;
+    if (gs->game_type == GAME_CAPTIVE && gs->mode == STATE_GAME && !gs->paused &&
+        gs->captive_runtime_active && gs->captive_runtime.return_clock.phase <= 1u &&
+        gs->party_dir >= DIR_NORTH && gs->party_dir <= DIR_WEST) {
+        static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+        int tx = gs->party_x + dx[gs->party_dir], ty = gs->party_y + dy[gs->party_dir];
+        if (tx >= 0 && tx < MAP_WIDTH && ty >= 0 && ty < MAP_HEIGHT &&
+            (gs->levels[0].cells[ty][tx].captive_code & 0x7fu) == 0x2eu &&
+            viewport_front_cell_at(x, y)) return true;
+    }
     return gs && !captive_live_session_active && gs->mode == STATE_GAME &&
         !gs->paused && gs->captive_route_index && gs->party_y == 0 &&
         gs->party_dir == DIR_NORTH && gs->party_x == gs->captive_return_target &&
@@ -10038,6 +10098,74 @@ static bool captive_native_password_open(SDL_Window *window, const GameState *gs
     return true;
 }
 
+/* Verify the generated position, dialog and one-time record update together
+ * on a disposable native session. */
+static bool captive_check_landing_password(const GameState *source) {
+    if (!source || !source->captive_runtime_active || !captive_native_window) return false;
+    GameState *probe = malloc(sizeof(*probe)), *base = malloc(sizeof(*base));
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    if (!probe || !base || !work) { free(probe); free(base); free(work); return false; }
+    captive_gm_generate(work, source->captive_gm_ax, source->captive_gm_bx,
+                        0u, source->captive_gm_dx);
+    *base = *source;
+    if (!game_state_new_captive_mission_with_gm_params(base, source->mission,
+            source->captive_gm_ax, source->captive_gm_bx, 0u, source->captive_gm_dx)) {
+        free(probe); free(base); free(work); return false;
+    }
+    base->captive_runtime = source->captive_runtime;
+    if (!captive_dungeon_runtime_enter_level(&base->captive_runtime, work)) {
+        free(probe); free(base); free(work); return false;
+    }
+    base->captive_runtime_active = 1u;
+    bool ok = false;
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    for (unsigned record = 0u; record < 2u && !ok; ++record) {
+        uint16_t pos = captive_gm_wget(work, CAPTIVE_GM_LANDING_RECORDS + record * 2u);
+        int x = pos & 255u, y = pos >> 8u;
+        if (x >= MAP_WIDTH || y >= MAP_HEIGHT ||
+            (base->levels[0].cells[y][x].captive_code & 0x7fu) != 0x2eu) continue;
+        for (unsigned d = 0u; d < 4u && !ok; ++d) {
+            int px = x - dx[d], py = y - dy[d];
+            if (px < 0 || px >= MAP_WIDTH || py < 0 || py >= MAP_HEIGHT) continue;
+            *probe = *base;
+            probe->mode = STATE_GAME; probe->paused = false;
+            probe->captive_runtime.return_clock.phase = 0u;
+            probe->captive_runtime.landing_record_used = 0u;
+            if (!game_state_relocate_party(probe, px, py)) continue;
+            probe->party_dir = (Direction)d;
+            if (py == 0 && d == DIR_NORTH && px == probe->captive_return_target) continue;
+            SDL_Event input = {0};
+            input.type = SDL_EVENT_KEY_DOWN;
+            input.key.key = SDLK_RETURN;
+            game_handle_input(probe, &input, NULL);
+            if (captive_password_dialog.result != CAPTIVE_DIALOG_OPEN) continue;
+            (void)captive_password_dialog_key(&captive_password_dialog, 27u, 0u);
+            SDL_StopTextInput(captive_native_window);
+            captive_finish_landing_password(probe);
+            if (probe->captive_runtime.landing_record_used ||
+                !captive_open_landing_password(probe)) continue;
+            char password[CAPTIVE_PASSWORD_CAPACITY];
+            bool generated = captive_password_generate(&captive_password_dialog.tables,
+                (uint16_t)record, probe->captive_gm_ax, true, password);
+            for (size_t i = 0u; generated && password[i]; ++i)
+                generated = captive_password_dialog_key(&captive_password_dialog,
+                    (uint8_t)password[i], (uint16_t)(i * 6u)) == CAPTIVE_DIALOG_OPEN;
+            if (generated)
+                generated = captive_password_dialog_key(&captive_password_dialog, 2u, 0u) ==
+                    CAPTIVE_DIALOG_ACCEPTED;
+            SDL_StopTextInput(captive_native_window);
+            captive_finish_landing_password(probe);
+            ok = generated && probe->captive_runtime.landing_record_used == (1u << record) &&
+                !captive_open_landing_password(probe);
+        }
+    }
+    SDL_StopTextInput(captive_native_window);
+    captive_password_pending_record = -1;
+    memset(&captive_password_dialog, 0, sizeof(captive_password_dialog));
+    free(probe); free(base); free(work);
+    return ok;
+}
+
 static void captive_password_handle_key(SDL_Keycode key) {
     uint8_t input = 0u;
     if (key == SDLK_ESCAPE) input = 27u;
@@ -11363,6 +11491,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             int tx = gs->party_x + fwd_x;
             int ty = gs->party_y + fwd_y;
             int face = (gs->party_dir + 2) % 4;
+            if (gs->game_type == GAME_CAPTIVE && captive_open_landing_password(gs)) return;
             {
                 bool has_clipboard = false;
                 for (int di = 0; di < 4; di++)
@@ -12288,6 +12417,7 @@ int main(int argc, char *argv[]) {
         SDL_Quit();
         return 1;
     }
+    captive_native_window = renderer.window;
 #if defined(__APPLE__) && TARGET_OS_OSX
     macos_localize_menus();
 #endif
@@ -15166,6 +15296,11 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 165u && gs.mode == STATE_GAME) {
                 printf("Native unsupported-event pause recovery verified\n");
+                if (!captive_check_landing_password(&gs)) {
+                    fprintf(stderr, "Native landing password interaction failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                printf("Native landing password interaction verified\n");
                 CaptiveLandingEventState event = {.position = 42u, .records = {42u, 99u}};
                 if (!captive_native_password_open(renderer.window, &gs, &event, 123u)) {
                     fprintf(stderr, "Could not open diagnostic password dialog\n");
@@ -16203,8 +16338,10 @@ int main(int argc, char *argv[]) {
                     captive_password_handle_text(event.text.text);
                 else if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                     captive_password_handle_key(event.key.key);
-                    if (captive_password_dialog.result != CAPTIVE_DIALOG_OPEN)
+                    if (captive_password_dialog.result != CAPTIVE_DIALOG_OPEN) {
                         SDL_StopTextInput(renderer.window);
+                        captive_finish_landing_password(&gs);
+                    }
                 }
                 continue;
             }
@@ -16214,6 +16351,7 @@ int main(int argc, char *argv[]) {
             {
                 (void)captive_password_dialog_key(&captive_password_dialog, 27u, 0u);
                 SDL_StopTextInput(renderer.window);
+                captive_finish_landing_password(&gs);
             }
             if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
                 event.type == SDL_EVENT_WINDOW_MINIMIZED)

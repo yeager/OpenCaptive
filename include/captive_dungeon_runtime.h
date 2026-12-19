@@ -33,6 +33,7 @@ typedef struct {
     bool camera_preview;
     bool map_carved; /* Return-map changes survive the animation clock. */
     uint8_t camera_preview_direction;
+    uint8_t landing_record_used; /* Two consumed CAPPO 601Dh records. */
 } CaptiveDungeonRuntime;
 
 typedef enum {

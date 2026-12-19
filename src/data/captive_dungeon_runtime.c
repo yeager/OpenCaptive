@@ -170,13 +170,14 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
 
 enum { RUNTIME_OLD_HEADER = 262, RUNTIME_V3_HEADER = 265,
        RUNTIME_V4_HEADER = 271, RUNTIME_V8_HEADER = 367,
-       RUNTIME_V10_HEADER = 373, RUNTIME_HEADER = 501, RUNTIME_VERSION = 11 };
+       RUNTIME_V10_HEADER = 373, RUNTIME_HEADER = 501, RUNTIME_VERSION = 12 };
 
 size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     uint8_t *output, size_t capacity) {
     if (!r || r->event_pending || !output || capacity < RUNTIME_HEADER ||
         (r->camera_preview && (r->return_clock.phase != 4u || r->camera_preview_direction > 3u)) ||
         r->return_clock.phase > 4u || r->tick_fraction >= 1000u ||
+        r->landing_record_used > 3u ||
         (r->return_clock.phase && ((r->return_position & 255u) >= 64u ||
                                   (r->return_position >> 8u) >= 32u)) ||
         r->slots.cursor >= sizeof(r->slots.slots) || (r->slots.cursor & 7u))
@@ -194,6 +195,7 @@ size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     output[5] = (uint8_t)((r->party_marker_underlay ? 0x80u : 0u) |
         (r->map_carved ? 8u : 0u) |
         (r->placement_gate ? 16u : 0u) |
+        ((unsigned)r->landing_record_used << 5u) |
         (r->camera_preview ? (1u | (r->camera_preview_direction << 1u)) : 0u));
     memcpy(output + 6u, r->slots.slots, sizeof(r->slots.slots));
     output[262] = (uint8_t)r->special_counter;
@@ -227,7 +229,7 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
         input[0] >= 4u ? RUNTIME_V4_HEADER :
         input[0] == 3u ? RUNTIME_V3_HEADER : RUNTIME_OLD_HEADER;
     if (size < header || (input[0] == 1u && input[5]) ||
-        (input[0] >= 2u && (input[5] & (input[0] >= 10u ? 0x60u : input[0] >= 7u ? 0x70u :
+        (input[0] >= 2u && (input[5] & (input[0] >= 12u ? 0u : input[0] >= 10u ? 0x60u : input[0] >= 7u ? 0x70u :
                                       input[0] >= 5u ? 0x78u : 0x7Fu))) ||
         (input[0] >= 5u && !(input[5] & 1u) && (input[5] & 6u)))
         return false;
@@ -251,6 +253,7 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     candidate.camera_preview = input[0] >= 5u && (input[5] & 1u) != 0u;
     candidate.map_carved = input[0] >= 7u && (input[5] & 8u) != 0u;
     candidate.placement_gate = input[0] >= 10u && (input[5] & 16u) != 0u;
+    candidate.landing_record_used = input[0] >= 12u ? (uint8_t)((input[5] >> 5u) & 3u) : 0u;
     candidate.camera_preview_direction = (uint8_t)((input[5] >> 1u) & 3u);
     if (input[0] >= 9u) {
         candidate.return_context = (uint16_t)(input[367] | ((unsigned)input[368] << 8u));

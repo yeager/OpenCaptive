@@ -1,5 +1,25 @@
 # OpenCaptive Release Notes
 
+## v1.1.216 (2026-12-19)
+
+### Added
+
+- Open the native password dialog at matching generated landing positions.
+- Preserve consumed landing records in runtime snapshots.
+
+### Changed
+
+- Verify generated landing records against locally supplied game data and exercise the interaction in the native flow check.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- The subsequent base-computer event and probe transfer still require end-to-end verification.
+- Some generated landings remain unverified. Original game data is excluded from packages.
+
 ## v1.1.215 (2026-12-19)
 
 ### Added

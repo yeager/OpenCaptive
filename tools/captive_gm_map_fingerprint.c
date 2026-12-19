@@ -8,6 +8,7 @@
 
 int main(int argc, char **argv) {
     uint16_t params[4];
+    int landing_records = argc == 6 && !strcmp(argv[1], "--landing-digest");
     int target_only = argc == 6 && !strcmp(argv[1], "--return-target");
     int iris_only = argc == 6 && !strcmp(argv[1], "--iris-digest");
     int waypoint_only = argc == 6 && !strcmp(argv[1], "--waypoint");
@@ -15,7 +16,7 @@ int main(int argc, char **argv) {
     int wall_rows = argc == 6 && !strcmp(argv[1], "--wall-rows");
     int links_only = argc == 6 && !strcmp(argv[1], "--links-digest");
     int iris_counts = argc == 6 && !strcmp(argv[1], "--iris-counts");
-    if (target_only || iris_only || waypoint_only || masked_map || wall_rows || links_only || iris_counts) { ++argv; --argc; }
+    if (landing_records || target_only || iris_only || waypoint_only || masked_map || wall_rows || links_only || iris_counts) { ++argv; --argc; }
     if (argc != 5) return 2;
     for (unsigned i = 0; i < 4; ++i) {
         char *end = NULL;
@@ -27,6 +28,12 @@ int main(int argc, char **argv) {
     static CaptiveGmWork work;
     uint8_t digest[32];
     captive_gm_generate(&work, params[0], params[1], params[2], params[3]);
+    if (landing_records) {
+        sha256_digest(work.b + CAPTIVE_GM_LANDING_RECORDS, 8u, digest);
+        for (unsigned i = 0u; i < sizeof(digest); ++i) printf("%02x", digest[i]);
+        putchar('\n');
+        return 0;
+    }
     if (iris_counts) {
         unsigned counts[2] = {0};
         uint16_t table = captive_gm_wget(&work, 0x3584u);
