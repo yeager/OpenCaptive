@@ -369,11 +369,27 @@ static bool placement_blocked_step(CaptiveCappoPlacementSlots *slots,
     int x = record[0] + dx[direction], y = record[1] + dy[direction];
     if (x < 0 || x >= 64 || y < 0 || y >= 32) return false;
     uint8_t target = map[y * 64 + x];
-    if (target == 0x19u || target == 0x1Bu) return false;
     uint8_t status;
     if (!captive_spawn_step_status_mode(map[record[1] * 64u + record[0]], target,
             (uint8_t)direction, (uint16_t)((y << 8) | x), mode, records, &status) ||
         status != 0xFFu) return false;
+    if (target == 0x19u || target == 0x1Bu) {
+        /* 4DA1 checks bit 5 and the selector before its special cell path. */
+        bool selected = (flags & 0x20u) && ((flags & 15u) == 4u ||
+            (size > 0x0E3Fu * 16u + 0x9C3Au + direction &&
+             (flags & 15u) == module[0x0E3Fu * 16u + 0x9C3Au + direction]));
+        if (selected) {
+            if (target == 0x1Bu || record[2] == 0x70u || record[2] == 0x72u) return false;
+            /* The 19h branch resumes at 4D69. The direction-table comparison
+             * leaves the direction in BL unless selector 4 bypasses it. */
+            record[0] = (uint8_t)x;
+            record[1] = (flags & 15u) == 4u ? (uint8_t)y : (uint8_t)direction;
+            record[5] = (uint8_t)((flags & 0xE0u) | (module[table + index] & 15u));
+            --record[6];
+            record[3] &= 0x7Fu;
+            return true;
+        }
+    }
     --record[6];
     record[5] &= 0xEFu;
     if (record[2] == 0x6Cu) {

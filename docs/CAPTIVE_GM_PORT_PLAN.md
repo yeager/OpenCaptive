@@ -2676,3 +2676,14 @@ The local full-pass oracle compared 3,330 additional high-code cases with
 CAPPO. The four-seed, 600-route audit improved from 26 to 28 complete walked
 returns. Eight marked routes still failed or stopped, so this does not
 establish full campaign playability.
+
+### Special 19h destination during a blocked placement
+
+The 4DA1 selector branch now resumes 4D69 for 19h destinations when the
+record is neither 70h nor 72h. Selector 4 preserves the destination row.
+The direction-table comparison leaves the direction in the row register for
+other matching selectors, as verified in the original full pass. The 1Bh
+continuation and position effects remain deferred where required.
+
+The local oracle compared 666 additional 19h cases without differences.
+The 600-route audit remains at 28 complete walked returns.

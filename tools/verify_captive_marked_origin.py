@@ -184,9 +184,25 @@ def main():
                         compare(make_slots(248, record), grid, mode,
                                 f"high-blocked/{code:02x}/{mode}/{direction}/{selector}/{timer}")
                         high_blocked += 1
+    special_19 = 0
+    for code in (0x69, 0x6C, 0x6D):
+        for mode in range(1, 4):
+            for direction in range(4):
+                x, y = 20 + dx[direction], 12 + dy[direction]
+                for selector in range(16):
+                    if not module[table + 9 * direction + selector] & 0x80:
+                        continue
+                    for flag in (0, 0x20):
+                        record = bytes((20, 12, code, 0x81, 0,
+                            direction << 6 | flag | selector, 4, 0))
+                        grid = (byte * 2048)()
+                        grid[12 * 64 + 20], grid[y * 64 + x] = 0x20, 0x19
+                        compare(make_slots(248, record), grid, mode,
+                                f"special-19/{code:02x}/{mode}/{direction}/{selector}/{flag}")
+                        special_19 += 1
     print(f"Marked origins=768, high records={high_compared}, blocked destinations={compared}, "
           f"marked FE destinations={fe_compared}, random blocked={random_compared}, "
-          f"high blocked={high_blocked}, differences=0")
+          f"high blocked={high_blocked}, special 19h={special_19}, differences=0")
 
 
 if __name__ == "__main__":

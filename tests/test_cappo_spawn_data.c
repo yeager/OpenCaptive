@@ -194,6 +194,22 @@ int main(void) {
                        slots.slots[249] == 0xc0u && slots.slots[8] == 20u);
             }
         }
+        /* 19h resumes with different register values for selector 4 and
+         * the direction-table match. */
+        for (unsigned selector = 1u; selector <= 4u; selector += 3u) {
+            assert(captive_cappo_placement_reset(&slots, 0u));
+            size_t table = 0x0e3fu * 16u + 0x9c0cu;
+            module[table + selector] = 0x87u;
+            module[0x0e3fu * 16u + 0x9c3au] = 1u;
+            const uint8_t special[8] = {20, 12, 0x69, 0x81, 0,
+                (uint8_t)(0x20u | selector), 4, 0};
+            memcpy(slots.slots + 248u, special, 8u);
+            map[11u * 64u + 20u] = 0x19u;
+            assert(captive_cappo_placement_expire_pass_on_map(&slots, 0u, &deferred,
+                module, data + 4u, map, sizeof(map), 3u, NULL));
+            assert(slots.slots[248] == 20u && slots.slots[249] == (selector == 4u ? 11u : 0u) &&
+                   slots.slots[253] == 0x27u && slots.slots[254] == 3u);
+        }
         free(module);
     }
     {
