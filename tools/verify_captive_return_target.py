@@ -19,6 +19,8 @@ def main():
     sweep.add_argument("--landing-sweep", action="store_true")
     sweep.add_argument("--reserved-sweep", action="store_true",
                        help="verify reserved-world maps and entry words for varied seeds")
+    parser.add_argument("--reserved-extra", type=int, default=0, metavar="COUNT",
+                        help="append deterministic random reserved-world cases")
     parser.add_argument("--sweep-cx", type=lambda s: int(s, 0), default=2,
                         help="GM selector for the first-world sweep (default: 2)")
     parser.add_argument("--all-iris", action="store_true",
@@ -28,6 +30,8 @@ def main():
     args = parser.parse_args()
     if not 0 <= args.sweep_cx <= 65535:
         parser.error("sweep selector must be a 16-bit word")
+    if not 0 <= args.reserved_extra <= 65536 or (args.reserved_extra and not args.reserved_sweep):
+        parser.error("--reserved-extra requires --reserved-sweep and a count from 0 to 65536")
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
     from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS,
         UC_X86_REG_ES, UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_EFLAGS,
@@ -62,6 +66,10 @@ def main():
         seeds += [rng.randrange(65536) for _ in range(40)]
         cases = [((seed * 11 + 10) & 0xFFFF, rng.randrange(65536), 1, seed)
                  for seed in seeds]
+        extra_rng = random.Random(77731)
+        for _ in range(args.reserved_extra):
+            seed = extra_rng.randrange(65536)
+            cases.append(((seed * 11 + 10) & 0xFFFF, extra_rng.randrange(65536), 1, seed))
     mismatches = 0
     cell_differences = marker_differences = wall_differences = 0
     for params in cases:

@@ -1,5 +1,18 @@
 # OpenCaptive Release Notes
 
+## v1.1.195 (2026-12-19)
+
+### Changed
+
+- Match original map generation for occupied cells, byte sign flags and loop boundaries.
+- Validate navigation checkpoints before writing and loading saves.
+- Add reproducible randomized comparisons against the local original generator.
+
+### Known limitations
+
+- Some landing placement events remain unsupported. Natural campaign completion
+  and reentry from every walked dungeon edge remain unverified.
+
 ## v1.1.194 (2026-12-19)
 
 ### Added

@@ -3964,6 +3964,19 @@ entering the type-0x26 loop before its sign test resolved all 64 differences.
 The reserved sweep now matches the original map, markers, walls and return
 words in every sampled case. Regression fingerprints cover both ordinary and
 high-word inputs. This sample does not establish parity for every seed.
+Use `--reserved-sweep --reserved-extra 300 --cross-check-copy` with
+`tools/verify_captive_return_target.py` to add 300 reproducible randomized
+reserved-world cases. The seed sequence is fixed for repeatable comparisons.
+
+With the corrected generator, a local setup, interior, return and save audit
+of navigation seeds 0 through 10 checked 1,650 route indices. Of 110 marked
+routes, 108 passed the live interior walk. Seed 2 route 30 and seed 10 route 42
+stopped at a pending placement pass. The return checks include boundary
+recovery; these results do not prove natural reentry from the walked edge or
+completion of a campaign.
+Seeds 11 through 20 added 100 marked routes, all of which passed the live
+interior walk and save/load checks. Of these, 88 used boundary recovery in
+the return check.
 
 ### Native orbit map panel
 
