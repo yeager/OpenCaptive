@@ -12,6 +12,40 @@ int main(void) {
         const size_t data = 0x0e3fu * 16u;
         const size_t size = data + 0xa162u;
         uint8_t *module = calloc(size, 1u);
+        assert(module);
+        module[data + 0xa15fu] = 0x6fu;
+        for (unsigned direction = 0u; direction < 4u; ++direction) {
+            uint8_t map[2048] = {0};
+            CaptiveCappoPlacementSlots slots;
+            assert(captive_cappo_placement_reset(&slots, 0u));
+            const uint8_t record[8] = {
+                direction == 1u ? 0u : direction == 3u ? 63u : 20u,
+                direction == 0u ? 0u : direction == 2u ? 31u : 12u,
+                0x70u, 0u, 0u, (uint8_t)(direction << 6u), 4u, 0u
+            };
+            module[data + 0x9c0cu + 9u * direction] = 0x80u;
+            memcpy(slots.slots, record, sizeof(record));
+            size_t offset;
+            CaptivePlacementDeferredReason reason;
+            assert(captive_cappo_placement_expire_pass_at_party(&slots, 0u, &offset,
+                module, size, map, sizeof(map), 3u, NULL, &reason, NULL, UINT16_MAX, 0u));
+            assert(slots.slots[0] == 0xc0u && slots.slots[1] == 0xc0u);
+            assert(slots.cursor == 8u && slots.slots[8] == record[0] &&
+                   slots.slots[9] == record[1] && slots.slots[14] == 1u);
+            assert(captive_cappo_placement_reset(&slots, 0u));
+            memcpy(slots.slots, record, sizeof(record));
+            module[data + 0x1321u] = 1u;
+            assert(!captive_cappo_placement_expire_pass_at_party(&slots, 0u, &offset,
+                module, size, map, sizeof(map), 3u, NULL, &reason, NULL, UINT16_MAX, 0u));
+            assert(!memcmp(slots.slots, record, sizeof(record)));
+            module[data + 0x1321u] = 0u;
+        }
+        free(module);
+    }
+    {
+        const size_t data = 0x0e3fu * 16u;
+        const size_t size = data + 0xa162u;
+        uint8_t *module = calloc(size, 1u);
         uint8_t map[2048] = {0};
         assert(module);
         module[data + 0x9c0cu + 11u] = 10u;

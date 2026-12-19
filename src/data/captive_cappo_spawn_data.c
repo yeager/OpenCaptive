@@ -374,11 +374,17 @@ static bool placement_blocked_step(CaptiveCappoPlacementSlots *slots,
     if (table + index >= size || !(module[table + index] & 0x80u)) return false;
     static const int dx[4] = {0, -1, 0, 1}, dy[4] = {-1, 0, 1, 0};
     int x = record[0] + dx[direction], y = record[1] + dy[direction];
-    if (x < 0 || x >= 64 || y < 0 || y >= 32) return false;
-    uint8_t target = map[y * 64 + x];
+    bool outside = x < 0 || x >= 64 || y < 0 || y >= 32;
+    /* 2ABA returns the zero status for an out-of-map step and points DI
+     * at the dummy byte. 4DA1 takes the ordinary blocked continuation
+     * when that byte is zero. Leave modified dummy cells unresolved. */
+    const size_t dummy = 0x0E3Fu * 16u + 0x1321u;
+    if (outside && (dummy >= size || module[dummy] != 0u)) return false;
+    uint8_t target = outside ? 0u : map[y * 64 + x];
     uint8_t status;
     if (!captive_spawn_step_status_mode(map[record[1] * 64u + record[0]], target,
-            (uint8_t)direction, (uint16_t)((y << 8) | x), mode, records, &status) ||
+            (uint8_t)direction, (uint16_t)(((unsigned)(uint8_t)y << 8u) | (uint8_t)x),
+            mode, records, &status) ||
         status != 0xFFu) return false;
     if (record[2] <= 0x66u) {
         uint16_t position = (uint16_t)(((unsigned)record[1] << 8u) | record[0]);

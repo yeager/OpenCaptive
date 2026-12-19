@@ -1,5 +1,25 @@
 # OpenCaptive Release Notes
 
+## v1.1.254 (2026-12-19)
+
+### Added
+
+- Resolve blocked placement steps at map boundaries when the CAPPO dummy cell is zero.
+- Compare boundary placement passes with local CAPPO execution.
+
+### Changed
+
+- Preserve the deferred result for modified dummy cells and unsupported effects.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Other placement effects can still pause the dungeon.
+- Computer commands and authentic probe acquisition remain incomplete.
+
 ## v1.1.253 (2026-12-19)
 
 ### Added

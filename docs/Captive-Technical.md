@@ -4488,3 +4488,15 @@ placeholders.
 The first six subpages also accept the bottom return strip. Pages 1–4 return
 to the initial page, while pages 5–6 return to page 1. Closing the panel clears
 the selected panel index in the dungeon runtime.
+
+### Placement steps at map boundaries
+
+The blocked-step continuation now handles a destination outside the 64 by 32
+map when the CAPPO dummy byte is zero. It applies the normal blocked
+continuation and retains the existing checks for redraw and record effects.
+Modified dummy bytes remain deferred.
+
+Run `python3 tools/verify_captive_placement_boundaries.py LOCAL_CAPPO_EXE PLACEMENT_LIBRARY`
+with a shared build of `captive_cappo_spawn_data.c` and
+`captive_spawn_dispatch.c` to compare complete slot passes. The local comparison
+checks the slot ring, cursor and map. Unsupported cases remain deferred.
