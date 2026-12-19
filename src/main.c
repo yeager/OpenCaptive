@@ -3169,9 +3169,13 @@ static bool captive_native_advance_setup(GameState *gs, CreatureList *actors,
         ++captive_input_reset_generation;
         puzzle_init(level_puzzles);
         if (map) automap_restore_captive(map, gs);
-        if (gs->captive_gm_cx == 0u && !captive_native_landing_has_exit(gs, actors) &&
-            captive_can_abandon_dungeon(gs))
-            captive_show_notice(_("Passage blocked. Pause to return to orbit."), 0xFFFFFF44);
+        if (gs->captive_gm_cx == 0u && !captive_native_landing_has_exit(gs, actors)) {
+            if (gs->party_y == 0 && gs->party_x == gs->captive_return_target &&
+                game_state_captive_return_ready(gs))
+                captive_show_notice(_("Face north, press Enter to request return."), 0xFFFFFF44);
+            else if (captive_can_abandon_dungeon(gs))
+                captive_show_notice(_("Passage blocked. Pause to return to orbit."), 0xFFFFFF44);
+        }
     }
     free(next);
     return ready;
@@ -7036,11 +7040,12 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
     const PuzzleList *level_puzzles, GameState *end, CreatureList *end_actors, bool allow_wait) {
     if (!gs || !actors || !level_puzzles) return false;
     if (getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT"))
-        fprintf(stderr, "Interior start (%d,%d) code=%u flags=%u underlay=%u\n",
+        fprintf(stderr, "Interior start (%d,%d) code=%u flags=%u underlay=%u return_x=%u facing=%u\n",
                 gs->party_x, gs->party_y,
                 gs->levels[0].cells[gs->party_y][gs->party_x].captive_code,
                 gs->levels[0].cells[gs->party_y][gs->party_x].flags,
-                (unsigned)gs->captive_runtime.party_marker_underlay);
+                (unsigned)gs->captive_runtime.party_marker_underlay,
+                (unsigned)gs->captive_return_target, (unsigned)gs->party_dir);
     int path[MAP_WIDTH * MAP_HEIGHT];
     unsigned length, best_length = 0u, max_reachable = 0u;
     int goal = -1;

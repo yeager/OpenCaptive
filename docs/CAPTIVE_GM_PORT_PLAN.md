@@ -2712,3 +2712,13 @@ The local full-pass oracle compared 8,343 low-code blocked cases and 216
 low-code special-destination cases without differences. All 89 project tests
 passed. The 600-route audit remains at 28 complete walked returns, with eight
 marked routes failing or stopping.
+
+### Sealed return-edge handoff
+
+When a phase-three handoff places the party on the return edge with no
+adjacent passage, the game displays the existing north-facing Enter action.
+The hint does not create a passage or bypass the return clock. The pause
+menu remains available for an authenticated abandon operation.
+
+The four-seed walk audit found six interior failures starting at the return
+edge with no traversable neighbor. These remain unverified interior walks.
