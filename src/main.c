@@ -6559,6 +6559,8 @@ static bool captive_route_check_save_roundtrip(
             restored->captive_runtime.return_context == gs->captive_runtime.return_context &&
             restored->captive_runtime.return_result == gs->captive_runtime.return_result &&
             restored->captive_runtime.route_aux == gs->captive_runtime.route_aux &&
+            restored->captive_runtime.landing_record_used ==
+                gs->captive_runtime.landing_record_used &&
             restored->captive_runtime.camera_preview == gs->captive_runtime.camera_preview &&
             (!gs->captive_runtime.camera_preview ||
              restored->captive_runtime.camera_preview_direction ==
@@ -10160,6 +10162,38 @@ static bool captive_check_landing_password(const GameState *source) {
             captive_finish_landing_password(probe);
             ok = generated && probe->captive_runtime.landing_record_used == (1u << record) &&
                 !captive_open_landing_password(probe);
+            if (ok) {
+                /* The generated test map has no live actor bindings. Use the
+                 * valid source session to check serialization of the result. */
+                uint8_t used = probe->captive_runtime.landing_record_used;
+                *probe = *source;
+                probe->captive_runtime.landing_record_used = used;
+                char path[SAVE_DIRECTORY_MAX + 64], leaf[64];
+                bool reserved = false;
+                for (unsigned n = 0u; n < 128u; ++n) {
+                    snprintf(leaf, sizeof(leaf), "landing-password-check-%u.sav", n);
+                    if (!save_path_for_write(app_save_directory, leaf, path, sizeof(path))) break;
+                    FILE *file = fopen(path, "wbx");
+                    if (file) {
+                        reserved = fclose(file) == 0;
+                        if (!reserved) remove(path);
+                        break;
+                    }
+                    if (errno != EEXIST) break;
+                }
+                GameState *loaded = malloc(sizeof(*loaded));
+                CreatureList *actors = calloc(1u, sizeof(*actors));
+                PuzzleList *level_puzzles = calloc(1u, sizeof(*level_puzzles));
+                bool saved = reserved && loaded && actors && level_puzzles &&
+                    save_game(probe, actors, level_puzzles, path);
+                bool restored = saved && load_game(loaded, actors, level_puzzles, path);
+                ok = restored &&
+                    loaded->captive_runtime.landing_record_used == used;
+                if (!ok) fprintf(stderr, "Landing password save check: reserved=%d saved=%d restored=%d\n",
+                                 reserved, saved, restored);
+                if (reserved) remove(path);
+                free(loaded); free(actors); free(level_puzzles);
+            }
         }
     }
     SDL_StopTextInput(captive_native_window);

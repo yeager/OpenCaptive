@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.218 (2026-12-19)
+
+### Added
+
+- Verify consumed landing records through a native save/load round trip.
+
+### Changed
+
+- Compare consumed landing records during route save checks.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- The subsequent base-computer event and probe transfer remain unverified.
+- Original game data is excluded from packages.
+
 ## v1.1.217 (2026-12-19)
 
 ### Added
