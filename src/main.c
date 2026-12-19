@@ -2580,17 +2580,26 @@ static bool captive_saved_reveal_valid(const GameState *gs) {
  * an inconsistent reveal trajectory. */
 static void captive_restore_route_index(GameState *gs);
 
+/* Navigation saves need a usable point table even when no flight is active. */
+static bool captive_loaded_navigation_points(const GameState *gs,
+                                              CaptiveNavigationPointSets *points) {
+    if (!gs || !points || !captive_navigation_points_valid ||
+        gs->mission_seed > UINT16_MAX || gs->captive_navigation_snapshot.valid > 1u)
+        return false;
+    return gs->captive_navigation_snapshot.valid
+        ? captive_navigation_points_restore(&gs->captive_navigation_snapshot,
+            captive_navigation_displacements, points)
+        : captive_navigation_points_generate((uint16_t)gs->mission_seed,
+            captive_navigation_displacements, points);
+}
+
 /* Validate the saved flight against the same point table and discovery mask
  * used by the navigation view before replacing the current session. */
 static bool captive_loaded_flight_valid(const GameState *gs) {
     if (!gs || !gs->captive_saved_orbit_valid || !captive_navigation_points_valid ||
         !captive_transit_tables_valid || gs->mission_seed > UINT16_MAX) return false;
     CaptiveNavigationPointSets points;
-    bool generated = gs->captive_navigation_snapshot.valid
-        ? captive_navigation_points_restore(&gs->captive_navigation_snapshot,
-            captive_navigation_displacements, &points)
-        : captive_navigation_points_generate((uint16_t)gs->mission_seed,
-            captive_navigation_displacements, &points);
+    bool generated = captive_loaded_navigation_points(gs, &points);
     const CaptiveNavigationFlight *flight = &gs->captive_saved_orbit;
     if (!generated || !captive_navigation_flight_matches_points(flight, &points) ||
         !captive_native_flight_checkpoint_valid(flight)) return false;
@@ -2609,7 +2618,12 @@ static bool captive_load_game(GameState *gs, CreatureList *actors,
     if (loaded) loaded->config = gs->config;
     bool ok = loaded && loaded_actors && loaded_puzzles &&
         load_game(loaded, loaded_actors, loaded_puzzles, path) &&
+        loaded->game_type == GAME_CAPTIVE &&
         captive_saved_reveal_valid(loaded);
+    if (ok && loaded->num_levels == 0) {
+        CaptiveNavigationPointSets points;
+        ok = captive_loaded_navigation_points(loaded, &points);
+    }
     if (ok && loaded->num_levels == 0 &&
         (loaded->mode == STATE_SPACE_FLIGHT || loaded->mode == STATE_ORBIT))
         ok = captive_loaded_flight_valid(loaded);
@@ -5504,6 +5518,8 @@ static bool captive_flight_save_check(const GameState *gs,
         snapshot->captive_route_index = 0u;
         snapshot->captive_runtime_active = 0u;
         memset(&snapshot->captive_runtime, 0, sizeof(snapshot->captive_runtime));
+        /* The sweep visits every route, including the final discovery. */
+        snapshot->captive_discovery_mask = 0x07ffu;
         snapshot->captive_saved_orbit_valid = 1u;
         snapshot->captive_saved_orbit = *flight;
         ok = save_game(snapshot, actors, puzzles, path) &&
@@ -5522,7 +5538,9 @@ static bool captive_flight_save_check(const GameState *gs,
                  captive_navigation_flight_update(&b, captive_transit_tables.direction_thresholds,
                     captive_transit_tables.step_thresholds, captive_transit_tables.orbit_table) &&
                  captive_flight_states_equal(&a, &b);
-        if (ok && flight->phase == 1u) {
+        /* Some generated points have no selectable marker. The flight model
+         * still sweeps them, while the interactive loader must reject them. */
+        if (ok && flight->phase == 1u && captive_loaded_flight_valid(snapshot)) {
             /* A structurally valid flight can still point at the wrong
              * destination. The interactive loader must leave the session
              * intact when the point table disagrees. */
@@ -5547,6 +5565,31 @@ static bool captive_flight_save_check(const GameState *gs,
                         memcmp(before, loaded, sizeof(*before)) == 0 &&
                         memcmp(before_actors, loaded_actors, sizeof(*before_actors)) == 0 &&
                         memcmp(before_puzzles, loaded_puzzles, sizeof(*before_puzzles)) == 0;
+                }
+                if (ok) {
+                    /* A plain map has no flight token to validate. Accept a
+                     * valid map and reject a seed outside CAPPO's word range. */
+                    *snapshot = *before;
+                    snapshot->mode = STATE_HOLAMAP;
+                    snapshot->captive_saved_orbit_valid = 0u;
+                    memset(&snapshot->captive_saved_orbit, 0,
+                           sizeof(snapshot->captive_saved_orbit));
+                    CreatureList no_actors = {0};
+                    PuzzleList no_puzzles = {0};
+                    ok = save_game(snapshot, &no_actors, &no_puzzles, path) &&
+                        captive_load_game(snapshot, loaded_actors, loaded_puzzles, path) &&
+                        snapshot->mode == STATE_HOLAMAP && snapshot->num_levels == 0;
+                    snapshot->mission_seed = (uint32_t)UINT16_MAX + 1u;
+                    if (ok) ok = save_game(snapshot, &no_actors, &no_puzzles, path);
+                    if (ok) {
+                        *before_actors = *loaded_actors;
+                        *before_puzzles = *loaded_puzzles;
+                        ok = !captive_load_game(loaded, loaded_actors, loaded_puzzles, path) &&
+                            memcmp(before, loaded, sizeof(*before)) == 0 &&
+                            memcmp(before_actors, loaded_actors, sizeof(*before_actors)) == 0 &&
+                            memcmp(before_puzzles, loaded_puzzles, sizeof(*before_puzzles)) == 0;
+                    }
+                    if (!ok) fprintf(stderr, "Invalid navigation seed rejection check failed\n");
                 }
             }
             free(before_puzzles); free(before_actors); free(before);

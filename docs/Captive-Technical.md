@@ -4244,3 +4244,9 @@ The local first-base diagnostic also exercises ten successive dispatcher
 resets with synthetic special-counter inputs. Each reset checks the advancing
 navigation seed, retained point-table seed and a real save/load round trip.
 This covers reset continuity and does not establish a naturally played campaign.
+
+Plain navigation saves now require a restorable CAPPO point table and a
+16-bit navigation seed before replacing the current session. The flight sweep
+checks valid map loads and rejection of an out-of-range seed without changing
+the current game. Its flight-model sweep includes unselectable generated
+points, so interactive load validation is exercised on selectable points.
