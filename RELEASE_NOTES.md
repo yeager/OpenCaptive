@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.231 (2026-12-19)
+
+### Added
+
+- Check five authenticated landing routes in the local flow verifier.
+
+### Changed
+
+- Require walking, save and automatic-edge checkpoints for each route.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Natural reentry and full campaign parity remain unverified.
+- Original game data is excluded from packages.
+
 ## v1.1.230 (2026-12-19)
 
 ### Added

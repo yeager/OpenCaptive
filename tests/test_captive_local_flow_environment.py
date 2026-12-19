@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 from pathlib import Path
 import runpy
 import subprocess
@@ -28,6 +29,13 @@ class FlowEnvironmentTests(unittest.TestCase):
             self.assertEqual(env["HOME"], str(profile))
             caches.add(cache)
             profiles.add(profile)
+            if any(str(arg).endswith("audit_captive_landings.py") for arg in command):
+                routes = [1, 43, 108, 124, 136]
+                report = dict.fromkeys(("live_setup", "walking_checkpoints", "save_load",
+                                        "boundary_recovery"), routes)
+                report["automatic_edges"] = {str(route): {} for route in routes}
+                return subprocess.CompletedProcess(command, 0,
+                    json.dumps({"seeds": [report]}))
             return subprocess.CompletedProcess(command, 0,
                 "Native landing password interaction verified\n"
                 "Native touch pause and resume verified\n"
@@ -41,7 +49,7 @@ class FlowEnvironmentTests(unittest.TestCase):
                  patch("subprocess.run", side_effect=run), contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(MAIN(), 0)
         self.assertEqual(len(caches), 1)
-        self.assertEqual(len(profiles), 3)
+        self.assertEqual(len(profiles), 4)
         self.assertTrue(all(not path.exists() for path in caches | profiles))
 
 

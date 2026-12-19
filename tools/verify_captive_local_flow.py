@@ -2,9 +2,11 @@
 """Verify native play and transit resume using local media and isolated saves."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 
@@ -33,6 +35,34 @@ def main():
         cache_home = root / "asset-cache"
         cache_home.mkdir()
         base_env["OPEN_CAPTIVE_CACHE_HOME"] = str(cache_home)
+        # These Mission 0001 routes have locally verified landing markers.
+        # Require the actual walk and save checkpoints for every route.
+        routes = [1, 43, 108, 124, 136]
+        audit_profile = root / "landing-audit"
+        audit_profile.mkdir()
+        audit_env = dict(base_env, HOME=str(audit_profile),
+                         OPEN_CAPTIVE_SAVE_DIR=str(audit_profile))
+        print("Checking native landing routes and save checkpoints", flush=True)
+        audit = Path(__file__).with_name("audit_captive_landings.py")
+        command = [sys.executable, str(audit), str(executable), str(data),
+                   "--seed", "0", "--check-automatic-edge", "--check-saves", "--json"]
+        for route in routes:
+            command.extend(("--route", str(route)))
+        try:
+            result = subprocess.run(command, env=audit_env, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, text=True,
+                                    timeout=args.timeout + 30, check=False)
+            report = json.loads(result.stdout)["seeds"][0]
+            verified = (result.returncode == 0 and
+                        all(report.get(key) == routes for key in
+                            ("live_setup", "walking_checkpoints", "save_load",
+                             "boundary_recovery")) and
+                        set(report.get("automatic_edges", {})) == set(map(str, routes)))
+        except (subprocess.TimeoutExpired, ValueError, KeyError, IndexError):
+            verified = False
+        if not verified:
+            print("Native landing route checkpoints were not verified")
+            return 1
         for name, checks in (
             ("native flow", (("--captive-route-check", False),
                              ("--captive-flow-check", False))),
