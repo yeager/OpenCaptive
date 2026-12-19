@@ -120,6 +120,9 @@ static void test_placement_recovery_strings_are_catalogued(void) {
     assert(strcmp(_("Placement %u: %s"), "Placering %u: %s") == 0);
     assert(strcmp(_("destination marker"), "målmarkör") == 0);
     assert(strcmp(_("source marker"), "startmarkör") == 0);
+    assert(strcmp(_("FIND"), "SÖK") == 0);
+    assert(strcmp(_("R: RECOVER  1-4: SWAP  F5: SAVE  F9: LOAD"),
+                  "R: SÖK  1-4: BYT PLATS  F5: SPARA  F9: LADDA") == 0);
     i18n_free();
 }
 

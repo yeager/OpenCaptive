@@ -2566,6 +2566,15 @@ static bool captive_retry_placement_pause(GameState *gs, const CreatureList *act
 
 /* Party display order affects CAPPO's placement selector. Swap only in the
  * paused session and retain the normal complete-tick check before resuming. */
+static void captive_refresh_placement_retry(GameState *gs, const CreatureList *actors) {
+    unsigned directions = 0u;
+    bool checked = captive_placement_retry_directions(gs, actors, captive_dungeon_bridge, &directions);
+    if (captive_preview_placement_tick(gs, actors, captive_dungeon_bridge, NULL))
+        directions |= 1u << (unsigned)gs->party_dir;
+    captive_pause_retry_checked = checked;
+    captive_pause_retry_mask = directions;
+}
+
 static bool captive_select_paused_party_slot(GameState *gs, const CreatureList *actors, int slot) {
     if (!gs || !actors || gs->mode != STATE_PAUSE || !gs->paused ||
         !captive_placement_pause() || slot < 0 || slot >= 4) return false;
@@ -2579,37 +2588,48 @@ static bool captive_select_paused_party_slot(GameState *gs, const CreatureList *
     if (!droid_ui_swap_party_slots(gs, first, slot)) return false;
     captive_pause_placement_adjusted = true;
     captive_pause_background_pending = true;
-    unsigned directions = 0u;
-    bool checked = captive_placement_retry_directions(gs, actors, captive_dungeon_bridge, &directions);
-    if (captive_preview_placement_tick(gs, actors, captive_dungeon_bridge, NULL))
-        directions |= 1u << (unsigned)gs->party_dir;
-    captive_pause_retry_checked = checked;
-    captive_pause_retry_mask = directions;
+    captive_refresh_placement_retry(gs, actors);
     return true;
 }
 
-/* Try each pair on a copy. Apply a swap only when the entire stopped tick
- * succeeds with that order, leaving the player in the pause menu. */
-static bool captive_find_safe_paused_swap(GameState *gs, const CreatureList *actors) {
+/* Search turns and party swaps on copies. Apply only an input combination
+ * whose complete stopped tick succeeds, and leave the player paused. */
+static bool captive_find_paused_recovery(GameState *gs, const CreatureList *actors) {
     if (!gs || !actors || gs->mode != STATE_PAUSE || !gs->paused ||
         !captive_placement_pause()) return false;
     if (captive_preview_placement_tick(gs, actors, captive_dungeon_bridge, NULL)) return false;
     GameState *probe = malloc(sizeof(*probe));
     if (!probe) return false;
-    int first = -1, second = -1;
-    for (int a = 0; a < 4 && first < 0; ++a) {
-        for (int b = a + 1; b < 4; ++b) {
-            *probe = *gs;
-            if (droid_ui_swap_party_slots(probe, a, b) &&
-                captive_preview_placement_tick(probe, actors, captive_dungeon_bridge, NULL)) {
-                first = a;
-                second = b;
-                break;
+    static const int turns[] = {0, 1, -1, 2};
+    int first = -1, second = -1, turn = 0;
+    bool found = false;
+    for (unsigned t = 0u; t < 4u && !found; ++t) {
+        /* Try the facing alone first, followed by each pair. */
+        for (int a = -1; a < 4 && !found; ++a) {
+            for (int b = a < 0 ? -1 : a + 1; b < (a < 0 ? 0 : 4); ++b) {
+                if (a == b && a >= 0) continue;
+                if (!t && a < 0) continue;
+                *probe = *gs;
+                bool valid = true;
+                int count = turns[t] == 2 ? 2 : turns[t] != 0 ? 1 : 0;
+                for (int n = 0; n < count; ++n)
+                    valid = valid && game_state_turn_party(probe, turns[t] == 2 ? 1 : turns[t]);
+                if (a >= 0) valid = valid && droid_ui_swap_party_slots(probe, a, b);
+                if (valid && captive_preview_placement_tick(probe, actors, captive_dungeon_bridge, NULL)) {
+                    first = a; second = b; turn = turns[t]; found = true;
+                    break;
+                }
             }
         }
     }
     free(probe);
-    if (first < 0) return false;
+    if (!found) return false;
+    int count = turn == 2 ? 2 : turn != 0 ? 1 : 0;
+    for (int n = 0; n < count; ++n) captive_turn_paused_placement(gs, turn == 2 ? 1 : turn);
+    if (first < 0) {
+        captive_refresh_placement_retry(gs, actors);
+        return true;
+    }
     captive_pause_party_slot = -1;
     return captive_select_paused_party_slot(gs, actors, first) &&
         captive_select_paused_party_slot(gs, actors, second);
@@ -2659,7 +2679,7 @@ static bool captive_check_safe_paused_swap(const GameState *source, const Creatu
                             continue;
                         captive_event_pause = true;
                         captive_event_pause_position = CAPTIVE_PAUSE_PLACEMENT;
-                        found = captive_find_safe_paused_swap(probe, actors) &&
+                        found = captive_find_paused_recovery(probe, actors) &&
                             memcmp(probe->captive_party_order, source->captive_party_order, 4) &&
                             captive_preview_placement_tick(probe, actors, captive_dungeon_bridge, NULL) &&
                             captive_retry_placement_pause(probe, actors) &&
@@ -2917,6 +2937,25 @@ static bool captive_step_paused_placement(GameState *gs, const CreatureList *act
     captive_event_pause = false;
     captive_reanchor_modal_clocks(SDL_GetTicks());
     return true;
+}
+
+/* R may also take one normal movement step when turns and swaps cannot
+ * unblock the tick. The guarded step performs its own complete-tick preview. */
+static bool captive_run_paused_recovery(GameState *gs, const CreatureList *actors, Automap *map) {
+    if (!gs || !actors || gs->mode != STATE_PAUSE || !gs->paused || !captive_placement_pause())
+        return false;
+    if (captive_preview_placement_tick(gs, actors, captive_dungeon_bridge, NULL)) {
+        /* A turn or swap may already have cleared the stop. Resume in place. */
+        captive_pause_placement_adjusted = true;
+        captive_pause_retry_checked = true;
+        captive_pause_retry_mask = 1u << (unsigned)gs->party_dir;
+        return captive_retry_placement_pause(gs, actors);
+    }
+    if (captive_find_paused_recovery(gs, actors)) return true;
+    static const SDL_Keycode keys[] = {SDLK_W, SDLK_S, SDLK_Q, SDLK_E};
+    for (unsigned i = 0u; i < 4u; ++i)
+        if (captive_step_paused_placement(gs, actors, map, keys[i])) return true;
+    return false;
 }
 
 static void captive_native_update_camera(GameState *gs, uint16_t view_frame) {
@@ -14831,6 +14870,18 @@ int main(int argc, char *argv[]) {
                             puzzles = *saved_puzzles;
                         }
                         turn_ok = turn_ok && stepped;
+                        if (turn_ok && captive_preview_placement_tick(&gs, &creatures,
+                                                                     captive_dungeon_bridge, NULL)) {
+                            *turned = gs;
+                            turned->move_cooldown = 0u;
+                            captive_event_pause = true;
+                            captive_event_pause_position = CAPTIVE_PAUSE_PLACEMENT;
+                            turn_ok = captive_run_paused_recovery(turned, &creatures, NULL) &&
+                                turned->mode == STATE_GAME && !turned->paused &&
+                                turned->party_x == gs.party_x && turned->party_y == gs.party_y;
+                            creatures = *saved_actors;
+                            puzzles = *saved_puzzles;
+                        }
                     }
                     free(saved_actors); free(saved_puzzles);
                     captive_event_pause = true;
@@ -18063,8 +18114,8 @@ int main(int argc, char *argv[]) {
                             break;
                         }
                         if (captive_placement_pause() && canvas_x < 56 && my >= 153 && my < 166) {
-                            if (!captive_find_safe_paused_swap(&gs, &creatures))
-                                captive_show_notice(_("No safe party swap available."), 0xFFFFFF44);
+                            if (!captive_run_paused_recovery(&gs, &creatures, &automap_state))
+                                captive_show_notice(_("No verified recovery available."), 0xFFFFFF44);
                             break;
                         }
                         SDL_Keycode step_key = captive_pause_step_at_point(canvas_x, my,
@@ -18091,8 +18142,8 @@ int main(int argc, char *argv[]) {
                         }
                     } else if (event.type == SDL_EVENT_KEY_DOWN) {
                         if (captive_placement_pause() && !event.key.repeat && event.key.key == SDLK_R) {
-                            if (!captive_find_safe_paused_swap(&gs, &creatures))
-                                captive_show_notice(_("No safe party swap available."), 0xFFFFFF44);
+                            if (!captive_run_paused_recovery(&gs, &creatures, &automap_state))
+                                captive_show_notice(_("No verified recovery available."), 0xFFFFFF44);
                             break;
                         }
                         if (captive_placement_pause() && !event.key.repeat &&
@@ -19519,7 +19570,7 @@ int main(int argc, char *argv[]) {
                     draw_simple_text(framebuffer, pw, ph, 8, 99, _("FWD"), 0xFFFFFF44, 1);
                     draw_simple_text(framebuffer, pw, ph, 8, 117, _("BACK"), 0xFFFFFF44, 1);
                     draw_simple_text(framebuffer, pw, ph, 8, 140, _("OPEN"), 0xFFFFFF44, 1);
-                    draw_simple_text(framebuffer, pw, ph, 8, 156, _("SWAP"), 0xFFFFFF44, 1);
+                    draw_simple_text(framebuffer, pw, ph, 8, 156, _("FIND"), 0xFFFFFF44, 1);
                     draw_simple_text(framebuffer, pw, ph, pw - 48, 99, _("LEFT"), 0xFFFFFF44, 1);
                     draw_simple_text(framebuffer, pw, ph, pw - 48, 117, _("RIGHT"), 0xFFFFFF44, 1);
                     for (int slot = 0; slot < 4; ++slot) {
@@ -19553,7 +19604,7 @@ int main(int argc, char *argv[]) {
                                   captive_event_pause ? _("LOAD A SAVE OR ABANDON")
                                                       : _("ESC: RESUME  F6: SLOT"), 0xFFAAAAAA, 1);
                     draw_centered(framebuffer, pw, ph, ph - 15,
-                                  captive_placement_pause() ? _("R: SAFE SWAP  1-4: SWAP  F5: SAVE  F9: LOAD") :
+                                  captive_placement_pause() ? _("R: RECOVER  1-4: SWAP  F5: SAVE  F9: LOAD") :
                                   _("F5: SAVE  F9: LOAD"), 0xFFAAAAAA, 1);
                 } else draw_centered(framebuffer, pw, ph, ph - 20,
                                      _("ESC: RESUME"), 0xFF666666, 1);
