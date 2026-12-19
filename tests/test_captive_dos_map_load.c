@@ -43,7 +43,9 @@ static void test_gm_output_conversion(void) {
     DungeonLevel level;
     captive_gm_output_map_to_level(&level, raw);
     assert(level.cells[0][0].type == CELL_FLOOR);
-    assert(level.cells[0][1].type == CELL_WALL);
+    assert(level.cells[0][1].type == CELL_FLOOR &&
+           level.cells[0][1].captive_code == 0xA0 &&
+           level.cells[0][1].flags == 0x80);
     assert(level.cells[0][2].type == CELL_FLOOR);
     assert(level.cells[0][3].type == CELL_DOOR);
     assert(level.cells[0][5].type == CELL_DOOR &&

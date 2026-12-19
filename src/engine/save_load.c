@@ -1762,6 +1762,18 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                         (cell->captive_iris_index && !captive_iris_is_locked(cell->type) &&
                          !captive_iris_is_open(cell->type))) LOAD_FAIL();
                 }
+                /* Older builds classified a marked GM floor as a wall.
+                 * Restore its terrain only when the regenerated provenance
+                 * agrees. The live marker remains in the separate flags. */
+                if (hdr.version >= SAVE_VERSION_GM_SOURCE &&
+                    restored_cell->type == CELL_WALL && generated_cell.type == CELL_FLOOR &&
+                    generated_cell.gm_source_type != UINT16_MAX &&
+                    generated_cell.gm_source_type == restored_cell->gm_source_type &&
+                    generated_cell.gm_selector == restored_cell->gm_selector &&
+                    (generated_cell.captive_code & 0x80u) &&
+                    (generated_cell.captive_code & 0x7fu) ==
+                        (restored_cell->captive_code & 0x7fu))
+                    restored_cell->type = CELL_FLOOR;
                 if (hdr.version < SAVE_VERSION_IRIS_INDEX &&
                     hdr.version >= SAVE_VERSION_GM_SOURCE &&
                     generated_cell.captive_iris_index &&

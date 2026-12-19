@@ -599,6 +599,85 @@ static void test_captive_door_interaction_round_trip(void) {
     }
 }
 
+static void test_landing_record_save_at_generated_cell(void) {
+    static GameState saved, loaded, candidate;
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    CreatureList actors = {0}, restored_actors = {0};
+    PuzzleList puzzles = {0}, restored_puzzles = {0};
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    CaptiveCappoPlacementSlots slots;
+    unsigned checked = 0u, movement_checked = 0u, migrated = 0u;
+    assert(work && captive_cappo_placement_reset(&slots, 0u));
+    for (unsigned seed = 0u; seed < 48u && checked < 8u; ++seed) {
+        static const uint16_t ax_values[] = {0u, 1u, 4u};
+        static const uint16_t bx_values[] = {0u, 1u, 15u, 150u};
+        uint16_t ax = ax_values[seed % 3u], bx = bx_values[(seed / 3u) % 4u];
+        uint16_t delta = (seed / 12u) & 1u ? 7u : 0u;
+        test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+        if (!game_state_new_captive_mission_with_gm_params(&saved, 1, ax, bx, 0u, delta)) continue;
+        captive_gm_generate(work, ax, bx, 0u, delta);
+        assert(captive_dungeon_runtime_init(&saved.captive_runtime, work,
+            (CaptiveSpawnClock){0}, &slots, 0u, 0u));
+        saved.captive_runtime_active = 1u;
+        for (unsigned record = 0u; record < 2u; ++record) {
+            uint16_t pos = captive_gm_wget(work, CAPTIVE_GM_LANDING_RECORDS + record * 2u);
+            int x = pos & 255u, y = pos >> 8u;
+            if (x >= MAP_WIDTH || y >= MAP_HEIGHT ||
+                (saved.levels[0].cells[y][x].captive_code & 0x7fu) != 0x2eu) continue;
+            for (unsigned dir = 0u; dir < 4u; ++dir) {
+                int px = x - dx[dir], py = y - dy[dir];
+                if (px < 0 || px >= MAP_WIDTH || py < 0 || py >= MAP_HEIGHT ||
+                    saved.levels[0].cells[py][px].type != CELL_FLOOR) continue;
+                candidate = saved;
+                if ((candidate.levels[0].cells[py][px].captive_code & 0x80u) &&
+                    (px != saved.party_x || py != saved.party_y)) {
+                    /* A prior build could persist this marked floor as a wall. */
+                    candidate.levels[0].cells[py][px].type = CELL_WALL;
+                    assert(save_game(&candidate, &actors, &puzzles, save_path));
+                    assert(load_game(&loaded, &restored_actors, &restored_puzzles, save_path));
+                    assert(loaded.levels[0].cells[py][px].type == CELL_FLOOR &&
+                           (loaded.levels[0].cells[py][px].flags & 0x80u));
+                    ++migrated;
+                    candidate = saved;
+                }
+                if (!movement_checked &&
+                    (saved.levels[0].cells[py][px].captive_code & 0x7eu) == 0x20u) {
+                    for (unsigned side = 0u; side < 4u && !movement_checked; ++side) {
+                        int ox = px - dx[side], oy = py - dy[side];
+                        if (ox < 0 || ox >= MAP_WIDTH || oy < 0 || oy >= MAP_HEIGHT) continue;
+                        const MapCell *origin = &saved.levels[0].cells[oy][ox];
+                        if (origin->type != CELL_FLOOR || (origin->flags & 0x80u) ||
+                            (origin->captive_code & 0x7eu) != 0x20u) continue;
+                        candidate = saved;
+                        assert(game_state_relocate_party(&candidate, ox, oy));
+                        MapCell *target = &candidate.levels[0].cells[py][px];
+                        target->flags |= 0x80u;
+                        assert(!game_state_can_move_party(&candidate, dx[side], dy[side]));
+                        target->flags &= 0x7fu;
+                        assert(game_state_can_move_party(&candidate, dx[side], dy[side]));
+                        ++movement_checked;
+                    }
+                    candidate = saved;
+                }
+                /* Simulate the occupant leaving this generated floor cell. */
+                candidate.levels[0].cells[py][px].flags &= 0x7fu;
+                assert(game_state_relocate_party(&candidate, px, py));
+                candidate.party_dir = (Direction)dir;
+                candidate.captive_runtime.landing_record_used = (uint8_t)(1u << record);
+                assert(save_game(&candidate, &actors, &puzzles, save_path));
+                assert(load_game(&loaded, &restored_actors, &restored_puzzles, save_path));
+                assert(loaded.party_x == px && loaded.party_y == py &&
+                    loaded.party_dir == (Direction)dir &&
+                    loaded.captive_runtime.landing_record_used == (1u << record));
+                ++checked;
+                break;
+            }
+        }
+    }
+    free(work);
+    assert(checked > 0u && movement_checked > 0u && migrated > 0u);
+}
+
 static void test_captive_door_link_round_trip(void) {
     static GameState saved, loaded;
     CreatureList actors = {0}, restored_actors = {0};
@@ -3253,6 +3332,7 @@ int main(void) {
 #endif
     test_captive_auxiliary_reveal_round_trip();
     test_captive_door_interaction_round_trip();
+    test_landing_record_save_at_generated_cell();
     test_captive_door_link_round_trip();
     test_mixed_group_binding_round_trip();
     test_setup_target_checkpoint();

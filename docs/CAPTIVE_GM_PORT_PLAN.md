@@ -2862,3 +2862,16 @@ cancellation, acceptance and a second attempt on a disposable session. It
 also saves and reloads a valid session with the resulting consumed bit.
 This covers the CAPPO 7831 record update. The subsequent 5Bh event and
 authentic base-computer probe transfer still require end-to-end verification.
+
+### Terrain beneath live markers
+
+GM's high bit represents occupancy. Generated terrain and map updates now
+classify the low seven bits while retaining the marker in the live flags.
+Movement still rejects occupied destinations. When the marker clears, a
+floor remains a floor. Loading older saves repairs marked floors only when
+the regenerated GM provenance and low bits agree.
+
+The save tests cover generated landing positions, marker removal, movement,
+legacy type migration and consumed-record round trips. The local flow
+also saves and reloads after accepting a generated landing password.
+A four-seed live audit still found unresolved interior and return routes.

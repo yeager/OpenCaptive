@@ -1,5 +1,25 @@
 # OpenCaptive Release Notes
 
+## v1.1.219 (2026-12-19)
+
+### Added
+
+- Test movement and save migration at generated marked floor cells.
+
+### Changed
+
+- Keep GM occupancy markers separate from underlying terrain classification.
+- Restore previously misclassified marked floors when loading saves with matching GM provenance.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some landing routes and base-computer interactions remain unverified.
+- Original game data is excluded from packages.
+
 ## v1.1.218 (2026-12-19)
 
 ### Added

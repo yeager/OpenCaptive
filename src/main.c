@@ -10118,8 +10118,11 @@ static bool captive_check_landing_password(const GameState *source) {
     if (!captive_dungeon_runtime_enter_level(&base->captive_runtime, work)) {
         free(probe); free(base); free(work); return false;
     }
+    /* This generated fixture no longer belongs to the source flight route. */
+    base->captive_saved_orbit_valid = 0u;
     base->captive_runtime_active = 1u;
     bool ok = false;
+    unsigned candidates = 0u, opened = 0u, reopened = 0u, accepted = 0u;
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     for (unsigned record = 0u; record < 2u && !ok; ++record) {
         uint16_t pos = captive_gm_wget(work, CAPTIVE_GM_LANDING_RECORDS + record * 2u);
@@ -10128,8 +10131,12 @@ static bool captive_check_landing_password(const GameState *source) {
             (base->levels[0].cells[y][x].captive_code & 0x7fu) != 0x2eu) continue;
         for (unsigned d = 0u; d < 4u && !ok; ++d) {
             int px = x - dx[d], py = y - dy[d];
-            if (px < 0 || px >= MAP_WIDTH || py < 0 || py >= MAP_HEIGHT) continue;
+            if (px < 0 || px >= MAP_WIDTH || py < 0 || py >= MAP_HEIGHT ||
+                base->levels[0].cells[py][px].type != CELL_FLOOR) continue;
+            ++candidates;
             *probe = *base;
+            /* The fixture models the generated occupant having moved away. */
+            probe->levels[0].cells[py][px].flags &= 0x7fu;
             probe->mode = STATE_GAME; probe->paused = false;
             probe->captive_runtime.return_clock.phase = 0u;
             probe->captive_runtime.landing_record_used = 0u;
@@ -10141,6 +10148,7 @@ static bool captive_check_landing_password(const GameState *source) {
             input.key.key = SDLK_KP_8;
             game_handle_input(probe, &input, NULL);
             if (captive_password_dialog.result != CAPTIVE_DIALOG_OPEN) continue;
+            ++opened;
             if (probe->party_x != px || probe->party_y != py) break;
             (void)captive_password_dialog_key(&captive_password_dialog, 27u, 0u);
             SDL_StopTextInput(captive_native_window);
@@ -10149,6 +10157,7 @@ static bool captive_check_landing_password(const GameState *source) {
             input.key.key = SDLK_RETURN;
             game_handle_input(probe, &input, NULL);
             if (captive_password_dialog.result != CAPTIVE_DIALOG_OPEN) continue;
+            ++reopened;
             char password[CAPTIVE_PASSWORD_CAPACITY];
             bool generated = captive_password_generate(&captive_password_dialog.tables,
                 (uint16_t)record, probe->captive_gm_ax, true, password);
@@ -10160,14 +10169,11 @@ static bool captive_check_landing_password(const GameState *source) {
                     CAPTIVE_DIALOG_ACCEPTED;
             SDL_StopTextInput(captive_native_window);
             captive_finish_landing_password(probe);
+            if (generated) ++accepted;
             ok = generated && probe->captive_runtime.landing_record_used == (1u << record) &&
                 !captive_open_landing_password(probe);
             if (ok) {
-                /* The generated test map has no live actor bindings. Use the
-                 * valid source session to check serialization of the result. */
                 uint8_t used = probe->captive_runtime.landing_record_used;
-                *probe = *source;
-                probe->captive_runtime.landing_record_used = used;
                 char path[SAVE_DIRECTORY_MAX + 64], leaf[64];
                 bool reserved = false;
                 for (unsigned n = 0u; n < 128u; ++n) {
@@ -10187,8 +10193,9 @@ static bool captive_check_landing_password(const GameState *source) {
                 bool saved = reserved && loaded && actors && level_puzzles &&
                     save_game(probe, actors, level_puzzles, path);
                 bool restored = saved && load_game(loaded, actors, level_puzzles, path);
-                ok = restored &&
-                    loaded->captive_runtime.landing_record_used == used;
+                ok = restored && loaded->party_x == px && loaded->party_y == py &&
+                    loaded->captive_runtime.landing_record_used == used &&
+                    !captive_open_landing_password(loaded);
                 if (!ok) fprintf(stderr, "Landing password save check: reserved=%d saved=%d restored=%d\n",
                                  reserved, saved, restored);
                 if (reserved) remove(path);
@@ -10196,6 +10203,8 @@ static bool captive_check_landing_password(const GameState *source) {
             }
         }
     }
+    if (!ok) fprintf(stderr, "Landing password stages: candidates=%u opened=%u reopened=%u accepted=%u\n",
+                     candidates, opened, reopened, accepted);
     SDL_StopTextInput(captive_native_window);
     captive_password_pending_record = -1;
     memset(&captive_password_dialog, 0, sizeof(captive_password_dialog));

@@ -293,7 +293,7 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
                        (live & 0x7Fu) == ((cell->captive_code & 0x7Fu) | 0x10u)) {
                 cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) | (live & 0x7Fu));
                 cell->type = captive_is_door_code(live) ? CELL_DOOR :
-                    captive_gm_output_cell_is_blocked(live) ? CELL_WALL : CELL_FLOOR;
+                    captive_gm_output_cell_is_blocked(live & 0x7fu) ? CELL_WALL : CELL_FLOOR;
                 gs->captive_runtime.map_carved = true;
             }
             cell->flags = (uint8_t)((cell->flags & 0x7Fu) | (live & 0x80u));
@@ -348,7 +348,7 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_advance_tick(GameState *gs
                 if (captive_step_record_50_countdown(record, &raw) && raw != before) {
                     cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) | (raw & 0x7Fu));
                     cell->type = captive_is_door_code(raw) ? CELL_DOOR :
-                        captive_gm_output_cell_is_blocked(raw) ? CELL_WALL : CELL_FLOOR;
+                        captive_gm_output_cell_is_blocked(raw & 0x7fu) ? CELL_WALL : CELL_FLOOR;
                     gs->captive_runtime.map_carved = true;
                 }
             } else captive_step_record_50_idle_tick(record);

@@ -17,7 +17,9 @@ static void captive_map_to_level(DungeonLevel *out, const uint8_t *bytes,
             uint8_t cell = bytes[y * MAP_WIDTH + x];
             MapCell *mc = &out->cells[y][x];
             /* Confirmed holomap semantic: (cell & 0x7F) > 0x1A == drawn/solid. */
-            bool blocked = gm_output ? captive_gm_output_cell_is_blocked(cell)
+            /* GM's high bit is a live occupancy marker. Keep it in flags
+             * without baking it into the underlying terrain type. */
+            bool blocked = gm_output ? captive_gm_output_cell_is_blocked(cell & 0x7fu)
                                      : captive_dos_cell_is_wall(cell);
             bool gm_door = gm_output && captive_is_door_code(cell);
             mc->type = gm_door ? CELL_DOOR
