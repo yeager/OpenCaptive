@@ -2650,3 +2650,16 @@ is skipped and the underlying placement implementation remains incomplete.
 On touch and mouse devices, the marker pause also shows turn controls on
 either side of Retry Marker. Select a side to turn, then select Retry Marker.
 The same preview gate applies to both keyboard and pointer input.
+
+With `--explain-setup`, the landing audit can report `marker_retry_directions`
+for marker stops reached by the live wait helper. Each bit represents a native
+facing for which a complete tick succeeded on a copy after turning. The
+current facing is excluded. A zero mask means none of the other directions
+resolved that tick. This diagnostic does not change the route outcome.
+Seed 73 route 112 produced a zero mask.
+
+The live pause now checks the three alternate facings before offering marker
+retry controls. If none can complete the stopped tick, the pause reports that
+no turn retry is available. The preview uses copies and leaves the stopped
+state unchanged. Allocation failure while building the direction list leaves
+the availability check unknown and retains the manual retry option.

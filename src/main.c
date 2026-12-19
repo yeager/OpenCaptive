@@ -2124,6 +2124,8 @@ static uint16_t captive_event_pause_position;
 static size_t captive_pause_placement_offset;
 static CaptivePlacementDeferredReason captive_pause_placement_reason;
 static bool captive_pause_placement_turned;
+static bool captive_pause_retry_checked;
+static unsigned captive_pause_retry_mask;
 static int pause_cursor;
 enum { CAPTIVE_PAUSE_PLACEMENT = UINT16_MAX, CAPTIVE_PAUSE_RUNTIME_FAILURE = UINT16_MAX - 1u };
 
@@ -2134,6 +2136,8 @@ static void captive_stop_runtime_at(uint16_t position) {
     captive_pause_placement_offset = 0u;
     captive_pause_placement_reason = CAPTIVE_PLACEMENT_REASON_NONE;
     captive_pause_placement_turned = false;
+    captive_pause_retry_checked = false;
+    captive_pause_retry_mask = 0u;
 }
 
 static struct {
@@ -2478,6 +2482,7 @@ static CaptiveDungeonBridgeResult captive_native_transition_tick(GameState *gs,
  * turn and a complete, isolated simulation of the stopped tick. */
 static bool captive_marker_retry_available(void) {
     return captive_event_pause && captive_event_pause_position == CAPTIVE_PAUSE_PLACEMENT &&
+        (!captive_pause_retry_checked || captive_pause_retry_mask != 0u) &&
         (captive_pause_placement_reason == CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER ||
          captive_pause_placement_reason == CAPTIVE_PLACEMENT_REASON_DESTINATION_MARKER);
 }
@@ -2487,11 +2492,13 @@ static void captive_turn_paused_marker(GameState *gs, int turn) {
         game_state_turn_party(gs, turn)) captive_pause_placement_turned = true;
 }
 
-static bool captive_retry_marker_pause(GameState *gs, const CreatureList *actors) {
+/* Test a complete tick without committing any game or bridge changes. */
+static bool captive_preview_marker_tick(const GameState *gs, const CreatureList *actors,
+    const CaptiveDungeonBridge *current_bridge, bool *tested) {
     const size_t scratch = 0x0E3Fu * 16u + 0xA16Cu;
-    if (!gs || !actors || gs->mode != STATE_PAUSE || !gs->paused ||
-        !captive_marker_retry_available() || !captive_pause_placement_turned ||
-        !captive_runtime_module || scratch >= captive_runtime_module_size) return false;
+    if (tested) *tested = false;
+    if (!gs || !actors || !captive_runtime_module || scratch >= captive_runtime_module_size)
+        return false;
     GameState *probe = malloc(sizeof(*probe));
     CreatureList *moving = malloc(sizeof(*moving));
     CaptiveDungeonBridge *bridge = calloc(1u, sizeof(*bridge));
@@ -2503,14 +2510,40 @@ static bool captive_retry_marker_pause(GameState *gs, const CreatureList *actors
     probe->mode = STATE_GAME;
     probe->paused = false;
     *moving = *actors;
-    if (captive_dungeon_bridge) *bridge = *captive_dungeon_bridge;
+    if (current_bridge) *bridge = *current_bridge;
     CaptiveDungeonRuntimeStep step = {0};
     uint16_t frame = 0u;
     bool failed = false;
     bool ok = captive_native_transition_tick(probe, bridge, moving, &step,
         captive_runtime_module[scratch], &frame, &failed) == CAPTIVE_BRIDGE_DONE;
+    if (tested) *tested = !failed;
     free(probe); free(moving); free(bridge);
-    if (!ok) return false;
+    return ok;
+}
+
+static bool captive_marker_retry_directions(const GameState *gs, const CreatureList *actors,
+    const CaptiveDungeonBridge *bridge, unsigned *directions) {
+    if (!gs || !actors || !directions) return false;
+    GameState *turned = malloc(sizeof(*turned));
+    if (!turned) return false;
+    unsigned mask = 0u;
+    for (unsigned turn = 1u; turn < 4u; ++turn) {
+        bool tested = false;
+        *turned = *gs;
+        if (game_state_turn_party(turned, (int)turn) &&
+            captive_preview_marker_tick(turned, actors, bridge, &tested))
+            mask |= 1u << (unsigned)turned->party_dir;
+        if (!tested) { free(turned); return false; }
+    }
+    free(turned);
+    *directions = mask;
+    return true;
+}
+
+static bool captive_retry_marker_pause(GameState *gs, const CreatureList *actors) {
+    if (!gs || gs->mode != STATE_PAUSE || !gs->paused || !captive_marker_retry_available() ||
+        !captive_pause_placement_turned ||
+        !captive_preview_marker_tick(gs, actors, captive_dungeon_bridge, NULL)) return false;
     /* The preview is discarded. The normal game loop commits the tick. */
     gs->mode = STATE_GAME;
     gs->paused = false;
@@ -4427,6 +4460,12 @@ static bool captive_replay_setup_wait(GameState *walk, CaptiveDungeonBridge *bri
                         walk->party_x, walk->party_y);
                 captive_trace_placement_selection(walk, &event.placement_snapshot,
                                                   event.deferred_placement_reason);
+                if (event.deferred_placement_reason == CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER ||
+                    event.deferred_placement_reason == CAPTIVE_PLACEMENT_REASON_DESTINATION_MARKER) {
+                    unsigned retry_mask = 0u;
+                    if (captive_marker_retry_directions(walk, actors, bridge, &retry_mask))
+                        fprintf(stderr, "Marker retry directions: mask=%u\n", retry_mask);
+                }
             }
             return false;
         }
@@ -14122,6 +14161,14 @@ int main(int argc, char *argv[]) {
                     captive_turn_paused_marker(turned, 1);
                     turn_ok = captive_pause_placement_turned && turned->party_dir != gs.party_dir;
                     captive_pause_placement_turned = false;
+                    captive_pause_retry_checked = true;
+                    captive_pause_retry_mask = 0u;
+                    turn_ok = turn_ok && !captive_marker_retry_available() &&
+                        captive_pause_turn_at_point(&gs, 12, 65, CAPTIVE_ORIGINAL_WIDTH) == 0;
+                    captive_pause_retry_mask = 1u;
+                    turn_ok = turn_ok && captive_marker_retry_available();
+                    captive_pause_retry_checked = false;
+                    captive_pause_retry_mask = 0u;
                 }
                 free(turned);
                 if (!turn_ok) {
@@ -17621,6 +17668,10 @@ int main(int argc, char *argv[]) {
                     if (result == CAPTIVE_BRIDGE_EVENT && step.placement_deferred) {
                         captive_pause_placement_offset = step.deferred_placement_offset;
                         captive_pause_placement_reason = step.deferred_placement_reason;
+                        if (step.deferred_placement_reason == CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER ||
+                            step.deferred_placement_reason == CAPTIVE_PLACEMENT_REASON_DESTINATION_MARKER)
+                            captive_pause_retry_checked = captive_marker_retry_directions(&gs,
+                                &creatures, captive_dungeon_bridge, &captive_pause_retry_mask);
                     }
                     gs.mode = STATE_PAUSE;
                     gs.paused = true;
@@ -18694,7 +18745,9 @@ int main(int argc, char *argv[]) {
                         if (captive_event_pause_position == CAPTIVE_PAUSE_RUNTIME_FAILURE)
                             snprintf(event_text, sizeof(event_text), "%s", _("Dungeon runtime stopped"));
                         else if (captive_event_pause_position == CAPTIVE_PAUSE_PLACEMENT)
-                            snprintf(event_text, sizeof(event_text), _("Placement %u: %s"),
+                            snprintf(event_text, sizeof(event_text),
+                                captive_pause_retry_checked && !captive_pause_retry_mask
+                                    ? _("Placement %u: %s (no turn retry)") : _("Placement %u: %s"),
                                 (unsigned)(captive_pause_placement_offset / 8u),
                                 captive_cappo_placement_reason_name(captive_pause_placement_reason));
                         else snprintf(event_text, sizeof(event_text), _("Unsupported event at (%u,%u)"),

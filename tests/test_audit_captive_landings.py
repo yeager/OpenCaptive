@@ -144,6 +144,21 @@ class LandingAuditTests(unittest.TestCase):
         self.assertEqual(json.loads(output.getvalue())['seeds'][0]['outcomes'],
                          {'live interior stopped at pending placement pass': [7]})
 
+    def test_marker_retry_directions_are_reported_without_marking_walk_success(self):
+        result = subprocess.CompletedProcess([], 1,
+            'Pending placement pass at ring offset 16 (reason=source marker)\n'
+            'Marker retry directions: mask=4\n'
+            'Native point 7 interior walk failed\n'
+            'Native point 7 route audit: setup walk failed\n')
+        output = io.StringIO()
+        with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',
+                '--check-setup', '--check-interior', '--explain-setup', '--json']), \
+             patch('subprocess.run', return_value=result), contextlib.redirect_stdout(output):
+            self.assertEqual(AUDIT(), 1)
+        summary = json.loads(output.getvalue())['seeds'][0]
+        self.assertEqual(summary['marker_retry_directions'], {'7': 4})
+        self.assertEqual(summary['live_interior'], [])
+
     def test_required_landing_cannot_pass_as_an_unmarked_route(self):
         result = subprocess.CompletedProcess([], 1,
             'Native point 7 route audit: no landing marker\n')

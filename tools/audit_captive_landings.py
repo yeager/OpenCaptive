@@ -180,6 +180,7 @@ def audit_seed(args, seed):
     placement_contexts = {}
     live_placement_snapshots = {}
     placement_selections = {}
+    marker_retry_directions = {}
     actor_waits = {}
     occupied_goals = {}
     setup_waits = {}
@@ -321,6 +322,9 @@ def audit_seed(args, seed):
                             ("facing", "selector", "potential_mask", "at_source", "at_target",
                              "inactive_mask", "active_match_mask", "direction_mask"),
                             (int(value) for value in selection.groups() if value is not None)))
+                    retry = re.fullmatch(r"Marker retry directions: mask=(\d+)", line)
+                    if retry:
+                        marker_retry_directions[index] = int(retry[1])
                     waiting = re.fullmatch(
                         r"Waiting placement context: position=\((\d+),(\d+)\) source=(\d+) "
                         r"state=(\d+) flags=(\d+) timer=(\d+) cell=(\d+) target=(\d+) "
@@ -555,6 +559,7 @@ def audit_seed(args, seed):
         summary["placement_contexts"] = placement_contexts
         summary["live_placement_snapshots"] = live_placement_snapshots
         summary["placement_selections"] = placement_selections
+        summary["marker_retry_directions"] = marker_retry_directions
         summary["actor_waits"] = actor_waits
         summary["occupied_goals"] = occupied_goals
     if args.compare_static_original:
