@@ -1,7 +1,21 @@
 #include "captive_computer.h"
 #include <stdio.h>
+#include <string.h>
 
-int main(void) {
+int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--selection") == 0) {
+        unsigned selected;
+        int x, y;
+        while (scanf("%u %d %d", &selected, &x, &y) == 3) {
+            if (selected > 4u) return 1;
+            CaptiveComputer computer = {.panel = 1u, .page = 4u, .selected_entry = (uint8_t)selected};
+            (void)captive_computer_pointer(&computer, x, y);
+            printf("%u %u %u\n", (unsigned)computer.panel, (unsigned)computer.page,
+                   (unsigned)computer.selected_entry);
+        }
+        return ferror(stdin) ? 1 : 0;
+    }
+    if (argc != 1) return 1;
     unsigned page;
     int x, y;
     while (scanf("%u %d %d", &page, &x, &y) == 3) {

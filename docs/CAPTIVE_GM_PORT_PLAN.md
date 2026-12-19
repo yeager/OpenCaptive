@@ -2965,3 +2965,11 @@ correct target can still be invalid if it was captured mid-update.
 The local flow check exercises rejection through the staged loader and
 checks that the current session remains unchanged. The interpolation
 comparison accepts a local DOS archive or CAPPO executable.
+
+### Computer entry selection
+
+The fourth computer tab now retains the selected entry while switching tabs.
+Pointer and number-key inputs use the same selection handler, including in
+replays. The local computer oracle compares the selection boundaries and
+previous selection values against CAPPO's AA43 handler. Other tab-specific
+commands and the contents of the entries remain to be implemented.

@@ -135,7 +135,11 @@ static CaptiveComputer captive_computer;
 
 /* Replay and keyboard use the same common controls as the pointer. */
 static bool captive_computer_command(GameState *gs, unsigned command) {
-    if (!captive_computer.panel || command > 5u) return false;
+    if (!captive_computer.panel || command > 9u) return false;
+    if (command >= 6u) {
+        if (captive_computer.page != 4u) return false;
+        return captive_computer_pointer(&captive_computer, 68 + 19 * (int)(command - 6u), 124);
+    }
     if (command == 5u) {
         captive_computer_close(&captive_computer);
         if (gs) gs->captive_runtime.selected_panel = 0u;
@@ -10987,6 +10991,15 @@ static void captive_computer_render(uint32_t *fb, int w, int h) {
             draw_rect(fb, w, h, 76, rows[i], 55, 8, 0xff245037u);
             draw_simple_text(fb, w, h, 82, rows[i], text, 0xffaaffbbu, 1);
         }
+    } else if (captive_computer.page == 4u) {
+        draw_simple_text(fb, w, h, 160, 44, _("Select entry"), 0xffcccc99u, 1);
+        for (int i = 0; i < 4; ++i) {
+            int x = 68 + 19 * i;
+            draw_rect(fb, w, h, x, 124, 18, 10,
+                captive_computer.selected_entry == i + 1 ? 0xff467d52u : 0xff245037u);
+            snprintf(text, sizeof(text), "%d", i + 1);
+            draw_simple_text(fb, w, h, x + 5, 125, text, 0xffaaffbbu, 1);
+        }
     } else {
         draw_simple_text(fb, w, h, 160, 44, _("Commands unavailable"), 0xffcccc99u, 1);
         if (captive_computer.page <= 6u) {
@@ -17086,24 +17099,26 @@ int main(int argc, char *argv[]) {
                 (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
                  event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP ||
                  event.type == SDL_EVENT_MOUSE_WHEEL)) {
-                unsigned command = 6u;
+                unsigned command = 10u;
                 if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                     if (event.key.key == SDLK_ESCAPE) command = 0u;
                     else if (event.key.key >= SDLK_1 && event.key.key <= SDLK_4)
-                        command = (unsigned)(event.key.key - SDLK_1) + 1u;
+                        command = (unsigned)(event.key.key - SDLK_1) +
+                            (captive_computer.page == 4u ? 6u : 1u);
                 } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                            event.button.button == SDL_BUTTON_LEFT) {
                     float x, y;
                     if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y)) {
                         CaptiveComputer before = captive_computer;
                         if (captive_computer_pointer(&captive_computer, (int)x, (int)y)) {
-                            command = !captive_computer.panel ? 5u :
-                                before.page ? 0u : captive_computer.page;
+                            command = before.page == 4u && (int)x >= 68 && (int)x <= 142 && (int)y >= 124 && (int)y <= 133
+                                ? 5u + captive_computer.selected_entry :
+                                !captive_computer.panel ? 5u : before.page ? 0u : captive_computer.page;
                             captive_computer = before;
                         }
                     }
                 }
-                if (command <= 5u && captive_computer_command(&gs, command) && custom.replay_record)
+                if (command <= 9u && captive_computer_command(&gs, command) && custom.replay_record)
                     replay_record_input(&replay, gs.tick, CAPTIVE_REPLAY_COMPUTER, (uint8_t)command);
                 continue;
             }

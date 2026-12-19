@@ -1,5 +1,23 @@
 # OpenCaptive Release Notes
 
+## v1.1.260 (2026-12-19)
+
+### Added
+
+- Support entry selection on the fourth computer tab with pointer, keyboard and replay input.
+
+### Changed
+
+- Extend the local CAPPO computer comparison to cover entry selection.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Other computer commands and full dungeon route parity remain incomplete.
+
 ## v1.1.259 (2026-12-19)
 
 ### Changed

@@ -58,7 +58,28 @@ def main():
             raise ValueError(f"unexpected stop {ip:04x}")
         panel, actual_page = struct.unpack("<HH", cpu.mem_read(0x38d03, 4))
         differences += (panel, actual_page) != tuple(map(int, line.split()))
-    print(f"Computer controls cases={len(cases)}, differences={differences}")
+    selection_cases = [(s, x, y) for s in range(5)
+                       for x in range(65, 146) for y in (79, 120, 123, 124, 125, 132, 133, 134, 148, 149, 156)]
+    selection_native = subprocess.check_output(
+        [str(args.helper.resolve()), "--selection"],
+        input="".join(f"{s} {x} {y}\n" for s, x, y in selection_cases), text=True
+    ).splitlines()
+    if len(selection_native) != len(selection_cases):
+        raise ValueError("invalid selection result count")
+    for (selected, x, y), line in zip(selection_cases, selection_native):
+        cpu.mem_write(0x38d03, struct.pack("<HH", 1, 4))
+        cpu.mem_write(0x38d41, struct.pack("<H", selected))
+        cpu.mem_write(0x9fffc, b"\x00\x70")
+        cpu.reg_write(UC_X86_REG_SP, 0xfffc)
+        cpu.reg_write(UC_X86_REG_CX, x)
+        cpu.reg_write(UC_X86_REG_DX, y)
+        cpu.emu_start(0x1aa43, 0x17000, count=100)
+        if cpu.reg_read(UC_X86_REG_IP) != 0x7000:
+            raise ValueError("unexpected entry selection stop")
+        panel, page = struct.unpack("<HH", cpu.mem_read(0x38d03, 4))
+        entry = int.from_bytes(cpu.mem_read(0x38d41, 2), "little")
+        differences += (panel, page, entry) != tuple(map(int, line.split()))
+    print(f"Computer controls cases={len(cases)}, selections={len(selection_cases)}, differences={differences}")
     return int(bool(differences))
 
 

@@ -2,7 +2,7 @@
 
 bool captive_computer_open(CaptiveComputer *computer, unsigned panel) {
     if (!computer || panel < 1u || panel > 9u) return false;
-    *computer = (CaptiveComputer){(uint8_t)panel, 0u};
+    *computer = (CaptiveComputer){.panel = (uint8_t)panel};
     return true;
 }
 
@@ -24,6 +24,11 @@ bool captive_computer_pointer(CaptiveComputer *computer, int x, int y) {
     if (y < 79 && x >= 76 && x <= 130) {
         if (!computer->page) captive_computer_close(computer);
         else computer->page = computer->page >= 5u ? 1u : 0u;
+        return true;
+    }
+    /* AA43 selects one of four entries on the fourth tab. */
+    if (computer->page == 4u && y >= 124 && y <= 133 && x >= 68 && x <= 142) {
+        computer->selected_entry = (uint8_t)((x - 68) / 19 + 1);
         return true;
     }
     /* The first six subpages also return through the bottom strip. */

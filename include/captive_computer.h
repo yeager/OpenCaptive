@@ -7,6 +7,7 @@
 typedef struct {
     uint8_t panel;
     uint8_t page;
+    uint8_t selected_entry;
 } CaptiveComputer;
 
 /* A zero panel means the computer is closed. */
