@@ -4506,6 +4506,57 @@ static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *c
     return false;
 }
 
+/* A live update can change the only exit while the party stands still. */
+static bool captive_check_landing_exit_refresh(const GameState *source) {
+    GameState *probe = malloc(sizeof(*probe));
+    CreatureList *actors = calloc(1u, sizeof(*actors));
+    if (!source || !probe || !actors) { free(probe); free(actors); return false; }
+    *probe = *source;
+    probe->captive_gm_cx = 0u;
+    CaptiveDosGmParams params = {probe->captive_gm_ax, probe->captive_gm_bx,
+                                probe->captive_gm_cx, probe->captive_gm_dx};
+    int x, y;
+    if (!captive_gm_landing_position(&params, &x, &y) ||
+        x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) {
+        free(probe); free(actors); return false;
+    }
+    probe->party_x = x; probe->party_y = y;
+    probe->game_type = GAME_CAPTIVE;
+    probe->num_levels = 1; probe->current_level = 0;
+    probe->captive_runtime_active = 1u;
+    MapCell *landing = &probe->levels[0].cells[y][x];
+    landing->captive_code = 0x2eu;
+    landing->gm_source_type = 0x13u;
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    MapCell *exit = NULL;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        int nx = x + dx[i], ny = y + dy[i];
+        if (nx < 0 || nx >= MAP_WIDTH || ny < 0 || ny >= MAP_HEIGHT) continue;
+        MapCell *cell = &probe->levels[0].cells[ny][nx];
+        cell->type = CELL_WALL; cell->flags = 0u;
+        cell->captive_code = 0u; cell->gm_source_type = UINT16_MAX;
+        exit = cell;
+    }
+    bool old_isolated = captive_isolated_landing, old_orbit = captive_isolated_orbit_available;
+    bool old_edge = captive_edge_recovery;
+    int old_x = captive_isolated_x, old_y = captive_isolated_y;
+    uint32_t old_seed = captive_isolated_seed;
+    captive_edge_recovery = false;
+    bool ok = exit && game_state_captive_near_landing(probe);
+    if (ok) {
+        captive_update_landing_recovery(probe, actors, true);
+        ok = captive_isolated_landing && captive_isolated_orbit_available;
+        exit->type = CELL_FLOOR; exit->captive_code = 0x20u;
+        captive_update_landing_recovery(probe, actors, true);
+        ok = ok && !captive_isolated_landing;
+    }
+    captive_isolated_landing = old_isolated; captive_isolated_orbit_available = old_orbit;
+    captive_edge_recovery = old_edge; captive_isolated_x = old_x; captive_isolated_y = old_y;
+    captive_isolated_seed = old_seed;
+    free(probe); free(actors);
+    return ok;
+}
+
 /* Native movement follows map markers, including when a link is consumed. */
 static bool captive_check_linked_landing_exit(const GameState *source) {
     GameState *probe = malloc(sizeof(*probe));
@@ -15999,13 +16050,19 @@ int main(int argc, char *argv[]) {
                 bool powered_exit = captive_native_landing_has_exit(&gs, &creatures);
                 for (int i = 0; i < 4; ++i)
                     if (game_state_captive_droid_active(&gs.droids[i])) gs.droids[i].energy = 0;
+                bool linked_ok = captive_check_linked_landing_exit(&gs);
+                bool refresh_ok = captive_check_landing_exit_refresh(&gs);
                 if (game_state_captive_party_has_power(&gs) ||
                     !captive_movement_hint(&gs) ||
                     !exhausted_exit || exhausted_exit != powered_exit ||
-                    !captive_check_linked_landing_exit(&gs) ||
+                    !linked_ok || !refresh_ok ||
                     captive_isolated_landing ||
                     strcmp(captive_save_notice, _("Out of power. Use a battery in the droid panel.")) != 0) {
-                    fprintf(stderr, "Native movement power notice failed\n");
+                    fprintf(stderr, "Native movement or landing recovery check failed: isolated=%u "
+                            "exhausted_exit=%u powered_exit=%u linked=%u refresh=%u notice=%s\n",
+                            (unsigned)captive_isolated_landing, (unsigned)exhausted_exit,
+                            (unsigned)powered_exit, (unsigned)linked_ok, (unsigned)refresh_ok,
+                            captive_save_notice);
                     running = false; exit_status = 1; break;
                 }
                 captive_flow_power_x = gs.party_x;
@@ -20292,6 +20349,15 @@ int main(int argc, char *argv[]) {
                     gs.paused = true;
                     msg_push(_("Unable to resume the dungeon. Pause to recover."), 0xFFFFFF44);
                     break;
+                }
+                /* Live map updates can seal or reopen a landing without a
+                 * party step. Keep the pause recovery option in sync. */
+                if ((gs.tick & 7u) == 0u && game_state_captive_near_landing(&gs)) {
+                    bool was_isolated = captive_isolated_landing;
+                    captive_update_landing_recovery(&gs, &creatures,
+                        captive_native_landing_orbit_available(&gs));
+                    if (!was_isolated && captive_isolated_landing)
+                        captive_show_notice(captive_blocked_passage_notice(&gs), 0xFFFFFF44);
                 }
             }
         }

@@ -4534,3 +4534,10 @@ The initial boundary recovery check applies only when the setup walk ends
 at the return edge before phase three. Other starts are reported as not
 applicable. The subsequent live return walk still verifies the actual edge
 and reentry independently.
+
+### Landing recovery during live updates
+
+While the party remains near a landing, the native runtime refreshes its
+recovery state every eight ticks. A newly sealed passage offers the existing
+pause recovery, and a reopened passage clears that offer. Pending return
+requests are preserved. The flow check exercises both changes on a copy.
