@@ -14778,8 +14778,11 @@ int main(int argc, char *argv[]) {
                     break;
                 }
                 captive_flow_saved_navigation = captive_holamap.navigation;
-                pushed = captive_flow_push_canvas_button(
-                    &renderer, 275.5f, 114.5f, SDL_BUTTON_RIGHT);
+                SDL_Event chooser = {0};
+                chooser.type = SDL_EVENT_KEY_DOWN;
+                chooser.key.key = SDLK_F5;
+                chooser.key.mod = SDL_KMOD_SHIFT;
+                pushed = SDL_PushEvent(&chooser);
                 if (pushed) captive_flow_check_stage = 55u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 146u && gs.mode == STATE_HOLAMAP) {
@@ -17688,6 +17691,37 @@ int main(int argc, char *argv[]) {
                 native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
                 native_wait_for_key_release = true;
                 continue;
+            }
+
+            /* Keyboard users can choose a slot without opening the pause menu.
+             * The probe overlay routes the chosen operation to its dungeon. */
+            if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
+                !custom.replay_playback && !captive_disk_dialog.open && !runtime_popup.open &&
+                !captive_computer.panel && !captive_pause_iris_open &&
+                !captive_pause_inventory_open && !droid_name_text_active &&
+                captive_password_dialog.result != CAPTIVE_DIALOG_OPEN &&
+                (gs.mode == STATE_GAME || gs.mode == STATE_HOLAMAP ||
+                 gs.mode == STATE_SPACE_FLIGHT || gs.mode == STATE_ORBIT || gs.mode == STATE_PAUSE) &&
+                event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+                SDL_Keycode shortcut = captive_native_disk_chooser_key(event.key.key, event.key.mod);
+                if (shortcut) {
+                    if (gs.mode == STATE_PAUSE && captive_pause_background_pending) {
+                        captive_render_dungeon_view(&gs, &atlas, hud_bg, config.render_mode,
+                                                    pause_background);
+                        captive_pause_background_pending = false;
+                    }
+                    memcpy(captive_disk_dialog.background, framebuffer,
+                           sizeof(captive_disk_dialog.background));
+                    captive_disk_dialog.open = true;
+                    captive_disk_wheel_remainder = 0.0f;
+                    captive_disk_dialog.saving = shortcut == SDLK_F5;
+                    captive_disk_select_slot(quicksave_slot);
+                    captive_disk_feedback();
+                    native_pan_held = CAPTIVE_NAV_ACTION_NONE;
+                    native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
+                    gs.paused = true;
+                    continue;
+                }
             }
 
             /* The dungeon probe view keeps the dungeon and its scheduler alive.

@@ -10,6 +10,8 @@ bool captive_native_movement_key(SDL_Keycode key);
 bool captive_native_turn_key(SDL_Keycode key);
 /* Interactions are triggered once per press, independently of host repeat. */
 bool captive_native_interaction_key(SDL_Keycode key);
+/* Shift+F5/F9 opens the slot chooser. Plain F5/F9 keeps quick I/O. */
+SDL_Keycode captive_native_disk_chooser_key(SDL_Keycode key, SDL_Keymod modifiers);
 SDL_Keycode captive_native_dungeon_control_key(CaptiveNavigationAction action);
 SDL_Keycode captive_native_held_turn(const bool *state, int count);
 /* Resolve independently due turn and movement inputs. */

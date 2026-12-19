@@ -5,6 +5,11 @@
 
 int main(void) {
     assert(SDL_Init(SDL_INIT_EVENTS));
+    assert(captive_native_disk_chooser_key(SDLK_F5, SDL_KMOD_LSHIFT) == SDLK_F5);
+    assert(captive_native_disk_chooser_key(SDLK_F9, SDL_KMOD_RSHIFT) == SDLK_F9);
+    assert(captive_native_disk_chooser_key(SDLK_F5, SDL_KMOD_NONE) == SDLK_UNKNOWN);
+    assert(captive_native_disk_chooser_key(SDLK_F9, SDL_KMOD_CTRL) == SDLK_UNKNOWN);
+    assert(captive_native_disk_chooser_key(SDLK_F6, SDL_KMOD_SHIFT) == SDLK_UNKNOWN);
     assert(captive_native_move_repeat_deadline(100u, 2u) == 100u);
     assert(captive_native_move_repeat_deadline(100u, 0u) == 175u);
     /* A simultaneous keyboard step must not accelerate a held mouse turn. */

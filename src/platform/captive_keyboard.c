@@ -2,6 +2,11 @@
 #include "opencaptive.h"
 #include <math.h>
 
+SDL_Keycode captive_native_disk_chooser_key(SDL_Keycode key, SDL_Keymod modifiers) {
+    if (!(modifiers & SDL_KMOD_SHIFT)) return SDLK_UNKNOWN;
+    return key == SDLK_F5 || key == SDLK_F9 ? key : SDLK_UNKNOWN;
+}
+
 int captive_native_mouse_turn_steps(float *remainder, float delta) {
     if (!remainder) return 0;
     if (!isfinite(*remainder) || !isfinite(delta)) {
