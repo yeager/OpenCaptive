@@ -4384,3 +4384,10 @@ The search is based on the current map and does not prove that every
 possible gameplay sequence has been explored. A route with no reachable
 checked transition is reported as a failure. The ordinary audit remains
 available for separately testing recovery with a simulated clock.
+
+### Recovery confirmation
+
+When landing recovery can only return to the holomap, the pause menu asks
+for a second selection before discarding the dungeon. Escape or selecting
+another row cancels the confirmation. Recovery to a verified orbit remains
+available immediately.

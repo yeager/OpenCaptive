@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.227 (2026-12-19)
+
+### Added
+
+- Verify confirmation before discarding a dungeon during landing recovery.
+
+### Changed
+
+- Require a second selection when recovery returns to the holomap without an orbit token.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Natural reentry remains unverified on sampled routes.
+- Original game data is excluded from packages.
+
 ## v1.1.226 (2026-12-19)
 
 ### Added

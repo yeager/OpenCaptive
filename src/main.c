@@ -2128,6 +2128,7 @@ static uint16_t captive_event_pause_position;
 static size_t captive_pause_placement_offset;
 static CaptivePlacementDeferredReason captive_pause_placement_reason;
 static bool captive_pause_placement_adjusted;
+static bool captive_abandon_confirmation;
 static int captive_pause_party_slot = -1;
 static bool captive_pause_retry_checked;
 static unsigned captive_pause_retry_mask;
@@ -3406,6 +3407,20 @@ static bool captive_recover_isolated_landing(GameState *gs) {
     ++captive_input_reset_generation;
     music_play_for_game(gs, MUSIC_HOLOMAP);
     return true;
+}
+
+/* A holomap fallback discards the dungeon when no orbit token can be
+ * restored. Require the same confirmation as other destructive exits. */
+static bool captive_pause_recover_landing(GameState *gs) {
+    if (!gs || gs->mode != STATE_PAUSE || !captive_can_recover_landing(gs))
+        return false;
+    bool orbit = captive_isolated_orbit_available && captive_can_abandon_dungeon(gs);
+    if (!orbit && !captive_abandon_confirmation) {
+        captive_abandon_confirmation = true;
+        return false;
+    }
+    captive_abandon_confirmation = false;
+    return captive_recover_isolated_landing(gs);
 }
 
 /* Prepare the generated group schedule before committing a setup handoff.
@@ -4916,7 +4931,12 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
                     ? fallback->captive_navigation_snapshot.map_seed : (uint16_t)fallback->mission_seed,
                 &map_before.navigation_points);
             captive_isolated_orbit_available = true;
-            ok = captured && captive_recover_isolated_landing(fallback) &&
+            bool confirmation_before = captive_abandon_confirmation;
+            captive_abandon_confirmation = false;
+            ok = captured && !captive_pause_recover_landing(fallback) &&
+                captive_abandon_confirmation && fallback->mode == STATE_PAUSE &&
+                fallback->num_levels == 1 &&
+                captive_pause_recover_landing(fallback) &&
                 fallback->mode == STATE_HOLAMAP && !fallback->num_levels &&
                 fallback->captive_navigation_snapshot.valid &&
                 fallback->captive_navigation_snapshot.map_seed == expected.map_seed &&
@@ -4927,6 +4947,7 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
                 captive_holamap.navigation.x == map_before.navigation.x &&
                 captive_holamap.navigation.y == map_before.navigation.y &&
                 captive_holamap.seed == fallback->mission_seed;
+            captive_abandon_confirmation = confirmation_before;
             captive_holamap = map_before;
             captive_native_flight = flight_before;
             captive_native_flight_active = active_before;
@@ -9903,7 +9924,6 @@ static void liberation_restore_nav_position(int saved_x, int saved_y,
 }
 
 static int pause_cursor;
-static bool captive_abandon_confirmation;
 static int droid_config_cursor;
 static bool droid_config_renaming;
 static int droid_config_name_pos;
@@ -18848,7 +18868,7 @@ int main(int argc, char *argv[]) {
                                     gs.paused = true;
                                 } else if (pause_cursor == 3) {
                                     if (captive_can_recover_landing(&gs)) {
-                                        if (captive_recover_isolated_landing(&gs) &&
+                                        if (captive_pause_recover_landing(&gs) &&
                                             gs.mode == STATE_HOLAMAP) {
                                             combat_init(&creatures);
                                             puzzle_init(&puzzles);
