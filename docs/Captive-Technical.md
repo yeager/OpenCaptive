@@ -4318,3 +4318,9 @@ unverified. A separate seed-74 route 123 boundary comparison matched the
 original's four static movement checks and found the generated entry sealed.
 These observations do not establish that the original runtime cannot clear
 either boundary later.
+
+Native phase-three movement can enter certain directional cells whose display
+classification is a wall. Save validation accepts the party on those cells
+when the original GM provenance matches and there is no underlying marker.
+Round-trip tests cover the three directional cell families used by the movement
+classifier and reject a marked underlay.

@@ -1143,6 +1143,20 @@ static bool valid_carved_position(const GameState *gs, int level, int x, int y) 
 static bool valid_party_position(const GameState *gs, int level, int x, int y) {
     if (valid_runtime_position(gs, level, x, y)) return true;
     if (valid_carved_position(gs, level, x, y)) return true;
+    /* Phase three can enter these directional cells even when their display
+     * type is WALL. A save taken after that step must retain the position. */
+    if (gs && gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+        gs->captive_gm_cx == 0u && level == 0 && gs->num_levels > 0 &&
+        x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT &&
+        !gs->captive_runtime.party_marker_underlay) {
+        const MapCell *cell = &gs->levels[0].cells[y][x];
+        uint8_t code = cell->captive_code & 0x7fu;
+        uint8_t feature = code & 0x7eu;
+        if (cell->type == CELL_WALL && cell->gm_source_type != UINT16_MAX &&
+            valid_gm_source_metadata(cell, false) &&
+            (feature == 0x1cu || feature == 0x3cu || code == 0x30u ||
+             (code >= 0x38u && code <= 0x3au))) return true;
+    }
     if (gs && gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
         gs->captive_gm_cx == 2u && level == 0 && x >= 0 && x < MAP_WIDTH &&
         y >= 0 && y < MAP_HEIGHT && gs->num_levels > 0) {

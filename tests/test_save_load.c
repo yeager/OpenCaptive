@@ -2710,6 +2710,51 @@ static void test_live_passage_cell_round_trip(void) {
     }
 }
 
+static void test_directional_wall_party_save(void) {
+    static GameState saved, loaded;
+    CreatureList actors = {0}, loaded_actors = {0};
+    PuzzleList level_puzzles = {0}, loaded_puzzles = {0};
+    const uint8_t sources[] = {0x26u, 0x30u, 0x2fu};
+    const uint8_t codes[] = {0x1cu, 0x3cu, 0x30u};
+    for (unsigned i = 0u; i < sizeof(sources); ++i) {
+        test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+        assert(game_state_new_captive_mission_with_gm_params(&saved, 1, 0, 0, 0, 0));
+        CaptiveGmWork *work = malloc(sizeof(*work));
+        CaptiveCappoPlacementSlots slots;
+        assert(work && captive_cappo_placement_reset(&slots, 0u));
+        captive_gm_generate(work, 0u, 0u, 0u, 0u);
+        assert(captive_dungeon_runtime_init(&saved.captive_runtime, work,
+            (CaptiveSpawnClock){0}, &slots, 0u, 0u));
+        free(work);
+        saved.captive_runtime_active = 1u;
+        bool moved = false;
+        for (int y = 1; y < MAP_HEIGHT && !moved; ++y) {
+            for (int x = 1; x < MAP_WIDTH - 1 && !moved; ++x) {
+                MapCell *origin = &saved.levels[0].cells[y][x];
+                MapCell *target = &saved.levels[0].cells[y][x + 1];
+                if (origin->type != CELL_FLOOR || (target->flags & 0x80u)) continue;
+                assert(game_state_relocate_party(&saved, x, y));
+                MapCell original = *target;
+                target->gm_source_type = sources[i];
+                target->gm_selector = 1u;
+                target->captive_code = captive_gm_translate_cell(sources[i], 0u, 1u);
+                target->type = CELL_WALL;
+                assert((target->captive_code & 0x7fu) == codes[i]);
+                if (game_state_can_move_party(&saved, 1, 0))
+                    moved = game_state_move_party(&saved, 1, 0);
+                if (!moved) *target = original;
+            }
+        }
+        assert(moved);
+        assert(save_game(&saved, &actors, &level_puzzles, save_path));
+        assert(load_game(&loaded, &loaded_actors, &loaded_puzzles, save_path));
+        assert(loaded.party_x == saved.party_x && loaded.party_y == saved.party_y);
+        assert(loaded.levels[0].cells[loaded.party_y][loaded.party_x].captive_code == codes[i]);
+        saved.captive_runtime.party_marker_underlay = true;
+        assert(!save_game(&saved, &actors, &level_puzzles, save_path));
+    }
+}
+
 static void test_dungeon_runtime_round_trip(void) {
     static GameState saved, loaded;
     CreatureList creatures = {0}, loaded_creatures = {0};
@@ -3214,6 +3259,7 @@ int main(void) {
     test_current_save_integrity();
     test_damaged_optional_preview();
     test_current_dungeon_checkpoint_damage();
+    test_directional_wall_party_save();
     test_dungeon_runtime_round_trip();
     test_return_map_save_continuation();
     test_captive_waypoint_round_trip();
