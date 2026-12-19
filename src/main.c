@@ -2297,11 +2297,11 @@ static bool captive_can_recover_landing(const GameState *gs) {
     return captive_isolated_landing && gs && gs->game_type == GAME_CAPTIVE &&
         !captive_live_session_active && gs->num_levels == 1 &&
         gs->current_level == 0 && gs->mission_seed == captive_isolated_seed &&
-        gs->party_x == captive_isolated_x && gs->party_y == captive_isolated_y &&
         (captive_edge_recovery
-            ? gs->party_y == 0 && gs->party_dir == DIR_NORTH &&
-              gs->party_x == gs->captive_return_target
-            : game_state_captive_near_landing(gs)) &&
+            ? gs->captive_runtime_active && gs->captive_gm_cx == 0u &&
+              gs->captive_runtime.navigation_dirty == 0xFFu
+            : gs->party_x == captive_isolated_x && gs->party_y == captive_isolated_y &&
+              game_state_captive_near_landing(gs)) &&
         captive_native_setup_route_valid(gs);
 }
 
@@ -8465,7 +8465,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                         }
                         if (ok) {
                             captive_restore_landing_recovery(reentered, reentered_actors);
-                            ok = captive_edge_recovery && !captive_can_recover_landing(reentered);
+                            ok = captive_edge_recovery && captive_can_recover_landing(reentered);
                         }
                     }
                     /* A walk can reach the edge before a carve has advanced
@@ -8483,8 +8483,14 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                                     puzzle_destination_occupied, reentered_actors)) continue;
                             captive_update_landing_recovery(reentered, reentered_actors,
                                                             captive_isolated_orbit_available);
-                            ok = captive_edge_recovery;
+                            ok = captive_edge_recovery && captive_can_recover_landing(reentered);
                             break;
+                        }
+                        if (ok) {
+                            Direction facing = reentered->party_dir;
+                            reentered->party_dir = (Direction)((facing + 1u) % 4u);
+                            ok = captive_can_recover_landing(reentered);
+                            reentered->party_dir = facing;
                         }
                     }
                     if (ok) {

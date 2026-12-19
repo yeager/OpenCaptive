@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.220 (2026-12-19)
+
+### Added
+
+- Check recovery availability after moving and turning during a pending return.
+
+### Changed
+
+- Preserve the return recovery option while the recorded edge interaction remains pending.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some landing routes still lack a verified continuous return clock.
+- Original game data is excluded from packages.
+
 ## v1.1.219 (2026-12-19)
 
 ### Added

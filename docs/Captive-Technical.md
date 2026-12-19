@@ -4347,3 +4347,11 @@ the sustained runtime comparison.
 The native orbit status line consumes a LAND click even if staging fails.
 The transit-restart flow check forces a staging failure and verifies that the
 orbit remains active before retrying the click normally.
+
+### Pending return recovery
+
+Once the north-edge interaction has been recorded, the pause recovery
+option remains available after turning or moving. Recovery still requires
+the same mission seed, a valid route and the pending navigation flag.
+The isolated-landing recovery continues to require the original position.
+The route audit checks recovery after loading and changing position or facing.
