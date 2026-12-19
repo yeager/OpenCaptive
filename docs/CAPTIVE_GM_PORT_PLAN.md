@@ -2687,3 +2687,15 @@ continuation and position effects remain deferred where required.
 
 The local oracle compared 666 additional 19h cases without differences.
 The 600-route audit remains at 28 complete walked returns.
+
+### Special 1Bh destination during a blocked placement
+
+The selected 1Bh continuation now checks the step bank in original search
+order. If no position matches and a free entry exists, it clears the first
+free entry's position before the placement redraw. The placement itself keeps
+its original position for that redraw. The transaction retains bank changes
+only when the complete placement pass succeeds.
+
+The local full-pass oracle compared 1,665 additional cases, including bank
+contents, without differences. All 89 project tests passed. The 600-route
+audit remains at 28 complete walked returns.

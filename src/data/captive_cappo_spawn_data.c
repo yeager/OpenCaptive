@@ -352,7 +352,7 @@ static bool placement_marked_origin_fe(CaptiveCappoPlacementSlots *slots,
  * The 6Ch record toggles its redraw flag; other high records append and retire. */
 static bool placement_blocked_step(CaptiveCappoPlacementSlots *slots,
     size_t offset, const uint8_t *module, size_t size, const uint8_t *map,
-    uint16_t mode, const CaptiveStepRecords *records) {
+    uint16_t mode, CaptiveStepRecords *records) {
     const size_t table = 0x0E3Fu * 16u + 0x9C0Cu;
     const size_t scratch = 0x0E3Fu * 16u + 0xA15Eu;
     uint8_t *record = slots->slots + offset;
@@ -379,15 +379,32 @@ static bool placement_blocked_step(CaptiveCappoPlacementSlots *slots,
             (size > 0x0E3Fu * 16u + 0x9C3Au + direction &&
              (flags & 15u) == module[0x0E3Fu * 16u + 0x9C3Au + direction]));
         if (selected) {
-            if (target == 0x1Bu || record[2] == 0x70u || record[2] == 0x72u) return false;
+            if (target == 0x1Bu) {
+                if (!records || !records->valid) return false;
+                /* 2321 leaves SI on the first free 1Bh bank entry in reverse
+                 * order. 4DE2 clears that entry's position before restoring
+                 * the placement pointer for the redraw continuation. */
+                uint16_t position = (uint16_t)(((flags & 15u) == 4u ? y :
+                                                (int)direction) << 8u | x);
+                bool found = false;
+                int free_entry = -1;
+                for (unsigned i = 0u; i < 4u; ++i) {
+                    uint16_t at = records->code_1b[i].position;
+                    if (at == position) found = true;
+                    if ((at & 0x8000u) && free_entry < 0) free_entry = (int)i;
+                }
+                if (!found && free_entry >= 0) records->code_1b[free_entry].position = 0u;
+            } else {
+                if (record[2] == 0x70u || record[2] == 0x72u) return false;
             /* The 19h branch resumes at 4D69. The direction-table comparison
              * leaves the direction in BL unless selector 4 bypasses it. */
-            record[0] = (uint8_t)x;
-            record[1] = (flags & 15u) == 4u ? (uint8_t)y : (uint8_t)direction;
-            record[5] = (uint8_t)((flags & 0xE0u) | (module[table + index] & 15u));
-            --record[6];
-            record[3] &= 0x7Fu;
-            return true;
+                record[0] = (uint8_t)x;
+                record[1] = (flags & 15u) == 4u ? (uint8_t)y : (uint8_t)direction;
+                record[5] = (uint8_t)((flags & 0xE0u) | (module[table + index] & 15u));
+                --record[6];
+                record[3] &= 0x7Fu;
+                return true;
+            }
         }
     }
     --record[6];

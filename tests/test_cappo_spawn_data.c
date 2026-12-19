@@ -210,6 +210,23 @@ int main(void) {
             assert(slots.slots[248] == 20u && slots.slots[249] == (selector == 4u ? 11u : 0u) &&
                    slots.slots[253] == 0x27u && slots.slots[254] == 3u);
         }
+        /* 1Bh clears the first free step-bank position only when no
+         * matching position exists. The placement redraw stays at its origin. */
+        for (unsigned matching = 0u; matching < 2u; ++matching) {
+            assert(captive_cappo_placement_reset(&slots, 0u));
+            captive_step_records_init(&steps);
+            if (matching) {
+                steps.code_1b[0].position = 0x0b14u;
+                steps.code_1b[0].state = 0u;
+            }
+            const uint8_t special[8] = {20, 12, 0x69, 0x81, 0, 0x24, 4, 0};
+            memcpy(slots.slots + 248u, special, 8u);
+            map[11u * 64u + 20u] = 0x1bu;
+            assert(captive_cappo_placement_expire_pass_on_map(&slots, 0u, &deferred,
+                module, data + 4u, map, sizeof(map), 3u, &steps));
+            assert(steps.code_1b[0].position == (matching ? 0x0b14u : 0u));
+            assert(slots.slots[8] == 20u && slots.slots[9] == 12u);
+        }
         free(module);
     }
     {

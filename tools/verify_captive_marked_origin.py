@@ -23,6 +23,12 @@ def main():
     class Slots(ctypes.Structure):
         _fields_ = [("slots", byte * 256), ("cursor", ctypes.c_uint16)]
 
+    class StepRecord(ctypes.Structure):
+        _fields_ = [("position", ctypes.c_uint16), ("state", byte), ("flags", byte)]
+
+    class StepRecords(ctypes.Structure):
+        _fields_ = [("code_1b", StepRecord * 4), ("code_50", StepRecord * 4), ("valid", byte)]
+
     lib = ctypes.CDLL(str(args.library.resolve()))
     run = lib.captive_cappo_placement_expire_pass_detailed
     run.argtypes = [ctypes.POINTER(Slots), byte, ctypes.POINTER(ctypes.c_size_t),
@@ -45,11 +51,12 @@ def main():
     rng = random.Random(720)
     table = 0x0E3F * 16 + 0x9C0C
 
-    def compare(slots, grid, mode, trial):
+    def compare(slots, grid, mode, trial, records=None):
         original, cursor, original_grid = bytes(slots.slots), slots.cursor, bytes(grid)
+        original_bank = [bytes(r) for r in records.code_1b] if records is not None else None
         offset = ctypes.c_size_t()
         if not run(ctypes.byref(slots), 0, ctypes.byref(offset), image, len(module),
-                   grid, 2048, mode, None, None):
+                   grid, 2048, mode, ctypes.byref(records) if records is not None else None, None):
             raise ValueError(f"Native pass deferred at {trial}")
         base = 0x1E3F0
         cpu.mem_write(base + 0x92C4, b"\x00")
@@ -57,17 +64,26 @@ def main():
         cpu.mem_write(base + 0x5EF5, original)
         cpu.mem_write(base + 0x5FF5, cursor.to_bytes(2, "little"))
         cpu.mem_write(base + 0x7CB3, original_grid)
+        if records is not None:
+            for i, record in enumerate(original_bank):
+                cpu.mem_write(base + 0x5EA3 - 4 * i, record)
         cpu.reg_write(UC_X86_REG_SP, 0xFFFC)
         cpu.emu_start(0x15042, 0x15063, count=50000)
+        bank_matches = records is None or all(
+            bytes(cpu.mem_read(base + 0x5EA3 - 4 * i, 4)) == bytes(record)
+            for i, record in enumerate(records.code_1b))
         if (cpu.reg_read(UC_X86_REG_IP) != 0x5063 or
             bytes(cpu.mem_read(base + 0x5EF5, 256)) != bytes(slots.slots) or
             int.from_bytes(cpu.mem_read(base + 0x5FF5, 2), "little") != slots.cursor or
-            bytes(cpu.mem_read(base + 0x7CB3, 2048)) != bytes(grid)):
+            bytes(cpu.mem_read(base + 0x7CB3, 2048)) != bytes(grid) or not bank_matches):
             actual = bytes(cpu.mem_read(base + 0x5EF5, 256))
             expected = bytes(slots.slots)
             diff = [i for i in range(256) if actual[i] != expected[i]]
             raise ValueError(f"Marked placement pass differs at {trial}: "
-                             f"slots={diff[:16]}, last={actual[248:].hex()}/{expected[248:].hex()}, "
+                             f"slots={[(i, actual[i], expected[i]) for i in diff[:16]]}, "
+                             f"last={actual[248:].hex()}/{expected[248:].hex()}, "
+                             f"bank_matches={bank_matches}, "
+                             f"bank={[(bytes(cpu.mem_read(base + 0x5EA3 - 4*i, 4)).hex(), bytes(r).hex()) for i,r in enumerate(records.code_1b)] if records is not None else []}, "
                              f"map={bytes(cpu.mem_read(base + 0x7CB3, 2048)) != bytes(grid)}")
 
     def make_slots(active, record):
@@ -200,9 +216,39 @@ def main():
                         compare(make_slots(248, record), grid, mode,
                                 f"special-19/{code:02x}/{mode}/{direction}/{selector}/{flag}")
                         special_19 += 1
+    special_1b = 0
+    for code in (0x69, 0x6C, 0x6D):
+        for mode in range(1, 4):
+            for direction in range(4):
+                x, y = 20 + dx[direction], 12 + dy[direction]
+                for selector in range(16):
+                    if not module[table + 9 * direction + selector] & 0x80:
+                        continue
+                    for scenario in range(5):
+                        records = StepRecords()
+                        ctypes.memset(ctypes.byref(records), 0xFF, ctypes.sizeof(records))
+                        records.valid = 1
+                        if scenario in (1, 2):
+                            records.code_1b[0].position = y << 8 | x
+                            records.code_1b[0].state = scenario - 1
+                        if scenario in (3, 4):
+                            for i in range(4):
+                                records.code_1b[i].position = 0x1020 + i
+                                records.code_1b[i].state = 0
+                            if scenario == 4:
+                                row = y if selector == 4 else direction
+                                records.code_1b[2].position = row << 8 | x
+                        record = bytes((20, 12, code, 0x81, 0,
+                            direction << 6 | 0x20 | selector, 4, 0))
+                        grid = (byte * 2048)()
+                        grid[12 * 64 + 20], grid[y * 64 + x] = 0x20, 0x1B
+                        compare(make_slots(248, record), grid, mode,
+                                f"special-1b/{code:02x}/{mode}/{direction}/{selector}/{scenario}", records)
+                        special_1b += 1
     print(f"Marked origins=768, high records={high_compared}, blocked destinations={compared}, "
           f"marked FE destinations={fe_compared}, random blocked={random_compared}, "
-          f"high blocked={high_blocked}, special 19h={special_19}, differences=0")
+          f"high blocked={high_blocked}, special 19h={special_19}, "
+          f"special 1Bh={special_1b}, differences=0")
 
 
 if __name__ == "__main__":
