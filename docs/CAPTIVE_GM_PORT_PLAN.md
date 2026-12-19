@@ -2782,3 +2782,10 @@ part of the verification. This changes audit coverage only.
 The four-seed sweep (0, 2, 22 and 73) passed 29 of 40 marked routes through
 setup, interior and return, with per-step saves. The remaining routes still
 include sealed interior boundaries and pending placement events.
+
+All placement pauses now offer the turn and step controls previously limited
+to marker reasons. A retry or step still requires a successful isolated
+simulation of the entire stopped tick. This can recover a placement whose
+outcome changes with party state. Unsupported effects remain paused when
+the simulation cannot advance. The native flow check covers controls for
+a non-marker placement reason as well.
