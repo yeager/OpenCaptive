@@ -1,6 +1,29 @@
 # OpenCaptive Release Notes
 
+## v1.1.211 (2026-12-19)
+
+### Added
+
+- Add Swedish translations for placement recovery controls and reasons.
+
+### Changed
+
+- Include the verified placement controls and audit updates from 1.1.210.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some generated landings still stop at pending placement events or lack a verified return path.
+- Original game data must be supplied locally and is excluded from packages.
+
 ## v1.1.210 (2026-12-19)
+
+### Added
+
+- No features added.
 
 ### Changed
 
@@ -8,6 +31,10 @@
 - Allow a nearby door to open during a placement pause when the action is verified.
 - Keep movement cooldowns usable during placement recovery.
 - Report recovered walks separately from continuous landing audits.
+
+### Removed
+
+- No features removed.
 
 ### Known limitations
 
