@@ -2973,3 +2973,12 @@ Pointer and number-key inputs use the same selection handler, including in
 replays. The local computer oracle compares the selection boundaries and
 previous selection values against CAPPO's AA43 handler. Other tab-specific
 commands and the contents of the entries remain to be implemented.
+
+### Blocked return-edge guidance
+
+At a sealed return edge the notice now checks the live return clock.
+An idle clock offers the available pause recovery, and a pending transition
+asks the player to wait. The north-facing return instruction appears when
+the clock can dispatch it. The boundary check covers all three states.
+The four-seed audit still reports 29 complete walked returns out of 40
+marked routes. Sealed starts and pending placement effects remain unresolved.

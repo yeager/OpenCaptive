@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(OpenCaptive VERSION 1.1.260 LANGUAGES C)
+project(OpenCaptive VERSION 1.1.261 LANGUAGES C)
 
 # Detect a release version mismatch before compiling any targets.
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/include/opencaptive.h" OPENCAPTIVE_VERSION_HEADER)

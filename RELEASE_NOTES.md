@@ -1,5 +1,23 @@
 # OpenCaptive Release Notes
 
+## v1.1.261 (2026-12-19)
+
+### Added
+
+- Check computer entry selection and return guidance in the native flow.
+
+### Changed
+
+- Show return-edge guidance according to the live return clock.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some generated dungeon routes still fail full interior and return checks.
+
 ## v1.1.260 (2026-12-19)
 
 ### Added

@@ -3820,8 +3820,15 @@ static bool captive_abandon_dungeon_to_orbit(GameState *gs) {
  * available return action visible even if the saved orbit cannot be restored. */
 static const char *captive_blocked_passage_notice(const GameState *gs) {
     if (gs && gs->party_y == 0 && gs->party_x == gs->captive_return_target &&
-        game_state_captive_return_ready(gs))
-        return _("Face north, press Enter to request return.");
+        game_state_captive_return_ready(gs)) {
+        unsigned phase = gs->captive_runtime.return_clock.phase;
+        if (phase >= 2u && phase <= 4u && !gs->captive_runtime.special_counter)
+            return _("Face north, press Enter to request return.");
+        if (phase == 1u || gs->captive_runtime.special_counter)
+            return _("Return pending. Wait for the current transition.");
+        /* An idle return clock cannot dispatch an edge request. Offer the
+         * available pause recovery below when the passage is sealed. */
+    }
     if (captive_can_abandon_dungeon(gs))
         return _("Passage blocked. Pause to return to orbit.");
     if (captive_can_abandon_to_map(gs))
@@ -5054,6 +5061,17 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
     int saved_x = captive_isolated_x, saved_y = captive_isolated_y;
     uint32_t saved_seed = captive_isolated_seed;
     *probe = *gs;
+    probe->captive_runtime.special_counter = 0u;
+    probe->captive_runtime.return_clock.phase = 0u;
+    bool notice_ok = strcmp(captive_blocked_passage_notice(probe),
+                            _("Face north, press Enter to request return.")) != 0;
+    probe->captive_runtime.return_clock.phase = 1u;
+    notice_ok = notice_ok && strcmp(captive_blocked_passage_notice(probe),
+                                    _("Return pending. Wait for the current transition.")) == 0;
+    probe->captive_runtime.return_clock.phase = 2u;
+    notice_ok = notice_ok && strcmp(captive_blocked_passage_notice(probe),
+                                    _("Face north, press Enter to request return.")) == 0;
+    *probe = *gs;
     SDL_Event input = {0};
     input.type = SDL_EVENT_KEY_DOWN;
     input.key.key = SDLK_D;
@@ -5099,7 +5117,7 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
     free(automatic);
     input.key.key = SDLK_RETURN;
     if (probe->party_dir == DIR_NORTH) game_handle_input(probe, &input, NULL);
-    bool ok = automatic_ok && captive_can_recover_landing(probe) && captive_edge_recovery &&
+    bool ok = notice_ok && automatic_ok && captive_can_recover_landing(probe) && captive_edge_recovery &&
         probe->captive_runtime.navigation_dirty == 0xffu;
     if (ok) {
         probe->captive_gm_ax ^= 1u;
@@ -10747,9 +10765,23 @@ static bool captive_check_computer_panel(const GameState *base, const CaptiveGmW
             captive_replay_apply(probe, NULL, NULL, NULL, &tab);
             controls_ok = controls_ok && captive_computer.panel == i + 1u &&
                           captive_computer.page == 0u;
+            tab.param = 4u;
+            captive_replay_apply(probe, NULL, NULL, NULL, &tab);
+            tab.param = 9u;
+            captive_replay_apply(probe, NULL, NULL, NULL, &tab);
+            controls_ok = controls_ok && captive_computer.page == 4u &&
+                          captive_computer.selected_entry == 4u;
+            tab.param = 0u;
+            captive_replay_apply(probe, NULL, NULL, NULL, &tab);
+            tab.param = 3u;
+            captive_replay_apply(probe, NULL, NULL, NULL, &tab);
+            controls_ok = controls_ok && captive_computer.page == 3u &&
+                          captive_computer.selected_entry == 4u;
+            tab.param = 0u;
+            captive_replay_apply(probe, NULL, NULL, NULL, &tab);
             captive_replay_apply(probe, NULL, NULL, NULL, &tab);
             controls_ok = controls_ok && !captive_computer.panel &&
-                          !probe->captive_runtime.selected_panel;
+                          !captive_computer.selected_entry && !probe->captive_runtime.selected_panel;
             if (!controls_ok) break;
             probe->captive_runtime.selected_panel = 0u;
             for (int vy = 0; vy < CAPTIVE_ORIGINAL_HEIGHT && !ok; ++vy)
