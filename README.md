@@ -112,7 +112,8 @@ preserving live navigation flags. This also applies after stranded-landing
 recovery.
 The pause menu asks for a second selection before abandoning a dungeon.
 During a placement pause, select two numbered party slots with keys 1–4
-or the numbered controls to swap their order. Retry checks the next runtime
+or the numbered controls to swap their order. Each control shows the slot
+and droid record number, for example `1:4`. Retry checks the next runtime
 tick before resuming. Swapping can change which active slots match a
 placement selector. It does not guarantee that the placement can continue.
 Escape cancels the confirmation.

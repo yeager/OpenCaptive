@@ -2668,13 +2668,16 @@ static bool captive_check_placement_pause_save(const GameState *source,
             slot[0] = (uint8_t)(pos % 64u); slot[1] = (uint8_t)(pos / 64u);
             slot[2] = 0x22u; slot[6] = 1u;
             snapshot->mode = STATE_PAUSE; snapshot->paused = true;
-            ok = save_game(snapshot, actors, level_puzzles, path) &&
+            ok = droid_ui_swap_party_slots(snapshot, 0, 3) &&
+                save_game(snapshot, actors, level_puzzles, path) &&
                 load_game(loaded, loaded_actors, loaded_puzzles, path);
         }
         if (ok) {
             CaptiveDungeonRuntime before = loaded->captive_runtime;
             captive_restore_placement_pause(loaded, loaded_actors);
             ok = loaded->mode == STATE_PAUSE && loaded->paused && captive_event_pause &&
+                !memcmp(loaded->captive_party_order, snapshot->captive_party_order,
+                        sizeof(loaded->captive_party_order)) &&
                 captive_event_pause_position == CAPTIVE_PAUSE_PLACEMENT &&
                 captive_pause_placement_offset == 0u && captive_pause_background_pending &&
                 !memcmp(&before, &loaded->captive_runtime, sizeof(before));
@@ -3379,6 +3382,14 @@ static int captive_pause_party_slot_at_point(float x, float y, int width) {
     if (!captive_placement_pause() || width < 160 || x < width - 56 || x >= width ||
         y < 135 || y >= 166) return -1;
     return (y < 151 ? 0 : 2) + (x < width - 28 ? 0 : 1);
+}
+
+static void captive_pause_party_slot_label(const GameState *gs, int slot, char label[4]) {
+    if (!gs || slot < 0 || slot >= 4 || gs->captive_party_order[slot] >= 4u) {
+        snprintf(label, 4, "?:?");
+        return;
+    }
+    snprintf(label, 4, "%d:%u", slot + 1, (unsigned)gs->captive_party_order[slot] + 1u);
 }
 
 /* A ship in orbit can select another destination after leaving a dungeon. */
@@ -14686,6 +14697,9 @@ int main(int argc, char *argv[]) {
                     *turned = gs;
                     uint8_t order[4];
                     memcpy(order, turned->captive_party_order, sizeof(order));
+                    char before_label[4], after_label[4], invalid_label[4];
+                    captive_pause_party_slot_label(turned, 0, before_label);
+                    captive_pause_party_slot_label(turned, -1, invalid_label);
                     turn_ok = captive_pause_party_slot_at_point(280, 140, 320) == 0 &&
                         captive_pause_party_slot_at_point(310, 156, 320) == 3 &&
                         captive_pause_party_slot_at_point(200, 140, 320) == -1 &&
@@ -14693,7 +14707,10 @@ int main(int argc, char *argv[]) {
                         captive_select_paused_party_slot(turned, &creatures, 0) &&
                         captive_select_paused_party_slot(turned, &creatures, 3) &&
                         turned->captive_party_order[0] == order[3] &&
-                        turned->captive_party_order[3] == order[0] &&
+                        turned->captive_party_order[3] == order[0];
+                    captive_pause_party_slot_label(turned, 0, after_label);
+                    turn_ok = turn_ok && strcmp(before_label, after_label) &&
+                        !strcmp(invalid_label, "?:?") &&
                         captive_select_paused_party_slot(turned, &creatures, 0) &&
                         captive_select_paused_party_slot(turned, &creatures, 3) &&
                         !memcmp(order, turned->captive_party_order, sizeof(order)) &&
@@ -19407,9 +19424,10 @@ int main(int argc, char *argv[]) {
                     draw_simple_text(framebuffer, pw, ph, pw - 48, 99, _("LEFT"), 0xFFFFFF44, 1);
                     draw_simple_text(framebuffer, pw, ph, pw - 48, 117, _("RIGHT"), 0xFFFFFF44, 1);
                     for (int slot = 0; slot < 4; ++slot) {
-                        char digit[2] = {(char)('1' + slot), '\0'};
-                        draw_simple_text(framebuffer, pw, ph, pw - 44 + (slot % 2) * 24,
-                                         140 + (slot / 2) * 16, digit,
+                        char label[4];
+                        captive_pause_party_slot_label(&gs, slot, label);
+                        draw_simple_text(framebuffer, pw, ph, pw - 54 + (slot % 2) * 28,
+                                         140 + (slot / 2) * 16, label,
                                          slot == captive_pause_party_slot ? 0xFFFFFFFF : 0xFFFFFF44, 1);
                     }
                 }
