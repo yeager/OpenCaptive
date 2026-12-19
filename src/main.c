@@ -6226,9 +6226,19 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         /* Recovery is available at the landing boundary. Check it before
          * walking into the interior, which moves the party away from it. */
         if (ok && getenv("OPEN_CAPTIVE_VERIFY_RETURN_WALK")) {
-            boundary_recovered = captive_check_boundary_recovery(walk);
-            printf("Native point %u boundary recovery: %s\n", gs->captive_route_index,
-                   boundary_recovered ? "passed" : "failed");
+            bool at_boundary = walk->party_y == 0 &&
+                walk->party_x == walk->captive_return_target &&
+                walk->captive_runtime.return_clock.phase != 3u;
+            if (at_boundary) {
+                boundary_recovered = captive_check_boundary_recovery(walk);
+                printf("Native point %u boundary recovery: %s\n", gs->captive_route_index,
+                       boundary_recovered ? "passed" : "failed");
+            } else {
+                /* The return walk verifies the edge when it is reached later. */
+                boundary_recovered = true;
+                printf("Native point %u boundary recovery: not applicable\n",
+                       gs->captive_route_index);
+            }
         }
         if (ok && getenv("OPEN_CAPTIVE_VERIFY_INTERIOR_WALK")) {
             ok = captive_check_interior_walk(walk, &creatures, &puzzles, walk, &creatures);
@@ -12926,6 +12936,9 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                    cell == CELL_DOOR && lvl->cells[ny][nx].gm_source_type != UINT16_MAX &&
                    (lvl->cells[ny][nx].gm_source_type & 0xFFu) == 0x22u) {
             captive_show_notice(_("Face the door and press Enter, or click it to open."), 0xFFFFFF44);
+        } else if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+                   captive_iris_is_locked(cell) && lvl->cells[ny][nx].captive_iris_index) {
+            captive_show_notice(_("Click the iris corners to enter its sequence."), 0xFFFFFF44);
         } else if (cell == CELL_DOOR_LOCKED) {
             sfx_play(&sfx, SFX_DOOR_LOCKED);
         } else if (gs->game_type == GAME_CAPTIVE && !captive_live_session_active &&
@@ -12975,8 +12988,8 @@ static bool captive_check_panel_backdrop(const GameState *gs, const TextureAtlas
     return changed;
 }
 
-/* Exercise the blocked-door feedback on a copy of the live dungeon. */
-static bool captive_check_door_feedback(const GameState *original) {
+/* Exercise blocked door and iris feedback on a copy of the live dungeon. */
+static bool captive_check_passage_feedback(const GameState *original) {
     GameState *probe = malloc(sizeof(*probe));
     if (!probe) return false;
     *probe = *original;
@@ -13015,6 +13028,16 @@ static bool captive_check_door_feedback(const GameState *original) {
         game_handle_input(probe, &input, NULL);
         ok = probe->party_x == original->party_x && probe->party_y == original->party_y &&
              strcmp(captive_save_notice, _("Face the door and press Enter, or click it to open.")) == 0;
+        if (ok) {
+            int x = probe->party_x + dx[direction], y = probe->party_y + dy[direction];
+            MapCell *iris = &probe->levels[probe->current_level].cells[y][x];
+            iris->type = CELL_IRIS_LOCKED_0;
+            iris->captive_iris_index = 1u;
+            probe->move_cooldown = 0u;
+            game_handle_input(probe, &input, NULL);
+            ok = probe->party_x == original->party_x && probe->party_y == original->party_y &&
+                 strcmp(captive_save_notice, _("Click the iris corners to enter its sequence.")) == 0;
+        }
     }
     memcpy(captive_save_notice, notice, sizeof(notice));
     captive_save_notice_color = color;
@@ -15653,8 +15676,8 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 3u &&
                        gs.mode == STATE_GAME && gs.num_levels > 0) {
-                if (!captive_check_door_feedback(&gs)) {
-                    fprintf(stderr, "Native blocked-door feedback check failed\n");
+                if (!captive_check_passage_feedback(&gs)) {
+                    fprintf(stderr, "Native blocked-passage feedback check failed\n");
                     running = false; exit_status = 1; break;
                 }
                 if (!captive_native_view_check(&gs, &atlas, true)) {

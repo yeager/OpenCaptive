@@ -4523,3 +4523,14 @@ drawing a discovered-type overlay. The native map initializes this bit on
 and synchronizes its type mask with discovery. The original conditions that
 change the bit are still unknown. The local frame probe can supply the
 decoded bit and mask and compare point metadata against the runtime dump.
+
+### Passage feedback and return audit applicability
+
+Attempting to step into an indexed locked iris displays a prompt to click
+its corners. The native flow check exercises this prompt alongside door
+feedback without modifying the live dungeon.
+
+The initial boundary recovery check applies only when the setup walk ends
+at the return edge before phase three. Other starts are reported as not
+applicable. The subsequent live return walk still verifies the actual edge
+and reentry independently.
