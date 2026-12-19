@@ -4282,3 +4282,15 @@ Navigation saves also validate the captured point table and any flight or
 orbit token before replacing the destination file. The orbit round-trip
 diagnostic checks that a mismatched live destination is rejected and the
 previous valid save remains loadable.
+
+A local strict audit of navigation seeds 71–80 checked 1,500 route indices.
+Of 100 marked routes, 93 passed the setup, per-step save and return checks.
+Three setup checks and three interior checks stopped at pending placement
+passes. One setup waypoint, seed 77 route 76, had no static path. The original
+and native static graphs matched, and both required at least two blocked
+steps on a path to the waypoint. Static comparison cannot establish whether
+later runtime changes make that waypoint reachable.
+
+All 93 walked reentries in this sample required a simulated clock. The audit
+recorded live return-clock phase zero at each walked edge. These checks cover
+the handoff with a simulated clock and leave natural reentry unverified.
