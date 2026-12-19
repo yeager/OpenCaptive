@@ -3958,6 +3958,13 @@ Add `--cross-check-copy` to independently execute GM and compare its output
 with the CAPPO copy. All 64 copies matched the independent execution in the
 local sweep.
 
+The differences above describe the earlier implementation. Checking the full
+type word after a zero selector, following the original byte sign flag, and
+entering the type-0x26 loop before its sign test resolved all 64 differences.
+The reserved sweep now matches the original map, markers, walls and return
+words in every sampled case. Regression fingerprints cover both ordinary and
+high-word inputs. This sample does not establish parity for every seed.
+
 ### Native orbit map panel
 
 The native orbit view composites the current holomap panel into the orbit

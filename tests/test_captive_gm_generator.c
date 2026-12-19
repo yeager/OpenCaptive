@@ -1088,7 +1088,27 @@ static void test_long_spawn_record_chain(void) {
     assert(count == 102u);
 }
 
+static void test_reserved_map_occupied_selector(void) {
+    static CaptiveGmWork ws;
+    static const struct {
+        uint16_t ax, bx, cx, dx;
+        uint64_t map_hash;
+    } cases[] = {
+        {87u, 12345u, 1u, 7u, UINT64_C(0xbe52e193ae18fc3f)},
+        {153u, 12345u, 1u, 13u, UINT64_C(0xde29e1c261525e7c)},
+        {164u, 12345u, 1u, 14u, UINT64_C(0x69be1ae8d305dab7)},
+        {57969u, 12459u, 1u, 5269u, UINT64_C(0xf4c5704cce5d8e20)},
+        {40048u, 22150u, 1u, 63218u, UINT64_C(0x535a2511748f98ba)},
+    };
+    /* Local GM.EXE comparisons cover occupied cells with zero selectors. */
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        captive_gm_generate(&ws, cases[i].ax, cases[i].bx, cases[i].cx, cases[i].dx);
+        assert(fnv1a64(ws.b + CAPTIVE_GM_OUTPUT_MAP, 2048u) == cases[i].map_hash);
+    }
+}
+
 int main(void) {
+    test_reserved_map_occupied_selector();
     test_long_spawn_record_chain();
     test_entry_pointer_table();
     test_map_primitives();

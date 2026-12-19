@@ -2221,6 +2221,10 @@ static int gm_1a3a(CaptiveGmWork *w, uint8_t cl, uint8_t ch, uint8_t *odl, uint8
         if (sv == 0u) break;
         if (--bxn < 0) return 0;
     }
+    /* GM 0x1B2C checks the full type word after finding an empty
+     * selector. A zero selector alone can still refer to an occupied cell. */
+    if (captive_gm_wget(w, (uint16_t)(GM_MAP_TYPE +
+            captive_gm_map_index(cl, ch))) != 0u) return 0;
     w->b[0x33A8u] = cl; w->b[0x33BCu] = ch;
     *odl = cnt2675; *odh = lastdh;
     uint8_t rcl = w->b[0x33A6u], rch = w->b[0x33BAu];
@@ -2305,7 +2309,9 @@ static void gm_1840(CaptiveGmWork *w, uint16_t axoff, uint8_t cl0, uint8_t ch0) 
 
 void captive_gm_pass_1806(CaptiveGmWork *w) {
     captive_gm_wset(w, 0x33D6u, 0u);
-    uint16_t bx = captive_gm_wget(w, 0x3078u); if (bx > 9u) bx = 9u;
+    uint16_t bx = captive_gm_wget(w, 0x3078u);
+    if (bx == 0u) return; /* GM 0x1812 returns for the first mission. */
+    if (bx > 9u) bx = 9u;
     bx = captive_gm_wget(w, (uint16_t)((bx << 1) + 0x6D9Eu));
     captive_gm_wset(w, 0x3526u, bx);
     for (int limit = 0x1E0; limit >= 0; --limit) {
@@ -2603,10 +2609,12 @@ static int gm_ab4(CaptiveGmWork *w, uint8_t cl, uint8_t ch, uint8_t *pdl) {
     *pdl = 0u;
     if (mask & 4u) return -1;                                      /* 0xAD2: or ax,0xffff -> SF=1 */
     if (mask != 0x0Au && mask != 0x11u)                           /* 0xAD1: flags = cmp mask,0x11 */
-        return (mask < 0x11u) ? -1 : 0;                          /* SF=1 -> break; SF=0 -> step */
+        return ((uint8_t)(mask - 0x11u) & 0x80u) ? -1 : 0; /* SF=1 -> break */
     if (mask == 0x11u) *pdl = 8u;                                 /* 0xAC7 */
     uint8_t t = w->b[(uint16_t)(GM_MAP_TYPE + captive_gm_map_index(cl, ch))]; /* 0xACE cmp byte,7 */
-    if (t < 7u) return -1;                                        /* SF=1 -> break */
+    /* The original branches on SF from an 8-bit subtraction.
+     * A type with its high bit set can therefore also stop the walk. */
+    if ((uint8_t)(t - 7u) & 0x80u) return -1;
     return (t == 7u) ? 1 : 0;                                     /* ZF=1 -> place; else step */
 }
 
@@ -2855,7 +2863,8 @@ void captive_gm_pass_242e(CaptiveGmWork *w) {
     uint16_t bx = captive_gm_wget(w, 0x3078u);
     if (bx <= 2u) return;
     bx = (uint16_t)(bx + 0xAu);
-    for (; (int16_t)bx >= 0; --bx) {
+    /* GM enters the loop before testing the sign of the decremented word. */
+    do {
         uint16_t cx = captive_gm_rng_pos(w);
         uint8_t cl = (uint8_t)cx, ch = (uint8_t)(cx >> 8);
         if (!gm_2468(w, cl, ch)) continue;
@@ -2864,7 +2873,7 @@ void captive_gm_pass_242e(CaptiveGmWork *w) {
         w->b[(uint16_t)(GM_MAP_TYPE + bp)] = 0x26u;
         captive_gm_wset(w, 0x3544u, (uint16_t)(captive_gm_wget(w, 0x3544u) + 1u));
         if (captive_gm_wget(w, 0x3544u) > 7u) return;
-    }
+    } while ((int16_t)--bx >= 0);
 }
 
 /* ==== Final decoration group (orchestrator 0x43A..0x452) ==== */
