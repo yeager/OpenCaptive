@@ -12,7 +12,31 @@
 #include <unistd.h>
 #endif
 
+static void test_save_payload_crc(void) {
+    FILE *stream = tmpfile();
+    assert(stream);
+    assert(fwrite("123456789", 1, 9, stream) == 9 && fflush(stream) == 0);
+    uint32_t crc;
+    assert(save_payload_crc(stream, 9, &crc) && crc == 0xCBF43926u);
+    assert(save_payload_crc(stream, 0, &crc) && crc == 0u);
+    assert(!save_payload_crc(stream, -1, &crc));
+    assert(!save_payload_crc(stream, 10, &crc));
+    assert(fseek(stream, 0, SEEK_SET) == 0);
+    uint32_t reference = UINT32_MAX;
+    for (unsigned i = 0; i < 16387u; ++i) {
+        unsigned char byte = (unsigned char)(i * 73u + (i >> 5));
+        assert(fputc(byte, stream) != EOF);
+        reference ^= byte;
+        for (unsigned bit = 0; bit < 8u; ++bit)
+            reference = (reference >> 1) ^ (0xEDB88320u & (0u - (reference & 1u)));
+    }
+    assert(fflush(stream) == 0);
+    assert(save_payload_crc(stream, 16387, &crc) && crc == ~reference);
+    assert(fclose(stream) == 0);
+}
+
 int main(void) {
+    test_save_payload_crc();
 #ifndef _WIN32
     char directory[] = "opencaptive-save-directory-XXXXXX";
     assert(mkdtemp(directory));

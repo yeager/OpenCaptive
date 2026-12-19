@@ -2492,3 +2492,10 @@ as energy to its temporary roster. This keeps an uninitialized or zero-capacity
 droid from making an otherwise usable passage look stranded. The linked-exit
 check covers both an empty roster and an active droid with zero capacity,
 and confirms the live roster is unchanged.
+
+### Save checksum verification
+
+The current save CRC uses an immutable four-bit lookup table. The on-disk
+CRC-32 remains unchanged. Tests compare it with the standard check vector
+and an independent bitwise implementation across a buffer boundary. The
+save loader is also tested against modified version fields on current saves.

@@ -1,4 +1,5 @@
 #include "save_load.h"
+#include "save_format.h"
 #include "test_game_state_fixture.h"
 #include "puzzle.h"
 #include "captive_dos_map.h"
@@ -178,6 +179,20 @@ static void test_current_dungeon_checkpoint_damage(void) {
     original = target;
     original_creatures = target_creatures;
     original_puzzles = target_puzzles;
+
+    /* A damaged version field must not make a current checkpoint load as
+     * an older format without its integrity check. */
+    for (uint32_t version = 0u; version < SAVE_VERSION; ++version) {
+        unsigned char saved_version[4];
+        memcpy(saved_version, bytes + 4, sizeof(saved_version));
+        bytes[4] = (unsigned char)version;
+        bytes[5] = bytes[6] = bytes[7] = 0u;
+        f = fopen(save_path, "wb");
+        assert(f && fwrite(bytes, 1, (size_t)length, f) == (size_t)length && fclose(f) == 0);
+        assert(!load_game(&target, &target_creatures, &target_puzzles, save_path));
+        assert(memcmp(&target, &original, sizeof(target)) == 0);
+        memcpy(bytes + 4, saved_version, sizeof(saved_version));
+    }
 
     /* Exercise current-format payload and checksum corruption with a preview.
      * Each failed load must leave all three destinations untouched. */

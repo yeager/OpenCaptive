@@ -7,6 +7,14 @@
 
 /* CRC-32 over the serialized payload, excluding the footer and preview. */
 static inline bool save_payload_crc(FILE *f, long length, uint32_t *result) {
+    /* Reflected CRC-32, four bits per lookup. The table is immutable so
+     * concurrent save previews and loads do not need initialization locks. */
+    static const uint32_t nibble[16] = {
+        0x00000000u, 0x1DB71064u, 0x3B6E20C8u, 0x26D930ACu,
+        0x76DC4190u, 0x6B6B51F4u, 0x4DB26158u, 0x5005713Cu,
+        0xEDB88320u, 0xF00F9344u, 0xD6D6A3E8u, 0xCB61B38Cu,
+        0x9B64C2B0u, 0x86D3D2D4u, 0xA00AE278u, 0xBDBDF21Cu
+    };
     if (!f || !result || length < 0 || fseek(f, 0, SEEK_SET) != 0) return false;
     uint32_t crc = UINT32_MAX;
     uint8_t bytes[8192];
@@ -15,8 +23,8 @@ static inline bool save_payload_crc(FILE *f, long length, uint32_t *result) {
         if (fread(bytes, 1, count, f) != count) return false;
         for (size_t i = 0; i < count; ++i) {
             crc ^= bytes[i];
-            for (unsigned bit = 0; bit < 8u; ++bit)
-                crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+            crc = (crc >> 4) ^ nibble[crc & 15u];
+            crc = (crc >> 4) ^ nibble[crc & 15u];
         }
         length -= (long)count;
     }
