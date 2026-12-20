@@ -1,5 +1,26 @@
 # OpenCaptive Release Notes
 
+## v1.1.279 (2026-12-20)
+
+### Added
+
+- Add local comparisons for live return movement and sealed-entry saves.
+- Show a pause recovery hint in small areas without a reachable return edge.
+
+### Changed
+
+- Preserve and verify recovery from loaded sealed dungeon checkpoints.
+- Expand native actor storage and support larger saves while retaining version 18 compatibility.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- The strict seed 7 audit passed nine of ten marked routes. Route 24 remains unresolved.
+- Original game media must be supplied locally and is excluded from release packages.
+
 ## v1.1.277 (2026-12-20)
 
 ### Added
