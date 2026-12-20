@@ -3170,3 +3170,10 @@ This does not establish that those markers may be removed during play.
 Set `OPEN_CAPTIVE_TRACE_RETURN_PATH=1` during the local return audit to report
 aggregate marker changes and the result of that diagnostic copy. The live
 state remains unchanged.
+
+The trace also counts markers associated with represented native actors and
+checks a second copy with newly added markers lacking such actors removed.
+For seed 7, route 24, the native actor list is at its 64-entry limit. Six of
+the 51 added markers coincide with represented actors. The second copy admits
+a path, but the remaining markers can belong to unrepresented groups. Their
+absence from the native actor list does not prove they are safe to remove.

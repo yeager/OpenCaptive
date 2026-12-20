@@ -9682,7 +9682,13 @@ static bool captive_check_phase_three_edge(const GameState *gs,
             captive_gm_generate(generated, gs->captive_gm_ax, gs->captive_gm_bx,
                                 gs->captive_gm_cx, gs->captive_gm_dx);
             *probe = *gs;
-            unsigned terrain_changes = 0u, marker_added = 0u, marker_removed = 0u;
+            bool actor_at[MAP_HEIGHT][MAP_WIDTH] = {{false}};
+            for (int i = 0; i < actors->num_creatures && i < MAX_CREATURES; ++i) {
+                const Creature *actor = &actors->creatures[i];
+                if (actor->active && actor->level == 0 && actor->x >= 0 && actor->x < MAP_WIDTH &&
+                    actor->y >= 0 && actor->y < MAP_HEIGHT) actor_at[actor->y][actor->x] = true;
+            }
+            unsigned terrain_changes = 0u, marker_added = 0u, marker_removed = 0u, added_with_actor = 0u;
             for (unsigned y = 0u; y < MAP_HEIGHT; ++y) {
                 for (unsigned x = 0u; x < MAP_WIDTH; ++x) {
                     uint8_t original = generated->b[CAPTIVE_GM_OUTPUT_MAP + y * MAP_WIDTH + x];
@@ -9690,6 +9696,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                     terrain_changes += (cell->captive_code & 0x7fu) != (original & 0x7fu);
                     marker_added += (cell->flags & 0x80u) && !(original & 0x80u);
                     marker_removed += !(cell->flags & 0x80u) && (original & 0x80u);
+                    added_with_actor += (cell->flags & 0x80u) && !(original & 0x80u) && actor_at[y][x];
                     if (!(original & 0x80u)) probe->levels[0].cells[y][x].flags &= 0x7fu;
                 }
             }
@@ -9697,11 +9704,24 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                 gs->party_y * MAP_WIDTH + gs->party_x] & 0x80u) != 0u;
             unsigned probe_length = 0u;
             bool without_added = captive_check_replan(probe, actors, goal, path, &probe_length, true);
+            *probe = *gs;
+            for (unsigned y = 0u; y < MAP_HEIGHT; ++y) {
+                for (unsigned x = 0u; x < MAP_WIDTH; ++x) {
+                    uint8_t original = generated->b[CAPTIVE_GM_OUTPUT_MAP + y * MAP_WIDTH + x];
+                    if (!(original & 0x80u) && !actor_at[y][x] &&
+                        (x != (unsigned)gs->party_x || y != (unsigned)gs->party_y))
+                        probe->levels[0].cells[y][x].flags &= 0x7fu;
+                }
+            }
+            bool without_unrepresented = captive_check_replan(probe, actors, goal, path,
+                                                               &probe_length, true);
             fprintf(stderr, "Return path checkpoint ax=%u bx=%u cx=%u dx=%u start=%d,%d target=%d "
-                    "terrain_changes=%u marker_added=%u marker_removed=%u reachable_without_added=%u\n", gs->captive_gm_ax,
+                    "terrain_changes=%u marker_added=%u marker_removed=%u actors=%d/%d added_with_actor=%u "
+                    "reachable_without_added=%u reachable_without_unrepresented=%u\n", gs->captive_gm_ax,
                     gs->captive_gm_bx, gs->captive_gm_cx, gs->captive_gm_dx,
                     gs->party_x, gs->party_y, goal, terrain_changes, marker_added, marker_removed,
-                    (unsigned)without_added);
+                    actors->num_creatures, MAX_CREATURES, added_with_actor,
+                    (unsigned)without_added, (unsigned)without_unrepresented);
         }
         free(probe);
         free(generated);
