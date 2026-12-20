@@ -21,6 +21,8 @@ unsigned captive_iris_pressed_count(CellType type);
 unsigned captive_iris_pressed_mask(const MapCell *cell);
 /* CAPPO 7A5A..7AA1 maps canvas coordinates to the four panel corners. */
 bool captive_iris_corner_at(int x, int y, unsigned *corner);
+/* Inclusive canvas bounds for a corner, ordered left, right, top, bottom. */
+bool captive_iris_corner_bounds(unsigned corner, int bounds[4]);
 
 /* Decode the five-bit combination index stored in a CAPPO iris record.
  * The index is split between bits 12..15 and bit 0 of the record word. */

@@ -149,3 +149,10 @@ Objects on the party's cell also participate in the descriptor view's
 foreground mask. Distant sprites are clipped only where the projected object
 has nonzero source indices. Synthetic tests cover opaque and transparent
 objects.
+
+### Iris keyboard hit testing
+
+Keyboard iris controls search only the selected corner's inclusive canvas
+bounds. The same bounds identify mouse clicks. The viewport hit test still
+checks the target cell and corner before applying an input. Coordinate tests
+cover all four bounds and the surrounding canvas.

@@ -414,6 +414,15 @@ static void test_captive_iris_panel_coordinates(void) {
         {66, 76, 76, 85}, {130, 140, 76, 85},
         {66, 76, 139, 151}, {130, 140, 139, 151}
     };
+    for (unsigned i = 0u; i < 4u; ++i) {
+        int actual[4];
+        assert(captive_iris_corner_bounds(i, actual));
+        assert(!memcmp(actual, bounds[i], sizeof(actual)));
+    }
+    int unchanged[4] = {1, 2, 3, 4};
+    assert(!captive_iris_corner_bounds(4u, unchanged));
+    assert(unchanged[0] == 1 && unchanged[3] == 4);
+    assert(!captive_iris_corner_bounds(0u, NULL));
     for (int y = -1; y <= 200; ++y) {
         for (int x = -1; x <= 320; ++x) {
             unsigned expected = 4u, actual = 9u;

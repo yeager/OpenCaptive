@@ -640,8 +640,10 @@ static bool captive_flow_push_canvas_click(const OpenCaptiveRenderer *renderer,
 static bool captive_iris_canvas_point(const GameState *gs, int target_x, int target_y,
                                       unsigned target_corner, int *canvas_x, int *canvas_y) {
     if (!gs || !canvas_x || !canvas_y || target_corner >= 4u) return false;
-    for (int y = 0; y < CAPTIVE_ORIGINAL_HEIGHT; ++y) {
-        for (int x = 0; x < CAPTIVE_ORIGINAL_WIDTH; ++x) {
+    int bounds[4];
+    if (!captive_iris_corner_bounds(target_corner, bounds)) return false;
+    for (int y = bounds[2]; y <= bounds[3]; ++y) {
+        for (int x = bounds[0]; x <= bounds[1]; ++x) {
             int map_x, map_y;
             unsigned corner;
             if (!captive_iris_corner_at(x, y, &corner) || corner != target_corner) continue;
@@ -7143,15 +7145,18 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
          * retaining only a walk completed through live inputs and ticks. */
         GameState *start = malloc(sizeof(*start));
         CreatureList *start_actors = malloc(sizeof(*start_actors));
+        PuzzleList *start_puzzles = malloc(sizeof(*start_puzzles));
         bool excluded[MAP_WIDTH * MAP_HEIGHT] = {false};
-        ok = start && start_actors;
+        ok = start && start_actors && start_puzzles;
         if (ok) {
             *start = *walk;
             *start_actors = creatures;
+            *start_puzzles = puzzles;
             ok = false;
             for (unsigned attempt = 0u; attempt < 8u && !ok; ++attempt) {
                 *walk = *start;
                 creatures = *start_actors;
+                puzzles = *start_puzzles;
                 int goal = -1;
                 ok = captive_check_interior_walk(walk, &creatures, &puzzles, walk,
                                                   &creatures, excluded, &goal);
@@ -7162,6 +7167,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                            gs->captive_route_index);
             }
         }
+        free(start_puzzles);
         free(start_actors);
         free(start);
         if (!ok) fprintf(stderr, "Native point %u interior walk failed\n", gs->captive_route_index);

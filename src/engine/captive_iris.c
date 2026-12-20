@@ -1,16 +1,26 @@
 #include "captive_iris.h"
 
-bool captive_iris_corner_at(int x, int y, unsigned *corner) {
-    if (!corner || y < 0x4C || y > 0x97 || x < 0x42 || x > 0x8C)
-        return false;
-    unsigned row;
-    if (y <= 0x55) row = 0u;
-    else if (y >= 0x8B) row = 2u;
-    else return false;
-    if (x <= 0x4C) *corner = row;
-    else if (x >= 0x82) *corner = row + 1u;
-    else return false;
+static const int iris_corner_bounds[4][4] = {
+    {0x42, 0x4c, 0x4c, 0x55}, {0x82, 0x8c, 0x4c, 0x55},
+    {0x42, 0x4c, 0x8b, 0x97}, {0x82, 0x8c, 0x8b, 0x97}
+};
+
+bool captive_iris_corner_bounds(unsigned corner, int bounds[4]) {
+    if (corner >= 4u || !bounds) return false;
+    for (unsigned i = 0u; i < 4u; ++i) bounds[i] = iris_corner_bounds[corner][i];
     return true;
+}
+
+bool captive_iris_corner_at(int x, int y, unsigned *corner) {
+    if (!corner) return false;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        const int *b = iris_corner_bounds[i];
+        if (x >= b[0] && x <= b[1] && y >= b[2] && y <= b[3]) {
+            *corner = i;
+            return true;
+        }
+    }
+    return false;
 }
 
 bool captive_iris_is_locked(CellType type) {
