@@ -45,6 +45,14 @@ class FlowEnvironmentTests(unittest.TestCase):
                 report["automatic_edges"] = {str(route): {} for route in routes}
                 return subprocess.CompletedProcess(command, 0,
                     json.dumps({"seeds": [report]}))
+            if "--captive-route-index-check" in command:
+                route = int(command[command.index("--captive-route-index-check") + 1])
+                if route in (68, 108, 136):
+                    self.assertEqual(env["OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR"], str(profile))
+                    return subprocess.CompletedProcess(command, 0,
+                        f"Native point {route} sealed edge recovery verified\n"
+                        f"Native point {route} sealed wait save verified\n"
+                        f"Native point {route} loaded sealed pause exit verified\n")
             return subprocess.CompletedProcess(command, 0,
                 "Native saved-map recovery verified\n"
                 "Native runtime retry preview verified\n"
