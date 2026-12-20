@@ -3,6 +3,7 @@
 
 int main(void) {
     CaptiveComputer c = {0};
+    assert(!captive_computer_activate_entry(&c));
     assert(!captive_computer_open(&c, 0));
     assert(!captive_computer_open(&c, 10));
     assert(!captive_computer_pointer(&c, 76, 20));
@@ -25,6 +26,10 @@ int main(void) {
                     assert(captive_computer_adjacent_entry(&c, -1) == (droid + 2u) % 4u + 1u);
                 }
                 assert(!captive_computer_adjacent_entry(&c, 0));
+                assert(captive_computer_activate_entry(&c));
+                assert(c.page == 3u && c.droid_entry == 4u && c.selected_entry == 1u);
+                assert(!captive_computer_activate_entry(&c));
+                c.page = 4u;
             }
             assert(!captive_computer_pointer(&c, 67, 131));
             assert(captive_computer_pointer(&c, 76, 0));

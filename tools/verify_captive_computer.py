@@ -79,7 +79,26 @@ def main():
         panel, page = struct.unpack("<HH", cpu.mem_read(0x38d03, 4))
         entry = int.from_bytes(cpu.mem_read(0x38d41, 2), "little")
         differences += (panel, page, entry) != tuple(map(int, line.split()))
-    print(f"Computer controls cases={len(cases)}, selections={len(selection_cases)}, differences={differences}")
+    activation = subprocess.check_output([str(args.helper.resolve()), "--activate"],
+        input="0\n1\n2\n3\n4\n", text=True).splitlines()
+    if len(activation) != 5:
+        raise ValueError("invalid activation result count")
+    def stop_before_droid_refresh(uc, address, size, _):
+        if address == 0x1af7d:
+            uc.emu_stop()
+    hook = cpu.hook_add(UC_HOOK_CODE, stop_before_droid_refresh, begin=0x1af7d, end=0x1af7d)
+    for selected in range(1, 5):
+        cpu.mem_write(0x38d05, struct.pack("<H", 4))
+        cpu.mem_write(0x38d41, struct.pack("<H", selected))
+        cpu.mem_write(0x38d0e, b"\x00")
+        cpu.emu_start(0x1af54, 0x17000, count=100)
+        page = int.from_bytes(cpu.mem_read(0x38d05, 2), "little")
+        pointer = int.from_bytes(cpu.mem_read(0x38d3d, 2), "little")
+        entry = int.from_bytes(cpu.mem_read(0x38d41, 2), "little")
+        native_page, native_droid, native_entry = map(int, activation[selected].split())
+        differences += (page, pointer, entry) != (native_page, 0x8dc7 + (native_droid - 1) * 0x10e, native_entry)
+    cpu.hook_del(hook)
+    print(f"Computer controls cases={len(cases)}, selections={len(selection_cases)}, activations=4, differences={differences}")
     return int(bool(differences))
 
 

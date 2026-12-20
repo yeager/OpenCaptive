@@ -8,6 +8,7 @@ typedef struct {
     uint8_t panel;
     uint8_t page;
     uint8_t selected_entry;
+    uint8_t droid_entry;
 } CaptiveComputer;
 
 /* A zero panel means the computer is closed. */
@@ -18,5 +19,7 @@ void captive_computer_close(CaptiveComputer *computer);
 bool captive_computer_pointer(CaptiveComputer *computer, int x, int y);
 /* Return the one-based entry selected by a left or right keyboard step. */
 unsigned captive_computer_adjacent_entry(const CaptiveComputer *computer, int direction);
+/* Apply CAPPO AF3C's selection when the fourth tab is redrawn. */
+bool captive_computer_activate_entry(CaptiveComputer *computer);
 
 #endif

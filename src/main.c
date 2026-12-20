@@ -143,7 +143,8 @@ static bool captive_computer_command(GameState *gs, unsigned command) {
     if (!captive_computer.panel || command > 9u) return false;
     if (command >= 6u) {
         if (captive_computer.page != 4u) return false;
-        return captive_computer_pointer(&captive_computer, 68 + 19 * (int)(command - 6u), 124);
+        return captive_computer_pointer(&captive_computer, 68 + 19 * (int)(command - 6u), 124) &&
+               captive_computer_activate_entry(&captive_computer);
     }
     if (command == 5u) {
         captive_close_computer(gs);
@@ -153,6 +154,7 @@ static bool captive_computer_command(GameState *gs, unsigned command) {
         bool changed = captive_computer_pointer(&captive_computer, 100, 70);
         if (changed && !captive_computer.panel && gs)
             gs->captive_runtime.selected_panel = 0u;
+        if (changed && !captive_computer.page) captive_computer.selected_entry = 0u;
         return changed;
     }
     if (captive_computer.page) return false;
@@ -11185,14 +11187,14 @@ static bool captive_check_computer_panel(const GameState *base, const CaptiveGmW
             captive_replay_apply(probe, NULL, NULL, NULL, &tab);
             tab.param = 9u;
             captive_replay_apply(probe, NULL, NULL, NULL, &tab);
-            controls_ok = controls_ok && captive_computer.page == 4u &&
-                          captive_computer.selected_entry == 4u;
+            controls_ok = controls_ok && captive_computer.page == 3u &&
+                          captive_computer.droid_entry == 4u && captive_computer.selected_entry == 1u;
             tab.param = 0u;
             captive_replay_apply(probe, NULL, NULL, NULL, &tab);
             tab.param = 3u;
             captive_replay_apply(probe, NULL, NULL, NULL, &tab);
             controls_ok = controls_ok && captive_computer.page == 3u &&
-                          captive_computer.selected_entry == 4u;
+                          captive_computer.droid_entry == 4u;
             tab.param = 0u;
             captive_replay_apply(probe, NULL, NULL, NULL, &tab);
             captive_replay_apply(probe, NULL, NULL, NULL, &tab);
@@ -11420,7 +11422,7 @@ static void draw_rect(uint32_t *fb, int pw, int ph,
     }
 }
 
-static void captive_computer_render(uint32_t *fb, int w, int h) {
+static void captive_computer_render(const GameState *gs, uint32_t *fb, int w, int h) {
     if (!captive_computer.panel || w != CAPTIVE_ORIGINAL_WIDTH ||
         h != CAPTIVE_ORIGINAL_HEIGHT) return;
     draw_rect(fb, w, h, 68, 0, 252, 157, 0xff081810u);
@@ -11439,9 +11441,22 @@ static void captive_computer_render(uint32_t *fb, int w, int h) {
             draw_rect(fb, w, h, 76, rows[i], 55, 8, 0xff245037u);
             draw_simple_text(fb, w, h, 82, rows[i], text, 0xffaaffbbu, 1);
         }
+    } else if (captive_computer.page == 3u && captive_computer.droid_entry >= 1u &&
+               captive_computer.droid_entry <= 4u && gs) {
+        const Droid *droid = &gs->droids[captive_computer.droid_entry - 1u];
+        snprintf(text, sizeof(text), _("Droid %u"), (unsigned)captive_computer.droid_entry);
+        draw_simple_text(fb, w, h, 160, 44, text, 0xffcccc99u, 1);
+        snprintf(text, sizeof(text), "%.*s", (int)sizeof(droid->name), droid->name);
+        draw_simple_text(fb, w, h, 160, 56, text, 0xffaaffbbu, 1);
+        snprintf(text, sizeof(text), "HP %d/%d", droid->hp, droid->hp_max);
+        draw_simple_text(fb, w, h, 160, 70, text, 0xffffffffu, 1);
+        snprintf(text, sizeof(text), _("Energy %d/%d"), droid->energy, droid->energy_max);
+        draw_simple_text(fb, w, h, 160, 82, text, 0xffffffffu, 1);
+        draw_rect(fb, w, h, 76, 149, 55, 8, 0xff245037u);
+        draw_simple_text(fb, w, h, 82, 149, _("BACK"), 0xffaaffbbu, 1);
     } else if (captive_computer.page == 4u) {
-        draw_simple_text(fb, w, h, 160, 44, _("Select entry"), 0xffcccc99u, 1);
-        draw_simple_text(fb, w, h, 160, 54, _("Use 1-4 or left/right"), 0xffcccc99u, 1);
+        draw_simple_text(fb, w, h, 160, 44, _("Select droid"), 0xffcccc99u, 1);
+        draw_simple_text(fb, w, h, 160, 54, _("Open with 1-4 or left/right"), 0xffcccc99u, 1);
         for (int i = 0; i < 4; ++i) {
             int x = 68 + 19 * i;
             draw_rect(fb, w, h, x, 124, 18, 10,
@@ -21733,7 +21748,7 @@ int main(int argc, char *argv[]) {
         captive_password_render(framebuffer, frame_width, frame_height);
         captive_disk_dialog_render(framebuffer, frame_width, frame_height);
         if (gs.mode == STATE_GAME)
-            captive_computer_render(framebuffer, frame_width, frame_height);
+            captive_computer_render(&gs, framebuffer, frame_width, frame_height);
 
         if (capture_frame_path) {
             if (!write_frame_ppm(capture_frame_path, framebuffer, frame_width, frame_height)) {

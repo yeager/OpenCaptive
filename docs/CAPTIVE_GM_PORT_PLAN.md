@@ -2968,11 +2968,11 @@ comparison accepts a local DOS archive or CAPPO executable.
 
 ### Computer entry selection
 
-The fourth computer tab now retains the selected entry while switching tabs.
-Pointer and number-key inputs use the same selection handler, including in
-replays. The local computer oracle compares the selection boundaries and
-previous selection values against CAPPO's AA43 handler. Other tab-specific
-commands and the contents of the entries remain to be implemented.
+Pointer and number-key inputs use the same fourth-tab selection handler,
+including in replays. The local computer oracle compares the selection
+boundaries and previous selection values against CAPPO's AA43 handler.
+Returning to the initial page clears the pending selection. The selected
+droid's status view is described below.
 
 ### Blocked return-edge guidance
 
@@ -3074,3 +3074,13 @@ If the selected droid is inactive or its inventory is full, the item remains
 under the party. Select another active droid and press Enter or F to retry
 without leaving the cell. The native flow check covers a full inventory,
 ignored key repeat and a successful retry on another droid.
+
+### Computer droid status
+
+Selecting an entry on the fourth computer tab now follows CAPPO's AF3C
+transition to page three. The native view shows the selected droid's name,
+health and energy. Back returns to the initial page. The remaining page
+commands and the original presentation are still incomplete.
+
+The local computer verifier compares the transition and selected record
+against CAPPO, in addition to the existing pointer boundary checks.
