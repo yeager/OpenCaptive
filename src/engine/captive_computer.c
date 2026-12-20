@@ -33,6 +33,16 @@ bool captive_computer_select_entry(CaptiveComputer *computer, unsigned entry) {
     return true;
 }
 
+static void captive_computer_return(CaptiveComputer *computer) {
+    if (!computer->page) {
+        captive_computer_close(computer);
+        return;
+    }
+    computer->page = computer->page >= 5u ? 1u : 0u;
+    computer->selected_entry = 0u;
+    computer->droid_entry = 0u;
+}
+
 bool captive_computer_pointer(CaptiveComputer *computer, int x, int y) {
     if (!computer || !computer->panel || computer->panel > 9u ||
         computer->page > 9u || x < 0 || x >= 320 || y < 0 || y >= 200)
@@ -45,8 +55,7 @@ bool captive_computer_pointer(CaptiveComputer *computer, int x, int y) {
     /* CAPPO A9D3 is reached from the upper area and tests the back strip.
      * The initial page closes; deeper pages return to their parent. */
     if (y < 79 && x >= 76 && x <= 130) {
-        if (!computer->page) captive_computer_close(computer);
-        else computer->page = computer->page >= 5u ? 1u : 0u;
+        captive_computer_return(computer);
         return true;
     }
     /* AA43 selects one of four entries on the fourth tab. */
@@ -56,7 +65,7 @@ bool captive_computer_pointer(CaptiveComputer *computer, int x, int y) {
     }
     /* The first six subpages also return through the bottom strip. */
     if (computer->page >= 1u && computer->page <= 6u && y >= 149) {
-        computer->page = computer->page >= 5u ? 1u : 0u;
+        captive_computer_return(computer);
         return true;
     }
     /* AA1E is the initial page's handler. Other pages have their own

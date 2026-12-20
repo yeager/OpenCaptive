@@ -33,6 +33,10 @@ int main(void) {
                 assert(captive_computer_activate_entry(&c));
                 assert(c.page == 3u && c.droid_entry == 4u && c.selected_entry == 1u);
                 assert(!captive_computer_activate_entry(&c));
+                assert(captive_computer_pointer(&c, 100, 149));
+                assert(c.page == 0u && !c.selected_entry && !c.droid_entry);
+                assert(captive_computer_pointer(&c, 100, 149));
+                assert(c.page == 4u);
                 c.page = 4u;
             }
             assert(!captive_computer_pointer(&c, 67, 131));
