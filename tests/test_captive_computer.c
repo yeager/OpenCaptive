@@ -17,6 +17,10 @@ int main(void) {
             if (c.page == 4u) {
                 assert(captive_computer_adjacent_entry(&c, 1) == 1u);
                 assert(captive_computer_adjacent_entry(&c, -1) == 4u);
+                assert(!captive_computer_select_entry(&c, 0u));
+                assert(!captive_computer_select_entry(&c, 5u));
+                assert(captive_computer_select_entry(&c, 3u));
+                assert(c.page == 4u && c.selected_entry == 3u && !c.droid_entry);
                 assert(!captive_computer_pointer(&c, 67, 124));
                 assert(!captive_computer_pointer(&c, 143, 124));
                 for (unsigned droid = 1; droid <= 4; ++droid) {

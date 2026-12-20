@@ -19,6 +19,8 @@ void captive_computer_close(CaptiveComputer *computer);
 bool captive_computer_pointer(CaptiveComputer *computer, int x, int y);
 /* Return the one-based entry selected by a left or right keyboard step. */
 unsigned captive_computer_adjacent_entry(const CaptiveComputer *computer, int direction);
+/* Select an entry without opening its detail page. */
+bool captive_computer_select_entry(CaptiveComputer *computer, unsigned entry);
 /* Apply CAPPO AF3C's selection when the fourth tab is redrawn. */
 bool captive_computer_activate_entry(CaptiveComputer *computer);
 

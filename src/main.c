@@ -140,7 +140,10 @@ static void captive_close_computer(GameState *gs) {
 
 /* Replay and keyboard use the same common controls as the pointer. */
 static bool captive_computer_command(GameState *gs, unsigned command) {
-    if (!captive_computer.panel || command > 9u) return false;
+    if (!captive_computer.panel || command > 13u) return false;
+    /* Selection and activation are separate replayable actions. */
+    if (command >= 10u)
+        return captive_computer_select_entry(&captive_computer, command - 9u);
     if (command >= 6u) {
         if (captive_computer.page != 4u) return false;
         return captive_computer_pointer(&captive_computer, 68 + 19 * (int)(command - 6u), 124) &&
@@ -11302,6 +11305,10 @@ static bool captive_check_computer_panel(const GameState *base, const CaptiveGmW
                           captive_computer.page == 0u;
             tab.param = 4u;
             captive_replay_apply(probe, NULL, NULL, NULL, &tab);
+            tab.param = 12u;
+            captive_replay_apply(probe, NULL, NULL, NULL, &tab);
+            controls_ok = controls_ok && captive_computer.page == 4u &&
+                          captive_computer.selected_entry == 3u;
             tab.param = 9u;
             captive_replay_apply(probe, NULL, NULL, NULL, &tab);
             controls_ok = controls_ok && captive_computer.page == 3u &&
@@ -11572,7 +11579,7 @@ static void captive_computer_render(const GameState *gs, uint32_t *fb, int w, in
         draw_rect(fb, w, h, 76, 149, 55, 8, 0xff245037u);
         draw_simple_text(fb, w, h, 82, 149, _("BACK"), 0xffaaffbbu, 1);
     } else if (captive_computer.page == 4u) {
-        draw_simple_text(fb, w, h, 160, 44, _("Select 1-4 or left/right"), 0xffcccc99u, 1);
+        draw_simple_text(fb, w, h, 160, 44, _("1-4 / arrows, Enter"), 0xffcccc99u, 1);
         for (int i = 0; gs && i < 4; ++i) {
             const Droid *droid = &gs->droids[i];
             uint32_t color = captive_computer.selected_entry == i + 1
@@ -17947,17 +17954,20 @@ int main(int argc, char *argv[]) {
                 (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
                  event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP ||
                  event.type == SDL_EVENT_MOUSE_WHEEL)) {
-                unsigned command = 10u;
+            unsigned command = 14u;
                 if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                     if (event.key.key == SDLK_ESCAPE) command = 0u;
                     else if (event.key.key >= SDLK_1 && event.key.key <= SDLK_4)
                         command = (unsigned)(event.key.key - SDLK_1) +
-                            (captive_computer.page == 4u ? 6u : 1u);
+                            (captive_computer.page == 4u ? 10u : 1u);
+                    else if ((event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) &&
+                             captive_computer.page == 4u && captive_computer.selected_entry)
+                        command = 5u + captive_computer.selected_entry;
                     else if (event.key.key == SDLK_LEFT || event.key.key == SDLK_A ||
                              event.key.key == SDLK_RIGHT || event.key.key == SDLK_D) {
                         int direction = event.key.key == SDLK_LEFT || event.key.key == SDLK_A ? -1 : 1;
                         unsigned entry = captive_computer_adjacent_entry(&captive_computer, direction);
-                        if (entry) command = 5u + entry;
+                        if (entry) command = 9u + entry;
                     }
                 } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                            event.button.button == SDL_BUTTON_LEFT) {
@@ -17972,7 +17982,7 @@ int main(int argc, char *argv[]) {
                         }
                     }
                 }
-                if (command <= 9u && captive_computer_command(&gs, command) && custom.replay_record)
+                if (command <= 13u && captive_computer_command(&gs, command) && custom.replay_record)
                     replay_record_input(&replay, gs.tick, CAPTIVE_REPLAY_COMPUTER, (uint8_t)command);
                 continue;
             }

@@ -26,6 +26,13 @@ unsigned captive_computer_adjacent_entry(const CaptiveComputer *computer, int di
     return (unsigned)((int)computer->selected_entry + direction + 3) % 4u + 1u;
 }
 
+bool captive_computer_select_entry(CaptiveComputer *computer, unsigned entry) {
+    if (!computer || !computer->panel || computer->panel > 9u || computer->page != 4u ||
+        entry < 1u || entry > 4u) return false;
+    computer->selected_entry = (uint8_t)entry;
+    return true;
+}
+
 bool captive_computer_pointer(CaptiveComputer *computer, int x, int y) {
     if (!computer || !computer->panel || computer->panel > 9u ||
         computer->page > 9u || x < 0 || x >= 320 || y < 0 || y >= 200)

@@ -4475,8 +4475,10 @@ remain native interface hints.
 Selecting a generated computer panel opens a native modal view. Its initial
 page offers four tabs and a close control. Back returns to the parent page,
 and clicking below the panel closes it. Escape and keys 1–4 provide keyboard
-access. The simulation clock is held while the panel is open and navigation
-is recorded in input replays.
+access. On the fourth tab, number keys and left/right select an entry.
+Enter opens the selected entry. Pointer clicks open entries directly. The
+simulation clock is held while the panel is open and navigation is recorded
+in input replays, including separate selection and activation actions.
 
 The common controls follow the CAPPO A9D3 and AA1E boundaries. Run
 `python3 tools/verify_captive_computer.py LOCAL_CAPPO_EXE BUILD_DIR/captive_computer_fingerprint`
