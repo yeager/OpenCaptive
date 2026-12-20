@@ -3142,3 +3142,14 @@ Opening an iris now preserves occupied 50h position records and uses the
 first available slot in CAPPO search order. A duplicate position or full
 bank leaves the map unchanged. The local iris verifier compares allocation
 with CAPPO across occupied, duplicate and full banks.
+
+### Return audit path initialization
+
+The phase-three return audit now uses the same path search for its initial
+route and subsequent replans. Both restore the party's underlying origin
+marker in the search copy. The audit still prefers an open route before
+considering interactable passages. This changes diagnostic planning only.
+
+With local DOS media, seed 7 still has two unresolved return walks out of ten
+marked routes. Static CAPPO comparisons for those two routes match the native
+movement gate. This does not establish a live return path.

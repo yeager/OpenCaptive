@@ -9665,48 +9665,15 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         gs = waited;
     }
     *walk = *gs;
-    int parent[MAP_WIDTH * MAP_HEIGHT], queue[MAP_WIDTH * MAP_HEIGHT];
-    int via[MAP_WIDTH * MAP_HEIGHT];
     int path[MAP_WIDTH * MAP_HEIGHT];
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     int start = gs->party_y * MAP_WIDTH + gs->party_x;
     int goal = gs->captive_return_target;
-    unsigned head = 0u, tail = 0u, length = 0u;
-    /* Prefer an already open route. Opening a passage can advance the
-     * live clock, so use it only when the open route is unavailable. */
-    for (unsigned pass = 0u; pass < (live ? 2u : 1u); ++pass) {
-        for (unsigned i = 0; i < MAP_WIDTH * MAP_HEIGHT; ++i) parent[i] = -1;
-        head = tail = 0u;
-        queue[tail++] = start;
-        parent[start] = start;
-        while (head < tail && parent[goal] < 0) {
-            int pos = queue[head++];
-            walk->party_x = pos % MAP_WIDTH;
-            walk->party_y = pos / MAP_WIDTH;
-            for (unsigned d = 0; d < 4u; ++d) {
-                int x = walk->party_x + dx[d], y = walk->party_y + dy[d];
-                if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
-                if (captive_audit_cell_blocked(walk, actors, x, y) ||
-                    (!game_state_can_move_party(walk, dx[d], dy[d]) &&
-                     !(pass && (game_state_can_enter_after_opening_door(walk, dx[d], dy[d]) ||
-                                captive_native_can_pass_iris(walk, dx[d], dy[d]))))) continue;
-                int ex, ey;
-                game_state_captive_step_endpoint(walk, x, y, &ex, &ey);
-                int next = ey * MAP_WIDTH + ex;
-                if (parent[next] >= 0 ||
-                    (!walk->captive_runtime_active && combat_cell_occupied(actors, 0, ex, ey))) continue;
-                parent[next] = pos;
-                via[next] = y * MAP_WIDTH + x;
-                queue[tail++] = next;
-            }
-        }
-        if (parent[goal] >= 0) break;
-    }
-    bool ok = parent[goal] >= 0;
-    for (int pos = goal; ok && pos != start; pos = parent[pos]) {
-        if (pos < 0 || length >= MAP_WIDTH * MAP_HEIGHT) { ok = false; break; }
-        path[length++] = via[pos];
-    }
+    unsigned length = 0u;
+    /* Use the same origin-marker handling for initial searches and replans.
+     * Prefer an open route before considering interactable passages. */
+    bool ok = captive_check_replan(gs, actors, goal, path, &length, false) ||
+              (live && captive_check_replan(gs, actors, goal, path, &length, true));
     *walk = *gs;
     bool natural_detour_failed = false;
     if (live && getenv("OPEN_CAPTIVE_VERIFY_NATURAL_REENTRY")) {
@@ -9747,8 +9714,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
             printf("Native point %u initial return path waited %u ticks, available=%u\n",
                    walk->captive_route_index, waited_ticks, (unsigned)ok);
     }
-    if (!ok) fprintf(stderr, "Phase-three return edge (%d,0) unavailable after checking %u cells\n",
-                     goal, tail);
+    if (!ok) fprintf(stderr, "Phase-three return edge (%d,0) unavailable\n", goal);
     if (ok && start == goal) {
         /* The generated phase can start on the edge. Leave and return
          * through a real step so the check also covers re-entry. */
