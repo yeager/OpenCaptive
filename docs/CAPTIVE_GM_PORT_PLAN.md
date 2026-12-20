@@ -3182,7 +3182,8 @@ absence from the native actor list does not prove they are safe to remove.
 
 When importing the bounded native actor list, groups are selected in order of
 Manhattan distance from the party, with GM order retained for equal distances.
-This favors nearby groups when the list fills. The GM runtime schedule and map
+The selected actors are then restored to GM order for runtime processing and
+save bindings. This favors nearby groups when the list fills. The GM runtime schedule and map
 markers are unchanged. The list still has a 64-actor limit and is not refreshed
 as the party moves, so distant groups may remain unrepresented. The strict
 return audit still fails on two routes for seed 7.

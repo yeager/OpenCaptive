@@ -180,6 +180,25 @@ static CaptiveImportResult import_captive_groups(GameState *gs, CreatureList *cl
         if (incomplete) ++skipped;
     }
 
+    /* Restore GM order among the selected groups. Proximity decides which
+     * groups fit, while their relative order remains stable for game ticks
+     * and saved actor bindings. */
+    if (unrepresented_groups) {
+        for (int i = 1; i < imported.num_creatures; ++i) {
+            Creature actor = imported.creatures[i];
+            int x = open_x[i], y = open_y[i], j = i;
+            while (j > 0 && imported.creatures[j - 1].captive_group_offset > actor.captive_group_offset) {
+                imported.creatures[j] = imported.creatures[j - 1];
+                open_x[j] = open_x[j - 1];
+                open_y[j] = open_y[j - 1];
+                --j;
+            }
+            imported.creatures[j] = actor;
+            open_x[j] = x;
+            open_y[j] = y;
+        }
+    }
+
     free(work);
     *cl = imported;
     if (unrepresented_groups) *unrepresented_groups = skipped;

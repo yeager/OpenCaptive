@@ -3816,24 +3816,39 @@ int main(void) {
             assert(ordinary_entities->num_creatures == 0);
             assert(memcmp(&ordinary->levels[0], &before_level,
                           sizeof(before_level)) == 0);
+            GameState *other_position = malloc(sizeof(*other_position));
+            CreatureList *other_entities = calloc(1, sizeof(*other_entities));
+            assert(other_position && other_entities);
+            *other_position = *ordinary;
+            other_position->party_x = ordinary->party_x < MAP_WIDTH / 2 ? MAP_WIDTH - 1 : 0;
+            other_position->party_y = ordinary->party_y < MAP_HEIGHT / 2 ? MAP_HEIGHT - 1 : 0;
             size_t unrepresented_groups = 0u;
             CaptiveImportResult single_result = combat_import_captive_native_groups(
                 ordinary, ordinary_entities, &unrepresented_groups);
             assert(single_result == CAPTIVE_IMPORT_OK);
             assert(unrepresented_groups > 0u && ordinary_entities->num_creatures > 0);
             bool found_multiple = false;
-            int previous_distance = -1;
+            uint16_t previous_offset = 0u;
             for (int i = 0; i < ordinary_entities->num_creatures; ++i)
             {
                 const Creature *actor = &ordinary_entities->creatures[i];
                 assert(actor->captive_group_offset != 0u);
-                int distance = abs(actor->x - ordinary->party_x) + abs(actor->y - ordinary->party_y);
-                assert(distance >= previous_distance);
-                previous_distance = distance;
+                assert(actor->captive_group_offset >= previous_offset);
+                previous_offset = actor->captive_group_offset;
                 if (actor->captive_group_instance > 0u)
                     found_multiple = true;
             }
             assert(found_multiple);
+            size_t other_omitted = 0u;
+            assert(combat_import_captive_native_groups(other_position, other_entities,
+                &other_omitted) == CAPTIVE_IMPORT_OK);
+            bool selection_changed = ordinary_entities->num_creatures != other_entities->num_creatures;
+            for (int i = 0; !selection_changed && i < ordinary_entities->num_creatures; ++i)
+                selection_changed = ordinary_entities->creatures[i].captive_group_offset !=
+                    other_entities->creatures[i].captive_group_offset;
+            assert(other_omitted > 0u && selection_changed);
+            free(other_entities);
+            free(other_position);
             free(ordinary_entities);
             free(ordinary);
         }
