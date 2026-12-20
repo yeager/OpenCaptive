@@ -1,5 +1,26 @@
 # OpenCaptive Release Notes
 
+## v1.1.271 (2026-12-20)
+
+### Added
+
+- Check dungeon save previews in the native flow.
+
+### Changed
+
+- Render dungeon previews when saving from the probe map.
+- Retain the interaction position across generated level handoffs.
+- Keep floor items in place when the selected droid is inactive or its inventory is full.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some generated interior and return routes remain unverified.
+
+
 ## v1.1.270 (2026-12-20)
 
 ### Added
