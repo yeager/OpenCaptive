@@ -7138,7 +7138,32 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         free(start); free(start_actors); free(start_puzzles);
         if (!ok) fprintf(stderr, "Native point %u interior walk failed\n", gs->captive_route_index);
     } else if (ok && check_interior) {
-        ok = captive_check_interior_walk(walk, &creatures, &puzzles, walk, &creatures, NULL, NULL);
+        /* A moving group can close the path to the initially selected
+         * waypoint. Try other interior waypoints from the same handoff,
+         * retaining only a walk completed through live inputs and ticks. */
+        GameState *start = malloc(sizeof(*start));
+        CreatureList *start_actors = malloc(sizeof(*start_actors));
+        bool excluded[MAP_WIDTH * MAP_HEIGHT] = {false};
+        ok = start && start_actors;
+        if (ok) {
+            *start = *walk;
+            *start_actors = creatures;
+            ok = false;
+            for (unsigned attempt = 0u; attempt < 8u && !ok; ++attempt) {
+                *walk = *start;
+                creatures = *start_actors;
+                int goal = -1;
+                ok = captive_check_interior_walk(walk, &creatures, &puzzles, walk,
+                                                  &creatures, excluded, &goal);
+                if (goal < 0 || goal >= MAP_WIDTH * MAP_HEIGHT) break;
+                excluded[goal] = true;
+                if (!ok && attempt < 7u)
+                    printf("Native point %u retrying a different interior waypoint\n",
+                           gs->captive_route_index);
+            }
+        }
+        free(start_actors);
+        free(start);
         if (!ok) fprintf(stderr, "Native point %u interior walk failed\n", gs->captive_route_index);
     }
     if (ok && check_return && !check_interior)

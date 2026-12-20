@@ -3405,3 +3405,15 @@ the existing high-record cases. The native regression checks both selector
 paths and confirms the destination remains unchanged. The strict return walk
 for seed 24, route 74 still fails after the interior walk, so continuous
 reentry remains unverified for that route.
+
+### Interior walk retries
+
+The interior-only audit retries up to eight distinct waypoints from the same
+handoff when a moving group blocks the first walk. Each attempt uses live
+movement and scheduler ticks. A successful attempt retains its actual state.
+The retry does not establish a continuous return to the landing point.
+
+The local seed 24, route 74 check covers a blocked first waypoint and a
+successful alternate walk with save/load verification. Run
+`python3 tools/audit_captive_landings.py GAME DATA --seed 24 --route 74 --check-setup --check-interior --check-saves`.
+Keep original data outside the repository.
