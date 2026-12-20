@@ -2115,8 +2115,13 @@ The flow check verifies that a missing module is rejected before launch.
 The shared MIDI player now converts semitone note numbers to OPL frequency
 and octave registers. The driver frequency table contains values wider than
 the OPL frequency register and cannot be indexed directly as MIDI notes.
-Unit tests check the resulting pitches across octaves. Native Captive music
-remains disabled pending listening verification of the full mix.
+Unit tests check the resulting pitches across octaves. Native transitions
+now select the locally supplied MIDI tracks through the shared player.
+The mixer queues a bounded amount of audio according to device consumption,
+so playback timing is independent of the display frame rate. A local render
+of GENBASE, HOLOMAP and COMPROOM produced changing, unclipped samples.
+Listening verification of the full mix remains open. The optional live DOS
+session retains ownership of its own audio.
 
 ### Landing audit, seeds 32–63
 

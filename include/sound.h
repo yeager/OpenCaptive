@@ -8,6 +8,7 @@
 #define MAX_SOUND_SAMPLES 64
 #define SOUND_SAMPLE_RATE 22050
 #define MAX_CHANNELS 8
+#define SOUND_MIX_SAMPLES 1024
 
 typedef struct {
     int8_t  *data;
@@ -56,6 +57,8 @@ void sound_register_aux(SoundSystem *snd, int16_t *buf, bool *pending);
  * source position across calls. No audio device is required. */
 void sound_mix_channel(SoundChannel *channel, uint32_t output_rate,
                        float master_volume, int16_t *buffer, size_t count);
+/* Keep a short queue independent of the renderer's frame rate. */
+bool sound_needs_mix(const SoundSystem *snd);
 void sound_mix(SoundSystem *snd);
 
 #endif

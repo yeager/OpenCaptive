@@ -43,14 +43,19 @@ bool sfx_init(SfxSystem *sfx, SoundSystem *snd) {
 }
 
 void sfx_play(SfxSystem *sfx, SfxType type) {
-    if (!sfx || !sfx->enabled) return;
+    if (!sfx || !sfx->enabled || (sfx->sound && !sfx->sound->enabled)) return;
     if (type < 0 || type >= SFX_COUNT) return;
 
     adlib_sfx_play(&sfx->adlib, sfx->sfx_map[type]);
 }
 
 void sfx_update(SfxSystem *sfx) {
-    if (!sfx || !sfx->enabled || !sfx->sound) return;
+    if (!sfx || !sfx->sound) return;
+    if (!sfx->enabled || !sfx->sound->enabled) {
+        adlib_sfx_stop_all(&sfx->adlib);
+        sfx->mix_pending = false;
+        return;
+    }
     if (!adlib_sfx_is_playing(&sfx->adlib)) { sfx->mix_pending = false; return; }
 
     adlib_sfx_render(&sfx->adlib, sfx->mix_buf, 1024);

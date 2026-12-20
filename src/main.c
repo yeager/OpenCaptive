@@ -204,6 +204,8 @@ static int captive_landed_dungeon_reference_height;
 static bool captive_landed_reference_active;
 static CaptiveEmulatorSession captive_live_session;
 static bool captive_live_session_active;
+static SoundSystem sound_sys;
+static MusicSystem music_sys;
 static bool captive_external_runtime_launched;
 /* CAPPO's manual assigns the cursor keys to the holomap pointer. SDL mouse
  * motion is translated to those same original scans; no local map position
@@ -897,6 +899,9 @@ static bool captive_start_live_session(const char *data_path, GameState *gs) {
     captive_dos_dump_mtime_ns =
         stat(captive_live_session.dump_path, &dump_stat) == 0
             ? captive_dos_dump_stamp(&dump_stat) : 0;
+    /* Do not leave native music buffered while the DOS session owns audio. */
+    music_stop(&music_sys);
+    if (sound_sys.stream) SDL_ClearAudioStream(sound_sys.stream);
     captive_landed_reference_active = false;
     captive_orbit_arrived = false;
     captive_flight_path_set = false;
@@ -2409,8 +2414,6 @@ static int stair_flash_ttl;
 static int door_flash_ttl;
 static int fire_flash_ttl;
 static int creature_death_flash_ttl;
-static SoundSystem sound_sys;
-static MusicSystem music_sys;
 static CDDAPlayer cdda_player;
 static SpeechSystem speech_sys;
 static ItemDatabase item_db;
@@ -2425,13 +2428,33 @@ static bool liberation_intro_active;
 static bool liberation_mission_menu_active;
 static bool skip_liberation_intro_requested;
 
-/* Captive's audio engine is not driven by the native compatibility state.
- * Until a live CAPPO session supplies its own AdLib/CDDA events, silence is
- * the only source-faithful result.  The old music call here produced the
- * continuous synthetic tone reported on macOS. */
+/* Native transitions select the locally supplied MIDI tracks. A live DOS
+ * session owns its audio device and must not also play the native soundtrack. */
 static void music_play_for_game(const GameState *gs, MusicTrack track) {
-    if (gs && gs->game_type == GAME_CAPTIVE) return;
+    if (gs && gs->game_type == GAME_CAPTIVE && captive_live_session_active) return;
     music_play(&music_sys, track);
+}
+
+/* Exercise the same local track selection and renderer used by native play.
+ * The flow check retains only the result and never writes audio samples. */
+static bool captive_check_native_music(const GameState *gs) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || captive_live_session_active) return false;
+    MusicTrack previous = music_sys.requested_track;
+    bool enabled = music_sys.enabled;
+    music_set_enabled(&music_sys, true);
+    music_stop(&music_sys);
+    music_play_for_game(gs, MUSIC_HOLOMAP);
+    bool signal = false;
+    for (unsigned block = 0u; block < 32u && music_sys.player.playing && !signal; ++block) {
+        music_update(&music_sys);
+        for (unsigned i = 0u; i < SOUND_MIX_SAMPLES; ++i)
+            if (music_sys.mix_buf[i]) { signal = true; break; }
+    }
+    bool ok = music_sys.current_track == MUSIC_HOLOMAP && music_sys.player.playing && signal;
+    music_stop(&music_sys);
+    if (previous != MUSIC_NONE) music_play(&music_sys, previous);
+    music_set_enabled(&music_sys, enabled);
+    return ok;
 }
 
 static bool captive_is_first_base_fixture(const GameState *gs) {
@@ -17838,6 +17861,10 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 162u && !runtime_popup.open) {
                 printf("Native dungeon settings suspension verified\n");
+                if (!captive_check_native_music(&gs)) {
+                    fprintf(stderr, "Native local MIDI playback failed\n");
+                    running = false; exit_status = 1; break;
+                }
                 if (!captive_check_computer_readouts(&gs)) {
                     fprintf(stderr, "Native computer droid readouts failed\n");
                     running = false; exit_status = 1; break;
@@ -23418,13 +23445,16 @@ int main(int argc, char *argv[]) {
          * second frame, and the caller expects the process to exit now. */
         if (!running && capture_frame_path) break;
 
-        /* The authentic DOS runtime owns its own audio device. Mixing the
-         * native soundtrack on top produces the continuous whine reported by
-         * users while CAPPO is active. */
+        /* The authentic DOS runtime owns its own audio device. */
         if (!captive_live_session_active) {
-            music_update(&music_sys);
-            sfx_update(&sfx);
-            sound_mix(&sound_sys);
+            /* Audio advances by samples consumed by the device, independent
+             * of how often the renderer presents a frame. Bound the work
+             * even if the device stops consuming or queuing fails. */
+            for (unsigned block = 0u; block < 2u && sound_needs_mix(&sound_sys); ++block) {
+                music_update(&music_sys);
+                sfx_update(&sfx);
+                sound_mix(&sound_sys);
+            }
         }
         if (fade_direction != 0) {
             fade_alpha += fade_direction * 17;

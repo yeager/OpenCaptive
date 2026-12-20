@@ -208,18 +208,26 @@ void sound_mix_channel(SoundChannel *ch, uint32_t output_rate,
     if (!ch->looping && ch->position >= length) ch->playing = false;
 }
 
+bool sound_needs_mix(const SoundSystem *snd) {
+    if (!snd || !snd->initialized || !snd->stream) return false;
+    int queued = SDL_GetAudioStreamQueued(snd->stream);
+    return queued >= 0 && queued < 2 * SOUND_MIX_SAMPLES * (int)sizeof(int16_t);
+}
+
 void sound_mix(SoundSystem *snd) {
-    if (!snd || !snd->initialized || !snd->enabled || !snd->stream) return;
+    if (!snd || !snd->initialized || !snd->stream) return;
     if (!isfinite(snd->master_volume)) return;
 
-    int16_t buffer[1024] = {0};
-    for (int i = 0; i < MAX_CHANNELS; ++i)
-        sound_mix_channel(&snd->channels[i], snd->sample_rate,
-                          snd->master_volume, buffer, 1024);
+    int16_t buffer[SOUND_MIX_SAMPLES] = {0};
+    if (snd->enabled) {
+        for (int i = 0; i < MAX_CHANNELS; ++i)
+            sound_mix_channel(&snd->channels[i], snd->sample_rate,
+                              snd->master_volume, buffer, SOUND_MIX_SAMPLES);
+    }
 
     for (int a = 0; a < snd->aux_count; a++) {
         if (snd->aux_pending[a] && *snd->aux_pending[a]) {
-            for (int s = 0; s < 1024; s++) {
+            for (int s = 0; s < SOUND_MIX_SAMPLES; s++) {
                 int32_t mixed = (int32_t)buffer[s] + (int32_t)snd->aux_buf[a][s];
                 if (mixed > 32767) mixed = 32767;
                 if (mixed < -32768) mixed = -32768;

@@ -87,7 +87,41 @@ static void test_fractional_channel_continuity(void) {
     assert(!a.playing);
 }
 
+static void test_audio_queue_pacing(void) {
+    SDL_AudioSpec spec = {.format = SDL_AUDIO_S16, .channels = 1, .freq = 22050};
+    SoundSystem sound = {0};
+    assert(!sound_needs_mix(NULL) && !sound_needs_mix(&sound));
+    sound.stream = SDL_CreateAudioStream(&spec, &spec);
+    assert(sound.stream);
+    sound.initialized = sound.enabled = true;
+    sound.sample_rate = 22050;
+    sound.master_volume = 1.0f;
+    assert(sound_needs_mix(&sound));
+    sound_mix(&sound);
+    assert(sound_needs_mix(&sound));
+    sound_mix(&sound);
+    assert(!sound_needs_mix(&sound));
+    int16_t output[SOUND_MIX_SAMPLES];
+    assert(SDL_GetAudioStreamData(sound.stream, output, sizeof(output)) == sizeof(output));
+    assert(sound_needs_mix(&sound));
+    /* Muting effects must leave the independently controlled music bus
+     * running. Auxiliary samples still reach the output. */
+    sound_set_enabled(&sound, false);
+    assert(sound_needs_mix(&sound));
+    assert(SDL_ClearAudioStream(sound.stream));
+    int16_t auxiliary[SOUND_MIX_SAMPLES];
+    for (unsigned i = 0u; i < SOUND_MIX_SAMPLES; ++i) auxiliary[i] = 1234;
+    bool pending = true;
+    sound_register_aux(&sound, auxiliary, &pending);
+    sound_mix(&sound);
+    assert(!pending);
+    assert(SDL_GetAudioStreamData(sound.stream, output, sizeof(output)) == sizeof(output));
+    assert(output[0] == 1234);
+    SDL_DestroyAudioStream(sound.stream);
+}
+
 int main(void) {
+    test_audio_queue_pacing();
     test_fractional_channel_continuity();
     test_shutdown_without_audio_device();
     test_master_volume_is_clamped();
