@@ -77,6 +77,28 @@ def main():
         if not verified:
             print("Native saved-map recovery was not verified")
             return 1
+        print("Checking sealed landing save and pause recovery", flush=True)
+        sealed_env = dict(audit_env, OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR=str(audit_profile),
+                          OPEN_CAPTIVE_VERIFY_SETUP_WALK="1", OPEN_CAPTIVE_VERIFY_LIVE_WALK="1",
+                          OPEN_CAPTIVE_VERIFY_INTERIOR_WALK="1", OPEN_CAPTIVE_VERIFY_RETURN_WALK="1",
+                          OPEN_CAPTIVE_VERIFY_PLACEMENT_RECOVERY="1",
+                          OPEN_CAPTIVE_RETURN_WAIT_TICKS="4096")
+        for route in (68, 108, 136):
+            try:
+                result = subprocess.run([str(executable), "--data", str(data),
+                    "--captive-route-index-check", str(route), "--captive-audit-seed", "0"],
+                    env=sealed_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    text=True, timeout=args.timeout + 30, check=False)
+                sealed = f"Native point {route} sealed edge recovery verified" in result.stdout
+                walked = f"Native point {route} interior walk verified" in result.stdout
+                verified = result.returncode == 0 and (walked or (sealed and all(
+                    f"Native point {route} {message}" in result.stdout for message in
+                    ("sealed wait save verified", "loaded sealed pause exit verified"))))
+            except subprocess.TimeoutExpired:
+                verified = False
+            if not verified:
+                print(f"Sealed landing recovery was not verified for route {route}")
+                return 1
         # Exercise a placement pause and a waypoint that becomes blocked
         # during the live walk. Require saves along both walked paths.
         print("Checking live return recovery and per-step saves", flush=True)

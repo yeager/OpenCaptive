@@ -6761,8 +6761,10 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         game_state_captive_return_ready(walk) &&
         !captive_native_landing_has_exit(walk, &creatures))
     {
-        bool opened = captive_probe_sealed_entry_wait(walk, &creatures);
-        if (opened && getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR")) {
+        (void)captive_probe_sealed_entry_wait(walk, &creatures);
+        /* A wait can expire without opening a passage. The resulting
+         * checkpoint still needs to survive Continue and pause recovery. */
+        if (getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR")) {
             ok = captive_route_check_save_roundtrip(walk, &creatures, &puzzles,
                                                     gs->captive_route_index);
             if (ok) printf("Native point %u sealed wait save verified\n", gs->captive_route_index);
@@ -7733,6 +7735,43 @@ static bool captive_route_check_runtime_continuity(const GameState *original,
     return ok;
 }
 
+/* Exercise the pause exit on a loaded sealed checkpoint without changing
+ * the live diagnostic session. */
+static bool captive_check_loaded_sealed_exit(GameState *restored) {
+    Holamap *map = malloc(sizeof(*map));
+    if (!map) return false;
+    *map = captive_holamap;
+    CaptiveNavigationFlight flight = captive_native_flight;
+    uint64_t update = captive_native_flight_update_ms;
+    uint64_t generation = captive_input_reset_generation;
+    bool active = captive_native_flight_active, arrived = captive_orbit_arrived;
+    bool isolated = captive_isolated_landing, orbit = captive_isolated_orbit_available;
+    bool edge = captive_edge_recovery, event = captive_event_pause;
+    bool confirmation = captive_abandon_confirmation;
+    captive_abandon_confirmation = false;
+    restored->mode = STATE_PAUSE;
+    restored->paused = true;
+    bool ok = captive_can_abandon_dungeon(restored) &&
+        !captive_pause_abandon_dungeon(restored, NULL, NULL, NULL) &&
+        captive_abandon_confirmation &&
+        captive_pause_abandon_dungeon(restored, NULL, NULL, NULL) &&
+        restored->mode == STATE_ORBIT && !restored->paused && captive_orbit_arrived &&
+        captive_native_flight.route_index == restored->captive_route_index;
+    captive_holamap = *map;
+    captive_native_flight = flight;
+    captive_native_flight_update_ms = update;
+    captive_input_reset_generation = generation;
+    captive_native_flight_active = active;
+    captive_orbit_arrived = arrived;
+    captive_isolated_landing = isolated;
+    captive_isolated_orbit_available = orbit;
+    captive_edge_recovery = edge;
+    captive_event_pause = event;
+    captive_abandon_confirmation = confirmation;
+    free(map);
+    return ok;
+}
+
 /* Optional route diagnostics use an explicitly isolated directory. Reserve
  * the destination exclusively so an existing save can never be replaced. */
 static bool captive_route_check_save_roundtrip(
@@ -8076,6 +8115,13 @@ static bool captive_route_check_save_roundtrip(
         /* Verify that a loaded reserved base restores its orbit token. */
         captive_restore_landing_recovery(restored, actors);
         ok = captive_can_abandon_dungeon(restored) && captive_native_setup_route_valid(restored);
+    }
+    if (ok && gs->captive_gm_cx == 0u && gs->party_y == 0 &&
+        gs->party_x == gs->captive_return_target &&
+        !captive_native_landing_has_exit(restored, actors) &&
+        captive_can_abandon_dungeon(gs)) {
+        ok = captive_check_loaded_sealed_exit(restored);
+        if (ok) printf("Native point %u loaded sealed pause exit verified\n", index);
     }
     free(restored_puzzles);
     free(actors);

@@ -3224,3 +3224,8 @@ passed all ten marked routes. Seed 0 passed seven. Routes 68, 108 and 136
 verified sealed-edge recovery but did not demonstrate an interior walk.
 The live comparison also matched all 8,000 directions on each of those three
 routes. Each captured checkpoint had only its starting cell reachable.
+
+The audit now saves after a sealed wait even when no passage opens. It also
+checks the confirmed pause exit from the loaded checkpoint. This verifies
+recovery and persistence for sealed entries. An interior walk remains a
+separate requirement.

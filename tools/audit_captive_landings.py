@@ -406,6 +406,7 @@ def audit_seed(args, seed):
     sealed_edge_recoveries = []
     sealed_waits = {}
     sealed_wait_save_checks = []
+    loaded_sealed_exits = []
     boundary_recoveries = []
     reentry_checkpoints = []
     simulated_reentry_clocks = []
@@ -650,6 +651,9 @@ def audit_seed(args, seed):
                             ("ticks", "passage", "moved", "result"), map(int, match.groups())))
                     if line == f"Native point {index} sealed wait save verified":
                         sealed_wait_save_checks.append(index)
+                    if (line == f"Native point {index} loaded sealed pause exit verified"
+                            and index not in loaded_sealed_exits):
+                        loaded_sealed_exits.append(index)
             if args.check_saves and f"Native point {index} save/load round trip passed" in lines:
                 saves.append(index)
             if args.check_saves and f"Native point {index} flight checkpoint continuity verified" in lines:
@@ -754,8 +758,11 @@ def audit_seed(args, seed):
                 reason = ("save/load not verified" if args.check_saves and index not in saves
                           else "passed")
                 if (reason == "passed" and args.check_saves and index in sealed_waits
-                        and sealed_waits[index]["moved"] and index not in sealed_wait_save_checks):
+                        and index not in sealed_wait_save_checks):
                     reason = "sealed wait save not verified"
+                if (reason == "passed" and args.check_saves and index in sealed_edge_recoveries
+                        and index in sealed_waits and index not in loaded_sealed_exits):
+                    reason = "loaded sealed pause exit not verified"
                 if reason == "passed" and args.check_saves and index not in flight_checkpoints:
                     reason = "flight checkpoint continuity not verified"
                 if args.check_setup:
@@ -869,6 +876,7 @@ def audit_seed(args, seed):
     if args.check_interior:
         summary["sealed_waits"] = sealed_waits
         summary["sealed_wait_save_checks"] = sealed_wait_save_checks
+        summary["loaded_sealed_exits"] = loaded_sealed_exits
     if args.explain_setup:
         summary["setup_waits"] = setup_waits
         summary["placement_contexts"] = placement_contexts
