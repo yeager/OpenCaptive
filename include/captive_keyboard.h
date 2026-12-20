@@ -7,6 +7,10 @@
 #include "captive_navigation.h"
 
 bool captive_native_movement_key(SDL_Keycode key);
+/* A control press queued before a handoff or focus loss must not move the
+ * new view. Held controls resume only after the release gate clears. */
+bool captive_native_control_press_allowed(bool repeat, bool waiting_for_release,
+                                          bool focus_lost, bool minimized);
 bool captive_native_turn_key(SDL_Keycode key);
 /* Interactions are triggered once per press, independently of host repeat. */
 bool captive_native_interaction_key(SDL_Keycode key);

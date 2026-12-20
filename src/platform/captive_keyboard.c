@@ -1,4 +1,9 @@
 #include "captive_keyboard.h"
+
+bool captive_native_control_press_allowed(bool repeat, bool waiting_for_release,
+                                          bool focus_lost, bool minimized) {
+    return !repeat && !waiting_for_release && !focus_lost && !minimized;
+}
 #include "opencaptive.h"
 #include <math.h>
 

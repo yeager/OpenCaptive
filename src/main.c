@@ -20223,7 +20223,9 @@ int main(int argc, char *argv[]) {
                 captive_native_movement_key(event.key.key)) {
                 /* Host key-repeat timing varies. Movement is repeated by the
                  * native clock below and recorded once per dispatched input. */
-                if (event.key.repeat) continue;
+                if (!captive_native_control_press_allowed(event.key.repeat,
+                        native_wait_for_key_release, native_navigation_focus_lost,
+                        native_navigation_minimized)) continue;
                 if (captive_native_turn_key(event.key.key))
                     native_turn_next_ms = SDL_GetTicks() + 75u;
                 else
@@ -20235,7 +20237,9 @@ int main(int argc, char *argv[]) {
                  gs.mode == STATE_SPACE_FLIGHT) &&
                 event.type == SDL_EVENT_KEY_DOWN &&
                 captive_native_pan_key(event.key.key) != CAPTIVE_NAV_ACTION_NONE) {
-                if (event.key.repeat) continue;
+                if (!captive_native_control_press_allowed(event.key.repeat,
+                        native_wait_for_key_release, native_navigation_focus_lost,
+                        native_navigation_minimized)) continue;
                 native_pan_keyboard_next_ms = SDL_GetTicks() + 75u;
             }
 

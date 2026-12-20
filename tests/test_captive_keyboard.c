@@ -5,6 +5,10 @@
 
 int main(void) {
     assert(SDL_Init(SDL_INIT_EVENTS));
+    /* A queued press cannot cross a view handoff or a focus boundary. */
+    for (unsigned flags = 0u; flags < 16u; ++flags)
+        assert(captive_native_control_press_allowed((flags & 1u) != 0u,
+            (flags & 2u) != 0u, (flags & 4u) != 0u, (flags & 8u) != 0u) == (flags == 0u));
     assert(captive_native_disk_chooser_key(SDLK_F5, SDL_KMOD_LSHIFT) == SDLK_F5);
     assert(captive_native_disk_chooser_key(SDLK_F9, SDL_KMOD_RSHIFT) == SDLK_F9);
     assert(captive_native_disk_chooser_key(SDLK_F5, SDL_KMOD_NONE) == SDLK_UNKNOWN);
