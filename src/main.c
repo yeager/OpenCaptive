@@ -9264,6 +9264,19 @@ static bool captive_check_replan_impl(const GameState *walk, const CreatureList 
      * Only the search copy is changed. The caller must wait for the real
      * marker to clear before sending any movement input. */
     if (plan_for_moving_groups && probe->captive_runtime_active && actors) {
+        /* The native schedule can contain more groups than the visible actor
+         * list. Their live markers still participate in movement. */
+        const CaptiveDungeonSchedule *schedule = &probe->captive_runtime.schedule;
+        for (size_t at = 0u; schedule->valid && at + 4u <= schedule->size;) {
+            unsigned size = schedule->records[at + 2u] |
+                            ((unsigned)schedule->records[at + 3u] << 8u);
+            if (size & 0x8000u) break;
+            if (size < 16u || (size & 7u) || size > schedule->size - at) break;
+            unsigned x = schedule->records[at], y = schedule->records[at + 1u];
+            if (x < MAP_WIDTH && y < MAP_HEIGHT)
+                probe->levels[probe->current_level].cells[y][x].flags &= 0x7fu;
+            at += size;
+        }
         for (int i = 0; i < actors->num_creatures && i < MAX_CREATURES; ++i) {
             const Creature *actor = &actors->creatures[i];
             if (!actor->active || !actor->captive_group_offset ||
@@ -9381,7 +9394,26 @@ static bool captive_check_replan_origin_marker(void) {
         gs->levels[0].cells[1][2].flags &= 0x7fu;
         free(actors);
     }
-    bool ok = live_marker_valid && missing_marker_rejected && blocked && moving_group &&
+    /* A group need not fit in the rendered actor list to move its marker. */
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    CreatureList *visible = calloc(1u, sizeof(*visible));
+    bool unrepresented_group = false;
+    if (work && visible) {
+        captive_gm_generate(work, 1u, 0u, 0u, 0u);
+        if (captive_dungeon_schedule_init(&gs->captive_runtime.schedule, work,
+                                           (CaptiveSpawnClock){0})) {
+            gs->captive_runtime.schedule.records[0] = 2u;
+            gs->captive_runtime.schedule.records[1] = 1u;
+            gs->levels[0].cells[1][2].flags |= 0x80u;
+            unrepresented_group = !captive_check_replan(gs, visible, MAP_WIDTH + 3,
+                path, &length, false) && captive_check_replan_impl(gs, visible,
+                MAP_WIDTH + 3, path, &length, false, true) && length == 2u &&
+                (gs->levels[0].cells[1][2].flags & 0x80u);
+            gs->levels[0].cells[1][2].flags &= 0x7fu;
+        }
+    }
+    free(work); free(visible);
+    bool ok = live_marker_valid && missing_marker_rejected && blocked && moving_group && unrepresented_group &&
         captive_check_replan(gs, NULL, MAP_WIDTH + 3, path, &length, false) &&
         length == 2u && game_state_move_party(gs, 1, 0) &&
         game_state_move_party(gs, -1, 0) && gs->party_x == 3 && gs->party_y == 1;
@@ -10345,13 +10377,30 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                     walk->levels[0].cells[pos / MAP_WIDTH][pos % MAP_WIDTH].flags,
                     (unsigned)walk->captive_runtime.party_marker_underlay);
         int sx = pos % MAP_WIDTH - walk->party_x, sy = pos / MAP_WIDTH - walk->party_y;
+        bool return_replanned = false;
         for (unsigned ticks = 0u; live && ticks < wait_limit &&
              captive_audit_cell_blocked(walk, moving, pos % MAP_WIDTH, pos / MAP_WIDTH); ++ticks) {
             if (!captive_replay_setup_wait(walk, bridge, moving, 1u)) {
                 ok = false;
                 break;
             }
+            /* A different corridor may open before the selected cell does.
+             * Follow it from the actual tick state instead of waiting for a
+             * marker that can remain in place indefinitely. */
+            if ((ticks & 15u) == 15u &&
+                captive_audit_cell_blocked(walk, moving, pos % MAP_WIDTH, pos / MAP_WIDTH)) {
+                int alternate[MAP_WIDTH * MAP_HEIGHT];
+                unsigned alternate_length = 0u;
+                if (captive_check_replan(walk, moving, goal, alternate, &alternate_length, true) &&
+                    alternate_length) {
+                    memcpy(path, alternate, alternate_length * sizeof(*path));
+                    length = alternate_length;
+                    return_replanned = true;
+                    break;
+                }
+            }
         }
+        if (return_replanned) continue;
         if (live && captive_audit_cell_blocked(walk, moving, pos % MAP_WIDTH, pos / MAP_WIDTH))
             ok = false;
         if (ok && live && !game_state_can_move_party(walk, sx, sy))

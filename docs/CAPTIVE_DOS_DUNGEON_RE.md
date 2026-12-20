@@ -1135,3 +1135,10 @@ instance match the current schedule. Saves retain both bindings and validate
 their positions against the schedule. Unbound actors and duplicate instance
 bindings remain invalid. Regression tests cover the movement and save/load
 paths with a cleared marker.
+
+The diagnostic return planner also considers scheduled groups absent from the
+rendered actor list. It clears their markers only in a search copy and waits
+for the live map to permit each step. During a blocked step the audit can
+switch to an open alternative after world ticks. The planner regression checks
+that the live marker is unchanged. Seed 24, route 74 still lacks a verified
+continuous natural return.
