@@ -2198,9 +2198,10 @@ static void captive_stop_runtime_at(uint16_t position) {
 }
 
 static struct {
-    bool open, saving, has_thumbnail, has_save, slot_exists, confirm_overwrite, confirm_map_recovery;
+    bool open, saving, has_thumbnail, has_save, has_modified, slot_exists, confirm_overwrite, confirm_map_recovery;
     bool occupied[11];
     CaptiveSaveSummary summary;
+    SDL_DateTime modified;
     int slot;
     uint32_t thumbnail[SAVE_THUMB_PIXELS];
     uint32_t background[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
@@ -12281,6 +12282,7 @@ static void captive_disk_select_slot(int slot) {
     captive_disk_dialog.slot = slot;
     captive_disk_dialog.has_thumbnail = false;
     captive_disk_dialog.has_save = false;
+    captive_disk_dialog.has_modified = false;
     captive_disk_dialog.slot_exists = captive_disk_slot_exists(slot);
     captive_disk_dialog.occupied[slot + 1] = captive_disk_dialog.slot_exists;
     captive_disk_dialog.confirm_overwrite = false;
@@ -12292,6 +12294,11 @@ static void captive_disk_select_slot(int slot) {
         captive_disk_dialog.has_save = save_game_captive_summary(path, &captive_disk_dialog.summary);
         captive_disk_dialog.has_thumbnail = captive_disk_dialog.has_save &&
             save_read_thumbnail(path, captive_disk_dialog.thumbnail);
+        SDL_PathInfo info;
+        captive_disk_dialog.has_modified = captive_disk_dialog.has_save &&
+            SDL_GetPathInfo(path, &info) && info.type == SDL_PATHTYPE_FILE &&
+            info.modify_time != 0 &&
+            SDL_TimeToDateTime(info.modify_time, &captive_disk_dialog.modified, true);
     }
 }
 
@@ -12389,6 +12396,13 @@ static void captive_disk_dialog_render(uint32_t *fb, int w, int h) {
         draw_simple_text(fb, w, h, 175, 75,
                          captive_disk_dialog.has_save ? _("NO PREVIEW") : _("NO VALID SAVE"),
                          0xFF888888, 1);
+    }
+    if (captive_disk_dialog.has_modified) {
+        const SDL_DateTime *date = &captive_disk_dialog.modified;
+        char timestamp[32];
+        snprintf(timestamp, sizeof(timestamp), "%04d-%02d-%02d %02d:%02d",
+                 date->year, date->month, date->day, date->hour, date->minute);
+        draw_simple_text(fb, w, h, 169, 108, timestamp, 0xFFBBBBBB, 1);
     }
     draw_simple_text(fb, w, h, 169, 122, _("ENTER: OK"),
                      captive_disk_dialog.saving || captive_disk_dialog.has_save
@@ -16470,7 +16484,8 @@ int main(int argc, char *argv[]) {
                     captive_disk_open(true);
                     captive_disk_select_slot(slot);
                     bool marked = captive_disk_dialog.occupied[slot + 1] &&
-                        captive_disk_dialog.slot_exists && !captive_disk_dialog.has_save;
+                        captive_disk_dialog.slot_exists && !captive_disk_dialog.has_save &&
+                        !captive_disk_dialog.has_modified;
                     bool removed = remove(path) == 0;
                     captive_disk_open(true);
                     if (!marked || !removed || captive_disk_dialog.occupied[slot + 1]) {
@@ -16501,7 +16516,21 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 233u;
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 233u &&
                        captive_disk_dialog.open) {
-                if (captive_disk_dialog.saving || !gs.paused) { running = false; exit_status = 1; break; }
+                char path[SAVE_DIRECTORY_MAX + 64];
+                SDL_PathInfo info;
+                SDL_DateTime modified;
+                bool timestamp_ok = captive_disk_selected_path(path, sizeof(path)) &&
+                    SDL_GetPathInfo(path, &info) && SDL_TimeToDateTime(info.modify_time, &modified, true) &&
+                    captive_disk_dialog.has_modified &&
+                    captive_disk_dialog.modified.year == modified.year &&
+                    captive_disk_dialog.modified.month == modified.month &&
+                    captive_disk_dialog.modified.day == modified.day &&
+                    captive_disk_dialog.modified.hour == modified.hour &&
+                    captive_disk_dialog.modified.minute == modified.minute;
+                if (captive_disk_dialog.saving || !gs.paused || !timestamp_ok) {
+                    fprintf(stderr, "Native save timestamp display failed\n");
+                    running = false; exit_status = 1; break;
+                }
                 const SDL_Keycode keys[] = {SDLK_RETURN};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 301u;

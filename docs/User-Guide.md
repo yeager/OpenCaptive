@@ -286,6 +286,8 @@ Press Enter or click OK. Escape or right-click cancels. Available save
 previews appear in the dialog. F5 and F9 still operate on the selected slot
 directly. Shift+F5 and Shift+F9 open the slot dialog from the native dungeon
 or navigation views. An X marks an existing file, including an invalid save.
+Valid saves also show their local modification date and time when the
+filesystem provides it.
 Saving to an occupied slot asks for confirmation in the dialog.
 If saving or loading from the dialog fails, the previous quick slot remains
 selected.
