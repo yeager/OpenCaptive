@@ -12181,15 +12181,17 @@ static bool captive_check_landing_password(const GameState *source) {
         fprintf(stderr, "Native computer panel interaction failed\n");
         free(probe); free(base); free(work); return false;
     }
-    bool ok = false;
-    unsigned candidates = 0u, opened = 0u, reopened = 0u, accepted = 0u;
+    bool ok = true;
+    unsigned eligible = 0u, candidates = 0u, opened = 0u, reopened = 0u, accepted = 0u;
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
-    for (unsigned record = 0u; record < 2u && !ok; ++record) {
+    for (unsigned record = 0u; record < 2u; ++record) {
         uint16_t pos = captive_gm_wget(work, CAPTIVE_GM_LANDING_RECORDS + record * 2u);
         int x = pos & 255u, y = pos >> 8u;
         if (x >= MAP_WIDTH || y >= MAP_HEIGHT ||
             (base->levels[0].cells[y][x].captive_code & 0x7fu) != 0x2eu) continue;
-        for (unsigned d = 0u; d < 4u && !ok; ++d) {
+        ++eligible;
+        bool record_ok = false;
+        for (unsigned d = 0u; d < 4u && !record_ok; ++d) {
             int px = x - dx[d], py = y - dy[d];
             if (px < 0 || px >= MAP_WIDTH || py < 0 || py >= MAP_HEIGHT ||
                 base->levels[0].cells[py][px].type != CELL_FLOOR) continue;
@@ -12232,9 +12234,9 @@ static bool captive_check_landing_password(const GameState *source) {
                 generated = captive_password_dialog.result == CAPTIVE_DIALOG_ACCEPTED;
             }
             if (generated) ++accepted;
-            ok = generated && probe->captive_runtime.landing_record_used == (1u << record) &&
+            record_ok = generated && probe->captive_runtime.landing_record_used == (1u << record) &&
                 !captive_open_landing_password(probe);
-            if (ok) {
+            if (record_ok) {
                 uint8_t used = probe->captive_runtime.landing_record_used;
                 char path[SAVE_DIRECTORY_MAX + 64], leaf[64];
                 bool reserved = false;
@@ -12255,18 +12257,21 @@ static bool captive_check_landing_password(const GameState *source) {
                 bool saved = reserved && loaded && actors && level_puzzles &&
                     save_game(probe, actors, level_puzzles, path);
                 bool restored = saved && load_game(loaded, actors, level_puzzles, path);
-                ok = restored && loaded->party_x == px && loaded->party_y == py &&
+                record_ok = restored && loaded->party_x == px && loaded->party_y == py &&
                     loaded->captive_runtime.landing_record_used == used &&
                     !captive_open_landing_password(loaded);
-                if (!ok) fprintf(stderr, "Landing password save check: reserved=%d saved=%d restored=%d\n",
+                if (!record_ok) fprintf(stderr, "Landing password save check: reserved=%d saved=%d restored=%d\n",
                                  reserved, saved, restored);
                 if (reserved) remove(path);
                 free(loaded); free(actors); free(level_puzzles);
             }
         }
+        if (!record_ok) ok = false;
     }
-    if (!ok) fprintf(stderr, "Landing password stages: candidates=%u opened=%u reopened=%u accepted=%u\n",
-                     candidates, opened, reopened, accepted);
+    ok = ok && eligible > 0u;
+    if (!ok) fprintf(stderr, "Landing password stages: eligible=%u candidates=%u opened=%u reopened=%u accepted=%u\n",
+                     eligible, candidates, opened, reopened, accepted);
+    else printf("Native landing password records verified: %u\n", eligible);
     SDL_StopTextInput(captive_native_window);
     captive_password_pending_record = -1;
     memset(&captive_password_dialog, 0, sizeof(captive_password_dialog));
