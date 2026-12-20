@@ -26,4 +26,6 @@ bool captive_password_dialog_open(CaptivePasswordDialog *dialog,
     uint16_t mission_word);
 CaptivePasswordDialogResult captive_password_dialog_key(CaptivePasswordDialog *dialog,
     uint8_t key, uint16_t current_width);
+/* Return the edit key for a visible dialog button, or zero outside it. */
+uint8_t captive_password_dialog_button_at(int x, int y, int width, int height);
 #endif

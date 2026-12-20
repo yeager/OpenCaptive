@@ -1,5 +1,14 @@
 #include "captive_password_dialog.h"
 
+uint8_t captive_password_dialog_button_at(int x, int y, int width, int height) {
+    if (width < 220 || height < 90) return 0u;
+    int left = (width - 220) / 2, top = (height - 76) / 2;
+    if (y < top + 49 || y >= top + 70) return 0u;
+    if (x >= left + 10 && x < left + 105) return 2u;
+    if (x >= left + 115 && x < left + 210) return 27u;
+    return 0u;
+}
+
 bool captive_password_dialog_open(CaptivePasswordDialog *dialog,
     const CaptiveLandingEventState *event, const CaptivePasswordTables *tables,
     uint16_t mission_word) {

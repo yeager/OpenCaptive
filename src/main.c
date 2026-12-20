@@ -12282,12 +12282,6 @@ static uint8_t captive_password_edit_key(SDL_Keycode key) {
     return input;
 }
 
-static void captive_password_handle_key(SDL_Keycode key) {
-    uint8_t input = captive_password_edit_key(key);
-    (void)captive_password_dialog_key(&captive_password_dialog, input,
-        (uint16_t)(captive_password_dialog.entry.length * 6u));
-}
-
 /* Password fragments use the original uppercase Latin alphabet. SDL supplies
  * the characters produced by the active keyboard layout. */
 static void captive_password_handle_text(const char *text, ReplaySystem *recording,
@@ -12335,7 +12329,15 @@ static void captive_password_render(uint32_t *fb, int w, int h) {
                 ? 0xFF00CC66u : 0xFF001108u;
     draw_centered(fb, w, h, top + 8, _("ENTER PASSWORD"), 0xFF00FF66u, 1);
     draw_centered(fb, w, h, top + 28, captive_password_dialog.entry.text, 0xFFFFFFFFu, 1);
-    draw_centered(fb, w, h, top + 54, _("ENTER: CONFIRM  ESC: CANCEL"), 0xFF88CC99u, 1);
+    for (int i = 0; i < 2; ++i) {
+        int x = left + (i ? 115 : 10);
+        for (int y = top + 49; y < top + 70; ++y)
+            for (int col = x; col < x + 95; ++col)
+                fb[y * w + col] = (y == top + 49 || y == top + 69 ||
+                    col == x || col == x + 94) ? 0xFF00CC66u : 0xFF00331Au;
+        const char *label = i ? _("CANCEL") : _("CONFIRM");
+        draw_simple_text(fb, w, h, x + 8, top + 56, label, 0xFF88CC99u, 1);
+    }
 }
 
 static void captive_draw_native_route_hint(uint32_t *fb) {
@@ -18059,13 +18061,26 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Could not open diagnostic password dialog\n");
                     running = false; exit_status = 1; break;
                 }
-                const SDL_Keycode keys[] = {SDLK_RETURN};
-                pushed = captive_flow_push_text("X") && captive_flow_push_keys(keys, 1u);
+                pushed = captive_flow_push_text("X") &&
+                    captive_flow_push_canvas_click(&renderer, 100.0f, 130.0f);
                 if (pushed) captive_flow_check_stage = 166u;
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 166u) {
                 if (captive_password_dialog.result != CAPTIVE_DIALOG_REJECTED ||
                     captive_password_dialog.event.event != 0u) {
                     fprintf(stderr, "Native password rejection failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                CaptiveLandingEventState event = {.position = 99u, .records = {42u, 99u}};
+                if (!captive_native_password_open(renderer.window, &gs, &event, 123u) ||
+                    !captive_flow_push_canvas_click(&renderer, 215.0f, 122.0f)) {
+                    fprintf(stderr, "Could not test password button cancellation\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_check_stage = 170u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 170u) {
+                if (captive_password_dialog.result != CAPTIVE_DIALOG_CANCELLED ||
+                    captive_password_dialog.event.event != 0u) {
+                    fprintf(stderr, "Native password button cancellation failed\n");
                     running = false; exit_status = 1; break;
                 }
                 CaptiveLandingEventState event = {.position = 99u, .records = {42u, 99u}};
@@ -18098,8 +18113,8 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Could not prepare diagnostic password\n");
                     running = false; exit_status = 1; break;
                 }
-                const SDL_Keycode keys[] = {SDLK_RETURN};
-                pushed = captive_flow_push_text(password) && captive_flow_push_keys(keys, 1u);
+                pushed = captive_flow_push_text(password) &&
+                    captive_flow_push_canvas_click(&renderer, 100.0f, 122.0f);
                 if (pushed) captive_flow_check_stage = 167u;
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 167u) {
                 if (captive_password_dialog.result != CAPTIVE_DIALOG_ACCEPTED ||
@@ -19144,12 +19159,22 @@ int main(int argc, char *argv[]) {
                 if (event.type == SDL_EVENT_TEXT_INPUT)
                     captive_password_handle_text(event.text.text,
                         custom.replay_record ? &replay : NULL, gs.tick);
-                else if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
-                    uint8_t key = captive_password_edit_key(event.key.key);
+                else {
+                    uint8_t key = 0u;
+                    if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat)
+                        key = captive_password_edit_key(event.key.key);
+                    else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                             event.button.button == SDL_BUTTON_LEFT) {
+                        float x, y;
+                        if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y))
+                            key = captive_password_dialog_button_at((int)x, (int)y,
+                                CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                    }
                     if (key && custom.replay_record)
                         replay_record_input(&replay, gs.tick, CAPTIVE_REPLAY_PASSWORD_KEY, key);
-                    captive_password_handle_key(event.key.key);
-                    if (captive_password_dialog.result != CAPTIVE_DIALOG_OPEN) {
+                    if (key) (void)captive_password_dialog_key(&captive_password_dialog, key,
+                        (uint16_t)(captive_password_dialog.entry.length * 6u));
+                    if (key && captive_password_dialog.result != CAPTIVE_DIALOG_OPEN) {
                         SDL_StopTextInput(renderer.window);
                         captive_finish_landing_password(&gs);
                     }

@@ -44,6 +44,13 @@ int main(void) {
     assert(!captive_landing_event_submit(&event, &tables, 123, &entry, CAPTIVE_PASSWORD_EDITING));
     assert(captive_landing_event_submit(&event, &tables, 123, &entry, CAPTIVE_PASSWORD_SUBMITTED));
     assert(event.records[0] == 42 && event.records[1] == 65535 && event.event == 0x5b);
+    assert(captive_password_dialog_button_at(60, 111, 320, 200) == 2);
+    assert(captive_password_dialog_button_at(154, 131, 320, 200) == 2);
+    assert(captive_password_dialog_button_at(155, 122, 320, 200) == 0);
+    assert(captive_password_dialog_button_at(165, 111, 320, 200) == 27);
+    assert(captive_password_dialog_button_at(260, 122, 320, 200) == 0);
+    assert(captive_password_dialog_button_at(100, 132, 320, 200) == 0);
+    assert(captive_password_dialog_button_at(100, 122, 219, 200) == 0);
     CaptivePasswordDialog dialog = {0};
     event = (CaptiveLandingEventState){.position = 99, .records = {42, 99}};
     assert(captive_password_dialog_open(&dialog, &event, &tables, 123));
