@@ -3,6 +3,34 @@
 #include <stdint.h>
 #include <string.h>
 
+static void test_probe_inventory_drop(void) {
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    gs.droids[0].items[2] = ITEM_ID_PLANET_PROBE;
+    gs.droids[1].items[4] = ITEM_ID_DROID_CHIP;
+    DroidUIState ui;
+    ItemDatabase db;
+    item_db_init(&db);
+    droid_ui_init(&ui, 0);
+    ui.ui_mode = DROID_UI_INVENTORY;
+    ui.cursor = 2;
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(droid_ui_inventory_slot_at(164, 47) == 0);
+    assert(droid_ui_inventory_slot_at(295, 146) == 9);
+    assert(droid_ui_inventory_slot_at(296, 146) == -1);
+    assert(droid_ui_inventory_slot_at(164, 147) == -1);
+    assert(!droid_ui_drop_probe(&ui, &gs, 2));
+    assert(!droid_ui_drop_probe(&ui, &gs, -1));
+    droid_ui_select_droid(&ui, 1);
+    assert(!droid_ui_drop_probe(&ui, &gs, 4));
+    assert(gs.droids[0].items[2] == ITEM_ID_PLANET_PROBE);
+    assert(droid_ui_drop_probe(&ui, &gs, 9));
+    assert(gs.droids[0].items[2] == 0 && gs.droids[1].items[9] == ITEM_ID_PLANET_PROBE);
+    assert(ui.probe_droid == -1 && ui.probe_slot == -1);
+    assert(!droid_ui_drop_probe(&ui, &gs, 8));
+}
+
 static void test_inactive_ui_cannot_mutate_state(void) {
     DroidUIState ui;
     static GameState gs;
@@ -402,6 +430,7 @@ static void test_captive_probe_mouse_targets(void) {
 }
 
 int main(void) {
+    test_probe_inventory_drop();
     test_captive_probe_mouse_targets();
     test_captive_party_slots();
     test_captive_probe_transfer();

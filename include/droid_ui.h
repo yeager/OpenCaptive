@@ -32,6 +32,10 @@ bool droid_ui_take_probe_for_holomap(DroidUIState *ui, const GameState *gs,
 /* The native inventory's Holomap command is also a mouse drop target. */
 bool droid_ui_probe_holomap_target_at(int x, int y);
 int droid_ui_probe_slot_at(const DroidUIState *ui, const GameState *gs, int x, int y);
+/* Return the inventory row under the pointer, including empty slots. */
+int droid_ui_inventory_slot_at(int x, int y);
+/* Move a pending probe to an empty inventory slot on the selected droid. */
+bool droid_ui_drop_probe(DroidUIState *ui, GameState *gs, int slot);
 void droid_recalc_weapon_damage(Droid *d, const ItemDatabase *db);
 void droid_ui_render(const DroidUIState *ui, const GameState *gs,
                      const ItemDatabase *db, uint32_t *pixels, int width, int height);

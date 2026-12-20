@@ -1553,6 +1553,11 @@ until the destination is accepted. On the Holamap, P selects a carried probe
 and Tab cycles through available probes before the map click launches it.
 Acquisition from an authentic base computer remains unverified.
 
+A probe can also be dragged to an empty inventory slot. Dropping on an
+occupied slot leaves the probe in place. The pending selection survives a
+droid tab change, so the destination can belong to another droid. The unit
+test covers the transfer and rejected drops.
+
 The native launch now removes the carried probe without temporarily setting
 the discovery bit. The bit is applied when the flight finishes. The immediate
 discovery helper remains available to diagnostic route checks. Unit tests

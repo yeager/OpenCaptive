@@ -135,14 +135,33 @@ bool droid_ui_probe_holomap_target_at(int x, int y) {
     return x >= 28 && x < 82 && y >= 177 && y < 186;
 }
 
+int droid_ui_inventory_slot_at(int x, int y) {
+    if (x < 164 || x >= 296 || y < 47 || y >= 148) return -1;
+    int slot = (y - 47) / 10;
+    return slot < 10 ? slot : -1;
+}
+
 int droid_ui_probe_slot_at(const DroidUIState *ui, const GameState *gs, int x, int y) {
     if (!ui || !gs || !ui->active || ui->entering_name ||
-        gs->game_type != GAME_CAPTIVE || ui->droid_idx < 0 || ui->droid_idx >= 4 ||
-        x < 164 || x >= 296 || y < 47 || y >= 148) return -1;
-    int slot = (y - 47) / 10;
-    if (slot >= 10 || gs->droids[ui->droid_idx].items[slot] != ITEM_ID_PLANET_PROBE)
+        gs->game_type != GAME_CAPTIVE || ui->droid_idx < 0 || ui->droid_idx >= 4) return -1;
+    int slot = droid_ui_inventory_slot_at(x, y);
+    if (slot < 0 || gs->droids[ui->droid_idx].items[slot] != ITEM_ID_PLANET_PROBE)
         return -1;
     return slot;
+}
+
+bool droid_ui_drop_probe(DroidUIState *ui, GameState *gs, int slot) {
+    if (!ui || !gs || !ui->active || ui->entering_name || gs->game_type != GAME_CAPTIVE ||
+        ui->ui_mode != DROID_UI_INVENTORY || ui->droid_idx < 0 || ui->droid_idx >= 4 ||
+        ui->probe_droid < 0 || ui->probe_droid >= 4 || ui->probe_slot < 0 ||
+        ui->probe_slot >= 10 || slot < 0 || slot >= 10) return false;
+    uint8_t *source = &gs->droids[ui->probe_droid].items[ui->probe_slot];
+    uint8_t *target = &gs->droids[ui->droid_idx].items[slot];
+    if (*source != ITEM_ID_PLANET_PROBE || *target != 0) return false;
+    *target = *source;
+    *source = 0;
+    droid_ui_cancel_probe(ui);
+    return true;
 }
 
 int droid_ui_party_slot_at(int x, int y) {
@@ -415,11 +434,7 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
                 if (ui->ui_mode != DROID_UI_INVENTORY) return false;
                 if (ui->probe_droid == ui->droid_idx && ui->probe_slot == ui->cursor)
                     return droid_ui_cancel_probe(ui);
-                if (d->items[ui->cursor] != 0) return false;
-                d->items[ui->cursor] = ITEM_ID_PLANET_PROBE;
-                gs->droids[ui->probe_droid].items[ui->probe_slot] = 0;
-                droid_ui_cancel_probe(ui);
-                return true;
+                return droid_ui_drop_probe(ui, gs, ui->cursor);
             }
             if (gs->game_type == GAME_CAPTIVE && ui->ui_mode == DROID_UI_INVENTORY &&
                 d->items[ui->cursor] == ITEM_ID_PLANET_PROBE) {

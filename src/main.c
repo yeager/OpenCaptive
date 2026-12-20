@@ -21199,9 +21199,14 @@ int main(int argc, char *argv[]) {
                         event.button.button == SDL_BUTTON_LEFT && native_probe_dragging) {
                         float cx, cy;
                         native_probe_dragging = false;
-                        if (window_to_canvas(&renderer, event.button.x, event.button.y, &cx, &cy) &&
-                            droid_ui_probe_holomap_target_at((int)cx, (int)cy))
-                            (void)captive_open_probe_holomap(&gs, &droid_ui);
+                        if (window_to_canvas(&renderer, event.button.x, event.button.y, &cx, &cy)) {
+                            if (droid_ui_probe_holomap_target_at((int)cx, (int)cy)) {
+                                (void)captive_open_probe_holomap(&gs, &droid_ui);
+                            } else {
+                                int slot = droid_ui_inventory_slot_at((int)cx, (int)cy);
+                                (void)droid_ui_drop_probe(&droid_ui, &gs, slot);
+                            }
+                        }
                         break;
                     }
                     if (gs.game_type == GAME_CAPTIVE &&
