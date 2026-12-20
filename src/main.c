@@ -14951,6 +14951,9 @@ int main(int argc, char *argv[]) {
     int native_droid_drag_slot = -1;
     bool native_probe_dragging = false;
     bool native_navigation_minimized = false;
+    bool captive_flow_lifecycle_suspended = false;
+    uint64_t captive_flow_lifecycle_ms = 0u;
+    uint32_t captive_flow_lifecycle_tick = 0u;
     uint64_t native_probe_focus_check_ms = 0u;
     CaptiveNavigationReveal native_probe_focus_before = {0};
     float native_mouse_turn_remainder = 0.0f;
@@ -14986,6 +14989,25 @@ int main(int argc, char *argv[]) {
             }
         }
         if (lifecycle & CAPTIVE_APP_BACKGROUND) {
+            if (captive_native_flow_check_requested && captive_flow_check_stage == 239u) {
+                if (!captive_flow_lifecycle_suspended) {
+                    captive_flow_lifecycle_suspended = true;
+                    captive_flow_lifecycle_ms = frame_started;
+                    captive_flow_lifecycle_tick = gs.tick;
+                }
+                if (gs.tick != captive_flow_lifecycle_tick || gs.mode != STATE_PAUSE || !gs.paused) {
+                    fprintf(stderr, "Native dungeon advanced during app suspension\n");
+                    running = false; exit_status = 1; break;
+                }
+                if (frame_started - captive_flow_lifecycle_ms >= 250u) {
+                    SDL_Event foreground = {0};
+                    foreground.type = SDL_EVENT_DID_ENTER_FOREGROUND;
+                    if (!SDL_PushEvent(&foreground)) {
+                        running = false; exit_status = 1; break;
+                    }
+                    captive_flow_lifecycle_suspended = false;
+                }
+            }
             /* Pump lifecycle events while suspended, discarding stale input. */
             SDL_Event suspended_event;
             while (SDL_PollEvent(&suspended_event))
@@ -17261,9 +17283,7 @@ int main(int argc, char *argv[]) {
                 }
                 SDL_Event lost = {0};
                 lost.type = SDL_EVENT_WILL_ENTER_BACKGROUND;
-                SDL_Event foreground = {0};
-                foreground.type = SDL_EVENT_DID_ENTER_FOREGROUND;
-                pushed = SDL_PushEvent(&lost) && SDL_PushEvent(&foreground);
+                pushed = SDL_PushEvent(&lost);
                 if (pushed) captive_flow_check_stage = 239u;
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 239u) {
                 if (gs.mode != STATE_PAUSE || !gs.paused || runtime_popup.open) {
