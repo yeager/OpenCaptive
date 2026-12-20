@@ -216,11 +216,16 @@ def main():
                                   position, phase_out, countdown))
     # Execute the caller as well. CAPPO's facing order is north, west,
     # south, east. 6F53 selects the adjacent cell through 2AAD and 2A8B.
+    target_for = c.CDLL(str(args.native_library.resolve())).captive_navigation_return_target
+    target_for.argtypes = [c.c_int, c.c_int, c.c_uint, c.POINTER(c.c_uint16)]
+    target_for.restype = c.c_bool
     selection_cases = 0
     for direction, (dx, dy) in enumerate(((0, -1), (-1, 0), (0, 1), (1, 0))):
         x, y = 20 + direction, 12
-        target = ((y + dy) << 8) | (x + dx)
-        offset = (y + dy) * 64 + x + dx
+        native_target = c.c_uint16()
+        assert target_for(x, y, (-direction) & 3, c.byref(native_target))
+        target = native_target.value
+        offset = (target >> 8) * 64 + (target & 255)
         for cell in range(256):
             clock = Clock(7, 88)
             accepted = start(c.byref(clock), 3, 0x1b, 82, 93, cell)
@@ -241,8 +246,34 @@ def main():
                 raise AssertionError(("return selection", direction, cell, selected, target,
                                       accepted, dispatch_boundary, position, phase_out, countdown))
             selection_cases += 1
+    # The original rejects a selected coordinate outside the 64 by 32 map.
+    edge_cases = 0
+    for x, y in ((0, 0), (63, 0), (0, 31), (63, 31), (0, 12), (63, 12),
+                 (20, 0), (20, 31)):
+        for direction, (dx, dy) in enumerate(((0, -1), (-1, 0), (0, 1), (1, 0))):
+            tx, ty = x + dx, y + dy
+            in_bounds = 0 <= tx < 64 and 0 <= ty < 32
+            native_target = c.c_uint16()
+            if target_for(x, y, (-direction) & 3, c.byref(native_target)) != in_bounds:
+                raise AssertionError(("native return target edge", x, y, direction))
+            if in_bounds and native_target.value != ((ty << 8) | tx):
+                raise AssertionError(("native return target position", x, y, direction))
+            if in_bounds:
+                cpu.mem_write(0x37cb3 + ty * 64 + tx, bytes([0x28]))
+            cpu.mem_write(0x31321, bytes([0]))
+            cpu.mem_write(0x35e80, struct.pack("<HHH", x, y, direction))
+            cpu.mem_write(0x38cfd, struct.pack("<H", 3))
+            cpu.mem_write(0x392cf, bytes([0x1b]))
+            cpu.mem_write(0x392fa, struct.pack("<HH", 82, 93))
+            cpu.mem_write(0x3931a, struct.pack("<HHH", 0x4321, 88, 7))
+            cpu.reg_write(UC_X86_REG_SP, 0xfffe)
+            dispatch_boundary.clear()
+            cpu.emu_start(0x16f53, 0, count=150)
+            if len(dispatch_boundary) != 1 or (dispatch_boundary == [0x17157]) != in_bounds:
+                raise AssertionError(("return selection edge", x, y, direction, dispatch_boundary))
+            edge_cases += 1
     print(f"CAPPO return clock cases={len(cases)}, entry maps=100, map steps={checked}, "
-          f"view cells=256, dispatch cases={len(dispatch_cases)}, selection cases={selection_cases}, differences=0")
+          f"view cells=256, dispatch cases={len(dispatch_cases)}, selection cases={selection_cases}, edge cases={edge_cases}, differences=0")
 
 
 if __name__ == "__main__":

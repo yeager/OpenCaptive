@@ -1084,6 +1084,24 @@ static void test_failed_flight_update_preserves_checkpoint(void) {
     assert(flight.orbit_leg_active && flight.orbit_angle == 2u);
 }
 
+static void test_return_target(void) {
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    uint16_t pos = 0x1234u;
+    assert(!captive_navigation_return_target(0, 0, 4u, &pos));
+    assert(!captive_navigation_return_target(-1, 0, 0u, &pos));
+    assert(!captive_navigation_return_target(0, 32, 0u, &pos));
+    assert(!captive_navigation_return_target(0, 0, 0u, NULL));
+    assert(pos == 0x1234u);
+    for (int y = 0; y < 32; ++y) for (int x = 0; x < 64; ++x)
+        for (unsigned d = 0u; d < 4u; ++d) {
+            int tx = x + dx[d], ty = y + dy[d];
+            bool valid = tx >= 0 && tx < 64 && ty >= 0 && ty < 32;
+            pos = 0xffffu;
+            assert(captive_navigation_return_target(x, y, d, &pos) == valid);
+            assert(pos == (valid ? (uint16_t)((ty << 8) | tx) : 0xffffu));
+        }
+}
+
 static void test_return_clock(void) {
     CaptiveNavigationReturnClock clock = {1u, 1u};
     uint16_t frame = 99u;
@@ -1235,6 +1253,7 @@ int main(int argc, char **argv) {
     test_return_entry_map();
     test_return_view_open();
     test_camera_step();
+    test_return_target();
     test_return_clock();
     test_failed_flight_update_preserves_checkpoint();
     test_wheel_zoom_steps();

@@ -2467,21 +2467,21 @@ static bool captive_native_landing_orbit_available(const GameState *gs) {
 /* Translate the left-click in CAPPO's command area into its 1B command.
  * The selected map cell is the cell directly ahead of the party. */
 static bool captive_native_start_carving(GameState *gs, int canvas_x, int canvas_y) {
-    static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
     if (!gs || captive_live_session_active || gs->game_type != GAME_CAPTIVE ||
         gs->mode != STATE_GAME || gs->paused || !gs->captive_runtime_active ||
         gs->num_levels != 1 || gs->current_level != 0 || gs->captive_gm_cx != 0u ||
         gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST)
         return false;
-    int x = gs->party_x + dx[gs->party_dir], y = gs->party_y + dy[gs->party_dir];
-    if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return false;
-    const MapCell *cell = &gs->levels[0].cells[y][x];
+    uint16_t position;
+    if (!captive_navigation_return_target(gs->party_x, gs->party_y,
+                                           (unsigned)gs->party_dir, &position)) return false;
+    const MapCell *cell = &gs->levels[0].cells[position >> 8u][position & 0xffu];
     if (!captive_navigation_return_start(&gs->captive_runtime.return_clock, 3u, 0x1bu,
                                          canvas_x, canvas_y, cell->captive_code)) return false;
     /* A new animation supersedes the camera frame from the previous return.
      * Keeping it would make the phase-1 runtime invalid for saving. */
     gs->captive_runtime.camera_preview = false;
-    gs->captive_runtime.return_position = (uint16_t)((y << 8) | x);
+    gs->captive_runtime.return_position = position;
     return true;
 }
 

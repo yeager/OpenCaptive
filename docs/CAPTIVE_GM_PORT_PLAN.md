@@ -3277,3 +3277,8 @@ parity remains unverified.
 Run the verifier with a local DOS archive or CAPPO executable and a shared
 library built from `src/engine/captive_navigation.c`. Keep both the original
 executable and any extracted assets outside the repository.
+
+The native adjacent-cell calculation is now shared by the live click handler
+and the local oracle. Its unit test covers every map coordinate and facing,
+including out-of-bounds inputs. The oracle also checks 32 edge selections
+against CAPPO. Rejected selections leave the output position unchanged.

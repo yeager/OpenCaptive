@@ -188,6 +188,11 @@ CaptiveNavigationReturnTick captive_navigation_return_tick(
 bool captive_navigation_return_start(CaptiveNavigationReturnClock *clock,
     uint16_t phase, uint8_t command, int canvas_x, int canvas_y, uint8_t cell);
 
+/* Resolve the adjacent cell in native facing order (north, east, south, west).
+ * The packed position uses the low byte for X and high byte for Y. */
+bool captive_navigation_return_target(int party_x, int party_y, unsigned facing,
+                                       uint16_t *position);
+
 /* Apply the raw map changes at the return-entry boundary (462E..4687).
  * Rendering remains the caller's responsibility. The map is 64 by 32 bytes. */
 bool captive_navigation_return_entry_map(uint8_t *map, size_t size, uint16_t target);

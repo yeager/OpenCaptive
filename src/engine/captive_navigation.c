@@ -300,6 +300,17 @@ CaptiveNavigationReturnTick captive_navigation_return_tick(
     }
 }
 
+bool captive_navigation_return_target(int party_x, int party_y, unsigned facing,
+                                       uint16_t *position) {
+    static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+    if (!position || facing >= 4u || party_x < 0 || party_x >= 64 ||
+        party_y < 0 || party_y >= 32) return false;
+    int x = party_x + dx[facing], y = party_y + dy[facing];
+    if (x < 0 || x >= 64 || y < 0 || y >= 32) return false;
+    *position = (uint16_t)((y << 8) | x);
+    return true;
+}
+
 bool captive_navigation_return_start(CaptiveNavigationReturnClock *clock,
     uint16_t phase, uint8_t command, int canvas_x, int canvas_y, uint8_t cell) {
     if (!clock || phase != 3u || command != 0x1bu ||
