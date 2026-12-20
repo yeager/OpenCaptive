@@ -20080,19 +20080,17 @@ int main(int argc, char *argv[]) {
                     continue;
                 }
                 if (event.type == SDL_EVENT_KEY_DOWN) {
+                    CaptiveNavigationAction pan = captive_native_pan_key(event.key.key);
+                    if (pan != CAPTIVE_NAV_ACTION_NONE) {
+                        if (captive_native_control_press_allowed(event.key.repeat,
+                                native_wait_for_key_release, native_navigation_focus_lost,
+                                native_navigation_minimized)) {
+                            holamap_apply_navigation_action(&captive_holamap, pan);
+                            native_pan_keyboard_next_ms = SDL_GetTicks() + 75u;
+                        }
+                        continue;
+                    }
                     switch (event.key.key) {
-                        case SDLK_UP: case SDLK_W: case SDLK_KP_8:
-                            holamap_apply_navigation_action(&captive_holamap, CAPTIVE_NAV_ACTION_UP);
-                            break;
-                        case SDLK_DOWN: case SDLK_S: case SDLK_KP_2:
-                            holamap_apply_navigation_action(&captive_holamap, CAPTIVE_NAV_ACTION_DOWN);
-                            break;
-                        case SDLK_LEFT: case SDLK_A: case SDLK_KP_4:
-                            holamap_apply_navigation_action(&captive_holamap, CAPTIVE_NAV_ACTION_LEFT);
-                            break;
-                        case SDLK_RIGHT: case SDLK_D: case SDLK_KP_6:
-                            holamap_apply_navigation_action(&captive_holamap, CAPTIVE_NAV_ACTION_RIGHT);
-                            break;
                         case SDLK_EQUALS: case SDLK_PLUS: case SDLK_KP_3:
                             holamap_zoom_in(&captive_holamap);
                             break;
@@ -20140,16 +20138,29 @@ int main(int argc, char *argv[]) {
                             captive_drop_selected_probe(&gs, (int)x, (int)y);
                         else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
                             CaptiveNavigationAction action;
-                            if (captive_navigation_mouse_action(&renderer, &event.button, &action) &&
-                                (action == CAPTIVE_NAV_ACTION_UP || action == CAPTIVE_NAV_ACTION_DOWN ||
-                                 action == CAPTIVE_NAV_ACTION_LEFT || action == CAPTIVE_NAV_ACTION_RIGHT ||
-                                 action == CAPTIVE_NAV_ACTION_ZOOM_IN || action == CAPTIVE_NAV_ACTION_ZOOM_OUT ||
-                                 action == CAPTIVE_NAV_ACTION_PYRAMID))
-                                (void)captive_holamap_mouse_move(&renderer, &event.button,
-                                                               &captive_holamap, &gs);
+                            if (captive_navigation_mouse_action(&renderer, &event.button, &action)) {
+                                bool direction = action == CAPTIVE_NAV_ACTION_UP ||
+                                    action == CAPTIVE_NAV_ACTION_DOWN ||
+                                    action == CAPTIVE_NAV_ACTION_LEFT ||
+                                    action == CAPTIVE_NAV_ACTION_RIGHT;
+                                if (direction || action == CAPTIVE_NAV_ACTION_ZOOM_IN ||
+                                    action == CAPTIVE_NAV_ACTION_ZOOM_OUT ||
+                                    action == CAPTIVE_NAV_ACTION_PYRAMID) {
+                                    (void)captive_holamap_mouse_move(&renderer, &event.button,
+                                                                   &captive_holamap, &gs);
+                                    if (direction) {
+                                        native_pan_held = action;
+                                        native_pan_mode = gs.mode;
+                                        native_pan_next_ms = SDL_GetTicks() + 300u;
+                                    }
+                                }
+                            }
                         }
                     }
-                    if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) captive_probe_dragging = false;
+                    if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+                        captive_probe_dragging = false;
+                        native_pan_held = CAPTIVE_NAV_ACTION_NONE;
+                    }
                 }
                 continue;
             }

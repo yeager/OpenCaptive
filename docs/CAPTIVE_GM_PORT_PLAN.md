@@ -3465,3 +3465,8 @@ as the ship Holamap. Orbit and LAND remain unavailable while the dungeon is
 retained. Tab cycles carried probes in displayed party order, and P toggles
 the selection. The flow check clicks the zoom control and compares the view
 with a direct native zoom.
+
+Directional buttons in the dungeon probe map repeat while held, using the
+same 300 ms initial delay and 75 ms repeat interval as the ship map. Keyboard
+panning uses the native key-release gate and repeat cadence. Releasing the
+button, leaving its control area or changing modes stops held panning.
