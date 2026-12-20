@@ -12531,6 +12531,11 @@ static bool captive_touch_droids_at(float x, float y) {
     return x >= 160.0f && x < 222.0f && y >= 0.0f && y < 22.0f;
 }
 
+/* The center of the dungeon pad uses the same interaction as Enter. */
+static bool captive_touch_interact_at(float x, float y) {
+    return x >= 213.0f && x < 240.0f && y >= 85.0f && y < 103.0f;
+}
+
 static void captive_draw_touch_panel_button(uint32_t *fb, int x, int width,
                                             const char *label) {
     draw_rect(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
@@ -12594,6 +12599,12 @@ static void captive_draw_touch_pause(uint32_t *fb) {
 }
 
 static void captive_draw_touch_dungeon_controls(uint32_t *fb) {
+    draw_rect(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+              213, 85, 27, 18, 0xFF8899AAu);
+    draw_rect(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+              214, 86, 25, 16, 0xFF182430u);
+    draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                     218, 90, _("USE"), 0xFFFFFFFFu, 1);
     static const struct { int x, y; const char *label; } buttons[] = {
         {193, 65, "7"}, {218, 65, "8"}, {242, 65, "9"},
         {193, 85, "4"}, {242, 85, "6"}, {218, 105, "2"}
@@ -15160,6 +15171,10 @@ int main(int argc, char *argv[]) {
     unsigned captive_flow_check_stage = 0;
     bool captive_flow_touch_checked = false;
     bool captive_flow_touch_panel_checked = false;
+    bool captive_flow_touch_use_checked = false;
+    static Droid captive_flow_saved_droids[4];
+    int captive_flow_saved_selected = 0, captive_flow_item_x = 0, captive_flow_item_y = 0;
+    uint8_t captive_flow_saved_item = 0u;
     int captive_flow_touch_direction = 0;
     bool captive_flow_touch_map_before = false;
     uint8_t captive_flow_saved_probe_slot = 0u;
@@ -15343,6 +15358,33 @@ int main(int argc, char *argv[]) {
             }
             bool pushed = true;
             if (!captive_continue_check_requested && captive_touch_pause_enabled() &&
+                !captive_flow_touch_use_checked && captive_flow_check_stage == 3u &&
+                gs.mode == STATE_GAME && captive_native_dungeon_present(&gs)) {
+                memcpy(captive_flow_saved_droids, gs.droids, sizeof(gs.droids));
+                captive_flow_saved_selected = gs.selected_droid;
+                captive_flow_item_x = gs.party_x;
+                captive_flow_item_y = gs.party_y;
+                MapCell *cell = &gs.levels[gs.current_level].cells[gs.party_y][gs.party_x];
+                captive_flow_saved_item = cell->item_id;
+                cell->item_id = ITEM_ID_PLANET_PROBE;
+                gs.selected_droid = 0;
+                gs.droids[0].hp_max = gs.droids[0].hp = 10;
+                memset(gs.droids[0].items, 0, sizeof(gs.droids[0].items));
+                pushed = captive_flow_push_canvas_click(&renderer, 226.0f, 94.0f);
+                if (pushed) captive_flow_check_stage = 328u;
+            } else if (!captive_continue_check_requested && captive_flow_check_stage == 328u &&
+                       gs.mode == STATE_GAME) {
+                MapCell *cell = &gs.levels[gs.current_level].cells[captive_flow_item_y][captive_flow_item_x];
+                bool used = gs.party_x == captive_flow_item_x && gs.party_y == captive_flow_item_y &&
+                    !cell->item_id && gs.droids[0].items[0] == ITEM_ID_PLANET_PROBE;
+                cell->item_id = captive_flow_saved_item;
+                memcpy(gs.droids, captive_flow_saved_droids, sizeof(gs.droids));
+                gs.selected_droid = captive_flow_saved_selected;
+                if (!used) { running = false; exit_status = 1; break; }
+                captive_flow_touch_use_checked = true;
+                captive_flow_check_stage = 3u;
+                printf("Native touch interaction and pickup verified\n");
+            } else if (!captive_continue_check_requested && captive_touch_pause_enabled() &&
                 !captive_flow_touch_panel_checked && captive_flow_check_stage == 3u &&
                 gs.mode == STATE_GAME && captive_native_dungeon_present(&gs)) {
                 pushed = captive_flow_push_canvas_click(&renderer, 190.0f, 11.0f);
@@ -19712,9 +19754,10 @@ int main(int argc, char *argv[]) {
                 float x, y;
                 if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y) &&
                     (captive_touch_pause_at(x, y) || captive_touch_map_at(x, y) ||
-                     captive_touch_droids_at(x, y))) {
+                     captive_touch_droids_at(x, y) || captive_touch_interact_at(x, y))) {
                     SDL_Keycode key = captive_touch_pause_at(x, y) ? SDLK_ESCAPE :
-                        captive_touch_map_at(x, y) ? SDLK_M : SDLK_I;
+                        captive_touch_map_at(x, y) ? SDLK_M :
+                        captive_touch_interact_at(x, y) ? SDLK_RETURN : SDLK_I;
                     memset(&event, 0, sizeof(event));
                     event.type = SDL_EVENT_KEY_DOWN;
                     event.key.key = key;

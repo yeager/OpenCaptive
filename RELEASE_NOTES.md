@@ -1,5 +1,18 @@
 # OpenCaptive Release Notes
 
+## v1.1.281 (2026-12-20)
+
+### Added
+
+- Add a touch interaction button to the dungeon direction pad for actions such as picking up items.
+- Verify touch pickup in the local native flow test.
+
+### Known limitations
+
+- Natural return from every generated landing remains unverified. Some routes require pause recovery.
+- Original game media must be supplied locally and is excluded from release packages.
+
+
 ## v1.1.280 (2026-12-20)
 
 ### Added

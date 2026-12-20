@@ -241,6 +241,10 @@ def main():
                     print("Native touch pause and resume was not verified")
                     return 1
                 if (name == "native flow" and option == "--captive-flow-check" and
+                        "Native touch interaction and pickup verified" not in result.stdout):
+                    print("Native touch interaction was not verified")
+                    return 1
+                if (name == "native flow" and option == "--captive-flow-check" and
                         "Native touch droid panel and return verified" not in result.stdout):
                     print("Native touch droid panel and return was not verified")
                     return 1
