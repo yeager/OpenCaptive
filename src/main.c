@@ -5383,7 +5383,7 @@ static void captive_probe_overlay_disk_io(GameState *gs, CreatureList *actors,
 static bool captive_native_drop_probe(GameState *gs, Holamap *map,
                                       unsigned droid, unsigned slot,
                                       int canvas_x, int canvas_y) {
-    uint8_t type, dropped;
+    uint8_t type;
     uint16_t point_index, encoded_index;
     if (!gs || !map || !holamap_contains_map_pixel(canvas_x, canvas_y) ||
         captive_native_reveal.active ||
@@ -5399,10 +5399,8 @@ static bool captive_native_drop_probe(GameState *gs, Holamap *map,
     if (!captive_navigation_commit_discovery(&destination_mask, type)) return false;
     holamap_set_discovery_mask(&candidate, destination_mask);
     candidate.focused_discovery = 0u;
-    uint16_t previous_mask = gs->captive_discovery_mask;
-    if (!game_state_drop_planet_probe(gs, droid, slot, &dropped)) return false;
     /* CAPPO sets the discovery bit at E3D8 when the flight ends. */
-    gs->captive_discovery_mask = previous_mask;
+    if (!game_state_begin_planet_probe(gs, droid, slot, &type)) return false;
     CaptiveNavigationPoint target = map->navigation_points.reserved;
     if (point_index) {
         bool a = point_index <= CAPTIVE_NAVIGATION_POINT_A_COUNT;

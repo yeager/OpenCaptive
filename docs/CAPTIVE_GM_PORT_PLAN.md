@@ -1553,6 +1553,12 @@ until the destination is accepted. On the Holamap, P selects a carried probe
 and Tab cycles through available probes before the map click launches it.
 Acquisition from an authentic base computer remains unverified.
 
+The native launch now removes the carried probe without temporarily setting
+the discovery bit. The bit is applied when the flight finishes. The immediate
+discovery helper remains available to diagnostic route checks. Unit tests
+cover the unchanged mask during launch and rejection of a second launch from
+the emptied slot.
+
 ### Password generation
 
 The native B6D2/B6D6 helper derives the text fragments from four tables read

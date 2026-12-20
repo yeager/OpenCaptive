@@ -355,7 +355,11 @@ bool game_state_captive_setup_pending(const GameState *gs);
 bool game_state_captive_advance_setup(GameState *gs);
 /* True only at or cardinally adjacent to the generated landing marker. */
 bool game_state_captive_near_landing(const GameState *gs);
-/* Drop a carried probe on the space holomap. Returns the revealed marker type. */
+/* Start a probe flight. Consumes the carried probe and returns the destination
+ * type without changing discovery until the flight completes. */
+bool game_state_begin_planet_probe(GameState *gs, unsigned droid, unsigned slot,
+                                   uint8_t *marker_type);
+/* Drop a carried probe and immediately reveal its marker (diagnostic helper). */
 bool game_state_drop_planet_probe(GameState *gs, unsigned droid, unsigned slot,
                                   uint8_t *marker_type);
 /* Find the next carried probe in droid/slot order, wrapping at the end.

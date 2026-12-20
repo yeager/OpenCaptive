@@ -326,8 +326,8 @@ bool game_state_next_planet_probe(const GameState *gs, int *droid, int *slot) {
     return false;
 }
 
-bool game_state_drop_planet_probe(GameState *gs, unsigned droid, unsigned slot,
-                                  uint8_t *marker_type) {
+bool game_state_begin_planet_probe(GameState *gs, unsigned droid, unsigned slot,
+                                   uint8_t *marker_type) {
     uint8_t type;
     if (!gs || !marker_type || gs->game_type != GAME_CAPTIVE ||
         gs->mode != STATE_HOLAMAP || droid >= 4u ||
@@ -335,10 +335,16 @@ bool game_state_drop_planet_probe(GameState *gs, unsigned droid, unsigned slot,
         gs->droids[droid].items[slot] != ITEM_ID_PLANET_PROBE ||
         !captive_navigation_next_discovery(gs->captive_discovery_mask, &type))
         return false;
-    if (!captive_navigation_commit_discovery(&gs->captive_discovery_mask, type)) return false;
     gs->droids[droid].items[slot] = 0u;
     *marker_type = type;
     return true;
+}
+
+bool game_state_drop_planet_probe(GameState *gs, unsigned droid, unsigned slot,
+                                  uint8_t *marker_type) {
+    if (!game_state_begin_planet_probe(gs, droid, slot, marker_type)) return false;
+    /* begin validated the next discovery against this unchanged mask. */
+    return captive_navigation_commit_discovery(&gs->captive_discovery_mask, *marker_type);
 }
 
 bool game_state_captive_near_landing(const GameState *gs) {
