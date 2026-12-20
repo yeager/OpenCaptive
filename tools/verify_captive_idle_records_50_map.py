@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 import subprocess
 
-from verify_captive_gm_map import unpack_lzexe
+from verify_captive_gm_map import read_dos_executable, unpack_lzexe
 
 
 def main():
@@ -16,7 +16,7 @@ def main():
     from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_SS,
                                    UC_X86_REG_SP, UC_X86_REG_SI, UC_X86_REG_IP)
 
-    image = unpack_lzexe(args.cappo.read_bytes())
+    image = unpack_lzexe(read_dos_executable(args.cappo, "CAPPO.EXE"))
     if image[0x5277:0x527A] != bytes.fromhex("8b4c02"):
         raise ValueError("unexpected position updater")
     cases = [(state, flags, cell) for state in (0, 1, 2, 3, 0x1E, 0x32, 0x7F, 0x80, 0x81, 0xFF)
@@ -43,6 +43,7 @@ def main():
         if not done:
             continue
         cpu.mem_write(0x30200, bytes((0x20, 0x10, state, flags)))
+        cpu.mem_write(0x35E95, b"\xaa\xaa")
         cpu.mem_write(cell_address, bytes((cell,)))
         cpu.mem_write(0x9FFFC, b"\x00\x70")
         cpu.reg_write(UC_X86_REG_SP, 0xFFFC)
@@ -52,7 +53,8 @@ def main():
             raise ValueError("countdown reached an unsupported effect")
         actual = bytes(cpu.mem_read(0x30200, 4)) + bytes(cpu.mem_read(cell_address, 1))
         expected = position.to_bytes(2, "little") + bytes((next_state, next_flags, next_cell))
-        if actual != expected:
+        position_word = int.from_bytes(cpu.mem_read(0x35E95, 2), "little")
+        if actual != expected or position_word != 0x1020:
             raise ValueError(f"countdown differs at state={state}, flags={flags}, cell={cell}")
         compared += 1
     print(f"Position countdowns compared={compared}, differences=0")

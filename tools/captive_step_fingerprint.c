@@ -200,6 +200,22 @@ int main(int argc, char **argv) {
                     }
         return 0;
     }
+    if (argc == 2 && !strcmp(argv[1], "--countdown-records-1b")) {
+        static const uint8_t states[] = {0, 1, 2, 3, 4, 0x7f, 0x80, 0x81, 0xff};
+        for (size_t s = 0u; s < sizeof(states); ++s)
+            for (unsigned flags = 0u; flags < 256u; ++flags) {
+                if (!(flags & 0x10u)) continue;
+                for (unsigned marker = 0u; marker < 2u; ++marker) {
+                    CaptiveStepRecord record = {0x1020u, states[s], (uint8_t)flags};
+                    uint16_t position = 0xaaaau;
+                    bool done = captive_step_record_1b_countdown(&record,
+                        (uint8_t)(marker << 7u), &position);
+                    printf("%u %u %u %u\n", (unsigned)done, (unsigned)position,
+                           (unsigned)record.state, (unsigned)record.flags);
+                }
+            }
+        return 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--idle-records-50-map")) {
         unsigned state, flags, cell;
         while (scanf("%u %u %u", &state, &flags, &cell) == 3) {

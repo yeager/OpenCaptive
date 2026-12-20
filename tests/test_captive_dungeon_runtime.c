@@ -318,6 +318,15 @@ static void test_game_state_bridge(void) {
         0u, &step, &actors) == CAPTIVE_BRIDGE_DONE);
     assert(schedule->clock.mode_word == 5u &&
            schedule->clock.latched_word == expected.latched_word);
+    captive_step_records_init(&gs->captive_step_records);
+    gs->captive_step_records.code_50[0] = (CaptiveStepRecord){0x1020u, 3u, 0u};
+    gs->captive_step_records.code_1b[0] = (CaptiveStepRecord){0x1021u, 3u, 0x30u};
+    assert(game_state_captive_runtime_advance_tick(gs, bridge, module, 0x19000u,
+        0u, &step, &actors) == CAPTIVE_BRIDGE_DONE);
+    assert(gs->captive_step_records.code_50[0].state == 2u);
+    assert(gs->captive_step_records.code_1b[0].state == 2u &&
+           gs->captive_step_records.code_1b[0].flags == 0x10u &&
+           gs->captive_runtime.return_position == 0x1021u);
     free(module); free(work); free(bridge); free(gs);
 }
 

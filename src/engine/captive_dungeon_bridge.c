@@ -342,7 +342,6 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_advance_tick(GameState *gs
     }
     if (result == CAPTIVE_BRIDGE_DONE && gs->captive_step_records.valid) {
         for (unsigned i = 0; i < 4u; ++i) {
-            captive_step_record_idle_tick(&gs->captive_step_records.code_1b[i]);
             CaptiveStepRecord *record = &gs->captive_step_records.code_50[i];
             unsigned x = record->position & 255u, y = record->position >> 8u;
             if (x < MAP_WIDTH && y < MAP_HEIGHT && record->flags != 0xFFu &&
@@ -350,7 +349,10 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_advance_tick(GameState *gs
                 MapCell *cell = &gs->levels[0].cells[y][x];
                 uint8_t raw = (uint8_t)((cell->captive_code & 0x7Fu) | (cell->flags & 0x80u));
                 uint8_t before = raw;
-                if (captive_step_record_50_countdown(record, &raw) && raw != before) {
+                uint16_t position = record->position;
+                bool advanced = captive_step_record_50_countdown(record, &raw);
+                if (advanced) gs->captive_runtime.return_position = position;
+                if (advanced && raw != before) {
                     cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) | (raw & 0x7Fu));
                     /* Expiring an opened iris clears bit 4. Keep its panel
                      * identity so it can be opened again after the timer. */
@@ -364,6 +366,17 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_advance_tick(GameState *gs
                     gs->captive_runtime.map_carved = true;
                 }
             } else captive_step_record_50_idle_tick(record);
+        }
+        /* 50A2 visits the 50h bank first, then 50BCh visits the 1Bh bank.
+         * Both can write the shared position at 5E95. */
+        for (unsigned i = 0; i < 4u; ++i) {
+            CaptiveStepRecord *record = &gs->captive_step_records.code_1b[i];
+            unsigned x = record->position & 255u, y = record->position >> 8u;
+            if (x < MAP_WIDTH && y < MAP_HEIGHT && (record->flags & 0x10u)) {
+                uint8_t raw = (uint8_t)(gs->levels[0].cells[y][x].flags & 0x80u);
+                (void)captive_step_record_1b_countdown(record, raw,
+                    &gs->captive_runtime.return_position);
+            } else captive_step_record_idle_tick(record);
         }
     }
     return result;

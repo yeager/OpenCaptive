@@ -4639,3 +4639,16 @@ remains a distinct continuation.
 
 The setup execution oracle accepts `--initial-placement-gate 0|1` with
 `--runtime-helper` to compare the gate after a level handoff.
+
+### Active position-record countdowns
+
+The live tick processes the 50h bank before the 1Bh bank, following
+CAPPO 50A2h and 50BCh. Effect-free countdowns update the shared position
+word at 5E95h in that order. The 1Bh countdown handles states 1 through
+80h, with an unmarked cell required at state 1. Expiration and marked final cells
+remain pending further effect handling.
+
+The optional local `verify_captive_countdown_1b.py CAPPO HELPER` comparison
+checks the supported cases against CAPPO with drawing skipped. The runtime
+test also checks the ordering of writes from both banks. The 50h map oracle
+checks the shared position word as well.

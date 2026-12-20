@@ -55,6 +55,21 @@ static inline void captive_step_record_idle_tick(CaptiveStepRecord *record) {
     if (!(record->flags & 0x20u)) record->state = 0x32u;
 }
 
+/* Effect-free part of 5374's flagged countdown. 5311 also updates the
+ * shared position word. Expiration and a marked final cell need an
+ * external continuation and remain unchanged here. */
+static inline bool captive_step_record_1b_countdown(CaptiveStepRecord *record,
+    uint8_t cell, uint16_t *position) {
+    if (!record || !position || !(record->flags & 0x10u) ||
+        (record->position & 0x0080u) || record->state == 0u ||
+        record->state > 0x80u || (record->state == 1u && (cell & 0x80u)))
+        return false;
+    record->flags &= 0xDFu;
+    --record->state;
+    *position = record->position;
+    return true;
+}
+
 /* CAPPO CS:5277. The flagged animation and expiration branches only change
  * the record. Other branches require map and event handling. */
 static inline void captive_step_record_50_idle_tick(CaptiveStepRecord *record) {
