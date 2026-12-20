@@ -210,8 +210,9 @@ int main(int argc, char **argv) {
                     uint16_t position = 0xaaaau;
                     bool done = captive_step_record_1b_countdown(&record,
                         (uint8_t)(marker << 7u), &position);
-                    printf("%u %u %u %u\n", (unsigned)done, (unsigned)position,
-                           (unsigned)record.state, (unsigned)record.flags);
+                    printf("%u %u %u %u %u\n", (unsigned)done, (unsigned)position,
+                           (unsigned)record.state, (unsigned)record.flags,
+                           (unsigned)record.position);
                 }
             }
         return 0;

@@ -28,15 +28,16 @@ def main():
     cpu = Uc(UC_ARCH_X86, UC_MODE_16)
     cpu.mem_map(0, 0x200000)
     cpu.mem_write(0x10000, image)
-    # Drawing has no record or position effects in this branch.
-    for address in (0x1A014, 0x1A021):
+    # Exclude DOS drawing and its private display cache. Compare the record
+    # and shared position, which the native runtime owns.
+    for address in (0x1A014, 0x1A021, 0x173D1, 0x16EA3):
         cpu.mem_write(address, b"\xc3")
     for reg, value in ((UC_X86_REG_CS, 0x1000), (UC_X86_REG_DS, 0x3000),
                        (UC_X86_REG_SS, 0x9000)):
         cpu.reg_write(reg, value)
     checked = 0
     for (state, flags, marker), line in zip(cases, results):
-        done, position, next_state, next_flags = map(int, line.split())
+        done, position, next_state, next_flags, record_position = map(int, line.split())
         if not done:
             continue
         cpu.mem_write(0x30200, bytes((0x20, 0x10, state, flags)))
@@ -50,7 +51,9 @@ def main():
             raise ValueError("countdown reached an unsupported effect")
         actual_position = int.from_bytes(cpu.mem_read(0x35e95, 2), "little")
         actual_state, actual_flags = cpu.mem_read(0x30202, 2)
-        if (actual_position, actual_state, actual_flags) != (position, next_state, next_flags):
+        actual_record_position = int.from_bytes(cpu.mem_read(0x30200, 2), "little")
+        if (actual_position, actual_state, actual_flags, actual_record_position) != (
+                position, next_state, next_flags, record_position):
             raise ValueError(f"countdown mismatch at {state=}, {flags=}, {marker=}")
         checked += 1
     print(f"1Bh countdowns compared={checked}, deferred={len(cases) - checked}, differences=0")

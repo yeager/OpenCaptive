@@ -3127,3 +3127,11 @@ flags when the live map matches the saved coordinates and marker identities.
 If the live map belongs to a different layout, the saved snapshot is used.
 The boundary check covers both a discovery made after the snapshot and a
 mismatched map.
+
+### Expired 1Bh position records
+
+The native tick now clears expired flagged 1Bh records and retains the
+shared interaction position. The local countdown comparison checks the
+record fields and shared position against CAPPO with DOS drawing and its
+private display cache excluded. Marked final cells still require their
+separate continuation and are left unchanged.
