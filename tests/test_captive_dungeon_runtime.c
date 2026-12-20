@@ -409,6 +409,7 @@ static void test_level_initialization(void) {
     runtime.return_result = 0xfffeu;
     runtime.route_aux = 0x9876u;
     runtime.placement_gate = true;
+    runtime.return_position = 0x0a0bu;
     runtime.landing_record_used = 3u;
     runtime.selected_panel = 9u;
     size_t snapshot_size = captive_dungeon_runtime_encode(&runtime, snapshot, sizeof(snapshot));
@@ -499,6 +500,7 @@ static void test_level_initialization(void) {
     assert(captive_dungeon_runtime_enter_level(&runtime, work));
     assert(runtime.schedule.clock.random_word == random_word &&
            runtime.selector_random == 17u && runtime.slots.cursor == 40u &&
+           runtime.return_position == 0x0a0bu &&
            !runtime.placement_gate &&
            runtime.slots.slots[0] == 0x88u && runtime.slots.slots[1] == 0x88u);
     free(module); free(work);

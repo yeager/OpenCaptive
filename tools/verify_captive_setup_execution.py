@@ -23,6 +23,8 @@ def main():
     mode.add_argument("--landing", action="store_true", help="execute the phase-one 54FD setup")
     parser.add_argument("--initial-clock", nargs=2, type=int, metavar=("PHASE", "COUNT"),
                         help="seed the original return clock before setup (phase 0–3)")
+    parser.add_argument("--initial-position", type=lambda value: int(value, 0),
+                        help="verify the saved interaction position survives setup")
     parser.add_argument("params", nargs="+", type=int, help="AX BX DX, repeated per case")
     args = parser.parse_args()
     if len(args.params) % 3 or any(not 0 <= v <= 65535 for v in args.params):
@@ -30,6 +32,8 @@ def main():
     if args.initial_clock and not (0 <= args.initial_clock[0] <= 3 and
                                    0 <= args.initial_clock[1] <= 65535):
         parser.error("initial clock requires phase 0–3 and a 16-bit count")
+    if args.initial_position is not None and not 0 <= args.initial_position <= 65535:
+        parser.error("initial position must be a 16-bit word")
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE, UC_HOOK_INTR
     from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_AH, UC_X86_REG_CS,
         UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS, UC_X86_REG_SP,
@@ -76,6 +80,8 @@ def main():
             (0x8cf5, 7), (0x8cf7, 9), (0x92e4, 1), (0x5e86, ax),
             (0x92ec, bx), (0x92e0, dx)):
             cpu.mem_write(base + offset, struct.pack("<H", value))
+        if args.initial_position is not None:
+            cpu.mem_write(base + 0x5e95, struct.pack("<H", args.initial_position))
         executions = []
 
         def dos(uc, number, _):
@@ -116,6 +122,9 @@ def main():
                       0xff00, count=3_000_000)
         if cpu.reg_read(UC_X86_REG_IP) != 0xff00 or len(executions) != 1:
             raise ValueError("CAPPO setup did not finish")
+        if args.initial_position is not None and int.from_bytes(
+                cpu.mem_read(base + 0x5e95, 2), "little") != args.initial_position:
+            raise ValueError("CAPPO changed the interaction position during setup")
         pos = [int.from_bytes(cpu.mem_read(base + off, 2), "little")
                for off in (0x5e80, 0x5e82, 0x5e84)]
         digest = hashlib.sha256(cpu.mem_read(base + 0x7cb3, 2048)).hexdigest()

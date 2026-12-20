@@ -62,6 +62,8 @@ bool captive_dungeon_runtime_enter_level(CaptiveDungeonRuntime *r,
     next.special_counter = r->special_counter;
     next.return_context = r->return_context;
     next.return_result = r->return_result;
+    /* CAPPO's setup retains DS:5E95 across GM execution. */
+    next.return_position = r->return_position;
     next.route_aux = r->route_aux;
     next.navigation_dirty = r->navigation_dirty;
     next.tick_fraction = r->tick_fraction;

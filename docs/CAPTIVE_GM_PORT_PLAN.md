@@ -3053,3 +3053,10 @@ manually closed and already has new input, that progress is retained.
 Runtime tests cover both iris cell codes and reopening after expiration.
 Save validation also accepts a party standing on an indexed iris that closed
 underneath it, provided the live party marker and GM provenance agree.
+
+### Interaction position across setup
+
+The runtime retains the interaction position when entering a generated level.
+The local CAPPO setup oracle can check this with `--initial-position` in
+ordinary setup, landing and reentry modes. The runtime test checks the same
+position across a level handoff.
