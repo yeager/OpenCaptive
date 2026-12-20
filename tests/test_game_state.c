@@ -200,6 +200,11 @@ static void test_captive_probe_guard_clipboard(void) {
         assert(!guard->active && guard->respawn_timer == 0);
         assert(gs->levels[0].cells[10][10].item_id ==
                (index ? ITEM_ID_PROBE_CLIPBOARD_1 : ITEM_ID_PROBE_CLIPBOARD_0));
+        guard->active = true;
+        combat_register_kill(gs, actors, guard);
+        assert(!guard->active && guard->respawn_timer == 600);
+        assert(gs->levels[0].cells[10][10].item_id ==
+               (index ? ITEM_ID_PROBE_CLIPBOARD_1 : ITEM_ID_PROBE_CLIPBOARD_0));
         seen |= 1u << index;
     }
     assert(seen & 1u);

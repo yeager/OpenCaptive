@@ -525,9 +525,12 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
             }
         }
         if (guard) {
-            target->respawn_timer = 0;
-            if (!drop_cell->item_id)
+            /* Leave the normal respawn timer in place when the floor is
+             * occupied, so the clipboard can be recovered on a later kill. */
+            if (!drop_cell->item_id) {
+                target->respawn_timer = 0;
                 drop_cell->item_id = clipboard ? ITEM_ID_PROBE_CLIPBOARD_1 : ITEM_ID_PROBE_CLIPBOARD_0;
+            }
         }
         else if (drop_cell->item_id == 0 && (combat_rand() % 3) == 0)
             drop_cell->item_id = (uint8_t)(1 + combat_rand() % 20);
