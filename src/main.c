@@ -11939,6 +11939,19 @@ static void draw_rect(uint32_t *fb, int pw, int ph,
     }
 }
 
+static int captive_computer_meter_width(int value, int maximum) {
+    if (maximum <= 0 || value <= 0) return 0;
+    if (value >= maximum) return 96;
+    return (int)((int64_t)value * 96 / maximum);
+}
+
+static void captive_computer_meter(uint32_t *fb, int w, int h, int y,
+                                    int value, int maximum, uint32_t color) {
+    draw_rect(fb, w, h, 160, y, 96, 4, 0xff245037u);
+    int width = captive_computer_meter_width(value, maximum);
+    if (width) draw_rect(fb, w, h, 160, y, width, 4, color);
+}
+
 static void captive_computer_render(const GameState *gs, uint32_t *fb, int w, int h) {
     if (!captive_computer.panel || w != CAPTIVE_ORIGINAL_WIDTH ||
         h != CAPTIVE_ORIGINAL_HEIGHT) return;
@@ -11969,6 +11982,14 @@ static void captive_computer_render(const GameState *gs, uint32_t *fb, int w, in
         draw_simple_text(fb, w, h, 160, 70, text, 0xffffffffu, 1);
         snprintf(text, sizeof(text), _("Energy %d/%d"), droid->energy, droid->energy_max);
         draw_simple_text(fb, w, h, 160, 82, text, 0xffffffffu, 1);
+        captive_computer_meter(fb, w, h, 92, droid->hp, droid->hp_max, 0xff66cc88u);
+        captive_computer_meter(fb, w, h, 102, droid->energy, droid->energy_max, 0xff66bbddu);
+        const char *status = !game_state_captive_droid_active(droid) ? _("Inactive") :
+            droid->energy <= 0 ? _("No energy") : _("Active");
+        draw_simple_text(fb, w, h, 160, 116, status, 0xffaaffbbu, 1);
+        draw_simple_text(fb, w, h, 160, 128,
+                         droid->chip_installed ? _("Chip connected") : _("No chip connected"),
+                         0xffcccc99u, 1);
         draw_rect(fb, w, h, 76, 149, 55, 8, 0xff245037u);
         draw_simple_text(fb, w, h, 82, 149, _("BACK"), 0xffaaffbbu, 1);
     } else if (captive_computer.page == 4u) {
@@ -12036,6 +12057,30 @@ static bool captive_check_computer_readouts(const GameState *gs) {
         ok = ok && memcmp(before, after, row * sizeof(*before)) == 0 &&
              memcmp(before + row, after + row, (end - row) * sizeof(*before)) != 0 &&
              memcmp(before + end, after + end, (pixels - end) * sizeof(*before)) == 0;
+    }
+    if (ok) {
+        ok = captive_computer_meter_width(-1, 100) == 0 &&
+            captive_computer_meter_width(10, 0) == 0 &&
+            captive_computer_meter_width(50, 100) == 48 &&
+            captive_computer_meter_width(101, 100) == 96;
+        captive_computer = (CaptiveComputer){.panel = 1u, .page = 3u, .droid_entry = 1u};
+        probe->droids[0].hp = 50;
+        probe->droids[0].hp_max = 100;
+        probe->droids[0].energy = 25;
+        probe->droids[0].energy_max = 100;
+        probe->droids[0].chip_installed = true;
+        memset(before, 0, pixels * sizeof(*before));
+        memset(after, 0, pixels * sizeof(*after));
+        captive_computer_render(probe, before, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+        size_t hp = 92u * CAPTIVE_ORIGINAL_WIDTH + 160u;
+        size_t energy = 102u * CAPTIVE_ORIGINAL_WIDTH + 160u;
+        ok = ok && before[hp + 47] == 0xff66cc88u && before[hp + 48] == 0xff245037u &&
+            before[energy + 23] == 0xff66bbddu && before[energy + 24] == 0xff245037u;
+        probe->droids[0].chip_installed = false;
+        captive_computer_render(probe, after, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+        size_t status = 128u * CAPTIVE_ORIGINAL_WIDTH;
+        ok = ok && memcmp(before + status, after + status,
+                          8u * CAPTIVE_ORIGINAL_WIDTH * sizeof(*before)) != 0;
     }
     captive_computer = saved;
     free(probe); free(before); free(after);
