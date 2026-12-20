@@ -2257,7 +2257,8 @@ static bool captive_native_can_pass_iris(GameState *gs, int dx, int dy);
 
 /* Recognize small closed components where moving back and forth is still
  * possible. Larger components are left unclassified. */
-static bool captive_small_return_component(const GameState *gs) {
+static bool captive_small_return_component(const GameState *gs, bool *inactive_edge) {
+    if (inactive_edge) *inactive_edge = false;
     enum { LIMIT = 8 };
     if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
         gs->captive_gm_cx != 0u || !gs->captive_route_index ||
@@ -2275,16 +2276,21 @@ static bool captive_small_return_component(const GameState *gs) {
     int queue[LIMIT], count = 1;
     queue[0] = gs->party_y * MAP_WIDTH + gs->party_x;
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    bool edge = false, command = false;
     for (int i = 0; i < count; ++i) {
         probe->party_x = queue[i] % MAP_WIDTH;
         probe->party_y = queue[i] / MAP_WIDTH;
         if (probe->party_y == 0 && probe->party_x == gs->captive_return_target) {
-            free(probe);
-            return false;
+            edge = true;
+            if (!inactive_edge) { free(probe); return false; }
         }
         for (unsigned d = 0; d < 4u; ++d) {
             int x = probe->party_x + dx[d], y = probe->party_y + dy[d];
             if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
+            /* The return clock can only be started beside a 28h/29h cell.
+             * Count even a blocked cell, since the command selects it by facing. */
+            if ((probe->levels[0].cells[y][x].captive_code & 0x7eu) == 0x28u)
+                command = true;
             if (!game_state_can_move_party(probe, dx[d], dy[d]) &&
                 !game_state_can_enter_after_opening_door(probe, dx[d], dy[d]) &&
                 !captive_native_can_pass_iris(probe, dx[d], dy[d])) continue;
@@ -2298,8 +2304,11 @@ static bool captive_small_return_component(const GameState *gs) {
             queue[count++] = next;
         }
     }
+    if (inactive_edge)
+        *inactive_edge = edge && !command && gs->captive_runtime.return_clock.phase == 0u &&
+            !gs->captive_runtime.navigation_dirty && !gs->captive_runtime.special_counter;
     free(probe);
-    return true;
+    return !edge;
 }
 
 /* A generated interior can start at a sealed return edge. Surface landing
@@ -2327,8 +2336,14 @@ static const char *captive_passage_hint(GameState *gs, const CreatureList *actor
     const char *edge_hint = captive_sealed_return_hint(gs, actors);
     if (edge_hint) return edge_hint;
     /* Even a two-cell component can strand the party away from the edge. */
-    if (actors && captive_small_return_component(gs) && captive_pause_can_leave_dungeon(gs))
-        return _("Return edge unreachable. Pause for options.");
+    bool inactive_edge = false;
+    if (actors) {
+        bool unreachable = captive_small_return_component(gs, &inactive_edge);
+        if ((unreachable || inactive_edge) && captive_pause_can_leave_dungeon(gs)) {
+            if (unreachable) return _("Return edge unreachable. Pause for options.");
+            if (inactive_edge) return _("Return inactive. Pause for options.");
+        }
+    }
     /* A live map update can also seal the party away from the return edge.
      * Keep the available pause action visible in that situation. */
     if (actors && gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
@@ -4844,17 +4859,25 @@ static bool captive_check_small_return_component(const GameState *source) {
     }
     probe->levels[0].cells[0][10].flags = 0x80u;
     probe->captive_runtime.party_marker_underlay = false;
-    bool ok = captive_small_return_component(probe) &&
+    bool ok = captive_small_return_component(probe, NULL) &&
         probe->levels[0].cells[0][10].flags == 0x80u;
     probe->captive_return_target = 11u;
-    ok = ok && !captive_small_return_component(probe);
+    bool inactive = false;
+    probe->captive_runtime.return_clock.phase = 0u;
+    ok = ok && !captive_small_return_component(probe, &inactive) && inactive;
+    probe->captive_runtime.return_clock.phase = 2u;
+    ok = ok && !captive_small_return_component(probe, &inactive) && !inactive;
+    probe->captive_runtime.return_clock.phase = 0u;
+    probe->levels[0].cells[1][10].captive_code = 0x28u;
+    ok = ok && !captive_small_return_component(probe, &inactive) && !inactive;
+    probe->levels[0].cells[1][10].captive_code = 0u;
     probe->captive_return_target = 20u;
     for (int x = 12; x <= 19; ++x) {
         MapCell *cell = &probe->levels[0].cells[0][x];
         cell->type = CELL_FLOOR;
         cell->captive_code = 0x20u;
     }
-    ok = ok && !captive_small_return_component(probe);
+    ok = ok && !captive_small_return_component(probe, NULL);
     free(probe);
     return ok;
 }
@@ -5812,7 +5835,7 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
             last->type = CELL_WALL; last->captive_code = 0u;
             sealed->captive_return_target = (uint16_t)((sealed->party_x + 1) % MAP_WIDTH);
             const char *hint = captive_passage_hint(sealed, actors);
-            const char *expected = captive_small_return_component(sealed)
+            const char *expected = captive_small_return_component(sealed, NULL)
                 ? _("Return edge unreachable. Pause for options.")
                 : captive_blocked_passage_notice(sealed);
             sealed_hint_ok = sealed_hint_ok && hint &&
@@ -5833,6 +5856,14 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
             edge->captive_code = 0x20u;
             edge->gm_source_type = UINT16_MAX;
             sealed_hint_ok = sealed_hint_ok && !captive_passage_hint(sealed, actors);
+            /* The edge is reachable, but an idle clock and no adjacent
+             * return command leave this small component unable to dispatch. */
+            sealed->captive_runtime.return_clock.phase = 0u;
+            bool inactive_edge = false;
+            const char *inactive_hint = captive_passage_hint(sealed, actors);
+            sealed_hint_ok = sealed_hint_ok &&
+                !captive_small_return_component(sealed, &inactive_edge) && inactive_edge &&
+                inactive_hint && strcmp(inactive_hint, _("Return inactive. Pause for options.")) == 0;
         }
         free(sealed);
     }

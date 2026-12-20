@@ -3282,3 +3282,16 @@ The native adjacent-cell calculation is now shared by the live click handler
 and the local oracle. Its unit test covers every map coordinate and facing,
 including out-of-bounds inputs. The oracle also checks 32 edge selections
 against CAPPO. Rejected selections leave the output position unchanged.
+
+### Guidance at a reachable edge with an idle return clock
+
+The local seed-zero first-route audit can enter a three-cell component
+containing the return coordinate. Its live clock is idle and no adjacent
+28h/29h command cell is reachable. The dungeon now shows the pause options
+hint immediately in such a bounded component. The hint disappears if the
+clock becomes active or a command cell becomes adjacent. The search stops
+classifying components above eight cells and leaves the terrain unchanged.
+The local boundary check covers idle, active and adjacent-command cases.
+
+This guidance offers the existing recovery action. It does not establish a
+natural return or make the sealed component traversable.
