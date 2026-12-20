@@ -1304,6 +1304,19 @@ static bool valid_creature_runtime_state(const Creature *c) {
             (c->active && c->hp > 0));
 }
 
+static bool valid_scheduled_actor_binding(const GameState *gs, const Creature *actor) {
+    CaptiveGmSpawnGroup group;
+    uint8_t species;
+    return gs->captive_runtime_active && actor->active && actor->level == 0 &&
+        actor->captive_group_offset &&
+        captive_dungeon_schedule_group_at(&gs->captive_runtime.schedule,
+            actor->captive_group_offset, &group, &species) &&
+        group.packed_position == (uint16_t)((actor->y << 8) | actor->x) &&
+        captive_dungeon_schedule_instance_species(&gs->captive_runtime.schedule,
+            actor->captive_group_offset, actor->captive_group_instance, &species) &&
+        species == (unsigned)actor->type;
+}
+
 static bool valid_creature_placement(const CreatureList *creatures, int index,
                                      const GameState *gs) {
     if (!creatures || !gs || index < 0 || index >= creatures->num_creatures)
@@ -1326,9 +1339,10 @@ static bool valid_creature_placement(const CreatureList *creatures, int index,
         const Creature *other = &creatures->creatures[other_index];
         if (other->active && other->level == current->level &&
             other->x == current->x && other->y == current->y &&
-            !(native_groups && current->captive_group_offset &&
-              current->captive_group_offset == other->captive_group_offset &&
-              current->captive_group_instance != other->captive_group_instance))
+            !(native_groups && valid_scheduled_actor_binding(gs, current) &&
+              valid_scheduled_actor_binding(gs, other) &&
+              (current->captive_group_offset != other->captive_group_offset ||
+               current->captive_group_instance != other->captive_group_instance)))
             return false;
     }
     return true;

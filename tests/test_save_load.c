@@ -2910,6 +2910,44 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(captive_dungeon_runtime_init(&saved.captive_runtime, work, clock,
                                         &slots, 17u, 1u));
     saved.captive_runtime_active = 1u;
+    /* Two native groups can occupy the same cell after its marker clears. */
+    {
+        static GameState original;
+        static CreatureList original_creatures;
+        original = saved;
+        original_creatures = creatures;
+        int first = -1, second = -1;
+        for (int i = 0; i < creatures.num_creatures; ++i) {
+            Creature *c = &creatures.creatures[i];
+            if (!c->active || !c->captive_group_offset) continue;
+            if (first < 0) first = i;
+            else if (c->captive_group_offset != creatures.creatures[first].captive_group_offset) {
+                second = i;
+                break;
+            }
+        }
+        assert(first >= 0 && second >= 0);
+        Creature target = creatures.creatures[first];
+        uint16_t offset = creatures.creatures[second].captive_group_offset;
+        size_t at = offset - CAPTIVE_DUNGEON_RECORD_START;
+        saved.captive_runtime.schedule.records[at] = (uint8_t)target.x;
+        saved.captive_runtime.schedule.records[at + 1u] = (uint8_t)target.y;
+        for (int i = 0; i < creatures.num_creatures; ++i)
+            if (creatures.creatures[i].captive_group_offset == offset) {
+                creatures.creatures[i].x = target.x;
+                creatures.creatures[i].y = target.y;
+            }
+        saved.levels[0].cells[target.y][target.x].flags &= 0x7fu;
+        assert(save_game(&saved, &creatures, &puzzles, save_path));
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        assert(loaded_creatures.creatures[second].x == target.x &&
+               loaded_creatures.creatures[second].y == target.y);
+        creatures.creatures[second].captive_group_offset = 0u;
+        creatures.creatures[second].captive_group_instance = 0u;
+        assert(!save_game(&saved, &creatures, &puzzles, save_path));
+        saved = original;
+        creatures = original_creatures;
+    }
     /* A timed iris can close after the party has entered it. */
     {
         static GameState on_iris;

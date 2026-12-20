@@ -150,7 +150,18 @@ bool captive_dungeon_sync_group_motion(CreatureList *actors, const CaptiveDungeo
     for (int i = 0; i < actors->num_creatures; ++i) {
         const Creature *actor = &actors->creatures[i];
         if (actor->active && actor->level == 0 && actor->captive_group_offset != offset &&
-            actor->x == (to & 255u) && actor->y == (to >> 8u)) return false;
+            actor->x == (to & 255u) && actor->y == (to >> 8u)) {
+            /* The native map marker controls movement. A scheduled actor can
+             * remain in a cell after that marker has been cleared. */
+            CaptiveGmSpawnGroup other;
+            uint8_t species;
+            if (!actor->captive_group_offset ||
+                !captive_dungeon_schedule_group_at(schedule, actor->captive_group_offset,
+                    &other, &species) || other.packed_position != to ||
+                !captive_dungeon_schedule_instance_species(schedule, actor->captive_group_offset,
+                    actor->captive_group_instance, &species) || species != (unsigned)actor->type)
+                return false;
+        }
     }
     for (int i = 0; i < actors->num_creatures; ++i) {
         Creature *actor = &actors->creatures[i];

@@ -157,6 +157,29 @@ static void test_group_motion_sync(void) {
         tested = true;
     }
     assert(tested);
+    /* A cleared map marker permits a move into another scheduled group. */
+    assert(count >= 2u);
+    {
+        uint16_t moving = groups[0].record_offset, resident = groups[1].record_offset;
+        uint8_t first, second;
+        assert(captive_dungeon_schedule_instance_species(&schedule, moving, 0u, &first));
+        assert(captive_dungeon_schedule_instance_species(&schedule, resident, 0u, &second));
+        size_t at = resident - CAPTIVE_DUNGEON_RECORD_START;
+        schedule.records[at] = 5u;
+        schedule.records[at + 1u] = 3u;
+        CreatureList actors = {0};
+        actors.num_creatures = 2;
+        actors.creatures[0] = (Creature){.type = first, .x = 4, .y = 3, .active = true,
+            .captive_group_offset = moving};
+        actors.creatures[1] = (Creature){.type = second, .x = 5, .y = 3, .active = true,
+            .captive_group_offset = resident};
+        assert(captive_dungeon_sync_group_motion(&actors, &schedule, 0x0304u, 0x0305u, moving));
+        assert(actors.creatures[0].x == 5 && actors.creatures[1].x == 5);
+        actors.creatures[0].x = 4;
+        actors.creatures[1].captive_group_instance = UINT16_MAX;
+        assert(!captive_dungeon_sync_group_motion(&actors, &schedule, 0x0304u, 0x0305u, moving));
+        assert(actors.creatures[0].x == 4);
+    }
     free(work);
 }
 

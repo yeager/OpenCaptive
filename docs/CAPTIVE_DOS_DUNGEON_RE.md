@@ -1125,3 +1125,13 @@ slot and map cell from the staged pass, along with the party position.
 `--explain-setup --json` retains these values under `live_placement_snapshots`.
 The pass still rolls back on failure. The captured slot can differ from the
 last safe state when earlier slots in the pass changed the map or ring.
+
+## Native scheduled actor occupancy
+
+The live map marker controls scheduled movement. When a group leaves a cell,
+the marker can clear even if another scheduled group remains there. The native
+bridge permits entry into such a cell when the resident actor's group and
+instance match the current schedule. Saves retain both bindings and validate
+their positions against the schedule. Unbound actors and duplicate instance
+bindings remain invalid. Regression tests cover the movement and save/load
+paths with a cleared marker.
