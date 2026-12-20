@@ -214,8 +214,35 @@ def main():
             raise AssertionError(("return dispatch", cell, phase, command, x, y,
                                   accepted, dispatch_boundary, clock.phase, clock.countdown,
                                   position, phase_out, countdown))
+    # Execute the caller as well. CAPPO's facing order is north, west,
+    # south, east. 6F53 selects the adjacent cell through 2AAD and 2A8B.
+    selection_cases = 0
+    for direction, (dx, dy) in enumerate(((0, -1), (-1, 0), (0, 1), (1, 0))):
+        x, y = 20 + direction, 12
+        target = ((y + dy) << 8) | (x + dx)
+        offset = (y + dy) * 64 + x + dx
+        for cell in range(256):
+            clock = Clock(7, 88)
+            accepted = start(c.byref(clock), 3, 0x1b, 82, 93, cell)
+            cpu.mem_write(0x35e80, struct.pack("<HHH", x, y, direction))
+            cpu.mem_write(0x37cb3 + offset, bytes([cell]))
+            cpu.mem_write(0x38cfd, struct.pack("<H", 3))
+            cpu.mem_write(0x392cf, bytes([0x1b]))
+            cpu.mem_write(0x392fa, struct.pack("<HH", 82, 93))
+            cpu.mem_write(0x3931a, struct.pack("<HHH", 0x4321, 88, 7))
+            cpu.reg_write(UC_X86_REG_SP, 0xfffe)
+            dispatch_boundary.clear()
+            cpu.emu_start(0x16f53, 0, count=150)
+            position, countdown, phase_out = struct.unpack("<HHH", cpu.mem_read(0x3931a, 6))
+            selected = int.from_bytes(cpu.mem_read(0x35e95, 2), "little")
+            if (len(dispatch_boundary) != 1 or accepted != (dispatch_boundary == [0x17157]) or
+                    selected != target or position != (target if accepted else 0x4321) or
+                    (clock.phase, clock.countdown) != (phase_out, countdown)):
+                raise AssertionError(("return selection", direction, cell, selected, target,
+                                      accepted, dispatch_boundary, position, phase_out, countdown))
+            selection_cases += 1
     print(f"CAPPO return clock cases={len(cases)}, entry maps=100, map steps={checked}, "
-          f"view cells=256, dispatch cases={len(dispatch_cases)}, differences=0")
+          f"view cells=256, dispatch cases={len(dispatch_cases)}, selection cases={selection_cases}, differences=0")
 
 
 if __name__ == "__main__":
