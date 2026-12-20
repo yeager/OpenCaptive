@@ -1058,8 +1058,9 @@ Navigation input is held until the reveal completes. Save and load shortcuts
 remain available. The SDL flow check also sends a mouse-wheel event during
 the reveal and checks that the view stays unchanged.
 
-Dungeon reveal saves render the underlying dungeon for the save preview,
-so the preview represents the location after loading.
+Dungeon saves made over the probe map render the underlying dungeon for
+the preview, both before and during a reveal. The native flow checks the
+preview against the dungeon view.
 
 ### Saving during transit
 

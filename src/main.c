@@ -1219,6 +1219,10 @@ static bool captive_find_navigation_runtime_segment(
 #endif
 
 static uint32_t framebuffer[MENU_WIDTH * MENU_HEIGHT];
+/* Scoped to a save invoked over the dungeon probe map. */
+static const uint32_t *captive_save_thumbnail_override;
+/* Expected preview for the native overlay save flow check. */
+static uint32_t captive_flow_overlay_preview[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
 /* The frame shown when pause opens remains fixed while the menu is drawn. */
 static uint32_t pause_background[MENU_WIDTH * MENU_HEIGHT];
 
@@ -4858,12 +4862,16 @@ static void captive_probe_overlay_disk_io(GameState *gs, CreatureList *actors,
         captive_finish_dialog_io(false);
         return;
     }
+    static uint32_t thumbnail[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+    if (saving) captive_render_dungeon_view(gs, atlas, hud, render_mode, thumbnail);
     if (saving && !captive_native_reveal.active) {
         SDL_Event key = {0};
         key.type = SDL_EVENT_KEY_DOWN;
         key.key.key = SDLK_F5;
         gs->mode = STATE_GAME;
+        captive_save_thumbnail_override = thumbnail;
         game_handle_input(gs, &key, automap);
+        captive_save_thumbnail_override = NULL;
         gs->mode = STATE_HOLAMAP;
         return;
     }
@@ -4872,8 +4880,6 @@ static void captive_probe_overlay_disk_io(GameState *gs, CreatureList *actors,
         snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
     else
         snprintf(leaf, sizeof(leaf), "opencaptive.sav");
-    static uint32_t thumbnail[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
-    if (saving) captive_render_dungeon_view(gs, atlas, hud, render_mode, thumbnail);
     bool ok = saving
         ? save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
           captive_save_dungeon_reveal(gs, actors, level_puzzles, path, thumbnail)
@@ -12763,6 +12769,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 snprintf(leaf, sizeof(leaf), "opencaptive.sav");
             if (!save_path_for_write(app_save_directory, leaf, path, sizeof(path)) ||
                 !save_game_with_thumbnail(gs, &creatures, &puzzles, path,
+                    captive_save_thumbnail_override ? captive_save_thumbnail_override :
                     gs->game_type == GAME_CAPTIVE && gs->mode == STATE_PAUSE
                         ? pause_background : framebuffer,
                     CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT)) {
@@ -15842,6 +15849,8 @@ int main(int argc, char *argv[]) {
                 captive_flow_saved_discovery = gs.captive_discovery_mask;
                 captive_flow_probe_runtime = gs.captive_runtime;
                 captive_flow_probe_level = gs.levels[gs.current_level];
+                captive_render_dungeon_view(&gs, &atlas, hud_bg, config.render_mode,
+                                            captive_flow_overlay_preview);
                 const SDL_Keycode keys[] = {SDLK_F5, SDLK_F9};
                 pushed = captive_flow_push_keys(keys, 2u);
                 if (pushed) captive_flow_check_stage = 517u;
@@ -15853,6 +15862,25 @@ int main(int argc, char *argv[]) {
                     gs.party_y != captive_flow_dungeon_probe_y ||
                     gs.droids[captive_flow_dungeon_probe_record].items[4] != ITEM_ID_PLANET_PROBE) {
                     fprintf(stderr, "Native dungeon overlay save/load failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+                static uint32_t preview[SAVE_THUMB_PIXELS];
+                if (quicksave_slot >= 0)
+                    snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
+                else
+                    snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+                bool preview_ok = save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
+                                  save_read_thumbnail(path, preview);
+                for (int y = 0; preview_ok && y < SAVE_THUMB_H; ++y)
+                    for (int x = 0; preview_ok && x < SAVE_THUMB_W; ++x) {
+                        size_t sy = (size_t)y * CAPTIVE_ORIGINAL_HEIGHT / SAVE_THUMB_H;
+                        size_t sx = (size_t)x * CAPTIVE_ORIGINAL_WIDTH / SAVE_THUMB_W;
+                        preview_ok = preview[y * SAVE_THUMB_W + x] ==
+                            captive_flow_overlay_preview[sy * CAPTIVE_ORIGINAL_WIDTH + sx];
+                    }
+                if (!preview_ok) {
+                    fprintf(stderr, "Native dungeon overlay preview differs from dungeon view\n");
                     running = false; exit_status = 1; break;
                 }
                 const SDL_Keycode keys[] = {SDLK_F1, SDLK_TAB, SDLK_DOWN, SDLK_DOWN,
