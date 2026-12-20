@@ -1,5 +1,26 @@
 # OpenCaptive Release Notes
 
+## v1.1.274 (2026-12-20)
+
+### Added
+
+- Add a clickable Next control for valid saves on the start menu.
+- Verify chip cancellation and mouse reconnection in the native SDL flow.
+
+### Changed
+
+- Separate computer entry selection from activation and clear selection on return.
+- Return cancelled chip setup to its original inventory slot.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some generated interior and return routes remain unverified. Full campaign parity is still incomplete.
+- Original game media must be supplied locally and is excluded from release packages.
+
 ## v1.1.273 (2026-12-20)
 
 ### Added
