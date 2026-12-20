@@ -1,5 +1,26 @@
 # OpenCaptive Release Notes
 
+## v1.1.273 (2026-12-20)
+
+### Added
+
+- Show validated mission and location details in the save dialog.
+- Show live droid health and energy in the computer selector.
+- Keep recovery guidance visible at blocked passages and sealed return points.
+
+### Changed
+
+- Preserve current discovery flags when returning to the holomap.
+- Verify level-entry clock and position against local CAPPO execution.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some generated interior and return routes remain unverified.
+
 ## v1.1.272 (2026-12-20)
 
 ### Added
