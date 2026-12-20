@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.289 (2026-12-20)
+
+### Added
+
+- Add regression coverage for overlapping scheduled actors and save recovery.
+
+### Changed
+
+- Preserve valid native actor bindings when a cleared map marker allows groups to share a cell.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Natural return from some generated dungeons remains unverified.
+- Original game media is excluded from release packages.
+
 ## v1.1.288 (2026-12-20)
 
 ### Added
