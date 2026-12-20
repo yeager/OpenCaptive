@@ -411,6 +411,9 @@ Press F1–F4 to open a droid panel and connect a starting chip. If an active
 droid has run out of energy, use a battery in the panel. The hint disappears
 when at least one active droid has power.
 
+Select the chip and then the head socket to enter a name. Use **CONFIRM**
+or **CANCEL** in the name dialog, or press Enter or Escape.
+
 Floor items go to the selected active droid when the party steps onto them.
 If its inventory is full or the droid is inactive, the item stays on the
 floor. Select another active droid and step back onto the item to collect it.

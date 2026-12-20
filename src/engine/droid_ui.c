@@ -122,7 +122,12 @@ enum {
     DROID_TABS_X = 24,
     DROID_TABS_Y = 153,
     DROID_TAB_WIDTH = 68,
-    DROID_TAB_HEIGHT = 17
+    DROID_TAB_HEIGHT = 17,
+    NAME_BUTTON_Y = 113,
+    NAME_BUTTON_HEIGHT = 20,
+    NAME_CONFIRM_X = 60,
+    NAME_CANCEL_X = 165,
+    NAME_BUTTON_WIDTH = 95
 };
 
 bool droid_ui_probe_holomap_target_at(int x, int y) {
@@ -273,10 +278,23 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
                  selected ? 0xFFFFFF00 : 0xFFAAAAAA);
     }
 
-    // Help text
+    // The name dialog also provides controls on devices without a keyboard
+    // Return or Escape key.
     if (ui->entering_name) {
-        snprintf(buf, sizeof(buf), "NAME YOUR CHARACTER: %s_", ui->name_entry);
-        draw_txt(pixels, width, height, px + 8, py + ph - 12, buf, 0xFFFFFF00);
+        fill(pixels, width, height, 40, 56, 240, 85, 0xFF4444AA);
+        fill(pixels, width, height, 42, 58, 236, 81, 0xFF0A0A2A);
+        draw_txt(pixels, width, height, 52, 66, _("NAME YOUR CHARACTER"), 0xFFFFFF00);
+        fill(pixels, width, height, 50, 79, 220, 22, 0xFF222266);
+        snprintf(buf, sizeof(buf), "%s_", ui->name_entry);
+        draw_txt(pixels, width, height, 56, 86, buf, 0xFFFFFFFF);
+        fill(pixels, width, height, NAME_CONFIRM_X, NAME_BUTTON_Y,
+             NAME_BUTTON_WIDTH, NAME_BUTTON_HEIGHT, 0xFF222266);
+        fill(pixels, width, height, NAME_CANCEL_X, NAME_BUTTON_Y,
+             NAME_BUTTON_WIDTH, NAME_BUTTON_HEIGHT, 0xFF222266);
+        draw_txt(pixels, width, height, NAME_CONFIRM_X + 12, NAME_BUTTON_Y + 6,
+                 _("CONFIRM"), 0xFFFFFF00);
+        draw_txt(pixels, width, height, NAME_CANCEL_X + 12, NAME_BUTTON_Y + 6,
+                 _("CANCEL"), 0xFFFFFFFF);
     } else if (ui->probe_droid >= 0) {
         draw_txt(pixels, width, height, px + 8, py + ph - 12,
                  gs->game_type == GAME_CAPTIVE &&
@@ -297,6 +315,16 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
         draw_txt(pixels, width, height, px + 8, py + ph - 12,
                  _("TAB:SWITCH ENTER:EQUIP/USE ESC:CLOSE"), 0xFF666688);
     }
+}
+
+bool droid_ui_name_click(DroidUIState *ui, GameState *gs, int x, int y) {
+    if (!ui || !gs || !ui->entering_name ||
+        y < NAME_BUTTON_Y || y >= NAME_BUTTON_Y + NAME_BUTTON_HEIGHT) return false;
+    if (x >= NAME_CONFIRM_X && x < NAME_CONFIRM_X + NAME_BUTTON_WIDTH)
+        return droid_ui_name_key(ui, gs, 0x0D);
+    if (x >= NAME_CANCEL_X && x < NAME_CANCEL_X + NAME_BUTTON_WIDTH)
+        return droid_ui_name_key(ui, gs, 0x1B);
+    return false;
 }
 
 bool droid_ui_name_key(DroidUIState *ui, GameState *gs, int key) {

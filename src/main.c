@@ -17376,8 +17376,8 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 17u && droid_ui.entering_name) {
                 if (!captive_flow_chip_cancel_checked) {
-                    const SDL_Keycode cancel[] = {SDLK_ESCAPE};
-                    pushed = captive_flow_push_text("x") && captive_flow_push_keys(cancel, 1u);
+                    pushed = captive_flow_push_text("x") &&
+                        captive_flow_push_canvas_click(&renderer, 210.0f, 122.0f);
                     if (pushed) captive_flow_check_stage = 260u;
                 } else {
                     const char *name = captive_flow_check_names[captive_flow_check_droid];
@@ -17388,7 +17388,9 @@ int main(int argc, char *argv[]) {
                      * Delete it before checking the final saved name. */
                     pushed = captive_flow_push_keys(key, 1u) && captive_flow_push_text("x") &&
                         captive_flow_push_keys(edit, 1u) && captive_flow_push_text(name) &&
-                        captive_flow_push_keys(submit, 1u);
+                        (captive_flow_check_droid == 0u
+                            ? captive_flow_push_canvas_click(&renderer, 105.0f, 122.0f)
+                            : captive_flow_push_keys(submit, 1u));
                     if (pushed) captive_flow_check_stage = 18u;
                 }
             } else if (!captive_continue_check_requested &&
@@ -19098,6 +19100,16 @@ int main(int argc, char *argv[]) {
                 }
                 if (command <= 13u && captive_computer_command(&gs, command) && custom.replay_record)
                     replay_record_input(&replay, gs.tick, CAPTIVE_REPLAY_COMPUTER, (uint8_t)command);
+                continue;
+            }
+            if (gs.mode == STATE_INVENTORY && gs.game_type == GAME_CAPTIVE &&
+                droid_ui.entering_name && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                event.button.button == SDL_BUTTON_LEFT) {
+                float x, y;
+                if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y))
+                    (void)droid_ui_name_click(&droid_ui, &gs, (int)x, (int)y);
+                captive_droid_name_sync_input(renderer.window, &droid_ui, &gs,
+                                              &droid_name_text_active);
                 continue;
             }
             if (droid_name_text_active) {

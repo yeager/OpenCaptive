@@ -1,5 +1,25 @@
 # OpenCaptive Release Notes
 
+## v1.1.283 (2026-12-20)
+
+### Added
+
+- Add confirm and cancel buttons to the droid name dialog.
+
+### Changed
+
+- Exercise name entry and cancellation through SDL pointer events in the local flow check.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Natural return from every generated landing remains unverified. Some routes require pause recovery.
+- Original game media must be supplied locally and is excluded from release packages.
+
+
 ## v1.1.282 (2026-12-20)
 
 ### Added

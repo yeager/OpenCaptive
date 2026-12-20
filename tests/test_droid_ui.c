@@ -65,6 +65,34 @@ static void test_captive_chip_name_commit_and_cancel(void) {
     assert(gs.droids[0].skill_levels[0] == 1 && gs.droids[0].skill_levels[1] == 1);
 }
 
+static void test_captive_name_dialog_buttons(void) {
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    gs.droids[0].items[0] = ITEM_ID_DROID_CHIP;
+    ItemDatabase db;
+    item_db_init(&db);
+    DroidUIState ui;
+    droid_ui_init(&ui, 0);
+    ui.ui_mode = DROID_UI_INVENTORY;
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(ui.entering_name);
+    assert(!droid_ui_name_click(&ui, &gs, 105, 122)); /* Empty name. */
+    assert(droid_ui_name_key(&ui, &gs, 'a'));
+    assert(!droid_ui_name_click(&ui, &gs, 155, 122)); /* Gap. */
+    assert(!droid_ui_name_click(&ui, &gs, 105, 133));
+    assert(droid_ui_name_click(&ui, &gs, 210, 122));
+    assert(!ui.entering_name && !gs.droids[0].chip_installed);
+    assert(gs.droids[0].items[0] == ITEM_ID_DROID_CHIP);
+    ui.ui_mode = DROID_UI_INVENTORY;
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(droid_ui_name_key(&ui, &gs, 'b'));
+    assert(droid_ui_name_click(&ui, &gs, 105, 122));
+    assert(gs.droids[0].chip_installed && strcmp(gs.droids[0].name, "B") == 0);
+}
+
 static void test_pending_chip_removed_before_socket_selection(void) {
     static GameState gs;
     memset(&gs, 0, sizeof(gs));
@@ -380,6 +408,7 @@ int main(void) {
     test_captive_probe_holomap_handoff();
     test_droid_selector_clicks();
     test_captive_chip_name_commit_and_cancel();
+    test_captive_name_dialog_buttons();
     test_pending_chip_removed_before_socket_selection();
     test_inactive_ui_cannot_mutate_state();
     test_battery_rejects_invalid_energy_state();

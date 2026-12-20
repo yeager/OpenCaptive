@@ -39,6 +39,8 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
 bool droid_ui_handle_click(DroidUIState *ui, GameState *gs, const ItemDatabase *db,
                            int mx, int my, int width, int height);
 bool droid_ui_name_key(DroidUIState *ui, GameState *gs, int key);
+/* Name dialog buttons use the same canvas coordinates as the rendered panel. */
+bool droid_ui_name_click(DroidUIState *ui, GameState *gs, int x, int y);
 /* Native Captive tabs represent CAPPO's reorderable party slots. */
 int droid_ui_party_slot_at(int x, int y);
 int droid_ui_party_record(const GameState *gs, int slot);
