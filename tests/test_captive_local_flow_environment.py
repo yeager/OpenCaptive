@@ -43,6 +43,7 @@ class FlowEnvironmentTests(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0,
                     json.dumps({"seeds": [report]}))
             return subprocess.CompletedProcess(command, 0,
+                "Native runtime retry preview verified\n"
                 "Native chip cancellation and mouse reconnection verified\n"
                 "Native landing password interaction verified\n"
                 "Native touch pause and resume verified\n"

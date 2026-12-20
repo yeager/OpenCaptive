@@ -119,6 +119,10 @@ def main():
                     print("Native chip cancellation and mouse reconnection was not verified")
                     return 1
                 if (name == "native flow" and option == "--captive-flow-check" and
+                        "Native runtime retry preview verified" not in result.stdout):
+                    print("Native runtime retry preview was not verified")
+                    return 1
+                if (name == "native flow" and option == "--captive-flow-check" and
                         "Native landing password interaction verified" not in result.stdout):
                     print("Native landing password interaction was not verified")
                     return 1

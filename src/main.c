@@ -2163,6 +2163,7 @@ static uint64_t captive_save_notice_until;
 static bool captive_loaded_route_unverified;
 static bool captive_event_pause;
 static uint16_t captive_event_pause_position;
+static bool captive_runtime_retryable;
 static size_t captive_pause_placement_offset;
 static CaptivePlacementDeferredReason captive_pause_placement_reason;
 static bool captive_pause_placement_adjusted;
@@ -2181,6 +2182,7 @@ enum { CAPTIVE_PAUSE_PLACEMENT = UINT16_MAX, CAPTIVE_PAUSE_RUNTIME_FAILURE = UIN
 
 /* A failed runtime transition cannot safely be resumed by dismissing pause. */
 static void captive_stop_runtime_at(uint16_t position) {
+    captive_runtime_retryable = false;
     captive_pause_iris_open = false;
     captive_pause_inventory_open = false;
     captive_pause_background_pending = false;
@@ -2649,6 +2651,27 @@ static bool captive_retry_placement_pause(GameState *gs, const CreatureList *act
         !captive_pause_placement_adjusted ||
         !captive_preview_placement_tick(gs, actors, captive_dungeon_bridge, NULL)) return false;
     /* The preview is discarded. The normal game loop commits the tick. */
+    gs->mode = STATE_GAME;
+    gs->paused = false;
+    captive_stop_runtime_at(0u);
+    captive_event_pause = false;
+    captive_reanchor_modal_clocks(SDL_GetTicks());
+    return true;
+}
+
+/* A failed scan may be retried only after the same state can complete a
+ * full isolated tick. Invalid routes and pending transitions remain paused. */
+static bool captive_retry_runtime_ready(const GameState *gs, const CreatureList *actors) {
+    return gs && actors && captive_runtime_retryable && captive_event_pause &&
+        captive_event_pause_position == CAPTIVE_PAUSE_RUNTIME_FAILURE &&
+        gs->mode == STATE_PAUSE && gs->paused && gs->captive_runtime_active &&
+        !gs->captive_runtime.navigation_dirty && !gs->captive_runtime.special_counter &&
+        !game_state_captive_setup_pending(gs) && captive_native_setup_route_valid(gs) &&
+        captive_preview_placement_tick(gs, actors, captive_dungeon_bridge, NULL);
+}
+
+static bool captive_retry_runtime_pause(GameState *gs, const CreatureList *actors) {
+    if (!captive_retry_runtime_ready(gs, actors)) return false;
     gs->mode = STATE_GAME;
     gs->paused = false;
     captive_stop_runtime_at(0u);
@@ -3964,6 +3987,7 @@ static const char *pause_option_label(const GameState *gs, int row) {
     if (disk) return disk == SDLK_F5 ? _("SAVE GAME") : _("LOAD GAME");
     switch (row) {
         case 0: return captive_placement_retry_available() ? _("RETRY PLACEMENT") :
+            captive_runtime_retryable && captive_event_pause ? _("RETRY RUNTIME") :
             captive_event_pause ? _("RESUME UNAVAILABLE") : _("RESUME");
         case 1: return _("SETTINGS");
         case 2: return _("QUIT");
@@ -16928,6 +16952,41 @@ int main(int argc, char *argv[]) {
                 }
                 printf("Marker pause movement and controls verified\n");
                 captive_stop_runtime_at(CAPTIVE_PAUSE_RUNTIME_FAILURE);
+                /* The ordinary failure pause must reject retry. A scan failure
+                 * may retry only if the route and a complete tick validate. */
+                captive_runtime_retryable = true;
+                GameState *retry_probe = malloc(sizeof(*retry_probe));
+                bool retry_ok = retry_probe != NULL;
+                if (retry_ok) {
+                    *retry_probe = gs;
+                    retry_probe->mode = STATE_PAUSE;
+                    retry_probe->paused = true;
+                    bool tick_ready = captive_preview_placement_tick(retry_probe, &creatures,
+                        captive_dungeon_bridge, NULL);
+                    retry_ok = captive_retry_runtime_ready(retry_probe, &creatures) ==
+                        (tick_ready && !retry_probe->captive_runtime.navigation_dirty &&
+                         !retry_probe->captive_runtime.special_counter &&
+                         !game_state_captive_setup_pending(retry_probe) &&
+                         captive_native_setup_route_valid(retry_probe));
+                    if (retry_ok && captive_retry_runtime_ready(retry_probe, &creatures)) {
+                        retry_ok = captive_retry_runtime_pause(retry_probe, &creatures) &&
+                            retry_probe->mode == STATE_GAME && !retry_probe->paused &&
+                            !captive_event_pause;
+                        if (retry_ok) puts("Native runtime retry preview verified");
+                        captive_stop_runtime_at(CAPTIVE_PAUSE_RUNTIME_FAILURE);
+                        captive_runtime_retryable = true;
+                        retry_probe->mode = STATE_PAUSE;
+                        retry_probe->paused = true;
+                    }
+                    retry_probe->captive_gm_ax ^= 1u;
+                    retry_ok = retry_ok && !captive_retry_runtime_ready(retry_probe, &creatures);
+                }
+                free(retry_probe);
+                captive_runtime_retryable = false;
+                if (!retry_ok) {
+                    fprintf(stderr, "Runtime retry validation failed\n");
+                    running = false; exit_status = 1; break;
+                }
                 const SDL_Keycode retry[] = {SDLK_ESCAPE, SDLK_RETURN};
                 pushed = captive_flow_push_keys(retry, 2u);
                 if (pushed) captive_flow_check_stage = 238u;
@@ -20360,6 +20419,12 @@ int main(int argc, char *argv[]) {
                                 }
                                 if (pause_cursor != 3) captive_abandon_confirmation = false;
                                 if (pause_cursor == 0) {
+                                    if (captive_runtime_retryable && captive_event_pause) {
+                                        if (!captive_retry_runtime_pause(&gs, &creatures))
+                                            captive_show_notice(_("Runtime retry unavailable. Load a save to continue."),
+                                                                0xFFFFAA44);
+                                        break;
+                                    }
                                     if (captive_placement_retry_available()) {
                                         if (!captive_retry_placement_pause(&gs, &creatures))
                                             captive_show_notice(_("Placement still blocked. Turn or step to retry."),
@@ -20667,6 +20732,10 @@ int main(int argc, char *argv[]) {
                         pause_cursor = 0;
                         captive_stop_runtime_at(result != CAPTIVE_BRIDGE_EVENT
                             ? CAPTIVE_PAUSE_RUNTIME_FAILURE : step.group.packed_position);
+                        /* Only a failed scan can be retried after a clean
+                         * preview. Unsupported events stay paused. */
+                        captive_runtime_retryable = result == CAPTIVE_BRIDGE_INVALID &&
+                            !transition_failed && gs.captive_runtime_active;
                         gs.mode = STATE_PAUSE;
                         gs.paused = true;
                     }

@@ -4346,6 +4346,14 @@ original return goal. The local flow verifier checks seed 3, route 17, with
 save/load at each interior and return step. Other routes can still fail when
 the available inputs do not resolve a placement or a sealed boundary.
 
+### Retrying a failed runtime scan
+
+An invalid scan can offer a runtime retry in the pause menu. The retry checks
+the route and runs a complete tick on a copy before resuming. Pending setup,
+return transitions and unsupported events remain paused. The normal game loop
+commits the next tick after a successful preview. The SDL flow check exercises
+the retry with a simulated scan failure and rejects an altered route.
+
 With `--check-every-step --check-interior`, the landing audit also saves
 and reloads after each successful interior movement. The reported count must
 match the interior walk length. With `--check-return`, the audit also saves
