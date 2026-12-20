@@ -5858,12 +5858,26 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
             sealed_hint_ok = sealed_hint_ok && !captive_passage_hint(sealed, actors);
             /* The edge is reachable, but an idle clock and no adjacent
              * return command leave this small component unable to dispatch. */
+            /* Limit this fixture to the party and the adjacent edge. */
+            for (unsigned d = 0u; d < 4u; ++d) {
+                int x = (int)sealed->captive_return_target + dx[d], y = dy[d];
+                if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
+                    (x == sealed->party_x && y == sealed->party_y)) continue;
+                MapCell *wall = &sealed->levels[0].cells[y][x];
+                wall->type = CELL_WALL; wall->flags = 0u;
+                wall->captive_code = 0u; wall->gm_source_type = UINT16_MAX;
+            }
             sealed->captive_runtime.return_clock.phase = 0u;
             bool inactive_edge = false;
             const char *inactive_hint = captive_passage_hint(sealed, actors);
-            sealed_hint_ok = sealed_hint_ok &&
-                !captive_small_return_component(sealed, &inactive_edge) && inactive_edge &&
-                inactive_hint && strcmp(inactive_hint, _("Return inactive. Pause for options.")) == 0;
+            bool unreachable = captive_small_return_component(sealed, &inactive_edge);
+            bool hint_matches = inactive_hint &&
+                strcmp(inactive_hint, _("Return inactive. Pause for options.")) == 0;
+            if (!sealed_hint_ok || unreachable || !inactive_edge || !hint_matches)
+                fprintf(stderr, "Return hint check: prior=%u unreachable=%u inactive=%u hint=%u\n",
+                        (unsigned)sealed_hint_ok, (unsigned)unreachable,
+                        (unsigned)inactive_edge, (unsigned)hint_matches);
+            sealed_hint_ok = sealed_hint_ok && !unreachable && inactive_edge && hint_matches;
         }
         free(sealed);
     }
