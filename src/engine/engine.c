@@ -335,8 +335,8 @@ bool game_state_drop_planet_probe(GameState *gs, unsigned droid, unsigned slot,
         gs->droids[droid].items[slot] != ITEM_ID_PLANET_PROBE ||
         !captive_navigation_next_discovery(gs->captive_discovery_mask, &type))
         return false;
+    if (!captive_navigation_commit_discovery(&gs->captive_discovery_mask, type)) return false;
     gs->droids[droid].items[slot] = 0u;
-    gs->captive_discovery_mask |= (uint16_t)(1u << (type - 1u));
     *marker_type = type;
     return true;
 }

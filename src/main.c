@@ -5352,8 +5352,9 @@ static bool captive_native_drop_probe(GameState *gs, Holamap *map,
         (type == 11u ? (point_index != 0u || !map->navigation_points.reserved_valid)
                      : point_index == 0u)) return false;
     Holamap candidate = *map;
-    holamap_set_discovery_mask(&candidate,
-        (uint16_t)(gs->captive_discovery_mask | (1u << (type - 1u))));
+    uint16_t destination_mask = gs->captive_discovery_mask;
+    if (!captive_navigation_commit_discovery(&destination_mask, type)) return false;
+    holamap_set_discovery_mask(&candidate, destination_mask);
     candidate.focused_discovery = 0u;
     uint16_t previous_mask = gs->captive_discovery_mask;
     if (!game_state_drop_planet_probe(gs, droid, slot, &dropped)) return false;

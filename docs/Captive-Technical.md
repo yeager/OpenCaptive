@@ -3900,6 +3900,13 @@ instructions with synthetic marker records at every index. The test covers
 retains the current view and sets the discovery bit when the animation ends.
 The SDL flow check verifies launch, completion and a save/load during flight.
 
+The discovery bit update is shared by the inventory and map paths. It accepts
+only the next undiscovered marker and preserves unrelated mask bits. Run
+`python3 tools/verify_captive_discovery.py LOCAL_CAPPO_EXE BUILD/test_captive_navigation`
+to compare the update with local CAPPO E3C8 across all eleven-bit masks, with
+and without an unrelated high bit. The check reads the original table in memory
+and writes no game data. It does not establish how the player obtains a probe.
+
 ### Pending return interaction
 
 When a valid north-edge interaction is recorded during a map transition, the

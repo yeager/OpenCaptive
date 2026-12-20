@@ -41,6 +41,15 @@ static inline bool captive_navigation_next_discovery(uint16_t mask, uint8_t *mar
     return false;
 }
 
+/* E3C8 commits the selected marker when the reveal finishes. */
+static inline bool captive_navigation_commit_discovery(uint16_t *mask, uint8_t marker_type) {
+    uint8_t next;
+    if (!mask || !captive_navigation_next_discovery(*mask, &next) || next != marker_type)
+        return false;
+    *mask |= (uint16_t)(1u << (marker_type - 1u));
+    return true;
+}
+
 /* CAPPO E1A1/E386 reveal interpolation. Coordinates are raw 16.16 words. */
 typedef struct {
     uint32_t x, y, step_x, step_y;

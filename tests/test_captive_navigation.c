@@ -129,6 +129,38 @@ static void test_reveal_target(void) {
     assert(!captive_navigation_reveal_target(&p, 0x7ffu, &type, &index, &encoded));
 }
 
+static void test_discovery_commit(void) {
+    for (unsigned value = 0; value <= 0x7ffu; ++value) {
+        uint16_t mask = (uint16_t)(value | 0x8000u);
+        uint8_t next = 0;
+        bool available = captive_navigation_next_discovery(mask, &next);
+        uint16_t unchanged = mask;
+        assert(!captive_navigation_commit_discovery(&mask, 0u) && mask == unchanged);
+        assert(!captive_navigation_commit_discovery(&mask, 12u) && mask == unchanged);
+        assert(!captive_navigation_commit_discovery(NULL, next));
+        if (available) {
+            assert(captive_navigation_commit_discovery(&mask, next));
+            assert(mask == (uint16_t)(unchanged | (1u << (next - 1u))));
+            assert(!captive_navigation_commit_discovery(&mask, next));
+        } else {
+            assert(!captive_navigation_commit_discovery(&mask, 11u) && mask == unchanged);
+        }
+    }
+}
+
+static int discovery_stream(void) {
+    unsigned value;
+    while (scanf("%u", &value) == 1) {
+        if (value > 65535u) return 1;
+        uint16_t mask = (uint16_t)value;
+        uint8_t next = 0;
+        bool ok = captive_navigation_next_discovery(mask, &next) &&
+                  captive_navigation_commit_discovery(&mask, next);
+        printf("%u %u %u\n", (unsigned)ok, (unsigned)next, (unsigned)mask);
+    }
+    return ferror(stdin) ? 1 : 0;
+}
+
 static int reveal_target_stream(void) {
     unsigned mask, position, marker;
     while (scanf("%u %u %u", &mask, &position, &marker) == 3) {
@@ -1241,6 +1273,7 @@ static void test_projection_rows(void) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--discovery") == 0) return discovery_stream();
     if (argc == 2 && strcmp(argv[1], "--reveal") == 0) return reveal_stream();
     if (argc == 2 && strcmp(argv[1], "--reveal-project") == 0) return reveal_project_stream();
     if (argc == 2 && strcmp(argv[1], "--reveal-target") == 0) return reveal_target_stream();
@@ -1248,6 +1281,7 @@ int main(int argc, char **argv) {
     test_reveal_interpolation();
     test_reveal_checkpoint_target();
     test_reveal_target();
+    test_discovery_commit();
     test_return_map_step();
     test_return_path_validation();
     test_return_entry_map();
