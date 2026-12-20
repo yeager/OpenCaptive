@@ -54,6 +54,7 @@
 #include "dos_vga_reference.h"
 #include "captive_space_nav.h"
 #include "captive_keyboard.h"
+#include "captive_app_lifecycle.h"
 #include "captive_iris.h"
 #include "captive_landing_event.h"
 #include "captive_direction.h"
@@ -14496,6 +14497,9 @@ int main(int argc, char *argv[]) {
         fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
         return 1;
     }
+    static CaptiveAppLifecycle app_lifecycle;
+    if (!captive_app_lifecycle_start(&app_lifecycle))
+        fprintf(stderr, "Could not watch application lifecycle: %s\n", SDL_GetError());
     if (!save_paths_init(app_save_directory, sizeof(app_save_directory))) {
         const char *override = getenv("OPEN_CAPTIVE_SAVE_DIR");
         if (override && override[0]) {
@@ -14958,6 +14962,37 @@ int main(int argc, char *argv[]) {
 
     while (running) {
         uint64_t frame_started = SDL_GetTicks();
+        int lifecycle = captive_app_lifecycle_take(&app_lifecycle);
+        if (lifecycle & CAPTIVE_APP_LIFECYCLE_CHANGED) {
+            if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active) {
+                captive_reanchor_modal_clocks(frame_started);
+                native_map_drag.active = false;
+                native_pan_held = CAPTIVE_NAV_ACTION_NONE;
+                native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
+                native_wait_for_key_release = true;
+                native_droid_drag_slot = -1;
+                native_probe_dragging = captive_probe_dragging = false;
+                captive_disk_dialog.open = false;
+                captive_disk_dialog.confirm_overwrite = false;
+                captive_disk_dialog.confirm_map_recovery = false;
+                if (captive_native_dungeon_present(&gs) && gs.mode == STATE_GAME && !gs.paused) {
+                    runtime_popup.open = false;
+                    captive_close_computer(&gs);
+                    memcpy(pause_background, framebuffer, sizeof(pause_background));
+                    pause_cursor = 0;
+                    gs.mode = STATE_PAUSE;
+                    gs.paused = true;
+                }
+            }
+        }
+        if (lifecycle & CAPTIVE_APP_BACKGROUND) {
+            /* Pump lifecycle events while suspended, discarding stale input. */
+            SDL_Event suspended_event;
+            while (SDL_PollEvent(&suspended_event))
+                if (suspended_event.type == SDL_EVENT_QUIT) running = false;
+            SDL_Delay(20);
+            continue;
+        }
         if (gs.mode != STATE_PAUSE) captive_abandon_confirmation = false;
         if (captive_native_flow_check_requested ||
             captive_continue_check_requested) {
@@ -17225,12 +17260,14 @@ int main(int argc, char *argv[]) {
                     running = false; exit_status = 1; break;
                 }
                 SDL_Event lost = {0};
-                lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
-                pushed = SDL_PushEvent(&lost);
+                lost.type = SDL_EVENT_WILL_ENTER_BACKGROUND;
+                SDL_Event foreground = {0};
+                foreground.type = SDL_EVENT_DID_ENTER_FOREGROUND;
+                pushed = SDL_PushEvent(&lost) && SDL_PushEvent(&foreground);
                 if (pushed) captive_flow_check_stage = 239u;
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 239u) {
                 if (gs.mode != STATE_PAUSE || !gs.paused || runtime_popup.open) {
-                    fprintf(stderr, "Focus loss left a hidden settings modal\n");
+                    fprintf(stderr, "App suspension left a hidden settings modal\n");
                     running = false; exit_status = 1; break;
                 }
                 /* Model a suspended host whose clock was last sampled
@@ -22802,6 +22839,7 @@ int main(int argc, char *argv[]) {
     free(captive_idle_bridge_checkpoint);
     renderer_shutdown(&renderer);
     i18n_free();
+    captive_app_lifecycle_stop(&app_lifecycle);
     SDL_Quit();
     return exit_status;
 }

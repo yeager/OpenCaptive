@@ -80,6 +80,7 @@ endif()
 
 set(OPENCAPTIVE_SOURCES
     src/main.c
+    src/platform/captive_app_lifecycle.c
     src/platform/captive_keyboard.c
     src/engine/engine.c
     src/engine/captive_dungeon_bridge.c
@@ -253,6 +254,11 @@ endif()
 
 enable_testing()
 add_test(NAME captive_route_planner COMMAND opencaptive --captive-route-planner-check)
+add_executable(test_captive_app_lifecycle tests/test_captive_app_lifecycle.c
+    src/platform/captive_app_lifecycle.c)
+target_include_directories(test_captive_app_lifecycle PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_captive_app_lifecycle PRIVATE SDL3::SDL3)
+add_test(NAME captive_app_lifecycle COMMAND test_captive_app_lifecycle)
 
 add_executable(test_pl5_decoder
     tests/test_pl5_decoder.c

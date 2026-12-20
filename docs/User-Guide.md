@@ -60,6 +60,10 @@ Download from [GitHub Releases](https://github.com/yeager/OpenCaptive/releases):
 The iOS archive is ad-hoc signed. Installation requires an appropriate
 sideloading and signing method for the device.
 
+When a native Captive dungeon is backgrounded, OpenCaptive pauses the game.
+Return to the app and resume from the pause menu. Time spent in the background
+is excluded from native navigation and dungeon clocks.
+
 ### Building from source
 
 Requires CMake 3.20+, a C17 compiler (clang or MSVC), SDL3, zlib and Ninja.
