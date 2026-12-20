@@ -6,7 +6,7 @@ from pathlib import Path
 import random
 import struct
 
-from verify_captive_gm_map import unpack_lzexe
+from verify_captive_gm_map import read_dos_executable, unpack_lzexe
 
 
 class Clock(c.Structure):
@@ -20,9 +20,10 @@ def main():
     args = parser.parse_args()
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
     from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_AX,
-                                   UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_SI)
+                                   UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_SI,
+                                   UC_X86_REG_CX)
 
-    image = unpack_lzexe(args.cappo_exe.read_bytes())
+    image = unpack_lzexe(read_dos_executable(args.cappo_exe, "CAPPO.EXE"))
     if image[0x4610:0x4613] != bytes.fromhex("a11e93"):
         raise ValueError("unexpected CAPPO return clock")
     tick = c.CDLL(str(args.native_library.resolve())).captive_navigation_return_tick
@@ -168,8 +169,53 @@ def main():
         if view_boundary != [0x19878 if opened.value else 0x19880] or \
                 bytes(native) != bytes(cpu.mem_read(0x37cb3, 2048)):
             raise AssertionError(("return view cell", code, view_boundary, opened.value))
+    # Start at the command-area dispatcher with the selected cell in CH.
+    # The caller has already masked the cell's high bit at 6F5C.
+    start = c.CDLL(str(args.native_library.resolve())).captive_navigation_return_start
+    start.argtypes = [c.POINTER(Clock), c.c_uint16, c.c_uint8, c.c_int, c.c_int, c.c_uint8]
+    start.restype = c.c_bool
+    # The command-zero hover callback and the sound callback are external.
+    cpu.mem_write(0x17541, bytes.fromhex("b8008009c0c3"))
+    cpu.mem_write(0x1a081, b"\xc3")
+    dispatch_boundary = []
+
+    other_dispatch = {0x16ff6, 0x1700d, 0x1700e, 0x17761, 0x17024, 0x1709d,
+                      0x170ae, 0x170da, 0x17855, 0x17811, 0x17895, 0x176fb}
+
+    def stop_after_dispatch(uc, address, size, _):
+        if address in other_dispatch or address == 0x17157:
+            dispatch_boundary.append(address)
+            uc.emu_stop()
+
+    cpu.hook_add(UC_HOOK_CODE, stop_after_dispatch)
+    dispatch_cases = [(cell, phase, command, x, y)
+                      for cell in range(256) for phase, command, x, y in (
+                          (3, 0x1b, 82, 93), (3, 0x1b, 124, 118),
+                          (2, 0x1b, 82, 93), (3, 0x1b, 81, 93),
+                          (3, 0x1b, 125, 93), (3, 0x1b, 82, 92),
+                          (3, 0x1b, 82, 119), (3, 0, 82, 93))]
+    for cell, phase, command, x, y in dispatch_cases:
+        clock = Clock(7, 88)
+        accepted = start(c.byref(clock), phase, command, x, y, cell)
+        cpu.mem_write(0x38cfd, struct.pack("<H", phase))
+        cpu.mem_write(0x392cf, bytes([command]))
+        cpu.mem_write(0x392fa, struct.pack("<HH", x, y))
+        cpu.mem_write(0x35e95, struct.pack("<H", 0x1234))
+        cpu.mem_write(0x3931a, struct.pack("<HHH", 0x4321, 88, 7))
+        cpu.reg_write(UC_X86_REG_CX, (cell & 0x7f) << 8)
+        cpu.reg_write(UC_X86_REG_SP, 0xfffe)
+        dispatch_boundary.clear()
+        cpu.emu_start(0x16f7d, 0, count=100)
+        expected = dispatch_boundary == [0x17157]
+        position, countdown, phase_out = struct.unpack("<HHH", cpu.mem_read(0x3931a, 6))
+        if (len(dispatch_boundary) != 1 or accepted != expected or
+                (clock.phase, clock.countdown) != (phase_out, countdown) or
+                position != (0x1234 if accepted else 0x4321)):
+            raise AssertionError(("return dispatch", cell, phase, command, x, y,
+                                  accepted, dispatch_boundary, clock.phase, clock.countdown,
+                                  position, phase_out, countdown))
     print(f"CAPPO return clock cases={len(cases)}, entry maps=100, map steps={checked}, "
-          "view cells=256, differences=0")
+          f"view cells=256, dispatch cases={len(dispatch_cases)}, differences=0")
 
 
 if __name__ == "__main__":

@@ -3262,3 +3262,17 @@ and animation steps use disposable local state.
 The full local smoke flow passed with address and undefined-behavior checks
 on macOS. Leak detection was disabled because the platform sanitizer does not
 support it. Strict natural reentry remains unverified on the sampled routes.
+
+### Return command dispatch verification
+
+The local Unicorn return-clock verifier also executes CAPPO's command-area
+dispatcher from 6F7D through the return start at 711E. It compares all 256
+selected cell bytes across phase, command and coordinate boundary cases.
+The command is selected for cells 28 and 29 after masking the high bit.
+The native input adapter still selects the cell directly ahead of the party;
+the original obtains the selected cell from its cursor state. Full cursor
+selection parity remains unverified.
+
+Run the verifier with a local DOS archive or CAPPO executable and a shared
+library built from `src/engine/captive_navigation.c`. Keep both the original
+executable and any extracted assets outside the repository.
