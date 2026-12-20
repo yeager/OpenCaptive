@@ -3483,3 +3483,10 @@ For local DOS data, seed 7 route 25 reached the return coordinate on the
 sampled walks with an idle return clock. The tested carving-detour search
 found no reachable candidate. This is diagnostic evidence and does not prove
 that all possible live input sequences are exhausted.
+
+### Passage controls at sealed edges
+
+A forward passage command takes priority over the sealed-edge hint when the
+clock permits it. The displayed command can also be activated by clicking or
+tapping the hint. The native boundary check covers a blocked passage cell and
+verifies that the hint opens the command instead of the pause menu.

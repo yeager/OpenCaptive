@@ -2373,9 +2373,10 @@ static bool captive_carving_command_ahead(const GameState *gs) {
 static const char *captive_passage_hint(GameState *gs, const CreatureList *actors) {
     if (!gs || gs->mode != STATE_GAME || gs->paused) return NULL;
     if (captive_can_recover_landing(gs)) return captive_blocked_passage_notice(gs);
+    /* A blocked movement cell can still accept the passage command. */
+    if (captive_carving_command_ahead(gs)) return _("Enter: try opening return passage.");
     const char *edge_hint = captive_sealed_return_hint(gs, actors);
     if (edge_hint) return edge_hint;
-    if (captive_carving_command_ahead(gs)) return _("Enter: try opening return passage.");
     /* An idle return edge cannot dispatch a reentry even when a nearby cell
      * is walkable. Keep the existing pause recovery discoverable there. */
     if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
@@ -2549,6 +2550,8 @@ static bool captive_native_setup_route_valid(const GameState *gs);
 static bool captive_can_abandon_dungeon(const GameState *gs);
 static bool captive_passage_pause_at(GameState *gs, const CreatureList *actors,
                                       float x, float y);
+static bool captive_carving_hint_at(GameState *gs, const CreatureList *actors,
+                                    float x, float y);
 
 static bool captive_can_recover_landing(const GameState *gs) {
     return captive_isolated_landing && gs && gs->game_type == GAME_CAPTIVE &&
@@ -5987,6 +5990,24 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
         sealed_hint_ok = last && captive_sealed_return_hint(sealed, actors) &&
             strcmp(captive_sealed_return_hint(sealed, actors),
                    _("Passage sealed. Wait or tap to pause.")) == 0;
+        /* A passage control can be usable even though its cell blocks steps. */
+        if (sealed->party_y + 1 < MAP_HEIGHT) {
+            MapCell *south = &sealed->levels[0].cells[sealed->party_y + 1][sealed->party_x];
+            MapCell saved_cell = *south;
+            Direction saved_direction = sealed->party_dir;
+            south->type = CELL_WALL; south->captive_code = 0x28u;
+            south->flags = 0u; south->gm_source_type = UINT16_MAX;
+            sealed->party_dir = DIR_SOUTH;
+            uint64_t notice_until = captive_save_notice_until;
+            captive_save_notice_until = 0u;
+            const char *hint = captive_passage_hint(sealed, actors);
+            sealed_hint_ok = sealed_hint_ok && hint &&
+                strcmp(hint, _("Enter: try opening return passage.")) == 0 &&
+                captive_carving_hint_at(sealed, actors, 80, 188) &&
+                !captive_passage_pause_at(sealed, actors, 80, 188);
+            captive_save_notice_until = notice_until;
+            sealed->party_dir = saved_direction; *south = saved_cell;
+        } else sealed_hint_ok = false;
         sealed->captive_runtime.return_clock.phase = 2u;
         sealed_hint_ok = sealed_hint_ok && captive_sealed_return_hint(sealed, actors) &&
             strcmp(captive_sealed_return_hint(sealed, actors),
@@ -12261,9 +12282,10 @@ static void captive_draw_dungeon_message(uint32_t *fb, int w, int h,
  * devices. Only the displayed hint may intercept a viewport click. */
 static bool captive_carving_hint_at(GameState *gs, const CreatureList *actors,
                                      float x, float y) {
+    (void)actors;
     return x >= 32.0f && x < 176.0f && y >= 180.0f && y < 198.0f &&
         SDL_GetTicks() >= captive_save_notice_until && !captive_movement_hint(gs) &&
-        !captive_can_recover_landing(gs) && !captive_sealed_return_hint(gs, actors) &&
+        !captive_can_recover_landing(gs) &&
         captive_carving_command_ahead(gs);
 }
 
