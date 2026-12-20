@@ -3822,10 +3822,15 @@ int main(void) {
             assert(single_result == CAPTIVE_IMPORT_OK);
             assert(unrepresented_groups > 0u && ordinary_entities->num_creatures > 0);
             bool found_multiple = false;
+            int previous_distance = -1;
             for (int i = 0; i < ordinary_entities->num_creatures; ++i)
             {
-                assert(ordinary_entities->creatures[i].captive_group_offset != 0u);
-                if (ordinary_entities->creatures[i].captive_group_instance > 0u)
+                const Creature *actor = &ordinary_entities->creatures[i];
+                assert(actor->captive_group_offset != 0u);
+                int distance = abs(actor->x - ordinary->party_x) + abs(actor->y - ordinary->party_y);
+                assert(distance >= previous_distance);
+                previous_distance = distance;
+                if (actor->captive_group_instance > 0u)
                     found_multiple = true;
             }
             assert(found_multiple);

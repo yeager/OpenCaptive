@@ -3177,3 +3177,12 @@ For seed 7, route 24, the native actor list is at its 64-entry limit. Six of
 the 51 added markers coincide with represented actors. The second copy admits
 a path, but the remaining markers can belong to unrepresented groups. Their
 absence from the native actor list does not prove they are safe to remove.
+
+### Native actor selection at landing
+
+When importing the bounded native actor list, groups are selected in order of
+Manhattan distance from the party, with GM order retained for equal distances.
+This favors nearby groups when the list fills. The GM runtime schedule and map
+markers are unchanged. The list still has a 64-actor limit and is not refreshed
+as the party moves, so distant groups may remain unrepresented. The strict
+return audit still fails on two routes for seed 7.

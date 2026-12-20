@@ -86,6 +86,26 @@ static CaptiveImportResult import_captive_groups(GameState *gs, CreatureList *cl
         return CAPTIVE_IMPORT_GROUP_TABLE;
     }
 
+    /* The native display has a bounded actor list. Prefer groups near the
+     * landing over distant groups when that list cannot represent them all.
+     * The runtime schedule retains the original GM order independently. */
+    if (unrepresented_groups) {
+        for (size_t i = 1u; i < group_count; ++i) {
+            CaptiveGmSpawnGroup group = groups[i];
+            int gx = group.packed_position & 0x3fu, gy = group.packed_position >> 8u;
+            int distance = abs(gx - gs->party_x) + abs(gy - gs->party_y);
+            size_t j = i;
+            while (j > 0u) {
+                int px = groups[j - 1u].packed_position & 0x3fu;
+                int py = groups[j - 1u].packed_position >> 8u;
+                if (abs(px - gs->party_x) + abs(py - gs->party_y) <= distance) break;
+                groups[j] = groups[j - 1u];
+                --j;
+            }
+            groups[j] = group;
+        }
+    }
+
     CreatureList imported = {0};
     int open_x[MAX_CREATURES];
     int open_y[MAX_CREATURES];
