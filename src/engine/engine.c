@@ -1,6 +1,7 @@
 #include "captive_direction.h"
 #include "captive_landing_event.h"
 #include "game_state.h"
+#include "captive_power_recovery.h"
 #include "captive_data.h"
 #include "map_gen.h"
 #include "captive_dos_map_load.h"
@@ -839,6 +840,28 @@ bool game_state_captive_party_has_power(const GameState *gs) {
     /* Native dungeons require a connected droid. Keep the legacy
      * uninitialized behavior for non-runtime map fixtures. */
     return !registered && !gs->captive_runtime_active;
+}
+
+bool game_state_captive_power_recovery_target(const GameState *gs, const ItemDatabase *db,
+                                    int *droid, int *slot) {
+    if (!gs || !db || !droid || !slot || gs->game_type != GAME_CAPTIVE ||
+        game_state_captive_party_has_power(gs)) return false;
+    for (int party_slot = 0; party_slot < 4; ++party_slot) {
+        int record = gs->captive_party_order[party_slot] < 4u ? gs->captive_party_order[party_slot] : -1;
+        if (record < 0) continue;
+        const Droid *candidate = &gs->droids[record];
+        if (!game_state_captive_droid_active(candidate) || candidate->energy_max <= 0 ||
+            candidate->energy < 0 || candidate->energy >= candidate->energy_max) continue;
+        for (int i = 0; i < (int)sizeof(candidate->items); ++i) {
+            const Item *item = item_db_get(db, candidate->items[i]);
+            if (item && item->category == ITEM_BATTERY) {
+                *droid = record;
+                *slot = i;
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 CaptivePickupResult game_state_captive_collect_floor_item(GameState *gs) {

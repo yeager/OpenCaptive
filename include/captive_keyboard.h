@@ -41,6 +41,7 @@ SDL_Keycode captive_replay_decode_key(uint8_t action);
 #define CAPTIVE_REPLAY_PASSWORD_TEXT 0x40u
 #define CAPTIVE_REPLAY_PASSWORD_KEY  0x41u
 #define CAPTIVE_REPLAY_COMPUTER      0x42u
+#define CAPTIVE_REPLAY_POWER_PANEL   0x43u
 /* Viewport clicks use the reserved 0x80..0xBF action range and one parameter byte. */
 bool captive_replay_encode_viewport(int x, int y, uint8_t *action, uint8_t *param);
 bool captive_replay_decode_viewport(uint8_t action, uint8_t param, int *x, int *y);

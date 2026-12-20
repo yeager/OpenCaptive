@@ -5,6 +5,7 @@
 #endif
 #include "renderer.h"
 #include "game_state.h"
+#include "captive_power_recovery.h"
 #include "start_menu.h"
 #include "hud.h"
 #include "anm_decoder.h"
@@ -2239,6 +2240,7 @@ static bool captive_request_holamap_orbit(GameState *gs) {
 
 /* Keep the movement prerequisite visible until the party can walk. This is
  * native UI guidance and does not change the connected droid state. */
+static ItemDatabase item_db;
 static const char *captive_movement_hint(const GameState *gs) {
     if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
         gs->mode != STATE_GAME || gs->paused || game_state_captive_party_has_power(gs))
@@ -2249,17 +2251,18 @@ static const char *captive_movement_hint(const GameState *gs) {
         active |= game_state_captive_droid_active(droid);
         registered |= droid->chip_installed || droid->hp_max > 0;
     }
+    int record, slot;
+    if (active && game_state_captive_power_recovery_target(gs, &item_db, &record, &slot))
+        return _("Click here to select a battery");
     if (active) return _("F1-F4: open droid panels to use a battery");
     if (registered) return _("No active droids");
     return _("F1-F4: open droid panels to connect chips");
 }
 
-
 static bool captive_can_recover_landing(const GameState *gs);
 static bool captive_pause_can_leave_dungeon(const GameState *gs);
 static const char *captive_blocked_passage_notice(const GameState *gs);
 static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *actors);
-
 static bool captive_native_can_pass_iris(GameState *gs, int dx, int dy);
 
 /* Movement queries use one level and the fields below. The hint is drawn on
@@ -2426,9 +2429,32 @@ static int fire_flash_ttl;
 static int creature_death_flash_ttl;
 static CDDAPlayer cdda_player;
 static SpeechSystem speech_sys;
-static ItemDatabase item_db;
 static ShopState shop;
 static DroidUIState droid_ui;
+
+/* Open the inventory at the battery without consuming it. The player still
+ * confirms its use through the ordinary inventory controls. */
+static bool captive_open_power_panel(GameState *gs) {
+    int record, slot;
+    if (!captive_movement_hint(gs) ||
+        !game_state_captive_power_recovery_target(gs, &item_db, &record, &slot)) return false;
+    gs->selected_droid = record;
+    droid_ui_init(&droid_ui, record);
+    droid_ui.ui_mode = DROID_UI_INVENTORY;
+    droid_ui.cursor = slot;
+    gs->mode = STATE_INVENTORY;
+    ++captive_input_reset_generation;
+    return true;
+}
+
+static bool captive_power_hint_at(GameState *gs, float x, float y) {
+    int record, slot;
+    return x >= 32.0f && x < 176.0f && y >= 180.0f && y < 198.0f &&
+        SDL_GetTicks() >= captive_save_notice_until && captive_movement_hint(gs) &&
+        game_state_captive_power_recovery_target(gs, &item_db, &record, &slot);
+}
+
+
 static TerminalState terminal;
 static SfxSystem sfx;
 static LiberationData liberation_data;
@@ -4732,6 +4758,10 @@ static bool captive_puzzle_interact(GameState *gs, Automap *map, PuzzleList *lev
 /* Replay the same viewport hit test as a real click in the current state. */
 static void captive_replay_apply(GameState *gs, Automap *map, PuzzleList *level_puzzles,
                                  CreatureList *actors, const ReplayInput *input) {
+    if (input->action == CAPTIVE_REPLAY_POWER_PANEL) {
+        if (input->param == 0u) (void)captive_open_power_panel(gs);
+        return;
+    }
     if (input->action == CAPTIVE_REPLAY_COMPUTER) {
         (void)captive_computer_command(gs, input->param);
         return;
@@ -20856,6 +20886,11 @@ int main(int argc, char *argv[]) {
                         unsigned corner;
                         CaptiveNavigationAction touch_action = CAPTIVE_NAV_ACTION_NONE;
                         if (window_to_canvas(&renderer, event.button.x, event.button.y,
+                                             &canvas_x, &canvas_y) &&
+                            captive_power_hint_at(&gs, canvas_x, canvas_y)) {
+                            if (captive_open_power_panel(&gs) && custom.replay_record)
+                                replay_record_input(&replay, gs.tick, CAPTIVE_REPLAY_POWER_PANEL, 0u);
+                        } else if (window_to_canvas(&renderer, event.button.x, event.button.y,
                                              &canvas_x, &canvas_y) &&
                             captive_carving_hint_at(&gs, &creatures, canvas_x, canvas_y)) {
                             SDL_Event control = {0};

@@ -3411,6 +3411,14 @@ paths and confirms the destination remains unchanged. The strict return walk
 for seed 24, route 74 still fails after the interior walk, so continuous
 reentry remains unverified for that route.
 
+### Battery recovery from the dungeon prompt
+
+When movement is blocked by depleted power, the visible prompt can open the
+inventory at a usable battery. It chooses the first eligible active droid in
+party order. The player confirms battery use through the existing inventory
+control. The target-selection test covers reordered and inactive droids and
+the absence of a usable battery.
+
 ### Interior walk retries
 
 The interior-only audit retries up to eight distinct waypoints from the same

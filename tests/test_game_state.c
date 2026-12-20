@@ -1,4 +1,5 @@
 #include "game_state.h"
+#include "captive_power_recovery.h"
 #include "inventory.h"
 #include "captive_data.h"
 #include "captive_dos_map.h"
@@ -3610,7 +3611,37 @@ static void test_optional_local_cappo_handoff(void) {
     free(memory);
 }
 
+static void test_power_recovery_target(void) {
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    gs.captive_runtime_active = 1u;
+    for (unsigned i = 0; i < 4; ++i) gs.captive_party_order[i] = (uint8_t)i;
+    gs.droids[0].hp_max = gs.droids[0].hp = 10;
+    gs.droids[0].energy_max = 100;
+    gs.droids[0].items[1] = 8u;
+    gs.droids[2].hp_max = gs.droids[2].hp = 10;
+    gs.droids[2].energy_max = 80;
+    gs.droids[2].items[7] = 8u;
+    gs.captive_party_order[0] = 2;
+    gs.captive_party_order[2] = 0;
+    ItemDatabase db;
+    item_db_init(&db);
+    int record = -1, slot = -1;
+    assert(game_state_captive_power_recovery_target(&gs, &db, &record, &slot));
+    assert(record == 2 && slot == 7);
+    gs.droids[2].hp = 0;
+    assert(game_state_captive_power_recovery_target(&gs, &db, &record, &slot));
+    assert(record == 0 && slot == 1);
+    gs.droids[0].energy = 1;
+    assert(!game_state_captive_power_recovery_target(&gs, &db, &record, &slot));
+    gs.droids[0].energy = 0;
+    gs.droids[0].energy_max = 0;
+    assert(!game_state_captive_power_recovery_target(&gs, &db, &record, &slot));
+}
+
 int main(void) {
+    test_power_recovery_target();
     test_captive_probe_guard_clipboard();
     test_captive_computer_panel_selection();
     test_captive_generated_link_step();
