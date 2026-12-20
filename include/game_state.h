@@ -331,6 +331,14 @@ bool game_state_captive_droid_active(const Droid *droid);
 /* Native runtime movement requires an active droid with power. Legacy maps
  * retain their uninitialized-party behavior for compatibility. */
 bool game_state_captive_party_has_power(const GameState *gs);
+typedef enum {
+    CAPTIVE_PICKUP_EMPTY,
+    CAPTIVE_PICKUP_UNAVAILABLE,
+    CAPTIVE_PICKUP_FULL,
+    CAPTIVE_PICKUP_COLLECTED
+} CaptivePickupResult;
+/* Collect the item under the party into the selected active droid. */
+CaptivePickupResult game_state_captive_collect_floor_item(GameState *gs);
 /* Relocate after the caller validates a teleport or rollback destination.
  * Keeps Captive's live map marker synchronized with the party position. */
 bool game_state_relocate_party(GameState *gs, int x, int y);

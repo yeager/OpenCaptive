@@ -812,6 +812,26 @@ bool game_state_captive_party_has_power(const GameState *gs) {
     return !registered && !gs->captive_runtime_active;
 }
 
+CaptivePickupResult game_state_captive_collect_floor_item(GameState *gs) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || gs->current_level < 0 ||
+        gs->current_level >= gs->num_levels || gs->num_levels > MAX_LEVELS ||
+        gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return CAPTIVE_PICKUP_UNAVAILABLE;
+    MapCell *cell = &gs->levels[gs->current_level].cells[gs->party_y][gs->party_x];
+    if (!cell->item_id) return CAPTIVE_PICKUP_EMPTY;
+    if (gs->selected_droid < 0 || gs->selected_droid >= 4 ||
+        !game_state_captive_droid_active(&gs->droids[gs->selected_droid]))
+        return CAPTIVE_PICKUP_UNAVAILABLE;
+    Droid *droid = &gs->droids[gs->selected_droid];
+    for (size_t i = 0u; i < sizeof(droid->items); ++i) {
+        if (droid->items[i]) continue;
+        droid->items[i] = cell->item_id;
+        cell->item_id = 0u;
+        return CAPTIVE_PICKUP_COLLECTED;
+    }
+    return CAPTIVE_PICKUP_FULL;
+}
+
 void game_state_tick_move_cooldown(GameState *gs) {
     if (gs && gs->move_cooldown > 0) gs->move_cooldown--;
 }

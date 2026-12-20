@@ -975,6 +975,30 @@ static void test_native_captive_requires_connected_droid(void) {
     assert(gs.party_x == 3 && gs.party_y == 2);
 }
 
+static void test_captive_floor_pickup(void) {
+    GameState gs;
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission(&gs, 1));
+    MapCell *cell = &gs.levels[gs.current_level].cells[gs.party_y][gs.party_x];
+    cell->item_id = ITEM_ID_PLANET_PROBE;
+    gs.selected_droid = 4;
+    assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_UNAVAILABLE);
+    assert(cell->item_id == ITEM_ID_PLANET_PROBE);
+    gs.selected_droid = 0;
+    gs.droids[0].hp_max = 10;
+    gs.droids[0].hp = 0;
+    assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_UNAVAILABLE);
+    gs.droids[0].hp = 10;
+    memset(gs.droids[0].items, 1, sizeof(gs.droids[0].items));
+    assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_FULL);
+    assert(cell->item_id == ITEM_ID_PLANET_PROBE);
+    gs.droids[0].items[9] = 0;
+    assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
+    assert(gs.droids[0].items[9] == ITEM_ID_PLANET_PROBE && !cell->item_id);
+    assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_EMPTY);
+    assert(game_state_captive_collect_floor_item(NULL) == CAPTIVE_PICKUP_UNAVAILABLE);
+}
+
 static void test_native_ticks_use_active_play_time(void) {
     GameState gs;
     GameNativeTickClock clock = {0};
@@ -3491,6 +3515,7 @@ int main(void) {
     test_captive_depleted_party_cannot_move();
     test_native_captive_requires_connected_droid();
     test_native_ticks_use_active_play_time();
+    test_captive_floor_pickup();
     test_native_move_cooldown_uses_host_clock();
     test_placement_pause_drains_only_input_cooldown();
     test_new_mission_rejects_null_state();

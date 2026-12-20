@@ -395,6 +395,10 @@ Press F1–F4 to open a droid panel and connect a starting chip. If an active
 droid has run out of energy, use a battery in the panel. The hint disappears
 when at least one active droid has power.
 
+Floor items go to the selected active droid when the party steps onto them.
+If its inventory is full or the droid is inactive, the item stays on the
+floor. Select another active droid and step back onto the item to collect it.
+
 Inside the panel, F1–F4 or 1–4 switch party slots. A selected planet probe
 remains selected when switching. Press H with a probe selected to open the
 map, then click the map or press Space to launch it. Escape returns to the

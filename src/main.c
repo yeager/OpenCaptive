@@ -12970,7 +12970,20 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             {
                 MapCell *step_cell =
                     &gs->levels[gs->current_level].cells[landed_y][landed_x];
-                if (step_cell->item_id > 0) {
+                if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active) {
+                    CaptivePickupResult pickup = game_state_captive_collect_floor_item(gs);
+                    if (pickup == CAPTIVE_PICKUP_COLLECTED) {
+                        char message[64];
+                        snprintf(message, sizeof(message), _("Droid %d picked up item"),
+                                 gs->selected_droid + 1);
+                        msg_push(message, 0xFF44AAFF);
+                        sfx_play(&sfx, SFX_PICKUP);
+                    } else if (pickup == CAPTIVE_PICKUP_FULL) {
+                        captive_show_notice(_("Inventory full. Select another droid and return."), 0xFFFFFF44);
+                    } else if (pickup == CAPTIVE_PICKUP_UNAVAILABLE && step_cell->item_id) {
+                        captive_show_notice(_("Select an active droid and return to the item."), 0xFFFFFF44);
+                    }
+                } else if (step_cell->item_id > 0) {
                     Droid *d = &gs->droids[gs->selected_droid];
                     for (int si = 0; si < 10; si++) {
                         if (d->items[si] == 0) {
