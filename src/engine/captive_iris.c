@@ -53,6 +53,23 @@ bool captive_iris_sequence_from_record(uint16_t record, uint8_t sequence[4]) {
     return false;
 }
 
+unsigned captive_iris_pressed_mask(const MapCell *cell) {
+    if (!cell) return 0u;
+    if (captive_iris_is_open(cell->type)) return 15u;
+    if (cell->type >= CELL_IRIS_INVALID_1 && cell->type <= CELL_IRIS_INVALID_14)
+        return (unsigned)(cell->type - CELL_IRIS_INVALID_1) + 1u;
+    if (cell->type < CELL_IRIS_LOCKED_0 || cell->type > CELL_IRIS_LOCKED_3 ||
+        !cell->captive_iris_index || cell->captive_iris_index > 24u) return 0u;
+    unsigned index = cell->captive_iris_index - 1u;
+    uint16_t record = (uint16_t)(((index & 15u) << 12u) | (index >> 4u));
+    uint8_t sequence[4];
+    if (!captive_iris_sequence_from_record(record, sequence)) return 0u;
+    unsigned mask = 0u;
+    for (unsigned i = 0u; i < (unsigned)(cell->type - CELL_IRIS_LOCKED_0); ++i)
+        mask |= 1u << sequence[i];
+    return mask;
+}
+
 bool captive_iris_restore_record(MapCell *cell, uint16_t record, bool open) {
     uint8_t sequence[4];
     if (!cell || !captive_iris_sequence_from_record(record, sequence)) return false;

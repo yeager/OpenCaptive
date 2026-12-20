@@ -621,6 +621,26 @@ int main(void) {
         assert(framebuffer[144 * CAPTIVE_ORIGINAL_WIDTH + 135] == 0xFFEE00EEu);
         assert(framebuffer[110 * CAPTIVE_ORIGINAL_WIDTH + 100] == 0xFFEE00EEu);
         assert(framebuffer[110 * CAPTIVE_ORIGINAL_WIDTH + 71] != 0xFFEE00EEu);
+        depth_window.visible[14].type = CELL_IRIS_LOCKED_1;
+        depth_window.visible[14].captive_iris_index = 1u;
+        uint8_t sequence[4];
+        assert(captive_iris_sequence_from_record(0u, sequence));
+        int source_x = (sequence[0] & 1u) ? 191 : 128;
+        int source_y = (sequence[0] & 2u) ? 63 : 0;
+        uint8_t saved_index = texture_indices[source_y * 320 + source_x];
+        texture_indices[source_y * 320 + source_x] = 0u;
+        if (original)
+            viewport_render_original_descriptors(&depth_window, &atlas, framebuffer,
+                CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+        else
+            viewport_render(&depth_window, &atlas, framebuffer,
+                CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+        int corner_x = (sequence[0] & 1u) ? 135 : 72;
+        int corner_y = (sequence[0] & 2u) ? 144 : 81;
+        assert(framebuffer[corner_y * CAPTIVE_ORIGINAL_WIDTH + corner_x] == 0xff55ff88u);
+        assert(framebuffer[110 * CAPTIVE_ORIGINAL_WIDTH + 100] == 0xFFEE00EEu);
+        texture_indices[source_y * 320 + source_x] = saved_index;
+        depth_window.visible[14].type = CELL_IRIS_LOCKED_0;
     }
     for (int y = 0; y < 64; ++y)
         for (int x = 128; x < 320; ++x)

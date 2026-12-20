@@ -184,3 +184,9 @@ Adjacent front and side button or panel ornaments can be clicked to dispatch
 an existing puzzle interaction on the corresponding wall face. The hit test
 uses the native projection geometry. GM-derived puzzle records and their
 original interaction behavior still need verification.
+
+The native iris view highlights pressed corners in green, including transparent
+pixels at the edge of the source sprite. Both viewport renderers use the same
+feedback and the descriptor foreground pass accounts for it. This highlight
+is a native accessibility aid whose pixel appearance has not been compared
+with CAPPO.

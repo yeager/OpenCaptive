@@ -167,11 +167,18 @@ static bool projected_iris_bounds(int range, int lateral,
     return projected_cell_bounds(range, lateral, left, top, width, height);
 }
 
+static bool iris_corner_marked(int x, int y, unsigned pressed) {
+    if (x < 0 || x >= 64 || y < 0 || y >= 64 ||
+        (x >= 6 && x < 58) || (y >= 6 && y < 58)) return false;
+    unsigned corner = (x >= 58 ? 1u : 0u) | (y >= 58 ? 2u : 0u);
+    return (pressed & (1u << corner)) != 0u;
+}
+
 static void draw_iris_sprite(const TextureAtlas *atlas, uint32_t *framebuffer,
                              int fb_width, int fb_height,
                              int origin_x, int origin_y,
                              int x, int y, int width, int height,
-                             bool open) {
+                             bool open, unsigned pressed) {
     if (!atlas || !framebuffer || atlas->door_sheet < 0 ||
         width <= 0 || height <= 0) return;
     const Texture *tex = gfx_get(&atlas->gfx, atlas->door_sheet);
@@ -194,9 +201,11 @@ static void draw_iris_sprite(const TextureAtlas *atlas, uint32_t *framebuffer,
             if (local_x < 0 || local_x >= CAPTIVE_VIEWPORT_WIDTH ||
                 px < 0 || px >= fb_width) continue;
             size_t source = (size_t)sy * (size_t)tex->width + (size_t)sx;
-            if (tex->indices[source] == 0) continue;
-            framebuffer[(size_t)py * (size_t)fb_width + (size_t)px] =
-                tex->pixels[source];
+            /* The corner controls extend into transparent sprite pixels. */
+            bool marked = !open && iris_corner_marked(sx - source_x, sy, pressed);
+            if (!marked && tex->indices[source] == 0) continue;
+            uint32_t color = marked ? 0xff55ff88u : tex->pixels[source];
+            framebuffer[(size_t)py * (size_t)fb_width + (size_t)px] = color;
         }
     }
 }
@@ -212,7 +221,8 @@ static void render_iris_cell(const CaptiveViewWindow *window, int i,
                                captive_visible_cell_positions[i].lateral,
                                &x, &y, &w, &h)) return;
     draw_iris_sprite(atlas, framebuffer, fb_width, fb_height, origin_x, origin_y,
-                     x, y, w, h, captive_iris_is_open(cell->type));
+                     x, y, w, h, captive_iris_is_open(cell->type),
+                     captive_iris_pressed_mask(cell));
 }
 
 /* Draw a floor/ceiling strip for a cell at a given range.
@@ -1163,6 +1173,7 @@ static bool foreground_panel_covers(const ForegroundPanel *panels, int count,
 typedef struct {
     const Texture *texture;
     int x, y, width, height, source_x, source_y, source_width, source_height, forward;
+    unsigned iris_pressed;
 } ForegroundSprite;
 
 #define CAPTIVE_FOREGROUND_SPRITE_COUNT (CAPTIVE_VISIBLE_CELL_COUNT * 4 + 8)
@@ -1207,7 +1218,8 @@ static int foreground_sprites(const CaptiveViewWindow *window, const TextureAtla
             doors->width >= 320 && doors->height >= 80) {
             ForegroundSprite sprite = {.texture = doors, .forward = forward,
                 .source_x = iris ? (iris_open ? 256 : 128) : 0,
-                .source_width = 64, .source_height = iris ? 64 : 80};
+                .source_width = 64, .source_height = iris ? 64 : 80,
+                .iris_pressed = iris && !iris_open ? captive_iris_pressed_mask(cell) : 0u};
             bool projected = iris
                 ? projected_iris_bounds(forward, lateral, &sprite.x, &sprite.y,
                                         &sprite.width, &sprite.height)
@@ -1267,6 +1279,9 @@ static bool foreground_sprite_covers(const ForegroundSprite *sprites, int count,
             x >= s->x + s->width || y >= s->y + s->height) continue;
         int sx = s->source_x + (x - s->x) * s->source_width / s->width;
         int sy = s->source_y + (y - s->y) * s->source_height / s->height;
+        if (s->iris_pressed && iris_corner_marked(sx - s->source_x,
+                                                   sy - s->source_y, s->iris_pressed))
+            return true;
         if (sx >= 0 && sx < s->texture->width && sy >= 0 && sy < s->texture->height &&
             s->texture->indices[(size_t)sy * s->texture->width + sx]) return true;
     }

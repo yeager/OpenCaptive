@@ -516,3 +516,5 @@ Opening and resetting also appear in the log.
 When facing an indexed iris, use Alt+1 through Alt+4 for its four corners
 in top-left, top-right, bottom-left, bottom-right order. Plain 1–4 still
 select droids. The mouse controls remain available.
+Pressed corners receive a green native highlight. The highlight shows
+the selected corners without revealing the combination order.
