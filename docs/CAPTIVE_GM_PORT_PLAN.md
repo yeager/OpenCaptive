@@ -3229,3 +3229,18 @@ The audit now saves after a sealed wait even when no passage opens. It also
 checks the confirmed pause exit from the loaded checkpoint. This verifies
 recovery and persistence for sealed entries. An interior walk remains a
 separate requirement.
+
+### Guidance in small return components
+
+The native dungeon now offers a pause hint when the party can walk within a
+small closed component but cannot reach the return edge. The bounded search
+considers doors, irises and linked destinations, and leaves larger components
+unclassified. It uses a copy of the live state and does not change movement
+or guarantee that future world ticks leave the component closed. The hint
+opens the existing pause recovery on touch devices when that recovery is
+available.
+
+A synthetic flow check covers a closed pair, a reachable edge and a component
+larger than the search bound. The strict seed 7 audit checked all 150 routes.
+Ten had landing markers and nine passed the return walk. Route 24 remains
+unresolved. Its captured movement graph matched CAPPO locally.

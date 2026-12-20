@@ -2253,6 +2253,55 @@ static bool captive_pause_can_leave_dungeon(const GameState *gs);
 static const char *captive_blocked_passage_notice(const GameState *gs);
 static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *actors);
 
+static bool captive_native_can_pass_iris(GameState *gs, int dx, int dy);
+
+/* Recognize small closed components where moving back and forth is still
+ * possible. Larger components are left unclassified. */
+static bool captive_small_return_component(const GameState *gs) {
+    enum { LIMIT = 8 };
+    if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
+        gs->captive_gm_cx != 0u || !gs->captive_route_index ||
+        gs->current_level < 0 || gs->current_level >= gs->num_levels ||
+        gs->current_level >= MAX_LEVELS || gs->party_x < 0 ||
+        gs->party_x >= MAP_WIDTH || gs->party_y < 0 || gs->party_y >= MAP_HEIGHT ||
+        gs->captive_return_target >= MAP_WIDTH ||
+        !game_state_captive_party_has_power(gs)) return false;
+    GameState *probe = malloc(sizeof(*probe));
+    if (!probe) return false;
+    *probe = *gs;
+    MapCell *origin = &probe->levels[probe->current_level].cells[probe->party_y][probe->party_x];
+    origin->flags = (uint8_t)((origin->flags & (uint8_t)~0x80u) |
+        (probe->captive_runtime.party_marker_underlay ? 0x80u : 0u));
+    int queue[LIMIT], count = 1;
+    queue[0] = gs->party_y * MAP_WIDTH + gs->party_x;
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    for (int i = 0; i < count; ++i) {
+        probe->party_x = queue[i] % MAP_WIDTH;
+        probe->party_y = queue[i] / MAP_WIDTH;
+        if (probe->party_y == 0 && probe->party_x == gs->captive_return_target) {
+            free(probe);
+            return false;
+        }
+        for (unsigned d = 0; d < 4u; ++d) {
+            int x = probe->party_x + dx[d], y = probe->party_y + dy[d];
+            if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
+            if (!game_state_can_move_party(probe, dx[d], dy[d]) &&
+                !game_state_can_enter_after_opening_door(probe, dx[d], dy[d]) &&
+                !captive_native_can_pass_iris(probe, dx[d], dy[d])) continue;
+            int ex, ey;
+            game_state_captive_step_endpoint(probe, x, y, &ex, &ey);
+            int next = ey * MAP_WIDTH + ex;
+            bool seen = false;
+            for (int j = 0; j < count; ++j) seen |= queue[j] == next;
+            if (seen) continue;
+            if (count == LIMIT) { free(probe); return false; }
+            queue[count++] = next;
+        }
+    }
+    free(probe);
+    return true;
+}
+
 /* A generated interior can start at a sealed return edge. Surface landing
  * recovery does not apply to that map, but the pause exit is still available. */
 static const char *captive_sealed_return_hint(GameState *gs, const CreatureList *actors) {
@@ -2277,6 +2326,9 @@ static const char *captive_passage_hint(GameState *gs, const CreatureList *actor
     if (captive_can_recover_landing(gs)) return captive_blocked_passage_notice(gs);
     const char *edge_hint = captive_sealed_return_hint(gs, actors);
     if (edge_hint) return edge_hint;
+    /* Even a two-cell component can strand the party away from the edge. */
+    if (actors && captive_small_return_component(gs) && captive_pause_can_leave_dungeon(gs))
+        return _("Return edge unreachable. Pause for options.");
     /* A live map update can also seal the party away from the return edge.
      * Keep the available pause action visible in that situation. */
     if (actors && gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
@@ -4760,6 +4812,53 @@ static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *c
     return false;
 }
 
+/* Check a closed pair, a reachable return edge, and a component larger
+ * than the bounded hint search. The probe must leave the live state intact. */
+static bool captive_check_small_return_component(const GameState *source) {
+    GameState *probe = malloc(sizeof(*probe));
+    if (!source || !probe) { free(probe); return false; }
+    *probe = *source;
+    probe->game_type = GAME_CAPTIVE;
+    probe->num_levels = 1;
+    probe->current_level = 0;
+    probe->captive_runtime_active = 1u;
+    probe->captive_gm_cx = 0u;
+    probe->captive_route_index = 1u;
+    probe->party_x = 10;
+    probe->party_y = 0;
+    probe->captive_return_target = 20u;
+    memset(probe->droids, 0, sizeof(probe->droids));
+    probe->droids[0].chip_installed = true;
+    probe->droids[0].energy = probe->droids[0].energy_max = 1;
+    for (int y = 0; y < MAP_HEIGHT; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x) {
+            MapCell *cell = &probe->levels[0].cells[y][x];
+            memset(cell, 0, sizeof(*cell));
+            cell->type = CELL_WALL;
+            cell->gm_source_type = UINT16_MAX;
+        }
+    for (int x = 10; x <= 11; ++x) {
+        MapCell *cell = &probe->levels[0].cells[0][x];
+        cell->type = CELL_FLOOR;
+        cell->captive_code = 0x20u;
+    }
+    probe->levels[0].cells[0][10].flags = 0x80u;
+    probe->captive_runtime.party_marker_underlay = false;
+    bool ok = captive_small_return_component(probe) &&
+        probe->levels[0].cells[0][10].flags == 0x80u;
+    probe->captive_return_target = 11u;
+    ok = ok && !captive_small_return_component(probe);
+    probe->captive_return_target = 20u;
+    for (int x = 12; x <= 19; ++x) {
+        MapCell *cell = &probe->levels[0].cells[0][x];
+        cell->type = CELL_FLOOR;
+        cell->captive_code = 0x20u;
+    }
+    ok = ok && !captive_small_return_component(probe);
+    free(probe);
+    return ok;
+}
+
 /* A live update can change the only exit while the party stands still. */
 static bool captive_check_landing_exit_refresh(const GameState *source) {
     GameState *probe = malloc(sizeof(*probe));
@@ -5713,9 +5812,11 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
             last->type = CELL_WALL; last->captive_code = 0u;
             sealed->captive_return_target = (uint16_t)((sealed->party_x + 1) % MAP_WIDTH);
             const char *hint = captive_passage_hint(sealed, actors);
+            const char *expected = captive_small_return_component(sealed)
+                ? _("Return edge unreachable. Pause for options.")
+                : captive_blocked_passage_notice(sealed);
             sealed_hint_ok = sealed_hint_ok && hint &&
-                strcmp(hint, captive_blocked_passage_notice(sealed)) == 0 &&
-                captive_pause_can_leave_dungeon(sealed);
+                strcmp(hint, expected) == 0 && captive_pause_can_leave_dungeon(sealed);
             uint64_t notice_until = captive_save_notice_until;
             captive_save_notice_until = 0u;
             sealed_hint_ok = sealed_hint_ok && captive_passage_pause_at(sealed, actors, 80, 188) &&
@@ -5724,6 +5825,13 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
                 !captive_passage_pause_at(sealed, actors, 80, 198);
             captive_save_notice_until = notice_until;
             last->type = CELL_FLOOR; last->captive_code = 0x20u;
+            sealed->captive_return_target = (uint16_t)(sealed->party_x > 0
+                ? sealed->party_x - 1 : sealed->party_x + 1);
+            MapCell *edge = &sealed->levels[0].cells[0][sealed->captive_return_target];
+            edge->type = CELL_FLOOR;
+            edge->flags = 0u;
+            edge->captive_code = 0x20u;
+            edge->gm_source_type = UINT16_MAX;
             sealed_hint_ok = sealed_hint_ok && !captive_passage_hint(sealed, actors);
         }
         free(sealed);
@@ -17220,7 +17328,8 @@ int main(int argc, char *argv[]) {
                 for (int i = 0; i < 4; ++i)
                     if (game_state_captive_droid_active(&gs.droids[i])) gs.droids[i].energy = 0;
                 bool linked_ok = captive_check_linked_landing_exit(&gs);
-                bool refresh_ok = captive_check_landing_exit_refresh(&gs);
+                bool refresh_ok = captive_check_landing_exit_refresh(&gs) &&
+                    captive_check_small_return_component(&gs);
                 if (game_state_captive_party_has_power(&gs) ||
                     !captive_movement_hint(&gs) ||
                     !exhausted_exit || exhausted_exit != powered_exit ||
