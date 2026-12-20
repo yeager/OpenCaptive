@@ -68,6 +68,8 @@ drag its highlighted panel onto the map, click the map or press Space to drop
 it at the cursor. Releasing a drag outside the map keeps the probe selected.
 The view moves toward
 the newly discovered marker.
+Press Escape during a native reveal to finish its animation immediately.
+From a dungeon, press Escape again to return to the dungeon.
 If the destination cannot be focused or all markers are already discovered,
 the probe stays in inventory and can be cancelled with Escape.
 In native flight, press Escape or right-click to cancel and return to the

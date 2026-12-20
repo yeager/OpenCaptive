@@ -5572,15 +5572,27 @@ static void captive_drop_selected_probe(GameState *gs, int x, int y) {
         captive_show_notice(_("Cannot reveal a base here. Probe retained."), 0xFFFFAA44);
 }
 
+static void captive_native_publish_reveal(GameState *gs) {
+    captive_holamap = captive_reveal_destination;
+    gs->captive_discovery_mask = captive_reveal_destination.discovery_mask;
+    captive_show_notice(_("Probe reveals a base"), 0xFFFFFF44);
+}
+
+/* Finish the same interpolation when the player skips the presentation. */
+static void captive_native_skip_reveal(GameState *gs) {
+    if (!gs || !captive_native_reveal.active) return;
+    while (captive_native_reveal.active)
+        (void)captive_navigation_reveal_tick(&captive_native_reveal);
+    captive_native_publish_reveal(gs);
+}
+
 static void captive_native_reveal_update(GameState *gs) {
     if (!captive_native_reveal.active) return;
     unsigned ticks = captive_navigation_flight_ticks_due(&captive_reveal_update_ms,
                                                           SDL_GetTicks());
     while (ticks-- && captive_native_reveal.active) {
         if (captive_navigation_reveal_tick(&captive_native_reveal)) {
-            captive_holamap = captive_reveal_destination;
-            gs->captive_discovery_mask = captive_reveal_destination.discovery_mask;
-            captive_show_notice(_("Probe reveals a base"), 0xFFFFFF44);
+            captive_native_publish_reveal(gs);
         }
     }
 }
@@ -17951,6 +17963,16 @@ int main(int argc, char *argv[]) {
                         (unsigned)captive_native_reveal.active, captive_save_notice);
                     running = false; exit_status = 1; break;
                 }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 522u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 522u && !captive_native_reveal.active) {
+                if (gs.mode != STATE_HOLAMAP || !captive_probe_dungeon_overlay ||
+                    gs.captive_discovery_mask != captive_reveal_destination.discovery_mask) {
+                    fprintf(stderr, "Skipping the dungeon reveal changed its destination\n");
+                    running = false; exit_status = 1; break;
+                }
                 captive_flow_check_stage = 513u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 513u && gs.mode == STATE_HOLAMAP &&
@@ -20243,6 +20265,17 @@ int main(int argc, char *argv[]) {
                 }
             }
 
+            if (gs.mode == STATE_HOLAMAP && !captive_live_session_active &&
+                !captive_disk_dialog.open && !runtime_popup.open &&
+                event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE &&
+                event.key.repeat) continue;
+            if (gs.mode == STATE_HOLAMAP && !captive_disk_dialog.open &&
+                !runtime_popup.open && captive_native_reveal.active &&
+                event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
+                event.key.key == SDLK_ESCAPE) {
+                captive_native_skip_reveal(&gs);
+                continue;
+            }
             /* The dungeon probe view keeps the dungeon and its scheduler alive.
              * Save or load the underlying dungeon, never a navigation save. */
             if (captive_probe_dungeon_overlay && !captive_disk_dialog.open &&
@@ -23655,6 +23688,9 @@ int main(int argc, char *argv[]) {
                     holamap_render_probe_reveal(&captive_holamap, &captive_native_reveal,
                         &captive_reveal_style, framebuffer,
                         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                if (!captive_live_session_active && captive_native_reveal.active)
+                    draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                        CAPTIVE_ORIGINAL_HEIGHT, 190, _("Esc: finish reveal"), 0xFFFFFF44u, 1);
                 if (!captive_live_session_active && !captive_native_reveal.active &&
                     captive_probe_droid < 0)
                     captive_draw_selected_target(framebuffer);

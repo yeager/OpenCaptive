@@ -5630,3 +5630,8 @@ earlier save can be loaded. Interrupted flights use the same recovery path.
 The native flow check now injects an unavailable orbit map, sends Escape
 through the input queue, and checks that the retained dungeon and route
 are restored. The strict natural return walk remains unverified.
+
+Native probe reveals can be finished with Escape. The same destination and
+discovery are published as on the final animation tick; a second Escape
+returns from the dungeon map. The flow check exercises this after loading
+an in-progress dungeon reveal.
