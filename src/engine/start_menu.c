@@ -933,6 +933,15 @@ MenuResult start_menu_handle_click(StartMenu *menu, float x, float y) {
         return MENU_RESULT_NONE;
     }
 
+    /* The small Next control cycles saves without starting Continue. */
+    int card_left = (MENU_WIDTH - (410 * 2 + 20)) / 2;
+    int continue_y = start_menu_logo_height(menu, MENU_WIDTH) + 366;
+    if (menu->captive_save_exists && x >= card_left + 4 && x < card_left + 58 &&
+        y >= continue_y && y < continue_y + 24) {
+        start_menu_cycle_captive_save(menu);
+        return MENU_RESULT_NONE;
+    }
+
     int item = hit_test_main_menu(menu, x, y);
     if (item < 0) return MENU_RESULT_NONE;
     menu->selected_item = item;
@@ -1693,8 +1702,9 @@ void start_menu_render(StartMenu *menu, uint32_t *pixels, int width, int height)
             int tw2 = 0; if (small) TTF_GetStringSize(small, cont_cap, 0, &tw2, NULL);
             ttf_text(pixels, width, height, cx0 + (card_w - tw2) / 2, continue_y, cont_cap,
                      small, sel2 ? 0xFFFFFF00 : 0xFF88AA88);
-            ttf_text(pixels, width, height, cx0 + 8, continue_y, "F6",
-                     small, 0xFF888888);
+            draw_rect(pixels, width, height, cx0 + 4, continue_y, 54, 18, 0xFF292944);
+            ttf_text(pixels, width, height, cx0 + 8, continue_y, _("NEXT"),
+                     small, 0xFF88AACC);
 
             /* Save slot preview: a small blit of the screen as it looked
              * the last time this slot was saved. Cached and only reloaded
