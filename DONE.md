@@ -5604,3 +5604,8 @@ exercises this fallback and rejects a corrupted handoff.
 
 Holomap recovery now restores the saved map view before displaying it and
 clears the abandoned dungeon's actor, puzzle and automap state.
+
+A ready, north-facing sealed return can also be requested by clicking its
+guidance panel. The boundary check covers the facing direction, panel bounds
+and precedence over opening the pause menu. Pending returns retain the pause
+action.

@@ -2567,6 +2567,8 @@ static bool captive_passage_pause_at(GameState *gs, const CreatureList *actors,
                                       float x, float y);
 static bool captive_carving_hint_at(GameState *gs, const CreatureList *actors,
                                     float x, float y);
+static bool captive_return_hint_at(GameState *gs, const CreatureList *actors,
+                                  float x, float y);
 
 static bool captive_can_recover_landing(const GameState *gs) {
     return captive_isolated_landing && gs && gs->game_type == GAME_CAPTIVE &&
@@ -6056,6 +6058,19 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
         sealed_hint_ok = sealed_hint_ok && captive_sealed_return_hint(sealed, actors) &&
             strcmp(captive_sealed_return_hint(sealed, actors),
                    _("Face north and press Enter to return.")) == 0;
+        {
+            uint64_t notice_until = captive_save_notice_until;
+            Direction direction = sealed->party_dir;
+            captive_save_notice_until = 0u;
+            sealed->party_dir = DIR_NORTH;
+            sealed_hint_ok = sealed_hint_ok && captive_return_hint_at(sealed, actors, 80, 188) &&
+                !captive_passage_pause_at(sealed, actors, 80, 188) &&
+                !captive_return_hint_at(sealed, actors, 31, 188);
+            sealed->party_dir = DIR_SOUTH;
+            sealed_hint_ok = sealed_hint_ok && !captive_return_hint_at(sealed, actors, 80, 188);
+            sealed->party_dir = direction;
+            captive_save_notice_until = notice_until;
+        }
         if (last) {
             last->type = CELL_FLOOR; last->captive_code = 0x20u;
             sealed_hint_ok = sealed_hint_ok && !captive_sealed_return_hint(sealed, actors);
@@ -12333,12 +12348,23 @@ static bool captive_carving_hint_at(GameState *gs, const CreatureList *actors,
         captive_carving_command_ahead(gs);
 }
 
+/* A ready, north-facing return uses the same input as Enter. */
+static bool captive_return_hint_at(GameState *gs, const CreatureList *actors,
+                                   float x, float y) {
+    return gs && actors && x >= 32.0f && x < 176.0f && y >= 180.0f && y < 198.0f &&
+        SDL_GetTicks() >= captive_save_notice_until && !captive_floor_item_hint(gs) &&
+        !captive_movement_hint(gs) && gs->party_dir == DIR_NORTH &&
+        !gs->captive_runtime.special_counter && gs->captive_runtime.return_clock.phase >= 2u &&
+        gs->captive_runtime.return_clock.phase <= 4u && captive_sealed_return_hint(gs, actors);
+}
+
 static bool captive_passage_pause_at(GameState *gs, const CreatureList *actors,
                                       float x, float y) {
     return gs && actors && x >= 32.0f && x < 176.0f && y >= 180.0f && y < 198.0f &&
         gs->mode == STATE_GAME && !gs->paused &&
         SDL_GetTicks() >= captive_save_notice_until && !captive_movement_hint(gs) &&
         !captive_carving_hint_at(gs, actors, x, y) &&
+        !captive_return_hint_at(gs, actors, x, y) &&
         captive_pause_can_leave_dungeon(gs) && captive_passage_hint(gs, actors);
 }
 
@@ -21112,7 +21138,8 @@ int main(int argc, char *argv[]) {
                                 replay_record_input(&replay, gs.tick, CAPTIVE_REPLAY_POWER_PANEL, 0u);
                         } else if (window_to_canvas(&renderer, event.button.x, event.button.y,
                                              &canvas_x, &canvas_y) &&
-                            captive_carving_hint_at(&gs, &creatures, canvas_x, canvas_y)) {
+                            (captive_carving_hint_at(&gs, &creatures, canvas_x, canvas_y) ||
+                             captive_return_hint_at(&gs, &creatures, canvas_x, canvas_y))) {
                             SDL_Event control = {0};
                             control.type = SDL_EVENT_KEY_DOWN;
                             control.key.key = SDLK_RETURN;
