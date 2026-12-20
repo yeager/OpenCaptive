@@ -365,6 +365,9 @@ bool game_state_drop_planet_probe(GameState *gs, unsigned droid, unsigned slot,
 /* Find the next carried probe in droid/slot order, wrapping at the end.
  * Pass -1 for both indices to start. Outputs are unchanged on failure. */
 bool game_state_next_planet_probe(const GameState *gs, int *droid, int *slot);
+/* Cycle displayed inventory slots in either direction, wrapping at the ends. */
+bool game_state_cycle_planet_probe(const GameState *gs, int *droid, int *slot,
+                                   int direction);
 /* Advance the native input throttle by one game tick. */
 void game_state_tick_move_cooldown(GameState *gs);
 /* Advance the native Captive input throttle using elapsed host milliseconds. */

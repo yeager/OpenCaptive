@@ -16042,6 +16042,7 @@ int main(int argc, char *argv[]) {
                 /* Supply two probes only for this input diagnostic. */
                 gs.droids[3].items[1] = ITEM_ID_PLANET_PROBE;
                 gs.droids[2].items[4] = ITEM_ID_PLANET_PROBE;
+                gs.droids[0].items[1] = ITEM_ID_PLANET_PROBE;
                 gs.captive_discovery_mask = 0x07FFu;
                 const SDL_Keycode keys[] = {SDLK_P};
                 pushed = captive_touch_pause_enabled()
@@ -16072,10 +16073,23 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
-                const SDL_Keycode keys[] = {SDLK_TAB};
-                pushed = captive_touch_pause_enabled()
-                    ? captive_flow_push_canvas_click(&renderer, 250.0f, 142.0f)
-                    : captive_flow_push_keys(keys, 1u);
+                SDL_Event back = {0};
+                back.type = SDL_EVENT_KEY_DOWN;
+                back.key.key = SDLK_TAB;
+                back.key.mod = SDL_KMOD_SHIFT;
+                pushed = SDL_PushEvent(&back);
+                if (pushed) captive_flow_check_stage = 601u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 601u && gs.mode == STATE_HOLAMAP) {
+                if (captive_probe_droid != 0 || captive_probe_slot != 1) {
+                    fprintf(stderr, "Native reverse probe cycling failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                SDL_Event back = {0};
+                back.type = SDL_EVENT_KEY_DOWN;
+                back.key.key = SDLK_TAB;
+                back.key.mod = SDL_KMOD_SHIFT;
+                pushed = SDL_PushEvent(&back);
                 if (pushed) captive_flow_check_stage = 37u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 37u && gs.mode == STATE_HOLAMAP) {
@@ -16307,7 +16321,7 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
-                gs.droids[3].items[1] = gs.droids[2].items[4] = 0u;
+                gs.droids[3].items[1] = gs.droids[2].items[4] = gs.droids[0].items[1] = 0u;
                 captive_flow_before_browse = captive_holamap;
                 holamap_apply_navigation_action(&captive_holamap, CAPTIVE_NAV_ACTION_LEFT);
                 Holamap centered = captive_holamap;
@@ -21282,8 +21296,9 @@ int main(int argc, char *argv[]) {
                                 break;
                             case SDLK_TAB:
                                 if (captive_probe_droid >= 0 && !event.key.repeat)
-                                    (void)game_state_next_planet_probe(
-                                        &gs, &captive_probe_droid, &captive_probe_slot);
+                                    (void)game_state_cycle_planet_probe(
+                                        &gs, &captive_probe_droid, &captive_probe_slot,
+                                        (event.key.mod & SDL_KMOD_SHIFT) ? -1 : 1);
                                 else if (!captive_live_session_active && !event.key.repeat) {
                                     uint16_t current = 0u, next;
                                     (void)holamap_landing_target_under_cursor(

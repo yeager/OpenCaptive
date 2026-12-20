@@ -147,6 +147,12 @@ static void test_captive_probe_discovery(void) {
     assert(game_state_next_planet_probe(gs, &droid, &slot) && droid == 2 && slot == 4);
     assert(game_state_next_planet_probe(gs, &droid, &slot) && droid == 0 && slot == 9);
     assert(game_state_next_planet_probe(gs, &droid, &slot) && droid == 3 && slot == 0);
+    assert(game_state_cycle_planet_probe(gs, &droid, &slot, -1) && droid == 0 && slot == 9);
+    assert(game_state_cycle_planet_probe(gs, &droid, &slot, -1) && droid == 2 && slot == 4);
+    assert(game_state_cycle_planet_probe(gs, &droid, &slot, -1) && droid == 3 && slot == 0);
+    droid = slot = -1;
+    assert(game_state_cycle_planet_probe(gs, &droid, &slot, -1) && droid == 0 && slot == 9);
+    assert(!game_state_cycle_planet_probe(gs, &droid, &slot, 0) && droid == 0 && slot == 9);
     /* A swap changes the next displayed tab without changing record identity. */
     gs->captive_party_order[0] = 0u;
     gs->captive_party_order[3] = 3u;
