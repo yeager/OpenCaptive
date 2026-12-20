@@ -17,6 +17,50 @@ COMPARE = AUDIT.__globals__['compare_static_original']
 
 
 class LandingAuditTests(unittest.TestCase):
+    def test_wait_budget_is_validated_and_fingerprinted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data = root / 'data'
+            data.mkdir()
+            game = root / 'game'
+            game.write_bytes(b'fixture')
+            argv = ['audit', str(game), str(data), '--seed', '7', '--route', '1',
+                    '--checkpoint', str(root / 'checkpoint.json'), '--json']
+            def audit(args, seed):
+                return 0, [], {'seed': seed, 'status': 0}
+            with patch.object(sys, 'argv', argv + ['--sealed-wait-ticks', '8']), \
+                 patch.dict(AUDIT.__globals__, audit_seed=audit), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(AUDIT(), 0)
+            for value in ('0', '65537', '9'):
+                with patch.object(sys, 'argv', argv + ['--sealed-wait-ticks', value]), \
+                     contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as error:
+                        AUDIT()
+                self.assertEqual(error.exception.code, 2)
+
+    def test_opened_sealed_entry_requires_wait_save(self):
+        lines = [
+            'Native point 7 save/load round trip passed',
+            'Native point 7 flight checkpoint continuity verified',
+            'Native point 7 live setup walk verified (5 ticks, 0 replans)',
+            'Native point 7 interior handoff verified',
+            'Native point 7 walking checkpoint verified',
+            'Native point 7 sealed wait: ticks=8 passage=1 moved=1 result=0',
+            'Native point 7 interior walk verified (3 steps, 1 attempts)',
+            'Native point 7 route check passed at (1,0)',
+        ]
+        for saved in (False, True):
+            output = io.StringIO()
+            result = subprocess.CompletedProcess([], 0, '\n'.join(lines + (
+                ['Native point 7 sealed wait save verified'] if saved else [])))
+            with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',
+                    '--check-interior', '--check-saves', '--json']), \
+                 patch('subprocess.run', return_value=result), contextlib.redirect_stdout(output):
+                self.assertEqual(AUDIT(), 0 if saved else 1)
+            summary = json.loads(output.getvalue())['seeds'][0]
+            self.assertEqual(summary['sealed_waits']['7']['ticks'], 8)
+
     def test_checkpoint_resumes_and_rejects_changed_inputs(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -4671,3 +4671,9 @@ opens after eight ticks and passes the interior, return and per-step save
 checks. Five other entries in seeds 0–3 remained sealed for the tested
 interval. The JSON report records each wait, and the strict walk requirement
 continues to fail for entries without a verified step.
+
+Use `--sealed-wait-ticks 65536` to extend the audit's wait budget. The
+default is 4096 and the accepted range is 1–65536. The budget is included
+in the checkpoint fingerprint. In the extended check, all five remaining
+entries stayed sealed for 65536 ticks. This observation does not establish
+that they can never open.

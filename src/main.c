@@ -6039,9 +6039,17 @@ static bool captive_probe_sealed_entry_wait(GameState *source, CreatureList *act
     *probe = *source;
     *moving = *actors;
     unsigned ticks = 0u;
+    unsigned limit = 4096u;
+    const char *wait_limit = getenv("OPEN_CAPTIVE_SEALED_WAIT_TICKS");
+    if (wait_limit && *wait_limit) {
+        char *end = NULL;
+        unsigned long value = strtoul(wait_limit, &end, 10);
+        if (end != wait_limit && !*end && value >= 1u && value <= 65536u)
+            limit = (unsigned)value;
+    }
     bool opened = false, moved = false;
     CaptiveDungeonBridgeResult result = CAPTIVE_BRIDGE_DONE;
-    for (; ticks < 4096u; ++ticks) {
+    for (; ticks < limit; ++ticks) {
         CaptiveDungeonRuntimeStep event = {0};
         uint16_t frame;
         bool failed;
