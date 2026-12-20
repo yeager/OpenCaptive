@@ -3067,3 +3067,10 @@ The landing audit with `--check-return --explain-setup --json` includes the
 last failed step, return goal and any return-path waits in `walk_diagnostics`.
 It omits raw cell values. This helps distinguish a blocked final step from
 a missing route while retaining the failed outcome.
+
+### Retrying a floor pickup
+
+If the selected droid is inactive or its inventory is full, the item remains
+under the party. Select another active droid and press Enter or F to retry
+without leaving the cell. The native flow check covers a full inventory,
+ignored key repeat and a successful retry on another droid.

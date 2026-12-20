@@ -9533,6 +9533,38 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     return ok;
 }
 
+static bool captive_check_floor_pickup_input(const GameState *original) {
+    GameState *gs = malloc(sizeof(*gs));
+    if (!gs) return false;
+    *gs = *original;
+    gs->mode = STATE_GAME;
+    gs->paused = false;
+    gs->captive_route_index = 0u;
+    gs->captive_runtime_active = 1u;
+    gs->selected_droid = 0;
+    gs->droids[0].hp_max = gs->droids[0].hp = 10;
+    memset(gs->droids[0].items, ITEM_ID_PLANET_PROBE, sizeof(gs->droids[0].items));
+    MapCell *cell = &gs->levels[gs->current_level].cells[gs->party_y][gs->party_x];
+    cell->item_id = ITEM_ID_PLANET_PROBE;
+    SDL_Event input = {0};
+    input.type = SDL_EVENT_KEY_DOWN;
+    input.key.key = SDLK_RETURN;
+    game_handle_input(gs, &input, NULL);
+    bool ok = cell->item_id == ITEM_ID_PLANET_PROBE;
+    gs->selected_droid = 1;
+    gs->droids[1].hp_max = gs->droids[1].hp = 10;
+    memset(gs->droids[1].items, 0, sizeof(gs->droids[1].items));
+    input.key.repeat = true;
+    game_handle_input(gs, &input, NULL);
+    ok = ok && cell->item_id == ITEM_ID_PLANET_PROBE && !gs->droids[1].items[0];
+    input.key.repeat = false;
+    input.key.key = SDLK_F;
+    game_handle_input(gs, &input, NULL);
+    ok = ok && !cell->item_id && gs->droids[1].items[0] == ITEM_ID_PLANET_PROBE;
+    free(gs);
+    return ok;
+}
+
 static bool captive_check_first_base_walk(const GameState *gs,
                                           const CreatureList *actors,
                                           const PuzzleList *puzzles) {
@@ -10263,6 +10295,8 @@ static bool captive_native_additional_route_check(
         else
             printf("Native point %u setup walk: not applicable\n", index);
     }
+    if (gs->mission_seed == 0u && index == 1u && !captive_check_floor_pickup_input(gs))
+        return captive_route_check_failure(index, "floor pickup input failed");
     if (gs->mission_seed == 0u && index == 1u && !captive_check_first_base_walk(gs, creatures, puzzles))
         return captive_route_check_failure(index, "first-base walk to iris failed");
     unsigned reachable = 0u;
@@ -12510,6 +12544,20 @@ static void captive_cycle_quicksave_slot(void) {
     captive_show_notice(notice, 0xFFFFFF44);
 }
 
+static void captive_collect_current_item(GameState *gs) {
+    CaptivePickupResult pickup = game_state_captive_collect_floor_item(gs);
+    if (pickup == CAPTIVE_PICKUP_COLLECTED) {
+        char message[64];
+        snprintf(message, sizeof(message), _("Droid %d picked up item"), gs->selected_droid + 1);
+        msg_push(message, 0xFF44AAFF);
+        sfx_play(&sfx, SFX_PICKUP);
+    } else if (pickup == CAPTIVE_PICKUP_FULL) {
+        captive_show_notice(_("Inventory full. Select another droid and press Enter."), 0xFFFFFF44);
+    } else if (pickup == CAPTIVE_PICKUP_UNAVAILABLE) {
+        captive_show_notice(_("Select an active droid and press Enter."), 0xFFFFFF44);
+    }
+}
+
 static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *automap_state) {
     if (!gs || !event || gs->current_level < 0 ||
         gs->current_level >= gs->num_levels || gs->num_levels > MAX_LEVELS ||
@@ -12676,6 +12724,13 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                       gs->captive_runtime.return_clock.phase > 4u
                     ? _("Open a passage before returning, or pause to recover.")
                     : _("Return point reached. Pause to recover."), 0xFFFFFF44);
+                return;
+            }
+            /* A full or inactive droid can leave an item under the party.
+             * Let the player retry after changing the selected droid. */
+            if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+                gs->levels[gs->current_level].cells[gs->party_y][gs->party_x].item_id) {
+                if (!event->key.repeat) captive_collect_current_item(gs);
                 return;
             }
             const DungeonLevel *cur = &gs->levels[gs->current_level];
@@ -12971,18 +13026,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 MapCell *step_cell =
                     &gs->levels[gs->current_level].cells[landed_y][landed_x];
                 if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active) {
-                    CaptivePickupResult pickup = game_state_captive_collect_floor_item(gs);
-                    if (pickup == CAPTIVE_PICKUP_COLLECTED) {
-                        char message[64];
-                        snprintf(message, sizeof(message), _("Droid %d picked up item"),
-                                 gs->selected_droid + 1);
-                        msg_push(message, 0xFF44AAFF);
-                        sfx_play(&sfx, SFX_PICKUP);
-                    } else if (pickup == CAPTIVE_PICKUP_FULL) {
-                        captive_show_notice(_("Inventory full. Select another droid and return."), 0xFFFFFF44);
-                    } else if (pickup == CAPTIVE_PICKUP_UNAVAILABLE && step_cell->item_id) {
-                        captive_show_notice(_("Select an active droid and return to the item."), 0xFFFFFF44);
-                    }
+                    if (step_cell->item_id) captive_collect_current_item(gs);
                 } else if (step_cell->item_id > 0) {
                     Droid *d = &gs->droids[gs->selected_droid];
                     for (int si = 0; si < 10; si++) {
