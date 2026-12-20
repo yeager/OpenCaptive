@@ -14321,6 +14321,7 @@ int main(int argc, char *argv[]) {
     int captive_flow_disk_initial_slot = -1;
     unsigned captive_flow_check_iris_index = 0;
     unsigned captive_flow_check_droid = 0;
+    bool captive_flow_chip_cancel_checked = false;
     CaptiveNavigationAction native_pan_held = CAPTIVE_NAV_ACTION_NONE;
     uint64_t native_pan_next_ms = 0;
     GameStateMode native_pan_mode = STATE_MENU;
@@ -16302,17 +16303,54 @@ int main(int argc, char *argv[]) {
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 17u;
             } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 260u && gs.mode == STATE_INVENTORY &&
+                       !droid_ui.entering_name) {
+                int record = droid_ui.droid_idx;
+                if (record < 0 || record >= 4 ||
+                    droid_ui.chip_slot != -1 || droid_ui.ui_mode != DROID_UI_INVENTORY ||
+                    droid_ui.cursor != 0 || gs.droids[record].chip_installed ||
+                    gs.droids[record].items[0] != ITEM_ID_DROID_CHIP) {
+                    fprintf(stderr, "Cancelled chip state: record=%d name=%d slot=%d mode=%d cursor=%d installed=%d item=%u\n",
+                        record, droid_ui.entering_name, droid_ui.chip_slot, droid_ui.ui_mode,
+                        droid_ui.cursor, record >= 0 && record < 4 ? gs.droids[record].chip_installed : 0,
+                        record >= 0 && record < 4 ? (unsigned)gs.droids[record].items[0] : 0u);
+                    running = false; exit_status = 1; break;
+                }
+                pushed = captive_flow_push_canvas_click(&renderer, 185.5f, 48.5f);
+                if (pushed) captive_flow_check_stage = 261u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 261u && gs.mode == STATE_INVENTORY &&
+                       droid_ui.chip_slot >= 0) {
+                if (droid_ui.chip_slot != 0 || droid_ui.ui_mode != DROID_UI_EQUIP) {
+                    fprintf(stderr, "Mouse chip selection failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                pushed = captive_flow_push_canvas_click(&renderer, 30.5f, 48.5f);
+                if (pushed) captive_flow_check_stage = 262u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 262u && gs.mode == STATE_INVENTORY &&
+                       droid_ui.entering_name) {
+                captive_flow_chip_cancel_checked = true;
+                printf("Native chip cancellation and mouse reconnection verified\n");
+                captive_flow_check_stage = 17u;
+            } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 17u && droid_ui.entering_name) {
-                const char *name = captive_flow_check_names[captive_flow_check_droid];
-                const SDL_Keycode key[] = {SDLK_X};
-                const SDL_Keycode edit[] = {SDLK_BACKSPACE};
-                const SDL_Keycode submit[] = {SDLK_RETURN};
-                /* A physical key and its text event must enter one character.
-                 * Delete it before checking the final saved name. */
-                pushed = captive_flow_push_keys(key, 1u) && captive_flow_push_text("x") &&
-                    captive_flow_push_keys(edit, 1u) && captive_flow_push_text(name) &&
-                    captive_flow_push_keys(submit, 1u);
-                if (pushed) captive_flow_check_stage = 18u;
+                if (!captive_flow_chip_cancel_checked) {
+                    const SDL_Keycode cancel[] = {SDLK_ESCAPE};
+                    pushed = captive_flow_push_text("x") && captive_flow_push_keys(cancel, 1u);
+                    if (pushed) captive_flow_check_stage = 260u;
+                } else {
+                    const char *name = captive_flow_check_names[captive_flow_check_droid];
+                    const SDL_Keycode key[] = {SDLK_X};
+                    const SDL_Keycode edit[] = {SDLK_BACKSPACE};
+                    const SDL_Keycode submit[] = {SDLK_RETURN};
+                    /* A physical key and its text event must enter one character.
+                     * Delete it before checking the final saved name. */
+                    pushed = captive_flow_push_keys(key, 1u) && captive_flow_push_text("x") &&
+                        captive_flow_push_keys(edit, 1u) && captive_flow_push_text(name) &&
+                        captive_flow_push_keys(submit, 1u);
+                    if (pushed) captive_flow_check_stage = 18u;
+                }
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 18u &&
                        gs.droids[droid_ui_party_record(&gs, (int)captive_flow_check_droid)].chip_installed &&

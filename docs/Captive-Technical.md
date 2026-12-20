@@ -4483,7 +4483,8 @@ Returning from a detail page clears its temporary droid selection.
 
 For initial chip connection, select the chip in inventory, then select the
 head socket and enter a name. Escape cancels the pending connection and
-returns to the original inventory slot without consuming the chip.
+returns to the original inventory slot without consuming the chip. The SDL
+flow check cancels name entry, then reconnects using mouse clicks.
 
 The common controls follow the CAPPO A9D3 and AA1E boundaries. Run
 `python3 tools/verify_captive_computer.py LOCAL_CAPPO_EXE BUILD_DIR/captive_computer_fingerprint`

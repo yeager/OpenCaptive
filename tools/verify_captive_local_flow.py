@@ -96,6 +96,10 @@ def main():
                     print("\n".join(dict.fromkeys(errors + lines[-12:])))
                     return 1
                 if (name == "native flow" and option == "--captive-flow-check" and
+                        "Native chip cancellation and mouse reconnection verified" not in result.stdout):
+                    print("Native chip cancellation and mouse reconnection was not verified")
+                    return 1
+                if (name == "native flow" and option == "--captive-flow-check" and
                         "Native landing password interaction verified" not in result.stdout):
                     print("Native landing password interaction was not verified")
                     return 1
