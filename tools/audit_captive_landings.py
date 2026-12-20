@@ -337,6 +337,11 @@ def parse_walk_diagnostics(lines):
                 "movable": bool(int(match[6])), "occupied": bool(int(match[7])),
                 "powered": bool(int(match[8])),
             }
+            markers = re.search(r"\borigin=\d+/(\d+) target=\d+/(\d+)\b", line)
+            if markers:
+                # Retain collision markers only, never raw map bytes.
+                detail["last_blocked_step"]["origin_marked"] = bool(int(markers[1]) & 0x80)
+                detail["last_blocked_step"]["target_marked"] = bool(int(markers[2]) & 0x80)
         match = re.fullmatch(r"Phase-three edge round trip failed \(phase=(\d+), dirty=(\d+)\)", line)
         if match:
             detail["return_edge"] = {"phase": int(match[1]), "dirty": int(match[2])}

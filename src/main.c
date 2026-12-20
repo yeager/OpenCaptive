@@ -9328,9 +9328,10 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         if (live) (void)captive_audit_start_adjacent_carving(walk, bridge);
         int pos = path[--length];
         if (getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT"))
-            fprintf(stderr, "Return step (%d,%d) -> (%d,%d) target_flags=%u underlay=%u\n",
+            fprintf(stderr, "Return step (%d,%d) -> (%d,%d) origin_flags=%u target_flags=%u underlay=%u\n",
                     walk->party_x, walk->party_y, pos % MAP_WIDTH, pos / MAP_WIDTH,
-                    walk->levels[0].cells[0][goal].flags,
+                    walk->levels[0].cells[walk->party_y][walk->party_x].flags,
+                    walk->levels[0].cells[pos / MAP_WIDTH][pos % MAP_WIDTH].flags,
                     (unsigned)walk->captive_runtime.party_marker_underlay);
         int sx = pos % MAP_WIDTH - walk->party_x, sy = pos / MAP_WIDTH - walk->party_y;
         if (live && !game_state_can_move_party(walk, sx, sy))
