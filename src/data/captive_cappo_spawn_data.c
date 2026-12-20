@@ -417,9 +417,10 @@ static bool placement_blocked_step(CaptiveCappoPlacementSlots *slots,
                 }
                 if (!found && free_entry >= 0) records->code_1b[free_entry].position = 0u;
             } else {
-                if (record[2] == 0x70u || record[2] == 0x72u) return false;
             /* The 19h branch resumes at 4D69. The direction-table comparison
-             * leaves the direction in BL unless selector 4 bypasses it. */
+             * leaves the direction in BL unless selector 4 bypasses it.
+             * Records 70h/72h also visit the redraw continuation, which
+             * leaves an unmarked 19h destination unchanged. */
                 record[0] = (uint8_t)x;
                 record[1] = (flags & 15u) == 4u ? (uint8_t)y : (uint8_t)direction;
                 record[5] = (uint8_t)((flags & 0xE0u) | (module[table + index] & 15u));

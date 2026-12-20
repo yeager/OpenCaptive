@@ -3396,3 +3396,12 @@ placement. If an item occupies that cell, interaction leaves the password
 unused and permits the player to collect the item first. The local flow check
 exercises the occupied cell, pickup, password entry and saved result. The
 precise original probe placement remains unverified.
+
+### Special 19h placement for high records
+
+The selected 19h destination continuation now also handles 70h and 72h
+records. The local full-pass CAPPO comparison covers these records along with
+the existing high-record cases. The native regression checks both selector
+paths and confirms the destination remains unchanged. The strict return walk
+for seed 24, route 74 still fails after the interior walk, so continuous
+reentry remains unverified for that route.

@@ -240,7 +240,7 @@ def main():
                                 f"low-special/{code:02x}/{mode}/{direction}/{selector}/{target}", records)
                         low_special += 1
     special_19 = 0
-    for code in (0x69, 0x6C, 0x6D):
+    for code in (0x69, 0x6C, 0x6D, 0x70, 0x72):
         for mode in range(1, 4):
             for direction in range(4):
                 x, y = 20 + dx[direction], 12 + dy[direction]
