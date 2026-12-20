@@ -8894,9 +8894,22 @@ static bool captive_check_native_step(GameState *walk, int dx, int dy,
 /* Replan a diagnostic walk when a moving actor occupies the next cell. */
 static bool captive_check_replan(const GameState *walk, const CreatureList *actors,
     int goal, int path[MAP_WIDTH * MAP_HEIGHT], unsigned *length, bool allow_openings) {
+    if (!walk || !path || !length || walk->current_level < 0 ||
+        walk->current_level >= walk->num_levels || walk->current_level >= MAX_LEVELS ||
+        walk->party_x < 0 || walk->party_x >= MAP_WIDTH ||
+        walk->party_y < 0 || walk->party_y >= MAP_HEIGHT ||
+        goal < 0 || goal >= MAP_WIDTH * MAP_HEIGHT) return false;
     GameState *probe = malloc(sizeof(*probe));
     if (!probe) return false;
     *probe = *walk;
+    /* The search moves its coordinates without calling the live relocation
+     * handler. Restore the starting cell's underlying marker so a route
+     * can cross the vacated party cell, just as a real walk can. */
+    if (probe->captive_runtime_active) {
+        MapCell *origin = &probe->levels[probe->current_level].cells[probe->party_y][probe->party_x];
+        origin->flags = (uint8_t)((origin->flags & (uint8_t)~0x80u) |
+            (probe->captive_runtime.party_marker_underlay ? 0x80u : 0u));
+    }
     int parent[MAP_WIDTH * MAP_HEIGHT], queue[MAP_WIDTH * MAP_HEIGHT];
     int via[MAP_WIDTH * MAP_HEIGHT];
     for (unsigned i = 0u; i < MAP_WIDTH * MAP_HEIGHT; ++i) parent[i] = -1;
@@ -8933,6 +8946,44 @@ static bool captive_check_replan(const GameState *walk, const CreatureList *acto
         for (int pos = goal; pos != start; pos = parent[pos]) path[(*length)++] = via[pos];
     free(probe);
     return found;
+}
+
+/* A linked cell can be entered again after the party leaves it. The planner
+ * must see the same underlying marker as the live movement handler. */
+static bool captive_check_replan_origin_marker(void) {
+    GameState *gs = malloc(sizeof(*gs));
+    if (!gs) return false;
+    game_state_init(gs, GAME_CAPTIVE, 1);
+    gs->num_levels = 1;
+    gs->current_level = 0;
+    gs->captive_runtime_active = true;
+    gs->party_x = gs->party_y = 1;
+    gs->droids[0].chip_installed = true;
+    gs->droids[0].energy = gs->droids[0].energy_max = 1;
+    for (int y = 0; y < MAP_HEIGHT; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x)
+            gs->levels[0].cells[y][x].type = CELL_WALL;
+    MapCell *origin = &gs->levels[0].cells[1][1];
+    origin->type = CELL_FLOOR;
+    origin->captive_code = 0x36u;
+    origin->flags = 0x80u;
+    gs->levels[0].cells[1][2].type = CELL_FLOOR;
+    gs->levels[0].cells[1][2].captive_code = 0x20u;
+    memset(gs->captive_runtime.links, 0xff, sizeof(gs->captive_runtime.links));
+    gs->captive_runtime.links[0] = 1u;
+    gs->captive_runtime.links[1] = 1u;
+    gs->captive_runtime.links[2] = 3u;
+    gs->captive_runtime.links[3] = 1u;
+    int path[MAP_WIDTH * MAP_HEIGHT];
+    unsigned length = 0u;
+    gs->captive_runtime.party_marker_underlay = true;
+    bool blocked = !captive_check_replan(gs, NULL, MAP_WIDTH + 3, path, &length, false);
+    gs->captive_runtime.party_marker_underlay = false;
+    bool ok = blocked && captive_check_replan(gs, NULL, MAP_WIDTH + 3, path, &length, false) &&
+        length == 2u && game_state_move_party(gs, 1, 0) &&
+        game_state_move_party(gs, -1, 0) && gs->party_x == 3 && gs->party_y == 1;
+    free(gs);
+    return ok;
 }
 
 /* Opt-in audit of a real recovery input. Keep the strict walk unchanged
@@ -13964,6 +14015,7 @@ int main(int argc, char *argv[]) {
     bool captive_emulator_requested = false;
     bool captive_dungeon_requested = false;
     bool captive_native_route_check_requested = false;
+    bool captive_route_planner_check_requested = false;
     bool captive_flight_sweep_requested = false;
     uint16_t captive_native_additional_route_index = 0u;
     int captive_audit_seed = -1;
@@ -14042,6 +14094,7 @@ int main(int argc, char *argv[]) {
                 "  --verify-data <name>  Verify data by SHA-256: captive, liberation, all\n\n"
                 "  --capture-frame <ppm> Save one unscaled native game frame, then exit\n\n"
                 "  --captive-route-check Verify native Mission 0001 navigation through LAND\n"
+                "  --captive-route-planner-check Test the native diagnostic path planner\n"
                 "  --captive-flight-sweep Verify all native flight routes\n"
                 "  --captive-route-43-check Verify the second native landing route\n"
                 "  --captive-route-index-check N Verify an additional native route\n"
@@ -14241,6 +14294,8 @@ int main(int argc, char *argv[]) {
             requested_game = GAME_CAPTIVE;
             start_directly = true;
             captive_native_route_check_requested = true;
+        } else if (strcmp(argv[i], "--captive-route-planner-check") == 0) {
+            captive_route_planner_check_requested = true;
         } else if (strcmp(argv[i], "--captive-route-43-check") == 0) {
             requested_game = GAME_CAPTIVE;
             start_directly = true;
@@ -14366,6 +14421,12 @@ int main(int argc, char *argv[]) {
     if (capture_frame_path && !start_directly) {
         requested_game = GAME_CAPTIVE;
         start_directly = true;
+    }
+
+    if (captive_route_planner_check_requested) {
+        bool ok = captive_check_replan_origin_marker();
+        if (!ok) fprintf(stderr, "Native route planner marker check failed\n");
+        return ok ? 0 : 1;
     }
 
     if (dos_vga_dump_path)
@@ -14754,7 +14815,7 @@ int main(int argc, char *argv[]) {
         exit_status = sweep_ok ? 0 : 1;
     }
     if (captive_native_route_check_requested) {
-        bool route_ok = captive_native_route_check(
+        bool route_ok = captive_check_replan_origin_marker() && captive_native_route_check(
             &gs, &automap_state, &creatures, &puzzles);
         if (!route_ok)
             fprintf(stderr, "Native Mission 0001 route check failed\n");

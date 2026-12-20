@@ -4684,3 +4684,9 @@ With a 4096-tick budget, four return failures in seeds 7, 9 and 10 remained
 unresolved. Across seeds 4–10, 63 of 70 marked routes passed the strict
 interior and return audit, three lacked a verified interior walk and four
 failed the return walk.
+
+The diagnostic path planner restores the starting cell's underlying marker
+before searching. This allows a linked passage on the vacated cell to be
+considered, while preserving an underlying occupied marker. The native route
+check includes a synthetic regression that compares this path with two real
+movement steps. The correction did not resolve the outstanding landing routes.

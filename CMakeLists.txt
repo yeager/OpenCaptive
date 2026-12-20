@@ -252,6 +252,7 @@ endif()
 # --- Tests ---
 
 enable_testing()
+add_test(NAME captive_route_planner COMMAND opencaptive --captive-route-planner-check)
 
 add_executable(test_pl5_decoder
     tests/test_pl5_decoder.c
