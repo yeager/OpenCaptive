@@ -2595,6 +2595,8 @@ static bool captive_native_start_carving(GameState *gs, int canvas_x, int canvas
     if (!gs || captive_live_session_active || gs->game_type != GAME_CAPTIVE ||
         gs->mode != STATE_GAME || gs->paused || !gs->captive_runtime_active ||
         gs->num_levels != 1 || gs->current_level != 0 || gs->captive_gm_cx != 0u ||
+        (gs->captive_runtime.return_clock.phase != 0u &&
+         gs->captive_runtime.return_clock.phase != 4u) ||
         gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST)
         return false;
     uint16_t position;
@@ -8848,15 +8850,42 @@ static bool captive_check_native_carving(const GameState *gs,
                         memset(entry_bridge->work.b, 0, sizeof(quadrant));
                         CaptiveNavigationReturnClock clock = probe->captive_runtime.return_clock;
                         bool camera = probe->captive_runtime.camera_preview;
+                        probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){4u, 196u};
+                        CaptiveNavigationReturnClock before = probe->captive_runtime.return_clock;
                         ok = !captive_native_carving_path_valid(probe, entry_bridge) &&
                             captive_native_start_checked_carving(probe, 0x52, 0x5d, &entry_bridge) &&
-                            probe->captive_runtime.return_clock.phase == clock.phase &&
-                            probe->captive_runtime.return_clock.countdown == clock.countdown &&
+                            probe->captive_runtime.return_clock.phase == before.phase &&
+                            probe->captive_runtime.return_clock.countdown == before.countdown &&
                             probe->captive_runtime.return_position == position &&
                             probe->captive_runtime.camera_preview == camera;
+                        probe->captive_runtime.return_clock = clock;
                         aux->captive_aux = saved_aux;
                         memcpy(entry_bridge->work.b, quadrant, sizeof(quadrant));
                     }
+                }
+                if (ok) {
+                    CaptiveNavigationReturnClock clock = probe->captive_runtime.return_clock;
+                    uint16_t position = probe->captive_runtime.return_position;
+                    bool camera = probe->captive_runtime.camera_preview;
+                    for (uint16_t phase = 1u; phase <= 3u && ok; ++phase) {
+                        probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){phase, 17u};
+                        ok = !captive_native_start_carving(probe, 0x52, 0x5d) &&
+                            probe->captive_runtime.return_clock.phase == phase &&
+                            probe->captive_runtime.return_clock.countdown == 17u &&
+                            probe->captive_runtime.return_position == position &&
+                            probe->captive_runtime.camera_preview == camera;
+                        SDL_Event retry = {0};
+                        retry.type = SDL_EVENT_KEY_DOWN;
+                        retry.key.key = SDLK_RETURN;
+                        game_handle_input(probe, &retry, NULL);
+                        ok = ok && probe->captive_runtime.return_clock.phase == phase &&
+                            probe->captive_runtime.return_clock.countdown == 17u &&
+                            probe->captive_runtime.return_position == position;
+                        if (!ok) fprintf(stderr, "Passage retry phase %u changed clock to %u/%u\n",
+                            phase, probe->captive_runtime.return_clock.phase,
+                            probe->captive_runtime.return_clock.countdown);
+                    }
+                    probe->captive_runtime.return_clock = clock;
                 }
                 for (unsigned tick = 0u; tick < 100u && ok; ++tick)
                     ok = captive_native_carving_tick(probe, entry_bridge, NULL);
@@ -14431,9 +14460,11 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
                 gs->captive_gm_cx == 0u && tx >= 0 && tx < MAP_WIDTH &&
                 ty >= 0 && ty < MAP_HEIGHT &&
-                (gs->levels[gs->current_level].cells[ty][tx].captive_code & 0x7eu) == 0x28u &&
-                captive_native_start_checked_carving(gs, 0x52, 0x5d,
-                                                       &captive_dungeon_bridge)) return;
+                (gs->levels[gs->current_level].cells[ty][tx].captive_code & 0x7eu) == 0x28u) {
+                (void)captive_native_start_checked_carving(gs, 0x52, 0x5d,
+                                                           &captive_dungeon_bridge);
+                return;
+            }
             if (gs->game_type == GAME_CAPTIVE && captive_open_landing_password(gs)) return;
             if (gs->game_type == GAME_CAPTIVE && captive_select_computer_panel(gs)) return;
             {

@@ -5609,3 +5609,7 @@ A ready, north-facing sealed return can also be requested by clicking its
 guidance panel. The boundary check covers the facing direction, panel bounds
 and precedence over opening the pause menu. Pending returns retain the pause
 action.
+
+Repeated passage commands now leave an active transition intact. The native
+carving check exercises keyboard retries in phases 1–3 and verifies the clock
+and target remain unchanged. A new command remains available in phases 0 and 4.
