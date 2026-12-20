@@ -518,3 +518,4 @@ in top-left, top-right, bottom-left, bottom-right order. Plain 1–4 still
 select droids. The mouse controls remain available.
 Pressed corners receive a green native highlight. The highlight shows
 the selected corners without revealing the combination order.
+The placement-pause iris dialog also highlights its pressed buttons.

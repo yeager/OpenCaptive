@@ -2173,6 +2173,7 @@ static bool captive_pause_retry_checked;
 static unsigned captive_pause_retry_mask;
 static bool captive_pause_background_pending;
 static bool captive_pause_iris_open;
+static bool captive_pause_iris_rejected;
 static bool captive_pause_inventory_open;
 static Droid captive_pause_inventory_droids[4];
 static uint8_t captive_pause_inventory_order[4];
@@ -3047,6 +3048,7 @@ static bool captive_open_paused_iris(GameState *gs) {
         cell->captive_iris_index > 24u) return false;
     captive_pause_iris_x = x;
     captive_pause_iris_y = y;
+    captive_pause_iris_rejected = false;
     captive_pause_iris_open = true;
     return true;
 }
@@ -3054,7 +3056,8 @@ static bool captive_open_paused_iris(GameState *gs) {
 static void captive_press_paused_iris(GameState *gs, const CreatureList *actors, unsigned corner) {
     if (!gs || !actors || !captive_pause_iris_open || !captive_placement_pause() ||
         gs->mode != STATE_PAUSE || !gs->paused || corner >= 4u) return;
-    (void)captive_iris_press_at(gs, captive_pause_iris_x, captive_pause_iris_y, corner);
+    captive_pause_iris_rejected =
+        !captive_iris_press_at(gs, captive_pause_iris_x, captive_pause_iris_y, corner);
     captive_pause_background_pending = true;
     const MapCell *cell = &gs->levels[gs->current_level].cells[captive_pause_iris_y][captive_pause_iris_x];
     if (captive_iris_is_open(cell->type)) {
@@ -3069,13 +3072,23 @@ static int captive_paused_iris_corner_at(float x, float y) {
     return (y >= 108 ? 2 : 0) + (x >= 160 ? 1 : 0);
 }
 
+static unsigned captive_paused_iris_mask(const GameState *gs) {
+    if (!gs || gs->current_level < 0 || gs->current_level >= gs->num_levels ||
+        gs->current_level >= MAX_LEVELS || captive_pause_iris_x < 0 ||
+        captive_pause_iris_x >= MAP_WIDTH || captive_pause_iris_y < 0 ||
+        captive_pause_iris_y >= MAP_HEIGHT) return 0u;
+    return captive_iris_pressed_mask(
+        &gs->levels[gs->current_level].cells[captive_pause_iris_y][captive_pause_iris_x]);
+}
+
 static bool captive_audit_open_paused_iris(GameState *probe, const CreatureList *actors);
 
 /* Compare paused panel input with ordinary iris input on isolated copies. */
 static bool captive_check_paused_iris(const GameState *source, const CreatureList *actors) {
     GameState *paused = malloc(sizeof(*paused)), *direct = malloc(sizeof(*direct));
     if (!paused || !direct) { free(paused); free(direct); return false; }
-    bool old_open = captive_pause_iris_open, old_adjusted = captive_pause_placement_adjusted;
+    bool old_open = captive_pause_iris_open, old_rejected = captive_pause_iris_rejected;
+    bool old_adjusted = captive_pause_placement_adjusted;
     bool old_pending = captive_pause_background_pending, old_checked = captive_pause_retry_checked;
     unsigned old_mask = captive_pause_retry_mask;
     int old_x = captive_pause_iris_x, old_y = captive_pause_iris_y;
@@ -3097,13 +3110,28 @@ static bool captive_check_paused_iris(const GameState *source, const CreatureLis
         captive_paused_iris_corner_at(207, 143) == 3 &&
         captive_paused_iris_corner_at(208, 143) == -1 &&
         captive_open_paused_iris(paused);
+    if (ok) {
+        (void)captive_iris_press_at(direct, 10, 9, sequence[0]);
+        captive_press_paused_iris(paused, actors, sequence[0]);
+        (void)captive_iris_press_at(direct, 10, 9, sequence[0]);
+        captive_press_paused_iris(paused, actors, sequence[0]);
+        ok = captive_pause_iris_rejected && captive_paused_iris_mask(paused) == 0u &&
+            !memcmp(&paused->levels[0].cells[9][10], &direct->levels[0].cells[9][10], sizeof(MapCell));
+    }
     for (unsigned i = 0; ok && i < 4u; ++i) {
         (void)captive_iris_press_at(direct, 10, 9, sequence[i]);
         captive_press_paused_iris(paused, actors, sequence[i]);
-        ok = !memcmp(&paused->levels[0].cells[9][10], &direct->levels[0].cells[9][10],
+        ok = !captive_pause_iris_rejected;
+        ok = ok && !memcmp(&paused->levels[0].cells[9][10], &direct->levels[0].cells[9][10],
                      sizeof(MapCell)) &&
             !memcmp(&paused->captive_step_records, &direct->captive_step_records,
                     sizeof(paused->captive_step_records));
+        if (ok) {
+            unsigned expected = 0u;
+            for (unsigned j = 0u; j <= i; ++j) expected |= 1u << sequence[j];
+            ok = captive_iris_pressed_mask(&direct->levels[0].cells[9][10]) == expected &&
+                captive_paused_iris_mask(paused) == expected;
+        }
     }
     ok = ok && captive_iris_is_open(cell->type) && !captive_pause_iris_open;
     if (ok) {
@@ -3140,6 +3168,7 @@ static bool captive_check_paused_iris(const GameState *source, const CreatureLis
         }
     }
     captive_pause_iris_open = old_open;
+    captive_pause_iris_rejected = old_rejected;
     captive_pause_placement_adjusted = old_adjusted;
     captive_pause_background_pending = old_pending;
     captive_pause_retry_checked = old_checked;
@@ -22168,18 +22197,22 @@ int main(int argc, char *argv[]) {
                 if (captive_pause_iris_open && captive_placement_pause()) {
                     draw_rect(framebuffer, pw, ph, 96, 42, 128, 132, 0xff081810u);
                     draw_centered(framebuffer, pw, ph, 52, _("IRIS PANEL"), 0xffaaffbbu, 1);
+                    unsigned pressed = captive_paused_iris_mask(&gs);
                     for (int corner = 0; corner < 4; ++corner) {
                         int x = 112 + (corner & 1) * 48;
                         int y = 72 + (corner >> 1) * 36;
                         char label[4];
                         snprintf(label, sizeof(label), "%d", corner + 1);
-                        draw_rect(framebuffer, pw, ph, x + 1, y + 1, 46, 34, 0xff245037u);
+                        draw_rect(framebuffer, pw, ph, x + 1, y + 1, 46, 34,
+                                  pressed & (1u << corner) ? 0xff467d52u : 0xff245037u);
                         draw_simple_text(framebuffer, pw, ph, x + 20, y + 13, label, 0xffaaffbbu, 1);
                     }
                     char progress[32];
                     CellType type = gs.levels[gs.current_level].cells[captive_pause_iris_y][captive_pause_iris_x].type;
-                    snprintf(progress, sizeof(progress), _("Pressed %u/4"),
-                             captive_iris_pressed_count(type));
+                    if (captive_pause_iris_rejected)
+                        snprintf(progress, sizeof(progress), "%s", _("Sequence reset"));
+                    else snprintf(progress, sizeof(progress), _("Pressed %u/4"),
+                                  captive_iris_pressed_count(type));
                     draw_centered(framebuffer, pw, ph, 60, progress, 0xffcccc99u, 1);
                     draw_centered(framebuffer, pw, ph, 156, _("1-4: PRESS  ESC: BACK"), 0xffaaffbbu, 1);
                 }
