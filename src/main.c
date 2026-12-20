@@ -2820,7 +2820,7 @@ static bool captive_check_safe_paused_swap(const GameState *source, const Creatu
                         if (!captive_cappo_placement_reset(&probe->captive_runtime.slots, 0u)) continue;
                         uint8_t *slot = probe->captive_runtime.slots.slots;
                         slot[0] = (uint8_t)probe->party_x; slot[1] = (uint8_t)probe->party_y;
-                        slot[2] = 0x68u; slot[5] = (uint8_t)(dir << 6u | selector); slot[6] = 4u;
+                        slot[2] = 0x72u; slot[5] = (uint8_t)(dir << 6u | selector); slot[6] = 4u;
                         if (captive_preview_placement_tick(probe, actors, captive_dungeon_bridge, NULL))
                             continue;
                         *swapped = *probe;

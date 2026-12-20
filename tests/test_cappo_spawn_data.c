@@ -98,12 +98,17 @@ int main(void) {
         assert(slots.slots[5] == 0x4au && slots.slots[6] == 1u && map[254] == 0xa0u);
         assert(slots.slots[8] == 62u && slots.slots[9] == 3u &&
                slots.slots[10] == 0x6fu && slots.slots[14] == 1u);
-        assert(captive_cappo_placement_reset(&slots, 0u));
-        memcpy(slots.slots, record, sizeof(record));
-        slots.slots[2] = 0x69u;
-        assert(captive_cappo_placement_expire_pass_at_party(&slots, 0u, &offset,
-            module, size, map, sizeof(map), 3u, NULL, &reason, NULL, 0x033eu, 0u));
-        assert(slots.slots[6] == 1u && slots.slots[10] == 0x6fu && slots.cursor == 8u);
+        for (unsigned source = 0x67u; source <= 0x6eu; ++source) {
+            assert(captive_cappo_placement_reset(&slots, 0u));
+            memcpy(slots.slots, record, sizeof(record));
+            slots.slots[2] = (uint8_t)source;
+            assert(captive_cappo_placement_expire_pass_at_party(&slots, 0u, &offset,
+                module, size, map, sizeof(map), 3u, NULL, &reason, NULL, 0x033eu, 0u));
+            if (source == 0x6du || source == 0x6eu)
+                assert(slots.slots[6] == 3u && slots.cursor == 0u);
+            else
+                assert(slots.slots[6] == 1u && slots.slots[10] == 0x6fu && slots.cursor == 8u);
+        }
         assert(captive_cappo_placement_reset(&slots, 0u));
         memcpy(slots.slots, record, sizeof(record));
         assert(captive_cappo_placement_expire_pass_at_party(&slots, 0u, &offset,

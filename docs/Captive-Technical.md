@@ -4462,11 +4462,11 @@ placement boundaries and require further investigation.
 The optional native-library mode of
 `tools/verify_captive_placement_party_marker.py` compares marked records
 across facing, nonmoving selectors, record classes and five inactive masks.
-The local run checks 60,048 resolved cases and 63,558 cases that reach an
-external call. The oracle stops at that boundary. The matched 69h/70h party
+The local run checks 60,048 resolved cases and 61,479 cases that reach an
+external call. The oracle stops at that boundary. The matched 67h–6Eh/70h party
 continuation is checked separately by `tools/verify_captive_placement_matched_party.py`
-with a local CAPPO archive and the same shared library. Its 432 cases compare
-the complete placement pass, including the appended slot and cursor, with
+with a local CAPPO archive and the same shared library. Its 1,944 cases compare
+the complete placement pass, including slot and cursor changes, with
 rendering calls intercepted. Other unresolved effects remain deferred. Install Unicorn
 locally and supply a shared build of the placement and spawn-dispatch
 sources with `--library` to repeat the comparison.

@@ -50,7 +50,7 @@ def main():
                 if not any(index in candidates for index in indices):
                     continue
                 for cursor, source in ((cursor, source) for cursor in (0, 248)
-                                       for source in (0x69, 0x70)):
+                                       for source in (*range(0x67, 0x6f), 0x70)):
                     slots = Slots()
                     for i in range(0, 256, 8):
                         slots.slots[i] = slots.slots[i+1] = 0xc0

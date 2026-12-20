@@ -442,7 +442,7 @@ static bool placement_blocked_step(CaptiveCappoPlacementSlots *slots,
     return true;
 }
 
-/* A matched party at a marked 69h or 70h position takes the 4E76 continuation.
+/* A matched party at a marked position can take the 4E76 continuation.
  * It schedules the A15Eh placement and leaves the original slot at one tick.
  * The standalone record API cannot append a slot, so the pass handles it. */
 static bool placement_matched_party_effect(CaptiveCappoPlacementSlots *slots, size_t offset,
@@ -465,6 +465,12 @@ static bool placement_matched_party_effect(CaptiveCappoPlacementSlots *slots, si
     }
     if (!matched) return false;
     record[5] = (uint8_t)((flags & 0xE0u) | module[table + index]);
+    /* 4EA3 returns directly for 6Dh/6Eh after the initial countdown. */
+    if (record[2] == 0x6du || record[2] == 0x6eu) {
+        --record[6];
+        record[3] &= 0x7Fu;
+        return true;
+    }
     record[6] = 1u;
     placement_append_redraw(slots, record, module, scratch);
     record[3] &= 0x7Fu;
@@ -501,9 +507,11 @@ bool captive_cappo_placement_expire_pass_with_party(CaptiveCappoPlacementSlots *
         if (placement_expire_on_map(staged.slots + offset,
                 module, module_size, staged_map, sizeof(staged_map), dungeon_mode,
                 records ? &staged_records : NULL, party, &local_reason) == CAPTIVE_PLACEMENT_DEFERRED) {
+            uint8_t source = staged.slots[offset + 2u];
+            bool continuation_source = (source >= 0x67u && source <= 0x6eu) || source == 0x70u;
             bool matched_continuation = local_reason == CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT ||
-                (local_reason == CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER &&
-                 staged.slots[offset + 2u] == 0x69u && !(staged.slots[offset + 3u] & 0x80u));
+                (local_reason == CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER && continuation_source &&
+                 !(staged.slots[offset + 3u] & 0x80u));
             if (matched_continuation && party &&
                 party->position != UINT16_MAX &&
                 party->position == (uint16_t)(((unsigned)staged.slots[offset + 1u] << 8u) |
