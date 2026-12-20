@@ -108,6 +108,8 @@ static const uint8_t GM_TBL_6D9E[0x3E] = {
 
 void captive_gm_init(CaptiveGmWork *w) {
     memset(w, 0, sizeof(*w));
+    for (unsigned i = 0u; i < 2u; ++i)
+        w->probe_guard_position[i] = w->probe_computer_position[i] = UINT16_MAX;
     memcpy(&w->b[0x6AB2u], GM_TBL_6AB2, sizeof(GM_TBL_6AB2));
     memcpy(&w->b[0x6B00u], GM_TBL_6B00, sizeof(GM_TBL_6B00));
     memcpy(&w->b[0x6DE8u], GM_TBL_6DE8, sizeof(GM_TBL_6DE8));
@@ -1979,7 +1981,15 @@ static void gm_e61(CaptiveGmWork *w, uint16_t count, uint8_t dl, uint16_t bufbx)
                 captive_gm_wset(w, 0x36u, 0u);
                 w->b[0x3564u] &= 0xEFu;
                 captive_gm_wset(w, 0x3566u, 0xFFFFu);
-                gm_fcb(w, (uint16_t)(((uint16_t)ch << 8) | cl), 7u, dl);
+                uint16_t spawned = gm_fcb(w, (uint16_t)(((uint16_t)ch << 8) | cl), 7u, dl);
+                if (dl == 0x13u && spawned != UINT16_MAX) {
+                    for (unsigned i = 0u; i < 2u; ++i) {
+                        if (w->probe_guard_position[i] != UINT16_MAX) continue;
+                        w->probe_guard_position[i] = (uint16_t)(((uint16_t)ch << 8) | cl);
+                        w->probe_computer_position[i] = cell;
+                        break;
+                    }
+                }
                 gm_14b7(w, cl, ch);
                 w->b[(uint16_t)(GM_MAP_TYPE + bp_st)] |= 0x80u;
                 captive_gm_wset(w, 0x359Cu, (uint16_t)(captive_gm_wget(w, 0x359Cu) + 1u));
@@ -3266,6 +3276,31 @@ bool captive_gm_spawn_groups_decode(const CaptiveGmWork *w,
     }
     *group_count = count;
     return true;
+}
+
+bool captive_gm_probe_clipboard_index(const CaptiveGmWork *w,
+                                      uint16_t group_offset, unsigned *index) {
+    if (!w || !index) return false;
+    CaptiveGmSpawnGroup groups[0x1000u / 16u];
+    size_t count;
+    if (!captive_gm_spawn_groups_decode(w, groups, sizeof(groups) / sizeof(groups[0]),
+                                         &count)) return false;
+    for (size_t g = 0u; g < count; ++g) {
+        if (groups[g].record_offset != group_offset || groups[g].instance_count != 1u)
+            continue;
+        for (unsigned guard = 0u; guard < 2u; ++guard) {
+            if (w->probe_guard_position[guard] == UINT16_MAX ||
+                groups[g].packed_position != w->probe_guard_position[guard]) continue;
+            for (unsigned i = 0u; i < 2u; ++i) {
+                if (w->probe_computer_position[guard] !=
+                    captive_gm_wget(w, (uint16_t)(CAPTIVE_GM_LANDING_RECORDS + 2u * i)))
+                    continue;
+                *index = i;
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 bool captive_gm_spawn_instance_decode(const CaptiveGmWork *w,

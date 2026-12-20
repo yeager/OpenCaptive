@@ -172,6 +172,40 @@ static void test_captive_probe_discovery(void) {
     free(gs);
 }
 
+static void test_captive_probe_guard_clipboard(void) {
+    GameState *gs = calloc(1u, sizeof(*gs));
+    CreatureList *actors = calloc(1u, sizeof(*actors));
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    assert(gs && actors && work);
+    game_state_init(gs, GAME_CAPTIVE, 1);
+    gs->mode = STATE_GAME;
+    gs->num_levels = 1;
+    gs->captive_runtime_active = 1u;
+    gs->captive_gm_ax = 21u;
+    gs->captive_gm_bx = 1u;
+    captive_gm_generate(work, 21u, 1u, 0u, 0u);
+    CaptiveGmSpawnGroup groups[256];
+    size_t count = 0u;
+    assert(captive_gm_spawn_groups_decode(work, groups, 256u, &count));
+    unsigned seen = 0u;
+    for (size_t i = 0u; i < count; ++i) {
+        unsigned index;
+        if (!captive_gm_probe_clipboard_index(work, groups[i].record_offset, &index)) continue;
+        Creature *guard = &actors->creatures[0];
+        *guard = (Creature){.active = true, .level = 0, .x = 10, .y = 10,
+                            .hp_max = 1, .captive_group_offset = groups[i].record_offset};
+        actors->num_creatures = 1;
+        gs->levels[0].cells[10][10].item_id = 0u;
+        combat_register_kill(gs, actors, guard);
+        assert(!guard->active && guard->respawn_timer == 0);
+        assert(gs->levels[0].cells[10][10].item_id ==
+               (index ? ITEM_ID_PROBE_CLIPBOARD_1 : ITEM_ID_PROBE_CLIPBOARD_0));
+        seen |= 1u << index;
+    }
+    assert(seen & 1u);
+    free(work); free(actors); free(gs);
+}
+
 static void test_captive_name_stats_match_cappo_initializer(void) {
     uint8_t stats[3] = {0u, 0u, 0u};
     static const uint8_t one_letter_expected[3] = {12u, 10u, 14u};
@@ -3520,6 +3554,7 @@ static void test_optional_local_cappo_handoff(void) {
 }
 
 int main(void) {
+    test_captive_probe_guard_clipboard();
     test_captive_computer_panel_selection();
     test_captive_generated_link_step();
     test_live_steps_without_gm_provenance();

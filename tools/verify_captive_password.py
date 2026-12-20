@@ -5,7 +5,7 @@ from pathlib import Path
 import random
 import struct
 import subprocess
-from verify_captive_gm_map import unpack_lzexe
+from verify_captive_gm_map import read_dos_executable, unpack_lzexe
 
 
 def main():
@@ -18,7 +18,7 @@ def main():
         UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS, UC_X86_REG_SP,
         UC_X86_REG_IP, UC_X86_REG_EFLAGS)
 
-    image = unpack_lzexe(args.cappo_exe.read_bytes())
+    image = unpack_lzexe(read_dos_executable(args.cappo_exe, "CAPPO.EXE"))
     if image[0xb6d2:0xb6dc] != bytes.fromhex('33dbeb05d1e1bbffff91'):
         raise ValueError('unexpected helper')
     base = 0xe3f * 16

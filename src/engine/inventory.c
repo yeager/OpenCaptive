@@ -139,6 +139,14 @@ void item_db_init(ItemDatabase *db) {
 
 const Item *item_db_get(const ItemDatabase *db, uint8_t id) {
     if (!db || db->num_defs < 0) return NULL;
+    /* These carry the password index. They are generated with their guards
+     * and must not appear in the ordinary shop stock. */
+    static const Item probe_clipboards[2] = {
+        {ITEM_ID_PROBE_CLIPBOARD_0, ITEM_CLIPBOARD, "CLIPBOARD", 0x00, 0, 0, 0, 0, 0, 0, 0, 100, 0.3f, 0},
+        {ITEM_ID_PROBE_CLIPBOARD_1, ITEM_CLIPBOARD, "CLIPBOARD", 0x00, 0, 0, 0, 0, 0, 0, 0, 100, 0.3f, 0}
+    };
+    if (id == ITEM_ID_PROBE_CLIPBOARD_0) return &probe_clipboards[0];
+    if (id == ITEM_ID_PROBE_CLIPBOARD_1) return &probe_clipboards[1];
     int count = db->num_defs > MAX_ITEM_DEFS ? MAX_ITEM_DEFS : db->num_defs;
     for (int i = 0; i < count; i++) {
         if (db->defs[i].id == id) return &db->defs[i];

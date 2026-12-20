@@ -35,7 +35,14 @@
 
 typedef struct {
     uint8_t b[CAPTIVE_GM_WORK_SIZE];
+    /* Native-only provenance for the two computer guards placed by E61.
+     * These fields are outside the emulated DOS work segment. */
+    uint16_t probe_guard_position[2], probe_computer_position[2];
 } CaptiveGmWork;
+
+/* Resolve a generated group's clipboard to the final, shuffled computer index. */
+bool captive_gm_probe_clipboard_index(const CaptiveGmWork *work,
+                                      uint16_t group_offset, unsigned *index);
 
 /* One validated group in GM's sentinel-terminated spawn buffer. These names
  * describe the encoded fields only; category/subtype and instance bytes are

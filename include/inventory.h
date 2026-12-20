@@ -64,6 +64,9 @@ typedef struct {
 /* CAPPO item-table ID for the chip carried by each initially inactive droid. */
 #define ITEM_ID_DROID_CHIP 55u
 #define ITEM_ID_PLANET_PROBE 48u
+/* Native clipboard variants retain the computer index through transfers and saves. */
+#define ITEM_ID_PROBE_CLIPBOARD_0 128u
+#define ITEM_ID_PROBE_CLIPBOARD_1 129u
 
 typedef struct {
     Item defs[MAX_ITEM_DEFS];

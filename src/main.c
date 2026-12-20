@@ -3582,6 +3582,15 @@ static void captive_finish_landing_password(GameState *gs) {
     if (captive_password_dialog.result == CAPTIVE_DIALOG_ACCEPTED &&
         captive_password_dialog.event.event == 0x5bu &&
         captive_password_dialog.event.records[record] == UINT16_MAX) {
+        if (gs->current_level != 0 || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+            gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return;
+        MapCell *floor = &gs->levels[0].cells[gs->party_y][gs->party_x];
+        if (floor->item_id) {
+            captive_show_notice(_("Collect the floor item and try again."), 0xFFFFAA44);
+            return;
+        }
+        /* The unlocked computer dispenses a probe for collection. */
+        floor->item_id = ITEM_ID_PLANET_PROBE;
         gs->captive_runtime.landing_record_used |= (uint8_t)(1u << record);
         /* The native renderer redraws every frame. Apply the completed
          * ordinary-cell redraw at the party position before the next tick. */
@@ -3592,7 +3601,7 @@ static void captive_finish_landing_password(GameState *gs) {
             cell->captive_code = captive_landing_redraw_cell(before);
             if (cell->captive_code != before) gs->captive_runtime.map_carved = true;
         }
-        captive_show_notice(_("Password accepted."), 0xFFFFFF44);
+        captive_show_notice(_("Probe ready for collection."), 0xFFFFFF44);
     }
 }
 
@@ -12351,6 +12360,11 @@ static bool captive_check_landing_password(const GameState *source) {
     }
     bool ok = true;
     unsigned eligible = 0u, candidates = 0u, opened = 0u, reopened = 0u, accepted = 0u;
+    CaptiveGmSpawnGroup groups[256];
+    size_t group_count = 0u;
+    if (!captive_gm_spawn_groups_decode(work, groups, 256u, &group_count)) {
+        free(probe); free(base); free(work); return false;
+    }
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     for (unsigned record = 0u; record < 2u; ++record) {
         uint16_t pos = captive_gm_wget(work, CAPTIVE_GM_LANDING_RECORDS + record * 2u);
@@ -12373,6 +12387,29 @@ static bool captive_check_landing_password(const GameState *source) {
             if (!game_state_relocate_party(probe, px, py)) continue;
             probe->party_dir = (Direction)d;
             if (py == 0 && d == DIR_NORTH && px == probe->captive_return_target) continue;
+            /* Exercise the guard drop and pickup before using the clipboard's
+             * index to enter the password. The guard is relocated in this fixture. */
+            uint16_t guard_offset = 0u;
+            for (size_t g = 0u; g < group_count; ++g) {
+                unsigned index;
+                if (captive_gm_probe_clipboard_index(work, groups[g].record_offset, &index) &&
+                    index == record) { guard_offset = groups[g].record_offset; break; }
+            }
+            CreatureList *guard_list = calloc(1u, sizeof(*guard_list));
+            if (!guard_offset || !guard_list) { free(guard_list); break; }
+            probe->selected_droid = 0;
+            probe->droids[0].hp_max = probe->droids[0].hp = 1;
+            memset(probe->droids[0].items, 0, sizeof(probe->droids[0].items));
+            probe->levels[0].cells[py][px].item_id = 0u;
+            guard_list->num_creatures = 1;
+            guard_list->creatures[0] = (Creature){.active = true, .level = 0,
+                .x = px, .y = py, .hp_max = 1, .captive_group_offset = guard_offset};
+            combat_register_kill(probe, guard_list, &guard_list->creatures[0]);
+            free(guard_list);
+            uint8_t expected_clipboard = record ? ITEM_ID_PROBE_CLIPBOARD_1 : ITEM_ID_PROBE_CLIPBOARD_0;
+            if (probe->levels[0].cells[py][px].item_id != expected_clipboard ||
+                game_state_captive_collect_floor_item(probe) != CAPTIVE_PICKUP_COLLECTED ||
+                probe->droids[0].items[0] != expected_clipboard) break;
             SDL_Event input = {0};
             input.type = SDL_EVENT_KEY_DOWN;
             input.key.key = SDLK_KP_8;
@@ -12389,7 +12426,8 @@ static bool captive_check_landing_password(const GameState *source) {
             ++reopened;
             char password[CAPTIVE_PASSWORD_CAPACITY];
             bool generated = captive_password_generate(&captive_password_dialog.tables,
-                (uint16_t)record, probe->captive_gm_ax, true, password);
+                probe->droids[0].items[0] == ITEM_ID_PROBE_CLIPBOARD_1 ? 1u : 0u,
+                probe->captive_gm_ax, true, password);
             for (size_t i = 0u; generated && password[i]; ++i) {
                 edit = (ReplayInput){.action = CAPTIVE_REPLAY_PASSWORD_TEXT,
                                      .param = (uint8_t)password[i]};
@@ -12403,6 +12441,7 @@ static bool captive_check_landing_password(const GameState *source) {
             }
             if (generated) ++accepted;
             record_ok = generated && probe->captive_runtime.landing_record_used == (1u << record) &&
+                probe->levels[0].cells[py][px].item_id == ITEM_ID_PLANET_PROBE &&
                 !captive_open_landing_password(probe);
             if (record_ok) {
                 uint8_t used = probe->captive_runtime.landing_record_used;
@@ -12427,6 +12466,7 @@ static bool captive_check_landing_password(const GameState *source) {
                 bool restored = saved && load_game(loaded, actors, level_puzzles, path);
                 record_ok = restored && loaded->party_x == px && loaded->party_y == py &&
                     loaded->captive_runtime.landing_record_used == used &&
+                    loaded->levels[0].cells[py][px].item_id == ITEM_ID_PLANET_PROBE &&
                     !captive_open_landing_password(loaded);
                 if (!record_ok) fprintf(stderr, "Landing password save check: reserved=%d saved=%d restored=%d\n",
                                  reserved, saved, restored);
@@ -12614,6 +12654,23 @@ static void captive_computer_render(const GameState *gs, uint32_t *fb, int w, in
             draw_simple_text(fb, w, h, 82, 149, _("BACK"), 0xffaaffbbu, 1);
         }
     }
+}
+
+/* A probe clipboard carries its index with the item, including across saves. */
+static void captive_render_probe_clipboard(const GameState *gs, const DroidUIState *ui,
+                                            uint32_t *fb, int w, int h) {
+    if (!gs || !ui || !fb || gs->game_type != GAME_CAPTIVE ||
+        ui->ui_mode != DROID_UI_INVENTORY || ui->droid_idx < 0 || ui->droid_idx >= 4 ||
+        ui->cursor < 0 || ui->cursor >= 10) return;
+    uint8_t item = gs->droids[ui->droid_idx].items[ui->cursor];
+    if (item != ITEM_ID_PROBE_CLIPBOARD_0 && item != ITEM_ID_PROBE_CLIPBOARD_1) return;
+    CaptivePasswordTables tables;
+    char password[CAPTIVE_PASSWORD_CAPACITY];
+    if (!captive_password_tables(captive_runtime_module, captive_runtime_module_size, &tables) ||
+        !captive_password_generate(&tables, item == ITEM_ID_PROBE_CLIPBOARD_1 ? 1u : 0u,
+                                  gs->captive_gm_ax, true, password)) return;
+    draw_rect(fb, w, h, 24, 173, 272, 14, 0xff0a0a2au);
+    draw_simple_text(fb, w, h, 30, 176, password, 0xffffff44u, 1);
 }
 
 /* Check that each live droid readout updates independently in the selector. */
@@ -22777,6 +22834,8 @@ int main(int argc, char *argv[]) {
                     droid_ui_render(&droid_ui, &gs, &item_db, framebuffer,
                                     CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                 }
+                captive_render_probe_clipboard(&gs, &droid_ui, framebuffer,
+                                               CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                 break;
 
             case STATE_SHOP:

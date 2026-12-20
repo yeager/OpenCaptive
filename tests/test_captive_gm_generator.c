@@ -1107,7 +1107,39 @@ static void test_reserved_map_occupied_selector(void) {
     }
 }
 
+static void test_probe_clipboard_guards(void) {
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    assert(work);
+    for (unsigned mission = 1u; mission <= 32u; ++mission) {
+        captive_gm_generate(work, (uint16_t)(mission * 11u + 10u), 1u, 0u, 0u);
+        CaptiveGmSpawnGroup groups[256];
+        size_t count = 0u;
+        assert(captive_gm_spawn_groups_decode(work, groups, 256u, &count));
+        unsigned seen = 0u;
+        for (size_t g = 0u; g < count; ++g) {
+            unsigned index = 99u;
+            if (!captive_gm_probe_clipboard_index(work, groups[g].record_offset, &index))
+                continue;
+            assert(index < 2u && !(seen & (1u << index)));
+            uint16_t computer = captive_gm_wget(work,
+                (uint16_t)(CAPTIVE_GM_LANDING_RECORDS + 2u * index));
+            int gx = groups[g].packed_position & 255u, gy = groups[g].packed_position >> 8u;
+            int cx = computer & 255u, cy = computer >> 8u;
+            assert(abs(gx - cx) + abs(gy - cy) == 1);
+            seen |= 1u << index;
+        }
+        unsigned expected = 0u;
+        for (unsigned i = 0u; i < 2u; ++i)
+            if (captive_gm_wget(work, (uint16_t)(CAPTIVE_GM_LANDING_RECORDS + 2u * i)) != UINT16_MAX)
+                expected |= 1u << i;
+        assert(expected && seen == expected);
+        assert(!captive_gm_probe_clipboard_index(work, 0u, &seen));
+    }
+    free(work);
+}
+
 int main(void) {
+    test_probe_clipboard_guards();
     test_reserved_map_occupied_selector();
     test_long_spawn_record_chain();
     test_entry_pointer_table();

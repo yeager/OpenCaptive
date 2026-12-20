@@ -435,6 +435,8 @@ static void test_round_trip(void) {
     saved.droids[0].character_values[1] = 34;
     saved.droids[0].character_values[2] = 55;
     saved.droids[0].chip_installed = true;
+    saved.droids[0].items[8] = ITEM_ID_PROBE_CLIPBOARD_0;
+    saved.droids[0].items[9] = ITEM_ID_PROBE_CLIPBOARD_1;
     saved.droids[0].shield = 58; /* SHIELD MK1 from the project item table */
     saved.droids[0].shield_hp = 123;
     saved.droids[0].status = STATUS_POISON | STATUS_STUN;
@@ -449,6 +451,7 @@ static void test_round_trip(void) {
     saved.levels[0].cells[7][11].type = CELL_FLOOR;
     saved.levels[0].cells[7][12].type = CELL_FLOOR;
     saved.levels[0].cells[7][12].item_id = 57;
+    saved.levels[0].cells[7][13].item_id = ITEM_ID_PROBE_CLIPBOARD_1;
     saved.generators_destroyed = 1;
     saved_creatures.num_creatures = 1;
     saved_creatures.creatures[0] = (Creature){
@@ -488,6 +491,9 @@ static void test_round_trip(void) {
     loaded.config.data_path = data_path;
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.droids[0].chip_installed && !loaded.droids[1].chip_installed);
+    assert(loaded.droids[0].items[8] == ITEM_ID_PROBE_CLIPBOARD_0);
+    assert(loaded.droids[0].items[9] == ITEM_ID_PROBE_CLIPBOARD_1);
+    assert(loaded.levels[0].cells[7][13].item_id == ITEM_ID_PROBE_CLIPBOARD_1);
     assert(memcmp(loaded.droids[0].character_values,
                   saved.droids[0].character_values,
                   sizeof(saved.droids[0].character_values)) == 0);

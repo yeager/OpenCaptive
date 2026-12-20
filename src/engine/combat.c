@@ -511,7 +511,25 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
         target->level < MAX_LEVELS && target->x >= 0 && target->x < MAP_WIDTH &&
         target->y >= 0 && target->y < MAP_HEIGHT) {
         MapCell *drop_cell = &gs->levels[target->level].cells[target->y][target->x];
-        if (drop_cell->item_id == 0 && (combat_rand() % 3) == 0)
+        unsigned clipboard;
+        bool guard = false;
+        if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+            target->captive_group_offset) {
+            CaptiveGmWork *work = malloc(sizeof(*work));
+            if (work) {
+                captive_gm_generate(work, gs->captive_gm_ax, gs->captive_gm_bx,
+                                    gs->captive_gm_cx, gs->captive_gm_dx);
+                guard = captive_gm_probe_clipboard_index(work, target->captive_group_offset,
+                                                         &clipboard);
+                free(work);
+            }
+        }
+        if (guard) {
+            target->respawn_timer = 0;
+            if (!drop_cell->item_id)
+                drop_cell->item_id = clipboard ? ITEM_ID_PROBE_CLIPBOARD_1 : ITEM_ID_PROBE_CLIPBOARD_0;
+        }
+        else if (drop_cell->item_id == 0 && (combat_rand() % 3) == 0)
             drop_cell->item_id = (uint8_t)(1 + combat_rand() % 20);
     }
 
