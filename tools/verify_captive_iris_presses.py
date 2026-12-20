@@ -7,7 +7,7 @@ import itertools
 from pathlib import Path
 import re
 
-from verify_captive_gm_map import unpack_lzexe
+from verify_captive_gm_map import read_dos_executable, unpack_lzexe
 
 
 class MapCell(ctypes.Structure):
@@ -35,7 +35,7 @@ class StepRecords(ctypes.Structure):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("cappo", type=Path, help="Local packed CAPPO.EXE")
+    parser.add_argument("cappo", type=Path, help="Local CAPPO.EXE or DOS ZIP archive")
     parser.add_argument("library", type=Path, help="Shared build of captive_iris.c")
     args = parser.parse_args()
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
@@ -46,7 +46,7 @@ def main():
     source = (Path(__file__).resolve().parents[1] /
               "src/data/captive_cappo_navigation_data.c").read_text()
     expected = re.search(r'define CAPPO_PACKED_SHA256\s*\\\s*"([0-9a-f]{64})"', source)
-    packed = args.cappo.read_bytes()
+    packed = read_dos_executable(args.cappo, "CAPPO.EXE")
     if not expected or hashlib.sha256(packed).hexdigest() != expected[1]:
         raise SystemExit("Unrecognized CAPPO executable")
     module = unpack_lzexe(packed)
@@ -85,6 +85,46 @@ def main():
     data = 0x1E3F0
     record_address = data + 0x6000
     map_address = data + 0x7CB3
+    # Exercise 74E4 with occupied, duplicate and full position banks.
+    # The native bank is ordered from the highest DOS address downward.
+    bank_checks = 0
+    position = (21 << 8) | 22
+    for free_mask in range(16):
+        for duplicate in range(-1, 4):
+            records = StepRecords()
+            ctypes.memset(ctypes.byref(records), 255, ctypes.sizeof(records))
+            records.valid = 1
+            for i in range(4):
+                entry = records.code_50[i]
+                entry.position = (0xFFFF if free_mask & (1 << i) else 0x100 + i)
+                entry.state = i + 1
+                entry.flags = 0x20 + i
+                if i == duplicate:
+                    entry.position = position
+                # The other bank must not prevent a 50h allocation.
+                records.code_1b[i].position = position if i == 0 else 0xFFFF
+            for bank, offset in ((records.code_1b, 0x5EA3), (records.code_50, 0x5EB3)):
+                for i in range(4):
+                    cpu.mem_write(data + offset - i * 4, bytes(bank[i]))
+            cell = MapCell()
+            if not restore(ctypes.byref(cell), 0, True):
+                raise SystemExit("Native open iris rejected")
+            cell.captive_code = 0x44
+            cpu.mem_write(data + 0x5E95, position.to_bytes(2, "little"))
+            cpu.mem_write(map_address + 21 * 64 + 22, b"\x44")
+            cpu.mem_write(0x9FFFC, b"\x00\x70")
+            cpu.reg_write(UC_X86_REG_SP, 0xFFFC)
+            cpu.emu_start(0x174E4, 0x17000, count=500)
+            if cpu.reg_read(UC_X86_REG_IP) != 0x7000:
+                raise SystemExit("CAPPO iris allocation did not return")
+            apply_open(ctypes.byref(cell), ctypes.byref(records), position)
+            if cpu.mem_read(map_address + 21 * 64 + 22, 1)[0] != cell.captive_code:
+                raise SystemExit("Iris allocation map mismatch")
+            for bank, offset in ((records.code_1b, 0x5EA3), (records.code_50, 0x5EB3)):
+                for i in range(4):
+                    if bytes(cpu.mem_read(data + offset - i * 4, 4)) != bytes(bank[i]):
+                        raise SystemExit("Iris allocation bank mismatch")
+            bank_checks += 1
     map_checks = 0
     corners = ((70, 80), (136, 80), (70, 145), (136, 145))
     compared = 0
@@ -175,7 +215,8 @@ def main():
                         reopened_compared += 1
                     break
     print(f"Native iris press transitions compared={compared}, "
-          f"open follow-ups={reopened_compared}, map checks={map_checks}, differences=0")
+          f"open follow-ups={reopened_compared}, map checks={map_checks}, "
+          f"bank checks={bank_checks}, differences=0")
 
 
 if __name__ == "__main__":

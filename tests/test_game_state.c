@@ -348,6 +348,27 @@ static void test_first_base_iris_native_sequence(void) {
     free(gs);
 }
 
+static void test_iris_position_allocation(void) {
+    CaptiveStepRecords records;
+    captive_step_records_init(&records);
+    MapCell cell = {.type = CELL_IRIS_OPEN, .captive_code = 0x44u};
+    records.code_50[0] = (CaptiveStepRecord){0x0102u, 3u, 0x17u};
+    records.code_1b[0].position = 0x0403u;
+    captive_iris_apply_open(&cell, &records, 0x0403u);
+    assert(records.code_50[0].position == 0x0102u);
+    assert(records.code_50[1].position == 0x0403u);
+    assert(cell.captive_code == 0x54u);
+
+    cell.captive_code = 0x44u;
+    captive_iris_apply_open(&cell, &records, 0x0403u);
+    assert(cell.captive_code == 0x44u);
+    for (unsigned i = 2u; i < 4u; ++i)
+        records.code_50[i].position = (uint16_t)(0x100u + i);
+    captive_iris_apply_open(&cell, &records, 0x0506u);
+    assert(cell.captive_code == 0x44u);
+    assert(records.code_50[0].position == 0x0102u);
+}
+
 static void test_multiple_iris_records(void) {
     DungeonLevel *level = calloc(1, sizeof(*level));
     assert(level);
@@ -3500,6 +3521,7 @@ int main(void) {
     test_liberation_init_keeps_compatibility_roster();
     test_iris_remaining_input();
     test_first_base_iris_native_sequence();
+    test_iris_position_allocation();
     test_multiple_iris_records();
     test_generated_landing_iris_indices();
     test_iris_supplied_sequences();

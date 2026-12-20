@@ -3135,3 +3135,10 @@ shared interaction position. The local countdown comparison checks the
 record fields and shared position against CAPPO with DOS drawing and its
 private display cache excluded. Marked final cells still require their
 separate continuation and are left unchanged.
+
+### Iris position allocation
+
+Opening an iris now preserves occupied 50h position records and uses the
+first available slot in CAPPO search order. A duplicate position or full
+bank leaves the map unchanged. The local iris verifier compares allocation
+with CAPPO across occupied, duplicate and full banks.

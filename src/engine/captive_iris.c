@@ -194,12 +194,17 @@ void captive_iris_apply_open(MapCell *cell, CaptiveStepRecords *records, uint16_
         (position & 255u) >= MAP_WIDTH || (position >> 8u) >= MAP_HEIGHT) return;
     uint8_t raw = (uint8_t)((cell->captive_code & 0x7fu) | (cell->flags & 0x80u));
     if ((raw & 0x7fu) != 0x44u && (raw & 0x7fu) != 0x4cu) return;
-    /* CAPPO 74E4 first checks both position banks. A new entry uses the
-     * first 50h record and sets bit 4 on the displayed map byte. */
-    for (unsigned i = 0u; i < 4u; ++i)
-        if (records->code_50[i].position == position ||
-            records->code_1b[i].position == position) return;
-    records->code_50[0] = (CaptiveStepRecord){position, 0u, (uint8_t)((raw & 15u) | 0x10u)};
+    /* CAPPO 2316 searches the 50h bank from its highest address downward.
+     * Native index zero corresponds to that first address. A matching
+     * position or a full bank leaves the map unchanged. */
+    int available = -1;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        uint16_t at = records->code_50[i].position;
+        if (at == position) return;
+        if ((at & 0x8000u) && available < 0) available = (int)i;
+    }
+    if (available < 0) return;
+    records->code_50[available] = (CaptiveStepRecord){position, 0u, (uint8_t)((raw & 15u) | 0x10u)};
     cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) | ((raw | 0x10u) & 0x7fu));
 }
 
