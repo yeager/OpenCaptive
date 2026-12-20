@@ -5336,6 +5336,34 @@ static void captive_reset_session_presentation(void) {
     memset(&captive_native_tick_clock, 0, sizeof(captive_native_tick_clock));
 }
 
+/* Preserve the retained dungeon if an orbit departure cannot verify its map. */
+static bool captive_resume_retained_dungeon(GameState *gs, Automap *map,
+                                           const CreatureList *actors) {
+    if (!gs || !actors || gs->game_type != GAME_CAPTIVE ||
+        !gs->captive_runtime_active || gs->num_levels != 1 ||
+        gs->current_level != 0 || !gs->captive_navigation_snapshot.valid ||
+        !captive_native_setup_route_valid(gs)) return false;
+    gs->mode = STATE_GAME;
+    gs->paused = false;
+    captive_restore_landing_recovery(gs, actors);
+    if (map) automap_restore_captive(map, gs);
+    ++captive_input_reset_generation;
+    captive_reanchor_modal_clocks(SDL_GetTicks());
+    music_play_for_game(gs, MUSIC_BASE);
+    return true;
+}
+
+/* Stop an unverifiable orbit without discarding the retained state. */
+static void captive_pause_unverified_orbit(GameState *gs) {
+    captive_native_clear_flight();
+    captive_stop_runtime_at(CAPTIVE_PAUSE_RUNTIME_FAILURE);
+    memcpy(pause_background, framebuffer, sizeof(pause_background));
+    pause_cursor = 0;
+    gs->mode = STATE_PAUSE;
+    gs->paused = true;
+    ++captive_input_reset_generation;
+}
+
 /* Loading can cross between navigation and dungeon views. Restore the
  * presentation for the loaded state regardless of the originating view. */
 static void restore_loaded_game_presentation(GameState *gs,
@@ -19850,12 +19878,14 @@ int main(int argc, char *argv[]) {
                     if (gs.mode == STATE_ORBIT && gs.num_levels > 0) {
                         if (!captive_holamap.navigation_points_valid ||
                             !captive_leave_native_orbit(&gs)) {
-                            captive_native_clear_flight();
-                            gs.mode = STATE_GAME;
-                            gs.paused = false;
-                            ++captive_input_reset_generation;
-                            captive_show_notice(_("Orbit interrupted. Returned to the dungeon."),
-                                                0xFFFFFF44);
+                            if (captive_resume_retained_dungeon(&gs, &automap_state, &creatures))
+                                captive_show_notice(_("Orbit interrupted. Returned to the dungeon."),
+                                                    0xFFFFFF44);
+                            else {
+                                captive_pause_unverified_orbit(&gs);
+                                captive_show_notice(_("Orbit interrupted. Load an earlier save."),
+                                                    0xFFFFFF44);
+                            }
                         } else
                             captive_show_notice(_("Flight interrupted. Select a destination to retry."),
                                                 0xFFFFFF44);
@@ -22168,6 +22198,13 @@ int main(int argc, char *argv[]) {
                                         combat_init(&creatures);
                                         puzzle_init(&puzzles);
                                         automap_init(&automap_state);
+                                    } else if (gs.mode == STATE_ORBIT && had_dungeon) {
+                                        if (captive_resume_retained_dungeon(&gs, &automap_state, &creatures))
+                                            captive_show_notice(_("Returned to the retained dungeon."), 0xFFFFFF44);
+                                        else {
+                                            captive_pause_unverified_orbit(&gs);
+                                            captive_show_notice(_("Unable to verify departure. Load an earlier save."), 0xFFFFFF44);
+                                        }
                                     }
                                 } else gs.mode = STATE_HOLAMAP;
                                 break;

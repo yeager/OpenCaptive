@@ -5621,3 +5621,8 @@ the saved fraction is retained and advances correctly on the following frame.
 Leaving orbit now checks that the navigation layout matches the retained
 dungeon before discarding it. The route check verifies that missing and
 mismatched layouts leave the session unchanged.
+
+If orbit departure cannot verify the navigation layout, the native client
+restores the retained dungeon through the save recovery path when its route
+can be verified. Otherwise it pauses with the retained state intact so an
+earlier save can be loaded. Interrupted flights use the same recovery path.
