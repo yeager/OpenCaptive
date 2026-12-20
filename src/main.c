@@ -6664,7 +6664,38 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     bool return_ok = true;
     bool check_interior = live_walk && getenv("OPEN_CAPTIVE_VERIFY_INTERIOR_WALK");
     bool check_return = live_walk && getenv("OPEN_CAPTIVE_VERIFY_RETURN_WALK");
-    if (ok && check_interior && check_return) {
+    if (ok && check_interior && check_return && walk->party_y == 0 &&
+        walk->party_x == walk->captive_return_target &&
+        game_state_captive_return_ready(walk) &&
+        !captive_native_landing_has_exit(walk, &creatures)) {
+        /* Verify the actual pause exit on a copy. An idle return clock cannot
+         * dispatch the edge interaction, and no interior walk has occurred. */
+        CaptiveNavigationFlight flight = captive_native_flight;
+        uint16_t target = captive_holamap.flight_target_index;
+        uint64_t update = captive_native_flight_update_ms;
+        uint64_t generation = captive_input_reset_generation;
+        bool active = captive_native_flight_active, arrived = captive_orbit_arrived;
+        bool isolated = captive_isolated_landing, orbit = captive_isolated_orbit_available;
+        bool edge = captive_edge_recovery, event_pause = captive_event_pause;
+        walk->mode = STATE_PAUSE;
+        walk->paused = true;
+        return_ok = captive_can_abandon_dungeon(walk) &&
+            captive_abandon_dungeon_to_orbit(walk) &&
+            walk->mode == STATE_ORBIT && !walk->paused && captive_orbit_arrived &&
+            captive_native_flight.route_index == gs->captive_route_index;
+        captive_native_flight = flight;
+        captive_holamap.flight_target_index = target;
+        captive_native_flight_update_ms = update;
+        captive_input_reset_generation = generation;
+        captive_native_flight_active = active;
+        captive_orbit_arrived = arrived;
+        captive_isolated_landing = isolated;
+        captive_isolated_orbit_available = orbit;
+        captive_edge_recovery = edge;
+        captive_event_pause = event_pause;
+        ok = return_ok;
+        if (ok) printf("Native point %u sealed edge recovery verified\n", gs->captive_route_index);
+    } else if (ok && check_interior && check_return) {
         /* A static return path may become occupied during the live walk.
          * Retry distinct interior waypoints from the same handoff, retaining
          * real movement and ticks for every attempt. */

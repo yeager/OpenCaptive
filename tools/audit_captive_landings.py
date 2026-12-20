@@ -262,7 +262,7 @@ def aggregate_report(summaries):
                                 + ", ".join(map(str, routes)))
         for key in ("save_load", "flight_checkpoints", "live_setup", "walking_checkpoints", "step_save_checks", "live_interior", "live_return",
                     "interior_step_save_checks", "return_step_save_checks",
-                    "direct_return", "boundary_recovery", "failed_edge_roundtrips",
+                    "direct_return", "sealed_edge_recovery", "boundary_recovery", "failed_edge_roundtrips",
                     "reentry_checkpoints", "simulated_reentry_clocks", "continuous_setup_interior",
                     "continuous_reentry", "setup_placement_recoveries"):
             if key in summary:
@@ -389,6 +389,7 @@ def audit_seed(args, seed):
     interior_walks = []
     return_walks = []
     direct_returns = []
+    sealed_edge_recoveries = []
     boundary_recoveries = []
     reentry_checkpoints = []
     simulated_reentry_clocks = []
@@ -621,6 +622,8 @@ def audit_seed(args, seed):
                     # Keep diagnostics limited to position, tick and offset.
                     detail = line.split(" (source=", 1)[0]
                     boundaries.append(f"Route {index} {detail}")
+            if f"Native point {index} sealed edge recovery verified" in lines:
+                sealed_edge_recoveries.append(index)
             if args.check_saves and f"Native point {index} save/load round trip passed" in lines:
                 saves.append(index)
             if args.check_saves and f"Native point {index} flight checkpoint continuity verified" in lines:
@@ -803,6 +806,8 @@ def audit_seed(args, seed):
               (" " + ", ".join(map(str, return_walks)) if return_walks else ""))
         emit(f"Direct edge returns verified: {len(direct_returns)}" +
               (" " + ", ".join(map(str, direct_returns)) if direct_returns else ""))
+        emit(f"Sealed edge recoveries verified: {len(sealed_edge_recoveries)}" +
+             (" " + ", ".join(map(str, sealed_edge_recoveries)) if sealed_edge_recoveries else ""))
         emit(f"Boundary recoveries verified: {len(boundary_recoveries)}" +
               (" " + ", ".join(map(str, boundary_recoveries)) if boundary_recoveries else ""))
         emit(f"Failed edge round trips: {len(failed_edge_roundtrips)}" +
@@ -848,6 +853,7 @@ def audit_seed(args, seed):
     if args.check_return:
         summary["live_return"] = return_walks
         summary["direct_return"] = direct_returns
+        summary["sealed_edge_recovery"] = sealed_edge_recoveries
         summary["boundary_recovery"] = boundary_recoveries
         summary["failed_edge_roundtrips"] = failed_edge_roundtrips
     if args.check_automatic_edge:

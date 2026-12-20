@@ -4652,3 +4652,12 @@ The optional local `verify_captive_countdown_1b.py CAPPO HELPER` comparison
 checks the supported cases against CAPPO with drawing skipped. The runtime
 test also checks the ordering of writes from both banks. The 50h map oracle
 checks the shared position word as well.
+
+## Sealed entry recovery audit
+
+The landing audit now separately verifies the pause-to-orbit transaction
+when a generated interior begins at a sealed return edge. The native
+checkpoint is copied before invoking the same abandonment function used by
+the pause menu. This records a sealed-edge recovery, and the strict interior
+walk requirement still fails for that route. No movement or return-clock
+phase is synthesized to make the interior check pass.
