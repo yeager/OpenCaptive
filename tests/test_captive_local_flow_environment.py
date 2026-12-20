@@ -10,8 +10,41 @@ import unittest
 from unittest.mock import patch
 
 
-MAIN = runpy.run_path(str(Path(__file__).resolve().parents[1] /
-                          "tools" / "verify_captive_local_flow.py"))["main"]
+FLOW = runpy.run_path(str(Path(__file__).resolve().parents[1] /
+                          "tools" / "verify_captive_local_flow.py"))
+MAIN = FLOW["main"]
+
+
+class StrictLandingTests(unittest.TestCase):
+    def report(self):
+        return {
+            "outcomes": {"passed": [1, 3], "no landing marker": [2]},
+            **dict.fromkeys(("live_setup", "continuous_setup_interior", "live_return",
+                             "continuous_reentry", "save_load", "interior_step_save_checks",
+                             "return_step_save_checks"), [1, 3]),
+        }
+
+    def test_requires_walks_reentry_and_saves(self):
+        report = self.report()
+        check = FLOW["strict_landing_gaps"]
+        self.assertEqual(check(report, 3), {})
+        report["continuous_reentry"] = [1]
+        report["return_step_save_checks"] = []
+        self.assertEqual(check(report, 3), {
+            "continuous_reentry": [3], "return_step_save_checks": [1, 3]})
+
+    def test_rejects_missing_duplicate_and_unmarked_audits(self):
+        check = FLOW["strict_landing_gaps"]
+        for outcomes in ({"passed": [1]}, {"passed": [1, 2], "no landing marker": [2, 3]},
+                         {"no landing marker": [1, 2, 3]}):
+            report = self.report()
+            report["outcomes"] = outcomes
+            with self.assertRaises(ValueError):
+                check(report, 3)
+        report = self.report()
+        del report["live_return"]
+        with self.assertRaises(ValueError):
+            check(report, 3)
 
 
 class FlowEnvironmentTests(unittest.TestCase):

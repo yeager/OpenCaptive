@@ -9703,13 +9703,27 @@ static bool captive_audit_start_adjacent_carving(GameState *walk,
     return started;
 }
 
+/* The carving changes the map on subsequent ticks. A route search made
+ * immediately after the input cannot see the opened passage. */
+static bool captive_audit_finish_carving(GameState *walk, CaptiveDungeonBridge *bridge,
+                                         CreatureList *actors) {
+    if (!walk || !bridge || !actors) return false;
+    /* A validated path visits at most 2048 cells. The entry waits 100 ticks
+     * and each subsequent step takes at most 14 ticks. */
+    const unsigned limit = 100u + 14u * (MAP_WIDTH * MAP_HEIGHT + 1u);
+    for (unsigned ticks = 0u; ticks < limit; ++ticks) {
+        if (walk->captive_runtime.return_clock.phase == 3u) return true;
+        if (!captive_replay_setup_wait(walk, bridge, actors, 1u)) return false;
+    }
+    return false;
+}
+
 /* Look for a reachable transition when the shortest return path misses all
  * of them. Every candidate is walked on a disposable simulation first. */
 static bool captive_audit_carving_detour(GameState *walk, CreatureList *actors,
     CaptiveDungeonBridge *bridge, int goal) {
     if (!getenv("OPEN_CAPTIVE_VERIFY_NATURAL_REENTRY") || !walk || !actors || !bridge)
         return false;
-    if (captive_audit_start_adjacent_carving(walk, bridge)) return true;
     enum { CANDIDATES = MAP_WIDTH * MAP_HEIGHT * 4 };
     struct Candidate { int pos, score; } candidates[CANDIDATES];
     unsigned count = 0u;
@@ -9738,7 +9752,7 @@ static bool captive_audit_carving_detour(GameState *walk, CreatureList *actors,
         return false;
     }
     bool found = false;
-    unsigned reachable = 0u, walked = 0u, initialized = 0u;
+    unsigned reachable = 0u, walked = 0u, initialized = 0u, started = 0u, finished = 0u;
     int path[MAP_WIDTH * MAP_HEIGHT];
     for (unsigned i = 0u; i < count && !found; ++i) {
         *trial = *walk; *moving = *actors; *local = *bridge;
@@ -9758,15 +9772,19 @@ static bool captive_audit_carving_detour(GameState *walk, CreatureList *actors,
             ok = captive_replay_setup_wait(trial, local, moving, 1u);
         if (ok) ++walked;
         if (ok && local->initialized) ++initialized;
-        if (ok && captive_audit_start_adjacent_carving(trial, local) &&
-            captive_check_replan(trial, moving, goal, path, &length, true)) {
+        if (!ok || !captive_audit_start_adjacent_carving(trial, local)) continue;
+        ++started;
+        if (!captive_audit_finish_carving(trial, local, moving)) continue;
+        ++finished;
+        if (captive_check_replan(trial, moving, goal, path, &length, true)) {
             *walk = *trial; *actors = *moving; *bridge = *local;
             found = true;
         }
     }
     if (!found)
-        printf("Native point %u carving detour candidates=%u reachable=%u walked=%u initialized=%u\n",
-               walk->captive_route_index, count, reachable, walked, initialized);
+        printf("Native point %u carving detour candidates=%u reachable=%u walked=%u "
+               "initialized=%u started=%u finished=%u\n", walk->captive_route_index,
+               count, reachable, walked, initialized, started, finished);
     free(trial); free(moving); free(local);
     return found;
 }

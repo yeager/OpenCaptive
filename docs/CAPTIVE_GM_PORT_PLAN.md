@@ -3244,3 +3244,21 @@ A synthetic flow check covers a closed pair, a reachable edge and a component
 larger than the search bound. The strict seed 7 audit checked all 150 routes.
 Ten had landing markers and nine passed the return walk. Route 24 remains
 unresolved. Its captured movement graph matched CAPPO locally.
+
+### Strict local flow verification
+
+Run `python3 tools/verify_captive_local_flow.py DATA BUILD --strict-landings`
+to require continuous setup, interior and return walks, natural reentry and
+per-step saves for every marked route in seeds 0, 1, 2 and 7. Repeat
+`--strict-seed N` to select other seeds. The default flow check remains a
+smoke test and includes verified pause recovery for sealed entries.
+
+The strict check reports missing evidence by route and exits unsuccessfully
+when a route only demonstrates recovery. The natural-return audit now advances
+the carving animation before testing connectivity. A path checked immediately
+after the click cannot include changes made by later ticks. Candidate walks
+and animation steps use disposable local state.
+
+The full local smoke flow passed with address and undefined-behavior checks
+on macOS. Leak detection was disabled because the platform sanitizer does not
+support it. Strict natural reentry remains unverified on the sampled routes.
