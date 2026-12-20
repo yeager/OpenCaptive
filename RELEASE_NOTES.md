@@ -1,5 +1,27 @@
 # OpenCaptive Release Notes
 
+## v1.1.288 (2026-12-20)
+
+### Added
+
+- Restore native Captive playback of locally supplied MIDI tracks.
+
+### Changed
+
+- Pace audio mixing by device consumption and keep music independent of sound effects.
+- Prevent held interaction keys from restarting passage animations.
+- Refresh the README with current native play and verification limits.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Natural return from some generated dungeons remains unverified.
+- Full-mix listening verification and authentic probe retrieval remain open.
+- Original game media is excluded from release packages.
+
 ## v1.1.287 (2026-12-20)
 
 ### Added

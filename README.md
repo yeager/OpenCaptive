@@ -1,40 +1,23 @@
 # OpenCaptive
 
-**Current release: v1.1.275**
+**Current release: v1.1.288**
 
 A modern C/SDL3 reimplementation of **Captive** (1990) and **Liberation: Captive 2** (1993) by Antony Crowther, published by Mindscape.
 
-OpenCaptive is an actively developed, source-faithful reimplementation. Captive
-now has a native Mission 0001 route from the holomap through orbit and the
-authenticated `LAND-LEV0` point to the first-base entrance. The generated map
-uses recovered GM parameters `0/0/2/0`, whose 2,048 cells match the original
-runtime output, and starts at CAPPO's captured pre-entrance checkpoint
-`(23,18)` facing south. Movement and native save/Continue work from that
-position. A native first-base iris control now renders local `DOORS1.PL5`
-artwork and accepts the documented corner sequence, but its hit regions and
-door transition have not been verified against CAPPO. The native SDL flow
-check now opens it, moves through the cell, and verifies the open-door save
-after a process restart. Droid health and body attributes, other mission entry
-states and CAPPO save-file compatibility also remain open.
-Native holomap rendering has exact same-frame callback parity at zoom levels
-0, 1, 3, and 4. Levels 2 and 5 stay on the reference frame while their
-metadata/label paths are open. Levels 6–8 currently render partial point
-layers, but same-frame runtime checks still differ; pan parity, full map
-background, and visible landing-target feedback remain unfinished.
-Liberation has
-verified CD32 data, presentation, format, and city-system slices, while its
-full campaign and original gameplay parity remain active work. The project
-does not claim pixel-perfect parity until the corresponding runtime evidence
-and original-output comparisons exist.
+OpenCaptive is under active development. Captive's native Mission 0001 path
+supports holomap navigation, orbit, landing, first-base entry, movement and
+save/Continue without DOSBox. The first-base iris and droid chip controls are
+available. Other generated bases can be entered, but some routes still require
+pause recovery and natural return remains unverified. Authentic probe retrieval,
+full campaign parity and original CAPPO save compatibility remain unfinished.
 
-Captive verification is based on the supplied original files and, where needed,
-the original DOSBox-X runtime as a local reference. Native Mission 0001 uses
-the captured `0/0/2/0` GM parameters and authenticated `(23,18)` checkpoint at
-the first-base entrance after the `LAND-LEV0` DDEF gate. The native iris
-sequence is implemented from the documented code, but its control geometry
-and transition are not authenticated against the original runtime. Droid
-panel appearance, droid health and body attributes, other mission entry states, native zoom callbacks,
-original landing-target feedback and full runtime parity remain unfinished.
+Native music uses locally supplied MIDI tracks through the shared OPL player.
+Audio is paced by device consumption. Full-mix listening verification remains
+open. Original game media must be supplied locally and is excluded from releases.
+
+Liberation has verified CD32 data, presentation, format and city-system
+components. Its full campaign and original gameplay parity remain in progress.
+
 The native holomap checks the discovered-marker mask and saves it with the
 game. F5 and F9 save and load from the holomap as well as the dungeon.
 Holomap saves restore the ship, discoveries, and map view.
