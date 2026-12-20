@@ -1,5 +1,27 @@
 # OpenCaptive Release Notes
 
+## v1.1.280 (2026-12-20)
+
+### Added
+
+- Verify the original landing and setup handoff as a continuous local execution.
+
+### Changed
+
+- Show pause guidance in small reachable areas where the return clock cannot be started.
+- Verify native return-cell selection against CAPPO and isolate the boundary test fixture.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Natural return from every generated landing remains unverified. Some routes require pause recovery.
+- Original game media must be supplied locally and is excluded from release packages.
+
+# OpenCaptive Release Notes
+
 ## v1.1.279 (2026-12-20)
 
 ### Added

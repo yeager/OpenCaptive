@@ -3295,3 +3295,16 @@ The local boundary check covers idle, active and adjacent-command cases.
 
 This guidance offers the existing recovery action. It does not establish a
 natural return or make the sealed component traversable.
+
+### Comparing the complete landing setup chain
+
+The local setup verifier accepts `--landing-chain`. It executes the initial
+54FD landing, compares its map and waypoint, supplies the waypoint reached by
+the player, then executes 4520 and the second 54FD call. It compares the final
+map, position, facing, return clock and link tables with the native setup
+transition. The waypoint is supplied directly, so the walking inputs are
+covered separately by the live flow audit.
+
+The local chain comparison passed 32 varied parameter sets, including a
+nonzero initial return clock. This confirms the small return-edge components
+also occur after the original setup handoff for the tested parameters.
