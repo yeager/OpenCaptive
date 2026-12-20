@@ -655,12 +655,17 @@ def audit_seed(args, seed):
                 if step_saves_valid:
                     step_save_checks.append(index)
                 if args.check_interior and index in interior_walks:
+                    # Retries walk from the same handoff to a different waypoint.
+                    # Pair the final walk's saves with its own step count.
+                    retry = f"Native point {index} retrying a different interior waypoint"
+                    last_retry = max((i for i, line in enumerate(lines) if line == retry), default=-1)
+                    walk_lines = lines[last_retry + 1:]
                     interior_walk = next((re.fullmatch(
                         rf"Native point {index} interior walk verified \(([1-9]\d*) steps, \d+ attempts\)", line)
-                        for line in lines if line.startswith(f"Native point {index} interior walk verified ")), None)
+                        for line in walk_lines if line.startswith(f"Native point {index} interior walk verified ")), None)
                     interior_saves = next((re.fullmatch(
                         rf"Native point {index} interior step saves verified \(([1-9]\d*) steps\)", line)
-                        for line in lines if line.startswith(f"Native point {index} interior step saves verified ")), None)
+                        for line in walk_lines if line.startswith(f"Native point {index} interior step saves verified ")), None)
                     if interior_walk and interior_saves and interior_walk[1] == interior_saves[1]:
                         interior_step_save_checks.append(index)
                 if args.check_return:

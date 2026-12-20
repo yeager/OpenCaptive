@@ -5876,7 +5876,8 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     const CreatureList *actors, const PuzzleList *puzzles);
 static bool captive_check_interior_walk(const GameState *gs, const CreatureList *actors,
                                        const PuzzleList *level_puzzles,
-                                       GameState *end, CreatureList *end_actors);
+                                       GameState *end, CreatureList *end_actors,
+                                       const bool *excluded);
 
 /* Report potential selector matches without assuming the live status of
  * individual droid records. This is diagnostic information only. */
@@ -6629,15 +6630,44 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                        gs->captive_route_index);
             }
         }
-        if (ok && getenv("OPEN_CAPTIVE_VERIFY_INTERIOR_WALK")) {
-            ok = captive_check_interior_walk(walk, &creatures, &puzzles, walk, &creatures);
-            if (!ok) fprintf(stderr, "Native point %u interior walk failed\n", gs->captive_route_index);
-        }
     }
     /* Check the dungeon before the abandonment check changes its mode. */
     bool return_ok = true;
-    if (ok && live_walk && getenv("OPEN_CAPTIVE_VERIFY_RETURN_WALK")) {
+    bool check_interior = live_walk && getenv("OPEN_CAPTIVE_VERIFY_INTERIOR_WALK");
+    bool check_return = live_walk && getenv("OPEN_CAPTIVE_VERIFY_RETURN_WALK");
+    if (ok && check_interior && check_return) {
+        /* A static return path may become occupied during the live walk.
+         * Retry distinct interior waypoints from the same handoff, retaining
+         * real movement and ticks for every attempt. */
+        GameState *start = malloc(sizeof(*start));
+        CreatureList *start_actors = malloc(sizeof(*start_actors));
+        PuzzleList *start_puzzles = malloc(sizeof(*start_puzzles));
+        bool excluded[MAP_WIDTH * MAP_HEIGHT] = {false};
+        if (!start || !start_actors || !start_puzzles) ok = false;
+        if (ok) {
+            *start = *walk; *start_actors = creatures; *start_puzzles = puzzles;
+            return_ok = false;
+            for (unsigned attempt = 0u; attempt < 8u && !return_ok; ++attempt) {
+                *walk = *start; creatures = *start_actors; puzzles = *start_puzzles;
+                ok = captive_check_interior_walk(walk, &creatures, &puzzles, walk, &creatures,
+                                                  excluded);
+                if (!ok) break;
+                excluded[walk->party_y * MAP_WIDTH + walk->party_x] = true;
+                return_ok = captive_check_phase_three_edge(walk, &creatures, &puzzles);
+                if (!return_ok && attempt < 7u)
+                    printf("Native point %u retrying a different interior waypoint\n",
+                           gs->captive_route_index);
+            }
+        }
+        free(start); free(start_actors); free(start_puzzles);
+        if (!ok) fprintf(stderr, "Native point %u interior walk failed\n", gs->captive_route_index);
+    } else if (ok && check_interior) {
+        ok = captive_check_interior_walk(walk, &creatures, &puzzles, walk, &creatures, NULL);
+        if (!ok) fprintf(stderr, "Native point %u interior walk failed\n", gs->captive_route_index);
+    }
+    if (ok && check_return && !check_interior)
         return_ok = captive_check_phase_three_edge(walk, &creatures, &puzzles);
+    if (ok && check_return) {
         return_ok = return_ok && boundary_recovered;
         if (!return_ok) fprintf(stderr, "Native point %u return walk failed\n", gs->captive_route_index);
     }
@@ -8915,7 +8945,8 @@ static bool captive_audit_recover_adjustment(GameState *walk, CreatureList *acto
 /* Exercise a sustained walk in the generated interior with the live tick
  * bridge. Select a reachable waypoint without changing the map or party. */
 static bool captive_check_interior_walk_impl(const GameState *gs, const CreatureList *actors,
-    const PuzzleList *level_puzzles, GameState *end, CreatureList *end_actors, bool allow_wait) {
+    const PuzzleList *level_puzzles, GameState *end, CreatureList *end_actors, bool allow_wait,
+    const bool *excluded) {
     if (!gs || !actors || !level_puzzles) return false;
     if (getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT"))
         fprintf(stderr, "Interior start (%d,%d) code=%u flags=%u underlay=%u return_x=%u facing=%u\n",
@@ -8942,6 +8973,7 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
             if (path[j] == gs->captive_setup_y * MAP_WIDTH + gs->captive_setup_x)
                 reachable = false;
         if (reachable && length > max_reachable) max_reachable = length;
+        if (excluded && excluded[candidate]) reachable = false;
         if (reachable && length <= 64u && length > fallback_length) {
             fallback_goal = candidate;
             fallback_length = length;
@@ -9015,7 +9047,7 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
             if (ticks) printf("Native point %u initial interior waited %u ticks, available=%u\n",
                               gs->captive_route_index, ticks, (unsigned)available);
             bool ok = available && captive_check_interior_walk_impl(waited, moving,
-                level_puzzles, end, end_actors, false);
+                level_puzzles, end, end_actors, false, excluded);
             free(waited); free(moving); free(bridge);
             if (available) return ok;
         }
@@ -9207,8 +9239,9 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
 }
 
 static bool captive_check_interior_walk(const GameState *gs, const CreatureList *actors,
-    const PuzzleList *level_puzzles, GameState *end, CreatureList *end_actors) {
-    return captive_check_interior_walk_impl(gs, actors, level_puzzles, end, end_actors, true);
+    const PuzzleList *level_puzzles, GameState *end, CreatureList *end_actors,
+    const bool *excluded) {
+    return captive_check_interior_walk_impl(gs, actors, level_puzzles, end, end_actors, true, excluded);
 }
 
 /* Try a real map transition from the current walking checkpoint. This is

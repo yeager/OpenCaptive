@@ -442,6 +442,35 @@ static bool placement_blocked_step(CaptiveCappoPlacementSlots *slots,
     return true;
 }
 
+/* A matched party at a marked 70h position takes the 4E76 continuation.
+ * It schedules the A15Eh placement and leaves the original slot at one tick.
+ * The standalone record API cannot append a slot, so the pass handles it. */
+static bool placement_matched_party_effect(CaptiveCappoPlacementSlots *slots, size_t offset,
+    const uint8_t *module, size_t size, const CaptivePlacementParty *party) {
+    const size_t table = 0x0E3Fu * 16u + 0x9C0Cu;
+    const size_t scratch = 0x0E3Fu * 16u + 0xA15Eu;
+    if (!slots || !module || !party || scratch + 4u > size || offset + 8u > sizeof(slots->slots) ||
+        slots->cursor >= 256u || (slots->cursor & 7u)) return false;
+    uint8_t *record = slots->slots + offset;
+    unsigned flags = record[5], index = 9u * (flags >> 6u) + (flags & 15u);
+    if (table + index >= size || (module[table + index] & 0x80u)) return false;
+    unsigned first = party->facing < 4u ? party->facing : 0u;
+    unsigned limit = party->facing < 4u ? party->facing + 1u : 4u;
+    bool matched = false;
+    for (unsigned facing = first; facing < limit; ++facing) {
+        uint8_t order[4], matches;
+        if (!captive_cappo_party_selection(module, size, facing, party->order,
+                module[table + index] & 15u, party->inactive_mask, order, &matches)) return false;
+        matched |= matches != 0u;
+    }
+    if (!matched) return false;
+    record[5] = (uint8_t)((flags & 0xE0u) | module[table + index]);
+    record[6] = 1u;
+    placement_append_redraw(slots, record, module, scratch);
+    record[3] &= 0x7Fu;
+    return true;
+}
+
 bool captive_cappo_placement_expire_pass_with_party(CaptiveCappoPlacementSlots *slots,
     uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
     uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,
@@ -468,9 +497,16 @@ bool captive_cappo_placement_expire_pass_with_party(CaptiveCappoPlacementSlots *
         if (placement_blocked_step(&staged, offset, module, module_size, staged_map,
                                    dungeon_mode, records ? &staged_records : NULL))
             continue;
+        CaptivePlacementDeferredReason local_reason = CAPTIVE_PLACEMENT_REASON_NONE;
         if (placement_expire_on_map(staged.slots + offset,
                 module, module_size, staged_map, sizeof(staged_map), dungeon_mode,
-                records ? &staged_records : NULL, party, reason) == CAPTIVE_PLACEMENT_DEFERRED) {
+                records ? &staged_records : NULL, party, &local_reason) == CAPTIVE_PLACEMENT_DEFERRED) {
+            if (local_reason == CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT && party &&
+                party->position != UINT16_MAX &&
+                party->position == (uint16_t)(((unsigned)staged.slots[offset + 1u] << 8u) |
+                                              staged.slots[offset]) &&
+                placement_matched_party_effect(&staged, offset, module, module_size, party)) continue;
+            if (reason) *reason = local_reason;
             if (deferred_offset) *deferred_offset = offset;
             if (snapshot) {
                 const uint8_t *slot = staged.slots + offset;

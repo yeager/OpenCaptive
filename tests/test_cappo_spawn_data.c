@@ -83,6 +83,7 @@ int main(void) {
         uint8_t *module = calloc(size, 1u);
         uint8_t map[2048] = {0};
         assert(module);
+        module[data + 0xa15fu] = 0x6fu;
         module[data + 0x9c0cu + 11u] = 10u;
         CaptiveCappoPlacementSlots slots;
         assert(captive_cappo_placement_reset(&slots, 0u));
@@ -91,10 +92,14 @@ int main(void) {
         map[254] = 0xa0u;
         size_t offset;
         CaptivePlacementDeferredReason reason;
-        assert(!captive_cappo_placement_expire_pass_at_party(&slots, 0u, &offset,
+        assert(captive_cappo_placement_expire_pass_at_party(&slots, 0u, &offset,
             module, size, map, sizeof(map), 3u, NULL, &reason, NULL, 0x033eu, 0u));
-        assert(reason == CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT);
-        assert(!memcmp(slots.slots, record, sizeof(record)) && map[254] == 0xa0u);
+        assert(reason == CAPTIVE_PLACEMENT_REASON_NONE && slots.cursor == 8u);
+        assert(slots.slots[5] == 0x4au && slots.slots[6] == 1u && map[254] == 0xa0u);
+        assert(slots.slots[8] == 62u && slots.slots[9] == 3u &&
+               slots.slots[10] == 0x6fu && slots.slots[14] == 1u);
+        assert(captive_cappo_placement_reset(&slots, 0u));
+        memcpy(slots.slots, record, sizeof(record));
         assert(captive_cappo_placement_expire_pass_at_party(&slots, 0u, &offset,
             module, size, map, sizeof(map), 3u, NULL, &reason, NULL, 0x043eu, 0u));
         assert(slots.slots[5] == 0x4au && slots.slots[6] == 3u && map[254] == 0xa0u);
@@ -632,6 +637,7 @@ int main(void) {
         }
         memset(&slots, 0, sizeof(slots));
         memset(slots.slots, 0x80, sizeof(slots.slots));
+        module[0x0e3fu * 16u + 0xa15fu] = 0x6fu;
         const uint8_t unflagged[8] = {4, 3, 0x70, 0, 0, 0x42, 4, 0};
         memcpy(slots.slots, unflagged, 8u);
         map[196] = 0xa0u;
@@ -641,8 +647,16 @@ int main(void) {
         assert(slots.slots[5] == 0x45u && slots.slots[6] == 3u && map[196] == 0xa0u);
         memcpy(slots.slots, unflagged, 8u);
         party.inactive_mask = 0u;
+        assert(captive_cappo_placement_expire_pass_with_party(&slots, 0u, &offset,
+            module, table + 0x800u, map, sizeof(map), 3u, NULL, NULL, NULL, &party));
+        assert(slots.slots[6] == 1u && slots.cursor == 8u && slots.slots[10] == 0x6fu);
+        memset(&slots, 0, sizeof(slots));
+        memset(slots.slots, 0x80, sizeof(slots.slots));
+        memcpy(slots.slots, unflagged, 8u);
+        party.order[1] = party.order[0];
         assert(!captive_cappo_placement_expire_pass_with_party(&slots, 0u, &offset,
             module, table + 0x800u, map, sizeof(map), 3u, NULL, NULL, NULL, &party));
+        assert(!memcmp(slots.slots, unflagged, 8u) && slots.cursor == 0u);
         /* A marked destination can still advance when 4E76 returns
          * immediately for the record's sign flag. */
         const uint8_t marked[8] = {4, 3, 0x69, 0x80, 0, 0x42, 2, 0};

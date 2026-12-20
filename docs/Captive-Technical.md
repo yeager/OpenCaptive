@@ -4462,9 +4462,12 @@ placement boundaries and require further investigation.
 The optional native-library mode of
 `tools/verify_captive_placement_party_marker.py` compares marked records
 across facing, nonmoving selectors, record classes and five inactive masks.
-The local run checks 60,048 resolved cases and 64,152 cases that require an
-external call. The latter must remain deferred. The oracle stops at the
-external call boundary and does not establish its effect. Install Unicorn
+The local run checks 60,048 resolved cases and 63,855 cases that reach an
+external call. The oracle stops at that boundary. The matched 70h party
+continuation is checked separately by `tools/verify_captive_placement_matched_party.py`
+with a local CAPPO archive and the same shared library. Its 216 cases compare
+the complete placement pass, including the appended slot and cursor, with
+rendering calls intercepted. Other unresolved effects remain deferred. Install Unicorn
 locally and supply a shared build of the placement and spawn-dispatch
 sources with `--library` to repeat the comparison.
 
@@ -4600,3 +4603,16 @@ The dungeon view checks for an available adjacent passage after live map
 updates. When the party is sealed away from the return edge, the persistent
 hint identifies the available pause recovery. The hint clears when a passage
 opens. The flow check exercises both states on an isolated copy.
+
+### Live return waypoint retries
+
+The strict walk audit can try up to eight distinct interior waypoints when
+live updates block the return from the first one. Each attempt starts from
+the same handoff and uses normal movement and runtime ticks. The per-step
+save check pairs the final attempt's walk with its own save count. A failed
+set of attempts still reports a return failure.
+
+With the local placement continuation enabled, seeds 0–3 passed 33 of 40
+marked routes through interior and return checks. Seven interior walks remain
+unverified. This audit establishes a walked route for each passing case,
+with the existing separate boundary recovery check.
