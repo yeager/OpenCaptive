@@ -4496,6 +4496,20 @@ marked and unmarked destinations.
 The return-path audit uses the same live-marker rule when planning its
 initial path and checking a reversible edge step.
 
+`verify_captive_party_origin_marker.py` compares the marker left on the
+vacated cell after an isolated CAPPO player step in all four directions,
+with both initial marker values. The native underlay matches these eight
+cases. This comparison stops at the player-step return and does not establish
+what later frame processing does to the destination marker. It therefore does
+not establish why the remaining generated return paths are blocked.
+
+For generated setup maps, `verify_captive_setup_execution.py` also accepts
+`--check-party-roundtrip`. It compares isolated forward and reverse steps
+between plain floor cells, including the vacated marker. The local 40-case
+sample covered 48 eligible directions, 46 successful moves and 46 returns.
+Special cells and full-frame updates are outside this comparison. The check
+provides evidence for those steps and leaves the blocked landing routes open.
+
 Native saves also permit a scheduled actor to share the party's cell
 when the party marker replaced an unmarked cell. The actor must resolve
 to its authenticated group and instance. Legacy saves and overlaps

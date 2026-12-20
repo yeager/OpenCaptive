@@ -21,6 +21,70 @@ static void power_movement_probe(GameState *gs) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 5 && !strcmp(argv[1], "--setup-origin-roundtrip")) {
+        uint16_t params[3];
+        for (unsigned i = 0u; i < 3u; ++i) {
+            char *end = NULL;
+            errno = 0;
+            unsigned long value = strtoul(argv[i + 2], &end, 0);
+            if (errno || !end || end == argv[i + 2] || *end || value > UINT16_MAX) return 2;
+            params[i] = (uint16_t)value;
+        }
+        static GameState initial, probe;
+        game_state_init(&initial, GAME_CAPTIVE, 1);
+        if (!game_state_new_captive_mission_at_landing(&initial, 1, params[0], params[1], 2u, params[2]) ||
+            !game_state_relocate_party(&initial, initial.captive_setup_x, initial.captive_setup_y)) return 2;
+        initial.captive_route_index = 1u;
+        if (!game_state_captive_advance_setup(&initial)) return 2;
+        initial.captive_runtime_active = 1u;
+        initial.captive_runtime.party_marker_underlay =
+            (initial.levels[0].cells[initial.party_y][initial.party_x].captive_code & 0x80u) != 0u;
+        power_movement_probe(&initial);
+        static const int dx[] = {0, -1, 0, 1}, dy[] = {-1, 0, 1, 0};
+        for (unsigned d = 0u; d < 4u; ++d) {
+            int x = initial.party_x + dx[d], y = initial.party_y + dy[d];
+            bool eligible = x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT &&
+                (initial.levels[0].cells[initial.party_y][initial.party_x].captive_code & 0x7fu) == 0x20u &&
+                (initial.levels[0].cells[y][x].captive_code & 0x7fu) == 0x20u;
+            bool moved = false, returned = false;
+            unsigned marker = 0u;
+            if (eligible) {
+                probe = initial;
+                moved = game_state_move_party(&probe, dx[d], dy[d]);
+                if (moved) {
+                    marker = (probe.levels[0].cells[initial.party_y][initial.party_x].flags >> 7u) & 1u;
+                    returned = game_state_move_party(&probe, -dx[d], -dy[d]) &&
+                        probe.party_x == initial.party_x && probe.party_y == initial.party_y;
+                }
+            }
+            printf("%u %u %u %u\n", (unsigned)eligible, (unsigned)moved,
+                   (unsigned)returned, marker);
+        }
+        return 0;
+    }
+    if (argc == 2 && !strcmp(argv[1], "--party-origin-markers")) {
+        static GameState gs;
+        static const int dx[] = {0, -1, 0, 1}, dy[] = {-1, 0, 1, 0};
+        for (unsigned direction = 0u; direction < 4u; ++direction)
+            for (unsigned marker = 0u; marker < 2u; ++marker) {
+                game_state_init(&gs, GAME_CAPTIVE, 1);
+                gs.num_levels = 1;
+                gs.captive_runtime_active = 1u;
+                gs.party_x = gs.party_y = 10;
+                gs.captive_runtime.party_marker_underlay = marker != 0u;
+                power_movement_probe(&gs);
+                MapCell *origin = &gs.levels[0].cells[10][10];
+                MapCell *target = &gs.levels[0].cells[10 + dy[direction]][10 + dx[direction]];
+                origin->type = target->type = CELL_FLOOR;
+                origin->captive_code = (uint8_t)(0x20u | marker << 7u);
+                origin->flags = 0x80u;
+                target->captive_code = 0x20u;
+                bool moved = game_state_move_party(&gs, dx[direction], dy[direction]);
+                printf("%u %d %d %u\n", (unsigned)moved, gs.party_x, gs.party_y,
+                       (unsigned)((origin->flags >> 7u) & 1u));
+            }
+        return 0;
+    }
     if ((argc == 2 || (argc == 3 && !strcmp(argv[2], "--all-sources"))) &&
         (!strcmp(argv[1], "--setup-player") || !strcmp(argv[1], "--dungeon-player"))) {
         static GameState gs;

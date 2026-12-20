@@ -1,5 +1,28 @@
 # OpenCaptive Release Notes
 
+## v1.1.277 (2026-12-20)
+
+### Added
+
+- Pause native Captive when the application enters the background.
+- Add local CAPPO comparisons for player-step markers and generated floor round trips.
+
+### Changed
+
+- Restore window focus and navigation state across application suspension.
+- Correct the diagnostic path planner's handling of the vacated party marker.
+- Update the user guide with release package names.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- The strict landing audit passed 63 of 70 routes in seeds 4–10. Three interior walks and four return walks remain unresolved.
+- Mobile lifecycle checks use simulated SDL events. Physical device verification remains open.
+- Original game media must be supplied locally and is excluded from release packages.
+
 ## v1.1.276 (2026-12-20)
 
 ### Added
