@@ -1720,6 +1720,43 @@ static void test_additional_native_bases_round_trip(void) {
     }
 }
 
+static void test_native_captive_pickup_checkpoint(void) {
+    static GameState saved, loaded;
+    CreatureList actors = {0}, loaded_actors = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission_at_landing(&saved, 1, 0, 0, 2, 0));
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    CaptiveCappoPlacementSlots slots;
+    assert(work);
+    memset(&slots, 0xff, sizeof(slots));
+    slots.cursor = 16u;
+    captive_gm_generate(work, 0u, 0u, 2u, 0u);
+    assert(captive_dungeon_runtime_init(&saved.captive_runtime, work,
+        (CaptiveSpawnClock){.random_word = 42u, .mode_word = 1u}, &slots, 17u, 1u));
+    free(work);
+    saved.captive_runtime_active = 1u;
+    saved.captive_party_order[0] = 2u;
+    saved.captive_party_order[1] = 3u;
+    saved.selected_droid = 2;
+    memset(saved.droids[2].items, 0, sizeof(saved.droids[2].items));
+    MapCell *cell = &saved.levels[0].cells[saved.party_y][saved.party_x];
+    cell->item_id = ITEM_ID_PLANET_PROBE;
+    assert(save_game(&saved, &actors, &puzzles, save_path));
+    test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+    assert(load_game(&loaded, &loaded_actors, &loaded_puzzles, save_path));
+    assert(loaded.levels[0].cells[loaded.party_y][loaded.party_x].item_id ==
+           ITEM_ID_PLANET_PROBE);
+    assert(game_state_captive_collect_floor_item(&loaded) == CAPTIVE_PICKUP_COLLECTED);
+    assert(save_game(&loaded, &loaded_actors, &loaded_puzzles, save_path));
+    assert(load_game(&saved, &actors, &puzzles, save_path));
+    assert(saved.selected_droid == 2 && saved.captive_party_order[0] == 2u &&
+           saved.captive_party_order[1] == 3u);
+    assert(saved.droids[2].items[0] == ITEM_ID_PLANET_PROBE);
+    assert(saved.levels[0].cells[saved.party_y][saved.party_x].item_id == 0u);
+    assert(game_state_captive_collect_floor_item(&saved) == CAPTIVE_PICKUP_EMPTY);
+}
+
 static void test_native_captive_moved_party_round_trip(void) {
     GameState saved, loaded;
     CreatureList creatures = {0}, loaded_creatures = {0};
@@ -3609,6 +3646,7 @@ int main(void) {
     test_native_movement_preserves_raw_cell_marker();
     test_captive_runtime_marker_round_trip();
     test_additional_native_bases_round_trip();
+    test_native_captive_pickup_checkpoint();
     test_native_captive_moved_party_round_trip();
     test_imported_captive_handoff_round_trip();
     test_v9_droid_name_compatibility();
