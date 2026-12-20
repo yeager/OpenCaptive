@@ -96,6 +96,8 @@ Ground control buttons also repeat while held. A mouse movement button can
 be combined with keyboard turning, and a mouse turn button with keyboard movement.
 Landing and returning to navigation release held controls. Release movement
 keys before using them in the new view.
+Optional mouse look is active only in the focused dungeon. Opening a dialog,
+changing views or losing focus clears accumulated pointer motion.
 At an inactive return edge, tap the on-screen notice or open Pause to see
 the available return options.
 

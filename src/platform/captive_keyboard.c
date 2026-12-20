@@ -4,6 +4,11 @@ bool captive_native_control_press_allowed(bool repeat, bool waiting_for_release,
                                           bool focus_lost, bool minimized) {
     return !repeat && !waiting_for_release && !focus_lost && !minimized;
 }
+
+bool captive_native_mouse_look_allowed(bool in_game, bool paused, bool modal,
+                                       bool focused, bool minimized) {
+    return in_game && !paused && !modal && focused && !minimized;
+}
 #include "opencaptive.h"
 #include <math.h>
 

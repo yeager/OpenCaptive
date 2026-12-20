@@ -5,6 +5,10 @@
 
 int main(void) {
     assert(SDL_Init(SDL_INIT_EVENTS));
+    for (unsigned flags = 0u; flags < 32u; ++flags)
+        assert(captive_native_mouse_look_allowed((flags & 1u) != 0u,
+            (flags & 2u) != 0u, (flags & 4u) != 0u, (flags & 8u) != 0u,
+            (flags & 16u) != 0u) == (flags == 9u));
     /* A queued press cannot cross a view handoff or a focus boundary. */
     for (unsigned flags = 0u; flags < 16u; ++flags)
         assert(captive_native_control_press_allowed((flags & 1u) != 0u,

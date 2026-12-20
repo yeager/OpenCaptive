@@ -19973,10 +19973,12 @@ int main(int argc, char *argv[]) {
         if (captive_flow_check_stage == 60u)
             captive_flow_saved_flight = captive_native_flight;
         if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active) {
-            bool relative = custom.mouse_look && gs.mode == STATE_GAME && !gs.paused &&
-                !runtime_popup.open && !captive_disk_dialog.open &&
-                captive_password_dialog.result != CAPTIVE_DIALOG_OPEN &&
-                !native_navigation_focus_lost && !native_navigation_minimized;
+            bool relative = custom.mouse_look && captive_native_mouse_look_allowed(
+                gs.mode == STATE_GAME, gs.paused,
+                runtime_popup.open || captive_disk_dialog.open || captive_computer.panel ||
+                captive_password_dialog.result == CAPTIVE_DIALOG_OPEN || custom.replay_playback,
+                !native_navigation_focus_lost && SDL_GetKeyboardFocus() == renderer.window,
+                native_navigation_minimized);
             if (SDL_GetWindowRelativeMouseMode(renderer.window) != relative)
                 (void)SDL_SetWindowRelativeMouseMode(renderer.window, relative);
             if (!relative) native_mouse_turn_remainder = 0.0f;
@@ -19988,6 +19990,7 @@ int main(int argc, char *argv[]) {
             if (native_input_generation != captive_input_reset_generation) {
                 native_input_generation = captive_input_reset_generation;
                 native_map_drag.active = false;
+                native_mouse_turn_remainder = 0.0f;
                 captive_probe_dragging = false;
                 native_droid_drag_slot = -1;
                 native_probe_dragging = false;
@@ -21223,8 +21226,11 @@ int main(int argc, char *argv[]) {
                                                        event.motion.yrel);
                     } else if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
                                event.type == SDL_EVENT_MOUSE_MOTION && custom.mouse_look &&
-                               !gs.paused && !custom.replay_playback &&
-                               !runtime_popup.open && !captive_disk_dialog.open &&
+                               captive_native_mouse_look_allowed(gs.mode == STATE_GAME, gs.paused,
+                                   runtime_popup.open || captive_disk_dialog.open || captive_computer.panel ||
+                                   captive_password_dialog.result == CAPTIVE_DIALOG_OPEN || custom.replay_playback,
+                                   !native_navigation_focus_lost && SDL_GetKeyboardFocus() == renderer.window,
+                                   native_navigation_minimized) &&
                                SDL_GetWindowRelativeMouseMode(renderer.window)) {
                         int turns = captive_native_mouse_turn_steps(&native_mouse_turn_remainder,
                             event.motion.xrel * custom.mouse_sensitivity);

@@ -11,6 +11,9 @@ bool captive_native_movement_key(SDL_Keycode key);
  * new view. Held controls resume only after the release gate clears. */
 bool captive_native_control_press_allowed(bool repeat, bool waiting_for_release,
                                           bool focus_lost, bool minimized);
+/* Relative pointer input belongs only to the focused, unobstructed dungeon. */
+bool captive_native_mouse_look_allowed(bool in_game, bool paused, bool modal,
+                                       bool focused, bool minimized);
 bool captive_native_turn_key(SDL_Keycode key);
 /* Interactions are triggered once per press, independently of host repeat. */
 bool captive_native_interaction_key(SDL_Keycode key);
