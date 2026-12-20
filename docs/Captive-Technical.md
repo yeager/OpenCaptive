@@ -4490,6 +4490,8 @@ Native puzzle interactions and floor teleporters also consult the live
 marker at the destination. Legacy maps retain the actor occupancy guard.
 The first-base check exercises both interaction and floor events with
 marked and unmarked destinations.
+The return-path audit uses the same live-marker rule when planning its
+initial path and checking a reversible edge step.
 
 Native saves also permit a scheduled actor to share the party's cell
 when the party marker replaced an unmarked cell. The actor must resolve
