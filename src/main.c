@@ -17846,6 +17846,42 @@ int main(int argc, char *argv[]) {
                         running = false; exit_status = 1; break;
                     }
                 }
+                if (getenv("OPEN_CAPTIVE_ISOLATED_FLOW_CHECK")) {
+                    captive_flow_previous_slot = quicksave_slot;
+                    quicksave_slot = 8;
+                    const SDL_Keycode keys[] = {SDLK_I};
+                    pushed = captive_flow_push_keys(keys, 1u);
+                    if (pushed) captive_flow_check_stage = 930u;
+                } else captive_flow_check_stage = 4u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 930u && gs.mode == STATE_INVENTORY) {
+                captive_flow_saved_droid_index = gs.selected_droid;
+                captive_flow_saved_droid = gs.droids[gs.selected_droid];
+                const SDL_Keycode keys[] = {SDLK_F5};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 931u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 931u && gs.mode == STATE_INVENTORY) {
+                if (strcmp(captive_save_notice, _("Game saved")) != 0) {
+                    fprintf(stderr, "Native inventory save failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                gs.droids[captive_flow_saved_droid_index].energy = 0;
+                const SDL_Keycode keys[] = {SDLK_F9};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 932u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 932u && gs.mode == STATE_GAME) {
+                char path[SAVE_DIRECTORY_MAX + 64];
+                bool cleaned = save_path_for_write(app_save_directory, "opencaptive_slot8.sav",
+                                                  path, sizeof(path)) && remove(path) == 0;
+                quicksave_slot = captive_flow_previous_slot;
+                if (!cleaned || strcmp(captive_save_notice, _("Game loaded")) != 0 ||
+                    gs.droids[captive_flow_saved_droid_index].energy != captive_flow_saved_droid.energy) {
+                    fprintf(stderr, "Native inventory load failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                printf("Native inventory save and resume verified\n");
                 captive_flow_check_stage = 4u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 4u &&
@@ -20979,6 +21015,29 @@ int main(int argc, char *argv[]) {
                     }
                     break;
                 case STATE_INVENTORY:
+                    /* The native panel is an overlay on the dungeon. Save
+                     * the underlying playable view and resume there on load.
+                     * A paused placement panel has its own recovery state. */
+                    if (gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active &&
+                        !droid_ui.return_to_holomap && !captive_pause_inventory_open &&
+                        !droid_ui.entering_name && event.type == SDL_EVENT_KEY_DOWN &&
+                        (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)) {
+                        if (!event.key.repeat) {
+                            if (event.key.key == SDLK_F5) {
+                                static uint32_t thumbnail[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+                                gs.mode = STATE_GAME;
+                                captive_render_dungeon_view(&gs, &atlas, hud_bg, config.render_mode,
+                                                            thumbnail);
+                                captive_save_thumbnail_override = thumbnail;
+                                game_handle_input(&gs, &event, &automap_state);
+                                captive_save_thumbnail_override = NULL;
+                                gs.mode = STATE_INVENTORY;
+                            } else {
+                                game_handle_input(&gs, &event, &automap_state);
+                            }
+                        }
+                        break;
+                    }
                     if (gs.game_type == GAME_CAPTIVE &&
                         event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
                         event.button.button == SDL_BUTTON_LEFT && native_probe_dragging) {
