@@ -18181,6 +18181,40 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Paused battery input failed\n");
                     running = false; exit_status = 1; break;
                 }
+                if (getenv("OPEN_CAPTIVE_ISOLATED_FLOW_CHECK")) {
+                    captive_flow_previous_slot = quicksave_slot;
+                    quicksave_slot = 8;
+                    const SDL_Keycode keys[] = {SDLK_F5};
+                    pushed = captive_flow_push_keys(keys, 1u);
+                    if (pushed) captive_flow_check_stage = 933u;
+                } else {
+                    const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                    pushed = captive_flow_push_keys(keys, 1u);
+                    if (pushed) captive_flow_check_stage = 903u;
+                }
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 933u && gs.mode == STATE_INVENTORY) {
+                char path[SAVE_DIRECTORY_MAX + 64];
+                GameState *loaded = malloc(sizeof(*loaded));
+                CreatureList *loaded_actors = malloc(sizeof(*loaded_actors));
+                PuzzleList *loaded_puzzles = malloc(sizeof(*loaded_puzzles));
+                bool ok = loaded && loaded_actors && loaded_puzzles &&
+                    !strcmp(captive_save_notice, _("Game saved")) &&
+                    save_path_for_write(app_save_directory, "opencaptive_slot8.sav", path, sizeof(path)) &&
+                    load_game(loaded, loaded_actors, loaded_puzzles, path) &&
+                    loaded->droids[captive_flow_saved_droid_index].energy ==
+                        gs.droids[captive_flow_saved_droid_index].energy &&
+                    !memcmp(loaded->droids[captive_flow_saved_droid_index].items,
+                            gs.droids[captive_flow_saved_droid_index].items,
+                            sizeof(gs.droids[0].items)) && loaded->tick == gs.tick;
+                free(loaded); free(loaded_actors); free(loaded_puzzles);
+                if (ok) ok = remove(path) == 0;
+                quicksave_slot = captive_flow_previous_slot;
+                if (!ok || !gs.paused || !captive_pause_inventory_open) {
+                    fprintf(stderr, "Native paused inventory save failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                printf("Native paused inventory save verified\n");
                 const SDL_Keycode keys[] = {SDLK_ESCAPE};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 903u;
@@ -21015,17 +21049,16 @@ int main(int argc, char *argv[]) {
                     }
                     break;
                 case STATE_INVENTORY:
-                    /* The native panel is an overlay on the dungeon. Save
-                     * the underlying playable view and resume there on load.
-                     * A paused placement panel has its own recovery state. */
+                    /* Save the dungeon beneath the panel. Loading reconstructs
+                     * any placement pause from the next pending tick. */
                     if (gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active &&
-                        !droid_ui.return_to_holomap && !captive_pause_inventory_open &&
+                        !droid_ui.return_to_holomap &&
                         !droid_ui.entering_name && event.type == SDL_EVENT_KEY_DOWN &&
                         (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)) {
                         if (!event.key.repeat) {
                             if (event.key.key == SDLK_F5) {
                                 static uint32_t thumbnail[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
-                                gs.mode = STATE_GAME;
+                                gs.mode = captive_pause_inventory_open ? STATE_PAUSE : STATE_GAME;
                                 captive_render_dungeon_view(&gs, &atlas, hud_bg, config.render_mode,
                                                             thumbnail);
                                 captive_save_thumbnail_override = thumbnail;

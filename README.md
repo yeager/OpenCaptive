@@ -44,7 +44,9 @@ switch to inventory, select a planet probe with Enter, then press H to return
 with the probe selected. Escape cancels the selection.
 Within the native inventory, F1–F4 or 1–4 switch droid slots while retaining
 a selected probe. In a dungeon, F5 saves the underlying game view and F9
-loads the selected save, returning to the loaded game view.
+loads the selected save, returning to the loaded game view. This also works
+in the droid panel opened during a placement pause. Loading checks whether
+the next dungeon tick still requires a placement pause.
 Inside a native dungeon, select a planet probe in inventory and press H to
 open the map while retaining the dungeon. Drop the probe with Space or a
 map click. Escape or right-click returns to the dungeon after the reveal.
