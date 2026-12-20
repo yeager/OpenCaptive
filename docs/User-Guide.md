@@ -545,3 +545,7 @@ The computer's droid detail page shows health and energy meters, activity
 status and whether the droid's chip is connected.
 F5 saves the underlying dungeon while the computer is open. F6 changes the
 quicksave slot. F9 loads the selected save and restores its game view.
+
+When facing a return passage with an idle return clock, press Enter to try
+opening it. The on-screen hint can also be tapped. An unavailable path leaves
+the dungeon unchanged.

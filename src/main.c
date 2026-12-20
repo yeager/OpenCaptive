@@ -2349,11 +2349,22 @@ static const char *captive_sealed_return_hint(GameState *gs, const CreatureList 
 }
 
 /* Keep the recovery action visible after the temporary notice expires. */
+static bool captive_carving_command_ahead(const GameState *gs) {
+    uint16_t position;
+    if (!gs || gs->game_type != GAME_CAPTIVE || gs->mode != STATE_GAME || gs->paused ||
+        !gs->captive_runtime_active || gs->captive_gm_cx != 0u ||
+        gs->captive_runtime.return_clock.phase != 0u || gs->num_levels != 1 ||
+        gs->current_level != 0 || !captive_navigation_return_target(gs->party_x,
+            gs->party_y, (unsigned)gs->party_dir, &position)) return false;
+    return (gs->levels[0].cells[position >> 8u][position & 255u].captive_code & 0x7eu) == 0x28u;
+}
+
 static const char *captive_passage_hint(GameState *gs, const CreatureList *actors) {
     if (!gs || gs->mode != STATE_GAME || gs->paused) return NULL;
     if (captive_can_recover_landing(gs)) return captive_blocked_passage_notice(gs);
     const char *edge_hint = captive_sealed_return_hint(gs, actors);
     if (edge_hint) return edge_hint;
+    if (captive_carving_command_ahead(gs)) return _("Enter: try opening return passage.");
     /* Even a two-cell component can strand the party away from the edge. */
     bool inactive_edge = false;
     if (actors) {
@@ -8494,9 +8505,12 @@ static bool captive_check_native_carving(const GameState *gs,
                 probe->party_dir = (Direction)d;
                 if (py == 0 && d == DIR_NORTH && px == probe->captive_return_target)
                     continue;
+                probe->captive_runtime.return_clock.phase = 0u;
+                if (!captive_carving_command_ahead(probe)) continue;
                 /* CAPPO 711E gates on setup phase and command, independently
                  * of the previous return animation phase. Exercise reentry. */
                 probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){4u, 196u};
+                if (captive_carving_command_ahead(probe)) continue;
                 probe->captive_runtime.camera_preview = true;
                 probe->captive_runtime.camera_preview_direction = (uint8_t)d;
                 if (!captive_native_start_carving(probe, 0x52, 0x5d) ||
@@ -11978,11 +11992,20 @@ static void captive_draw_dungeon_message(uint32_t *fb, int w, int h,
 
 /* The persistent passage hint doubles as a way to open recovery on touch
  * devices. Only the displayed hint may intercept a viewport click. */
+static bool captive_carving_hint_at(GameState *gs, const CreatureList *actors,
+                                     float x, float y) {
+    return x >= 32.0f && x < 176.0f && y >= 180.0f && y < 198.0f &&
+        SDL_GetTicks() >= captive_save_notice_until && !captive_movement_hint(gs) &&
+        !captive_can_recover_landing(gs) && !captive_sealed_return_hint(gs, actors) &&
+        captive_carving_command_ahead(gs);
+}
+
 static bool captive_passage_pause_at(GameState *gs, const CreatureList *actors,
                                       float x, float y) {
     return gs && actors && x >= 32.0f && x < 176.0f && y >= 180.0f && y < 198.0f &&
         gs->mode == STATE_GAME && !gs->paused &&
         SDL_GetTicks() >= captive_save_notice_until && !captive_movement_hint(gs) &&
+        !captive_carving_hint_at(gs, actors, x, y) &&
         captive_pause_can_leave_dungeon(gs) && captive_passage_hint(gs, actors);
 }
 
@@ -16725,6 +16748,13 @@ int main(int argc, char *argv[]) {
                         (unsigned)(captive_holamap.ship_world_x_16_16 == captive_native_flight.ship_x_16_16 &&
                                    captive_holamap.ship_world_y_16_16 == captive_native_flight.ship_y_16_16),
                         captive_save_notice);
+                    fprintf(stderr, "Flight checkpoint phase=%u/%u heading=%u/%u "
+                        "remaining=%u/%u delay=%u/%u angle=%u/%u\n",
+                        captive_flow_saved_flight.phase, captive_native_flight.phase,
+                        captive_flow_saved_flight.heading, captive_native_flight.heading,
+                        captive_flow_saved_flight.schedule.remaining, captive_native_flight.schedule.remaining,
+                        captive_flow_saved_flight.schedule.step_delay, captive_native_flight.schedule.step_delay,
+                        captive_flow_saved_flight.orbit_angle, captive_native_flight.orbit_angle);
                     running = false; exit_status = 1; break;
                 }
                 captive_flow_check_stage = 234u;
@@ -19097,8 +19127,16 @@ int main(int argc, char *argv[]) {
                 uint64_t now = SDL_GetTicks();
                 if (now >= 592u) captive_native_flight_update_ms = now - 592u;
             }
-            unsigned ticks = captive_navigation_flight_ticks_due(
-                &captive_native_flight_update_ms, SDL_GetTicks());
+            unsigned ticks;
+            if (captive_native_flow_check_requested && captive_flow_check_stage == 233u) {
+                /* The queued save/load must observe the captured flight even
+                 * when the host frame takes longer than one flight tick. */
+                captive_native_flight_update_ms = SDL_GetTicks();
+                ticks = 0u;
+            } else {
+                ticks = captive_navigation_flight_ticks_due(
+                    &captive_native_flight_update_ms, SDL_GetTicks());
+            }
             while (ticks-- > 0u) {
                 if (!captive_navigation_flight_update(
                         &captive_native_flight,
@@ -20373,6 +20411,18 @@ int main(int argc, char *argv[]) {
                         unsigned corner;
                         CaptiveNavigationAction touch_action = CAPTIVE_NAV_ACTION_NONE;
                         if (window_to_canvas(&renderer, event.button.x, event.button.y,
+                                             &canvas_x, &canvas_y) &&
+                            captive_carving_hint_at(&gs, &creatures, canvas_x, canvas_y)) {
+                            SDL_Event control = {0};
+                            control.type = SDL_EVENT_KEY_DOWN;
+                            control.key.key = SDLK_RETURN;
+                            if (custom.replay_record) {
+                                uint8_t action;
+                                if (captive_replay_encode_key(control.key.key, &action))
+                                    replay_record_input(&replay, gs.tick, action, 0u);
+                            }
+                            game_handle_input(&gs, &control, &automap_state);
+                        } else if (window_to_canvas(&renderer, event.button.x, event.button.y,
                                              &canvas_x, &canvas_y) &&
                             captive_passage_pause_at(&gs, &creatures, canvas_x, canvas_y)) {
                             memcpy(pause_background, framebuffer, sizeof(pause_background));
