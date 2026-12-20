@@ -3038,6 +3038,31 @@ static void test_dungeon_runtime_round_trip(void) {
         assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
         *cell = original;
     }
+    /* A scheduled actor can be on an iris when its panel closes. */
+    {
+        Creature *actor = &creatures.creatures[0];
+        MapCell *cell = &saved.levels[0].cells[actor->y][actor->x];
+        MapCell original = *cell;
+        bool carved = saved.captive_runtime.map_carved;
+        cell->gm_source_type = 0x0415u;
+        cell->gm_selector = 1u;
+        cell->captive_iris_index = 9u;
+        cell->captive_code = 0x54u;
+        cell->type = CELL_IRIS_LOCKED_0;
+        saved.captive_runtime.map_carved = true;
+        assert(save_game(&saved, &creatures, &puzzles, save_path));
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        cell->captive_code = 0x44u;
+        assert(save_game(&saved, &creatures, &puzzles, save_path));
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        cell->captive_code = 0x54u;
+        uint16_t offset = actor->captive_group_offset;
+        actor->captive_group_offset = 0u;
+        assert(!save_game(&saved, &creatures, &puzzles, save_path));
+        actor->captive_group_offset = offset;
+        *cell = original;
+        saved.captive_runtime.map_carved = carved;
+    }
     {
         MapCell *cell = &saved.levels[0].cells[3][4];
         MapCell original = *cell;

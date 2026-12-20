@@ -3365,3 +3365,10 @@ The return walk audit prepares a cold generator workspace before checking a
 passage command. After an accepted command it advances the animation and
 replans from the changed terrain before taking another step. Seed 7 route 24
 still has no verified continuous return.
+
+### Saving actors on a closing iris
+
+An actor can remain on an indexed iris after its panel closes. Save validation
+accepts the position when the translated cell, scheduled group, instance species
+and group position agree. The regression test covers both the animated passage
+and the closed cell, including rejection after removing the group binding.

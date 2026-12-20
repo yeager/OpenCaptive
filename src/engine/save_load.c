@@ -1268,9 +1268,8 @@ static bool valid_creature_position(const GameState *gs, int level, int x, int y
            captive_gm_is_wall_spawn_cell(&gs->levels[level].cells[y][x]);
 }
 
-/* A scheduled native actor can occupy its authenticated source cell even
- * when that surface blocks party movement. Require the live group binding
- * and original translated cell to agree before accepting this position. */
+/* A scheduled actor can remain on a blocked surface or a closing iris.
+ * Require its live group binding and translated cell to agree. */
 static bool valid_actor_position(const GameState *gs, const Creature *actor) {
     if (!gs || !actor) return false;
     if (valid_creature_position(gs, actor->level, actor->x, actor->y)) return true;
@@ -1280,8 +1279,14 @@ static bool valid_actor_position(const GameState *gs, const Creature *actor) {
     const MapCell *cell = &gs->levels[0].cells[actor->y][actor->x];
     CaptiveGmSpawnGroup group;
     uint8_t species;
-    if (cell->type != CELL_WALL ||
-        cell->gm_source_type == UINT16_MAX || !valid_gm_source_metadata(cell, false) ||
+    uint8_t code = cell->captive_code & 0x7fu;
+    bool closed_iris = captive_iris_is_locked(cell->type) &&
+        cell->captive_iris_index && cell->captive_iris_index <= 24u &&
+        (cell->gm_source_type & 0xffu) == 0x15u && cell->gm_selector == 1u &&
+        (code == 0x44u || code == 0x4cu || code == 0x54u || code == 0x5cu);
+    if ((cell->type != CELL_WALL && !closed_iris) ||
+        cell->gm_source_type == UINT16_MAX ||
+        !valid_gm_source_metadata(cell, closed_iris && gs->captive_runtime.map_carved) ||
         !captive_dungeon_schedule_group_at(&gs->captive_runtime.schedule,
             actor->captive_group_offset, &group, &species) ||
         !captive_dungeon_schedule_instance_species(&gs->captive_runtime.schedule,
