@@ -3490,3 +3490,10 @@ A forward passage command takes priority over the sealed-edge hint when the
 clock permits it. The displayed command can also be activated by clicking or
 tapping the hint. The native boundary check covers a blocked passage cell and
 verifies that the hint opens the command instead of the pause menu.
+
+### Floor pickups at return edges
+
+A floor item under the party takes priority over the explicit return command.
+The floor pickup hint can be clicked or tapped, including after selecting a
+different droid. The boundary check covers repeated input and collection at
+the return coordinate. Automatic reentry still follows the live return clock.

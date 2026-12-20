@@ -2241,6 +2241,21 @@ static bool captive_request_holamap_orbit(GameState *gs) {
 /* Keep the movement prerequisite visible until the party can walk. This is
  * native UI guidance and does not change the connected droid state. */
 static ItemDatabase item_db;
+static const char *captive_floor_item_hint(const GameState *gs) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
+        gs->mode != STATE_GAME || gs->paused || gs->current_level < 0 ||
+        gs->current_level >= gs->num_levels || gs->current_level >= MAX_LEVELS ||
+        gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT ||
+        !gs->levels[gs->current_level].cells[gs->party_y][gs->party_x].item_id) return NULL;
+    return _("Click here to collect the floor item");
+}
+
+static bool captive_floor_item_hint_at(const GameState *gs, float x, float y) {
+    return x >= 32.0f && x < 176.0f && y >= 180.0f && y < 198.0f &&
+        SDL_GetTicks() >= captive_save_notice_until && captive_floor_item_hint(gs);
+}
+
 static const char *captive_movement_hint(const GameState *gs) {
     if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
         gs->mode != STATE_GAME || gs->paused || game_state_captive_party_has_power(gs))
@@ -5959,6 +5974,35 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
             captive_input_reset_generation = generation_before;
         }
     }
+    bool pickup_edge_ok = false;
+    if (automatic && probe->party_dir == DIR_NORTH) {
+        *automatic = *probe;
+        automatic->mode = STATE_GAME; automatic->paused = false;
+        automatic->selected_droid = 0;
+        automatic->droids[0].hp_max = automatic->droids[0].hp = 10;
+        memset(automatic->droids[0].items, 0, sizeof(automatic->droids[0].items));
+        automatic->captive_runtime.return_clock = (CaptiveNavigationReturnClock){0u, 0u};
+        automatic->captive_runtime.navigation_dirty = 0u;
+        MapCell *floor = &automatic->levels[0].cells[automatic->party_y][automatic->party_x];
+        floor->item_id = ITEM_ID_DROID_CHIP;
+        uint64_t notice_until = captive_save_notice_until;
+        captive_save_notice_until = 0u;
+        captive_edge_recovery = false;
+        pickup_edge_ok = captive_floor_item_hint_at(automatic, 80, 188) &&
+            !captive_floor_item_hint_at(automatic, 31, 188);
+        SDL_Event pickup = {0};
+        pickup.type = SDL_EVENT_KEY_DOWN; pickup.key.key = SDLK_RETURN;
+        pickup.key.repeat = true;
+        game_handle_input(automatic, &pickup, NULL);
+        pickup_edge_ok = pickup_edge_ok && floor->item_id == ITEM_ID_DROID_CHIP;
+        pickup.key.repeat = false;
+        game_handle_input(automatic, &pickup, NULL);
+        pickup_edge_ok = pickup_edge_ok && !floor->item_id &&
+            automatic->droids[0].items[0] == ITEM_ID_DROID_CHIP &&
+            !automatic->captive_runtime.navigation_dirty && !captive_edge_recovery;
+        captive_save_notice_until = notice_until;
+        captive_edge_recovery = saved_edge;
+    }
     free(automatic);
     input.key.key = SDLK_RETURN;
     if (probe->party_dir == DIR_NORTH) {
@@ -6086,7 +6130,7 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
     probe->mode = STATE_PAUSE;
     hint_ok = hint_ok && captive_passage_hint(probe, actors) == NULL;
     probe->mode = previous_mode; probe->paused = previous_paused;
-    bool ok = sealed_hint_ok && hint_ok && notice_ok && automatic_ok && requested && captive_can_recover_landing(probe) && captive_edge_recovery &&
+    bool ok = sealed_hint_ok && hint_ok && notice_ok && automatic_ok && pickup_edge_ok && requested && captive_can_recover_landing(probe) && captive_edge_recovery &&
         probe->captive_runtime.navigation_dirty == 0xffu;
     if (ok) {
         probe->captive_gm_ax ^= 1u;
@@ -14318,6 +14362,13 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                              0xFFFFFF44);
                 return;
             }
+            /* An item left under the party must remain collectible even at
+             * the return edge, where Enter also requests reentry. */
+            if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+                gs->levels[gs->current_level].cells[gs->party_y][gs->party_x].item_id) {
+                if (!event->key.repeat) captive_collect_current_item(gs);
+                return;
+            }
             if (captive_request_edge_recovery(gs)) {
                 if (!gs->captive_runtime.special_counter &&
                     gs->captive_runtime.return_clock.phase >= 2u &&
@@ -14335,13 +14386,6 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                       gs->captive_runtime.return_clock.phase > 4u
                     ? _("Open a passage before returning, or pause to recover.")
                     : _("Return point reached. Pause to recover."), 0xFFFFFF44);
-                return;
-            }
-            /* A full or inactive droid can leave an item under the party.
-             * Let the player retry after changing the selected droid. */
-            if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
-                gs->levels[gs->current_level].cells[gs->party_y][gs->party_x].item_id) {
-                if (!event->key.repeat) captive_collect_current_item(gs);
                 return;
             }
             const DungeonLevel *cur = &gs->levels[gs->current_level];
@@ -21051,6 +21095,18 @@ int main(int argc, char *argv[]) {
                         CaptiveNavigationAction touch_action = CAPTIVE_NAV_ACTION_NONE;
                         if (window_to_canvas(&renderer, event.button.x, event.button.y,
                                              &canvas_x, &canvas_y) &&
+                            captive_floor_item_hint_at(&gs, canvas_x, canvas_y)) {
+                            SDL_Event control = {0};
+                            control.type = SDL_EVENT_KEY_DOWN;
+                            control.key.key = SDLK_RETURN;
+                            if (custom.replay_record) {
+                                uint8_t action;
+                                if (captive_replay_encode_key(control.key.key, &action))
+                                    replay_record_input(&replay, gs.tick, action, 0u);
+                            }
+                            game_handle_input(&gs, &control, &automap_state);
+                        } else if (window_to_canvas(&renderer, event.button.x, event.button.y,
+                                             &canvas_x, &canvas_y) &&
                             captive_power_hint_at(&gs, canvas_x, canvas_y)) {
                             if (captive_open_power_panel(&gs) && custom.replay_record)
                                 replay_record_input(&replay, gs.tick, CAPTIVE_REPLAY_POWER_PANEL, 0u);
@@ -23981,7 +24037,8 @@ int main(int argc, char *argv[]) {
 
         if (!captive_live_session_active && !runtime_popup.open &&
             SDL_GetTicks() >= captive_save_notice_until) {
-            const char *hint = captive_movement_hint(&gs);
+            const char *hint = captive_floor_item_hint(&gs);
+            if (!hint) hint = captive_movement_hint(&gs);
             if (!hint) hint = captive_passage_hint(&gs, &creatures);
             if (hint)
                 captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
