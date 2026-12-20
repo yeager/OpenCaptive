@@ -1,6 +1,6 @@
 # OpenCaptive Release Notes
 
-## v1.1.289 (2026-12-20)
+## v1.1.290 (2026-12-20)
 
 ### Added
 
