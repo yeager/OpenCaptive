@@ -2242,12 +2242,30 @@ static const char *captive_movement_hint(const GameState *gs) {
 
 static bool captive_can_recover_landing(const GameState *gs);
 static const char *captive_blocked_passage_notice(const GameState *gs);
+static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *actors);
+
+/* A generated interior can start at a sealed return edge. Surface landing
+ * recovery does not apply to that map, but the pause exit is still available. */
+static const char *captive_sealed_return_hint(GameState *gs, const CreatureList *actors) {
+    if (!gs || !actors || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
+        gs->captive_gm_cx != 0u || !gs->captive_route_index ||
+        gs->mode != STATE_GAME || gs->paused || gs->party_y != 0 ||
+        gs->party_x != gs->captive_return_target ||
+        !game_state_captive_return_ready(gs) || captive_native_landing_has_exit(gs, actors))
+        return NULL;
+    unsigned phase = gs->captive_runtime.return_clock.phase;
+    if (gs->captive_runtime.special_counter || phase == 1u)
+        return _("Return pending. Wait for transition.");
+    if (phase >= 2u && phase <= 4u)
+        return _("Face north and press Enter to return.");
+    return _("Return point sealed. Pause to leave.");
+}
 
 /* Keep the recovery action visible after the temporary notice expires. */
-static const char *captive_passage_hint(const GameState *gs) {
-    if (!gs || gs->mode != STATE_GAME || gs->paused ||
-        !captive_can_recover_landing(gs)) return NULL;
-    return captive_blocked_passage_notice(gs);
+static const char *captive_passage_hint(GameState *gs, const CreatureList *actors) {
+    if (!gs || gs->mode != STATE_GAME || gs->paused) return NULL;
+    if (captive_can_recover_landing(gs)) return captive_blocked_passage_notice(gs);
+    return captive_sealed_return_hint(gs, actors);
 }
 
 static void msg_push(const char *text, uint32_t color) {
@@ -5445,16 +5463,46 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
             !probe->captive_runtime.navigation_dirty;
         probe->captive_runtime.return_clock.phase = 2u;
     }
+    /* Check the interior boundary guidance on an isolated copy. */
+    GameState *sealed = malloc(sizeof(*sealed));
+    bool sealed_hint_ok = sealed != NULL;
+    if (sealed) {
+        *sealed = *probe;
+        sealed->mode = STATE_GAME; sealed->paused = false;
+        sealed->captive_runtime.return_clock.phase = 0u;
+        sealed->captive_runtime.special_counter = 0u;
+        static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+        MapCell *last = NULL;
+        for (unsigned d = 0u; d < 4u; ++d) {
+            int x = sealed->party_x + dx[d], y = sealed->party_y + dy[d];
+            if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
+            last = &sealed->levels[0].cells[y][x];
+            last->type = CELL_WALL; last->flags = 0u;
+            last->captive_code = 0u; last->gm_source_type = UINT16_MAX;
+        }
+        sealed_hint_ok = last && captive_sealed_return_hint(sealed, actors) &&
+            strcmp(captive_sealed_return_hint(sealed, actors),
+                   _("Return point sealed. Pause to leave.")) == 0;
+        sealed->captive_runtime.return_clock.phase = 2u;
+        sealed_hint_ok = sealed_hint_ok && captive_sealed_return_hint(sealed, actors) &&
+            strcmp(captive_sealed_return_hint(sealed, actors),
+                   _("Face north and press Enter to return.")) == 0;
+        if (last) {
+            last->type = CELL_FLOOR; last->captive_code = 0x20u;
+            sealed_hint_ok = sealed_hint_ok && !captive_sealed_return_hint(sealed, actors);
+        }
+        free(sealed);
+    }
     bool requested = probe->party_dir == DIR_NORTH && captive_request_edge_recovery(probe);
     /* The recovery hint remains available in play and disappears in pause. */
     int previous_mode = probe->mode;
     bool previous_paused = probe->paused;
     probe->mode = STATE_GAME; probe->paused = false;
-    bool hint_ok = captive_passage_hint(probe) != NULL;
+    bool hint_ok = captive_passage_hint(probe, actors) != NULL;
     probe->mode = STATE_PAUSE;
-    hint_ok = hint_ok && captive_passage_hint(probe) == NULL;
+    hint_ok = hint_ok && captive_passage_hint(probe, actors) == NULL;
     probe->mode = previous_mode; probe->paused = previous_paused;
-    bool ok = hint_ok && notice_ok && automatic_ok && requested && captive_can_recover_landing(probe) && captive_edge_recovery &&
+    bool ok = sealed_hint_ok && hint_ok && notice_ok && automatic_ok && requested && captive_can_recover_landing(probe) && captive_edge_recovery &&
         probe->captive_runtime.navigation_dirty == 0xffu;
     if (ok) {
         probe->captive_gm_ax ^= 1u;
@@ -21814,7 +21862,7 @@ int main(int argc, char *argv[]) {
         if (!captive_live_session_active && !runtime_popup.open &&
             SDL_GetTicks() >= captive_save_notice_until) {
             const char *hint = captive_movement_hint(&gs);
-            if (!hint) hint = captive_passage_hint(&gs);
+            if (!hint) hint = captive_passage_hint(&gs, &creatures);
             if (hint)
                 captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
                                             hint, 0xFFFFFF44u);

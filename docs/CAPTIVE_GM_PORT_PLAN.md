@@ -3103,3 +3103,10 @@ The native disk dialog displays the mission and dungeon position or navigation
 view for the selected valid save, including saves without a thumbnail.
 The summary uses the same full payload validation as loading. Invalid saves
 remain marked as occupied for overwrite confirmation.
+
+### Sealed interior return points
+
+At a sealed interior return point the native view shows the available return
+instruction for the current clock phase. An idle clock offers the pause exit.
+The boundary check tests sealed and open neighbors and the phase-dependent
+instructions on a copy of the session. This guidance does not modify terrain.
