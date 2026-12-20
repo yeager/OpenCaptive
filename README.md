@@ -54,7 +54,9 @@ in the droid panel opened during a placement pause. Loading checks whether
 the next dungeon tick still requires a placement pause.
 Inside a native dungeon, select a planet probe in inventory and press H to
 open the map while retaining the dungeon. Drop the probe with Space or a
-map click. Escape or right-click returns to the dungeon after the reveal.
+map click. The map's pan and zoom buttons also work in this view. Tab cycles
+carried probes in party order, and P cancels or selects a probe. Escape or
+right-click returns to the dungeon after the reveal.
 Save and load are available again in the dungeon.
 Probe computer guards can drop a clipboard. Collect it and select it in
 inventory to read its password, then enter the password at the computer.

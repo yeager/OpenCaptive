@@ -3456,3 +3456,12 @@ opens the save-slot dialog and left-click opens the load-slot dialog.
 Cancelling returns to the computer. A saved game resumes in the dungeon,
 and a successful load restores the saved view. The native flow test covers
 opening both dialogs, cancelling the save dialog and loading the saved game.
+
+
+### Dungeon probe map controls
+
+The temporary dungeon Holamap accepts the same native pan and zoom buttons
+as the ship Holamap. Orbit and LAND remain unavailable while the dungeon is
+retained. Tab cycles carried probes in displayed party order, and P toggles
+the selection. The flow check clicks the zoom control and compares the view
+with a direct native zoom.

@@ -15658,6 +15658,7 @@ int main(int argc, char *argv[]) {
     int captive_flow_touch_direction = 0;
     bool captive_flow_touch_map_before = false;
     uint8_t captive_flow_saved_probe_slot = 0u;
+    uint8_t captive_flow_saved_probe_extra = 0u;
     int captive_flow_dungeon_probe_record = -1;
     int captive_flow_dungeon_probe_x = -1, captive_flow_dungeon_probe_y = -1;
     uint16_t captive_flow_dungeon_probe_discovery = 0u;
@@ -17651,6 +17652,34 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native dungeon probe handoff failed\n");
                     running = false; exit_status = 1; break;
                 }
+                captive_flow_before_browse = captive_holamap;
+                holamap_zoom_in(&captive_flow_before_browse);
+                pushed = captive_flow_push_canvas_click(&renderer, 250.5f, 114.5f);
+                if (pushed) captive_flow_check_stage = 526u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 526u && gs.mode == STATE_HOLAMAP) {
+                if (!captive_probe_dungeon_overlay ||
+                    captive_holamap.navigation.scale != captive_flow_before_browse.navigation.scale ||
+                    captive_holamap.navigation.x != captive_flow_before_browse.navigation.x ||
+                    captive_holamap.navigation.y != captive_flow_before_browse.navigation.y) {
+                    fprintf(stderr, "Native dungeon probe map zoom failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_saved_probe_extra = gs.droids[captive_flow_dungeon_probe_record].items[5];
+                gs.droids[captive_flow_dungeon_probe_record].items[5] = ITEM_ID_PLANET_PROBE;
+                const SDL_Keycode keys[] = {SDLK_TAB};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 527u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 527u && gs.mode == STATE_HOLAMAP) {
+                bool selected = captive_probe_droid == captive_flow_dungeon_probe_record &&
+                                captive_probe_slot == 5;
+                gs.droids[captive_flow_dungeon_probe_record].items[5] = captive_flow_saved_probe_extra;
+                if (!selected) {
+                    fprintf(stderr, "Native dungeon probe cycling failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_probe_slot = 4;
                 captive_flow_saved_discovery = gs.captive_discovery_mask;
                 captive_flow_probe_runtime = gs.captive_runtime;
                 captive_flow_probe_level = gs.levels[gs.current_level];
@@ -20078,6 +20107,20 @@ int main(int argc, char *argv[]) {
                                 captive_drop_selected_probe(&gs, CAPTIVE_NAVIGATION_FRAME_LEFT + 72,
                                                             CAPTIVE_NAVIGATION_FRAME_TOP + 56);
                             break;
+                        case SDLK_TAB:
+                            if (!event.key.repeat)
+                                (void)game_state_cycle_planet_probe(&gs, &captive_probe_droid,
+                                    &captive_probe_slot, (event.key.mod & SDL_KMOD_SHIFT) ? -1 : 1);
+                            break;
+                        case SDLK_P:
+                            if (!event.key.repeat) {
+                                if (captive_probe_droid >= 0)
+                                    captive_probe_droid = captive_probe_slot = -1;
+                                else
+                                    (void)game_state_next_planet_probe(&gs, &captive_probe_droid,
+                                                                       &captive_probe_slot);
+                            }
+                            break;
                         default: break;
                     }
                 } else if (event.type == SDL_EVENT_MOUSE_WHEEL) {
@@ -20085,14 +20128,26 @@ int main(int argc, char *argv[]) {
                     if (event.wheel.y < 0) holamap_zoom_out(&captive_holamap);
                 } else if ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
                             event.type == SDL_EVENT_MOUSE_BUTTON_UP) &&
-                           event.button.button == SDL_BUTTON_LEFT && captive_probe_droid >= 0) {
+                           event.button.button == SDL_BUTTON_LEFT) {
                     float x, y;
                     if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y)) {
-                        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && captive_probe_handle_at(x, y))
+                        if (captive_probe_droid >= 0 && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                            captive_probe_handle_at(x, y))
                             captive_probe_dragging = true;
-                        else if ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || captive_probe_dragging) &&
+                        else if (captive_probe_droid >= 0 &&
+                                 (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || captive_probe_dragging) &&
                                  holamap_contains_map_pixel((int)x, (int)y))
                             captive_drop_selected_probe(&gs, (int)x, (int)y);
+                        else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+                            CaptiveNavigationAction action;
+                            if (captive_navigation_mouse_action(&renderer, &event.button, &action) &&
+                                (action == CAPTIVE_NAV_ACTION_UP || action == CAPTIVE_NAV_ACTION_DOWN ||
+                                 action == CAPTIVE_NAV_ACTION_LEFT || action == CAPTIVE_NAV_ACTION_RIGHT ||
+                                 action == CAPTIVE_NAV_ACTION_ZOOM_IN || action == CAPTIVE_NAV_ACTION_ZOOM_OUT ||
+                                 action == CAPTIVE_NAV_ACTION_PYRAMID))
+                                (void)captive_holamap_mouse_move(&renderer, &event.button,
+                                                               &captive_holamap, &gs);
+                        }
                     }
                     if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) captive_probe_dragging = false;
                 }
@@ -23371,7 +23426,7 @@ int main(int argc, char *argv[]) {
                 if (captive_probe_droid >= 0) {
                     char probe_hint[80];
                     snprintf(probe_hint, sizeof(probe_hint),
-                             captive_probe_dungeon_overlay ? _("Droid %d slot %d: drop probe") :
+                             captive_probe_dungeon_overlay ? _("Droid %d slot %d: Tab select") :
                                  _("Droid %d slot %d: drag to map, Tab select"),
                              captive_probe_droid + 1, captive_probe_slot + 1);
                     uint32_t border = captive_probe_dragging ? 0xFFFFFFFFu : 0xFF887722u;
