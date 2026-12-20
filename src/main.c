@@ -14994,12 +14994,26 @@ int main(int argc, char *argv[]) {
                     captive_flow_lifecycle_suspended = true;
                     captive_flow_lifecycle_ms = frame_started;
                     captive_flow_lifecycle_tick = gs.tick;
+                    /* Model a window that lost focus before suspension and
+                     * regains it while the app is still backgrounded. */
+                    native_navigation_focus_lost = true;
+                    native_navigation_minimized = true;
+                    SDL_Event gained = {0}, restored = {0};
+                    gained.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
+                    restored.type = SDL_EVENT_WINDOW_RESTORED;
+                    if (!SDL_PushEvent(&gained) || !SDL_PushEvent(&restored)) {
+                        running = false; exit_status = 1; break;
+                    }
                 }
                 if (gs.tick != captive_flow_lifecycle_tick || gs.mode != STATE_PAUSE || !gs.paused) {
                     fprintf(stderr, "Native dungeon advanced during app suspension\n");
                     running = false; exit_status = 1; break;
                 }
                 if (frame_started - captive_flow_lifecycle_ms >= 250u) {
+                    if (native_navigation_focus_lost || native_navigation_minimized) {
+                        fprintf(stderr, "Window focus remained suspended after restoration\n");
+                        running = false; exit_status = 1; break;
+                    }
                     SDL_Event foreground = {0};
                     foreground.type = SDL_EVENT_DID_ENTER_FOREGROUND;
                     if (!SDL_PushEvent(&foreground)) {
@@ -15010,8 +15024,17 @@ int main(int argc, char *argv[]) {
             }
             /* Pump lifecycle events while suspended, discarding stale input. */
             SDL_Event suspended_event;
-            while (SDL_PollEvent(&suspended_event))
+            while (SDL_PollEvent(&suspended_event)) {
                 if (suspended_event.type == SDL_EVENT_QUIT) running = false;
+                else if (suspended_event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
+                    native_navigation_focus_lost = true;
+                else if (suspended_event.type == SDL_EVENT_WINDOW_FOCUS_GAINED)
+                    native_navigation_focus_lost = false;
+                else if (suspended_event.type == SDL_EVENT_WINDOW_MINIMIZED)
+                    native_navigation_minimized = true;
+                else if (suspended_event.type == SDL_EVENT_WINDOW_RESTORED)
+                    native_navigation_minimized = false;
+            }
             SDL_Delay(20);
             continue;
         }
