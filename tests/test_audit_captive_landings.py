@@ -153,6 +153,9 @@ class LandingAuditTests(unittest.TestCase):
             'Native step did not reach (11,0): actual=(12,0) facing=3 mode=2 cooldown=0 movable=0 occupied=0 power=1 origin=32/192 target=32/192',
             'Native point 7 return path waited 58 ticks, available=0',
             'Phase-three return check failed at (12,0), goal=11, steps=2, remaining=0',
+            'Native point 7 carving detour candidates=36 reachable=0 walked=0 initialized=0 started=0 finished=0',
+            'Native point 7 natural return clock: phase=0 waited=0',
+            'Native point 7 natural return clock: phase=1 waited=100',
         ])
         self.assertEqual(detail['interior_start']['neighbors']['2'],
                          {'movable': False, 'occupied': True})
@@ -165,6 +168,10 @@ class LandingAuditTests(unittest.TestCase):
         self.assertTrue(detail['last_blocked_step']['target_marked'])
         self.assertFalse(detail['last_blocked_step']['occupied'])
         self.assertEqual(detail['return_waits'][0]['ticks'], 58)
+        self.assertEqual(detail['carving_detours'][0]['reachable'], 0)
+        self.assertEqual(detail['carving_detours'][0]['candidates'], 36)
+        self.assertEqual(detail['natural_return_clocks'],
+                         [{'phase': 0, 'waited': 0}, {'phase': 1, 'waited': 100}])
         self.assertNotIn('code', json.dumps(detail))
         self.assertEqual(parse(['unrelated output']), {})
 

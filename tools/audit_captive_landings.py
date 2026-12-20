@@ -304,6 +304,19 @@ def parse_walk_diagnostics(lines):
     detail = {}
     for line in lines:
         match = re.fullmatch(
+            r"Native point (\d+) carving detour candidates=(\d+) reachable=(\d+) "
+            r"walked=(\d+) initialized=(\d+) started=(\d+) finished=(\d+)", line)
+        if match:
+            detail.setdefault("carving_detours", []).append(dict(zip(
+                ("candidates", "reachable", "walked", "initialized", "started", "finished"),
+                map(int, match.groups()[1:]))))
+        match = re.fullmatch(
+            r"Native point (\d+) natural return clock: phase=(\d+) waited=(\d+)", line)
+        if match:
+            detail.setdefault("natural_return_clocks", []).append({
+                "phase": int(match[2]), "waited": int(match[3]),
+            })
+        match = re.fullmatch(
             r"Native interior walk has no suitable waypoint from \((\d+),(\d+)\), "
             r"max distance=(\d+) power=([01])", line)
         if match:

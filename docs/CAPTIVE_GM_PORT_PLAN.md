@@ -3470,3 +3470,16 @@ Directional buttons in the dungeon probe map repeat while held, using the
 same 300 ms initial delay and 75 ms repeat interval as the ship map. Keyboard
 panning uses the native key-release gate and repeat cadence. Releasing the
 button, leaving its control area or changing modes stops held panning.
+
+### Diagnosing natural return failures
+
+Use `--explain-setup --check-natural-reentry --check-every-step --json` with
+`tools/audit_captive_landings.py` to include return-clock observations and
+carving-detour counts in `walk_diagnostics`. These counts distinguish an
+unreachable command candidate from a failed walk or animation. Repeated
+entries correspond to attempts from different interior waypoints.
+
+For local DOS data, seed 7 route 25 reached the return coordinate on the
+sampled walks with an idle return clock. The tested carving-detour search
+found no reachable candidate. This is diagnostic evidence and does not prove
+that all possible live input sequences are exhausted.
