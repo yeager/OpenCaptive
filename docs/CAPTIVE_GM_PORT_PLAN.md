@@ -3060,3 +3060,10 @@ The runtime retains the interaction position when entering a generated level.
 The local CAPPO setup oracle can check this with `--initial-position` in
 ordinary setup, landing and reentry modes. The runtime test checks the same
 position across a level handoff.
+
+### Return walk diagnostics
+
+The landing audit with `--check-return --explain-setup --json` includes the
+last failed step, return goal and any return-path waits in `walk_diagnostics`.
+It omits raw cell values. This helps distinguish a blocked final step from
+a missing route while retaining the failed outcome.

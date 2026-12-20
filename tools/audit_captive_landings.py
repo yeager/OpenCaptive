@@ -312,6 +312,31 @@ def parse_walk_diagnostics(lines):
                 "goal": [int(match[3]), int(match[4])],
                 "steps": int(match[5]), "attempts": int(match[6]),
             }
+        match = re.fullmatch(
+            r"Phase-three return check failed at \((\d+),(\d+)\), goal=(\d+), "
+            r"steps=(\d+), remaining=(\d+)", line)
+        if match:
+            detail["return_stop"] = {
+                "position": [int(match[1]), int(match[2])],
+                "goal": [int(match[3]), 0], "steps": int(match[4]),
+                "remaining": int(match[5]),
+            }
+        match = re.fullmatch(
+            r"Native point (\d+) (initial return path|return path) waited (\d+) ticks, available=([01])", line)
+        if match:
+            detail.setdefault("return_waits", []).append({
+                "stage": match[2], "ticks": int(match[3]), "available": bool(int(match[4])),
+            })
+        match = re.match(
+            r"Native step did not reach \((\d+),(\d+)\): actual=\((\d+),(\d+)\) "
+            r"facing=(\d+) mode=\d+ cooldown=\d+ movable=([01]) occupied=([01]) power=([01])\b", line)
+        if match:
+            detail["last_blocked_step"] = {
+                "target": [int(match[1]), int(match[2])],
+                "position": [int(match[3]), int(match[4])], "facing": int(match[5]),
+                "movable": bool(int(match[6])), "occupied": bool(int(match[7])),
+                "powered": bool(int(match[8])),
+            }
         match = re.fullmatch(r"Phase-three edge round trip failed \(phase=(\d+), dirty=(\d+)\)", line)
         if match:
             detail["return_edge"] = {"phase": int(match[1]), "dirty": int(match[2])}
@@ -411,7 +436,7 @@ def audit_seed(args, seed):
                 emit(f"Route {index}: audit could not run ({type(error).__name__})")
                 return 2, report, {"seed": seed, "status": 2, "error": "audit could not run"}
             lines = run.stdout.splitlines()
-            if args.explain_setup and args.check_interior:
+            if args.explain_setup and (args.check_interior or args.check_return):
                 detail = parse_walk_diagnostics(lines)
                 if detail:
                     walk_diagnostics[index] = detail
@@ -806,7 +831,7 @@ def audit_seed(args, seed):
         summary["placement_recovery_controls"] = placement_recovery_controls
         summary["actor_waits"] = actor_waits
         summary["occupied_goals"] = occupied_goals
-        if args.check_interior:
+        if args.check_interior or args.check_return:
             summary["walk_diagnostics"] = walk_diagnostics
     if args.compare_static_original:
         summary["static_comparisons"] = static_comparisons
