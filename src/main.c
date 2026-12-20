@@ -17756,6 +17756,33 @@ int main(int argc, char *argv[]) {
                     running = false; exit_status = 1; break;
                 }
                 gs.captive_runtime.selected_panel = 1u;
+                const SDL_Keycode keys[] = {SDLK_F5};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 920u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 920u) {
+                if (gs.mode != STATE_GAME || captive_computer.panel != 1u ||
+                    gs.captive_runtime.selected_panel != 1u) {
+                    fprintf(stderr, "Computer quicksave changed the open panel\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_saved_droid_index = gs.selected_droid;
+                gs.selected_droid = (gs.selected_droid + 1) % 4;
+                const SDL_Keycode keys[] = {SDLK_F9};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 921u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 921u) {
+                if (gs.mode != STATE_GAME || captive_computer.panel ||
+                    gs.captive_runtime.selected_panel ||
+                    gs.selected_droid != captive_flow_saved_droid_index) {
+                    fprintf(stderr, "Computer quickload did not restore dungeon view\n");
+                    running = false; exit_status = 1; break;
+                }
+                if (!captive_computer_open(&captive_computer, 1u)) {
+                    running = false; exit_status = 1; break;
+                }
+                gs.captive_runtime.selected_panel = 1u;
                 SDL_Event lost = {0};
                 lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
                 pushed = SDL_PushEvent(&lost);
@@ -19159,6 +19186,23 @@ int main(int argc, char *argv[]) {
                  event.type == SDL_EVENT_MOUSE_WHEEL)) {
             unsigned command = 14u;
                 if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+                    if (event.key.key == SDLK_F5 || event.key.key == SDLK_F6 ||
+                        event.key.key == SDLK_F9) {
+                        /* Save the dungeon beneath the computer. Loading restores
+                         * the appropriate view, including on cross-view loads. */
+                        static uint32_t thumbnail[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+                        uint8_t panel = gs.captive_runtime.selected_panel;
+                        if (event.key.key == SDLK_F5) {
+                            gs.captive_runtime.selected_panel = 0u;
+                            captive_render_dungeon_view(&gs, &atlas, hud_bg, config.render_mode,
+                                                        thumbnail);
+                            captive_save_thumbnail_override = thumbnail;
+                        }
+                        game_handle_input(&gs, &event, &automap_state);
+                        captive_save_thumbnail_override = NULL;
+                        if (event.key.key == SDLK_F5) gs.captive_runtime.selected_panel = panel;
+                        continue;
+                    }
                     if (event.key.key == SDLK_ESCAPE) command = 0u;
                     else if (event.key.key >= SDLK_1 && event.key.key <= SDLK_4)
                         command = (unsigned)(event.key.key - SDLK_1) +
