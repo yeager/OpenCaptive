@@ -3070,7 +3070,7 @@ static void test_dungeon_runtime_round_trip(void) {
     unsigned char *bytes = malloc((size_t)length);
     assert(bytes && fread(bytes, 1, (size_t)length, legacy) == (size_t)length);
     assert(fclose(legacy) == 0);
-    size_t binding_bytes = MAX_CREATURES * 2u;
+    size_t binding_bytes = 64u * 2u;
     size_t marker_bytes = MAP_WIDTH * MAP_HEIGHT / 8u;
     size_t magic = (size_t)length - binding_bytes - marker_bytes -
                    CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES - 6u;
@@ -3218,7 +3218,7 @@ static void test_dungeon_runtime_round_trip(void) {
     /* A damaged runtime block must leave the current game untouched. */
     FILE *f = fopen(save_path, "r+b");
     assert(f && fseek(f, -(long)(6u + CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES +
-                                MAP_WIDTH * MAP_HEIGHT / 8u + MAX_CREATURES * 2u + 4u + SAVE_THUMB_PIXELS * 4u), SEEK_END) == 0);
+                                MAP_WIDTH * MAP_HEIGHT / 8u + 64u * 2u + 4u + SAVE_THUMB_PIXELS * 4u), SEEK_END) == 0);
     assert(fputc('X', f) == 'X' && fclose(f) == 0);
     loaded.gold = 123;
     assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
@@ -3468,6 +3468,9 @@ static void test_mixed_group_binding_round_trip(void) {
     assert(game_state_new_captive_mission(&saved, 1));
     size_t omitted = 0u;
     assert(combat_import_captive_native_groups(&saved, &actors, &omitted) == CAPTIVE_IMPORT_OK);
+    assert(actors.num_creatures > 64);
+    actors.creatures[actors.num_creatures - 1].status_attack = STATUS_STUN;
+    actors.creatures[actors.num_creatures - 1].is_boss = true;
     bool multiple = false;
     for (int i = 0; i < actors.num_creatures; ++i)
         if (actors.creatures[i].captive_group_instance) multiple = true;
@@ -3481,6 +3484,18 @@ static void test_mixed_group_binding_round_trip(void) {
     assert(captive_dungeon_runtime_init(&saved.captive_runtime, work,
         (CaptiveSpawnClock){0}, &slots, 0u, 0u));
     saved.captive_runtime_active = 1u;
+    /* A 64-entry checkpoint still uses the original version-18 layout. */
+    CreatureList legacy = actors;
+    legacy.num_creatures = 64;
+    assert(save_game(&saved, &legacy, &puzzles, save_path));
+    FILE *header = fopen(save_path, "rb");
+    assert(header && fseek(header, 4, SEEK_SET) == 0 && fgetc(header) == SAVE_VERSION && fclose(header) == 0);
+    test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+    assert(load_game(&loaded, &restored, &loaded_puzzles, save_path));
+    assert(restored.num_creatures == 64);
+    for (int i = 0; i < 64; ++i)
+        assert(restored.creatures[i].captive_group_offset == legacy.creatures[i].captive_group_offset &&
+               restored.creatures[i].captive_group_instance == legacy.creatures[i].captive_group_instance);
     assert(save_game(&saved, &actors, &puzzles, save_path));
     test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
     assert(load_game(&loaded, &restored, &loaded_puzzles, save_path));
@@ -3488,7 +3503,19 @@ static void test_mixed_group_binding_round_trip(void) {
     for (int i = 0; i < actors.num_creatures; ++i) {
         assert(restored.creatures[i].captive_group_offset == actors.creatures[i].captive_group_offset);
         assert(restored.creatures[i].captive_group_instance == actors.creatures[i].captive_group_instance);
+        assert(restored.creatures[i].status_attack == actors.creatures[i].status_attack);
+        assert(restored.creatures[i].is_boss == actors.creatures[i].is_boss);
     }
+    uint32_t pixel = 0xff123456u, preview[SAVE_THUMB_PIXELS];
+    assert(save_game_with_thumbnail(&saved, &actors, &puzzles, save_path, &pixel, 1, 1));
+    assert(save_read_thumbnail(save_path, preview));
+    assert(save_game_write_thumbnail(save_path, &pixel, 1, 1));
+    assert(load_game(&loaded, &restored, &loaded_puzzles, save_path));
+    FILE *damaged = fopen(save_path, "r+b");
+    assert(damaged && fseek(damaged, 13 * 4, SEEK_SET) == 0 &&
+           fputc(123, damaged) == 123 && fclose(damaged) == 0);
+    assert(!load_game(&loaded, &restored, &loaded_puzzles, save_path));
+    assert(!save_read_thumbnail(save_path, preview));
     for (int i = 0; i < actors.num_creatures; ++i) {
         if (!actors.creatures[i].captive_group_instance) continue;
         actors.creatures[i].captive_group_instance = 0u;

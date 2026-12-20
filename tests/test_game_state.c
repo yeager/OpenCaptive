@@ -3846,7 +3846,10 @@ int main(void) {
             for (int i = 0; !selection_changed && i < ordinary_entities->num_creatures; ++i)
                 selection_changed = ordinary_entities->creatures[i].captive_group_offset !=
                     other_entities->creatures[i].captive_group_offset;
-            assert(other_omitted > 0u && selection_changed);
+            if (ordinary_entities->num_creatures == MAX_CREATURES &&
+                other_entities->num_creatures == MAX_CREATURES)
+                assert(selection_changed);
+            assert(ordinary_entities->num_creatures > 64);
             free(other_entities);
             free(other_position);
             free(ordinary_entities);

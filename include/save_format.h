@@ -3,5 +3,6 @@
 
 #define SAVE_MAGIC 0x4F435356u
 #define SAVE_VERSION 18u
+#define SAVE_VERSION_EXTENDED_ACTORS 19u
 
 #endif

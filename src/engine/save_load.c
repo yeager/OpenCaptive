@@ -112,7 +112,9 @@ typedef struct {
 #define SAVE_RUNTIME_RETURN_MAGIC 0x37524443u /* CDR7 */
 #define SAVE_RUNTIME_DOORS_MAGIC 0x38524443u /* CDR8 */
 #define SAVE_RUNTIME_PANELS_MAGIC 0x39524443u /* CDR9 */
-#define SAVE_RUNTIME_BINDINGS_BYTES (MAX_CREATURES * 2u)
+#define SAVE_LEGACY_ACTORS 64u
+#define SAVE_EXTRA_ACTORS_MAGIC 0x31584143u /* CAX1 */
+#define SAVE_RUNTIME_BINDINGS_BYTES (SAVE_LEGACY_ACTORS * 2u)
 #define SAVE_RUNTIME_BINDINGS_BLOCK_SIZE (SAVE_RUNTIME_MARKERS_BLOCK_SIZE + SAVE_RUNTIME_BINDINGS_BYTES)
 #define SAVE_RUNTIME_MARKER_BYTES (MAP_WIDTH * MAP_HEIGHT / 8u)
 #define SAVE_RUNTIME_MARKERS_BLOCK_SIZE (SAVE_RUNTIME_BLOCK_SIZE + SAVE_RUNTIME_MARKER_BYTES)
@@ -440,7 +442,7 @@ static bool write_save_state_extension(FILE *f, const GameState *gs,
             fwrite(&d->poison_timer, 1, 1, f) != 1 ||
             fwrite(&d->stun_timer, 1, 1, f) != 1) return false;
     }
-    for (size_t i = 0; i < MAX_CREATURES; ++i) {
+    for (size_t i = 0; i < SAVE_LEGACY_ACTORS; ++i) {
         uint8_t status = 0;
         uint8_t boss = 0;
         if (i < (size_t)creatures->num_creatures) {
@@ -549,7 +551,7 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
     }
     if (version >= SAVE_STATE_V2_VERSION) {
         if (!creatures) return false;
-        for (size_t i = 0; i < MAX_CREATURES; ++i) {
+        for (size_t i = 0; i < SAVE_LEGACY_ACTORS; ++i) {
             Creature *c = &creatures->creatures[i];
             uint8_t boss;
             if (fread(&c->status_attack, 1, 1, f) != 1 ||
@@ -764,7 +766,7 @@ static bool write_dungeon_runtime(FILE *f, const GameState *gs, const CreatureLi
         if (gs->levels[0].cells[i / MAP_WIDTH][i % MAP_WIDTH].flags & 0x80u)
             markers[i / 8u] |= (uint8_t)(1u << (i % 8u));
     if (fwrite(markers, 1, sizeof(markers), f) != sizeof(markers)) return false;
-    for (int i = 0; i < MAX_CREATURES; ++i) {
+    for (int i = 0; i < (int)SAVE_LEGACY_ACTORS; ++i) {
         uint16_t offset = 0u;
         if (i < actors->num_creatures && actors->creatures[i].captive_group_offset)
             offset = (uint16_t)(actors->creatures[i].captive_group_offset +
@@ -835,7 +837,7 @@ static bool read_dungeon_runtime(FILE *f, GameState *gs, CreatureList *actors) {
     if (magic == SAVE_RUNTIME_BINDINGS_MAGIC || magic == SAVE_RUNTIME_INSTANCES_MAGIC ||
         magic == SAVE_RUNTIME_CARVING_MAGIC || magic == SAVE_RUNTIME_LINKS_MAGIC ||
         magic == SAVE_RUNTIME_RETURN_MAGIC || magic == SAVE_RUNTIME_DOORS_MAGIC) {
-        for (int i = 0; i < MAX_CREATURES; ++i) {
+        for (int i = 0; i < (int)SAVE_LEGACY_ACTORS; ++i) {
             uint16_t offset;
             if (!read_u16_le(f, &offset) || (i >= actors->num_creatures && offset)) return false;
             if (i < actors->num_creatures) {
@@ -854,6 +856,43 @@ static bool read_dungeon_runtime(FILE *f, GameState *gs, CreatureList *actors) {
     }
     gs->captive_runtime_active = 1u;
     return true;
+}
+
+/* Version 19 keeps the original fixed 64-entry blocks intact and stores
+ * metadata for the remaining actor records after the runtime trailer. */
+static bool write_extra_actors(FILE *f, const GameState *gs, const CreatureList *actors) {
+    unsigned count = (unsigned)actors->num_creatures - SAVE_LEGACY_ACTORS;
+    if (!write_u32_le(f, SAVE_EXTRA_ACTORS_MAGIC) || !write_u16_le(f, (uint16_t)count)) return false;
+    for (unsigned i = SAVE_LEGACY_ACTORS; i < (unsigned)actors->num_creatures; ++i) {
+        const Creature *actor = &actors->creatures[i];
+        uint8_t boss = actor->is_boss ? 1u : 0u;
+        uint16_t token = gs->captive_runtime_active && actor->captive_group_offset
+            ? (uint16_t)(actor->captive_group_offset + 8u * actor->captive_group_instance) : 0u;
+        if ((actor->status_attack & ~(STATUS_POISON | STATUS_STUN | STATUS_DRAIN)) ||
+            fwrite(&actor->status_attack, 1, 1, f) != 1 || fwrite(&boss, 1, 1, f) != 1 ||
+            !write_u16_le(f, token)) return false;
+    }
+    return true;
+}
+
+static bool read_extra_actors(FILE *f, const GameState *gs, CreatureList *actors) {
+    uint32_t magic;
+    uint16_t count;
+    if (!read_u32_le(f, &magic) || magic != SAVE_EXTRA_ACTORS_MAGIC ||
+        !read_u16_le(f, &count) || count != actors->num_creatures - SAVE_LEGACY_ACTORS) return false;
+    for (unsigned i = SAVE_LEGACY_ACTORS; i < (unsigned)actors->num_creatures; ++i) {
+        Creature *actor = &actors->creatures[i];
+        uint8_t boss;
+        uint16_t token;
+        if (fread(&actor->status_attack, 1, 1, f) != 1 || fread(&boss, 1, 1, f) != 1 ||
+            (actor->status_attack & ~(STATUS_POISON | STATUS_STUN | STATUS_DRAIN)) || boss > 1u ||
+            !read_u16_le(f, &token)) return false;
+        actor->is_boss = boss != 0u;
+        if (token && (!gs->captive_runtime_active ||
+            !runtime_decode_instance_token(&gs->captive_runtime.schedule, token,
+                &actor->captive_group_offset, &actor->captive_group_instance))) return false;
+    }
+    return !gs->captive_runtime_active || runtime_actor_bindings_valid(&gs->captive_runtime.schedule, actors);
 }
 
 static bool write_header_current(FILE *f, const SaveHeader *hdr) {
@@ -881,7 +920,8 @@ static bool read_header(FILE *f, SaveHeader *hdr) {
     if (!read_u32_le(f, &first[0]) || !read_u32_le(f, &first[1])) return false;
     hdr->magic = first[0];
     hdr->version = first[1];
-    if (hdr->version == SAVE_VERSION || hdr->version == SAVE_VERSION_IRIS_INDEX ||
+    if (hdr->version == SAVE_VERSION || hdr->version == SAVE_VERSION_EXTENDED_ACTORS ||
+        hdr->version == SAVE_VERSION_IRIS_INDEX ||
         hdr->version == SAVE_VERSION_IRIS_MASK ||
         hdr->version == SAVE_VERSION_NAVIGATION ||
         hdr->version == SAVE_VERSION_PREVIOUS_NAV ||
@@ -1501,7 +1541,8 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
 
     SaveHeader hdr = {
         .magic = SAVE_MAGIC,
-        .version = SAVE_VERSION,
+        .version = creatures->num_creatures > (int)SAVE_LEGACY_ACTORS
+            ? SAVE_VERSION_EXTENDED_ACTORS : SAVE_VERSION,
         .game_type = gs->game_type,
         .mission = gs->mission,
         .mission_seed = gs->mission_seed,
@@ -1559,6 +1600,7 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
         ok = write_puzzle_v5(f, &puzzles->puzzles[i]);
     if (ok) ok = write_save_state_extension(f, gs, creatures);
     if (ok) ok = write_dungeon_runtime(f, gs, creatures);
+    if (ok && hdr.version == SAVE_VERSION_EXTENDED_ACTORS) ok = write_extra_actors(f, gs, creatures);
     if (ok) {
         long length = ftell(f);
         uint32_t crc;
@@ -1607,7 +1649,8 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     SaveHeader hdr;
     if (!read_header(f, &hdr)) { fclose(f); return false; }
     if (hdr.magic != SAVE_MAGIC ||
-        (hdr.version != SAVE_VERSION && hdr.version != SAVE_VERSION_IRIS_INDEX &&
+        (hdr.version != SAVE_VERSION && hdr.version != SAVE_VERSION_EXTENDED_ACTORS &&
+         hdr.version != SAVE_VERSION_IRIS_INDEX &&
          hdr.version != SAVE_VERSION_IRIS_MASK &&
          hdr.version != SAVE_VERSION_NAVIGATION &&
          hdr.version != SAVE_VERSION_PREVIOUS_NAV &&
@@ -1635,12 +1678,15 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         hdr.generators_destroyed > hdr.generators_total ||
         hdr.gold < 0 ||
         hdr.num_creatures < 0 || hdr.num_creatures > MAX_CREATURES ||
+        (hdr.version == SAVE_VERSION_EXTENDED_ACTORS ? hdr.num_creatures <= (int)SAVE_LEGACY_ACTORS :
+            hdr.num_creatures > (int)SAVE_LEGACY_ACTORS) ||
         hdr.num_puzzles < 0 || hdr.num_puzzles > MAX_PUZZLES ||
         hdr.selected_droid < 0 || hdr.selected_droid >= 4) {
         fclose(f);
         return false;
     }
-    if (hdr.version == SAVE_VERSION && !verify_save_payload_crc(f)) {
+    if ((hdr.version == SAVE_VERSION || hdr.version == SAVE_VERSION_EXTENDED_ACTORS) &&
+        !verify_save_payload_crc(f)) {
         fclose(f);
         return false;
     }
@@ -1905,11 +1951,16 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         LOAD_FAIL();
     }
     long file_end = ftell(f);
-    if (hdr.version == SAVE_VERSION) file_end -= SAVE_INTEGRITY_SIZE;
+    if (hdr.version == SAVE_VERSION || hdr.version == SAVE_VERSION_EXTENDED_ACTORS)
+        file_end -= SAVE_INTEGRITY_SIZE;
     if (file_end < 0) {
         LOAD_FAIL();
     }
     long trailing = file_end - payload_end;
+    long extra_actor_size = hdr.version == SAVE_VERSION_EXTENDED_ACTORS
+        ? 6L + 4L * (hdr.num_creatures - (long)SAVE_LEGACY_ACTORS) : 0L;
+    if (trailing < extra_actor_size) LOAD_FAIL();
+    trailing -= extra_actor_size;
     /* Classify v15/v16 trailers using the v14 size; the extension reader
      * independently checks the version and its declared length. */
     long state_growth = 0;
@@ -2037,6 +2088,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                 runtime_bindings ? SAVE_RUNTIME_BINDINGS_BLOCK_SIZE :
                 runtime_markers ? SAVE_RUNTIME_MARKERS_BLOCK_SIZE : SAVE_RUNTIME_BLOCK_SIZE)) LOAD_FAIL();
     }
+    if (extra_actor_size && !read_extra_actors(f, restored, &restored_creatures)) LOAD_FAIL();
     for (int level = 0; level < restored->num_levels; ++level)
         for (int y = 0; y < MAP_HEIGHT; ++y)
             for (int x = 0; x < MAP_WIDTH; ++x)
@@ -2059,11 +2111,13 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         if (!valid_droid_runtime_state(&item_db, &restored->droids[i])) LOAD_FAIL();
     if (has_thumb) {
         uint32_t thumb_magic;
-        long thumb_offset = payload_end + state_size + state_growth +
-                            (hdr.version == SAVE_VERSION ? SAVE_INTEGRITY_SIZE : 0L);
+        long thumb_offset = payload_end + state_size + state_growth + extra_actor_size +
+                            ((hdr.version == SAVE_VERSION || hdr.version == SAVE_VERSION_EXTENDED_ACTORS)
+                                ? SAVE_INTEGRITY_SIZE : 0L);
         if (fseek(f, thumb_offset, SEEK_SET) != 0 ||
             !read_u32_le(f, &thumb_magic) ||
-            (thumb_magic != SAVE_THUMB_MAGIC && hdr.version != SAVE_VERSION)) {
+            (thumb_magic != SAVE_THUMB_MAGIC && hdr.version != SAVE_VERSION &&
+             hdr.version != SAVE_VERSION_EXTENDED_ACTORS)) {
             LOAD_FAIL();
         }
     }

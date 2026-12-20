@@ -3173,8 +3173,8 @@ state remains unchanged.
 
 The trace also counts markers associated with represented native actors and
 checks a second copy with newly added markers lacking such actors removed.
-For seed 7, route 24, the native actor list is at its 64-entry limit. Six of
-the 51 added markers coincide with represented actors. The second copy admits
+With the earlier 64-entry limit, six of the 51 added markers on seed 7, route
+24 coincided with represented actors. The second copy admits
 a path, but the remaining markers can belong to unrepresented groups. Their
 absence from the native actor list does not prove they are safe to remove.
 
@@ -3184,6 +3184,23 @@ When importing the bounded native actor list, groups are selected in order of
 Manhattan distance from the party, with GM order retained for equal distances.
 The selected actors are then restored to GM order for runtime processing and
 save bindings. This favors nearby groups when the list fills. The GM runtime schedule and map
-markers are unchanged. The list still has a 64-actor limit and is not refreshed
+markers are unchanged. The earlier list had a 64-actor limit and was not refreshed
 as the party moves, so distant groups may remain unrepresented. The strict
 return audit still fails on two routes for seed 7.
+
+### Expanded actor storage
+
+The native list now holds up to 512 actors. On seed 7, route 24, the import
+contains 276 actors, and 38 of the 51 added markers coincide with represented
+actors. The return walk still fails. The remaining markers cannot be assumed
+safe to remove. The strict audit still fails on two routes for seed 7.
+
+`OPEN_CAPTIVE_TRACE_IMPORT_COUNTS=1` reports aggregate import counts by
+reason for skipped groups or instances. The counts distinguish invalid species,
+invalid hit points, placement checks and capacity. The trace contains no map
+or original media bytes. Some generated instances fall outside the native
+actor model, and their runtime meaning remains to be established.
+
+Saves with at most 64 actors retain the version 18 layout. Larger lists use
+version 19, which appends status, boss flags and group bindings for the extra
+actors. Both versions use the integrity checksum and support thumbnails.

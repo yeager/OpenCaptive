@@ -10,6 +10,7 @@
 #include "captive_gm_translate.h"
 #include "captive_dos_map_load.h"
 #include <limits.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -110,6 +111,8 @@ static CaptiveImportResult import_captive_groups(GameState *gs, CreatureList *cl
     int open_x[MAX_CREATURES];
     int open_y[MAX_CREATURES];
     size_t skipped = 0u;
+    size_t missing_marker = 0u, blocked = 0u, party = 0u, occupied = 0u;
+    size_t invalid_species = 0u, invalid_hp = 0u, capacity = 0u;
     for (size_t i = 0; i < group_count; ++i) {
         CaptiveGmSpawnGroup *group = &groups[i];
         if (group->instance_count != 1u && !unrepresented_groups) {
@@ -125,7 +128,14 @@ static CaptiveImportResult import_captive_groups(GameState *gs, CreatureList *cl
             (captive_gm_cell_is_blocked(base_code) && !wall_spawn) ||
             (x == gs->party_x && y == gs->party_y) ||
             combat_cell_occupied(&imported, gs->current_level, x, y)) {
-            if (unrepresented_groups) { ++skipped; continue; }
+            if (unrepresented_groups) {
+                if (!(cell->captive_code & 0x80u)) ++missing_marker;
+                else if (captive_gm_cell_is_blocked(base_code) && !wall_spawn) ++blocked;
+                else if (x == gs->party_x && y == gs->party_y) ++party;
+                else ++occupied;
+                ++skipped;
+                continue;
+            }
             free(work);
             return CAPTIVE_IMPORT_PLACEMENT;
         }
@@ -134,7 +144,7 @@ static CaptiveImportResult import_captive_groups(GameState *gs, CreatureList *cl
         for (uint16_t instance = 0u; instance < group->instance_count; ++instance) {
             CaptiveGmSpawnInstance entity;
             if (imported.num_creatures >= MAX_CREATURES) {
-                if (unrepresented_groups) { incomplete = true; break; }
+                if (unrepresented_groups) { ++capacity; incomplete = true; break; }
                 free(work);
                 return CAPTIVE_IMPORT_GROUP_TABLE;
             }
@@ -145,7 +155,13 @@ static CaptiveImportResult import_captive_groups(GameState *gs, CreatureList *cl
             if (unrepresented_groups) entity.species_code &= 0x1Fu;
             if (entity.species_code < 1u || entity.species_code > CREATURE_TYPE_COUNT ||
                 entity.hit_points == 0u || entity.hit_points > INT16_MAX) {
-                if (unrepresented_groups) { incomplete = true; continue; }
+                if (unrepresented_groups) {
+                    if (entity.species_code < 1u || entity.species_code > CREATURE_TYPE_COUNT)
+                        ++invalid_species;
+                    else ++invalid_hp;
+                    incomplete = true;
+                    continue;
+                }
                 free(work);
                 return CAPTIVE_IMPORT_INSTANCE;
             }
@@ -202,6 +218,12 @@ static CaptiveImportResult import_captive_groups(GameState *gs, CreatureList *cl
     free(work);
     *cl = imported;
     if (unrepresented_groups) *unrepresented_groups = skipped;
+    if (unrepresented_groups && getenv("OPEN_CAPTIVE_TRACE_IMPORT_COUNTS"))
+        fprintf(stderr, "Native import counts groups=%zu actors=%d skipped=%zu "
+                "missing_marker=%zu blocked=%zu party=%zu occupied=%zu invalid_species=%zu "
+                "invalid_hp=%zu capacity=%zu\n",
+                group_count, imported.num_creatures, skipped, missing_marker, blocked, party,
+                occupied, invalid_species, invalid_hp, capacity);
     for (int i = 0; i < imported.num_creatures; ++i)
         if (open_x[i] >= 0)
             gs->levels[0].cells[open_y[i]][open_x[i]].type = CELL_FLOOR;

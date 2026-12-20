@@ -40,7 +40,8 @@ static bool thumbnail_payload_valid(FILE *f, long end) {
     if (end < 8) return true;
     if (fseek(f, 0, SEEK_SET) != 0 || !read_u32_le(f, &magic) ||
         !read_u32_le(f, &version)) return false;
-    if (magic != SAVE_MAGIC || version != SAVE_VERSION) return true;
+    if (magic != SAVE_MAGIC || (version != SAVE_VERSION &&
+        version != SAVE_VERSION_EXTENDED_ACTORS)) return true;
     if (save_checksum_at_end(f, end)) return true;
     if (end < SAVE_THUMB_BLOCK_SIZE) return false;
     /* A damaged preview signature can be replaced when the preceding

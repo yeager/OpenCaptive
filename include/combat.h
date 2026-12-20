@@ -69,7 +69,7 @@ typedef struct {
     uint16_t captive_group_instance;
 } Creature;
 
-#define MAX_CREATURES 64
+#define MAX_CREATURES 512
 
 typedef struct {
     Creature creatures[MAX_CREATURES];
