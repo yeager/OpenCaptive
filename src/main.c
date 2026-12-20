@@ -9240,8 +9240,9 @@ static bool captive_check_native_step(GameState *walk, int dx, int dy,
 }
 
 /* Replan a diagnostic walk when a moving actor occupies the next cell. */
-static bool captive_check_replan(const GameState *walk, const CreatureList *actors,
-    int goal, int path[MAP_WIDTH * MAP_HEIGHT], unsigned *length, bool allow_openings) {
+static bool captive_check_replan_impl(const GameState *walk, const CreatureList *actors,
+    int goal, int path[MAP_WIDTH * MAP_HEIGHT], unsigned *length, bool allow_openings,
+    bool plan_for_moving_groups) {
     if (!walk || !path || !length || walk->current_level < 0 ||
         walk->current_level >= walk->num_levels || walk->current_level >= MAX_LEVELS ||
         walk->party_x < 0 || walk->party_x >= MAP_WIDTH ||
@@ -9250,6 +9251,18 @@ static bool captive_check_replan(const GameState *walk, const CreatureList *acto
     GameState *probe = malloc(sizeof(*probe));
     if (!probe) return false;
     *probe = *walk;
+    /* A speculative route may cross a scheduled group after it moves.
+     * Only the search copy is changed. The caller must wait for the real
+     * marker to clear before sending any movement input. */
+    if (plan_for_moving_groups && probe->captive_runtime_active && actors) {
+        for (int i = 0; i < actors->num_creatures && i < MAX_CREATURES; ++i) {
+            const Creature *actor = &actors->creatures[i];
+            if (!actor->active || !actor->captive_group_offset ||
+                actor->level != probe->current_level || actor->x < 0 || actor->x >= MAP_WIDTH ||
+                actor->y < 0 || actor->y >= MAP_HEIGHT) continue;
+            probe->levels[probe->current_level].cells[actor->y][actor->x].flags &= 0x7fu;
+        }
+    }
     /* The search moves its coordinates without calling the live relocation
      * handler. Restore the starting cell's underlying marker so a route
      * can cross the vacated party cell, just as a real walk can. */
@@ -9294,6 +9307,11 @@ static bool captive_check_replan(const GameState *walk, const CreatureList *acto
         for (int pos = goal; pos != start; pos = parent[pos]) path[(*length)++] = via[pos];
     free(probe);
     return found;
+}
+
+static bool captive_check_replan(const GameState *walk, const CreatureList *actors,
+    int goal, int path[MAP_WIDTH * MAP_HEIGHT], unsigned *length, bool allow_openings) {
+    return captive_check_replan_impl(walk, actors, goal, path, length, allow_openings, false);
 }
 
 /* A linked cell can be entered again after the party leaves it. The planner
@@ -9341,7 +9359,20 @@ static bool captive_check_replan_origin_marker(void) {
     gs->captive_runtime.party_marker_underlay = true;
     bool blocked = !captive_check_replan(gs, NULL, MAP_WIDTH + 3, path, &length, false);
     gs->captive_runtime.party_marker_underlay = false;
-    bool ok = live_marker_valid && missing_marker_rejected && blocked &&
+    CreatureList *actors = calloc(1u, sizeof(*actors));
+    bool moving_group = false;
+    if (actors) {
+        actors->num_creatures = 1;
+        actors->creatures[0] = (Creature){.active = true, .x = 2, .y = 1,
+                                         .captive_group_offset = 1u};
+        gs->levels[0].cells[1][2].flags |= 0x80u;
+        moving_group = !captive_check_replan(gs, actors, MAP_WIDTH + 3, path, &length, false) &&
+            captive_check_replan_impl(gs, actors, MAP_WIDTH + 3, path, &length, false, true) &&
+            length == 2u && (gs->levels[0].cells[1][2].flags & 0x80u);
+        gs->levels[0].cells[1][2].flags &= 0x7fu;
+        free(actors);
+    }
+    bool ok = live_marker_valid && missing_marker_rejected && blocked && moving_group &&
         captive_check_replan(gs, NULL, MAP_WIDTH + 3, path, &length, false) &&
         length == 2u && game_state_move_party(gs, 1, 0) &&
         game_state_move_party(gs, -1, 0) && gs->party_x == 3 && gs->party_y == 1;
@@ -9937,7 +9968,6 @@ static bool captive_audit_carving_detour(GameState *walk, CreatureList *actors,
         for (unsigned d = 0u; d < 4u; ++d) {
             int px = x - dx[d], py = y - dy[d];
             if (px < 0 || px >= MAP_WIDTH || py < 0 || py >= MAP_HEIGHT) continue;
-            if (combat_cell_occupied(actors, 0, px, py)) continue;
             int score = abs(px - walk->party_x) + abs(py - walk->party_y) +
                         abs(px - goal % MAP_WIDTH) + py;
             unsigned at = 0u;
@@ -9961,13 +9991,25 @@ static bool captive_audit_carving_detour(GameState *walk, CreatureList *actors,
     for (unsigned i = 0u; i < count && !found; ++i) {
         *trial = *walk; *moving = *actors; *local = *bridge;
         unsigned length = 0u;
-        if (!captive_check_replan(trial, moving, candidates[i].pos, path, &length, true))
+        if (!captive_check_replan(trial, moving, candidates[i].pos, path, &length, true) &&
+            !captive_check_replan_impl(trial, moving, candidates[i].pos, path, &length, true, true))
             continue;
         ++reachable;
         bool ok = true;
         while (length && ok) {
             int pos = path[--length], x = pos % MAP_WIDTH, y = pos / MAP_WIDTH;
             int sx = x - trial->party_x, sy = y - trial->party_y;
+            /* A speculative path never changes live occupancy. Wait for
+             * scheduled groups to vacate, using the normal world ticks. */
+            for (unsigned ticks = 0u; ticks < 256u &&
+                 captive_audit_cell_blocked(trial, moving, x, y); ++ticks) {
+                if (!captive_replay_setup_wait(trial, local, moving, 1u)) {
+                    ok = false;
+                    break;
+                }
+            }
+            if (captive_audit_cell_blocked(trial, moving, x, y)) ok = false;
+            if (!ok) break;
             if (!game_state_can_move_party(trial, sx, sy))
                 ok = captive_check_open_passage(trial, x, y, local, moving);
             if (ok) ok = captive_check_native_step(trial, sx, sy, local, moving);
@@ -10149,10 +10191,13 @@ static bool captive_check_phase_three_edge(const GameState *gs,
             bool without_unrepresented = captive_check_replan(probe, actors, goal, path,
                                                                &probe_length, true);
             fprintf(stderr, "Return path checkpoint ax=%u bx=%u cx=%u dx=%u start=%d,%d target=%d "
+                    "clock=%u counter=%u dirty=%u "
                     "terrain_changes=%u marker_added=%u marker_removed=%u actors=%d/%d added_with_actor=%u "
                     "reachable_without_added=%u reachable_without_unrepresented=%u\n", gs->captive_gm_ax,
                     gs->captive_gm_bx, gs->captive_gm_cx, gs->captive_gm_dx,
-                    gs->party_x, gs->party_y, goal, terrain_changes, marker_added, marker_removed,
+                    gs->party_x, gs->party_y, goal, gs->captive_runtime.return_clock.phase,
+                    gs->captive_runtime.special_counter, gs->captive_runtime.navigation_dirty,
+                    terrain_changes, marker_added, marker_removed,
                     actors->num_creatures, MAX_CREATURES, added_with_actor,
                     (unsigned)without_added, (unsigned)without_unrepresented);
         }
@@ -10194,6 +10239,11 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         }
         if (!ok)
             ok = captive_check_replan(walk, moving, goal, path, &length, true) && length > 0u;
+        /* A group may move after the party leaves its current cell. Plan
+         * through its current marker only as a last resort, and require the
+         * live marker to clear before executing the step below. */
+        if (!ok)
+            ok = captive_check_replan_impl(walk, moving, goal, path, &length, true, true) && length > 0u;
         if (waited_ticks)
             printf("Native point %u initial return path waited %u ticks, available=%u\n",
                    walk->captive_route_index, waited_ticks, (unsigned)ok);
@@ -10286,7 +10336,16 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                     walk->levels[0].cells[pos / MAP_WIDTH][pos % MAP_WIDTH].flags,
                     (unsigned)walk->captive_runtime.party_marker_underlay);
         int sx = pos % MAP_WIDTH - walk->party_x, sy = pos / MAP_WIDTH - walk->party_y;
-        if (live && !game_state_can_move_party(walk, sx, sy))
+        for (unsigned ticks = 0u; live && ticks < wait_limit &&
+             captive_audit_cell_blocked(walk, moving, pos % MAP_WIDTH, pos / MAP_WIDTH); ++ticks) {
+            if (!captive_replay_setup_wait(walk, bridge, moving, 1u)) {
+                ok = false;
+                break;
+            }
+        }
+        if (live && captive_audit_cell_blocked(walk, moving, pos % MAP_WIDTH, pos / MAP_WIDTH))
+            ok = false;
+        if (ok && live && !game_state_can_move_party(walk, sx, sy))
             ok = captive_check_open_passage(walk, pos % MAP_WIDTH, pos / MAP_WIDTH, bridge, moving);
         if (ok) ok = captive_check_native_step(walk, pos % MAP_WIDTH - walk->party_x,
             pos / MAP_WIDTH - walk->party_y, bridge, moving);

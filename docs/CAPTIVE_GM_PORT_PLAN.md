@@ -3372,3 +3372,12 @@ An actor can remain on an indexed iris after its panel closes. Save validation
 accepts the position when the translated cell, scheduled group, instance species
 and group position agree. The regression test covers both the animated passage
 and the closed cell, including rejection after removing the group binding.
+
+### Return audit with moving groups
+
+The local return audit can plan a candidate path through a scheduled group's
+current marker on a disposable map. It waits for the live marker to clear
+before sending each movement input. The route-check fixture covers the search
+without changing the original marker. This search does not establish that a
+group will vacate a cell. Seed 7 still has no verified natural reentries in
+the ten marked routes tested.
