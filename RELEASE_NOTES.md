@@ -1,5 +1,24 @@
 # OpenCaptive Release Notes
 
+## v1.1.272 (2026-12-20)
+
+### Added
+
+- Open the selected droid status from the computer tab.
+- Report blocked return steps in landing audits.
+
+### Changed
+
+- Allow retrying floor pickup after changing droids.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some generated interior and return routes remain unverified.
+
 ## v1.1.271 (2026-12-20)
 
 ### Added
