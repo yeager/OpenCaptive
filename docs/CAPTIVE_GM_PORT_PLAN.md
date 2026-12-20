@@ -3430,3 +3430,20 @@ The local seed 24, route 74 check covers a blocked first waypoint and a
 successful alternate walk with save/load verification. Run
 `python3 tools/audit_captive_landings.py GAME DATA --seed 24 --route 74 --check-setup --check-interior --check-saves`.
 Keep original data outside the repository.
+
+
+### Comparing reached handoffs during route audits
+
+Pass `--compare-handoff-original GM_EXE CAPPO_EXE STEP_HELPER` to
+`tools/audit_captive_landings.py` to compare each reached setup handoff
+with the local CAPPO/GM landing-chain verifier. A DOS archive may be used
+for both executable arguments. The helper is `captive_step_fingerprint`
+from the build directory. This option enables the live setup walk. Results
+record whether the original comparison matched, including when a later
+interior walk fails. A mismatch or verifier failure fails the audit.
+Routes that never reach the handoff have no comparison entry.
+
+The comparison supplies the reached waypoint to the original verifier.
+It checks the generated maps, position, clock and link tables, and does not
+prove that the player can walk through the subsequent dungeon. Original
+media stays local and is not included in the report.

@@ -65,6 +65,9 @@ def main():
     parser.add_argument("--compare-static-original", nargs=3, type=Path,
                         metavar=("GM_EXE", "CAPPO_EXE", "STEP_HELPER"),
                         help="compare static setup graphs using local originals and captive_step_fingerprint")
+    parser.add_argument("--compare-handoff-original", nargs=3, type=Path,
+                        metavar=("GM_EXE", "CAPPO_EXE", "STEP_HELPER"),
+                        help="compare reached setup handoffs with local CAPPO and GM execution")
     args = parser.parse_args()
     if args.json and args.summary:
         parser.error("--json and --summary cannot be used together")
@@ -100,7 +103,7 @@ def main():
         args.check_return = True
     if args.check_return:
         args.check_setup = True
-    if args.compare_static_original:
+    if args.compare_static_original or args.compare_handoff_original:
         args.check_setup = True
     seeds = list(args.seed or [])
     if args.seed_range:
@@ -230,10 +233,14 @@ def audit_fingerprint(args):
     settings["routes"] = list(args.route)
     settings["sealed_wait_ticks"] = args.sealed_wait_ticks
     settings["return_wait_ticks"] = args.return_wait_ticks
+    for paths in (args.compare_static_original, args.compare_handoff_original):
+        if paths:
+            for path in paths:
+                add_file(path)
     if args.compare_static_original:
-        for path in args.compare_static_original:
-            add_file(path)
         settings["compare_static_original"] = True
+    if args.compare_handoff_original:
+        settings["compare_handoff_original"] = True
     digest.update(json.dumps(settings, sort_keys=True).encode())
     return digest.hexdigest()
 
@@ -377,7 +384,7 @@ def audit_seed(args, seed):
         env["OPEN_CAPTIVE_TRACE_SETUP_WAIT"] = "1"
     if args.check_placement_recovery:
         env["OPEN_CAPTIVE_VERIFY_PLACEMENT_RECOVERY"] = "1"
-    if args.compare_static_original:
+    if args.compare_static_original or args.compare_handoff_original:
         env["OPEN_CAPTIVE_LANDING_PARAMETERS"] = "1"
     if args.check_return:
         env["OPEN_CAPTIVE_VERIFY_RETURN_WALK"] = "1"
@@ -428,6 +435,7 @@ def audit_seed(args, seed):
     occupied_goals = {}
     setup_waits = {}
     static_comparisons = {}
+    handoff_comparisons = {}
     walk_diagnostics = {}
     timed_out = False
     with tempfile.TemporaryDirectory(prefix="opencaptive-route-audit-") as save_dir:
@@ -670,6 +678,12 @@ def audit_seed(args, seed):
                 static_comparison = compare_static_original(args.compare_static_original, run.stdout)
                 static_comparisons[index] = static_comparison
                 emit(f"Route {index} static comparison: " + static_comparison)
+            handoff_match = None
+            if (args.compare_handoff_original and
+                    f"Native point {index} interior handoff verified" in lines):
+                handoff_match = compare_handoff_original(args.compare_handoff_original, run.stdout)
+                handoff_comparisons[index] = handoff_match
+                emit(f"Route {index} handoff comparison: " + ("matched" if handoff_match else "failed"))
             failure_prefix = f"Native point {index} route audit: "
             has_failure = any(line.startswith(failure_prefix) for line in lines)
             step_saves_valid = False
@@ -811,6 +825,8 @@ def audit_seed(args, seed):
                                if line.startswith(prefix)), "unclassified failure")
                 if reason == "passed":
                     reason = "audit process failed"
+            if handoff_match is False:
+                reason = "original setup handoff comparison failed"
             if args.require_landing and reason == "no landing marker":
                 reason = "required landing marker missing"
             outcomes[reason].append(index)
@@ -890,6 +906,8 @@ def audit_seed(args, seed):
             summary["walk_diagnostics"] = walk_diagnostics
     if args.compare_static_original:
         summary["static_comparisons"] = static_comparisons
+    if args.compare_handoff_original:
+        summary["handoff_comparisons"] = handoff_comparisons
     if args.check_return:
         summary["live_return"] = return_walks
         summary["direct_return"] = direct_returns
@@ -941,6 +959,28 @@ def compare_static_original(paths, output):
     if minimums:
         report += ", " + ", ".join(f"{name} minimum blocked steps={count}" for name, count in minimums)
     return report
+
+
+def compare_handoff_original(paths, output):
+    """Compare the reached two-stage handoff without retaining original data."""
+    words = re.findall(r"Landing parameters ax=([0-9a-fA-F]{4}) bx=([0-9a-fA-F]{4}) "
+                       r"cx=([0-9a-fA-F]{4}) dx=([0-9a-fA-F]{4})", output)
+    if len(set(words)) != 1:
+        return False
+    ax, bx, cx, dx = (int(word, 16) for word in words[0])
+    if cx != 2:
+        return False
+    gm, cappo, helper = paths
+    verifier = Path(__file__).with_name("verify_captive_setup_execution.py")
+    try:
+        result = subprocess.run(
+            [sys.executable, str(verifier), str(gm), str(cappo), str(helper),
+             "--landing-chain", "--", str(ax), str(bx), str(dx)],
+            capture_output=True, text=True, timeout=120, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0 and bool(re.search(
+        r"CAPPO setup executions=2, differences=0, fields=\{\}", result.stdout))
 
 
 if __name__ == "__main__":

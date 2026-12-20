@@ -493,6 +493,25 @@ class LandingAuditTests(unittest.TestCase):
             AUDIT()
         self.assertEqual(error.exception.code, 2)
 
+    def test_handoff_comparison_requires_original_execution(self):
+        compare = AUDIT.__globals__['compare_handoff_original']
+        paths = ['gm', 'cappo', 'helper']
+        output = 'Landing parameters ax=0001 bx=0002 cx=0002 dx=0003\n'
+        self.assertFalse(compare(paths, ''))
+        self.assertFalse(compare(paths, output + output.replace('0001', '0004')))
+        self.assertFalse(compare(paths, output.replace('cx=0002', 'cx=0000')))
+        result = subprocess.CompletedProcess([], 0,
+            'CAPPO setup executions=2, differences=0, fields={}\n')
+        with patch('subprocess.run', return_value=result) as run:
+            self.assertTrue(compare(paths, output))
+            self.assertEqual(run.call_args.args[0][-5:],
+                             ['--landing-chain', '--', '1', '2', '3'])
+        result.returncode = 1
+        with patch('subprocess.run', return_value=result):
+            self.assertFalse(compare(paths, output))
+        with patch('subprocess.run', side_effect=subprocess.TimeoutExpired('oracle', 120)):
+            self.assertFalse(compare(paths, output))
+
     def test_static_comparison_requires_unique_handoff(self):
         self.assertEqual(COMPARE(['gm', 'cappo', 'helper'], ''),
                          'no unique handoff parameters')
