@@ -4486,6 +4486,11 @@ input check exercises both marked and unmarked cells with an actor
 record present. The local CAPPO player-gate oracle compares 4,096 cases
 per phase, including both marker values.
 
+Native puzzle interactions and floor teleporters also consult the live
+marker at the destination. Legacy maps retain the actor occupancy guard.
+The first-base check exercises both interaction and floor events with
+marked and unmarked destinations.
+
 Native saves also permit a scheduled actor to share the party's cell
 when the party marker replaced an unmarked cell. The actor must resolve
 to its authenticated group and instance. Legacy saves and overlaps

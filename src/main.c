@@ -4426,6 +4426,65 @@ static bool puzzle_destination_occupied(const void *context, int level, int x, i
     return combat_cell_occupied((const CreatureList *)context, level, x, y);
 }
 
+typedef struct {
+    const GameState *game;
+    const CreatureList *actors;
+} CaptivePuzzleOccupancy;
+
+static bool captive_puzzle_destination_occupied(const void *context, int level, int x, int y) {
+    const CaptivePuzzleOccupancy *occupancy = context;
+    if (!occupancy || !occupancy->game || level < 0 || level >= occupancy->game->num_levels ||
+        level >= MAX_LEVELS || x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return true;
+    if (occupancy->game->captive_runtime_active)
+        return (occupancy->game->levels[level].cells[y][x].flags & 0x80u) != 0u;
+    return combat_cell_occupied(occupancy->actors, level, x, y);
+}
+
+/* Check both native map markers and legacy actor guards on a disposable map. */
+static bool captive_check_puzzle_occupancy(const GameState *source) {
+    if (!source || !source->captive_runtime_active || source->party_x >= MAP_WIDTH - 1) return false;
+    GameState *probe = malloc(sizeof(*probe));
+    CreatureList *actors = calloc(1u, sizeof(*actors));
+    PuzzleList *events = calloc(1u, sizeof(*events));
+    if (!probe || !actors || !events) {
+        free(probe); free(actors); free(events);
+        return false;
+    }
+    *probe = *source;
+    int x = probe->party_x + 1, y = probe->party_y;
+    MapCell *target = &probe->levels[probe->current_level].cells[y][x];
+    target->type = CELL_FLOOR;
+    target->flags &= 0x7fu;
+    actors->num_creatures = 1;
+    actors->creatures[0] = (Creature){.active = true, .level = probe->current_level, .x = x, .y = y};
+    events->num_puzzles = 1;
+    events->puzzles[0] = (Puzzle){.type = PUZZLE_TELEPORTER_TRAP, .level = probe->current_level,
+        .x = probe->party_x, .y = probe->party_y, .face = DIR_NORTH,
+        .target_x = x, .target_y = y};
+    CaptivePuzzleOccupancy occupancy = {probe, actors};
+    bool ok = !captive_puzzle_destination_occupied(&occupancy, probe->current_level, x, y);
+    puzzle_check_party_step_guarded(events, probe, captive_puzzle_destination_occupied, &occupancy);
+    ok = ok && probe->party_x == x && probe->party_y == y;
+    *probe = *source;
+    probe->levels[probe->current_level].cells[y][x].type = CELL_FLOOR;
+    probe->levels[probe->current_level].cells[y][x].flags &= 0x7fu;
+    ok = ok && puzzle_interact_guarded(events, probe, source->party_x, source->party_y,
+        DIR_NORTH, captive_puzzle_destination_occupied, &occupancy) && probe->party_x == x;
+    *probe = *source;
+    target = &probe->levels[probe->current_level].cells[y][x];
+    target->type = CELL_FLOOR; target->flags |= 0x80u;
+    ok = ok && captive_puzzle_destination_occupied(&occupancy, probe->current_level, x, y);
+    puzzle_check_party_step_guarded(events, probe, captive_puzzle_destination_occupied, &occupancy);
+    ok = ok && probe->party_x == source->party_x && probe->party_y == source->party_y;
+    ok = ok && puzzle_interact_guarded(events, probe, source->party_x, source->party_y,
+        DIR_NORTH, captive_puzzle_destination_occupied, &occupancy) &&
+        probe->party_x == source->party_x && probe->party_y == source->party_y;
+    probe->captive_runtime_active = 0u;
+    ok = ok && captive_puzzle_destination_occupied(&occupancy, probe->current_level, x, y);
+    free(probe); free(actors); free(events);
+    return ok;
+}
+
 static bool captive_native_iris_click(GameState *gs, int canvas_x, int canvas_y,
                                       int expected_x, int expected_y, unsigned expected_corner,
                                       bool *accepted) {
@@ -4447,8 +4506,9 @@ static bool captive_puzzle_interact(GameState *gs, Automap *map, PuzzleList *lev
     CreatureList *actors, int x, int y, int face) {
     if (!gs || !level_puzzles || !actors) return false;
     int previous_x = gs->party_x, previous_y = gs->party_y;
+    CaptivePuzzleOccupancy occupancy = {gs, actors};
     bool handled = puzzle_interact_guarded(level_puzzles, gs, x, y, face,
-                                           puzzle_destination_occupied, actors);
+                                           captive_puzzle_destination_occupied, &occupancy);
     if (handled && gs->game_type == GAME_CAPTIVE &&
         (gs->party_x != previous_x || gs->party_y != previous_y)) {
         if (!captive_live_session_active && gs->mode == STATE_GAME &&
@@ -5936,6 +5996,17 @@ static bool captive_check_setup_wait_replay(const GameState *gs, const CreatureL
     return ok;
 }
 
+/* Native movement uses the live map marker. Legacy maps use actor occupancy. */
+static bool captive_audit_cell_blocked(const GameState *gs, const CreatureList *actors,
+                                       int x, int y) {
+    if (!gs || gs->current_level < 0 || gs->current_level >= gs->num_levels ||
+        gs->current_level >= MAX_LEVELS || x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT)
+        return true;
+    if (gs->captive_runtime_active)
+        return (gs->levels[gs->current_level].cells[y][x].flags & 0x80u) != 0u;
+    return combat_cell_occupied(actors, gs->current_level, x, y);
+}
+
 static bool captive_check_setup_walk(const GameState *gs, const CreatureList *actors,
                                      const PuzzleList *level_puzzles) {
     if (!gs || !actors || level_puzzles != &puzzles || gs->captive_gm_cx != 2u ||
@@ -6108,10 +6179,15 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
             MapCell *blocked_cell = &walk->levels[0].cells[blocked_pos / MAP_WIDTH][blocked_pos % MAP_WIDTH];
             uint8_t original_flags = blocked_cell->flags;
             blocked_cell->flags |= 0x80u;
+            if (!captive_audit_cell_blocked(walk, &blocked, blocked_pos % MAP_WIDTH,
+                                             blocked_pos / MAP_WIDTH)) ok = false;
             bool detour = captive_check_replan(walk, &blocked, goal, alternate,
                                                 &alternate_length, true);
             for (unsigned i = 0u; detour && i < alternate_length; ++i)
                 if (alternate[i] == blocked_pos) ok = false;
+            blocked_cell->flags = (uint8_t)(original_flags & 0x7fu);
+            if (captive_audit_cell_blocked(walk, &blocked, blocked_pos % MAP_WIDTH,
+                                           blocked_pos / MAP_WIDTH)) ok = false;
             blocked_cell->flags = original_flags;
             if (!captive_check_replan(walk, &blocked, goal, alternate,
                                       &alternate_length, true) || !alternate_length)
@@ -8633,8 +8709,7 @@ static bool captive_check_replan(const GameState *walk, const CreatureList *acto
             int x = probe->party_x + dx[d], y = probe->party_y + dy[d];
             if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
             bool native = probe->captive_runtime_active != 0u;
-            if (native ? (probe->levels[0].cells[y][x].flags & 0x80u) != 0u :
-                         combat_cell_occupied(actors, 0, x, y)) continue;
+            if (captive_audit_cell_blocked(probe, actors, x, y)) continue;
             if (!game_state_can_move_party(probe, dx[d], dy[d]) &&
                 !(allow_openings &&
                   (game_state_can_enter_after_opening_door(probe, dx[d], dy[d]) ||
@@ -8929,11 +9004,11 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
                     int x = waited->party_x + dx[d], y = waited->party_y + dy[d];
                     if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
                         (x == waited->captive_setup_x && y == waited->captive_setup_y) ||
-                        combat_cell_occupied(moving, 0, x, y)) continue;
+                        captive_audit_cell_blocked(waited, moving, x, y)) continue;
                     int ex, ey;
                     game_state_captive_step_endpoint(waited, x, y, &ex, &ey);
                     if ((ex == waited->captive_setup_x && ey == waited->captive_setup_y) ||
-                        combat_cell_occupied(moving, 0, ex, ey)) continue;
+                        captive_audit_cell_blocked(waited, moving, ex, ey)) continue;
                     if (game_state_can_move_party(waited, dx[d], dy[d])) available = true;
                 }
             }
@@ -8955,7 +9030,7 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
             fprintf(stderr, "Native interior neighbor: direction=%u code=%u flags=%u "
                     "type=%u movable=%u occupied=%u\n", d, cell->captive_code, cell->flags,
                     (unsigned)cell->type, (unsigned)game_state_can_move_party(gs, dx[d], dy[d]),
-                    (unsigned)combat_cell_occupied(actors, 0, x, y));
+                    (unsigned)captive_audit_cell_blocked(gs, actors, x, y));
         }
         return false;
     }
@@ -8984,7 +9059,7 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
             (!game_state_can_move_party(walk, nx - walk->party_x, ny - walk->party_y) &&
              !game_state_can_enter_after_opening_door(walk, nx - walk->party_x, ny - walk->party_y) &&
              !captive_native_can_pass_iris(walk, nx - walk->party_x, ny - walk->party_y)) ||
-            combat_cell_occupied(moving, 0, nx, ny)) {
+            captive_audit_cell_blocked(walk, moving, nx, ny)) {
             bool available = captive_check_replan(walk, moving, goal, path, &length, true) && length;
             /* A moving occupant can temporarily seal the only approach. */
             while (!available && wait_ticks < 256u) {
@@ -9847,7 +9922,7 @@ static bool captive_check_first_base_walk(const GameState *gs,
                                           const PuzzleList *puzzles) {
     if (!gs || !actors || !puzzles || !captive_is_first_base_fixture(gs))
         return false;
-    if (!captive_check_invalid_route_load(gs)) return false;
+    if (!captive_check_invalid_route_load(gs) || !captive_check_puzzle_occupancy(gs)) return false;
     GameState *walk = malloc(sizeof(*walk));
     if (!walk) return false;
     /* A represented actor may occupy an unmarked cell. CAPPO's player
@@ -13375,7 +13450,9 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                     !game_state_captive_party_has_power(gs))
                     captive_show_notice(_("Out of power. Use a battery in the droid panel."), 0xFFFFAA44);
             }
-            puzzle_check_party_step_guarded(&puzzles, gs, puzzle_destination_occupied, &creatures);
+            CaptivePuzzleOccupancy occupancy = {gs, &creatures};
+            puzzle_check_party_step_guarded(&puzzles, gs, captive_puzzle_destination_occupied,
+                                             &occupancy);
             /* A floor event can relocate the party and reveal another area. */
             if (gs->game_type == GAME_CAPTIVE && automap_state)
                 automap_restore_captive(automap_state, gs);
