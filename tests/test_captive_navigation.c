@@ -769,6 +769,17 @@ static void test_generated_point_sets(void) {
     assert(captive_navigation_points_generate(1, displacements, &other_seed));
     assert(memcmp(&first, &repeated, sizeof(first)) == 0);
     assert(memcmp(&first, &other_seed, sizeof(first)) != 0);
+    assert(captive_navigation_points_same_layout(&first, &repeated));
+    assert(!captive_navigation_points_same_layout(&first, &other_seed));
+    repeated.metadata_a[0].flags ^= 2u;
+    repeated.metadata_b[99].flags ^= 1u;
+    assert(captive_navigation_points_same_layout(&first, &repeated));
+    ++repeated.set_b[99].x;
+    assert(!captive_navigation_points_same_layout(&first, &repeated));
+    repeated = first;
+    repeated.metadata_a[0].type ^= 1u;
+    assert(!captive_navigation_points_same_layout(&first, &repeated));
+    assert(!captive_navigation_points_same_layout(NULL, &first));
     assert(first.set_a[0].x == -512 && first.set_a[0].y == -4608);
     assert(first.metadata_a[0].marker_x == 10);
     assert(first.metadata_a[0].marker_y == 4);

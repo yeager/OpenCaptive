@@ -3872,8 +3872,13 @@ static bool captive_abandon_dungeon_to_map(GameState *gs, CreatureList *actors,
             captive_navigation_displacements, &points)
         : captive_navigation_points_generate(map_seed, captive_navigation_displacements, &points);
     CaptiveNavigationPointSnapshot snapshot;
-    if (!restored || !captive_navigation_points_capture(&snapshot, map_seed, &points))
-        return false;
+    if (!restored) return false;
+    /* Discovery can change while the dungeon is open. Retain the live flags
+     * only when the point layout belongs to this saved map. */
+    const CaptiveNavigationPointSets *current = &captive_holamap.navigation_points;
+    if (captive_holamap.navigation_points_valid &&
+        captive_navigation_points_same_layout(&points, current)) points = *current;
+    if (!captive_navigation_points_capture(&snapshot, map_seed, &points)) return false;
     captive_clear_dungeon_for_navigation(gs);
     gs->captive_navigation_snapshot = snapshot;
     gs->captive_saved_orbit_valid = 0u;
@@ -5532,10 +5537,14 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
             bool edge_before = captive_edge_recovery;
             uint64_t generation_before = captive_input_reset_generation;
             CaptiveNavigationPointSnapshot expected;
-            bool captured = captive_navigation_points_capture(&expected,
-                fallback->captive_navigation_snapshot.valid
-                    ? fallback->captive_navigation_snapshot.map_seed : (uint16_t)fallback->mission_seed,
-                &map_before.navigation_points);
+            uint16_t map_seed = fallback->captive_navigation_snapshot.valid
+                ? fallback->captive_navigation_snapshot.map_seed : (uint16_t)fallback->mission_seed;
+            /* Simulate a discovery after the dungeon's snapshot was saved. */
+            bool captured = captive_navigation_points_capture(
+                &fallback->captive_navigation_snapshot, map_seed, &map_before.navigation_points);
+            captive_holamap.navigation_points.metadata_a[0].flags ^= 2u;
+            captured = captured && captive_navigation_points_capture(&expected, map_seed,
+                &captive_holamap.navigation_points);
             captive_isolated_orbit_available = true;
             bool confirmation_before = captive_abandon_confirmation;
             captive_abandon_confirmation = false;
@@ -5553,6 +5562,25 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
                 captive_holamap.navigation.x == map_before.navigation.x &&
                 captive_holamap.navigation.y == map_before.navigation.y &&
                 captive_holamap.seed == fallback->mission_seed;
+            if (ok) {
+                /* A stale map from another session must not overwrite the
+                 * authenticated snapshot's flags. */
+                *fallback = *probe;
+                fallback->mode = STATE_PAUSE; fallback->paused = true;
+                fallback->captive_saved_orbit_valid = 0u;
+                captive_holamap = map_before;
+                CaptiveNavigationPointSnapshot original;
+                ok = captive_navigation_points_capture(&original, map_seed,
+                    &map_before.navigation_points);
+                if (ok) {
+                    fallback->captive_navigation_snapshot = original;
+                    ++captive_holamap.navigation_points.set_a[0].x;
+                    captive_holamap.navigation_points.metadata_a[0].flags ^= 2u;
+                    ok = captive_abandon_dungeon_to_map(fallback, actors, level_puzzles, map) &&
+                        memcmp(fallback->captive_navigation_snapshot.flags, original.flags,
+                               sizeof(original.flags)) == 0;
+                }
+            }
             captive_abandon_confirmation = confirmation_before;
             captive_holamap = map_before;
             captive_native_flight = flight_before;

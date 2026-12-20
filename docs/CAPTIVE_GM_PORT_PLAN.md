@@ -3119,3 +3119,11 @@ pass `--runtime-helper BUILD/captive_runtime_handoff_fingerprint` to
 `tools/verify_captive_setup_execution.py`. Use `--initial-clock PHASE COUNT`
 and `--initial-position WORD` to exercise nonzero input state. This comparison
 covers setup and landing entry, with the separate reentry continuation excluded.
+
+### Discovery flags when leaving a dungeon
+
+Returning to the holomap through the pause fallback now retains live point
+flags when the live map matches the saved coordinates and marker identities.
+If the live map belongs to a different layout, the saved snapshot is used.
+The boundary check covers both a discovery made after the snapshot and a
+mismatched map.

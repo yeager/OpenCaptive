@@ -54,6 +54,26 @@ static uint16_t captive_world_coordinate(uint8_t coordinate) {
     return (uint16_t)value;
 }
 
+static bool same_point(CaptiveNavigationPoint a, CaptiveNavigationPoint b,
+                       CaptiveNavigationPointMetadata ma, CaptiveNavigationPointMetadata mb) {
+    return a.x == b.x && a.y == b.y && ma.marker_x == mb.marker_x &&
+        ma.marker_y == mb.marker_y && ma.type == mb.type;
+}
+
+bool captive_navigation_points_same_layout(const CaptiveNavigationPointSets *a,
+    const CaptiveNavigationPointSets *b) {
+    if (!a || !b || a->reserved_valid != b->reserved_valid ||
+        (a->reserved_valid && (a->reserved.x != b->reserved.x ||
+                               a->reserved.y != b->reserved.y))) return false;
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_A_COUNT; ++i)
+        if (!same_point(a->set_a[i], b->set_a[i], a->metadata_a[i], b->metadata_a[i]))
+            return false;
+    for (size_t i = 0; i < CAPTIVE_NAVIGATION_POINT_B_COUNT; ++i)
+        if (!same_point(a->set_b[i], b->set_b[i], a->metadata_b[i], b->metadata_b[i]))
+            return false;
+    return true;
+}
+
 bool captive_navigation_points_capture(CaptiveNavigationPointSnapshot *snapshot,
     uint16_t map_seed, const CaptiveNavigationPointSets *points) {
     if (!snapshot || !points) return false;

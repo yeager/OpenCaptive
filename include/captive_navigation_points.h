@@ -41,6 +41,10 @@ typedef struct {
     uint8_t flags[CAPTIVE_NAVIGATION_POINT_COUNT];
 } CaptiveNavigationPointSnapshot;
 
+/* Compare immutable coordinates and marker identities, ignoring live flags. */
+bool captive_navigation_points_same_layout(const CaptiveNavigationPointSets *a,
+    const CaptiveNavigationPointSets *b);
+
 bool captive_navigation_points_capture(CaptiveNavigationPointSnapshot *snapshot,
     uint16_t map_seed, const CaptiveNavigationPointSets *points);
 bool captive_navigation_points_restore(const CaptiveNavigationPointSnapshot *snapshot,
