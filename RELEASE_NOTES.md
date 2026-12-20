@@ -1,5 +1,25 @@
 # OpenCaptive Release Notes
 
+## v1.1.287 (2026-12-20)
+
+### Added
+
+- Show the return-passage command to touch players and retain its hint after a camera preview.
+
+### Changed
+
+- Advance passage animations before replanning audited return walks.
+- Verify that computer quicksaves serialize the dungeon view.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Natural return remains unverified for some generated landings, including seed 7 route 24.
+- Original game media must be supplied locally and is excluded from release packages.
+
 ## v1.1.286 (2026-12-20)
 
 ### Added
