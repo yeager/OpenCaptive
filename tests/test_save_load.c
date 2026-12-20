@@ -2898,6 +2898,14 @@ static void test_dungeon_runtime_round_trip(void) {
         panel->type = CELL_IRIS_OPEN;
         on_iris.captive_runtime.map_carved = true;
         assert(game_state_relocate_party(&on_iris, ix, iy));
+        /* Closing the panel leaves its animated raw passage open until the
+         * timer expires. The party may have crossed during that interval. */
+        panel->type = CELL_IRIS_LOCKED_0;
+        assert(save_game(&on_iris, &creatures, &puzzles, save_path));
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        assert(loaded.party_x == ix && loaded.party_y == iy);
+        assert(loaded.levels[0].cells[iy][ix].captive_code == 0x54u);
+        assert(loaded.levels[0].cells[iy][ix].type == CELL_IRIS_LOCKED_0);
         panel->captive_code = 0x44u;
         panel->type = CELL_IRIS_LOCKED_0;
         assert(save_game(&on_iris, &creatures, &puzzles, save_path));

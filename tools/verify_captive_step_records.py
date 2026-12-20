@@ -112,9 +112,11 @@ def main():
     live_differences = sum(a != b for a, b in zip(live_native, live_observed))
     print(f"Live marker movement cases={len(live_observed)}, differences={live_differences}")
     player_differences = 0
-    for mode in ("setup", "dungeon"):
+    for mode, option in (("setup", "--player-record-steps"), ("dungeon", "--player-record-steps"),
+                         ("closed iris setup", "--player-iris-record-steps"),
+                         ("closed iris dungeon", "--player-iris-record-steps")):
         result = subprocess.run(
-            [str(args.native_helper.resolve()), "--player-record-steps", mode],
+            [str(args.native_helper.resolve()), option, "setup" if mode.endswith("setup") else "dungeon"],
             input="\n".join(live_cases) + "\n", text=True, capture_output=True, check=True)
         player_native = list(map(int, result.stdout.split()))
         if len(player_native) != len(live_observed):

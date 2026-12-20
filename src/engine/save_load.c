@@ -1206,8 +1206,8 @@ static bool valid_carved_position(const GameState *gs, int level, int x, int y) 
 static bool valid_party_position(const GameState *gs, int level, int x, int y) {
     if (valid_runtime_position(gs, level, x, y)) return true;
     if (valid_carved_position(gs, level, x, y)) return true;
-    /* An iris timer can close the panel underneath the party. Its live
-     * marker and authenticated panel identify that occupied position. */
+    /* A panel can close while the party is on its still-open passage, or
+     * the timer can close the passage beneath the party. */
     if (gs && gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
         level == 0 && gs->num_levels > 0 && x >= 0 && x < MAP_WIDTH &&
         y >= 0 && y < MAP_HEIGHT && x == gs->party_x && y == gs->party_y &&
@@ -1216,9 +1216,9 @@ static bool valid_party_position(const GameState *gs, int level, int x, int y) {
         uint8_t code = cell->captive_code & 0x7fu;
         if ((cell->flags & 0x80u) && cell->captive_iris_index &&
             cell->captive_iris_index <= 24u && captive_iris_is_locked(cell->type) &&
-            (code == 0x44u || code == 0x4cu) &&
+            (code == 0x44u || code == 0x4cu || code == 0x54u || code == 0x5cu) &&
             (cell->gm_source_type & 0xffu) == 0x15u && cell->gm_selector == 1u &&
-            valid_gm_source_metadata(cell, false)) return true;
+            valid_gm_source_metadata(cell, gs->captive_runtime.map_carved)) return true;
     }
     /* Phase three can enter these directional cells even when their display
      * type is WALL. A save taken after that step must retain the position. */

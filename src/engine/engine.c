@@ -491,6 +491,13 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
     CellType destination = destination_cell->type;
     uint8_t raw = destination_cell->captive_code;
     uint8_t value = (uint8_t)(raw & 0x7Fu);
+    /* A panel can be closed while its 50h passage animation is still live.
+     * CAPPO gates that step by the position record, independently of the
+     * panel's input state. The raw closed 40h cell remains blocked. */
+    bool live_iris_passage = gs->game_type == GAME_CAPTIVE &&
+        gs->captive_runtime_active && gs->captive_step_records.valid &&
+        destination_cell->captive_iris_index && destination_cell->captive_iris_index <= 24u &&
+        (value == 0x54u || value == 0x5cu);
     if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
         gs->captive_gm_cx != 2u && destination_cell->gm_source_type != UINT16_MAX) {
         /* CAPPO 6284 rejects 40h..4Fh even when the separate iris
@@ -536,7 +543,7 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
             (uint8_t)destination_cell->gm_source_type == 0x22u &&
             (captive_is_door_code(raw) || captive_is_open_door_code(raw))) return true;
         if (destination == CELL_DOOR || destination == CELL_DOOR_LOCKED ||
-            captive_iris_is_locked(destination)) return false;
+            (captive_iris_is_locked(destination) && !live_iris_passage)) return false;
         if (value != 0x1bu && !(value >= 0x50u && value <= 0x5fu)) {
             uint8_t feature = value & 0x7eu;
             if (feature == 0x20u || feature == 0x60u || feature == 0x1eu) return true;
@@ -552,7 +559,8 @@ bool game_state_can_move_party(const GameState *gs, int dx, int dy) {
         if (gs->captive_runtime_active || destination_cell->gm_source_type != UINT16_MAX)
             raw = (uint8_t)((raw & 0x7Fu) | (destination_cell->flags & 0x80u));
         if ((raw & 0x80u) || destination == CELL_DOOR ||
-            destination == CELL_DOOR_LOCKED || captive_iris_is_locked(destination))
+            destination == CELL_DOOR_LOCKED ||
+            (captive_iris_is_locked(destination) && !live_iris_passage))
             return false;
         const CaptiveStepRecord *records = value == 0x1Bu
             ? gs->captive_step_records.code_1b : gs->captive_step_records.code_50;

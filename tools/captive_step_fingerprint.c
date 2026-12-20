@@ -336,7 +336,8 @@ int main(int argc, char **argv) {
                     }
         return 0;
     }
-    bool player_records = argc == 3 && !strcmp(argv[1], "--player-record-steps") &&
+    bool iris_records = argc == 3 && !strcmp(argv[1], "--player-iris-record-steps");
+    bool player_records = argc == 3 && (iris_records || !strcmp(argv[1], "--player-record-steps")) &&
         (!strcmp(argv[2], "setup") || !strcmp(argv[2], "dungeon"));
     if ((argc == 2 && !strcmp(argv[1], "--live-record-steps")) || player_records) {
         static GameState gs;
@@ -361,6 +362,11 @@ int main(int argc, char **argv) {
             cell->gm_source_type = 0;
             cell->captive_code = (uint8_t)code;
             cell->flags = marker ? 0x80u : 0u;
+            cell->captive_iris_index = 0u;
+            if (iris_records && ((code & 0x7fu) == 0x54u || (code & 0x7fu) == 0x5cu)) {
+                cell->type = CELL_IRIS_LOCKED_0;
+                cell->captive_iris_index = 1u;
+            }
             CaptiveStepRecord *records = (code & 0x7Fu) == 0x1Bu
                 ? gs.captive_step_records.code_1b : gs.captive_step_records.code_50;
             for (unsigned i = 0; i < 4u; ++i) {

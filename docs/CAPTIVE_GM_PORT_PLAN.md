@@ -3169,6 +3169,11 @@ Pressing an already open panel toggles the animation flag of its existing
 the timer expires. The local CAPPO press comparison checks the map and both
 record banks for each open-panel follow-up.
 
+After a panel closes, movement through its still-open 50h cell follows the
+live passage record until the cell returns to 40h. The panel's input state
+alone does not block this step. The local step comparison covers this case
+in both setup and dungeon modes, including occupied destinations.
+
 Opening an iris now preserves occupied 50h position records and uses the
 first available slot in CAPPO search order. A duplicate position or full
 bank leaves the map unchanged. The local iris verifier compares allocation

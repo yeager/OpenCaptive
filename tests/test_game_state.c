@@ -444,6 +444,34 @@ static void test_iris_position_allocation(void) {
     assert(records.code_50[0].position == 0x0102u);
 }
 
+static void test_closed_iris_live_passage(void) {
+    static GameState gs;
+    game_state_init(&gs, GAME_CAPTIVE, 1);
+    gs.num_levels = 1;
+    gs.party_x = gs.party_y = 2;
+    gs.captive_runtime_active = 1u;
+    assert(captive_droid_connect_chip(&gs.droids[0], 0, "TEST"));
+    gs.droids[0].energy = gs.droids[0].energy_max = 10;
+    captive_step_records_init(&gs.captive_step_records);
+    MapCell *iris = &gs.levels[0].cells[2][3];
+    iris->gm_source_type = 0x0415u;
+    iris->captive_iris_index = 1u;
+    iris->type = CELL_IRIS_LOCKED_0;
+    for (unsigned phase = 0u; phase < 2u; ++phase) {
+        gs.captive_gm_cx = phase ? 2u : 0u;
+        iris->captive_code = 0x44u;
+        assert(!game_state_can_move_party(&gs, 1, 0));
+        iris->captive_code = 0x54u;
+        gs.captive_step_records.code_50[0] = (CaptiveStepRecord){0x0203u, 0u, 0x04u};
+        assert(!game_state_can_move_party(&gs, 1, 0));
+        gs.captive_step_records.code_50[0].state = 2u;
+        assert(game_state_can_move_party(&gs, 1, 0));
+        iris->flags = 0x80u;
+        assert(!game_state_can_move_party(&gs, 1, 0));
+        iris->flags = 0u;
+    }
+}
+
 static void test_multiple_iris_records(void) {
     DungeonLevel *level = calloc(1, sizeof(*level));
     assert(level);
@@ -3599,6 +3627,7 @@ int main(void) {
     test_iris_pressed_masks();
     test_first_base_iris_native_sequence();
     test_iris_position_allocation();
+    test_closed_iris_live_passage();
     test_multiple_iris_records();
     test_generated_landing_iris_indices();
     test_iris_supplied_sequences();
