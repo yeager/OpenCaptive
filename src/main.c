@@ -8529,7 +8529,23 @@ static bool captive_check_native_carving(const GameState *gs,
                     probe->captive_runtime.camera_preview ||
                     probe->captive_runtime.return_clock.phase != 1u ||
                     probe->captive_runtime.return_clock.countdown != 100u) continue;
-                if (!captive_route_check_save_roundtrip(probe, actors, level_puzzles, 1u))
+                /* A held interaction key must leave an in-progress passage
+                 * countdown intact. Check each keyboard binding. */
+                probe->captive_runtime.return_clock.countdown = 42u;
+                const SDL_Keycode interaction_keys[] = {SDLK_F, SDLK_RETURN, SDLK_KP_ENTER};
+                bool repeat_ok = true;
+                for (unsigned key = 0u; key < sizeof(interaction_keys) / sizeof(interaction_keys[0]); ++key) {
+                    SDL_Event repeat = {0};
+                    repeat.type = SDL_EVENT_KEY_DOWN;
+                    repeat.key.key = interaction_keys[key];
+                    repeat.key.repeat = true;
+                    game_handle_input(probe, &repeat, NULL);
+                    repeat_ok = repeat_ok && probe->captive_runtime.return_clock.phase == 1u &&
+                        probe->captive_runtime.return_clock.countdown == 42u;
+                }
+                probe->captive_runtime.return_clock.countdown = 100u;
+                if (!repeat_ok ||
+                    !captive_route_check_save_roundtrip(probe, actors, level_puzzles, 1u))
                     continue;
                 uint8_t expected[MAP_WIDTH * MAP_HEIGHT];
                 for (int cy = 0; cy < MAP_HEIGHT; ++cy)
@@ -13948,6 +13964,10 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
         case SDLK_F:
         case SDLK_RETURN:
         case SDLK_KP_ENTER: {
+            /* Interaction is a press action. Host key repeat must not restart
+             * a passage countdown or operate a control a second time. */
+            if (event->key.repeat && gs->game_type == GAME_CAPTIVE &&
+                gs->captive_runtime_active) return;
             if (!captive_live_session_active && game_state_captive_setup_pending(gs)) {
                 if (!captive_native_advance_setup(gs, &creatures, &puzzles, automap_state))
                     captive_show_notice(_("Unable to load the next dungeon phase. Press Enter to retry."),
