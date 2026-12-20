@@ -3753,10 +3753,20 @@ static void captive_clear_dungeon_for_navigation(GameState *gs) {
 static bool captive_leave_native_orbit(GameState *gs) {
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->mode != STATE_ORBIT ||
         captive_live_session_active) return false;
+    /* A retained dungeon must not be discarded without its matching map. */
+    if (gs->num_levels && (!captive_holamap.navigation_points_valid ||
+                           gs->mission_seed > UINT16_MAX)) return false;
     if (captive_holamap.navigation_points_valid) {
         if (gs->mission_seed > UINT16_MAX) return false;
         uint16_t map_seed = gs->captive_navigation_snapshot.valid
             ? gs->captive_navigation_snapshot.map_seed : (uint16_t)gs->mission_seed;
+        CaptiveNavigationPointSets expected;
+        bool restored = gs->captive_navigation_snapshot.valid
+            ? captive_navigation_points_restore(&gs->captive_navigation_snapshot,
+                captive_navigation_displacements, &expected)
+            : captive_navigation_points_generate(map_seed, captive_navigation_displacements, &expected);
+        if (!restored || !captive_navigation_points_same_layout(
+                &expected, &captive_holamap.navigation_points)) return false;
         if (!captive_navigation_points_capture(&gs->captive_navigation_snapshot,
                 map_seed, &captive_holamap.navigation_points)) return false;
     }
@@ -3770,6 +3780,28 @@ static bool captive_leave_native_orbit(GameState *gs) {
     gs->mode = STATE_HOLAMAP;
     ++captive_input_reset_generation;
     return true;
+}
+
+/* Check rejection without publishing a departure or touching the live game. */
+static bool captive_check_departure_rejection(const GameState *gs) {
+    GameState *probe = malloc(sizeof(*probe));
+    if (!gs || !probe) { free(probe); return false; }
+    *probe = *gs;
+    probe->mode = STATE_ORBIT;
+    GameState *before = malloc(sizeof(*before));
+    if (!before) { free(probe); return false; }
+    *before = *probe;
+    bool valid = captive_holamap.navigation_points_valid;
+    captive_holamap.navigation_points_valid = false;
+    bool ok = !captive_leave_native_orbit(probe) && !memcmp(probe, before, sizeof(*probe));
+    captive_holamap.navigation_points_valid = valid;
+    int16_t x = captive_holamap.navigation_points.set_a[0].x;
+    captive_holamap.navigation_points.set_a[0].x ^= 1;
+    ok = ok && !captive_leave_native_orbit(probe) && !memcmp(probe, before, sizeof(*probe));
+    captive_holamap.navigation_points.set_a[0].x = x;
+    free(before); free(probe);
+    if (ok) puts("Unavailable or mismatched departure map rejected");
+    return ok;
 }
 
 /* A reveal consumes a probe before the animation finishes. Verify its
@@ -11587,6 +11619,8 @@ static bool captive_native_additional_route_check(
     }
     if (captive_input_reset_generation != input_generation + 1u)
         return captive_route_check_failure(index, "landing input reset failed");
+    if (gs->mission_seed == 0u && index == 1u && !captive_check_departure_rejection(gs))
+        return captive_route_check_failure(index, "unsafe orbit departure accepted");
     CaptiveNavigationSurfaceSelection selection;
     CaptiveNavigationGmHandoff handoff;
     if (!captive_navigation_surface_selection((uint16_t)captive_holamap.seed,

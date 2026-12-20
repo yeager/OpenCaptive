@@ -5617,3 +5617,7 @@ and target remain unchanged. A new command remains available in phases 0 and 4.
 Native world updates now enforce the eight-tick limit even when a delayed
 frame arrives with a nearly full fractional tick. The clock test checks that
 the saved fraction is retained and advances correctly on the following frame.
+
+Leaving orbit now checks that the navigation layout matches the retained
+dungeon before discarding it. The route check verifies that missing and
+mismatched layouts leave the session unchanged.
