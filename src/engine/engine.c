@@ -307,16 +307,26 @@ bool game_state_next_planet_probe(const GameState *gs, int *droid, int *slot) {
     if (!gs || !droid || !slot || gs->game_type != GAME_CAPTIVE ||
         gs->mode != STATE_HOLAMAP) return false;
     const int slots = (int)sizeof(gs->droids[0].items);
-    int start;
+    int start = -1;
+    unsigned seen = 0u;
+    int start_display_slot = -1;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        unsigned record = gs->captive_party_order[i];
+        if (record >= 4u || (seen & (1u << record))) return false;
+        seen |= 1u << record;
+        if ((int)record == *droid) start_display_slot = (int)i;
+    }
     if (*droid == -1 && *slot == -1) start = -1;
     else {
-        if (*droid < 0 || *droid >= 4 || *slot < 0 || *slot >= slots)
+        if (start_display_slot < 0 || *slot < 0 || *slot >= slots)
             return false;
-        start = *droid * slots + *slot;
+        start = start_display_slot * slots + *slot;
     }
     for (int step = 1; step <= 4 * slots; ++step) {
         int index = (start + step) % (4 * slots);
-        int d = index / slots, s = index % slots;
+        /* Cycle in the same order as the displayed droid tabs. The public
+         * selection still identifies the underlying record across swaps. */
+        int d = gs->captive_party_order[index / slots], s = index % slots;
         if (gs->droids[d].items[s] == ITEM_ID_PLANET_PROBE) {
             *droid = d;
             *slot = s;

@@ -52,6 +52,8 @@ Probe computer guards can drop a clipboard. Collect it and select it in
 inventory to read its password, then enter the password at the computer.
 The precise original drop and probe placement still need live verification.
 Press P in the native holomap to select a carried planet probe directly, then
+use Tab to cycle through probes in displayed droid-tab order, including after
+the tabs have been rearranged. Then
 drag its highlighted panel onto the map, click the map or press Space to drop
 it at the cursor. Releasing a drag outside the map keeps the probe selected.
 The view moves toward

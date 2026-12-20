@@ -143,12 +143,22 @@ static void test_captive_probe_discovery(void) {
     int droid = -1, slot = -1;
     gs->droids[0].items[9] = ITEM_ID_PLANET_PROBE;
     gs->droids[3].items[0] = ITEM_ID_PLANET_PROBE;
+    assert(game_state_next_planet_probe(gs, &droid, &slot) && droid == 3 && slot == 0);
+    assert(game_state_next_planet_probe(gs, &droid, &slot) && droid == 2 && slot == 4);
+    assert(game_state_next_planet_probe(gs, &droid, &slot) && droid == 0 && slot == 9);
+    assert(game_state_next_planet_probe(gs, &droid, &slot) && droid == 3 && slot == 0);
+    /* A swap changes the next displayed tab without changing record identity. */
+    gs->captive_party_order[0] = 0u;
+    gs->captive_party_order[3] = 3u;
+    droid = slot = -1;
     assert(game_state_next_planet_probe(gs, &droid, &slot) && droid == 0 && slot == 9);
     assert(game_state_next_planet_probe(gs, &droid, &slot) && droid == 2 && slot == 4);
     assert(game_state_next_planet_probe(gs, &droid, &slot) && droid == 3 && slot == 0);
-    assert(game_state_next_planet_probe(gs, &droid, &slot) && droid == 0 && slot == 9);
+    gs->captive_party_order[3] = 0u;
+    assert(!game_state_next_planet_probe(gs, &droid, &slot) && droid == 3 && slot == 0);
+    gs->captive_party_order[3] = 3u;
     droid = 4;
-    assert(!game_state_next_planet_probe(gs, &droid, &slot) && droid == 4 && slot == 9);
+    assert(!game_state_next_planet_probe(gs, &droid, &slot) && droid == 4 && slot == 0);
     gs->droids[0].items[9] = gs->droids[3].items[0] = 0u;
     assert(!game_state_drop_planet_probe(gs, 2, 3, &type));
     assert(!game_state_drop_planet_probe(gs, 4, 4, &type));

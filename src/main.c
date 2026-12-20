@@ -16040,7 +16040,7 @@ int main(int argc, char *argv[]) {
                 }
                 captive_flow_saved_discovery = gs.captive_discovery_mask;
                 /* Supply two probes only for this input diagnostic. */
-                gs.droids[0].items[1] = ITEM_ID_PLANET_PROBE;
+                gs.droids[3].items[1] = ITEM_ID_PLANET_PROBE;
                 gs.droids[2].items[4] = ITEM_ID_PLANET_PROBE;
                 gs.captive_discovery_mask = 0x07FFu;
                 const SDL_Keycode keys[] = {SDLK_P};
@@ -16051,7 +16051,7 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 115u && gs.mode == STATE_HOLAMAP) {
                 if (captive_probe_droid != -1 || captive_probe_slot != -1 ||
-                    gs.droids[0].items[1] != ITEM_ID_PLANET_PROBE ||
+                    gs.droids[3].items[1] != ITEM_ID_PLANET_PROBE ||
                     strcmp(captive_save_notice, _("All destinations discovered")) != 0 ||
                     SDL_GetTicks() >= captive_save_notice_until ||
                     gs.captive_discovery_mask != 0x07FFu) {
@@ -16066,7 +16066,7 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 36u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 36u && gs.mode == STATE_HOLAMAP) {
-                if (captive_probe_droid != 0 || captive_probe_slot != 1) {
+                if (captive_probe_droid != 3 || captive_probe_slot != 1) {
                     fprintf(stderr, "Native probe selection failed\n");
                     running = false;
                     exit_status = 1;
@@ -16300,14 +16300,14 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 38u && gs.mode == STATE_HOLAMAP) {
                 if (captive_probe_droid != -1 || captive_probe_slot != -1 ||
-                    gs.droids[0].items[1] != ITEM_ID_PLANET_PROBE ||
+                    gs.droids[3].items[1] != ITEM_ID_PLANET_PROBE ||
                     gs.droids[2].items[4] != ITEM_ID_PLANET_PROBE) {
                     fprintf(stderr, "Native probe cancellation failed\n");
                     running = false;
                     exit_status = 1;
                     break;
                 }
-                gs.droids[0].items[1] = gs.droids[2].items[4] = 0u;
+                gs.droids[3].items[1] = gs.droids[2].items[4] = 0u;
                 captive_flow_before_browse = captive_holamap;
                 holamap_apply_navigation_action(&captive_holamap, CAPTIVE_NAV_ACTION_LEFT);
                 Holamap centered = captive_holamap;
