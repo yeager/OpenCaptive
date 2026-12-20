@@ -3110,3 +3110,12 @@ At a sealed interior return point the native view shows the available return
 instruction for the current clock phase. An idle clock offers the pause exit.
 The boundary check tests sealed and open neighbors and the phase-dependent
 instructions on a copy of the session. This guidance does not modify terrain.
+
+### Level-entry return clock verification
+
+The level-entry runtime resets the return clock and retains the interaction
+position. To compare the actual runtime transition with local CAPPO execution,
+pass `--runtime-helper BUILD/captive_runtime_handoff_fingerprint` to
+`tools/verify_captive_setup_execution.py`. Use `--initial-clock PHASE COUNT`
+and `--initial-position WORD` to exercise nonzero input state. This comparison
+covers setup and landing entry, with the separate reentry continuation excluded.

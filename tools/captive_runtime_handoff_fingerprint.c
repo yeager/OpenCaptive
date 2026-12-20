@@ -1,0 +1,36 @@
+/* Local runtime handoff comparison helper. No original data is embedded. */
+#include "captive_dungeon_runtime.h"
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(int argc, char **argv) {
+    if (argc != 4) return 2;
+    unsigned long values[3];
+    for (unsigned i = 0u; i < 3u; ++i) {
+        char *end = NULL;
+        errno = 0;
+        values[i] = strtoul(argv[i + 1u], &end, 0);
+        if (errno || !end || end == argv[i + 1u] || *end || values[i] > 65535ul)
+            return 2;
+    }
+    if (values[0] > 4ul) return 2;
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    if (!work) return 2;
+    captive_gm_generate(work, 6u, 67u, 0u, 0u);
+    CaptiveCappoPlacementSlots slots;
+    CaptiveDungeonRuntime runtime;
+    if (!captive_cappo_placement_reset(&slots, 0u) ||
+        !captive_dungeon_runtime_init(&runtime, work, (CaptiveSpawnClock){0}, &slots, 0u, 0u)) {
+        free(work);
+        return 2;
+    }
+    runtime.return_clock = (CaptiveNavigationReturnClock){(uint16_t)values[0], (uint16_t)values[1]};
+    runtime.return_position = (uint16_t)values[2];
+    bool ok = captive_dungeon_runtime_enter_level(&runtime, work);
+    free(work);
+    if (!ok) return 2;
+    printf("%u %u %u\n", (unsigned)runtime.return_clock.phase,
+           (unsigned)runtime.return_clock.countdown, (unsigned)runtime.return_position);
+    return 0;
+}

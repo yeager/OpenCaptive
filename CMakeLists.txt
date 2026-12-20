@@ -1049,6 +1049,15 @@ target_include_directories(test_captive_keyboard PRIVATE ${CMAKE_SOURCE_DIR}/inc
 target_link_libraries(test_captive_keyboard PRIVATE SDL3::SDL3)
 add_test(NAME captive_keyboard COMMAND test_captive_keyboard)
 
+add_executable(captive_runtime_handoff_fingerprint tools/captive_runtime_handoff_fingerprint.c
+    src/engine/captive_navigation.c
+    src/data/captive_dungeon_runtime.c src/data/captive_dungeon_schedule.c
+    src/data/captive_spawn_dispatch.c src/data/captive_cappo_spawn_data.c
+    src/data/captive_gm_spawn_placement.c
+    src/data/captive_gm_generator.c src/data/captive_gm_translate.c)
+target_include_directories(captive_runtime_handoff_fingerprint PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(captive_runtime_handoff_fingerprint PRIVATE ${MATH_LIBRARY})
+
 add_executable(test_captive_dungeon_runtime tests/test_captive_dungeon_runtime.c
     src/engine/captive_dungeon_bridge.c
     src/engine/captive_iris.c

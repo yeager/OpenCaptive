@@ -21,6 +21,8 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--reentry", action="store_true", help="execute the 6500 reentry path")
     mode.add_argument("--landing", action="store_true", help="execute the phase-one 54FD setup")
+    parser.add_argument("--runtime-helper", type=Path,
+                        help="also compare native runtime clock and position across level entry")
     parser.add_argument("--initial-clock", nargs=2, type=int, metavar=("PHASE", "COUNT"),
                         help="seed the original return clock before setup (phase 0–3)")
     parser.add_argument("--initial-position", type=lambda value: int(value, 0),
@@ -34,6 +36,8 @@ def main():
         parser.error("initial clock requires phase 0–3 and a 16-bit count")
     if args.initial_position is not None and not 0 <= args.initial_position <= 65535:
         parser.error("initial position must be a 16-bit word")
+    if args.runtime_helper and args.reentry:
+        parser.error("runtime helper checks level entry, not the separate reentry continuation")
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE, UC_HOOK_INTR
     from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_AH, UC_X86_REG_CS,
         UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS, UC_X86_REG_SP,
@@ -130,6 +134,16 @@ def main():
         digest = hashlib.sha256(cpu.mem_read(base + 0x7cb3, 2048)).hexdigest()
         return_clock = [int.from_bytes(cpu.mem_read(base + off, 2), "little")
                         for off in (0x931e, 0x931c)]
+        runtime_matches = True
+        if args.runtime_helper:
+            position = int.from_bytes(cpu.mem_read(base + 0x5e95, 2), "little")
+            native_runtime = subprocess.check_output(
+                [str(args.runtime_helper.resolve()), str(clock_phase), str(clock_count),
+                 str(args.initial_position or 0)], text=True).split()
+            expected_runtime = [*map(str, return_clock), str(position)]
+            runtime_matches = native_runtime == expected_runtime
+            if not runtime_matches:
+                differing_fields["runtime"] = differing_fields.get("runtime", 0) + 1
         links = [hashlib.sha256(cpu.mem_read(base + off, size)).hexdigest()
                  for off, size in ((0x7b8f, 128), (0x7c2f, 96))]
         if args.landing:
@@ -147,7 +161,7 @@ def main():
              "--reentry-result" if args.reentry else "--setup-result",
              str(ax), str(bx), str(dx)],
             text=True).split()
-        differences += native != expected
+        differences += native != expected or not runtime_matches
         for field in range(max(len(native), len(expected))):
             if field >= len(native) or field >= len(expected) or native[field] != expected[field]:
                 differing_fields[field] = differing_fields.get(field, 0) + 1
