@@ -3084,3 +3084,11 @@ commands and the original presentation are still incomplete.
 
 The local computer verifier compares the transition and selected record
 against CAPPO, in addition to the existing pointer boundary checks.
+
+### Persistent blocked-passage guidance
+
+When a verified landing or return recovery is available, the dungeon view
+keeps the recovery instruction visible after the temporary notice expires.
+The movement power hint takes priority. The instruction disappears outside
+the game view or when recovery is no longer available. This is native UI
+guidance and does not change generated terrain or return dispatch.

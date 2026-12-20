@@ -2239,6 +2239,16 @@ static const char *captive_movement_hint(const GameState *gs) {
 }
 
 
+static bool captive_can_recover_landing(const GameState *gs);
+static const char *captive_blocked_passage_notice(const GameState *gs);
+
+/* Keep the recovery action visible after the temporary notice expires. */
+static const char *captive_passage_hint(const GameState *gs) {
+    if (!gs || gs->mode != STATE_GAME || gs->paused ||
+        !captive_can_recover_landing(gs)) return NULL;
+    return captive_blocked_passage_notice(gs);
+}
+
 static void msg_push(const char *text, uint32_t color) {
     for (int i = MSG_LOG_SIZE - 1; i > 0; i--) msg_log[i] = msg_log[i-1];
     snprintf(msg_log[0].text, sizeof(msg_log[0].text), "%s", text);
@@ -5435,7 +5445,15 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
         probe->captive_runtime.return_clock.phase = 2u;
     }
     bool requested = probe->party_dir == DIR_NORTH && captive_request_edge_recovery(probe);
-    bool ok = notice_ok && automatic_ok && requested && captive_can_recover_landing(probe) && captive_edge_recovery &&
+    /* The recovery hint remains available in play and disappears in pause. */
+    int previous_mode = probe->mode;
+    bool previous_paused = probe->paused;
+    probe->mode = STATE_GAME; probe->paused = false;
+    bool hint_ok = captive_passage_hint(probe) != NULL;
+    probe->mode = STATE_PAUSE;
+    hint_ok = hint_ok && captive_passage_hint(probe) == NULL;
+    probe->mode = previous_mode; probe->paused = previous_paused;
+    bool ok = hint_ok && notice_ok && automatic_ok && requested && captive_can_recover_landing(probe) && captive_edge_recovery &&
         probe->captive_runtime.navigation_dirty == 0xffu;
     if (ok) {
         probe->captive_gm_ax ^= 1u;
@@ -21724,6 +21742,7 @@ int main(int argc, char *argv[]) {
         if (!captive_live_session_active && !runtime_popup.open &&
             SDL_GetTicks() >= captive_save_notice_until) {
             const char *hint = captive_movement_hint(&gs);
+            if (!hint) hint = captive_passage_hint(&gs);
             if (hint)
                 captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
                                             hint, 0xFFFFFF44u);
