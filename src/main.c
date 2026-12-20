@@ -2820,7 +2820,7 @@ static bool captive_check_safe_paused_swap(const GameState *source, const Creatu
                         if (!captive_cappo_placement_reset(&probe->captive_runtime.slots, 0u)) continue;
                         uint8_t *slot = probe->captive_runtime.slots.slots;
                         slot[0] = (uint8_t)probe->party_x; slot[1] = (uint8_t)probe->party_y;
-                        slot[2] = 0x69u; slot[5] = (uint8_t)(dir << 6u | selector); slot[6] = 4u;
+                        slot[2] = 0x68u; slot[5] = (uint8_t)(dir << 6u | selector); slot[6] = 4u;
                         if (captive_preview_placement_tick(probe, actors, captive_dungeon_bridge, NULL))
                             continue;
                         *swapped = *probe;
@@ -5877,7 +5877,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
 static bool captive_check_interior_walk(const GameState *gs, const CreatureList *actors,
                                        const PuzzleList *level_puzzles,
                                        GameState *end, CreatureList *end_actors,
-                                       const bool *excluded);
+                                       const bool *excluded, int *chosen_goal);
 
 /* Report potential selector matches without assuming the live status of
  * individual droid records. This is diagnostic information only. */
@@ -6647,22 +6647,28 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         if (ok) {
             *start = *walk; *start_actors = creatures; *start_puzzles = puzzles;
             return_ok = false;
+            bool walked = false;
             for (unsigned attempt = 0u; attempt < 8u && !return_ok; ++attempt) {
                 *walk = *start; creatures = *start_actors; puzzles = *start_puzzles;
-                ok = captive_check_interior_walk(walk, &creatures, &puzzles, walk, &creatures,
-                                                  excluded);
-                if (!ok) break;
-                excluded[walk->party_y * MAP_WIDTH + walk->party_x] = true;
-                return_ok = captive_check_phase_three_edge(walk, &creatures, &puzzles);
+                int goal = -1;
+                bool interior_ok = captive_check_interior_walk(walk, &creatures, &puzzles,
+                    walk, &creatures, excluded, &goal);
+                if (goal < 0 || goal >= MAP_WIDTH * MAP_HEIGHT) break;
+                excluded[goal] = true;
+                if (interior_ok) {
+                    walked = true;
+                    return_ok = captive_check_phase_three_edge(walk, &creatures, &puzzles);
+                }
                 if (!return_ok && attempt < 7u)
                     printf("Native point %u retrying a different interior waypoint\n",
                            gs->captive_route_index);
             }
+            ok = walked;
         }
         free(start); free(start_actors); free(start_puzzles);
         if (!ok) fprintf(stderr, "Native point %u interior walk failed\n", gs->captive_route_index);
     } else if (ok && check_interior) {
-        ok = captive_check_interior_walk(walk, &creatures, &puzzles, walk, &creatures, NULL);
+        ok = captive_check_interior_walk(walk, &creatures, &puzzles, walk, &creatures, NULL, NULL);
         if (!ok) fprintf(stderr, "Native point %u interior walk failed\n", gs->captive_route_index);
     }
     if (ok && check_return && !check_interior)
@@ -8946,7 +8952,7 @@ static bool captive_audit_recover_adjustment(GameState *walk, CreatureList *acto
  * bridge. Select a reachable waypoint without changing the map or party. */
 static bool captive_check_interior_walk_impl(const GameState *gs, const CreatureList *actors,
     const PuzzleList *level_puzzles, GameState *end, CreatureList *end_actors, bool allow_wait,
-    const bool *excluded) {
+    const bool *excluded, int *chosen_goal) {
     if (!gs || !actors || !level_puzzles) return false;
     if (getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT"))
         fprintf(stderr, "Interior start (%d,%d) code=%u flags=%u underlay=%u return_x=%u facing=%u\n",
@@ -9047,7 +9053,7 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
             if (ticks) printf("Native point %u initial interior waited %u ticks, available=%u\n",
                               gs->captive_route_index, ticks, (unsigned)available);
             bool ok = available && captive_check_interior_walk_impl(waited, moving,
-                level_puzzles, end, end_actors, false, excluded);
+                level_puzzles, end, end_actors, false, excluded, chosen_goal);
             free(waited); free(moving); free(bridge);
             if (available) return ok;
         }
@@ -9066,6 +9072,7 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
         }
         return false;
     }
+    if (chosen_goal) *chosen_goal = goal;
     GameState *walk = malloc(sizeof(*walk));
     CreatureList *moving = malloc(sizeof(*moving));
     CaptiveDungeonBridge *bridge = calloc(1u, sizeof(*bridge));
@@ -9122,6 +9129,10 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
                 available = captive_check_replan(walk, moving, goal, path, &length, true) && length;
             }
             if (!ok || (!available && walk->party_y * MAP_WIDTH + walk->party_x != goal)) {
+                if (getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT"))
+                    fprintf(stderr, "Native interior replan unavailable at (%d,%d), "
+                            "next=(%d,%d), waited=%u, ok=%u\n", walk->party_x,
+                            walk->party_y, nx, ny, wait_ticks, (unsigned)ok);
                 ok = false;
                 break;
             }
@@ -9240,8 +9251,9 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
 
 static bool captive_check_interior_walk(const GameState *gs, const CreatureList *actors,
     const PuzzleList *level_puzzles, GameState *end, CreatureList *end_actors,
-    const bool *excluded) {
-    return captive_check_interior_walk_impl(gs, actors, level_puzzles, end, end_actors, true, excluded);
+    const bool *excluded, int *chosen_goal) {
+    return captive_check_interior_walk_impl(gs, actors, level_puzzles, end, end_actors, true,
+                                           excluded, chosen_goal);
 }
 
 /* Try a real map transition from the current walking checkpoint. This is
@@ -17101,7 +17113,7 @@ int main(int argc, char *argv[]) {
                     PuzzleList *saved_puzzles = malloc(sizeof(*saved_puzzles));
                     turn_ok = saved_actors && saved_puzzles;
                     bool stepped = false;
-                    if (turn_ok) {
+                if (turn_ok) {
                         *saved_actors = creatures;
                         *saved_puzzles = puzzles;
                         const SDL_Keycode keys[] = {SDLK_W, SDLK_S, SDLK_Q, SDLK_E};
@@ -17144,7 +17156,7 @@ int main(int argc, char *argv[]) {
                     int x = d < 4u ? turned->party_x + dx[d] : -1;
                     int y = d < 4u ? turned->party_y + dy[d] : -1;
                     turn_ok = x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT;
-                    if (turn_ok) {
+                if (turn_ok) {
                         MapCell *door = &turned->levels[turned->current_level].cells[y][x];
                         door->type = CELL_DOOR;
                         door->gm_source_type = 0x22u;

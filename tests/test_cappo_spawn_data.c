@@ -100,6 +100,12 @@ int main(void) {
                slots.slots[10] == 0x6fu && slots.slots[14] == 1u);
         assert(captive_cappo_placement_reset(&slots, 0u));
         memcpy(slots.slots, record, sizeof(record));
+        slots.slots[2] = 0x69u;
+        assert(captive_cappo_placement_expire_pass_at_party(&slots, 0u, &offset,
+            module, size, map, sizeof(map), 3u, NULL, &reason, NULL, 0x033eu, 0u));
+        assert(slots.slots[6] == 1u && slots.slots[10] == 0x6fu && slots.cursor == 8u);
+        assert(captive_cappo_placement_reset(&slots, 0u));
+        memcpy(slots.slots, record, sizeof(record));
         assert(captive_cappo_placement_expire_pass_at_party(&slots, 0u, &offset,
             module, size, map, sizeof(map), 3u, NULL, &reason, NULL, 0x043eu, 0u));
         assert(slots.slots[5] == 0x4au && slots.slots[6] == 3u && map[254] == 0xa0u);

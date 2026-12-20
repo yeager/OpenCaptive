@@ -442,7 +442,7 @@ static bool placement_blocked_step(CaptiveCappoPlacementSlots *slots,
     return true;
 }
 
-/* A matched party at a marked 70h position takes the 4E76 continuation.
+/* A matched party at a marked 69h or 70h position takes the 4E76 continuation.
  * It schedules the A15Eh placement and leaves the original slot at one tick.
  * The standalone record API cannot append a slot, so the pass handles it. */
 static bool placement_matched_party_effect(CaptiveCappoPlacementSlots *slots, size_t offset,
@@ -501,7 +501,10 @@ bool captive_cappo_placement_expire_pass_with_party(CaptiveCappoPlacementSlots *
         if (placement_expire_on_map(staged.slots + offset,
                 module, module_size, staged_map, sizeof(staged_map), dungeon_mode,
                 records ? &staged_records : NULL, party, &local_reason) == CAPTIVE_PLACEMENT_DEFERRED) {
-            if (local_reason == CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT && party &&
+            bool matched_continuation = local_reason == CAPTIVE_PLACEMENT_REASON_POSITION_EFFECT ||
+                (local_reason == CAPTIVE_PLACEMENT_REASON_SOURCE_MARKER &&
+                 staged.slots[offset + 2u] == 0x69u && !(staged.slots[offset + 3u] & 0x80u));
+            if (matched_continuation && party &&
                 party->position != UINT16_MAX &&
                 party->position == (uint16_t)(((unsigned)staged.slots[offset + 1u] << 8u) |
                                               staged.slots[offset]) &&

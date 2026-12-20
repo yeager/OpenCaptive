@@ -304,10 +304,10 @@ def main():
                                 external.clear()
                                 cpu.emu_start(0x15042, 0x15063, count=50000)
                                 if external:
-                                    # Matched 70h redraws append a placement. The
+                                    # Matched 69h/70h continuations append a placement. The
                                     # full continuation is checked separately by
                                     # verify_captive_placement_matched_party.py.
-                                    if accepted and code == 0x70 and flag == 0 and external[0] == 0x18999:
+                                    if accepted and code in (0x69, 0x70) and flag == 0 and external[0] == 0x18999:
                                         continue
                                     if accepted:
                                         raise ValueError(f"Native pass skipped an external effect at "

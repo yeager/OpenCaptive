@@ -49,11 +49,12 @@ def main():
                                     (count if count <= 128 else 0)]
                 if not any(index in candidates for index in indices):
                     continue
-                for cursor in (0, 248):
+                for cursor, source in ((cursor, source) for cursor in (0, 248)
+                                       for source in (0x69, 0x70)):
                     slots = Slots()
                     for i in range(0, 256, 8):
                         slots.slots[i] = slots.slots[i+1] = 0xc0
-                    slots.slots[:8] = bytes((20, 12, 0x70, 0, 0, direction << 6 | selector, 4, 0))
+                    slots.slots[:8] = bytes((20, 12, source, 0, 0, direction << 6 | selector, 4, 0))
                     slots.cursor = cursor
                     original = bytes(slots.slots)
                     grid = (byte * 2048)()
@@ -63,7 +64,7 @@ def main():
                     reason = c.c_int()
                     if not run(c.byref(slots), 0, c.byref(offset), image, len(module), grid, 2048,
                                3, None, c.byref(reason), None, c.byref(party)):
-                        raise ValueError(f'Native pass deferred: {facing}/{direction}/{selector}/{cursor}'
+                        raise ValueError(f'Native pass deferred: {facing}/{direction}/{selector}/{cursor}/{source}'
                                          f' at {offset.value} reason {reason.value}')
                     cpu = Uc(UC_ARCH_X86, UC_MODE_16)
                     cpu.mem_map(0, 0x200000)
@@ -92,7 +93,7 @@ def main():
                         bytes(cpu.mem_read(base + 0x5ef5, 256)) != bytes(slots.slots) or
                         int.from_bytes(cpu.mem_read(base + 0x5ff5, 2), 'little') != slots.cursor or
                         bytes(cpu.mem_read(base + 0x7cb3, 2048)) != bytes(grid)):
-                        raise ValueError(f'Placement mismatch: {facing}/{direction}/{selector}/{cursor}')
+                        raise ValueError(f'Placement mismatch: {facing}/{direction}/{selector}/{cursor}/{source}')
                     checked += 1
     if not checked:
         raise ValueError('No matched placements tested')
