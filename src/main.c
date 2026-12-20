@@ -17811,6 +17811,24 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Computer quicksave changed the open panel\n");
                     running = false; exit_status = 1; break;
                 }
+                /* Verify the serialized view as well as the live modal. */
+                char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+                if (quicksave_slot >= 0)
+                    snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
+                else
+                    snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+                GameState *saved = malloc(sizeof(*saved));
+                CreatureList *saved_actors = malloc(sizeof(*saved_actors));
+                PuzzleList *saved_puzzles = malloc(sizeof(*saved_puzzles));
+                bool dungeon_save = saved && saved_actors && saved_puzzles &&
+                    save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
+                    load_game(saved, saved_actors, saved_puzzles, path) &&
+                    saved->mode == STATE_GAME && !saved->captive_runtime.selected_panel;
+                free(saved); free(saved_actors); free(saved_puzzles);
+                if (!dungeon_save) {
+                    fprintf(stderr, "Computer quicksave retained a hidden panel\n");
+                    running = false; exit_status = 1; break;
+                }
                 captive_flow_saved_droid_index = gs.selected_droid;
                 gs.selected_droid = (gs.selected_droid + 1) % 4;
                 const SDL_Keycode keys[] = {SDLK_F9};
@@ -19246,6 +19264,8 @@ int main(int argc, char *argv[]) {
                         static uint32_t thumbnail[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
                         uint8_t panel = gs.captive_runtime.selected_panel;
                         if (event.key.key == SDLK_F5) {
+                            /* Computer saves resume in the dungeon. Serialize the
+                             * same view that the thumbnail and load handler use. */
                             gs.captive_runtime.selected_panel = 0u;
                             captive_render_dungeon_view(&gs, &atlas, hud_bg, config.render_mode,
                                                         thumbnail);
