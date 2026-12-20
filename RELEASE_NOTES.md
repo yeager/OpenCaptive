@@ -1,5 +1,27 @@
 # OpenCaptive Release Notes
 
+## v1.1.275 (2026-12-20)
+
+### Added
+
+- Verify live placement continuations and iris position allocation against local CAPPO execution.
+- Extend native flow checks for saved-map recovery and live return checkpoints.
+
+### Changed
+
+- Preserve occupied iris position records and advance active records on native ticks.
+- Retain shared interaction positions across setup and align the placement scan clock.
+- Recover validated holomap state after an invalid saved dungeon route.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Five of 40 sampled strict interior routes remain unresolved. Full campaign parity is incomplete.
+- Original game media must be supplied locally and is excluded from release packages.
+
 ## v1.1.274 (2026-12-20)
 
 ### Added
