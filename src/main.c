@@ -4204,6 +4204,22 @@ static bool captive_abandon_dungeon_to_orbit(GameState *gs) {
     return true;
 }
 
+/* The pause menu requires a second selection before discarding a dungeon. */
+static bool captive_pause_abandon_dungeon(GameState *gs, CreatureList *actors,
+                                          PuzzleList *level_puzzles, Automap *map) {
+    if (!gs || gs->mode != STATE_PAUSE ||
+        (!captive_can_abandon_dungeon(gs) && !captive_can_abandon_to_map(gs)))
+        return false;
+    if (!captive_abandon_confirmation) {
+        captive_abandon_confirmation = true;
+        return false;
+    }
+    captive_abandon_confirmation = false;
+    return captive_can_abandon_dungeon(gs)
+        ? captive_abandon_dungeon_to_orbit(gs)
+        : captive_abandon_dungeon_to_map(gs, actors, level_puzzles, map);
+}
+
 /* A generated interior can have no usable adjacent passage. Keep the
  * available return action visible even if the saved orbit cannot be restored. */
 static const char *captive_blocked_passage_notice(const GameState *gs) {
@@ -6677,12 +6693,18 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         bool active = captive_native_flight_active, arrived = captive_orbit_arrived;
         bool isolated = captive_isolated_landing, orbit = captive_isolated_orbit_available;
         bool edge = captive_edge_recovery, event_pause = captive_event_pause;
+        bool confirmation = captive_abandon_confirmation;
+        captive_abandon_confirmation = false;
         walk->mode = STATE_PAUSE;
         walk->paused = true;
         return_ok = captive_can_abandon_dungeon(walk) &&
-            captive_abandon_dungeon_to_orbit(walk) &&
+            !captive_pause_abandon_dungeon(walk, NULL, NULL, NULL) &&
+            captive_abandon_confirmation && walk->mode == STATE_PAUSE &&
+            captive_pause_abandon_dungeon(walk, NULL, NULL, NULL) &&
             walk->mode == STATE_ORBIT && !walk->paused && captive_orbit_arrived &&
+            !captive_abandon_confirmation &&
             captive_native_flight.route_index == gs->captive_route_index;
+        captive_abandon_confirmation = confirmation;
         captive_native_flight = flight;
         captive_holamap.flight_target_index = target;
         captive_native_flight_update_ms = update;
@@ -20824,17 +20846,11 @@ int main(int argc, char *argv[]) {
                                         }
                                     } else if (captive_can_abandon_dungeon(&gs) ||
                                              captive_can_abandon_to_map(&gs)) {
-                                        if (!captive_abandon_confirmation)
-                                            captive_abandon_confirmation = true;
-                                        else {
-                                            captive_abandon_confirmation = false;
-                                            bool left = captive_can_abandon_dungeon(&gs)
-                                                ? captive_abandon_dungeon_to_orbit(&gs)
-                                                : captive_abandon_dungeon_to_map(&gs, &creatures,
-                                                    &puzzles, &automap_state);
-                                            if (!left)
-                                                msg_push(_("Unable to verify the landing."), 0xFFFFFF44);
-                                        }
+                                        bool confirming = captive_abandon_confirmation;
+                                        bool left = captive_pause_abandon_dungeon(
+                                            &gs, &creatures, &puzzles, &automap_state);
+                                        if (confirming && !left)
+                                            msg_push(_("Unable to verify the landing."), 0xFFFFFF44);
                                     }
                                 } else if (pause_cursor == 2) {
                                     captive_isolated_landing = false;

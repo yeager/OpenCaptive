@@ -4661,3 +4661,5 @@ checkpoint is copied before invoking the same abandonment function used by
 the pause menu. This records a sealed-edge recovery, and the strict interior
 walk requirement still fails for that route. No movement or return-clock
 phase is synthesized to make the interior check pass.
+The audit exercises both selections of the pause confirmation before
+checking the orbit state. The menu and audit share the confirmation handler.
