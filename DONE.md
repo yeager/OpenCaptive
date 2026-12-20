@@ -5626,3 +5626,7 @@ If orbit departure cannot verify the navigation layout, the native client
 restores the retained dungeon through the save recovery path when its route
 can be verified. Otherwise it pauses with the retained state intact so an
 earlier save can be loaded. Interrupted flights use the same recovery path.
+
+The native flow check now injects an unavailable orbit map, sends Escape
+through the input queue, and checks that the retained dungeon and route
+are restored. The strict natural return walk remains unverified.

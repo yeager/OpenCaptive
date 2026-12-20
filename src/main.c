@@ -19636,6 +19636,23 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Retargeted landing did not enter the selected dungeon\n");
                     running = false; exit_status = 1; break;
                 }
+                /* Inject an unavailable map at the departure boundary. The
+                 * real Escape handler must preserve and resume this dungeon. */
+                captive_flow_pause_x = gs.party_x;
+                captive_flow_pause_y = gs.party_y;
+                gs.mode = STATE_ORBIT;
+                captive_holamap.navigation_points_valid = false;
+                const SDL_Keycode escape[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(escape, 1u);
+                if (pushed) captive_flow_check_stage = 364u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 364u && gs.mode == STATE_GAME) {
+                if (gs.party_x != captive_flow_pause_x || gs.party_y != captive_flow_pause_y ||
+                    !gs.captive_runtime_active || gs.captive_route_index != captive_flow_retarget_index ||
+                    !captive_holamap.navigation_points_valid || gs.paused) {
+                    fprintf(stderr, "Retained dungeon did not recover after rejected departure\n");
+                    running = false; exit_status = 1; break;
+                }
                 /* A structurally valid token can still name the wrong
                  * point. Loading must offer map recovery for that case. */
                 gs.captive_saved_orbit.point_x ^= 1;
