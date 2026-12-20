@@ -4354,6 +4354,12 @@ return transitions and unsupported events remain paused. The normal game loop
 commits the next tick after a successful preview. The SDL flow check exercises
 the retry with a simulated scan failure and rejects an altered route.
 
+If a failed dungeon route cannot authorize an orbit, the pause menu can
+offer a confirmed return to the holomap from an independently saved
+navigation snapshot for the current seed. A mismatched seed or missing
+snapshot cannot authorize this recovery. The dungeon is discarded only
+after the player confirms the existing abandon action.
+
 With `--check-every-step --check-interior`, the landing audit also saves
 and reloads after each successful interior movement. The reported count must
 match the interior walk length. With `--check-return`, the audit also saves

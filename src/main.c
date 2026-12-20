@@ -3885,6 +3885,19 @@ static bool captive_can_abandon_dungeon(const GameState *gs) {
 /* A dungeon can have a verified route even when its orbit token is absent
  * or no longer matches the route. Restore the map without inventing an orbit. */
 static bool captive_can_abandon_to_map(const GameState *gs) {
+    /* A failed dungeon route cannot authorize an orbit. An independently
+     * saved map for the current seed can still be restored after confirmation. */
+    if (gs && captive_navigation_points_valid && gs->game_type == GAME_CAPTIVE &&
+        !captive_live_session_active &&
+        gs->mode == STATE_PAUSE && gs->paused && captive_event_pause &&
+        captive_event_pause_position == CAPTIVE_PAUSE_RUNTIME_FAILURE &&
+        gs->num_levels == 1 && gs->current_level == 0 &&
+        gs->mission_seed <= UINT16_MAX && gs->captive_navigation_snapshot.valid == 1u &&
+        gs->captive_navigation_snapshot.map_seed == gs->mission_seed) {
+        CaptiveNavigationPointSets points;
+        if (captive_navigation_points_restore(&gs->captive_navigation_snapshot,
+                captive_navigation_displacements, &points)) return true;
+    }
     return gs && gs->game_type == GAME_CAPTIVE && !captive_live_session_active &&
         gs->num_levels == 1 && gs->current_level == 0 &&
         !captive_can_abandon_dungeon(gs) &&
@@ -5628,6 +5641,40 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
                         memcmp(fallback->captive_navigation_snapshot.flags, original.flags,
                                sizeof(original.flags)) == 0;
                 }
+            }
+            if (ok && map_seed == probe->mission_seed) {
+                bool event_before = captive_event_pause;
+                uint16_t position_before = captive_event_pause_position;
+                bool retry_before = captive_runtime_retryable;
+                CreatureList *empty_actors = calloc(1u, sizeof(*empty_actors));
+                PuzzleList *empty_puzzles = calloc(1u, sizeof(*empty_puzzles));
+                Automap *empty_map = calloc(1u, sizeof(*empty_map));
+                *fallback = *probe;
+                fallback->mode = STATE_PAUSE; fallback->paused = true;
+                fallback->captive_gm_ax ^= 1u;
+                captive_holamap = map_before;
+                captive_event_pause = true;
+                captive_event_pause_position = CAPTIVE_PAUSE_RUNTIME_FAILURE;
+                ok = empty_actors && empty_puzzles && empty_map &&
+                    map_seed == fallback->mission_seed &&
+                    captive_navigation_points_capture(&fallback->captive_navigation_snapshot,
+                        map_seed, &map_before.navigation_points) &&
+                    !captive_native_setup_route_valid(fallback) &&
+                    captive_can_abandon_to_map(fallback) &&
+                    strcmp(pause_option_label(fallback, 3), _("ABANDON TO HOLOMAP")) == 0;
+                if (ok) {
+                    ++fallback->mission_seed;
+                    ok = !captive_can_abandon_to_map(fallback);
+                    --fallback->mission_seed;
+                }
+                if (ok) ok = captive_abandon_dungeon_to_map(fallback, empty_actors,
+                    empty_puzzles, empty_map) && fallback->mode == STATE_HOLAMAP &&
+                    !fallback->num_levels && fallback->captive_navigation_snapshot.valid;
+                if (ok) puts("Native failed-route map recovery verified");
+                free(empty_actors); free(empty_puzzles); free(empty_map);
+                captive_event_pause = event_before;
+                captive_event_pause_position = position_before;
+                captive_runtime_retryable = retry_before;
             }
             captive_abandon_confirmation = confirmation_before;
             captive_holamap = map_before;
