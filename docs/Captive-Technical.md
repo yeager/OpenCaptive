@@ -4360,6 +4360,13 @@ navigation snapshot for the current seed. A mismatched seed or missing
 snapshot cannot authorize this recovery. The dungeon is discarded only
 after the player confirms the existing abandon action.
 
+The load dialog also offers explicit map recovery for a structurally valid
+save with an unverified dungeon route and a matching navigation snapshot.
+Confirmation reopens and validates the file, then loads the saved map and
+discards its dungeon state. Normal loading continues to reject invalid routes
+without changing the current session. Saves without a matching snapshot cannot
+use this recovery.
+
 With `--check-every-step --check-interior`, the landing audit also saves
 and reloads after each successful interior movement. The reported count must
 match the interior walk length. With `--check-return`, the audit also saves

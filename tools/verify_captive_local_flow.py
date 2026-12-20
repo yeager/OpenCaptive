@@ -63,6 +63,20 @@ def main():
         if not verified:
             print("Native landing route checkpoints were not verified")
             return 1
+        print("Checking saved-map recovery from an invalid dungeon route", flush=True)
+        recovery_env = dict(audit_env, OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR=str(audit_profile),
+                            OPEN_CAPTIVE_VERIFY_SETUP_WALK="1", OPEN_CAPTIVE_VERIFY_LIVE_WALK="1")
+        try:
+            result = subprocess.run([str(executable), "--data", str(data),
+                "--captive-route-index-check", "1", "--captive-audit-seed", "0"],
+                env=recovery_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, timeout=args.timeout + 30, check=False)
+            verified = result.returncode == 0 and "Native saved-map recovery verified" in result.stdout
+        except subprocess.TimeoutExpired:
+            verified = False
+        if not verified:
+            print("Native saved-map recovery was not verified")
+            return 1
         # This route exercises recovery after a placement pause during the
         # return-path wait. Require saves along the actual walked path.
         print("Checking live return recovery and per-step saves", flush=True)

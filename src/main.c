@@ -2197,7 +2197,7 @@ static void captive_stop_runtime_at(uint16_t position) {
 }
 
 static struct {
-    bool open, saving, has_thumbnail, has_save, slot_exists, confirm_overwrite;
+    bool open, saving, has_thumbnail, has_save, slot_exists, confirm_overwrite, confirm_map_recovery;
     bool occupied[11];
     CaptiveSaveSummary summary;
     int slot;
@@ -3558,6 +3558,16 @@ static bool captive_saved_reveal_valid(const GameState *gs) {
         gs->captive_view_x, gs->captive_view_y);
 }
 
+static bool captive_saved_map_snapshot_valid(const GameState *gs) {
+    if (!gs || !captive_navigation_points_valid || gs->game_type != GAME_CAPTIVE ||
+        gs->num_levels != 1 || gs->current_level != 0 || gs->mission_seed > UINT16_MAX ||
+        gs->captive_navigation_snapshot.valid != 1u ||
+        gs->captive_navigation_snapshot.map_seed != gs->mission_seed) return false;
+    CaptiveNavigationPointSets points;
+    return captive_navigation_points_restore(&gs->captive_navigation_snapshot,
+        captive_navigation_displacements, &points);
+}
+
 /* Keep the current session intact when a structurally valid save contains
  * an inconsistent reveal trajectory. */
 static void captive_restore_route_index(GameState *gs);
@@ -3628,6 +3638,30 @@ static bool captive_load_game(GameState *gs, CreatureList *actors,
     free(loaded);
     free(loaded_actors);
     free(loaded_puzzles);
+    return ok;
+}
+
+/* Recovery is offered separately from normal loading. Always re-read and
+ * validate the selected file after confirmation before replacing a session. */
+static bool captive_read_map_recovery(const char *path, GameState *loaded,
+    CreatureList *actors, PuzzleList *level_puzzles) {
+    if (!path || !loaded || !actors || !level_puzzles ||
+        !load_game(loaded, actors, level_puzzles, path) ||
+        !captive_saved_map_snapshot_valid(loaded) || !loaded->captive_runtime_active ||
+        loaded->captive_saved_reveal.active ||
+        (loaded->mode != STATE_GAME && loaded->mode != STATE_PAUSE)) return false;
+    uint16_t route = loaded->captive_route_index;
+    captive_restore_route_index(loaded);
+    return (route && loaded->captive_route_index != route) ||
+        !captive_native_setup_route_valid(loaded);
+}
+
+static bool captive_map_recovery_available(const char *path) {
+    GameState *loaded = calloc(1u, sizeof(*loaded));
+    CreatureList *actors = malloc(sizeof(*actors));
+    PuzzleList *level_puzzles = malloc(sizeof(*level_puzzles));
+    bool ok = captive_read_map_recovery(path, loaded, actors, level_puzzles);
+    free(loaded); free(actors); free(level_puzzles);
     return ok;
 }
 
@@ -3887,17 +3921,10 @@ static bool captive_can_abandon_dungeon(const GameState *gs) {
 static bool captive_can_abandon_to_map(const GameState *gs) {
     /* A failed dungeon route cannot authorize an orbit. An independently
      * saved map for the current seed can still be restored after confirmation. */
-    if (gs && captive_navigation_points_valid && gs->game_type == GAME_CAPTIVE &&
-        !captive_live_session_active &&
+    if (gs && !captive_live_session_active &&
         gs->mode == STATE_PAUSE && gs->paused && captive_event_pause &&
         captive_event_pause_position == CAPTIVE_PAUSE_RUNTIME_FAILURE &&
-        gs->num_levels == 1 && gs->current_level == 0 &&
-        gs->mission_seed <= UINT16_MAX && gs->captive_navigation_snapshot.valid == 1u &&
-        gs->captive_navigation_snapshot.map_seed == gs->mission_seed) {
-        CaptiveNavigationPointSets points;
-        if (captive_navigation_points_restore(&gs->captive_navigation_snapshot,
-                captive_navigation_displacements, &points)) return true;
-    }
+        captive_saved_map_snapshot_valid(gs)) return true;
     return gs && gs->game_type == GAME_CAPTIVE && !captive_live_session_active &&
         gs->num_levels == 1 && gs->current_level == 0 &&
         !captive_can_abandon_dungeon(gs) &&
@@ -3905,6 +3932,30 @@ static bool captive_can_abandon_to_map(const GameState *gs) {
          (gs->captive_route_index != 0u &&
           (gs->captive_gm_cx == 0u || gs->captive_gm_cx == 2u || gs->captive_gm_cx == 6u))) &&
         captive_native_setup_route_valid(gs);
+}
+
+static bool captive_load_map_recovery(GameState *gs, CreatureList *actors,
+    PuzzleList *level_puzzles, const char *path) {
+    if (!gs || !actors || !level_puzzles) return false;
+    GameState *loaded = malloc(sizeof(*loaded));
+    CreatureList *loaded_actors = malloc(sizeof(*loaded_actors));
+    PuzzleList *loaded_puzzles = malloc(sizeof(*loaded_puzzles));
+    if (loaded) loaded->config = gs->config;
+    bool ok = captive_read_map_recovery(path, loaded, loaded_actors, loaded_puzzles);
+    if (ok) {
+        captive_clear_dungeon_for_navigation(loaded);
+        loaded->captive_saved_orbit_valid = 0u;
+        memset(&loaded->captive_saved_orbit, 0, sizeof(loaded->captive_saved_orbit));
+        loaded->mode = STATE_HOLAMAP;
+        loaded->paused = false;
+        combat_init(loaded_actors);
+        puzzle_init(loaded_puzzles);
+        *gs = *loaded;
+        *actors = *loaded_actors;
+        *level_puzzles = *loaded_puzzles;
+    }
+    free(loaded); free(loaded_actors); free(loaded_puzzles);
+    return ok;
 }
 
 static bool captive_abandon_dungeon_to_map(GameState *gs, CreatureList *actors,
@@ -7782,6 +7833,19 @@ static bool captive_check_invalid_route_load(const GameState *source) {
         ok = ok && !captive_load_game(current, actors, level_puzzles, path) &&
              memcmp(current, source, sizeof(*current)) == 0 &&
              actors->num_creatures == 0 && level_puzzles->num_puzzles == 0;
+        ok = ok && captive_saved_map_snapshot_valid(source);
+        if (ok) {
+            ok = captive_map_recovery_available(path) &&
+                captive_load_map_recovery(current, actors, level_puzzles, path) &&
+                current->mode == STATE_HOLAMAP && !current->num_levels &&
+                !current->captive_runtime_active && !current->captive_saved_orbit_valid &&
+                current->captive_navigation_snapshot.valid &&
+                current->captive_navigation_snapshot.map_seed == source->mission_seed &&
+                memcmp(current->captive_navigation_snapshot.flags,
+                       source->captive_navigation_snapshot.flags,
+                       sizeof(source->captive_navigation_snapshot.flags)) == 0;
+            if (ok) puts("Native saved-map recovery verified");
+        }
     }
     free(level_puzzles); free(actors); free(current); free(invalid);
     if (remove(path) != 0) ok = false;
@@ -11863,6 +11927,7 @@ static void captive_disk_select_slot(int slot) {
     captive_disk_dialog.slot_exists = captive_disk_slot_exists(slot);
     captive_disk_dialog.occupied[slot + 1] = captive_disk_dialog.slot_exists;
     captive_disk_dialog.confirm_overwrite = false;
+    captive_disk_dialog.confirm_map_recovery = false;
     char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
     if (slot >= 0) snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", slot);
     else snprintf(leaf, sizeof(leaf), "opencaptive.sav");
@@ -11871,6 +11936,15 @@ static void captive_disk_select_slot(int slot) {
         captive_disk_dialog.has_thumbnail = captive_disk_dialog.has_save &&
             save_read_thumbnail(path, captive_disk_dialog.thumbnail);
     }
+}
+
+static bool captive_disk_selected_path(char *path, size_t size) {
+    char leaf[64];
+    int slot = captive_disk_dialog.slot;
+    if (slot < -1 || slot > 9) return false;
+    if (slot >= 0) snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", slot);
+    else snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+    return save_path_for_read(app_save_directory, leaf, path, size);
 }
 
 static void captive_disk_open(bool saving) {
@@ -11900,6 +11974,15 @@ static void captive_disk_step_slot(int step) {
 
 static void captive_disk_dialog_render(uint32_t *fb, int w, int h) {
     if (!captive_disk_dialog.open) return;
+    if (captive_disk_dialog.confirm_map_recovery) {
+        draw_rect(fb, w, h, 35, 55, 250, 85, 0xFF777777);
+        draw_rect(fb, w, h, 37, 57, 246, 81, 0xFF181C24);
+        draw_centered(fb, w, h, 65, _("ROUTE CANNOT BE VERIFIED"), 0xFFFFFF44, 1);
+        draw_centered(fb, w, h, 80, _("Load saved map and discard dungeon?"), 0xFFBBBBBB, 1);
+        draw_centered(fb, w, h, 101, _("ENTER: LOAD MAP"), 0xFFFFFF44, 1);
+        draw_centered(fb, w, h, 117, _("ESC: CANCEL"), 0xFFBBBBBB, 1);
+        return;
+    }
     if (captive_disk_dialog.confirm_overwrite) {
         draw_rect(fb, w, h, 65, 65, 190, 65, 0xFF777777);
         draw_rect(fb, w, h, 67, 67, 186, 61, 0xFF181C24);
@@ -18264,6 +18347,7 @@ int main(int argc, char *argv[]) {
                  event.type == SDL_EVENT_WINDOW_MINIMIZED) && captive_disk_dialog.open) {
                 captive_disk_dialog.open = false;
                 captive_disk_dialog.confirm_overwrite = false;
+                captive_disk_dialog.confirm_map_recovery = false;
                 captive_disk_wheel_remainder = 0.0f;
                 gs.paused = gs.mode == STATE_PAUSE;
                 if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active)
@@ -18429,8 +18513,25 @@ int main(int argc, char *argv[]) {
             }
             if (captive_disk_dialog.open) {
                 bool confirm = false, cancel = false;
-                bool overwrite_approved = false;
-                if (captive_disk_dialog.confirm_overwrite) {
+                bool overwrite_approved = false, recovery_approved = false;
+                if (captive_disk_dialog.confirm_map_recovery) {
+                    if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+                        recovery_approved = event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER;
+                        cancel = event.key.key == SDLK_ESCAPE;
+                    } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+                        float x, y;
+                        if (event.button.button == SDL_BUTTON_RIGHT) cancel = true;
+                        else if (event.button.button == SDL_BUTTON_LEFT &&
+                                 window_to_canvas(&renderer, event.button.x, event.button.y,
+                                                  &x, &y) && x >= 37 && x < 283) {
+                            recovery_approved = y >= 96 && y < 112;
+                            cancel = y >= 112 && y < 135;
+                        }
+                    }
+                    if (cancel || recovery_approved) captive_disk_dialog.confirm_map_recovery = false;
+                    if (!recovery_approved) continue;
+                    confirm = true;
+                } else if (captive_disk_dialog.confirm_overwrite) {
                     if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                         overwrite_approved = event.key.key == SDLK_RETURN ||
                                              event.key.key == SDLK_KP_ENTER;
@@ -18498,6 +18599,15 @@ int main(int argc, char *argv[]) {
                     captive_disk_select_slot(captive_disk_dialog.slot);
                 if (confirm && !captive_disk_dialog.saving && !captive_disk_dialog.has_save)
                     confirm = false;
+                if (confirm && !captive_disk_dialog.saving && !recovery_approved) {
+                    char path[SAVE_DIRECTORY_MAX + 64];
+                    if (captive_disk_selected_path(path, sizeof(path)) &&
+                        captive_map_recovery_available(path)) {
+                        captive_disk_dialog.confirm_map_recovery = true;
+                        captive_disk_feedback();
+                        continue;
+                    }
+                }
                 if (confirm && captive_disk_dialog.saving && captive_disk_dialog.slot_exists &&
                     !overwrite_approved) {
                     captive_disk_dialog.confirm_overwrite = true;
@@ -18516,6 +18626,17 @@ int main(int argc, char *argv[]) {
                 if (cancel) continue;
                 captive_dialog_previous_slot = quicksave_slot;
                 quicksave_slot = captive_disk_dialog.slot;
+                if (recovery_approved) {
+                    char path[SAVE_DIRECTORY_MAX + 64];
+                    bool recovered = captive_disk_selected_path(path, sizeof(path)) &&
+                        captive_load_map_recovery(&gs, &creatures, &puzzles, path);
+                    captive_finish_dialog_io(recovered);
+                    if (recovered) {
+                        restore_loaded_game_presentation(&gs, &creatures, &puzzles, &automap_state);
+                        captive_show_notice(_("Saved map loaded. Dungeon progress discarded."), 0xFFFFFF44);
+                    } else captive_show_notice(_("Could not recover the saved map."), 0xFFFF4444);
+                    continue;
+                }
                 SDL_Event key = {0};
                 key.type = SDL_EVENT_KEY_DOWN;
                 key.key.key = captive_disk_dialog.saving ? SDLK_F5 : SDLK_F9;
