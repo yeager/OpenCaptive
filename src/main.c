@@ -3960,6 +3960,7 @@ static const char *pause_option_label(const GameState *gs, int row) {
             if (captive_can_recover_landing(gs))
                 return captive_isolated_orbit_available && captive_can_abandon_dungeon(gs)
                     ? _("RETURN TO ORBIT") : _("RETURN TO HOLOMAP");
+            if (captive_can_abandon_dungeon(gs)) return _("RETURN TO ORBIT");
             if (captive_can_abandon_to_map(gs)) return _("ABANDON TO HOLOMAP");
             return gs && gs->captive_gm_cx != 0u ? _("ABANDON LANDING") : _("ABANDON DUNGEON");
         default: return "";
@@ -6691,6 +6692,7 @@ static bool captive_native_route_check(GameState *gs,
                 captive_restore_landing_recovery(&check->game, &check->actors);
                 reserved_ok = captive_can_abandon_dungeon(&check->game) &&
                     captive_native_setup_route_valid(&check->game) &&
+                    strcmp(pause_option_label(&check->game, 3), _("RETURN TO ORBIT")) == 0 &&
                     captive_native_flight.active && captive_native_flight.route_index == 0u;
                 /* A valid orbit token alone cannot authorize abandoning a
                  * dungeon whose generator handoff fails validation. */

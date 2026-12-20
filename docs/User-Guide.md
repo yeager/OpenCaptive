@@ -212,6 +212,10 @@ The settings panel contains 24 configurable items with vertical scrolling:
 
 ## Controls
 
+When a verified orbit is available, the pause menu labels the action
+**RETURN TO ORBIT**. If only the holomap can be restored, it shows
+**ABANDON TO HOLOMAP**. Select the action twice to confirm.
+
 On Android and iOS, tap **PAUSE** in the upper-right corner of the native
 dungeon view to open the pause menu. Tap its save, load or resume rows to use
 them. Tap **DROIDS** to open the droid panel and **BACK** to return.
