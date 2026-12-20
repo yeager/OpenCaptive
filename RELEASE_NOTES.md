@@ -1,5 +1,25 @@
 # OpenCaptive Release Notes
 
+## v1.1.270 (2026-12-20)
+
+### Added
+
+- Show a prompt when an indexed iris blocks movement.
+
+### Changed
+
+- Refresh landing recovery as nearby passages change during live updates.
+- Exclude interior map headers from surface landing recovery.
+- Check return boundaries only when the initial position is at the boundary.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Some generated interior and return routes remain unverified.
+
 ## v1.1.269 (2026-12-20)
 
 ### Added
