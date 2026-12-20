@@ -3381,3 +3381,10 @@ before sending each movement input. The route-check fixture covers the search
 without changing the original marker. This search does not establish that a
 group will vacate a cell. Seed 7 still has no verified natural reentries in
 the ten marked routes tested.
+
+### Computer readouts after party reordering
+
+The native computer roster and droid detail page resolve numbered slots through
+the same party order as the inventory. The SDL flow check compares both pages
+after a slot swap with equivalent reordered droid records. This verifies the
+native display's consistency with the party controls.

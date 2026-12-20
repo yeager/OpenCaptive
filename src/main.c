@@ -12669,7 +12669,9 @@ static void captive_computer_render(const GameState *gs, uint32_t *fb, int w, in
         }
     } else if (captive_computer.page == 3u && captive_computer.droid_entry >= 1u &&
                captive_computer.droid_entry <= 4u && gs) {
-        const Droid *droid = &gs->droids[captive_computer.droid_entry - 1u];
+        int record = droid_ui_party_record(gs, (int)captive_computer.droid_entry - 1);
+        if (record < 0) return;
+        const Droid *droid = &gs->droids[record];
         snprintf(text, sizeof(text), _("Droid %u"), (unsigned)captive_computer.droid_entry);
         draw_simple_text(fb, w, h, 160, 44, text, 0xffcccc99u, 1);
         snprintf(text, sizeof(text), "%.*s", (int)sizeof(droid->name), droid->name);
@@ -12691,7 +12693,9 @@ static void captive_computer_render(const GameState *gs, uint32_t *fb, int w, in
     } else if (captive_computer.page == 4u) {
         draw_simple_text(fb, w, h, 160, 44, _("1-4 / arrows, Enter"), 0xffcccc99u, 1);
         for (int i = 0; gs && i < 4; ++i) {
-            const Droid *droid = &gs->droids[i];
+            int record = droid_ui_party_record(gs, i);
+            if (record < 0) continue;
+            const Droid *droid = &gs->droids[record];
             uint32_t color = captive_computer.selected_entry == i + 1
                 ? 0xffaaffbbu : 0xffffffffu;
             snprintf(text, sizeof(text), "%d HP %d/%d", i + 1, droid->hp, droid->hp_max);
@@ -12746,6 +12750,7 @@ static bool captive_check_computer_readouts(const GameState *gs) {
     CaptiveComputer saved = captive_computer;
     captive_computer = (CaptiveComputer){.panel = 1u, .page = 4u, .selected_entry = 1u};
     *probe = *gs;
+    for (unsigned i = 0u; i < 4u; ++i) probe->captive_party_order[i] = (uint8_t)i;
     bool ok = true;
     for (int i = 0; i < 4 && ok; ++i) {
         memset(before, 0, pixels * sizeof(*before));
@@ -12794,6 +12799,32 @@ static bool captive_check_computer_readouts(const GameState *gs) {
         size_t status = 128u * CAPTIVE_ORIGINAL_WIDTH;
         ok = ok && memcmp(before + status, after + status,
                           8u * CAPTIVE_ORIGINAL_WIDTH * sizeof(*before)) != 0;
+    }
+    if (ok) {
+        /* Reordering the party must keep both the roster and its detail
+         * page attached to the droid shown in the numbered slot. */
+        probe->droids[0].hp = 17;
+        probe->droids[2].hp = 83;
+        ok = droid_ui_swap_party_slots(probe, 0, 2);
+        for (unsigned page = 3u; ok && page <= 4u; ++page) {
+            captive_computer = (CaptiveComputer){.panel = 1u, .page = (uint8_t)page,
+                .droid_entry = 1u, .selected_entry = 1u};
+            memset(before, 0, pixels * sizeof(*before));
+            memset(after, 0, pixels * sizeof(*after));
+            captive_computer_render(probe, before, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+            Droid first = probe->droids[0];
+            probe->droids[0] = probe->droids[2];
+            probe->droids[2] = first;
+            probe->captive_party_order[0] = 0u;
+            probe->captive_party_order[2] = 2u;
+            captive_computer_render(probe, after, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+            ok = memcmp(before, after, pixels * sizeof(*before)) == 0;
+            first = probe->droids[0];
+            probe->droids[0] = probe->droids[2];
+            probe->droids[2] = first;
+            probe->captive_party_order[0] = 2u;
+            probe->captive_party_order[2] = 0u;
+        }
     }
     captive_computer = saved;
     free(probe); free(before); free(after);
