@@ -4,7 +4,8 @@ import argparse
 from pathlib import Path
 import subprocess
 
-from verify_captive_gm_map import original_map_bytes, unpack_lzexe
+from verify_captive_gm_map import (load_gm_image, original_map_bytes,
+                                   read_dos_executable, unpack_lzexe)
 
 
 def main():
@@ -20,8 +21,8 @@ def main():
     from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CX,
         UC_X86_REG_DX, UC_X86_REG_DI, UC_X86_REG_SI, UC_X86_REG_CS, UC_X86_REG_DS,
         UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_IP)
-    gm = unpack_lzexe(args.gm.read_bytes())
-    image = bytearray(unpack_lzexe(args.cappo.read_bytes()))
+    gm = load_gm_image(read_dos_executable(args.gm, "GM.EXE"))
+    image = bytearray(unpack_lzexe(read_dos_executable(args.cappo, "CAPPO.EXE")))
     if image[0x6284:0x6288] != bytes.fromhex("53518aeb") or \
        image[0x233f:0x2342] != bytes.fromhex("b83f0e"):
         raise ValueError("unexpected CAPPO helper")

@@ -4612,7 +4612,16 @@ the same handoff and uses normal movement and runtime ticks. The per-step
 save check pairs the final attempt's walk with its own save count. A failed
 set of attempts still reports a return failure.
 
-With the local placement continuation enabled, seeds 0–3 passed 34 of 40
-marked routes through interior and return checks. Six interior walks remain
-unverified. This audit establishes a walked route for each passing case,
-with the existing separate boundary recovery check.
+When a selected waypoint becomes unreachable after at least eight live
+steps, the audit can retain the current checkpoint if a return path exists.
+The live return walk and its save checks must still succeed. Seed 1, route 44
+exercises this case with a blocked passage after 18 steps.
+
+Seeds 0–3 passed 35 of 40 marked routes through interior and return checks.
+Five routes still begin at a sealed boundary. The optional
+`verify_captive_isolated_oracle.py --live-boundary` compares phase-three
+map movement and the entry boundary with local original executables.
+For seeds 0 and 3, routes 68, 108, 136 and 120, 130 respectively,
+the comparison matched 40,000 in-bounds directions and 20 boundary steps.
+All five initial boundaries were sealed in the static comparison. This
+does not establish that later live updates cannot open a passage.

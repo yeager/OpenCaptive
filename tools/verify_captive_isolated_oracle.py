@@ -19,15 +19,23 @@ def main():
     parser.add_argument("gm_exe", type=Path)
     parser.add_argument("cappo_exe", type=Path)
     parser.add_argument("step_helper", type=Path)
+    parser.add_argument("--live-boundary", action="store_true",
+                        help="compare phase-three maps and entry steps for isolated routes")
+    parser.add_argument("--route", type=int, action="append",
+                        help="select a route, repeat as needed")
+    parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
+    if not 0 <= args.seed <= 65535 or (args.route and any(
+            not 1 <= route <= 150 for route in args.route)):
+        parser.error("seed must be 0..65535 and routes must be 1..150")
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy",
                OPEN_CAPTIVE_LANDING_PARAMETERS="1")
     env.pop("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR", None)
     verifier = Path(__file__).with_name("verify_captive_landing_steps.py")
-    for route in (68, 88, 136, 140):
+    for route in args.route or (68, 88, 136, 140):
         run = subprocess.run(
             [str(args.game.resolve()), "--data", str(args.data.resolve()),
-             "--captive-route-index-check", str(route)],
+             "--captive-route-index-check", str(route), "--captive-audit-seed", str(args.seed)],
             env=env, text=True, capture_output=True, timeout=60, check=False)
         output = run.stdout + "\n" + run.stderr
         match = re.search(
@@ -36,20 +44,32 @@ def main():
         if not match or f"Native LAND entered point {route} " not in output:
             print(f"Route {route}: no authenticated native landing", file=sys.stderr)
             return 1
+        params = [str(int(word, 16)) for word in match.groups()]
+        if args.live_boundary:
+            params[2] = "0"
         check = subprocess.run(
             [sys.executable, str(verifier), str(args.gm_exe), str(args.cappo_exe),
-             str(args.step_helper.resolve()), "--all-cells", "--setup-connectivity",
-             *(str(int(word, 16)) for word in match.groups())],
+             str(args.step_helper.resolve()), "--all-cells",
+             "--live-interior" if args.live_boundary else "--setup-connectivity", *params],
             text=True, capture_output=True, timeout=120, check=False)
         if check.returncode:
             print(f"Route {route}: local oracle comparison failed", file=sys.stderr)
             return 1
         summary = [line for line in check.stdout.splitlines()
                    if line.startswith(("Map directions", "Static setup connectivity"))]
-        if len(summary) != 2:
+        if len(summary) != (1 if args.live_boundary else 2):
             print(f"Route {route}: incomplete oracle result", file=sys.stderr)
             return 1
         print(f"Route {route}: " + " | ".join(summary))
+        if args.live_boundary:
+            boundary = subprocess.run(
+                [sys.executable, str(verifier.with_name("verify_captive_boundary_steps.py")),
+                 str(args.gm_exe), str(args.cappo_exe), str(args.step_helper.resolve()), *params],
+                text=True, capture_output=True, timeout=120, check=False)
+            if boundary.returncode:
+                print(f"Route {route}: boundary comparison failed", file=sys.stderr)
+                return 1
+            print("  " + " | ".join(boundary.stdout.strip().splitlines()))
     return 0
 
 

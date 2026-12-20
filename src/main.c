@@ -9129,6 +9129,22 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
                 available = captive_check_replan(walk, moving, goal, path, &length, true) && length;
             }
             if (!ok || (!available && walk->party_y * MAP_WIDTH + walk->party_x != goal)) {
+                /* The chosen waypoint can become unreachable as groups move.
+                 * Preserve a sustained live walk when its current checkpoint
+                 * has a route to the return edge. The return walk still has
+                 * to succeed through the normal live tick bridge. */
+                if (ok && steps >= 8u && getenv("OPEN_CAPTIVE_VERIFY_RETURN_WALK")) {
+                    int return_path[MAP_WIDTH * MAP_HEIGHT];
+                    unsigned return_length = 0u;
+                    if (captive_check_replan(walk, moving, walk->captive_return_target,
+                                             return_path, &return_length, true)) {
+                        goal = walk->party_y * MAP_WIDTH + walk->party_x;
+                        if (chosen_goal) *chosen_goal = goal;
+                        printf("Native point %u interior checkpoint retained after %u steps\n",
+                               gs->captive_route_index, steps);
+                        break;
+                    }
+                }
                 if (getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT"))
                     fprintf(stderr, "Native interior replan unavailable at (%d,%d), "
                             "next=(%d,%d), waited=%u, ok=%u\n", walk->party_x,

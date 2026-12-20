@@ -18,6 +18,7 @@ class FlowEnvironmentTests(unittest.TestCase):
     def test_profiles_share_only_temporary_asset_cache(self):
         caches = set()
         profiles = set()
+        walked_routes = []
 
         def run(command, **kwargs):
             env = kwargs["env"]
@@ -31,9 +32,11 @@ class FlowEnvironmentTests(unittest.TestCase):
             profiles.add(profile)
             if any(str(arg).endswith("audit_captive_landings.py") for arg in command):
                 if "--check-every-step" in command:
+                    route = int(command[command.index("--route") + 1])
+                    walked_routes.append((int(command[command.index("--seed") + 1]), route))
                     report = dict.fromkeys(("continuous_setup_interior", "live_return",
                                             "interior_step_save_checks", "return_step_save_checks",
-                                            "save_load"), [17])
+                                            "save_load"), [route])
                     return subprocess.CompletedProcess(command, 0,
                         json.dumps({"seeds": [report]}))
                 routes = [1, 43, 108, 124, 136]
@@ -59,6 +62,7 @@ class FlowEnvironmentTests(unittest.TestCase):
                 self.assertEqual(MAIN(), 0)
         self.assertEqual(len(caches), 1)
         self.assertEqual(len(profiles), 4)
+        self.assertEqual(walked_routes, [(3, 17), (1, 44)])
         self.assertTrue(all(not path.exists() for path in caches | profiles))
 
 
