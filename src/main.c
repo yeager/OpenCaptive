@@ -2265,7 +2265,15 @@ static const char *captive_sealed_return_hint(GameState *gs, const CreatureList 
 static const char *captive_passage_hint(GameState *gs, const CreatureList *actors) {
     if (!gs || gs->mode != STATE_GAME || gs->paused) return NULL;
     if (captive_can_recover_landing(gs)) return captive_blocked_passage_notice(gs);
-    return captive_sealed_return_hint(gs, actors);
+    const char *edge_hint = captive_sealed_return_hint(gs, actors);
+    if (edge_hint) return edge_hint;
+    /* A live map update can also seal the party away from the return edge.
+     * Keep the available pause action visible in that situation. */
+    if (actors && gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+        gs->captive_gm_cx == 0u && gs->captive_route_index &&
+        !captive_native_landing_has_exit(gs, actors))
+        return captive_blocked_passage_notice(gs);
+    return NULL;
 }
 
 static void msg_push(const char *text, uint32_t color) {
@@ -5496,6 +5504,18 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
         if (last) {
             last->type = CELL_FLOOR; last->captive_code = 0x20u;
             sealed_hint_ok = sealed_hint_ok && !captive_sealed_return_hint(sealed, actors);
+        }
+        /* Away from the return coordinate, a sealed interior still exposes
+         * the verified pause recovery. Reopening a passage removes the hint. */
+        if (last) {
+            last->type = CELL_WALL; last->captive_code = 0u;
+            sealed->captive_return_target = (uint16_t)((sealed->party_x + 1) % MAP_WIDTH);
+            const char *hint = captive_passage_hint(sealed, actors);
+            sealed_hint_ok = sealed_hint_ok && hint &&
+                strcmp(hint, captive_blocked_passage_notice(sealed)) == 0 &&
+                captive_pause_can_leave_dungeon(sealed);
+            last->type = CELL_FLOOR; last->captive_code = 0x20u;
+            sealed_hint_ok = sealed_hint_ok && !captive_passage_hint(sealed, actors);
         }
         free(sealed);
     }

@@ -4548,3 +4548,10 @@ The interior selector zero has no surface landing header. Landing recovery
 therefore excludes it even if a similar marker appears at the zero-filled
 header position. The flow check uses the generated landing marker and tests
 recovery with and without an orbit token.
+
+### Sealed interior passages
+
+The dungeon view checks for an available adjacent passage after live map
+updates. When the party is sealed away from the return edge, the persistent
+hint identifies the available pause recovery. The hint clears when a passage
+opens. The flow check exercises both states on an isolated copy.
