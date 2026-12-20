@@ -30,6 +30,12 @@ class FlowEnvironmentTests(unittest.TestCase):
             caches.add(cache)
             profiles.add(profile)
             if any(str(arg).endswith("audit_captive_landings.py") for arg in command):
+                if "--check-every-step" in command:
+                    report = dict.fromkeys(("continuous_setup_interior", "live_return",
+                                            "interior_step_save_checks", "return_step_save_checks",
+                                            "save_load"), [17])
+                    return subprocess.CompletedProcess(command, 0,
+                        json.dumps({"seeds": [report]}))
                 routes = [1, 43, 108, 124, 136]
                 report = dict.fromkeys(("live_setup", "walking_checkpoints", "save_load",
                                         "boundary_recovery"), routes)

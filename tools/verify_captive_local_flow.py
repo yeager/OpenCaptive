@@ -63,6 +63,25 @@ def main():
         if not verified:
             print("Native landing route checkpoints were not verified")
             return 1
+        # This route exercises recovery after a placement pause during the
+        # return-path wait. Require saves along the actual walked path.
+        print("Checking live return recovery and per-step saves", flush=True)
+        command = [sys.executable, str(audit), str(executable), str(data),
+                   "--seed", "3", "--route", "17", "--check-interior", "--check-return",
+                   "--check-placement-recovery", "--check-every-step", "--json"]
+        try:
+            result = subprocess.run(command, env=audit_env, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, text=True,
+                                    timeout=args.timeout + 30, check=False)
+            report = json.loads(result.stdout)["seeds"][0]
+            verified = result.returncode == 0 and all(report.get(key) == [17] for key in (
+                "continuous_setup_interior", "live_return", "interior_step_save_checks",
+                "return_step_save_checks", "save_load"))
+        except (subprocess.TimeoutExpired, ValueError, KeyError, IndexError):
+            verified = False
+        if not verified:
+            print("Native return recovery checkpoints were not verified")
+            return 1
         for name, checks in (
             ("native flow", (("--captive-route-check", False),
                              ("--captive-flow-check", False))),

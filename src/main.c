@@ -9377,12 +9377,31 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         if (!ok && !save_failed && live && (walk->party_x != goal || walk->party_y != 0)) {
             ok = captive_check_replan(walk, moving, goal, path, &length, false) && length > 0u;
             unsigned waited_ticks = 0u;
-            while (!ok && waited_ticks < 256u &&
-                   captive_replay_setup_wait(walk, bridge, moving, 1u)) {
+            while (!ok && waited_ticks < 256u) {
+                if (!captive_replay_setup_wait(walk, bridge, moving, 1u)) {
+                    /* A placement pause can arise during the wait itself.
+                     * Try the same real inputs used for a blocked step. */
+                    bool recovered_step = captive_audit_recover_step(walk, moving, bridge, goal);
+                    bool recovered_adjustment = !recovered_step &&
+                        getenv("OPEN_CAPTIVE_VERIFY_PLACEMENT_RECOVERY") &&
+                        captive_audit_recover_adjustment(walk, moving, bridge, goal);
+                    if (recovered_step || recovered_adjustment) {
+                        if (recovered_step) { ++steps; ++return_recoveries; }
+                        else ++return_adjustments;
+                        if (every_step_save) {
+                            ok = captive_route_check_save_roundtrip(walk, moving, puzzles,
+                                                                   gs->captive_route_index);
+                            if (!ok) { save_failed = true; break; }
+                            if (recovered_step) ++return_saves;
+                        }
+                        ok = captive_check_replan(walk, moving, goal, path, &length, true);
+                    }
+                    break;
+                }
                 ++waited_ticks;
                 ok = captive_check_replan(walk, moving, goal, path, &length, false) && length > 0u;
             }
-            if (!ok)
+            if (!ok && !save_failed)
                 ok = captive_check_replan(walk, moving, goal, path, &length, true) && length > 0u;
             if (waited_ticks)
                 printf("Native point %u return path waited %u ticks, available=%u\n",

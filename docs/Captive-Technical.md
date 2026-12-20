@@ -4337,6 +4337,15 @@ The local flow verifier shares a temporary asset cache across its native,
 transit and navigation-reset profiles. Each profile still has separate saves.
 The temporary directory is removed when the verifier exits.
 
+### Return-path waits and placement recovery
+
+When a placement pause occurs during a live return-path wait, the audit now
+tries the existing guarded movement and pause-adjustment inputs before
+declaring the path unavailable. A recovered state must still replan to the
+original return goal. The local flow verifier checks seed 3, route 17, with
+save/load at each interior and return step. Other routes can still fail when
+the available inputs do not resolve a placement or a sealed boundary.
+
 With `--check-every-step --check-interior`, the landing audit also saves
 and reloads after each successful interior movement. The reported count must
 match the interior walk length. With `--check-return`, the audit also saves
