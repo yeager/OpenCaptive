@@ -51,10 +51,14 @@ Download from [GitHub Releases](https://github.com/yeager/OpenCaptive/releases):
 | Linux (Debian/Ubuntu) | `opencaptive_X.Y.Z_amd64.deb` |
 | Linux (Fedora/RHEL) | `opencaptive-X.Y.Z.x86_64.rpm` |
 | Linux (universal) | `opencaptive-x86_64.AppImage` |
+| Linux (tar archive) | `opencaptive-linux-x86_64.tar.gz` |
 | macOS (Apple Silicon) | `OpenCaptive-macos-arm64.dmg` |
 | Windows | `OpenCaptive-X.Y.Z-setup-x64.exe` |
-| Android | `opencaptive-arm64.apk` |
-| iOS | `opencaptive-arm64.ipa` |
+| Android | `OpenCaptive-android.apk` |
+| iOS | `OpenCaptive-ios-arm64.ipa` |
+
+The iOS archive is ad-hoc signed. Installation requires an appropriate
+sideloading and signing method for the device.
 
 ### Building from source
 
