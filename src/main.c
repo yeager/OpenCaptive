@@ -2371,6 +2371,14 @@ static const char *captive_passage_hint(GameState *gs, const CreatureList *actor
     const char *edge_hint = captive_sealed_return_hint(gs, actors);
     if (edge_hint) return edge_hint;
     if (captive_carving_command_ahead(gs)) return _("Enter: try opening return passage.");
+    /* An idle return edge cannot dispatch a reentry even when a nearby cell
+     * is walkable. Keep the existing pause recovery discoverable there. */
+    if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+        gs->captive_gm_cx == 0u && gs->captive_route_index &&
+        gs->party_y == 0 && gs->party_x == gs->captive_return_target &&
+        gs->captive_runtime.return_clock.phase == 0u &&
+        !gs->captive_runtime.special_counter && captive_pause_can_leave_dungeon(gs))
+        return _("Return inactive. Pause for options.");
     /* Even a two-cell component can strand the party away from the edge. */
     bool inactive_edge = false;
     if (actors) {
@@ -5954,6 +5962,15 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
         if (last) {
             last->type = CELL_FLOOR; last->captive_code = 0x20u;
             sealed_hint_ok = sealed_hint_ok && !captive_sealed_return_hint(sealed, actors);
+            sealed->captive_runtime.return_clock.phase = 0u;
+            const char *idle_hint = captive_passage_hint(sealed, actors);
+            sealed_hint_ok = sealed_hint_ok && idle_hint &&
+                strcmp(idle_hint, _("Return inactive. Pause for options.")) == 0;
+            uint64_t notice_until = captive_save_notice_until;
+            captive_save_notice_until = 0u;
+            sealed_hint_ok = sealed_hint_ok && captive_passage_pause_at(sealed, actors, 80, 188);
+            captive_save_notice_until = notice_until;
+            sealed->captive_runtime.return_clock.phase = 2u;
         }
         /* Away from the return coordinate, a sealed interior still exposes
          * the verified pause recovery. Reopening a passage removes the hint. */

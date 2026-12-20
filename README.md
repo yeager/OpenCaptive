@@ -89,6 +89,8 @@ Ground control buttons also repeat while held. A mouse movement button can
 be combined with keyboard turning, and a mouse turn button with keyboard movement.
 Landing and returning to navigation release held controls. Release movement
 keys before using them in the new view.
+At an inactive return edge, tap the on-screen notice or open Pause to see
+the available return options.
 
 Native dungeon movement replay dispatches recorded movement on the active tick
 clock. The left and right arrow keys strafe, while A/D and keypad 7/9 turn.
