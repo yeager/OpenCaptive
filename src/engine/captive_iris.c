@@ -207,26 +207,41 @@ bool captive_iris_press(MapCell *cell, unsigned corner) {
 }
 
 void captive_iris_apply_open(MapCell *cell, CaptiveStepRecords *records, uint16_t position) {
-    if (!cell || !records || !records->valid || !captive_iris_is_open(cell->type) ||
+    if (!cell || !records || !records->valid ||
+        (!captive_iris_is_open(cell->type) && !captive_iris_is_locked(cell->type)) ||
         (position & 255u) >= MAP_WIDTH || (position >> 8u) >= MAP_HEIGHT) return;
     uint8_t raw = (uint8_t)((cell->captive_code & 0x7fu) | (cell->flags & 0x80u));
-    if ((raw & 0x7fu) != 0x44u && (raw & 0x7fu) != 0x4cu) return;
+    uint8_t kind = raw & 0x7fu;
+    if (kind != 0x44u && kind != 0x4cu && kind != 0x54u && kind != 0x5cu) return;
     /* CAPPO 2316 searches the 50h bank from its highest address downward.
      * Native index zero corresponds to that first address. A matching
      * position or a full bank leaves the map unchanged. */
     int available = -1;
     for (unsigned i = 0u; i < 4u; ++i) {
         uint16_t at = records->code_50[i].position;
-        if (at == position) return;
+        if (at == position) {
+            /* CAPPO 74E4 updates an existing open-cell record on a redraw,
+             * including when the panel is pressed again to close it. Its
+             * matching lookup restores the bank's first address. */
+            if (kind & 0x10u) {
+                records->code_50[0].position = position;
+                records->code_50[0].flags ^= 0x10u;
+            }
+            return;
+        }
         if ((at & 0x8000u) && available < 0) available = (int)i;
     }
     if (available < 0) return;
+    if (kind & 0x10u) {
+        records->code_50[available] = (CaptiveStepRecord){position, 3u, raw & 15u};
+        return;
+    }
     records->code_50[available] = (CaptiveStepRecord){position, 0u, (uint8_t)((raw & 15u) | 0x10u)};
     cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) | ((raw | 0x10u) & 0x7fu));
 }
 
 static void iris_apply_live_open(GameState *gs, MapCell *cell, int x, int y, bool was_open) {
-    if (!gs->captive_runtime_active || was_open || !captive_iris_is_open(cell->type)) return;
+    if (!gs->captive_runtime_active || (!was_open && !captive_iris_is_open(cell->type))) return;
     uint8_t before = cell->captive_code;
     captive_iris_apply_open(cell, &gs->captive_step_records, (uint16_t)((y << 8) | x));
     if (before != cell->captive_code) gs->captive_runtime.map_carved = true;
@@ -247,7 +262,7 @@ bool captive_iris_press_at(GameState *gs, int x, int y, unsigned corner) {
     if (!cell) return false;
     bool was_open = captive_iris_is_open(cell->type);
     bool accepted = captive_iris_press(cell, corner);
-    iris_apply_live_open(gs, cell, x, y, was_open);
+    if (accepted) iris_apply_live_open(gs, cell, x, y, was_open);
     return accepted;
 }
 
@@ -257,6 +272,6 @@ bool captive_iris_press_code_at(GameState *gs, int x, int y, unsigned corner,
     if (!cell) return false;
     bool was_open = captive_iris_is_open(cell->type);
     bool accepted = captive_iris_press_code(cell, corner, sequence);
-    iris_apply_live_open(gs, cell, x, y, was_open);
+    if (accepted) iris_apply_live_open(gs, cell, x, y, was_open);
     return accepted;
 }

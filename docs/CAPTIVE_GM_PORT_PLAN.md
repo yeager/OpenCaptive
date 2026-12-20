@@ -3164,6 +3164,11 @@ separate continuation and are left unchanged.
 
 ### Iris position allocation
 
+Pressing an already open panel toggles the animation flag of its existing
+50h passage record, including when the panel is closed and reopened before
+the timer expires. The local CAPPO press comparison checks the map and both
+record banks for each open-panel follow-up.
+
 Opening an iris now preserves occupied 50h position records and uses the
 first available slot in CAPPO search order. A duplicate position or full
 bank leaves the map unchanged. The local iris verifier compares allocation

@@ -89,42 +89,46 @@ def main():
     # The native bank is ordered from the highest DOS address downward.
     bank_checks = 0
     position = (21 << 8) | 22
-    for free_mask in range(16):
-        for duplicate in range(-1, 4):
-            records = StepRecords()
-            ctypes.memset(ctypes.byref(records), 255, ctypes.sizeof(records))
-            records.valid = 1
-            for i in range(4):
-                entry = records.code_50[i]
-                entry.position = (0xFFFF if free_mask & (1 << i) else 0x100 + i)
-                entry.state = i + 1
-                entry.flags = 0x20 + i
-                if i == duplicate:
-                    entry.position = position
-                # The other bank must not prevent a 50h allocation.
-                records.code_1b[i].position = position if i == 0 else 0xFFFF
-            for bank, offset in ((records.code_1b, 0x5EA3), (records.code_50, 0x5EB3)):
+    for code in (0x44, 0x4c, 0x54, 0x5c):
+        for free_mask in range(16):
+            for duplicate in range(-1, 4):
+                records = StepRecords()
+                ctypes.memset(ctypes.byref(records), 255, ctypes.sizeof(records))
+                records.valid = 1
                 for i in range(4):
-                    cpu.mem_write(data + offset - i * 4, bytes(bank[i]))
-            cell = MapCell()
-            if not restore(ctypes.byref(cell), 0, True):
-                raise SystemExit("Native open iris rejected")
-            cell.captive_code = 0x44
-            cpu.mem_write(data + 0x5E95, position.to_bytes(2, "little"))
-            cpu.mem_write(map_address + 21 * 64 + 22, b"\x44")
-            cpu.mem_write(0x9FFFC, b"\x00\x70")
-            cpu.reg_write(UC_X86_REG_SP, 0xFFFC)
-            cpu.emu_start(0x174E4, 0x17000, count=500)
-            if cpu.reg_read(UC_X86_REG_IP) != 0x7000:
-                raise SystemExit("CAPPO iris allocation did not return")
-            apply_open(ctypes.byref(cell), ctypes.byref(records), position)
-            if cpu.mem_read(map_address + 21 * 64 + 22, 1)[0] != cell.captive_code:
-                raise SystemExit("Iris allocation map mismatch")
-            for bank, offset in ((records.code_1b, 0x5EA3), (records.code_50, 0x5EB3)):
-                for i in range(4):
-                    if bytes(cpu.mem_read(data + offset - i * 4, 4)) != bytes(bank[i]):
-                        raise SystemExit("Iris allocation bank mismatch")
-            bank_checks += 1
+                    entry = records.code_50[i]
+                    entry.position = (0xFFFF if free_mask & (1 << i) else 0x100 + i)
+                    entry.state = i + 1
+                    entry.flags = 0x20 + i
+                    if i == duplicate:
+                        entry.position = position
+                    # The other bank must not prevent a 50h allocation.
+                    records.code_1b[i].position = position if i == 0 else 0xFFFF
+                for bank, offset in ((records.code_1b, 0x5EA3), (records.code_50, 0x5EB3)):
+                    for i in range(4):
+                        cpu.mem_write(data + offset - i * 4, bytes(bank[i]))
+                cell = MapCell()
+                if not restore(ctypes.byref(cell), 0, True):
+                    raise SystemExit("Native open iris rejected")
+                cell.captive_code = code
+                cpu.mem_write(data + 0x5E95, position.to_bytes(2, "little"))
+                cpu.mem_write(map_address + 21 * 64 + 22, bytes([code]))
+                cpu.mem_write(0x9FFFC, b"\x00\x70")
+                cpu.reg_write(UC_X86_REG_SP, 0xFFFC)
+                cpu.emu_start(0x174E4, 0x17000, count=500)
+                if cpu.reg_read(UC_X86_REG_IP) != 0x7000:
+                    raise SystemExit("CAPPO iris allocation did not return")
+                apply_open(ctypes.byref(cell), ctypes.byref(records), position)
+                if cpu.mem_read(map_address + 21 * 64 + 22, 1)[0] != cell.captive_code:
+                    raise SystemExit("Iris allocation map mismatch")
+                for bank, offset in ((records.code_1b, 0x5EA3), (records.code_50, 0x5EB3)):
+                    for i in range(4):
+                            actual = bytes(cpu.mem_read(data + offset - i * 4, 4))
+                            if actual != bytes(bank[i]):
+                                raise SystemExit(f"Iris allocation bank mismatch: code={code:x} "
+                                                 f"free={free_mask} duplicate={duplicate} bank={offset:x} "
+                                                 f"slot={i} actual={actual.hex()} native={bytes(bank[i]).hex()}")
+                bank_checks += 1
     map_checks = 0
     corners = ((70, 80), (136, 80), (70, 145), (136, 145))
     compared = 0
@@ -193,6 +197,12 @@ def main():
                     open_word = word
                     for next_corner, (next_x, next_y) in enumerate(corners):
                         next_cell = MapCell.from_buffer_copy(cell)
+                        next_records = StepRecords.from_buffer_copy(records)
+                        for bank, offset in ((records.code_1b, 0x5ea3), (records.code_50, 0x5eb3)):
+                            for i in range(4):
+                                cpu.mem_write(data + offset - i * 4, bytes(bank[i]))
+                        cpu.mem_write(map_address + 21 * 64 + 22,
+                                      bytes([cell.captive_code | cell.flags]))
                         cpu.mem_write(record_address, open_word.to_bytes(2, "little"))
                         opened.clear()
                         for reg, value in ((UC_X86_REG_SP, 0xFFFC),
@@ -212,6 +222,15 @@ def main():
                             raise SystemExit(f"Open iris follow-up mismatch at index {index}, corner {next_corner}, "
                                 f"open_word={open_word:04x}, word={next_word:04x}, opened={bool(opened)}, "
                                 f"native_type={next_cell.type}, expected_type={next_expected.type}")
+                        apply_open(ctypes.byref(next_cell), ctypes.byref(next_records), (21 << 8) | 22)
+                        if cpu.mem_read(map_address + 21 * 64 + 22, 1)[0] != (next_cell.captive_code | next_cell.flags):
+                            raise SystemExit("Closed iris map mismatch")
+                        for bank, offset in ((next_records.code_1b, 0x5ea3), (next_records.code_50, 0x5eb3)):
+                            for i in range(4):
+                                actual = bytes(cpu.mem_read(data + offset - i * 4, 4))
+                                if actual != bytes(bank[i]):
+                                    raise SystemExit(f"Closed iris passage record mismatch: bank={offset:x} slot={i} "
+                                                     f"actual={actual.hex()} native={bytes(bank[i]).hex()}")
                         reopened_compared += 1
                     break
     print(f"Native iris press transitions compared={compared}, "

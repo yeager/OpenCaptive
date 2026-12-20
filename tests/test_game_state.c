@@ -412,6 +412,14 @@ static void test_first_base_iris_native_sequence(void) {
         captive_step_record_50_idle_tick(&gs->captive_step_records.code_50[0]);
     assert(!captive_step_record_blocks(iris->captive_code, 0x0403u,
                                        gs->captive_step_records.code_50));
+    CaptiveStepRecord *passage = &gs->captive_step_records.code_50[0];
+    uint8_t prior_state = passage->state;
+    assert(captive_iris_press_at(gs, 3, 4, sequence[0]));
+    assert(captive_iris_is_locked(iris->type) && iris->captive_code == 0x5cu);
+    assert(passage->state == prior_state && passage->flags == 0x0cu);
+    for (unsigned i = 0u; i < 4u; ++i)
+        assert(captive_iris_press_at(gs, 3, 4, sequence[i]));
+    assert(captive_iris_is_open(iris->type) && passage->flags == 0x1cu);
     free(gs);
 }
 
