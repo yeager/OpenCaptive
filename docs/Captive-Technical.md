@@ -4663,3 +4663,11 @@ walk requirement still fails for that route. No movement or return-clock
 phase is synthesized to make the interior check pass.
 The audit exercises both selections of the pause confirmation before
 checking the orbit state. The menu and audit share the confirmation handler.
+
+The interior audit now advances sealed return-edge entries for up to 4096
+native ticks before classifying them as sealed. It retains the waited state
+only after testing an actual adjacent move on a copy. Seed 2, route 100
+opens after eight ticks and passes the interior, return and per-step save
+checks. Five other entries in seeds 0–3 remained sealed for the tested
+interval. The JSON report records each wait, and the strict walk requirement
+continues to fail for entries without a verified step.

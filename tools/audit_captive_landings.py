@@ -253,6 +253,8 @@ def aggregate_report(summaries):
     comparisons = []
     for summary in summaries:
         reentry_phases.update(summary.get("walked_return_clock_phases", {}).values())
+        for wait in summary.get("sealed_waits", {}).values():
+            checks["sealed_wait_opened" if wait["moved"] else "sealed_wait_without_step"] += 1
         if "error" in summary:
             failures.append(f"seed {summary.get('seed')}: {summary['error']}")
         for reason, routes in summary.get("outcomes", {}).items():
@@ -390,6 +392,8 @@ def audit_seed(args, seed):
     return_walks = []
     direct_returns = []
     sealed_edge_recoveries = []
+    sealed_waits = {}
+    sealed_wait_save_checks = []
     boundary_recoveries = []
     reentry_checkpoints = []
     simulated_reentry_clocks = []
@@ -624,6 +628,15 @@ def audit_seed(args, seed):
                     boundaries.append(f"Route {index} {detail}")
             if f"Native point {index} sealed edge recovery verified" in lines:
                 sealed_edge_recoveries.append(index)
+            if args.check_interior:
+                for line in lines:
+                    match = re.fullmatch(
+                        rf"Native point {index} sealed wait: ticks=(\d+) passage=([01]) moved=([01]) result=(-?\d+)", line)
+                    if match:
+                        sealed_waits[index] = dict(zip(
+                            ("ticks", "passage", "moved", "result"), map(int, match.groups())))
+                    if line == f"Native point {index} sealed wait save verified":
+                        sealed_wait_save_checks.append(index)
             if args.check_saves and f"Native point {index} save/load round trip passed" in lines:
                 saves.append(index)
             if args.check_saves and f"Native point {index} flight checkpoint continuity verified" in lines:
@@ -727,6 +740,9 @@ def audit_seed(args, seed):
             elif run.returncode == 0:
                 reason = ("save/load not verified" if args.check_saves and index not in saves
                           else "passed")
+                if (reason == "passed" and args.check_saves and index in sealed_waits
+                        and sealed_waits[index]["moved"] and index not in sealed_wait_save_checks):
+                    reason = "sealed wait save not verified"
                 if reason == "passed" and args.check_saves and index not in flight_checkpoints:
                     reason = "flight checkpoint continuity not verified"
                 if args.check_setup:
@@ -837,6 +853,9 @@ def audit_seed(args, seed):
         continuous = set(setup_walks) & set(verified_handoffs) & set(interior_walks)
         continuous.difference_update(setup_recoveries, interior_recoveries, interior_adjustments)
         summary["continuous_setup_interior"] = sorted(continuous)
+    if args.check_interior:
+        summary["sealed_waits"] = sealed_waits
+        summary["sealed_wait_save_checks"] = sealed_wait_save_checks
     if args.explain_setup:
         summary["setup_waits"] = setup_waits
         summary["placement_contexts"] = placement_contexts

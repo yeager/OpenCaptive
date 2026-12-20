@@ -2247,6 +2247,7 @@ static const char *captive_movement_hint(const GameState *gs) {
 
 
 static bool captive_can_recover_landing(const GameState *gs);
+static bool captive_pause_can_leave_dungeon(const GameState *gs);
 static const char *captive_blocked_passage_notice(const GameState *gs);
 static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *actors);
 
@@ -2264,7 +2265,8 @@ static const char *captive_sealed_return_hint(GameState *gs, const CreatureList 
         return _("Return pending. Wait for transition.");
     if (phase >= 2u && phase <= 4u)
         return _("Face north and press Enter to return.");
-    return _("Return point sealed. Pause to leave.");
+    return captive_pause_can_leave_dungeon(gs) ? _("Passage sealed. Wait or tap to pause.")
+                                               : _("Passage sealed.");
 }
 
 /* Keep the recovery action visible after the temporary notice expires. */
@@ -5694,7 +5696,7 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
         }
         sealed_hint_ok = last && captive_sealed_return_hint(sealed, actors) &&
             strcmp(captive_sealed_return_hint(sealed, actors),
-                   _("Return point sealed. Pause to leave.")) == 0;
+                   _("Passage sealed. Wait or tap to pause.")) == 0;
         sealed->captive_runtime.return_clock.phase = 2u;
         sealed_hint_ok = sealed_hint_ok && captive_sealed_return_hint(sealed, actors) &&
             strcmp(captive_sealed_return_hint(sealed, actors),
@@ -6019,6 +6021,58 @@ static bool captive_replay_setup_wait(GameState *walk, CaptiveDungeonBridge *bri
         game_state_tick_move_cooldown(walk);
     }
     return true;
+}
+
+/* Wait on an isolated copy using the real scheduler. Commit only a state
+ * with a verified adjacent move, leaving the party at its entry position. */
+static bool captive_probe_sealed_entry_wait(GameState *source, CreatureList *actors) {
+    if (!source || !actors || !captive_runtime_module) return false;
+    size_t scratch = 0x0e3fu * 16u + 0xa16cu;
+    if (scratch >= captive_runtime_module_size) return false;
+    GameState *probe = malloc(sizeof(*probe));
+    CreatureList *moving = malloc(sizeof(*moving));
+    CaptiveDungeonBridge *bridge = calloc(1u, sizeof(*bridge));
+    if (!probe || !moving || !bridge) {
+        free(probe); free(moving); free(bridge);
+        return false;
+    }
+    *probe = *source;
+    *moving = *actors;
+    unsigned ticks = 0u;
+    bool opened = false, moved = false;
+    CaptiveDungeonBridgeResult result = CAPTIVE_BRIDGE_DONE;
+    for (; ticks < 4096u; ++ticks) {
+        CaptiveDungeonRuntimeStep event = {0};
+        uint16_t frame;
+        bool failed;
+        result = captive_native_transition_tick(probe, bridge, moving, &event,
+            captive_runtime_module[scratch], &frame, &failed);
+        if (result != CAPTIVE_BRIDGE_DONE) break;
+        captive_native_update_camera(probe, frame);
+        game_state_tick_move_cooldown(probe);
+        if (captive_native_landing_has_exit(probe, moving)) {
+            opened = true;
+            static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+            for (unsigned d = 0u; d < 4u && !moved; ++d) {
+                GameState *step = malloc(sizeof(*step));
+                if (!step) break;
+                *step = *probe;
+                moved = game_state_move_party(step, dx[d], dy[d]) &&
+                    (step->party_x != probe->party_x || step->party_y != probe->party_y);
+                free(step);
+            }
+            ++ticks;
+            break;
+        }
+    }
+    printf("Native point %u sealed wait: ticks=%u passage=%u moved=%u result=%d\n",
+           source->captive_route_index, ticks, (unsigned)opened, (unsigned)moved, (int)result);
+    if (moved) {
+        *source = *probe;
+        *actors = *moving;
+    }
+    free(probe); free(moving); free(bridge);
+    return moved;
 }
 
 /* Check the same wait used by the setup planner against individual native
@@ -6689,6 +6743,18 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     bool return_ok = true;
     bool check_interior = live_walk && getenv("OPEN_CAPTIVE_VERIFY_INTERIOR_WALK");
     bool check_return = live_walk && getenv("OPEN_CAPTIVE_VERIFY_RETURN_WALK");
+    if (ok && check_interior &&
+        walk->party_y == 0 && walk->party_x == walk->captive_return_target &&
+        game_state_captive_return_ready(walk) &&
+        !captive_native_landing_has_exit(walk, &creatures))
+    {
+        bool opened = captive_probe_sealed_entry_wait(walk, &creatures);
+        if (opened && getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR")) {
+            ok = captive_route_check_save_roundtrip(walk, &creatures, &puzzles,
+                                                    gs->captive_route_index);
+            if (ok) printf("Native point %u sealed wait save verified\n", gs->captive_route_index);
+        }
+    }
     if (ok && check_interior && check_return && walk->party_y == 0 &&
         walk->party_x == walk->captive_return_target &&
         game_state_captive_return_ready(walk) &&
