@@ -91,8 +91,11 @@ static void captive_view_window_hide_occluded(CaptiveViewWindow *window) {
 }
 
 void captive_view_window_build(const GameState *gs, CaptiveViewWindow *window) {
-    captive_view_window_build_at(gs, gs ? gs->party_x : -1,
-                                 gs ? gs->party_y : -1, window);
+    int x, y;
+    /* The default view follows the same return-preview camera as rendering
+     * and hit testing. Explicit callers can still select an origin with _at. */
+    captive_view_display_origin(gs, &x, &y);
+    captive_view_window_build_at(gs, x, y, window);
 }
 
 void captive_view_display_origin(const GameState *gs, int *x, int *y) {

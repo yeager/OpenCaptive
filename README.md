@@ -98,6 +98,9 @@ Landing and returning to navigation release held controls. Release movement
 keys before using them in the new view.
 Optional mouse look is active only in the focused dungeon. Opening a dialog,
 changing views or losing focus clears accumulated pointer motion.
+During a return preview, the dungeon view follows the temporary camera while
+the party remains at its saved position. Controls at the party position stay
+inactive while the camera is displaced.
 At an inactive return edge, tap the on-screen notice or open Pause to see
 the available return options.
 

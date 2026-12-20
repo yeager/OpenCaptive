@@ -14877,7 +14877,7 @@ static void captive_render_dungeon_view(const GameState *gs, const TextureAtlas 
     int camera_x, camera_y;
     captive_view_display_origin(gs, &camera_x, &camera_y);
     CaptiveViewWindow view;
-    captive_view_window_build_at(gs, camera_x, camera_y, &view);
+    captive_view_window_build(gs, &view);
     if (mode == CAPTIVE_RENDER_ORIGINAL)
         viewport_render_original_descriptors(&view, atlas, pixels,
             CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);

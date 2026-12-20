@@ -30,6 +30,7 @@ typedef struct {
 extern const CaptiveViewCellPosition captive_visible_cell_positions[
     CAPTIVE_VISIBLE_CELL_COUNT];
 
+/* Build the displayed view, including an active return-camera preview. */
 void captive_view_window_build(const GameState *gs, CaptiveViewWindow *window);
 /* Resolve the same temporary camera origin for rendering and hit testing. */
 void captive_view_display_origin(const GameState *gs, int *x, int *y);

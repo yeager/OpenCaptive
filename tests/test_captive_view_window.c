@@ -69,6 +69,11 @@ int main(void) {
     state.captive_runtime.return_position = (12u << 8u) | 11u;
     captive_view_display_origin(&state, &camera_x, &camera_y);
     assert(camera_x == 10 && camera_y == 12 && state.party_x == 10);
+    captive_view_window_build(&state, &window);
+    captive_view_window_build_at(&state, camera_x, camera_y, &expected);
+    assert(memcmp(&window, &expected, sizeof(window)) == 0);
+    captive_view_window_build_at(&state, state.party_x, state.party_y, &projected);
+    assert(memcmp(&window, &projected, sizeof(window)) != 0);
     state.captive_runtime.return_position = (10u << 8u) | 11u;
     captive_view_display_origin(&state, &camera_x, &camera_y);
     assert(camera_x == 10 && camera_y == 10);
