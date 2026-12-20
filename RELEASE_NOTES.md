@@ -1,5 +1,26 @@
 # OpenCaptive Release Notes
 
+## v1.1.291 (2026-12-20)
+
+### Added
+
+- Add dungeon probe-map controls and access to disk dialogs from computers.
+- Add clickable floor pickup and passage hints, and report natural return diagnostics.
+
+### Changed
+
+- Repeat held map panning and prioritize floor pickup over explicit return.
+- Compare reached setup handoffs with local CAPPO execution when requested.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Natural return from some generated dungeons remains unverified.
+- Original game media is excluded from release packages.
+
 ## v1.1.290 (2026-12-20)
 
 ### Added
