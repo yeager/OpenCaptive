@@ -3096,3 +3096,10 @@ guidance and does not change generated terrain or return dispatch.
 The fourth-tab selector also shows each droid's current and maximum health
 and energy. Selecting an entry highlights its readout. The native flow checks
 that changes to each value affect the corresponding rendered row.
+
+### Save dialog details
+
+The native disk dialog displays the mission and dungeon position or navigation
+view for the selected valid save, including saves without a thumbnail.
+The summary uses the same full payload validation as loading. Invalid saves
+remain marked as occupied for overwrite confirmation.

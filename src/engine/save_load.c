@@ -1043,7 +1043,8 @@ static bool read_creature_v5(FILE *f, Creature *c) {
     return true;
 }
 
-static bool validate_captive_save(const char *path, bool require_dungeon) {
+static bool validate_captive_save(const char *path, bool require_dungeon,
+                                  CaptiveSaveSummary *summary) {
     if (!path) return false;
     /* Use the same validation as Continue, including the complete payload.
      * A valid header alone can belong to a truncated or damaged save. */
@@ -1053,16 +1054,27 @@ static bool validate_captive_save(const char *path, bool require_dungeon) {
     PuzzleList puzzles = {0};
     bool valid = load_game(state, &creatures, &puzzles, path) &&
                  (!require_dungeon || state->num_levels > 0);
+    if (valid && summary) {
+        *summary = (CaptiveSaveSummary){
+            .mission = state->mission, .level = state->current_level,
+            .party_x = state->party_x, .party_y = state->party_y,
+            .mode = state->mode, .has_dungeon = state->num_levels > 0
+        };
+    }
     free(state);
     return valid;
 }
 
+bool save_game_captive_summary(const char *path, CaptiveSaveSummary *summary) {
+    return summary && validate_captive_save(path, false, summary);
+}
+
 bool save_game_is_captive(const char *path) {
-    return validate_captive_save(path, false);
+    return validate_captive_save(path, false, NULL);
 }
 
 bool save_game_is_captive_dungeon(const char *path) {
-    return validate_captive_save(path, true);
+    return validate_captive_save(path, true, NULL);
 }
 
 static bool write_puzzle_v5(FILE *f, const Puzzle *p) {

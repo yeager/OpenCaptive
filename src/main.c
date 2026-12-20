@@ -2194,6 +2194,7 @@ static void captive_stop_runtime_at(uint16_t position) {
 static struct {
     bool open, saving, has_thumbnail, has_save, slot_exists, confirm_overwrite;
     bool occupied[11];
+    CaptiveSaveSummary summary;
     int slot;
     uint32_t thumbnail[SAVE_THUMB_PIXELS];
     uint32_t background[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
@@ -11670,7 +11671,7 @@ static void captive_disk_select_slot(int slot) {
     if (slot >= 0) snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", slot);
     else snprintf(leaf, sizeof(leaf), "opencaptive.sav");
     if (save_path_for_read(app_save_directory, leaf, path, sizeof(path))) {
-        captive_disk_dialog.has_save = save_game_is_captive(path);
+        captive_disk_dialog.has_save = save_game_captive_summary(path, &captive_disk_dialog.summary);
         captive_disk_dialog.has_thumbnail = captive_disk_dialog.has_save &&
             save_read_thumbnail(path, captive_disk_dialog.thumbnail);
     }
@@ -11726,6 +11727,21 @@ static void captive_disk_dialog_render(uint32_t *fb, int w, int h) {
                          slot == captive_disk_dialog.slot ? 0xFFFFFF44 : 0xFFBBBBBB, 1);
         if (captive_disk_dialog.occupied[i])
             draw_simple_text(fb, w, h, 133, 35 + i * 12, "X", 0xFF88CC99u, 1);
+    }
+    if (captive_disk_dialog.has_save) {
+        const CaptiveSaveSummary *summary = &captive_disk_dialog.summary;
+        char detail[40];
+        snprintf(detail, sizeof(detail), _("Mission %d"), summary->mission);
+        draw_simple_text(fb, w, h, 169, 34, detail, 0xFFFFFF44, 1);
+        if (summary->has_dungeon)
+            snprintf(detail, sizeof(detail), _("Level %d (%d,%d)"),
+                     summary->level + 1, summary->party_x, summary->party_y);
+        else if (summary->mode == STATE_ORBIT)
+            snprintf(detail, sizeof(detail), "%s", _("Orbit"));
+        else if (summary->mode == STATE_SPACE_FLIGHT)
+            snprintf(detail, sizeof(detail), "%s", _("Space flight"));
+        else snprintf(detail, sizeof(detail), "%s", _("Holomap"));
+        draw_simple_text(fb, w, h, 169, 44, detail, 0xFFBBBBBB, 1);
     }
     if (captive_disk_dialog.has_thumbnail) {
         for (int y = 0; y < SAVE_THUMB_H; ++y)

@@ -13,6 +13,16 @@ bool save_game_with_thumbnail(const GameState *gs, const CreatureList *creatures
                               const uint32_t *framebuffer, int width, int height);
 bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                const char *path);
+typedef struct {
+    int mission, level, party_x, party_y;
+    GameStateMode mode;
+    bool has_dungeon;
+} CaptiveSaveSummary;
+
+/* Read metadata only after validating the complete save. The output is
+ * unchanged when validation fails. */
+bool save_game_captive_summary(const char *path, CaptiveSaveSummary *summary);
+
 /* Validate a complete Captive save, including navigation checkpoints. */
 bool save_game_is_captive(const char *path);
 /* Validate a complete save containing a dungeon. */

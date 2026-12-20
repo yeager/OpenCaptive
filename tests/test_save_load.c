@@ -139,6 +139,14 @@ static void test_damaged_optional_preview(void) {
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.gold == 42 && loaded.mode == STATE_HOLAMAP);
     assert(save_game_is_captive(save_path));
+    CaptiveSaveSummary summary = {0};
+    assert(save_game_captive_summary(save_path, &summary));
+    assert(summary.mission == saved.mission && summary.mode == STATE_HOLAMAP &&
+           !summary.has_dungeon);
+    CaptiveSaveSummary unchanged = summary;
+    assert(!save_game_captive_summary("missing-save-for-summary-test", &summary));
+    assert(summary.mission == unchanged.mission && summary.mode == unchanged.mode &&
+           summary.has_dungeon == unchanged.has_dungeon);
     f = fopen(save_path, "rb");
     assert(f && fseek(f, 0, SEEK_END) == 0);
     long original_size = ftell(f);
@@ -313,6 +321,11 @@ static void test_save_preserves_other_writers_temporary_file(void) {
     assert(remove(busy) == 0);
     assert(save_game(&state, &creatures, &puzzles, save_path));
     assert(save_game_is_captive_dungeon(save_path));
+    CaptiveSaveSummary summary = {0};
+    assert(save_game_captive_summary(save_path, &summary));
+    assert(summary.has_dungeon && summary.mission == state.mission &&
+           summary.level == state.current_level && summary.party_x == state.party_x &&
+           summary.party_y == state.party_y);
     for (unsigned i = 0; i < 128u; ++i) {
         if (i == 127u) continue;
         snprintf(busy, sizeof(busy), "%s.tmp.%u", save_path, i);
