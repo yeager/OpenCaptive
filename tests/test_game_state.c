@@ -1164,11 +1164,11 @@ static void test_native_ticks_use_active_play_time(void) {
     game_state_update_native_ticks(&gs, &clock, 16017);
     assert(gs.tick == 62u && clock.tick_millis == 40u);
     game_state_update_native_ticks(&gs, &clock, 20000);
-    assert(gs.tick == 70u);
+    assert(gs.tick == 70u && clock.tick_millis == 40u);
     game_state_update_native_ticks(&gs, &clock, 1);
-    assert(gs.tick == 70u && clock.tick_millis == 80u);
+    assert(gs.tick == 70u && clock.tick_millis == 40u);
     game_state_update_native_ticks(&gs, &clock, 17u);
-    assert(gs.tick == 71u && clock.tick_millis == 40u);
+    assert(gs.tick == 71u && clock.tick_millis == 0u);
     /* A restored dungeon starts a fresh host clock with its saved fraction. */
     gs.captive_runtime_active = 1u;
     gs.captive_runtime.tick_fraction = 940u;
@@ -1177,6 +1177,16 @@ static void test_native_ticks_use_active_play_time(void) {
     assert(gs.tick == 71u && clock.tick_millis == 940u);
     game_state_update_native_ticks(&gs, &clock, 101u);
     assert(gs.tick == 72u && gs.captive_runtime.tick_fraction == 0u);
+    /* A delayed frame cannot run nine ticks, even with a nearly full
+     * restored fraction. The fraction survives the bounded advance. */
+    gs.captive_runtime.tick_fraction = 999u;
+    clock = (GameNativeTickClock){0};
+    game_state_update_native_ticks(&gs, &clock, 200u);
+    game_state_update_native_ticks(&gs, &clock, 334u);
+    assert(gs.tick == 80u && clock.tick_millis == 999u &&
+           gs.captive_runtime.tick_fraction == 999u);
+    game_state_update_native_ticks(&gs, &clock, 335u);
+    assert(gs.tick == 81u && gs.captive_runtime.tick_fraction == 59u);
 }
 
 static void test_native_move_cooldown_uses_host_clock(void) {

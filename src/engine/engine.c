@@ -917,7 +917,11 @@ void game_state_update_native_ticks(GameState *gs, GameNativeTickClock *clock,
     clock->last_update_ms = now_ms;
     /* A suspended host must not advance the dungeon by minutes on resume. */
     if (elapsed > 134u) elapsed = 134u;
-    uint32_t ticks = clock->tick_millis + (uint32_t)elapsed * 60u;
+    uint32_t advance = (uint32_t)elapsed * 60u;
+    /* A 134 ms host interval exceeds eight 60 Hz ticks slightly. Keep
+     * the prior fractional tick without allowing a ninth world tick. */
+    if (advance > 8000u) advance = 8000u;
+    uint32_t ticks = clock->tick_millis + advance;
     gs->tick += ticks / 1000u;
     clock->tick_millis = ticks % 1000u;
     if (gs->captive_runtime_active)

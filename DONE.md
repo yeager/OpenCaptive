@@ -5613,3 +5613,7 @@ action.
 Repeated passage commands now leave an active transition intact. The native
 carving check exercises keyboard retries in phases 1–3 and verifies the clock
 and target remain unchanged. A new command remains available in phases 0 and 4.
+
+Native world updates now enforce the eight-tick limit even when a delayed
+frame arrives with a nearly full fractional tick. The clock test checks that
+the saved fraction is retained and advances correctly on the following frame.
