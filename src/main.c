@@ -2353,7 +2353,8 @@ static bool captive_carving_command_ahead(const GameState *gs) {
     uint16_t position;
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->mode != STATE_GAME || gs->paused ||
         !gs->captive_runtime_active || gs->captive_gm_cx != 0u ||
-        gs->captive_runtime.return_clock.phase != 0u || gs->num_levels != 1 ||
+        (gs->captive_runtime.return_clock.phase != 0u &&
+         gs->captive_runtime.return_clock.phase != 4u) || gs->num_levels != 1 ||
         gs->current_level != 0 || !captive_navigation_return_target(gs->party_x,
             gs->party_y, (unsigned)gs->party_dir, &position)) return false;
     return (gs->levels[0].cells[position >> 8u][position & 255u].captive_code & 0x7eu) == 0x28u;
@@ -2550,6 +2551,20 @@ static bool captive_native_carving_path_valid(const GameState *gs,
         captive_runtime_module + tail, directions, bridge->work.b, special);
 }
 
+/* The bridge can be cold after loading or when an audit enters a dungeon
+ * directly. Preparing its deterministic workspace must not advance the game. */
+static bool captive_prepare_carving_bridge(const GameState *gs, CaptiveDungeonBridge *bridge) {
+    if (!gs || !bridge) return false;
+    uint16_t params[] = {gs->captive_gm_ax, gs->captive_gm_bx,
+                         gs->captive_gm_cx, gs->captive_gm_dx};
+    if (!bridge->initialized || memcmp(params, bridge->params, sizeof(params))) {
+        captive_gm_generate(&bridge->work, params[0], params[1], params[2], params[3]);
+        memcpy(bridge->params, params, sizeof(params));
+        bridge->initialized = true;
+    }
+    return true;
+}
+
 static bool captive_native_start_checked_carving(GameState *gs, int x, int y,
                                                   CaptiveDungeonBridge **bridge_ptr) {
     if (!gs || !bridge_ptr) return false;
@@ -2559,13 +2574,7 @@ static bool captive_native_start_checked_carving(GameState *gs, int x, int y,
     if (!captive_native_start_carving(gs, x, y)) return false;
     if (!*bridge_ptr) *bridge_ptr = calloc(1u, sizeof(**bridge_ptr));
     CaptiveDungeonBridge *bridge = *bridge_ptr;
-    uint16_t params[] = {gs->captive_gm_ax, gs->captive_gm_bx,
-                         gs->captive_gm_cx, gs->captive_gm_dx};
-    if (bridge && (!bridge->initialized || memcmp(params, bridge->params, sizeof(params)))) {
-        captive_gm_generate(&bridge->work, params[0], params[1], params[2], params[3]);
-        memcpy(bridge->params, params, sizeof(params));
-        bridge->initialized = true;
-    }
+    (void)captive_prepare_carving_bridge(gs, bridge);
     if (!captive_native_carving_path_valid(gs, bridge)) {
         gs->captive_runtime.return_clock = clock;
         gs->captive_runtime.return_position = position;
@@ -8510,7 +8519,10 @@ static bool captive_check_native_carving(const GameState *gs,
                 /* CAPPO 711E gates on setup phase and command, independently
                  * of the previous return animation phase. Exercise reentry. */
                 probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){4u, 196u};
+                if (!captive_carving_command_ahead(probe)) continue;
+                probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){1u, 100u};
                 if (captive_carving_command_ahead(probe)) continue;
+                probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){4u, 196u};
                 probe->captive_runtime.camera_preview = true;
                 probe->captive_runtime.camera_preview_direction = (uint8_t)d;
                 if (!captive_native_start_carving(probe, 0x52, 0x5d) ||
@@ -8532,14 +8544,18 @@ static bool captive_check_native_carving(const GameState *gs,
                 CaptiveDungeonBridge *entry_bridge = calloc(1u, sizeof(*entry_bridge));
                 if (!entry_bridge) ok = false;
                 else {
-                    captive_gm_generate(&entry_bridge->work, probe->captive_gm_ax,
-                        probe->captive_gm_bx, probe->captive_gm_cx, probe->captive_gm_dx);
-                    entry_bridge->initialized = true;
-                    entry_bridge->params[0] = probe->captive_gm_ax;
-                    entry_bridge->params[1] = probe->captive_gm_bx;
-                    entry_bridge->params[2] = probe->captive_gm_cx;
-                    entry_bridge->params[3] = probe->captive_gm_dx;
-                    ok = captive_native_carving_path_valid(probe, entry_bridge);
+                    ok = captive_prepare_carving_bridge(probe, entry_bridge) &&
+                        captive_native_carving_path_valid(probe, entry_bridge);
+                    if (ok) {
+                        CaptiveDungeonBridge *cached = malloc(sizeof(*cached));
+                        if (!cached) ok = false;
+                        else {
+                            *cached = *entry_bridge;
+                            ok = captive_prepare_carving_bridge(probe, entry_bridge) &&
+                                memcmp(cached, entry_bridge, sizeof(*cached)) == 0;
+                            free(cached);
+                        }
+                    }
                     if (ok) {
                         GameState *played = malloc(sizeof(*played));
                         ReplayInput input = {0};
@@ -9808,8 +9824,8 @@ static bool captive_check_interior_walk(const GameState *gs, const CreatureList 
  * optional in the route audit because opening a passage changes the map. */
 static bool captive_audit_start_adjacent_carving(GameState *walk,
     CaptiveDungeonBridge *bridge) {
-    if (!walk || !bridge ||
-        !bridge->initialized || walk->captive_runtime.return_clock.phase != 0u)
+    if (!walk || !bridge || (walk->captive_runtime.return_clock.phase != 0u &&
+        walk->captive_runtime.return_clock.phase != 4u))
         return false;
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     GameState *probe = malloc(sizeof(*probe));
@@ -9823,6 +9839,7 @@ static bool captive_audit_start_adjacent_carving(GameState *walk,
         *probe = *walk;
         probe->party_dir = (Direction)d;
         if (!captive_native_start_carving(probe, 0x52, 0x5d) ||
+            !captive_prepare_carving_bridge(probe, bridge) ||
             !captive_native_carving_path_valid(probe, bridge)) continue;
         SDL_Event input = {0};
         input.type = SDL_EVENT_KEY_DOWN;
@@ -10202,10 +10219,19 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     }
     unsigned return_recoveries = 0u, return_adjustments = 0u;
     unsigned return_attempts = 0u;
-    if (ok && live)
-        (void)captive_audit_start_adjacent_carving(walk, bridge);
     while (ok && length && return_attempts++ < MAP_WIDTH * MAP_HEIGHT) {
-        if (live) (void)captive_audit_start_adjacent_carving(walk, bridge);
+        if (live && captive_audit_start_adjacent_carving(walk, bridge)) {
+            /* The command changes terrain on later ticks. Walking the old
+             * path before those ticks would diverge from the live game. */
+            ok = captive_audit_finish_carving(walk, bridge, moving);
+            if (!ok) break;
+            ok = captive_check_replan(walk, moving, goal, path, &length, true);
+            for (unsigned waited_ticks = 0u; !ok && waited_ticks < wait_limit; ++waited_ticks) {
+                if (!captive_replay_setup_wait(walk, bridge, moving, 1u)) break;
+                ok = captive_check_replan(walk, moving, goal, path, &length, true);
+            }
+            if (!ok || !length) break;
+        }
         int pos = path[--length];
         if (getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT"))
             fprintf(stderr, "Return step (%d,%d) -> (%d,%d) origin_flags=%u target_flags=%u underlay=%u\n",

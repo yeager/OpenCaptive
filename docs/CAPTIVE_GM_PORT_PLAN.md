@@ -3317,3 +3317,15 @@ automatic dispatcher after the clock becomes dispatchable. A pending edge or
 an independently simulated clock cannot satisfy natural reentry. A reachable
 edge with a dispatchable clock does not require an additional carving detour.
 The sampled routes still fail strict natural reentry, including seed 7 route 24.
+
+### Return command after a camera preview
+
+The passage hint now remains available in return-clock phase 4, when a
+camera preview may still be active. Starting a new checked passage clears
+that preview. The local carving check exercises this state and verifies that
+the hint is suppressed during the entry countdown.
+
+The return walk audit prepares a cold generator workspace before checking a
+passage command. After an accepted command it advances the animation and
+replans from the changed terrain before taking another step. Seed 7 route 24
+still has no verified continuous return.
