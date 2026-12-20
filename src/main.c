@@ -6104,7 +6104,7 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
 /* Exercise the same automatic dispatcher used in play on the walked
  * checkpoint. Keep the original walk available for recovery checks. */
 static bool captive_check_walked_auto_edge(const GameState *walk,
-    const CreatureList *actors, const PuzzleList *level_puzzles) {
+    const CreatureList *actors, const PuzzleList *level_puzzles, bool require_reentry) {
     GameState *probe = malloc(sizeof(*probe));
     CreatureList *moving = malloc(sizeof(*moving));
     PuzzleList *local_puzzles = malloc(sizeof(*local_puzzles));
@@ -6137,6 +6137,7 @@ static bool captive_check_walked_auto_edge(const GameState *walk,
                                                probe->captive_route_index);
     else if (ok && !counter)
         ok = phase <= 1u && probe->captive_runtime.navigation_dirty == 0u;
+    if (require_reentry && !reentered) ok = false;
     if (ok)
         printf("Native point %u automatic edge dispatch: phase=%u reentered=%u\n",
                walk->captive_route_index, phase, (unsigned)reentered);
@@ -8470,6 +8471,8 @@ static bool captive_route_check_orbit_roundtrip(GameState *orbit) {
  * The diagnostic uses a copy so it cannot change the route's saved state. */
 static bool captive_audit_start_adjacent_carving(GameState *walk,
     CaptiveDungeonBridge *bridge);
+static bool captive_audit_finish_carving(GameState *walk, CaptiveDungeonBridge *bridge,
+                                         CreatureList *actors);
 
 /* Exercise carving on a copy of the generated map, including save/resume. */
 static bool captive_check_native_carving(const GameState *gs,
@@ -9725,6 +9728,18 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
         }
         --length;
         ++steps;
+        /* During a natural round trip the player may encounter the return
+         * command before reaching the interior waypoint. Exercise it here,
+         * while it is actually reachable, and let its live animation finish. */
+        if (allow_wait && getenv("OPEN_CAPTIVE_VERIFY_NATURAL_REENTRY") &&
+            captive_audit_start_adjacent_carving(walk, bridge)) {
+            if (!captive_audit_finish_carving(walk, bridge, moving)) {
+                ok = false;
+                break;
+            }
+            ok = captive_check_replan(walk, moving, goal, path, &length, true);
+            if (!ok) break;
+        }
         if (every_step_save) {
             if (!captive_route_check_save_roundtrip(walk, moving, level_puzzles,
                                                     gs->captive_route_index)) {
@@ -10068,17 +10083,16 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         free(generated);
     }
     *walk = *gs;
-    bool natural_detour_failed = false;
-    if (live && getenv("OPEN_CAPTIVE_VERIFY_NATURAL_REENTRY")) {
-        ok = captive_audit_carving_detour(walk, moving, bridge, goal);
-        if (ok) {
+    /* A dispatchable clock and a reachable edge need no carving detour.
+     * An idle clock still needs a real trigger before reentry. */
+    if (live && getenv("OPEN_CAPTIVE_VERIFY_NATURAL_REENTRY") &&
+        (!ok || walk->captive_runtime.return_clock.phase == 0u)) {
+        bool carved = captive_audit_carving_detour(walk, moving, bridge, goal);
+        if (carved) {
             start = walk->party_y * MAP_WIDTH + walk->party_x;
             ok = captive_check_replan(walk, moving, goal, path, &length, true);
-        } else {
-            natural_detour_failed = true;
+        } else if (!ok) {
             length = 0u;
-            printf("Native point %u no reachable checked return carving found\n",
-                   walk->captive_route_index);
         }
     }
     unsigned steps = live ? 0u : length;
@@ -10094,7 +10108,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     /* A live interior walk can end while the return corridor is temporarily
      * closed. Apply the same bounded wait used for a blocked step before
      * declaring the initial return path unavailable. */
-    if (!ok && live && !natural_detour_failed) {
+    if (!ok && live) {
         unsigned waited_ticks = 0u;
         while (!ok && waited_ticks < wait_limit &&
                captive_replay_setup_wait(walk, bridge, moving, 1u)) {
@@ -10262,7 +10276,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     }
     if (length || return_attempts >= MAP_WIDTH * MAP_HEIGHT) ok = false;
     if (ok && live)
-        ok = captive_check_walked_auto_edge(walk, moving, puzzles);
+        ok = captive_check_walked_auto_edge(walk, moving, puzzles, false);
     if (ok && live && getenv("OPEN_CAPTIVE_VERIFY_NATURAL_REENTRY")) {
         /* Let the actual transition advance before marking the edge.
          * Never manufacture a dispatchable clock for this audit. */
@@ -10272,6 +10286,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
             ++ticks;
         ok = walk->captive_runtime.return_clock.phase >= 2u &&
              walk->captive_runtime.return_clock.phase <= 4u;
+        if (ok) ok = captive_check_walked_auto_edge(walk, moving, puzzles, true);
         printf("Native point %u natural return clock: phase=%u waited=%u\n",
                walk->captive_route_index,
                (unsigned)walk->captive_runtime.return_clock.phase, ticks);

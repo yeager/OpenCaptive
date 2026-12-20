@@ -3308,3 +3308,12 @@ covered separately by the live flow audit.
 The local chain comparison passed 32 varied parameter sets, including a
 nonzero initial return clock. This confirms the small return-edge components
 also occur after the original setup handoff for the tested parameters.
+
+### Natural return audit
+
+The strict audit now tries a reachable carving command during the interior
+walk, and advances its animation through live ticks. It also checks the actual
+automatic dispatcher after the clock becomes dispatchable. A pending edge or
+an independently simulated clock cannot satisfy natural reentry. A reachable
+edge with a dispatchable clock does not require an additional carving detour.
+The sampled routes still fail strict natural reentry, including seed 7 route 24.
