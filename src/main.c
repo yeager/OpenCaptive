@@ -11473,8 +11473,16 @@ static void captive_computer_render(const GameState *gs, uint32_t *fb, int w, in
         draw_rect(fb, w, h, 76, 149, 55, 8, 0xff245037u);
         draw_simple_text(fb, w, h, 82, 149, _("BACK"), 0xffaaffbbu, 1);
     } else if (captive_computer.page == 4u) {
-        draw_simple_text(fb, w, h, 160, 44, _("Select droid"), 0xffcccc99u, 1);
-        draw_simple_text(fb, w, h, 160, 54, _("Open with 1-4 or left/right"), 0xffcccc99u, 1);
+        draw_simple_text(fb, w, h, 160, 44, _("Select 1-4 or left/right"), 0xffcccc99u, 1);
+        for (int i = 0; gs && i < 4; ++i) {
+            const Droid *droid = &gs->droids[i];
+            uint32_t color = captive_computer.selected_entry == i + 1
+                ? 0xffaaffbbu : 0xffffffffu;
+            snprintf(text, sizeof(text), "%d HP %d/%d", i + 1, droid->hp, droid->hp_max);
+            draw_simple_text(fb, w, h, 160, 58 + 15 * i, text, color, 1);
+            snprintf(text, sizeof(text), _("Energy %d/%d"), droid->energy, droid->energy_max);
+            draw_simple_text(fb, w, h, 166, 65 + 15 * i, text, color, 1);
+        }
         for (int i = 0; i < 4; ++i) {
             int x = 68 + 19 * i;
             draw_rect(fb, w, h, x, 124, 18, 10,
@@ -11489,6 +11497,50 @@ static void captive_computer_render(const GameState *gs, uint32_t *fb, int w, in
             draw_simple_text(fb, w, h, 82, 149, _("BACK"), 0xffaaffbbu, 1);
         }
     }
+}
+
+/* Check that each live droid readout updates independently in the selector. */
+static bool captive_check_computer_readouts(const GameState *gs) {
+    if (!gs) return false;
+    GameState *probe = malloc(sizeof(*probe));
+    size_t pixels = CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT;
+    uint32_t *before = calloc(pixels, sizeof(*before));
+    uint32_t *after = calloc(pixels, sizeof(*after));
+    if (!probe || !before || !after) {
+        free(probe); free(before); free(after);
+        return false;
+    }
+    CaptiveComputer saved = captive_computer;
+    captive_computer = (CaptiveComputer){.panel = 1u, .page = 4u, .selected_entry = 1u};
+    *probe = *gs;
+    bool ok = true;
+    for (int i = 0; i < 4 && ok; ++i) {
+        memset(before, 0, pixels * sizeof(*before));
+        memset(after, 0, pixels * sizeof(*after));
+        probe->droids[i].hp = 1;
+        captive_computer_render(probe, before, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+        probe->droids[i].hp = 2;
+        captive_computer_render(probe, after, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+        size_t row = (size_t)(58 + 15 * i) * CAPTIVE_ORIGINAL_WIDTH;
+        size_t end = row + 7u * CAPTIVE_ORIGINAL_WIDTH;
+        ok = memcmp(before, after, row * sizeof(*before)) == 0 &&
+             memcmp(before + row, after + row, (end - row) * sizeof(*before)) != 0 &&
+             memcmp(before + end, after + end, (pixels - end) * sizeof(*before)) == 0;
+        memset(before, 0, pixels * sizeof(*before));
+        memset(after, 0, pixels * sizeof(*after));
+        probe->droids[i].energy = 1;
+        captive_computer_render(probe, before, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+        probe->droids[i].energy = 2;
+        captive_computer_render(probe, after, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+        row = (size_t)(65 + 15 * i) * CAPTIVE_ORIGINAL_WIDTH;
+        end = row + 7u * CAPTIVE_ORIGINAL_WIDTH;
+        ok = ok && memcmp(before, after, row * sizeof(*before)) == 0 &&
+             memcmp(before + row, after + row, (end - row) * sizeof(*before)) != 0 &&
+             memcmp(before + end, after + end, (pixels - end) * sizeof(*before)) == 0;
+    }
+    captive_computer = saved;
+    free(probe); free(before); free(after);
+    return ok;
 }
 
 /* Touch devices need a way to enter the existing pause and disk menus. */
@@ -16419,6 +16471,10 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 162u && !runtime_popup.open) {
                 printf("Native dungeon settings suspension verified\n");
+                if (!captive_check_computer_readouts(&gs)) {
+                    fprintf(stderr, "Native computer droid readouts failed\n");
+                    running = false; exit_status = 1; break;
+                }
                 if (!captive_computer_open(&captive_computer, 1u)) {
                     fprintf(stderr, "Could not open computer for focus check\n");
                     running = false; exit_status = 1; break;

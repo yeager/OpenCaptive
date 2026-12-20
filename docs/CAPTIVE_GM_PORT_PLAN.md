@@ -3092,3 +3092,7 @@ keeps the recovery instruction visible after the temporary notice expires.
 The movement power hint takes priority. The instruction disappears outside
 the game view or when recovery is no longer available. This is native UI
 guidance and does not change generated terrain or return dispatch.
+
+The fourth-tab selector also shows each droid's current and maximum health
+and energy. Selecting an entry highlights its readout. The native flow checks
+that changes to each value affect the corresponding rendered row.
