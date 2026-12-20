@@ -2386,6 +2386,8 @@ static CaptiveLandingStatus captive_native_landing_status(
 
 static bool captive_native_setup_route_valid(const GameState *gs);
 static bool captive_can_abandon_dungeon(const GameState *gs);
+static bool captive_passage_pause_at(GameState *gs, const CreatureList *actors,
+                                      float x, float y);
 
 static bool captive_can_recover_landing(const GameState *gs) {
     return captive_isolated_landing && gs && gs->game_type == GAME_CAPTIVE &&
@@ -5710,6 +5712,13 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
             sealed_hint_ok = sealed_hint_ok && hint &&
                 strcmp(hint, captive_blocked_passage_notice(sealed)) == 0 &&
                 captive_pause_can_leave_dungeon(sealed);
+            uint64_t notice_until = captive_save_notice_until;
+            captive_save_notice_until = 0u;
+            sealed_hint_ok = sealed_hint_ok && captive_passage_pause_at(sealed, actors, 80, 188) &&
+                !captive_passage_pause_at(sealed, actors, 31, 188) &&
+                !captive_passage_pause_at(sealed, actors, 176, 188) &&
+                !captive_passage_pause_at(sealed, actors, 80, 198);
+            captive_save_notice_until = notice_until;
             last->type = CELL_FLOOR; last->captive_code = 0x20u;
             sealed_hint_ok = sealed_hint_ok && !captive_passage_hint(sealed, actors);
         }
@@ -11461,6 +11470,16 @@ static void captive_draw_dungeon_message(uint32_t *fb, int w, int h,
         int y = count == 1u ? TOP + 5 : TOP + 1 + (int)i * 8;
         draw_simple_text(fb, w, h, x, y, lines[i], color, 1);
     }
+}
+
+/* The persistent passage hint doubles as a way to open recovery on touch
+ * devices. Only the displayed hint may intercept a viewport click. */
+static bool captive_passage_pause_at(GameState *gs, const CreatureList *actors,
+                                      float x, float y) {
+    return gs && actors && x >= 32.0f && x < 176.0f && y >= 180.0f && y < 198.0f &&
+        gs->mode == STATE_GAME && !gs->paused &&
+        SDL_GetTicks() >= captive_save_notice_until && !captive_movement_hint(gs) &&
+        captive_pause_can_leave_dungeon(gs) && captive_passage_hint(gs, actors);
 }
 
 /* Exercise the same panel renderer used by the live dungeon. */
@@ -19557,7 +19576,17 @@ int main(int argc, char *argv[]) {
                         int map_x, map_y, face;
                         unsigned corner;
                         CaptiveNavigationAction touch_action = CAPTIVE_NAV_ACTION_NONE;
-                        if (captive_touch_pause_enabled() &&
+                        if (window_to_canvas(&renderer, event.button.x, event.button.y,
+                                             &canvas_x, &canvas_y) &&
+                            captive_passage_pause_at(&gs, &creatures, canvas_x, canvas_y)) {
+                            memcpy(pause_background, framebuffer, sizeof(pause_background));
+                            captive_event_pause = false;
+                            captive_abandon_confirmation = false;
+                            pause_cursor = 3;
+                            gs.mode = STATE_PAUSE;
+                            gs.paused = true;
+                            native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
+                        } else if (captive_touch_pause_enabled() &&
                             captive_native_dungeon_present(&gs) &&
                             captive_navigation_mouse_action(&renderer, &event.button, &touch_action) &&
                             captive_native_dungeon_control_key(touch_action)) {

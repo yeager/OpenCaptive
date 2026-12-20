@@ -519,3 +519,7 @@ select droids. The mouse controls remain available.
 Pressed corners receive a green native highlight. The highlight shows
 the selected corners without revealing the combination order.
 The placement-pause iris dialog also highlights its pressed buttons.
+
+When a persistent passage recovery hint is visible at the bottom of the
+dungeon view, click or tap the hint to open the pause menu at the recovery
+option. Escape also opens the menu.
