@@ -4512,7 +4512,6 @@ static bool captive_check_landing_exit_refresh(const GameState *source) {
     CreatureList *actors = calloc(1u, sizeof(*actors));
     if (!source || !probe || !actors) { free(probe); free(actors); return false; }
     *probe = *source;
-    probe->captive_gm_cx = 0u;
     CaptiveDosGmParams params = {probe->captive_gm_ax, probe->captive_gm_bx,
                                 probe->captive_gm_cx, probe->captive_gm_dx};
     int x, y;
@@ -4525,8 +4524,12 @@ static bool captive_check_landing_exit_refresh(const GameState *source) {
     probe->num_levels = 1; probe->current_level = 0;
     probe->captive_runtime_active = 1u;
     MapCell *landing = &probe->levels[0].cells[y][x];
-    landing->captive_code = 0x2eu;
-    landing->gm_source_type = 0x13u;
+    /* Exercise the generated landing marker from the actual route. */
+    if ((landing->captive_code & 0x7fu) != 0x2eu ||
+        landing->gm_source_type == UINT16_MAX ||
+        (landing->gm_source_type & 0xffu) != 0x13u) {
+        free(probe); free(actors); return false;
+    }
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     MapCell *exit = NULL;
     for (unsigned i = 0u; i < 4u; ++i) {
@@ -4549,6 +4552,10 @@ static bool captive_check_landing_exit_refresh(const GameState *source) {
         exit->type = CELL_FLOOR; exit->captive_code = 0x20u;
         captive_update_landing_recovery(probe, actors, true);
         ok = ok && !captive_isolated_landing;
+        exit->type = CELL_WALL; exit->captive_code = 0u;
+        captive_update_landing_recovery(probe, actors, false);
+        ok = ok && captive_isolated_landing && !captive_isolated_orbit_available &&
+            captive_isolated_x == x && captive_isolated_y == y;
     }
     captive_isolated_landing = old_isolated; captive_isolated_orbit_available = old_orbit;
     captive_edge_recovery = old_edge; captive_isolated_x = old_x; captive_isolated_y = old_y;

@@ -345,6 +345,9 @@ bool game_state_captive_near_landing(const GameState *gs) {
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
         gs->current_level != 0 || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
         gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return false;
+    /* Selector zero is the interior handoff. Its header does not contain
+     * the surface landing position, even when a similar marker is present. */
+    if (gs->captive_gm_cx == 0u) return false;
     /* Avoid regenerating the map unless a landing-shaped cell is nearby. */
     static const int dx[5] = {0, 1, -1, 0, 0};
     static const int dy[5] = {0, 0, 0, 1, -1};

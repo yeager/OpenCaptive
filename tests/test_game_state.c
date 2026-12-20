@@ -3363,6 +3363,13 @@ static void test_captive_landing_recovery_uses_generated_position(void) {
     fake->gm_source_type = 0x13u;
     assert(game_state_relocate_party(gs, 1, 2));
     assert(!game_state_captive_near_landing(gs));
+    /* The interior selector has no landing header. A marker at the
+     * zero-filled header's apparent position must not enable recovery. */
+    gs->captive_gm_cx = 0u;
+    gs->party_x = gs->party_y = 0;
+    gs->levels[0].cells[0][0].captive_code = 0x2Eu;
+    gs->levels[0].cells[0][0].gm_source_type = 0x13u;
+    assert(!game_state_captive_near_landing(gs));
     free(gs);
 }
 

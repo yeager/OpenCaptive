@@ -4541,3 +4541,10 @@ While the party remains near a landing, the native runtime refreshes its
 recovery state every eight ticks. A newly sealed passage offers the existing
 pause recovery, and a reopened passage clears that offer. Pending return
 requests are preserved. The flow check exercises both changes on a copy.
+
+### Landing header scope
+
+The interior selector zero has no surface landing header. Landing recovery
+therefore excludes it even if a similar marker appears at the zero-filled
+header position. The flow check uses the generated landing marker and tests
+recovery with and without an orbit token.
