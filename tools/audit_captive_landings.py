@@ -48,6 +48,8 @@ def main():
                         help="require a sustained live walk through the generated landing map")
     parser.add_argument("--sealed-wait-ticks", type=int, default=4096,
                         help="maximum native ticks to wait for a sealed entry, 1 to 65536")
+    parser.add_argument("--return-wait-ticks", type=int, default=256,
+                        help="maximum native ticks per blocked return wait, 1 to 65536")
     parser.add_argument("--check-return", action="store_true",
                         help="also require a live phase-three return walk after setup")
     parser.add_argument("--check-placement-recovery", action="store_true",
@@ -77,6 +79,8 @@ def main():
         parser.error("--jobs must be positive")
     if not 1 <= args.sealed_wait_ticks <= 65536:
         parser.error("--sealed-wait-ticks must be from 1 to 65536")
+    if not 1 <= args.return_wait_ticks <= 65536:
+        parser.error("--return-wait-ticks must be from 1 to 65536")
     if args.explain_setup or args.check_interior:
         args.check_setup = True
     if args.check_every_step:
@@ -225,6 +229,7 @@ def audit_fingerprint(args):
                 if key.startswith("check_") or key == "explain_setup"}
     settings["routes"] = list(args.route)
     settings["sealed_wait_ticks"] = args.sealed_wait_ticks
+    settings["return_wait_ticks"] = args.return_wait_ticks
     if args.compare_static_original:
         for path in args.compare_static_original:
             add_file(path)
@@ -376,6 +381,7 @@ def audit_seed(args, seed):
         env["OPEN_CAPTIVE_LANDING_PARAMETERS"] = "1"
     if args.check_return:
         env["OPEN_CAPTIVE_VERIFY_RETURN_WALK"] = "1"
+        env["OPEN_CAPTIVE_RETURN_WAIT_TICKS"] = str(args.return_wait_ticks)
     if args.check_natural_reentry:
         env["OPEN_CAPTIVE_VERIFY_NATURAL_REENTRY"] = "1"
     if args.check_interior:
@@ -442,7 +448,8 @@ def audit_seed(args, seed):
                     [args.game, "--data", args.data, "--captive-route-index-check", str(index)] +
                     (["--captive-audit-seed", str(seed)] if seed is not None else []),
                     env=route_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                    text=True, timeout=max(30, args.sealed_wait_ticks // 512), check=False)
+                    text=True, timeout=max(30, args.sealed_wait_ticks // 512,
+                                           args.return_wait_ticks // 128), check=False)
             except subprocess.TimeoutExpired:
                 # One slow route must not hide results for the remaining map.
                 outcomes["audit timed out"].append(index)

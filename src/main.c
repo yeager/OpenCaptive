@@ -6024,6 +6024,15 @@ static bool captive_replay_setup_wait(GameState *walk, CaptiveDungeonBridge *bri
     return true;
 }
 
+static unsigned captive_audit_wait_limit(const char *variable, unsigned fallback) {
+    const char *text = getenv(variable);
+    if (!text || !*text) return fallback;
+    char *end = NULL;
+    unsigned long value = strtoul(text, &end, 10);
+    return end != text && !*end && value >= 1u && value <= 65536u
+        ? (unsigned)value : fallback;
+}
+
 /* Wait on an isolated copy using the real scheduler. Commit only a state
  * with a verified adjacent move, leaving the party at its entry position. */
 static bool captive_probe_sealed_entry_wait(GameState *source, CreatureList *actors) {
@@ -6040,14 +6049,7 @@ static bool captive_probe_sealed_entry_wait(GameState *source, CreatureList *act
     *probe = *source;
     *moving = *actors;
     unsigned ticks = 0u;
-    unsigned limit = 4096u;
-    const char *wait_limit = getenv("OPEN_CAPTIVE_SEALED_WAIT_TICKS");
-    if (wait_limit && *wait_limit) {
-        char *end = NULL;
-        unsigned long value = strtoul(wait_limit, &end, 10);
-        if (end != wait_limit && !*end && value >= 1u && value <= 65536u)
-            limit = (unsigned)value;
-    }
+    unsigned limit = captive_audit_wait_limit("OPEN_CAPTIVE_SEALED_WAIT_TICKS", 4096u);
     bool opened = false, moved = false;
     CaptiveDungeonBridgeResult result = CAPTIVE_BRIDGE_DONE;
     for (; ticks < limit; ++ticks) {
@@ -9568,6 +9570,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
     GameState *walk = malloc(sizeof(*walk));
     if (!walk) return false;
     bool live = getenv("OPEN_CAPTIVE_VERIFY_LIVE_WALK") != NULL;
+    unsigned wait_limit = captive_audit_wait_limit("OPEN_CAPTIVE_RETURN_WAIT_TICKS", 256u);
     uint32_t initial_tick = gs->tick;
     CaptiveDungeonBridge *bridge = live ? calloc(1u, sizeof(*bridge)) : NULL;
     CreatureList *moving = live ? malloc(sizeof(*moving)) : NULL;
@@ -9590,7 +9593,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         size_t scratch = 0x0e3fu * 16u + 0xa16cu;
         unsigned ticks = 0u;
         CaptiveDungeonBridgeResult result = CAPTIVE_BRIDGE_DONE;
-        while (ticks < 256u && !captive_native_landing_has_exit(waited, actors)) {
+        while (ticks < wait_limit && !captive_native_landing_has_exit(waited, actors)) {
             if (!captive_runtime_module || scratch >= captive_runtime_module_size) {
                 result = CAPTIVE_BRIDGE_INVALID;
                 break;
@@ -9681,7 +9684,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
      * declaring the initial return path unavailable. */
     if (!ok && live && !natural_detour_failed) {
         unsigned waited_ticks = 0u;
-        while (!ok && waited_ticks < 256u &&
+        while (!ok && waited_ticks < wait_limit &&
                captive_replay_setup_wait(walk, bridge, moving, 1u)) {
             ++waited_ticks;
             ok = captive_check_replan(walk, moving, goal, path, &length, false) && length > 0u;
@@ -9815,7 +9818,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
         if (!ok && !save_failed && live && (walk->party_x != goal || walk->party_y != 0)) {
             ok = captive_check_replan(walk, moving, goal, path, &length, false) && length > 0u;
             unsigned waited_ticks = 0u;
-            while (!ok && waited_ticks < 256u) {
+            while (!ok && waited_ticks < wait_limit) {
                 if (!captive_replay_setup_wait(walk, bridge, moving, 1u)) {
                     /* A placement pause can arise during the wait itself.
                      * Try the same real inputs used for a blocked step. */

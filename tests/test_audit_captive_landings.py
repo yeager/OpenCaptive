@@ -38,6 +38,12 @@ class LandingAuditTests(unittest.TestCase):
                     with self.assertRaises(SystemExit) as error:
                         AUDIT()
                 self.assertEqual(error.exception.code, 2)
+            for value in ('0', '65537', '9'):
+                with patch.object(sys, 'argv', argv + ['--sealed-wait-ticks', '8',
+                        '--return-wait-ticks', value]), contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as error:
+                        AUDIT()
+                self.assertEqual(error.exception.code, 2)
 
     def test_opened_sealed_entry_requires_wait_save(self):
         lines = [

@@ -4677,3 +4677,10 @@ default is 4096 and the accepted range is 1–65536. The budget is included
 in the checkpoint fingerprint. In the extended check, all five remaining
 entries stayed sealed for 65536 ticks. This observation does not establish
 that they can never open.
+
+The return walk has a separate `--return-wait-ticks` budget, defaulting to
+256 and accepting 1–65536. It is also included in checkpoint fingerprints.
+With a 4096-tick budget, four return failures in seeds 7, 9 and 10 remained
+unresolved. Across seeds 4–10, 63 of 70 marked routes passed the strict
+interior and return audit, three lacked a verified interior walk and four
+failed the return walk.

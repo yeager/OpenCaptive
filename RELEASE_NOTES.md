@@ -1,5 +1,30 @@
 # OpenCaptive Release Notes
 
+## v1.1.276 (2026-12-20)
+
+### Added
+
+- Show pressed iris controls and reset feedback in the native view and pause dialog.
+- Open passage recovery from the persistent hint and show droid status on the computer detail page.
+- Show the local modification time for valid saves when available.
+
+### Changed
+
+- Verify sealed-entry recovery through the shared pause confirmation handler.
+- Wait for live passage changes during interior audits and verify the resulting save and return path.
+- Allow an extended sealed-entry wait budget in the landing audit.
+- Configure return-walk wait budgets in the landing audit.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Five of 40 sampled strict interior routes remained sealed after 65,536 ticks. Full campaign parity remains incomplete.
+- A separate sample of seeds 4–10 passed 63 of 70 strict routes. Three interior walks and four return walks remain unresolved.
+- Original game media must be supplied locally and is excluded from release packages.
+
 ## v1.1.275 (2026-12-20)
 
 ### Added
