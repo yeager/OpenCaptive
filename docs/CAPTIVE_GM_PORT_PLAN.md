@@ -3218,3 +3218,9 @@ its movement graph with CAPPO using the live step records. It prints aggregate
 results only. On route 24 all 8,000 in-bounds directions matched, and neither
 graph reached the return edge from the captured checkpoint. This comparison
 does not cover subsequent ticks or establish that a live return is impossible.
+
+With the same strict audit and 4,096-tick return wait, seeds 1 and 2 each
+passed all ten marked routes. Seed 0 passed seven. Routes 68, 108 and 136
+verified sealed-edge recovery but did not demonstrate an interior walk.
+The live comparison also matched all 8,000 directions on each of those three
+routes. Each captured checkpoint had only its starting cell reachable.

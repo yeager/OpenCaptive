@@ -5930,6 +5930,7 @@ static bool captive_check_walked_auto_edge(const GameState *walk,
     return ok;
 }
 
+static void captive_oracle_live_checkpoint(const GameState *gs);
 static bool captive_check_phase_three_edge(const GameState *gs,
     const CreatureList *actors, const PuzzleList *puzzles);
 static bool captive_check_interior_walk(const GameState *gs, const CreatureList *actors,
@@ -6771,6 +6772,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         walk->party_x == walk->captive_return_target &&
         game_state_captive_return_ready(walk) &&
         !captive_native_landing_has_exit(walk, &creatures)) {
+        captive_oracle_live_checkpoint(walk);
         /* Verify the actual pause exit on a copy. An idle return clock cannot
          * dispatch the edge interaction, and no interior walk has occurred. */
         CaptiveNavigationFlight flight = captive_native_flight;
@@ -9615,6 +9617,45 @@ static bool captive_audit_carving_detour(GameState *walk, CreatureList *actors,
     return found;
 }
 
+/* Local oracle transport. Only the local verifier enables this and captures
+ * the stream in memory. */
+static void captive_oracle_live_checkpoint(const GameState *gs) {
+    if (!gs || !getenv("OPEN_CAPTIVE_ORACLE_LIVE_MAP")) return;
+    static const int directions_x[4] = {0, 1, 0, -1}, directions_y[4] = {-1, 0, 1, 0};
+    GameState *probe = malloc(sizeof(*probe));
+    if (probe) {
+        *probe = *gs;
+        fprintf(stderr, "CAPTIVE_LIVE_ORACLE %u %u %u %u %d %d ",
+                gs->captive_gm_ax, gs->captive_gm_bx, gs->captive_gm_cx,
+                gs->captive_gm_dx, gs->party_x, gs->party_y);
+        for (int y = 0; y < MAP_HEIGHT; ++y)
+            for (int x = 0; x < MAP_WIDTH; ++x) {
+                const MapCell *cell = &gs->levels[0].cells[y][x];
+                fprintf(stderr, "%02x", (cell->captive_code & 0x7fu) | (cell->flags & 0x80u));
+            }
+        fputc(' ', stderr);
+        for (unsigned bank = 0u; bank < 2u; ++bank) {
+            const CaptiveStepRecord *records = bank ? gs->captive_step_records.code_50 :
+                                                     gs->captive_step_records.code_1b;
+            for (unsigned i = 0u; i < 4u; ++i)
+                fprintf(stderr, "%02x%02x%02x%02x", records[i].position & 255u,
+                        records[i].position >> 8u, records[i].state, records[i].flags);
+        }
+        fputc(' ', stderr);
+        for (int y = 0; y < MAP_HEIGHT; ++y)
+            for (int x = 0; x < MAP_WIDTH; ++x) {
+                probe->party_x = x; probe->party_y = y;
+                for (unsigned d = 0; d < 4u; ++d) {
+                    unsigned native_direction = (4u - d) % 4u;
+                    fputc(game_state_can_move_party(probe, directions_x[native_direction],
+                        directions_y[native_direction]) ? '0' : '1', stderr);
+                }
+            }
+        fputc('\n', stderr);
+        free(probe);
+    }
+}
+
 static bool captive_check_phase_three_edge(const GameState *gs,
     const CreatureList *actors, const PuzzleList *puzzles) {
     if (!gs || !actors || !puzzles || gs->captive_gm_cx != 0u ||
@@ -9689,42 +9730,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
      * Prefer an open route before considering interactable passages. */
     bool ok = captive_check_replan(gs, actors, goal, path, &length, false) ||
               (live && captive_check_replan(gs, actors, goal, path, &length, true));
-    /* Local oracle transport. The verifier captures stderr in memory and
-     * reports only aggregate comparisons. Never enable for normal play. */
-    if (!ok && live && getenv("OPEN_CAPTIVE_ORACLE_LIVE_MAP")) {
-        GameState *probe = malloc(sizeof(*probe));
-        if (probe) {
-            *probe = *gs;
-            fprintf(stderr, "CAPTIVE_LIVE_ORACLE %u %u %u %u %d %d ",
-                    gs->captive_gm_ax, gs->captive_gm_bx, gs->captive_gm_cx,
-                    gs->captive_gm_dx, gs->party_x, gs->party_y);
-            for (int y = 0; y < MAP_HEIGHT; ++y)
-                for (int x = 0; x < MAP_WIDTH; ++x) {
-                    const MapCell *cell = &gs->levels[0].cells[y][x];
-                    fprintf(stderr, "%02x", (cell->captive_code & 0x7fu) | (cell->flags & 0x80u));
-                }
-            fputc(' ', stderr);
-            for (unsigned bank = 0u; bank < 2u; ++bank) {
-                const CaptiveStepRecord *records = bank ? gs->captive_step_records.code_50 :
-                                                         gs->captive_step_records.code_1b;
-                for (unsigned i = 0u; i < 4u; ++i)
-                    fprintf(stderr, "%02x%02x%02x%02x", records[i].position & 255u,
-                            records[i].position >> 8u, records[i].state, records[i].flags);
-            }
-            fputc(' ', stderr);
-            for (int y = 0; y < MAP_HEIGHT; ++y)
-                for (int x = 0; x < MAP_WIDTH; ++x) {
-                    probe->party_x = x; probe->party_y = y;
-                    for (unsigned d = 0; d < 4u; ++d) {
-                        unsigned native_direction = (4u - d) % 4u;
-                        fputc(game_state_can_move_party(probe, dx[native_direction],
-                            dy[native_direction]) ? '0' : '1', stderr);
-                    }
-                }
-            fputc('\n', stderr);
-            free(probe);
-        }
-    }
+    if (!ok && live) captive_oracle_live_checkpoint(gs);
     if (!ok && getenv("OPEN_CAPTIVE_TRACE_RETURN_PATH")) {
         /* Local diagnostics contain state counts only, never map contents. */
         CaptiveGmWork *generated = malloc(sizeof(*generated));
