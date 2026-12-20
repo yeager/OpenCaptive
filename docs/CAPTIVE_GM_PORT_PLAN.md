@@ -3388,3 +3388,11 @@ The native computer roster and droid detail page resolve numbered slots through
 the same party order as the inventory. The SDL flow check compares both pages
 after a slot swap with equivalent reordered droid records. This verifies the
 native display's consistency with the party controls.
+
+### Collecting an item before entering a landing password
+
+The native password dialog needs an empty floor cell for its current probe
+placement. If an item occupies that cell, interaction leaves the password
+unused and permits the player to collect the item first. The local flow check
+exercises the occupied cell, pickup, password entry and saved result. The
+precise original probe placement remains unverified.

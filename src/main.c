@@ -3568,8 +3568,17 @@ static bool captive_open_landing_password(GameState *gs) {
             ? UINT16_MAX : captive_gm_wget(work, CAPTIVE_GM_LANDING_RECORDS + 2u * i);
     free(work);
     unsigned record;
-    if (!captive_landing_event_prepare(&event, &record) ||
-        !captive_native_password_open(captive_native_window, gs, &event, gs->captive_gm_ax))
+    if (!captive_landing_event_prepare(&event, &record))
+        return false;
+    /* Leave interaction available to collect the item under the party.
+     * The password must remain unused until the floor can receive its result. */
+    if (gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return false;
+    if (gs->levels[0].cells[gs->party_y][gs->party_x].item_id) {
+        captive_show_notice(_("Collect the floor item and try again."), 0xFFFFAA44);
+        return false;
+    }
+    if (!captive_native_password_open(captive_native_window, gs, &event, gs->captive_gm_ax))
         return false;
     captive_password_pending_record = (int)record;
     return true;
@@ -12469,6 +12478,19 @@ static bool captive_check_landing_password(const GameState *source) {
             if (probe->levels[0].cells[py][px].item_id != expected_clipboard ||
                 game_state_captive_collect_floor_item(probe) != CAPTIVE_PICKUP_COLLECTED ||
                 probe->droids[0].items[0] != expected_clipboard) break;
+            /* A floor item must be collectible before accepting a password
+             * whose result needs the same cell. */
+            probe->levels[0].cells[py][px].item_id = ITEM_ID_DROID_CHIP;
+            if (captive_open_landing_password(probe) ||
+                probe->captive_runtime.landing_record_used ||
+                probe->levels[0].cells[py][px].item_id != ITEM_ID_DROID_CHIP) break;
+            SDL_Event collect = {0};
+            collect.type = SDL_EVENT_KEY_DOWN;
+            collect.key.key = SDLK_RETURN;
+            game_handle_input(probe, &collect, NULL);
+            if (probe->levels[0].cells[py][px].item_id ||
+                probe->droids[0].items[1] != ITEM_ID_DROID_CHIP) break;
+            probe->droids[0].items[1] = 0u;
             SDL_Event input = {0};
             input.type = SDL_EVENT_KEY_DOWN;
             input.key.key = SDLK_KP_8;
