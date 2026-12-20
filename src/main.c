@@ -12800,7 +12800,12 @@ static void captive_computer_meter(uint32_t *fb, int w, int h, int y,
 static void captive_computer_render(const GameState *gs, uint32_t *fb, int w, int h) {
     if (!captive_computer.panel || w != CAPTIVE_ORIGINAL_WIDTH ||
         h != CAPTIVE_ORIGINAL_HEIGHT) return;
+    uint32_t disk_icon[20][24];
+    for (int y = 0; y < 20; ++y)
+        memcpy(disk_icon[y], fb + (104 + y) * w + 264, sizeof(disk_icon[y]));
     draw_rect(fb, w, h, 68, 0, 252, 157, 0xff081810u);
+    for (int y = 0; y < 20; ++y)
+        memcpy(fb + (104 + y) * w + 264, disk_icon[y], sizeof(disk_icon[y]));
     draw_rect(fb, w, h, 76, 64, 55, 14, 0xff245037u);
     draw_simple_text(fb, w, h, 82, 68, captive_computer.page ? _("BACK") : _("CLOSE"),
                     0xffaaffbbu, 1);
@@ -18263,6 +18268,47 @@ int main(int argc, char *argv[]) {
                     running = false; exit_status = 1; break;
                 }
                 gs.captive_runtime.selected_panel = 1u;
+                pushed = captive_flow_push_canvas_button(&renderer, 275.5f, 114.5f,
+                                                         SDL_BUTTON_RIGHT);
+                if (pushed) captive_flow_check_stage = 922u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 922u) {
+                if (!captive_disk_dialog.open || !captive_disk_dialog.saving ||
+                    !gs.paused || captive_computer.panel != 1u) {
+                    fprintf(stderr, "Computer disk save dialog did not open\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 923u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 923u) {
+                if (captive_disk_dialog.open || gs.paused || captive_computer.panel != 1u) {
+                    fprintf(stderr, "Computer disk cancellation lost the panel\n");
+                    running = false; exit_status = 1; break;
+                }
+                pushed = captive_flow_push_canvas_click(&renderer, 275.5f, 114.5f);
+                if (pushed) captive_flow_check_stage = 924u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 924u) {
+                if (!captive_disk_dialog.open || captive_disk_dialog.saving ||
+                    !captive_disk_dialog.has_save) {
+                    fprintf(stderr, "Computer disk load dialog did not open\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 925u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 925u) {
+                if (captive_disk_dialog.open || gs.mode != STATE_GAME || gs.paused ||
+                    captive_computer.panel || gs.captive_runtime.selected_panel ||
+                    gs.selected_droid != captive_flow_saved_droid_index ||
+                    !captive_computer_open(&captive_computer, 1u)) {
+                    fprintf(stderr, "Computer disk load did not restore dungeon\n");
+                    running = false; exit_status = 1; break;
+                }
+                gs.captive_runtime.selected_panel = 1u;
                 SDL_Event lost = {0};
                 lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
                 pushed = SDL_PushEvent(&lost);
@@ -19702,11 +19748,25 @@ int main(int argc, char *argv[]) {
                 running = false;
                 break;
             }
-            if (gs.mode == STATE_GAME && captive_computer.panel &&
+            if (gs.mode == STATE_GAME && captive_computer.panel && !captive_disk_dialog.open &&
                 (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
                  event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP ||
                  event.type == SDL_EVENT_MOUSE_WHEEL)) {
-            unsigned command = 14u;
+                if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+                    SDL_Keycode shortcut = captive_disk_mouse_shortcut(&renderer, &event.button);
+                    if (shortcut) {
+                        memcpy(captive_disk_dialog.background, framebuffer,
+                               sizeof(captive_disk_dialog.background));
+                        captive_disk_wheel_remainder = 0.0f;
+                        captive_disk_open(shortcut == SDLK_F5);
+                        captive_disk_feedback();
+                        native_pan_held = CAPTIVE_NAV_ACTION_NONE;
+                        native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
+                        gs.paused = true;
+                        continue;
+                    }
+                }
+                unsigned command = 14u;
                 if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                     if (event.key.key == SDLK_F5 || event.key.key == SDLK_F6 ||
                         event.key.key == SDLK_F9) {
@@ -20187,6 +20247,22 @@ int main(int argc, char *argv[]) {
                 if (captive_probe_dungeon_overlay && gs.mode == STATE_HOLAMAP) {
                     captive_probe_overlay_disk_io(&gs, &creatures, &puzzles, &automap_state,
                                                  captive_disk_dialog.saving, &atlas, hud_bg, config.render_mode);
+                    continue;
+                }
+                if (gs.mode == STATE_GAME && captive_computer.panel) {
+                    /* Match the computer's keyboard save path. A loaded game
+                     * restores its own view; a failed load keeps the panel. */
+                    static uint32_t thumbnail[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+                    uint8_t panel = gs.captive_runtime.selected_panel;
+                    if (key.key.key == SDLK_F5) {
+                        gs.captive_runtime.selected_panel = 0u;
+                        captive_render_dungeon_view(&gs, &atlas, hud_bg, config.render_mode,
+                                                    thumbnail);
+                        captive_save_thumbnail_override = thumbnail;
+                    }
+                    game_handle_input(&gs, &key, &automap_state);
+                    captive_save_thumbnail_override = NULL;
+                    if (key.key.key == SDLK_F5) gs.captive_runtime.selected_panel = panel;
                     continue;
                 }
                 event = key;
@@ -23841,9 +23917,9 @@ int main(int argc, char *argv[]) {
             popup_render(&gs, &custom, framebuffer, frame_width, frame_height);
 
         captive_password_render(framebuffer, frame_width, frame_height);
-        captive_disk_dialog_render(framebuffer, frame_width, frame_height);
-        if (gs.mode == STATE_GAME)
+        if (gs.mode == STATE_GAME && !captive_disk_dialog.open)
             captive_computer_render(&gs, framebuffer, frame_width, frame_height);
+        captive_disk_dialog_render(framebuffer, frame_width, frame_height);
 
         if (capture_frame_path) {
             if (!write_frame_ppm(capture_frame_path, framebuffer, frame_width, frame_height)) {

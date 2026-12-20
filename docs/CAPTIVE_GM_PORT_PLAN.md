@@ -3447,3 +3447,12 @@ The comparison supplies the reached waypoint to the original verifier.
 It checks the generated maps, position, clock and link tables, and does not
 prove that the player can walk through the subsequent dungeon. Original
 media stays local and is not included in the report.
+
+
+### Disk controls while using a computer
+
+The native computer overlay retains the dungeon HUD disk icon. Right-click
+opens the save-slot dialog and left-click opens the load-slot dialog.
+Cancelling returns to the computer. A saved game resumes in the dungeon,
+and a successful load restores the saved view. The native flow test covers
+opening both dialogs, cancelling the save dialog and loading the saved game.
