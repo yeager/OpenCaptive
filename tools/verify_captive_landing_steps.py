@@ -11,6 +11,7 @@ import heapq
 from pathlib import Path
 import struct
 import subprocess
+import sys
 from verify_captive_gm_map import (load_gm_image, original_map_bytes,
                                    read_dos_executable, unpack_lzexe)
 
@@ -89,6 +90,8 @@ def main():
                         help="compare every in-bounds map step before runtime changes")
     parser.add_argument("--live-interior", action="store_true",
                         help="compare the native phase-three movement gate on a fresh map")
+    parser.add_argument("--live-map-stdin", action="store_true",
+                        help="compare a captured local map and native movement graph from stdin")
     parser.add_argument("--return-connectivity", action="store_true",
                         help="compare static phase-three connectivity to the GM return edge")
     parser.add_argument("--return-start", nargs=2, type=int, metavar=("X", "Y"),
@@ -109,6 +112,8 @@ def main():
         parser.error("--live-interior requires --all-cells and GM selector 0")
     if args.return_connectivity and not args.live_interior:
         parser.error("--return-connectivity requires --live-interior")
+    if args.live_map_stdin and not (args.live_interior and args.all_cells and args.return_start):
+        parser.error("--live-map-stdin requires --live-interior, --all-cells and --return-start")
     if args.return_start and (not args.return_connectivity or not
                              (0 <= args.return_start[0] < 64 and 0 <= args.return_start[1] < 32)):
         parser.error("--return-start requires --return-connectivity and an in-bounds position")
@@ -127,12 +132,20 @@ def main():
     if not (x < 64 and y < 32):
         raise ValueError("GM landing position is outside the map")
     landing = (x, y)
-    native = list(map(int, subprocess.check_output(
-        [str(args.native_helper.resolve()),
-         "--generated-live-steps" if args.live_interior else
-         "--generated-setup-steps" if args.setup_connectivity else
-         "--generated-map-steps" if args.all_cells else "--generated-landing",
-         *map(str, args.params)]).split()))
+    if args.live_map_stdin:
+        payload = sys.stdin.buffer.read(2048 + 32 + 8192 + 1)
+        if len(payload) != 2048 + 32 + 8192 or any(b not in (48, 49) for b in payload[2080:]):
+            raise ValueError("invalid local oracle input")
+        cells = payload[:2048]
+        live_records = payload[2048:2080]
+        native = [b - 48 for b in payload[2080:]]
+    else:
+        native = list(map(int, subprocess.check_output(
+            [str(args.native_helper.resolve()),
+             "--generated-live-steps" if args.live_interior else
+             "--generated-setup-steps" if args.setup_connectivity else
+             "--generated-map-steps" if args.all_cells else "--generated-landing",
+             *map(str, args.params)]).split()))
     if len(native) != (64 * 32 * 4 if args.all_cells else 4) or any(n not in (0, 1) for n in native):
         raise ValueError("invalid native landing classification")
     image = bytearray(unpack_lzexe(read_dos_executable(args.cappo_exe, "CAPPO.EXE")))
@@ -149,6 +162,11 @@ def main():
     cpu.mem_write(0x10000, bytes(image))
     data = 0x30000
     cpu.mem_write(data + 0x5e97, bytes([0xff]) * 80)
+    if args.live_map_stdin:
+        for bank, address in enumerate((0x5ea3, 0x5eb3)):
+            for i in range(4):
+                at = (bank * 4 + i) * 4
+                cpu.mem_write(data + address - 4 * i, live_records[at:at + 4])
     cpu.mem_write(data + 0x8CFD, struct.pack("<H", 1 if args.setup_connectivity else 3))
     cpu.mem_write(data + 0x7CB3, cells)
     for reg, value in ((UC_X86_REG_CS, 0x1000), (UC_X86_REG_DS, 0x3000),
@@ -196,8 +214,9 @@ def main():
                 differing_edges[(cells[y * 64 + x] & 0x7f, code & 0x7f,
                                  direction, blocked)] += 1
         checked += 1
+    record_label = "live-record" if args.live_map_stdin else "fresh-record"
     print(f"{'Map' if args.all_cells else 'Landing'} directions checked={checked}, original passages={passages}, "
-          f"differences={differences}, fresh-record steps={record_steps}")
+          f"differences={differences}, {record_label} steps={record_steps}")
     connectivity_difference = False
     if args.return_connectivity:
         target = (map_state[3], 0)
@@ -211,6 +230,13 @@ def main():
               f"original reachable={target in original_reachable}, "
               f"native reachable={target in native_reachable}, "
               f"graph differences={len(original_reachable ^ native_reachable)}")
+        if args.live_map_stdin:
+            print(f"Live reachable cells: original={len(original_reachable)}, "
+                  f"native={len(native_reachable)}")
+            if target not in original_reachable:
+                blocked = minimum_blocked_steps(original_blocks, start, target)
+                marked = sum(bool(cells[by * 64 + bx] & 0x80) for bx, by in blocked)
+                print(f"Minimum blocked return steps={len(blocked)}, marked={marked}")
         for name, blocks, reached in (("original", original_blocks, original_reachable),
                                       ("native", native, native_reachable)):
             if target not in reached:
