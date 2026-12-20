@@ -3642,10 +3642,13 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
     return saved;
 }
 
+static void captive_render_dungeon_view(const GameState *gs, const TextureAtlas *atlas,
+    const uint32_t *hud, CaptiveRenderMode mode, uint32_t *pixels);
+
 /* A dungeon probe reveal needs both the dungeon and the map animation.
  * The ordinary navigation save intentionally discards the dungeon. */
 static bool captive_save_dungeon_reveal(const GameState *gs, const CreatureList *actors,
-    const PuzzleList *level_puzzles, const char *path) {
+    const PuzzleList *level_puzzles, const char *path, const uint32_t *thumbnail) {
     if (!gs || !gs->captive_runtime_active || !captive_native_reveal.active ||
         !captive_holamap.navigation_points_valid) return false;
     GameState *snapshot = malloc(sizeof(*snapshot));
@@ -3676,7 +3679,7 @@ static bool captive_save_dungeon_reveal(const GameState *gs, const CreatureList 
     snapshot->captive_view_focused_discovery = view->focused_discovery;
     bool captured = ok;
     bool target_valid = captured && captive_saved_reveal_valid(snapshot);
-    ok = target_valid && save_game_with_thumbnail(snapshot, actors, level_puzzles, path, framebuffer,
+    ok = target_valid && save_game_with_thumbnail(snapshot, actors, level_puzzles, path, thumbnail,
         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
     if (!ok) fprintf(stderr, "Dungeon reveal save failed: capture=%u target=%u levels=%d\n",
         (unsigned)captured, (unsigned)target_valid, snapshot->num_levels);
@@ -4849,7 +4852,8 @@ static void captive_navigation_quick_io(GameState *gs, CreatureList *creatures,
 }
 
 static void captive_probe_overlay_disk_io(GameState *gs, CreatureList *actors,
-    PuzzleList *level_puzzles, Automap *automap, bool saving) {
+    PuzzleList *level_puzzles, Automap *automap, bool saving,
+    const TextureAtlas *atlas, const uint32_t *hud, CaptiveRenderMode render_mode) {
     if (!gs || gs->mode != STATE_HOLAMAP || !captive_probe_dungeon_overlay) {
         captive_finish_dialog_io(false);
         return;
@@ -4868,9 +4872,11 @@ static void captive_probe_overlay_disk_io(GameState *gs, CreatureList *actors,
         snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
     else
         snprintf(leaf, sizeof(leaf), "opencaptive.sav");
+    static uint32_t thumbnail[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+    if (saving) captive_render_dungeon_view(gs, atlas, hud, render_mode, thumbnail);
     bool ok = saving
         ? save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
-          captive_save_dungeon_reveal(gs, actors, level_puzzles, path)
+          captive_save_dungeon_reveal(gs, actors, level_puzzles, path, thumbnail)
         : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
           captive_load_game(gs, actors, level_puzzles, path);
     captive_finish_dialog_io(ok);
@@ -17877,7 +17883,7 @@ int main(int argc, char *argv[]) {
                 if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
                     (event.key.key == SDLK_F5 || event.key.key == SDLK_F9)) {
                     captive_probe_overlay_disk_io(&gs, &creatures, &puzzles, &automap_state,
-                                                 event.key.key == SDLK_F5);
+                                                 event.key.key == SDLK_F5, &atlas, hud_bg, config.render_mode);
                     continue;
                 }
                 if (captive_native_reveal.active) continue;
@@ -18053,7 +18059,7 @@ int main(int argc, char *argv[]) {
                 key.key.key = captive_disk_dialog.saving ? SDLK_F5 : SDLK_F9;
                 if (captive_probe_dungeon_overlay && gs.mode == STATE_HOLAMAP) {
                     captive_probe_overlay_disk_io(&gs, &creatures, &puzzles, &automap_state,
-                                                 captive_disk_dialog.saving);
+                                                 captive_disk_dialog.saving, &atlas, hud_bg, config.render_mode);
                     continue;
                 }
                 event = key;

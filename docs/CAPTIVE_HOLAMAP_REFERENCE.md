@@ -1058,6 +1058,9 @@ Navigation input is held until the reveal completes. Save and load shortcuts
 remain available. The SDL flow check also sends a mouse-wheel event during
 the reveal and checks that the view stays unchanged.
 
+Dungeon reveal saves render the underlying dungeon for the save preview,
+so the preview represents the location after loading.
+
 ### Saving during transit
 
 F5 and F9 now work during native flight. Save-state extension version 14
