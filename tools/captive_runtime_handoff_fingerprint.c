@@ -5,9 +5,9 @@
 #include <stdlib.h>
 
 int main(int argc, char **argv) {
-    if (argc != 4) return 2;
-    unsigned long values[3];
-    for (unsigned i = 0u; i < 3u; ++i) {
+    if (argc != 4 && argc != 5) return 2;
+    unsigned long values[4] = {0};
+    for (unsigned i = 0u; i < (unsigned)(argc - 1); ++i) {
         char *end = NULL;
         errno = 0;
         values[i] = strtoul(argv[i + 1u], &end, 0);
@@ -27,10 +27,14 @@ int main(int argc, char **argv) {
     }
     runtime.return_clock = (CaptiveNavigationReturnClock){(uint16_t)values[0], (uint16_t)values[1]};
     runtime.return_position = (uint16_t)values[2];
+    if (values[3] > 1ul) { free(work); return 2; }
+    runtime.placement_gate = values[3] != 0ul;
     bool ok = captive_dungeon_runtime_enter_level(&runtime, work);
     free(work);
     if (!ok) return 2;
-    printf("%u %u %u\n", (unsigned)runtime.return_clock.phase,
+    printf("%u %u %u", (unsigned)runtime.return_clock.phase,
            (unsigned)runtime.return_clock.countdown, (unsigned)runtime.return_position);
+    if (argc == 5) printf(" %u", (unsigned)runtime.placement_gate);
+    putchar('\n');
     return 0;
 }

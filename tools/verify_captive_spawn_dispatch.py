@@ -241,6 +241,37 @@ def compare_scheduler(module, library):
     next_group.restype = c.c_int
     rng = random.Random(9412)
     cs, ds, ss, sp = 0x1000, 0x1e3f, 0x8000, 0xff00
+    # Execute the main-loop call sequence through the clock increment.
+    # The intervening routines are outside this ordering probe.
+    cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+    cpu.mem_map(0, 0x100000)
+    cpu.mem_write(cs * 16, module)
+    for reg, value in ((UC_X86_REG_CS, cs), (UC_X86_REG_DS, ds),
+                       (UC_X86_REG_SS, ss), (UC_X86_REG_SP, sp)):
+        cpu.reg_write(reg, value)
+    observed = []
+    def observe_order(machine, address, _size, _user):
+        offset = address - cs * 16
+        if offset in (0x5035, 0x69fd, 0x643b):
+            if offset == 0x5035:
+                observed.append(int.from_bytes(machine.mem_read(ds * 16 + 0x5e8c, 2), "little"))
+            stack = ss * 16 + machine.reg_read(UC_X86_REG_SP)
+            target = int.from_bytes(machine.mem_read(stack, 2), "little")
+            machine.reg_write(UC_X86_REG_SP, (machine.reg_read(UC_X86_REG_SP) + 2) & 0xffff)
+            machine.reg_write(UC_X86_REG_IP, target)
+        elif offset == 0x63db:
+            machine.emu_stop()
+    cpu.hook_add(UC_HOOK_CODE, observe_order)
+    for mode in (0, 1, 2, 3, 0xffff):
+        observed.clear()
+        cpu.mem_write(ds * 16 + 0x5e8c, mode.to_bytes(2, "little"))
+        cpu.mem_write(ds * 16 + 0x9918, b"\x00\x00")
+        cpu.reg_write(UC_X86_REG_SP, sp)
+        cpu.emu_start(cs * 16 + 0x42c6, 0, count=100)
+        after = int.from_bytes(cpu.mem_read(ds * 16 + 0x5e8c, 2), "little")
+        if observed != [mode] or after != (mode + 1) & 0xffff:
+            raise AssertionError("Main-loop scan and clock ordering changed")
+    print("Main-loop scan precedes clock increment in 5 cases")
     for case in range(1000):
         clock = Clock(*(rng.randrange(65536) for _ in range(5)))
         initial = Clock.from_buffer_copy(clock)

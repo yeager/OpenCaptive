@@ -291,6 +291,33 @@ static void test_game_state_bridge(void) {
         0u, &step, &actors) == CAPTIVE_BRIDGE_DONE);
     assert(gs->tick == original_tick + 1u);
     assert(gs->captive_runtime.schedule.clock.mode_word == (uint16_t)(mode_word + 1u));
+    /* A scan at 3 must latch its random word before the clock advances to 4.
+     * The following scan at 4 retains that latch. */
+    gs->captive_runtime = original;
+    gs->captive_runtime.placement_gate = true;
+    CaptiveDungeonSchedule *schedule = &gs->captive_runtime.schedule;
+    schedule->clock.mode_word = 3u;
+    schedule->clock.latched_word = 0x1234u;
+    for (size_t at = 0u; at + 8u <= schedule->size;) {
+        unsigned size = schedule->records[at + 2u] |
+                        ((unsigned)schedule->records[at + 3u] << 8u);
+        if (size & 0x8000u) break;
+        assert(size >= 16u && size <= schedule->size - at);
+        schedule->records[at + 6u] = 0u;
+        schedule->records[at + 7u] = 0xffu;
+        at += size;
+    }
+    CaptiveSpawnClock expected = schedule->clock;
+    captive_spawn_schedule_begin(&expected);
+    assert(expected.latched_word != 0x1234u);
+    assert(game_state_captive_runtime_advance_tick(gs, bridge, module, 0x19000u,
+        0u, &step, &actors) == CAPTIVE_BRIDGE_DONE);
+    assert(schedule->clock.mode_word == 4u &&
+           schedule->clock.latched_word == expected.latched_word);
+    assert(game_state_captive_runtime_advance_tick(gs, bridge, module, 0x19000u,
+        0u, &step, &actors) == CAPTIVE_BRIDGE_DONE);
+    assert(schedule->clock.mode_word == 5u &&
+           schedule->clock.latched_word == expected.latched_word);
     free(module); free(work); free(bridge); free(gs);
 }
 

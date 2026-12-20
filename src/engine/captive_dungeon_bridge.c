@@ -329,16 +329,18 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_advance_tick(GameState *gs
     CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
     uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors) {
     if (!gs) return CAPTIVE_BRIDGE_INVALID;
-    uint16_t mode_word = gs->captive_runtime.schedule.clock.mode_word;
     uint32_t tick = gs->tick;
     ++gs->tick;
-    ++gs->captive_runtime.schedule.clock.mode_word;
     CaptiveDungeonBridgeResult result = scan_with_actors(
         gs, bridge, module, module_size, source_high, step, actors, true, true);
     if (result != CAPTIVE_BRIDGE_DONE) {
         gs->tick = tick;
-        gs->captive_runtime.schedule.clock.mode_word = mode_word;
-    } else if (gs->captive_step_records.valid) {
+    } else {
+        /* CAPPO calls the placement scan at 42C6 before 63D7 increments
+         * 5E8C. The scan's random latch must see the previous value. */
+        ++gs->captive_runtime.schedule.clock.mode_word;
+    }
+    if (result == CAPTIVE_BRIDGE_DONE && gs->captive_step_records.valid) {
         for (unsigned i = 0; i < 4u; ++i) {
             captive_step_record_idle_tick(&gs->captive_step_records.code_1b[i]);
             CaptiveStepRecord *record = &gs->captive_step_records.code_50[i];

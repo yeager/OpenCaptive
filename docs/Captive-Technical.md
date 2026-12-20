@@ -4625,3 +4625,17 @@ For seeds 0 and 3, routes 68, 108, 136 and 120, 130 respectively,
 the comparison matched 40,000 in-bounds directions and 20 boundary steps.
 All five initial boundaries were sealed in the static comparison. This
 does not establish that later live updates cannot open a passage.
+
+### Placement scan clock ordering
+
+The main loop calls the placement scan at 42C6h before the 63D7h
+increment of DS:5E8C. The native tick advances its corresponding
+word after a successful scan. This matters when the low two bits cross
+from three to zero, because the scan uses them to update the random latch.
+The dungeon runtime test covers that boundary. The local scheduler oracle
+executes the original call sequence with intervening routines skipped.
+The separate path at 84FFh calls the increment before the scan and
+remains a distinct continuation.
+
+The setup execution oracle accepts `--initial-placement-gate 0|1` with
+`--runtime-helper` to compare the gate after a level handoff.

@@ -27,6 +27,8 @@ def main():
                         help="seed the original return clock before setup (phase 0–3)")
     parser.add_argument("--initial-position", type=lambda value: int(value, 0),
                         help="verify the saved interaction position survives setup")
+    parser.add_argument("--initial-placement-gate", type=int, choices=(0, 1),
+                        help="compare the placement gate across level initialization")
     parser.add_argument("params", nargs="+", type=int, help="AX BX DX, repeated per case")
     args = parser.parse_args()
     if len(args.params) % 3 or any(not 0 <= v <= 65535 for v in args.params):
@@ -86,6 +88,8 @@ def main():
             cpu.mem_write(base + offset, struct.pack("<H", value))
         if args.initial_position is not None:
             cpu.mem_write(base + 0x5e95, struct.pack("<H", args.initial_position))
+        if args.initial_placement_gate is not None:
+            cpu.mem_write(base + 0x92c4, bytes([args.initial_placement_gate]))
         executions = []
 
         def dos(uc, number, _):
@@ -137,10 +141,13 @@ def main():
         runtime_matches = True
         if args.runtime_helper:
             position = int.from_bytes(cpu.mem_read(base + 0x5e95, 2), "little")
+            gate_args = [] if args.initial_placement_gate is None else [str(args.initial_placement_gate)]
             native_runtime = subprocess.check_output(
                 [str(args.runtime_helper.resolve()), str(clock_phase), str(clock_count),
-                 str(args.initial_position or 0)], text=True).split()
+                 str(args.initial_position or 0), *gate_args], text=True).split()
             expected_runtime = [*map(str, return_clock), str(position)]
+            if gate_args:
+                expected_runtime.append(str(cpu.mem_read(base + 0x92c4, 1)[0]))
             runtime_matches = native_runtime == expected_runtime
             if not runtime_matches:
                 differing_fields["runtime"] = differing_fields.get("runtime", 0) + 1
