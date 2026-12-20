@@ -25,6 +25,8 @@ typedef struct {
 void droid_ui_init(DroidUIState *ui, int droid_idx);
 void droid_ui_select_droid(DroidUIState *ui, int droid_idx);
 bool droid_ui_cancel_probe(DroidUIState *ui);
+/* Cancel a pending chip connection and return to its inventory slot. */
+bool droid_ui_cancel_chip(DroidUIState *ui);
 bool droid_ui_take_probe_for_holomap(DroidUIState *ui, const GameState *gs,
                                      int *droid, int *slot);
 /* The native inventory's Holomap command is also a mouse drop target. */

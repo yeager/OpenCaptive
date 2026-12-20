@@ -11318,7 +11318,7 @@ static bool captive_check_computer_panel(const GameState *base, const CaptiveGmW
             tab.param = 3u;
             captive_replay_apply(probe, NULL, NULL, NULL, &tab);
             controls_ok = controls_ok && captive_computer.page == 3u &&
-                          captive_computer.droid_entry == 4u;
+                          !captive_computer.droid_entry;
             tab.param = 0u;
             captive_replay_apply(probe, NULL, NULL, NULL, &tab);
             captive_replay_apply(probe, NULL, NULL, NULL, &tab);
@@ -19492,10 +19492,7 @@ int main(int argc, char *argv[]) {
                             switch (event.key.key) {
                                 case SDLK_ESCAPE:
                                     if (droid_ui_cancel_probe(&droid_ui)) break;
-                                    if (droid_ui.chip_slot >= 0) {
-                                        droid_ui.chip_slot = -1;
-                                        break;
-                                    }
+                                    if (droid_ui_cancel_chip(&droid_ui)) break;
                                     if (captive_pause_inventory_open) {
                                         captive_close_paused_inventory(&gs, &creatures);
                                         break;

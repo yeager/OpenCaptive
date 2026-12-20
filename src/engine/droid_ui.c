@@ -82,6 +82,17 @@ void droid_ui_select_droid(DroidUIState *ui, int droid_idx) {
     if (source_droid >= 0) ui->ui_mode = DROID_UI_INVENTORY;
 }
 
+bool droid_ui_cancel_chip(DroidUIState *ui) {
+    if (!ui || !ui->active || ui->chip_slot < 0 ||
+        ui->chip_slot >= 10) return false;
+    ui->ui_mode = DROID_UI_INVENTORY;
+    ui->cursor = ui->chip_slot;
+    ui->chip_slot = -1;
+    ui->entering_name = false;
+    ui->name_entry[0] = '\0';
+    return true;
+}
+
 bool droid_ui_cancel_probe(DroidUIState *ui) {
     if (!ui || ui->probe_droid < 0) return false;
     ui->probe_droid = ui->probe_slot = -1;
@@ -274,7 +285,14 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
                        _("SELECT EMPTY SLOT TO MOVE PROBE"), 0xFFFFFF00);
     } else if (ui->chip_slot >= 0) {
         draw_txt(pixels, width, height, px + 8, py + ph - 12,
-                 "SELECT HEAD SOCKET", 0xFFFFFF00);
+                 _("SELECT HEAD SOCKET  ESC:CANCEL"), 0xFFFFFF00);
+    } else if (gs->game_type == GAME_CAPTIVE && ui->droid_idx >= 0 &&
+               ui->droid_idx < 4 && !gs->droids[ui->droid_idx].chip_installed &&
+               ui->ui_mode == DROID_UI_INVENTORY && ui->cursor >= 0 &&
+               ui->cursor < 10 &&
+               gs->droids[ui->droid_idx].items[ui->cursor] == ITEM_ID_DROID_CHIP) {
+        draw_txt(pixels, width, height, px + 8, py + ph - 12,
+                 _("ENTER:SELECT DROID CHIP  ESC:CLOSE"), 0xFFFFFF00);
     } else {
         draw_txt(pixels, width, height, px + 8, py + ph - 12,
                  _("TAB:SWITCH ENTER:EQUIP/USE ESC:CLOSE"), 0xFF666688);
@@ -285,10 +303,7 @@ bool droid_ui_name_key(DroidUIState *ui, GameState *gs, int key) {
     if (!ui || !gs || !ui->active || !ui->entering_name ||
         ui->droid_idx < 0 || ui->droid_idx >= 4) return false;
     if (key == 0x1B) {
-        ui->entering_name = false;
-        ui->chip_slot = -1;
-        ui->name_entry[0] = '\0';
-        return true;
+        return droid_ui_cancel_chip(ui);
     }
     size_t length = strlen(ui->name_entry);
     if (key == 0x0D) {

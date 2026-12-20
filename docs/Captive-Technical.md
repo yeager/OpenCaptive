@@ -4479,6 +4479,11 @@ access. On the fourth tab, number keys and left/right select an entry.
 Enter opens the selected entry. Pointer clicks open entries directly. The
 simulation clock is held while the panel is open and navigation is recorded
 in input replays, including separate selection and activation actions.
+Returning from a detail page clears its temporary droid selection.
+
+For initial chip connection, select the chip in inventory, then select the
+head socket and enter a name. Escape cancels the pending connection and
+returns to the original inventory slot without consuming the chip.
 
 The common controls follow the CAPPO A9D3 and AA1E boundaries. Run
 `python3 tools/verify_captive_computer.py LOCAL_CAPPO_EXE BUILD_DIR/captive_computer_fingerprint`

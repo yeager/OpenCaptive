@@ -51,6 +51,8 @@ static void test_captive_chip_name_commit_and_cancel(void) {
     assert(droid_ui_name_key(&ui, &gs, 'a'));
     assert(droid_ui_name_key(&ui, &gs, 0x1B));
     assert(!gs.droids[0].chip_installed && gs.droids[0].items[0] == ITEM_ID_DROID_CHIP);
+    assert(ui.ui_mode == DROID_UI_INVENTORY && ui.cursor == 0);
+    assert(!droid_ui_cancel_chip(&ui));
     ui.ui_mode = DROID_UI_INVENTORY;
     assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
     assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
@@ -78,6 +80,13 @@ static void test_pending_chip_removed_before_socket_selection(void) {
     gs.droids[0].items[3] = 0;
     assert(!droid_ui_handle_key(&ui, &gs, &db, 0x0D));
     assert(ui.chip_slot == -1 && !ui.entering_name && !gs.droids[0].chip_installed);
+    gs.droids[0].items[3] = ITEM_ID_DROID_CHIP;
+    ui.ui_mode = DROID_UI_INVENTORY;
+    ui.cursor = 3;
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(droid_ui_cancel_chip(&ui));
+    assert(ui.ui_mode == DROID_UI_INVENTORY && ui.cursor == 3 && ui.chip_slot == -1);
+    assert(gs.droids[0].items[3] == ITEM_ID_DROID_CHIP);
 }
 
 static void test_droid_selector_clicks(void) {
