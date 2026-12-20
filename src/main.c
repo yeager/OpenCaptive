@@ -9674,6 +9674,38 @@ static bool captive_check_phase_three_edge(const GameState *gs,
      * Prefer an open route before considering interactable passages. */
     bool ok = captive_check_replan(gs, actors, goal, path, &length, false) ||
               (live && captive_check_replan(gs, actors, goal, path, &length, true));
+    if (!ok && getenv("OPEN_CAPTIVE_TRACE_RETURN_PATH")) {
+        /* Local diagnostics contain state counts only, never map contents. */
+        CaptiveGmWork *generated = malloc(sizeof(*generated));
+        GameState *probe = malloc(sizeof(*probe));
+        if (generated && probe) {
+            captive_gm_generate(generated, gs->captive_gm_ax, gs->captive_gm_bx,
+                                gs->captive_gm_cx, gs->captive_gm_dx);
+            *probe = *gs;
+            unsigned terrain_changes = 0u, marker_added = 0u, marker_removed = 0u;
+            for (unsigned y = 0u; y < MAP_HEIGHT; ++y) {
+                for (unsigned x = 0u; x < MAP_WIDTH; ++x) {
+                    uint8_t original = generated->b[CAPTIVE_GM_OUTPUT_MAP + y * MAP_WIDTH + x];
+                    const MapCell *cell = &gs->levels[0].cells[y][x];
+                    terrain_changes += (cell->captive_code & 0x7fu) != (original & 0x7fu);
+                    marker_added += (cell->flags & 0x80u) && !(original & 0x80u);
+                    marker_removed += !(cell->flags & 0x80u) && (original & 0x80u);
+                    if (!(original & 0x80u)) probe->levels[0].cells[y][x].flags &= 0x7fu;
+                }
+            }
+            probe->captive_runtime.party_marker_underlay = (generated->b[CAPTIVE_GM_OUTPUT_MAP +
+                gs->party_y * MAP_WIDTH + gs->party_x] & 0x80u) != 0u;
+            unsigned probe_length = 0u;
+            bool without_added = captive_check_replan(probe, actors, goal, path, &probe_length, true);
+            fprintf(stderr, "Return path checkpoint ax=%u bx=%u cx=%u dx=%u start=%d,%d target=%d "
+                    "terrain_changes=%u marker_added=%u marker_removed=%u reachable_without_added=%u\n", gs->captive_gm_ax,
+                    gs->captive_gm_bx, gs->captive_gm_cx, gs->captive_gm_dx,
+                    gs->party_x, gs->party_y, goal, terrain_changes, marker_added, marker_removed,
+                    (unsigned)without_added);
+        }
+        free(probe);
+        free(generated);
+    }
     *walk = *gs;
     bool natural_detour_failed = false;
     if (live && getenv("OPEN_CAPTIVE_VERIFY_NATURAL_REENTRY")) {

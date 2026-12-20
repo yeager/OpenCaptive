@@ -4,7 +4,7 @@ import unittest
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from verify_captive_landing_steps import minimum_blocked_steps, step_blocked
+from verify_captive_landing_steps import minimum_blocked_steps, reachable_cells, step_blocked
 
 
 class StepGateTests(unittest.TestCase):
@@ -19,6 +19,14 @@ class StepGateTests(unittest.TestCase):
 
 
 class MinimumBlockedStepsTests(unittest.TestCase):
+    def test_reachable_cells_respects_direction(self):
+        blocks = [True] * 8
+        blocks[3] = False
+        self.assertEqual(reachable_cells(blocks, (0, 0), 2, 1), {(0, 0), (1, 0)})
+        self.assertEqual(reachable_cells(blocks, (1, 0), 2, 1), {(1, 0)})
+        with self.assertRaises(ValueError):
+            reachable_cells(blocks, (2, 0), 2, 1)
+
     def test_prefers_open_detour(self):
         blocks = [False] * (3 * 2 * 4)
         blocks[3] = True

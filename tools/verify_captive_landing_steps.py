@@ -21,6 +21,26 @@ def step_blocked(status, target, live_interior=False):
                 or target & 0x80)
 
 
+def reachable_cells(blocks, start, width=64, height=32):
+    """Return cells reachable through directed CAPPO movement edges."""
+    if len(blocks) != width * height * 4 or not (
+        0 <= start[0] < width and 0 <= start[1] < height
+    ):
+        raise ValueError("invalid movement graph")
+    visited = {start}
+    queue = [start]
+    for x, y in queue:
+        for direction, (dx, dy) in enumerate(((0, -1), (-1, 0), (0, 1), (1, 0))):
+            nx, ny = x + dx, y + dy
+            if not (0 <= nx < width and 0 <= ny < height):
+                continue
+            if blocks[(y * width + x) * 4 + direction] or (nx, ny) in visited:
+                continue
+            visited.add((nx, ny))
+            queue.append((nx, ny))
+    return visited
+
+
 def minimum_blocked_steps(blocks, start, goal, width=64, height=32):
     """Return blocked destination cells on a path minimizing blocks, then length.
 
@@ -69,6 +89,10 @@ def main():
                         help="compare every in-bounds map step before runtime changes")
     parser.add_argument("--live-interior", action="store_true",
                         help="compare the native phase-three movement gate on a fresh map")
+    parser.add_argument("--return-connectivity", action="store_true",
+                        help="compare static phase-three connectivity to the GM return edge")
+    parser.add_argument("--return-start", nargs=2, type=int, metavar=("X", "Y"),
+                        help="use a live checkpoint position for the static return search")
     parser.add_argument("--setup-connectivity", action="store_true",
                         help="compare static landing-to-waypoint graphs (requires --all-cells)")
     parser.add_argument("--explain-connectivity", action="store_true",
@@ -83,6 +107,11 @@ def main():
         parser.error("--setup-connectivity requires GM selector 2")
     if args.live_interior and (not args.all_cells or args.setup_connectivity or args.params[2] != 0):
         parser.error("--live-interior requires --all-cells and GM selector 0")
+    if args.return_connectivity and not args.live_interior:
+        parser.error("--return-connectivity requires --live-interior")
+    if args.return_start and (not args.return_connectivity or not
+                             (0 <= args.return_start[0] < 64 and 0 <= args.return_start[1] < 32)):
+        parser.error("--return-start requires --return-connectivity and an in-bounds position")
     if any(not 0 <= p <= 65535 for p in args.params):
         parser.error("parameters must be 16-bit words")
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
@@ -91,7 +120,8 @@ def main():
         UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_SS, UC_X86_REG_SP,
         UC_X86_REG_EFLAGS, UC_X86_REG_IP)
     gm = load_gm_image(read_dos_executable(args.gm_exe, "GM.EXE"))
-    map_state = original_map_bytes(gm, args.params, args.setup_connectivity)
+    map_state = original_map_bytes(gm, args.params, args.setup_connectivity,
+                                   include_boundary=args.return_connectivity)
     cells, x, y = map_state[:3]
     waypoint = map_state[3:] if args.setup_connectivity else None
     if not (x < 64 and y < 32):
@@ -127,7 +157,7 @@ def main():
     differences = passages = record_steps = checked = landing_differences = 0
     differing_codes = Counter()
     differing_edges = Counter()
-    original_blocks = [True] * (64 * 32 * 4) if args.setup_connectivity else None
+    original_blocks = [True] * (64 * 32 * 4) if (args.setup_connectivity or args.return_connectivity) else None
     origins = ((px, py) for py in range(32) for px in range(64)) if args.all_cells else [(x, y)]
     for (x, y), direction in ((origin, d) for origin in origins for d in range(4)):
         nx = x + (0, -1, 0, 1)[direction]
@@ -169,27 +199,31 @@ def main():
     print(f"{'Map' if args.all_cells else 'Landing'} directions checked={checked}, original passages={passages}, "
           f"differences={differences}, fresh-record steps={record_steps}")
     connectivity_difference = False
-    if original_blocks is not None:
+    if args.return_connectivity:
+        target = (map_state[3], 0)
+        start = tuple(args.return_start) if args.return_start else landing
+        if not 0 <= target[0] < 64:
+            raise ValueError("GM return edge is outside the map")
+        original_reachable = reachable_cells(original_blocks, start)
+        native_reachable = reachable_cells(native, start)
+        connectivity_difference = original_reachable != native_reachable
+        print(f"Static return connectivity: start={start}, edge={target}, "
+              f"original reachable={target in original_reachable}, "
+              f"native reachable={target in native_reachable}, "
+              f"graph differences={len(original_reachable ^ native_reachable)}")
+        for name, blocks, reached in (("original", original_blocks, original_reachable),
+                                      ("native", native, native_reachable)):
+            if target not in reached:
+                blocked = minimum_blocked_steps(blocks, start, target)
+                codes = Counter(cells[by * 64 + bx] & 0x7f for bx, by in blocked)
+                summary = ", ".join(f"{code:02x}={count}" for code, count in sorted(codes.items()))
+                print(f"{name} minimum blocked return steps={len(blocked)}, destination codes: {summary}")
+    elif original_blocks is not None:
         if not (0 <= waypoint[0] < 64 and 0 <= waypoint[1] < 32):
             raise ValueError("GM setup waypoint is outside the map")
 
-        def reachable(blocks):
-            visited = {landing}
-            queue = [landing]
-            for px, py in queue:
-                # CAPPO direction order is north, west, south, east.
-                for d, (dx, dy) in enumerate(((0, -1), (-1, 0), (0, 1), (1, 0))):
-                    nx, ny = px + dx, py + dy
-                    if not (0 <= nx < 64 and 0 <= ny < 32):
-                        continue
-                    if blocks[(py * 64 + px) * 4 + d] or (nx, ny) in visited:
-                        continue
-                    visited.add((nx, ny))
-                    queue.append((nx, ny))
-            return visited
-
-        original_reachable = reachable(original_blocks)
-        native_reachable = reachable(native)
+        original_reachable = reachable_cells(original_blocks, landing)
+        native_reachable = reachable_cells(native, landing)
         connectivity_difference = original_reachable != native_reachable
         print(f"Static setup connectivity: landing={landing}, waypoint={waypoint}, "
               f"original cells={len(original_reachable)}, native cells={len(native_reachable)}, "

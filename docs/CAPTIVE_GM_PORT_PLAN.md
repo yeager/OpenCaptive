@@ -3153,3 +3153,20 @@ considering interactable passages. This changes diagnostic planning only.
 With local DOS media, seed 7 still has two unresolved return walks out of ten
 marked routes. Static CAPPO comparisons for those two routes match the native
 movement gate. This does not establish a live return path.
+
+### Static return connectivity
+
+`verify_captive_landing_steps.py --all-cells --live-interior
+--return-connectivity` compares directed reachability to the GM return edge
+on the fresh map. Supply `--return-start X Y` to use a live checkpoint position.
+The isolated oracle also accepts `--live-boundary --return-connectivity`.
+The comparison excludes subsequent actor movement, records and interactions.
+
+For seed 7, route 24, the fresh original and native movement graphs both
+reach the edge from the stopped checkpoint. The live checkpoint has no terrain
+changes, but its position markers differ from the generated map. Replacing
+only newly added markers in a diagnostic copy restores a possible path.
+This does not establish that those markers may be removed during play.
+Set `OPEN_CAPTIVE_TRACE_RETURN_PATH=1` during the local return audit to report
+aggregate marker changes and the result of that diagnostic copy. The live
+state remains unchanged.
