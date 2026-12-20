@@ -2255,6 +2255,26 @@ static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *a
 
 static bool captive_native_can_pass_iris(GameState *gs, int dx, int dy);
 
+/* Movement queries use one level and the fields below. The hint is drawn on
+ * the main thread every frame, so retain a scratch state and copy only the
+ * active level instead of copying all fifteen levels on every frame. */
+static void captive_copy_movement_state(GameState *probe, const GameState *gs) {
+    probe->game_type = gs->game_type;
+    probe->mode = gs->mode;
+    probe->paused = gs->paused;
+    probe->num_levels = gs->num_levels;
+    probe->current_level = gs->current_level;
+    probe->party_x = gs->party_x;
+    probe->party_y = gs->party_y;
+    probe->party_dir = gs->party_dir;
+    probe->captive_runtime_active = gs->captive_runtime_active;
+    probe->captive_gm_cx = gs->captive_gm_cx;
+    probe->captive_runtime = gs->captive_runtime;
+    probe->captive_step_records = gs->captive_step_records;
+    memcpy(probe->droids, gs->droids, sizeof(probe->droids));
+    probe->levels[gs->current_level] = gs->levels[gs->current_level];
+}
+
 /* Recognize small closed components where moving back and forth is still
  * possible. Larger components are left unclassified. */
 static bool captive_small_return_component(const GameState *gs, bool *inactive_edge) {
@@ -2267,9 +2287,9 @@ static bool captive_small_return_component(const GameState *gs, bool *inactive_e
         gs->party_x >= MAP_WIDTH || gs->party_y < 0 || gs->party_y >= MAP_HEIGHT ||
         gs->captive_return_target >= MAP_WIDTH ||
         !game_state_captive_party_has_power(gs)) return false;
-    GameState *probe = malloc(sizeof(*probe));
-    if (!probe) return false;
-    *probe = *gs;
+    static GameState movement_probe;
+    GameState *probe = &movement_probe;
+    captive_copy_movement_state(probe, gs);
     MapCell *origin = &probe->levels[probe->current_level].cells[probe->party_y][probe->party_x];
     origin->flags = (uint8_t)((origin->flags & (uint8_t)~0x80u) |
         (probe->captive_runtime.party_marker_underlay ? 0x80u : 0u));
@@ -2282,7 +2302,7 @@ static bool captive_small_return_component(const GameState *gs, bool *inactive_e
         probe->party_y = queue[i] / MAP_WIDTH;
         if (probe->party_y == 0 && probe->party_x == gs->captive_return_target) {
             edge = true;
-            if (!inactive_edge) { free(probe); return false; }
+            if (!inactive_edge) return false;
         }
         for (unsigned d = 0; d < 4u; ++d) {
             int x = probe->party_x + dx[d], y = probe->party_y + dy[d];
@@ -2300,14 +2320,13 @@ static bool captive_small_return_component(const GameState *gs, bool *inactive_e
             bool seen = false;
             for (int j = 0; j < count; ++j) seen |= queue[j] == next;
             if (seen) continue;
-            if (count == LIMIT) { free(probe); return false; }
+            if (count == LIMIT) return false;
             queue[count++] = next;
         }
     }
     if (inactive_edge)
         *inactive_edge = edge && !command && gs->captive_runtime.return_clock.phase == 0u &&
             !gs->captive_runtime.navigation_dirty && !gs->captive_runtime.special_counter;
-    free(probe);
     return !edge;
 }
 
@@ -4827,9 +4846,56 @@ static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *c
     return false;
 }
 
+/* Compare the reduced movement probe with a full state copy on every cell.
+ * Cover the clock and power gates as well as temporary iris mutations. */
+static bool captive_check_movement_probe(const GameState *source) {
+    if (!source || source->current_level < 0 ||
+        source->current_level >= source->num_levels ||
+        source->current_level >= MAX_LEVELS) return false;
+    GameState *full = malloc(sizeof(*full)), *compact = calloc(1u, sizeof(*compact));
+    if (!full || !compact) { free(full); free(compact); return false; }
+    *full = *source;
+    captive_copy_movement_state(compact, source);
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    bool ok = true;
+    for (unsigned scenario = 0u; scenario < 3u && ok; ++scenario) {
+        if (scenario == 1u) {
+            full->captive_runtime.return_clock.phase = 2u;
+            compact->captive_runtime.return_clock.phase = 2u;
+        } else if (scenario == 2u) {
+            for (unsigned i = 0u; i < 4u; ++i)
+                full->droids[i].energy = compact->droids[i].energy = 0;
+        }
+        for (int y = 0; y < MAP_HEIGHT && ok; ++y)
+            for (int x = 0; x < MAP_WIDTH && ok; ++x) {
+                full->party_x = compact->party_x = x;
+                full->party_y = compact->party_y = y;
+                for (unsigned d = 0u; d < 4u && ok; ++d) {
+                    int ax, ay, bx, by;
+                    game_state_captive_step_endpoint(full, x + dx[d], y + dy[d], &ax, &ay);
+                    game_state_captive_step_endpoint(compact, x + dx[d], y + dy[d], &bx, &by);
+                    ok = ax == bx && ay == by &&
+                        game_state_can_move_party(full, dx[d], dy[d]) ==
+                            game_state_can_move_party(compact, dx[d], dy[d]) &&
+                        game_state_can_enter_after_opening_door(full, dx[d], dy[d]) ==
+                            game_state_can_enter_after_opening_door(compact, dx[d], dy[d]) &&
+                        captive_native_can_pass_iris(full, dx[d], dy[d]) ==
+                            captive_native_can_pass_iris(compact, dx[d], dy[d]);
+                }
+            }
+    }
+    if (ok) ok = !memcmp(&full->levels[full->current_level],
+                          &compact->levels[compact->current_level], sizeof(DungeonLevel)) &&
+                 !memcmp(&full->captive_step_records, &compact->captive_step_records,
+                         sizeof(full->captive_step_records));
+    free(full); free(compact);
+    return ok;
+}
+
 /* Check a closed pair, a reachable return edge, and a component larger
  * than the bounded hint search. The probe must leave the live state intact. */
 static bool captive_check_small_return_component(const GameState *source) {
+    if (!captive_check_movement_probe(source)) return false;
     GameState *probe = malloc(sizeof(*probe));
     if (!source || !probe) { free(probe); return false; }
     *probe = *source;

@@ -1,5 +1,25 @@
 # OpenCaptive Release Notes
 
+## v1.1.285 (2026-12-20)
+
+### Added
+
+- Compare movement queries against a full state copy across every cell of the local test level.
+
+### Changed
+
+- Copy only the active level and movement state when calculating passage hints.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Natural return from every generated landing remains unverified. Some routes require pause recovery.
+- Original game media must be supplied locally and is excluded from release packages.
+
+
 ## v1.1.284 (2026-12-20)
 
 ### Added
