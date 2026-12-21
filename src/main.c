@@ -12850,6 +12850,7 @@ static bool captive_native_additional_route_check(
                 abandoned->mode = STATE_PAUSE;
                 abandoned->paused = true;
                 ok = captive_abandon_dungeon_to_orbit(abandoned) &&
+                    captive_orbit_resume_button_at(abandoned, 200.0f, 148.0f) &&
                     holamap_focus_landing_route(&captive_holamap, 1u);
                 if (ok) {
                     captive_orbit_retarget_confirm_until = 0u;
@@ -14244,7 +14245,7 @@ static void captive_draw_native_cancel_button(uint32_t *fb) {
                      188, 178, _("CANCEL FLIGHT"), 0xffffff44u, 1);
 }
 
-static void captive_draw_native_route_hint(uint32_t *fb) {
+static void captive_draw_native_route_hint(uint32_t *fb, bool compact) {
     uint16_t index;
     char text[64];
     if (holamap_route_point_under_cursor(&captive_holamap, &index)) {
@@ -14254,6 +14255,9 @@ static void captive_draw_native_route_hint(uint32_t *fb) {
             snprintf(text, sizeof(text), _("Point %u"), (unsigned)index);
     } else
         snprintf(text, sizeof(text), "%s", _("No point at cursor"));
+    if (compact)
+        captive_draw_navigation_panel_line(fb, 130, text, 0xffffff44u);
+    else
     draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
                      160, 130, text, 0xffffff44u, 1);
 }
@@ -14532,8 +14536,15 @@ static void captive_draw_touch_panel_button(uint32_t *fb, int x, int width,
                      label, 0xFFFFFFFFu, 1);
 }
 
-static SDL_Keycode captive_touch_navigation_key(GameStateMode mode, float x, float y) {
-    if (y < 132.0f || y >= 152.0f || x < 184.0f || x >= 320.0f)
+static int captive_touch_navigation_top(bool retained_orbit) {
+    return retained_orbit ? 124 : 132;
+}
+
+static SDL_Keycode captive_touch_navigation_key(GameStateMode mode, bool retained_orbit,
+                                                float x, float y) {
+    int top = captive_touch_navigation_top(retained_orbit);
+    int height = retained_orbit ? 16 : 20;
+    if (y < top || y >= top + height || x < 184.0f || x >= 320.0f)
         return SDLK_UNKNOWN;
     if (mode == STATE_ORBIT) {
         if (x < 230.0f) return SDLK_L;
@@ -14548,7 +14559,10 @@ static SDL_Keycode captive_touch_navigation_key(GameStateMode mode, float x, flo
     return SDLK_UNKNOWN;
 }
 
-static void captive_draw_touch_navigation(uint32_t *fb, GameStateMode mode) {
+static void captive_draw_touch_navigation(uint32_t *fb, GameStateMode mode,
+                                          bool retained_orbit) {
+    int top = captive_touch_navigation_top(retained_orbit);
+    int height = retained_orbit ? 16 : 20;
     static const char *const orbit_labels[] = {"FIND", "NEXT", "BACK"};
     static const char *const map_labels[] = {"PROBE", "NEXT", "BACK"};
     static const int orbit_edges[] = {184, 230, 274, 320};
@@ -14559,11 +14573,11 @@ static void captive_draw_touch_navigation(uint32_t *fb, GameStateMode mode) {
     for (int i = 0; i < count; ++i) {
         int width = edges[i + 1] - edges[i];
         draw_rect(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
-                  edges[i], 132, width - 1, 20, 0xFF8899AAu);
+                  edges[i], top, width - 1, height, 0xFF8899AAu);
         draw_rect(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
-                  edges[i] + 1, 133, width - 3, 18, 0xFF182430u);
+                  edges[i] + 1, top + 1, width - 3, height - 2, 0xFF182430u);
         draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
-                         edges[i] + (width - 24) / 2, 138, labels[i],
+                         edges[i] + (width - 24) / 2, top + (height - 8) / 2, labels[i],
                          0xFFFFFFFFu, 1);
     }
 }
@@ -17430,13 +17444,17 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 320u &&
                        gs.mode == STATE_PAUSE) {
                 if (!gs.paused ||
-                    captive_touch_navigation_key(STATE_ORBIT, 200, 140) != SDLK_L ||
-                    captive_touch_navigation_key(STATE_ORBIT, 250, 140) != SDLK_TAB ||
-                    captive_touch_navigation_key(STATE_ORBIT, 300, 140) != SDLK_ESCAPE ||
-                    captive_touch_navigation_key(STATE_HOLAMAP, 200, 140) != SDLK_P ||
-                    captive_touch_navigation_key(STATE_HOLAMAP, 250, 140) != SDLK_TAB ||
-                    captive_touch_navigation_key(STATE_HOLAMAP, 300, 140) != SDLK_ESCAPE ||
-                    captive_touch_navigation_key(STATE_HOLAMAP, 200, 152) != SDLK_UNKNOWN) {
+                    captive_touch_navigation_key(STATE_ORBIT, false, 200, 140) != SDLK_L ||
+                    captive_touch_navigation_key(STATE_ORBIT, false, 250, 140) != SDLK_TAB ||
+                    captive_touch_navigation_key(STATE_ORBIT, false, 300, 140) != SDLK_ESCAPE ||
+                    captive_touch_navigation_key(STATE_HOLAMAP, false, 200, 140) != SDLK_P ||
+                    captive_touch_navigation_key(STATE_HOLAMAP, false, 250, 140) != SDLK_TAB ||
+                    captive_touch_navigation_key(STATE_HOLAMAP, false, 300, 140) != SDLK_ESCAPE ||
+                    captive_touch_navigation_key(STATE_HOLAMAP, false, 200, 152) != SDLK_UNKNOWN ||
+                    captive_touch_navigation_key(STATE_ORBIT, true, 200, 130) != SDLK_L ||
+                    captive_touch_navigation_key(STATE_ORBIT, true, 250, 130) != SDLK_TAB ||
+                    captive_touch_navigation_key(STATE_ORBIT, true, 300, 130) != SDLK_ESCAPE ||
+                    captive_touch_navigation_key(STATE_ORBIT, true, 200, 141) != SDLK_UNKNOWN) {
                     running = false; exit_status = 1; break;
                 }
                 pushed = captive_flow_push_canvas_click(&renderer, 160.0f,
@@ -22565,7 +22583,8 @@ int main(int argc, char *argv[]) {
                 event.button.button == SDL_BUTTON_LEFT) {
                 float x, y;
                 if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y)) {
-                    SDL_Keycode key = captive_touch_navigation_key(gs.mode, x, y);
+                    SDL_Keycode key = captive_touch_navigation_key(gs.mode,
+                        captive_orbit_resume_available(&gs), x, y);
                     if (key != SDLK_UNKNOWN) {
                         memset(&event, 0, sizeof(event));
                         event.type = SDL_EVENT_KEY_DOWN;
@@ -25499,7 +25518,7 @@ int main(int argc, char *argv[]) {
                         captive_probe_dungeon_overlay ? _("Space: drop") : _("Tab: select"), 0xffccccccu, 1);
                     captive_draw_native_navigation_controls(framebuffer, true, false);
                     if (!captive_probe_dungeon_overlay) {
-                        captive_draw_native_route_hint(framebuffer);
+                        captive_draw_native_route_hint(framebuffer, false);
                     }
                 }
                 if (!captive_live_session_active && !captive_native_reveal.active &&
@@ -25589,7 +25608,8 @@ int main(int argc, char *argv[]) {
                     captive_draw_orbit_resume_button(framebuffer, &gs);
                     draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                         CAPTIVE_ORIGINAL_HEIGHT, 183, 161, _("L: find  Tab: browse"), 0xffccccccu, 1);
-                    captive_draw_native_route_hint(framebuffer);
+                    captive_draw_native_route_hint(framebuffer,
+                        captive_touch_pause_enabled() && captive_orbit_resume_available(&gs));
                     /* Use the same gate as the LAND input path. */
                     uint16_t landing_index;
                     CaptiveNavigationGmHandoff handoff;
@@ -26313,7 +26333,8 @@ int main(int argc, char *argv[]) {
             !captive_live_session_active && !captive_disk_dialog.open &&
             !runtime_popup.open && !captive_native_reveal.active &&
             (gs.mode == STATE_HOLAMAP || gs.mode == STATE_ORBIT))
-            captive_draw_touch_navigation(framebuffer, gs.mode);
+            captive_draw_touch_navigation(framebuffer, gs.mode,
+                                           captive_orbit_resume_available(&gs));
         renderer_present(&renderer, framebuffer);
         if (config.fps_limit > 0 || custom.speed_control) {
             uint64_t elapsed = SDL_GetTicks() - frame_started;
