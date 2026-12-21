@@ -3727,3 +3727,11 @@ explored frontier into the first-person view. A verified return passage
 remains the first choice when the return clock is idle. Steps use the
 ordinary input handler, and setup continuation uses the existing Enter action.
 The native guide fixture covers a visible destination and an explored frontier.
+
+### Waypoint hint refresh
+
+The first-person waypoint hint reuses its route for up to eight simulation
+ticks. Changing the target, party position, visibility buffer or guide
+generation refreshes it immediately. Each displayed step is checked against
+the current map before it can be used. The obstacle fixture also switches
+targets within one tick to verify immediate refresh.

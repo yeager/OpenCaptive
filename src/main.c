@@ -3060,13 +3060,14 @@ static const char *captive_waypoint_hint_step(const GameState *gs, const bool *v
         const bool *visible;
         uint32_t tick;
         unsigned generation;
-        int x, y, direction;
+        int x, y, target_x, target_y, direction;
         Direction facing;
         bool found, passage, probe;
     } cache;
-    if (cache.state != gs || cache.visible != visible || cache.tick != gs->tick ||
+    if (cache.state != gs || cache.visible != visible || (uint32_t)(gs->tick - cache.tick) >= 8u ||
         cache.generation != captive_map_guide_generation || cache.x != gs->party_x ||
-        cache.y != gs->party_y) {
+        cache.y != gs->party_y || cache.target_x != captive_waypoint_x ||
+        cache.target_y != captive_waypoint_y) {
         bool route[MAP_HEIGHT][MAP_WIDTH];
         cache.direction = -1;
         CaptiveWaypointRoute kind = captive_selected_waypoint_route(gs, visible,
@@ -3077,6 +3078,7 @@ static const char *captive_waypoint_hint_step(const GameState *gs, const bool *v
         cache.state = gs; cache.visible = visible; cache.tick = gs->tick;
         cache.generation = captive_map_guide_generation;
         cache.x = gs->party_x; cache.y = gs->party_y;
+        cache.target_x = captive_waypoint_x; cache.target_y = captive_waypoint_y;
     }
     static const char *faces[] = {"Face north. Enter to start.", "Face east. Enter to start.",
                                   "Face south. Enter to start.", "Face west. Enter to start."};
@@ -3196,7 +3198,12 @@ static bool captive_check_waypoint_obstacle(const GameState *gs) {
     captive_waypoint_session = captive_input_reset_generation;
     ++captive_map_guide_generation;
     int obstacle = captive_waypoint_obstacle_at(probe, NULL, 100, 190);
+    /* A new target can be selected in the same simulation tick. */
+    captive_waypoint_x = 10;
+    bool target_changed = captive_waypoint_obstacle_at(probe, NULL, 100, 190) < 0;
+    captive_waypoint_x = 11;
     bool ok = obstacle == DIR_EAST &&
+        target_changed &&
         captive_waypoint_obstacle_at(probe, NULL, 31, 190) < 0 &&
         captive_waypoint_click_key(probe, NULL, 100, 190) == SDLK_UNKNOWN &&
         captive_native_guide_click_key(probe, NULL, 100, 190) == SDLK_UNKNOWN &&
