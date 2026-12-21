@@ -1,5 +1,26 @@
 # OpenCaptive Release Notes
 
+## v1.1.294 (2026-12-21)
+
+### Added
+
+- Confirm a new landing before replacing a retained dungeon.
+
+### Changed
+
+- Restore the landing target when returning to orbit.
+- Stop writing a save immediately after a stream error.
+- Apply the sealed-wait budget to interior walk audits.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Natural return remains unverified on some generated routes.
+- Original game media is excluded from release packages.
+
 ## v1.1.293 (2026-12-21)
 
 ### Added
