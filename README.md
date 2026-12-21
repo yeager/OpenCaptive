@@ -407,6 +407,7 @@ and use the arrow keys to position the outlined cursor. Shift+Enter selects
 the cursor cell. Selecting the party's cell clears the waypoint.
 Loading a save clears the previous session's route guide. A saved waypoint
 is restored on the dungeon map without inheriting the old guide mode.
+Saving from the pause menu also preserves a waypoint on the open dungeon map.
 
 The dungeon route guide includes indexed irises that can be opened and
 crossed after their passage animation. It names the direction when the next

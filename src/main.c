@@ -16302,7 +16302,8 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             uint8_t old_valid = gs->captive_waypoint_valid;
             uint8_t old_x = gs->captive_waypoint_x, old_y = gs->captive_waypoint_y;
             gs->captive_waypoint_valid = 0u;
-            if (gs->game_type == GAME_CAPTIVE && gs->mode == STATE_GAME &&
+            if (gs->game_type == GAME_CAPTIVE &&
+                (gs->mode == STATE_GAME || gs->mode == STATE_PAUSE) &&
                 gs->captive_runtime_active && gs->map_overlay &&
                 captive_waypoint_session == captive_input_reset_generation &&
                 captive_waypoint_x >= 0 && captive_waypoint_x < MAP_WIDTH &&
@@ -19939,15 +19940,20 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native map keyboard selection failed to clear waypoint\n");
                     running = false; exit_status = 1; break;
                 }
-                /* Save a selected waypoint through the actual dungeon input path. */
+                /* A pause save must retain the selected dungeon waypoint too. */
                 captive_waypoint_x = gs.party_x == 0 ? 1 : gs.party_x - 1;
                 captive_waypoint_y = gs.party_y;
                 captive_waypoint_session = captive_input_reset_generation;
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 539u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 539u && gs.mode == STATE_PAUSE) {
                 const SDL_Keycode keys[] = {SDLK_F5};
                 pushed = captive_flow_push_keys(keys, 1u);
-                if (pushed) captive_flow_check_stage = 534u;
+                if (pushed) captive_flow_check_stage = 540u;
             } else if (!captive_continue_check_requested &&
-                       captive_flow_check_stage == 534u && gs.mode == STATE_GAME &&
+                       captive_flow_check_stage == 540u && gs.mode == STATE_PAUSE &&
                        strcmp(captive_save_notice, _("Game saved")) == 0) {
                 const SDL_Keycode keys[] = {SDLK_F9};
                 pushed = captive_flow_push_keys(keys, 1u);
