@@ -9238,6 +9238,44 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     bool return_ok = true;
     bool check_interior = live_walk && getenv("OPEN_CAPTIVE_VERIFY_INTERIOR_WALK");
     bool check_return = live_walk && getenv("OPEN_CAPTIVE_VERIFY_RETURN_WALK");
+    /* An isolated interior is still a failed walk. Independently exercise
+     * the actual pause recovery so a sealed map cannot hide a broken exit. */
+    if (ok && check_interior && walk->captive_gm_cx == 0u &&
+        !captive_native_landing_has_exit(walk, &creatures)) {
+        GameState *recovery = malloc(sizeof(*recovery));
+        bool recovered = false;
+        if (recovery) {
+            *recovery = *walk;
+            Holamap saved_map = captive_holamap;
+            CaptiveNavigationFlight saved_flight = captive_native_flight;
+            bool saved_active = captive_native_flight_active, saved_arrived = captive_orbit_arrived;
+            bool saved_isolated = captive_isolated_landing, saved_orbit = captive_isolated_orbit_available;
+            bool saved_edge = captive_edge_recovery, saved_pause = captive_event_pause;
+            bool saved_confirm = captive_abandon_confirmation;
+            uint64_t saved_time = captive_native_flight_update_ms;
+            uint64_t saved_generation = captive_input_reset_generation;
+            captive_abandon_confirmation = false;
+            recovery->mode = STATE_PAUSE;
+            recovery->paused = true;
+            recovered = captive_can_abandon_dungeon(recovery) &&
+                !captive_pause_abandon_dungeon(recovery, NULL, NULL, NULL) &&
+                captive_abandon_confirmation && recovery->mode == STATE_PAUSE &&
+                captive_pause_abandon_dungeon(recovery, NULL, NULL, NULL) &&
+                recovery->mode == STATE_ORBIT && !recovery->paused && captive_orbit_arrived &&
+                captive_native_flight.route_index == walk->captive_route_index;
+            captive_holamap = saved_map;
+            captive_native_flight = saved_flight;
+            captive_native_flight_active = saved_active; captive_orbit_arrived = saved_arrived;
+            captive_isolated_landing = saved_isolated; captive_isolated_orbit_available = saved_orbit;
+            captive_edge_recovery = saved_edge; captive_event_pause = saved_pause;
+            captive_abandon_confirmation = saved_confirm;
+            captive_native_flight_update_ms = saved_time;
+            captive_input_reset_generation = saved_generation;
+            free(recovery);
+        }
+        printf("Native point %u sealed interior pause recovery: %s\n",
+               gs->captive_route_index, recovered ? "verified" : "failed");
+    }
     if (ok && check_interior &&
         walk->party_y == 0 && walk->party_x == walk->captive_return_target &&
         game_state_captive_return_ready(walk) &&

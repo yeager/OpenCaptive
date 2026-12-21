@@ -445,6 +445,7 @@ def audit_seed(args, seed):
     direct_returns = []
     sealed_edge_recoveries = []
     sealed_waits = {}
+    sealed_pause_recoveries = {}
     sealed_wait_save_checks = []
     loaded_sealed_exits = []
     boundary_recoveries = []
@@ -697,6 +698,10 @@ def audit_seed(args, seed):
                 sealed_edge_recoveries.append(index)
             if args.check_interior:
                 for line in lines:
+                    pause = re.fullmatch(
+                        rf"Native point {index} sealed interior pause recovery: (verified|failed)", line)
+                    if pause:
+                        sealed_pause_recoveries[index] = pause[1] == "verified"
                     match = re.fullmatch(
                         rf"Native point {index} sealed wait: ticks=(\d+) passage=([01]) moved=([01]) result=(-?\d+)", line)
                     if match:
@@ -953,6 +958,7 @@ def audit_seed(args, seed):
         summary["continuous_setup_interior"] = sorted(continuous)
     if args.check_interior:
         summary["sealed_waits"] = sealed_waits
+        summary["sealed_pause_recoveries"] = sealed_pause_recoveries
         summary["sealed_wait_save_checks"] = sealed_wait_save_checks
         summary["loaded_sealed_exits"] = loaded_sealed_exits
     if args.explain_setup:

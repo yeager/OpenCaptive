@@ -3702,3 +3702,13 @@ panel can step toward it and operate doors or face irises using the normal
 controls. Unknown cells remain hidden. The guide switches back to the
 checked target when it becomes available. The route and native guide checks
 cover the frontier direction for both guide modes.
+
+### Full seed-zero forward audit
+
+The local forward audit of all 150 destinations found 140 without landing
+markers, seven continuous setup/interior walks, and three sealed interiors
+(routes 68, 108 and 136). The sealed starts did not open within 4096 ticks
+or after trying each facing. They remain failed forward walks. The audit
+also checks the actual two-selection pause return to orbit on a copy of each
+sealed interior and reports it under `sealed_pause_recoveries`. A successful
+pause recovery does not count as a playable interior or natural reentry.
