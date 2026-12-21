@@ -21,6 +21,8 @@ components. Its full campaign and original gameplay parity remain in progress.
 The native holomap checks the discovered-marker mask and saves it with the
 game. F5 and F9 save and load from the holomap as well as the dungeon.
 Holomap saves restore the ship, discoveries, and map view.
+Use the navigation view's SAVE and LOAD buttons or Shift+F5 and Shift+F9
+to choose a slot. Plain F5 and F9 use the current quicksave slot.
 Click within the map to center that location on the nearest keyboard
 pan step. Use the arrow keys to refine the position and keypad 1/3 to zoom.
 Drag with the left mouse button to pan in four-pixel steps. Dragging is a

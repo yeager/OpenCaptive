@@ -1340,6 +1340,14 @@ static bool captive_navigation_mouse_action(const OpenCaptiveRenderer *r,
     return *action != CAPTIVE_NAV_ACTION_NONE;
 }
 
+/* Explicit navigation buttons also work on touch devices without right-click. */
+static SDL_Keycode captive_navigation_disk_button_at(float x, float y) {
+    if (x < 290.0f || x >= 318.0f) return SDLK_UNKNOWN;
+    if (y >= 65.0f && y < 83.0f) return SDLK_F5;
+    if (y >= 85.0f && y < 103.0f) return SDLK_F9;
+    return SDLK_UNKNOWN;
+}
+
 /* The native disk icon uses the current OpenCaptive save slot. The original
  * reference card assigns right-click to save and left-click to load. */
 static SDL_Keycode captive_disk_mouse_shortcut(const OpenCaptiveRenderer *r,
@@ -1352,6 +1360,15 @@ static SDL_Keycode captive_disk_mouse_shortcut(const OpenCaptiveRenderer *r,
         x < 264.0f || x >= 288.0f || y < 104.0f || y >= 124.0f)
         return 0;
     return button->button == SDL_BUTTON_RIGHT ? SDLK_F5 : SDLK_F9;
+}
+
+static SDL_Keycode captive_navigation_disk_mouse_shortcut(
+    const OpenCaptiveRenderer *renderer, const SDL_MouseButtonEvent *button) {
+    SDL_Keycode shortcut = captive_disk_mouse_shortcut(renderer, button);
+    if (shortcut || !button || button->button != SDL_BUTTON_LEFT) return shortcut;
+    float x, y;
+    return window_to_canvas(renderer, button->x, button->y, &x, &y)
+        ? captive_navigation_disk_button_at(x, y) : SDLK_UNKNOWN;
 }
 
 static bool captive_live_send_scan(uint8_t scan);
@@ -13657,6 +13674,9 @@ static void captive_draw_navigation_panel_line(uint32_t *fb, int y, const char *
                      (32 + 176 - length * 6) / 2, y, line, color, 1);
 }
 
+static void draw_rect(uint32_t *fb, int pw, int ph,
+                      int x, int y, int w, int h, uint32_t color);
+
 /* The native view has no original control-bank bitmap. Keep the visible
  * buttons aligned with the same hit targets used by the input dispatcher. */
 static void captive_draw_native_navigation_controls(uint32_t *fb, bool orbit, bool land) {
@@ -13701,6 +13721,18 @@ static void captive_draw_native_navigation_controls(uint32_t *fb, bool orbit, bo
                 (y >= 8 && y <= 11 && x >= 3 && x <= 10) ||
                 (y <= 4 && x >= 4 && x <= 9))
                 fb[(107 + y) * CAPTIVE_ORIGINAL_WIDTH + 269 + x] = 0xffffff44u;
+    for (int i = 0; i < 2; ++i) {
+        int y = 65 + i * 20;
+        draw_rect(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                  290, y, 28, 18, 0xff887722u);
+        draw_rect(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                  291, y + 1, 26, 16, 0xff181818u);
+        const char *label = i ? _("LOAD") : _("SAVE");
+        /* The compact control has room for four glyphs. */
+        if (strlen(label) > 4u) label = i ? "LOAD" : "SAVE";
+        draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                         292, y + 5, label, 0xffffff44u, 1);
+    }
     draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
                      183, 140, _("7 Orbit  9 Land"), 0xffccccccu, 1);
     draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
@@ -13728,6 +13760,13 @@ static bool captive_navigation_panel_layout_check(void) {
     if (!rows[0] || !rows[1] || !rows[2]) return false;
     memset(pixels, 0, sizeof(pixels));
     captive_draw_native_navigation_controls(pixels, true, true);
+    if (captive_navigation_disk_button_at(304, 74) != SDLK_F5 ||
+        captive_navigation_disk_button_at(304, 94) != SDLK_F9 ||
+        captive_navigation_disk_button_at(289, 74) != SDLK_UNKNOWN ||
+        captive_navigation_disk_button_at(304, 84) != SDLK_UNKNOWN ||
+        captive_navigation_disk_button_at(318, 94) != SDLK_UNKNOWN ||
+        pixels[65 * CAPTIVE_ORIGINAL_WIDTH + 290] != 0xff887722u ||
+        pixels[85 * CAPTIVE_ORIGINAL_WIDTH + 290] != 0xff887722u) return false;
     static const int centers[][2] = {
         {202, 74}, {251, 74}, {227, 74}, {202, 94}, {227, 94},
         {251, 94}, {202, 114}, {227, 114}, {251, 114}
@@ -18224,6 +18263,34 @@ int main(int argc, char *argv[]) {
                     break;
                 }
                 captive_flow_saved_navigation = captive_holamap.navigation;
+                pushed = captive_flow_push_canvas_click(&renderer, 304.5f, 74.5f);
+                if (pushed) captive_flow_check_stage = 535u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 535u && captive_disk_dialog.open) {
+                if (!captive_disk_dialog.saving || !gs.paused) {
+                    fprintf(stderr, "Navigation save button failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 536u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 536u && !captive_disk_dialog.open &&
+                       gs.mode == STATE_HOLAMAP) {
+                pushed = captive_flow_push_canvas_click(&renderer, 304.5f, 94.5f);
+                if (pushed) captive_flow_check_stage = 537u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 537u && captive_disk_dialog.open) {
+                if (captive_disk_dialog.saving || !gs.paused) {
+                    fprintf(stderr, "Navigation load button failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 538u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 538u && !captive_disk_dialog.open &&
+                       gs.mode == STATE_HOLAMAP) {
                 SDL_Event chooser = {0};
                 chooser.type = SDL_EVENT_KEY_DOWN;
                 chooser.key.key = SDLK_F5;
@@ -21619,7 +21686,9 @@ int main(int argc, char *argv[]) {
                  event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP ||
                  event.type == SDL_EVENT_MOUSE_WHEEL)) {
                 if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
-                    SDL_Keycode shortcut = captive_disk_mouse_shortcut(&renderer, &event.button);
+                    SDL_Keycode shortcut = captive_native_reveal.active
+                        ? captive_disk_mouse_shortcut(&renderer, &event.button)
+                        : captive_navigation_disk_mouse_shortcut(&renderer, &event.button);
                     if (shortcut) {
                         memcpy(captive_disk_dialog.background, framebuffer,
                                sizeof(captive_disk_dialog.background));
@@ -22215,7 +22284,11 @@ int main(int argc, char *argv[]) {
                  gs.mode == STATE_ORBIT) &&
                 !captive_live_session_active &&
                 event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
-                SDL_Keycode shortcut = captive_disk_mouse_shortcut(&renderer, &event.button);
+                SDL_Keycode shortcut =
+                    (gs.mode == STATE_HOLAMAP || gs.mode == STATE_SPACE_FLIGHT ||
+                     gs.mode == STATE_ORBIT) && !captive_native_reveal.active
+                    ? captive_navigation_disk_mouse_shortcut(&renderer, &event.button)
+                    : captive_disk_mouse_shortcut(&renderer, &event.button);
                 if (shortcut) {
                     memcpy(captive_disk_dialog.background, framebuffer,
                            sizeof(captive_disk_dialog.background));
