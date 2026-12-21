@@ -3668,3 +3668,13 @@ now run on those ticks as well, and a successful handoff closes the overlay.
 The boundary recovery check exercises both the dungeon and probe-map views
 with a dispatchable clock. An idle clock still cannot establish natural
 reentry.
+
+### Retreating from a blocked setup passage
+
+The live setup audit can step back through the last walked cell when a
+moving actor blocks a narrow passage and no detour is available. It then
+replans against the live map, allowing scheduled groups to move before
+committing further input. The retreat uses the normal movement handler.
+The local flow regression covers route 108 with navigation seed 2 and
+requires the retreat and subsequent interior handoff. This exercises the
+audit walker and does not establish natural return to orbit.

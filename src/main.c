@@ -8544,6 +8544,9 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     bool trace_goal_wait = getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT") != NULL;
     unsigned checkpoint_step = length > 2u ? length / 2u : 1u;
     bool walking_checkpoint_checked = false;
+    int previous_x = -1, previous_y = -1;
+    bool retreat_pending = false;
+    unsigned blocked_ticks = 0u, retreats = 0u;
     bool ok = true;
     unsigned live_ticks = 0u;
     CaptiveDungeonBridge *walk_bridge = live_walk ? calloc(1u, sizeof(*walk_bridge)) : NULL;
@@ -8825,6 +8828,21 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
             }
             unsigned pending_length = length;
             if (!captive_check_replan(walk, &creatures, goal, path, &length, true)) {
+                /* An actor in a narrow passage can remain blocked by the
+                 * party itself. Back up through the last walked cell so the
+                 * next native scan can move it into the vacated cell. */
+                ++blocked_ticks;
+                if (blocked_ticks >= 32u && retreats < 16u &&
+                    previous_x >= 0 && previous_y >= 0 &&
+                    abs(previous_x - walk->party_x) + abs(previous_y - walk->party_y) == 1 &&
+                    game_state_can_move_party(walk, previous_x - walk->party_x,
+                                             previous_y - walk->party_y)) {
+                    path[0] = previous_y * MAP_WIDTH + previous_x;
+                    length = 1u;
+                    retreat_pending = true;
+                    ++retreats;
+                    continue;
+                }
                 /* The actor may move on a later tick. Keep the pending step. */
                 length = pending_length;
                 path[length++] = pos;
@@ -8918,6 +8936,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
              * corner leaves the party facing unchanged, as in CAPPO. */
             static const SDL_Keycode movement_keys[4] = {SDLK_W, SDLK_E, SDLK_S, SDLK_Q};
             input.key.key = movement_keys[(d + 4u - (unsigned)facing) % 4u];
+            int from_x = walk->party_x, from_y = walk->party_y;
             walk->move_cooldown = 0u; /* Advance the input repeat clock. */
             game_handle_input(walk, &input, NULL);
             if (walk->captive_gm_cx != 0u)
@@ -8931,6 +8950,18 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
                         (unsigned)walk->captive_gm_cx, length,
                         (unsigned)facing, (unsigned)walk->party_dir);
             if (ok) {
+                if (retreat_pending) {
+                    retreat_pending = false;
+                    previous_x = previous_y = -1;
+                    blocked_ticks = 0u;
+                    ok = captive_check_replan(walk, &creatures, goal, path, &length, true) ||
+                        captive_check_replan_impl(walk, &creatures, goal, path, &length, true, true);
+                } else {
+                    previous_x = from_x;
+                    previous_y = from_y;
+                    blocked_ticks = 0u;
+                }
+                if (!ok) break;
                 ++steps;
                 if (every_step_save) {
                     ok = captive_route_check_save_roundtrip(walk, &creatures, &puzzles,
@@ -9180,6 +9211,8 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     if (live_walk && ok)
         printf("Native point %u live setup walk verified (%u ticks, %u replans)\n",
                gs->captive_route_index, live_ticks, replans);
+    if (live_walk && ok && retreats)
+        printf("Native point %u setup retreats verified (%u)\n", gs->captive_route_index, retreats);
     if (every_step_save && ok && step_saves == steps)
         printf("Native point %u step saves verified (%u steps)\n",
                gs->captive_route_index, step_saves);

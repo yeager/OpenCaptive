@@ -167,6 +167,27 @@ def main():
         if not verified:
             print("Native landing route checkpoints were not verified")
             return 1
+        # A moving group can block the narrow setup passage on this seed.
+        # Require a real retreat and subsequent interior handoff.
+        print("Checking a blocked native setup passage", flush=True)
+        retreat_env = dict(audit_env, OPEN_CAPTIVE_VERIFY_SETUP_WALK="1",
+                           OPEN_CAPTIVE_VERIFY_LIVE_WALK="1",
+                           OPEN_CAPTIVE_VERIFY_INTERIOR_WALK="1")
+        try:
+            result = subprocess.run(
+                [str(executable), "--data", str(data), "--captive-route-index-check",
+                 "108", "--captive-audit-seed", "2"], env=retreat_env,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                timeout=args.timeout, check=False)
+            verified = result.returncode == 0 and all(message in result.stdout for message in (
+                "Native point 108 setup retreats verified",
+                "Native point 108 interior handoff verified",
+                "Native point 108 route check passed"))
+        except subprocess.TimeoutExpired:
+            verified = False
+        if not verified:
+            print("Blocked native setup passage was not verified")
+            return 1
         print("Checking saved-map recovery from an invalid dungeon route", flush=True)
         recovery_env = dict(audit_env, OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR=str(audit_profile),
                             OPEN_CAPTIVE_VERIFY_SETUP_WALK="1", OPEN_CAPTIVE_VERIFY_LIVE_WALK="1")
