@@ -3350,6 +3350,16 @@ The local chain comparison passed 32 varied parameter sets, including a
 nonzero initial return clock. This confirms the small return-edge components
 also occur after the original setup handoff for the tested parameters.
 
+### Generated probe destination checks
+
+The native flow check also generates navigation tables for seeds 0 through 31
+using the locally loaded data. For each successive discovery it verifies that
+the selected destination can be focused at landing zoom. It also launches a
+probe through the native inventory transaction and validates the resulting
+checkpoint before completing the reveal. This covers 320 destinations, including
+the reserved destination. It does not establish that
+all generated dungeons can be completed or that every 16-bit seed passes.
+
 ### Natural return audit
 
 The strict audit now tries a reachable carving command during the interior

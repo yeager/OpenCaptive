@@ -5620,6 +5620,73 @@ static bool captive_native_drop_probe(GameState *gs, Holamap *map,
     return true;
 }
 
+/* Check the same selectable destinations that a sequence of probes exposes.
+ * Use the locally loaded navigation tables without changing the live map. */
+static bool captive_check_generated_probe_destinations(void) {
+    if (!captive_navigation_points_valid) return false;
+    GameState *probe = calloc(1u, sizeof(*probe));
+    if (!probe) return false;
+    CaptiveNavigationReveal saved_reveal = captive_native_reveal;
+    Holamap saved_destination = captive_reveal_destination;
+    uint64_t saved_update = captive_reveal_update_ms;
+    bool ok = true;
+    for (unsigned seed = 0u; seed < 32u && ok; ++seed) {
+        CaptiveNavigationPointSets points;
+        if (!captive_navigation_points_generate((uint16_t)seed,
+                captive_navigation_displacements, &points)) { ok = false; break; }
+        Holamap map;
+        holamap_init(&map, (int)seed);
+        holamap_set_navigation_points(&map, &points);
+        uint16_t mask = 1u;
+        while (mask != 0x07ffu && ok) {
+            uint8_t type;
+            uint16_t index, encoded;
+            uint16_t before = mask;
+            if (!captive_navigation_reveal_target(&points, mask, &type, &index, &encoded) ||
+                index != encoded || !captive_navigation_commit_discovery(&mask, type)) {
+                ok = false;
+                break;
+            }
+            holamap_set_discovery_mask(&map, mask);
+            Holamap focused = map;
+            if (!holamap_focus_landing_route(&focused, index)) {
+                fprintf(stderr, "Probe destination not selectable: seed=%u type=%u route=%u\n",
+                        seed, (unsigned)type, (unsigned)index);
+                ok = false;
+                break;
+            }
+            /* Launch through the real inventory transaction and validate the
+             * checkpoint before completing the animation. */
+            probe->game_type = GAME_CAPTIVE;
+            probe->mode = STATE_HOLAMAP;
+            probe->mission_seed = seed;
+            probe->captive_discovery_mask = before;
+            probe->droids[0].items[0] = ITEM_ID_PLANET_PROBE;
+            holamap_set_discovery_mask(&map, before);
+            ok = captive_native_drop_probe(probe, &map, 0u, 0u, 109, 110) &&
+                captive_native_reveal.active && !probe->droids[0].items[0] &&
+                probe->captive_discovery_mask == before &&
+                captive_reveal_destination.discovery_mask == mask;
+            if (ok) {
+                probe->captive_saved_reveal = captive_native_reveal;
+                probe->captive_view_valid = 1u;
+                probe->captive_view_scale = map.navigation.scale;
+                probe->captive_view_x = map.navigation.x;
+                probe->captive_view_y = map.navigation.y;
+                ok = captive_saved_reveal_valid(probe);
+            }
+            while (captive_native_reveal.active)
+                (void)captive_navigation_reveal_tick(&captive_native_reveal);
+            holamap_set_discovery_mask(&map, mask);
+        }
+    }
+    captive_native_reveal = saved_reveal;
+    captive_reveal_destination = saved_destination;
+    captive_reveal_update_ms = saved_update;
+    free(probe);
+    return ok;
+}
+
 /* The selected probe can be dragged from its native hint to the map. */
 static bool captive_probe_handle_at(float x, float y) {
     return x >= 12.0f && x < 308.0f && y >= 174.0f && y < 197.0f;
@@ -16479,6 +16546,10 @@ int main(int argc, char *argv[]) {
                 break;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 0u) {
+                if (!captive_check_generated_probe_destinations()) {
+                    fprintf(stderr, "Generated probe destination check failed\n");
+                    running = false; exit_status = 1; break;
+                }
                 const SDL_Keycode keys[] = {SDLK_RETURN};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) {
