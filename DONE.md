@@ -5700,3 +5700,7 @@ Visible probe computers can now be selected as dungeon waypoints. Guidance
 approaches the selected computer and shows the facing and Enter action only
 when its generated entry record is still valid. Route tests cover multiple
 computers, hidden targets and rejected records.
+
+Using a selected probe computer now clears its waypoint after password
+acceptance. Cancelling retains the waypoint. The local password flow checks
+both outcomes and verifies that unrelated waypoints are preserved.

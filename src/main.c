@@ -3083,6 +3083,14 @@ static void captive_select_map_waypoint(const GameState *gs, Automap *map,
     ++captive_map_guide_generation;
 }
 
+static void captive_clear_interaction_waypoint(uint16_t position) {
+    if (captive_waypoint_session != captive_input_reset_generation ||
+        captive_waypoint_x != (int)(position & 255u) ||
+        captive_waypoint_y != (int)(position >> 8u)) return;
+    captive_waypoint_x = captive_waypoint_y = -1;
+    ++captive_map_guide_generation;
+}
+
 static bool captive_native_start_checked_carving(GameState *gs, int x, int y,
                                                   CaptiveDungeonBridge **bridge_ptr) {
     if (!gs || !bridge_ptr) return false;
@@ -3098,12 +3106,7 @@ static bool captive_native_start_checked_carving(GameState *gs, int x, int y,
         gs->captive_runtime.return_position = position;
         gs->captive_runtime.camera_preview = camera;
         captive_show_notice(_("This dungeon path cannot be opened."), 0xFFFFFF44);
-    } else if (captive_waypoint_session == captive_input_reset_generation &&
-               captive_waypoint_x == (gs->captive_runtime.return_position & 255u) &&
-               captive_waypoint_y == (gs->captive_runtime.return_position >> 8u)) {
-        captive_waypoint_x = captive_waypoint_y = -1;
-        ++captive_map_guide_generation;
-    }
+    } else captive_clear_interaction_waypoint(gs->captive_runtime.return_position);
     return true;
 }
 
@@ -4095,6 +4098,7 @@ static void captive_finish_landing_password(GameState *gs) {
         if (gs->current_level != 0 || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
             gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return;
         gs->captive_runtime.landing_record_used |= (uint8_t)(1u << record);
+        captive_clear_interaction_waypoint(captive_password_dialog.event.position);
         /* CAPPO 90FC handles 5Bh by setting the first undiscovered mask
          * bit. It does not place an item on the dungeon floor. */
         bool discovered = captive_landing_discover(&gs->captive_discovery_mask, true);
@@ -14629,6 +14633,9 @@ static bool captive_check_landing_password(const GameState *source, uint16_t ini
         fprintf(stderr, "Landing password group decode failed\n");
         free(probe); free(base); free(work); return false;
     }
+    int saved_waypoint_x = captive_waypoint_x, saved_waypoint_y = captive_waypoint_y;
+    uint64_t saved_waypoint_session = captive_waypoint_session;
+    unsigned saved_guide_generation = captive_map_guide_generation;
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     for (unsigned record = 0u; record < 2u; ++record) {
         uint16_t pos = captive_gm_wget(work, CAPTIVE_GM_LANDING_RECORDS + record * 2u);
@@ -14694,6 +14701,12 @@ static bool captive_check_landing_password(const GameState *source, uint16_t ini
             if (!captive_navigation_next_discovery(expected_discovery, &discovered_type)) break;
             bool expected_new = captive_landing_discover(&expected_discovery, true);
             if (!expected_new) break;
+            captive_waypoint_x = (x + 1) % MAP_WIDTH;
+            captive_waypoint_y = y;
+            captive_waypoint_session = captive_input_reset_generation;
+            captive_clear_interaction_waypoint(pos);
+            if (captive_waypoint_x != (x + 1) % MAP_WIDTH) break;
+            captive_waypoint_x = x;
             SDL_Event input = {0};
             input.type = SDL_EVENT_KEY_DOWN;
             input.key.key = SDLK_KP_8;
@@ -14703,7 +14716,8 @@ static bool captive_check_landing_password(const GameState *source, uint16_t ini
             if (probe->party_x != px || probe->party_y != py) break;
             ReplayInput edit = {.action = CAPTIVE_REPLAY_PASSWORD_KEY, .param = 27u};
             captive_replay_apply(probe, NULL, NULL, NULL, &edit);
-            if (probe->captive_runtime.landing_record_used) continue;
+            if (probe->captive_runtime.landing_record_used ||
+                captive_waypoint_x != x || captive_waypoint_y != y) continue;
             input.key.key = SDLK_KP_8;
             game_handle_input(probe, &input, NULL);
             if (captive_password_dialog.result != CAPTIVE_DIALOG_OPEN) continue;
@@ -14724,7 +14738,8 @@ static bool captive_check_landing_password(const GameState *source, uint16_t ini
                 generated = captive_password_dialog.result == CAPTIVE_DIALOG_ACCEPTED;
             }
             if (generated) ++accepted;
-            record_ok = generated && probe->captive_runtime.landing_record_used == (1u << record) &&
+            record_ok = generated && captive_waypoint_x == -1 && captive_waypoint_y == -1 &&
+                probe->captive_runtime.landing_record_used == (1u << record) &&
                 probe->levels[0].cells[py][px].item_id == ITEM_ID_DROID_CHIP &&
                 probe->captive_discovery_mask == expected_discovery &&
                 !captive_open_landing_password(probe);
@@ -14771,6 +14786,9 @@ static bool captive_check_landing_password(const GameState *source, uint16_t ini
     captive_holamap = saved_holamap;
     captive_password_pending_record = -1;
     memset(&captive_password_dialog, 0, sizeof(captive_password_dialog));
+    captive_waypoint_x = saved_waypoint_x; captive_waypoint_y = saved_waypoint_y;
+    captive_waypoint_session = saved_waypoint_session;
+    captive_map_guide_generation = saved_guide_generation;
     free(probe); free(base); free(work);
     return ok;
 }
