@@ -4374,6 +4374,15 @@ static bool captive_save_navigation(const GameState *gs, const CreatureList *act
     GameState *snapshot = malloc(sizeof(*snapshot));
     if (!snapshot) return false;
     *snapshot = *gs;
+    /* A waypoint belongs to the retained dungeon even while orbit is open. */
+    snapshot->captive_waypoint_valid = 0u;
+    if (captive_waypoint_session == captive_input_reset_generation &&
+        captive_waypoint_x >= 0 && captive_waypoint_x < MAP_WIDTH &&
+        captive_waypoint_y >= 0 && captive_waypoint_y < MAP_HEIGHT) {
+        snapshot->captive_waypoint_valid = 1u;
+        snapshot->captive_waypoint_x = (uint8_t)captive_waypoint_x;
+        snapshot->captive_waypoint_y = (uint8_t)captive_waypoint_y;
+    }
     bool ok = captive_capture_navigation_map(gs, &captive_holamap,
                                               &snapshot->captive_navigation_snapshot);
     snapshot->captive_saved_orbit_valid = 1u;
@@ -4446,6 +4455,8 @@ static bool captive_save_dungeon_reveal(const GameState *gs, const CreatureList 
 static bool captive_recover_isolated_landing(GameState *gs) {
     if (!captive_can_recover_landing(gs)) return false;
     bool orbit_available = captive_isolated_orbit_available && captive_can_abandon_dungeon(gs);
+    bool keep_waypoint = orbit_available && gs->map_overlay && captive_waypoint_x >= 0 &&
+        captive_waypoint_session == captive_input_reset_generation;
     if (orbit_available) {
         Holamap landing_view = captive_holamap;
         if (!holamap_prepare_landing_view(&landing_view, gs->captive_saved_orbit.route_index))
@@ -4472,6 +4483,7 @@ static bool captive_recover_isolated_landing(GameState *gs) {
         /* Time spent in the dungeon must not advance the resumed orbit. */
         captive_native_flight_update_ms = SDL_GetTicks();
         gs->mode = STATE_ORBIT;
+        gs->map_overlay = false;
     } else {
         /* Saves retain ship position and discovery, but not the live orbit
          * selection. Require a new route selection after returning. */
@@ -4482,6 +4494,8 @@ static bool captive_recover_isolated_landing(GameState *gs) {
         captive_holamap_reset(gs);
     }
     ++captive_input_reset_generation;
+    if (keep_waypoint) captive_waypoint_session = captive_input_reset_generation;
+    else captive_waypoint_x = captive_waypoint_y = -1;
     music_play_for_game(gs, MUSIC_HOLOMAP);
     return true;
 }
@@ -4823,6 +4837,8 @@ static bool captive_native_retarget_orbit(GameState *gs) {
 
 static bool captive_abandon_dungeon_to_orbit(GameState *gs) {
     if (!captive_can_abandon_dungeon(gs) || gs->mode != STATE_PAUSE) return false;
+    bool keep_waypoint = gs->map_overlay && captive_waypoint_x >= 0 &&
+        captive_waypoint_session == captive_input_reset_generation;
     /* A dungeon map overlay may have moved the cursor since landing.
      * Restore a usable landing view before publishing the retained orbit. */
     Holamap landing_view = captive_holamap;
@@ -4845,6 +4861,8 @@ static bool captive_abandon_dungeon_to_orbit(GameState *gs) {
     gs->mode = STATE_ORBIT;
     /* A held dungeon control must not become an orbit navigation input. */
     ++captive_input_reset_generation;
+    if (keep_waypoint) captive_waypoint_session = captive_input_reset_generation;
+    else captive_waypoint_x = captive_waypoint_y = -1;
     music_play_for_game(gs, MUSIC_HOLOMAP);
     return true;
 }
@@ -5868,6 +5886,12 @@ static bool captive_resume_retained_dungeon(GameState *gs, Automap *map,
     captive_restore_landing_recovery(gs, actors);
     if (map) automap_restore_captive(map, gs);
     ++captive_input_reset_generation;
+    if (captive_waypoint_x >= 0 &&
+        captive_waypoint_session == captive_input_reset_generation - 1u) {
+        captive_waypoint_session = captive_input_reset_generation;
+        gs->map_overlay = true;
+        ++captive_map_guide_generation;
+    }
     captive_reanchor_modal_clocks(SDL_GetTicks());
     music_play_for_game(gs, MUSIC_BASE);
     return true;
@@ -5892,12 +5916,13 @@ static void restore_loaded_game_presentation(GameState *gs,
     captive_loaded_route_unverified = false;
     captive_reset_session_presentation();
     captive_waypoint_x = captive_waypoint_y = -1;
-    if (gs->game_type == GAME_CAPTIVE && gs->mode == STATE_GAME &&
+    if (gs->game_type == GAME_CAPTIVE &&
+        (gs->mode == STATE_GAME || (gs->mode == STATE_ORBIT && gs->captive_navigation_snapshot.valid)) &&
         gs->captive_runtime_active && gs->captive_waypoint_valid) {
         captive_waypoint_x = gs->captive_waypoint_x;
         captive_waypoint_y = gs->captive_waypoint_y;
         captive_waypoint_session = captive_input_reset_generation;
-        gs->map_overlay = true;
+        if (gs->mode == STATE_GAME) gs->map_overlay = true;
         ++captive_map_guide_generation;
     }
     gs->captive_waypoint_valid = 0u;
@@ -8910,6 +8935,11 @@ static bool captive_route_check_abandoned_orbit_save(const GameState *gs,
     GameState *loaded = calloc(1u, sizeof(*loaded));
     CreatureList *actors = calloc(1u, sizeof(*actors));
     PuzzleList *puzzles = calloc(1u, sizeof(*puzzles));
+    int saved_x = captive_waypoint_x, saved_y = captive_waypoint_y;
+    uint64_t saved_session = captive_waypoint_session;
+    captive_waypoint_x = gs->party_x;
+    captive_waypoint_y = gs->party_y;
+    captive_waypoint_session = captive_input_reset_generation;
     bool ok = loaded && actors && puzzles && captive_save_navigation(gs, source_actors, source_puzzles, path) &&
         load_game(loaded, actors, puzzles, path) &&
         loaded->mode == STATE_ORBIT && loaded->num_levels == 1 &&
@@ -8919,7 +8949,12 @@ static bool captive_route_check_abandoned_orbit_save(const GameState *gs,
         actors->num_creatures == source_actors->num_creatures &&
         loaded->mission_seed == gs->mission_seed && loaded->captive_gm_bx == gs->captive_gm_bx &&
         loaded->captive_navigation_snapshot.valid && loaded->captive_saved_orbit_valid &&
+        loaded->captive_waypoint_valid && loaded->captive_waypoint_x == gs->party_x &&
+        loaded->captive_waypoint_y == gs->party_y &&
         captive_flight_states_equal(&loaded->captive_saved_orbit, &captive_native_flight);
+    captive_waypoint_x = saved_x;
+    captive_waypoint_y = saved_y;
+    captive_waypoint_session = saved_session;
     if (ok) {
         /* A rejected orbit save must leave the previous checkpoint intact. */
         loaded->captive_ship_x_16_16 ^= 1u;
