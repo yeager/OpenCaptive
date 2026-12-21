@@ -429,6 +429,7 @@ def audit_seed(args, seed):
     loaded_sealed_exits = []
     boundary_recoveries = []
     reentry_checkpoints = []
+    natural_reentries = []
     simulated_reentry_clocks = []
     automatic_edges = {}
     walked_return_clock_phases = {}
@@ -531,6 +532,8 @@ def audit_seed(args, seed):
                     automatic_edges[index] = {"phase": phase, "reentered": bool(entered)}
             if args.check_reentry:
                 for line in lines:
+                    if line == f"Native point {index} natural reentry verified":
+                        natural_reentries.append(index)
                     phase = re.fullmatch(rf"Native point {index} walked return clock phase (\d+)", line)
                     if phase:
                         walked_return_clock_phases[index] = int(phase[1])
@@ -538,6 +541,8 @@ def audit_seed(args, seed):
                     reentry_checkpoints.append(index)
                 if f"Native point {index} walked reentry simulated" in lines:
                     simulated_reentry_clocks.append(index)
+                if index in natural_reentries and index not in reentry_checkpoints:
+                    reentry_checkpoints.append(index)
             if args.check_return and any(
                 line.startswith("Phase-three edge round trip failed (") for line in lines
             ):
@@ -831,6 +836,8 @@ def audit_seed(args, seed):
                         reason = ("walked reentry required a simulated clock"
                                   if index in simulated_reentry_clocks
                                   else "walked reentry not verified")
+                    elif args.check_natural_reentry and index not in natural_reentries:
+                        reason = "natural reentry not verified"
                 if reason == "passed" and not any(
                     line.startswith(f"Native point {index} route check passed at (") or
                     line == f"Native point {index} landing panel passage verified"
@@ -941,6 +948,7 @@ def audit_seed(args, seed):
         summary["return_recovery_adjustments"] = return_adjustments
     if args.check_reentry:
         summary["reentry_checkpoints"] = reentry_checkpoints
+        summary["natural_reentries"] = natural_reentries
         summary["simulated_reentry_clocks"] = simulated_reentry_clocks
         summary["walked_return_clock_phases"] = walked_return_clock_phases
         if args.check_interior:
