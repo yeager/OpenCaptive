@@ -16781,6 +16781,13 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 142u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 142u && gs.mode == STATE_HOLAMAP) {
+                if (framebuffer[65 * CAPTIVE_ORIGINAL_WIDTH + 193] != 0xff887722u ||
+                    framebuffer[104 * CAPTIVE_ORIGINAL_WIDTH + 264] != 0xff887722u ||
+                    framebuffer[65 * CAPTIVE_ORIGINAL_WIDTH + 218] != 0xff887722u) {
+                    fprintf(stderr, "Native holomap navigation controls are hidden\n");
+                    running = false; exit_status = 1; break;
+                }
+                printf("Native holomap navigation controls visible\n");
                 if (captive_native_flight_active ||
                     strcmp(captive_save_notice, _("Select a discovered point with Tab")) != 0) {
                     fprintf(stderr, "Invalid native orbit did not explain selection failure\n");
@@ -24312,7 +24319,7 @@ int main(int argc, char *argv[]) {
                 if (!captive_live_session_active)
                     holamap_render_flight_markers(&captive_holamap, &captive_flight_style,
                         NULL, framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
-                if (!captive_live_session_active && !captive_holamap_reference) {
+                if (!captive_live_session_active && !captive_native_reveal.active) {
                     draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                         CAPTIVE_ORIGINAL_HEIGHT, 183, 161,
                         captive_probe_dungeon_overlay ? _("Space: drop") : _("Tab: select"), 0xffccccccu, 1);
@@ -24358,8 +24365,7 @@ int main(int argc, char *argv[]) {
                                   CAPTIVE_ORIGINAL_HEIGHT, 190,
                                   _("Esc: return to dungeon"), 0xFFFFFF44u, 1);
                 }
-                /* The native fallback supplies controls when no capture is
-                 * available. Reference views retain their original UI. */
+                /* Native hit targets stay visible over the reference frame. */
                 break;
             }
 
@@ -24380,8 +24386,7 @@ int main(int argc, char *argv[]) {
                         holamap_render_flight_markers(&captive_holamap, &captive_flight_style,
                             &captive_native_flight, framebuffer,
                             CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
-                        if (!captive_holamap_reference)
-                            captive_draw_native_navigation_controls(framebuffer, false, false);
+                        captive_draw_native_navigation_controls(framebuffer, false, false);
                         draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                                          CAPTIVE_ORIGINAL_HEIGHT, 64, 179,
                                          "FLIGHT PATH SET", 0xFF00FF00, 1);
@@ -24405,12 +24410,10 @@ int main(int argc, char *argv[]) {
                     memset(framebuffer, 0, sizeof(framebuffer));
                     (void)captive_render_native_orbit(framebuffer,
                         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
-                    if (!captive_orbit_reference) {
-                        captive_draw_native_navigation_controls(framebuffer, true, true);
-                        draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
-                            CAPTIVE_ORIGINAL_HEIGHT, 183, 161, _("L: find  Tab: browse"), 0xffccccccu, 1);
-                        captive_draw_native_route_hint(framebuffer);
-                    }
+                    captive_draw_native_navigation_controls(framebuffer, true, true);
+                    draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
+                        CAPTIVE_ORIGINAL_HEIGHT, 183, 161, _("L: find  Tab: browse"), 0xffccccccu, 1);
+                    captive_draw_native_route_hint(framebuffer);
                     /* Use the same gate as the LAND input path. */
                     uint16_t landing_index;
                     CaptiveNavigationGmHandoff handoff;
