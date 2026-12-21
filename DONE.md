@@ -5785,3 +5785,5 @@ waypoint check covers both positions and rejects stale input sessions.
 
 Leaving a dungeon for navigation clears its pending movement cooldown and
 dungeon-only saved view flags. The retained-orbit check covers this cleanup.
+Replacing a retained dungeon with LAND also clears the old movement
+cooldown. The chained landing check exercises this path.
