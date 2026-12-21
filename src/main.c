@@ -2439,6 +2439,14 @@ static const char *captive_passage_hint_impl(GameState *gs, const CreatureList *
     if (captive_can_recover_landing(gs)) return captive_blocked_passage_notice(gs);
     /* A blocked movement cell can still accept the passage command. */
     if (captive_carving_command_ahead(gs)) return _("Enter: try opening return passage.");
+    /* At the return coordinate the dispatcher also requires a north-facing
+     * party. Keep the interaction discoverable on touch devices. */
+    if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+        game_state_captive_return_ready(gs) && gs->party_y == 0 &&
+        gs->party_x == gs->captive_return_target && gs->party_dir != DIR_NORTH &&
+        !gs->captive_runtime.special_counter && gs->captive_runtime.return_clock.phase >= 2u &&
+        gs->captive_runtime.return_clock.phase <= 4u)
+        return _("Tap to face north and return.");
     const char *edge_hint = captive_sealed_return_hint(gs, actors);
     if (edge_hint) return edge_hint;
     /* An idle return edge cannot dispatch a reentry even when a nearby cell
@@ -6388,7 +6396,15 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
                 !captive_passage_pause_at(sealed, actors, 80, 188) &&
                 !captive_return_hint_at(sealed, actors, 31, 188);
             sealed->party_dir = DIR_SOUTH;
-            sealed_hint_ok = sealed_hint_ok && !captive_return_hint_at(sealed, actors, 80, 188);
+            sealed_hint_ok = sealed_hint_ok && captive_return_hint_at(sealed, actors, 80, 188) &&
+                !captive_return_hint_at(sealed, actors, 31, 188);
+            SDL_Event turn = {0};
+            turn.type = SDL_EVENT_KEY_DOWN;
+            turn.key.key = SDLK_D;
+            for (unsigned i = 0u; sealed->party_dir != DIR_NORTH && i < 4u; ++i)
+                game_handle_input(sealed, &turn, NULL);
+            sealed_hint_ok = sealed_hint_ok && sealed->party_dir == DIR_NORTH &&
+                captive_return_hint_at(sealed, actors, 80, 188);
             sealed->party_dir = direction;
             captive_save_notice_until = notice_until;
         }
@@ -12807,9 +12823,14 @@ static bool captive_return_hint_at(GameState *gs, const CreatureList *actors,
                                    float x, float y) {
     return gs && actors && x >= 32.0f && x < 176.0f && y >= 180.0f && y < 198.0f &&
         SDL_GetTicks() >= captive_save_notice_until && !captive_floor_item_hint(gs) &&
-        !captive_movement_hint(gs) && gs->party_dir == DIR_NORTH &&
+        !captive_movement_hint(gs) && gs->mode == STATE_GAME && !gs->paused &&
+        gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+        game_state_captive_return_ready(gs) && gs->party_y == 0 &&
+        gs->party_x == gs->captive_return_target && gs->party_dir >= DIR_NORTH &&
+        gs->party_dir <= DIR_WEST && !captive_carving_command_ahead(gs) &&
+        (gs->party_dir != DIR_NORTH || captive_sealed_return_hint(gs, actors)) &&
         !gs->captive_runtime.special_counter && gs->captive_runtime.return_clock.phase >= 2u &&
-        gs->captive_runtime.return_clock.phase <= 4u && captive_sealed_return_hint(gs, actors);
+        gs->captive_runtime.return_clock.phase <= 4u;
 }
 
 static bool captive_passage_pause_at(GameState *gs, const CreatureList *actors,
@@ -21919,6 +21940,17 @@ int main(int argc, char *argv[]) {
                              captive_return_hint_at(&gs, &creatures, canvas_x, canvas_y))) {
                             SDL_Event control = {0};
                             control.type = SDL_EVENT_KEY_DOWN;
+                            if (captive_return_hint_at(&gs, &creatures, canvas_x, canvas_y)) {
+                                control.key.key = SDLK_D;
+                                for (unsigned turns = 0u; gs.party_dir != DIR_NORTH && turns < 4u; ++turns) {
+                                    if (custom.replay_record) {
+                                        uint8_t action;
+                                        if (captive_replay_encode_key(control.key.key, &action))
+                                            replay_record_input(&replay, gs.tick, action, 0u);
+                                    }
+                                    game_handle_input(&gs, &control, &automap_state);
+                                }
+                            }
                             control.key.key = SDLK_RETURN;
                             if (custom.replay_record) {
                                 uint8_t action;

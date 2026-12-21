@@ -4766,3 +4766,8 @@ infers a possible destination from the projected endpoint. The native map
 also verifies that the endpoint belongs to the next discovered marker and
 that the launch was inside the saved view. A rejected write leaves the
 previous checkpoint in place.
+
+At a dispatchable return edge, a party facing away from north can tap the
+return message to turn north and request reentry. The turns and interaction
+use the normal input path and are recorded for replay. A passage command,
+floor pickup or movement recovery retains priority over this shortcut.
