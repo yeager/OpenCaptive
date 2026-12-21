@@ -14000,13 +14000,15 @@ static bool captive_native_password_open(SDL_Window *window, const GameState *gs
 static bool captive_check_discovered_landing(const GameState *loaded, uint8_t type) {
     if (!loaded || !captive_transit_tables_valid || type < 1u || type > 11u ||
         !captive_navigation_marker_discovered(loaded->captive_discovery_mask, type)) return false;
+    Holamap original_map = captive_holamap;
     captive_holamap_prepare(loaded);
-    uint16_t index, encoded, selected;
-    if (!captive_holamap.navigation_points_valid) return false;
     Holamap view = captive_holamap;
+    captive_holamap = original_map;
+    uint16_t index, encoded, selected;
+    if (!view.navigation_points_valid) return false;
     uint8_t previous_type;
     uint16_t previous_mask = (uint16_t)(loaded->captive_discovery_mask & ~(1u << (type - 1u)));
-    if (!captive_navigation_reveal_target(&captive_holamap.navigation_points,
+    if (!captive_navigation_reveal_target(&view.navigation_points,
             previous_mask, &previous_type, &index, &encoded) || previous_type != type ||
         index != encoded || !holamap_focus_landing_route(&view, index) ||
         !holamap_set_flight_target(&view)) return false;
@@ -14028,29 +14030,68 @@ static bool captive_check_discovered_landing(const GameState *loaded, uint8_t ty
     } else if (!holamap_landing_handoff_under_cursor(&view, &selected, &selection, &handoff) ||
                selected != index) return false;
     GameState *next = malloc(sizeof(*next));
-    if (!next) return false;
-    *next = *loaded;
-    bool generated = !index
-        ? game_state_new_captive_mission_with_gm_params(next, loaded->mission,
-            handoff.ax, handoff.bx, handoff.cx, handoff.dx)
-        : game_state_new_captive_mission_at_landing(next, loaded->mission,
-            handoff.ax, handoff.bx, handoff.cx, handoff.dx);
-    if (generated) {
-        next->captive_route_index = index;
-        generated = captive_capture_navigation_map(loaded, &view,
-            &next->captive_navigation_snapshot) && captive_native_setup_route_valid(next);
+    CreatureList *actors = calloc(1u, sizeof(*actors));
+    PuzzleList *level_puzzles = calloc(1u, sizeof(*level_puzzles));
+    Automap *map = calloc(1u, sizeof(*map));
+    if (!next || !actors || !level_puzzles || !map) {
+        free(next); free(actors); free(level_puzzles); free(map);
+        return false;
     }
-    bool ok = generated &&
-        captive_native_prepare_dungeon_runtime(next, NULL) &&
+    *next = *loaded;
+    captive_clear_dungeon_for_navigation(next);
+    next->mode = STATE_ORBIT;
+    next->paused = false;
+    next->captive_ship_x_16_16 = flight.ship_x_16_16;
+    next->captive_ship_y_16_16 = flight.ship_y_16_16;
+    next->captive_ship_heading = flight.heading;
+    CaptiveNavigationFlight original_flight = captive_native_flight;
+    CaptiveDungeonBridge *original_bridge = captive_dungeon_bridge;
+    bool original_arrived = captive_orbit_arrived, original_active = captive_native_flight_active;
+    bool original_landing = captive_isolated_landing, original_orbit = captive_isolated_orbit_available;
+    bool original_edge = captive_edge_recovery, original_pause = captive_event_pause;
+    uint64_t original_generation = captive_input_reset_generation;
+    int original_x = captive_isolated_x, original_y = captive_isolated_y;
+    uint32_t original_seed = captive_isolated_seed;
+    char original_notice[sizeof(captive_save_notice)];
+    memcpy(original_notice, captive_save_notice, sizeof(original_notice));
+    uint32_t original_notice_color = captive_save_notice_color;
+    uint64_t original_notice_until = captive_save_notice_until;
+    captive_holamap = view;
+    captive_native_flight = flight;
+    captive_native_flight_active = false;
+    captive_orbit_arrived = true;
+    captive_dungeon_bridge = NULL;
+    const char *failure = NULL;
+    bool ok = captive_native_land(next, map, actors, level_puzzles, &failure) &&
         next->captive_runtime_active && next->captive_runtime.schedule.valid &&
-        next->captive_discovery_mask == loaded->captive_discovery_mask;
+        next->captive_discovery_mask == loaded->captive_discovery_mask &&
+        next->captive_route_index == index && next->captive_gm_ax == handoff.ax &&
+        next->captive_gm_bx == handoff.bx && next->captive_gm_cx == handoff.cx &&
+        next->captive_gm_dx == handoff.dx;
     if (ok) {
         const MapCell *entry = &next->levels[0].cells[next->party_y][next->party_x];
         ok = index ? (entry->captive_code & 0x7fu) == 0x2eu :
             next->party_y == 0 && next->party_x == next->captive_return_target &&
             entry->type == CELL_FLOOR;
     }
-    free(next);
+    if (ok) ok = captive_route_check_save_roundtrip(next, actors, level_puzzles, index);
+    free(captive_dungeon_bridge);
+    captive_dungeon_bridge = original_bridge;
+    captive_holamap = original_map;
+    captive_native_flight = original_flight;
+    captive_native_flight_active = original_active;
+    captive_orbit_arrived = original_arrived;
+    captive_isolated_landing = original_landing;
+    captive_isolated_orbit_available = original_orbit;
+    captive_edge_recovery = original_edge;
+    captive_event_pause = original_pause;
+    captive_input_reset_generation = original_generation;
+    captive_isolated_x = original_x; captive_isolated_y = original_y;
+    captive_isolated_seed = original_seed;
+    memcpy(captive_save_notice, original_notice, sizeof(original_notice));
+    captive_save_notice_color = original_notice_color;
+    captive_save_notice_until = original_notice_until;
+    free(next); free(actors); free(level_puzzles); free(map);
     return ok;
 }
 

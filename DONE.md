@@ -5656,3 +5656,9 @@ with an idle clock and retains the existing dispatchable-clock check.
 
 Returning from a dungeon to orbit or the holomap now closes the dungeon
 map overlay. The recovery checks exercise both transitions with the overlay open.
+
+Discovered-destination checks now enter each destination through the native
+LAND transaction, including runtime and entity initialization. When an isolated
+route-check save directory is configured, the checks also save and reload the
+landed state. These checks do not establish that every generated dungeon has
+a naturally traversable return route.
