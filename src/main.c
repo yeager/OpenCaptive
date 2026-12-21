@@ -6703,8 +6703,15 @@ static bool captive_check_walked_auto_edge(const GameState *walk,
     uint16_t counter = probe->captive_runtime.special_counter;
     bool reentered = false;
     bool ok = probe->party_dir == DIR_NORTH;
-    if (ok && !require_reentry)
-        ok = captive_native_dispatch_frame(probe, moving, local_puzzles, NULL, &reentered);
+    /* A viewport check runs on the tick that reaches the edge, before the
+     * next world scan. In particular, do not advance the return clock first. */
+    if (ok) {
+        CaptiveWorldDispatch dispatch = captive_native_finish_world_tick(probe, moving,
+            local_puzzles, NULL, 0u);
+        reentered = dispatch == CAPTIVE_WORLD_REENTERED ||
+                    dispatch == CAPTIVE_WORLD_PENDING_REENTERED;
+        ok = reentered || dispatch == CAPTIVE_WORLD_CONTINUE;
+    }
     unsigned ticks = 0u;
     /* A scheduled special can dispatch a return even with an idle return
      * clock. Run the same scan and dispatcher as play, on the walked copy. */

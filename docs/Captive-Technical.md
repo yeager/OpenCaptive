@@ -4819,3 +4819,7 @@ handoff and a save/load round trip before reporting natural reentry. A
 separate diagnostic exercises this path with a seeded counter and real world
 ticks. That synthetic check does not establish a naturally occurring event
 on a generated route. A timeout or failed scan remains a failed audit.
+
+The walked-edge probe checks the viewport dispatch on arrival before advancing
+another world tick. This preserves the order used during play when the edge
+is already dispatchable.
