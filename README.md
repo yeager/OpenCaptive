@@ -408,7 +408,7 @@ On the native dungeon map, click a cell to select a route, or hold Shift
 and use the arrow keys to position the outlined cursor. Shift+Enter selects
 the cursor cell. Selecting the party's cell clears the waypoint.
 Closing the map keeps the waypoint. The first-person view shows the next
-direction or the interaction needed at a selected passage. Reopen the map
+direction, how to open a door or iris, and the interaction needed at a selected passage. Reopen the map
 to change or clear the waypoint. Opening help or the probe map preserves it.
 Loading a save clears the previous session's route guide. A saved waypoint
 is restored on the dungeon map without inheriting the old guide mode.

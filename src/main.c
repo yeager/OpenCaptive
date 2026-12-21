@@ -2901,6 +2901,20 @@ static bool captive_map_waypoint_passage_route(const GameState *gs, const bool *
     return found;
 }
 
+static const char *captive_waypoint_step_hint(const GameState *gs, int direction) {
+    static const char *steps[] = {"Waypoint: north.", "Waypoint: east.",
+                                  "Waypoint: south.", "Waypoint: west."};
+    static const char *doors[] = {"Face north. Enter: door.", "Face east. Enter: door.",
+                                  "Face south. Enter: door.", "Face west. Enter: door."};
+    static const char *irises[] = {"Open iris north.", "Open iris east.",
+                                   "Open iris south.", "Open iris west."};
+    if (!gs || direction < 0 || direction >= 4) return NULL;
+    CaptiveMapStep step = captive_map_step(gs, direction);
+    if (step == CAPTIVE_MAP_STEP_DOOR) return _(doors[direction]);
+    if (step == CAPTIVE_MAP_STEP_IRIS) return _(irises[direction]);
+    return _(steps[direction]);
+}
+
 /* Keep the selected route useful while the first-person view is open. */
 static const char *captive_waypoint_hint(const GameState *gs, const bool *visible) {
     if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
@@ -2936,12 +2950,11 @@ static const char *captive_waypoint_hint(const GameState *gs, const bool *visibl
         cache.generation = captive_map_guide_generation;
         cache.x = gs->party_x; cache.y = gs->party_y;
     }
-    static const char *steps[] = {"Waypoint: north.", "Waypoint: east.",
-                                  "Waypoint: south.", "Waypoint: west."};
     static const char *faces[] = {"Face north. Enter to start.", "Face east. Enter to start.",
                                   "Face south. Enter to start.", "Face west. Enter to start."};
     if (!cache.found) return _("Waypoint blocked. Open map.");
-    if (cache.direction >= 0 && cache.direction < 4) return _(steps[cache.direction]);
+    if (cache.direction >= 0 && cache.direction < 4)
+        return captive_waypoint_step_hint(gs, cache.direction);
     if (cache.passage && cache.facing >= DIR_NORTH && cache.facing <= DIR_WEST)
         return gs->party_dir == cache.facing ? _("Enter to start passage.") : _(faces[cache.facing]);
     return _("Waypoint reached or occupied. Open map.");
@@ -5663,7 +5676,20 @@ static bool captive_check_return_component(const GameState *source) {
     }
     probe->levels[0].cells[0][10].flags = 0x80u;
     probe->captive_runtime.party_marker_underlay = false;
-    bool ok = footer_ok && captive_return_component_unreachable(probe, NULL) &&
+    probe->captive_runtime.return_clock.phase = 0u;
+    /* The map and first-person hints must describe the same next action. */
+    const char *walk_hint = captive_waypoint_step_hint(probe, DIR_EAST);
+    bool step_hints_ok = walk_hint && strcmp(walk_hint, _("Waypoint: east.")) == 0;
+    MapCell *hint_cell = &probe->levels[0].cells[0][11];
+    hint_cell->type = CELL_DOOR;
+    hint_cell->captive_code = 0x13u;
+    hint_cell->gm_source_type = 0x22u;
+    const char *door_hint = captive_waypoint_step_hint(probe, DIR_EAST);
+    step_hints_ok = step_hints_ok && door_hint && strcmp(door_hint, _("Face east. Enter: door.")) == 0;
+    hint_cell->type = CELL_FLOOR;
+    hint_cell->captive_code = 0x20u;
+    hint_cell->gm_source_type = UINT16_MAX;
+    bool ok = footer_ok && step_hints_ok && captive_return_component_unreachable(probe, NULL) &&
         probe->levels[0].cells[0][10].flags == 0x80u;
     probe->captive_return_target = 10u;
     probe->captive_runtime.return_clock.phase = 0u;
@@ -26904,19 +26930,9 @@ int main(int argc, char *argv[]) {
                         }
                         if (route_found &&
                             first_direction >= 0 && first_direction < 4) {
-                            static const char *door_steps[] = {
-                                "Face north. Enter: door.", "Face east. Enter: door.",
-                                "Face south. Enter: door.", "Face west. Enter: door."
-                            };
-                            static const char *iris_steps[] = {
-                                "Open iris north.", "Open iris east.",
-                                "Open iris south.", "Open iris west."
-                            };
                             CaptiveMapStep step = captive_map_step(&gs, first_direction);
-                            if (step == CAPTIVE_MAP_STEP_DOOR)
-                                guide_text = _(door_steps[first_direction]);
-                            else if (step == CAPTIVE_MAP_STEP_IRIS)
-                                guide_text = _(iris_steps[first_direction]);
+                            if (step == CAPTIVE_MAP_STEP_DOOR || step == CAPTIVE_MAP_STEP_IRIS)
+                                guide_text = captive_waypoint_step_hint(&gs, first_direction);
                         }
                         captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
                             guide_text, 0xFF00FFFFu);
