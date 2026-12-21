@@ -4410,6 +4410,18 @@ static bool captive_save_navigation(const GameState *gs, const CreatureList *act
 static void captive_render_dungeon_view(const GameState *gs, const TextureAtlas *atlas,
     const uint32_t *hud, CaptiveRenderMode mode, uint32_t *pixels);
 
+/* Capture only a waypoint belonging to the current input session. */
+static void captive_capture_waypoint(GameState *snapshot) {
+    snapshot->captive_waypoint_valid = 0u;
+    if (captive_waypoint_session == captive_input_reset_generation &&
+        captive_waypoint_x >= 0 && captive_waypoint_x < MAP_WIDTH &&
+        captive_waypoint_y >= 0 && captive_waypoint_y < MAP_HEIGHT) {
+        snapshot->captive_waypoint_valid = 1u;
+        snapshot->captive_waypoint_x = (uint8_t)captive_waypoint_x;
+        snapshot->captive_waypoint_y = (uint8_t)captive_waypoint_y;
+    }
+}
+
 /* A dungeon probe reveal needs both the dungeon and the map animation.
  * The ordinary navigation save intentionally discards the dungeon. */
 static bool captive_save_dungeon_reveal(const GameState *gs, const CreatureList *actors,
@@ -4420,6 +4432,8 @@ static bool captive_save_dungeon_reveal(const GameState *gs, const CreatureList 
     if (!snapshot) return false;
     *snapshot = *gs;
     snapshot->mode = STATE_GAME;
+    captive_capture_waypoint(snapshot);
+    if (!gs->map_overlay) snapshot->captive_waypoint_valid = 0u;
     bool ok = captive_capture_navigation_map(gs, &captive_holamap,
                                             &snapshot->captive_navigation_snapshot);
     const Holamap *view = &captive_holamap;
@@ -19872,6 +19886,11 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native dungeon overlay reopen failed\n");
                     running = false; exit_status = 1; break;
                 }
+                /* A reveal save must retain the underlying dungeon waypoint. */
+                gs.map_overlay = true;
+                captive_waypoint_x = gs.party_x == 0 ? 1 : gs.party_x - 1;
+                captive_waypoint_y = gs.party_y;
+                captive_waypoint_session = captive_input_reset_generation;
                 const SDL_Keycode keys[] = {SDLK_SPACE, SDLK_F5};
                 pushed = captive_flow_push_keys(keys, 2u);
                 if (pushed) captive_flow_check_stage = 519u;
@@ -19901,6 +19920,9 @@ int main(int argc, char *argv[]) {
                     !captive_native_flight.active || captive_native_flight.phase != 6u ||
                     captive_native_flight.route_index != gs.captive_route_index ||
                     !captive_can_abandon_dungeon(&gs) ||
+                    captive_waypoint_x != (gs.party_x == 0 ? 1 : gs.party_x - 1) ||
+                    captive_waypoint_y != gs.party_y ||
+                    captive_waypoint_session != captive_input_reset_generation ||
                     strcmp(captive_save_notice, _("Game loaded")) != 0 ||
                     gs.droids[captive_flow_dungeon_probe_record].items[4] != 0u) {
                     fprintf(stderr, "Native dungeon reveal save/load failed: overlay=%u runtime=%u reveal=%u notice=%s\n",
@@ -19908,6 +19930,8 @@ int main(int argc, char *argv[]) {
                         (unsigned)captive_native_reveal.active, captive_save_notice);
                     running = false; exit_status = 1; break;
                 }
+                captive_waypoint_x = captive_waypoint_y = -1;
+                gs.map_overlay = false;
                 if (!captive_check_probe_overlay_world_close(&gs)) {
                     fprintf(stderr, "Native dungeon probe discovery was lost on world change\n");
                     running = false; exit_status = 1; break;
@@ -22521,11 +22545,14 @@ int main(int argc, char *argv[]) {
                 close |= event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                          event.button.button == SDL_BUTTON_RIGHT;
                 if (close) {
+                    bool keep_waypoint = captive_waypoint_session == captive_input_reset_generation &&
+                        captive_waypoint_x >= 0 && captive_waypoint_y >= 0;
                     captive_probe_droid = captive_probe_slot = -1;
                     captive_probe_dragging = false;
                     captive_probe_dungeon_overlay = false;
                     gs.mode = STATE_GAME;
                     ++captive_input_reset_generation;
+                    if (keep_waypoint) captive_waypoint_session = captive_input_reset_generation;
                     captive_reanchor_modal_clocks(SDL_GetTicks());
                     continue;
                 }

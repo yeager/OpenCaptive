@@ -432,7 +432,8 @@ press Enter to start the transition. The guide then resumes return guidance.
 | F10 | Runtime options popup: display effects, overlays, and cheats |
 
 Saving with a dungeon waypoint selected retains it and reopens the dungeon
-map on load. Older saves have no selected waypoint.
+map on load, including during a probe reveal. Closing the probe map preserves
+the selected waypoint. Older saves have no selected waypoint.
 
 The native Captive flow opens at the holomap, follows the recovered Mission
 0001 flight model to orbit, and accepts keypad-9 landing only when the
