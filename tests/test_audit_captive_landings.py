@@ -163,6 +163,7 @@ class LandingAuditTests(unittest.TestCase):
     def test_walk_diagnostics_exclude_raw_map_values(self):
         parse = AUDIT.__globals__['parse_walk_diagnostics']
         detail = parse([
+            'Native point 7 automatic edge failure: stage=idle_clock initial_phase=0 counter=0 final_phase=0 dirty=0 ticks=256',
             'Native point 7 initial interior waited 256 ticks, available=0',
             'Native interior walk has no suitable waypoint from (48,0), max distance=0 power=1',
             'Native interior neighbor: direction=2 code=7 flags=0 type=0 movable=0 occupied=1',
@@ -177,6 +178,10 @@ class LandingAuditTests(unittest.TestCase):
         ])
         self.assertEqual(detail['interior_start']['neighbors']['2'],
                          {'movable': False, 'occupied': True})
+        self.assertEqual(detail['automatic_edge_failures'], [{
+            'stage': 'idle_clock', 'initial_phase': 0, 'counter': 0,
+            'final_phase': 0, 'dirty': 0, 'ticks': 256,
+        }])
         self.assertEqual(detail['initial_wait'], {'ticks': 256, 'available': False})
         self.assertEqual(detail['interior_stop']['goal'], [4, 1])
         self.assertEqual(detail['return_edge'], {'phase': 2, 'dirty': 0})

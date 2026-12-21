@@ -304,6 +304,14 @@ def parse_walk_diagnostics(lines):
     detail = {}
     for line in lines:
         match = re.fullmatch(
+            r"Native point (\d+) automatic edge failure: stage=([a-z_]+) "
+            r"initial_phase=(\d+) counter=(\d+) final_phase=(\d+) dirty=(\d+) ticks=(\d+)", line)
+        if match:
+            detail.setdefault("automatic_edge_failures", []).append({
+                "stage": match[2], "initial_phase": int(match[3]), "counter": int(match[4]),
+                "final_phase": int(match[5]), "dirty": int(match[6]), "ticks": int(match[7]),
+            })
+        match = re.fullmatch(
             r"Native point (\d+) carving detour candidates=(\d+) reachable=(\d+) "
             r"walked=(\d+) initialized=(\d+) started=(\d+) finished=(\d+)", line)
         if match:
@@ -482,8 +490,11 @@ def audit_seed(args, seed):
                 emit(f"Route {index}: audit could not run ({type(error).__name__})")
                 return 2, report, {"seed": seed, "status": 2, "error": "audit could not run"}
             lines = run.stdout.splitlines()
-            if args.explain_setup and (args.check_interior or args.check_return):
+            if (args.explain_setup or args.check_natural_reentry) and (args.check_interior or args.check_return):
                 detail = parse_walk_diagnostics(lines)
+                if not args.explain_setup:
+                    detail = {key: value for key, value in detail.items()
+                              if key == "automatic_edge_failures"}
                 if detail:
                     walk_diagnostics[index] = detail
             if args.check_placement_recovery:
@@ -927,8 +938,8 @@ def audit_seed(args, seed):
         summary["placement_recovery_controls"] = placement_recovery_controls
         summary["actor_waits"] = actor_waits
         summary["occupied_goals"] = occupied_goals
-        if args.check_interior or args.check_return:
-            summary["walk_diagnostics"] = walk_diagnostics
+    if (args.explain_setup or args.check_natural_reentry) and (args.check_interior or args.check_return):
+        summary["walk_diagnostics"] = walk_diagnostics
     if args.compare_static_original:
         summary["static_comparisons"] = static_comparisons
     if args.compare_handoff_original:

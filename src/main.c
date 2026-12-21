@@ -7261,6 +7261,7 @@ static bool captive_check_walked_auto_edge(const GameState *walk,
         ok = reentered || dispatch == CAPTIVE_WORLD_CONTINUE;
     }
     unsigned ticks = 0u;
+    const char *failure_stage = ok ? NULL : "initial_dispatch";
     /* A scheduled special can dispatch a return even with an idle return
      * clock. Run the same scan and dispatcher as play, on the walked copy. */
     while (ok && require_reentry && !reentered && ticks < 256u) {
@@ -7272,6 +7273,7 @@ static bool captive_check_walked_auto_edge(const GameState *walk,
             captive_native_transition_tick(probe, local_bridge, moving, &event,
                 captive_runtime_module[scratch], &frame, &failed) != CAPTIVE_BRIDGE_DONE) {
             ok = false;
+            failure_stage = "transition_tick";
             break;
         }
         ++ticks;
@@ -7281,14 +7283,28 @@ static bool captive_check_walked_auto_edge(const GameState *walk,
         reentered = dispatch == CAPTIVE_WORLD_REENTERED ||
                     dispatch == CAPTIVE_WORLD_PENDING_REENTERED;
         ok = reentered || dispatch == CAPTIVE_WORLD_CONTINUE;
+        if (!ok) failure_stage = "world_dispatch";
     }
-    if (ok && reentered)
+    if (ok && reentered) {
         ok = probe->captive_gm_cx == 2u &&
             captive_route_check_save_roundtrip(probe, moving, local_puzzles,
                                                probe->captive_route_index);
-    else if (ok && !counter)
+        if (!ok) failure_stage = "reentry_validation";
+    } else if (ok && !counter) {
         ok = phase <= 1u && probe->captive_runtime.navigation_dirty == 0u;
-    if (require_reentry && !reentered) ok = false;
+        if (!ok) failure_stage = "edge_state";
+    }
+    if (require_reentry && !reentered && ok) {
+        ok = false;
+        failure_stage = probe->captive_runtime.return_clock.phase == 0u
+            ? "idle_clock" : "reentry_timeout";
+    }
+    if (!ok && report)
+        printf("Native point %u automatic edge failure: stage=%s initial_phase=%u "
+               "counter=%u final_phase=%u dirty=%u ticks=%u\n",
+               walk->captive_route_index, failure_stage ? failure_stage : "unknown",
+               phase, counter, probe->captive_runtime.return_clock.phase,
+               probe->captive_runtime.navigation_dirty, ticks);
     if (ok && report && !require_reentry)
         printf("Native point %u automatic edge dispatch: phase=%u reentered=%u\n",
                walk->captive_route_index, phase, (unsigned)reentered);
