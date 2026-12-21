@@ -13352,7 +13352,7 @@ static bool captive_check_discovered_landing(const GameState *loaded, uint8_t ty
     uint16_t previous_mask = (uint16_t)(loaded->captive_discovery_mask & ~(1u << (type - 1u)));
     if (!captive_navigation_reveal_target(&captive_holamap.navigation_points,
             previous_mask, &previous_type, &index, &encoded) || previous_type != type ||
-        index != encoded || !index || !holamap_focus_landing_route(&view, index) ||
+        index != encoded || !holamap_focus_landing_route(&view, index) ||
         !holamap_set_flight_target(&view)) return false;
     CaptiveNavigationFlight flight;
     if (!captive_navigation_flight_start_from(&flight, index, &view.navigation_points,
@@ -13364,14 +13364,22 @@ static bool captive_check_discovered_landing(const GameState *loaded, uint8_t ty
                 captive_transit_tables.step_thresholds, captive_transit_tables.orbit_table)) return false;
     CaptiveNavigationSurfaceSelection selection;
     CaptiveNavigationGmHandoff handoff;
-    if (flight.phase != 6u || !holamap_prepare_landing_view(&view, index) ||
-        !holamap_landing_handoff_under_cursor(&view, &selected, &selection, &handoff) ||
-        selected != index) return false;
+    if (flight.phase != 6u || !holamap_prepare_landing_view(&view, index)) return false;
+    if (!index) {
+        if (!holamap_route_point_under_cursor(&view, &selected) || selected ||
+            !captive_navigation_reserved_handoff((uint16_t)loaded->mission_seed,
+                loaded->captive_marked_count, loaded->captive_gm_bx, &handoff)) return false;
+    } else if (!holamap_landing_handoff_under_cursor(&view, &selected, &selection, &handoff) ||
+               selected != index) return false;
     GameState *next = malloc(sizeof(*next));
     if (!next) return false;
     *next = *loaded;
-    bool ok = game_state_new_captive_mission_at_landing(next, loaded->mission,
-        handoff.ax, handoff.bx, handoff.cx, handoff.dx) &&
+    bool generated = !index
+        ? game_state_new_captive_mission_with_gm_params(next, loaded->mission,
+            handoff.ax, handoff.bx, handoff.cx, handoff.dx)
+        : game_state_new_captive_mission_at_landing(next, loaded->mission,
+            handoff.ax, handoff.bx, handoff.cx, handoff.dx);
+    bool ok = generated &&
         captive_native_prepare_dungeon_runtime(next, NULL) &&
         next->captive_runtime_active && next->captive_runtime.schedule.valid &&
         next->captive_discovery_mask == loaded->captive_discovery_mask;
@@ -13454,7 +13462,7 @@ static bool captive_check_computer_panel(const GameState *base, const CaptiveGmW
     return ok;
 }
 
-static bool captive_check_landing_password(const GameState *source) {
+static bool captive_check_landing_password(const GameState *source, uint16_t initial_discovery) {
     if (!source || !source->captive_runtime_active || !captive_native_window) {
         fprintf(stderr, "Landing password source unavailable\n");
         return false;
@@ -13478,9 +13486,9 @@ static bool captive_check_landing_password(const GameState *source) {
     /* This generated fixture no longer belongs to the source flight route. */
     base->captive_saved_orbit_valid = 0u;
     base->captive_runtime_active = 1u;
-    /* Earlier flow checks may have discovered every marker. Start this
-     * fixture with one discovery so the password can reveal the next base. */
-    base->captive_discovery_mask = 1u;
+    /* Exercise both ordinary and reserved discoveries from saved sessions. */
+    base->captive_discovery_mask = initial_discovery;
+    if (initial_discovery == 0x03ffu) base->captive_marked_count = 10u;
     if (!captive_check_computer_panel(base, work)) {
         fprintf(stderr, "Native computer panel interaction failed\n");
         free(probe); free(base); free(work); return false;
@@ -19863,7 +19871,8 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 165u && gs.mode == STATE_GAME) {
                 printf("Native unsupported-event pause recovery verified\n");
-                if (!captive_check_landing_password(&gs)) {
+                if (!captive_check_landing_password(&gs, 1u) ||
+                    !captive_check_landing_password(&gs, 0x03ffu)) {
                     fprintf(stderr, "Native landing password interaction failed\n");
                     running = false; exit_status = 1; break;
                 }

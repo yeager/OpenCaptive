@@ -4829,3 +4829,11 @@ planner restores the party's underlying marker and models linked arrivals.
 It can also propose a path through a scheduled group's current marker.
 The audit must still wait for the real simulation to clear that marker before
 moving. A proposed path alone never establishes a successful setup handoff.
+
+### Reserved destination after password discovery
+
+The native landing-password flow also starts with the first ten destinations
+discovered. It confirms the password, saves and reloads the result, follows
+the reserved point's flight, and initializes the selector-one dungeon.
+This fixture supplies the required marked count of ten. It does not establish
+that a full campaign naturally reaches that count.
