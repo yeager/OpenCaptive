@@ -8,6 +8,11 @@
 bool captive_map_route(const GameState *gs, const bool *visible,
                        bool route[MAP_HEIGHT][MAP_WIDTH]);
 
+/* As above, also report the first direction to enter, before any linked
+ * passage changes the party position. A value of -1 means already at goal. */
+bool captive_map_route_step(const GameState *gs, const bool *visible,
+    bool route[MAP_HEIGHT][MAP_WIDTH], int *first_direction);
+
 /* Find a reachable cell next to a visible occupied destination. The
  * destination itself is never included in the trail. */
 bool captive_map_approach_route(const GameState *gs, const bool *visible,

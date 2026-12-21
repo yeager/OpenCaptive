@@ -24473,6 +24473,7 @@ int main(int argc, char *argv[]) {
                         static bool route_found;
                         static bool frontier_found;
                         static bool approach_found;
+                        static int first_direction = -1;
                         static int passage_x = -1, passage_y = -1;
                         static Direction passage_facing;
                         unsigned refresh_ticks = captive_map_guide == 2u || frontier_found ? 8u : 1u;
@@ -24480,10 +24481,11 @@ int main(int argc, char *argv[]) {
                             (uint32_t)(gs.tick - route_tick) >= refresh_ticks ||
                             route_x != gs.party_x || route_y != gs.party_y) {
                             passage_x = passage_y = -1;
+                            first_direction = -1;
                             route_found = captive_map_guide == 2u
                                 ? captive_map_verified_passage_route(&gs, visited, route,
                                     &passage_x, &passage_y, &passage_facing)
-                                : captive_map_route(&gs, visited, route);
+                                : captive_map_route_step(&gs, visited, route, &first_direction);
                             frontier_found = false;
                             approach_found = false;
                             if (captive_map_guide == 1u && !route_found && visited)
@@ -24501,6 +24503,13 @@ int main(int argc, char *argv[]) {
                             route, gs.party_x, gs.party_y, passage_x, passage_y);
                         const char *guide_text = route_found ? _("Route guide. R: passage.")
                                                              : _("No known route. R: passage.");
+                        if (captive_map_guide == 1u && route_found && first_direction >= 0) {
+                            static const char *steps[] = {
+                                "Next: north. R: passage.", "Next: east. R: passage.",
+                                "Next: south. R: passage.", "Next: west. R: passage."
+                            };
+                            guide_text = _(steps[first_direction]);
+                        }
                         if (approach_found) {
                             guide_text = passage_x == gs.party_x && passage_y == gs.party_y
                                 ? _("Destination occupied. Wait for clear path.")

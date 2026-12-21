@@ -556,7 +556,8 @@ unchanged.
 Open the dungeon map with **M**. Press **R** or tap **Route guide** to cycle
 through the route to the setup waypoint or return edge, the nearest visible
 passage command, and hidden guidance. Cyan marks a trail through visible
-cells. When the destination is unexplored, the route guide can point to a
+cells. The guide names the next compass direction when a route is available.
+When the destination is unexplored, the route guide can point to a
 reachable explored cell near unexplored terrain. The yellow mark then shows
 that cell. This is a direction for exploration, and may lead to a dead end.
 When a visible destination is occupied, the guide can lead to a reachable
