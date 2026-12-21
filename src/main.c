@@ -2607,6 +2607,12 @@ static const char *captive_passage_hint_impl(GameState *gs, const CreatureList *
                                                bool cache_component) {
     if (!gs || gs->mode != STATE_GAME || gs->paused) return NULL;
     if (captive_can_recover_landing(gs)) return captive_blocked_passage_notice(gs);
+    /* The initial setup map can also have a sealed landing. Its verified
+     * orbit is available through Pause even before the setup handoff. */
+    if (actors && gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+        gs->captive_gm_cx == 2u && !captive_native_landing_has_exit(gs, actors) &&
+        captive_pause_can_leave_dungeon(gs))
+        return captive_blocked_passage_notice(gs);
     /* A blocked movement cell can still accept the passage command. */
     if (captive_carving_command_ahead(gs)) return _("Enter: try opening return passage.");
     /* At the return coordinate the dispatcher also requires a north-facing
@@ -6881,9 +6887,9 @@ static void restore_loaded_game_presentation(GameState *gs,
 static const char *captive_loaded_sealed_notice(GameState *gs) {
     if (!gs || gs->mode != STATE_GAME || gs->paused ||
         gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
-        gs->captive_gm_cx != 0u || !gs->captive_route_index ||
-        captive_carving_command_ahead(gs) ||
-        (gs->party_y == 0 && gs->party_x == gs->captive_return_target &&
+        (gs->captive_gm_cx != 0u && gs->captive_gm_cx != 2u) ||
+        !gs->captive_route_index || captive_carving_command_ahead(gs) ||
+        (gs->captive_gm_cx == 0u && gs->party_y == 0 && gs->party_x == gs->captive_return_target &&
          gs->captive_runtime.return_clock.phase >= 2u &&
          gs->captive_runtime.return_clock.phase <= 4u) ||
         captive_native_landing_has_exit(gs, &creatures) ||
@@ -14644,6 +14650,47 @@ static bool captive_native_additional_route_check(
     }
     captive_route_audit_runtime(gs, creatures, index);
     bool setup_check_failed = false;
+    if (gs->mission_seed == 0u && index == 1u && gs->captive_gm_cx == 2u) {
+        GameState *sealed = malloc(sizeof(*sealed));
+        if (!sealed) return captive_route_check_failure(index, "sealed setup fixture allocation failed");
+        *sealed = *gs;
+        sealed->mode = STATE_GAME;
+        sealed->paused = false;
+        static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+        for (unsigned d = 0u; d < 4u; ++d) {
+            int x = sealed->party_x + dx[d], y = sealed->party_y + dy[d];
+            if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
+            MapCell *cell = &sealed->levels[0].cells[y][x];
+            cell->type = CELL_WALL;
+            cell->captive_code = 0u;
+            cell->flags = 0u;
+            cell->gm_source_type = UINT16_MAX;
+        }
+        uint64_t notice_until = captive_save_notice_until;
+        captive_save_notice_until = 0u;
+        const char *hint = captive_passage_hint(sealed, creatures);
+        bool accessible = !captive_native_landing_has_exit(sealed, creatures) &&
+            captive_pause_can_leave_dungeon(sealed) && hint &&
+            !strcmp(hint, captive_blocked_passage_notice(sealed)) &&
+            captive_passage_pause_at(sealed, creatures, 80.0f, 188.0f) &&
+            !captive_passage_pause_at(sealed, creatures, 31.0f, 188.0f);
+        captive_save_notice_until = notice_until;
+        free(sealed);
+        if (!accessible) return captive_route_check_failure(index, "sealed setup hint failed");
+        printf("Native point %u sealed setup pause hint verified\n", index);
+    }
+    if (gs->captive_gm_cx == 2u && !captive_native_landing_has_exit(gs, creatures) &&
+        captive_pause_can_leave_dungeon(gs)) {
+        uint64_t notice_until = captive_save_notice_until;
+        captive_save_notice_until = 0u;
+        const char *hint = captive_passage_hint(gs, creatures);
+        bool accessible = hint && !strcmp(hint, captive_blocked_passage_notice(gs)) &&
+            captive_passage_pause_at(gs, creatures, 80.0f, 188.0f) &&
+            !captive_passage_pause_at(gs, creatures, 31.0f, 188.0f);
+        captive_save_notice_until = notice_until;
+        if (!accessible) return captive_route_check_failure(index, "sealed setup hint failed");
+        printf("Native point %u sealed setup pause hint verified\n", index);
+    }
     if (getenv("OPEN_CAPTIVE_VERIFY_SETUP_WALK")) {
         if (gs->captive_gm_cx == 2u)
             setup_check_failed = !captive_check_setup_walk(gs, creatures, puzzles);

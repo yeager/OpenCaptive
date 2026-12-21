@@ -190,6 +190,8 @@ return-to-ship flow remain unfinished.
 Leaving native orbit for the holomap clears the abandoned dungeon state while
 preserving live navigation flags. This also applies after stranded-landing
 recovery.
+If the initial setup landing has no available step, tap the passage notice
+to open Pause. A verified orbit can be resumed from there.
 The pause menu asks for a second selection before abandoning a dungeon.
 During a placement pause, select two numbered party slots with keys 1–4
 or the numbered controls to swap their order. Each control shows the slot
