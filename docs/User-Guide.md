@@ -578,6 +578,9 @@ The guide checks the current passage path. A changing map may still reject
 the command when you try it. A missing
 trail means no route was found through currently visible traversable cells.
 The guide can include an ordinary door that needs opening.
+When no passage or exploration frontier is known, the guide shows the
+available pause recovery destination. Pause and select the return option
+to leave the dungeon.
 
 The map's **Z: Sleep** button starts sleep on touch or with the mouse.
 Alternatively press **Z** in the dungeon. Sleep advances the live dungeon

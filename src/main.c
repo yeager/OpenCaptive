@@ -25423,6 +25423,10 @@ int main(int argc, char *argv[]) {
                         if (captive_map_guide == 2u && !frontier_found) {
                             guide_text = route_found ? _("Passage guide. R: probe.")
                                                      : _("No known passage. R: probe.");
+                            if (!route_found && captive_pause_can_leave_dungeon(&gs))
+                                guide_text = captive_can_abandon_dungeon(&gs)
+                                    ? _("Pause to return to orbit.")
+                                    : _("Pause to return to map.");
                             if (route_found &&
                                 abs(passage_x - gs.party_x) + abs(passage_y - gs.party_y) == 1) {
                                 static const char *directions[] = {
