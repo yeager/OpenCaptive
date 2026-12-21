@@ -368,6 +368,9 @@ static bool valid_saved_reveal(const GameState *gs) {
           (gs->num_levels == 1 && valid_saved_orbit_context(gs, &gs->captive_saved_orbit))) &&
          next_discovery &&
          gs->captive_view_valid && gs->captive_reveal_scale <= 8u &&
+         gs->captive_reveal_scale == gs->captive_view_scale &&
+         gs->captive_reveal_x == gs->captive_view_x &&
+         gs->captive_reveal_y == gs->captive_view_y &&
          gs->captive_reveal_mask <= 0x07FFu &&
          gs->captive_reveal_mask == expected_mask &&
          captive_navigation_symbol_gate_valid(gs->captive_reveal_symbol_mode,

@@ -908,6 +908,18 @@ static void test_captive_reveal_checkpoint(void) {
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_reveal_mask == valid_mask);
     saved.captive_reveal_mask = valid_mask;
+    /* The reveal cannot pan or zoom while it is running. */
+    saved.captive_reveal_x = 1u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    saved.captive_reveal_x = saved.captive_view_x;
+    saved.captive_reveal_y = 1u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    saved.captive_reveal_y = saved.captive_view_y;
+    saved.captive_reveal_scale = 1u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    saved.captive_reveal_scale = saved.captive_view_scale;
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.captive_reveal_mask == valid_mask);
     CaptiveNavigationReveal restored = loaded.captive_saved_reveal;
     CaptiveNavigationReveal expected = *reveal;
     for (unsigned tick = 0; tick < 200u; ++tick) {

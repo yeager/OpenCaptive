@@ -72,6 +72,8 @@ The view moves toward
 the newly discovered marker.
 Press Escape during a native reveal to finish its animation immediately.
 From a dungeon, press Escape again to return to the dungeon.
+Saved reveals retain the locked map view. Loading rejects a checkpoint whose
+reveal view differs from its saved starting view.
 If the destination cannot be focused or all markers are already discovered,
 the probe stays in inventory and can be cancelled with Escape.
 In native flight, press Escape or right-click to cancel and return to the
