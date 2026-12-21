@@ -23,6 +23,14 @@ class MovementProbeTests(unittest.TestCase):
         self.assertEqual(len(values), 64 * 32 * 4)
         self.assertEqual(set(values), {0, 1})
 
+    def test_return_chain_generates_the_same_reentry_as_direct_setup(self):
+        for params in (("1", "2", "3"), ("12", "350", "77"),
+                       ("65535", "65535", "65535")):
+            with self.subTest(params=params):
+                direct = subprocess.check_output([self.helper, "--reentry-result", *params])
+                chained = subprocess.check_output([self.helper, "--return-chain-result", *params])
+                self.assertEqual(chained, direct)
+
 
 if __name__ == "__main__":
     unittest.main()

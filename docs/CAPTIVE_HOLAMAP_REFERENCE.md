@@ -1146,6 +1146,15 @@ target alone cannot authorize return, including after a failed handoff or
 save/load. Other setup modes can have different transition events and remain
 unverified. Full campaign dispatch is still pending.
 
+The local `--return-chain` mode of
+`tools/verify_captive_setup_execution.py` executes landing setup, the
+target handoff and dirty return dispatch in the same CAPPO CPU instance.
+It runs GM at each DOS execution boundary and compares the resulting
+position, facing, selector, map, clock and link tables with the native
+sequence. The return clock, dirty flag and typed marker are supplied as
+controlled inputs after setup. This verifies the chained handoff for those
+inputs. It does not establish that normal play reaches the return event.
+
 `tools/verify_captive_setup_player.py LOCAL_CAPPO BUILD/captive_step_fingerprint`
 compares 4,096 synthetic phase-one player steps with the actual CAPPO movement
 continuation. It covers all raw destination codes, four source edge cases,

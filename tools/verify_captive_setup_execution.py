@@ -20,6 +20,8 @@ def main():
     parser.add_argument("helper", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--reentry", action="store_true", help="execute the 6500 reentry path")
+    mode.add_argument("--return-chain", action="store_true",
+                      help="execute dirty return dispatch through reentry and GM setup")
     mode.add_argument("--landing", action="store_true", help="execute the phase-one 54FD setup")
     mode.add_argument("--landing-chain", action="store_true",
                       help="compare landing followed by the actual setup handoff")
@@ -44,9 +46,9 @@ def main():
         parser.error("initial clock requires phase 0–3 and a 16-bit count")
     if args.initial_position is not None and not 0 <= args.initial_position <= 65535:
         parser.error("initial position must be a 16-bit word")
-    if args.runtime_helper and args.reentry:
+    if args.runtime_helper and (args.reentry or args.return_chain):
         parser.error("runtime helper checks level entry, not the separate reentry continuation")
-    if args.check_party_roundtrip and (args.reentry or args.landing or args.landing_chain):
+    if args.check_party_roundtrip and (args.reentry or args.return_chain or args.landing or args.landing_chain):
         parser.error("party round trips require the default setup phase")
     if args.check_entry_steps and not args.landing_chain:
         parser.error("entry steps require --landing-chain")
@@ -117,7 +119,7 @@ def main():
                 params = struct.unpack("<4H", uc.mem_read(0x4f4, 8))
                 executions.append(params)
                 expected_cx = 2 if args.reentry or args.landing or (
-                    args.landing_chain and len(executions) == 1) else 0
+                    (args.landing_chain or args.return_chain) and len(executions) != 2) else 0
                 if params != (ax, bx, expected_cx, dx):
                     raise ValueError("unexpected GM parameters")
                 work = generate(params)
@@ -145,11 +147,11 @@ def main():
 
         cpu.hook_add(UC_HOOK_INTR, dos)
         cpu.hook_add(UC_HOOK_CODE, skip_display)
-        cpu.emu_start(0x54fd if args.landing or args.landing_chain else
+        cpu.emu_start(0x54fd if args.landing or args.landing_chain or args.return_chain else
                       0x6500 if args.reentry else 0x4520, 0xff00, count=3_000_000)
         if cpu.reg_read(UC_X86_REG_IP) != 0xff00 or len(executions) != 1:
             raise ValueError("CAPPO setup did not finish")
-        if args.landing_chain:
+        if args.landing_chain or args.return_chain:
             if int.from_bytes(cpu.mem_read(base + 0x8cfd, 2), "little") != 1:
                 raise ValueError("CAPPO did not enter the landing setup phase")
             target = struct.unpack("<HH", cpu.mem_read(base + 0x8cf5, 4))
@@ -160,12 +162,13 @@ def main():
                              for off, size in ((0x7b8f, 128), (0x7c2f, 96))]
             expected_landing = [*map(str, target), "2", landing_digest,
                                 *map(str, landing_clock), *landing_links]
-            native_landing = subprocess.check_output(
-                [str(args.helper.resolve()), "--landing-result", str(ax), str(bx), str(dx)],
-                text=True).split()
-            if native_landing != expected_landing:
-                differences += 1
-                differing_fields["landing"] = differing_fields.get("landing", 0) + 1
+            if args.landing_chain:
+                native_landing = subprocess.check_output(
+                    [str(args.helper.resolve()), "--landing-result", str(ax), str(bx), str(dx)],
+                    text=True).split()
+                if native_landing != expected_landing:
+                    differences += 1
+                    differing_fields["landing"] = differing_fields.get("landing", 0) + 1
             # Supply the waypoint reached by the player. CAPPO 4520 checks it
             # and performs the second GM execution through 54FD.
             cpu.mem_write(base + 0x5e80, struct.pack("<HH", *target))
@@ -175,6 +178,21 @@ def main():
             if (cpu.reg_read(UC_X86_REG_IP) != 0xff00 or len(executions) != 2 or
                     int.from_bytes(cpu.mem_read(base + 0x8cfd, 2), "little") != 3):
                 raise ValueError("CAPPO did not complete the landing setup chain")
+        if args.return_chain:
+            # Supply a dirty return after the real landing and setup executions.
+            # The clock and marker are controlled inputs, not evidence of a walk.
+            for offset, value in ((0x931e, 3), (0x9320, 0)):
+                cpu.mem_write(base + offset, struct.pack("<H", value))
+            cpu.mem_write(base + 0x9297, b"\xff")
+            cpu.mem_write(base + 0x9652, b"\x00\x01")
+            cpu.mem_write(0x9fffc, b"\x00\xff")
+            cpu.reg_write(UC_X86_REG_SP, 0xfffc)
+            cpu.emu_start(0x6440, 0xff00, count=3_000_000)
+            if (cpu.reg_read(UC_X86_REG_IP) != 0xff00 or len(executions) != 3 or
+                int.from_bytes(cpu.mem_read(base + 0x8cfd, 2), "little") != 1 or
+                cpu.mem_read(base + 0x9297, 1)[0] != 0 or
+                not (cpu.mem_read(base + 0x9652, 1)[0] & 2)):
+                raise ValueError("CAPPO did not complete the dirty return dispatch")
         if args.initial_position is not None and int.from_bytes(
                 cpu.mem_read(base + 0x5e95, 2), "little") != args.initial_position:
             raise ValueError("CAPPO changed the interaction position during setup")
@@ -206,13 +224,20 @@ def main():
                       for off in (0x8cf5, 0x8cf7, 0x9320)]
             expected = [*map(str, target), digest, *map(str, return_clock), *links]
         else:
-            expected = [*map(str, pos), "2" if args.reentry else "0", digest,
+            expected = [*map(str, pos), "2" if args.reentry or args.return_chain else "0", digest,
                         *map(str, return_clock), *links]
         native = subprocess.check_output(
-            [str(args.helper.resolve()), "--landing-result" if args.landing else
-             "--reentry-result" if args.reentry else "--setup-result",
+            [str(args.helper.resolve()), "--return-chain-result" if args.return_chain else
+             "--landing-result" if args.landing else
+                        "--reentry-result" if args.reentry or args.return_chain else "--setup-result",
              str(ax), str(bx), str(dx)],
             text=True).split()
+        if args.return_chain and native != expected:
+            fields = ("x", "y", "direction", "selector", "map digest", "clock phase",
+                      "clock count", "door digest", "link digest")
+            for name, actual, wanted in zip(fields, native, expected):
+                if actual != wanted:
+                    print(f"Return-chain mismatch in {name}")
         differences += native != expected or not runtime_matches
         if args.check_party_roundtrip:
             checking_step = True

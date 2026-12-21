@@ -173,8 +173,11 @@ int main(int argc, char **argv) {
     }
     if (argc == 5 && (!strcmp(argv[1], "--setup-result") ||
                       !strcmp(argv[1], "--landing-result") ||
-                      !strcmp(argv[1], "--reentry-result"))) {
+                      !strcmp(argv[1], "--reentry-result") ||
+                      !strcmp(argv[1], "--return-chain-result"))) {
         bool reentry = !strcmp(argv[1], "--reentry-result");
+        bool return_chain = !strcmp(argv[1], "--return-chain-result");
+        if (return_chain) reentry = true;
         uint16_t params[3];
         for (unsigned i = 0u; i < 3u; ++i) {
             char *end = NULL;
@@ -185,10 +188,29 @@ int main(int argc, char **argv) {
         }
         static GameState gs;
         game_state_init(&gs, GAME_CAPTIVE, 1);
-        if (reentry) {
-            if (!game_state_new_captive_mission_with_gm_params(
+        if (return_chain) {
+            if (!game_state_new_captive_mission_at_landing(
                     &gs, 1, params[0], params[1], 2u, params[2]) ||
                 !game_state_relocate_party(&gs, gs.captive_setup_x, gs.captive_setup_y)) return 2;
+            gs.captive_route_index = 1u;
+            if (!game_state_captive_advance_setup(&gs) || gs.captive_gm_cx != 0u) return 2;
+            CaptiveNavigationPointSets points = {0};
+            CaptiveNavigationReturnState state = {
+                .dirty = 0xffu, .phase = 3u, .return_phase = 3u, .point_index = 1u
+            };
+            points.metadata_a[0].type = 1u;
+            if (captive_navigation_return_dispatch(&points, &state) != CAPTIVE_RETURN_REENTER ||
+                state.phase != 1u || state.dirty || !(points.metadata_a[0].flags & 2u) ||
+                state.marked_count != 1u) return 2;
+        }
+        if (reentry) {
+            uint16_t route = gs.captive_route_index;
+            if (!game_state_new_captive_mission_with_gm_params(
+                    &gs, 1, return_chain ? gs.captive_gm_ax : params[0],
+                    return_chain ? gs.captive_gm_bx : params[1], 2u,
+                    return_chain ? gs.captive_gm_dx : params[2]) ||
+                !game_state_relocate_party(&gs, gs.captive_setup_x, gs.captive_setup_y)) return 2;
+            if (return_chain) gs.captive_route_index = route;
             CaptiveNavigationReentryState continuation = {0};
             captive_navigation_finish_reentry(&continuation, (uint16_t)gs.party_x,
                                                (uint16_t)gs.party_y);
