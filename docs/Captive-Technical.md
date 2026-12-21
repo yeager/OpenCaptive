@@ -4732,6 +4732,9 @@ corridors, blocked routes and the map trail renderer.
 For linked passages, outgoing edges are checked from a temporary cleared
 floor cell matching the live arrival behavior. The original cell is restored
 in the planner’s scratch state after each expansion.
+The return-guide connectivity check and diagnostic walker use the same
+temporary landing behavior. The planner regression check covers a linked
+destination whose original edge blocks the next step until arrival clears it.
 
 The route guide also finds a reachable cell adjacent to a visible passage
 command. It checks the current auxiliary path with the same validator used

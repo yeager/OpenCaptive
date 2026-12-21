@@ -2330,13 +2330,28 @@ static bool captive_return_component_unreachable(const GameState *gs, bool *inac
         (probe->captive_runtime.party_marker_underlay ? 0x80u : 0u));
     int queue[MAP_WIDTH * MAP_HEIGHT], count = 1;
     bool visited[MAP_WIDTH * MAP_HEIGHT] = {false};
+    bool linked_landing[MAP_WIDTH * MAP_HEIGHT] = {false};
     queue[0] = gs->party_y * MAP_WIDTH + gs->party_x;
     visited[queue[0]] = true;
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     bool edge = false, command = false;
+    MapCell *temporary_landing = NULL;
+    MapCell saved_landing;
     for (int i = 0; i < count; ++i) {
+        if (temporary_landing) {
+            *temporary_landing = saved_landing;
+            temporary_landing = NULL;
+        }
         probe->party_x = queue[i] % MAP_WIDTH;
         probe->party_y = queue[i] / MAP_WIDTH;
+        if (linked_landing[queue[i]]) {
+            temporary_landing = &probe->levels[probe->current_level].cells[probe->party_y][probe->party_x];
+            saved_landing = *temporary_landing;
+            temporary_landing->type = CELL_FLOOR;
+            temporary_landing->captive_code = 0u;
+            temporary_landing->captive_iris_index = 0u;
+            temporary_landing->flags |= 0x80u;
+        }
         if (probe->party_y == 0 && probe->party_x == gs->captive_return_target) {
             edge = true;
             if (!inactive_edge) return false;
@@ -2359,6 +2374,7 @@ static bool captive_return_component_unreachable(const GameState *gs, bool *inac
             int next = ey * MAP_WIDTH + ex;
             if (visited[next]) continue;
             visited[next] = true;
+            linked_landing[next] = ex != x || ey != y;
             queue[count++] = next;
         }
     }
@@ -9902,10 +9918,25 @@ static bool captive_check_replan_impl(const GameState *walk, const CreatureList 
     unsigned head = 0u, tail = 0u;
     queue[tail++] = start;
     parent[start] = start;
+    MapCell *temporary_landing = NULL;
+    MapCell saved_landing;
     while (head < tail && parent[goal] < 0) {
+        if (temporary_landing) {
+            *temporary_landing = saved_landing;
+            temporary_landing = NULL;
+        }
         int pos = queue[head++];
         probe->party_x = pos % MAP_WIDTH;
         probe->party_y = pos / MAP_WIDTH;
+        if (probe->captive_runtime_active && pos != start && via[pos] != pos) {
+            /* Match the live linked-passage arrival before testing exits. */
+            temporary_landing = &probe->levels[probe->current_level].cells[probe->party_y][probe->party_x];
+            saved_landing = *temporary_landing;
+            temporary_landing->type = CELL_FLOOR;
+            temporary_landing->captive_code = 0u;
+            temporary_landing->captive_iris_index = 0u;
+            temporary_landing->flags |= 0x80u;
+        }
         for (unsigned d = 0u; d < 4u; ++d) {
             int x = probe->party_x + dx[d], y = probe->party_y + dy[d];
             if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
@@ -10018,6 +10049,47 @@ static bool captive_check_replan_origin_marker(void) {
         captive_check_replan(gs, NULL, MAP_WIDTH + 3, path, &length, false) &&
         length == 2u && game_state_move_party(gs, 1, 0) &&
         game_state_move_party(gs, -1, 0) && gs->party_x == 3 && gs->party_y == 1;
+    if (ok) {
+        gs->party_x = gs->party_y = 1;
+        gs->levels[0].cells[1][2].captive_code = 0x36u;
+        gs->levels[0].cells[1][5].type = CELL_WALL;
+        gs->levels[0].cells[1][5].captive_code = 0x3au;
+        gs->levels[0].cells[1][5].gm_source_type = 0u;
+        gs->levels[0].cells[1][6].type = CELL_FLOOR;
+        gs->levels[0].cells[1][6].captive_code = 0x20u;
+        gs->levels[0].cells[1][6].gm_source_type = 0u;
+        memset(gs->captive_runtime.links, 0xff, sizeof(gs->captive_runtime.links));
+        const uint8_t link[] = {2u, 1u, 5u, 1u, 0u, 0u};
+        memcpy(gs->captive_runtime.links, link, sizeof(link));
+        ok = captive_check_replan(gs, NULL, MAP_WIDTH + 6, path, &length, false) &&
+            length == 2u && path[0] == MAP_WIDTH + 6 && path[1] == MAP_WIDTH + 2 &&
+            gs->levels[0].cells[1][5].captive_code == 0x3au;
+        /* The live return guide must traverse the same cleared landing. */
+        for (int y = 0; y < MAP_HEIGHT; ++y)
+            for (int x = 0; x < MAP_WIDTH; ++x) {
+                gs->levels[0].cells[y][x].type = CELL_WALL;
+                gs->levels[0].cells[y][x].captive_code = 0x3au;
+                gs->levels[0].cells[y][x].gm_source_type = 0u;
+                gs->levels[0].cells[y][x].flags = 0u;
+            }
+        gs->levels[0].cells[1][1].type = CELL_FLOOR;
+        gs->levels[0].cells[1][1].captive_code = 0x20u;
+        gs->levels[0].cells[1][2].type = CELL_FLOOR;
+        gs->levels[0].cells[1][2].captive_code = 0x36u;
+        gs->levels[0].cells[1][6].type = CELL_FLOOR;
+        gs->levels[0].cells[1][6].captive_code = 0x20u;
+        gs->levels[0].cells[0][6].type = CELL_FLOOR;
+        gs->levels[0].cells[0][6].captive_code = 0x20u;
+        gs->captive_runtime.links[3] = 1u;
+        gs->captive_route_index = 1u;
+        gs->captive_gm_cx = 0u;
+        gs->captive_return_target = 6u;
+        gs->captive_runtime.links[0] = 0xffu;
+        bool disconnected = captive_return_component_unreachable(gs, NULL);
+        gs->captive_runtime.links[0] = 2u;
+        ok = ok && disconnected && !captive_return_component_unreachable(gs, NULL) &&
+            gs->levels[0].cells[1][5].captive_code == 0x3au;
+    }
     free(gs);
     return ok;
 }
