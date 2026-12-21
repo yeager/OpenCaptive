@@ -305,3 +305,23 @@ bool captive_map_nearest_frontier_step(const GameState *gs, const bool *visible,
     return map_route(gs, visible, route, 0, 2u, false, frontier_x, frontier_y,
                      NULL, NULL, NULL, first_direction, NULL);
 }
+
+bool captive_map_approach_route_step(const GameState *gs, const bool *visible,
+    bool route[MAP_HEIGHT][MAP_WIDTH], int *x, int *y, int *first_direction) {
+    if (!first_direction) return false;
+    *first_direction = -1;
+    if (x) *x = -1;
+    if (y) *y = -1;
+    return map_route(gs, visible, route, 0, 0u, true, x, y,
+                     NULL, NULL, NULL, first_direction, NULL);
+}
+
+bool captive_map_exploration_route_step(const GameState *gs, const bool *visible,
+    bool route[MAP_HEIGHT][MAP_WIDTH], int *x, int *y, int *first_direction) {
+    if (!first_direction) return false;
+    *first_direction = -1;
+    if (x) *x = -1;
+    if (y) *y = -1;
+    return map_route(gs, visible, route, 0, 1u, false, x, y,
+                     NULL, NULL, NULL, first_direction, NULL);
+}

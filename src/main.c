@@ -3305,6 +3305,7 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         unsigned generation, guide;
         int x, y, direction;
         Direction facing;
+        unsigned destination_kind;
         bool found;
     } cache;
     if (cache.state != gs || cache.visible != visible || cache.guide != captive_map_guide ||
@@ -3313,6 +3314,7 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         bool route[MAP_HEIGHT][MAP_WIDTH];
         int x, y;
         cache.direction = -1;
+        cache.destination_kind = 0u;
         cache.found = captive_map_guide == 1u &&
             captive_map_return_prerequisite_route(gs, visible, route, &x, &y,
                                                    &cache.facing, &cache.direction);
@@ -3322,6 +3324,22 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         else if (captive_map_guide == 3u)
             cache.found = captive_map_verified_probe_route(gs, visible, route, &x, &y,
                                                             &cache.facing, &cache.direction);
+        /* Guide the setup or return destination in the dungeon as well as
+         * on the map. A checked passage prerequisite takes priority. */
+        if (!cache.found && captive_map_guide == 1u) {
+            cache.destination_kind = 1u;
+            cache.found = captive_map_route_step(gs, visible, route, &cache.direction);
+            if (!cache.found && visible) {
+                cache.destination_kind = 2u;
+                cache.found = captive_map_approach_route_step(gs, visible, route, &x, &y,
+                                                              &cache.direction);
+            }
+            if (!cache.found && visible) {
+                cache.destination_kind = 3u;
+                cache.found = captive_map_exploration_route_step(gs, visible, route, &x, &y,
+                                                                 &cache.direction);
+            }
+        }
         /* The map already offers an explored frontier when no known passage
          * or probe is reachable. Keep that route available after closing it. */
         bool search_allowed = captive_map_guide == 2u ? gs->captive_gm_cx == 0u :
@@ -3341,6 +3359,16 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
             *obstacle_direction = cache.direction;
         return captive_waypoint_step_hint(gs, cache.direction);
     }
+    if (cache.destination_kind == 1u) {
+        if (game_state_captive_setup_pending(gs)) {
+            if (interaction_direction) *interaction_direction = (int)gs->party_dir;
+            return _("Enter to continue.");
+        }
+        if (gs->captive_gm_cx != 0u) return NULL;
+        return _("Return inactive. Pause for options.");
+    }
+    if (cache.destination_kind == 2u) return _("Destination occupied. Wait for clear path.");
+    if (cache.destination_kind == 3u) return NULL;
     static const char *faces[] = {"Face north. Enter to start.", "Face east. Enter to start.",
                                   "Face south. Enter to start.", "Face west. Enter to start."};
     if (cache.facing < DIR_NORTH || cache.facing > DIR_WEST) return NULL;
@@ -11060,6 +11088,20 @@ static bool captive_check_frontier_guide(const GameState *gs) {
     bool ok = captive_native_guide_hint(probe, visible, &step, &obstacle, &interaction) &&
         step == DIR_EAST && obstacle < 0 && interaction < 0;
     captive_map_guide = 3u;
+    ++captive_map_guide_generation;
+    ok = ok && captive_native_guide_hint(probe, visible, &step, &obstacle, &interaction) &&
+        step == DIR_EAST;
+    probe->captive_gm_cx = 2u;
+    probe->captive_setup_x = 12;
+    probe->captive_setup_y = 10;
+    probe->levels[0].cells[10][12].type = CELL_FLOOR;
+    probe->levels[0].cells[10][12].captive_code = 0x20u;
+    visible[10 * MAP_WIDTH + 12] = true;
+    captive_map_guide = 1u;
+    ++captive_map_guide_generation;
+    ok = ok && captive_native_guide_hint(probe, visible, &step, &obstacle, &interaction) &&
+        step == DIR_EAST;
+    visible[10 * MAP_WIDTH + 12] = false;
     ++captive_map_guide_generation;
     ok = ok && captive_native_guide_hint(probe, visible, &step, &obstacle, &interaction) &&
         step == DIR_EAST;

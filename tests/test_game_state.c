@@ -3923,6 +3923,9 @@ static void test_captive_map_route(void) {
     assert(!captive_map_route(gs, visible, route));
     assert(captive_map_approach_route(gs, visible, route, &approach_x, &approach_y));
     assert(approach_x == 3 && approach_y == 2 && route[2][3] && !route[2][4]);
+    int approach_direction = -1;
+    assert(captive_map_approach_route_step(gs, visible, route, &approach_x, &approach_y, &approach_direction));
+    assert(approach_direction == DIR_EAST && approach_x == 3 && approach_y == 2);
     gs->party_x = 3;
     assert(captive_map_approach_route(gs, visible, route, &approach_x, &approach_y));
     assert(approach_x == 3 && approach_y == 2 && !route[2][3]);
@@ -3947,6 +3950,9 @@ static void test_captive_map_route(void) {
     assert(frontier_x == 3 && frontier_y == 2 && route[2][3] && !route[2][4]);
     assert(captive_map_nearest_frontier(gs, visible, route, &frontier_x, &frontier_y));
     assert(frontier_x == 3 && frontier_y == 2 && route[2][3] && !route[2][4]);
+    int guide_direction = -1;
+    assert(captive_map_exploration_route_step(gs, visible, route, &frontier_x, &frontier_y, &guide_direction));
+    assert(guide_direction == DIR_EAST && frontier_x == 3 && frontier_y == 2);
     int frontier_direction = -1;
     assert(captive_map_nearest_frontier_step(gs, visible, route, &frontier_x, &frontier_y,
                                             &frontier_direction));

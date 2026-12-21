@@ -3719,3 +3719,11 @@ Loading or continuing at a sealed interior now shows the available pause
 exit immediately. A dispatchable return or passage interaction retains
 priority. The save round-trip check exercises the loaded pause exit at any
 sealed interior coordinate.
+
+### Setup and return route in the dungeon view
+
+Guide one now carries the map route, occupied-destination approach and
+explored frontier into the first-person view. A verified return passage
+remains the first choice when the return clock is idle. Steps use the
+ordinary input handler, and setup continuation uses the existing Enter action.
+The native guide fixture covers a visible destination and an explored frontier.
