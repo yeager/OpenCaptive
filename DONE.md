@@ -5667,3 +5667,9 @@ Natural-return audits now report the failing dispatch stage, clock phases,
 counter, dirty flag and elapsed ticks in the JSON walk diagnostics. Seed 0,
 route 1 remains a failure: its clock stays idle for the 256-tick observation
 window. The report does not include raw game map data.
+
+Native navigation now discards queued key, mouse-button and wheel presses
+while the window is unfocused or minimized. Release and lifecycle events
+still reach the input handler. The SDL flow check queues focus loss followed
+by flight controls and verifies that the flight remains unchanged before
+focus is restored.

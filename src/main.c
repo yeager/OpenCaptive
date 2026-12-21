@@ -19098,6 +19098,26 @@ int main(int argc, char *argv[]) {
                         captive_flow_saved_flight.orbit_angle, captive_native_flight.orbit_angle);
                     running = false; exit_status = 1; break;
                 }
+                SDL_Event lost = {0};
+                lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+                const SDL_Keycode keys[] = {SDLK_ESCAPE, SDLK_F5, SDLK_KP_9};
+                pushed = SDL_PushEvent(&lost) && captive_flow_push_keys(keys, 3u);
+                if (pushed) captive_flow_check_stage = 320u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 320u && native_navigation_focus_lost) {
+                if (gs.mode != STATE_SPACE_FLIGHT || !captive_native_flight_active ||
+                    !captive_flight_states_equal(&captive_flow_saved_flight,
+                                                 &captive_native_flight)) {
+                    fprintf(stderr, "Native unfocused flight accepted queued controls\n");
+                    running = false; exit_status = 1; break;
+                }
+                SDL_Event gained = {0};
+                gained.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
+                pushed = SDL_PushEvent(&gained);
+                if (pushed) captive_flow_check_stage = 321u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 321u && !native_navigation_focus_lost) {
+                printf("Native navigation focus input boundary verified\n");
                 captive_flow_check_stage = 234u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 234u && gs.mode == STATE_ORBIT) {
@@ -22252,6 +22272,19 @@ int main(int argc, char *argv[]) {
                 native_wait_for_key_release = true;
                 continue;
             }
+
+            /* A focus-loss event and stale input can be queued together.
+             * Navigation clocks are suspended while unfocused, so reject
+             * control presses at the same boundary. Keep lifecycle and
+             * release events flowing to clear held controls. */
+            if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
+                (gs.mode == STATE_HOLAMAP || gs.mode == STATE_SPACE_FLIGHT ||
+                 gs.mode == STATE_ORBIT) &&
+                (native_navigation_focus_lost || native_navigation_minimized) &&
+                (event.type == SDL_EVENT_KEY_DOWN ||
+                 event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                 event.type == SDL_EVENT_MOUSE_WHEEL))
+                continue;
 
             /* Keyboard users can choose a slot without opening the pause menu.
              * The probe overlay routes the chosen operation to its dungeon. */
