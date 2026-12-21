@@ -2,6 +2,7 @@
 #include "captive_gm_translate.h"
 #include "captive_gm_generator.h"
 #include "captive_dos_map_load.h"
+#include "captive_dungeon_runtime.h"
 #include "captive_direction.h"
 #include "game_state.h"
 #include "captive_navigation.h"
@@ -21,7 +22,9 @@ static void power_movement_probe(GameState *gs) {
 }
 
 int main(int argc, char **argv) {
-    if (argc == 5 && !strcmp(argv[1], "--setup-origin-roundtrip")) {
+    if (argc == 5 && (!strcmp(argv[1], "--setup-origin-roundtrip") ||
+                      !strcmp(argv[1], "--entry-steps"))) {
+        bool entry_steps = !strcmp(argv[1], "--entry-steps");
         uint16_t params[3];
         for (unsigned i = 0u; i < 3u; ++i) {
             char *end = NULL;
@@ -36,12 +39,40 @@ int main(int argc, char **argv) {
             !game_state_relocate_party(&initial, initial.captive_setup_x, initial.captive_setup_y)) return 2;
         initial.captive_route_index = 1u;
         if (!game_state_captive_advance_setup(&initial)) return 2;
+        if (entry_steps) {
+            CaptiveGmWork *work = malloc(sizeof(*work));
+            if (!work) return 2;
+            captive_gm_generate(work, initial.captive_gm_ax, initial.captive_gm_bx,
+                initial.captive_gm_cx, initial.captive_gm_dx);
+            /* Movement uses the same generated links as runtime initialization. */
+            size_t doors = captive_gm_wget(work, 0x3590u);
+            size_t links = captive_gm_wget(work, 0x3592u);
+            bool ready = doors + sizeof(initial.captive_runtime.door_links) <= sizeof(work->b) &&
+                links + sizeof(initial.captive_runtime.links) <= sizeof(work->b);
+            if (ready) {
+                memcpy(initial.captive_runtime.door_links, work->b + doors,
+                       sizeof(initial.captive_runtime.door_links));
+                memcpy(initial.captive_runtime.links, work->b + links,
+                       sizeof(initial.captive_runtime.links));
+            }
+            free(work);
+            if (!ready) return 2;
+        }
         initial.captive_runtime_active = 1u;
         initial.captive_runtime.party_marker_underlay =
             (initial.levels[0].cells[initial.party_y][initial.party_x].captive_code & 0x80u) != 0u;
         power_movement_probe(&initial);
         static const int dx[] = {0, -1, 0, 1}, dy[] = {-1, 0, 1, 0};
+        if (entry_steps) printf("%d %d\n", initial.party_x, initial.party_y);
         for (unsigned d = 0u; d < 4u; ++d) {
+            if (entry_steps) {
+                probe = initial;
+                bool moved = game_state_move_party(&probe, dx[d], dy[d]);
+                unsigned marker = moved ?
+                    (probe.levels[0].cells[initial.party_y][initial.party_x].flags >> 7u) & 1u : 0u;
+                printf("%u %d %d %u\n", (unsigned)moved, probe.party_x, probe.party_y, marker);
+                continue;
+            }
             int x = initial.party_x + dx[d], y = initial.party_y + dy[d];
             bool eligible = x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT &&
                 (initial.levels[0].cells[initial.party_y][initial.party_x].captive_code & 0x7fu) == 0x20u &&

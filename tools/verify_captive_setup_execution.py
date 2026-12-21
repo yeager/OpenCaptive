@@ -33,6 +33,8 @@ def main():
                         help="compare the placement gate across level initialization")
     parser.add_argument("--check-party-roundtrip", action="store_true",
                         help="compare isolated steps onto plain floors after setup")
+    parser.add_argument("--check-entry-steps", action="store_true",
+                        help="compare four live steps after the landing/setup handoff")
     parser.add_argument("params", nargs="+", type=int, help="AX BX DX, repeated per case")
     args = parser.parse_args()
     if len(args.params) % 3 or any(not 0 <= v <= 65535 for v in args.params):
@@ -46,6 +48,8 @@ def main():
         parser.error("runtime helper checks level entry, not the separate reentry continuation")
     if args.check_party_roundtrip and (args.reentry or args.landing or args.landing_chain):
         parser.error("party round trips require the default setup phase")
+    if args.check_entry_steps and not args.landing_chain:
+        parser.error("entry steps require --landing-chain")
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE, UC_HOOK_INTR
     from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_AH, UC_X86_REG_BX,
         UC_X86_REG_CX, UC_X86_REG_DX, UC_X86_REG_BP, UC_X86_REG_CS,
@@ -76,7 +80,7 @@ def main():
 
     differences = 0
     differing_fields = {}
-    party_cases = party_moves = party_returns = 0
+    party_cases = party_moves = party_returns = entry_steps = 0
     base = 0xe3f0
     for i in range(0, len(args.params), 3):
         ax, bx, dx = args.params[i:i + 3]
@@ -254,6 +258,42 @@ def main():
                         party_returns += returned
                 if native_steps[direction] != (int(eligible), moved, returned, marker):
                     raise ValueError(f"Party round-trip mismatch in direction {direction}")
+        if args.check_entry_steps:
+            checking_step = True
+            native_entry = [tuple(map(int, row.split())) for row in subprocess.check_output(
+                [str(args.helper.resolve()), "--entry-steps", str(ax), str(bx), str(dx)],
+                text=True).splitlines()]
+            if len(native_entry) != 5 or len(native_entry[0]) != 2 or any(len(row) != 4 for row in native_entry[1:]):
+                raise ValueError("Invalid native entry-step result")
+            x, y = pos[:2]
+            if not (0 <= x < 64 and 0 <= y < 32):
+                raise ValueError("CAPPO entry is outside the map")
+            if native_entry[0] != (x, y):
+                raise ValueError("Entry position mismatch")
+            context = cpu.context_save()
+            data = bytes(cpu.mem_read(base, 0x10000))
+            cpu.mem_write(0x11, b"\x05")  # Skip unrelated sound during player steps.
+            for direction in range(4):
+                cpu.context_restore(context)
+                cpu.mem_write(base, data)
+                cpu.mem_write(0x9fffa, b"\x00\x00\x00\x70")
+                for reg, value in ((UC_X86_REG_SP, 0xfffa), (UC_X86_REG_CX, x),
+                    (UC_X86_REG_BX, y), (UC_X86_REG_DX, direction),
+                    (UC_X86_REG_AX, 0), (UC_X86_REG_BP, 0), (UC_X86_REG_EFLAGS, 2)):
+                    cpu.reg_write(reg, value)
+                cpu.emu_start(0x7db5, 0x7000, count=30000)
+                if cpu.reg_read(UC_X86_REG_IP) != 0x7000:
+                    raise ValueError("CAPPO entry step did not return")
+                ex, ey = struct.unpack("<HH", cpu.mem_read(base + 0x5e80, 4))
+                moved = (ex, ey) != (x, y)
+                marker = (cpu.mem_read(base + 0x7cb3 + y * 64 + x, 1)[0] >> 7) if moved else 0
+                expected_step = (int(moved), ex, ey, marker)
+                if native_entry[direction + 1] != expected_step:
+                    differences += 1
+                    differing_fields["entry_step"] = differing_fields.get("entry_step", 0) + 1
+                    print(f"Entry step direction={direction}: native={native_entry[direction + 1]}, "
+                          f"CAPPO={expected_step}")
+                entry_steps += 1
         for field in range(max(len(native), len(expected))):
             if field >= len(native) or field >= len(expected) or native[field] != expected[field]:
                 differing_fields[field] = differing_fields.get(field, 0) + 1
@@ -262,6 +302,8 @@ def main():
           f"fields={differing_fields}")
     if args.check_party_roundtrip:
         print(f"Plain-floor party cases={party_cases}, moves={party_moves}, returns={party_returns}")
+    if args.check_entry_steps:
+        print(f"Live entry steps compared={entry_steps}")
     return int(differences != 0)
 
 

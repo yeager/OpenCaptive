@@ -4793,3 +4793,18 @@ At a dispatchable return edge, a party facing away from north can tap the
 return message to turn north and request reentry. The turns and interaction
 use the normal input path and are recorded for replay. A passage command,
 floor pickup or movement recovery retains priority over this shortcut.
+
+### Original entry-step comparison
+
+The optional `--check-entry-steps` mode of
+`tools/verify_captive_setup_execution.py` requires `--landing-chain`. It executes
+the original landing and setup handoff, then compares each of the four initial
+player steps with the native movement engine. It checks the resulting position
+and the vacated cell's occupancy marker after a move. The native probe supplies
+power and initializes the generated passage links. The original drawing and
+sound paths are skipped. This check covers immediate movement only, and does
+not establish that a sealed entry opens during subsequent simulation ticks.
+
+Run the comparison locally with the DOS archive, the built
+`captive_step_fingerprint` helper and groups of three GM parameters. Keep the
+archive and any diagnostic output outside the repository.
