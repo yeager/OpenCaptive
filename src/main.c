@@ -11095,6 +11095,31 @@ static bool captive_check_phase_three_edge(const GameState *gs,
             captive_isolated_seed = old_seed;
         }
     }
+    if (!ok && live && getenv("OPEN_CAPTIVE_ORACLE_RETURN_STOP")) {
+        unsigned actor_matches = 0u, group_matches = 0u;
+        unsigned target = walk->captive_return_target;
+        if (target < MAP_WIDTH && moving) {
+            for (int i = 0; i < moving->num_creatures && i < MAX_CREATURES; ++i) {
+                const Creature *actor = &moving->creatures[i];
+                if (actor->active && actor->level == 0 && actor->x == (int)target && !actor->y)
+                    ++actor_matches;
+            }
+            const CaptiveDungeonSchedule *schedule = &walk->captive_runtime.schedule;
+            for (size_t at = 0u; schedule->valid && at + 4u <= schedule->size;) {
+                unsigned length = schedule->records[at + 2u] |
+                    ((unsigned)schedule->records[at + 3u] << 8u);
+                if ((length & 0x8000u) || length < 16u || length > schedule->size - at) break;
+                if (schedule->records[at] == target && !schedule->records[at + 1u]) ++group_matches;
+                at += length;
+            }
+            const MapCell *cell = &walk->levels[0].cells[0][target];
+            fprintf(stderr, "CAPTIVE_RETURN_OCCUPANCY marked=%u generated_marker=%u actors=%u groups=%u\n",
+                (unsigned)((cell->flags & 0x80u) != 0u),
+                (unsigned)((cell->captive_code & 0x80u) != 0u), actor_matches, group_matches);
+        }
+        fputs("CAPTIVE_RETURN_STOP_BEGIN\n", stderr);
+        captive_oracle_live_checkpoint(walk);
+    }
     if (!ok) fprintf(stderr, "Phase-three return check failed at (%d,%d), goal=%d, steps=%u, remaining=%u\n",
                      walk->party_x, walk->party_y, goal, steps, length);
     if (ok) printf("Phase-three return edge reached in %u steps and saved\n", steps);

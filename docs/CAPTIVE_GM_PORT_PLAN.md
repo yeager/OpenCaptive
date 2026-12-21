@@ -3504,3 +3504,18 @@ The local save continuity check extends its tick window for a pending passage
 entry so it can compare the first map-changing step after the entry countdown.
 It compares the restored and uninterrupted runtime, map and actor state until
 the window ends or both reach the same unsupported event.
+
+### Comparing the walked return stop
+
+`tools/verify_captive_live_return.py --return-stop` compares the final failed
+walk state with CAPPO's movement helper. The default comparison uses the
+initial checkpoint. The tool rejects runs without a failed return walk when
+the new option is selected. It passes map bytes between local processes in
+memory and reports aggregate counts only.
+
+For seed 7, route 24, the walked stop has two reachable cells in both models.
+The original and native movement graphs agree across 8,000 in-bounds steps.
+The shortest static return crosses one marked cell. The stop reports three
+active actors and one scheduled group at the target, with no generated marker
+there. This leaves natural
+reentry unresolved and does not establish that the marker can never move.
