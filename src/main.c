@@ -2611,6 +2611,13 @@ static bool captive_power_hint_at(GameState *gs, float x, float y) {
         game_state_captive_power_recovery_target(gs, &item_db, &record, &slot);
 }
 
+/* The map guide shares the footer with the power recovery message. Keep
+ * recovery actionable while the party cannot move. */
+static bool captive_map_guide_footer_at(const GameState *gs, float x, float y) {
+    return gs && gs->map_overlay && x >= 32.0f && x < 176.0f &&
+        y >= 180.0f && y < 198.0f && !captive_movement_hint(gs);
+}
+
 
 static TerminalState terminal;
 static SfxSystem sfx;
@@ -5419,6 +5426,36 @@ static bool captive_check_return_component(const GameState *source) {
     memset(probe->droids, 0, sizeof(probe->droids));
     probe->droids[0].chip_installed = true;
     probe->droids[0].energy = probe->droids[0].energy_max = 1;
+    /* A battery message on the map must receive the footer click before
+     * the route guide can consume it. */
+    GameStateMode saved_mode = probe->mode;
+    bool saved_paused = probe->paused, saved_overlay = probe->map_overlay;
+    uint8_t saved_order = probe->captive_party_order[0];
+    uint64_t saved_notice_until = captive_save_notice_until;
+    probe->mode = STATE_GAME; probe->paused = false; probe->map_overlay = true;
+    probe->captive_party_order[0] = 0u;
+    probe->droids[0].energy = 0;
+    probe->droids[0].items[0] = 8u;
+    captive_save_notice_until = 0u;
+    bool footer_ok = captive_power_hint_at(probe, 32.0f, 180.0f) &&
+        !captive_map_guide_footer_at(probe, 32.0f, 180.0f) &&
+        !captive_power_hint_at(probe, 176.0f, 180.0f);
+    DroidUIState saved_ui = droid_ui;
+    uint64_t saved_input_generation = captive_input_reset_generation;
+    int saved_selected = probe->selected_droid;
+    footer_ok = footer_ok && captive_open_power_panel(probe) &&
+        probe->mode == STATE_INVENTORY && probe->selected_droid == 0 &&
+        droid_ui.ui_mode == DROID_UI_INVENTORY && droid_ui.cursor == 0;
+    droid_ui = saved_ui;
+    captive_input_reset_generation = saved_input_generation;
+    probe->selected_droid = saved_selected;
+    probe->mode = STATE_GAME;
+    probe->droids[0].items[0] = 0u; probe->droids[0].energy = 1;
+    footer_ok = footer_ok && captive_map_guide_footer_at(probe, 32.0f, 180.0f) &&
+        !captive_map_guide_footer_at(probe, 32.0f, 198.0f);
+    probe->mode = saved_mode; probe->paused = saved_paused; probe->map_overlay = saved_overlay;
+    probe->captive_party_order[0] = saved_order;
+    captive_save_notice_until = saved_notice_until;
     for (int y = 0; y < MAP_HEIGHT; ++y)
         for (int x = 0; x < MAP_WIDTH; ++x) {
             MapCell *cell = &probe->levels[0].cells[y][x];
@@ -5433,7 +5470,7 @@ static bool captive_check_return_component(const GameState *source) {
     }
     probe->levels[0].cells[0][10].flags = 0x80u;
     probe->captive_runtime.party_marker_underlay = false;
-    bool ok = captive_return_component_unreachable(probe, NULL) &&
+    bool ok = footer_ok && captive_return_component_unreachable(probe, NULL) &&
         probe->levels[0].cells[0][10].flags == 0x80u;
     probe->captive_return_target = 10u;
     probe->captive_runtime.return_clock.phase = 0u;
@@ -23031,8 +23068,13 @@ int main(int argc, char *argv[]) {
                         } else if (gs.map_overlay &&
                             window_to_canvas(&renderer, event.button.x, event.button.y,
                                              &canvas_x, &canvas_y) &&
-                            canvas_x >= 32 && canvas_x < 176 &&
-                            canvas_y >= 180 && canvas_y < 198) {
+                            captive_power_hint_at(&gs, canvas_x, canvas_y)) {
+                            if (captive_open_power_panel(&gs) && custom.replay_record)
+                                replay_record_input(&replay, gs.tick, CAPTIVE_REPLAY_POWER_PANEL, 0u);
+                        } else if (gs.map_overlay &&
+                            window_to_canvas(&renderer, event.button.x, event.button.y,
+                                             &canvas_x, &canvas_y) &&
+                            captive_map_guide_footer_at(&gs, canvas_x, canvas_y)) {
                             captive_waypoint_x = captive_waypoint_y = -1;
                             captive_map_guide = (captive_map_guide + 1u) % 4u;
                             ++captive_map_guide_generation;
@@ -26251,6 +26293,14 @@ int main(int argc, char *argv[]) {
 
             if (custom.replay_record)
                 replay.seed = gs.mission_seed;
+        }
+
+        if (!captive_live_session_active && !runtime_popup.open && gs.map_overlay &&
+            SDL_GetTicks() >= captive_save_notice_until) {
+            const char *hint = captive_movement_hint(&gs);
+            if (hint)
+                captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
+                                            hint, 0xFFFFFF44u);
         }
 
         if (!captive_live_session_active && !runtime_popup.open && !gs.map_overlay &&
