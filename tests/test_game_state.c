@@ -3699,6 +3699,23 @@ static void test_captive_map_route(void) {
     assert(first_direction == DIR_EAST && route[2][3] && route[2][4]);
     assert(captive_map_waypoint_route(gs, visible, 2, 2, route, &first_direction));
     assert(first_direction == -1 && !route[2][3]);
+    int ax, ay;
+    MapCell *occupied = &gs->levels[0].cells[2][4];
+    occupied->flags |= 0x80u;
+    assert(!captive_map_waypoint_route(gs, visible, 4, 2, route, &first_direction));
+    assert(captive_map_waypoint_approach_route(gs, visible, 4, 2, route,
+                                              &first_direction, &ax, &ay));
+    assert(ax == 3 && ay == 2 && first_direction == DIR_EAST &&
+           route[2][3] && !route[2][4] && (occupied->flags & 0x80u));
+    gs->party_x = 3;
+    assert(captive_map_waypoint_approach_route(gs, NULL, 4, 2, route,
+                                              &first_direction, &ax, &ay));
+    assert(ax == 3 && ay == 2 && first_direction == -1 && !route[2][4]);
+    gs->party_x = 2;
+    visible[2 * MAP_WIDTH + 4] = false;
+    assert(!captive_map_waypoint_approach_route(gs, visible, 4, 2, route,
+                                               &first_direction, &ax, &ay));
+    occupied->flags &= (uint8_t)~0x80u;
     visible[2 * MAP_WIDTH + 4] = false;
     assert(!captive_map_waypoint_route(gs, visible, 4, 2, route, &first_direction));
     visible[2 * MAP_WIDTH + 4] = true;

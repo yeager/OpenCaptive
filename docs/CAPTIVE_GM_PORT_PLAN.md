@@ -3560,3 +3560,7 @@ The route uses the same movement, door and iris checks as the existing guide.
 Clicking the destination again clears it. Changing maps clears the selection.
 Unreachable or undiscovered destinations are rejected. The guide does not
 move the party or reveal additional terrain.
+
+An occupied, discovered destination can be selected when a neighboring cell
+is reachable. The route ends beside the destination and reports when the party
+must wait. Once the marker clears, the guide can route into the destination.

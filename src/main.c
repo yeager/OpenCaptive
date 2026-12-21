@@ -2761,8 +2761,12 @@ static void captive_select_map_waypoint(const GameState *gs, Automap *map,
     int direction;
     if (!captive_map_waypoint_route(gs, reveal_map ? NULL : map->visited,
                                      x, y, route, &direction)) {
-        captive_show_notice(_("No known route to that cell."), 0xFFFFAA44);
-        return;
+        int ax, ay;
+        if (!captive_map_waypoint_approach_route(gs, reveal_map ? NULL : map->visited,
+                x, y, route, &direction, &ax, &ay)) {
+            captive_show_notice(_("No known route to that cell."), 0xFFFFAA44);
+            return;
+        }
     }
     captive_waypoint_x = x;
     captive_waypoint_y = y;
@@ -24880,6 +24884,7 @@ int main(int argc, char *argv[]) {
                         static bool route_found;
                         static bool frontier_found;
                         static bool approach_found;
+                        static bool waypoint_approach;
                         static int first_direction = -1;
                         static int passage_x = -1, passage_y = -1;
                         static Direction passage_facing;
@@ -24901,21 +24906,29 @@ int main(int argc, char *argv[]) {
                                 : captive_map_route_step(&gs, visited, route, &first_direction);
                             frontier_found = false;
                             approach_found = false;
+                            waypoint_approach = false;
                             if (waypoint) {
+                                if (!route_found) {
+                                    int ax, ay;
+                                    waypoint_approach = captive_map_waypoint_approach_route(
+                                        &gs, visited, captive_waypoint_x, captive_waypoint_y,
+                                        route, &first_direction, &ax, &ay);
+                                    route_found = waypoint_approach;
+                                }
                                 passage_x = captive_waypoint_x;
                                 passage_y = captive_waypoint_y;
                             }
-                            if (captive_map_guide == 1u && !route_found && visited)
+                            if (!waypoint && captive_map_guide == 1u && !route_found && visited)
                                 approach_found = captive_map_approach_route(&gs, visited,
                                     route, &passage_x, &passage_y);
-                            if (captive_map_guide == 1u && !route_found && !approach_found && visited)
+                            if (!waypoint && captive_map_guide == 1u && !route_found && !approach_found && visited)
                                 frontier_found = captive_map_exploration_route(&gs, visited,
                                     route, &passage_x, &passage_y);
                             unsigned return_phase = gs.captive_runtime.return_clock.phase;
                             bool search_allowed = captive_map_guide == 2u
                                 ? gs.captive_gm_cx == 0u && (return_phase == 0u || return_phase == 4u)
                                 : captive_map_guide == 3u && return_phase <= 1u;
-                            if (search_allowed && !route_found && visited)
+                            if (!waypoint && search_allowed && !route_found && visited)
                                 frontier_found = captive_map_nearest_frontier(&gs, visited,
                                     route, &passage_x, &passage_y);
                             route_generation = captive_map_guide_generation;
@@ -24933,6 +24946,8 @@ int main(int argc, char *argv[]) {
                                 "Waypoint: south.", "Waypoint: west."
                             };
                             guide_text = !route_found ? _("Waypoint blocked. Click map.") :
+                                waypoint_approach && first_direction < 0 ? _("Waypoint occupied. Wait for clear path.") :
+                                waypoint_approach ? _("Approach occupied waypoint.") :
                                 first_direction < 0 ? _("Waypoint reached. Click to clear.") :
                                 _(steps[first_direction]);
                         }

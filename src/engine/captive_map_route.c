@@ -39,7 +39,7 @@ static bool map_route(const GameState *gs, const bool *visible,
     } else return false;
     if (!passage && (gx < 0 || gx >= MAP_WIDTH || gy < 0 || gy >= MAP_HEIGHT ||
         (!frontier && visible && !visible[gy * MAP_WIDTH + gx]))) return false;
-    if (approach && (!visible || !target_x || !target_y ||
+    if (approach && (!target_x || !target_y ||
         !(gs->levels[0].cells[gy][gx].flags & 0x80u) ||
         (gs->party_x == gx && gs->party_y == gy))) return false;
     if (frontier && (!visible || !target_x || !target_y)) return false;
@@ -170,6 +170,16 @@ bool captive_map_waypoint_route(const GameState *gs, const bool *visible,
     const int waypoint[2] = {x, y};
     return map_route(gs, visible, route, false, false, false, NULL, NULL, NULL,
                      NULL, NULL, first_direction, waypoint);
+}
+
+bool captive_map_waypoint_approach_route(const GameState *gs, const bool *visible,
+    int x, int y, bool route[MAP_HEIGHT][MAP_WIDTH], int *first_direction,
+    int *approach_x, int *approach_y) {
+    if (!first_direction || !approach_x || !approach_y) return false;
+    *first_direction = *approach_x = *approach_y = -1;
+    const int waypoint[2] = {x, y};
+    return map_route(gs, visible, route, false, false, true, approach_x, approach_y,
+                     NULL, NULL, NULL, first_direction, waypoint);
 }
 
 bool captive_map_approach_route(const GameState *gs, const bool *visible,
