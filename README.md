@@ -88,6 +88,9 @@ floor changes. Hold an arrow to keep moving. Iris controls are clicked on
 the projected door. Press M to toggle the full-level map overlay. It shows
 visited cells only, unless the reveal-map option is enabled. The overlay is
 an OpenCaptive convenience.
+Click a visited map cell to show a route and the next direction. Click the
+same cell again to clear it. Press R to switch to the other map guides.
+The route updates as you move and requires normal movement input.
 In the native droid panel, drag one droid tab onto another to swap their
 positions. The selected droid keeps its identity. Slot order is preserved
 in normal saves and portable cross-saves. Keys 1–4 and F1–F4 select the

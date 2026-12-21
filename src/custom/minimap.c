@@ -113,6 +113,22 @@ void minimap_render(uint32_t *fb, int fb_w, int fb_h,
 
 /* Full-level map requested by the player's map toggle. The caller supplies
  * one level of discovery flags; a null pointer explicitly reveals the map. */
+bool dungeon_map_cell_at(int width, int height, int canvas_x, int canvas_y,
+                         int *map_x, int *map_y) {
+    if (!map_x || !map_y || width < MAP_WIDTH + 4 || height < MAP_HEIGHT + 4)
+        return false;
+    int sx = (width - 4) / MAP_WIDTH, sy = (height - 4) / MAP_HEIGHT;
+    int scale = sx < sy ? sx : sy;
+    if (scale > 8) scale = 8;
+    int left = (width - MAP_WIDTH * scale) / 2;
+    int top = (height - MAP_HEIGHT * scale) / 2;
+    if (canvas_x < left || canvas_y < top || canvas_x >= left + MAP_WIDTH * scale ||
+        canvas_y >= top + MAP_HEIGHT * scale) return false;
+    *map_x = (canvas_x - left) / scale;
+    *map_y = (canvas_y - top) / scale;
+    return true;
+}
+
 void dungeon_map_overlay_render(uint32_t *fb, int width, int height,
                                 const DungeonLevel *level, int party_x, int party_y,
                                 Direction direction, const bool *visited) {

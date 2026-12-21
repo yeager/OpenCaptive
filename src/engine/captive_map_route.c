@@ -9,7 +9,7 @@
 static bool map_route(const GameState *gs, const bool *visible,
     bool route[MAP_HEIGHT][MAP_WIDTH], uint8_t passage, unsigned frontier, bool approach,
     int *target_x, int *target_y, Direction *facing, CaptiveMapPassageCheck check,
-    void *context, int *first_direction) {
+    void *context, int *first_direction, const int *waypoint) {
     if (!route) return false;
     memset(route, 0, sizeof(bool) * MAP_WIDTH * MAP_HEIGHT);
     if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
@@ -24,6 +24,9 @@ static bool map_route(const GameState *gs, const bool *visible,
                                   (phase != 0u && phase != 4u))) ||
             (passage == 0x2eu && phase > 1u)) return false;
         *target_x = *target_y = -1;
+    } else if (waypoint) {
+        gx = waypoint[0];
+        gy = waypoint[1];
     } else if (frontier == 2u) {
         /* General exploration has no known destination. */
         gx = gy = 0;
@@ -149,7 +152,7 @@ static bool map_route(const GameState *gs, const bool *visible,
 
 bool captive_map_route(const GameState *gs, const bool *visible,
                        bool route[MAP_HEIGHT][MAP_WIDTH]) {
-    return map_route(gs, visible, route, false, false, false, NULL, NULL, NULL, NULL, NULL, NULL);
+    return map_route(gs, visible, route, false, false, false, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
 }
 
 bool captive_map_route_step(const GameState *gs, const bool *visible,
@@ -157,7 +160,16 @@ bool captive_map_route_step(const GameState *gs, const bool *visible,
     if (!first_direction) return false;
     *first_direction = -1;
     return map_route(gs, visible, route, false, false, false, NULL, NULL, NULL,
-                     NULL, NULL, first_direction);
+                     NULL, NULL, first_direction, NULL);
+}
+
+bool captive_map_waypoint_route(const GameState *gs, const bool *visible,
+    int x, int y, bool route[MAP_HEIGHT][MAP_WIDTH], int *first_direction) {
+    if (!first_direction) return false;
+    *first_direction = -1;
+    const int waypoint[2] = {x, y};
+    return map_route(gs, visible, route, false, false, false, NULL, NULL, NULL,
+                     NULL, NULL, first_direction, waypoint);
 }
 
 bool captive_map_approach_route(const GameState *gs, const bool *visible,
@@ -165,14 +177,14 @@ bool captive_map_approach_route(const GameState *gs, const bool *visible,
     if (approach_x) *approach_x = -1;
     if (approach_y) *approach_y = -1;
     return map_route(gs, visible, route, false, false, true, approach_x, approach_y,
-                     NULL, NULL, NULL, NULL);
+                     NULL, NULL, NULL, NULL, NULL);
 }
 
 bool captive_map_exploration_route(const GameState *gs, const bool *visible,
     bool route[MAP_HEIGHT][MAP_WIDTH], int *frontier_x, int *frontier_y) {
     if (frontier_x) *frontier_x = -1;
     if (frontier_y) *frontier_y = -1;
-    return map_route(gs, visible, route, false, true, false, frontier_x, frontier_y, NULL, NULL, NULL, NULL);
+    return map_route(gs, visible, route, false, true, false, frontier_x, frontier_y, NULL, NULL, NULL, NULL, NULL);
 }
 
 bool captive_map_nearest_frontier(const GameState *gs, const bool *visible,
@@ -180,13 +192,13 @@ bool captive_map_nearest_frontier(const GameState *gs, const bool *visible,
     if (frontier_x) *frontier_x = -1;
     if (frontier_y) *frontier_y = -1;
     return map_route(gs, visible, route, 0, 2u, false, frontier_x, frontier_y,
-                     NULL, NULL, NULL, NULL);
+                     NULL, NULL, NULL, NULL, NULL);
 }
 
 bool captive_map_passage_route(const GameState *gs, const bool *visible,
     bool route[MAP_HEIGHT][MAP_WIDTH], int *target_x, int *target_y, Direction *facing,
     CaptiveMapPassageCheck check, void *context) {
-    return map_route(gs, visible, route, 0x28u, false, false, target_x, target_y, facing, check, context, NULL);
+    return map_route(gs, visible, route, 0x28u, false, false, target_x, target_y, facing, check, context, NULL, NULL);
 }
 
 bool captive_map_probe_route(const GameState *gs, const bool *visible,
@@ -194,5 +206,5 @@ bool captive_map_probe_route(const GameState *gs, const bool *visible,
     CaptiveMapPassageCheck check, void *context) {
     if (!check) return false;
     return map_route(gs, visible, route, 0x2eu, false, false, target_x, target_y, facing,
-                     check, context, NULL);
+                     check, context, NULL, NULL);
 }

@@ -108,6 +108,8 @@ static GameStateMode shop_return_mode = STATE_GAME;
 static Holamap captive_holamap;
 static unsigned captive_map_guide;
 static unsigned captive_map_guide_generation;
+static int captive_waypoint_x = -1, captive_waypoint_y = -1;
+static uint64_t captive_waypoint_session;
 /* Sleep advances real dungeon ticks in bounded batches. It is a presentation
  * control and is never restored from a save. */
 static bool captive_sleeping;
@@ -2744,6 +2746,31 @@ static bool captive_map_verified_probe_route(const GameState *gs, const bool *vi
                                     captive_map_check_probe, &guide_bridge);
 }
 
+/* A map click selects guidance only. Walking still uses normal input. */
+static void captive_select_map_waypoint(const GameState *gs, Automap *map,
+    bool reveal_map, int x, int y) {
+    if (!gs || !map || gs->num_levels != 1 || gs->current_level != 0) return;
+    if ((x == captive_waypoint_x && y == captive_waypoint_y) ||
+        (x == gs->party_x && y == gs->party_y)) {
+        captive_waypoint_x = captive_waypoint_y = -1;
+        ++captive_map_guide_generation;
+        return;
+    }
+    automap_sync_captive_level(map, &gs->levels[0]);
+    bool route[MAP_HEIGHT][MAP_WIDTH];
+    int direction;
+    if (!captive_map_waypoint_route(gs, reveal_map ? NULL : map->visited,
+                                     x, y, route, &direction)) {
+        captive_show_notice(_("No known route to that cell."), 0xFFFFAA44);
+        return;
+    }
+    captive_waypoint_x = x;
+    captive_waypoint_y = y;
+    captive_waypoint_session = captive_input_reset_generation;
+    captive_map_guide = 0u;
+    ++captive_map_guide_generation;
+}
+
 static bool captive_native_start_checked_carving(GameState *gs, int x, int y,
                                                   CaptiveDungeonBridge **bridge_ptr) {
     if (!gs || !bridge_ptr) return false;
@@ -5193,6 +5220,23 @@ static bool captive_check_return_component(const GameState *source) {
     ok = ok && !captive_return_component_unreachable(probe, &inactive) && inactive;
     probe->levels[0].cells[1][19].captive_code = 0x28u;
     ok = ok && !captive_return_component_unreachable(probe, &inactive) && !inactive;
+    /* A selected map cell guides without moving the party; selecting it again
+     * clears the guide. */
+    Automap waypoint_map;
+    int saved_wx = captive_waypoint_x, saved_wy = captive_waypoint_y;
+    uint64_t saved_session = captive_waypoint_session;
+    unsigned saved_guide = captive_map_guide, saved_generation = captive_map_guide_generation;
+    captive_waypoint_x = captive_waypoint_y = -1;
+    probe->levels[0].cells[0][10].captive_aux |= 0x80u;
+    probe->levels[0].cells[0][11].captive_aux |= 0x80u;
+    captive_select_map_waypoint(probe, &waypoint_map, false, 11, 0);
+    ok = ok && captive_waypoint_x == 11 && captive_waypoint_y == 0 &&
+        probe->party_x == 10 && probe->party_y == 0 && captive_map_guide == 0u;
+    captive_select_map_waypoint(probe, &waypoint_map, false, 11, 0);
+    ok = ok && captive_waypoint_x == -1 && captive_waypoint_y == -1;
+    captive_waypoint_x = saved_wx; captive_waypoint_y = saved_wy;
+    captive_waypoint_session = saved_session;
+    captive_map_guide = saved_guide; captive_map_guide_generation = saved_generation;
     free(probe);
     return ok;
 }
@@ -14706,6 +14750,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
 
     if (gs->game_type == GAME_CAPTIVE && gs->map_overlay && event->key.key == SDLK_R) {
         if (!event->key.repeat) {
+            captive_waypoint_x = captive_waypoint_y = -1;
             captive_map_guide = (captive_map_guide + 1u) % 4u;
             ++captive_map_guide_generation;
         }
@@ -14799,6 +14844,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             if (gs->game_type == GAME_CAPTIVE && event->key.repeat) return;
             gs->map_overlay = !gs->map_overlay;
             captive_map_guide = false;
+            captive_waypoint_x = captive_waypoint_y = -1;
             return;
         case SDLK_I:
             droid_ui_init(&droid_ui, gs->selected_droid);
@@ -21748,8 +21794,16 @@ int main(int argc, char *argv[]) {
                                              &canvas_x, &canvas_y) &&
                             canvas_x >= 32 && canvas_x < 176 &&
                             canvas_y >= 180 && canvas_y < 198) {
+                            captive_waypoint_x = captive_waypoint_y = -1;
                             captive_map_guide = (captive_map_guide + 1u) % 4u;
                             ++captive_map_guide_generation;
+                        } else if (gs.map_overlay && gs.captive_runtime_active &&
+                            window_to_canvas(&renderer, event.button.x, event.button.y,
+                                             &canvas_x, &canvas_y) &&
+                            dungeon_map_cell_at(CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                                (int)canvas_x, (int)canvas_y, &map_x, &map_y)) {
+                            captive_select_map_waypoint(&gs, &automap_state, custom.reveal_map,
+                                                        map_x, map_y);
                         } else if (window_to_canvas(&renderer, event.button.x, event.button.y,
                                              &canvas_x, &canvas_y) &&
                             captive_floor_item_hint_at(&gs, canvas_x, canvas_y)) {
@@ -24714,7 +24768,10 @@ int main(int argc, char *argv[]) {
                         automap_state.visited + gs.current_level * MAP_WIDTH * MAP_HEIGHT;
                     dungeon_map_overlay_render(framebuffer, frame_width, frame_height,
                         mlvl, gs.party_x, gs.party_y, gs.party_dir, visited);
-                    if (gs.game_type == GAME_CAPTIVE && captive_map_guide) {
+                    if (captive_waypoint_session != captive_input_reset_generation)
+                        captive_waypoint_x = captive_waypoint_y = -1;
+                    bool waypoint = captive_waypoint_x >= 0;
+                    if (gs.game_type == GAME_CAPTIVE && (captive_map_guide || waypoint)) {
                         static bool route[MAP_HEIGHT][MAP_WIDTH];
                         static uint32_t route_tick;
                         static int route_x = -1, route_y = -1;
@@ -24731,7 +24788,10 @@ int main(int argc, char *argv[]) {
                             route_x != gs.party_x || route_y != gs.party_y) {
                             passage_x = passage_y = -1;
                             first_direction = -1;
-                            route_found = captive_map_guide == 3u
+                            route_found = waypoint
+                                ? captive_map_waypoint_route(&gs, visited, captive_waypoint_x,
+                                    captive_waypoint_y, route, &first_direction)
+                                : captive_map_guide == 3u
                                 ? captive_map_verified_probe_route(&gs, visited, route,
                                     &passage_x, &passage_y, &passage_facing)
                                 : captive_map_guide == 2u
@@ -24740,6 +24800,10 @@ int main(int argc, char *argv[]) {
                                 : captive_map_route_step(&gs, visited, route, &first_direction);
                             frontier_found = false;
                             approach_found = false;
+                            if (waypoint) {
+                                passage_x = captive_waypoint_x;
+                                passage_y = captive_waypoint_y;
+                            }
                             if (captive_map_guide == 1u && !route_found && visited)
                                 approach_found = captive_map_approach_route(&gs, visited,
                                     route, &passage_x, &passage_y);
@@ -24762,6 +24826,15 @@ int main(int argc, char *argv[]) {
                             route, gs.party_x, gs.party_y, passage_x, passage_y);
                         const char *guide_text = route_found ? _("Route guide. R: passage.")
                                                              : _("No known route. R: passage.");
+                        if (waypoint) {
+                            static const char *steps[] = {
+                                "Waypoint: north.", "Waypoint: east.",
+                                "Waypoint: south.", "Waypoint: west."
+                            };
+                            guide_text = !route_found ? _("Waypoint blocked. Click map.") :
+                                first_direction < 0 ? _("Waypoint reached. Click to clear.") :
+                                _(steps[first_direction]);
+                        }
                         if (captive_map_guide == 1u && route_found && first_direction >= 0) {
                             static const char *steps[] = {
                                 "Next: north. R: passage.", "Next: east. R: passage.",
@@ -24817,7 +24890,7 @@ int main(int argc, char *argv[]) {
                             guide_text, 0xFF00FFFFu);
                     } else if (gs.game_type == GAME_CAPTIVE) {
                         captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
-                            _("R: route / passage / probe"), 0xFF00FFFFu);
+                            _("Click map: route. R: guide"), 0xFF00FFFFu);
                     }
                     if (gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active &&
                         !custom.replay_record && !custom.replay_playback) {

@@ -13,6 +13,10 @@ bool captive_map_route(const GameState *gs, const bool *visible,
 bool captive_map_route_step(const GameState *gs, const bool *visible,
     bool route[MAP_HEIGHT][MAP_WIDTH], int *first_direction);
 
+/* Guide to a selected visible cell without changing the game state. */
+bool captive_map_waypoint_route(const GameState *gs, const bool *visible,
+    int x, int y, bool route[MAP_HEIGHT][MAP_WIDTH], int *first_direction);
+
 /* Find a reachable cell next to a visible occupied destination. The
  * destination itself is never included in the trail. */
 bool captive_map_approach_route(const GameState *gs, const bool *visible,

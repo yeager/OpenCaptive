@@ -3552,3 +3552,11 @@ both a changed seed and a changed point coordinate.
 Reentry and navigation reset also validate the live layout before publishing
 the next state. The local regression corrupts a point and checks that the
 pending return remains unchanged when the transition is rejected.
+
+### Selected map destinations
+
+The native dungeon map can show a route to a clicked, discovered cell.
+The route uses the same movement, door and iris checks as the existing guide.
+Clicking the destination again clears it. Changing maps clears the selection.
+Unreachable or undiscovered destinations are rejected. The guide does not
+move the party or reveal additional terrain.

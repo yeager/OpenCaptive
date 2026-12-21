@@ -1,5 +1,6 @@
 #include "game_state.h"
 #include "captive_map_route.h"
+#include "custom_features.h"
 #include "captive_power_recovery.h"
 #include "inventory.h"
 #include "captive_data.h"
@@ -3694,6 +3695,27 @@ static void test_captive_map_route(void) {
     int first_direction;
     assert(captive_map_route_step(gs, visible, route, &first_direction));
     assert(first_direction == DIR_EAST);
+    assert(captive_map_waypoint_route(gs, visible, 4, 2, route, &first_direction));
+    assert(first_direction == DIR_EAST && route[2][3] && route[2][4]);
+    assert(captive_map_waypoint_route(gs, visible, 2, 2, route, &first_direction));
+    assert(first_direction == -1 && !route[2][3]);
+    visible[2 * MAP_WIDTH + 4] = false;
+    assert(!captive_map_waypoint_route(gs, visible, 4, 2, route, &first_direction));
+    visible[2 * MAP_WIDTH + 4] = true;
+    assert(!captive_map_waypoint_route(gs, visible, -1, 2, route, &first_direction));
+    assert(!captive_map_waypoint_route(gs, visible, MAP_WIDTH, 2, route, &first_direction));
+    int mx = -1, my = -1;
+    /* At 320x200 the rendered map occupies [32,288) x [36,164). */
+    assert(dungeon_map_cell_at(320, 200, 32, 36, &mx, &my) && mx == 0 && my == 0);
+    assert(dungeon_map_cell_at(320, 200, 287, 163, &mx, &my) &&
+           mx == MAP_WIDTH - 1 && my == MAP_HEIGHT - 1);
+    assert(!dungeon_map_cell_at(320, 200, 31, 36, &mx, &my));
+    assert(!dungeon_map_cell_at(320, 200, 288, 164, &mx, &my));
+    assert(!dungeon_map_cell_at(10, 10, 0, 0, &mx, &my));
+    for (int y = 0; y < MAP_HEIGHT; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x)
+            assert(dungeon_map_cell_at(320, 200, 32 + x * 4 + 3, 36 + y * 4 + 3,
+                                       &mx, &my) && mx == x && my == y);
     gs->party_x = 4;
     assert(captive_map_route_step(gs, visible, route, &first_direction));
     assert(first_direction == -1);
