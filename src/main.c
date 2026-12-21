@@ -394,6 +394,8 @@ static void game_handle_input(GameState *gs, const SDL_Event *event,
 static bool captive_route_check_save_roundtrip(
     const GameState *gs, const CreatureList *creatures, const PuzzleList *puzzles,
     uint16_t index);
+static bool captive_flight_states_equal(const CaptiveNavigationFlight *a,
+    const CaptiveNavigationFlight *b);
 static bool captive_flight_save_check(const GameState *gs,
     const CaptiveNavigationFlight *flight, const CreatureList *actors,
     const PuzzleList *puzzles, uint16_t index, const char *directory);
@@ -5650,6 +5652,14 @@ static bool captive_native_advance_setup(GameState *gs, CreatureList *actors,
     CreatureList next_actors = {0};
     size_t skipped = 0u;
     bool ready = game_state_captive_advance_setup(next);
+    /* The setup handoff replaces the generated map, while the originating
+     * navigation session and orbit remain the recovery checkpoint. */
+    if (ready) {
+        next->captive_navigation_snapshot = gs->captive_navigation_snapshot;
+        next->captive_saved_orbit_valid = gs->captive_saved_orbit_valid;
+        next->captive_saved_orbit = gs->captive_saved_orbit;
+        ready = captive_native_setup_route_valid(next);
+    }
     if (ready && next->captive_gm_cx == 0u)
         ready = captive_native_prepare_dungeon_runtime(next, gs);
     if (ready)
@@ -9256,7 +9266,15 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         }
     }
     if (ok) {
-        ok = walk->captive_gm_cx == 0u && walk->captive_runtime_active;
+        ok = walk->captive_gm_cx == 0u && walk->captive_runtime_active &&
+            walk->captive_navigation_snapshot.valid == gs->captive_navigation_snapshot.valid &&
+            (!gs->captive_navigation_snapshot.valid ||
+             (walk->captive_navigation_snapshot.map_seed == gs->captive_navigation_snapshot.map_seed &&
+              memcmp(walk->captive_navigation_snapshot.flags, gs->captive_navigation_snapshot.flags,
+                     sizeof(gs->captive_navigation_snapshot.flags)) == 0)) &&
+            walk->captive_saved_orbit_valid == gs->captive_saved_orbit_valid &&
+            (!gs->captive_saved_orbit_valid ||
+             captive_flight_states_equal(&walk->captive_saved_orbit, &gs->captive_saved_orbit));
         if (!ok)
             fprintf(stderr, "Native setup ended without handoff: position=(%d,%d) "
                     "goal=(%d,%d) phase=%u pending=%u clock=%u\n",
