@@ -6388,7 +6388,6 @@ static void restore_loaded_game_presentation(GameState *gs,
         captive_waypoint_x = gs->captive_waypoint_x;
         captive_waypoint_y = gs->captive_waypoint_y;
         captive_waypoint_session = captive_input_reset_generation;
-        if (gs->mode == STATE_GAME) gs->map_overlay = true;
         ++captive_map_guide_generation;
     }
     gs->captive_waypoint_valid = 0u;
@@ -20654,7 +20653,7 @@ int main(int argc, char *argv[]) {
                 if (captive_probe_dungeon_overlay || !gs.captive_runtime_active ||
                     gs.party_x != captive_flow_dungeon_probe_x ||
                     gs.party_y != captive_flow_dungeon_probe_y ||
-                    !gs.map_overlay || captive_waypoint_x != (gs.party_x == 0 ? 1 : gs.party_x - 1) ||
+                    gs.map_overlay || captive_waypoint_x != (gs.party_x == 0 ? 1 : gs.party_x - 1) ||
                     captive_waypoint_y != gs.party_y ||
                     gs.droids[captive_flow_dungeon_probe_record].items[4] != ITEM_ID_PLANET_PROBE) {
                     fprintf(stderr, "Native dungeon overlay save/load failed\n");
@@ -20723,7 +20722,7 @@ int main(int argc, char *argv[]) {
                        captive_flow_check_stage == 521u && !captive_disk_dialog.open &&
                        strcmp(captive_save_notice, _("Game saved")) != 0) {
                 if (!captive_probe_dungeon_overlay || !gs.captive_runtime_active ||
-                    !captive_native_reveal.active ||
+                    !gs.map_overlay || !captive_native_reveal.active ||
                     !captive_native_flight.active || captive_native_flight.phase != 6u ||
                     captive_native_flight.route_index != gs.captive_route_index ||
                     !captive_can_abandon_dungeon(&gs) ||
@@ -20927,7 +20926,7 @@ int main(int argc, char *argv[]) {
                     gs.droids[captive_flow_dungeon_probe_record].items[4] != 0u ||
                     gs.party_x != captive_flow_dungeon_probe_x ||
                     gs.party_y != captive_flow_dungeon_probe_y || !gs.captive_runtime_active ||
-                    !gs.map_overlay || captive_waypoint_x != (gs.party_x == 0 ? 1 : gs.party_x - 1) ||
+                    gs.map_overlay || captive_waypoint_x != (gs.party_x == 0 ? 1 : gs.party_x - 1) ||
                     captive_waypoint_y != gs.party_y ||
                     captive_waypoint_session != captive_input_reset_generation) {
                     fprintf(stderr, "Native dungeon probe save/load failed\n");
