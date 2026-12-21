@@ -67,6 +67,10 @@ bool captive_navigation_reveal_matches_target(const CaptiveNavigationReveal *rev
  * after a whole number of 30-substep updates. */
 bool captive_navigation_reveal_reachable(const CaptiveNavigationReveal *reveal,
     uint16_t target_x, uint16_t target_y);
+/* Check that the stored interpolation can originate from an integer point
+ * and reach an integer destination after complete animation updates. The
+ * caller must still check the actual selected destination. */
+bool captive_navigation_reveal_consistent(const CaptiveNavigationReveal *reveal);
 /* Also require a launch pixel inside the visible navigation window. */
 bool captive_navigation_reveal_from_view(const CaptiveNavigationReveal *reveal,
     uint16_t target_x, uint16_t target_y, uint16_t scale, uint16_t view_x,

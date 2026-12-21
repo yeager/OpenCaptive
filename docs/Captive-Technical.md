@@ -4757,3 +4757,12 @@ Opening a door during a placement pause refreshes the available facing previews
 when a movement step is still required. This lets the player turn and retry the
 stopped tick using the updated door state. The door control still resumes
 immediately when the current facing passes the complete-tick preview.
+
+### Reveal checkpoint interpolation
+
+The save reader and writer check that an active reveal can be reconstructed
+from an integer launch after whole animation updates. The generic check
+infers a possible destination from the projected endpoint. The native map
+also verifies that the endpoint belongs to the next discovered marker and
+that the launch was inside the saved view. A rejected write leaves the
+previous checkpoint in place.

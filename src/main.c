@@ -5924,8 +5924,7 @@ static bool captive_check_probe_flight_save(const GameState *gs) {
                     ok = captive_navigation_reveal_matches_target(partial,
                             (uint16_t)target.x, (uint16_t)target.y) &&
                         !captive_saved_reveal_valid(damaged) &&
-                        save_game(damaged, actors, puzzles, path) &&
-                        !captive_load_game(untouched, actors, puzzles, path) &&
+                        !save_game(damaged, actors, puzzles, path) &&
                         memcmp(untouched, gs, sizeof(*gs)) == 0;
                 }
             }
@@ -25162,6 +25161,9 @@ int main(int argc, char *argv[]) {
         }
     }
 
+    if (exit_status && (captive_native_flow_check_requested || captive_continue_check_requested))
+        fprintf(stderr, "Native flow ended early at stage %u, mode %d (status %d)\n",
+                captive_flow_check_stage, (int)gs.mode, exit_status);
     vfs_free(&vfs);
     if (custom.replay_record && !replay_save(&replay, replay_output_path)) {
         if (replay.overflowed)

@@ -42,11 +42,13 @@ static void test_reveal_checkpoint_target(void) {
         captive_navigation_reveal_start(&reveal, words[0], words[1], words[2], words[3]);
         assert(captive_navigation_reveal_matches_target(&reveal, words[2], words[3]));
         assert(captive_navigation_reveal_reachable(&reveal, words[2], words[3]));
+        assert(captive_navigation_reveal_consistent(&reveal));
         for (unsigned tick = 0; tick < 3u && reveal.active; ++tick) {
             (void)captive_navigation_reveal_tick(&reveal);
             if (!reveal.active) break;
             assert(captive_navigation_reveal_matches_target(&reveal, words[2], words[3]));
             assert(captive_navigation_reveal_reachable(&reveal, words[2], words[3]));
+            assert(captive_navigation_reveal_consistent(&reveal));
             CaptiveNavigationReveal damaged = reveal;
             damaged.x ^= 0x10000u;
             assert(!captive_navigation_reveal_matches_target(&damaged, words[2], words[3]));
@@ -93,6 +95,7 @@ static void test_reveal_checkpoint_target(void) {
     assert(!captive_navigation_reveal_tick(&zero));
     assert(captive_navigation_reveal_reachable(&zero, 70u, 100u));
     ++zero.step_x;
+    assert(!captive_navigation_reveal_consistent(&zero));
     assert(captive_navigation_reveal_matches_target(&zero, 70u, 100u));
     assert(!captive_navigation_reveal_reachable(&zero, 70u, 100u));
 }

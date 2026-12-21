@@ -898,6 +898,14 @@ static void test_captive_reveal_checkpoint(void) {
     assert(!captive_navigation_reveal_tick(reveal));
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    /* A structurally plausible vector with a corrupted fractional position
+     * must not replace the previous checkpoint. */
+    uint32_t valid_x = reveal->x;
+    reveal->x ^= 1u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    reveal->x = valid_x;
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.captive_saved_reveal.x == valid_x);
     /* A single probe can reveal only the next missing destination. */
     uint16_t valid_mask = saved.captive_reveal_mask;
     saved.captive_reveal_mask |= 4u;

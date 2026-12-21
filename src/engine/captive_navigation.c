@@ -96,6 +96,18 @@ bool captive_navigation_reveal_reachable(const CaptiveNavigationReveal *r,
     return captive_reveal_reachable(r, target_x, target_y, false, 0u, 0u, 0u);
 }
 
+bool captive_navigation_reveal_consistent(const CaptiveNavigationReveal *r) {
+    if (!r || !r->active || r->remaining > 0x8000u) return false;
+    /* The minor axis can end less than half a word away from the destination
+     * because the original divides with truncation. Round to the nearest
+     * integer using the same wrapping arithmetic as the animation. */
+    uint32_t end_x = r->x - r->step_x * (uint32_t)r->remaining;
+    uint32_t end_y = r->y - r->step_y * (uint32_t)r->remaining;
+    uint16_t target_x = (uint16_t)((end_x + 0x8000u) >> 16u);
+    uint16_t target_y = (uint16_t)((end_y + 0x8000u) >> 16u);
+    return captive_navigation_reveal_reachable(r, target_x, target_y);
+}
+
 bool captive_navigation_reveal_from_view(const CaptiveNavigationReveal *r,
     uint16_t target_x, uint16_t target_y, uint16_t scale, uint16_t view_x,
     uint16_t view_y) {

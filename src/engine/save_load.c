@@ -362,7 +362,7 @@ static bool valid_saved_reveal(const GameState *gs) {
     bool y_bounded = r->step_y <= 0x10000u || r->step_y >= 0xffff0000u;
     return !r->active ||
         (r->remaining <= 0x8000u && x_bounded && y_bounded &&
-         (x_dominant || y_dominant) &&
+         (x_dominant || y_dominant) && captive_navigation_reveal_consistent(r) &&
          gs->game_type == GAME_CAPTIVE && (gs->num_levels == 0 || gs->num_levels == 1) &&
          (!gs->captive_saved_orbit_valid ||
           (gs->num_levels == 1 && valid_saved_orbit_context(gs, &gs->captive_saved_orbit))) &&
