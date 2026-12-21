@@ -783,6 +783,28 @@ static void test_probe_focus_prefers_selectable_point(void) {
     assert(holamap_landing_target_under_cursor(&hm, &resolved) && resolved == 3u);
 }
 
+static void test_probe_focus_rejects_occluded_marker_at_maximum_zoom(void) {
+    Holamap hm;
+    CaptiveNavigationPointSets points = {0};
+    holamap_init(&hm, 1u);
+    points.set_a[0] = (CaptiveNavigationPoint){-512, -4608};
+    points.set_a[1] = points.set_a[0];
+    points.metadata_a[0] = (CaptiveNavigationPointMetadata){
+        .marker_x = 10, .marker_y = 4, .type = 1,
+    };
+    points.metadata_a[1] = points.metadata_a[0];
+    points.metadata_a[1].type = 2;
+    holamap_set_navigation_points(&hm, &points);
+    holamap_set_discovery_mask(&hm, 3u);
+    hm.navigation.scale = 0u;
+    uint16_t x = hm.navigation.x, y = hm.navigation.y;
+    assert(!holamap_focus_discovery(&hm, 2u));
+    assert(hm.navigation.x == x && hm.navigation.y == y && !hm.focused_discovery);
+    assert(holamap_focus_discovery(&hm, 1u));
+    uint16_t resolved = 0u;
+    assert(holamap_landing_target_under_cursor(&hm, &resolved) && resolved == 1u);
+}
+
 static void test_pan_and_restore_clear_stale_target(void) {
     Holamap hm;
     holamap_init(&hm, 1u);
@@ -1781,6 +1803,7 @@ int main(int argc, char **argv) {
     test_probe_focus_follows_zoom_until_manual_pan();
     test_reserved_discovery_focus_follows_zoom();
     test_probe_focus_prefers_selectable_point();
+    test_probe_focus_rejects_occluded_marker_at_maximum_zoom();
     test_pan_and_restore_clear_stale_target();
     test_rejected_route_clears_previous_target();
     test_zoom_is_clamped();

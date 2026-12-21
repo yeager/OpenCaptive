@@ -437,6 +437,17 @@ bool holamap_focus_discovery(Holamap *hm, uint8_t marker_type) {
         CaptiveNavigationPointMetadata m = a ? hm->navigation_points.metadata_a[index]
                                             : hm->navigation_points.metadata_b[index];
         if (m.type != marker_type) continue;
+        /* At maximum zoom require a real landing target. Mouse centering can
+         * reach cells outside the keyboard lattice, and overlapping points
+         * can make a marker impossible to select. */
+        if (hm->navigation.scale == 0u) {
+            Holamap candidate = *hm;
+            if (!holamap_focus_landing_route(&candidate, (uint16_t)(i + 1u))) continue;
+            candidate.focused_discovery = marker_type;
+            candidate.flight_target_index = UINT16_MAX;
+            *hm = candidate;
+            return true;
+        }
         int32_t factor = i + 1u <= 0x32u ? 2 : 1;
         int32_t wx = -(int32_t)p.x - ((int32_t)m.marker_x - 15) * factor - 4;
         int32_t wy = -(int32_t)p.y - ((int32_t)m.marker_y - 15) * factor - 4;
