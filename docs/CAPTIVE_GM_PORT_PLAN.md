@@ -3746,3 +3746,11 @@ The dungeon map now displays the next direction for occupied destinations
 and exploration frontiers. It uses the same first-step result as the route
 search. Translation tests load their catalogs and write temporary fixtures
 in the build tree.
+
+### Live passage tick regression
+
+The runtime test exercises a live tick with several passage effects in one
+scan. It checks that passages open and the clock advances once. An invalid
+module case checks that the tick, runtime, map and actors retain their last
+safe values. These fixtures do not establish natural return on a generated
+landing route.

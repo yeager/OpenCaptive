@@ -240,6 +240,13 @@ static void test_game_state_bridge(void) {
     actors.creatures[0] = (Creature){.x = 2, .y = 3, .active = true};
     CreatureList original_actors = actors;
     DungeonLevel original_level = gs->levels[0];
+    uint32_t safe_tick = gs->tick;
+    assert(game_state_captive_runtime_advance_tick(gs, bridge, module, 1u,
+        0u, &step, &actors) == CAPTIVE_BRIDGE_INVALID);
+    assert(gs->tick == safe_tick);
+    assert(!memcmp(&original, &gs->captive_runtime, sizeof(original)));
+    assert(!memcmp(&original_level, &gs->levels[0], sizeof(original_level)));
+    assert(!memcmp(&original_actors, &actors, sizeof(actors)));
     assert(game_state_captive_runtime_scan_recoverable(gs, bridge, module, 0x19000u,
         0u, &step, &actors) == CAPTIVE_BRIDGE_EVENT);
     assert(step.has_special && !gs->captive_runtime.event_pending);
@@ -272,6 +279,18 @@ static void test_game_state_bridge(void) {
     assert(game_state_captive_runtime_scan_recoverable(gs, bridge, module, 0x19000u,
         0u, &step, &actors) == CAPTIVE_BRIDGE_EVENT);
     assert(!step.placement_deferred && step.has_special);
+    /* The live tick handles passage effects internally, unlike the
+     * recoverable scan above, and commits them with the clock. */
+    assert(game_state_captive_runtime_advance_tick(gs, bridge, module, 0x19000u,
+        0u, &step, &actors) == CAPTIVE_BRIDGE_DONE);
+    assert(gs->tick == original_tick + 1u && !gs->captive_runtime.event_pending);
+    for (size_t i = 0u; i < count; ++i) {
+        unsigned pos = groups[i].packed_position;
+        assert(gs->levels[0].cells[pos >> 8u][pos & 255u].captive_code == 0x20u);
+    }
+    gs->tick = original_tick;
+    gs->levels[0] = original_level;
+    actors = original_actors;
     gs->captive_runtime = original;
     uint8_t *expiring = gs->captive_runtime.slots.slots + 248u;
     expiring[0] = 3u;
