@@ -79,6 +79,8 @@ it at the cursor. Releasing a drag outside the map keeps the probe selected.
 The view moves toward
 the newly discovered marker.
 Press Escape during a native reveal to finish its animation immediately.
+If a dungeon update advances the navigation seed during the reveal, the map
+retains its point layout and live marker flags for subsequent saves.
 From a dungeon, press Escape again to return to the dungeon.
 Saved reveals retain the locked map view. Loading rejects a checkpoint whose
 reveal view differs from its saved starting view.
