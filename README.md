@@ -354,7 +354,7 @@ In Liberation, Left and Right turn the party.
 | F6 | Cycle save slots |
 | M | Toggle dungeon map overlay |
 | R (on dungeon map) | Cycle route, passage and hidden guides |
-| Z | Sleep in the native Captive dungeon until an event, input or the time limit |
+| Z | Toggle native dungeon sleep. The dungeon map also has a Sleep button. |
 | Shift+M | City map (Liberation) |
 | H | Help screen |
 | ESC | Pause menu |

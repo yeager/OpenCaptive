@@ -564,3 +564,8 @@ The guide checks the current passage path. A changing map may still reject
 the command when you try it. A missing
 trail means no route was found through currently visible traversable cells.
 The guide can include an ordinary door that needs opening.
+
+The map's **Z: Sleep** button starts sleep on touch or with the mouse.
+Alternatively press **Z** in the dungeon. Sleep advances the live dungeon
+clock until input or a runtime event wakes the party. Click or press a key
+to wake. Sleep is unavailable during replay recording and playback.
