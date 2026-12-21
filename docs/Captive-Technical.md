@@ -4811,8 +4811,9 @@ archive and any diagnostic output outside the repository.
 
 ### Automatic return tick verification
 
-The walked-edge audit now advances a copy with the normal world scan and
-return dispatcher for up to 256 ticks. A scheduled special can complete a
+The walked-edge audit advances a copy with the normal world scan and
+return dispatcher for up to 256 ticks. The live game and the audit share the
+world-tick completion routine, including camera updates and pending returns. A scheduled special can complete a
 return with the animation clock at zero. The audit requires the actual
 handoff and a save/load round trip before reporting natural reentry. A
 separate diagnostic exercises this path with a seeded counter and real world

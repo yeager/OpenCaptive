@@ -4884,6 +4884,32 @@ static bool captive_native_dispatch_frame(GameState *gs, CreatureList *actors,
     return captive_native_dispatch_special(gs, actors, level_puzzles, map, reentered);
 }
 
+typedef enum {
+    CAPTIVE_WORLD_CONTINUE,
+    CAPTIVE_WORLD_REENTERED,
+    CAPTIVE_WORLD_PENDING_REENTERED,
+    CAPTIVE_WORLD_DISPATCH_FAILED,
+    CAPTIVE_WORLD_PENDING_FAILED
+} CaptiveWorldDispatch;
+
+/* Finish a committed world tick in the same order during play and audits. */
+static CaptiveWorldDispatch captive_native_finish_world_tick(GameState *gs,
+    CreatureList *actors, PuzzleList *level_puzzles, Automap *map, uint16_t view_frame) {
+    captive_native_update_camera(gs, view_frame);
+    if (!captive_edge_recovery || gs->captive_runtime.special_counter) {
+        bool reentered;
+        if (!captive_native_dispatch_frame(gs, actors, level_puzzles, map, &reentered))
+            return CAPTIVE_WORLD_DISPATCH_FAILED;
+        if (reentered) return CAPTIVE_WORLD_REENTERED;
+    }
+    if (captive_edge_recovery && gs->captive_runtime.return_clock.phase >= 2u &&
+        gs->captive_runtime.return_clock.phase <= 4u &&
+        gs->captive_runtime.navigation_dirty && !gs->captive_runtime.special_counter)
+        return captive_native_finish_pending_edge(gs, actors, level_puzzles, map)
+            ? CAPTIVE_WORLD_PENDING_REENTERED : CAPTIVE_WORLD_PENDING_FAILED;
+    return CAPTIVE_WORLD_CONTINUE;
+}
+
 /* Probe the indexed iris on a temporary cell, then restore it exactly.
  * The movement gate still decides whether the opened cell is traversable. */
 static bool puzzle_destination_occupied(const void *context, int level, int x, int y) {
@@ -6666,6 +6692,7 @@ static bool captive_check_walked_auto_edge(const GameState *walk,
     bool saved_orbit = captive_isolated_orbit_available;
     bool saved_edge = captive_edge_recovery;
     uint64_t generation = captive_input_reset_generation;
+    captive_edge_recovery = false;
     *probe = *walk; *moving = *actors; *local_puzzles = *level_puzzles;
     SDL_Event turn = {0};
     turn.type = SDL_EVENT_KEY_DOWN;
@@ -6694,8 +6721,11 @@ static bool captive_check_walked_auto_edge(const GameState *walk,
         }
         ++ticks;
         game_state_tick_move_cooldown(probe);
-        captive_native_update_camera(probe, frame);
-        ok = captive_native_dispatch_frame(probe, moving, local_puzzles, NULL, &reentered);
+        CaptiveWorldDispatch dispatch = captive_native_finish_world_tick(probe, moving,
+            local_puzzles, NULL, frame);
+        reentered = dispatch == CAPTIVE_WORLD_REENTERED ||
+                    dispatch == CAPTIVE_WORLD_PENDING_REENTERED;
+        ok = reentered || dispatch == CAPTIVE_WORLD_CONTINUE;
     }
     if (ok && reentered)
         ok = probe->captive_gm_cx == 2u &&
@@ -23738,44 +23768,26 @@ int main(int argc, char *argv[]) {
                     if (step.has_special || step.has_motion)
                         captive_sleeping = false;
                 }
-                captive_native_update_camera(&gs, view_frame);
                 captive_event_pause = false;
-                /* The counter can complete a return even while the edge
-                 * interaction is waiting for the animation. */
-                if (!captive_edge_recovery || gs.captive_runtime.special_counter) {
-                    bool reentered;
-                    if (!captive_native_dispatch_frame(&gs, &creatures, &puzzles,
-                                                         &automap_state, &reentered)) {
-                        memcpy(pause_background, framebuffer, sizeof(pause_background));
-                        pause_cursor = 0;
-                        captive_stop_runtime_at(CAPTIVE_PAUSE_RUNTIME_FAILURE);
-                        gs.mode = STATE_PAUSE;
-                        gs.paused = true;
-                        captive_show_notice(_("Unable to resume the dungeon. Pause to recover."), 0xFFFFFF44);
-                        break;
-                    }
-                    if (reentered) {
-                        captive_sleeping = false;
-                        break;
-                    }
-                }
-                if (captive_edge_recovery &&
-                    gs.captive_runtime.return_clock.phase >= 2u &&
-                    gs.captive_runtime.return_clock.phase <= 4u &&
-                    gs.captive_runtime.navigation_dirty &&
-                    !gs.captive_runtime.special_counter) {
-                    if (captive_native_finish_pending_edge(&gs, &creatures, &puzzles,
-                                                          &automap_state)) {
-                        captive_sleeping = false;
+                CaptiveWorldDispatch dispatch = captive_native_finish_world_tick(&gs,
+                    &creatures, &puzzles, &automap_state, view_frame);
+                if (dispatch == CAPTIVE_WORLD_REENTERED ||
+                    dispatch == CAPTIVE_WORLD_PENDING_REENTERED) {
+                    captive_sleeping = false;
+                    if (dispatch == CAPTIVE_WORLD_PENDING_REENTERED)
                         msg_push(_("Dungeon reentry complete."), 0xFFFFFF44);
-                        break;
-                    }
+                    break;
+                }
+                if (dispatch != CAPTIVE_WORLD_CONTINUE) {
                     memcpy(pause_background, framebuffer, sizeof(pause_background));
                     pause_cursor = 0;
                     captive_stop_runtime_at(CAPTIVE_PAUSE_RUNTIME_FAILURE);
                     gs.mode = STATE_PAUSE;
                     gs.paused = true;
-                    msg_push(_("Unable to resume the dungeon. Pause to recover."), 0xFFFFFF44);
+                    if (dispatch == CAPTIVE_WORLD_PENDING_FAILED)
+                        msg_push(_("Unable to resume the dungeon. Pause to recover."), 0xFFFFFF44);
+                    else
+                        captive_show_notice(_("Unable to resume the dungeon. Pause to recover."), 0xFFFFFF44);
                     break;
                 }
                 /* Live map updates can seal or reopen a landing without a
