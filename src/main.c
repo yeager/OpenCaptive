@@ -13309,6 +13309,38 @@ static void captive_password_render(uint32_t *fb, int w, int h) {
     }
 }
 
+static int captive_native_unconnected_chip(const GameState *state, int *slot) {
+    if (!state || state->game_type != GAME_CAPTIVE) return -1;
+    for (int i = 0; i < 4; ++i)
+        if (game_state_captive_droid_active(&state->droids[i])) return -1;
+    for (int i = 0; i < 4; ++i) {
+        int record = droid_ui_party_record(state, i);
+        if (record < 0 || state->droids[record].chip_installed) continue;
+        for (int j = 0; j < 10; ++j) {
+            if (state->droids[record].items[j] == ITEM_ID_DROID_CHIP) {
+                if (slot) *slot = j;
+                return record;
+            }
+        }
+    }
+    return -1;
+}
+
+static bool captive_native_chip_button(const GameState *state, float x, float y) {
+    return x >= 183 && x < 309 && y >= 174 && y < 190 &&
+           captive_native_unconnected_chip(state, NULL) >= 0;
+}
+
+static void captive_draw_native_chip_button(uint32_t *fb, const GameState *state) {
+    if (captive_native_unconnected_chip(state, NULL) < 0) return;
+    for (int y = 174; y < 190; ++y)
+        for (int x = 183; x < 309; ++x)
+            fb[y * CAPTIVE_ORIGINAL_WIDTH + x] =
+                x == 183 || x == 308 || y == 174 || y == 189 ? 0xff887722u : 0xff181818u;
+    draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                     188, 178, _("CONNECT DROID CHIP"), 0xffffff44u, 1);
+}
+
 static void captive_draw_native_route_hint(uint32_t *fb) {
     uint16_t index;
     char text[64];
@@ -22414,6 +22446,24 @@ int main(int argc, char *argv[]) {
                         captive_probe_droid = captive_probe_slot = -1;
                     } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                                event.button.button == SDL_BUTTON_LEFT) {
+                        if (!captive_live_session_active && !captive_holamap_reference &&
+                            !captive_probe_dungeon_overlay && captive_probe_droid < 0) {
+                            float x, y;
+                            if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y) &&
+                                captive_native_chip_button(&gs, x, y)) {
+                                int slot = 0;
+                                int record = captive_native_unconnected_chip(&gs, &slot);
+                                if (record >= 0) {
+                                    gs.selected_droid = record;
+                                    droid_ui_init(&droid_ui, record);
+                                    droid_ui.cursor = slot;
+                                    droid_ui.ui_mode = DROID_UI_INVENTORY;
+                                    droid_ui.return_to_holomap = true;
+                                    gs.mode = STATE_INVENTORY;
+                                    break;
+                                }
+                            }
+                        }
                         if (!captive_live_session_active && captive_probe_droid >= 0) {
                             float x, y;
                             if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y)) {
@@ -24249,7 +24299,10 @@ int main(int argc, char *argv[]) {
                         CAPTIVE_ORIGINAL_HEIGHT, 183, 161,
                         captive_probe_dungeon_overlay ? _("Space: drop") : _("Tab: select"), 0xffccccccu, 1);
                     captive_draw_native_navigation_controls(framebuffer, true, false);
-                    if (!captive_probe_dungeon_overlay) captive_draw_native_route_hint(framebuffer);
+                    if (!captive_probe_dungeon_overlay) {
+                        captive_draw_native_route_hint(framebuffer);
+                        if (captive_probe_droid < 0) captive_draw_native_chip_button(framebuffer, &gs);
+                    }
                 }
                 if (!captive_live_session_active && captive_native_reveal.active)
                     holamap_render_probe_reveal(&captive_holamap, &captive_native_reveal,

@@ -46,7 +46,11 @@ Queued movement and pan key presses are discarded across view handoffs until
 the release gate clears.
 Native flight advances at the measured 74 ms cadence. After a long host stall,
 it discards excess pending ticks to keep the interface responsive.
-Press I or F1–F4 in the native holomap to open a droid inventory. Use Tab to
+Press I or F1–F4 in the native holomap to open a droid inventory.
+Alternatively, click CONNECT DROID CHIP when no droid is active and a chip
+is available. This opens the inventory with the chip selected. Press Enter
+to continue to the head socket and name entry.
+Use Tab to
 switch to inventory, select a planet probe with Enter, then press H to return
 with the probe selected. Escape cancels the selection.
 Within the native inventory, F1–F4 or 1–4 switch droid slots while retaining
