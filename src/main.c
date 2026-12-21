@@ -20657,6 +20657,44 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native inventory function-key selection failed\n");
                     running = false; exit_status = 1; break;
                 }
+                pushed = captive_flow_push_shift_key(SDLK_F5);
+                if (pushed) captive_flow_check_stage = 544u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 544u && captive_disk_dialog.open) {
+                if (!captive_disk_dialog.saving || gs.mode != STATE_INVENTORY) {
+                    fprintf(stderr, "Inventory save chooser failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 548u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 548u && captive_disk_dialog.confirm_overwrite) {
+                const SDL_Keycode keys[] = {SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 545u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 548u && !captive_disk_dialog.open &&
+                       gs.mode == STATE_INVENTORY && strcmp(captive_save_notice, _("Game saved")) == 0) {
+                pushed = captive_flow_push_shift_key(SDLK_F9);
+                if (pushed) captive_flow_check_stage = 546u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 545u && !captive_disk_dialog.open &&
+                       gs.mode == STATE_INVENTORY && strcmp(captive_save_notice, _("Game saved")) == 0) {
+                pushed = captive_flow_push_shift_key(SDLK_F9);
+                if (pushed) captive_flow_check_stage = 546u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 546u && captive_disk_dialog.open) {
+                if (captive_disk_dialog.saving || gs.mode != STATE_INVENTORY) {
+                    fprintf(stderr, "Inventory load chooser failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 547u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 547u && !captive_disk_dialog.open &&
+                       gs.mode == STATE_INVENTORY) {
                 captive_waypoint_x = gs.party_x == 0 ? 1 : gs.party_x - 1;
                 captive_waypoint_y = gs.party_y;
                 captive_waypoint_session = captive_input_reset_generation;
@@ -23223,7 +23261,9 @@ int main(int argc, char *argv[]) {
                 !droid_name_text_active && captive_password_dialog.result != CAPTIVE_DIALOG_OPEN &&
                 (gs.mode == STATE_GAME || gs.mode == STATE_HOLAMAP ||
                  gs.mode == STATE_SPACE_FLIGHT || gs.mode == STATE_ORBIT ||
-                 gs.mode == STATE_PAUSE) &&
+                 gs.mode == STATE_PAUSE ||
+                 (gs.mode == STATE_INVENTORY && gs.captive_runtime_active &&
+                  !droid_ui.return_to_holomap)) &&
                 event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F5 &&
                 !event.key.repeat && captive_quicksave_needs_confirmation()) {
                 if (gs.mode == STATE_PAUSE && captive_pause_background_pending) {
@@ -23521,14 +23561,16 @@ int main(int argc, char *argv[]) {
             }
 
             /* Keyboard users can choose a slot without opening the pause menu.
-             * The probe overlay routes the chosen operation to its dungeon. */
+             * Panels and the probe overlay route the operation to the dungeon. */
             if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
                 !custom.replay_playback && !captive_disk_dialog.open && !runtime_popup.open &&
-                !captive_computer.panel && !captive_pause_iris_open &&
+                !captive_pause_iris_open &&
                 !captive_pause_inventory_open && !droid_name_text_active &&
                 captive_password_dialog.result != CAPTIVE_DIALOG_OPEN &&
                 (gs.mode == STATE_GAME || gs.mode == STATE_HOLAMAP ||
-                 gs.mode == STATE_SPACE_FLIGHT || gs.mode == STATE_ORBIT || gs.mode == STATE_PAUSE) &&
+                 gs.mode == STATE_SPACE_FLIGHT || gs.mode == STATE_ORBIT || gs.mode == STATE_PAUSE ||
+                 (gs.mode == STATE_INVENTORY && gs.captive_runtime_active &&
+                  !droid_ui.return_to_holomap)) &&
                 event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                 SDL_Keycode shortcut = captive_native_disk_chooser_key(event.key.key, event.key.mod);
                 if (shortcut) {
@@ -23835,6 +23877,21 @@ int main(int argc, char *argv[]) {
                 if (captive_probe_dungeon_overlay && gs.mode == STATE_HOLAMAP) {
                     captive_probe_overlay_disk_io(&gs, &creatures, &puzzles, &automap_state,
                                                  captive_disk_dialog.saving, &atlas, hud_bg, config.render_mode);
+                    continue;
+                }
+                if (gs.mode == STATE_INVENTORY && !droid_ui.return_to_holomap) {
+                    /* The panel is presentation only. Save the underlying
+                     * dungeon and keep the panel open on a failed load. */
+                    if (key.key.key == SDLK_F5) {
+                        static uint32_t thumbnail[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
+                        gs.mode = STATE_GAME;
+                        captive_render_dungeon_view(&gs, &atlas, hud_bg, config.render_mode,
+                                                    thumbnail);
+                        captive_save_thumbnail_override = thumbnail;
+                        game_handle_input(&gs, &key, &automap_state);
+                        captive_save_thumbnail_override = NULL;
+                        gs.mode = STATE_INVENTORY;
+                    } else game_handle_input(&gs, &key, &automap_state);
                     continue;
                 }
                 if (gs.mode == STATE_GAME && captive_computer.panel) {
