@@ -107,6 +107,14 @@ class FlowEnvironmentTests(unittest.TestCase):
                     json.dumps({"seeds": [report]}))
             if "--captive-route-index-check" in command:
                 route = int(command[command.index("--captive-route-index-check") + 1])
+                if route == 108 and "--captive-audit-seed" in command and \
+                    command[command.index("--captive-audit-seed") + 1] == "2":
+                    self.assertEqual(env["OPEN_CAPTIVE_VERIFY_LIVE_WALK"], "1")
+                    self.assertEqual(env["OPEN_CAPTIVE_VERIFY_INTERIOR_WALK"], "1")
+                    return subprocess.CompletedProcess(command, 0,
+                        "Native point 108 setup retreats verified\n"
+                        "Native point 108 interior handoff verified\n"
+                        "Native point 108 route check passed\n")
                 if route == 43:
                     return subprocess.CompletedProcess(command, 0,
                         "Native chained departure save verified\n"

@@ -3678,3 +3678,11 @@ committing further input. The retreat uses the normal movement handler.
 The local flow regression covers route 108 with navigation seed 2 and
 requires the retreat and subsequent interior handoff. This exercises the
 audit walker and does not establish natural return to orbit.
+
+### Clicking passage guide steps
+
+The passage and probe guides now accept clicks on the displayed walking
+hint in the dungeon status panel. Each click sends one ordinary movement
+input in the indicated direction. The panel retains priority for floor
+items, power recovery, and selected waypoints. Doors and irises continue
+to require their interaction controls.
