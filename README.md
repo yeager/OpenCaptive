@@ -42,6 +42,8 @@ Press H in the native holomap or orbit view for controls. Press any key to
 return to the same view.
 In the dungeon map, click a visible passage entrance to guide the party to
 its entry. The waypoint clears after the passage transports the party.
+For a usable passage command, guidance leads to the adjacent interaction
+position even if the command cell can also be walked onto.
 Click a visible probe computer to approach it. When its unused entry record
 matches, the guide tells you which way to face and when to press Enter.
 Successful use clears the selected waypoint. Cancelling the password dialog

@@ -3007,6 +3007,29 @@ static bool captive_waypoint_probe_route(const GameState *gs, const bool *visibl
                                             captive_map_check_probe, &bridge, direction);
 }
 
+typedef enum {
+    CAPTIVE_WAYPOINT_NONE, CAPTIVE_WAYPOINT_WALK, CAPTIVE_WAYPOINT_PASSAGE,
+    CAPTIVE_WAYPOINT_PROBE, CAPTIVE_WAYPOINT_APPROACH
+} CaptiveWaypointRoute;
+
+/* A usable passage is an interaction target even when its cell is also
+ * walkable. Prefer its adjacent interaction position over stepping onto it. */
+static CaptiveWaypointRoute captive_selected_waypoint_route(const GameState *gs,
+    const bool *visible, int x, int y, bool route[MAP_HEIGHT][MAP_WIDTH],
+    Direction *facing, int *direction) {
+    if (!facing || !direction) return CAPTIVE_WAYPOINT_NONE;
+    if (captive_map_waypoint_passage_route(gs, visible, x, y, route, facing, direction))
+        return CAPTIVE_WAYPOINT_PASSAGE;
+    if (captive_waypoint_probe_route(gs, visible, x, y, route, facing, direction))
+        return CAPTIVE_WAYPOINT_PROBE;
+    if (captive_map_waypoint_route(gs, visible, x, y, route, direction))
+        return CAPTIVE_WAYPOINT_WALK;
+    int ax, ay;
+    if (captive_map_waypoint_approach_route(gs, visible, x, y, route, direction, &ax, &ay))
+        return CAPTIVE_WAYPOINT_APPROACH;
+    return CAPTIVE_WAYPOINT_NONE;
+}
+
 static const char *captive_waypoint_step_hint(const GameState *gs, int direction) {
     static const char *steps[] = {"Waypoint: north.", "Waypoint: east.",
                                   "Waypoint: south.", "Waypoint: west."};
@@ -3045,21 +3068,12 @@ static const char *captive_waypoint_hint_step(const GameState *gs, const bool *v
         cache.generation != captive_map_guide_generation || cache.x != gs->party_x ||
         cache.y != gs->party_y) {
         bool route[MAP_HEIGHT][MAP_WIDTH];
-        int ax, ay;
         cache.direction = -1;
-        cache.passage = false;
-        cache.probe = false;
-        cache.found = captive_map_waypoint_route(gs, visible, captive_waypoint_x,
-            captive_waypoint_y, route, &cache.direction);
-        if (!cache.found) {
-            cache.passage = captive_map_waypoint_passage_route(gs, visible, captive_waypoint_x,
-                captive_waypoint_y, route, &cache.facing, &cache.direction);
-            if (!cache.passage)
-                cache.probe = captive_waypoint_probe_route(gs, visible, captive_waypoint_x,
-                    captive_waypoint_y, route, &cache.facing, &cache.direction);
-            cache.found = cache.passage || cache.probe || captive_map_waypoint_approach_route(gs, visible,
-                captive_waypoint_x, captive_waypoint_y, route, &cache.direction, &ax, &ay);
-        }
+        CaptiveWaypointRoute kind = captive_selected_waypoint_route(gs, visible,
+            captive_waypoint_x, captive_waypoint_y, route, &cache.facing, &cache.direction);
+        cache.passage = kind == CAPTIVE_WAYPOINT_PASSAGE;
+        cache.probe = kind == CAPTIVE_WAYPOINT_PROBE;
+        cache.found = kind != CAPTIVE_WAYPOINT_NONE;
         cache.state = gs; cache.visible = visible; cache.tick = gs->tick;
         cache.generation = captive_map_guide_generation;
         cache.x = gs->party_x; cache.y = gs->party_y;
@@ -3316,19 +3330,11 @@ static void captive_select_map_waypoint(const GameState *gs, Automap *map,
     automap_sync_captive_level(map, &gs->levels[0]);
     bool route[MAP_HEIGHT][MAP_WIDTH];
     int direction;
-    if (!captive_map_waypoint_route(gs, reveal_map ? NULL : map->visited,
-                                     x, y, route, &direction)) {
-        int ax, ay;
-        Direction facing;
-        if (!captive_map_waypoint_passage_route(gs, reveal_map ? NULL : map->visited,
-                x, y, route, &facing, &direction) &&
-            !captive_waypoint_probe_route(gs, reveal_map ? NULL : map->visited,
-                x, y, route, &facing, &direction) &&
-            !captive_map_waypoint_approach_route(gs, reveal_map ? NULL : map->visited,
-                x, y, route, &direction, &ax, &ay)) {
-            captive_show_notice(_("No known route to that cell."), 0xFFFFAA44);
-            return;
-        }
+    Direction facing;
+    if (captive_selected_waypoint_route(gs, reveal_map ? NULL : map->visited,
+            x, y, route, &facing, &direction) == CAPTIVE_WAYPOINT_NONE) {
+        captive_show_notice(_("No known route to that cell."), 0xFFFFAA44);
+        return;
     }
     captive_waypoint_x = x;
     captive_waypoint_y = y;
@@ -10923,6 +10929,11 @@ static bool captive_check_native_carving(const GameState *gs,
                                 ok = ok && captive_map_waypoint_passage_route(played, visible,
                                     (int)passage_x, (int)passage_y, trail, &guide_facing, &first) &&
                                     first == -1 && guide_facing == probe->party_dir;
+                                first = -2;
+                                ok = ok && captive_selected_waypoint_route(played, visible,
+                                    (int)passage_x, (int)passage_y, trail, &guide_facing, &first) ==
+                                    CAPTIVE_WAYPOINT_PASSAGE && first == -1 &&
+                                    guide_facing == probe->party_dir;
                                 visible[passage_y * MAP_WIDTH + passage_x] = false;
                                 ok = ok && !captive_map_waypoint_passage_route(played, visible,
                                     (int)passage_x, (int)passage_y, trail, &guide_facing, &first);
@@ -28108,10 +28119,7 @@ int main(int argc, char *argv[]) {
                             return_prerequisite = !waypoint && captive_map_guide == 1u &&
                                 captive_map_return_prerequisite_route(&gs, visited, route,
                                     &passage_x, &passage_y, &passage_facing, &first_direction);
-                            route_found = return_prerequisite ? true : waypoint
-                                ? captive_map_waypoint_route(&gs, visited, captive_waypoint_x,
-                                    captive_waypoint_y, route, &first_direction)
-                                : captive_map_guide == 3u
+                            route_found = return_prerequisite ? true : waypoint ? false : captive_map_guide == 3u
                                 ? captive_map_verified_probe_route(&gs, visited, route,
                                     &passage_x, &passage_y, &passage_facing, &first_direction)
                                 : captive_map_guide == 2u
@@ -28124,21 +28132,13 @@ int main(int argc, char *argv[]) {
                             waypoint_passage = false;
                             waypoint_probe = false;
                             if (waypoint) {
-                                if (!route_found) {
-                                    int ax, ay;
-                                    waypoint_passage = captive_map_waypoint_passage_route(
-                                        &gs, visited, captive_waypoint_x, captive_waypoint_y,
-                                        route, &passage_facing, &first_direction);
-                                    if (!waypoint_passage)
-                                        waypoint_probe = captive_waypoint_probe_route(
-                                            &gs, visited, captive_waypoint_x, captive_waypoint_y,
-                                            route, &passage_facing, &first_direction);
-                                    if (!waypoint_passage && !waypoint_probe)
-                                        waypoint_approach = captive_map_waypoint_approach_route(
-                                            &gs, visited, captive_waypoint_x, captive_waypoint_y,
-                                            route, &first_direction, &ax, &ay);
-                                    route_found = waypoint_passage || waypoint_probe || waypoint_approach;
-                                }
+                                CaptiveWaypointRoute kind = captive_selected_waypoint_route(&gs,
+                                    visited, captive_waypoint_x, captive_waypoint_y, route,
+                                    &passage_facing, &first_direction);
+                                waypoint_passage = kind == CAPTIVE_WAYPOINT_PASSAGE;
+                                waypoint_probe = kind == CAPTIVE_WAYPOINT_PROBE;
+                                waypoint_approach = kind == CAPTIVE_WAYPOINT_APPROACH;
+                                route_found = kind != CAPTIVE_WAYPOINT_NONE;
                                 passage_x = captive_waypoint_x;
                                 passage_y = captive_waypoint_y;
                             }
