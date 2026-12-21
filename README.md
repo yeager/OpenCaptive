@@ -426,7 +426,9 @@ The native Captive flow opens at the holomap, follows the recovered Mission
 0001 flight model to orbit, and accepts keypad-9 landing only when the
 authenticated scale-0 point-1 projection is under the cursor. Holomap panning
 accepts arrow keys, WASD, and the numeric keypad; keypad 1/3 control zoom. The
-native navigation arrows can also be held with the mouse to repeat panning. The
+native navigation arrows can also be held with the mouse to repeat panning.
+Navigation saves retain the map cursor position, including when using the mouse
+to select a point. Older saves resume with the default cursor position. The
 route enters the GM.EXE-generated Mission 0001 dungeon using the captured `0/0/2/0`
 parameters. The native first-person map supports numeric-keypad movement (2/4/6/8 to move,
 7/9 to turn), interactions, and F5/F9 save/load. With `--automap` enabled, F8 shows the

@@ -24,6 +24,16 @@ static const char save_path[] = "opencaptive-test-save.bin";
 
 /* Historical fixtures retain the v16 state extension without record flags. */
 static void strip_step_flags(unsigned char *bytes, size_t *length) {
+    for (size_t i = 0; i + 471u <= *length; ++i) {
+        if (memcmp(bytes + i, "OST1", 4) == 0 && bytes[i + 4] == 21u &&
+            bytes[i + 5] == 0u && bytes[i + 6] == 0xD7u && bytes[i + 7] == 1u) {
+            bytes[i + 4] = 20u;
+            bytes[i + 6] = 0xD4u;
+            memmove(bytes + i + 468u, bytes + i + 471u, *length - i - 471u);
+            *length -= 3u;
+            break;
+        }
+    }
     for (size_t i = 0; i + 468u <= *length; ++i) {
         if (memcmp(bytes + i, "OST1", 4) == 0 && bytes[i + 4] == 20u &&
             bytes[i + 5] == 0u && bytes[i + 6] == 0xD4u && bytes[i + 7] == 1u) {
@@ -804,6 +814,9 @@ static void test_captive_holomap_round_trip(void) {
     saved.captive_view_symbol_mode = 0xFFu;
     saved.captive_view_symbol_limit = 0x1Fu;
     saved.captive_view_focused_discovery = 10u;
+    saved.captive_view_cursor_valid = 1u;
+    saved.captive_view_cursor_x = 231u;
+    saved.captive_view_cursor_y = 117u;
     /* Exercise the current writer as well as the historical fixture below. */
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
@@ -820,6 +833,11 @@ static void test_captive_holomap_round_trip(void) {
            loaded.captive_view_symbol_mode == 0xFFu &&
            loaded.captive_view_symbol_limit == 0x1Fu &&
            loaded.captive_view_focused_discovery == 10u);
+    assert(loaded.captive_view_cursor_valid && loaded.captive_view_cursor_x == 231u &&
+           loaded.captive_view_cursor_y == 117u);
+    saved.captive_view_cursor_y = 128u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    saved.captive_view_cursor_y = 117u;
     saved.captive_discovery_mask |= 0x0400u;
     saved.captive_view_focused_discovery = 11u;
     assert(save_game(&saved, &creatures, &puzzles, save_path));
@@ -844,6 +862,7 @@ static void test_captive_holomap_round_trip(void) {
            loaded.captive_view_symbol_mode == 0xFFu &&
            loaded.captive_view_symbol_limit == 0x1Fu);
     assert(loaded.captive_view_focused_discovery == 10u);
+    assert(!loaded.captive_view_cursor_valid);
     /* A v15 save has the reveal checkpoint but no marked-count word. */
     FILE *v15 = fopen(save_path, "rb");
     assert(v15 && fseek(v15, 0, SEEK_END) == 0);
@@ -1392,8 +1411,14 @@ static void test_partial_cooldown_round_trip(void) {
     assert(bytes && fread(bytes, 1, (size_t)length, f) == (size_t)length && fclose(f) == 0);
     size_t extension = (size_t)length;
     for (size_t i = 0u; i + 467u <= (size_t)length; ++i)
-        if (!memcmp(bytes + i, "OST1", 4) && bytes[i + 4u] == 20u) { extension = i; break; }
+        if (!memcmp(bytes + i, "OST1", 4) && bytes[i + 4u] == 21u) { extension = i; break; }
     assert(extension < (size_t)length);
+    /* Work with a v20 fixture for the historical movement checks. */
+    bytes[extension + 4u] = 20u;
+    bytes[extension + 6u] = 0xd4u;
+    memmove(bytes + extension + 468u, bytes + extension + 471u,
+            (size_t)length - extension - 471u);
+    length -= 3;
     /* A retained-orbit flag without a dungeon runtime and orbit is invalid. */
     bytes[extension + 467u] = 1u;
     write_test_save_with_crc(bytes, (size_t)length);

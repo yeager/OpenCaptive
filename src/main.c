@@ -1041,6 +1041,12 @@ static void captive_holamap_reset(GameState *gs) {
             gs->captive_view_symbol_mode, gs->captive_view_symbol_limit);
         captive_holamap.focused_discovery = gs->captive_view_focused_discovery;
     }
+    if (gs->captive_view_cursor_valid && gs->captive_view_valid &&
+        (dungeon_reveal || retained_orbit || gs->mode == STATE_HOLAMAP ||
+         gs->mode == STATE_SPACE_FLIGHT || gs->mode == STATE_ORBIT)) {
+        captive_holamap.cursor_x = gs->captive_view_cursor_x;
+        captive_holamap.cursor_y = gs->captive_view_cursor_y;
+    }
     if ((dungeon_reveal || (gs->mode == STATE_HOLAMAP && gs->num_levels == 0)) &&
         gs->captive_saved_reveal.active && captive_holamap.navigation_points_valid) {
         captive_native_reveal = gs->captive_saved_reveal;
@@ -4322,6 +4328,9 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
     snapshot->captive_view_symbol_mode = saved_map->navigation_symbol_mode;
     snapshot->captive_view_symbol_limit = saved_map->navigation_symbol_limit;
     snapshot->captive_view_focused_discovery = saved_map->focused_discovery;
+    snapshot->captive_view_cursor_valid = 1u;
+    snapshot->captive_view_cursor_x = (uint8_t)saved_map->cursor_x;
+    snapshot->captive_view_cursor_y = (uint8_t)saved_map->cursor_y;
     CreatureList no_creatures = {0};
     PuzzleList no_puzzles = {0};
     bool saved = captive_saved_reveal_valid(snapshot) && save_game_with_thumbnail(snapshot, &no_creatures, &no_puzzles, path,
@@ -4356,6 +4365,9 @@ static bool captive_save_navigation(const GameState *gs, const CreatureList *act
     snapshot->captive_view_symbol_mode = captive_holamap.navigation_symbol_mode;
     snapshot->captive_view_symbol_limit = captive_holamap.navigation_symbol_limit;
     snapshot->captive_view_focused_discovery = captive_holamap.focused_discovery;
+    snapshot->captive_view_cursor_valid = 1u;
+    snapshot->captive_view_cursor_x = (uint8_t)captive_holamap.cursor_x;
+    snapshot->captive_view_cursor_y = (uint8_t)captive_holamap.cursor_y;
     /* Apply the loader's checks before replacing a usable save, including
      * ship position and discovery consistency. */
     if (ok) ok = captive_loaded_flight_valid(snapshot) &&
@@ -4397,6 +4409,9 @@ static bool captive_save_dungeon_reveal(const GameState *gs, const CreatureList 
     snapshot->captive_view_symbol_mode = view->navigation_symbol_mode;
     snapshot->captive_view_symbol_limit = view->navigation_symbol_limit;
     snapshot->captive_view_focused_discovery = view->focused_discovery;
+    snapshot->captive_view_cursor_valid = 1u;
+    snapshot->captive_view_cursor_x = (uint8_t)view->cursor_x;
+    snapshot->captive_view_cursor_y = (uint8_t)view->cursor_y;
     bool captured = ok;
     bool target_valid = captured && captive_saved_reveal_valid(snapshot);
     ok = target_valid && save_game_with_thumbnail(snapshot, actors, level_puzzles, path, thumbnail,
