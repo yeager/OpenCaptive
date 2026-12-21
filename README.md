@@ -366,6 +366,9 @@ crossed after their passage animation. It names the direction when the next
 step requires opening an iris. The guide leaves the panel state unchanged.
 The probe computer guide follows explored cells to a reachable, unused
 computer record. Face the indicated direction and press Enter to interact.
+When no passage or probe computer is known, the corresponding guide highlights
+a nearby reachable cell that can reveal more of the map. Follow the trail and
+the guide will switch to a verified target when one becomes visible.
 | F1–F4 | Open the corresponding droid panel in Captive |
 | F10 | Runtime options popup: display effects, overlays, and cheats |
 

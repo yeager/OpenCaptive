@@ -24548,6 +24548,13 @@ int main(int argc, char *argv[]) {
                             if (captive_map_guide == 1u && !route_found && !approach_found && visited)
                                 frontier_found = captive_map_exploration_route(&gs, visited,
                                     route, &passage_x, &passage_y);
+                            unsigned return_phase = gs.captive_runtime.return_clock.phase;
+                            bool search_allowed = captive_map_guide == 2u
+                                ? gs.captive_gm_cx == 0u && (return_phase == 0u || return_phase == 4u)
+                                : captive_map_guide == 3u && return_phase <= 1u;
+                            if (search_allowed && !route_found && visited)
+                                frontier_found = captive_map_nearest_frontier(&gs, visited,
+                                    route, &passage_x, &passage_y);
                             route_generation = captive_map_guide_generation;
                             route_tick = gs.tick;
                             route_x = gs.party_x;
@@ -24581,8 +24588,10 @@ int main(int argc, char *argv[]) {
                                 : _("Approach occupied destination.");
                         }
                         if (frontier_found)
-                            guide_text = _("Explore toward marker. R: passage.");
-                        if (captive_map_guide == 2u) {
+                            guide_text = captive_map_guide == 1u
+                                ? _("Explore toward marker. R: passage.")
+                                : _("Explore highlighted route. R: change guide.");
+                        if (captive_map_guide == 2u && !frontier_found) {
                             guide_text = route_found ? _("Passage guide. R: probe.")
                                                      : _("No known passage. R: probe.");
                             if (route_found &&
@@ -24594,7 +24603,7 @@ int main(int argc, char *argv[]) {
                                 guide_text = _(directions[passage_facing]);
                             }
                         }
-                        if (captive_map_guide == 3u) {
+                        if (captive_map_guide == 3u && !frontier_found) {
                             guide_text = route_found ? _("Probe computer. R: hide.")
                                                      : _("No known probe computer. R: hide.");
                             if (route_found &&

@@ -3758,6 +3758,8 @@ static void test_captive_map_route(void) {
     int frontier_x, frontier_y;
     assert(captive_map_exploration_route(gs, visible, route, &frontier_x, &frontier_y));
     assert(frontier_x == 3 && frontier_y == 2 && route[2][3] && !route[2][4]);
+    assert(captive_map_nearest_frontier(gs, visible, route, &frontier_x, &frontier_y));
+    assert(frontier_x == 3 && frontier_y == 2 && route[2][3] && !route[2][4]);
     /* Changing unseen terrain must not change the advice. */
     gs->levels[0].cells[2][4].type = CELL_WALL;
     assert(captive_map_exploration_route(gs, visible, route, &frontier_x, &frontier_y));
@@ -3770,6 +3772,9 @@ static void test_captive_map_route(void) {
     gs->levels[0].cells[2][3].captive_code = 0x60u;
     assert(!captive_map_exploration_route(gs, visible, route, &frontier_x, &frontier_y));
     assert(frontier_x == -1 && frontier_y == -1);
+    assert(!captive_map_nearest_frontier(gs, visible, route, &frontier_x, &frontier_y));
+    assert(frontier_x == -1 && frontier_y == -1);
+    assert(!captive_map_nearest_frontier(gs, NULL, route, &frontier_x, &frontier_y));
     gs->levels[0].cells[2][3].captive_code = 0x20u;
     gs->party_x = 3;
     assert(!captive_map_exploration_route(gs, visible, route, &frontier_x, &frontier_y));
