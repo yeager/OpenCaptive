@@ -3687,3 +3687,9 @@ movement input in the indicated direction. A door hint turns the party
 toward the door and uses the normal interaction input. An iris hint faces
 the panel, which still requires its individual clicks. The panel retains
 priority for floor items, power recovery, and selected waypoints.
+
+When the return clock is idle, the route guide also shows a verified
+passage prerequisite in the first-person view. The status panel can
+step toward it, face it, and send the normal interaction input. The
+guide is unavailable when no checked passage route is found. The
+first-base carving check exercises the approach and interaction hint.

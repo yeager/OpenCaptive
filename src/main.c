@@ -3289,14 +3289,15 @@ static bool captive_map_verified_probe_route(const GameState *gs, const bool *vi
                                     captive_map_check_probe, &guide_bridge, first_direction);
 }
 
-/* Keep the selected passage or probe guide visible after closing the map. */
+/* Keep a checked passage or probe guide visible after closing the map. */
 static const char *captive_native_guide_hint(const GameState *gs, const bool *visible,
-                                              int *step_direction, int *obstacle_direction) {
+    int *step_direction, int *obstacle_direction, int *interaction_direction) {
     if (step_direction) *step_direction = -1;
     if (obstacle_direction) *obstacle_direction = -1;
+    if (interaction_direction) *interaction_direction = -1;
     if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
         gs->mode != STATE_GAME || gs->paused || gs->map_overlay ||
-        (captive_map_guide != 2u && captive_map_guide != 3u)) return NULL;
+        (captive_map_guide < 1u || captive_map_guide > 3u)) return NULL;
     static struct {
         const GameState *state;
         const bool *visible;
@@ -3304,7 +3305,7 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         unsigned generation, guide;
         int x, y, direction;
         Direction facing;
-        bool found;
+        bool found, prerequisite;
     } cache;
     if (cache.state != gs || cache.visible != visible || cache.guide != captive_map_guide ||
         cache.generation != captive_map_guide_generation || cache.x != gs->party_x ||
@@ -3312,11 +3313,16 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         bool route[MAP_HEIGHT][MAP_WIDTH];
         int x, y;
         cache.direction = -1;
-        cache.found = captive_map_guide == 2u
-            ? captive_map_verified_passage_route(gs, visible, route, &x, &y,
-                                                 &cache.facing, &cache.direction)
-            : captive_map_verified_probe_route(gs, visible, route, &x, &y,
-                                               &cache.facing, &cache.direction);
+        cache.prerequisite = captive_map_guide == 1u &&
+            captive_map_return_prerequisite_route(gs, visible, route, &x, &y,
+                                                   &cache.facing, &cache.direction);
+        cache.found = cache.prerequisite;
+        if (captive_map_guide == 2u)
+            cache.found = captive_map_verified_passage_route(gs, visible, route, &x, &y,
+                                                              &cache.facing, &cache.direction);
+        else if (captive_map_guide == 3u)
+            cache.found = captive_map_verified_probe_route(gs, visible, route, &x, &y,
+                                                            &cache.facing, &cache.direction);
         cache.state = gs; cache.visible = visible; cache.tick = gs->tick;
         cache.generation = captive_map_guide_generation; cache.guide = captive_map_guide;
         cache.x = gs->party_x; cache.y = gs->party_y;
@@ -3332,36 +3338,79 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
     static const char *faces[] = {"Face north. Enter to start.", "Face east. Enter to start.",
                                   "Face south. Enter to start.", "Face west. Enter to start."};
     if (cache.facing < DIR_NORTH || cache.facing > DIR_WEST) return NULL;
+    if (interaction_direction) *interaction_direction = (int)cache.facing;
     if (gs->party_dir != cache.facing) return _(faces[cache.facing]);
-    return captive_map_guide == 2u ? _("Enter to start passage.") : _("Enter to use probe.");
+    return captive_map_guide != 3u ? _("Enter to start passage.") : _("Enter to use probe.");
 }
 
 /* Intercept the status panel only for the currently displayed guide. */
 static bool captive_native_guide_click_action(GameState *gs, const bool *visible,
-    float x, float y, int *direction, int *obstacle) {
-    *direction = *obstacle = -1;
+    float x, float y, int *direction, int *obstacle, int *interaction) {
+    *direction = *obstacle = *interaction = -1;
     if (!gs || x < 32.0f || x >= 176.0f || y < 180.0f || y >= 198.0f ||
         captive_live_session_active || captive_sleeping || SDL_GetTicks() < captive_save_notice_until ||
         captive_floor_item_hint(gs) || captive_movement_hint(gs) ||
-        captive_waypoint_hint(gs, visible) || captive_passage_hint(gs, &creatures))
+        captive_waypoint_hint(gs, visible) ||
+        (captive_map_guide != 1u && captive_passage_hint(gs, &creatures)))
         return false;
-    return captive_native_guide_hint(gs, visible, direction, obstacle) &&
+    return captive_native_guide_hint(gs, visible, direction, obstacle, interaction) &&
         gs->party_dir >= DIR_NORTH && gs->party_dir <= DIR_WEST &&
-        (*direction >= 0 || *obstacle >= 0);
+        (*direction >= 0 || *obstacle >= 0 || *interaction >= 0);
 }
 
 static SDL_Keycode captive_native_guide_click_key(GameState *gs, const bool *visible,
                                                    float x, float y) {
-    int direction, obstacle;
-    if (!captive_native_guide_click_action(gs, visible, x, y, &direction, &obstacle) ||
+    int direction, obstacle, interaction;
+    if (!captive_native_guide_click_action(gs, visible, x, y, &direction, &obstacle, &interaction) ||
         direction < 0) return SDLK_UNKNOWN;
     static const SDL_Keycode keys[] = {SDLK_W, SDLK_E, SDLK_S, SDLK_Q};
     return keys[(direction + 4 - (int)gs->party_dir) % 4];
 }
 
 static int captive_native_guide_obstacle_at(GameState *gs, const bool *visible, float x, float y) {
-    int direction, obstacle;
-    return captive_native_guide_click_action(gs, visible, x, y, &direction, &obstacle) ? obstacle : -1;
+    int direction, obstacle, interaction;
+    return captive_native_guide_click_action(gs, visible, x, y, &direction, &obstacle, &interaction) ? obstacle : -1;
+}
+
+static int captive_native_guide_interaction_at(GameState *gs, const bool *visible, float x, float y) {
+    int direction, obstacle, interaction;
+    return captive_native_guide_click_action(gs, visible, x, y, &direction, &obstacle, &interaction) ? interaction : -1;
+}
+
+static bool captive_check_return_guide_at_passage(GameState *gs, int facing) {
+    unsigned guide = captive_map_guide;
+    int waypoint_x = captive_waypoint_x, waypoint_y = captive_waypoint_y;
+    uint64_t notice = captive_save_notice_until;
+    bool sleeping = captive_sleeping;
+    Direction direction = gs->party_dir;
+    captive_map_guide = 1u;
+    captive_waypoint_x = captive_waypoint_y = -1;
+    captive_save_notice_until = 0u;
+    captive_sleeping = false;
+    gs->party_dir = (Direction)((facing + 1) % 4);
+    ++captive_map_guide_generation;
+    bool ok = captive_native_guide_interaction_at(gs, NULL, 100, 190) == facing &&
+        captive_native_guide_interaction_at(gs, NULL, 31, 190) < 0;
+    GameState *walk = malloc(sizeof(*walk));
+    bool step_ok = false;
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    for (unsigned d = 0u; walk && d < 4u && !step_ok; ++d) {
+        *walk = *gs;
+        if (!game_state_move_party(walk, dx[d], dy[d]) ||
+            abs(walk->party_x - gs->party_x) + abs(walk->party_y - gs->party_y) != 1)
+            continue;
+        ++captive_map_guide_generation;
+        step_ok = captive_native_guide_click_key(walk, NULL, 100, 190) != SDLK_UNKNOWN;
+    }
+    free(walk);
+    ok = ok && step_ok;
+    gs->party_dir = direction;
+    captive_map_guide = guide;
+    captive_waypoint_x = waypoint_x; captive_waypoint_y = waypoint_y;
+    captive_save_notice_until = notice;
+    captive_sleeping = sleeping;
+    ++captive_map_guide_generation;
+    return ok;
 }
 
 /* Use a generated probe record with a small corridor to exercise both
@@ -11006,6 +11055,11 @@ static bool captive_check_native_carving(const GameState *gs,
                     captive_native_carving_position_valid(probe, &adjacent_bridge, adjacent_position);
                 probe->party_dir = original_facing;
                 if (!adjacent_ok) continue;
+                CaptiveNavigationReturnClock guide_clock = probe->captive_runtime.return_clock;
+                probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){0u, 0u};
+                bool guide_ok = captive_check_return_guide_at_passage(probe, (int)d);
+                probe->captive_runtime.return_clock = guide_clock;
+                if (!guide_ok) continue;
                 probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){4u, 196u};
                 probe->captive_runtime.camera_preview = true;
                 probe->captive_runtime.camera_preview_direction = (uint8_t)d;
@@ -25191,10 +25245,16 @@ int main(int argc, char *argv[]) {
                         } else if (window_to_canvas(&renderer, event.button.x, event.button.y,
                                              &canvas_x, &canvas_y) &&
                             !runtime_popup.open && !captive_disk_dialog.open &&
-                            captive_waypoint_interaction_at(&gs,
+                            (captive_waypoint_interaction_at(&gs,
                                 custom.reveal_map ? NULL : automap_state.visited,
-                                canvas_x, canvas_y) >= 0) {
+                                canvas_x, canvas_y) >= 0 ||
+                             captive_native_guide_interaction_at(&gs,
+                                custom.reveal_map ? NULL : automap_state.visited,
+                                canvas_x, canvas_y) >= 0)) {
                             int facing = captive_waypoint_interaction_at(&gs,
+                                custom.reveal_map ? NULL : automap_state.visited,
+                                canvas_x, canvas_y);
+                            if (facing < 0) facing = captive_native_guide_interaction_at(&gs,
                                 custom.reveal_map ? NULL : automap_state.visited,
                                 canvas_x, canvas_y);
                             SDL_Event control = {0};
@@ -28515,12 +28575,16 @@ int main(int argc, char *argv[]) {
             int step_direction = -1, obstacle_direction = -1;
             if (!hint) hint = captive_waypoint_hint_step(&gs,
                 custom.reveal_map ? NULL : automap_state.visited, &step_direction, &obstacle_direction);
+            int interaction_direction = -1;
+            if (!hint && captive_map_guide == 1u) hint = captive_native_guide_hint(&gs,
+                custom.reveal_map ? NULL : automap_state.visited, &step_direction, &obstacle_direction, &interaction_direction);
             if (!hint) hint = captive_passage_hint_impl(&gs, &creatures, true);
             if (!hint) hint = captive_native_guide_hint(&gs,
-                custom.reveal_map ? NULL : automap_state.visited, &step_direction, &obstacle_direction);
-            if (hint && (step_direction >= 0 || obstacle_direction >= 0)) {
+                custom.reveal_map ? NULL : automap_state.visited, &step_direction, &obstacle_direction, &interaction_direction);
+            if (hint && (step_direction >= 0 || obstacle_direction >= 0 || interaction_direction >= 0)) {
                 char clickable[160];
-                const char *action = step_direction >= 0 ? _("Click to step.") : _("Click to face.");
+                const char *action = step_direction >= 0 ? _("Click to step.") :
+                    interaction_direction >= 0 ? _("Click to interact.") : _("Click to face.");
                 snprintf(clickable, sizeof(clickable), "%s %s", hint, action);
                 captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
                                             clickable, 0xFFFFFF44u);
