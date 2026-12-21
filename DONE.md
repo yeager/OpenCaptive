@@ -5757,3 +5757,8 @@ browsing destinations. Selecting another route offers an orbit departure
 with the existing confirmation when a dungeon would be discarded. The
 chained route check covers departure confirmation and the transit restart
 check exercises the find and browse controls.
+
+Clicking a waypoint hint at an openable door now faces and opens the door
+through the normal interaction path. At an iris the hint faces the panel
+so its individual controls remain available. The flow check covers the
+obstacle hint and its click bounds on a disposable map.

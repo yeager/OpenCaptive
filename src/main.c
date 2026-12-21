@@ -3001,8 +3001,9 @@ static const char *captive_waypoint_step_hint(const GameState *gs, int direction
 
 /* Keep the selected route useful while the first-person view is open. */
 static const char *captive_waypoint_hint_step(const GameState *gs, const bool *visible,
-                                              int *step_direction) {
+                                              int *step_direction, int *obstacle_direction) {
     if (step_direction) *step_direction = -1;
+    if (obstacle_direction) *obstacle_direction = -1;
     if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
         gs->mode != STATE_GAME || gs->paused || gs->map_overlay ||
         captive_waypoint_session != captive_input_reset_generation ||
@@ -3044,8 +3045,12 @@ static const char *captive_waypoint_hint_step(const GameState *gs, const bool *v
                                   "Face south. Enter to start.", "Face west. Enter to start."};
     if (!cache.found) return _("Waypoint blocked. Open map.");
     if (cache.direction >= 0 && cache.direction < 4) {
-        if (step_direction && captive_map_step(gs, cache.direction) == CAPTIVE_MAP_STEP_WALK)
+        CaptiveMapStep step = captive_map_step(gs, cache.direction);
+        if (step_direction && step == CAPTIVE_MAP_STEP_WALK)
             *step_direction = cache.direction;
+        if (obstacle_direction &&
+            (step == CAPTIVE_MAP_STEP_DOOR || step == CAPTIVE_MAP_STEP_IRIS))
+            *obstacle_direction = cache.direction;
         return captive_waypoint_step_hint(gs, cache.direction);
     }
     if (cache.passage && cache.facing >= DIR_NORTH && cache.facing <= DIR_WEST)
@@ -3056,7 +3061,7 @@ static const char *captive_waypoint_hint_step(const GameState *gs, const bool *v
 }
 
 static const char *captive_waypoint_hint(const GameState *gs, const bool *visible) {
-    return captive_waypoint_hint_step(gs, visible, NULL);
+    return captive_waypoint_hint_step(gs, visible, NULL, NULL);
 }
 
 /* A click on a displayed walking hint sends the ordinary relative movement
@@ -3067,10 +3072,70 @@ static SDL_Keycode captive_waypoint_click_key(const GameState *gs, const bool *v
         captive_sleeping || SDL_GetTicks() < captive_save_notice_until ||
         captive_floor_item_hint(gs) || captive_movement_hint(gs)) return SDLK_UNKNOWN;
     int direction = -1;
-    if (!captive_waypoint_hint_step(gs, visible, &direction) || direction < 0 ||
+    if (!captive_waypoint_hint_step(gs, visible, &direction, NULL) || direction < 0 ||
         gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST) return SDLK_UNKNOWN;
     static const SDL_Keycode keys[] = {SDLK_W, SDLK_E, SDLK_S, SDLK_Q};
     return keys[(direction + 4 - (int)gs->party_dir) % 4];
+}
+
+/* The hint can face an adjacent door or iris. Iris controls still require
+ * their individual clicks after the party turns toward the panel. */
+static int captive_waypoint_obstacle_at(const GameState *gs, const bool *visible,
+                                         float x, float y) {
+    if (!gs || x < 32 || x >= 176 || y < 180 || y >= 198 || captive_sleeping ||
+        SDL_GetTicks() < captive_save_notice_until || captive_floor_item_hint(gs) ||
+        captive_movement_hint(gs)) return -1;
+    int direction = -1;
+    if (!captive_waypoint_hint_step(gs, visible, NULL, &direction)) return -1;
+    return direction;
+}
+
+/* Exercise the same hint gates on a disposable map without changing play. */
+static bool captive_check_waypoint_obstacle(const GameState *gs) {
+    GameState *probe = malloc(sizeof(*probe));
+    if (!probe) return false;
+    *probe = *gs;
+    int saved_x = captive_waypoint_x, saved_y = captive_waypoint_y;
+    uint64_t saved_session = captive_waypoint_session;
+    uint64_t saved_notice_until = captive_save_notice_until;
+    captive_save_notice_until = 0u;
+    probe->mode = STATE_GAME;
+    probe->paused = false;
+    probe->map_overlay = false;
+    probe->captive_gm_cx = 2u;
+    probe->party_x = probe->party_y = 10;
+    MapCell *origin = &probe->levels[0].cells[10][10];
+    memset(origin, 0, sizeof(*origin));
+    origin->type = CELL_FLOOR;
+    origin->captive_code = 0x20u;
+    origin->gm_source_type = UINT16_MAX;
+    MapCell *door = &probe->levels[0].cells[10][11];
+    memset(door, 0, sizeof(*door));
+    door->type = CELL_DOOR;
+    door->gm_source_type = 0x22u;
+    door->captive_code = 0x13u;
+    captive_waypoint_x = 11;
+    captive_waypoint_y = 10;
+    captive_waypoint_session = captive_input_reset_generation;
+    ++captive_map_guide_generation;
+    int obstacle = captive_waypoint_obstacle_at(probe, NULL, 100, 190);
+    bool ok = obstacle == DIR_EAST &&
+        captive_waypoint_obstacle_at(probe, NULL, 31, 190) < 0 &&
+        captive_waypoint_click_key(probe, NULL, 100, 190) == SDLK_UNKNOWN &&
+        door->type == CELL_DOOR;
+    if (!ok) fprintf(stderr, "Waypoint fixture: obstacle=%d step=%d power=%d sleep=%d "
+        "notice=%d floor=%d movement=%d door=%d\n", obstacle,
+        (int)captive_map_step(probe, DIR_EAST), game_state_captive_party_has_power(probe),
+        captive_sleeping, SDL_GetTicks() < captive_save_notice_until,
+        captive_floor_item_hint(probe) != NULL, captive_movement_hint(probe) != NULL,
+        game_state_can_enter_after_opening_door(probe, 1, 0));
+    captive_waypoint_x = saved_x;
+    captive_waypoint_y = saved_y;
+    captive_waypoint_session = saved_session;
+    captive_save_notice_until = saved_notice_until;
+    ++captive_map_guide_generation;
+    free(probe);
+    return ok;
 }
 
 /* A selected passage or probe is operated from its adjacent cell. Keep this
@@ -22747,6 +22812,11 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native waypoint click did not move to the target\n");
                     running = false; exit_status = 1; break;
                 }
+                if (!captive_check_waypoint_obstacle(&gs)) {
+                    fprintf(stderr, "Native waypoint obstacle hint failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                printf("Native waypoint obstacle hint verified\n");
                 printf("Native waypoint click verified\n");
                 int record = droid_ui_party_record(&gs, 0);
                 if (record < 0) {
@@ -24451,6 +24521,38 @@ int main(int argc, char *argv[]) {
                                     replay_record_input(&replay, gs.tick, action, 0u);
                             }
                             game_handle_input(&gs, &control, &automap_state);
+                        } else if (window_to_canvas(&renderer, event.button.x, event.button.y,
+                                             &canvas_x, &canvas_y) &&
+                            !runtime_popup.open && !captive_disk_dialog.open &&
+                            captive_waypoint_obstacle_at(&gs,
+                                custom.reveal_map ? NULL : automap_state.visited,
+                                canvas_x, canvas_y) >= 0) {
+                            int facing = captive_waypoint_obstacle_at(&gs,
+                                custom.reveal_map ? NULL : automap_state.visited,
+                                canvas_x, canvas_y);
+                            static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+                            CaptiveMapStep step = captive_map_step(&gs, facing);
+                            SDL_Event control = {0};
+                            control.type = SDL_EVENT_KEY_DOWN;
+                            control.key.key = SDLK_D;
+                            for (unsigned turns = 0u; gs.party_dir != (Direction)facing && turns < 4u; ++turns) {
+                                if (custom.replay_record) {
+                                    uint8_t action;
+                                    if (captive_replay_encode_key(control.key.key, &action))
+                                        replay_record_input(&replay, gs.tick, action, 0u);
+                                }
+                                game_handle_input(&gs, &control, &automap_state);
+                            }
+                            if (step == CAPTIVE_MAP_STEP_DOOR && gs.party_dir == (Direction)facing &&
+                                game_state_can_enter_after_opening_door(&gs, dx[facing], dy[facing])) {
+                                control.key.key = SDLK_RETURN;
+                                if (custom.replay_record) {
+                                    uint8_t action;
+                                    if (captive_replay_encode_key(control.key.key, &action))
+                                        replay_record_input(&replay, gs.tick, action, 0u);
+                                }
+                                game_handle_input(&gs, &control, &automap_state);
+                            }
                         } else if (window_to_canvas(&renderer, event.button.x, event.button.y,
                                              &canvas_x, &canvas_y) &&
                             !runtime_popup.open && !captive_disk_dialog.open &&
@@ -27779,14 +27881,15 @@ int main(int argc, char *argv[]) {
             const char *hint = captive_sleeping ? _("Sleeping. Click or press a key to wake.") :
                 captive_floor_item_hint(&gs);
             if (!hint) hint = captive_movement_hint(&gs);
-            int step_direction = -1;
+            int step_direction = -1, obstacle_direction = -1;
             if (!hint) hint = captive_waypoint_hint_step(&gs,
-                custom.reveal_map ? NULL : automap_state.visited, &step_direction);
+                custom.reveal_map ? NULL : automap_state.visited, &step_direction, &obstacle_direction);
             if (!hint) hint = captive_passage_hint_impl(&gs, &creatures, true);
             if (!hint) hint = captive_native_guide_hint(&gs, custom.reveal_map ? NULL : automap_state.visited);
-            if (hint && step_direction >= 0) {
+            if (hint && (step_direction >= 0 || obstacle_direction >= 0)) {
                 char clickable[160];
-                snprintf(clickable, sizeof(clickable), "%s %s", hint, _("Click to step."));
+                const char *action = step_direction >= 0 ? _("Click to step.") : _("Click to face.");
+                snprintf(clickable, sizeof(clickable), "%s %s", hint, action);
                 captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
                                             clickable, 0xFFFFFF44u);
             } else if (hint)
