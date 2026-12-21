@@ -39,6 +39,8 @@ disk dialog keeps the computer open. Loading restores the saved game view.
 On the computer's droid roster page, click a displayed droid row or numbered
 button to open its details. The arrow keys and Enter also select and open it.
 The native dungeon pauses when the game window loses focus or is minimized.
+This also applies while browsing the dungeon's probe map. An in-progress
+probe reveal is completed before pausing, preserving its discovery.
 Resume from the pause menu after returning to the window.
 Held navigation controls and unfinished map drags are released on focus loss
 or minimization. Release held movement keys before resuming navigation.

@@ -6142,6 +6142,20 @@ static void captive_close_probe_overlay_after_world_change(GameState *gs) {
     captive_probe_dragging = false;
 }
 
+/* A probe map is still a live dungeon. Finish a consumed probe before
+ * pausing its underlying dungeon on focus loss or app suspension. */
+static bool captive_prepare_focus_pause_view(GameState *gs) {
+    if (!captive_native_dungeon_present(gs) || gs->paused || captive_live_session_active ||
+        (gs->mode != STATE_GAME && !(gs->mode == STATE_HOLAMAP && captive_probe_dungeon_overlay)))
+        return false;
+    if (captive_probe_dungeon_overlay) {
+        captive_close_probe_overlay_after_world_change(gs);
+        gs->mode = STATE_GAME;
+        captive_pause_background_pending = true;
+    }
+    return true;
+}
+
 static bool captive_check_probe_overlay_world_close(const GameState *source) {
     if (!source || !captive_probe_dungeon_overlay || !captive_native_reveal.active) return false;
     GameState *probe = malloc(sizeof(*probe));
@@ -6170,6 +6184,18 @@ static bool captive_check_probe_overlay_world_close(const GameState *source) {
         discovery != source->captive_discovery_mask && probe->captive_discovery_mask == discovery &&
         captive_holamap.discovery_mask == discovery && captive_holamap.seed == probe->mission_seed &&
         captive_holamap.navigation_points.metadata_a[0].flags == route_flags;
+    /* A focus pause must close the overlay without losing the consumed probe. */
+    if (ok) {
+        captive_holamap = saved_map;
+        captive_native_reveal = saved_reveal;
+        captive_probe_dungeon_overlay = true;
+        *probe = *source;
+        bool pending = captive_pause_background_pending;
+        ok = captive_prepare_focus_pause_view(probe) && probe->mode == STATE_GAME &&
+            !captive_probe_dungeon_overlay && !captive_native_reveal.active &&
+            probe->captive_discovery_mask == discovery && captive_pause_background_pending;
+        captive_pause_background_pending = pending;
+    }
     captive_holamap = saved_map;
     captive_native_reveal = saved_reveal;
     captive_probe_dungeon_overlay = true;
@@ -17218,7 +17244,7 @@ int main(int argc, char *argv[]) {
                 captive_disk_dialog.open = false;
                 captive_disk_dialog.confirm_overwrite = false;
                 captive_disk_dialog.confirm_map_recovery = false;
-                if (captive_native_dungeon_present(&gs) && gs.mode == STATE_GAME && !gs.paused) {
+                if (captive_prepare_focus_pause_view(&gs)) {
                     runtime_popup.open = false;
                     captive_close_computer(&gs);
                     memcpy(pause_background, framebuffer, sizeof(pause_background));
@@ -19334,8 +19360,32 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native dungeon probe discovery failed\n");
                     running = false; exit_status = 1; break;
                 }
+                SDL_Event lost = {0};
+                lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+                pushed = SDL_PushEvent(&lost);
+                if (pushed) captive_flow_check_stage = 528u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 528u && gs.mode == STATE_PAUSE) {
+                if (!gs.paused || captive_probe_dungeon_overlay ||
+                    gs.captive_discovery_mask != captive_reveal_destination.discovery_mask ||
+                    gs.captive_discovery_mask == captive_flow_saved_discovery) {
+                    fprintf(stderr, "Dungeon probe focus pause failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_popup_tick = gs.tick;
+                captive_flow_check_cancel_start_ms = SDL_GetTicks();
+                captive_flow_check_stage = 529u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 529u &&
+                       SDL_GetTicks() - captive_flow_check_cancel_start_ms >= 250u) {
+                if (gs.mode != STATE_PAUSE || !gs.paused || gs.tick != captive_flow_popup_tick) {
+                    fprintf(stderr, "Dungeon advanced while probe focus was lost\n");
+                    running = false; exit_status = 1; break;
+                }
+                SDL_Event gained = {0};
+                gained.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
                 const SDL_Keycode keys[] = {SDLK_ESCAPE};
-                pushed = captive_flow_push_keys(keys, 1u);
+                pushed = SDL_PushEvent(&gained) && captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 512u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 512u && gs.mode == STATE_GAME) {
@@ -21722,8 +21772,7 @@ int main(int argc, char *argv[]) {
              * focus. Release held controls before the next simulation frame. */
             if ((event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
                  event.type == SDL_EVENT_WINDOW_MINIMIZED) &&
-                captive_native_dungeon_present(&gs) &&
-                gs.mode == STATE_GAME && !gs.paused && !captive_live_session_active) {
+                captive_prepare_focus_pause_view(&gs)) {
                 /* The settings popup is only visible in gameplay. Close it
                  * before pausing so it cannot consume the pause menu input. */
                 runtime_popup.open = false;
