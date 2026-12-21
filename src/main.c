@@ -2300,11 +2300,10 @@ static void captive_copy_movement_state(GameState *probe, const GameState *gs) {
     probe->levels[gs->current_level] = gs->levels[gs->current_level];
 }
 
-/* Recognize small closed components where moving back and forth is still
- * possible. Larger components are left unclassified. */
-static bool captive_small_return_component(const GameState *gs, bool *inactive_edge) {
+/* Check the reachable component, including doors and linked passage endpoints.
+ * The movement probe leaves the live map and its party marker unchanged. */
+static bool captive_return_component_unreachable(const GameState *gs, bool *inactive_edge) {
     if (inactive_edge) *inactive_edge = false;
-    enum { LIMIT = 8 };
     if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
         gs->captive_gm_cx != 0u || !gs->captive_route_index ||
         gs->current_level < 0 || gs->current_level >= gs->num_levels ||
@@ -2318,8 +2317,10 @@ static bool captive_small_return_component(const GameState *gs, bool *inactive_e
     MapCell *origin = &probe->levels[probe->current_level].cells[probe->party_y][probe->party_x];
     origin->flags = (uint8_t)((origin->flags & (uint8_t)~0x80u) |
         (probe->captive_runtime.party_marker_underlay ? 0x80u : 0u));
-    int queue[LIMIT], count = 1;
+    int queue[MAP_WIDTH * MAP_HEIGHT], count = 1;
+    bool visited[MAP_WIDTH * MAP_HEIGHT] = {false};
     queue[0] = gs->party_y * MAP_WIDTH + gs->party_x;
+    visited[queue[0]] = true;
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     bool edge = false, command = false;
     for (int i = 0; i < count; ++i) {
@@ -2336,16 +2337,17 @@ static bool captive_small_return_component(const GameState *gs, bool *inactive_e
              * Count even a blocked cell, since the command selects it by facing. */
             if ((probe->levels[0].cells[y][x].captive_code & 0x7eu) == 0x28u)
                 command = true;
+            if (edge && (command || gs->captive_runtime.return_clock.phase != 0u ||
+                         gs->captive_runtime.navigation_dirty || gs->captive_runtime.special_counter))
+                return false;
             if (!game_state_can_move_party(probe, dx[d], dy[d]) &&
                 !game_state_can_enter_after_opening_door(probe, dx[d], dy[d]) &&
                 !captive_native_can_pass_iris(probe, dx[d], dy[d])) continue;
             int ex, ey;
             game_state_captive_step_endpoint(probe, x, y, &ex, &ey);
             int next = ey * MAP_WIDTH + ex;
-            bool seen = false;
-            for (int j = 0; j < count; ++j) seen |= queue[j] == next;
-            if (seen) continue;
-            if (count == LIMIT) return false;
+            if (visited[next]) continue;
+            visited[next] = true;
             queue[count++] = next;
         }
     }
@@ -2385,7 +2387,8 @@ static bool captive_carving_command_ahead(const GameState *gs) {
     return (gs->levels[0].cells[position >> 8u][position & 255u].captive_code & 0x7eu) == 0x28u;
 }
 
-static const char *captive_passage_hint(GameState *gs, const CreatureList *actors) {
+static const char *captive_passage_hint_impl(GameState *gs, const CreatureList *actors,
+                                               bool cache_component) {
     if (!gs || gs->mode != STATE_GAME || gs->paused) return NULL;
     if (captive_can_recover_landing(gs)) return captive_blocked_passage_notice(gs);
     /* A blocked movement cell can still accept the passage command. */
@@ -2403,7 +2406,30 @@ static const char *captive_passage_hint(GameState *gs, const CreatureList *actor
     /* Even a two-cell component can strand the party away from the edge. */
     bool inactive_edge = false;
     if (actors) {
-        bool unreachable = captive_small_return_component(gs, &inactive_edge);
+        /* Rendering can run several times per simulation tick. Reuse only
+         * the connectivity result for that tick; input and tests can request
+         * a fresh probe. */
+        static const GameState *last_state;
+        static uint32_t last_tick;
+        static int last_x, last_y;
+        static unsigned last_phase;
+        static bool last_unreachable, last_inactive;
+        bool reuse = cache_component && last_state == gs && last_tick == gs->tick &&
+            last_x == gs->party_x && last_y == gs->party_y &&
+            last_phase == gs->captive_runtime.return_clock.phase;
+        bool unreachable;
+        if (reuse) {
+            unreachable = last_unreachable;
+            inactive_edge = last_inactive;
+        } else {
+            unreachable = captive_return_component_unreachable(gs, &inactive_edge);
+            if (cache_component) {
+                last_state = gs; last_tick = gs->tick;
+                last_x = gs->party_x; last_y = gs->party_y;
+                last_phase = gs->captive_runtime.return_clock.phase;
+                last_unreachable = unreachable; last_inactive = inactive_edge;
+            }
+        }
         if ((unreachable || inactive_edge) && captive_pause_can_leave_dungeon(gs)) {
             if (unreachable) return _("Return edge unreachable. Pause for options.");
             if (inactive_edge) return _("Return inactive. Pause for options.");
@@ -2416,6 +2442,10 @@ static const char *captive_passage_hint(GameState *gs, const CreatureList *actor
         !captive_native_landing_has_exit(gs, actors))
         return captive_blocked_passage_notice(gs);
     return NULL;
+}
+
+static const char *captive_passage_hint(GameState *gs, const CreatureList *actors) {
+    return captive_passage_hint_impl(gs, actors, false);
 }
 
 static void msg_push(const char *text, uint32_t color) {
@@ -5047,9 +5077,8 @@ static bool captive_check_movement_probe(const GameState *source) {
     return ok;
 }
 
-/* Check a closed pair, a reachable return edge, and a component larger
- * than the bounded hint search. The probe must leave the live state intact. */
-static bool captive_check_small_return_component(const GameState *source) {
+/* Check closed and connected components, including a long corridor. */
+static bool captive_check_return_component(const GameState *source) {
     if (!captive_check_movement_probe(source)) return false;
     GameState *probe = malloc(sizeof(*probe));
     if (!source || !probe) { free(probe); return false; }
@@ -5080,17 +5109,17 @@ static bool captive_check_small_return_component(const GameState *source) {
     }
     probe->levels[0].cells[0][10].flags = 0x80u;
     probe->captive_runtime.party_marker_underlay = false;
-    bool ok = captive_small_return_component(probe, NULL) &&
+    bool ok = captive_return_component_unreachable(probe, NULL) &&
         probe->levels[0].cells[0][10].flags == 0x80u;
     probe->captive_return_target = 11u;
     bool inactive = false;
     probe->captive_runtime.return_clock.phase = 0u;
-    ok = ok && !captive_small_return_component(probe, &inactive) && inactive;
+    ok = ok && !captive_return_component_unreachable(probe, &inactive) && inactive;
     probe->captive_runtime.return_clock.phase = 2u;
-    ok = ok && !captive_small_return_component(probe, &inactive) && !inactive;
+    ok = ok && !captive_return_component_unreachable(probe, &inactive) && !inactive;
     probe->captive_runtime.return_clock.phase = 0u;
     probe->levels[0].cells[1][10].captive_code = 0x28u;
-    ok = ok && !captive_small_return_component(probe, &inactive) && !inactive;
+    ok = ok && !captive_return_component_unreachable(probe, &inactive) && !inactive;
     probe->levels[0].cells[1][10].captive_code = 0u;
     probe->captive_return_target = 20u;
     for (int x = 12; x <= 19; ++x) {
@@ -5098,7 +5127,12 @@ static bool captive_check_small_return_component(const GameState *source) {
         cell->type = CELL_FLOOR;
         cell->captive_code = 0x20u;
     }
-    ok = ok && !captive_small_return_component(probe, NULL);
+    ok = ok && captive_return_component_unreachable(probe, NULL);
+    probe->levels[0].cells[0][20].type = CELL_FLOOR;
+    probe->levels[0].cells[0][20].captive_code = 0x20u;
+    ok = ok && !captive_return_component_unreachable(probe, &inactive) && inactive;
+    probe->levels[0].cells[1][19].captive_code = 0x28u;
+    ok = ok && !captive_return_component_unreachable(probe, &inactive) && !inactive;
     free(probe);
     return ok;
 }
@@ -6164,7 +6198,7 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
             last->type = CELL_WALL; last->captive_code = 0u;
             sealed->captive_return_target = (uint16_t)((sealed->party_x + 1) % MAP_WIDTH);
             const char *hint = captive_passage_hint(sealed, actors);
-            const char *expected = captive_small_return_component(sealed, NULL)
+            const char *expected = captive_return_component_unreachable(sealed, NULL)
                 ? _("Return edge unreachable. Pause for options.")
                 : captive_blocked_passage_notice(sealed);
             sealed_hint_ok = sealed_hint_ok && hint &&
@@ -6199,7 +6233,7 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
             sealed->captive_runtime.return_clock.phase = 0u;
             bool inactive_edge = false;
             const char *inactive_hint = captive_passage_hint(sealed, actors);
-            bool unreachable = captive_small_return_component(sealed, &inactive_edge);
+            bool unreachable = captive_return_component_unreachable(sealed, &inactive_edge);
             bool hint_matches = inactive_hint &&
                 strcmp(inactive_hint, _("Return inactive. Pause for options.")) == 0;
             if (!sealed_hint_ok || unreachable || !inactive_edge || !hint_matches)
@@ -18173,7 +18207,7 @@ int main(int argc, char *argv[]) {
                     if (game_state_captive_droid_active(&gs.droids[i])) gs.droids[i].energy = 0;
                 bool linked_ok = captive_check_linked_landing_exit(&gs);
                 bool refresh_ok = captive_check_landing_exit_refresh(&gs) &&
-                    captive_check_small_return_component(&gs);
+                    captive_check_return_component(&gs);
                 if (game_state_captive_party_has_power(&gs) ||
                     !captive_movement_hint(&gs) ||
                     !exhausted_exit || exhausted_exit != powered_exit ||
@@ -24227,7 +24261,7 @@ int main(int argc, char *argv[]) {
             SDL_GetTicks() >= captive_save_notice_until) {
             const char *hint = captive_floor_item_hint(&gs);
             if (!hint) hint = captive_movement_hint(&gs);
-            if (!hint) hint = captive_passage_hint(&gs, &creatures);
+            if (!hint) hint = captive_passage_hint_impl(&gs, &creatures, true);
             if (hint)
                 captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
                                             hint, 0xFFFFFF44u);

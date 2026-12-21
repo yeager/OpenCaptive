@@ -4711,3 +4711,13 @@ before searching. This allows a linked passage on the vacated cell to be
 considered, while preserving an underlying occupied marker. The native route
 check includes a synthetic regression that compares this path with two real
 movement steps. The correction did not resolve the outstanding landing routes.
+
+### Return passage connectivity hints
+
+The dungeon hint checks the full reachable component of the current map,
+including openable doors and linked passage endpoints. A disconnected return
+edge can therefore be reported even in a long corridor. The rendering path
+reuses the result within a simulation tick. The check describes the current
+map and does not predict future map changes or establish campaign completion.
+The native flow regression covers a long sealed corridor, a connected edge
+and a reachable passage command.
