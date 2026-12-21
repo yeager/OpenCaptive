@@ -975,6 +975,7 @@ static void test_authentic_linked_flight_route(void) {
         assert(captive_navigation_flight_update(&flight, direction_thresholds,
                                                step_thresholds, orbit_table));
         assert(captive_navigation_flight_matches_direction(&flight, direction_thresholds));
+        assert(captive_navigation_flight_matches_vector(&flight));
         if (flight.phase >= 3u && flight.phase <= 5u)
             assert(flight.target_x == 123 && flight.target_y == 456 - 0x20);
     }
@@ -994,6 +995,15 @@ static void test_authentic_linked_flight_route(void) {
     assert(flight.schedule.remaining == 4608u);
     assert(flight.schedule.step_count == 10u);
     assert(flight.vector.magnitude == 4608u);
+    damaged = flight;
+    damaged.vector.x = 0u; /* A normalized vector for the wrong leg. */
+    damaged.vector.y = 0x10000u;
+    assert(captive_navigation_vector_valid(&damaged.vector));
+    assert(!captive_navigation_flight_matches_vector(&damaged));
+    damaged = flight;
+    damaged.ship_x_16_16 += 0x10000000u;
+    assert(!captive_navigation_flight_matches_vector(&damaged));
+    assert(!captive_navigation_flight_matches_vector(NULL));
     assert(captive_navigation_flight_update(&flight, direction_thresholds,
                                             step_thresholds, orbit_table));
     assert(flight.schedule.remaining == 4597u);
@@ -1010,6 +1020,7 @@ static void test_authentic_linked_flight_route(void) {
     assert(captive_navigation_flight_update(&flight, direction_thresholds,
                                            step_thresholds, orbit_table));
     assert(flight.orbit_leg_active && flight.orbit_angle == 2u);
+    assert(captive_navigation_flight_matches_vector(&flight));
     assert(flight.heading == 0x0042u && flight.target_heading == 0x0042u);
     assert(flight.target_x == flight.point_x &&
            flight.target_y == flight.point_y);

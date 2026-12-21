@@ -253,6 +253,7 @@ static uint64_t captive_orbit_retarget_confirm_until;
 static uint16_t captive_orbit_retarget_confirm_route;
 static bool captive_native_flight_checkpoint_valid(const CaptiveNavigationFlight *flight) {
     return captive_transit_tables_valid &&
+        captive_navigation_flight_matches_vector(flight) &&
         captive_navigation_flight_matches_target(flight, captive_transit_tables.orbit_table) &&
         captive_navigation_flight_matches_direction(flight, captive_transit_tables.direction_thresholds);
 }
@@ -8779,6 +8780,21 @@ static bool captive_flight_save_check(const GameState *gs,
                  captive_navigation_flight_update(&b, captive_transit_tables.direction_thresholds,
                     captive_transit_tables.step_thresholds, captive_transit_tables.orbit_table) &&
                  captive_flight_states_equal(&a, &b);
+        if (ok && flight->phase == 2u && flight->vector.magnitude &&
+            captive_loaded_flight_valid(snapshot)) {
+            /* A reversed vector still has a normalized shape. It must not
+             * replace the current session when loaded for this leg. */
+            unsigned generation = captive_map_guide_generation;
+            CaptiveNavigationFlight before = loaded->captive_saved_orbit;
+            snapshot->captive_saved_orbit.vector.x = 0u - snapshot->captive_saved_orbit.vector.x;
+            snapshot->captive_saved_orbit.vector.y = 0u - snapshot->captive_saved_orbit.vector.y;
+            ok = captive_navigation_vector_valid(&snapshot->captive_saved_orbit.vector) &&
+                save_game(snapshot, actors, puzzles, path) &&
+                !captive_loaded_flight_valid(snapshot) &&
+                !captive_load_game(loaded, loaded_actors, loaded_puzzles, path) &&
+                captive_map_guide_generation == generation &&
+                captive_flight_states_equal(&before, &loaded->captive_saved_orbit);
+        }
         /* Some generated points have no selectable marker. The flight model
          * still sweeps them, while the interactive loader must reject them. */
         if (ok && flight->phase == 1u && captive_loaded_flight_valid(snapshot)) {

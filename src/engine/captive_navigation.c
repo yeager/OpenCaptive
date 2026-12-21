@@ -1051,6 +1051,38 @@ void captive_navigation_vector_16_16(int16_t current_x, int16_t current_y,
     vector->magnitude = magnitude;
 }
 
+bool captive_navigation_flight_matches_vector(const CaptiveNavigationFlight *flight) {
+    if (!flight || !flight->active || flight->phase < 1u || flight->phase > 6u)
+        return false;
+    const CaptiveNavigationFixedVector *v = &flight->vector;
+    if (flight->phase == 1u)
+        return !v->x && !v->y && !v->magnitude &&
+            !flight->schedule.remaining && !flight->schedule.step_count &&
+            !flight->schedule.step_delay;
+    if (!captive_navigation_vector_valid(v)) return false;
+    bool moving = flight->phase == 2u || flight->phase == 4u ||
+        (flight->phase == 6u && flight->orbit_leg_active);
+    uint32_t steps;
+    if (moving) {
+        if (flight->schedule.remaining > v->magnitude) return false;
+        steps = (uint32_t)v->magnitude - flight->schedule.remaining;
+    } else {
+        /* The completed leg underflows the remaining word without moving. */
+        if (flight->schedule.remaining != UINT16_MAX) return false;
+        steps = v->magnitude;
+    }
+    /* Each committed step subtracts the vector modulo 2^32. The direction
+     * is computed from the integer words at the start of the leg. */
+    uint32_t origin_x = flight->ship_x_16_16 + steps * v->x;
+    uint32_t origin_y = flight->ship_y_16_16 + steps * v->y;
+    int16_t target_x = flight->phase == 3u ? flight->point_x : flight->target_x;
+    int16_t target_y = flight->phase == 3u ? flight->point_y : flight->target_y;
+    CaptiveNavigationFixedVector expected;
+    captive_navigation_vector_16_16(navigation_signed_word((uint16_t)(origin_x >> 16u)),
+        navigation_signed_word((uint16_t)(origin_y >> 16u)), target_x, target_y, &expected);
+    return expected.x == v->x && expected.y == v->y && expected.magnitude == v->magnitude;
+}
+
 void captive_navigation_subtract_fixed_delta(uint32_t *position,
                                              uint32_t delta) {
     if (position) *position -= delta;

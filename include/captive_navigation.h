@@ -395,6 +395,8 @@ bool captive_navigation_angle_advance(uint16_t *current, uint16_t target,
 /* Port CAPPO's DDEF signed 16.16 normalized-vector calculation. */
 /* Check the normalized 16.16 shape used by a prepared transit. */
 bool captive_navigation_vector_valid(const CaptiveNavigationFixedVector *vector);
+/* Verify a prepared vector against the target and reconstructed leg origin. */
+bool captive_navigation_flight_matches_vector(const CaptiveNavigationFlight *flight);
 void captive_navigation_vector_16_16(int16_t current_x, int16_t current_y,
                                     int16_t target_x, int16_t target_y,
                                     CaptiveNavigationFixedVector *vector);

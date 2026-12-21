@@ -3623,3 +3623,12 @@ A successful native dungeon generation clears the previous map overlay and
 pause state before entering the first-person view. Rejected generation leaves
 the previous view intact. The game-state regression covers both landing and
 setup generation paths.
+
+### Flight vectors at save boundaries
+
+The native loader reconstructs the start of each transit leg from the saved
+position, vector and remaining step count. It recomputes the vector against
+the leg target and rejects inconsistent checkpoints before replacing the
+session. Completed legs use the prior target during the turn to the next
+leg. The flight sweep also checks that a reversed, structurally valid vector
+is rejected without replacing the current session.
