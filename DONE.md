@@ -1,5 +1,13 @@
 # OpenCaptive — Completed work
 
+### Interior audit path selection
+
+The return-path audit now simulates openable doors and indexed irises on
+its disposable planning copy. Previously it rejected candidate walks that
+required opening a passage. The selected walk still runs through the live
+tick bridge. The strict seed-0 route-1 natural reentry check still fails
+with an idle return clock and no reachable carving candidate.
+
 ## 2026-08-20 (Captive: native dungeon rendering wired to the GM generator, v1.1.182)
 
 - Wired STATE_GAME for GAME_CAPTIVE to render the native first-person dungeon from a

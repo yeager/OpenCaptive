@@ -11180,6 +11180,39 @@ static bool captive_audit_recover_adjustment(GameState *walk, CreatureList *acto
     return ok;
 }
 
+/* Evaluate a candidate path on a disposable map. Opening a passage here
+ * changes only the planning copy. The chosen walk still uses live ticks. */
+static bool captive_check_planned_step(GameState *probe, int x, int y) {
+    int dx = x - probe->party_x, dy = y - probe->party_y;
+    if (abs(dx) + abs(dy) != 1) return false;
+    if (!game_state_can_move_party(probe, dx, dy)) {
+        if (game_state_can_enter_after_opening_door(probe, dx, dy)) {
+            probe->party_dir = dx == 1 ? DIR_EAST : dx == -1 ? DIR_WEST :
+                               dy == 1 ? DIR_SOUTH : DIR_NORTH;
+            if (!game_state_captive_open_door(probe)) return false;
+        } else {
+            if (!captive_iris_can_open_for_step(probe, dx, dy)) return false;
+            MapCell *cell = &probe->levels[probe->current_level].cells[y][x];
+            uint8_t corners[5];
+            unsigned count = 0u;
+            bool reset = cell->type >= CELL_IRIS_INVALID_1 && cell->type <= CELL_IRIS_INVALID_14;
+            if (!captive_iris_input_sequence(cell, corners, &count)) return false;
+            for (unsigned i = 0u; i < count; ++i) {
+                bool accepted = captive_iris_press_at(probe, x, y, corners[i]);
+                if (!accepted && !(reset && i == 0u && cell->type == CELL_IRIS_LOCKED_0))
+                    return false;
+            }
+            if (!captive_iris_is_open(cell->type)) return false;
+            uint16_t position = (uint16_t)((y << 8) | x);
+            for (unsigned i = 0u; i < 4u; ++i)
+                if (probe->captive_step_records.code_50[i].position == position &&
+                    probe->captive_step_records.code_50[i].state < 2u)
+                    probe->captive_step_records.code_50[i].state = 2u;
+        }
+    }
+    return game_state_move_party(probe, dx, dy);
+}
+
 /* Exercise a sustained walk in the generated interior with the live tick
  * bridge. Select a reachable waypoint without changing the map or party. */
 static bool captive_check_interior_walk_impl(const GameState *gs, const CreatureList *actors,
@@ -11225,9 +11258,8 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
             *return_probe = *gs;
             for (unsigned j = length; reachable && j > 0u; --j) {
                 int next = path[j - 1u];
-                reachable = game_state_move_party(return_probe,
-                    next % MAP_WIDTH - return_probe->party_x,
-                    next / MAP_WIDTH - return_probe->party_y);
+                reachable = captive_check_planned_step(return_probe,
+                    next % MAP_WIDTH, next / MAP_WIDTH);
             }
             reachable = reachable &&
                 return_probe->party_y * MAP_WIDTH + return_probe->party_x == candidate &&
