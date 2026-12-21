@@ -537,11 +537,11 @@ class LandingAuditTests(unittest.TestCase):
         self.assertFalse(compare(paths, output + output.replace('0001', '0004')))
         self.assertFalse(compare(paths, output.replace('cx=0002', 'cx=0000')))
         result = subprocess.CompletedProcess([], 0,
-            'CAPPO setup executions=2, differences=0, fields={}\n')
+            'CAPPO setup executions=2, differences=0, fields={}\nLive entry steps compared=4\n')
         with patch('subprocess.run', return_value=result) as run:
             self.assertTrue(compare(paths, output))
-            self.assertEqual(run.call_args.args[0][-5:],
-                             ['--landing-chain', '--', '1', '2', '3'])
+            self.assertEqual(run.call_args.args[0][-6:],
+                             ['--landing-chain', '--check-entry-steps', '--', '1', '2', '3'])
         result.returncode = 1
         with patch('subprocess.run', return_value=result):
             self.assertFalse(compare(paths, output))
@@ -920,6 +920,20 @@ class LandingAuditTests(unittest.TestCase):
              patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0, evidence)), \
              contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(AUDIT(), 0)
+
+    def test_handoff_comparison_requires_all_four_entry_steps(self):
+        compare = AUDIT.__globals__['compare_handoff_original']
+        output = 'Landing parameters ax=0006 bx=0043 cx=0002 dx=0000'
+        summary = 'CAPPO setup executions=2, differences=0, fields={}\n'
+        for steps, expected in (('', False), ('Live entry steps compared=4\n', True)):
+            result = subprocess.CompletedProcess([], 0, summary + steps)
+            with patch('subprocess.run', return_value=result) as run:
+                self.assertEqual(compare(('gm', 'cappo', 'helper'), output), expected)
+                self.assertIn('--check-entry-steps', run.call_args.args[0])
+        with patch('subprocess.run') as run:
+            self.assertFalse(compare(('gm', 'cappo', 'helper'), output + '\n' +
+                output.replace('0006', '0007')))
+            run.assert_not_called()
 
     def test_original_static_disconnection_remains_a_failed_audit(self):
         def run(command, **kwargs):

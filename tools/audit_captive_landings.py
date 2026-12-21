@@ -67,7 +67,7 @@ def main():
                         help="compare static setup graphs using local originals and captive_step_fingerprint")
     parser.add_argument("--compare-handoff-original", nargs=3, type=Path,
                         metavar=("GM_EXE", "CAPPO_EXE", "STEP_HELPER"),
-                        help="compare reached setup handoffs with local CAPPO and GM execution")
+                        help="compare reached setup handoffs and entry steps with local CAPPO and GM execution")
     args = parser.parse_args()
     if args.json and args.summary:
         parser.error("--json and --summary cannot be used together")
@@ -1018,12 +1018,13 @@ def compare_handoff_original(paths, output):
     try:
         result = subprocess.run(
             [sys.executable, str(verifier), str(gm), str(cappo), str(helper),
-             "--landing-chain", "--", str(ax), str(bx), str(dx)],
+             "--landing-chain", "--check-entry-steps", "--", str(ax), str(bx), str(dx)],
             capture_output=True, text=True, timeout=120, check=False)
     except (OSError, subprocess.TimeoutExpired):
         return False
-    return result.returncode == 0 and bool(re.search(
+    return (result.returncode == 0 and bool(re.search(
         r"CAPPO setup executions=2, differences=0, fields=\{\}", result.stdout))
+        and "Live entry steps compared=4" in result.stdout)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,10 @@
 # OpenCaptive — Completed work
 
+Original handoff audits now compare all four entry movement attempts as well
+as the generated map and setup state. For seed 0, routes 1, 68, 108 and 136
+matched CAPPO and GM. Routes 68, 108 and 136 remain sealed in the live walk
+after the bounded wait.
+
 ### Interior audit path selection
 
 The return-path audit now simulates openable doors and indexed irises on
