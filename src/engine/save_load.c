@@ -525,7 +525,8 @@ static bool write_save_state_extension(FILE *f, const GameState *gs,
         return false;
     uint8_t view_flags = gs->captive_waypoint_valid |
         ((gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
-          gs->num_levels == 1 && (gs->mode == STATE_GAME || gs->mode == STATE_PAUSE) &&
+          gs->num_levels == 1 && (gs->mode == STATE_GAME || gs->mode == STATE_PAUSE ||
+              (gs->mode == STATE_ORBIT && gs->captive_saved_retained_orbit)) &&
           gs->map_overlay) ? 2u : 0u) | (gs->captive_saved_probe_view << 2u);
     return write_saved_orbit(f, gs) &&
         fwrite(&gs->captive_view_symbols_valid, 1, 1, f) == 1 &&

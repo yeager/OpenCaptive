@@ -5217,7 +5217,6 @@ static bool captive_recover_isolated_landing(GameState *gs) {
         /* Time spent in the dungeon must not advance the resumed orbit. */
         captive_native_flight_update_ms = SDL_GetTicks();
         gs->mode = STATE_ORBIT;
-        gs->map_overlay = false;
     } else {
         /* Saves retain ship position and discovery, but not the live orbit
          * selection. Require a new route selection after returning. */
@@ -5590,7 +5589,7 @@ static bool captive_abandon_dungeon_to_orbit(GameState *gs) {
     captive_isolated_orbit_available = false;
     captive_edge_recovery = false;
     captive_event_pause = false;
-    gs->map_overlay = false;
+    /* The dungeon remains in memory. Keep its map visibility for RESUME. */
     gs->paused = false;
     gs->mode = STATE_ORBIT;
     /* A held dungeon control must not become an orbit navigation input. */
@@ -6770,7 +6769,7 @@ static bool captive_check_retained_orbit_recovery(const GameState *source,
         probe->mode == STATE_ORBIT && captive_orbit_arrived &&
         captive_native_flight.route_index == source->captive_route_index;
     if (ok) {
-        probe->map_overlay = false;
+        probe->map_overlay = true;
         captive_waypoint_x = source->party_x;
         captive_waypoint_y = source->party_y;
         captive_waypoint_session = captive_input_reset_generation;
@@ -6791,7 +6790,7 @@ static bool captive_check_retained_orbit_recovery(const GameState *source,
             captive_load_game(probe, loaded_actors, loaded_puzzles, path) &&
             probe->mode == STATE_ORBIT && probe->captive_runtime_active &&
             probe->captive_saved_orbit_valid &&
-            probe->captive_waypoint_valid && !probe->map_overlay &&
+            probe->captive_waypoint_valid && probe->map_overlay &&
             probe->captive_waypoint_x == source->party_x &&
             probe->captive_waypoint_y == source->party_y &&
             probe->party_x == source->party_x && probe->party_y == source->party_y &&
@@ -6804,8 +6803,16 @@ static bool captive_check_retained_orbit_recovery(const GameState *source,
         if (reserved) remove(path);
         free(loaded_actors); free(loaded_puzzles);
     }
-    /* A waypoint can remain selected while the dungeon map is hidden.
-     * Resuming orbit must preserve both independent settings. */
+    /* Check visible and hidden map states with the same waypoint. */
+    if (ok) {
+        ok = captive_resume_retained_dungeon(probe, NULL, actors) &&
+            probe->map_overlay &&
+            captive_waypoint_session == captive_input_reset_generation;
+    }
+    if (ok) {
+        probe->mode = STATE_ORBIT;
+        probe->map_overlay = false;
+    }
     ok = ok && captive_resume_retained_dungeon(probe, NULL, actors) &&
         probe->mode == STATE_GAME && !probe->paused &&
         !probe->map_overlay &&
@@ -10111,6 +10118,7 @@ static bool captive_route_check_abandoned_orbit_save(const GameState *gs,
         actors->num_creatures == source_actors->num_creatures &&
         loaded->mission_seed == gs->mission_seed && loaded->captive_gm_bx == gs->captive_gm_bx &&
         loaded->captive_navigation_snapshot.valid && loaded->captive_saved_orbit_valid &&
+        loaded->map_overlay == gs->map_overlay &&
         loaded->captive_waypoint_valid && loaded->captive_waypoint_x == gs->party_x &&
         loaded->captive_waypoint_y == gs->party_y &&
         captive_flight_states_equal(&loaded->captive_saved_orbit, &captive_native_flight);
@@ -14499,7 +14507,7 @@ static bool captive_native_additional_route_check(
         holamap_zoom_out(&captive_holamap);
         abandoned->map_overlay = true;
         ok = ok && captive_abandon_dungeon_to_orbit(abandoned) &&
-            abandoned->mode == STATE_ORBIT && !abandoned->paused && !abandoned->map_overlay &&
+            abandoned->mode == STATE_ORBIT && !abandoned->paused && abandoned->map_overlay &&
             captive_orbit_arrived && !captive_native_flight_active &&
             captive_native_flight.route_index == index &&
             captive_holamap.flight_target_index == index &&
@@ -28927,7 +28935,7 @@ int main(int argc, char *argv[]) {
                 replay.seed = gs.mission_seed;
         }
 
-        if (!captive_live_session_active && !runtime_popup.open && gs.map_overlay &&
+        if (gs.mode == STATE_GAME && !captive_live_session_active && !runtime_popup.open && gs.map_overlay &&
             SDL_GetTicks() >= captive_save_notice_until) {
             const char *hint = captive_movement_hint(&gs);
             if (hint)
@@ -28935,7 +28943,7 @@ int main(int argc, char *argv[]) {
                                             hint, 0xFFFFFF44u);
         }
 
-        if (!captive_live_session_active && !runtime_popup.open && !gs.map_overlay &&
+        if (gs.mode == STATE_GAME && !captive_live_session_active && !runtime_popup.open && !gs.map_overlay &&
             SDL_GetTicks() >= captive_save_notice_until) {
             const char *hint = captive_sleeping ? _("Sleeping. Click or press a key to wake.") :
                 captive_floor_item_hint(&gs);
