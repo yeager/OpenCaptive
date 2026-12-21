@@ -2766,6 +2766,21 @@ static bool captive_prepare_carving_bridge(const GameState *gs, CaptiveDungeonBr
     return true;
 }
 
+/* Describe the action at the destination without changing the world. */
+static const char *captive_map_arrival_hint(const GameState *gs) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active)
+        return NULL;
+    if (game_state_captive_setup_pending(gs)) return _("Close map. Enter to continue.");
+    if (!game_state_captive_return_ready(gs) || gs->party_y != 0 ||
+        gs->party_x != gs->captive_return_target) return NULL;
+    if (gs->captive_runtime.special_counter || gs->captive_runtime.return_clock.phase == 1u)
+        return _("Return pending. Wait for transition.");
+    if (gs->captive_runtime.return_clock.phase >= 2u &&
+        gs->captive_runtime.return_clock.phase <= 4u)
+        return _("Close map. Face north, press Enter.");
+    return _("Return inactive. Close map for options.");
+}
+
 static bool captive_map_verified_passage_route(const GameState *gs, const bool *visible,
     bool route[MAP_HEIGHT][MAP_WIDTH], int *x, int *y, Direction *facing, int *first_direction) {
     /* Keep a separate workspace so checking a guide never changes the
@@ -5320,7 +5335,22 @@ static bool captive_check_return_component(const GameState *source) {
     probe->captive_runtime.party_marker_underlay = false;
     bool ok = captive_return_component_unreachable(probe, NULL) &&
         probe->levels[0].cells[0][10].flags == 0x80u;
+    probe->captive_return_target = 10u;
+    probe->captive_runtime.return_clock.phase = 0u;
+    const char *arrival = captive_map_arrival_hint(probe);
+    ok = ok && arrival && strcmp(arrival, _("Return inactive. Close map for options.")) == 0;
+    probe->captive_runtime.return_clock.phase = 1u;
+    arrival = captive_map_arrival_hint(probe);
+    ok = ok && arrival && strcmp(arrival, _("Return pending. Wait for transition.")) == 0;
+    probe->captive_runtime.return_clock.phase = 2u;
+    arrival = captive_map_arrival_hint(probe);
+    ok = ok && arrival && strcmp(arrival, _("Close map. Face north, press Enter.")) == 0;
+    probe->captive_runtime.special_counter = 1u;
+    arrival = captive_map_arrival_hint(probe);
+    ok = ok && arrival && strcmp(arrival, _("Return pending. Wait for transition.")) == 0;
+    probe->captive_runtime.special_counter = 0u;
     probe->captive_return_target = 11u;
+    ok = ok && !captive_map_arrival_hint(probe);
     bool inactive = false;
     probe->captive_runtime.return_clock.phase = 0u;
     ok = ok && !captive_return_component_unreachable(probe, &inactive) && inactive;
@@ -25603,6 +25633,11 @@ int main(int argc, char *argv[]) {
                                 "Next: south. R: passage.", "Next: west. R: passage."
                             };
                             guide_text = _(steps[first_direction]);
+                        }
+                        if (!waypoint && captive_map_guide == 1u && route_found &&
+                            first_direction < 0 && !frontier_found && !approach_found) {
+                            const char *arrival = captive_map_arrival_hint(&gs);
+                            if (arrival) guide_text = arrival;
                         }
                         if (approach_found) {
                             guide_text = passage_x == gs.party_x && passage_y == gs.party_y
