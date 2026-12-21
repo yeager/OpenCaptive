@@ -5715,15 +5715,23 @@ static void captive_show_loaded_notice(const GameState *gs) {
 
 /* Continue can load a valid file whose navigation token cannot be verified.
  * Give that warning priority over the alternate-slot notice. */
-static void captive_show_continue_notice(const GameState *gs, bool used_fallback) {
+static void captive_show_continue_notice(const GameState *gs, bool used_fallback, int slot) {
     if (captive_loaded_route_unverified ||
         (gs && gs->mode == STATE_PAUSE && captive_event_pause &&
          captive_event_pause_position == CAPTIVE_PAUSE_PLACEMENT) ||
         (gs && gs->mode == STATE_PAUSE && captive_event_pause &&
          captive_event_pause_position == CAPTIVE_PAUSE_RUNTIME_FAILURE))
         captive_show_loaded_notice(gs);
-    else if (used_fallback)
-        captive_show_notice(_("Another valid save loaded"), 0xFFFFFF44);
+    else if (used_fallback) {
+        /* Subsequent quick saves target the recovered slot. Identify it so
+         * the player can choose a different slot before saving again. */
+        if (slot < 0) captive_show_notice(_("Loaded fallback quick save"), 0xFFFFFF44);
+        else {
+            char message[64];
+            snprintf(message, sizeof(message), _("Loaded fallback slot %d"), slot + 1);
+            captive_show_notice(message, 0xFFFFFF44);
+        }
+    }
 }
 
 static void captive_navigation_quick_io(GameState *gs, CreatureList *creatures,
@@ -20692,10 +20700,20 @@ int main(int argc, char *argv[]) {
                 gs.captive_saved_orbit = captive_flow_saved_flight;
                 gs.captive_saved_orbit.point_x ^= 1u;
                 restore_loaded_game_presentation(&gs, &creatures, &puzzles, &automap_state);
-                captive_show_continue_notice(&gs, true);
+                captive_show_continue_notice(&gs, true, 0);
                 if (gs.mode != STATE_HOLAMAP || gs.captive_saved_orbit_valid ||
                     strcmp(captive_save_notice, _("Loaded route could not be verified.")) != 0) {
                     fprintf(stderr, "Invalid loaded route did not report map recovery\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_show_continue_notice(&gs, true, 2);
+                if (strcmp(captive_save_notice, _("Loaded fallback slot 3")) != 0) {
+                    fprintf(stderr, "Fallback slot notice was incorrect\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_show_continue_notice(&gs, true, -1);
+                if (strcmp(captive_save_notice, _("Loaded fallback quick save")) != 0) {
+                    fprintf(stderr, "Fallback quick-save notice was incorrect\n");
                     running = false; exit_status = 1; break;
                 }
                 captive_native_flight = captive_flow_saved_flight;
@@ -22109,7 +22127,7 @@ int main(int argc, char *argv[]) {
                                 if (loaded) {
                                     restore_loaded_game_presentation(&gs, &creatures, &puzzles, &automap_state);
                                     quicksave_slot = continue_slot;
-                                    captive_show_continue_notice(&gs, used_fallback);
+                                    captive_show_continue_notice(&gs, used_fallback, continue_slot);
                                 } else {
                                     /* Keep the launcher open when no save
                                      * can be loaded. Starting a new game here
