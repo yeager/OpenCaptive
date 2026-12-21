@@ -25360,17 +25360,6 @@ int main(int argc, char *argv[]) {
                                 "Next: south. R: passage.", "Next: west. R: passage."
                             };
                             guide_text = _(steps[first_direction]);
-                            static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
-                            int x = gs.party_x + dx[first_direction];
-                            int y = gs.party_y + dy[first_direction];
-                            if (x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT &&
-                                captive_iris_is_locked(gs.levels[gs.current_level].cells[y][x].type)) {
-                                static const char *iris_steps[] = {
-                                    "Open iris north.", "Open iris east.",
-                                    "Open iris south.", "Open iris west."
-                                };
-                                guide_text = _(iris_steps[first_direction]);
-                            }
                         }
                         if (approach_found) {
                             guide_text = passage_x == gs.party_x && passage_y == gs.party_y
@@ -25404,6 +25393,22 @@ int main(int argc, char *argv[]) {
                                 };
                                 guide_text = _(directions[passage_facing]);
                             }
+                        }
+                        if ((waypoint || captive_map_guide == 1u) && route_found &&
+                            first_direction >= 0 && first_direction < 4) {
+                            static const char *door_steps[] = {
+                                "Face north. Enter: door.", "Face east. Enter: door.",
+                                "Face south. Enter: door.", "Face west. Enter: door."
+                            };
+                            static const char *iris_steps[] = {
+                                "Open iris north.", "Open iris east.",
+                                "Open iris south.", "Open iris west."
+                            };
+                            CaptiveMapStep step = captive_map_step(&gs, first_direction);
+                            if (step == CAPTIVE_MAP_STEP_DOOR)
+                                guide_text = _(door_steps[first_direction]);
+                            else if (step == CAPTIVE_MAP_STEP_IRIS)
+                                guide_text = _(iris_steps[first_direction]);
                         }
                         captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
                             guide_text, 0xFF00FFFFu);

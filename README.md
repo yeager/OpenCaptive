@@ -380,7 +380,9 @@ render rates, with bounded catch-up after a delayed frame.
 
 The dungeon route guide includes indexed irises that can be opened and
 crossed after their passage animation. It names the direction when the next
-step requires opening an iris. The guide leaves the panel state unchanged.
+step requires opening an iris. For an openable door, the guide tells you
+which direction to face before pressing Enter. Selected map waypoints use
+the same hints. The guide leaves the panel state unchanged.
 The probe computer guide follows explored cells to a reachable, unused
 computer record. Face the indicated direction and press Enter to interact.
 When no passage or probe computer is known, the corresponding guide highlights

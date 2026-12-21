@@ -6,6 +6,31 @@
 #include <stdlib.h>
 #include <string.h>
 
+CaptiveMapStep captive_map_step(const GameState *gs, int direction) {
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
+        gs->current_level < 0 || gs->current_level >= gs->num_levels ||
+        gs->current_level >= MAX_LEVELS || direction < 0 || direction >= 4)
+        return CAPTIVE_MAP_STEP_BLOCKED;
+    int x = gs->party_x + dx[direction], y = gs->party_y + dy[direction];
+    if (gs->party_x < 0 || gs->party_x >= MAP_WIDTH || gs->party_y < 0 ||
+        gs->party_y >= MAP_HEIGHT || x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT)
+        return CAPTIVE_MAP_STEP_BLOCKED;
+    if (game_state_can_move_party(gs, dx[direction], dy[direction]))
+        return CAPTIVE_MAP_STEP_WALK;
+    if (game_state_can_enter_after_opening_door(gs, dx[direction], dy[direction]))
+        return CAPTIVE_MAP_STEP_DOOR;
+    if (!captive_iris_is_locked(gs->levels[gs->current_level].cells[y][x].type))
+        return CAPTIVE_MAP_STEP_BLOCKED;
+    /* The iris check simulates clicks, so keep the live state untouched. */
+    GameState *probe = malloc(sizeof(*probe));
+    if (!probe) return CAPTIVE_MAP_STEP_BLOCKED;
+    *probe = *gs;
+    bool can_open = captive_iris_can_open_for_step(probe, dx[direction], dy[direction]);
+    free(probe);
+    return can_open ? CAPTIVE_MAP_STEP_IRIS : CAPTIVE_MAP_STEP_BLOCKED;
+}
+
 static bool map_route(const GameState *gs, const bool *visible,
     bool route[MAP_HEIGHT][MAP_WIDTH], uint8_t passage, unsigned frontier, bool approach,
     int *target_x, int *target_y, Direction *facing, CaptiveMapPassageCheck check,

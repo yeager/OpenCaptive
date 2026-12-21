@@ -3,6 +3,16 @@
 
 #include "game_state.h"
 
+typedef enum {
+    CAPTIVE_MAP_STEP_BLOCKED,
+    CAPTIVE_MAP_STEP_WALK,
+    CAPTIVE_MAP_STEP_DOOR,
+    CAPTIVE_MAP_STEP_IRIS
+} CaptiveMapStep;
+
+/* Describe the interaction needed before taking a planned first step. */
+CaptiveMapStep captive_map_step(const GameState *gs, int direction);
+
 /* Find a route through currently visible cells. Openable doors may be crossed.
  * The output marks the cells to enter, including linked passage endpoints. */
 bool captive_map_route(const GameState *gs, const bool *visible,
