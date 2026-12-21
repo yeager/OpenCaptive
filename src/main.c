@@ -2705,6 +2705,27 @@ static bool captive_map_verified_passage_route(const GameState *gs, const bool *
                                       captive_map_check_passage, &guide_bridge);
 }
 
+static bool captive_map_check_probe(const GameState *gs, uint16_t position, void *context) {
+    const CaptiveDungeonBridge *bridge = context;
+    if (!gs || !bridge || !bridge->initialized ||
+        gs->captive_runtime.return_clock.phase > 1u) return false;
+    CaptiveLandingEventState event = {.position = position,
+        .interaction_count = gs->captive_runtime.return_clock.phase};
+    for (unsigned i = 0u; i < 2u; ++i)
+        event.records[i] = (gs->captive_runtime.landing_record_used & (1u << i))
+            ? UINT16_MAX : captive_gm_wget(&bridge->work, CAPTIVE_GM_LANDING_RECORDS + 2u * i);
+    unsigned record;
+    return captive_landing_event_prepare(&event, &record);
+}
+
+static bool captive_map_verified_probe_route(const GameState *gs, const bool *visible,
+    bool route[MAP_HEIGHT][MAP_WIDTH], int *x, int *y, Direction *facing) {
+    static CaptiveDungeonBridge guide_bridge;
+    if (!captive_prepare_carving_bridge(gs, &guide_bridge)) return false;
+    return captive_map_probe_route(gs, visible, route, x, y, facing,
+                                    captive_map_check_probe, &guide_bridge);
+}
+
 static bool captive_native_start_checked_carving(GameState *gs, int x, int y,
                                                   CaptiveDungeonBridge **bridge_ptr) {
     if (!gs || !bridge_ptr) return false;
@@ -12871,6 +12892,18 @@ static bool captive_check_landing_password(const GameState *source) {
         if (x >= MAP_WIDTH || y >= MAP_HEIGHT ||
             (base->levels[0].cells[y][x].captive_code & 0x7fu) != 0x2eu) continue;
         ++eligible;
+        /* The guide must validate the same generated record as the dialog
+         * and stop offering it once that record has been used. */
+        CaptiveDungeonBridge *guide = calloc(1u, sizeof(*guide));
+        bool guide_ok = guide && captive_prepare_carving_bridge(base, guide) &&
+            captive_map_check_probe(base, pos, guide);
+        if (guide_ok) {
+            base->captive_runtime.landing_record_used |= (uint8_t)(1u << record);
+            guide_ok = !captive_map_check_probe(base, pos, guide);
+            base->captive_runtime.landing_record_used &= (uint8_t)~(1u << record);
+        }
+        free(guide);
+        if (!guide_ok) { ok = false; break; }
         bool record_ok = false;
         for (unsigned d = 0u; d < 4u && !record_ok; ++d) {
             int px = x - dx[d], py = y - dy[d];
@@ -14502,7 +14535,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
 
     if (gs->game_type == GAME_CAPTIVE && gs->map_overlay && event->key.key == SDLK_R) {
         if (!event->key.repeat) {
-            captive_map_guide = (captive_map_guide + 1u) % 3u;
+            captive_map_guide = (captive_map_guide + 1u) % 4u;
             ++captive_map_guide_generation;
         }
         return;
@@ -19723,15 +19756,17 @@ int main(int argc, char *argv[]) {
                 unsigned old_guide = captive_map_guide;
                 game_handle_input(&gs, &guide_key, &automap_state);
                 unsigned first_guide = captive_map_guide;
-                bool guide_toggled = first_guide == (old_guide + 1u) % 3u;
+                bool guide_toggled = first_guide == (old_guide + 1u) % 4u;
                 guide_key.key.repeat = true;
                 game_handle_input(&gs, &guide_key, &automap_state);
                 guide_key.key.repeat = false;
                 bool guide_repeat_ignored = captive_map_guide == first_guide;
                 game_handle_input(&gs, &guide_key, &automap_state);
-                bool guide_second = captive_map_guide == (old_guide + 2u) % 3u;
+                bool guide_second = captive_map_guide == (old_guide + 2u) % 4u;
                 game_handle_input(&gs, &guide_key, &automap_state);
-                if (!guide_toggled || !guide_repeat_ignored || !guide_second ||
+                bool guide_third = captive_map_guide == (old_guide + 3u) % 4u;
+                game_handle_input(&gs, &guide_key, &automap_state);
+                if (!guide_toggled || !guide_repeat_ignored || !guide_second || !guide_third ||
                     captive_map_guide != old_guide) {
                     fprintf(stderr, "Native map route guide toggle failed\n");
                     running = false; exit_status = 1; break;
@@ -21515,7 +21550,7 @@ int main(int argc, char *argv[]) {
                                              &canvas_x, &canvas_y) &&
                             canvas_x >= 32 && canvas_x < 176 &&
                             canvas_y >= 180 && canvas_y < 198) {
-                            captive_map_guide = (captive_map_guide + 1u) % 3u;
+                            captive_map_guide = (captive_map_guide + 1u) % 4u;
                             ++captive_map_guide_generation;
                         } else if (window_to_canvas(&renderer, event.button.x, event.button.y,
                                              &canvas_x, &canvas_y) &&
@@ -24492,13 +24527,16 @@ int main(int argc, char *argv[]) {
                         static int first_direction = -1;
                         static int passage_x = -1, passage_y = -1;
                         static Direction passage_facing;
-                        unsigned refresh_ticks = captive_map_guide == 2u || frontier_found ? 8u : 1u;
+                        unsigned refresh_ticks = captive_map_guide >= 2u || frontier_found ? 8u : 1u;
                         if (route_generation != captive_map_guide_generation ||
                             (uint32_t)(gs.tick - route_tick) >= refresh_ticks ||
                             route_x != gs.party_x || route_y != gs.party_y) {
                             passage_x = passage_y = -1;
                             first_direction = -1;
-                            route_found = captive_map_guide == 2u
+                            route_found = captive_map_guide == 3u
+                                ? captive_map_verified_probe_route(&gs, visited, route,
+                                    &passage_x, &passage_y, &passage_facing)
+                                : captive_map_guide == 2u
                                 ? captive_map_verified_passage_route(&gs, visited, route,
                                     &passage_x, &passage_y, &passage_facing)
                                 : captive_map_route_step(&gs, visited, route, &first_direction);
@@ -24545,8 +24583,8 @@ int main(int argc, char *argv[]) {
                         if (frontier_found)
                             guide_text = _("Explore toward marker. R: passage.");
                         if (captive_map_guide == 2u) {
-                            guide_text = route_found ? _("Passage guide. R: hide.")
-                                                     : _("No known passage. R: hide.");
+                            guide_text = route_found ? _("Passage guide. R: probe.")
+                                                     : _("No known passage. R: probe.");
                             if (route_found &&
                                 abs(passage_x - gs.party_x) + abs(passage_y - gs.party_y) == 1) {
                                 static const char *directions[] = {
@@ -24556,11 +24594,23 @@ int main(int argc, char *argv[]) {
                                 guide_text = _(directions[passage_facing]);
                             }
                         }
+                        if (captive_map_guide == 3u) {
+                            guide_text = route_found ? _("Probe computer. R: hide.")
+                                                     : _("No known probe computer. R: hide.");
+                            if (route_found &&
+                                abs(passage_x - gs.party_x) + abs(passage_y - gs.party_y) == 1) {
+                                static const char *directions[] = {
+                                    "Face north. Enter to use.", "Face east. Enter to use.",
+                                    "Face south. Enter to use.", "Face west. Enter to use."
+                                };
+                                guide_text = _(directions[passage_facing]);
+                            }
+                        }
                         captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
                             guide_text, 0xFF00FFFFu);
                     } else if (gs.game_type == GAME_CAPTIVE) {
                         captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
-                            _("R: route / passage guide"), 0xFF00FFFFu);
+                            _("R: route / passage / probe"), 0xFF00FFFFu);
                     }
                     if (gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active &&
                         !custom.replay_record && !custom.replay_playback) {

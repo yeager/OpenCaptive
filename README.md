@@ -355,7 +355,7 @@ In Liberation, Left and Right turn the party.
 | F9 | Load game |
 | F6 / Shift+F6 | Cycle save slots forward / backward |
 | M | Toggle dungeon map overlay |
-| R (on dungeon map) | Cycle route, passage and hidden guides |
+| R (on dungeon map) | Cycle route, passage, probe computer and hidden guides |
 | Z | Toggle native dungeon sleep. The dungeon map also has a Sleep button. |
 | Shift+M | City map (Liberation) |
 | H | Help screen |
@@ -364,6 +364,8 @@ In Liberation, Left and Right turn the party.
 The dungeon route guide includes indexed irises that can be opened and
 crossed after their passage animation. It names the direction when the next
 step requires opening an iris. The guide leaves the panel state unchanged.
+The probe computer guide follows explored cells to a reachable, unused
+computer record. Face the indicated direction and press Enter to interact.
 | F1–F4 | Open the corresponding droid panel in Captive |
 | F10 | Runtime options popup: display effects, overlays, and cheats |
 

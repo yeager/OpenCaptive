@@ -3807,6 +3807,28 @@ static void test_captive_map_route(void) {
     gs->party_x = 4;
     assert(captive_map_passage_route(gs, visible, route, &tx, &ty, &facing, NULL, NULL));
     assert(tx == 4 && ty == 3 && facing == DIR_SOUTH && !route[2][4]);
+    /* Probe computers are approached from a neighboring cell and must
+       pass the generated-record check. Hidden or used records stay hidden. */
+    gs->captive_runtime.return_clock.phase = 0u;
+    gs->levels[0].cells[3][4].captive_code = 0x2eu;
+    accepted = 0x0304u;
+    assert(captive_map_probe_route(gs, visible, route, &tx, &ty, &facing,
+                                    test_passage_position_check, &accepted));
+    assert(tx == 4 && ty == 3 && facing == DIR_SOUTH && !route[3][4]);
+    accepted = 0u;
+    assert(!captive_map_probe_route(gs, visible, route, &tx, &ty, &facing,
+                                     test_passage_position_check, &accepted));
+    accepted = 0x0304u;
+    visible[3 * MAP_WIDTH + 4] = false;
+    assert(!captive_map_probe_route(gs, visible, route, &tx, &ty, &facing,
+                                     test_passage_position_check, &accepted));
+    /* A null visibility mask is used by the reveal-map setting. */
+    assert(captive_map_probe_route(gs, NULL, route, &tx, &ty, &facing,
+                                    test_passage_position_check, &accepted));
+    gs->captive_runtime.return_clock.phase = 2u;
+    visible[3 * MAP_WIDTH + 4] = true;
+    assert(!captive_map_probe_route(gs, visible, route, &tx, &ty, &facing,
+                                     test_passage_position_check, &accepted));
     free(gs);
 }
 

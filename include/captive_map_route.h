@@ -32,4 +32,10 @@ bool captive_map_passage_route(const GameState *gs, const bool *visible,
     bool route[MAP_HEIGHT][MAP_WIDTH], int *target_x, int *target_y, Direction *facing,
     CaptiveMapPassageCheck check, void *context);
 
+/* Find a visible probe computer from an adjacent reachable cell. The check
+ * validates its unused generated record before it can become a target. */
+bool captive_map_probe_route(const GameState *gs, const bool *visible,
+    bool route[MAP_HEIGHT][MAP_WIDTH], int *target_x, int *target_y, Direction *facing,
+    CaptiveMapPassageCheck check, void *context);
+
 #endif
