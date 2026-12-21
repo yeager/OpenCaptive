@@ -93,13 +93,21 @@ static uint16_t captive_save_slot_bit(int slot) {
 }
 /* A dialog selection becomes the quick slot only after successful I/O. */
 static int captive_dialog_previous_slot = -2;
+/* A failed dialog operation can be retried in the selected slot. */
+static bool captive_disk_retry_pending, captive_disk_retry_saving;
+static int captive_disk_retry_slot;
 
 static void captive_finish_dialog_io(bool success, bool saving) {
     if (success && saving)
         captive_session_saved_slots |= captive_save_slot_bit(quicksave_slot);
     if (success && !saving) captive_new_session_save_guard = false;
     if (captive_dialog_previous_slot == -2) return;
-    if (!success) quicksave_slot = captive_dialog_previous_slot;
+    if (!success) {
+        captive_disk_retry_pending = true;
+        captive_disk_retry_saving = saving;
+        captive_disk_retry_slot = quicksave_slot;
+        quicksave_slot = captive_dialog_previous_slot;
+    }
     captive_dialog_previous_slot = -2;
 }
 static char app_save_directory[SAVE_DIRECTORY_MAX];
@@ -6353,6 +6361,7 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
 /* Host input and timing belong to the previous session when starting or
  * loading a game. The map and any saved flight are restored separately. */
 static void captive_reset_session_presentation(void) {
+    captive_disk_retry_pending = false;
     captive_abandon_confirmation = false;
     /* Guide modes belong to the previous session. A loaded waypoint is
      * restored separately and must not inherit its passage/probe guide. */
@@ -6655,7 +6664,7 @@ static void captive_probe_overlay_disk_io(GameState *gs, CreatureList *actors,
     PuzzleList *level_puzzles, Automap *automap, bool saving,
     const TextureAtlas *atlas, const uint32_t *hud, CaptiveRenderMode render_mode) {
     if (!gs || gs->mode != STATE_HOLAMAP || !captive_probe_dungeon_overlay) {
-        captive_finish_dialog_io(false, false);
+        captive_finish_dialog_io(false, saving);
         return;
     }
     static uint32_t thumbnail[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
@@ -15987,6 +15996,14 @@ static void captive_disk_open(bool saving) {
     captive_disk_select_slot(quicksave_slot);
 }
 
+static void captive_retry_disk_dialog(GameState *gs) {
+    if (!gs || !captive_disk_retry_pending) return;
+    captive_disk_retry_pending = false;
+    captive_disk_open(captive_disk_retry_saving);
+    captive_disk_select_slot(captive_disk_retry_slot);
+    gs->paused = true;
+}
+
 static void captive_disk_feedback(void) {
     if (captive_audio_tables_ready && !captive_live_session_active)
         sfx_play(&sfx, SFX_BUTTON);
@@ -17307,7 +17324,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             gs->captive_waypoint_x = old_x;
             gs->captive_waypoint_y = old_y;
             if (!saved) {
-                captive_finish_dialog_io(false, false);
+                captive_finish_dialog_io(false, true);
                 fprintf(stderr, "Could not write Captive save\n");
                 captive_show_notice(_("Could not save game"), 0xFFFF4444);
                 return;
@@ -19543,11 +19560,13 @@ int main(int argc, char *argv[]) {
                     captive_navigation_quick_io(&gs, &creatures, &puzzles,
                                                  &automap_state, false);
                     remove(path);
-                    if (quicksave_slot != previous || captive_dialog_previous_slot != -2 ||
-                        gs.mode != STATE_HOLAMAP) {
+                    if (!captive_disk_retry_pending || captive_disk_retry_saving ||
+                        captive_disk_retry_slot != 9 || quicksave_slot != previous ||
+                        captive_dialog_previous_slot != -2 || gs.mode != STATE_HOLAMAP) {
                         fprintf(stderr, "Failed load changed the quick slot or game mode\n");
                         running = false; exit_status = 1; break;
                     }
+                    captive_disk_retry_pending = false;
                     /* A directory at the destination forces the save replacement
                      * to fail without affecting any real profile. */
                     if (!SDL_CreateDirectory(path)) {
@@ -19558,11 +19577,13 @@ int main(int argc, char *argv[]) {
                     captive_navigation_quick_io(&gs, &creatures, &puzzles,
                                                  &automap_state, true);
                     bool removed = SDL_RemovePath(path);
-                    if (!removed || quicksave_slot != previous ||
+                    if (!removed || !captive_disk_retry_pending || !captive_disk_retry_saving ||
+                        captive_disk_retry_slot != 9 || quicksave_slot != previous ||
                         captive_dialog_previous_slot != -2 || gs.mode != STATE_HOLAMAP) {
                         fprintf(stderr, "Failed save changed the quick slot or game mode\n");
                         running = false; exit_status = 1; break;
                     }
+                    captive_disk_retry_pending = false;
                 }
                 captive_flow_before_browse = captive_holamap;
                 holamap_apply_navigation_action(&captive_flow_before_browse,
@@ -21387,9 +21408,20 @@ int main(int argc, char *argv[]) {
                     save.key.key = SDLK_F5;
                     game_handle_input(&gs, &save, &automap_state);
                     bool removed = SDL_RemovePath(path);
-                    if (!removed || quicksave_slot != previous ||
+                    if (!removed || !captive_disk_retry_pending || !captive_disk_retry_saving ||
+                        captive_disk_retry_slot != 8 || quicksave_slot != previous ||
                         captive_dialog_previous_slot != -2 || gs.mode != STATE_GAME) {
                         fprintf(stderr, "Failed dungeon save changed the quick slot or mode\n");
+                        running = false; exit_status = 1; break;
+                    }
+                    captive_retry_disk_dialog(&gs);
+                    bool retry_ready = captive_disk_dialog.open && captive_disk_dialog.saving &&
+                        captive_disk_dialog.slot == 8 && gs.paused && quicksave_slot == previous &&
+                        !captive_disk_retry_pending;
+                    captive_disk_dialog.open = false;
+                    gs.paused = false;
+                    if (!retry_ready) {
+                        fprintf(stderr, "Failed save did not reopen its selected slot\n");
                         running = false; exit_status = 1; break;
                     }
                     captive_dialog_previous_slot = previous;
@@ -23360,7 +23392,7 @@ int main(int argc, char *argv[]) {
             if (!relative) native_mouse_turn_remainder = 0.0f;
         }
         captive_droid_name_sync_input(renderer.window, &droid_ui, &gs, &droid_name_text_active);
-        while (SDL_PollEvent(&event)) {
+        while (!captive_disk_retry_pending && SDL_PollEvent(&event)) {
             captive_cancel_landing_confirmation_on_event(&renderer, &event);
             captive_cancel_orbit_departure_on_event(&renderer, &event);
             /* Mouse interactions may change a door or iris directly, without
@@ -26347,6 +26379,12 @@ int main(int argc, char *argv[]) {
                     break;
                 default: break;
             }
+        }
+
+        if (captive_disk_retry_pending) {
+            /* The operation has returned to its original view. Reopen the
+             * chooser with the failed slot selected for another try. */
+            captive_retry_disk_dialog(&gs);
         }
 
         if (native_input_generation != captive_input_reset_generation) {

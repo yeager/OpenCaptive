@@ -598,3 +598,5 @@ does not establish the full original revisit sequence.
 Starting a new Captive game protects existing save slots from an accidental
 first quicksave in each slot. Confirm replacement in the save dialog when
 prompted. Subsequent quicksaves to that slot use the normal shortcut.
+If a slot operation fails, the chooser reopens on that slot for another
+attempt. Cancelling leaves the previous quicksave slot selected.
