@@ -4019,6 +4019,8 @@ static void captive_clear_dungeon_for_navigation(GameState *gs) {
     gs->num_levels = 0;
     gs->current_level = 0;
     gs->party_x = gs->party_y = 0;
+    /* A dungeon map overlay cannot survive departure to navigation. */
+    gs->map_overlay = false;
     gs->captive_runtime_active = 0u;
     memset(&gs->captive_runtime, 0, sizeof(gs->captive_runtime));
     gs->captive_route_index = 0u;
@@ -4830,6 +4832,7 @@ static bool captive_abandon_dungeon_to_orbit(GameState *gs) {
     captive_isolated_orbit_available = false;
     captive_edge_recovery = false;
     captive_event_pause = false;
+    gs->map_overlay = false;
     gs->paused = false;
     gs->mode = STATE_ORBIT;
     /* A held dungeon control must not become an orbit navigation input. */
@@ -8568,11 +8571,13 @@ static bool captive_native_route_check(GameState *gs,
                 if (reserved_ok) {
                     check->game.mode = STATE_PAUSE;
                     check->game.paused = true;
+                    check->game.map_overlay = true;
                     check->game.captive_saved_orbit_valid = 0u;
                     reserved_ok = captive_can_abandon_to_map(&check->game) &&
                         captive_abandon_dungeon_to_map(&check->game, &check->actors,
                             &check->puzzles, &check->map) &&
-                        check->game.mode == STATE_HOLAMAP && !check->game.num_levels;
+                        check->game.mode == STATE_HOLAMAP && !check->game.num_levels &&
+                        !check->game.map_overlay;
                 }
                 if (reserved_ok) {
                     /* The special return advances the seed without replacing
@@ -12934,8 +12939,9 @@ static bool captive_native_additional_route_check(
         /* Simulate browsing a different map position while in the dungeon. */
         ok = ok && holamap_focus_landing_route(&captive_holamap, 1u);
         holamap_zoom_out(&captive_holamap);
+        abandoned->map_overlay = true;
         ok = ok && captive_abandon_dungeon_to_orbit(abandoned) &&
-            abandoned->mode == STATE_ORBIT && !abandoned->paused &&
+            abandoned->mode == STATE_ORBIT && !abandoned->paused && !abandoned->map_overlay &&
             captive_orbit_arrived && !captive_native_flight_active &&
             captive_native_flight.route_index == index &&
             captive_holamap.flight_target_index == index &&

@@ -5653,3 +5653,6 @@ An idle dirty return restored from a checkpoint is now passed through the
 normal dispatcher on the next world tick. If it selects without reentry,
 the pending edge recovery is cleared. The boundary regression checks this
 with an idle clock and retains the existing dispatchable-clock check.
+
+Returning from a dungeon to orbit or the holomap now closes the dungeon
+map overlay. The recovery checks exercise both transitions with the overlay open.
