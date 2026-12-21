@@ -37,6 +37,8 @@ Press H in the native holomap or orbit view for controls. Press any key to
 return to the same view.
 In the dungeon map, click a visible passage entrance to guide the party to
 its entry. The waypoint clears after the passage transports the party.
+Click a visible probe computer to approach it. When its unused entry record
+matches, the guide tells you which way to face and when to press Enter.
 If the party runs out of power while the map is open, the footer shows the
 recovery hint. Click it to select an available battery in the droid inventory.
 The selected waypoint remains active after the battery interaction.

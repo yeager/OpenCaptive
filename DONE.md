@@ -5695,3 +5695,8 @@ even between reveals.
 New-game quicksave protection now tracks successful saves per slot. Saving
 one slot leaves existing saves in other slots protected until explicitly
 confirmed. The SDL flow check exercises switching the protected slot.
+
+Visible probe computers can now be selected as dungeon waypoints. Guidance
+approaches the selected computer and shows the facing and Enter action only
+when its generated entry record is still valid. Route tests cover multiple
+computers, hidden targets and rejected records.

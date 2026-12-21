@@ -48,6 +48,11 @@ static bool map_route(const GameState *gs, const bool *visible,
             (passage == 0x28u && (gs->captive_gm_cx != 0u ||
                                   (phase != 0u && phase != 4u))) ||
             (passage == 0x2eu && phase > 1u)) return false;
+        if (waypoint && (waypoint[0] < 0 || waypoint[0] >= MAP_WIDTH ||
+            waypoint[1] < 0 || waypoint[1] >= MAP_HEIGHT ||
+            (visible && !visible[waypoint[1] * MAP_WIDTH + waypoint[0]]) ||
+            (gs->levels[0].cells[waypoint[1]][waypoint[0]].captive_code & 0x7eu) != passage))
+            return false;
         *target_x = *target_y = -1;
     } else if (waypoint) {
         gx = waypoint[0];
@@ -138,6 +143,7 @@ static bool map_route(const GameState *gs, const bool *visible,
                 int x = probe->party_x + dx[d], y = probe->party_y + dy[d];
                 if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
                     (visible && !visible[y * MAP_WIDTH + x])) continue;
+                if (waypoint && (x != waypoint[0] || y != waypoint[1])) continue;
                 if ((probe->levels[0].cells[y][x].captive_code & 0x7eu) != passage)
                     continue;
                 if (check) {
@@ -278,4 +284,15 @@ bool captive_map_probe_route(const GameState *gs, const bool *visible,
     if (!check) return false;
     return map_route(gs, visible, route, 0x2eu, false, false, target_x, target_y, facing,
                      check, context, first_direction, NULL);
+}
+
+bool captive_map_waypoint_probe_route(const GameState *gs, const bool *visible,
+    int x, int y, bool route[MAP_HEIGHT][MAP_WIDTH], Direction *facing,
+    CaptiveMapPassageCheck check, void *context, int *first_direction) {
+    if (!check || !first_direction) return false;
+    *first_direction = -1;
+    int target_x, target_y;
+    const int waypoint[2] = {x, y};
+    return map_route(gs, visible, route, 0x2eu, false, false, &target_x, &target_y,
+                     facing, check, context, first_direction, waypoint);
 }

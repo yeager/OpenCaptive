@@ -4022,6 +4022,23 @@ static void test_captive_map_route(void) {
     /* A null visibility mask is used by the reveal-map setting. */
     assert(captive_map_probe_route(gs, NULL, route, &tx, &ty, &facing,
                                     test_passage_position_check, &accepted, &first_direction));
+    /* A selected computer must never silently guide to another valid one. */
+    gs->levels[0].cells[1][3].captive_code = 0x2eu;
+    visible[1 * MAP_WIDTH + 3] = true;
+    visible[3 * MAP_WIDTH + 4] = true;
+    assert(captive_map_waypoint_probe_route(gs, visible, 4, 3, route, &facing,
+        test_passage_position_check, &accepted, &first_direction));
+    assert(facing == DIR_SOUTH && first_direction == DIR_EAST && !route[3][4]);
+    assert(!captive_map_waypoint_probe_route(gs, visible, 3, 1, route, &facing,
+        test_passage_position_check, &accepted, &first_direction));
+    accepted = 0x0103u;
+    assert(captive_map_waypoint_probe_route(gs, visible, 3, 1, route, &facing,
+        test_passage_position_check, &accepted, &first_direction));
+    assert(facing == DIR_NORTH && first_direction == DIR_EAST && !route[1][3]);
+    visible[1 * MAP_WIDTH + 3] = false;
+    assert(!captive_map_waypoint_probe_route(gs, visible, 3, 1, route, &facing,
+        test_passage_position_check, &accepted, &first_direction));
+    accepted = 0x0304u;
     gs->captive_runtime.return_clock.phase = 2u;
     visible[3 * MAP_WIDTH + 4] = true;
     assert(!captive_map_probe_route(gs, visible, route, &tx, &ty, &facing,

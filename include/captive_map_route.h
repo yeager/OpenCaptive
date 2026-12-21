@@ -61,4 +61,9 @@ bool captive_map_probe_route(const GameState *gs, const bool *visible,
     bool route[MAP_HEIGHT][MAP_WIDTH], int *target_x, int *target_y, Direction *facing,
     CaptiveMapPassageCheck check, void *context, int *first_direction);
 
+/* Approach a particular visible probe computer with a valid unused record. */
+bool captive_map_waypoint_probe_route(const GameState *gs, const bool *visible,
+    int x, int y, bool route[MAP_HEIGHT][MAP_WIDTH], Direction *facing,
+    CaptiveMapPassageCheck check, void *context, int *first_direction);
+
 #endif

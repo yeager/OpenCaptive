@@ -2900,6 +2900,19 @@ static bool captive_map_waypoint_passage_route(const GameState *gs, const bool *
     return found;
 }
 
+static bool captive_map_check_probe(const GameState *gs, uint16_t position, void *context);
+
+static bool captive_waypoint_probe_route(const GameState *gs, const bool *visible,
+    int x, int y, bool route[MAP_HEIGHT][MAP_WIDTH], Direction *facing, int *direction) {
+    static CaptiveDungeonBridge bridge;
+    if (!gs || x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
+        (visible && !visible[y * MAP_WIDTH + x]) ||
+        (gs->levels[0].cells[y][x].captive_code & 0x7fu) != 0x2eu ||
+        !captive_prepare_carving_bridge(gs, &bridge)) return false;
+    return captive_map_waypoint_probe_route(gs, visible, x, y, route, facing,
+                                            captive_map_check_probe, &bridge, direction);
+}
+
 static const char *captive_waypoint_step_hint(const GameState *gs, int direction) {
     static const char *steps[] = {"Waypoint: north.", "Waypoint: east.",
                                   "Waypoint: south.", "Waypoint: west."};
@@ -2928,7 +2941,7 @@ static const char *captive_waypoint_hint(const GameState *gs, const bool *visibl
         unsigned generation;
         int x, y, direction;
         Direction facing;
-        bool found, passage;
+        bool found, passage, probe;
     } cache;
     if (cache.state != gs || cache.visible != visible || cache.tick != gs->tick ||
         cache.generation != captive_map_guide_generation || cache.x != gs->party_x ||
@@ -2937,12 +2950,16 @@ static const char *captive_waypoint_hint(const GameState *gs, const bool *visibl
         int ax, ay;
         cache.direction = -1;
         cache.passage = false;
+        cache.probe = false;
         cache.found = captive_map_waypoint_route(gs, visible, captive_waypoint_x,
             captive_waypoint_y, route, &cache.direction);
         if (!cache.found) {
             cache.passage = captive_map_waypoint_passage_route(gs, visible, captive_waypoint_x,
                 captive_waypoint_y, route, &cache.facing, &cache.direction);
-            cache.found = cache.passage || captive_map_waypoint_approach_route(gs, visible,
+            if (!cache.passage)
+                cache.probe = captive_waypoint_probe_route(gs, visible, captive_waypoint_x,
+                    captive_waypoint_y, route, &cache.facing, &cache.direction);
+            cache.found = cache.passage || cache.probe || captive_map_waypoint_approach_route(gs, visible,
                 captive_waypoint_x, captive_waypoint_y, route, &cache.direction, &ax, &ay);
         }
         cache.state = gs; cache.visible = visible; cache.tick = gs->tick;
@@ -2956,6 +2973,8 @@ static const char *captive_waypoint_hint(const GameState *gs, const bool *visibl
         return captive_waypoint_step_hint(gs, cache.direction);
     if (cache.passage && cache.facing >= DIR_NORTH && cache.facing <= DIR_WEST)
         return gs->party_dir == cache.facing ? _("Enter to start passage.") : _(faces[cache.facing]);
+    if (cache.probe && cache.facing >= DIR_NORTH && cache.facing <= DIR_WEST)
+        return gs->party_dir == cache.facing ? _("Enter to use probe.") : _(faces[cache.facing]);
     return _("Waypoint reached or occupied. Open map.");
 }
 
@@ -3048,6 +3067,8 @@ static void captive_select_map_waypoint(const GameState *gs, Automap *map,
         int ax, ay;
         Direction facing;
         if (!captive_map_waypoint_passage_route(gs, reveal_map ? NULL : map->visited,
+                x, y, route, &facing, &direction) &&
+            !captive_waypoint_probe_route(gs, reveal_map ? NULL : map->visited,
                 x, y, route, &facing, &direction) &&
             !captive_map_waypoint_approach_route(gs, reveal_map ? NULL : map->visited,
                 x, y, route, &direction, &ax, &ay)) {
@@ -26874,6 +26895,7 @@ int main(int argc, char *argv[]) {
                         static bool approach_found;
                         static bool waypoint_approach;
                         static bool waypoint_passage;
+                        static bool waypoint_probe;
                         static bool return_prerequisite;
                         static int first_direction = -1;
                         static int passage_x = -1, passage_y = -1;
@@ -26903,6 +26925,7 @@ int main(int argc, char *argv[]) {
                             approach_found = false;
                             waypoint_approach = false;
                             waypoint_passage = false;
+                            waypoint_probe = false;
                             if (waypoint) {
                                 if (!route_found) {
                                     int ax, ay;
@@ -26910,10 +26933,14 @@ int main(int argc, char *argv[]) {
                                         &gs, visited, captive_waypoint_x, captive_waypoint_y,
                                         route, &passage_facing, &first_direction);
                                     if (!waypoint_passage)
+                                        waypoint_probe = captive_waypoint_probe_route(
+                                            &gs, visited, captive_waypoint_x, captive_waypoint_y,
+                                            route, &passage_facing, &first_direction);
+                                    if (!waypoint_passage && !waypoint_probe)
                                         waypoint_approach = captive_map_waypoint_approach_route(
                                             &gs, visited, captive_waypoint_x, captive_waypoint_y,
                                             route, &first_direction, &ax, &ay);
-                                    route_found = waypoint_passage || waypoint_approach;
+                                    route_found = waypoint_passage || waypoint_probe || waypoint_approach;
                                 }
                                 passage_x = captive_waypoint_x;
                                 passage_y = captive_waypoint_y;
@@ -26951,6 +26978,11 @@ int main(int argc, char *argv[]) {
                                      (const char *[]){_("Face north. Enter to start."),
                                          _("Face east. Enter to start."), _("Face south. Enter to start."),
                                          _("Face west. Enter to start.")}[passage_facing]) :
+                                waypoint_probe && first_direction < 0 ?
+                                    (gs.party_dir == passage_facing ? _("Enter to use probe.") :
+                                     (const char *[]){_("Face north. Enter to use."),
+                                         _("Face east. Enter to use."), _("Face south. Enter to use."),
+                                         _("Face west. Enter to use.")}[passage_facing]) :
                                 waypoint_approach && first_direction < 0 ? _("Waypoint occupied. Wait for clear path.") :
                                 waypoint_approach ? _("Approach occupied waypoint.") :
                                 first_direction < 0 ? _("Waypoint reached. Click to clear.") :
