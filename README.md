@@ -74,8 +74,9 @@ Press Escape during a native reveal to finish its animation immediately.
 From a dungeon, press Escape again to return to the dungeon.
 Saved reveals retain the locked map view. Loading rejects a checkpoint whose
 reveal view differs from its saved starting view.
-If the destination cannot be focused or all markers are already discovered,
-the probe stays in inventory and can be cancelled with Escape.
+If the destination cannot be selected for landing at maximum zoom, or all
+markers are already discovered, the probe stays in inventory. Escape cancels
+the selection.
 In native flight, press Escape or right-click to cancel and return to the
 holomap at the current ship position.
 In native navigation, use = or + to zoom in and - to zoom out. Press O to

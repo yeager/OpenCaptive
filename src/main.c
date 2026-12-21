@@ -5598,6 +5598,10 @@ static bool captive_native_drop_probe(GameState *gs, Holamap *map,
     if (!captive_navigation_commit_discovery(&destination_mask, type)) return false;
     holamap_set_discovery_mask(&candidate, destination_mask);
     candidate.focused_discovery = 0u;
+    /* A revealed destination must be selectable for flight. Check on a copy
+     * before consuming the probe, keeping the animation's current view. */
+    Holamap landing = candidate;
+    if (!holamap_focus_landing_route(&landing, point_index)) return false;
     /* CAPPO sets the discovery bit at E3D8 when the flight ends. */
     if (!game_state_begin_planet_probe(gs, droid, slot, &type)) return false;
     CaptiveNavigationPoint target = map->navigation_points.reserved;
@@ -16669,6 +16673,24 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Cancelled probe drag changed inventory (drag=%u reveal=%u droid=%d slot=%d)\n",
                             (unsigned)captive_probe_dragging, (unsigned)captive_native_reveal.active,
                             captive_probe_droid, captive_probe_slot);
+                    running = false; exit_status = 1; break;
+                }
+                /* An unselectable destination must not consume the probe. */
+                Holamap unavailable = captive_holamap;
+                uint8_t marker;
+                uint16_t index, encoded;
+                bool target_ok = captive_navigation_reveal_target(&unavailable.navigation_points,
+                    gs.captive_discovery_mask, &marker, &index, &encoded);
+                if (target_ok && index) {
+                    if (index <= CAPTIVE_NAVIGATION_POINT_A_COUNT)
+                        unavailable.navigation_points.set_a[index - 1u].x = INT16_MIN;
+                    else
+                        unavailable.navigation_points.set_b[index - CAPTIVE_NAVIGATION_POINT_A_COUNT - 1u].x = INT16_MIN;
+                } else if (target_ok) unavailable.navigation_points.reserved.x = INT16_MIN;
+                if (!target_ok || captive_native_drop_probe(&gs, &unavailable, 2u, 4u, 109, 110) ||
+                    captive_native_reveal.active || gs.droids[2].items[4] != ITEM_ID_PLANET_PROBE ||
+                    gs.captive_discovery_mask != captive_flow_saved_discovery) {
+                    fprintf(stderr, "Unselectable probe destination changed state\n");
                     running = false; exit_status = 1; break;
                 }
                 pushed = captive_flow_push_canvas_drag(&renderer, 160.5f, 182.5f,
