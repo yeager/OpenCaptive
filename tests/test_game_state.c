@@ -3994,7 +3994,7 @@ static void test_captive_map_route(void) {
     assert(!captive_map_passage_route(gs, visible, route, &tx, &ty, &facing, NULL, NULL, &first_direction));
     visible[3 * MAP_WIDTH + 4] = true;
     gs->captive_runtime.return_clock.phase = 1;
-    assert(!captive_map_passage_route(gs, visible, route, &tx, &ty, &facing, NULL, NULL, &first_direction));
+    assert(captive_map_passage_route(gs, visible, route, &tx, &ty, &facing, NULL, NULL, &first_direction));
     gs->captive_runtime.return_clock.phase = 4;
     gs->party_x = 4;
     assert(captive_map_passage_route(gs, visible, route, &tx, &ty, &facing, NULL, NULL, &first_direction));

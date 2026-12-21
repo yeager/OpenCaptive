@@ -2521,8 +2521,7 @@ static bool captive_carving_command_ahead(const GameState *gs) {
     uint16_t position;
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->mode != STATE_GAME || gs->paused ||
         !gs->captive_runtime_active || gs->captive_gm_cx != 0u ||
-        (gs->captive_runtime.return_clock.phase != 0u &&
-         gs->captive_runtime.return_clock.phase != 4u) || gs->num_levels != 1 ||
+        gs->num_levels != 1 ||
         gs->current_level != 0 || !captive_navigation_return_target(gs->party_x,
             gs->party_y, (unsigned)gs->party_dir, &position)) return false;
     return (gs->levels[0].cells[position >> 8u][position & 255u].captive_code & 0x7eu) == 0x28u;
@@ -2778,8 +2777,6 @@ static bool captive_native_start_carving(GameState *gs, int canvas_x, int canvas
     if (!gs || captive_live_session_active || gs->game_type != GAME_CAPTIVE ||
         gs->mode != STATE_GAME || gs->paused || !gs->captive_runtime_active ||
         gs->num_levels != 1 || gs->current_level != 0 || gs->captive_gm_cx != 0u ||
-        (gs->captive_runtime.return_clock.phase != 0u &&
-         gs->captive_runtime.return_clock.phase != 4u) ||
         gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST)
         return false;
     uint16_t position;
@@ -2872,8 +2869,6 @@ static bool captive_map_waypoint_passage_route(const GameState *gs, const bool *
         !gs->captive_runtime_active || x < 0 || x >= MAP_WIDTH ||
         y < 0 || y >= MAP_HEIGHT || gs->num_levels != 1 || gs->current_level != 0 ||
         gs->captive_gm_cx != 0u || !gs->captive_route_index ||
-        (gs->captive_runtime.return_clock.phase != 0u &&
-         gs->captive_runtime.return_clock.phase != 4u) ||
         (visible && !visible[y * MAP_WIDTH + x]) ||
         (gs->levels[0].cells[y][x].captive_code & 0x7eu) != 0x28u) return false;
     static CaptiveDungeonBridge bridge;
@@ -10213,7 +10208,7 @@ static bool captive_check_native_carving(const GameState *gs,
                 probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){4u, 196u};
                 if (!captive_carving_command_ahead(probe)) continue;
                 probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){1u, 100u};
-                if (captive_carving_command_ahead(probe)) continue;
+                if (!captive_carving_command_ahead(probe)) continue;
                 probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){4u, 196u};
                 probe->captive_runtime.camera_preview = true;
                 probe->captive_runtime.camera_preview_direction = (uint8_t)d;
@@ -10391,25 +10386,24 @@ static bool captive_check_native_carving(const GameState *gs,
                     CaptiveNavigationReturnClock clock = probe->captive_runtime.return_clock;
                     uint16_t position = probe->captive_runtime.return_position;
                     bool camera = probe->captive_runtime.camera_preview;
-                    for (uint16_t phase = 1u; phase <= 3u && ok; ++phase) {
+                    for (uint16_t phase = 1u; phase <= 4u && ok; ++phase) {
                         probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){phase, 17u};
-                        ok = !captive_native_start_carving(probe, 0x52, 0x5d) &&
-                            probe->captive_runtime.return_clock.phase == phase &&
-                            probe->captive_runtime.return_clock.countdown == 17u &&
+                        ok = captive_native_start_carving(probe, 0x52, 0x5d) &&
+                            probe->captive_runtime.return_clock.phase == 1u &&
+                            probe->captive_runtime.return_clock.countdown == 100u &&
                             probe->captive_runtime.return_position == position &&
-                            probe->captive_runtime.camera_preview == camera;
+                            !probe->captive_runtime.camera_preview;
+                        probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){phase, 17u};
                         SDL_Event retry = {0};
                         retry.type = SDL_EVENT_KEY_DOWN;
                         retry.key.key = SDLK_RETURN;
                         game_handle_input(probe, &retry, NULL);
-                        ok = ok && probe->captive_runtime.return_clock.phase == phase &&
-                            probe->captive_runtime.return_clock.countdown == 17u &&
+                        ok = ok && probe->captive_runtime.return_clock.phase == 1u &&
+                            probe->captive_runtime.return_clock.countdown == 100u &&
                             probe->captive_runtime.return_position == position;
-                        if (!ok) fprintf(stderr, "Passage retry phase %u changed clock to %u/%u\n",
-                            phase, probe->captive_runtime.return_clock.phase,
-                            probe->captive_runtime.return_clock.countdown);
                     }
                     probe->captive_runtime.return_clock = clock;
+                    probe->captive_runtime.camera_preview = camera;
                 }
                 for (unsigned tick = 0u; tick < 100u && ok; ++tick)
                     ok = captive_native_carving_tick(probe, entry_bridge, NULL);
@@ -16520,10 +16514,8 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 if (!event->key.repeat) captive_collect_current_item(gs);
                 return;
             }
-            /* An idle return edge cannot dispatch. Allow the passage command
-             * ahead to start its transition even when standing on that edge. */
-            if (gs->captive_runtime.return_clock.phase == 0u &&
-                captive_carving_command_ahead(gs)) {
+            /* A passage command takes precedence over the return edge. */
+            if (captive_carving_command_ahead(gs)) {
                 (void)captive_native_start_checked_carving(gs, 0x52, 0x5d,
                                                            &captive_dungeon_bridge);
                 return;
@@ -26971,7 +26963,7 @@ int main(int argc, char *argv[]) {
                                     route, &passage_x, &passage_y);
                             unsigned return_phase = gs.captive_runtime.return_clock.phase;
                             bool search_allowed = captive_map_guide == 2u
-                                ? gs.captive_gm_cx == 0u && (return_phase == 0u || return_phase == 4u)
+                                ? gs.captive_gm_cx == 0u
                                 : captive_map_guide == 3u && return_phase <= 1u;
                             if (!waypoint && search_allowed && !route_found && visited)
                                 frontier_found = captive_map_nearest_frontier(&gs, visited,

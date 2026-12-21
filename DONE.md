@@ -5618,9 +5618,10 @@ guidance panel. The boundary check covers the facing direction, panel bounds
 and precedence over opening the pause menu. Pending returns retain the pause
 action.
 
-Repeated passage commands now leave an active transition intact. The native
-carving check exercises keyboard retries in phases 1–3 and verifies the clock
-and target remain unchanged. A new command remains available in phases 0 and 4.
+Passage commands now restart the return animation in any return phase,
+matching the original command handler. The native carving check exercises
+fresh keyboard presses in phases 1–4 and verifies that held key repeats leave
+the clock intact.
 
 Native world updates now enforce the eight-tick limit even when a delayed
 frame arrives with a nearly full fractional tick. The clock test checks that

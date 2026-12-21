@@ -45,8 +45,7 @@ static bool map_route(const GameState *gs, const bool *visible,
     if (passage) {
         unsigned phase = gs->captive_runtime.return_clock.phase;
         if (!target_x || !target_y || !facing ||
-            (passage == 0x28u && (gs->captive_gm_cx != 0u ||
-                                  (phase != 0u && phase != 4u))) ||
+            (passage == 0x28u && gs->captive_gm_cx != 0u) ||
             (passage == 0x2eu && phase > 1u)) return false;
         if (waypoint && (waypoint[0] < 0 || waypoint[0] >= MAP_WIDTH ||
             waypoint[1] < 0 || waypoint[1] >= MAP_HEIGHT ||
