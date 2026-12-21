@@ -451,6 +451,11 @@ remain unverified. The name-derived values and initial Robotics and Brawling
 grades are applied and the connection is saved in native save version 13.
 Starting energy is decoded from the verified local CAPPO executable. Body,
 health and other component values still require mapping to the original records.
+The native flow check also exercises flight and generated landing entry for all
+11 discovery types, including the reserved destination with its required
+marked count. These checks use synthetic discovery masks and do not establish
+a continuous campaign playthrough.
+
 The campaign remains incomplete.
 
 To verify save discovery and Continue across two separate processes using an

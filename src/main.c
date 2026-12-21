@@ -13943,10 +13943,21 @@ static bool captive_check_discovered_landing(const GameState *loaded, uint8_t ty
             handoff.ax, handoff.bx, handoff.cx, handoff.dx)
         : game_state_new_captive_mission_at_landing(next, loaded->mission,
             handoff.ax, handoff.bx, handoff.cx, handoff.dx);
+    if (generated) {
+        next->captive_route_index = index;
+        generated = captive_capture_navigation_map(loaded, &view,
+            &next->captive_navigation_snapshot) && captive_native_setup_route_valid(next);
+    }
     bool ok = generated &&
         captive_native_prepare_dungeon_runtime(next, NULL) &&
         next->captive_runtime_active && next->captive_runtime.schedule.valid &&
         next->captive_discovery_mask == loaded->captive_discovery_mask;
+    if (ok) {
+        const MapCell *entry = &next->levels[0].cells[next->party_y][next->party_x];
+        ok = index ? (entry->captive_code & 0x7fu) == 0x2eu :
+            next->party_y == 0 && next->party_x == next->captive_return_target &&
+            entry->type == CELL_FLOOR;
+    }
     free(next);
     return ok;
 }
@@ -14059,6 +14070,20 @@ static bool captive_check_landing_password(const GameState *source, uint16_t ini
     }
     bool ok = true;
     Holamap saved_holamap = captive_holamap;
+    /* Exercise every discovery level, including the reserved destination,
+     * through the same flight and landing generation used after a password. */
+    if (initial_discovery == 1u) {
+        for (unsigned type = 1u; type <= 11u; ++type) {
+            *probe = *source;
+            probe->captive_discovery_mask = (uint16_t)((1u << type) - 1u);
+            if (type == 11u) probe->captive_marked_count = 10u;
+            if (!captive_check_discovered_landing(probe, (uint8_t)type)) {
+                fprintf(stderr, "Native discovery landing failed for type %u\n", type);
+                ok = false;
+            }
+        }
+        captive_holamap = saved_holamap;
+    }
     unsigned eligible = 0u, candidates = 0u, opened = 0u, reopened = 0u, accepted = 0u;
     CaptiveGmSpawnGroup groups[256];
     size_t group_count = 0u;
