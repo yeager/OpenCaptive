@@ -3090,6 +3090,36 @@ static int captive_waypoint_obstacle_at(const GameState *gs, const bool *visible
     return direction;
 }
 
+static bool captive_click_waypoint_obstacle(GameState *gs, Automap *map,
+    const bool *visible, float x, float y, ReplaySystem *recording) {
+    int facing = captive_waypoint_obstacle_at(gs, visible, x, y);
+    if (facing < 0 || facing >= 4) return false;
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    CaptiveMapStep step = captive_map_step(gs, facing);
+    SDL_Event control = {0};
+    control.type = SDL_EVENT_KEY_DOWN;
+    control.key.key = SDLK_D;
+    for (unsigned turns = 0u; gs->party_dir != (Direction)facing && turns < 4u; ++turns) {
+        if (recording) {
+            uint8_t action;
+            if (captive_replay_encode_key(control.key.key, &action))
+                replay_record_input(recording, gs->tick, action, 0u);
+        }
+        game_handle_input(gs, &control, map);
+    }
+    if (step == CAPTIVE_MAP_STEP_DOOR && gs->party_dir == (Direction)facing &&
+        game_state_can_enter_after_opening_door(gs, dx[facing], dy[facing])) {
+        control.key.key = SDLK_RETURN;
+        if (recording) {
+            uint8_t action;
+            if (captive_replay_encode_key(control.key.key, &action))
+                replay_record_input(recording, gs->tick, action, 0u);
+        }
+        game_handle_input(gs, &control, map);
+    }
+    return true;
+}
+
 /* Exercise the same hint gates on a disposable map without changing play. */
 static bool captive_check_waypoint_obstacle(const GameState *gs) {
     GameState *probe = malloc(sizeof(*probe));
@@ -3114,6 +3144,7 @@ static bool captive_check_waypoint_obstacle(const GameState *gs) {
     door->type = CELL_DOOR;
     door->gm_source_type = 0x22u;
     door->captive_code = 0x13u;
+    probe->party_dir = DIR_NORTH;
     captive_waypoint_x = 11;
     captive_waypoint_y = 10;
     captive_waypoint_session = captive_input_reset_generation;
@@ -3122,7 +3153,23 @@ static bool captive_check_waypoint_obstacle(const GameState *gs) {
     bool ok = obstacle == DIR_EAST &&
         captive_waypoint_obstacle_at(probe, NULL, 31, 190) < 0 &&
         captive_waypoint_click_key(probe, NULL, 100, 190) == SDLK_UNKNOWN &&
-        door->type == CELL_DOOR;
+        door->type == CELL_DOOR &&
+        captive_click_waypoint_obstacle(probe, NULL, NULL, 100, 190, NULL) &&
+        probe->party_dir == DIR_EAST && door->type == CELL_FLOOR &&
+        probe->party_x == 10 && probe->party_y == 10;
+    if (ok) {
+        door->type = CELL_IRIS_LOCKED_0;
+        door->captive_code = 0x4cu;
+        door->captive_iris_index = 1u;
+        door->gm_source_type = UINT16_MAX;
+        captive_step_records_init(&probe->captive_step_records);
+        probe->party_dir = DIR_NORTH;
+        ++captive_map_guide_generation;
+        ok = captive_waypoint_obstacle_at(probe, NULL, 100, 190) == DIR_EAST &&
+            captive_click_waypoint_obstacle(probe, NULL, NULL, 100, 190, NULL) &&
+            probe->party_dir == DIR_EAST && door->type == CELL_IRIS_LOCKED_0 &&
+            probe->party_x == 10 && probe->party_y == 10;
+    }
     if (!ok) fprintf(stderr, "Waypoint fixture: obstacle=%d step=%d power=%d sleep=%d "
         "notice=%d floor=%d movement=%d door=%d\n", obstacle,
         (int)captive_map_step(probe, DIR_EAST), game_state_captive_party_has_power(probe),
@@ -22816,7 +22863,7 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native waypoint obstacle hint failed\n");
                     running = false; exit_status = 1; break;
                 }
-                printf("Native waypoint obstacle hint verified\n");
+                printf("Native waypoint obstacle clicks verified\n");
                 printf("Native waypoint click verified\n");
                 int record = droid_ui_party_record(&gs, 0);
                 if (record < 0) {
@@ -24527,32 +24574,9 @@ int main(int argc, char *argv[]) {
                             captive_waypoint_obstacle_at(&gs,
                                 custom.reveal_map ? NULL : automap_state.visited,
                                 canvas_x, canvas_y) >= 0) {
-                            int facing = captive_waypoint_obstacle_at(&gs,
+                            (void)captive_click_waypoint_obstacle(&gs, &automap_state,
                                 custom.reveal_map ? NULL : automap_state.visited,
-                                canvas_x, canvas_y);
-                            static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
-                            CaptiveMapStep step = captive_map_step(&gs, facing);
-                            SDL_Event control = {0};
-                            control.type = SDL_EVENT_KEY_DOWN;
-                            control.key.key = SDLK_D;
-                            for (unsigned turns = 0u; gs.party_dir != (Direction)facing && turns < 4u; ++turns) {
-                                if (custom.replay_record) {
-                                    uint8_t action;
-                                    if (captive_replay_encode_key(control.key.key, &action))
-                                        replay_record_input(&replay, gs.tick, action, 0u);
-                                }
-                                game_handle_input(&gs, &control, &automap_state);
-                            }
-                            if (step == CAPTIVE_MAP_STEP_DOOR && gs.party_dir == (Direction)facing &&
-                                game_state_can_enter_after_opening_door(&gs, dx[facing], dy[facing])) {
-                                control.key.key = SDLK_RETURN;
-                                if (custom.replay_record) {
-                                    uint8_t action;
-                                    if (captive_replay_encode_key(control.key.key, &action))
-                                        replay_record_input(&replay, gs.tick, action, 0u);
-                                }
-                                game_handle_input(&gs, &control, &automap_state);
-                            }
+                                canvas_x, canvas_y, custom.replay_record ? &replay : NULL);
                         } else if (window_to_canvas(&renderer, event.button.x, event.button.y,
                                              &canvas_x, &canvas_y) &&
                             !runtime_popup.open && !captive_disk_dialog.open &&

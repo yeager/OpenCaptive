@@ -5761,4 +5761,4 @@ check exercises the find and browse controls.
 Clicking a waypoint hint at an openable door now faces and opens the door
 through the normal interaction path. At an iris the hint faces the panel
 so its individual controls remain available. The flow check covers the
-obstacle hint and its click bounds on a disposable map.
+obstacle hint, click bounds, door opening and iris-facing on a disposable map.

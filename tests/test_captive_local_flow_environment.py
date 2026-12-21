@@ -125,7 +125,7 @@ class FlowEnvironmentTests(unittest.TestCase):
                 "Native flight cancel button verified\n"
                 "Native holomap navigation controls visible\n"
                 "Native holomap status ORBIT click verified\n"
-                "Native waypoint obstacle hint verified\n"
+                "Native waypoint obstacle clicks verified\n"
                 "Native orbit browse and find clicks verified\n"
                 "Native holomap chip shortcut verified\n"
                 "Native chip cancellation and mouse reconnection verified\n"
