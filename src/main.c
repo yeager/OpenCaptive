@@ -6357,6 +6357,26 @@ static bool captive_new_landing_confirmation_active(const GameState *gs, uint16_
         SDL_GetTicks() < captive_new_landing_confirm_until;
 }
 
+/* A confirmation belongs to the current orbit interaction. Any intervening
+ * action cancels it, including focus loss and opening a modal view. */
+static void captive_cancel_landing_confirmation_on_event(
+    const OpenCaptiveRenderer *renderer, const SDL_Event *event) {
+    if (!captive_new_landing_confirm_until || !event) return;
+    if (event->type == SDL_EVENT_KEY_DOWN) {
+        SDL_Keycode key = event->key.key;
+        if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_KP_9) return;
+    } else if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+        float x, y;
+        if (renderer && event->button.button == SDL_BUTTON_LEFT &&
+            window_to_canvas(renderer, event->button.x, event->button.y, &x, &y) &&
+            x >= 32.0f && x < 176.0f && y >= 188.0f && y < CAPTIVE_ORIGINAL_HEIGHT)
+            return;
+    } else if (event->type != SDL_EVENT_MOUSE_WHEEL &&
+               event->type != SDL_EVENT_WINDOW_FOCUS_LOST &&
+               event->type != SDL_EVENT_WINDOW_MINIMIZED) return;
+    captive_new_landing_confirm_until = 0u;
+}
+
 static bool captive_native_request_land(GameState *gs, Automap *automap_state,
                                         CreatureList *creatures, PuzzleList *puzzles) {
     uint16_t index;
@@ -12583,6 +12603,25 @@ static bool captive_native_additional_route_check(
                         &relanded_actors, &relanded_puzzles) &&
                     memcmp(before_land, abandoned, sizeof(*before_land)) == 0 &&
                     captive_new_landing_confirmation_active(abandoned, index);
+                /* An unrelated action or lost focus must disarm replacement. */
+                SDL_Event interrupt = {0};
+                interrupt.type = SDL_EVENT_KEY_DOWN;
+                interrupt.key.key = SDLK_F5;
+                captive_cancel_landing_confirmation_on_event(NULL, &interrupt);
+                ok = ok && !captive_new_landing_confirmation_active(abandoned, index) &&
+                    !captive_native_request_land(abandoned, &relanded_map,
+                        &relanded_actors, &relanded_puzzles) &&
+                    captive_new_landing_confirmation_active(abandoned, index);
+                interrupt.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+                captive_cancel_landing_confirmation_on_event(NULL, &interrupt);
+                ok = ok && !captive_new_landing_confirmation_active(abandoned, index) &&
+                    !captive_native_request_land(abandoned, &relanded_map,
+                        &relanded_actors, &relanded_puzzles) &&
+                    memcmp(before_land, abandoned, sizeof(*before_land)) == 0;
+                interrupt.type = SDL_EVENT_KEY_DOWN;
+                interrupt.key.key = SDLK_RETURN;
+                captive_cancel_landing_confirmation_on_event(NULL, &interrupt);
+                ok = ok && captive_new_landing_confirmation_active(abandoned, index);
                 /* An expired confirmation must require another request. */
                 captive_new_landing_confirm_until = 0u;
                 ok = ok && !captive_native_request_land(abandoned, &relanded_map,
@@ -21235,6 +21274,7 @@ int main(int argc, char *argv[]) {
         }
         captive_droid_name_sync_input(renderer.window, &droid_ui, &gs, &droid_name_text_active);
         while (SDL_PollEvent(&event)) {
+            captive_cancel_landing_confirmation_on_event(&renderer, &event);
             /* Mouse interactions may change a door or iris directly, without
              * passing through game_handle_input or advancing the world tick. */
             if (gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME &&
@@ -25179,6 +25219,10 @@ int main(int argc, char *argv[]) {
                     CaptiveNavigationGmHandoff handoff;
                     CaptiveLandingStatus status = captive_native_landing_status(
                         &gs, &landing_index, &handoff);
+                    if (captive_new_landing_confirm_until &&
+                        (status != CAPTIVE_LAND_READY ||
+                         landing_index != captive_new_landing_confirm_route))
+                        captive_new_landing_confirm_until = 0u;
                     const char *label = status == CAPTIVE_LAND_READY ? _("KP9: LAND") :
                         status == CAPTIVE_LAND_RESERVED_LOCKED ? _("Special destination locked") :
                         status == CAPTIVE_LAND_SELECT_POINT ? _("L: FIND LANDING POINT") :

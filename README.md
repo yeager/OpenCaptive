@@ -91,6 +91,8 @@ markers are already discovered, the probe stays in inventory. Escape cancels
 the selection.
 In native flight, press Escape or right-click to cancel and return to the
 holomap at the current ship position.
+When retaining a dungeon in orbit, LAND requires a second action to replace
+it. Opening another control or losing window focus cancels that confirmation.
 In native navigation, use = or + to zoom in and - to zoom out. Press O to
 request orbit. In native orbit, press L
 to focus the selected route's landing point, then Enter to land. Keypad 9
