@@ -1,5 +1,9 @@
 # OpenCaptive — Completed work
 
+Tapping the dungeon waypoint hint now faces and operates a verified adjacent
+passage or probe computer. Floor items and power recovery retain priority.
+The password check covers the interaction direction and hint boundaries.
+
 The holomap status row now opens ORBIT or browses discovered routes by
 click or tap. The native flow checks the click bounds and departure.
 

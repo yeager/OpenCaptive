@@ -3073,6 +3073,30 @@ static SDL_Keycode captive_waypoint_click_key(const GameState *gs, const bool *v
     return keys[(direction + 4 - (int)gs->party_dir) % 4];
 }
 
+/* A selected passage or probe is operated from its adjacent cell. Keep this
+ * separate from walking hints so a tap cannot interact with a distant target. */
+static int captive_waypoint_interaction_at(const GameState *gs, const bool *visible,
+                                           float x, float y) {
+    if (!gs || gs->mode != STATE_GAME || gs->paused || gs->map_overlay ||
+        gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
+        x < 32 || x >= 176 || y < 180 || y >= 198 || captive_sleeping ||
+        SDL_GetTicks() < captive_save_notice_until || captive_floor_item_hint(gs) ||
+        captive_movement_hint(gs) || captive_waypoint_session != captive_input_reset_generation ||
+        captive_waypoint_x < 0 || captive_waypoint_x >= MAP_WIDTH ||
+        captive_waypoint_y < 0 || captive_waypoint_y >= MAP_HEIGHT) return -1;
+    int distance = abs(gs->party_x - captive_waypoint_x) + abs(gs->party_y - captive_waypoint_y);
+    if (distance != 1) return -1;
+    bool route[MAP_HEIGHT][MAP_WIDTH];
+    Direction facing;
+    int direction = -1;
+    if (!captive_map_waypoint_passage_route(gs, visible, captive_waypoint_x, captive_waypoint_y,
+                                           route, &facing, &direction) &&
+        !captive_waypoint_probe_route(gs, visible, captive_waypoint_x, captive_waypoint_y,
+                                      route, &facing, &direction)) return -1;
+    if (direction != -1 || facing < DIR_NORTH || facing > DIR_WEST) return -1;
+    return (int)facing;
+}
+
 /* An idle return clock cannot dispatch at the edge. Guide to a checked
  * passage first when one is already visible and reachable. */
 static bool captive_map_return_prerequisite_route(const GameState *gs, const bool *visible,
@@ -14928,6 +14952,7 @@ static bool captive_check_landing_password(const GameState *source, uint16_t ini
             if (!guard_offset || !guard_list) { free(guard_list); break; }
             probe->selected_droid = 0;
             probe->droids[0].hp_max = probe->droids[0].hp = 1;
+            probe->droids[0].energy_max = probe->droids[0].energy = 1;
             memset(probe->droids[0].items, 0, sizeof(probe->droids[0].items));
             probe->levels[0].cells[py][px].item_id = 0u;
             guard_list->num_creatures = 1;
@@ -14953,6 +14978,17 @@ static bool captive_check_landing_password(const GameState *source, uint16_t ini
             captive_clear_interaction_waypoint(pos);
             if (captive_waypoint_x != (x + 1) % MAP_WIDTH) break;
             captive_waypoint_x = x;
+            /* The displayed interaction can be tapped only from the verified
+             * adjacent cell, and must resolve to the same facing as Enter. */
+            probe->levels[0].cells[py][px].item_id = 0u;
+            uint64_t notice_until = captive_save_notice_until;
+            captive_save_notice_until = 0;
+            bool tap_ok = captive_waypoint_interaction_at(probe, NULL, 100.0f, 190.0f) == (int)d &&
+                captive_waypoint_interaction_at(probe, NULL, 31.0f, 190.0f) < 0 &&
+                captive_waypoint_interaction_at(probe, NULL, 100.0f, 198.0f) < 0;
+            captive_save_notice_until = notice_until;
+            probe->levels[0].cells[py][px].item_id = ITEM_ID_DROID_CHIP;
+            if (!tap_ok) continue;
             SDL_Event input = {0};
             input.type = SDL_EVENT_KEY_DOWN;
             input.key.key = SDLK_KP_8;
@@ -24292,6 +24328,33 @@ int main(int argc, char *argv[]) {
                             control.key.key = captive_waypoint_click_key(&gs,
                                 custom.reveal_map ? NULL : automap_state.visited,
                                 canvas_x, canvas_y);
+                            if (custom.replay_record) {
+                                uint8_t action;
+                                if (captive_replay_encode_key(control.key.key, &action))
+                                    replay_record_input(&replay, gs.tick, action, 0u);
+                            }
+                            game_handle_input(&gs, &control, &automap_state);
+                        } else if (window_to_canvas(&renderer, event.button.x, event.button.y,
+                                             &canvas_x, &canvas_y) &&
+                            !runtime_popup.open && !captive_disk_dialog.open &&
+                            captive_waypoint_interaction_at(&gs,
+                                custom.reveal_map ? NULL : automap_state.visited,
+                                canvas_x, canvas_y) >= 0) {
+                            int facing = captive_waypoint_interaction_at(&gs,
+                                custom.reveal_map ? NULL : automap_state.visited,
+                                canvas_x, canvas_y);
+                            SDL_Event control = {0};
+                            control.type = SDL_EVENT_KEY_DOWN;
+                            control.key.key = SDLK_D;
+                            for (unsigned turns = 0u; gs.party_dir != (Direction)facing && turns < 4u; ++turns) {
+                                if (custom.replay_record) {
+                                    uint8_t action;
+                                    if (captive_replay_encode_key(control.key.key, &action))
+                                        replay_record_input(&replay, gs.tick, action, 0u);
+                                }
+                                game_handle_input(&gs, &control, &automap_state);
+                            }
+                            control.key.key = SDLK_RETURN;
                             if (custom.replay_record) {
                                 uint8_t action;
                                 if (captive_replay_encode_key(control.key.key, &action))
