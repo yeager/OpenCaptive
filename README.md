@@ -419,6 +419,9 @@ crossed after their passage animation. It names the direction when the next
 step requires opening an iris. For an openable door, the guide tells you
 which direction to face before pressing Enter. Selected map waypoints use
 the same hints. The guide leaves the panel state unchanged.
+After selecting the passage or probe guide with R on the dungeon map,
+close the map to see its next step in first person. Reopen the map and
+press R to change or hide the guide.
 Click a verified return passage on the dungeon map to guide the party to
 an adjacent cell. Face the passage and press Enter to start its transition.
 The probe computer guide follows explored cells to a reachable, unused

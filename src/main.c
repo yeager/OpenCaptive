@@ -2992,6 +2992,45 @@ static bool captive_map_verified_probe_route(const GameState *gs, const bool *vi
                                     captive_map_check_probe, &guide_bridge, first_direction);
 }
 
+/* Keep the selected passage or probe guide visible after closing the map. */
+static const char *captive_native_guide_hint(const GameState *gs, const bool *visible) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
+        gs->mode != STATE_GAME || gs->paused || gs->map_overlay ||
+        (captive_map_guide != 2u && captive_map_guide != 3u)) return NULL;
+    static struct {
+        const GameState *state;
+        const bool *visible;
+        uint32_t tick;
+        unsigned generation, guide;
+        int x, y, direction;
+        Direction facing;
+        bool found;
+    } cache;
+    if (cache.state != gs || cache.visible != visible || cache.guide != captive_map_guide ||
+        cache.generation != captive_map_guide_generation || cache.x != gs->party_x ||
+        cache.y != gs->party_y || (uint32_t)(gs->tick - cache.tick) >= 8u) {
+        bool route[MAP_HEIGHT][MAP_WIDTH];
+        int x, y;
+        cache.direction = -1;
+        cache.found = captive_map_guide == 2u
+            ? captive_map_verified_passage_route(gs, visible, route, &x, &y,
+                                                 &cache.facing, &cache.direction)
+            : captive_map_verified_probe_route(gs, visible, route, &x, &y,
+                                               &cache.facing, &cache.direction);
+        cache.state = gs; cache.visible = visible; cache.tick = gs->tick;
+        cache.generation = captive_map_guide_generation; cache.guide = captive_map_guide;
+        cache.x = gs->party_x; cache.y = gs->party_y;
+    }
+    if (!cache.found) return NULL;
+    if (cache.direction >= 0 && cache.direction < 4)
+        return captive_waypoint_step_hint(gs, cache.direction);
+    static const char *faces[] = {"Face north. Enter to start.", "Face east. Enter to start.",
+                                  "Face south. Enter to start.", "Face west. Enter to start."};
+    if (cache.facing < DIR_NORTH || cache.facing > DIR_WEST) return NULL;
+    if (gs->party_dir != cache.facing) return _(faces[cache.facing]);
+    return captive_map_guide == 2u ? _("Enter to start passage.") : _("Enter to use probe.");
+}
+
 /* A map click selects guidance only. Walking still uses normal input. */
 static void captive_select_map_waypoint(const GameState *gs, Automap *map,
     bool reveal_map, int x, int y) {
@@ -16333,7 +16372,8 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
         case SDLK_M:
             if (gs->game_type == GAME_CAPTIVE && event->key.repeat) return;
             gs->map_overlay = !gs->map_overlay;
-            captive_map_guide = false;
+            /* Keep the chosen guide available after closing the map. */
+            if (gs->game_type != GAME_CAPTIVE) captive_map_guide = 0u;
             ++captive_map_guide_generation;
             return;
         case SDLK_I:
@@ -21815,6 +21855,18 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native map route guide toggle failed\n");
                     running = false; exit_status = 1; break;
                 }
+                game_handle_input(&gs, &guide_key, &automap_state);
+                unsigned selected_guide = captive_map_guide;
+                game_handle_input(&gs, &map_key, &automap_state);
+                bool guide_closed = !gs.map_overlay && captive_map_guide == selected_guide;
+                game_handle_input(&gs, &map_key, &automap_state);
+                bool guide_reopened = gs.map_overlay && captive_map_guide == selected_guide;
+                captive_map_guide = old_guide;
+                ++captive_map_guide_generation;
+                if (!guide_closed || !guide_reopened) {
+                    fprintf(stderr, "Native map guide continuity failed\n");
+                    running = false; exit_status = 1; break;
+                }
                 if (gs.map_overlay != original_overlay)
                     game_handle_input(&gs, &map_key, &automap_state);
                 SDL_Event sleep_key = {0};
@@ -26986,6 +27038,7 @@ int main(int argc, char *argv[]) {
             if (!hint) hint = captive_movement_hint(&gs);
             if (!hint) hint = captive_waypoint_hint(&gs, custom.reveal_map ? NULL : automap_state.visited);
             if (!hint) hint = captive_passage_hint_impl(&gs, &creatures, true);
+            if (!hint) hint = captive_native_guide_hint(&gs, custom.reveal_map ? NULL : automap_state.visited);
             if (hint)
                 captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
                                             hint, 0xFFFFFF44u);
