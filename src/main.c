@@ -12003,9 +12003,9 @@ static bool captive_check_native_step(GameState *walk, int dx, int dy,
 }
 
 /* Replan a diagnostic walk when a moving actor occupies the next cell. */
-static bool captive_check_replan_impl(const GameState *walk, const CreatureList *actors,
+static bool captive_check_replan_avoiding(const GameState *walk, const CreatureList *actors,
     int goal, int path[MAP_WIDTH * MAP_HEIGHT], unsigned *length, bool allow_openings,
-    bool plan_for_moving_groups) {
+    bool plan_for_moving_groups, const bool *excluded) {
     if (!walk || !path || !length || walk->current_level < 0 ||
         walk->current_level >= walk->num_levels || walk->current_level >= MAX_LEVELS ||
         walk->party_x < 0 || walk->party_x >= MAP_WIDTH ||
@@ -12077,6 +12077,7 @@ static bool captive_check_replan_impl(const GameState *walk, const CreatureList 
         for (unsigned d = 0u; d < 4u; ++d) {
             int x = probe->party_x + dx[d], y = probe->party_y + dy[d];
             if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
+            if (excluded && excluded[y * MAP_WIDTH + x]) continue;
             bool native = probe->captive_runtime_active != 0u;
             if (captive_audit_cell_blocked(probe, actors, x, y)) continue;
             if (!game_state_can_move_party(probe, dx[d], dy[d]) &&
@@ -12086,6 +12087,7 @@ static bool captive_check_replan_impl(const GameState *walk, const CreatureList 
             int ex, ey;
             game_state_captive_step_endpoint(probe, x, y, &ex, &ey);
             int next = ey * MAP_WIDTH + ex;
+            if (excluded && next != start && excluded[next]) continue;
             if (parent[next] >= 0 || (!native && combat_cell_occupied(actors, 0, ex, ey))) continue;
             parent[next] = pos;
             via[next] = y * MAP_WIDTH + x;
@@ -12098,6 +12100,13 @@ static bool captive_check_replan_impl(const GameState *walk, const CreatureList 
         for (int pos = goal; pos != start; pos = parent[pos]) path[(*length)++] = via[pos];
     free(probe);
     return found;
+}
+
+static bool captive_check_replan_impl(const GameState *walk, const CreatureList *actors,
+    int goal, int path[MAP_WIDTH * MAP_HEIGHT], unsigned *length, bool allow_openings,
+    bool plan_for_moving_groups) {
+    return captive_check_replan_avoiding(walk, actors, goal, path, length, allow_openings,
+                                       plan_for_moving_groups, NULL);
 }
 
 static bool captive_check_replan(const GameState *walk, const CreatureList *actors,
@@ -12226,6 +12235,32 @@ static bool captive_check_replan_origin_marker(void) {
         gs->captive_runtime.links[0] = 2u;
         ok = ok && disconnected && !captive_return_component_unreachable(gs, NULL) &&
             gs->levels[0].cells[1][5].captive_code == 0x3au;
+    }
+    if (ok) {
+        /* An interrupted direct approach must leave a longer live detour
+         * available to the next audit attempt. */
+        for (int y = 0; y < MAP_HEIGHT; ++y)
+            for (int x = 0; x < MAP_WIDTH; ++x) {
+                MapCell *cell = &gs->levels[0].cells[y][x];
+                cell->type = CELL_WALL;
+                cell->captive_code = 0x3au;
+                cell->gm_source_type = 0u;
+                cell->flags = 0u;
+            }
+        for (int y = 1; y <= 2; ++y)
+            for (int x = 1; x <= 3; ++x) {
+                gs->levels[0].cells[y][x].type = CELL_FLOOR;
+                gs->levels[0].cells[y][x].captive_code = 0x20u;
+            }
+        gs->party_x = gs->party_y = 1;
+        gs->captive_runtime.party_marker_underlay = false;
+        gs->levels[0].cells[1][1].flags = 0x80u;
+        bool excluded[MAP_WIDTH * MAP_HEIGHT] = {false};
+        excluded[MAP_WIDTH + 2] = true;
+        ok = captive_check_replan_avoiding(gs, NULL, MAP_WIDTH + 3, path, &length,
+                                           false, false, excluded) && length == 4u;
+        for (unsigned i = 0u; ok && i < length; ++i)
+            if (excluded[path[i]]) ok = false;
     }
     free(gs);
     return ok;
@@ -12491,10 +12526,9 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
     if (getenv("OPEN_CAPTIVE_VERIFY_RETURN_WALK") && !return_probe) return false;
     if (return_probe) *return_probe = *gs;
     for (int candidate = 0; candidate < MAP_WIDTH * MAP_HEIGHT; ++candidate) {
-        bool reachable = captive_check_replan(gs, actors, candidate, path, &length, true);
+        bool reachable = captive_check_replan_avoiding(gs, actors, candidate, path, &length, true, false, excluded);
         for (unsigned j = 0u; reachable && j < length; ++j)
-            if (path[j] == gs->captive_setup_y * MAP_WIDTH + gs->captive_setup_x ||
-                (excluded && excluded[path[j]]))
+            if (path[j] == gs->captive_setup_y * MAP_WIDTH + gs->captive_setup_x)
                 reachable = false;
         if (reachable && length > max_reachable) max_reachable = length;
         if (excluded && excluded[candidate]) reachable = false;
@@ -12620,7 +12654,7 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
         return false;
     }
     int interrupted_cell = -1;
-    bool ok = captive_check_replan(walk, moving, goal, path, &length, true);
+    bool ok = captive_check_replan_avoiding(walk, moving, goal, path, &length, true, false, excluded);
     while (walk->party_y * MAP_WIDTH + walk->party_x != goal && attempts++ < 128u) {
         if (!ok) break;
         int next = length ? path[length - 1u] : -1;
@@ -12630,7 +12664,7 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
              !game_state_can_enter_after_opening_door(walk, nx - walk->party_x, ny - walk->party_y) &&
              !captive_iris_can_open_for_step(walk, nx - walk->party_x, ny - walk->party_y)) ||
             captive_audit_cell_blocked(walk, moving, nx, ny)) {
-            bool available = captive_check_replan(walk, moving, goal, path, &length, true) && length;
+            bool available = captive_check_replan_avoiding(walk, moving, goal, path, &length, true, false, excluded) && length;
             /* A moving occupant can temporarily seal the only approach. */
             while (!available && wait_ticks < 256u) {
                 if (!captive_replay_setup_wait(walk, bridge, moving, 1u)) {
@@ -12643,7 +12677,7 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
                                                                     gs->captive_route_index);
                             if (!ok) break;
                         }
-                        available = captive_check_replan(walk, moving, goal, path, &length, true) && length;
+                        available = captive_check_replan_avoiding(walk, moving, goal, path, &length, true, false, excluded) && length;
                         break;
                     }
                     ++steps; ++recoveries;
@@ -12653,11 +12687,11 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
                         if (!ok) break;
                         ++step_saves;
                     }
-                    available = captive_check_replan(walk, moving, goal, path, &length, true) && length;
+                    available = captive_check_replan_avoiding(walk, moving, goal, path, &length, true, false, excluded) && length;
                     break;
                 }
                 ++wait_ticks;
-                available = captive_check_replan(walk, moving, goal, path, &length, true) && length;
+                available = captive_check_replan_avoiding(walk, moving, goal, path, &length, true, false, excluded) && length;
             }
             if (!ok || (!available && walk->party_y * MAP_WIDTH + walk->party_x != goal)) {
                 /* Retrying only the destination can select the same blocked
@@ -12724,7 +12758,7 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
                     if (!ok) break;
                     ++step_saves;
                 }
-                ok = captive_check_replan(walk, moving, goal, path, &length, true);
+                ok = captive_check_replan_avoiding(walk, moving, goal, path, &length, true, false, excluded);
                 continue;
             }
 
@@ -12737,7 +12771,7 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
                     ok = false;
                     break;
                 }
-                ok = captive_check_replan(walk, moving, goal, path, &length, true);
+                ok = captive_check_replan_avoiding(walk, moving, goal, path, &length, true, false, excluded);
                 continue;
             }
 
@@ -12772,7 +12806,7 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
                 ok = false;
                 break;
             }
-            ok = captive_check_replan(walk, moving, goal, path, &length, true);
+            ok = captive_check_replan_avoiding(walk, moving, goal, path, &length, true, false, excluded);
             if (!ok) break;
         }
         if (every_step_save) {

@@ -3829,6 +3829,13 @@ became marked during a movement cooldown, so subsequent waypoint attempts
 avoid that approach. Seed 9 routes 17 and 136 passed live interior movement
 and per-step save/load after this change. The sealed starts remain unresolved.
 
+The audit now searches for alternate paths around interrupted cells instead
+of rejecting a destination when its shortest path crosses one. A small
+native fixture checks the detour. The repeated seeds 8 through 15 sweep
+verified 72 continuous interiors with per-step saves. Eight starts remained
+sealed and 1,120 routes had no landing marker. Natural reentry is still a
+separate unverified requirement.
+
 ### Native dungeon controls
 
 W/S and Up/Down move forward and backward. Left/Right and Q/E
