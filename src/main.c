@@ -6698,7 +6698,7 @@ static bool captive_check_phase_three_edge(const GameState *gs,
 static bool captive_check_interior_walk(const GameState *gs, const CreatureList *actors,
                                        const PuzzleList *level_puzzles,
                                        GameState *end, CreatureList *end_actors,
-                                       const bool *excluded, int *chosen_goal);
+                                       bool *excluded, int *chosen_goal);
 
 /* Report potential selector matches without assuming the live status of
  * individual droid records. This is diagnostic information only. */
@@ -10279,7 +10279,7 @@ static bool captive_audit_recover_adjustment(GameState *walk, CreatureList *acto
  * bridge. Select a reachable waypoint without changing the map or party. */
 static bool captive_check_interior_walk_impl(const GameState *gs, const CreatureList *actors,
     const PuzzleList *level_puzzles, GameState *end, CreatureList *end_actors, bool allow_wait,
-    const bool *excluded, int *chosen_goal) {
+    bool *excluded, int *chosen_goal) {
     if (!gs || !actors || !level_puzzles) return false;
     if (getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT"))
         fprintf(stderr, "Interior start (%d,%d) code=%u flags=%u underlay=%u return_x=%u facing=%u\n",
@@ -10303,7 +10303,8 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
     for (int candidate = 0; candidate < MAP_WIDTH * MAP_HEIGHT; ++candidate) {
         bool reachable = captive_check_replan(gs, actors, candidate, path, &length, true);
         for (unsigned j = 0u; reachable && j < length; ++j)
-            if (path[j] == gs->captive_setup_y * MAP_WIDTH + gs->captive_setup_x)
+            if (path[j] == gs->captive_setup_y * MAP_WIDTH + gs->captive_setup_x ||
+                (excluded && excluded[path[j]]))
                 reachable = false;
         if (reachable && length > max_reachable) max_reachable = length;
         if (excluded && excluded[candidate]) reachable = false;
@@ -10456,6 +10457,11 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
                 available = captive_check_replan(walk, moving, goal, path, &length, true) && length;
             }
             if (!ok || (!available && walk->party_y * MAP_WIDTH + walk->party_x != goal)) {
+                /* Retrying only the destination can select the same blocked
+                 * approach repeatedly. Exclude the failed cell from later
+                 * candidate paths as well as excluding failed goals. */
+                if (ok && excluded && nx >= 0 && nx < MAP_WIDTH && ny >= 0 && ny < MAP_HEIGHT)
+                    excluded[ny * MAP_WIDTH + nx] = true;
                 /* The chosen waypoint can become unreachable as groups move.
                  * Preserve a sustained live walk when its current checkpoint
                  * has a route to the return edge. The return walk still has
@@ -10606,7 +10612,7 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
 
 static bool captive_check_interior_walk(const GameState *gs, const CreatureList *actors,
     const PuzzleList *level_puzzles, GameState *end, CreatureList *end_actors,
-    const bool *excluded, int *chosen_goal) {
+    bool *excluded, int *chosen_goal) {
     return captive_check_interior_walk_impl(gs, actors, level_puzzles, end, end_actors, true,
                                            excluded, chosen_goal);
 }
