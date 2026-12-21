@@ -481,6 +481,25 @@ int main(void) {
            restored_game.mode == STATE_ORBIT &&
            restored_game.captive_saved_orbit_valid &&
            restored_game.captive_saved_orbit.route_index == 42u);
+    /* Navigate both ways through existing slots, including the quick save. */
+    event = key_event(SDLK_F6);
+    event.key.mod = SDL_KMOD_SHIFT;
+    assert(start_menu_handle_event(&menu, &event) == MENU_RESULT_NONE);
+    assert(menu.captive_save_slot == 5);
+    assert(start_menu_handle_event(&menu, &event) == MENU_RESULT_NONE);
+    assert(menu.captive_save_slot == 2);
+    assert(start_menu_handle_event(&menu, &event) == MENU_RESULT_NONE);
+    assert(menu.captive_save_slot == -1);
+    assert(start_menu_handle_event(&menu, &event) == MENU_RESULT_NONE);
+    assert(menu.captive_save_slot == 9);
+    event.key.mod = 0;
+    assert(start_menu_handle_event(&menu, &event) == MENU_RESULT_NONE);
+    assert(menu.captive_save_slot == -1);
+    event.key.repeat = true;
+    assert(start_menu_handle_event(&menu, &event) == MENU_RESULT_NONE);
+    assert(menu.captive_save_slot == -1);
+    start_menu_check_saves(&menu);
+    assert(menu.captive_save_slot == 9);
     /* A structurally readable checkpoint rejected by the runtime must
        fall back to another save, just like a truncated file. */
     loaded_slot = -2;

@@ -665,10 +665,10 @@ void start_menu_check_saves(StartMenu *menu) {
 
 /* Cycle through valid saves on demand. The normal scan still selects the
  * newest save when entering the menu. */
-static void start_menu_cycle_captive_save(StartMenu *menu) {
+static void start_menu_cycle_captive_save(StartMenu *menu, int direction) {
     if (!menu || !menu->captive_save_exists) return;
     for (int step = 1; step <= 10; ++step) {
-        int slot = (menu->captive_save_slot + 1 + step) % 11 - 1;
+        int slot = (menu->captive_save_slot + 1 + direction * step + 11) % 11 - 1;
         char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
         if (slot < 0) snprintf(leaf, sizeof(leaf), "opencaptive.sav");
         else snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", slot);
@@ -938,7 +938,7 @@ MenuResult start_menu_handle_click(StartMenu *menu, float x, float y) {
     int continue_y = start_menu_logo_height(menu, MENU_WIDTH) + 366;
     if (menu->captive_save_exists && x >= card_left + 4 && x < card_left + 58 &&
         y >= continue_y && y < continue_y + 24) {
-        start_menu_cycle_captive_save(menu);
+        start_menu_cycle_captive_save(menu, 1);
         return MENU_RESULT_NONE;
     }
 
@@ -1187,7 +1187,8 @@ MenuResult start_menu_handle_event(StartMenu *menu, const SDL_Event *event) {
 
     switch (event->key.key) {
         case SDLK_F6:
-            if (!event->key.repeat) start_menu_cycle_captive_save(menu);
+            if (!event->key.repeat)
+                start_menu_cycle_captive_save(menu, (event->key.mod & SDL_KMOD_SHIFT) ? -1 : 1);
             break;
         case SDLK_UP:
             if (menu->selected_item == 8) menu->selected_item = 6;
@@ -1406,7 +1407,7 @@ static void render_controls(StartMenu *menu, uint32_t *pixels, int width, int he
     ttf_text(pixels, width, height, lx, y, _("SYSTEM"), body, 0xFFCCCCCC); y += 30;
     ttf_text(pixels, width, height, lx, y, "F5 / F9", small, 0xFF88AACC);
     ttf_text(pixels, width, height, rx, y, _("Save / Load game"), small, 0xFFAAAACC); y += 20;
-    ttf_text(pixels, width, height, lx, y, "F6", small, 0xFF88AACC);
+    ttf_text(pixels, width, height, lx, y, "F6 / Shift+F6", small, 0xFF88AACC);
     ttf_text(pixels, width, height, rx, y, _("Cycle save slots"), small, 0xFFAAAACC); y += 20;
     ttf_text(pixels, width, height, lx, y, "M / Shift+M", small, 0xFF88AACC);
     ttf_text(pixels, width, height, rx, y, _("Minimap / City map"), small, 0xFFAAAACC); y += 20;

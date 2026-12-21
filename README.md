@@ -353,7 +353,7 @@ In Liberation, Left and Right turn the party.
 |-----|--------|
 | F5 | Save game (also exports `.ocsv` when cross-save export is enabled) |
 | F9 | Load game |
-| F6 | Cycle save slots |
+| F6 / Shift+F6 | Cycle save slots forward / backward |
 | M | Toggle dungeon map overlay |
 | R (on dungeon map) | Cycle route, passage and hidden guides |
 | Z | Toggle native dungeon sleep. The dungeon map also has a Sleep button. |
