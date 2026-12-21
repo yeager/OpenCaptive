@@ -249,14 +249,16 @@ bool captive_map_nearest_frontier(const GameState *gs, const bool *visible,
 
 bool captive_map_passage_route(const GameState *gs, const bool *visible,
     bool route[MAP_HEIGHT][MAP_WIDTH], int *target_x, int *target_y, Direction *facing,
-    CaptiveMapPassageCheck check, void *context) {
-    return map_route(gs, visible, route, 0x28u, false, false, target_x, target_y, facing, check, context, NULL, NULL);
+    CaptiveMapPassageCheck check, void *context, int *first_direction) {
+    if (first_direction) *first_direction = -1;
+    return map_route(gs, visible, route, 0x28u, false, false, target_x, target_y, facing, check, context, first_direction, NULL);
 }
 
 bool captive_map_probe_route(const GameState *gs, const bool *visible,
     bool route[MAP_HEIGHT][MAP_WIDTH], int *target_x, int *target_y, Direction *facing,
-    CaptiveMapPassageCheck check, void *context) {
+    CaptiveMapPassageCheck check, void *context, int *first_direction) {
+    if (first_direction) *first_direction = -1;
     if (!check) return false;
     return map_route(gs, visible, route, 0x2eu, false, false, target_x, target_y, facing,
-                     check, context, NULL, NULL);
+                     check, context, first_direction, NULL);
 }

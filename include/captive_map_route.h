@@ -53,12 +53,12 @@ typedef bool (*CaptiveMapPassageCheck)(const GameState *gs, uint16_t position, v
  * check can reject commands whose current transition cannot finish. */
 bool captive_map_passage_route(const GameState *gs, const bool *visible,
     bool route[MAP_HEIGHT][MAP_WIDTH], int *target_x, int *target_y, Direction *facing,
-    CaptiveMapPassageCheck check, void *context);
+    CaptiveMapPassageCheck check, void *context, int *first_direction);
 
 /* Find a visible probe computer from an adjacent reachable cell. The check
  * validates its unused generated record before it can become a target. */
 bool captive_map_probe_route(const GameState *gs, const bool *visible,
     bool route[MAP_HEIGHT][MAP_WIDTH], int *target_x, int *target_y, Direction *facing,
-    CaptiveMapPassageCheck check, void *context);
+    CaptiveMapPassageCheck check, void *context, int *first_direction);
 
 #endif

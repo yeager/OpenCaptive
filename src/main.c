@@ -2747,13 +2747,13 @@ static bool captive_prepare_carving_bridge(const GameState *gs, CaptiveDungeonBr
 }
 
 static bool captive_map_verified_passage_route(const GameState *gs, const bool *visible,
-    bool route[MAP_HEIGHT][MAP_WIDTH], int *x, int *y, Direction *facing) {
+    bool route[MAP_HEIGHT][MAP_WIDTH], int *x, int *y, Direction *facing, int *first_direction) {
     /* Keep a separate workspace so checking a guide never changes the
      * running dungeon bridge or its pending scan. */
     static CaptiveDungeonBridge guide_bridge;
     if (!captive_prepare_carving_bridge(gs, &guide_bridge)) return false;
     return captive_map_passage_route(gs, visible, route, x, y, facing,
-                                      captive_map_check_passage, &guide_bridge);
+                                      captive_map_check_passage, &guide_bridge, first_direction);
 }
 
 static bool captive_map_check_probe(const GameState *gs, uint16_t position, void *context) {
@@ -2770,11 +2770,11 @@ static bool captive_map_check_probe(const GameState *gs, uint16_t position, void
 }
 
 static bool captive_map_verified_probe_route(const GameState *gs, const bool *visible,
-    bool route[MAP_HEIGHT][MAP_WIDTH], int *x, int *y, Direction *facing) {
+    bool route[MAP_HEIGHT][MAP_WIDTH], int *x, int *y, Direction *facing, int *first_direction) {
     static CaptiveDungeonBridge guide_bridge;
     if (!captive_prepare_carving_bridge(gs, &guide_bridge)) return false;
     return captive_map_probe_route(gs, visible, route, x, y, facing,
-                                    captive_map_check_probe, &guide_bridge);
+                                    captive_map_check_probe, &guide_bridge, first_direction);
 }
 
 /* A map click selects guidance only. Walking still uses normal input. */
@@ -9421,7 +9421,7 @@ static bool captive_check_native_carving(const GameState *gs,
                             unsigned passage_y = probe->captive_runtime.return_position >> 8u;
                             visible[passage_y * MAP_WIDTH + passage_x] = true;
                             ok = captive_map_verified_passage_route(played, visible, trail,
-                                &guide_x, &guide_y, &guide_facing) &&
+                                &guide_x, &guide_y, &guide_facing, NULL) &&
                                 guide_x == (int)passage_x && guide_y == (int)passage_y &&
                                 guide_facing == probe->party_dir &&
                                 played->captive_runtime.return_clock.phase == 4u;
@@ -25302,10 +25302,10 @@ int main(int argc, char *argv[]) {
                                     captive_waypoint_y, route, &first_direction)
                                 : captive_map_guide == 3u
                                 ? captive_map_verified_probe_route(&gs, visited, route,
-                                    &passage_x, &passage_y, &passage_facing)
+                                    &passage_x, &passage_y, &passage_facing, &first_direction)
                                 : captive_map_guide == 2u
                                 ? captive_map_verified_passage_route(&gs, visited, route,
-                                    &passage_x, &passage_y, &passage_facing)
+                                    &passage_x, &passage_y, &passage_facing, &first_direction)
                                 : captive_map_route_step(&gs, visited, route, &first_direction);
                             frontier_found = false;
                             approach_found = false;
@@ -25394,7 +25394,15 @@ int main(int argc, char *argv[]) {
                                 guide_text = _(directions[passage_facing]);
                             }
                         }
-                        if ((waypoint || captive_map_guide == 1u) && route_found &&
+                        if (!waypoint && captive_map_guide >= 2u && route_found &&
+                            first_direction >= 0 && first_direction < 4) {
+                            static const char *steps[] = {
+                                "Next: north. R: change guide.", "Next: east. R: change guide.",
+                                "Next: south. R: change guide.", "Next: west. R: change guide."
+                            };
+                            guide_text = _(steps[first_direction]);
+                        }
+                        if (route_found &&
                             first_direction >= 0 && first_direction < 4) {
                             static const char *door_steps[] = {
                                 "Face north. Enter: door.", "Face east. Enter: door.",

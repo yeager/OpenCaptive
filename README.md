@@ -385,6 +385,9 @@ which direction to face before pressing Enter. Selected map waypoints use
 the same hints. The guide leaves the panel state unchanged.
 The probe computer guide follows explored cells to a reachable, unused
 computer record. Face the indicated direction and press Enter to interact.
+While walking toward a passage or probe, the guide shows the next direction
+and any required door or iris interaction. Once adjacent, it shows the
+direction to face for the interaction.
 When no passage or probe computer is known, the corresponding guide highlights
 a nearby reachable cell that can reveal more of the map. Follow the trail and
 the guide will switch to a verified target when one becomes visible.
