@@ -2366,6 +2366,41 @@ static bool captive_return_component_unreachable(const GameState *gs, bool *inac
     return !edge;
 }
 
+typedef struct {
+    const GameState *state;
+    uint32_t tick;
+    unsigned generation, phase;
+    int x, y;
+    unsigned target, dirty, special;
+    bool powered, unreachable, inactive;
+} CaptiveReturnGuideCache;
+
+static bool captive_return_component_cached(const GameState *gs,
+    CaptiveReturnGuideCache *cache, bool *inactive) {
+    if (cache->state != gs || cache->tick != gs->tick ||
+        cache->generation != captive_map_guide_generation ||
+        cache->x != gs->party_x || cache->y != gs->party_y ||
+        cache->target != gs->captive_return_target ||
+        cache->dirty != gs->captive_runtime.navigation_dirty ||
+        cache->special != gs->captive_runtime.special_counter ||
+        cache->powered != game_state_captive_party_has_power(gs) ||
+        cache->phase != gs->captive_runtime.return_clock.phase) {
+        cache->unreachable = captive_return_component_unreachable(gs, &cache->inactive);
+        cache->state = gs;
+        cache->tick = gs->tick;
+        cache->generation = captive_map_guide_generation;
+        cache->x = gs->party_x;
+        cache->y = gs->party_y;
+        cache->target = gs->captive_return_target;
+        cache->dirty = gs->captive_runtime.navigation_dirty;
+        cache->special = gs->captive_runtime.special_counter;
+        cache->powered = game_state_captive_party_has_power(gs);
+        cache->phase = gs->captive_runtime.return_clock.phase;
+    }
+    *inactive = cache->inactive;
+    return cache->unreachable;
+}
+
 /* A generated interior can start at a sealed return edge. Surface landing
  * recovery does not apply to that map, but the pause exit is still available. */
 static const char *captive_sealed_return_hint(GameState *gs, const CreatureList *actors) {
@@ -2418,27 +2453,10 @@ static const char *captive_passage_hint_impl(GameState *gs, const CreatureList *
         /* Rendering can run several times per simulation tick. Reuse only
          * the connectivity result for that tick; input and tests can request
          * a fresh probe. */
-        static const GameState *last_state;
-        static uint32_t last_tick;
-        static int last_x, last_y;
-        static unsigned last_phase;
-        static bool last_unreachable, last_inactive;
-        bool reuse = cache_component && last_state == gs && last_tick == gs->tick &&
-            last_x == gs->party_x && last_y == gs->party_y &&
-            last_phase == gs->captive_runtime.return_clock.phase;
-        bool unreachable;
-        if (reuse) {
-            unreachable = last_unreachable;
-            inactive_edge = last_inactive;
-        } else {
-            unreachable = captive_return_component_unreachable(gs, &inactive_edge);
-            if (cache_component) {
-                last_state = gs; last_tick = gs->tick;
-                last_x = gs->party_x; last_y = gs->party_y;
-                last_phase = gs->captive_runtime.return_clock.phase;
-                last_unreachable = unreachable; last_inactive = inactive_edge;
-            }
-        }
+        static CaptiveReturnGuideCache cache;
+        bool unreachable = cache_component
+            ? captive_return_component_cached(gs, &cache, &inactive_edge)
+            : captive_return_component_unreachable(gs, &inactive_edge);
         if ((unreachable || inactive_edge) && captive_pause_can_leave_dungeon(gs)) {
             if (unreachable) return _("Return edge unreachable. Pause for options.");
             if (inactive_edge) return _("Return inactive. Pause for options.");
@@ -4929,6 +4947,8 @@ static void captive_replay_apply(GameState *gs, Automap *map, PuzzleList *level_
     unsigned corner;
     int face;
     if (captive_replay_decode_viewport(input->action, input->param, &x, &y)) {
+        /* Recorded clicks can alter the map within the same tick too. */
+        ++captive_map_guide_generation;
         bool accepted;
         if (captive_native_start_checked_carving(gs, x, y, &captive_dungeon_bridge)) {
             return;
@@ -5152,8 +5172,17 @@ static bool captive_check_return_component(const GameState *source) {
         cell->captive_code = 0x20u;
     }
     ok = ok && captive_return_component_unreachable(probe, NULL);
+    CaptiveReturnGuideCache cache = {0};
+    ok = ok && captive_return_component_cached(probe, &cache, &inactive) && !inactive;
+    probe->droids[0].energy = 0;
+    ok = ok && !captive_return_component_cached(probe, &cache, &inactive) && !inactive;
+    probe->droids[0].energy = 1;
+    ok = ok && captive_return_component_cached(probe, &cache, &inactive) && !inactive;
     probe->levels[0].cells[0][20].type = CELL_FLOOR;
     probe->levels[0].cells[0][20].captive_code = 0x20u;
+    /* A click can open a route before the next simulation tick. */
+    ++captive_map_guide_generation;
+    ok = ok && !captive_return_component_cached(probe, &cache, &inactive) && inactive;
     ok = ok && !captive_return_component_unreachable(probe, &inactive) && inactive;
     probe->levels[0].cells[1][19].captive_code = 0x28u;
     ok = ok && !captive_return_component_unreachable(probe, &inactive) && !inactive;
@@ -14617,6 +14646,10 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
         gs->party_y < 0 || gs->party_y >= MAP_HEIGHT ||
         gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST ||
         gs->selected_droid < 0 || gs->selected_droid >= 4) return;
+    /* Input can change traversability or power without advancing the tick. */
+    if (gs->game_type == GAME_CAPTIVE && gs->mode == STATE_GAME &&
+        (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_MOUSE_MOTION))
+        ++captive_map_guide_generation;
     if (event->type == SDL_EVENT_MOUSE_MOTION && custom_feat_ptr &&
         custom_feat_ptr->mouse_look && gs->mode == STATE_GAME) {
         float dx = event->motion.xrel * custom_feat_ptr->mouse_sensitivity;
@@ -20353,6 +20386,11 @@ int main(int argc, char *argv[]) {
         }
         captive_droid_name_sync_input(renderer.window, &droid_ui, &gs, &droid_name_text_active);
         while (SDL_PollEvent(&event)) {
+            /* Mouse interactions may change a door or iris directly, without
+             * passing through game_handle_input or advancing the world tick. */
+            if (gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME &&
+                event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
+                ++captive_map_guide_generation;
             if (captive_sleeping) {
                 if (event.type == SDL_EVENT_KEY_DOWN && event.key.key != SDLK_Z)
                     captive_sleeping = false;

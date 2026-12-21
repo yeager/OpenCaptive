@@ -3532,3 +3532,11 @@ The shortest static return crosses one marked cell. The stop reports three
 active actors and one scheduled group at the target, with no generated marker
 there. This leaves natural
 reentry unresolved and does not establish that the marker can never move.
+
+### Refreshing route guidance after input
+
+Native route guidance and return-component hints invalidate their cached
+results on dungeon input and replayed viewport clicks. A door or iris can
+change before the next simulation tick, even while the party stays still.
+The component regression opens a previously blocked route at the same tick
+and verifies that the cached result is refreshed.
