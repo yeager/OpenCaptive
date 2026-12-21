@@ -1,5 +1,6 @@
 #include "save_load.h"
 #include "save_format.h"
+#include "save_checksum.h"
 #include "test_game_state_fixture.h"
 #include "puzzle.h"
 #include "captive_dos_map.h"
@@ -3533,6 +3534,37 @@ static void test_return_map_save_continuation(void) {
     assert(load_game(&loaded, &restored, &restored_puzzles, save_path));
     assert(loaded.captive_runtime.return_clock.phase == 4u &&
            loaded.captive_runtime.return_clock.countdown == 195u);
+    /* A displayed return camera must retain the facing that produced it.
+     * Reject stale context without replacing the last usable checkpoint. */
+    saved.captive_runtime.camera_preview = true;
+    saved.captive_runtime.camera_preview_direction = (uint8_t)saved.party_dir;
+    assert(save_game(&saved, &actors, &puzzles, save_path));
+    saved.captive_runtime.camera_preview_direction = (uint8_t)((saved.party_dir + 1) & 3);
+    assert(!save_game(&saved, &actors, &puzzles, save_path));
+    assert(load_game(&loaded, &restored, &restored_puzzles, save_path));
+    assert(loaded.captive_runtime.camera_preview &&
+           loaded.captive_runtime.camera_preview_direction == (uint8_t)loaded.party_dir);
+    /* A valid checksum cannot make an inconsistent camera context valid. */
+    FILE *edited = fopen(save_path, "r+b");
+    assert(edited && fseek(edited, 0, SEEK_END) == 0);
+    long length = ftell(edited);
+    assert(length > 40 && fseek(edited, 32, SEEK_SET) == 0);
+    assert(fputc((saved.party_dir + 1) & 3, edited) != EOF && fflush(edited) == 0);
+    uint32_t crc;
+    assert(save_payload_crc(edited, length - 8, &crc));
+    assert(fseek(edited, length - 4, SEEK_SET) == 0);
+    for (unsigned byte = 0; byte < 4u; ++byte)
+        assert(fputc((int)((crc >> (8u * byte)) & 255u), edited) != EOF);
+    assert(fclose(edited) == 0);
+    Direction loaded_direction = loaded.party_dir;
+    assert(!load_game(&loaded, &restored, &restored_puzzles, save_path));
+    assert(loaded.party_dir == loaded_direction && loaded.captive_runtime.camera_preview);
+    assert(save_game(&saved, &actors, &puzzles, save_path) == false);
+    saved.captive_runtime.camera_preview_direction = (uint8_t)saved.party_dir;
+    assert(save_game(&saved, &actors, &puzzles, save_path));
+    assert(load_game(&loaded, &restored, &restored_puzzles, save_path));
+    saved.captive_runtime.camera_preview = false;
+    loaded.captive_runtime.camera_preview = false;
     assert(loaded.levels[0].cells[y][x].captive_code == 0x20u &&
            loaded.levels[0].cells[y][x].type == CELL_FLOOR);
     assert(game_state_captive_return_view_open(&loaded, loaded.captive_runtime.return_position,

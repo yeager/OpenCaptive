@@ -740,10 +740,20 @@ static void runtime_bind_legacy_actors(const CaptiveDungeonSchedule *schedule,
     }
 }
 
+/* A preview is tied to the facing direction that produced it. A stale
+ * direction would restore a hidden camera state that cannot be displayed. */
+static bool valid_runtime_camera_context(const GameState *gs) {
+    return !gs->captive_runtime.camera_preview ||
+        (gs->captive_runtime.return_clock.phase == 4u &&
+         gs->captive_runtime.camera_preview_direction <= DIR_WEST &&
+         gs->captive_runtime.camera_preview_direction == (unsigned)gs->party_dir);
+}
+
 static bool write_dungeon_runtime(FILE *f, const GameState *gs, const CreatureList *actors) {
     if (!gs->captive_runtime_active) return true;
     if (gs->captive_runtime_active != 1u || gs->game_type != GAME_CAPTIVE ||
-        gs->num_levels != 1 || gs->current_level != 0) return false;
+        gs->num_levels != 1 || gs->current_level != 0 ||
+        !valid_runtime_camera_context(gs)) return false;
     uint8_t data[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES] = {0};
     size_t size = captive_dungeon_runtime_encode(&gs->captive_runtime, data, sizeof(data));
     if (!size || !runtime_actor_bindings_valid(&gs->captive_runtime.schedule, actors))
@@ -818,7 +828,7 @@ static bool read_dungeon_runtime(FILE *f, GameState *gs, CreatureList *actors) {
                         gs->captive_gm_cx, gs->captive_gm_dx);
     bool ok = captive_dungeon_runtime_decode(&gs->captive_runtime, data, size, generated);
     free(generated);
-    if (!ok) return false;
+    if (!ok || !valid_runtime_camera_context(gs)) return false;
     /* Older runtime snapshots did not retain the party's underlying bit. */
     if (data[0] == 1u)
         gs->captive_runtime.party_marker_underlay =

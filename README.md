@@ -101,6 +101,8 @@ changing views or losing focus clears accumulated pointer motion.
 During a return preview, the dungeon view follows the temporary camera while
 the party remains at its saved position. Controls at the party position stay
 inactive while the camera is displaced.
+Return-preview saves retain the camera facing. Saves with inconsistent
+camera and party directions are rejected without replacing the checkpoint.
 At an inactive return edge, tap the on-screen notice or open Pause to see
 the available return options.
 
