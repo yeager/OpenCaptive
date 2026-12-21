@@ -10,6 +10,28 @@ void captive_computer_close(CaptiveComputer *computer) {
     if (computer) *computer = (CaptiveComputer){0};
 }
 
+bool captive_computer_select_tab(CaptiveComputer *computer, unsigned tab) {
+    if (!computer || !computer->panel || computer->panel > 9u || computer->page ||
+        tab < 1u || tab > 4u) return false;
+    computer->selected_tab = (uint8_t)tab;
+    return true;
+}
+
+unsigned captive_computer_adjacent_tab(const CaptiveComputer *computer, int direction) {
+    if (!computer || !computer->panel || computer->panel > 9u || computer->page ||
+        computer->selected_tab > 4u || (direction != -1 && direction != 1)) return 0u;
+    if (!computer->selected_tab) return direction < 0 ? 4u : 1u;
+    return (unsigned)((int)computer->selected_tab + direction + 3) % 4u + 1u;
+}
+
+bool captive_computer_activate_tab(CaptiveComputer *computer) {
+    if (!computer || !computer->panel || computer->panel > 9u || computer->page ||
+        computer->selected_tab < 1u || computer->selected_tab > 4u) return false;
+    computer->page = computer->selected_tab;
+    computer->selected_tab = 0u;
+    return true;
+}
+
 bool captive_computer_activate_entry(CaptiveComputer *computer) {
     if (!computer || !computer->panel || computer->panel > 9u || computer->page != 4u ||
         computer->selected_entry < 1u || computer->selected_entry > 4u) return false;
@@ -41,6 +63,7 @@ static void captive_computer_return(CaptiveComputer *computer) {
     computer->page = computer->page >= 5u ? 1u : 0u;
     computer->selected_entry = 0u;
     computer->droid_entry = 0u;
+    computer->selected_tab = 0u;
 }
 
 unsigned captive_computer_entry_at_point(int x, int y) {
@@ -77,8 +100,9 @@ bool captive_computer_pointer(CaptiveComputer *computer, int x, int y) {
     /* AA1E is the initial page's handler. Other pages have their own
      * command dispatchers and must not inherit these tab actions. */
     if (!computer->page && y >= 121) {
-        computer->page = y < 131 ? 1u : y < 140 ? 2u : y < 149 ? 3u : 4u;
-        return true;
+        unsigned tab = y < 131 ? 1u : y < 140 ? 2u : y < 149 ? 3u : 4u;
+        return captive_computer_select_tab(computer, tab) &&
+               captive_computer_activate_tab(computer);
     }
     return false;
 }

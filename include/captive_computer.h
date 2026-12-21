@@ -9,6 +9,7 @@ typedef struct {
     uint8_t page;
     uint8_t selected_entry;
     uint8_t droid_entry;
+    uint8_t selected_tab;
 } CaptiveComputer;
 
 /* A zero panel means the computer is closed. */
@@ -17,6 +18,10 @@ void captive_computer_close(CaptiveComputer *computer);
 /* Handles the common back control and the first page's four tabs.
  * Page-specific commands are dispatched separately. */
 bool captive_computer_pointer(CaptiveComputer *computer, int x, int y);
+/* Select a tab on the initial page without opening it. */
+bool captive_computer_select_tab(CaptiveComputer *computer, unsigned tab);
+unsigned captive_computer_adjacent_tab(const CaptiveComputer *computer, int direction);
+bool captive_computer_activate_tab(CaptiveComputer *computer);
 /* Return the one-based roster entry under the pointer, or zero. */
 unsigned captive_computer_entry_at_point(int x, int y);
 /* Return the one-based entry selected by a left or right keyboard step. */

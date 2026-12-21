@@ -574,3 +574,6 @@ The map's **Z: Sleep** button starts sleep on touch or with the mouse.
 Alternatively press **Z** in the dungeon. Sleep advances the live dungeon
 clock until input or a runtime event wakes the party. Click or press a key
 to wake. Sleep is unavailable during replay recording and playback.
+
+The native computer's initial page also supports arrow keys or WASD to
+highlight a tab. Press Enter to open it. Number keys 1–4 open tabs directly.

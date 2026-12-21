@@ -10,6 +10,18 @@ int main(void) {
     for (unsigned panel = 1; panel <= 9; ++panel) {
         assert(captive_computer_open(&c, panel));
         assert(c.panel == panel && c.page == 0);
+        assert(captive_computer_adjacent_tab(&c, 1) == 1u);
+        assert(captive_computer_adjacent_tab(&c, -1) == 4u);
+        assert(!captive_computer_activate_tab(&c));
+        assert(!captive_computer_select_tab(&c, 0u));
+        assert(!captive_computer_select_tab(&c, 5u));
+        for (unsigned tab = 1u; tab <= 4u; ++tab) {
+            assert(captive_computer_select_tab(&c, tab));
+            assert(captive_computer_adjacent_tab(&c, 1) == tab % 4u + 1u);
+            assert(captive_computer_activate_tab(&c) && c.page == tab && !c.selected_tab);
+            assert(!captive_computer_select_tab(&c, 1u));
+            assert(captive_computer_pointer(&c, 100, 70) && !c.page);
+        }
         const int rows[] = {121, 131, 140, 149};
         for (unsigned i = 0; i < 4; ++i) {
             assert(captive_computer_pointer(&c, 100, rows[i]));

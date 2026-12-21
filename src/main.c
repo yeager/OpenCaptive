@@ -148,7 +148,11 @@ static void captive_close_computer(GameState *gs) {
 
 /* Replay and keyboard use the same common controls as the pointer. */
 static bool captive_computer_command(GameState *gs, unsigned command) {
-    if (!captive_computer.panel || command > 13u) return false;
+    if (!captive_computer.panel || command > 18u) return false;
+    /* Initial tab focus and activation have separate replay actions. */
+    if (command >= 14u && command <= 17u)
+        return captive_computer_select_tab(&captive_computer, command - 13u);
+    if (command == 18u) return captive_computer_activate_tab(&captive_computer);
     /* Selection and activation are separate replayable actions. */
     if (command >= 10u)
         return captive_computer_select_entry(&captive_computer, command - 9u);
@@ -13147,7 +13151,8 @@ static void captive_computer_render(const GameState *gs, uint32_t *fb, int w, in
         static const int rows[] = {121, 131, 140, 149};
         for (int i = 0; i < 4; ++i) {
             snprintf(text, sizeof(text), "%d", i + 1);
-            draw_rect(fb, w, h, 76, rows[i], 55, 8, 0xff245037u);
+            draw_rect(fb, w, h, 76, rows[i], 55, 8,
+                captive_computer.selected_tab == i + 1 ? 0xff467d52u : 0xff245037u);
             draw_simple_text(fb, w, h, 82, rows[i], text, 0xffaaffbbu, 1);
         }
     } else if (captive_computer.page == 3u && captive_computer.droid_entry >= 1u &&
@@ -13231,10 +13236,23 @@ static bool captive_check_computer_readouts(const GameState *gs) {
         return false;
     }
     CaptiveComputer saved = captive_computer;
-    captive_computer = (CaptiveComputer){.panel = 1u, .page = 4u, .selected_entry = 1u};
+    captive_computer = (CaptiveComputer){.panel = 1u};
     *probe = *gs;
+    memset(before, 0, pixels * sizeof(*before));
+    memset(after, 0, pixels * sizeof(*after));
+    captive_computer_render(probe, before, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    ReplayInput tab_focus = {.action = CAPTIVE_REPLAY_COMPUTER, .param = 17u};
+    captive_replay_apply(probe, NULL, NULL, NULL, &tab_focus);
+    captive_computer_render(probe, after, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    size_t tab_pixel = 149u * CAPTIVE_ORIGINAL_WIDTH + 76u;
+    bool tab_ok = captive_computer.selected_tab == 4u && !captive_computer.page &&
+        before[tab_pixel] != after[tab_pixel];
+    tab_focus.param = 18u;
+    captive_replay_apply(probe, NULL, NULL, NULL, &tab_focus);
+    tab_ok = tab_ok && captive_computer.page == 4u && !captive_computer.selected_tab;
+    captive_computer = (CaptiveComputer){.panel = 1u, .page = 4u, .selected_entry = 1u};
     for (unsigned i = 0u; i < 4u; ++i) probe->captive_party_order[i] = (uint8_t)i;
-    bool ok = true;
+    bool ok = tab_ok;
     for (int i = 0; i < 4 && ok; ++i) {
         captive_computer = (CaptiveComputer){.panel = 1u, .page = 4u};
         ok = captive_computer_pointer(&captive_computer, 160, 58 + 15 * i) &&
@@ -20241,7 +20259,7 @@ int main(int argc, char *argv[]) {
                         continue;
                     }
                 }
-                unsigned command = 14u;
+                unsigned command = 255u;
                 if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                     if (event.key.key == SDLK_F5 || event.key.key == SDLK_F6 ||
                         event.key.key == SDLK_F9) {
@@ -20266,10 +20284,21 @@ int main(int argc, char *argv[]) {
                     else if (event.key.key >= SDLK_1 && event.key.key <= SDLK_4)
                         command = (unsigned)(event.key.key - SDLK_1) +
                             (captive_computer.page == 4u ? 10u : 1u);
-                    else if ((event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) &&
-                             captive_computer.page == 4u && captive_computer.selected_entry)
-                        command = 5u + captive_computer.selected_entry;
-                    else if (event.key.key == SDLK_LEFT || event.key.key == SDLK_A ||
+                    else if (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) {
+                        if (captive_computer.page == 4u && captive_computer.selected_entry)
+                            command = 5u + captive_computer.selected_entry;
+                        else if (!captive_computer.page && captive_computer.selected_tab)
+                            command = 18u;
+                    } else if (!captive_computer.page &&
+                        (event.key.key == SDLK_UP || event.key.key == SDLK_W ||
+                         event.key.key == SDLK_DOWN || event.key.key == SDLK_S ||
+                         event.key.key == SDLK_LEFT || event.key.key == SDLK_A ||
+                         event.key.key == SDLK_RIGHT || event.key.key == SDLK_D)) {
+                        int direction = event.key.key == SDLK_UP || event.key.key == SDLK_W ||
+                            event.key.key == SDLK_LEFT || event.key.key == SDLK_A ? -1 : 1;
+                        unsigned tab = captive_computer_adjacent_tab(&captive_computer, direction);
+                        if (tab) command = 13u + tab;
+                    } else if (event.key.key == SDLK_LEFT || event.key.key == SDLK_A ||
                              event.key.key == SDLK_RIGHT || event.key.key == SDLK_D) {
                         int direction = event.key.key == SDLK_LEFT || event.key.key == SDLK_A ? -1 : 1;
                         unsigned entry = captive_computer_adjacent_entry(&captive_computer, direction);
@@ -20288,7 +20317,7 @@ int main(int argc, char *argv[]) {
                         }
                     }
                 }
-                if (command <= 13u && captive_computer_command(&gs, command) && custom.replay_record)
+                if (command <= 18u && captive_computer_command(&gs, command) && custom.replay_record)
                     replay_record_input(&replay, gs.tick, CAPTIVE_REPLAY_COMPUTER, (uint8_t)command);
                 continue;
             }
