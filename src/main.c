@@ -20301,6 +20301,21 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native dungeon probe discovery failed\n");
                     running = false; exit_status = 1; break;
                 }
+                pushed = captive_flow_push_canvas_click(&renderer, 160.5f, 193.5f);
+                if (pushed) captive_flow_check_stage = 600u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 600u && gs.mode == STATE_GAME) {
+                if (captive_probe_dungeon_overlay || !gs.captive_runtime_active ||
+                    gs.party_x != captive_flow_dungeon_probe_x || gs.party_y != captive_flow_dungeon_probe_y ||
+                    gs.captive_discovery_mask != captive_reveal_destination.discovery_mask ||
+                    gs.droids[captive_flow_dungeon_probe_record].items[4] != 0u) {
+                    fprintf(stderr, "Dungeon probe footer return failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                /* Restore the completed probe view as a fixture for the
+                 * independent focus-loss test. No second probe is consumed. */
+                gs.mode = STATE_HOLAMAP;
+                captive_probe_dungeon_overlay = true;
                 SDL_Event lost = {0};
                 lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
                 pushed = SDL_PushEvent(&lost);
