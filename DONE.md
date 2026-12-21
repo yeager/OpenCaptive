@@ -5782,3 +5782,6 @@ The local flow verifier runs a separate probe restart profile.
 Waypoint guidance now clears when a floor relocation lands on the selected
 cell, as well as when the party steps onto the selected entrance. The
 waypoint check covers both positions and rejects stale input sessions.
+
+Leaving a dungeon for navigation clears its pending movement cooldown and
+dungeon-only saved view flags. The retained-orbit check covers this cleanup.

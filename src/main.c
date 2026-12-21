@@ -4468,6 +4468,14 @@ static void captive_clear_dungeon_for_navigation(GameState *gs) {
     gs->num_levels = 0;
     gs->current_level = 0;
     gs->party_x = gs->party_y = 0;
+    /* A step's throttle belongs to the discarded dungeon. Navigation does
+     * not advance that clock, so carrying it into the next landing would
+     * delay the first movement there. */
+    gs->move_cooldown = 0u;
+    gs->captive_move_fraction = 0u;
+    gs->captive_waypoint_valid = 0u;
+    gs->captive_saved_probe_view = 0u;
+    gs->captive_saved_retained_orbit = 0u;
     /* A dungeon map overlay cannot survive departure to navigation. */
     gs->map_overlay = false;
     gs->captive_runtime_active = 0u;
@@ -6449,6 +6457,16 @@ static bool captive_check_retained_orbit_recovery(const GameState *source,
     Holamap *saved_map = malloc(sizeof(*saved_map));
     if (!probe || !saved_map) { free(probe); free(saved_map); return false; }
     *probe = *source;
+    probe->move_cooldown = 4u;
+    probe->captive_move_fraction = 940u;
+    probe->captive_waypoint_valid = 1u;
+    probe->captive_saved_probe_view = 1u;
+    probe->captive_saved_retained_orbit = 1u;
+    captive_clear_dungeon_for_navigation(probe);
+    bool cleared_dungeon_input = !probe->num_levels && !probe->move_cooldown &&
+        !probe->captive_move_fraction && !probe->captive_waypoint_valid &&
+        !probe->captive_saved_probe_view && !probe->captive_saved_retained_orbit;
+    *probe = *source;
     *saved_map = captive_holamap;
     CaptiveNavigationFlight flight = captive_native_flight;
     bool active = captive_native_flight_active, arrived = captive_orbit_arrived;
@@ -6472,7 +6490,7 @@ static bool captive_check_retained_orbit_recovery(const GameState *source,
     captive_abandon_confirmation = false;
     probe->mode = STATE_PAUSE;
     probe->paused = true;
-    bool ok = !captive_pause_abandon_dungeon(probe, NULL, NULL, NULL) &&
+    bool ok = cleared_dungeon_input && !captive_pause_abandon_dungeon(probe, NULL, NULL, NULL) &&
         captive_abandon_confirmation &&
         captive_pause_abandon_dungeon(probe, NULL, NULL, NULL) &&
         probe->mode == STATE_ORBIT && captive_orbit_arrived &&
