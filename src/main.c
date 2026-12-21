@@ -6817,26 +6817,47 @@ static void restore_loaded_game_presentation(GameState *gs,
     }
 }
 
-static void captive_show_loaded_notice(const GameState *gs) {
+/* A loaded sealed interior needs an immediately actionable exit hint.
+ * Keep a dispatchable return or passage interaction ahead of recovery. */
+static const char *captive_loaded_sealed_notice(GameState *gs) {
+    if (!gs || gs->mode != STATE_GAME || gs->paused ||
+        gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
+        gs->captive_gm_cx != 0u || !gs->captive_route_index ||
+        captive_carving_command_ahead(gs) ||
+        (gs->party_y == 0 && gs->party_x == gs->captive_return_target &&
+         gs->captive_runtime.return_clock.phase >= 2u &&
+         gs->captive_runtime.return_clock.phase <= 4u) ||
+        captive_native_landing_has_exit(gs, &creatures) ||
+        !captive_pause_can_leave_dungeon(gs)) return NULL;
+    return captive_blocked_passage_notice(gs);
+}
+
+static void captive_show_loaded_notice(GameState *gs) {
     bool stopped = gs && gs->mode == STATE_PAUSE && captive_event_pause &&
         captive_event_pause_position == CAPTIVE_PAUSE_RUNTIME_FAILURE;
     bool placement = gs && gs->mode == STATE_PAUSE && captive_event_pause &&
         captive_event_pause_position == CAPTIVE_PAUSE_PLACEMENT;
     bool unverified = stopped || captive_loaded_route_unverified;
+    const char *sealed = captive_loaded_sealed_notice(gs);
     captive_show_notice(unverified ? _("Loaded route could not be verified.") :
-                        placement ? _("Game loaded at a placement pause.") : _("Game loaded"),
+                        placement ? _("Game loaded at a placement pause.") :
+                        sealed ? sealed : _("Game loaded"),
                         unverified ? 0xFFFF4444 : 0xFFFFFF44);
     captive_loaded_route_unverified = false;
 }
 
 /* Continue can load a valid file whose navigation token cannot be verified.
  * Give that warning priority over the alternate-slot notice. */
-static void captive_show_continue_notice(const GameState *gs, bool used_fallback, int slot) {
+static void captive_show_continue_notice(GameState *gs, bool used_fallback, int slot) {
     bool unverified = captive_loaded_route_unverified ||
         (gs && gs->mode == STATE_PAUSE && captive_event_pause &&
          captive_event_pause_position == CAPTIVE_PAUSE_RUNTIME_FAILURE);
     bool placement = gs && gs->mode == STATE_PAUSE && captive_event_pause &&
         captive_event_pause_position == CAPTIVE_PAUSE_PLACEMENT;
+    if (!used_fallback && !unverified && !placement && captive_loaded_sealed_notice(gs)) {
+        captive_show_loaded_notice(gs);
+        return;
+    }
     if (used_fallback && (unverified || placement)) {
         char message[64];
         const char *reason = unverified ? _("route unverified") : _("placement paused");
@@ -9246,6 +9267,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         bool recovered = false;
         if (recovery) {
             *recovery = *walk;
+            bool notice_ok = captive_loaded_sealed_notice(recovery) != NULL;
             Holamap saved_map = captive_holamap;
             CaptiveNavigationFlight saved_flight = captive_native_flight;
             bool saved_active = captive_native_flight_active, saved_arrived = captive_orbit_arrived;
@@ -9257,7 +9279,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
             captive_abandon_confirmation = false;
             recovery->mode = STATE_PAUSE;
             recovery->paused = true;
-            recovered = captive_can_abandon_dungeon(recovery) &&
+            recovered = notice_ok && captive_can_abandon_dungeon(recovery) &&
                 !captive_pause_abandon_dungeon(recovery, NULL, NULL, NULL) &&
                 captive_abandon_confirmation && recovery->mode == STATE_PAUSE &&
                 captive_pause_abandon_dungeon(recovery, NULL, NULL, NULL) &&
@@ -10832,10 +10854,11 @@ static bool captive_route_check_save_roundtrip(
         captive_restore_landing_recovery(restored, actors);
         ok = captive_can_abandon_dungeon(restored) && captive_native_setup_route_valid(restored);
     }
-    if (ok && gs->captive_gm_cx == 0u && gs->party_y == 0 &&
-        gs->party_x == gs->captive_return_target &&
+    if (ok && gs->captive_gm_cx == 0u &&
         !captive_native_landing_has_exit(restored, actors) &&
         captive_can_abandon_dungeon(gs)) {
+        /* Sealed interiors can occur away from the return coordinate too.
+         * Verify the loaded checkpoint's real pause exit at any such cell. */
         ok = captive_check_loaded_sealed_exit(restored);
         if (ok) printf("Native point %u loaded sealed pause exit verified\n", index);
     }

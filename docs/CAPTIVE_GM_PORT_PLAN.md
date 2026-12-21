@@ -3712,3 +3712,10 @@ or after trying each facing. They remain failed forward walks. The audit
 also checks the actual two-selection pause return to orbit on a copy of each
 sealed interior and reports it under `sealed_pause_recoveries`. A successful
 pause recovery does not count as a playable interior or natural reentry.
+
+### Loaded sealed interiors
+
+Loading or continuing at a sealed interior now shows the available pause
+exit immediately. A dispatchable return or passage interaction retains
+priority. The save round-trip check exercises the loaded pause exit at any
+sealed interior coordinate.
