@@ -49,6 +49,7 @@ it discards excess pending ticks to keep the interface responsive.
 Press I or F1–F4 in the native holomap to open a droid inventory.
 The native navigation buttons remain visible over the reference map and orbit
 views. The disk button opens load with a left click and save with a right click.
+During flight, click CANCEL FLIGHT or press Escape to return to the holomap.
 Alternatively, click CONNECT DROID CHIP when no droid is active and a chip
 is available. This opens the inventory with the chip selected. Press Enter
 to continue to the head socket and name entry.

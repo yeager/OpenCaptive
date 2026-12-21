@@ -13341,6 +13341,19 @@ static void captive_draw_native_chip_button(uint32_t *fb, const GameState *state
                      188, 178, _("CONNECT DROID CHIP"), 0xffffff44u, 1);
 }
 
+static bool captive_native_cancel_button_at(float x, float y) {
+    return x >= 183 && x < 309 && y >= 174 && y < 190;
+}
+
+static void captive_draw_native_cancel_button(uint32_t *fb) {
+    for (int y = 174; y < 190; ++y)
+        for (int x = 183; x < 309; ++x)
+            fb[y * CAPTIVE_ORIGINAL_WIDTH + x] =
+                x == 183 || x == 308 || y == 174 || y == 189 ? 0xff887722u : 0xff181818u;
+    draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                     188, 178, _("CANCEL FLIGHT"), 0xffffff44u, 1);
+}
+
 static void captive_draw_native_route_hint(uint32_t *fb) {
     uint16_t index;
     char text[64];
@@ -17691,9 +17704,12 @@ int main(int argc, char *argv[]) {
                     break;
                 }
                 printf("Native in-flight save/load restored the flight state\n");
+                if (framebuffer[174 * CAPTIVE_ORIGINAL_WIDTH + 183] != 0xff887722u) {
+                    fprintf(stderr, "Native flight cancel button is hidden\n");
+                    running = false; exit_status = 1; break;
+                }
                 captive_flow_cancel_generation = captive_input_reset_generation;
-                pushed = captive_flow_push_canvas_button(&renderer, 109.5f, 110.5f,
-                                                        SDL_BUTTON_RIGHT);
+                pushed = captive_flow_push_canvas_click(&renderer, 200.5f, 182.5f);
                 if (pushed) captive_flow_check_stage = 20u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 20u &&
@@ -17710,6 +17726,7 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                printf("Native flight cancel button verified\n");
                 const SDL_Keycode keys[] = {SDLK_KP_7};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 202u;
@@ -22911,6 +22928,13 @@ int main(int argc, char *argv[]) {
                     if (gs.game_type == GAME_CAPTIVE &&
                         event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                         event.button.button == SDL_BUTTON_LEFT) {
+                        float x, y;
+                        if (!captive_live_session_active &&
+                            window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y) &&
+                            captive_native_cancel_button_at(x, y)) {
+                            (void)captive_native_cancel_flight(&gs);
+                            break;
+                        }
                         CaptiveNavigationAction action;
                         if (captive_navigation_mouse_action(&renderer,
                                                              &event.button,
@@ -24390,6 +24414,7 @@ int main(int argc, char *argv[]) {
                         draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                                          CAPTIVE_ORIGINAL_HEIGHT, 64, 179,
                                          "FLIGHT PATH SET", 0xFF00FF00, 1);
+                        captive_draw_native_cancel_button(framebuffer);
                     }
                 } else {
                     space_flight_render(&gs, &starfield, framebuffer,

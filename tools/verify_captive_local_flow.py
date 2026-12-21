@@ -225,6 +225,10 @@ def main():
                     print("\n".join(dict.fromkeys(errors + lines[-12:])))
                     return 1
                 if (name == "native flow" and option == "--captive-flow-check" and
+                        "Native flight cancel button verified" not in result.stdout):
+                    print("Native flight cancel button was not verified")
+                    return 1
+                if (name == "native flow" and option == "--captive-flow-check" and
                         "Native holomap navigation controls visible" not in result.stdout):
                     print("Native holomap navigation controls were not verified")
                     return 1
