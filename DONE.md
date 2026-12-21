@@ -1,5 +1,11 @@
 # OpenCaptive — Completed work
 
+The native landing-password check now saves and reloads the holomap before
+resolving each of the eleven discovery destinations. It checks the restored
+navigation state, flight, generated landing and dungeon save round-trip.
+The discovery masks in this check are fixtures. The interactive flow separately
+checks probe reveals and their saved progress.
+
 The dungeon probe map now accepts a tap on its return footer after the reveal
 finishes. Escape and right-click share the same return handling. The local
 flow checks the footer bounds and prevents closing during a reveal or while

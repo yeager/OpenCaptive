@@ -14759,8 +14759,14 @@ static bool captive_check_landing_password(const GameState *source, uint16_t ini
             *probe = *source;
             probe->captive_discovery_mask = (uint16_t)((1u << type) - 1u);
             if (type == 11u) probe->captive_marked_count = 10u;
-            if (!captive_check_discovered_landing(probe, (uint8_t)type)) {
-                fprintf(stderr, "Native discovery landing failed for type %u\n", type);
+            /* Resume from a real navigation save before resolving the next
+             * landing. A retained dungeon must not leak into that save. */
+            captive_clear_dungeon_for_navigation(probe);
+            probe->mode = STATE_HOLAMAP;
+            captive_holamap_prepare(probe);
+            if (!captive_check_navigation_save(probe) ||
+                !captive_check_discovered_landing(probe, (uint8_t)type)) {
+                fprintf(stderr, "Native resumed discovery landing failed for type %u\n", type);
                 ok = false;
             }
         }
