@@ -1,5 +1,10 @@
 # OpenCaptive — Completed work
 
+The optional flight sweep now restores the native map presentation from saved
+transit and orbit checkpoints and compares the next flight update with the
+uninterrupted flight. The verifier requires evidence for both presentations.
+Only destinations valid for the interactive loader are eligible for this check.
+
 The native landing-password check now saves and reloads the holomap before
 resolving each of the eleven discovery destinations. It checks the restored
 navigation state, flight, generated landing and dungeon save round-trip.

@@ -389,12 +389,14 @@ static bool captive_route_check_save_roundtrip(
 static bool captive_flight_save_check(const GameState *gs,
     const CaptiveNavigationFlight *flight, const CreatureList *actors,
     const PuzzleList *puzzles, uint16_t index, const char *directory);
+static unsigned captive_flight_resume_checks[7];
 
 static bool captive_native_flight_sweep(const GameState *gs,
     const CreatureList *actors, const PuzzleList *puzzles) {
     if (!captive_navigation_points_valid || !captive_transit_tables_valid) return false;
     const char *save_directory = getenv("OPEN_CAPTIVE_FLIGHT_SWEEP_SAVE_DIR");
     unsigned checkpoints = 0u;
+    memset(captive_flight_resume_checks, 0, sizeof(captive_flight_resume_checks));
     uint32_t ship_x = 0x00008000u, ship_y = 0x00008000u;
     uint16_t heading = 0x0040u;
     unsigned routes = 0u, updates = 0u;
@@ -468,6 +470,11 @@ static bool captive_native_flight_sweep(const GameState *gs,
         heading = flight.heading;
         ++routes;
         updates += tick + orbit_tick;
+    }
+    if (save_directory && *save_directory) {
+        if (!captive_flight_resume_checks[2] || !captive_flight_resume_checks[6]) return false;
+        printf("Native flight presentation restored: %u transit, %u orbit\n",
+               captive_flight_resume_checks[2], captive_flight_resume_checks[6]);
     }
     printf("Native flight sweep passed: %u route visits, %u updates, %u save checkpoints\n",
            routes, updates, checkpoints);
@@ -9381,6 +9388,48 @@ static bool captive_flight_save_check(const GameState *gs,
                  captive_navigation_flight_update(&b, captive_transit_tables.direction_thresholds,
                     captive_transit_tables.step_thresholds, captive_transit_tables.orbit_table) &&
                  captive_flight_states_equal(&a, &b);
+        if (ok && (flight->phase == 2u || flight->phase == 6u) &&
+            captive_loaded_flight_valid(loaded)) {
+            /* Resume the actual map presentation, then advance its flight.
+             * The raw save token alone does not establish a playable view. */
+            GameState *resumed = malloc(sizeof(*resumed));
+            Holamap saved_map = captive_holamap;
+            CaptiveNavigationFlight saved_flight = captive_native_flight;
+            CaptiveNavigationReveal saved_reveal = captive_native_reveal;
+            bool active = captive_native_flight_active, arrived = captive_orbit_arrived;
+            bool path_set = captive_flight_path_set, requested = captive_landing_requested;
+            bool isolated = captive_isolated_landing, orbit = captive_isolated_orbit_available;
+            bool edge = captive_edge_recovery, overlay = captive_probe_dungeon_overlay;
+            int droid = captive_probe_droid, slot = captive_probe_slot;
+            uint64_t update = captive_native_flight_update_ms, failure = captive_landing_failure_until_ms;
+            ok = resumed != NULL;
+            if (ok) {
+                *resumed = *loaded;
+                captive_holamap_reset(resumed);
+                CaptiveNavigationFlight expected = *flight;
+                ok = resumed->mode == (flight->phase == 6u ? STATE_ORBIT : STATE_SPACE_FLIGHT) &&
+                    captive_orbit_arrived == (flight->phase == 6u) &&
+                    captive_native_flight_active == (flight->phase != 6u) &&
+                    captive_holamap.flight_target_index == index &&
+                    captive_flight_states_equal(&captive_native_flight, &expected) &&
+                    captive_navigation_flight_update(&expected, captive_transit_tables.direction_thresholds,
+                        captive_transit_tables.step_thresholds, captive_transit_tables.orbit_table) &&
+                    captive_navigation_flight_update(&captive_native_flight, captive_transit_tables.direction_thresholds,
+                        captive_transit_tables.step_thresholds, captive_transit_tables.orbit_table) &&
+                    captive_flight_states_equal(&captive_native_flight, &expected);
+            }
+            free(resumed);
+            captive_holamap = saved_map;
+            captive_native_flight = saved_flight;
+            captive_native_reveal = saved_reveal;
+            captive_native_flight_active = active; captive_orbit_arrived = arrived;
+            captive_flight_path_set = path_set; captive_landing_requested = requested;
+            captive_isolated_landing = isolated; captive_isolated_orbit_available = orbit;
+            captive_edge_recovery = edge; captive_probe_dungeon_overlay = overlay;
+            captive_probe_droid = droid; captive_probe_slot = slot;
+            captive_native_flight_update_ms = update; captive_landing_failure_until_ms = failure;
+            if (ok) ++captive_flight_resume_checks[flight->phase];
+        }
         if (ok && flight->phase == 2u && flight->vector.magnitude &&
             captive_loaded_flight_valid(snapshot)) {
             /* A reversed vector still has a normalized shape. It must not

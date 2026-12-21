@@ -38,14 +38,18 @@ def main():
                                  stderr=subprocess.STDOUT, timeout=300)
         match = re.search(r"Native flight sweep passed: (\d+) route visits, (\d+) updates, "
                           r"(\d+) save checkpoints", run.stdout)
-        if run.returncode or not match:
+        restored = re.search(r"Native flight presentation restored: (\d+) transit, (\d+) orbit",
+                             run.stdout)
+        if run.returncode or not match or not restored:
             raise SystemExit(f"Native flight sweep failed or did not complete (seed {seed})")
         visits, updates, checkpoints = map(int, match.groups())
         # Each visit saves phases 1–6 and two points on a complete orbit.
-        if visits not in (300, 302) or not updates or checkpoints != visits * 8:
+        transit, orbit = map(int, restored.groups())
+        if (visits not in (300, 302) or not updates or checkpoints != visits * 8 or
+                not 0 < transit <= visits or not 0 < orbit <= visits):
             raise SystemExit(f"Native flight sweep coverage was incomplete (seed {seed})")
         print(f"Seed {seed}: verified {visits} route visits, {updates} updates, "
-              f"{checkpoints} save checkpoints.")
+              f"{checkpoints} save checkpoints, {transit} transit and {orbit} orbit presentations.")
 
 
 if __name__ == "__main__":
