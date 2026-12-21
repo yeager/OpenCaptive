@@ -125,6 +125,8 @@ class FlowEnvironmentTests(unittest.TestCase):
                 "Native flight cancel button verified\n"
                 "Native holomap navigation controls visible\n"
                 "Native holomap status ORBIT click verified\n"
+                "Native dungeon probe view saved for process restart\n"
+                "Native probe view restart and dungeon return verified\n"
                 "Native waypoint obstacle clicks verified\n"
                 "Native orbit browse and find clicks verified\n"
                 "Native holomap chip shortcut verified\n"
@@ -143,7 +145,7 @@ class FlowEnvironmentTests(unittest.TestCase):
                  patch("subprocess.run", side_effect=run), contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(MAIN(), 0)
         self.assertEqual(len(caches), 1)
-        self.assertEqual(len(profiles), 4)
+        self.assertEqual(len(profiles), 5)
         self.assertEqual(walked_routes, [(3, 17), (1, 44)])
         self.assertTrue(all(not path.exists() for path in caches | profiles))
 

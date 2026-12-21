@@ -1058,12 +1058,15 @@ static void captive_holamap_prepare(const GameState *gs) {
 static void captive_holamap_reset(GameState *gs) {
     bool dungeon_reveal = gs->mode == STATE_GAME && gs->captive_runtime_active &&
                           gs->captive_saved_reveal.active;
+    unsigned probe_view = gs->mode == STATE_GAME && gs->captive_runtime_active
+        ? gs->captive_saved_probe_view : 0u;
+    bool dungeon_probe = dungeon_reveal || probe_view != 0u;
     bool retained_orbit = gs->mode == STATE_ORBIT && gs->num_levels == 1 &&
                           gs->captive_runtime_active && gs->captive_saved_orbit_valid;
     memset(&captive_native_reveal, 0, sizeof(captive_native_reveal));
     /* A dungeon reveal is presentation layered over a restored dungeon.
      * Keep its recovery flags and authenticated orbit token intact. */
-    if (!dungeon_reveal) {
+    if (!dungeon_probe) {
         captive_isolated_landing = false;
         captive_isolated_orbit_available = false;
         captive_edge_recovery = false;
@@ -1072,16 +1075,16 @@ static void captive_holamap_reset(GameState *gs) {
     captive_probe_droid = captive_probe_slot = -1;
     captive_probe_dungeon_overlay = false;
     captive_holamap_prepare(gs);
-    if (dungeon_reveal && captive_native_flight.active && captive_native_flight.phase == 6u)
+    if (dungeon_probe && captive_native_flight.active && captive_native_flight.phase == 6u)
         captive_holamap.flight_target_index = captive_native_flight.route_index;
-    if ((dungeon_reveal || retained_orbit) && gs->captive_view_valid) {
+    if ((dungeon_probe || retained_orbit) && gs->captive_view_valid) {
         holamap_restore_view(&captive_holamap, gs->captive_view_scale,
             gs->captive_view_x, gs->captive_view_y, gs->captive_view_symbols_valid != 0u,
             gs->captive_view_symbol_mode, gs->captive_view_symbol_limit);
         captive_holamap.focused_discovery = gs->captive_view_focused_discovery;
     }
     if (gs->captive_view_cursor_valid && gs->captive_view_valid &&
-        (dungeon_reveal || retained_orbit || gs->mode == STATE_HOLAMAP ||
+        (dungeon_probe || retained_orbit || gs->mode == STATE_HOLAMAP ||
          gs->mode == STATE_SPACE_FLIGHT || gs->mode == STATE_ORBIT)) {
         captive_holamap.cursor_x = gs->captive_view_cursor_x;
         captive_holamap.cursor_y = gs->captive_view_cursor_y;
@@ -1127,6 +1130,18 @@ static void captive_holamap_reset(GameState *gs) {
             msg_push(_("Unable to verify the loaded route."), 0xFFFFFF44);
         }
     }
+    if (dungeon_probe && captive_holamap.navigation_points_valid) {
+        captive_probe_dungeon_overlay = true;
+        gs->mode = STATE_HOLAMAP;
+        if (probe_view >= 2u && probe_view <= 41u) {
+            unsigned record = (probe_view - 2u) / 10u, slot = (probe_view - 2u) % 10u;
+            if (gs->droids[record].items[slot] == ITEM_ID_PLANET_PROBE) {
+                captive_probe_droid = (int)record;
+                captive_probe_slot = (int)slot;
+            }
+        }
+    }
+    gs->captive_saved_probe_view = 0u;
 }
 
 static void captive_load_audio_tables(const DataVFS *vfs) {
@@ -4819,8 +4834,27 @@ static bool captive_save_navigation(const GameState *gs, const CreatureList *act
 static bool captive_prepare_dungeon_save(const GameState *gs, GameState *snapshot) {
     if (!gs || !snapshot) return false;
     *snapshot = *gs;
+    snapshot->captive_saved_probe_view = 0u;
     if (gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
         !captive_holamap.navigation_points_valid) return true;
+    if (captive_probe_dungeon_overlay) {
+        snapshot->captive_saved_probe_view = 1u;
+        if (captive_probe_droid >= 0 && captive_probe_droid < 4 &&
+            captive_probe_slot >= 0 && captive_probe_slot < 10 &&
+            gs->droids[captive_probe_droid].items[captive_probe_slot] == ITEM_ID_PLANET_PROBE)
+            snapshot->captive_saved_probe_view =
+                (uint8_t)(2 + captive_probe_droid * 10 + captive_probe_slot);
+        snapshot->captive_view_valid = snapshot->captive_view_symbols_valid = 1u;
+        snapshot->captive_view_scale = captive_holamap.navigation.scale;
+        snapshot->captive_view_x = captive_holamap.navigation.x;
+        snapshot->captive_view_y = captive_holamap.navigation.y;
+        snapshot->captive_view_symbol_mode = captive_holamap.navigation_symbol_mode;
+        snapshot->captive_view_symbol_limit = captive_holamap.navigation_symbol_limit;
+        snapshot->captive_view_focused_discovery = captive_holamap.focused_discovery;
+        snapshot->captive_view_cursor_valid = 1u;
+        snapshot->captive_view_cursor_x = (uint8_t)captive_holamap.cursor_x;
+        snapshot->captive_view_cursor_y = (uint8_t)captive_holamap.cursor_y;
+    }
     return captive_sync_probe_map_seed(gs) &&
         captive_capture_navigation_map(gs, &captive_holamap,
                                        &snapshot->captive_navigation_snapshot);
@@ -4852,6 +4886,7 @@ static bool captive_save_dungeon_reveal(const GameState *gs, const CreatureList 
     *snapshot = *gs;
     snapshot->mode = STATE_GAME;
     captive_capture_waypoint(snapshot);
+    snapshot->captive_saved_probe_view = 1u;
     bool ok = captive_capture_navigation_map(gs, &captive_holamap,
                                             &snapshot->captive_navigation_snapshot);
     const Holamap *view = &captive_holamap;
@@ -6271,7 +6306,8 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
     if (gs && gs->game_type == GAME_CAPTIVE && gs->num_levels == 1 &&
         (gs->captive_saved_orbit_valid || gs->captive_navigation_snapshot.valid)) {
         /* Presentation resumes a saved reveal after route validation. */
-        if (gs->captive_saved_reveal.active) captive_holamap_prepare(gs);
+        if (gs->captive_saved_reveal.active || gs->captive_saved_probe_view)
+            captive_holamap_prepare(gs);
         else captive_holamap_reset(gs);
     }
     captive_restore_route_index(gs);
@@ -6434,8 +6470,10 @@ static void restore_loaded_game_presentation(GameState *gs,
     if (gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT ||
         gs->mode == STATE_ORBIT ||
         (gs->mode == STATE_GAME && gs->captive_runtime_active &&
-         gs->captive_saved_reveal.active)) {
+         (gs->captive_saved_reveal.active || gs->captive_saved_probe_view))) {
         bool restoring_route = gs->captive_saved_orbit_valid != 0u;
+        if (gs->captive_saved_probe_view && automap_state)
+            automap_restore_captive(automap_state, gs);
         captive_holamap_reset(gs);
         captive_loaded_route_unverified = restoring_route && gs->mode == STATE_HOLAMAP &&
                                           !captive_probe_dungeon_overlay;
@@ -18704,6 +18742,31 @@ int main(int argc, char *argv[]) {
                     printf("Continue check: choosing Captive Continue from the menu\n");
                 }
             } else if (captive_continue_check_requested &&
+                       getenv("OPEN_CAPTIVE_PROBE_RESTART_CHECK") &&
+                       captive_flow_check_stage == 1u && gs.mode == STATE_HOLAMAP) {
+                if (!captive_probe_dungeon_overlay || !gs.captive_runtime_active ||
+                    captive_probe_droid < 0 || captive_probe_droid >= 4 ||
+                    captive_probe_slot < 0 || captive_probe_slot >= 10 ||
+                    gs.droids[captive_probe_droid].items[captive_probe_slot] != ITEM_ID_PLANET_PROBE ||
+                    captive_waypoint_session != captive_input_reset_generation ||
+                    captive_waypoint_x < 0 || !gs.captive_saved_orbit_valid) {
+                    fprintf(stderr, "Continue did not restore the dungeon probe view\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 5173u;
+            } else if (captive_continue_check_requested &&
+                       captive_flow_check_stage == 5173u && gs.mode == STATE_GAME) {
+                if (captive_probe_dungeon_overlay || !gs.captive_runtime_active ||
+                    captive_waypoint_session != captive_input_reset_generation ||
+                    captive_waypoint_x < 0 || !captive_can_abandon_dungeon(&gs)) {
+                    fprintf(stderr, "Continued probe view could not return to its dungeon\n");
+                    running = false; exit_status = 1; break;
+                }
+                printf("Native probe view restart and dungeon return verified\n");
+                running = false; exit_status = 0; break;
+            } else if (captive_continue_check_requested &&
                        captive_flow_check_stage == 1u &&
                        getenv("OPEN_CAPTIVE_TRANSIT_CHECK") &&
                        gs.mode == STATE_SPACE_FLIGHT) {
@@ -20645,11 +20708,30 @@ int main(int argc, char *argv[]) {
                 captive_render_dungeon_view(&gs, &atlas, hud_bg, config.render_mode,
                                             captive_flow_overlay_preview);
                 const SDL_Keycode keys[] = {SDLK_F5, SDLK_F9};
-                pushed = captive_flow_push_keys(keys, 2u);
-                if (pushed) captive_flow_check_stage = 517u;
+                bool restart_check = getenv("OPEN_CAPTIVE_PROBE_RESTART_CHECK") != NULL;
+                pushed = captive_flow_push_keys(keys, restart_check ? 1u : 2u);
+                if (pushed) captive_flow_check_stage = restart_check ? 5172u : 517u;
             } else if (!captive_continue_check_requested &&
-                       captive_flow_check_stage == 517u && gs.mode == STATE_GAME &&
+                       captive_flow_check_stage == 5172u &&
+                       strcmp(captive_save_notice, _("Game saved")) == 0) {
+                printf("Native dungeon probe view saved for process restart\n");
+                running = false; exit_status = 0; break;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 517u && gs.mode == STATE_HOLAMAP &&
                        strcmp(captive_save_notice, _("Game loaded")) == 0) {
+                if (!captive_probe_dungeon_overlay || !gs.captive_runtime_active ||
+                    captive_probe_droid != captive_flow_dungeon_probe_record || captive_probe_slot != 4 ||
+                    captive_holamap.navigation.scale != captive_flow_before_browse.navigation.scale ||
+                    captive_holamap.navigation.x != captive_flow_before_browse.navigation.x ||
+                    captive_holamap.navigation.y != captive_flow_before_browse.navigation.y) {
+                    fprintf(stderr, "Native dungeon probe view restoration failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 5171u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 5171u && gs.mode == STATE_GAME) {
                 if (captive_probe_dungeon_overlay || !gs.captive_runtime_active ||
                     gs.party_x != captive_flow_dungeon_probe_x ||
                     gs.party_y != captive_flow_dungeon_probe_y ||

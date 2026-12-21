@@ -26,7 +26,7 @@ static const char save_path[] = "opencaptive-test-save.bin";
 /* Historical fixtures retain the v16 state extension without record flags. */
 static void strip_step_flags(unsigned char *bytes, size_t *length) {
     for (size_t i = 0; i + 474u <= *length; ++i) {
-        if (memcmp(bytes + i, "OST1", 4) == 0 && bytes[i + 4] == 23u &&
+        if (memcmp(bytes + i, "OST1", 4) == 0 && bytes[i + 4] == 24u &&
             bytes[i + 5] == 0u && bytes[i + 6] == 0xDAu && bytes[i + 7] == 1u) {
             bytes[i + 4] = 21u;
             bytes[i + 6] = 0xD7u;
@@ -1428,7 +1428,7 @@ static void test_partial_cooldown_round_trip(void) {
     assert(bytes && fread(bytes, 1, (size_t)length, f) == (size_t)length && fclose(f) == 0);
     size_t extension = (size_t)length;
     for (size_t i = 0u; i + 467u <= (size_t)length; ++i)
-        if (!memcmp(bytes + i, "OST1", 4) && bytes[i + 4u] == 23u) { extension = i; break; }
+        if (!memcmp(bytes + i, "OST1", 4) && bytes[i + 4u] == 24u) { extension = i; break; }
     assert(extension < (size_t)length);
     /* Work with a v20 fixture for the historical movement checks. */
     memmove(bytes + extension + 471u, bytes + extension + 474u,
@@ -3090,6 +3090,16 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.map_overlay && !loaded.captive_waypoint_valid);
     saved.map_overlay = false;
+    uint8_t previous_item = saved.droids[3].items[9];
+    saved.droids[3].items[9] = ITEM_ID_PLANET_PROBE;
+    saved.captive_saved_probe_view = 41u;
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.captive_saved_probe_view == 41u &&
+           loaded.droids[3].items[9] == ITEM_ID_PLANET_PROBE);
+    saved.droids[3].items[9] = previous_item;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    saved.captive_saved_probe_view = 0u;
     saved.captive_waypoint_valid = 1u;
     /* A v22 waypoint used to reopen the map on load. The same byte was
      * strictly boolean in that version. */
@@ -3104,7 +3114,7 @@ static void test_dungeon_runtime_round_trip(void) {
         assert(fclose(file) == 0);
         size_t at = 0;
         while (at + 474u <= (size_t)length &&
-               (memcmp(bytes + at, "OST1", 4) || bytes[at + 4] != 23u)) ++at;
+               (memcmp(bytes + at, "OST1", 4) || bytes[at + 4] != 24u)) ++at;
         assert(at + 474u <= (size_t)length && bytes[at + 471u] == 1u);
         bytes[at + 4] = 22u;
         bytes[at + 471u] = 2u;

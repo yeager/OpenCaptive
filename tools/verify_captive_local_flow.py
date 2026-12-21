@@ -243,12 +243,17 @@ def main():
                              ("--captive-flow-check", False))),
             ("transit restart", (("--captive-flow-check", True),
                                  ("--captive-continue-check", True))),
+            ("probe restart", (("--captive-flow-check", False),
+                               ("--captive-continue-check", False))),
         ):
-            profile = root / ("native" if name == "native flow" else "transit")
+            profile = root / {"native flow": "native", "transit restart": "transit",
+                              "probe restart": "probe"}[name]
             profile.mkdir()
             env = dict(base_env, HOME=str(profile), OPEN_CAPTIVE_SAVE_DIR=str(profile),
                        OPEN_CAPTIVE_ISOLATED_FLOW_CHECK="1",
                        OPEN_CAPTIVE_FLOW_TIMEOUT_SECONDS=str(args.timeout))
+            if name == "probe restart":
+                env["OPEN_CAPTIVE_PROBE_RESTART_CHECK"] = "1"
             for option, transit in checks:
                 if transit:
                     env["OPEN_CAPTIVE_TRANSIT_CHECK"] = "1"
@@ -270,6 +275,13 @@ def main():
                               ("sanitizer", "runtime error", "timed out", "failed", "could not"))]
                     print("\n".join(dict.fromkeys(errors + lines[-12:])))
                     return 1
+                if name == "probe restart":
+                    expected = ("Native dungeon probe view saved for process restart"
+                                if option == "--captive-flow-check" else
+                                "Native probe view restart and dungeon return verified")
+                    if expected not in result.stdout:
+                        print("Native probe view restart was not verified")
+                        return 1
                 if (name == "native flow" and option == "--captive-flow-check" and
                         "Native waypoint obstacle clicks verified" not in result.stdout):
                     print("Native waypoint obstacle hint was not verified")

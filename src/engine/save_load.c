@@ -68,7 +68,8 @@ typedef struct {
 /* Captive runtime state was added as a self-describing trailer so the fixed
  * v5 header and droid records remain readable on older installations. */
 #define SAVE_STATE_MAGIC 0x3154534Fu /* "OST1" */
-#define SAVE_STATE_VERSION 23u
+#define SAVE_STATE_VERSION 24u
+#define SAVE_STATE_MAP_VIEW_VERSION 23u
 #define SAVE_STATE_WAYPOINT_VERSION 22u
 #define SAVE_STATE_CURSOR_VERSION 21u
 #define SAVE_STATE_RETAINED_ORBIT_VERSION 20u
@@ -514,10 +515,18 @@ static bool write_save_state_extension(FILE *f, const GameState *gs,
          (!gs->captive_runtime_active || gs->num_levels != 1 ||
           !gs->captive_saved_orbit_valid || gs->captive_saved_orbit.phase != 6u)))
         return false;
+    if (gs->captive_saved_probe_view > 41u ||
+        (gs->captive_saved_probe_view &&
+         (gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
+          gs->num_levels != 1 || gs->current_level != 0 ||
+          (gs->captive_saved_probe_view > 1u &&
+           gs->droids[(gs->captive_saved_probe_view - 2u) / 10u]
+               .items[(gs->captive_saved_probe_view - 2u) % 10u] != ITEM_ID_PLANET_PROBE))))
+        return false;
     uint8_t view_flags = gs->captive_waypoint_valid |
         ((gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
           gs->num_levels == 1 && (gs->mode == STATE_GAME || gs->mode == STATE_PAUSE) &&
-          gs->map_overlay) ? 2u : 0u);
+          gs->map_overlay) ? 2u : 0u) | (gs->captive_saved_probe_view << 2u);
     return write_saved_orbit(f, gs) &&
         fwrite(&gs->captive_view_symbols_valid, 1, 1, f) == 1 &&
         fwrite(&gs->captive_view_symbol_mode, 1, 1, f) == 1 &&
@@ -578,6 +587,7 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
          (version != SAVE_STATE_RETAINED_ORBIT_VERSION || size != SAVE_STATE_RETAINED_ORBIT_BLOCK_SIZE) &&
          (version != SAVE_STATE_CURSOR_VERSION || size != SAVE_STATE_CURSOR_BLOCK_SIZE) &&
          (version != SAVE_STATE_WAYPOINT_VERSION || size != SAVE_STATE_BLOCK_SIZE) &&
+         (version != SAVE_STATE_MAP_VIEW_VERSION || size != SAVE_STATE_BLOCK_SIZE) &&
          (version != SAVE_STATE_VERSION || size != SAVE_STATE_BLOCK_SIZE)) ||
         !read_u32_le(f, &score) ||
         fread(&gs->secondary_obj_type, 1, 1, f) != 1 ||
@@ -724,10 +734,18 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
     if (version >= SAVE_STATE_WAYPOINT_VERSION) {
         uint8_t view_flags;
         if (fread(&view_flags, 1, 1, f) != 1 ||
-            view_flags > (version >= SAVE_STATE_VERSION ? 3u : 1u)) return false;
+            view_flags > (version >= SAVE_STATE_VERSION ? 167u :
+                          version >= SAVE_STATE_MAP_VIEW_VERSION ? 3u : 1u)) return false;
         gs->captive_waypoint_valid = view_flags & 1u;
+        gs->captive_saved_probe_view = version >= SAVE_STATE_VERSION ? view_flags >> 2u : 0u;
+        if (gs->captive_saved_probe_view &&
+            (gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 || gs->current_level != 0 ||
+             (gs->captive_saved_probe_view > 1u &&
+              gs->droids[(gs->captive_saved_probe_view - 2u) / 10u]
+                  .items[(gs->captive_saved_probe_view - 2u) % 10u] != ITEM_ID_PLANET_PROBE)))
+            return false;
         /* Older saves opened the map whenever a waypoint was restored. */
-        gs->map_overlay = version >= SAVE_STATE_VERSION ? (view_flags & 2u) != 0u
+        gs->map_overlay = version >= SAVE_STATE_MAP_VIEW_VERSION ? (view_flags & 2u) != 0u
             : gs->captive_waypoint_valid != 0u && !gs->captive_saved_retained_orbit;
         if (gs->map_overlay &&
             (gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||

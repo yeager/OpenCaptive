@@ -218,6 +218,9 @@ typedef struct {
     uint8_t     captive_view_cursor_valid, captive_view_cursor_x, captive_view_cursor_y;
     /* Optional dungeon map waypoint selected by the player. */
     uint8_t     captive_waypoint_valid, captive_waypoint_x, captive_waypoint_y;
+    /* Zero outside the dungeon probe view, one with no probe selected.
+     * Higher values encode the selected droid and inventory slot. */
+    uint8_t     captive_saved_probe_view;
     /* Optional native orbit checkpoint, restored after rebuilding the holomap. */
     uint8_t     captive_saved_orbit_valid;
     /* A navigation save can retain the dungeon while viewing its orbit. */

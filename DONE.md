@@ -5770,3 +5770,7 @@ behavior. Save tests cover both map views and reject invalid view flags.
 Native saves now try process-specific temporary names when all ordinary
 temporary names remain occupied after earlier writes. Existing temporary
 files are preserved. Tests cover collisions and failed writes.
+
+Dungeon probe-map saves now restore the map view and selected probe across
+process restarts. Closing the restored view returns to the retained dungeon.
+The local flow verifier runs a separate probe restart profile.
