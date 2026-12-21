@@ -510,6 +510,14 @@ static bool captive_flow_push_keys(const SDL_Keycode *keys, size_t count) {
     return true;
 }
 
+static bool captive_flow_push_shift_key(SDL_Keycode key) {
+    SDL_Event event = {0};
+    event.type = SDL_EVENT_KEY_DOWN;
+    event.key.key = key;
+    event.key.mod = SDL_KMOD_SHIFT;
+    return SDL_PushEvent(&event);
+}
+
 static bool captive_flow_push_key_repeat(SDL_Keycode key) {
     SDL_Event event = {0};
     event.type = SDL_EVENT_KEY_DOWN;
@@ -19400,6 +19408,50 @@ int main(int argc, char *argv[]) {
                     running = false; exit_status = 1; break;
                 }
                 captive_flow_dungeon_probe_discovery = gs.captive_discovery_mask;
+                const SDL_Keycode keys[] = {SDLK_M};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 530u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 530u && gs.mode == STATE_GAME &&
+                       gs.map_overlay) {
+                SDL_Keycode direction = gs.party_x < MAP_WIDTH - 1 ? SDLK_RIGHT : SDLK_LEFT;
+                pushed = captive_flow_push_shift_key(direction);
+                if (pushed) captive_flow_check_stage = 531u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 531u && gs.mode == STATE_GAME) {
+                int expected_x = gs.party_x + (gs.party_x < MAP_WIDTH - 1 ? 1 : -1);
+                if (!gs.map_overlay || captive_map_cursor_x != expected_x ||
+                    captive_map_cursor_y != gs.party_y ||
+                    gs.party_x != captive_flow_dungeon_probe_x ||
+                    gs.party_y != captive_flow_dungeon_probe_y) {
+                    fprintf(stderr, "Native map keyboard cursor moved the party or missed its cell\n");
+                    running = false; exit_status = 1; break;
+                }
+                /* A preexisting selection makes the Shift+Enter clear observable. */
+                captive_waypoint_x = gs.party_x;
+                captive_waypoint_y = gs.party_y;
+                captive_waypoint_session = captive_input_reset_generation;
+                SDL_Keycode reverse = gs.party_x < MAP_WIDTH - 1 ? SDLK_LEFT : SDLK_RIGHT;
+                pushed = captive_flow_push_shift_key(reverse) &&
+                         captive_flow_push_shift_key(SDLK_RETURN);
+                if (pushed) captive_flow_check_stage = 532u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 532u && gs.mode == STATE_GAME) {
+                if (!gs.map_overlay || captive_map_cursor_x != gs.party_x ||
+                    captive_map_cursor_y != gs.party_y || captive_waypoint_x != -1) {
+                    fprintf(stderr, "Native map keyboard selection failed to clear waypoint\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_M};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 533u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 533u && gs.mode == STATE_GAME &&
+                       !gs.map_overlay) {
+                if (captive_map_cursor_x != -1 || captive_map_cursor_y != -1) {
+                    fprintf(stderr, "Native map keyboard cursor survived map close\n");
+                    running = false; exit_status = 1; break;
+                }
                 const SDL_Keycode keys[] = {SDLK_F5};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 514u;
