@@ -1,5 +1,25 @@
 # OpenCaptive Release Notes
 
+## v1.1.293 (2026-12-21)
+
+### Added
+
+- Open droid details by clicking roster rows on the dungeon computer.
+
+### Changed
+
+- Consume pending dungeon state on navigation refresh.
+- Extend save continuity checks through passage entry map changes.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Natural return and full campaign completion remain unverified for some dungeons.
+- Original game media is excluded from release packages.
+
 ## v1.1.292 (2026-12-21)
 
 ### Added

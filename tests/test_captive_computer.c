@@ -24,11 +24,22 @@ int main(void) {
                 assert(!captive_computer_pointer(&c, 67, 124));
                 assert(!captive_computer_pointer(&c, 143, 124));
                 for (unsigned droid = 1; droid <= 4; ++droid) {
+                    int row = 56 + 15 * (int)(droid - 1);
+                    for (int y = row; y < row + 15; ++y) {
+                        assert(captive_computer_entry_at_point(160, y) == droid);
+                        assert(captive_computer_entry_at_point(255, y) == droid);
+                        assert(captive_computer_pointer(&c, 160, y));
+                        assert(c.selected_entry == droid && c.page == 4u);
+                    }
+                    assert(!captive_computer_entry_at_point(159, row));
+                    assert(!captive_computer_entry_at_point(256, row));
                     assert(captive_computer_pointer(&c, 68 + 19 * (int)(droid - 1), 124));
                     assert(c.selected_entry == droid && c.page == 4u);
                     assert(captive_computer_adjacent_entry(&c, 1) == droid % 4u + 1u);
                     assert(captive_computer_adjacent_entry(&c, -1) == (droid + 2u) % 4u + 1u);
                 }
+                assert(!captive_computer_entry_at_point(160, 55));
+                assert(!captive_computer_entry_at_point(160, 116));
                 assert(!captive_computer_adjacent_entry(&c, 0));
                 assert(captive_computer_activate_entry(&c));
                 assert(c.page == 3u && c.droid_entry == 4u && c.selected_entry == 1u);

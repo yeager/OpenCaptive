@@ -1,6 +1,6 @@
 # OpenCaptive
 
-**Current release: v1.1.292**
+**Current release: v1.1.293**
 
 A modern C/SDL3 reimplementation of **Captive** (1990) and **Liberation: Captive 2** (1993) by Antony Crowther, published by Mindscape.
 
@@ -36,6 +36,8 @@ return to the same view.
 The disk icon remains available while a dungeon computer is open. Right-click
 to choose a save slot or left-click to choose a load slot. Cancelling the
 disk dialog keeps the computer open. Loading restores the saved game view.
+On the computer's droid roster page, click a displayed droid row or numbered
+button to open its details. The arrow keys and Enter also select and open it.
 The native dungeon pauses when the game window loses focus or is minimized.
 Resume from the pause menu after returning to the window.
 Held navigation controls and unfinished map drags are released on focus loss

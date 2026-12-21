@@ -13211,6 +13211,13 @@ static bool captive_check_computer_readouts(const GameState *gs) {
     for (unsigned i = 0u; i < 4u; ++i) probe->captive_party_order[i] = (uint8_t)i;
     bool ok = true;
     for (int i = 0; i < 4 && ok; ++i) {
+        captive_computer = (CaptiveComputer){.panel = 1u, .page = 4u};
+        ok = captive_computer_pointer(&captive_computer, 160, 58 + 15 * i) &&
+            captive_computer.selected_entry == i + 1 &&
+            captive_computer_command(probe, 6u + (unsigned)i) &&
+            captive_computer.page == 3u && captive_computer.droid_entry == i + 1;
+        if (!ok) break;
+        captive_computer = (CaptiveComputer){.panel = 1u, .page = 4u, .selected_entry = 1u};
         memset(before, 0, pixels * sizeof(*before));
         memset(after, 0, pixels * sizeof(*after));
         probe->droids[i].hp = 1;
@@ -20248,7 +20255,7 @@ int main(int argc, char *argv[]) {
                     if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y)) {
                         CaptiveComputer before = captive_computer;
                         if (captive_computer_pointer(&captive_computer, (int)x, (int)y)) {
-                            command = before.page == 4u && (int)x >= 68 && (int)x <= 142 && (int)y >= 124 && (int)y <= 133
+                            command = before.page == 4u && captive_computer_entry_at_point((int)x, (int)y)
                                 ? 5u + captive_computer.selected_entry :
                                 !captive_computer.panel ? 5u : before.page ? 0u : captive_computer.page;
                             captive_computer = before;

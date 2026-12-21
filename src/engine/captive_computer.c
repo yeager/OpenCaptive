@@ -43,6 +43,14 @@ static void captive_computer_return(CaptiveComputer *computer) {
     computer->droid_entry = 0u;
 }
 
+unsigned captive_computer_entry_at_point(int x, int y) {
+    if (x >= 68 && x <= 142 && y >= 124 && y <= 133)
+        return (unsigned)(x - 68) / 19u + 1u;
+    if (x >= 160 && x < 256 && y >= 56 && y < 116)
+        return (unsigned)(y - 56) / 15u + 1u;
+    return 0u;
+}
+
 bool captive_computer_pointer(CaptiveComputer *computer, int x, int y) {
     if (!computer || !computer->panel || computer->panel > 9u ||
         computer->page > 9u || x < 0 || x >= 320 || y < 0 || y >= 200)
@@ -58,11 +66,9 @@ bool captive_computer_pointer(CaptiveComputer *computer, int x, int y) {
         captive_computer_return(computer);
         return true;
     }
-    /* AA43 selects one of four entries on the fourth tab. */
-    if (computer->page == 4u && y >= 124 && y <= 133 && x >= 68 && x <= 142) {
-        computer->selected_entry = (uint8_t)((x - 68) / 19 + 1);
-        return true;
-    }
+    /* AA43 selects a numbered entry. The native roster rows also select it. */
+    unsigned entry = captive_computer_entry_at_point(x, y);
+    if (computer->page == 4u && entry) return captive_computer_select_entry(computer, entry);
     /* The first six subpages also return through the bottom strip. */
     if (computer->page >= 1u && computer->page <= 6u && y >= 149) {
         captive_computer_return(computer);

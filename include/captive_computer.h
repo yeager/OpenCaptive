@@ -17,6 +17,8 @@ void captive_computer_close(CaptiveComputer *computer);
 /* Handles the common back control and the first page's four tabs.
  * Page-specific commands are dispatched separately. */
 bool captive_computer_pointer(CaptiveComputer *computer, int x, int y);
+/* Return the one-based roster entry under the pointer, or zero. */
+unsigned captive_computer_entry_at_point(int x, int y);
 /* Return the one-based entry selected by a left or right keyboard step. */
 unsigned captive_computer_adjacent_entry(const CaptiveComputer *computer, int direction);
 /* Select an entry without opening its detail page. */
