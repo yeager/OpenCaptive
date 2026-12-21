@@ -91,6 +91,8 @@ action on the same destination within three seconds.
 Alternatively, click CONNECT DROID CHIP to select the next unconnected
 droid's chip. This opens the inventory with the chip selected. Press Enter
 to continue to the head socket and name entry.
+In the dungeon, click the movement message to select the first chip when
+no droid is active.
 Use Tab to
 switch to inventory, select a planet probe with Enter, then press H to return
 with the probe selected. Escape cancels the selection.

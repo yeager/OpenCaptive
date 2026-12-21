@@ -1150,3 +1150,6 @@ msgstr "Utforska söderut."
 
 msgid "Explore: west."
 msgstr "Utforska västerut."
+
+msgid "Click here to connect a droid chip"
+msgstr "Klicka här för att ansluta ett droidchip"

@@ -2389,6 +2389,7 @@ static void captive_holomap_status_activate(GameState *gs) {
 /* Keep the movement prerequisite visible until the party can walk. This is
  * native UI guidance and does not change the connected droid state. */
 static ItemDatabase item_db;
+static int captive_native_unconnected_chip(const GameState *state, int *slot);
 static const char *captive_floor_item_hint(const GameState *gs) {
     if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
         gs->mode != STATE_GAME || gs->paused || gs->current_level < 0 ||
@@ -2417,6 +2418,8 @@ static const char *captive_movement_hint(const GameState *gs) {
     int record, slot;
     if (active && game_state_captive_power_recovery_target(gs, &item_db, &record, &slot))
         return _("Click here to select a battery");
+    if (captive_native_unconnected_chip(gs, &slot) >= 0)
+        return _("Click here to connect a droid chip");
     if (active) return _("F1-F4: open droid panels to use a battery");
     if (registered) return _("No active droids");
     return _("F1-F4: open droid panels to connect chips");
@@ -2688,12 +2691,20 @@ static SpeechSystem speech_sys;
 static ShopState shop;
 static DroidUIState droid_ui;
 
-/* Open the inventory at the battery without consuming it. The player still
- * confirms its use through the ordinary inventory controls. */
+/* Open the inventory at a battery or initial chip without consuming it.
+ * The player confirms through the ordinary inventory controls. */
+static bool captive_movement_panel_target(const GameState *gs, int *record, int *slot) {
+    if (!captive_movement_hint(gs)) return false;
+    if (game_state_captive_power_recovery_target(gs, &item_db, record, slot)) return true;
+    int next = captive_native_unconnected_chip(gs, slot);
+    if (next < 0) return false;
+    *record = next;
+    return true;
+}
+
 static bool captive_open_power_panel(GameState *gs) {
     int record, slot;
-    if (!captive_movement_hint(gs) ||
-        !game_state_captive_power_recovery_target(gs, &item_db, &record, &slot)) return false;
+    if (!captive_movement_panel_target(gs, &record, &slot)) return false;
     /* Opening the panel releases held input. The map waypoint still belongs
      * to this dungeon and should survive the battery interaction. */
     bool keep_waypoint = captive_waypoint_x >= 0 &&
@@ -2712,8 +2723,8 @@ static bool captive_open_power_panel(GameState *gs) {
 static bool captive_power_hint_at(GameState *gs, float x, float y) {
     int record, slot;
     return x >= 32.0f && x < 176.0f && y >= 180.0f && y < 198.0f &&
-        SDL_GetTicks() >= captive_save_notice_until && captive_movement_hint(gs) &&
-        game_state_captive_power_recovery_target(gs, &item_db, &record, &slot);
+        SDL_GetTicks() >= captive_save_notice_until &&
+        captive_movement_panel_target(gs, &record, &slot);
 }
 
 /* The map guide shares the footer with the power recovery message. Keep
@@ -6248,6 +6259,19 @@ static bool captive_check_return_component(const GameState *source) {
         droid_ui.ui_mode == DROID_UI_INVENTORY && droid_ui.cursor == 0 &&
         captive_waypoint_x == 11 && captive_waypoint_y == 0 &&
         captive_waypoint_session == captive_input_reset_generation;
+    /* A new party can connect its first chip from the same footer. */
+    probe->mode = STATE_GAME;
+    probe->map_overlay = false;
+    probe->droids[0].chip_installed = false;
+    probe->droids[0].items[0] = 0u;
+    probe->droids[0].items[2] = ITEM_ID_DROID_CHIP;
+    footer_ok = footer_ok && captive_power_hint_at(probe, 32.0f, 180.0f) &&
+        captive_open_power_panel(probe) && probe->mode == STATE_INVENTORY &&
+        probe->selected_droid == 0 && droid_ui.ui_mode == DROID_UI_INVENTORY &&
+        droid_ui.cursor == 2 && probe->droids[0].items[2] == ITEM_ID_DROID_CHIP;
+    probe->droids[0].chip_installed = true;
+    probe->droids[0].items[2] = 0u;
+    probe->map_overlay = true;
     droid_ui = saved_ui;
     captive_input_reset_generation = saved_input_generation;
     captive_waypoint_session = saved_waypoint_session;
