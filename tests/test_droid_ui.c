@@ -176,6 +176,10 @@ static void test_captive_party_slots(void) {
     assert(droid_ui_swap_party_slots(&gs, 0, 2));
     assert(droid_ui_party_record(&gs, 0) == 2);
     assert(droid_ui_party_record(&gs, 2) == 0);
+    assert(droid_ui_party_slot(&gs, 2) == 0);
+    assert(droid_ui_party_slot(&gs, 0) == 2);
+    assert(droid_ui_party_slot(&gs, -1) == -1);
+    assert(droid_ui_party_slot(&gs, 4) == -1);
     assert(droid_ui_party_record(&gs, -1) == -1);
     assert(droid_ui_party_record(&gs, 4) == -1);
     assert(!droid_ui_swap_party_slots(&gs, 0, 0));
@@ -186,7 +190,19 @@ static void test_captive_party_slots(void) {
     droid_ui_init(&ui, 0);
     assert(droid_ui_handle_click(&ui, &gs, &db, 30, 160, 320, 200));
     assert(ui.droid_idx == 2 && gs.selected_droid == 2);
+    static uint32_t before[320 * 200], after[320 * 200];
+    memset(before, 0, sizeof(before));
+    memset(after, 0, sizeof(after));
+    droid_ui_render(&ui, &gs, &db, before, 320, 200);
+    assert(droid_ui_swap_party_slots(&gs, 0, 2));
+    droid_ui_select_droid(&ui, 0);
+    droid_ui_render(&ui, &gs, &db, after, 320, 200);
+    /* The same displayed slot has the same label after changing records. */
+    assert(memcmp(before + 153 * 320, after + 153 * 320,
+                  17 * 320 * sizeof(*before)) == 0);
+    assert(droid_ui_swap_party_slots(&gs, 0, 2));
     gs.captive_party_order[1] = gs.captive_party_order[0];
+    assert(droid_ui_party_slot(&gs, 2) == -1);
     assert(!droid_ui_swap_party_slots(&gs, 0, 3));
 }
 

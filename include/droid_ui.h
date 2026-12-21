@@ -48,6 +48,8 @@ bool droid_ui_name_click(DroidUIState *ui, GameState *gs, int x, int y);
 /* Native Captive tabs represent CAPPO's reorderable party slots. */
 int droid_ui_party_slot_at(int x, int y);
 int droid_ui_party_record(const GameState *gs, int slot);
+/* Inverse of party_record, or -1 for an invalid or ambiguous record. */
+int droid_ui_party_slot(const GameState *gs, int record);
 bool droid_ui_swap_party_slots(GameState *gs, int first, int second);
 
 #endif

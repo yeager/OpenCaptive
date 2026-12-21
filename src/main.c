@@ -14492,7 +14492,8 @@ static void captive_collect_current_item(GameState *gs) {
     CaptivePickupResult pickup = game_state_captive_collect_floor_item(gs);
     if (pickup == CAPTIVE_PICKUP_COLLECTED) {
         char message[64];
-        snprintf(message, sizeof(message), _("Droid %d picked up item"), gs->selected_droid + 1);
+        snprintf(message, sizeof(message), _("Droid %d picked up item"),
+                 droid_ui_party_slot(gs, gs->selected_droid) + 1);
         msg_push(message, 0xFF44AAFF);
         sfx_play(&sfx, SFX_PICKUP);
     } else if (pickup == CAPTIVE_PICKUP_FULL) {
@@ -23994,7 +23995,8 @@ int main(int argc, char *argv[]) {
                     snprintf(probe_hint, sizeof(probe_hint),
                              captive_probe_dungeon_overlay ? _("Droid %d slot %d: Tab select") :
                                  _("Droid %d slot %d: drag to map, Tab select"),
-                             captive_probe_droid + 1, captive_probe_slot + 1);
+                             droid_ui_party_slot(&gs, captive_probe_droid) + 1,
+                             captive_probe_slot + 1);
                     uint32_t border = captive_probe_dragging ? 0xFFFFFFFFu : 0xFF887722u;
                     draw_rect(framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
                               12, 174, 296, 1, border);

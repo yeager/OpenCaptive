@@ -577,3 +577,6 @@ to wake. Sleep is unavailable during replay recording and playback.
 
 The native computer's initial page also supports arrow keys or WASD to
 highlight a tab. Press Enter to open it. Number keys 1–4 open tabs directly.
+
+The droid numbers on the panel follow the current party slots. After dragging
+a tab to reorder the party, F1–F4 and 1–4 select the numbered slots shown.

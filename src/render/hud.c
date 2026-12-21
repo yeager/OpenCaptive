@@ -175,7 +175,10 @@ void hud_render(const GameState *gs, uint32_t *pixels, int width, int height) {
         int px = 8 + i * (panel_w + 4);
         int py = hud_y;
 
-        bool selected = (i == gs->selected_droid);
+        unsigned record = gs->game_type == GAME_CAPTIVE ? gs->captive_party_order[i] : (unsigned)i;
+        if (record >= 4u) continue;
+        const Droid *droid = &gs->droids[record];
+        bool selected = (record == (unsigned)gs->selected_droid);
         uint32_t border = selected ? 0xFFFF8800 : 0xFF444444;
 
         // Panel background
@@ -194,24 +197,24 @@ void hud_render(const GameState *gs, uint32_t *pixels, int width, int height) {
         // HP bar
         draw_hp_bar(pixels, width, height,
                     px + 2, py + 4, panel_w - 4, 6,
-                    gs->droids[i].hp, gs->droids[i].hp_max);
+                    droid->hp, droid->hp_max);
 
         // Energy bar
         draw_hp_bar(pixels, width, height,
                     px + 2, py + 12, panel_w - 4, 6,
-                    gs->droids[i].energy, gs->droids[i].energy_max);
+                    droid->energy, droid->energy_max);
 
         // HP number
         draw_number(pixels, width, height, px + 4, py + 20,
-                    gs->droids[i].hp, 0xFF00AA00);
+                    droid->hp, 0xFF00AA00);
 
         // Level
         draw_number(pixels, width, height, px + 40, py + 20,
-                    xp_to_display_level(gs->droids[i].xp), 0xFFAAAA00);
+                    xp_to_display_level(droid->xp), 0xFFAAAA00);
 
         // XP
         draw_number(pixels, width, height, px + 22, py + 20,
-                    (int)(gs->droids[i].xp / 1024), 0xFF8888CC);
+                    (int)(droid->xp / 1024), 0xFF8888CC);
 
         // Droid number
         draw_number(pixels, width, height, px + 4, py + 30,

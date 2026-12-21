@@ -177,6 +177,17 @@ int droid_ui_party_record(const GameState *gs, int slot) {
     return gs->captive_party_order[slot] < 4u ? gs->captive_party_order[slot] : -1;
 }
 
+int droid_ui_party_slot(const GameState *gs, int record) {
+    if (!gs || record < 0 || record >= 4) return -1;
+    int slot = -1;
+    for (int i = 0; i < 4; ++i) {
+        if (droid_ui_party_record(gs, i) != record) continue;
+        if (slot >= 0) return -1;
+        slot = i;
+    }
+    return slot;
+}
+
 bool droid_ui_swap_party_slots(GameState *gs, int first, int second) {
     if (!gs || gs->game_type != GAME_CAPTIVE || first < 0 || first >= 4 ||
         second < 0 || second >= 4 || first == second) return false;
@@ -219,7 +230,8 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
 
     // Droid name and stats
     char buf[64];
-    snprintf(buf, sizeof(buf), "DROID %d: %s", ui->droid_idx + 1, d->name);
+    int slot = droid_ui_party_slot(gs, ui->droid_idx);
+    snprintf(buf, sizeof(buf), "DROID %d: %s", slot + 1, d->name);
     draw_txt(pixels, width, height, px + 8, py + 4, buf, 0xFFFFAA00);
 
     snprintf(buf, sizeof(buf), "HP:%d/%d  EN:%d/%d  LV:%u  XP:%u",
@@ -292,7 +304,7 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
         fill(pixels, width, height, x, DROID_TABS_Y,
              DROID_TAB_WIDTH - 2, DROID_TAB_HEIGHT,
              selected ? 0xFF222266 : 0xFF15153A);
-        snprintf(buf, sizeof(buf), "DROID %u", record + 1u);
+        snprintf(buf, sizeof(buf), "DROID %d", i + 1);
         draw_txt(pixels, width, height, x + 7, DROID_TABS_Y + 5, buf,
                  selected ? 0xFFFFFF00 : 0xFFAAAAAA);
     }
