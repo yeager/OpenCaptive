@@ -129,6 +129,23 @@ bool dungeon_map_cell_at(int width, int height, int canvas_x, int canvas_y,
     return true;
 }
 
+/* Mark the keyboard cursor without revealing the cell underneath it. */
+void dungeon_map_cursor_render(uint32_t *fb, int width, int height, int map_x, int map_y) {
+    if (!fb || width < MAP_WIDTH + 4 || height < MAP_HEIGHT + 4 ||
+        map_x < 0 || map_x >= MAP_WIDTH || map_y < 0 || map_y >= MAP_HEIGHT) return;
+    int sx = (width - 4) / MAP_WIDTH, sy = (height - 4) / MAP_HEIGHT;
+    int scale = sx < sy ? sx : sy;
+    if (scale > 8) scale = 8;
+    int left = (width - MAP_WIDTH * scale) / 2 + map_x * scale;
+    int top = (height - MAP_HEIGHT * scale) / 2 + map_y * scale;
+    for (int i = 0; i < scale; ++i) {
+        fb[(size_t)top * width + left + i] = 0xFFFFAA44u;
+        fb[(size_t)(top + scale - 1) * width + left + i] = 0xFFFFAA44u;
+        fb[(size_t)(top + i) * width + left] = 0xFFFFAA44u;
+        fb[(size_t)(top + i) * width + left + scale - 1] = 0xFFFFAA44u;
+    }
+}
+
 void dungeon_map_overlay_render(uint32_t *fb, int width, int height,
                                 const DungeonLevel *level, int party_x, int party_y,
                                 Direction direction, const bool *visited) {

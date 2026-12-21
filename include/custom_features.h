@@ -71,6 +71,7 @@ void dungeon_map_route_render(uint32_t *fb, int width, int height,
                               int party_x, int party_y, int target_x, int target_y);
 bool dungeon_map_cell_at(int width, int height, int canvas_x, int canvas_y,
                          int *map_x, int *map_y);
+void dungeon_map_cursor_render(uint32_t *fb, int width, int height, int map_x, int map_y);
 
 // --- Debug HUD ---
 

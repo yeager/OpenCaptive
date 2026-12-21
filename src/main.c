@@ -113,6 +113,8 @@ static unsigned captive_map_guide;
 static unsigned captive_map_guide_generation;
 static int captive_waypoint_x = -1, captive_waypoint_y = -1;
 static uint64_t captive_waypoint_session;
+static int captive_map_cursor_x = -1, captive_map_cursor_y = -1;
+static uint64_t captive_map_cursor_session;
 /* Sleep advances real dungeon ticks in bounded batches. It is a presentation
  * control and is never restored from a save. */
 static bool captive_sleeping;
@@ -22228,6 +22230,33 @@ int main(int argc, char *argv[]) {
             }
 
             if (gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME &&
+                gs.map_overlay && gs.captive_runtime_active && !gs.paused &&
+                !runtime_popup.open && !captive_computer.panel &&
+                !captive_disk_dialog.open &&
+                captive_password_dialog.result != CAPTIVE_DIALOG_OPEN &&
+                !custom.replay_record && !custom.replay_playback &&
+                event.type == SDL_EVENT_KEY_DOWN && (event.key.mod & SDL_KMOD_SHIFT)) {
+                SDL_Keycode key = event.key.key;
+                if (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP ||
+                    key == SDLK_DOWN || key == SDLK_RETURN) {
+                    if (captive_map_cursor_session != captive_input_reset_generation ||
+                        captive_map_cursor_x < 0) {
+                        captive_map_cursor_x = gs.party_x;
+                        captive_map_cursor_y = gs.party_y;
+                        captive_map_cursor_session = captive_input_reset_generation;
+                    }
+                    if (key == SDLK_LEFT && captive_map_cursor_x > 0) --captive_map_cursor_x;
+                    if (key == SDLK_RIGHT && captive_map_cursor_x < MAP_WIDTH - 1) ++captive_map_cursor_x;
+                    if (key == SDLK_UP && captive_map_cursor_y > 0) --captive_map_cursor_y;
+                    if (key == SDLK_DOWN && captive_map_cursor_y < MAP_HEIGHT - 1) ++captive_map_cursor_y;
+                    if (key == SDLK_RETURN && !event.key.repeat)
+                        captive_select_map_waypoint(&gs, &automap_state, custom.reveal_map,
+                                                    captive_map_cursor_x, captive_map_cursor_y);
+                    continue;
+                }
+            }
+
+            if (gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME &&
                 !captive_live_session_active && event.type == SDL_EVENT_KEY_DOWN &&
                 captive_native_movement_key(event.key.key)) {
                 /* Host key-repeat timing varies. Movement is repeated by the
@@ -24396,6 +24425,8 @@ int main(int argc, char *argv[]) {
             SDL_Keycode keys[2];
             captive_native_due_keys(key_state, key_count, now, native_turn_next_ms,
                                     native_keyboard_next_ms, gs.move_cooldown, keys);
+            if (gs.map_overlay && (SDL_GetModState() & SDL_KMOD_SHIFT))
+                keys[0] = keys[1] = 0;
             /* A held mouse control owns its input category. The keyboard can
              * still supply the other category while the button is held. */
             if (native_dungeon_held != CAPTIVE_NAV_ACTION_NONE) {
@@ -25845,6 +25876,9 @@ int main(int argc, char *argv[]) {
             default: break;
         }
 
+        if (!gs.map_overlay || gs.mode != STATE_GAME)
+            captive_map_cursor_x = captive_map_cursor_y = -1;
+
         if (gs.mode == STATE_GAME) {
             if (gs.current_level >= 0 && gs.current_level < gs.num_levels &&
                 gs.num_levels <= MAX_LEVELS && gs.game_type != GAME_CAPTIVE)
@@ -26015,8 +26049,13 @@ int main(int argc, char *argv[]) {
                             guide_text, 0xFF00FFFFu);
                     } else if (gs.game_type == GAME_CAPTIVE) {
                         captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
-                            _("Click map: route. R: guide"), 0xFF00FFFFu);
+                            _("Click or Shift+arrows: cursor. Shift+Enter: route"), 0xFF00FFFFu);
                     }
+                    if (gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active &&
+                        captive_map_cursor_session == captive_input_reset_generation &&
+                        captive_map_cursor_x >= 0)
+                        dungeon_map_cursor_render(framebuffer, frame_width, frame_height,
+                                                 captive_map_cursor_x, captive_map_cursor_y);
                     if (gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active &&
                         !custom.replay_record && !custom.replay_playback) {
                         draw_rect(framebuffer, frame_width, frame_height,

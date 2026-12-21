@@ -880,6 +880,12 @@ static void test_dungeon_map_overlay(void) {
     dungeon_map_route_render(fb, 320, 200, route, 1, 1, 3, 1);
     assert(fb[(top + 5) * 320 + left + 9] == 0xFF00FFFFu);
     assert(fb[(top + 5) * 320 + left + 13] == 0xFFFFFF00u);
+    dungeon_map_cursor_render(fb, 320, 200, 2, 1);
+    assert(fb[(top + 4) * 320 + left + 8] == 0xFFFFAA44u);
+    assert(fb[(top + 5) * 320 + left + 9] == 0xFF00FFFFu);
+    dungeon_map_cursor_render(NULL, 320, 200, 0, 0);
+    dungeon_map_cursor_render(fb, 2, 2, 0, 0);
+    dungeon_map_cursor_render(fb, 320, 200, -1, 0);
     dungeon_map_overlay_render(fb, 320, 200, &level, -1, -1, DIR_NORTH, NULL);
     assert(fb[(top + 4) * 320 + left + 8] == 0xFF8B4513u);
     dungeon_map_overlay_render(NULL, 320, 200, &level, 0, 0, DIR_NORTH, NULL);
