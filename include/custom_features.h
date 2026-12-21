@@ -68,7 +68,7 @@ void dungeon_map_overlay_render(uint32_t *fb, int width, int height,
                                 Direction direction, const bool *visited);
 void dungeon_map_route_render(uint32_t *fb, int width, int height,
                               const bool route[MAP_HEIGHT][MAP_WIDTH],
-                              int party_x, int party_y);
+                              int party_x, int party_y, int target_x, int target_y);
 
 // --- Debug HUD ---
 

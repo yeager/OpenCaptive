@@ -3651,6 +3651,10 @@ static void test_power_recovery_target(void) {
     assert(!game_state_captive_power_recovery_target(&gs, &db, &record, &slot));
 }
 
+static bool test_passage_position_check(const GameState *gs, uint16_t position, void *context) {
+    return gs && context && position == *(const uint16_t *)context;
+}
+
 static void test_captive_map_route(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs);
@@ -3687,6 +3691,30 @@ static void test_captive_map_route(void) {
     gs->captive_route_index = 1;
     gs->captive_return_target = 4;
     assert(!captive_map_route(gs, visible, route));
+    gs->levels[0].cells[2][3].type = CELL_FLOOR;
+    gs->levels[0].cells[2][3].captive_code = 0x20;
+    gs->levels[0].cells[3][4].captive_code = 0x28;
+    visible[3 * MAP_WIDTH + 4] = true;
+    int tx, ty;
+    Direction facing;
+    assert(captive_map_passage_route(gs, visible, route, &tx, &ty, &facing, NULL, NULL));
+    assert(tx == 4 && ty == 3 && facing == DIR_SOUTH);
+    assert(route[2][3] && route[2][4] && !route[3][4]);
+    uint16_t accepted = (uint16_t)((3 << 8) | 4);
+    assert(captive_map_passage_route(gs, visible, route, &tx, &ty, &facing,
+                                     test_passage_position_check, &accepted));
+    accepted = 0;
+    assert(!captive_map_passage_route(gs, visible, route, &tx, &ty, &facing,
+                                      test_passage_position_check, &accepted));
+    visible[3 * MAP_WIDTH + 4] = false;
+    assert(!captive_map_passage_route(gs, visible, route, &tx, &ty, &facing, NULL, NULL));
+    visible[3 * MAP_WIDTH + 4] = true;
+    gs->captive_runtime.return_clock.phase = 1;
+    assert(!captive_map_passage_route(gs, visible, route, &tx, &ty, &facing, NULL, NULL));
+    gs->captive_runtime.return_clock.phase = 4;
+    gs->party_x = 4;
+    assert(captive_map_passage_route(gs, visible, route, &tx, &ty, &facing, NULL, NULL));
+    assert(tx == 4 && ty == 3 && facing == DIR_SOUTH && !route[2][4]);
     free(gs);
 }
 

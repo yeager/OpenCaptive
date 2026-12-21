@@ -353,7 +353,7 @@ In Liberation, Left and Right turn the party.
 | F9 | Load game |
 | F6 | Cycle save slots |
 | M | Toggle dungeon map overlay |
-| R (on dungeon map) | Toggle the optional route guide through visible cells |
+| R (on dungeon map) | Cycle route, passage and hidden guides |
 | Shift+M | City map (Liberation) |
 | H | Help screen |
 | ESC | Pause menu |

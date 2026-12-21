@@ -8,4 +8,12 @@
 bool captive_map_route(const GameState *gs, const bool *visible,
                        bool route[MAP_HEIGHT][MAP_WIDTH]);
 
+typedef bool (*CaptiveMapPassageCheck)(const GameState *gs, uint16_t position, void *context);
+
+/* Find a visible passage command from a reachable adjacent cell. An optional
+ * check can reject commands whose current transition cannot finish. */
+bool captive_map_passage_route(const GameState *gs, const bool *visible,
+    bool route[MAP_HEIGHT][MAP_WIDTH], int *target_x, int *target_y, Direction *facing,
+    CaptiveMapPassageCheck check, void *context);
+
 #endif

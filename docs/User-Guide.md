@@ -553,9 +553,11 @@ unchanged.
 
 ### Native Captive route guide
 
-Open the dungeon map with **M**, then press **R** or tap **Route guide**
-to show or hide a cyan trail. The guide uses currently visible cells and
-points toward the setup waypoint or return edge when a known route exists.
-It can include an ordinary door that needs opening. A missing trail means
-no route was found through the currently visible, traversable cells. The
-trail updates as the map changes and is hidden when the map is closed.
+Open the dungeon map with **M**. Press **R** or tap **Route guide** to cycle
+through the route to the setup waypoint or return edge, the nearest visible
+passage command, and hidden guidance. Cyan marks a trail through visible
+cells. A yellow mark identifies the passage to face and try with Enter.
+The guide checks the current passage path. A changing map may still reject
+the command when you try it. A missing
+trail means no route was found through currently visible traversable cells.
+The guide can include an ordinary door that needs opening.

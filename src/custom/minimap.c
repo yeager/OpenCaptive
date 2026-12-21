@@ -149,7 +149,7 @@ void dungeon_map_overlay_render(uint32_t *fb, int width, int height,
 
 void dungeon_map_route_render(uint32_t *fb, int width, int height,
                               const bool route[MAP_HEIGHT][MAP_WIDTH],
-                              int party_x, int party_y) {
+                              int party_x, int party_y, int target_x, int target_y) {
     if (!fb || !route || width < MAP_WIDTH + 4 || height < MAP_HEIGHT + 4) return;
     int sx = (width - 4) / MAP_WIDTH, sy = (height - 4) / MAP_HEIGHT;
     int scale = sx < sy ? sx : sy;
@@ -163,4 +163,9 @@ void dungeon_map_route_render(uint32_t *fb, int width, int height,
             int cy = top + y * scale + (scale - 1) / 2;
             fb[(size_t)cy * (size_t)width + (size_t)cx] = 0xFF00FFFFu;
         }
+    if (target_x >= 0 && target_x < MAP_WIDTH && target_y >= 0 && target_y < MAP_HEIGHT) {
+        int cx = left + target_x * scale + (scale - 1) / 2;
+        int cy = top + target_y * scale + (scale - 1) / 2;
+        fb[(size_t)cy * (size_t)width + (size_t)cx] = 0xFFFFFF00u;
+    }
 }
