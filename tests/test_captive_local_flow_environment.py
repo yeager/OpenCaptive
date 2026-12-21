@@ -107,6 +107,10 @@ class FlowEnvironmentTests(unittest.TestCase):
                     json.dumps({"seeds": [report]}))
             if "--captive-route-index-check" in command:
                 route = int(command[command.index("--captive-route-index-check") + 1])
+                if route == 43:
+                    return subprocess.CompletedProcess(command, 0,
+                        "Native chained departure save verified\n"
+                        "Native setup landing abandonment and chained re-landing verified\n")
                 if route in (68, 108, 136):
                     self.assertEqual(env["OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR"], str(profile))
                     return subprocess.CompletedProcess(command, 0,

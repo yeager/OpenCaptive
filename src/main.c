@@ -13715,6 +13715,57 @@ static bool captive_native_additional_route_check(
                     !abandoned->captive_saved_orbit_valid &&
                     abandoned->captive_navigation_snapshot.valid &&
                     captive_native_flight.route_index == 1u;
+                /* Save the actual chained departure, including its discovery
+                 * mask, through the same navigation path used by F5. */
+                const char *directory = getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR");
+                if (ok && directory && *directory) {
+                    char path[SAVE_DIRECTORY_MAX + 64];
+                    GameState *loaded = malloc(sizeof(*loaded));
+                    CreatureList *loaded_actors = calloc(1u, sizeof(*loaded_actors));
+                    PuzzleList *loaded_puzzles = calloc(1u, sizeof(*loaded_puzzles));
+                    bool reserved = false;
+                    if (loaded && loaded_actors && loaded_puzzles &&
+                        save_path_for_write(directory, "chained-departure-check.sav", path, sizeof(path))) {
+                        FILE *file = fopen(path, "wbx");
+                        if (file) {
+                            reserved = fclose(file) == 0;
+                            if (!reserved) remove(path);
+                        }
+                    }
+                    ok = reserved && captive_save_navigation(abandoned, &relanded_actors,
+                            &relanded_puzzles, path) &&
+                        load_game(loaded, loaded_actors, loaded_puzzles, path) &&
+                        loaded->mode == STATE_SPACE_FLIGHT && !loaded->num_levels &&
+                        loaded->captive_discovery_mask == abandoned->captive_discovery_mask &&
+                        loaded->captive_navigation_snapshot.valid &&
+                        captive_flight_states_equal(&loaded->captive_saved_orbit, &captive_native_flight) &&
+                        captive_loaded_flight_valid(loaded);
+                    if (ok) {
+                        CaptiveNavigationPointSets restored_points;
+                        CaptiveNavigationFlight expected = captive_native_flight;
+                        CaptiveNavigationFlight resumed = loaded->captive_saved_orbit;
+                        ok = captive_loaded_navigation_points(loaded, &restored_points) &&
+                            loaded->captive_navigation_snapshot.valid ==
+                                abandoned->captive_navigation_snapshot.valid &&
+                            loaded->captive_navigation_snapshot.map_seed ==
+                                abandoned->captive_navigation_snapshot.map_seed &&
+                            memcmp(loaded->captive_navigation_snapshot.flags,
+                                   abandoned->captive_navigation_snapshot.flags,
+                                   sizeof(loaded->captive_navigation_snapshot.flags)) == 0 &&
+                            captive_navigation_flight_update(&expected,
+                                captive_transit_tables.direction_thresholds,
+                                captive_transit_tables.step_thresholds,
+                                captive_transit_tables.orbit_table) &&
+                            captive_navigation_flight_update(&resumed,
+                                captive_transit_tables.direction_thresholds,
+                                captive_transit_tables.step_thresholds,
+                                captive_transit_tables.orbit_table) &&
+                            captive_flight_states_equal(&expected, &resumed);
+                    }
+                    if (reserved) remove(path);
+                    free(loaded); free(loaded_actors); free(loaded_puzzles);
+                    if (ok) printf("Native chained departure save verified\n");
+                }
                 unsigned ticks = 0u;
                 while (ok && captive_native_flight.phase != 6u && ticks++ < 10000u)
                     ok = captive_navigation_flight_update(&captive_native_flight,

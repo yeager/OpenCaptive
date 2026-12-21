@@ -182,6 +182,20 @@ def main():
         if not verified:
             print("Native saved-map recovery was not verified")
             return 1
+        print("Checking chained departure save and re-landing", flush=True)
+        try:
+            result = subprocess.run([str(executable), "--data", str(data),
+                "--captive-route-index-check", "43", "--captive-audit-seed", "0"],
+                env=recovery_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, timeout=args.timeout + 30, check=False)
+            verified = result.returncode == 0 and all(message in result.stdout for message in (
+                "Native chained departure save verified",
+                "Native setup landing abandonment and chained re-landing verified"))
+        except subprocess.TimeoutExpired:
+            verified = False
+        if not verified:
+            print("Chained departure save was not verified")
+            return 1
         print("Checking sealed landing save and pause recovery", flush=True)
         sealed_env = dict(audit_env, OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR=str(audit_profile),
                           OPEN_CAPTIVE_VERIFY_SETUP_WALK="1", OPEN_CAPTIVE_VERIFY_LIVE_WALK="1",
