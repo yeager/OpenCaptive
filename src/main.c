@@ -17980,23 +17980,44 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 33u &&
                        gs.mode == STATE_HOLAMAP) {
+                captive_new_session_save_guard = true;
+                const SDL_Keycode keys[] = {SDLK_F5};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 341u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 341u &&
+                       captive_disk_dialog.open) {
+                if (!captive_disk_dialog.saving || !captive_disk_dialog.slot_exists ||
+                    !captive_disk_dialog.has_save || captive_disk_dialog.confirm_overwrite ||
+                    !captive_new_session_save_guard) {
+                    fprintf(stderr, "New-session save dialog protection failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 342u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 342u &&
+                       !captive_disk_dialog.open) {
+                if (!captive_quicksave_needs_confirmation()) {
+                    fprintf(stderr, "Cancelled save cleared new-session protection\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_finish_dialog_io(true);
+                if (captive_quicksave_needs_confirmation()) {
+                    fprintf(stderr, "Successful save did not clear protection\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_check_stage = 343u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 343u &&
+                       gs.mode == STATE_HOLAMAP) {
                 if (strcmp(captive_save_notice, _("Game saved")) != 0 ||
                     captive_holamap.navigation.scale == captive_flow_saved_navigation.scale) {
                     fprintf(stderr, "Native holomap save or zoom out failed\n");
                     running = false;
                     exit_status = 1;
                     break;
-                }
-                /* An existing save must trigger confirmation for a fresh
-                 * session, even if a previous save attempt failed. */
-                captive_new_session_save_guard = true;
-                bool guarded = captive_quicksave_needs_confirmation();
-                captive_finish_dialog_io(false);
-                guarded = guarded && captive_quicksave_needs_confirmation();
-                captive_finish_dialog_io(true);
-                if (!guarded || captive_quicksave_needs_confirmation()) {
-                    fprintf(stderr, "New-session save protection failed\n");
-                    running = false; exit_status = 1; break;
                 }
                 /* Simulate state left by an earlier orbit before loading. */
                 captive_native_flight_active = true;
