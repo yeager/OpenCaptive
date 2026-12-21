@@ -5766,3 +5766,7 @@ obstacle hint, click bounds, door opening and iris-facing on a disposable map.
 Dungeon saves now restore whether the dungeon map was open, independently
 of the selected waypoint. Version 22 saves retain their previous waypoint
 behavior. Save tests cover both map views and reject invalid view flags.
+
+Native saves now try process-specific temporary names when all ordinary
+temporary names remain occupied after earlier writes. Existing temporary
+files are preserved. Tests cover collisions and failed writes.

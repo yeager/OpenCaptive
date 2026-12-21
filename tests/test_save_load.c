@@ -1,6 +1,7 @@
 #include "save_load.h"
 #include "save_format.h"
 #include "save_checksum.h"
+#include "save_file_sync.h"
 #include "test_game_state_fixture.h"
 #include "puzzle.h"
 #include "captive_dos_map.h"
@@ -344,10 +345,16 @@ static void test_save_preserves_other_writers_temporary_file(void) {
         FILE *f = fopen(busy, "wbx");
         assert(f && fputc('X', f) == 'X' && fclose(f) == 0);
     }
-    assert(!save_game(&state, &creatures, &puzzles, save_path));
+    snprintf(busy, sizeof(busy), "%s.tmp.%lu.0", save_path, save_process_id());
+    FILE *foreign = fopen(busy, "wbx");
+    assert(foreign && fputc('Y', foreign) == 'Y' && fclose(foreign) == 0);
+    assert(save_game(&state, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &creatures, &puzzles, save_path));
-    assert(loaded.gold == previous_gold);
-    /* Once one name is available, the next save can succeed. */
+    assert(loaded.gold == previous_gold + 1);
+    foreign = fopen(busy, "rb");
+    assert(foreign && fgetc(foreign) == 'Y' && fclose(foreign) == 0);
+    assert(remove(busy) == 0);
+    /* A freed ordinary name remains usable. */
     snprintf(busy, sizeof(busy), "%s.tmp.%u", save_path, 127u);
     assert(remove(busy) == 0);
     assert(save_game(&state, &creatures, &puzzles, save_path));
@@ -411,9 +418,9 @@ static void test_atomic_game_save_failure(void) {
         assert(busy && fputc('X', busy) == 'X' && fclose(busy) == 0);
     }
     state.party_dir = original_direction;
-    assert(!save_game(&state, &creatures, &puzzles, path));
+    assert(save_game(&state, &creatures, &puzzles, path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, path));
-    assert(loaded.party_dir != original_direction);
+    assert(loaded.party_dir == original_direction);
     for (unsigned i = 0u; i < 128u; ++i) {
         snprintf(temporary, sizeof(temporary), "%s.tmp.%u", path, i);
         busy = fopen(temporary, "rb");

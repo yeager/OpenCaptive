@@ -14,6 +14,16 @@
 #include <unistd.h>
 #endif
 
+/* Include the process ID in fallback names so abandoned temporary files
+ * from earlier runs cannot exhaust the ordinary save names. */
+static inline unsigned long save_process_id(void) {
+#ifdef _WIN32
+    return (unsigned long)GetCurrentProcessId();
+#else
+    return (unsigned long)getpid();
+#endif
+}
+
 /* Flush a temporary save before replacing the previous checkpoint.
  * The caller still owns the stream and must check fclose as well. */
 static inline bool save_file_sync(FILE *stream) {

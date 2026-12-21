@@ -1635,7 +1635,8 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
         }
     }
     size_t path_length = strlen(path);
-    const size_t suffix_capacity = sizeof(unsigned) * CHAR_BIT + sizeof(".tmp.");
+    const size_t suffix_capacity = (sizeof(unsigned) + sizeof(unsigned long)) * CHAR_BIT +
+                                   sizeof(".tmp..");
     if (path_length > SIZE_MAX - suffix_capacity) return false;
     char *temporary_path = malloc(path_length + suffix_capacity);
     if (!temporary_path) return false;
@@ -1647,6 +1648,14 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
         snprintf(temporary_path, path_length + suffix_capacity, "%s.tmp.%u", path, attempt);
         f = fopen(temporary_path, "w+bx");
         if (f || errno != EEXIST) break;
+    }
+    if (!f && errno == EEXIST) {
+        for (unsigned attempt = 0; attempt < 128u; ++attempt) {
+            snprintf(temporary_path, path_length + suffix_capacity, "%s.tmp.%lu.%u",
+                     path, save_process_id(), attempt);
+            f = fopen(temporary_path, "w+bx");
+            if (f || errno != EEXIST) break;
+        }
     }
     if (!f) {
         free(temporary_path);
