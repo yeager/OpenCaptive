@@ -68,7 +68,8 @@ typedef struct {
 /* Captive runtime state was added as a self-describing trailer so the fixed
  * v5 header and droid records remain readable on older installations. */
 #define SAVE_STATE_MAGIC 0x3154534Fu /* "OST1" */
-#define SAVE_STATE_VERSION 18u
+#define SAVE_STATE_VERSION 19u
+#define SAVE_STATE_PARTY_ORDER_VERSION 18u
 #define SAVE_STATE_FLAGS_VERSION 17u
 #define SAVE_STATE_MARKED_VERSION 16u
 #define SAVE_STATE_REVEAL_VERSION 15u
@@ -459,7 +460,11 @@ static bool write_save_state_extension(FILE *f, const GameState *gs,
         fwrite(&gs->difficulty, 1, 1, f) != 1 ||
         !write_u16_le(f, gs->captive_discovery_mask) ||
         gs->move_cooldown > CAPTIVE_MOVE_COOLDOWN_MAX ||
-        !write_u32_le(f, gs->move_cooldown) ||
+        gs->captive_move_fraction >= 1000u ||
+        (!gs->move_cooldown && gs->captive_move_fraction) ||
+        /* State v19 stores the fractional cooldown in the upper word.
+         * The lower word retains the v18 tick count and block size. */
+        !write_u32_le(f, gs->move_cooldown | ((uint32_t)gs->captive_move_fraction << 16u)) ||
         !write_u32_le(f, gs->captive_ship_x_16_16) ||
         !write_u32_le(f, gs->captive_ship_y_16_16) ||
         !write_u16_le(f, gs->captive_ship_heading)) return false;
@@ -533,7 +538,8 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
          (version != SAVE_STATE_REVEAL_VERSION || size != SAVE_STATE_REVEAL_BLOCK_SIZE) &&
          (version != SAVE_STATE_MARKED_VERSION || size != SAVE_STATE_MARKED_BLOCK_SIZE) &&
          (version != SAVE_STATE_FLAGS_VERSION || size != SAVE_STATE_FLAGS_BLOCK_SIZE) &&
-         (version != SAVE_STATE_VERSION || size != SAVE_STATE_BLOCK_SIZE)) ||
+         ((version != SAVE_STATE_PARTY_ORDER_VERSION && version != SAVE_STATE_VERSION) ||
+          size != SAVE_STATE_BLOCK_SIZE)) ||
         !read_u32_le(f, &score) ||
         fread(&gs->secondary_obj_type, 1, 1, f) != 1 ||
         fread(&gs->secondary_obj_done, 1, 1, f) != 1 ||
@@ -573,9 +579,15 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
     if (version >= SAVE_STATE_V4_VERSION &&
         (!read_u16_le(f, &gs->captive_discovery_mask) ||
          gs->captive_discovery_mask > 0x07FFu)) return false;
-    if (version >= SAVE_STATE_V5_VERSION &&
-        (!read_u32_le(f, &gs->move_cooldown) ||
-         gs->move_cooldown > CAPTIVE_MOVE_COOLDOWN_MAX)) return false;
+    if (version >= SAVE_STATE_V5_VERSION) {
+        uint32_t movement;
+        if (!read_u32_le(f, &movement)) return false;
+        gs->captive_move_fraction = version >= SAVE_STATE_VERSION ? (uint16_t)(movement >> 16u) : 0u;
+        gs->move_cooldown = version >= SAVE_STATE_VERSION ? movement & 0xffffu : movement;
+        if (gs->move_cooldown > CAPTIVE_MOVE_COOLDOWN_MAX ||
+            gs->captive_move_fraction >= 1000u ||
+            (!gs->move_cooldown && gs->captive_move_fraction)) return false;
+    }
     if (version >= SAVE_STATE_V6_VERSION &&
         (!read_u32_le(f, &gs->captive_ship_x_16_16) ||
          !read_u32_le(f, &gs->captive_ship_y_16_16) ||
@@ -645,7 +657,7 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
                 return false;
         }
     }
-    if (version >= SAVE_STATE_VERSION) {
+    if (version >= SAVE_STATE_PARTY_ORDER_VERSION) {
         uint8_t order[4];
         unsigned seen = 0u;
         if (fread(order, 1, sizeof(order), f) != sizeof(order)) return false;

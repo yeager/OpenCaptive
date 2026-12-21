@@ -4739,3 +4739,14 @@ can change. This does not establish that reentry will succeed.
 For a visible occupied setup or return destination, the guide searches for the
 shortest reachable adjacent cell. It never marks the occupied destination as
 walkable and reports when the party is already adjacent.
+
+### Movement cooldown checkpoints
+
+State extension 19 retains the fractional part of the host-clock movement
+cooldown in the upper word of the existing cooldown field. Version 18 and
+earlier load with a zero fraction. The native dungeon continues to use its
+separately saved world-tick fraction. Pausing discards elapsed host time and
+preserves the partial cooldown when the host-clock adapter resumes.
+
+The save tests cover a round trip, an invalid fraction with a valid checksum
+and a version-18 checkpoint.

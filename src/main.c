@@ -14941,6 +14941,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 uint32_t cd = 2 + (uint32_t)(total_weight / 20) + (uint32_t)(leg_damage / 2);
                 if (cd > CAPTIVE_MOVE_COOLDOWN_MAX) cd = CAPTIVE_MOVE_COOLDOWN_MAX;
                 gs->move_cooldown = cd;
+                gs->captive_move_fraction = 0u;
                 if (captive_native_dungeon_present(gs) &&
                     !game_state_captive_party_has_power(gs))
                     captive_show_notice(_("Out of power. Use a battery in the droid panel."), 0xFFFFAA44);

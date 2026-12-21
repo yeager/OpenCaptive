@@ -1217,9 +1217,20 @@ static void test_native_move_cooldown_uses_host_clock(void) {
     game_state_update_native_move_cooldown(&gs, &clock, 9000u);
     gs.paused = false;
     game_state_update_native_move_cooldown(&gs, &clock, 10000u);
-    assert(gs.move_cooldown == 1 && clock.tick_millis == 0u);
+    assert(gs.move_cooldown == 1 && clock.tick_millis == 40u);
     game_state_update_native_move_cooldown(&gs, &clock, 10017u);
     assert(gs.move_cooldown == 0);
+
+    /* A fresh host clock resumes the saved partial cooldown tick. */
+    gs.move_cooldown = 2u;
+    gs.captive_move_fraction = 940u;
+    clock = (GameMoveCooldownClock){0};
+    game_state_update_native_move_cooldown(&gs, &clock, 11000u);
+    assert(gs.move_cooldown == 2u && clock.tick_millis == 940u);
+    game_state_update_native_move_cooldown(&gs, &clock, 11001u);
+    assert(gs.move_cooldown == 1u && gs.captive_move_fraction == 0u);
+    gs.move_cooldown = 0u;
+    game_state_update_native_move_cooldown(&gs, &clock, 11002u);
 
     /* Low frame rates consume multiple ticks, matching high frame rates. */
     for (unsigned frame_ms = 5u; frame_ms <= 50u; frame_ms += 5u) {

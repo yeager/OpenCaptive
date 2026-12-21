@@ -885,7 +885,10 @@ CaptivePickupResult game_state_captive_collect_floor_item(GameState *gs) {
 }
 
 void game_state_tick_move_cooldown(GameState *gs) {
-    if (gs && gs->move_cooldown > 0) gs->move_cooldown--;
+    if (gs && gs->move_cooldown > 0) {
+        gs->move_cooldown--;
+        if (!gs->move_cooldown) gs->captive_move_fraction = 0u;
+    }
 }
 
 void game_state_update_native_ticks(GameState *gs, GameNativeTickClock *clock,
@@ -938,11 +941,12 @@ static void update_native_move_cooldown(GameState *gs, GameMoveCooldownClock *cl
         clock->initialized = false;
         clock->last_update_ms = now_ms;
         clock->tick_millis = 0;
+        if (gs && !gs->move_cooldown) gs->captive_move_fraction = 0u;
         return;
     }
 
     if (!clock->initialized || now_ms < clock->last_update_ms) {
-        if (!clock->initialized) clock->tick_millis = 0u;
+        if (!clock->initialized) clock->tick_millis = gs->captive_move_fraction;
         clock->initialized = true;
         clock->last_update_ms = now_ms;
         return;
@@ -960,7 +964,9 @@ static void update_native_move_cooldown(GameState *gs, GameMoveCooldownClock *cl
         game_state_tick_move_cooldown(gs);
         clock->tick_millis -= 1000u;
     }
+    gs->captive_move_fraction = (uint16_t)clock->tick_millis;
     if (gs->move_cooldown == 0) {
+        gs->captive_move_fraction = 0u;
         clock->tick_millis = 0;
         clock->initialized = false;
     }
@@ -1095,6 +1101,7 @@ bool game_state_new_captive_dos_handoff_at(GameState *gs,
     gs->generators_destroyed = 0;
     gs->tick = 0;
     gs->move_cooldown = 0;
+    gs->captive_move_fraction = 0u;
     gs->map_overlay = false;
     gs->paused = false;
     gs->mode = STATE_GAME;
@@ -1185,6 +1192,7 @@ bool game_state_new_captive_dos_snapshot(GameState *gs,
     gs->generators_destroyed = 0;
     gs->tick = 0;
     gs->move_cooldown = 0;
+    gs->captive_move_fraction = 0u;
     gs->map_overlay = false;
     gs->paused = false;
     gs->mode = STATE_GAME;

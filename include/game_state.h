@@ -266,6 +266,7 @@ typedef struct {
 
     // Movement
     uint32_t    move_cooldown;   // ticks until next movement allowed
+    uint16_t    captive_move_fraction; /* Thousandths of the current cooldown tick. */
 
     // Crime system (Liberation)
     uint8_t     crime_level;     // 0-5, increases with crimes

@@ -25,7 +25,7 @@ static const char save_path[] = "opencaptive-test-save.bin";
 /* Historical fixtures retain the v16 state extension without record flags. */
 static void strip_step_flags(unsigned char *bytes, size_t *length) {
     for (size_t i = 0; i + 467u <= *length; ++i) {
-        if (memcmp(bytes + i, "OST1", 4) == 0 && bytes[i + 4] == 18u &&
+        if (memcmp(bytes + i, "OST1", 4) == 0 && bytes[i + 4] == 19u &&
             bytes[i + 5] == 0u && bytes[i + 6] == 0xD3u && bytes[i + 7] == 1u) {
             bytes[i + 4] = 17u;
             bytes[i + 6] = 0xCFu;
@@ -1316,6 +1316,65 @@ static void test_captive_step_records_round_trip(void) {
     assert(load_game(&saved, &creatures, &puzzles, save_path));
     assert(saved.party_x == 11 && saved.party_y == 10);
     assert(saved.captive_step_records.code_50[1].state == 2u);
+}
+
+/* Rewrite a deliberately edited test save with a valid checksum. */
+static void write_test_save_with_crc(unsigned char *bytes, size_t length) {
+    assert(length >= 8u && memcmp(bytes + length - 8u, "CRC1", 4) == 0);
+    FILE *f = fopen(save_path, "w+b");
+    assert(f && fwrite(bytes, 1, length, f) == length);
+    uint32_t crc;
+    assert(save_payload_crc(f, (long)length - 8L, &crc));
+    assert(fseek(f, (long)length - 4L, SEEK_SET) == 0);
+    for (unsigned i = 0u; i < 4u; ++i) assert(fputc((int)(crc >> (8u * i)) & 255, f) != EOF);
+    assert(fclose(f) == 0);
+}
+
+static void test_partial_cooldown_round_trip(void) {
+    static GameState saved, loaded;
+    CreatureList actors = {0}, restored = {0};
+    PuzzleList puzzles = {0}, restored_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    game_state_new_mission(&saved, 1);
+    saved.move_cooldown = 2u;
+    saved.captive_move_fraction = 940u;
+    assert(save_game(&saved, &actors, &puzzles, save_path));
+    test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+    assert(load_game(&loaded, &restored, &restored_puzzles, save_path));
+    assert(loaded.move_cooldown == 2u && loaded.captive_move_fraction == 940u);
+    GameMoveCooldownClock clock = {0};
+    game_state_update_native_move_cooldown(&loaded, &clock, 100u);
+    game_state_update_native_move_cooldown(&loaded, &clock, 101u);
+    assert(loaded.move_cooldown == 1u && loaded.captive_move_fraction == 0u);
+    FILE *f = fopen(save_path, "rb");
+    assert(f && fseek(f, 0, SEEK_END) == 0);
+    long length = ftell(f);
+    assert(length > 467 && fseek(f, 0, SEEK_SET) == 0);
+    unsigned char *bytes = malloc((size_t)length);
+    assert(bytes && fread(bytes, 1, (size_t)length, f) == (size_t)length && fclose(f) == 0);
+    size_t extension = (size_t)length;
+    for (size_t i = 0u; i + 467u <= (size_t)length; ++i)
+        if (!memcmp(bytes + i, "OST1", 4) && bytes[i + 4u] == 19u) { extension = i; break; }
+    assert(extension < (size_t)length);
+    size_t movement = (size_t)length;
+    for (size_t i = extension + 8u; i + 4u <= extension + 467u; ++i)
+        if (bytes[i] == 2u && bytes[i + 1u] == 0u &&
+            bytes[i + 2u] == 0xacu && bytes[i + 3u] == 3u) { movement = i; break; }
+    assert(movement < (size_t)length);
+    bytes[movement + 2u] = 0xe8u; /* 1000 is outside the fractional range. */
+    write_test_save_with_crc(bytes, (size_t)length);
+    assert(!load_game(&loaded, &restored, &restored_puzzles, save_path));
+    bytes[extension + 4u] = 18u;
+    bytes[movement + 2u] = bytes[movement + 3u] = 0u;
+    write_test_save_with_crc(bytes, (size_t)length);
+    assert(load_game(&loaded, &restored, &restored_puzzles, save_path));
+    assert(loaded.move_cooldown == 2u && loaded.captive_move_fraction == 0u);
+    free(bytes);
+    saved.captive_move_fraction = 1000u;
+    assert(!save_game(&saved, &actors, &puzzles, save_path));
+    saved.move_cooldown = 0u;
+    saved.captive_move_fraction = 1u;
+    assert(!save_game(&saved, &actors, &puzzles, save_path));
 }
 
 static void test_cooldown_extension_compatibility(void) {
@@ -3712,6 +3771,7 @@ int main(void) {
     test_all_iris_indices_current_save();
     test_navigation_return_snapshot();
     test_later_campaign_landing_round_trip();
+    test_partial_cooldown_round_trip();
     test_cooldown_extension_compatibility();
     test_native_movement_preserves_raw_cell_marker();
     test_captive_runtime_marker_round_trip();
