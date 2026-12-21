@@ -12,6 +12,10 @@
 - Validate saved return camera facing and render from the displayed camera.
 - Restrict relative mouse look to active dungeon views.
 
+### Removed
+
+- No features removed.
+
 ### Known limitations
 
 - Natural return and full campaign completion remain unverified for some generated dungeons.
