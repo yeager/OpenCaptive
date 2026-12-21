@@ -5120,11 +5120,22 @@ typedef enum {
 static CaptiveWorldDispatch captive_native_finish_world_tick(GameState *gs,
     CreatureList *actors, PuzzleList *level_puzzles, Automap *map, uint16_t view_frame) {
     captive_native_update_camera(gs, view_frame);
-    if (!captive_edge_recovery || gs->captive_runtime.special_counter) {
+    /* A restored dirty edge can have an idle clock. CAPPO's dispatcher
+     * consumes that word via SELECT; waiting for an idle clock to advance
+     * would otherwise leave the request pending forever. */
+    bool idle_pending = captive_edge_recovery &&
+        gs->captive_runtime.return_clock.phase == 0u &&
+        gs->captive_runtime.navigation_dirty && !gs->captive_runtime.special_counter;
+    if (!captive_edge_recovery || gs->captive_runtime.special_counter || idle_pending) {
         bool reentered;
         if (!captive_native_dispatch_frame(gs, actors, level_puzzles, map, &reentered))
             return CAPTIVE_WORLD_DISPATCH_FAILED;
         if (reentered) return CAPTIVE_WORLD_REENTERED;
+        if (idle_pending && !gs->captive_runtime.navigation_dirty) {
+            bool orbit_available = captive_isolated_orbit_available;
+            captive_edge_recovery = false;
+            captive_update_landing_recovery(gs, actors, orbit_available);
+        }
     }
     if (captive_edge_recovery && gs->captive_runtime.return_clock.phase >= 2u &&
         gs->captive_runtime.return_clock.phase <= 4u &&
@@ -6834,6 +6845,23 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
         automatic_ok = marked &&
             captive_native_dispatch_frame(automatic, actors, level_puzzles, map, &reentered) &&
             !reentered && automatic->captive_runtime.navigation_dirty == 0u;
+        if (automatic_ok) {
+            /* A saved idle request must reach SELECT on the next world tick.
+             * Its clock cannot advance by itself. */
+            automatic->captive_runtime.navigation_dirty = 0xffu;
+            automatic->captive_runtime.special_counter = 0u;
+            captive_edge_recovery = true;
+            captive_isolated_landing = true;
+            CaptiveWorldDispatch dispatch = captive_native_finish_world_tick(automatic,
+                actors, level_puzzles, map, 0u);
+            automatic_ok = dispatch == CAPTIVE_WORLD_CONTINUE &&
+                !automatic->captive_runtime.navigation_dirty && !captive_edge_recovery;
+            captive_isolated_landing = saved_landing;
+            captive_isolated_orbit_available = saved_orbit;
+            captive_edge_recovery = saved_edge;
+            captive_isolated_x = saved_x; captive_isolated_y = saved_y;
+            captive_isolated_seed = saved_seed;
+        }
         if (automatic_ok) {
             /* A dispatchable clock must hand off without a key press. */
             CaptiveDungeonBridge *bridge_before = captive_dungeon_bridge

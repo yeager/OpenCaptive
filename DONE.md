@@ -5648,3 +5648,8 @@ rejects a mismatched ship position and a damaged destination token.
 At an idle return edge, Enter now attempts the passage command ahead before
 requesting reentry. The native carving check exercises this keyboard path and
 verifies that a rejected command leaves no pending return.
+
+An idle dirty return restored from a checkpoint is now passed through the
+normal dispatcher on the next world tick. If it selects without reentry,
+the pending edge recovery is cleared. The boundary regression checks this
+with an idle clock and retains the existing dispatchable-clock check.
