@@ -46,6 +46,10 @@ bool captive_iris_press_code(MapCell *cell, unsigned corner,
 /* Apply CAPPO's passage redraw record when a live panel opens or closes. */
 void captive_iris_apply_open(MapCell *cell, CaptiveStepRecords *records, uint16_t position);
 
+/* Test whether the adjacent iris can be opened and traversed after its
+ * animation. The map and passage records are restored before returning. */
+bool captive_iris_can_open_for_step(GameState *gs, int dx, int dy);
+
 /* Apply a panel input to the current level without closing the iris around
  * the party. An occupied iris must remain passable for saving and movement. */
 bool captive_iris_press_at(GameState *gs, int x, int y, unsigned corner);

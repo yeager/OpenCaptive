@@ -88,6 +88,7 @@ set(OPENCAPTIVE_SOURCES
     src/engine/captive_view_window.c
     src/engine/captive_navigation.c
     src/engine/captive_map_route.c
+    src/engine/captive_iris_route.c
     src/engine/captive_landing.c
     src/engine/captive_landing_event.c
     src/engine/captive_computer.c
@@ -549,6 +550,7 @@ add_test(NAME start_menu COMMAND test_start_menu)
 
 add_executable(test_game_state tests/test_game_state.c
     src/engine/captive_map_route.c
+    src/engine/captive_iris_route.c
     src/engine/engine.c src/engine/captive_landing_event.c src/engine/captive_navigation.c src/engine/captive_navigation_points.c src/engine/captive_iris.c src/engine/map_gen.c src/engine/combat.c
     src/engine/captive_data.c src/engine/xp_level.c src/engine/inventory.c
     src/engine/mapgen_ca.c src/engine/spawn.c src/engine/creature_stats.c

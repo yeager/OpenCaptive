@@ -3707,6 +3707,26 @@ static void test_captive_map_route(void) {
     assert(first_direction == DIR_EAST && route[2][3] && route[2][4]);
     gs->levels[0].cells[2][3].captive_code = 0x20u;
     memset(gs->captive_runtime.links, 0, sizeof(gs->captive_runtime.links));
+    /* A solvable iris belongs in the planned route without opening it in
+       the live map or advancing its passage records. */
+    MapCell *iris = &gs->levels[0].cells[2][3];
+    iris->type = CELL_IRIS_LOCKED_0;
+    iris->captive_code = 0x4cu;
+    iris->captive_iris_index = 1u;
+    captive_step_records_init(&gs->captive_step_records);
+    MapCell saved_iris = *iris;
+    CaptiveStepRecords saved_records = gs->captive_step_records;
+    assert(!game_state_can_move_party(gs, 1, 0));
+    assert(captive_iris_can_open_for_step(gs, 1, 0));
+    assert(captive_map_route_step(gs, visible, route, &first_direction));
+    assert(first_direction == DIR_EAST && route[2][3] && route[2][4]);
+    assert(memcmp(iris, &saved_iris, sizeof(*iris)) == 0);
+    assert(memcmp(&gs->captive_step_records, &saved_records, sizeof(saved_records)) == 0);
+    iris->captive_iris_index = 0u;
+    assert(!captive_map_route(gs, visible, route));
+    iris->type = CELL_FLOOR;
+    iris->captive_code = 0x20u;
+    iris->captive_iris_index = 0u;
     visible[2 * MAP_WIDTH + 3] = false;
     assert(!captive_map_route(gs, visible, route));
     assert(!route[2][3] && !route[2][4]);

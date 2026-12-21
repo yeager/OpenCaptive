@@ -2288,7 +2288,6 @@ static bool captive_can_recover_landing(const GameState *gs);
 static bool captive_pause_can_leave_dungeon(const GameState *gs);
 static const char *captive_blocked_passage_notice(const GameState *gs);
 static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *actors);
-static bool captive_native_can_pass_iris(GameState *gs, int dx, int dy);
 
 /* Movement queries use one level and the fields below. The hint is drawn on
  * the main thread every frame, so retain a scratch state and copy only the
@@ -2352,7 +2351,7 @@ static bool captive_return_component_unreachable(const GameState *gs, bool *inac
                 return false;
             if (!game_state_can_move_party(probe, dx[d], dy[d]) &&
                 !game_state_can_enter_after_opening_door(probe, dx[d], dy[d]) &&
-                !captive_native_can_pass_iris(probe, dx[d], dy[d])) continue;
+                !captive_iris_can_open_for_step(probe, dx[d], dy[d])) continue;
             int ex, ey;
             game_state_captive_step_endpoint(probe, x, y, &ex, &ey);
             int next = ey * MAP_WIDTH + ex;
@@ -4984,41 +4983,6 @@ static bool captive_check_wall_replay(void) {
     return ok;
 }
 
-static bool captive_native_can_pass_iris(GameState *gs, int dx, int dy) {
-    if (!gs || gs->game_type != GAME_CAPTIVE || gs->current_level < 0 ||
-        gs->current_level >= gs->num_levels || gs->current_level >= MAX_LEVELS ||
-        dx < -1 || dx > 1 || dy < -1 || dy > 1 || (dx == 0) == (dy == 0))
-        return false;
-    int x = gs->party_x + dx, y = gs->party_y + dy;
-    if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) return false;
-    MapCell *cell = &gs->levels[gs->current_level].cells[y][x];
-    if (!captive_iris_is_locked(cell->type) || !cell->captive_iris_index ||
-        cell->captive_iris_index > 24u) return false;
-    MapCell original = *cell;
-    CaptiveStepRecords original_records = gs->captive_step_records;
-    uint8_t corners[5];
-    unsigned count = 0u;
-    bool reset = cell->type >= CELL_IRIS_INVALID_1 && cell->type <= CELL_IRIS_INVALID_14;
-    bool opened = captive_iris_input_sequence(cell, corners, &count);
-    for (unsigned i = 0u; opened && i < count; ++i) {
-        bool accepted = captive_iris_press(cell, corners[i]);
-        opened = accepted || (reset && i == 0u && cell->type == CELL_IRIS_LOCKED_0);
-    }
-    if (opened && captive_iris_is_open(cell->type)) {
-        uint16_t position = (uint16_t)((y << 8) | x);
-        captive_iris_apply_open(cell, &gs->captive_step_records, position);
-        /* Planning asks whether the passage can open after its animation. */
-        for (unsigned i = 0u; i < 4u; ++i)
-            if (gs->captive_step_records.code_50[i].position == position &&
-                gs->captive_step_records.code_50[i].state < 2u)
-                gs->captive_step_records.code_50[i].state = 2u;
-    }
-    bool passable = opened && captive_iris_is_open(cell->type) &&
-        game_state_can_move_party(gs, dx, dy);
-    *cell = original;
-    gs->captive_step_records = original_records;
-    return passable;
-}
 
 static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *creatures) {
     static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
@@ -5055,7 +5019,7 @@ static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *c
              combat_cell_occupied(creatures, gs->current_level, nx, ny))) continue;
         if (game_state_can_move_party(gs, dx[i], dy[i]) ||
             game_state_can_enter_after_opening_door(gs, dx[i], dy[i]) ||
-            captive_native_can_pass_iris(gs, dx[i], dy[i])) {
+            captive_iris_can_open_for_step(gs, dx[i], dy[i])) {
             /* Legacy movement guards check both ends of a linked passage.
              * Native movement follows the live map instead. */
             int end_x, end_y;
@@ -5103,8 +5067,8 @@ static bool captive_check_movement_probe(const GameState *source) {
                             game_state_can_move_party(compact, dx[d], dy[d]) &&
                         game_state_can_enter_after_opening_door(full, dx[d], dy[d]) ==
                             game_state_can_enter_after_opening_door(compact, dx[d], dy[d]) &&
-                        captive_native_can_pass_iris(full, dx[d], dy[d]) ==
-                            captive_native_can_pass_iris(compact, dx[d], dy[d]);
+                        captive_iris_can_open_for_step(full, dx[d], dy[d]) ==
+                            captive_iris_can_open_for_step(compact, dx[d], dy[d]);
                 }
             }
     }
@@ -5989,7 +5953,7 @@ static bool captive_native_terrain_reachable(const GameState *gs,
             if (captive_iris_is_locked(cell->type)) *iris_reachable = true;
             if ((!game_state_can_move_party(probe, dx[d], dy[d]) &&
                  !game_state_can_enter_after_opening_door(probe, dx[d], dy[d]) &&
-                 !(open_indexed_irises && captive_native_can_pass_iris(probe, dx[d], dy[d]))))
+                 !(open_indexed_irises && captive_iris_can_open_for_step(probe, dx[d], dy[d]))))
                 continue;
             int ex, ey;
             game_state_captive_step_endpoint(probe, x, y, &ex, &ey);
@@ -6042,7 +6006,7 @@ static bool captive_check_setup_step(GameState *walk, const CreatureList *actors
         cell->flags &= 0x7fu;
     bool pass = game_state_can_move_party(walk, dx, dy) ||
         game_state_can_enter_after_opening_door(walk, dx, dy) ||
-        captive_native_can_pass_iris(walk, dx, dy);
+        captive_iris_can_open_for_step(walk, dx, dy);
     cell->flags = flags;
     return pass;
 }
@@ -7125,7 +7089,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         }
         if (live_walk && !game_state_can_move_party(walk, sx, sy) &&
             !game_state_can_enter_after_opening_door(walk, sx, sy) &&
-            !captive_native_can_pass_iris(walk, sx, sy)) {
+            !captive_iris_can_open_for_step(walk, sx, sy)) {
             /* The initial plan may have crossed a cell occupied at that
              * time. Its live marker can remain after the actor moves.
              * Replan using the committed map before attempting an input. */
@@ -9692,7 +9656,7 @@ static bool captive_check_replan_impl(const GameState *walk, const CreatureList 
             if (!game_state_can_move_party(probe, dx[d], dy[d]) &&
                 !(allow_openings &&
                   (game_state_can_enter_after_opening_door(probe, dx[d], dy[d]) ||
-                   captive_native_can_pass_iris(probe, dx[d], dy[d])))) continue;
+                   captive_iris_can_open_for_step(probe, dx[d], dy[d])))) continue;
             int ex, ey;
             game_state_captive_step_endpoint(probe, x, y, &ex, &ey);
             int next = ey * MAP_WIDTH + ex;
@@ -10130,7 +10094,7 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
         if (next < 0 ||
             (!game_state_can_move_party(walk, nx - walk->party_x, ny - walk->party_y) &&
              !game_state_can_enter_after_opening_door(walk, nx - walk->party_x, ny - walk->party_y) &&
-             !captive_native_can_pass_iris(walk, nx - walk->party_x, ny - walk->party_y)) ||
+             !captive_iris_can_open_for_step(walk, nx - walk->party_x, ny - walk->party_y)) ||
             captive_audit_cell_blocked(walk, moving, nx, ny)) {
             bool available = captive_check_replan(walk, moving, goal, path, &length, true) && length;
             /* A moving occupant can temporarily seal the only approach. */
@@ -11355,7 +11319,7 @@ static bool captive_check_first_base_walk(const GameState *gs,
         game_handle_input(walk, &turn, NULL);
     ok = ok && walk->party_dir == facing;
     MapCell before_probe = walk->levels[0].cells[iris_y][iris_x];
-    ok = ok && captive_native_can_pass_iris(walk, iris_dx, iris_dy) &&
+    ok = ok && captive_iris_can_open_for_step(walk, iris_dx, iris_dy) &&
         memcmp(&before_probe, &walk->levels[0].cells[iris_y][iris_x],
                sizeof(before_probe)) == 0;
     unsigned index = walk->levels[0].cells[iris_y][iris_x].captive_iris_index;
@@ -12010,7 +11974,7 @@ static bool captive_native_additional_route_check(
         if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
             (!gs->captive_runtime_active && combat_cell_occupied(creatures, 0, x, y))) continue;
         bool door = game_state_can_enter_after_opening_door(gs, dx[d], dy[d]);
-        if (!door && !captive_native_can_pass_iris(gs, dx[d], dy[d])) continue;
+        if (!door && !captive_iris_can_open_for_step(gs, dx[d], dy[d])) continue;
         GameState *opened = malloc(sizeof(*opened));
         if (!opened) return captive_route_check_failure(index, "iris probe allocation failed");
         *opened = *gs;
@@ -24561,6 +24525,17 @@ int main(int argc, char *argv[]) {
                                 "Next: south. R: passage.", "Next: west. R: passage."
                             };
                             guide_text = _(steps[first_direction]);
+                            static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+                            int x = gs.party_x + dx[first_direction];
+                            int y = gs.party_y + dy[first_direction];
+                            if (x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT &&
+                                captive_iris_is_locked(gs.levels[gs.current_level].cells[y][x].type)) {
+                                static const char *iris_steps[] = {
+                                    "Open iris north.", "Open iris east.",
+                                    "Open iris south.", "Open iris west."
+                                };
+                                guide_text = _(iris_steps[first_direction]);
+                            }
                         }
                         if (approach_found) {
                             guide_text = passage_x == gs.party_x && passage_y == gs.party_y

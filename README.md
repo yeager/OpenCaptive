@@ -360,6 +360,10 @@ In Liberation, Left and Right turn the party.
 | Shift+M | City map (Liberation) |
 | H | Help screen |
 | ESC | Pause menu |
+
+The dungeon route guide includes indexed irises that can be opened and
+crossed after their passage animation. It names the direction when the next
+step requires opening an iris. The guide leaves the panel state unchanged.
 | F1–F4 | Open the corresponding droid panel in Captive |
 | F10 | Runtime options popup: display effects, overlays, and cheats |
 

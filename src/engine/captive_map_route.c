@@ -1,5 +1,6 @@
 #include "captive_map_route.h"
 #include "captive_map_reveal.h"
+#include "captive_iris.h"
 
 #include <limits.h>
 #include <stdlib.h>
@@ -57,7 +58,8 @@ static bool map_route(const GameState *gs, const bool *visible,
             destination->flags &= (uint8_t)~0x80u;
             int dx_goal = gx - probe->party_x, dy_goal = gy - probe->party_y;
             bool enterable = game_state_can_move_party(probe, dx_goal, dy_goal) ||
-                game_state_can_enter_after_opening_door(probe, dx_goal, dy_goal);
+                game_state_can_enter_after_opening_door(probe, dx_goal, dy_goal) ||
+                captive_iris_can_open_for_step(probe, dx_goal, dy_goal);
             destination->flags = flags;
             if (enterable) {
                 goal = pos;
@@ -106,7 +108,8 @@ static bool map_route(const GameState *gs, const bool *visible,
             if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
                 (visible && !visible[y * MAP_WIDTH + x])) continue;
             if (!game_state_can_move_party(probe, dx[d], dy[d]) &&
-                !game_state_can_enter_after_opening_door(probe, dx[d], dy[d])) continue;
+                !game_state_can_enter_after_opening_door(probe, dx[d], dy[d]) &&
+                !captive_iris_can_open_for_step(probe, dx[d], dy[d])) continue;
             int ex, ey;
             game_state_captive_step_endpoint(probe, x, y, &ex, &ey);
             int next = ey * MAP_WIDTH + ex;
