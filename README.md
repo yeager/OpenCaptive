@@ -82,8 +82,8 @@ views. The disk button opens load with a left click and save with a right click.
 During flight, click CANCEL FLIGHT or press Escape to return to the holomap.
 From an orbit retaining a dungeon, press R to resume it. Escape requires a
 second press within three seconds before discarding the retained dungeon.
-The dungeon waypoint is retained when resuming from orbit, including after
-saving and loading that orbit.
+The dungeon waypoint and map visibility are retained when resuming from orbit,
+including after saving and loading that orbit.
 Tap a dungeon message that offers pause recovery to open the pause menu.
 Sealed alternate landing maps also show this option when their orbit is verified.
 Messages asking you to wait for a transition do not open it.
@@ -471,9 +471,9 @@ press Enter to start the transition. The guide then resumes return guidance.
 | F1–F4 | Open the corresponding droid panel in Captive |
 | F10 | Runtime options popup: display effects, overlays, and cheats |
 
-Saving with a dungeon waypoint selected retains it and reopens the dungeon
-map on load, including during a probe reveal. Closing the probe map preserves
-the selected waypoint. Older saves have no selected waypoint.
+Saving with a dungeon waypoint selected retains it and restores the dungeon
+map's visibility on load. Closing the probe map preserves the selected waypoint.
+Older saves have no selected waypoint.
 
 The native Captive flow opens at the holomap, follows the recovered Mission
 0001 flight model to orbit, and accepts keypad-9 landing only when the

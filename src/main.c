@@ -6700,7 +6700,6 @@ static bool captive_resume_retained_dungeon(GameState *gs, Automap *map,
     if (captive_waypoint_x >= 0 &&
         captive_waypoint_session == captive_input_reset_generation - 1u) {
         captive_waypoint_session = captive_input_reset_generation;
-        gs->map_overlay = true;
         ++captive_map_guide_generation;
     }
     captive_reanchor_modal_clocks(SDL_GetTicks());
@@ -6778,8 +6777,19 @@ static bool captive_check_retained_orbit_recovery(const GameState *source,
         if (reserved) remove(path);
         free(loaded_actors); free(loaded_puzzles);
     }
+    /* A waypoint can remain selected while the dungeon map is hidden.
+     * Resuming orbit must preserve both independent settings. */
+    if (ok) {
+        probe->map_overlay = false;
+        captive_waypoint_x = source->party_x;
+        captive_waypoint_y = source->party_y;
+        captive_waypoint_session = captive_input_reset_generation;
+    }
     ok = ok && captive_resume_retained_dungeon(probe, NULL, actors) &&
         probe->mode == STATE_GAME && !probe->paused &&
+        !probe->map_overlay &&
+        captive_waypoint_x == source->party_x && captive_waypoint_y == source->party_y &&
+        captive_waypoint_session == captive_input_reset_generation &&
         probe->party_x == source->party_x && probe->party_y == source->party_y &&
         probe->party_dir == source->party_dir && probe->tick == source->tick &&
         memcmp(probe->levels, source->levels, sizeof(source->levels)) == 0 &&
