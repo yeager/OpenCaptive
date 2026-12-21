@@ -225,8 +225,11 @@ When a verified orbit is available, the pause menu labels the action
 **ABANDON TO HOLOMAP**. Select the action twice to confirm.
 
 Saving while viewing the orbit retains the current dungeon and its position.
-Loading restores that orbit. Select LAND to restart the landing after an
-explicit abandonment, or select another destination to travel elsewhere.
+Loading restores that orbit. Press R or click **RESUME DUNGEON** to return to the saved
+position without regenerating the map. Select LAND to restart the landing after
+an explicit abandonment, or select another destination to travel elsewhere.
+The resume button also works with touch. Escape resumes the dungeon if the
+orbit departure cannot be verified.
 
 On Android and iOS, tap **PAUSE** in the upper-right corner of the native
 dungeon view to open the pause menu. Tap its save, load or resume rows to use

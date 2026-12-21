@@ -6229,6 +6229,30 @@ static bool captive_native_request_land(GameState *gs, Automap *automap_state,
     return landed;
 }
 
+/* A retained dungeon can be resumed without starting a new LAND. */
+static bool captive_orbit_resume_available(const GameState *gs) {
+    return gs && gs->mode == STATE_ORBIT && !captive_live_session_active &&
+        gs->game_type == GAME_CAPTIVE && gs->num_levels == 1 && gs->current_level == 0 &&
+        gs->captive_runtime_active && gs->captive_navigation_snapshot.valid;
+}
+
+static bool captive_orbit_resume_button_at(const GameState *gs, float x, float y) {
+    return captive_orbit_resume_available(gs) && x >= 183 && x < 309 && y >= 141 && y < 159;
+}
+
+static void draw_simple_text(uint32_t *fb, int pw, int ph,
+                             int x, int y, const char *text, uint32_t color, int scale);
+
+static void captive_draw_orbit_resume_button(uint32_t *fb, const GameState *gs) {
+    if (!fb || !captive_orbit_resume_available(gs)) return;
+    for (int y = 141; y < 159; ++y)
+        for (int x = 183; x < 309; ++x)
+            fb[y * CAPTIVE_ORIGINAL_WIDTH + x] =
+                x == 183 || x == 308 || y == 141 || y == 158 ? 0xff887722u : 0xff181818u;
+    draw_simple_text(fb, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                     188, 146, _("R: RESUME DUNGEON"), 0xffffff44u, 1);
+}
+
 /* The native orbit status line is also a mouse control. It performs the
  * same focus or LAND action as the corresponding keyboard shortcut. */
 static bool captive_native_orbit_status_click(const OpenCaptiveRenderer *renderer,
@@ -6236,8 +6260,15 @@ static bool captive_native_orbit_status_click(const OpenCaptiveRenderer *rendere
     CreatureList *creatures, PuzzleList *puzzles) {
     float x, y;
     if (!button || button->button != SDL_BUTTON_LEFT || captive_live_session_active ||
-        !window_to_canvas(renderer, button->x, button->y, &x, &y) ||
-        x < 32.0f || x >= 176.0f || y < 188.0f || y >= CAPTIVE_ORIGINAL_HEIGHT)
+        !window_to_canvas(renderer, button->x, button->y, &x, &y))
+        return false;
+    if (captive_orbit_resume_button_at(gs, x, y)) {
+        if (captive_resume_retained_dungeon(gs, automap_state, creatures))
+            captive_show_notice(_("Returned to the retained dungeon."), 0xFFFFFF44);
+        else captive_show_notice(_("Unable to resume the retained dungeon."), 0xFFFF4444);
+        return true;
+    }
+    if (x < 32.0f || x >= 176.0f || y < 188.0f || y >= CAPTIVE_ORIGINAL_HEIGHT)
         return false;
     uint16_t index;
     CaptiveNavigationGmHandoff handoff;
@@ -20546,6 +20577,30 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Retained dungeon did not recover after rejected departure\n");
                     running = false; exit_status = 1; break;
                 }
+                /* The touch control resumes the same retained state. */
+                gs.mode = STATE_ORBIT;
+                pushed = captive_flow_push_canvas_click(&renderer, 220.5f, 150.5f);
+                if (pushed) captive_flow_check_stage = 365u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 365u && gs.mode == STATE_GAME) {
+                if (gs.party_x != captive_flow_pause_x || gs.party_y != captive_flow_pause_y ||
+                    !gs.captive_runtime_active || gs.captive_route_index != captive_flow_retarget_index ||
+                    gs.paused) {
+                    fprintf(stderr, "Orbit resume control lost the retained dungeon\n");
+                    running = false; exit_status = 1; break;
+                }
+                gs.mode = STATE_ORBIT;
+                const SDL_Keycode resume[] = {SDLK_R};
+                pushed = captive_flow_push_keys(resume, 1u);
+                if (pushed) captive_flow_check_stage = 366u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 366u && gs.mode == STATE_GAME) {
+                if (gs.party_x != captive_flow_pause_x || gs.party_y != captive_flow_pause_y ||
+                    !gs.captive_runtime_active || gs.captive_route_index != captive_flow_retarget_index ||
+                    gs.paused) {
+                    fprintf(stderr, "Orbit resume key lost the retained dungeon\n");
+                    running = false; exit_status = 1; break;
+                }
                 /* A structurally valid token can still name the wrong
                  * point. Loading must offer map recovery for that case. */
                 gs.captive_saved_orbit.point_x ^= 1;
@@ -23087,6 +23142,13 @@ int main(int argc, char *argv[]) {
                             &puzzles);
                     } else if (event.type == SDL_EVENT_KEY_DOWN) {
                         switch (event.key.key) {
+                            case SDLK_R:
+                                if (!event.key.repeat && captive_orbit_resume_available(&gs)) {
+                                    if (captive_resume_retained_dungeon(&gs, &automap_state, &creatures))
+                                        captive_show_notice(_("Returned to the retained dungeon."), 0xFFFFFF44);
+                                    else captive_show_notice(_("Unable to resume the retained dungeon."), 0xFFFF4444);
+                                }
+                                break;
                             case SDLK_H:
                                 if (!captive_live_session_active && !event.key.repeat) {
                                     help_return_mode = STATE_ORBIT;
@@ -24757,6 +24819,7 @@ int main(int argc, char *argv[]) {
                     (void)captive_render_native_orbit(framebuffer,
                         CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                     captive_draw_native_navigation_controls(framebuffer, true, true);
+                    captive_draw_orbit_resume_button(framebuffer, &gs);
                     draw_simple_text(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                         CAPTIVE_ORIGINAL_HEIGHT, 183, 161, _("L: find  Tab: browse"), 0xffccccccu, 1);
                     captive_draw_native_route_hint(framebuffer);
