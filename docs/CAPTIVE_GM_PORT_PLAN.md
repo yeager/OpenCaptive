@@ -3357,7 +3357,10 @@ using the locally loaded data. For each successive discovery it verifies that
 the selected destination can be focused at landing zoom. It also launches a
 probe through the native inventory transaction and validates the resulting
 checkpoint before completing the reveal. This covers 320 destinations, including
-the reserved destination. It does not establish that
+the reserved destination. Each destination also starts a native flight,
+reaches orbit and restores a selectable landing view after the map is panned
+away. Ordinary destinations must resolve to a landing handoff. The reserved
+destination has a separate campaign gate. It does not establish that
 all generated dungeons can be completed or that every 16-bit seed passes.
 
 ### Natural return audit

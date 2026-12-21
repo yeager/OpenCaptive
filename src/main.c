@@ -5623,7 +5623,7 @@ static bool captive_native_drop_probe(GameState *gs, Holamap *map,
 /* Check the same selectable destinations that a sequence of probes exposes.
  * Use the locally loaded navigation tables without changing the live map. */
 static bool captive_check_generated_probe_destinations(void) {
-    if (!captive_navigation_points_valid) return false;
+    if (!captive_navigation_points_valid || !captive_transit_tables_valid) return false;
     GameState *probe = calloc(1u, sizeof(*probe));
     if (!probe) return false;
     CaptiveNavigationReveal saved_reveal = captive_native_reveal;
@@ -5653,6 +5653,37 @@ static bool captive_check_generated_probe_destinations(void) {
                 fprintf(stderr, "Probe destination not selectable: seed=%u type=%u route=%u\n",
                         seed, (unsigned)type, (unsigned)index);
                 ok = false;
+                break;
+            }
+            /* Start from the focused target, then publish the landing view
+             * after transit as the live flight does. The original map may
+             * have been panned away while the ship was in flight. */
+            uint16_t selected;
+            CaptiveNavigationFlight flight;
+            ok = holamap_set_flight_target(&focused) &&
+                focused.flight_target_index == index &&
+                captive_navigation_flight_start_from(&flight, index,
+                    &focused.navigation_points, captive_transit_tables.direction_thresholds,
+                    focused.ship_world_x_16_16, focused.ship_world_y_16_16,
+                    focused.ship_heading);
+            unsigned ticks = 0u;
+            while (ok && flight.phase != 6u && ticks++ < 10000u)
+                ok = captive_navigation_flight_update(&flight,
+                    captive_transit_tables.direction_thresholds,
+                    captive_transit_tables.step_thresholds, captive_transit_tables.orbit_table);
+            Holamap arrival = map;
+            holamap_set_discovery_mask(&arrival, mask);
+            ok = ok && flight.phase == 6u && holamap_prepare_landing_view(&arrival, index) &&
+                holamap_route_point_under_cursor(&arrival, &selected) && selected == index;
+            if (ok && index) {
+                CaptiveNavigationSurfaceSelection selection;
+                CaptiveNavigationGmHandoff handoff;
+                ok = holamap_landing_handoff_under_cursor(&arrival, &selected,
+                    &selection, &handoff) && selected == index;
+            }
+            if (!ok) {
+                fprintf(stderr, "Probe flight failed: seed=%u type=%u route=%u\n",
+                        seed, (unsigned)type, (unsigned)index);
                 break;
             }
             /* Launch through the real inventory transaction and validate the
