@@ -61,7 +61,7 @@ static void captive_computer_return(CaptiveComputer *computer) {
         return;
     }
     computer->page = computer->page >= 5u ? 1u : 0u;
-    computer->selected_entry = 0u;
+    /* A9E3 changes the page without clearing the selected roster word. */
     computer->droid_entry = 0u;
     computer->selected_tab = 0u;
 }
@@ -69,8 +69,6 @@ static void captive_computer_return(CaptiveComputer *computer) {
 unsigned captive_computer_entry_at_point(int x, int y) {
     if (x >= 68 && x <= 142 && y >= 124 && y <= 133)
         return (unsigned)(x - 68) / 19u + 1u;
-    if (x >= 160 && x < 256 && y >= 56 && y < 116)
-        return (unsigned)(y - 56) / 15u + 1u;
     return 0u;
 }
 
@@ -89,7 +87,7 @@ bool captive_computer_pointer(CaptiveComputer *computer, int x, int y) {
         captive_computer_return(computer);
         return true;
     }
-    /* AA43 selects a numbered entry. The native roster rows also select it. */
+    /* AA43 selects an entry only in the numbered button strip. */
     unsigned entry = captive_computer_entry_at_point(x, y);
     if (computer->page == 4u && entry) return captive_computer_select_entry(computer, entry);
     /* The first six subpages also return through the bottom strip. */

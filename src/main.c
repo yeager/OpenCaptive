@@ -183,7 +183,6 @@ static bool captive_computer_command(GameState *gs, unsigned command) {
         bool changed = captive_computer_pointer(&captive_computer, 100, 70);
         if (changed && !captive_computer.panel && gs)
             gs->captive_runtime.selected_panel = 0u;
-        if (changed && !captive_computer.page) captive_computer.selected_entry = 0u;
         return changed;
     }
     if (captive_computer.page) return false;
@@ -14982,7 +14981,8 @@ static bool captive_check_computer_readouts(const GameState *gs) {
     bool ok = tab_ok;
     for (int i = 0; i < 4 && ok; ++i) {
         captive_computer = (CaptiveComputer){.panel = 1u, .page = 4u};
-        ok = captive_computer_pointer(&captive_computer, 160, 58 + 15 * i) &&
+        ok = !captive_computer_pointer(&captive_computer, 160, 58 + 15 * i) &&
+            captive_computer_pointer(&captive_computer, 68 + 19 * i, 124) &&
             captive_computer.selected_entry == i + 1 &&
             captive_computer_command(probe, 6u + (unsigned)i) &&
             captive_computer.page == 3u && captive_computer.droid_entry == i + 1;

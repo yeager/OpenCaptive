@@ -43,8 +43,8 @@ The selected waypoint remains active after the battery interaction.
 The disk icon remains available while a dungeon computer is open. Right-click
 to choose a save slot or left-click to choose a load slot. Cancelling the
 disk dialog keeps the computer open. Loading restores the saved game view.
-On the computer's droid roster page, click a displayed droid row or numbered
-button to open its details. The arrow keys and Enter also select and open it.
+On the computer's droid roster page, click a numbered button to open its
+details. The arrow keys and Enter also select and open it.
 When touch controls are enabled, the orbit navigation buttons move upward
 while a dungeon is retained, leaving the Resume Dungeon button accessible.
 The native dungeon pauses when the game window loses focus or is minimized.

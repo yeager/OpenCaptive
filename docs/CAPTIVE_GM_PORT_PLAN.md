@@ -3632,3 +3632,11 @@ the leg target and rejects inconsistent checkpoints before replacing the
 session. Completed legs use the prior target during the turn to the next
 leg. The flight sweep also checks that a reversed, structurally valid vector
 is rejected without replacing the current session.
+
+### Computer roster hit boundaries
+
+The fourth-tab CAPPO handler accepts the numbered button strip and ignores
+the displayed status rows. The native pointer handler follows those
+boundaries. Returning to the initial page preserves the selected roster
+word, as the original back handler does. The local computer comparison
+checks the full canvas width at the selection and back boundary rows.

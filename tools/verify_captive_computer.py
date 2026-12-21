@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare common computer controls against a local CAPPO executable."""
 import argparse
+from collections import Counter
 from pathlib import Path
 import struct
 import subprocess
@@ -58,14 +59,17 @@ def main():
             raise ValueError(f"unexpected stop {ip:04x}")
         panel, actual_page = struct.unpack("<HH", cpu.mem_read(0x38d03, 4))
         differences += (panel, actual_page) != tuple(map(int, line.split()))
+    # AA43 also rejects clicks on the displayed roster to the right of the
+    # numbered controls. Include the whole canvas width at boundary rows.
     selection_cases = [(s, x, y) for s in range(5)
-                       for x in range(65, 146) for y in (79, 120, 123, 124, 125, 132, 133, 134, 148, 149, 156)]
+                       for x in range(320) for y in (79, 120, 123, 124, 125, 132, 133, 134, 148, 149, 156)]
     selection_native = subprocess.check_output(
         [str(args.helper.resolve()), "--selection"],
         input="".join(f"{s} {x} {y}\n" for s, x, y in selection_cases), text=True
     ).splitlines()
     if len(selection_native) != len(selection_cases):
         raise ValueError("invalid selection result count")
+    selection_differences = Counter()
     for (selected, x, y), line in zip(selection_cases, selection_native):
         cpu.mem_write(0x38d03, struct.pack("<HH", 1, 4))
         cpu.mem_write(0x38d41, struct.pack("<H", selected))
@@ -78,7 +82,11 @@ def main():
             raise ValueError("unexpected entry selection stop")
         panel, page = struct.unpack("<HH", cpu.mem_read(0x38d03, 4))
         entry = int.from_bytes(cpu.mem_read(0x38d41, 2), "little")
-        differences += (panel, page, entry) != tuple(map(int, line.split()))
+        if (panel, page, entry) != tuple(map(int, line.split())):
+            if not selection_differences[y]:
+                print(f"Selection mismatch row={y} x={x} selected={selected} original={(panel, page, entry)} native={line.strip()}")
+            differences += 1
+            selection_differences[y] += 1
     activation = subprocess.check_output([str(args.helper.resolve()), "--activate"],
         input="0\n1\n2\n3\n4\n", text=True).splitlines()
     if len(activation) != 5:
@@ -99,6 +107,8 @@ def main():
         differences += (page, pointer, entry) != (native_page, 0x8dc7 + (native_droid - 1) * 0x10e, native_entry)
     cpu.hook_del(hook)
     print(f"Computer controls cases={len(cases)}, selections={len(selection_cases)}, activations=4, differences={differences}")
+    if selection_differences:
+        print(f"Selection differences by row: {dict(sorted(selection_differences.items()))}")
     return int(bool(differences))
 
 

@@ -38,10 +38,9 @@ int main(void) {
                 for (unsigned droid = 1; droid <= 4; ++droid) {
                     int row = 56 + 15 * (int)(droid - 1);
                     for (int y = row; y < row + 15; ++y) {
-                        assert(captive_computer_entry_at_point(160, y) == droid);
-                        assert(captive_computer_entry_at_point(255, y) == droid);
-                        assert(captive_computer_pointer(&c, 160, y));
-                        assert(c.selected_entry == droid && c.page == 4u);
+                        assert(!captive_computer_entry_at_point(160, y));
+                        assert(!captive_computer_entry_at_point(255, y));
+                        assert(!captive_computer_pointer(&c, 160, y));
                     }
                     assert(!captive_computer_entry_at_point(159, row));
                     assert(!captive_computer_entry_at_point(256, row));
@@ -57,7 +56,7 @@ int main(void) {
                 assert(c.page == 3u && c.droid_entry == 4u && c.selected_entry == 1u);
                 assert(!captive_computer_activate_entry(&c));
                 assert(captive_computer_pointer(&c, 100, 149));
-                assert(c.page == 0u && !c.selected_entry && !c.droid_entry);
+                assert(c.page == 0u && c.selected_entry == 1u && !c.droid_entry);
                 assert(captive_computer_pointer(&c, 100, 149));
                 assert(c.page == 4u);
                 c.page = 4u;
