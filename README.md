@@ -32,7 +32,9 @@ At maximum zoom, the native point hint marks an exact landing target with
 LAND TARGET. Orbit and the selected flight route are still required to land.
 Press Tab or Shift+Tab to cycle through discovered landing points. This native
 convenience zooms to a selectable point. During probe selection, Tab still
-cycles the carried probes.
+cycles the carried probes. On the desktop holomap, click PROBE to select a
+carried probe or NEXT to cycle landing points. While a probe is selected,
+NEXT cycles carried probes and CANCEL clears the selection.
 Press H in the native holomap or orbit view for controls. Press any key to
 return to the same view.
 In the dungeon map, click a visible passage entrance to guide the party to
