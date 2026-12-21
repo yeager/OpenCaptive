@@ -84,10 +84,13 @@
 
 /* A negative slot denotes the unnumbered save. */
 static int quicksave_slot = -1;
+/* A new game must not silently overwrite an earlier session's save. */
+static bool captive_new_session_save_guard;
 /* A dialog selection becomes the quick slot only after successful I/O. */
 static int captive_dialog_previous_slot = -2;
 
 static void captive_finish_dialog_io(bool success) {
+    if (success) captive_new_session_save_guard = false;
     if (captive_dialog_previous_slot == -2) return;
     if (!success) quicksave_slot = captive_dialog_previous_slot;
     captive_dialog_previous_slot = -2;
@@ -5592,6 +5595,7 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
 /* Host input and timing belong to the previous session when starting or
  * loading a game. The map and any saved flight are restored separately. */
 static void captive_reset_session_presentation(void) {
+    captive_new_session_save_guard = false;
     captive_new_landing_confirm_until = 0u;
     captive_sleeping = false;
     captive_close_computer(NULL);
@@ -14241,6 +14245,10 @@ static bool captive_disk_slot_exists(int slot) {
     return true;
 }
 
+static bool captive_quicksave_needs_confirmation(void) {
+    return captive_new_session_save_guard && captive_disk_slot_exists(quicksave_slot);
+}
+
 static void captive_disk_select_slot(int slot) {
     if (slot < -1 || slot > 9) return;
     captive_disk_dialog.slot = slot;
@@ -17979,6 +17987,17 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                /* An existing save must trigger confirmation for a fresh
+                 * session, even if a previous save attempt failed. */
+                captive_new_session_save_guard = true;
+                bool guarded = captive_quicksave_needs_confirmation();
+                captive_finish_dialog_io(false);
+                guarded = guarded && captive_quicksave_needs_confirmation();
+                captive_finish_dialog_io(true);
+                if (!guarded || captive_quicksave_needs_confirmation()) {
+                    fprintf(stderr, "New-session save protection failed\n");
+                    running = false; exit_status = 1; break;
+                }
                 /* Simulate state left by an earlier orbit before loading. */
                 captive_native_flight_active = true;
                 captive_orbit_arrived = true;
@@ -21142,6 +21161,32 @@ int main(int argc, char *argv[]) {
                 running = false;
                 break;
             }
+            /* The first quick save of a new game may target an older game's
+             * slot. Route that request through the overwrite confirmation. */
+            if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
+                !captive_disk_dialog.open && !runtime_popup.open &&
+                !captive_pause_iris_open && !captive_pause_inventory_open &&
+                !droid_name_text_active && captive_password_dialog.result != CAPTIVE_DIALOG_OPEN &&
+                (gs.mode == STATE_GAME || gs.mode == STATE_HOLAMAP ||
+                 gs.mode == STATE_SPACE_FLIGHT || gs.mode == STATE_ORBIT ||
+                 gs.mode == STATE_PAUSE) &&
+                event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F5 &&
+                !event.key.repeat && captive_quicksave_needs_confirmation()) {
+                if (gs.mode == STATE_PAUSE && captive_pause_background_pending) {
+                    captive_render_dungeon_view(&gs, &atlas, hud_bg, config.render_mode,
+                                                pause_background);
+                    captive_pause_background_pending = false;
+                }
+                memcpy(captive_disk_dialog.background, framebuffer,
+                       sizeof(captive_disk_dialog.background));
+                captive_disk_wheel_remainder = 0.0f;
+                captive_disk_open(true);
+                captive_disk_feedback();
+                native_pan_held = CAPTIVE_NAV_ACTION_NONE;
+                native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
+                gs.paused = true;
+                continue;
+            }
             if (gs.mode == STATE_GAME && captive_computer.panel && !captive_disk_dialog.open &&
                 (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
                  event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP ||
@@ -22069,6 +22114,7 @@ int main(int argc, char *argv[]) {
                             /* Starting from mission 1 resets the holomap
                              * view after binding its decoded points. */
                             captive_reset_session_presentation();
+                            captive_new_session_save_guard = true;
                             gs.mode = STATE_HOLAMAP;
                             captive_holamap_reset(&gs);
                             /* Captive renders natively, reading its assets

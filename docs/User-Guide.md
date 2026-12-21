@@ -538,6 +538,10 @@ entity roster are not yet decoded, so they are not imported as if verified.
 
 Captive Continue selects the newest valid save. If that file disappears while the launcher is open, it checks the remaining slots again. A fallback notice identifies the loaded slot, which becomes the quick-save destination. If no save can be loaded, the launcher stays open and reports the error.
 
+In a new Captive game, the first quick save asks for confirmation if its
+destination already contains a file. Choose an empty slot or confirm replacement
+in the disk dialog. Cancelling leaves the previous save intact.
+
 The native iris reports the number of distinct controls entered in the message
 log. The count includes incorrect orders and does not reveal the solution.
 Repeating a control or completing an incorrect sequence resets the panel.
