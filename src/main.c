@@ -4285,6 +4285,12 @@ static bool captive_save_dungeon_reveal(const GameState *gs, const CreatureList 
 static bool captive_recover_isolated_landing(GameState *gs) {
     if (!captive_can_recover_landing(gs)) return false;
     bool orbit_available = captive_isolated_orbit_available && captive_can_abandon_dungeon(gs);
+    if (orbit_available) {
+        Holamap landing_view = captive_holamap;
+        if (!holamap_prepare_landing_view(&landing_view, gs->captive_saved_orbit.route_index))
+            return false;
+        captive_holamap = landing_view;
+    }
     if (!orbit_available && captive_holamap.navigation_points_valid) {
         uint16_t map_seed = gs->captive_navigation_snapshot.valid
             ? gs->captive_navigation_snapshot.map_seed : (uint16_t)gs->mission_seed;
@@ -4646,6 +4652,12 @@ static bool captive_native_retarget_orbit(GameState *gs) {
 
 static bool captive_abandon_dungeon_to_orbit(GameState *gs) {
     if (!captive_can_abandon_dungeon(gs) || gs->mode != STATE_PAUSE) return false;
+    /* A dungeon map overlay may have moved the cursor since landing.
+     * Restore a usable landing view before publishing the retained orbit. */
+    Holamap landing_view = captive_holamap;
+    if (!holamap_prepare_landing_view(&landing_view, gs->captive_saved_orbit.route_index))
+        return false;
+    captive_holamap = landing_view;
     captive_native_flight = gs->captive_saved_orbit;
     captive_native_flight_active = false;
     captive_orbit_arrived = true;
@@ -6797,8 +6809,13 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
     if (ok) {
         probe->mode = STATE_PAUSE;
         probe->paused = true;
+        holamap_zoom_out(&captive_holamap);
+        uint16_t selected = UINT16_MAX;
         ok = captive_recover_isolated_landing(probe) && probe->mode == STATE_ORBIT &&
-            captive_orbit_arrived && captive_native_flight.route_index == gs->captive_route_index;
+            captive_orbit_arrived && captive_native_flight.route_index == gs->captive_route_index &&
+            captive_holamap.navigation.scale == 0u &&
+            holamap_route_point_under_cursor(&captive_holamap, &selected) &&
+            selected == gs->captive_route_index;
     }
     if (ok) {
         const char *failure = NULL;
@@ -12396,11 +12413,15 @@ static bool captive_native_additional_route_check(
         bool active = captive_native_flight_active, arrived = captive_orbit_arrived;
         bool isolated = captive_isolated_landing, orbit = captive_isolated_orbit_available;
         bool edge = captive_edge_recovery;
+        /* Simulate browsing a different map position while in the dungeon. */
+        ok = ok && holamap_focus_landing_route(&captive_holamap, 1u);
+        holamap_zoom_out(&captive_holamap);
         ok = ok && captive_abandon_dungeon_to_orbit(abandoned) &&
             abandoned->mode == STATE_ORBIT && !abandoned->paused &&
             captive_orbit_arrived && !captive_native_flight_active &&
             captive_native_flight.route_index == index &&
-            captive_holamap.flight_target_index == index;
+            captive_holamap.flight_target_index == index &&
+            captive_holamap_landing_target(&captive_holamap, index);
         if (ok) {
             ok = captive_route_check_abandoned_orbit_save(abandoned, creatures, puzzles, index);
         }

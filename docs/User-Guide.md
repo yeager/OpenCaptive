@@ -244,6 +244,8 @@ planet probe, **NEXT** to select the next destination or cycle probes, or
 the selected landing point and **NEXT** browses available points.
 When browsing reaches the final base, zooming keeps that destination in
 focus until you pan manually or select a flight.
+Returning to orbit from the dungeon centers the retained landing point,
+even if you browsed elsewhere on the dungeon map.
 The buttons are also available on desktop by setting
 `OPEN_CAPTIVE_TOUCH_CONTROLS=1`.
 
