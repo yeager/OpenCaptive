@@ -6409,7 +6409,7 @@ static bool captive_resume_retained_dungeon(GameState *gs, Automap *map,
 /* Exercise the explicit orbit recovery on a copy of a live dungeon. The
  * diagnostic must leave the session used by the subsequent walk untouched. */
 static bool captive_check_retained_orbit_recovery(const GameState *source,
-                                                   const CreatureList *actors) {
+    const CreatureList *actors, const PuzzleList *level_puzzles) {
     if (!source || !actors || !captive_can_abandon_dungeon(source)) return false;
     GameState *probe = malloc(sizeof(*probe));
     Holamap *saved_map = malloc(sizeof(*saved_map));
@@ -6423,6 +6423,9 @@ static bool captive_check_retained_orbit_recovery(const GameState *source,
     bool edge = captive_edge_recovery, event = captive_event_pause;
     bool confirm = captive_abandon_confirmation;
     uint64_t generation = captive_input_reset_generation;
+    uint64_t guide_generation = captive_map_guide_generation;
+    uint64_t waypoint_session = captive_waypoint_session;
+    int waypoint_x = captive_waypoint_x, waypoint_y = captive_waypoint_y;
     uint64_t flight_ms = captive_native_flight_update_ms;
     uint64_t failure_ms = captive_landing_failure_until_ms;
     uint64_t landing_confirm = captive_new_landing_confirm_until;
@@ -6439,8 +6442,31 @@ static bool captive_check_retained_orbit_recovery(const GameState *source,
         captive_abandon_confirmation &&
         captive_pause_abandon_dungeon(probe, NULL, NULL, NULL) &&
         probe->mode == STATE_ORBIT && captive_orbit_arrived &&
-        captive_native_flight.route_index == source->captive_route_index &&
-        captive_resume_retained_dungeon(probe, NULL, actors) &&
+        captive_native_flight.route_index == source->captive_route_index;
+    const char *directory = getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR");
+    if (ok && directory && directory[0]) {
+        /* Use the same retained-orbit save and load paths as the orbit UI. */
+        char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
+        snprintf(leaf, sizeof(leaf), "orbit-recovery-%u.sav", source->captive_route_index);
+        bool reserved = save_path_for_write(directory, leaf, path, sizeof(path));
+        FILE *file = reserved ? fopen(path, "wbx") : NULL;
+        reserved = file != NULL;
+        if (file && fclose(file) != 0) { remove(path); reserved = false; }
+        CreatureList *loaded_actors = malloc(sizeof(*loaded_actors));
+        PuzzleList *loaded_puzzles = malloc(sizeof(*loaded_puzzles));
+        ok = reserved && loaded_actors && loaded_puzzles && level_puzzles &&
+            captive_save_navigation(probe, actors, level_puzzles, path) &&
+            captive_load_game(probe, loaded_actors, loaded_puzzles, path) &&
+            probe->mode == STATE_ORBIT && probe->captive_runtime_active &&
+            probe->captive_saved_orbit_valid &&
+            probe->party_x == source->party_x && probe->party_y == source->party_y &&
+            loaded_actors->num_creatures == actors->num_creatures &&
+            loaded_puzzles->num_puzzles == level_puzzles->num_puzzles;
+        if (ok) captive_restore_landing_recovery(probe, loaded_actors);
+        if (reserved) remove(path);
+        free(loaded_actors); free(loaded_puzzles);
+    }
+    ok = ok && captive_resume_retained_dungeon(probe, NULL, actors) &&
         probe->mode == STATE_GAME && !probe->paused &&
         probe->party_x == source->party_x && probe->party_y == source->party_y &&
         probe->party_dir == source->party_dir && probe->tick == source->tick &&
@@ -6455,6 +6481,9 @@ static bool captive_check_retained_orbit_recovery(const GameState *source,
     captive_edge_recovery = edge; captive_event_pause = event;
     captive_abandon_confirmation = confirm;
     captive_input_reset_generation = generation;
+    captive_map_guide_generation = guide_generation;
+    captive_waypoint_session = waypoint_session;
+    captive_waypoint_x = waypoint_x; captive_waypoint_y = waypoint_y;
     captive_native_flight_update_ms = flight_ms;
     captive_landing_failure_until_ms = failure_ms;
     captive_new_landing_confirm_until = landing_confirm;
@@ -12300,6 +12329,13 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
         }
     }
     ok = ok && walk->party_y * MAP_WIDTH + walk->party_x == goal;
+    if (ok && getenv("OPEN_CAPTIVE_VERIFY_ORBIT_RECOVERY")) {
+        /* Recover from the walked checkpoint as well as the landing.
+         * Position and runtime must survive after real movement and ticks. */
+        ok = captive_check_retained_orbit_recovery(walk, moving, level_puzzles);
+        if (ok) printf("Native point %u walked orbit recovery verified\n",
+                       gs->captive_route_index);
+    }
     if (ok) {
         printf("Native point %u interior walk verified (%u steps, %u attempts)\n",
                gs->captive_route_index, steps, attempts);
@@ -13856,7 +13892,7 @@ static bool captive_native_additional_route_check(
     if (!captive_native_view_check(gs, atlas, false))
         return captive_route_check_failure(index, "native viewport check failed");
     if (getenv("OPEN_CAPTIVE_VERIFY_ORBIT_RECOVERY")) {
-        if (!captive_check_retained_orbit_recovery(gs, creatures))
+        if (!captive_check_retained_orbit_recovery(gs, creatures, puzzles))
             return captive_route_check_failure(index, "retained orbit recovery failed");
         printf("Native point %u retained orbit recovery verified\n", index);
     }

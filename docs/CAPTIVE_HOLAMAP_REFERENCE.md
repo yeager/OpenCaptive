@@ -1601,11 +1601,13 @@ The local CAPPO continuation verifier also exercises both dungeon phases.
 Add `--check-orbit-recovery` to the landing audit to exercise the explicit
 pause confirmation, return to orbit and resume on a copy of each landed
 dungeon. The check compares position, direction, tick, generated levels and
-runtime state after resuming. It leaves the subsequent live walk unchanged.
-This verifies the explicit recovery path and does not establish that a natural
+runtime state after resuming. With the audit's isolated save directory it also
+saves and loads the retained orbit before resuming. With `--check-interior`
+the same checks run again after the live walk. The diagnostic leaves the
+subsequent walk unchanged. This verifies the explicit recovery path and does not establish that a natural
 edge transition can return to orbit.
 
 ```sh
 python3 tools/audit_captive_landings.py BUILD/opencaptive LOCAL_DATA \
-  --seed 7 --check-orbit-recovery --check-interior --summary
+  --seed 7 --check-orbit-recovery --check-interior --check-saves --summary
 ```
