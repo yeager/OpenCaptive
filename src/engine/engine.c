@@ -891,8 +891,8 @@ void game_state_tick_move_cooldown(GameState *gs) {
     }
 }
 
-void game_state_update_native_ticks(GameState *gs, GameNativeTickClock *clock,
-                                    uint64_t now_ms) {
+void game_state_update_native_ticks_at_rate(GameState *gs, GameNativeTickClock *clock,
+                                            uint64_t now_ms, unsigned rate) {
     if (!clock) return;
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->num_levels < 1 ||
         gs->num_levels > MAX_LEVELS || gs->mode != STATE_GAME || gs->paused) {
@@ -924,11 +924,21 @@ void game_state_update_native_ticks(GameState *gs, GameNativeTickClock *clock,
     /* A 134 ms host interval exceeds eight 60 Hz ticks slightly. Keep
      * the prior fractional tick without allowing a ninth world tick. */
     if (advance > 8000u) advance = 8000u;
+    /* Sleep advances simulation time at a fixed multiple of active play,
+     * independent of the host's rendering rate. Bound catch-up to 64 ticks. */
+    if (rate < 1u) rate = 1u;
+    if (rate > 8u) rate = 8u;
+    advance *= rate;
     uint32_t ticks = clock->tick_millis + advance;
     gs->tick += ticks / 1000u;
     clock->tick_millis = ticks % 1000u;
     if (gs->captive_runtime_active)
         gs->captive_runtime.tick_fraction = (uint16_t)clock->tick_millis;
+}
+
+void game_state_update_native_ticks(GameState *gs, GameNativeTickClock *clock,
+                                    uint64_t now_ms) {
+    game_state_update_native_ticks_at_rate(gs, clock, now_ms, 1u);
 }
 
 static void update_native_move_cooldown(GameState *gs, GameMoveCooldownClock *clock,

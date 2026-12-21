@@ -1191,6 +1191,35 @@ static void test_native_ticks_use_active_play_time(void) {
     assert(gs.tick == 81u && gs.captive_runtime.tick_fraction == 59u);
 }
 
+static void test_native_sleep_ticks_follow_elapsed_time(void) {
+    GameState gs;
+    GameNativeTickClock clock = {0};
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission(&gs, 1));
+    gs.captive_runtime_active = 1u;
+    gs.captive_runtime.tick_fraction = 0u;
+    uint32_t start = gs.tick;
+    game_state_update_native_ticks_at_rate(&gs, &clock, 0u, 8u);
+    for (uint64_t ms = 10u; ms <= 1000u; ms += 10u)
+        game_state_update_native_ticks_at_rate(&gs, &clock, ms, 8u);
+    assert(gs.tick - start == 480u && clock.tick_millis == 0u);
+    gs.tick = start;
+    gs.captive_runtime.tick_fraction = 0u;
+    clock = (GameNativeTickClock){0};
+    game_state_update_native_ticks_at_rate(&gs, &clock, 0u, 8u);
+    for (uint64_t ms = 20u; ms <= 1000u; ms += 20u)
+        game_state_update_native_ticks_at_rate(&gs, &clock, ms, 8u);
+    assert(gs.tick - start == 480u && clock.tick_millis == 0u);
+    /* A delayed frame is bounded, and resuming retains the fraction. */
+    game_state_update_native_ticks_at_rate(&gs, &clock, 2000u, 8u);
+    assert(gs.tick - start == 544u);
+    clock.initialized = false;
+    game_state_update_native_ticks(&gs, &clock, 3000u);
+    assert(gs.tick - start == 544u);
+    game_state_update_native_ticks(&gs, &clock, 3017u);
+    assert(gs.tick - start == 545u && clock.tick_millis == 20u);
+}
+
 static void test_native_move_cooldown_uses_host_clock(void) {
     GameState gs;
     GameMoveCooldownClock clock = {0};
@@ -3968,6 +3997,7 @@ int main(void) {
     test_captive_depleted_party_cannot_move();
     test_native_captive_requires_connected_droid();
     test_native_ticks_use_active_play_time();
+    test_native_sleep_ticks_follow_elapsed_time();
     test_captive_floor_pickup();
     test_native_move_cooldown_uses_host_clock();
     test_placement_pause_drains_only_input_cooldown();

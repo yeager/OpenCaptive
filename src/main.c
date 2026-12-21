@@ -14972,6 +14972,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
         gs->mode == STATE_GAME && !gs->paused && event->key.key == SDLK_Z) {
         if (!event->key.repeat) {
             captive_sleeping = !captive_sleeping;
+            captive_native_tick_clock.initialized = false;
             gs->map_overlay = false;
         }
         return;
@@ -20740,14 +20741,18 @@ int main(int argc, char *argv[]) {
                 event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
                 ++captive_map_guide_generation;
             if (captive_sleeping) {
-                if (event.type == SDL_EVENT_KEY_DOWN && event.key.key != SDLK_Z)
+                if (event.type == SDL_EVENT_KEY_DOWN && event.key.key != SDLK_Z) {
                     captive_sleeping = false;
-                else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+                    captive_native_tick_clock.initialized = false;
+                } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
                     captive_sleeping = false;
+                    captive_native_tick_clock.initialized = false;
                     continue;
                 } else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
-                           event.type == SDL_EVENT_WINDOW_MINIMIZED)
+                           event.type == SDL_EVENT_WINDOW_MINIMIZED) {
                     captive_sleeping = false;
+                    captive_native_tick_clock.initialized = false;
+                }
             }
             /* A load or handoff can occur earlier in this same event batch.
              * Never apply a release from the old view to the new state. */
@@ -23700,11 +23705,13 @@ int main(int argc, char *argv[]) {
             ++replay.playback_pos;
             captive_replay_apply(&gs, &automap_state, &puzzles, &creatures, next);
         }
-        if (gs.mode != STATE_GAME || gs.paused || !gs.captive_runtime_active ||
+        if (captive_sleeping && (gs.mode != STATE_GAME || gs.paused || !gs.captive_runtime_active ||
             captive_live_session_active || runtime_popup.open || captive_computer.panel ||
             captive_password_dialog.result == CAPTIVE_DIALOG_OPEN || custom.replay_playback ||
-            custom.replay_record || native_navigation_focus_lost || native_navigation_minimized)
+            custom.replay_record || native_navigation_focus_lost || native_navigation_minimized)) {
             captive_sleeping = false;
+            captive_native_tick_clock.initialized = false;
+        }
         uint32_t previous_native_tick = gs.tick;
         if (!captive_live_session_active && gs.game_type == GAME_CAPTIVE &&
             (runtime_popup.open || captive_computer.panel ||
@@ -23713,15 +23720,12 @@ int main(int argc, char *argv[]) {
             captive_native_tick_clock.initialized = false;
             captive_native_tick_clock.last_update_ms = SDL_GetTicks();
         } else if (!captive_live_session_active)
-            game_state_update_native_ticks(&gs, &captive_native_tick_clock,
-                                           SDL_GetTicks());
+            game_state_update_native_ticks_at_rate(&gs, &captive_native_tick_clock,
+                SDL_GetTicks(), captive_sleeping ? 8u : 1u);
         if (!captive_live_session_active && gs.captive_runtime_active &&
             gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME && !gs.paused) {
             uint32_t elapsed_ticks = gs.tick - previous_native_tick;
-            if (captive_sleeping) {
-                elapsed_ticks = 8u;
-                captive_native_tick_clock.initialized = false;
-            }
+            bool was_sleeping = captive_sleeping;
             gs.tick = previous_native_tick;
             for (uint32_t i = 0u; i < elapsed_ticks; ++i) {
                 bool sleeping = captive_sleeping != 0u;
@@ -23811,6 +23815,8 @@ int main(int argc, char *argv[]) {
                     captive_sleeping = false;
                 if (sleeping && !captive_sleeping) break;
             }
+            if (was_sleeping && !captive_sleeping)
+                captive_native_tick_clock.initialized = false;
         }
 
         /* Liberation is a PAL CD32 presentation and therefore uses a taller

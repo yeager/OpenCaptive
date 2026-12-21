@@ -374,6 +374,10 @@ In Liberation, Left and Right turn the party.
 | H | Help screen |
 | ESC | Pause menu |
 
+Sleep advances the native dungeon clock at eight times normal speed until
+an event or input wakes the party. Its speed follows elapsed time across
+render rates, with bounded catch-up after a delayed frame.
+
 The dungeon route guide includes indexed irises that can be opened and
 crossed after their passage animation. It names the direction when the next
 step requires opening an iris. The guide leaves the panel state unchanged.
