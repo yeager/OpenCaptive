@@ -37,6 +37,8 @@ def main():
                         help="compare isolated steps onto plain floors after setup")
     parser.add_argument("--check-entry-steps", action="store_true",
                         help="compare four live steps after the landing/setup handoff")
+    parser.add_argument("--report-entry-position", action="store_true",
+                        help="report the original position after the landing/setup handoff")
     parser.add_argument("params", nargs="+", type=int, help="AX BX DX, repeated per case")
     args = parser.parse_args()
     if len(args.params) % 3 or any(not 0 <= v <= 65535 for v in args.params):
@@ -52,6 +54,8 @@ def main():
         parser.error("party round trips require the default setup phase")
     if args.check_entry_steps and not args.landing_chain:
         parser.error("entry steps require --landing-chain")
+    if args.report_entry_position and not args.landing_chain:
+        parser.error("entry position requires --landing-chain")
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE, UC_HOOK_INTR
     from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_AH, UC_X86_REG_BX,
         UC_X86_REG_CX, UC_X86_REG_DX, UC_X86_REG_BP, UC_X86_REG_CS,
@@ -198,6 +202,8 @@ def main():
             raise ValueError("CAPPO changed the interaction position during setup")
         pos = [int.from_bytes(cpu.mem_read(base + off, 2), "little")
                for off in (0x5e80, 0x5e82, 0x5e84)]
+        if args.report_entry_position:
+            print(f"Original entry position={pos[0]},{pos[1]}")
         digest = hashlib.sha256(cpu.mem_read(base + 0x7cb3, 2048)).hexdigest()
         return_clock = [int.from_bytes(cpu.mem_read(base + off, 2), "little")
                         for off in (0x931e, 0x931c)]

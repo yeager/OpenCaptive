@@ -242,6 +242,8 @@ def main():
               f"original reachable={target in original_reachable}, "
               f"native reachable={target in native_reachable}, "
               f"graph differences={len(original_reachable ^ native_reachable)}")
+        print(f"Static return component: original cells={len(original_reachable)}, "
+              f"native cells={len(native_reachable)}")
         if args.live_map_stdin:
             print(f"Live reachable cells: original={len(original_reachable)}, "
                   f"native={len(native_reachable)}")

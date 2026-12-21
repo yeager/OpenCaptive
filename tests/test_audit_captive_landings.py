@@ -14,9 +14,35 @@ from unittest.mock import patch
 SCRIPT = Path(__file__).resolve().parents[1] / 'tools' / 'audit_captive_landings.py'
 AUDIT = runpy.run_path(str(SCRIPT))['main']
 COMPARE = AUDIT.__globals__['compare_static_original']
+ORACLE = runpy.run_path(str(SCRIPT.with_name('verify_captive_isolated_oracle.py')))
 
 
 class LandingAuditTests(unittest.TestCase):
+    def test_isolated_oracle_uses_verified_entry_position(self):
+        outputs = [
+            'Landing parameters ax=0001 bx=0002 cx=0002 dx=0003\nNative LAND entered point 68 ',
+            'Original entry position=48,0\nCAPPO setup executions=2, differences=0, fields={}\n'
+            'Live entry steps compared=4',
+            'Map directions checked=8000\nStatic return connectivity: start=(48, 0)',
+            'Boundary steps=4',
+        ]
+        calls = []
+        def run(command, **kwargs):
+            calls.append(command)
+            return subprocess.CompletedProcess(command, 0, outputs[len(calls) - 1], '')
+        argv = ['oracle', 'game', 'data', 'gm', 'cappo', 'helper', '--live-boundary',
+                '--return-connectivity', '--route', '68']
+        with patch.object(sys, 'argv', argv), patch('subprocess.run', side_effect=run), \
+             contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(ORACLE['main'](), 0)
+        self.assertIn('--check-entry-steps', calls[1])
+        at = calls[2].index('--return-start')
+        self.assertEqual(calls[2][at + 1:at + 3], ['48', '0'])
+        for invalid in ('', 'Original entry position=64,0',
+                        'Original entry position=1,0\nOriginal entry position=2,0'):
+            with self.assertRaises(ValueError):
+                ORACLE['entry_position'](invalid)
+
     def test_wait_budget_is_validated_and_fingerprinted(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

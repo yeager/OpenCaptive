@@ -3202,6 +3202,16 @@ movement gate. This does not establish a live return path.
 on the fresh map. Supply `--return-start X Y` to use a live checkpoint position.
 The isolated oracle also accepts `--live-boundary --return-connectivity`.
 The comparison excludes subsequent actor movement, records and interactions.
+It obtains the starting position from the original landing/setup execution
+and verifies the four entry steps before searching the fresh map. The
+selector-zero GM image alone has no landing position. When entry already
+equals the return edge, reachability is immediate and does not establish an
+exit from the cell. The component size is reported separately.
+
+For seed 0, routes 68, 108 and 136 start on the return edge. Original and
+native entry steps match, and the fresh movement graphs have no differences.
+Their native live interior checks still require pause recovery. These results
+do not establish an uninterrupted departure or natural reentry.
 
 For seed 7, route 24, the fresh original and native movement graphs both
 reach the edge from the stopped checkpoint. The live checkpoint has no terrain

@@ -7817,6 +7817,16 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
         sealed_hint_ok = last && captive_sealed_return_hint(sealed, actors) &&
             strcmp(captive_sealed_return_hint(sealed, actors),
                    _("Passage sealed. Wait or tap to pause.")) == 0;
+        {
+            uint64_t notice_until = captive_save_notice_until;
+            captive_save_notice_until = 0u;
+            sealed_hint_ok = sealed_hint_ok && captive_passage_pause_at(sealed, actors, 80, 188);
+            sealed->captive_runtime.return_clock.phase = 1u;
+            sealed_hint_ok = sealed_hint_ok && captive_sealed_return_hint(sealed, actors) &&
+                !captive_passage_pause_at(sealed, actors, 80, 188);
+            sealed->captive_runtime.return_clock.phase = 0u;
+            captive_save_notice_until = notice_until;
+        }
         /* A passage control can be usable even though its cell blocks steps. */
         if (sealed->party_y + 1 < MAP_HEIGHT) {
             MapCell *south = &sealed->levels[0].cells[sealed->party_y + 1][sealed->party_x];
@@ -14906,12 +14916,20 @@ static bool captive_return_hint_at(GameState *gs, const CreatureList *actors,
 
 static bool captive_passage_pause_at(GameState *gs, const CreatureList *actors,
                                       float x, float y) {
-    return gs && actors && x >= 32.0f && x < 176.0f && y >= 180.0f && y < 198.0f &&
+    if (!(gs && actors && x >= 32.0f && x < 176.0f && y >= 180.0f && y < 198.0f &&
         gs->mode == STATE_GAME && !gs->paused &&
         SDL_GetTicks() >= captive_save_notice_until && !captive_movement_hint(gs) &&
         !captive_carving_hint_at(gs, actors, x, y) &&
         !captive_return_hint_at(gs, actors, x, y) &&
-        captive_pause_can_leave_dungeon(gs) && captive_passage_hint(gs, actors);
+        captive_pause_can_leave_dungeon(gs))) return false;
+    /* A pending transition or an interaction instruction can occupy the
+     * same panel. Only a displayed pause instruction should open the menu. */
+    const char *hint = captive_passage_hint(gs, actors);
+    return hint && (!strcmp(hint, _("Passage blocked. Pause to return to orbit.")) ||
+        !strcmp(hint, _("Passage blocked. Pause to return to holomap.")) ||
+        !strcmp(hint, _("Passage sealed. Wait or tap to pause.")) ||
+        !strcmp(hint, _("Return inactive. Pause for options.")) ||
+        !strcmp(hint, _("Return edge unreachable. Pause for options.")));
 }
 
 /* Exercise the same panel renderer used by the live dungeon. */

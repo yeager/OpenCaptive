@@ -12,6 +12,16 @@ import subprocess
 import sys
 
 
+def entry_position(output):
+    matches = re.findall(r"^Original entry position=(\d+),(\d+)$", output, re.MULTILINE)
+    if len(matches) != 1:
+        raise ValueError("missing or ambiguous original entry position")
+    x, y = map(int, matches[0])
+    if not (0 <= x < 64 and 0 <= y < 32):
+        raise ValueError("original entry position outside map")
+    return x, y
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game", type=Path)
@@ -49,13 +59,32 @@ def main():
             print(f"Route {route}: no authenticated native landing", file=sys.stderr)
             return 1
         params = [str(int(word, 16)) for word in match.groups()]
+        return_start = []
+        if args.return_connectivity:
+            # The selector-zero GM image has no landing position. Obtain the
+            # actual CAPPO position after the selector-two landing/setup chain.
+            setup = subprocess.run(
+                [sys.executable, str(verifier.with_name("verify_captive_setup_execution.py")),
+                 str(args.gm_exe), str(args.cappo_exe), str(args.step_helper.resolve()),
+                 "--landing-chain", "--check-entry-steps", "--report-entry-position", "--",
+                 params[0], params[1], params[3]],
+                text=True, capture_output=True, timeout=120, check=False)
+            if setup.returncode:
+                print(f"Route {route}: original entry comparison failed", file=sys.stderr)
+                return 1
+            try:
+                x, y = entry_position(setup.stdout)
+            except ValueError:
+                print(f"Route {route}: original entry position unavailable", file=sys.stderr)
+                return 1
+            return_start = ["--return-start", str(x), str(y)]
         if args.live_boundary:
             params[2] = "0"
         check = subprocess.run(
             [sys.executable, str(verifier), str(args.gm_exe), str(args.cappo_exe),
              str(args.step_helper.resolve()), "--all-cells",
              "--live-interior" if args.live_boundary else "--setup-connectivity",
-             *(["--return-connectivity"] if args.return_connectivity else []), *params],
+             *(["--return-connectivity", *return_start] if args.return_connectivity else []), *params],
             text=True, capture_output=True, timeout=120, check=False)
         if check.returncode:
             print(f"Route {route}: local oracle comparison failed", file=sys.stderr)

@@ -84,6 +84,8 @@ From an orbit retaining a dungeon, press R to resume it. Escape requires a
 second press within three seconds before discarding the retained dungeon.
 The dungeon waypoint is retained when resuming from orbit, including after
 saving and loading that orbit.
+Tap a dungeon message that offers pause recovery to open the pause menu.
+Messages asking you to wait for a transition do not open it.
 Selecting another destination with ORBIT likewise requires a second ORBIT
 action on the same destination within three seconds.
 Alternatively, click CONNECT DROID CHIP when no droid is active and a chip
