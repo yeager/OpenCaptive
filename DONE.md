@@ -1,5 +1,9 @@
 # OpenCaptive — Completed work
 
+A sealed walking position now guides the player toward a validated adjacent
+return passage. Tapping the hint turns the party and uses the normal passage
+command. The native carving check exercises adjacent direction detection.
+
 Original handoff audits now compare all four entry movement attempts as well
 as the generated map and setup state. For seed 0, routes 1, 68, 108 and 136
 matched CAPPO and GM. Routes 68, 108 and 136 remain sealed in the live walk
