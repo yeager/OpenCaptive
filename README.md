@@ -35,6 +35,8 @@ convenience zooms to a selectable point. During probe selection, Tab still
 cycles the carried probes.
 Press H in the native holomap or orbit view for controls. Press any key to
 return to the same view.
+In the dungeon map, click a visible passage entrance to guide the party to
+its entry. The waypoint clears after the passage transports the party.
 The disk icon remains available while a dungeon computer is open. Right-click
 to choose a save slot or left-click to choose a load slot. Cancelling the
 disk dialog keeps the computer open. Loading restores the saved game view.

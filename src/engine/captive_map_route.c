@@ -77,13 +77,14 @@ static bool map_route(const GameState *gs, const bool *visible,
     for (int i = 0; i < MAP_WIDTH * MAP_HEIGHT; ++i) parent[i] = -1;
     int start = gs->party_y * MAP_WIDTH + gs->party_x;
     int goal = passage || frontier || approach ? -1 : gy * MAP_WIDTH + gx, head = 0, tail = 0;
+    int terminal_entry_from = -1;
     int best_distance = INT_MAX;
     parent[start] = start;
     queue[tail++] = start;
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     MapCell *temporary_landing = NULL;
     MapCell saved_landing;
-    while (head < tail && (frontier || goal < 0 || parent[goal] < 0)) {
+    while (head < tail && terminal_entry_from < 0 && (frontier || goal < 0 || parent[goal] < 0)) {
         if (temporary_landing) {
             *temporary_landing = saved_landing;
             temporary_landing = NULL;
@@ -163,6 +164,13 @@ static bool map_route(const GameState *gs, const bool *visible,
             int ex, ey;
             game_state_captive_step_endpoint(probe, x, y, &ex, &ey);
             int next = ey * MAP_WIDTH + ex;
+            /* A waypoint can be the passage entrance itself. Entering it
+             * relocates the party, so it will never be queued as a position. */
+            if (!passage && !frontier && !approach && y * MAP_WIDTH + x == goal &&
+                next != goal) {
+                terminal_entry_from = pos;
+                break;
+            }
             if (parent[next] >= 0 || (visible && !visible[next])) continue;
             parent[next] = pos;
             via[next] = y * MAP_WIDTH + x;
@@ -170,9 +178,18 @@ static bool map_route(const GameState *gs, const bool *visible,
         }
     }
     if (temporary_landing) *temporary_landing = saved_landing;
-    bool found = goal >= 0 && parent[goal] >= 0 && (!frontier || goal != start);
+    bool found = terminal_entry_from >= 0 ||
+        (goal >= 0 && parent[goal] >= 0 && (!frontier || goal != start));
     if (found) {
-        for (int pos = goal; pos != start; pos = parent[pos]) {
+        int end = terminal_entry_from >= 0 ? terminal_entry_from : goal;
+        if (terminal_entry_from >= 0) {
+            route[gy][gx] = true;
+            if (first_direction && end == start)
+                for (int d = 0; d < 4; ++d)
+                    if (dx[d] == gx - gs->party_x && dy[d] == gy - gs->party_y)
+                        *first_direction = d;
+        }
+        for (int pos = end; pos != start; pos = parent[pos]) {
             route[pos / MAP_WIDTH][pos % MAP_WIDTH] = true;
             route[via[pos] / MAP_WIDTH][via[pos] % MAP_WIDTH] = true;
             if (first_direction && parent[pos] == start) {

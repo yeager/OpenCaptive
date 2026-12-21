@@ -3779,6 +3779,22 @@ static void test_map_route_link_landing(void) {
     int first = -1;
     assert(captive_map_waypoint_route(gs, visible, 6, 1, route, &first));
     assert(first == DIR_EAST && route[1][2] && route[1][5] && route[1][6]);
+    /* A clicked entrance is a valid destination even though stepping onto
+     * it immediately transports the party elsewhere. No hidden exit is shown. */
+    visible[MAP_WIDTH + 5] = false;
+    assert(captive_map_waypoint_route(gs, visible, 2, 1, route, &first));
+    assert(first == DIR_EAST && route[1][2] && !route[1][5]);
+    assert(gs->party_x == 1 && gs->party_y == 1);
+    gs->party_x = 0;
+    gs->levels[0].cells[1][0] = gs->levels[0].cells[1][1];
+    visible[MAP_WIDTH] = true;
+    assert(captive_map_waypoint_route(gs, visible, 2, 1, route, &first));
+    assert(first == DIR_EAST && route[1][1] && route[1][2] && !route[1][5]);
+    visible[MAP_WIDTH + 2] = false;
+    assert(!captive_map_waypoint_route(gs, visible, 2, 1, route, &first));
+    visible[MAP_WIDTH + 2] = true;
+    gs->party_x = 1;
+    visible[MAP_WIDTH + 5] = true;
     assert(gs->levels[0].cells[1][5].captive_code == 0x3au);
     assert(game_state_move_party(gs, 1, 0));
     assert(gs->party_x == 5 && gs->party_y == 1);

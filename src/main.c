@@ -16119,6 +16119,16 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
          * Actor records alone do not imply that the cell is marked. */
         if (game_state_move_party_guarded(gs, dx, dy,
                 gs->captive_runtime_active ? NULL : puzzle_destination_occupied, &creatures)) {
+            /* A waypoint on a linked entrance is reached before the link
+             * relocates us. Do not keep guiding back to the consumed link. */
+            if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+                captive_waypoint_session == captive_input_reset_generation &&
+                captive_waypoint_x == nx && captive_waypoint_y == ny &&
+                (gs->party_x != nx || gs->party_y != ny)) {
+                captive_waypoint_x = captive_waypoint_y = -1;
+                ++captive_map_guide_generation;
+                captive_show_notice(_("Waypoint reached."), 0xFFFFFF44);
+            }
             {
                 int total_weight = 0;
                 int leg_damage = 0;
