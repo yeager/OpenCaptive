@@ -3353,10 +3353,10 @@ static bool captive_open_paused_placement_door(GameState *gs, const CreatureList
         captive_event_pause = false;
         captive_reanchor_modal_clocks(SDL_GetTicks());
     } else {
-        /* The door is open, but the party still needs to take a step. */
+        /* Opening changes the stopped state. Refresh the controls so a turn
+         * can retry the tick before taking the remaining step. */
         captive_pause_placement_adjusted = true;
-        captive_pause_retry_checked = false;
-        captive_pause_retry_mask = 0u;
+        captive_refresh_placement_retry(gs, actors);
     }
     return true;
 }
@@ -19341,7 +19341,11 @@ int main(int argc, char *argv[]) {
                             captive_find_paused_door_recovery(turned, &creatures, &door_turn) &&
                             door_turn == 0 &&
                             captive_open_paused_placement_door(turned, &creatures) &&
-                            door->type == CELL_FLOOR;
+                            door->type == CELL_FLOOR &&
+                            (turned->mode == STATE_GAME || (captive_pause_placement_adjusted &&
+                             (!captive_pause_retry_checked ||
+                              (((captive_pause_retry_mask >> (unsigned)turned->party_dir) & 1u) != 0u) ==
+                               captive_preview_placement_tick(turned, &creatures, captive_dungeon_bridge, NULL))));
                         captive_event_pause = true;
                         captive_event_pause_position = CAPTIVE_PAUSE_PLACEMENT;
                         captive_pause_placement_offset = 24u;

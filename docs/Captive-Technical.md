@@ -4750,3 +4750,10 @@ preserves the partial cooldown when the host-clock adapter resumes.
 
 The save tests cover a round trip, an invalid fraction with a valid checksum
 and a version-18 checkpoint.
+
+### Door recovery retry controls
+
+Opening a door during a placement pause refreshes the available facing previews
+when a movement step is still required. This lets the player turn and retry the
+stopped tick using the updated door state. The door control still resumes
+immediately when the current facing passes the complete-tick preview.
