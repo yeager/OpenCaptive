@@ -2857,6 +2857,42 @@ static bool captive_map_verified_passage_route(const GameState *gs, const bool *
                                       captive_map_check_passage, &guide_bridge, first_direction);
 }
 
+/* A return passage is a wall cell. A waypoint on it leads to a neighboring
+ * cell from which the normal interaction can be used. */
+static bool captive_map_waypoint_passage_route(const GameState *gs, const bool *visible,
+    int x, int y, bool route[MAP_HEIGHT][MAP_WIDTH], Direction *facing, int *first_direction) {
+    if (!gs || !facing || !first_direction || gs->game_type != GAME_CAPTIVE ||
+        !gs->captive_runtime_active || x < 0 || x >= MAP_WIDTH ||
+        y < 0 || y >= MAP_HEIGHT || gs->num_levels != 1 || gs->current_level != 0 ||
+        gs->captive_gm_cx != 0u || !gs->captive_route_index ||
+        (gs->captive_runtime.return_clock.phase != 0u &&
+         gs->captive_runtime.return_clock.phase != 4u) ||
+        (visible && !visible[y * MAP_WIDTH + x]) ||
+        (gs->levels[0].cells[y][x].captive_code & 0x7eu) != 0x28u) return false;
+    static CaptiveDungeonBridge bridge;
+    if (!captive_prepare_carving_bridge(gs, &bridge) ||
+        !captive_native_carving_position_valid(gs, &bridge, (uint16_t)((y << 8u) | x))) return false;
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    bool trial[MAP_HEIGHT][MAP_WIDTH];
+    unsigned best = UINT_MAX;
+    bool found = false;
+    for (unsigned d = 0u; d < 4u; ++d) {
+        int ax = x - dx[d], ay = y - dy[d], direction = -1;
+        if (ax < 0 || ax >= MAP_WIDTH || ay < 0 || ay >= MAP_HEIGHT ||
+            !captive_map_waypoint_route(gs, visible, ax, ay, trial, &direction)) continue;
+        unsigned distance = 0u;
+        for (int row = 0; row < MAP_HEIGHT; ++row)
+            for (int col = 0; col < MAP_WIDTH; ++col) distance += trial[row][col];
+        if (distance >= best) continue;
+        best = distance;
+        memcpy(route, trial, sizeof(trial));
+        *facing = (Direction)d;
+        *first_direction = direction;
+        found = true;
+    }
+    return found;
+}
+
 /* An idle return clock cannot dispatch at the edge. Guide to a checked
  * passage first when one is already visible and reachable. */
 static bool captive_map_return_prerequisite_route(const GameState *gs, const bool *visible,
@@ -2905,7 +2941,10 @@ static void captive_select_map_waypoint(const GameState *gs, Automap *map,
     if (!captive_map_waypoint_route(gs, reveal_map ? NULL : map->visited,
                                      x, y, route, &direction)) {
         int ax, ay;
-        if (!captive_map_waypoint_approach_route(gs, reveal_map ? NULL : map->visited,
+        Direction facing;
+        if (!captive_map_waypoint_passage_route(gs, reveal_map ? NULL : map->visited,
+                x, y, route, &facing, &direction) &&
+            !captive_map_waypoint_approach_route(gs, reveal_map ? NULL : map->visited,
                 x, y, route, &direction, &ax, &ay)) {
             captive_show_notice(_("No known route to that cell."), 0xFFFFAA44);
             return;
@@ -2933,6 +2972,11 @@ static bool captive_native_start_checked_carving(GameState *gs, int x, int y,
         gs->captive_runtime.return_position = position;
         gs->captive_runtime.camera_preview = camera;
         captive_show_notice(_("This dungeon path cannot be opened."), 0xFFFFFF44);
+    } else if (captive_waypoint_session == captive_input_reset_generation &&
+               captive_waypoint_x == (gs->captive_runtime.return_position & 255u) &&
+               captive_waypoint_y == (gs->captive_runtime.return_position >> 8u)) {
+        captive_waypoint_x = captive_waypoint_y = -1;
+        ++captive_map_guide_generation;
     }
     return true;
 }
@@ -10092,6 +10136,14 @@ static bool captive_check_native_carving(const GameState *gs,
                                 ok = captive_map_return_prerequisite_route(played, visible, trail,
                                     &guide_x, &guide_y, &guide_facing, NULL) &&
                                     guide_x == (int)passage_x && guide_y == (int)passage_y;
+                                int first = -2;
+                                visible[played->party_y * MAP_WIDTH + played->party_x] = true;
+                                ok = ok && captive_map_waypoint_passage_route(played, visible,
+                                    (int)passage_x, (int)passage_y, trail, &guide_facing, &first) &&
+                                    first == -1 && guide_facing == probe->party_dir;
+                                visible[passage_y * MAP_WIDTH + passage_x] = false;
+                                ok = ok && !captive_map_waypoint_passage_route(played, visible,
+                                    (int)passage_x, (int)passage_y, trail, &guide_facing, &first);
                                 played->captive_runtime.return_clock.phase = 4u;
                                 ok = ok && !captive_map_return_prerequisite_route(played, visible, trail,
                                     &guide_x, &guide_y, &guide_facing, NULL);
@@ -26606,6 +26658,7 @@ int main(int argc, char *argv[]) {
                         static bool frontier_found;
                         static bool approach_found;
                         static bool waypoint_approach;
+                        static bool waypoint_passage;
                         static bool return_prerequisite;
                         static int first_direction = -1;
                         static int passage_x = -1, passage_y = -1;
@@ -26634,13 +26687,18 @@ int main(int argc, char *argv[]) {
                             frontier_found = false;
                             approach_found = false;
                             waypoint_approach = false;
+                            waypoint_passage = false;
                             if (waypoint) {
                                 if (!route_found) {
                                     int ax, ay;
-                                    waypoint_approach = captive_map_waypoint_approach_route(
+                                    waypoint_passage = captive_map_waypoint_passage_route(
                                         &gs, visited, captive_waypoint_x, captive_waypoint_y,
-                                        route, &first_direction, &ax, &ay);
-                                    route_found = waypoint_approach;
+                                        route, &passage_facing, &first_direction);
+                                    if (!waypoint_passage)
+                                        waypoint_approach = captive_map_waypoint_approach_route(
+                                            &gs, visited, captive_waypoint_x, captive_waypoint_y,
+                                            route, &first_direction, &ax, &ay);
+                                    route_found = waypoint_passage || waypoint_approach;
                                 }
                                 passage_x = captive_waypoint_x;
                                 passage_y = captive_waypoint_y;
@@ -26673,6 +26731,11 @@ int main(int argc, char *argv[]) {
                                 "Waypoint: south.", "Waypoint: west."
                             };
                             guide_text = !route_found ? _("Waypoint blocked. Click map.") :
+                                waypoint_passage && first_direction < 0 ?
+                                    (gs.party_dir == passage_facing ? _("Enter to start passage.") :
+                                     (const char *[]){_("Face north. Enter to start."),
+                                         _("Face east. Enter to start."), _("Face south. Enter to start."),
+                                         _("Face west. Enter to start.")}[passage_facing]) :
                                 waypoint_approach && first_direction < 0 ? _("Waypoint occupied. Wait for clear path.") :
                                 waypoint_approach ? _("Approach occupied waypoint.") :
                                 first_direction < 0 ? _("Waypoint reached. Click to clear.") :
