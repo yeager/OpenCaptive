@@ -6406,6 +6406,68 @@ static bool captive_resume_retained_dungeon(GameState *gs, Automap *map,
     return true;
 }
 
+/* Exercise the explicit orbit recovery on a copy of a live dungeon. The
+ * diagnostic must leave the session used by the subsequent walk untouched. */
+static bool captive_check_retained_orbit_recovery(const GameState *source,
+                                                   const CreatureList *actors) {
+    if (!source || !actors || !captive_can_abandon_dungeon(source)) return false;
+    GameState *probe = malloc(sizeof(*probe));
+    Holamap *saved_map = malloc(sizeof(*saved_map));
+    if (!probe || !saved_map) { free(probe); free(saved_map); return false; }
+    *probe = *source;
+    *saved_map = captive_holamap;
+    CaptiveNavigationFlight flight = captive_native_flight;
+    bool active = captive_native_flight_active, arrived = captive_orbit_arrived;
+    bool path = captive_flight_path_set, requested = captive_landing_requested;
+    bool isolated = captive_isolated_landing, orbit = captive_isolated_orbit_available;
+    bool edge = captive_edge_recovery, event = captive_event_pause;
+    bool confirm = captive_abandon_confirmation;
+    uint64_t generation = captive_input_reset_generation;
+    uint64_t flight_ms = captive_native_flight_update_ms;
+    uint64_t failure_ms = captive_landing_failure_until_ms;
+    uint64_t landing_confirm = captive_new_landing_confirm_until;
+    uint64_t departure_confirm = captive_orbit_departure_confirm_until;
+    uint64_t retarget_confirm = captive_orbit_retarget_confirm_until;
+    int isolated_x = captive_isolated_x, isolated_y = captive_isolated_y;
+    uint32_t isolated_seed = captive_isolated_seed;
+    GameNativeTickClock tick_clock = captive_native_tick_clock;
+    GameMoveCooldownClock move_clock = captive_native_move_clock;
+    captive_abandon_confirmation = false;
+    probe->mode = STATE_PAUSE;
+    probe->paused = true;
+    bool ok = !captive_pause_abandon_dungeon(probe, NULL, NULL, NULL) &&
+        captive_abandon_confirmation &&
+        captive_pause_abandon_dungeon(probe, NULL, NULL, NULL) &&
+        probe->mode == STATE_ORBIT && captive_orbit_arrived &&
+        captive_native_flight.route_index == source->captive_route_index &&
+        captive_resume_retained_dungeon(probe, NULL, actors) &&
+        probe->mode == STATE_GAME && !probe->paused &&
+        probe->party_x == source->party_x && probe->party_y == source->party_y &&
+        probe->party_dir == source->party_dir && probe->tick == source->tick &&
+        memcmp(probe->levels, source->levels, sizeof(source->levels)) == 0 &&
+        memcmp(&probe->captive_runtime, &source->captive_runtime,
+               sizeof(source->captive_runtime)) == 0;
+    captive_holamap = *saved_map;
+    captive_native_flight = flight;
+    captive_native_flight_active = active; captive_orbit_arrived = arrived;
+    captive_flight_path_set = path; captive_landing_requested = requested;
+    captive_isolated_landing = isolated; captive_isolated_orbit_available = orbit;
+    captive_edge_recovery = edge; captive_event_pause = event;
+    captive_abandon_confirmation = confirm;
+    captive_input_reset_generation = generation;
+    captive_native_flight_update_ms = flight_ms;
+    captive_landing_failure_until_ms = failure_ms;
+    captive_new_landing_confirm_until = landing_confirm;
+    captive_orbit_departure_confirm_until = departure_confirm;
+    captive_orbit_retarget_confirm_until = retarget_confirm;
+    captive_isolated_x = isolated_x; captive_isolated_y = isolated_y;
+    captive_isolated_seed = isolated_seed;
+    captive_native_tick_clock = tick_clock;
+    captive_native_move_clock = move_clock;
+    free(saved_map); free(probe);
+    return ok;
+}
+
 /* Stop an unverifiable orbit without discarding the retained state. */
 static void captive_pause_unverified_orbit(GameState *gs) {
     captive_native_clear_flight();
@@ -13793,6 +13855,11 @@ static bool captive_native_additional_route_check(
         return false;
     if (!captive_native_view_check(gs, atlas, false))
         return captive_route_check_failure(index, "native viewport check failed");
+    if (getenv("OPEN_CAPTIVE_VERIFY_ORBIT_RECOVERY")) {
+        if (!captive_check_retained_orbit_recovery(gs, creatures))
+            return captive_route_check_failure(index, "retained orbit recovery failed");
+        printf("Native point %u retained orbit recovery verified\n", index);
+    }
     if (gs->mission_seed == 0u && index == 43u && gs->captive_gm_cx == 2u) {
         GameState *abandoned = malloc(sizeof(*abandoned));
         if (!abandoned) return captive_route_check_failure(index, "abandon test allocation failed");

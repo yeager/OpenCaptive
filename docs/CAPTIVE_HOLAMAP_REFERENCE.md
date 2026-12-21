@@ -1594,3 +1594,18 @@ The native dispatcher now consumes the dirty flag and special counter on
 both branches and preserves the result word when the context is already clear.
 The native route check covers both contexts with and without a pending counter.
 The local CAPPO continuation verifier also exercises both dungeon phases.
+
+
+### Retained dungeon recovery
+
+Add `--check-orbit-recovery` to the landing audit to exercise the explicit
+pause confirmation, return to orbit and resume on a copy of each landed
+dungeon. The check compares position, direction, tick, generated levels and
+runtime state after resuming. It leaves the subsequent live walk unchanged.
+This verifies the explicit recovery path and does not establish that a natural
+edge transition can return to orbit.
+
+```sh
+python3 tools/audit_captive_landings.py BUILD/opencaptive LOCAL_DATA \
+  --seed 7 --check-orbit-recovery --check-interior --summary
+```

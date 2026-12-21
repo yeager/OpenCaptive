@@ -44,6 +44,8 @@ def main():
                         help="verify saves after each setup step, iris input and requested interior or return step")
     parser.add_argument("--check-setup", action="store_true",
                         help="require a live walk to each generated setup waypoint")
+    parser.add_argument("--check-orbit-recovery", action="store_true",
+                        help="verify explicit pause-to-orbit and resume preserve the landed dungeon")
     parser.add_argument("--check-interior", action="store_true",
                         help="require a sustained live walk through the generated landing map")
     parser.add_argument("--sealed-wait-ticks", type=int, default=4096,
@@ -84,7 +86,7 @@ def main():
         parser.error("--sealed-wait-ticks must be from 1 to 65536")
     if not 1 <= args.return_wait_ticks <= 65536:
         parser.error("--return-wait-ticks must be from 1 to 65536")
-    if args.explain_setup or args.check_interior:
+    if args.explain_setup or args.check_interior or args.check_orbit_recovery:
         args.check_setup = True
     if args.check_every_step:
         args.check_setup = True
@@ -279,7 +281,7 @@ def aggregate_report(summaries):
             if reason not in ("passed", "no landing marker"):
                 failures.append(f"seed {summary.get('seed')}: {reason} "
                                 + ", ".join(map(str, routes)))
-        for key in ("save_load", "flight_checkpoints", "live_setup", "walking_checkpoints", "step_save_checks", "live_interior", "live_return",
+        for key in ("save_load", "flight_checkpoints", "live_setup", "walking_checkpoints", "step_save_checks", "live_interior", "live_return", "retained_orbit_recoveries",
                     "interior_step_save_checks", "return_step_save_checks",
                     "direct_return", "sealed_edge_recovery", "boundary_recovery", "failed_edge_roundtrips",
                     "reentry_checkpoints", "simulated_reentry_clocks", "continuous_setup_interior",
@@ -405,6 +407,8 @@ def audit_seed(args, seed):
     env.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
     if args.check_setup:
         env.update(OPEN_CAPTIVE_VERIFY_SETUP_WALK="1", OPEN_CAPTIVE_VERIFY_LIVE_WALK="1")
+    if args.check_orbit_recovery:
+        env["OPEN_CAPTIVE_VERIFY_ORBIT_RECOVERY"] = "1"
     if args.check_every_step:
         env["OPEN_CAPTIVE_VERIFY_EVERY_STEP_SAVE"] = "1"
     if args.explain_setup:
@@ -427,6 +431,7 @@ def audit_seed(args, seed):
     flight_checkpoints = []
     iris_animation_checkpoints = []
     iris_occupied_checkpoints = []
+    orbit_recoveries = []
     setup_walks = []
     setup_recoveries = []
     verified_handoffs = []
@@ -515,6 +520,8 @@ def audit_seed(args, seed):
                     if adjustment:
                         target = interior_adjustments if adjustment[1] == "interior" else return_adjustments
                         target[index] = int(adjustment[2])
+            if args.check_orbit_recovery and f"Native point {index} retained orbit recovery verified" in lines:
+                orbit_recoveries.append(index)
             if args.check_interior and any(re.fullmatch(
                 rf"Native point {index} interior walk verified \([1-9]\d* steps, \d+ attempts\)", line)
                 for line in lines):
@@ -830,6 +837,8 @@ def audit_seed(args, seed):
                             for line in lines)
                         if not short_walk:
                             reason = "walking checkpoint save not verified"
+                if args.check_orbit_recovery and reason == "passed" and index in setup_walks and index not in orbit_recoveries:
+                    reason = "retained orbit recovery not verified"
                 if args.check_every_step and reason == "passed" and index in setup_walks and not step_saves_valid:
                     reason = "per-step save continuity not verified"
                 if args.check_interior and reason == "passed" and index in setup_walks and index not in interior_walks:
@@ -893,6 +902,8 @@ def audit_seed(args, seed):
         emit(f"Walking checkpoints verified: {len(walking_checkpoints)}")
     if args.check_every_step:
         emit(f"Per-step save walks verified: {len(step_save_checks)}")
+    if args.check_orbit_recovery:
+        emit(f"Retained orbit recoveries verified: {len(orbit_recoveries)}")
     if args.check_interior:
         emit(f"Live interior walks verified: {len(interior_walks)}")
     if args.check_return:
@@ -926,6 +937,8 @@ def audit_seed(args, seed):
             summary["interior_step_save_checks"] = interior_step_save_checks
         if args.check_return:
             summary["return_step_save_checks"] = return_step_save_checks
+    if args.check_orbit_recovery:
+        summary["retained_orbit_recoveries"] = orbit_recoveries
     if args.check_interior:
         summary["live_interior"] = interior_walks
         continuous = set(setup_walks) & set(verified_handoffs) & set(interior_walks)
