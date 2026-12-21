@@ -1,4 +1,5 @@
 #include "captive_map_route.h"
+#include "captive_map_reveal.h"
 
 #include <limits.h>
 #include <stdlib.h>
@@ -48,16 +49,16 @@ static bool map_route(const GameState *gs, const bool *visible,
         probe->party_y = pos / MAP_WIDTH;
         if (frontier) {
             bool unexplored_neighbor = false;
-            for (int d = 0; d < 4; ++d) {
-                int x = probe->party_x + dx[d], y = probe->party_y + dy[d];
-                if (x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT &&
-                    !visible[y * MAP_WIDTH + x]) unexplored_neighbor = true;
-            }
+            unsigned indices[5];
+            uint8_t code = probe->levels[0].cells[probe->party_y][probe->party_x].captive_code;
+            unsigned count = captive_map_reveal_indices(probe->party_x, probe->party_y,
+                                                         code, indices);
+            for (unsigned i = 0u; i < count; ++i)
+                if (!visible[indices[i]]) unexplored_neighbor = true;
             int distance = abs(probe->party_x - gx) + abs(probe->party_y - gy);
-            /* BFS order breaks ties in favour of the shorter known walk.
-             * Include the start so the guide never sends the player in a loop
-             * merely to revisit the same frontier. */
-            if (unexplored_neighbor && distance < best_distance) {
+            /* A stationary party cannot reveal a new cell by walking here.
+             * BFS order breaks ties in favour of the shorter known walk. */
+            if (pos != start && unexplored_neighbor && distance < best_distance) {
                 best_distance = distance;
                 goal = pos;
             }

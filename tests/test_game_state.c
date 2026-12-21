@@ -3694,6 +3694,14 @@ static void test_captive_map_route(void) {
     assert(captive_map_exploration_route(gs, visible, route, &frontier_x, &frontier_y));
     assert(frontier_x == 3 && frontier_y == 2 && route[2][3]);
     gs->levels[0].cells[2][4].type = CELL_FLOOR;
+    /* A 60h cell suppresses reveal, even if an adjacent cell is unknown. */
+    visible[2 * MAP_WIDTH + 1] = true;
+    visible[1 * MAP_WIDTH + 2] = visible[3 * MAP_WIDTH + 2] = true;
+    visible[1 * MAP_WIDTH + 3] = visible[3 * MAP_WIDTH + 3] = true;
+    gs->levels[0].cells[2][3].captive_code = 0x60u;
+    assert(!captive_map_exploration_route(gs, visible, route, &frontier_x, &frontier_y));
+    assert(frontier_x == -1 && frontier_y == -1);
+    gs->levels[0].cells[2][3].captive_code = 0x20u;
     gs->party_x = 3;
     assert(!captive_map_exploration_route(gs, visible, route, &frontier_x, &frontier_y));
     gs->party_x = 2;
