@@ -3497,3 +3497,10 @@ A floor item under the party takes priority over the explicit return command.
 The floor pickup hint can be clicked or tapped, including after selecting a
 different droid. The boundary check covers repeated input and collection at
 the return coordinate. Automatic reentry still follows the live return clock.
+
+### Save continuation during passage entry
+
+The local save continuity check extends its tick window for a pending passage
+entry so it can compare the first map-changing step after the entry countdown.
+It compares the restored and uninterrupted runtime, map and actor state until
+the window ends or both reach the same unsupported event.

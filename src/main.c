@@ -8240,9 +8240,16 @@ static bool captive_route_check_runtime_continuity(const GameState *original,
         }
         *b = *restored;
         *cb = *restored_actors;
-        /* Compare a sustained run as well as the first tick. Stop at the
-         * same unsupported boundary that would pause interactive play. */
-        for (unsigned tick = 0u; ok && tick < 64u; ++tick) {
+        /* A passage entry waits 100 ticks before changing the map. A short
+         * continuation check would compare only the countdown. Include the
+         * entry and first map step when they are within the bounded window.
+         * Stop at the same unsupported boundary that pauses interactive play. */
+        unsigned tick_limit = 64u;
+        if (original->captive_runtime.return_clock.phase == 1u) {
+            unsigned countdown = original->captive_runtime.return_clock.countdown;
+            if (countdown > 0u && countdown <= 192u) tick_limit = countdown + 16u;
+        }
+        for (unsigned tick = 0u; ok && tick < tick_limit; ++tick) {
             CaptiveDungeonRuntimeStep sa = {0}, sb = {0};
             uint16_t frame_a = 0u, frame_b = 0u;
             bool failed_a = false, failed_b = false;
