@@ -24472,6 +24472,7 @@ int main(int argc, char *argv[]) {
                         static unsigned route_generation;
                         static bool route_found;
                         static bool frontier_found;
+                        static bool approach_found;
                         static int passage_x = -1, passage_y = -1;
                         static Direction passage_facing;
                         unsigned refresh_ticks = captive_map_guide == 2u || frontier_found ? 8u : 1u;
@@ -24484,7 +24485,11 @@ int main(int argc, char *argv[]) {
                                     &passage_x, &passage_y, &passage_facing)
                                 : captive_map_route(&gs, visited, route);
                             frontier_found = false;
+                            approach_found = false;
                             if (captive_map_guide == 1u && !route_found && visited)
+                                approach_found = captive_map_approach_route(&gs, visited,
+                                    route, &passage_x, &passage_y);
+                            if (captive_map_guide == 1u && !route_found && !approach_found && visited)
                                 frontier_found = captive_map_exploration_route(&gs, visited,
                                     route, &passage_x, &passage_y);
                             route_generation = captive_map_guide_generation;
@@ -24496,6 +24501,11 @@ int main(int argc, char *argv[]) {
                             route, gs.party_x, gs.party_y, passage_x, passage_y);
                         const char *guide_text = route_found ? _("Route guide. R: passage.")
                                                              : _("No known route. R: passage.");
+                        if (approach_found) {
+                            guide_text = passage_x == gs.party_x && passage_y == gs.party_y
+                                ? _("Destination occupied. Wait for clear path.")
+                                : _("Approach occupied destination.");
+                        }
                         if (frontier_found)
                             guide_text = _("Explore toward marker. R: passage.");
                         if (captive_map_guide == 2u) {

@@ -8,6 +8,11 @@
 bool captive_map_route(const GameState *gs, const bool *visible,
                        bool route[MAP_HEIGHT][MAP_WIDTH]);
 
+/* Find a reachable cell next to a visible occupied destination. The
+ * destination itself is never included in the trail. */
+bool captive_map_approach_route(const GameState *gs, const bool *visible,
+    bool route[MAP_HEIGHT][MAP_WIDTH], int *approach_x, int *approach_y);
+
 /* Find a reachable explored frontier near the setup or return target.
  * The search never reads terrain in unexplored cells. The current cell may
  * itself be the best frontier, in which case there is no route to display. */

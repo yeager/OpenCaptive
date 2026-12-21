@@ -4735,3 +4735,7 @@ command. It checks the current auxiliary path with the same validator used
 for live interaction, marks the command separately and reports the facing
 direction when adjacent. The live interaction checks again because the map
 can change. This does not establish that reentry will succeed.
+
+For a visible occupied setup or return destination, the guide searches for the
+shortest reachable adjacent cell. It never marks the occupied destination as
+walkable and reports when the party is already adjacent.

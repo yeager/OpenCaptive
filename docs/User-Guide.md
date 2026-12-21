@@ -559,6 +559,8 @@ passage command, and hidden guidance. Cyan marks a trail through visible
 cells. When the destination is unexplored, the route guide can point to a
 reachable explored cell near unexplored terrain. The yellow mark then shows
 that cell. This is a direction for exploration, and may lead to a dead end.
+When a visible destination is occupied, the guide can lead to a reachable
+adjacent cell and ask you to wait for the path to clear.
 The guide skips cells that suppress map discovery, since stepping onto them
 cannot reveal the surrounding cells.
 A yellow mark in passage mode identifies the passage to face and try with Enter.
