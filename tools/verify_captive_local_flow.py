@@ -175,7 +175,8 @@ def main():
                 "--captive-route-index-check", "1", "--captive-audit-seed", "0"],
                 env=recovery_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 text=True, timeout=args.timeout + 30, check=False)
-            verified = result.returncode == 0 and "Native saved-map recovery verified" in result.stdout
+            verified = result.returncode == 0 and all(message in result.stdout for message in (
+                "Native saved-map recovery verified", "Native advanced-seed map recovery verified"))
         except subprocess.TimeoutExpired:
             verified = False
         if not verified:

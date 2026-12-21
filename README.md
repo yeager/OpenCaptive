@@ -84,6 +84,8 @@ retains its point layout and live marker flags for subsequent saves.
 From a dungeon, press Escape again to return to the dungeon.
 Saved reveals retain the locked map view. Loading rejects a checkpoint whose
 reveal view differs from its saved starting view.
+If a dungeon route fails after the navigation seed advances, holomap recovery
+can retain the original point layout when its generator handoff matches.
 If the destination cannot be selected for landing at maximum zoom, or all
 markers are already discovered, the probe stays in inventory. Escape cancels
 the selection.

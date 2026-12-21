@@ -4045,11 +4045,22 @@ static bool captive_saved_reveal_valid(const GameState *gs) {
 static bool captive_saved_map_snapshot_valid(const GameState *gs) {
     if (!gs || !captive_navigation_points_valid || gs->game_type != GAME_CAPTIVE ||
         gs->num_levels != 1 || gs->current_level != 0 || gs->mission_seed > UINT16_MAX ||
-        gs->captive_navigation_snapshot.valid != 1u ||
-        gs->captive_navigation_snapshot.map_seed != gs->mission_seed) return false;
+        gs->captive_navigation_snapshot.valid != 1u) return false;
     CaptiveNavigationPointSets points;
-    return captive_navigation_points_restore(&gs->captive_navigation_snapshot,
-        captive_navigation_displacements, &points);
+    if (!captive_navigation_points_restore(&gs->captive_navigation_snapshot,
+            captive_navigation_displacements, &points)) return false;
+    if (gs->captive_navigation_snapshot.map_seed == gs->mission_seed) return true;
+    /* A return can advance the navigation seed while keeping the original
+     * point layout. Require a matching generator handoff before recovering
+     * such a map from a broken dungeon route. */
+    if (gs->captive_gm_cx == 1u)
+        return points.reserved_valid &&
+            gs->captive_gm_ax == (uint16_t)(gs->captive_gm_dx * 11u + 10u);
+    CaptiveNavigationGmHandoff handoff = {
+        gs->captive_gm_ax, gs->captive_gm_bx, gs->captive_gm_cx, gs->captive_gm_dx
+    };
+    uint16_t route;
+    return captive_navigation_handoff_route(&points, &handoff, &route);
 }
 
 /* Keep the current session intact when a structurally valid save contains
@@ -9354,6 +9365,29 @@ static bool captive_check_invalid_route_load(const GameState *source) {
                        source->captive_navigation_snapshot.flags,
                        sizeof(source->captive_navigation_snapshot.flags)) == 0;
             if (ok) puts("Native saved-map recovery verified");
+        }
+        if (ok) {
+            /* The live navigation seed may advance without replacing the
+             * point layout. A bad route index must still permit recovery
+             * when the generator handoff authenticates that layout. */
+            *invalid = *source;
+            invalid->mission_seed = (uint16_t)(source->mission_seed + 1u);
+            invalid->captive_route_index = source->captive_route_index == 2u ? 3u : 2u;
+            invalid->captive_saved_orbit_valid = 0u;
+            bool snapshot_ok = captive_saved_map_snapshot_valid(invalid);
+            bool route_bad = !captive_native_setup_route_valid(invalid);
+            bool written = snapshot_ok && route_bad && save_game(invalid, &creatures, &puzzles, path);
+            bool available = written && captive_map_recovery_available(path);
+            bool loaded = available && captive_load_map_recovery(current, actors, level_puzzles, path);
+            ok = loaded && current->mode == STATE_HOLAMAP && !current->num_levels &&
+                current->mission_seed == invalid->mission_seed &&
+                current->captive_navigation_snapshot.map_seed ==
+                    source->captive_navigation_snapshot.map_seed;
+            if (!ok) fprintf(stderr, "Advanced-seed recovery: snapshot=%d route=%d write=%d available=%d load=%d\n",
+                             snapshot_ok, route_bad, written, available, loaded);
+            invalid->captive_gm_ax ^= 1u;
+            ok = ok && !captive_saved_map_snapshot_valid(invalid);
+            if (ok) puts("Native advanced-seed map recovery verified");
         }
     }
     free(level_puzzles); free(actors); free(current); free(invalid);

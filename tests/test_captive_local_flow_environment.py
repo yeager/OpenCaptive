@@ -115,6 +115,7 @@ class FlowEnvironmentTests(unittest.TestCase):
                         f"Native point {route} loaded sealed pause exit verified\n")
             return subprocess.CompletedProcess(command, 0,
                 "Native saved-map recovery verified\n"
+                "Native advanced-seed map recovery verified\n"
                 "Native runtime retry preview verified\n"
                 "Native flight cancel button verified\n"
                 "Native holomap navigation controls visible\n"
