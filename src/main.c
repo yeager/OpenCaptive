@@ -6707,6 +6707,21 @@ static bool captive_resume_retained_dungeon(GameState *gs, Automap *map,
     return true;
 }
 
+/* Restore the dungeon waypoint independently of the visible map surface.
+ * The same state is used by a loaded dungeon and a retained orbit. */
+static void captive_restore_saved_waypoint(GameState *gs) {
+    captive_waypoint_x = captive_waypoint_y = -1;
+    if (gs && gs->game_type == GAME_CAPTIVE &&
+        (gs->mode == STATE_GAME || (gs->mode == STATE_ORBIT && gs->captive_navigation_snapshot.valid)) &&
+        gs->captive_runtime_active && gs->captive_waypoint_valid) {
+        captive_waypoint_x = gs->captive_waypoint_x;
+        captive_waypoint_y = gs->captive_waypoint_y;
+        captive_waypoint_session = captive_input_reset_generation;
+        ++captive_map_guide_generation;
+    }
+    if (gs) gs->captive_waypoint_valid = 0u;
+}
+
 /* Exercise the explicit orbit recovery on a copy of a live dungeon. The
  * diagnostic must leave the session used by the subsequent walk untouched. */
 static bool captive_check_retained_orbit_recovery(const GameState *source,
@@ -6754,6 +6769,12 @@ static bool captive_check_retained_orbit_recovery(const GameState *source,
         captive_pause_abandon_dungeon(probe, NULL, NULL, NULL) &&
         probe->mode == STATE_ORBIT && captive_orbit_arrived &&
         captive_native_flight.route_index == source->captive_route_index;
+    if (ok) {
+        probe->map_overlay = false;
+        captive_waypoint_x = source->party_x;
+        captive_waypoint_y = source->party_y;
+        captive_waypoint_session = captive_input_reset_generation;
+    }
     const char *directory = getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR");
     if (ok && directory && directory[0]) {
         /* Use the same retained-orbit save and load paths as the orbit UI. */
@@ -6770,21 +6791,21 @@ static bool captive_check_retained_orbit_recovery(const GameState *source,
             captive_load_game(probe, loaded_actors, loaded_puzzles, path) &&
             probe->mode == STATE_ORBIT && probe->captive_runtime_active &&
             probe->captive_saved_orbit_valid &&
+            probe->captive_waypoint_valid && !probe->map_overlay &&
+            probe->captive_waypoint_x == source->party_x &&
+            probe->captive_waypoint_y == source->party_y &&
             probe->party_x == source->party_x && probe->party_y == source->party_y &&
             loaded_actors->num_creatures == actors->num_creatures &&
             loaded_puzzles->num_puzzles == level_puzzles->num_puzzles;
-        if (ok) captive_restore_landing_recovery(probe, loaded_actors);
+        if (ok) {
+            captive_restore_saved_waypoint(probe);
+            captive_restore_landing_recovery(probe, loaded_actors);
+        }
         if (reserved) remove(path);
         free(loaded_actors); free(loaded_puzzles);
     }
     /* A waypoint can remain selected while the dungeon map is hidden.
      * Resuming orbit must preserve both independent settings. */
-    if (ok) {
-        probe->map_overlay = false;
-        captive_waypoint_x = source->party_x;
-        captive_waypoint_y = source->party_y;
-        captive_waypoint_session = captive_input_reset_generation;
-    }
     ok = ok && captive_resume_retained_dungeon(probe, NULL, actors) &&
         probe->mode == STATE_GAME && !probe->paused &&
         !probe->map_overlay &&
@@ -6837,16 +6858,7 @@ static void restore_loaded_game_presentation(GameState *gs,
     if (!gs || !actors || !level_puzzles) return;
     captive_loaded_route_unverified = false;
     captive_reset_session_presentation();
-    captive_waypoint_x = captive_waypoint_y = -1;
-    if (gs->game_type == GAME_CAPTIVE &&
-        (gs->mode == STATE_GAME || (gs->mode == STATE_ORBIT && gs->captive_navigation_snapshot.valid)) &&
-        gs->captive_runtime_active && gs->captive_waypoint_valid) {
-        captive_waypoint_x = gs->captive_waypoint_x;
-        captive_waypoint_y = gs->captive_waypoint_y;
-        captive_waypoint_session = captive_input_reset_generation;
-        ++captive_map_guide_generation;
-    }
-    gs->captive_waypoint_valid = 0u;
+    captive_restore_saved_waypoint(gs);
     gs->captive_runtime.selected_panel = 0u;
     /* A loaded session can share generator parameters with the previous one
      * while requiring a fresh transient workspace. */
