@@ -2611,7 +2611,7 @@ static bool captive_open_power_panel(GameState *gs) {
         !game_state_captive_power_recovery_target(gs, &item_db, &record, &slot)) return false;
     /* Opening the panel releases held input. The map waypoint still belongs
      * to this dungeon and should survive the battery interaction. */
-    bool keep_waypoint = gs->map_overlay && captive_waypoint_x >= 0 &&
+    bool keep_waypoint = captive_waypoint_x >= 0 &&
         captive_waypoint_session == captive_input_reset_generation;
     gs->selected_droid = record;
     droid_ui_init(&droid_ui, record);
@@ -2891,6 +2891,52 @@ static bool captive_map_waypoint_passage_route(const GameState *gs, const bool *
         found = true;
     }
     return found;
+}
+
+/* Keep the selected route useful while the first-person view is open. */
+static const char *captive_waypoint_hint(const GameState *gs, const bool *visible) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
+        gs->mode != STATE_GAME || gs->paused || gs->map_overlay ||
+        captive_waypoint_session != captive_input_reset_generation ||
+        captive_waypoint_x < 0 || captive_waypoint_x >= MAP_WIDTH ||
+        captive_waypoint_y < 0 || captive_waypoint_y >= MAP_HEIGHT) return NULL;
+    static struct {
+        const GameState *state;
+        const bool *visible;
+        uint32_t tick;
+        unsigned generation;
+        int x, y, direction;
+        Direction facing;
+        bool found, passage;
+    } cache;
+    if (cache.state != gs || cache.visible != visible || cache.tick != gs->tick ||
+        cache.generation != captive_map_guide_generation || cache.x != gs->party_x ||
+        cache.y != gs->party_y) {
+        bool route[MAP_HEIGHT][MAP_WIDTH];
+        int ax, ay;
+        cache.direction = -1;
+        cache.passage = false;
+        cache.found = captive_map_waypoint_route(gs, visible, captive_waypoint_x,
+            captive_waypoint_y, route, &cache.direction);
+        if (!cache.found) {
+            cache.passage = captive_map_waypoint_passage_route(gs, visible, captive_waypoint_x,
+                captive_waypoint_y, route, &cache.facing, &cache.direction);
+            cache.found = cache.passage || captive_map_waypoint_approach_route(gs, visible,
+                captive_waypoint_x, captive_waypoint_y, route, &cache.direction, &ax, &ay);
+        }
+        cache.state = gs; cache.visible = visible; cache.tick = gs->tick;
+        cache.generation = captive_map_guide_generation;
+        cache.x = gs->party_x; cache.y = gs->party_y;
+    }
+    static const char *steps[] = {"Waypoint: north.", "Waypoint: east.",
+                                  "Waypoint: south.", "Waypoint: west."};
+    static const char *faces[] = {"Face north. Enter to start.", "Face east. Enter to start.",
+                                  "Face south. Enter to start.", "Face west. Enter to start."};
+    if (!cache.found) return _("Waypoint blocked. Open map.");
+    if (cache.direction >= 0 && cache.direction < 4) return _(steps[cache.direction]);
+    if (cache.passage && cache.facing >= DIR_NORTH && cache.facing <= DIR_WEST)
+        return gs->party_dir == cache.facing ? _("Enter to start passage.") : _(faces[cache.facing]);
+    return _("Waypoint reached or occupied. Open map.");
 }
 
 /* An idle return clock cannot dispatch at the edge. Guide to a checked
@@ -4477,7 +4523,6 @@ static bool captive_save_dungeon_reveal(const GameState *gs, const CreatureList 
     *snapshot = *gs;
     snapshot->mode = STATE_GAME;
     captive_capture_waypoint(snapshot);
-    if (!gs->map_overlay) snapshot->captive_waypoint_valid = 0u;
     bool ok = captive_capture_navigation_map(gs, &captive_holamap,
                                             &snapshot->captive_navigation_snapshot);
     const Holamap *view = &captive_holamap;
@@ -4513,7 +4558,7 @@ static bool captive_save_dungeon_reveal(const GameState *gs, const CreatureList 
 static bool captive_recover_isolated_landing(GameState *gs) {
     if (!captive_can_recover_landing(gs)) return false;
     bool orbit_available = captive_isolated_orbit_available && captive_can_abandon_dungeon(gs);
-    bool keep_waypoint = orbit_available && gs->map_overlay && captive_waypoint_x >= 0 &&
+    bool keep_waypoint = orbit_available && captive_waypoint_x >= 0 &&
         captive_waypoint_session == captive_input_reset_generation;
     if (orbit_available) {
         Holamap landing_view = captive_holamap;
@@ -4895,7 +4940,7 @@ static bool captive_native_retarget_orbit(GameState *gs) {
 
 static bool captive_abandon_dungeon_to_orbit(GameState *gs) {
     if (!captive_can_abandon_dungeon(gs) || gs->mode != STATE_PAUSE) return false;
-    bool keep_waypoint = gs->map_overlay && captive_waypoint_x >= 0 &&
+    bool keep_waypoint = captive_waypoint_x >= 0 &&
         captive_waypoint_session == captive_input_reset_generation;
     /* A dungeon map overlay may have moved the cursor since landing.
      * Restore a usable landing view before publishing the retained orbit. */
@@ -16255,7 +16300,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             if (gs->game_type == GAME_CAPTIVE && event->key.repeat) return;
             gs->map_overlay = !gs->map_overlay;
             captive_map_guide = false;
-            captive_waypoint_x = captive_waypoint_y = -1;
+            ++captive_map_guide_generation;
             return;
         case SDLK_I:
             droid_ui_init(&droid_ui, gs->selected_droid);
@@ -16437,7 +16482,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             gs->captive_waypoint_valid = 0u;
             if (gs->game_type == GAME_CAPTIVE &&
                 (gs->mode == STATE_GAME || gs->mode == STATE_PAUSE) &&
-                gs->captive_runtime_active && gs->map_overlay &&
+                gs->captive_runtime_active &&
                 captive_waypoint_session == captive_input_reset_generation &&
                 captive_waypoint_x >= 0 && captive_waypoint_x < MAP_WIDTH &&
                 captive_waypoint_y >= 0 && captive_waypoint_y < MAP_HEIGHT) {
@@ -16601,12 +16646,10 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
          * Actor records alone do not imply that the cell is marked. */
         if (game_state_move_party_guarded(gs, dx, dy,
                 gs->captive_runtime_active ? NULL : puzzle_destination_occupied, &creatures)) {
-            /* A waypoint on a linked entrance is reached before the link
-             * relocates us. Do not keep guiding back to the consumed link. */
+            /* A linked entrance counts as reached before relocation too. */
             if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
                 captive_waypoint_session == captive_input_reset_generation &&
-                captive_waypoint_x == nx && captive_waypoint_y == ny &&
-                (gs->party_x != nx || gs->party_y != ny)) {
+                captive_waypoint_x == nx && captive_waypoint_y == ny) {
                 captive_waypoint_x = captive_waypoint_y = -1;
                 ++captive_map_guide_generation;
                 captive_show_notice(_("Waypoint reached."), 0xFFFFFF44);
@@ -20121,6 +20164,11 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native map keyboard cursor survived map close\n");
                     running = false; exit_status = 1; break;
                 }
+                if (captive_waypoint_x != (gs.party_x == 0 ? 1 : gs.party_x - 1) ||
+                    captive_waypoint_y != gs.party_y || !captive_waypoint_hint(&gs, automap_state.visited)) {
+                    fprintf(stderr, "Native waypoint lost on map close\n");
+                    running = false; exit_status = 1; break;
+                }
                 const SDL_Keycode keys[] = {SDLK_F5};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 514u;
@@ -20136,11 +20184,17 @@ int main(int argc, char *argv[]) {
                 if (gs.captive_discovery_mask != captive_flow_dungeon_probe_discovery ||
                     gs.droids[captive_flow_dungeon_probe_record].items[4] != 0u ||
                     gs.party_x != captive_flow_dungeon_probe_x ||
-                    gs.party_y != captive_flow_dungeon_probe_y || !gs.captive_runtime_active) {
+                    gs.party_y != captive_flow_dungeon_probe_y || !gs.captive_runtime_active ||
+                    !gs.map_overlay || captive_waypoint_x != (gs.party_x == 0 ? 1 : gs.party_x - 1) ||
+                    captive_waypoint_y != gs.party_y ||
+                    captive_waypoint_session != captive_input_reset_generation) {
                     fprintf(stderr, "Native dungeon probe save/load failed\n");
                     running = false; exit_status = 1; break;
                 }
                 gs.captive_discovery_mask = captive_flow_saved_discovery;
+                gs.map_overlay = false;
+                captive_waypoint_x = captive_waypoint_y = -1;
+                ++captive_map_guide_generation;
                 holamap_set_discovery_mask(&captive_holamap, gs.captive_discovery_mask);
                 gs.droids[captive_flow_dungeon_probe_record].items[4] = captive_flow_saved_probe_slot;
                 const SDL_Keycode keys[] = {SDLK_F5, SDLK_F1};
@@ -26879,6 +26933,7 @@ int main(int argc, char *argv[]) {
             const char *hint = captive_sleeping ? _("Sleeping. Click or press a key to wake.") :
                 captive_floor_item_hint(&gs);
             if (!hint) hint = captive_movement_hint(&gs);
+            if (!hint) hint = captive_waypoint_hint(&gs, custom.reveal_map ? NULL : automap_state.visited);
             if (!hint) hint = captive_passage_hint_impl(&gs, &creatures, true);
             if (hint)
                 captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
