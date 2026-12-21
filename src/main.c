@@ -28607,18 +28607,18 @@ int main(int argc, char *argv[]) {
                                 passage_y = captive_waypoint_y;
                             }
                             if (!waypoint && captive_map_guide == 1u && !route_found && visited)
-                                approach_found = captive_map_approach_route(&gs, visited,
-                                    route, &passage_x, &passage_y);
+                                approach_found = captive_map_approach_route_step(&gs, visited,
+                                    route, &passage_x, &passage_y, &first_direction);
                             if (!waypoint && captive_map_guide == 1u && !route_found && !approach_found && visited)
-                                frontier_found = captive_map_exploration_route(&gs, visited,
-                                    route, &passage_x, &passage_y);
+                                frontier_found = captive_map_exploration_route_step(&gs, visited,
+                                    route, &passage_x, &passage_y, &first_direction);
                             unsigned return_phase = gs.captive_runtime.return_clock.phase;
                             bool search_allowed = captive_map_guide == 2u
                                 ? gs.captive_gm_cx == 0u
                                 : captive_map_guide == 3u && return_phase <= 1u;
                             if (!waypoint && search_allowed && !route_found && visited)
-                                frontier_found = captive_map_nearest_frontier(&gs, visited,
-                                    route, &passage_x, &passage_y);
+                                frontier_found = captive_map_nearest_frontier_step(&gs, visited,
+                                    route, &passage_x, &passage_y, &first_direction);
                             route_generation = captive_map_guide_generation;
                             route_tick = gs.tick;
                             route_x = gs.party_x;
@@ -28645,7 +28645,7 @@ int main(int argc, char *argv[]) {
                                          _("Face east. Enter to use."), _("Face south. Enter to use."),
                                          _("Face west. Enter to use.")}[passage_facing]) :
                                 waypoint_approach && first_direction < 0 ? _("Waypoint occupied. Wait for clear path.") :
-                                waypoint_approach ? _("Approach occupied waypoint.") :
+                                waypoint_approach ? _(steps[first_direction]) :
                                 first_direction < 0 ? _("Waypoint reached. Click to clear.") :
                                 _(steps[first_direction]);
                         }
@@ -28677,14 +28677,22 @@ int main(int argc, char *argv[]) {
                             if (arrival) guide_text = arrival;
                         }
                         if (approach_found) {
+                            static const char *steps[] = {"Approach: north.", "Approach: east.",
+                                "Approach: south.", "Approach: west."};
                             guide_text = passage_x == gs.party_x && passage_y == gs.party_y
                                 ? _("Destination occupied. Wait for clear path.")
+                                : first_direction >= 0 && first_direction < 4 ? _(steps[first_direction])
                                 : _("Approach occupied destination.");
                         }
-                        if (frontier_found)
+                        if (frontier_found) {
+                            static const char *steps[] = {"Explore: north.", "Explore: east.",
+                                "Explore: south.", "Explore: west."};
                             guide_text = captive_map_guide == 1u
                                 ? _("Explore toward marker. R: passage.")
                                 : _("Explore highlighted route. R: change guide.");
+                            if (first_direction >= 0 && first_direction < 4)
+                                guide_text = _(steps[first_direction]);
+                        }
                         if (captive_map_guide == 2u && !frontier_found) {
                             guide_text = route_found ? _("Passage guide. R: probe.")
                                                      : _("No known passage. R: probe.");

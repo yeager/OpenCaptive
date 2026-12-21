@@ -355,7 +355,7 @@ int main(void) {
                     cwd, (unsigned long long)SDL_GetTicksNS()) > 0);
     assert(SDL_CreateDirectory(temp_dir));
 #else
-    char temp_dir[] = "/tmp/opencaptive-menu-save-XXXXXX";
+    char temp_dir[] = "opencaptive-menu-save-XXXXXX";
     assert(mkdtemp(temp_dir));
 #endif
     assert(chdir(temp_dir) == 0);

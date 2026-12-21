@@ -115,6 +115,8 @@ static void test_unknown_escape_at_buffer_end_is_truncated(void) {
 
 static void test_placement_recovery_strings_are_catalogued(void) {
     i18n_init("sv");
+    assert(strcmp(_("Approach: east."), "Närma dig österut.") == 0);
+    assert(strcmp(_("Explore: north."), "Utforska norrut.") == 0);
     assert(strcmp(_("W/S/Q/E: STEP  A/D: TURN  F: OPEN"),
                   "W/S/Q/E: STEG  A/D: SVÄNG  F: ÖPPNA") == 0);
     assert(strcmp(_("Placement %u: %s"), "Placering %u: %s") == 0);

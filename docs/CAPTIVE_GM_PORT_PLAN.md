@@ -3741,3 +3741,8 @@ targets within one tick to verify immediate refresh.
 Nearest-frontier guidance stops its breadth-first search at the first
 reachable frontier. Target-directed exploration still searches the reachable
 area for a frontier near the destination.
+
+The dungeon map now displays the next direction for occupied destinations
+and exploration frontiers. It uses the same first-step result as the route
+search. Translation tests load their catalogs and write temporary fixtures
+in the build tree.

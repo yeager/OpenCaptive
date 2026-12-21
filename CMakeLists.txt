@@ -486,7 +486,11 @@ add_executable(test_i18n tests/test_i18n.c src/data/i18n.c)
 target_include_directories(test_i18n PRIVATE ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(test_i18n PRIVATE SDL3::SDL3)
 add_test(NAME i18n COMMAND test_i18n)
-set_tests_properties(i18n PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+# The translation test writes a temporary catalog. Keep it in the build tree.
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/po")
+foreach(lang sv fr)
+    configure_file("${CMAKE_SOURCE_DIR}/po/${lang}.po" "${CMAKE_BINARY_DIR}/po/${lang}.po" COPYONLY)
+endforeach()
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)

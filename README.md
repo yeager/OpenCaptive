@@ -142,6 +142,8 @@ visited cells only, unless the reveal-map option is enabled. The overlay is
 an OpenCaptive convenience.
 Click a visited map cell to show a route and the next direction. Click the
 same cell again to clear it. Press R to switch to the other map guides.
+The map also shows the next direction when approaching an occupied cell
+or exploring toward an undiscovered area.
 The route guide also shows the next action at the setup or return destination.
 Close the map to act on the hint. The route guide also shows clickable
 steps in the dungeon, including explored frontiers when the destination is

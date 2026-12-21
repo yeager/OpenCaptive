@@ -1126,3 +1126,27 @@ msgstr "R: SÖK  1-4: BYT PLATS  F5: SPARA  F9: LADDA"
 
 msgid "FIND"
 msgstr "SÖK"
+
+msgid "Approach: north."
+msgstr "Närma dig norrut."
+
+msgid "Approach: east."
+msgstr "Närma dig österut."
+
+msgid "Approach: south."
+msgstr "Närma dig söderut."
+
+msgid "Approach: west."
+msgstr "Närma dig västerut."
+
+msgid "Explore: north."
+msgstr "Utforska norrut."
+
+msgid "Explore: east."
+msgstr "Utforska österut."
+
+msgid "Explore: south."
+msgstr "Utforska söderut."
+
+msgid "Explore: west."
+msgstr "Utforska västerut."

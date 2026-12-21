@@ -35,7 +35,7 @@ static void remove_batch(const char *directory) {
 }
 
 int main(int argc, char **argv) {
-    char root_template[] = "/tmp/opencaptive-data-path.XXXXXX";
+    char root_template[] = "opencaptive-data-path.XXXXXX";
     char *root = mkdtemp(root_template);
     assert(root);
 
