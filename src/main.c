@@ -16787,6 +16787,24 @@ int main(int argc, char *argv[]) {
                     running = false; exit_status = 1; break;
                 }
                 captive_save_notice_until = 0u;
+                pushed = captive_flow_push_canvas_click(&renderer, 200.5f, 182.5f);
+                if (pushed) captive_flow_check_stage = 143u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 143u && gs.mode == STATE_INVENTORY) {
+                int slot = -1;
+                int record = captive_native_unconnected_chip(&gs, &slot);
+                if (record < 0 || droid_ui.droid_idx != record ||
+                    droid_ui.cursor != slot || droid_ui.ui_mode != DROID_UI_INVENTORY ||
+                    !droid_ui.return_to_holomap) {
+                    fprintf(stderr, "Native chip shortcut selected the wrong inventory\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 144u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 144u && gs.mode == STATE_HOLAMAP) {
+                printf("Native holomap chip shortcut verified\n");
                 pushed = captive_flow_push_canvas_click(&renderer, 116.5f, 103.5f);
                 if (pushed) captive_flow_check_stage = 10u;
             } else if (!captive_continue_check_requested &&
@@ -22446,7 +22464,7 @@ int main(int argc, char *argv[]) {
                         captive_probe_droid = captive_probe_slot = -1;
                     } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                                event.button.button == SDL_BUTTON_LEFT) {
-                        if (!captive_live_session_active && !captive_holamap_reference &&
+                        if (!captive_live_session_active &&
                             !captive_probe_dungeon_overlay && captive_probe_droid < 0) {
                             float x, y;
                             if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y) &&
@@ -24301,9 +24319,11 @@ int main(int argc, char *argv[]) {
                     captive_draw_native_navigation_controls(framebuffer, true, false);
                     if (!captive_probe_dungeon_overlay) {
                         captive_draw_native_route_hint(framebuffer);
-                        if (captive_probe_droid < 0) captive_draw_native_chip_button(framebuffer, &gs);
                     }
                 }
+                if (!captive_live_session_active && !captive_native_reveal.active &&
+                    !captive_probe_dungeon_overlay && captive_probe_droid < 0)
+                    captive_draw_native_chip_button(framebuffer, &gs);
                 if (!captive_live_session_active && captive_native_reveal.active)
                     holamap_render_probe_reveal(&captive_holamap, &captive_native_reveal,
                         &captive_reveal_style, framebuffer,

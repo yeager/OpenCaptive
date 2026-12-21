@@ -225,6 +225,10 @@ def main():
                     print("\n".join(dict.fromkeys(errors + lines[-12:])))
                     return 1
                 if (name == "native flow" and option == "--captive-flow-check" and
+                        "Native holomap chip shortcut verified" not in result.stdout):
+                    print("Native holomap chip shortcut was not verified")
+                    return 1
+                if (name == "native flow" and option == "--captive-flow-check" and
                         "Native chip cancellation and mouse reconnection verified" not in result.stdout):
                     print("Native chip cancellation and mouse reconnection was not verified")
                     return 1
