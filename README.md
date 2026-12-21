@@ -52,6 +52,8 @@ views. The disk button opens load with a left click and save with a right click.
 During flight, click CANCEL FLIGHT or press Escape to return to the holomap.
 From an orbit retaining a dungeon, press R to resume it. Escape requires a
 second press within three seconds before discarding the retained dungeon.
+Selecting another destination with ORBIT likewise requires a second ORBIT
+action on the same destination within three seconds.
 Alternatively, click CONNECT DROID CHIP when no droid is active and a chip
 is available. This opens the inventory with the chip selected. Press Enter
 to continue to the head socket and name entry.
