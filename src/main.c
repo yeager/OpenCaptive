@@ -2609,10 +2609,11 @@ static const char *captive_passage_hint_impl(GameState *gs, const CreatureList *
                                                bool cache_component) {
     if (!gs || gs->mode != STATE_GAME || gs->paused) return NULL;
     if (captive_can_recover_landing(gs)) return captive_blocked_passage_notice(gs);
-    /* The initial setup map can also have a sealed landing. Its verified
-     * orbit is available through Pause even before the setup handoff. */
+    /* Setup and alternate landing maps can be sealed before a normal
+     * dungeon return becomes available. Keep their verified exit visible. */
     if (actors && gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
-        gs->captive_gm_cx == 2u && !captive_native_landing_has_exit(gs, actors) &&
+        (gs->captive_gm_cx == 2u || gs->captive_gm_cx == 6u) &&
+        !captive_native_landing_has_exit(gs, actors) &&
         captive_pause_can_leave_dungeon(gs))
         return captive_blocked_passage_notice(gs);
     /* A blocked movement cell can still accept the passage command. */
@@ -6898,7 +6899,8 @@ static void restore_loaded_game_presentation(GameState *gs,
 static const char *captive_loaded_sealed_notice(GameState *gs) {
     if (!gs || gs->mode != STATE_GAME || gs->paused ||
         gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
-        (gs->captive_gm_cx != 0u && gs->captive_gm_cx != 2u) ||
+        (gs->captive_gm_cx != 0u && gs->captive_gm_cx != 2u &&
+         gs->captive_gm_cx != 6u) ||
         !gs->captive_route_index || captive_carving_command_ahead(gs) ||
         (gs->captive_gm_cx == 0u && gs->party_y == 0 && gs->party_x == gs->captive_return_target &&
          gs->captive_runtime.return_clock.phase >= 2u &&
@@ -14697,6 +14699,13 @@ static bool captive_native_additional_route_check(
             !strcmp(hint, captive_blocked_passage_notice(sealed)) &&
             captive_passage_pause_at(sealed, creatures, 80.0f, 188.0f) &&
             !captive_passage_pause_at(sealed, creatures, 31.0f, 188.0f);
+        /* Alternate landings share the same verified orbit recovery. */
+        sealed->captive_gm_cx = 6u;
+        hint = captive_passage_hint(sealed, creatures);
+        accessible = accessible && captive_pause_can_leave_dungeon(sealed) && hint &&
+            !strcmp(hint, captive_blocked_passage_notice(sealed)) &&
+            captive_passage_pause_at(sealed, creatures, 80.0f, 188.0f) &&
+            captive_loaded_sealed_notice(sealed);
         captive_save_notice_until = notice_until;
         free(sealed);
         if (!accessible) return captive_route_check_failure(index, "sealed setup hint failed");
