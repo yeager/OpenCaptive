@@ -5705,3 +5705,6 @@ computers, hidden targets and rejected records.
 Using a selected probe computer now clears its waypoint after password
 acceptance. Cancelling retains the waypoint. The local password flow checks
 both outcomes and verifies that unrelated waypoints are preserved.
+
+Dungeon waypoint hints now report a blocked next step when the live movement
+check rejects it. The boundary check covers walkable, door and blocked cells.

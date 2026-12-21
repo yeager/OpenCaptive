@@ -2919,6 +2919,7 @@ static const char *captive_waypoint_step_hint(const GameState *gs, int direction
     CaptiveMapStep step = captive_map_step(gs, direction);
     if (step == CAPTIVE_MAP_STEP_DOOR) return _(doors[direction]);
     if (step == CAPTIVE_MAP_STEP_IRIS) return _(irises[direction]);
+    if (step == CAPTIVE_MAP_STEP_BLOCKED) return _("Path blocked. Open map.");
     return _(steps[direction]);
 }
 
@@ -5760,9 +5761,14 @@ static bool captive_check_return_component(const GameState *source) {
     hint_cell->gm_source_type = 0x22u;
     const char *door_hint = captive_waypoint_step_hint(probe, DIR_EAST);
     step_hints_ok = step_hints_ok && door_hint && strcmp(door_hint, _("Face east. Enter: door.")) == 0;
+    hint_cell->type = CELL_WALL;
+    hint_cell->captive_code = 0u;
+    hint_cell->gm_source_type = UINT16_MAX;
+    const char *blocked_hint = captive_waypoint_step_hint(probe, DIR_EAST);
+    step_hints_ok = step_hints_ok && blocked_hint &&
+        strcmp(blocked_hint, _("Path blocked. Open map.")) == 0;
     hint_cell->type = CELL_FLOOR;
     hint_cell->captive_code = 0x20u;
-    hint_cell->gm_source_type = UINT16_MAX;
     bool ok = footer_ok && interior_step_ok && step_hints_ok && captive_return_component_unreachable(probe, NULL) &&
         probe->levels[0].cells[0][10].flags == 0x80u;
     probe->captive_return_target = 10u;
