@@ -5642,6 +5642,8 @@ static bool captive_check_movement_probe(const GameState *source) {
     return ok;
 }
 
+static bool captive_audit_has_interior_step(GameState *gs, const CreatureList *actors);
+
 /* Check closed and connected components, including a long corridor. */
 static bool captive_check_return_component(const GameState *source) {
     if (!captive_check_movement_probe(source)) return false;
@@ -5715,6 +5717,20 @@ static bool captive_check_return_component(const GameState *source) {
     probe->levels[0].cells[0][10].flags = 0x80u;
     probe->captive_runtime.party_marker_underlay = false;
     probe->captive_runtime.return_clock.phase = 0u;
+    probe->captive_setup_x = probe->captive_setup_y = -1;
+    bool interior_step_ok = captive_audit_has_interior_step(probe, NULL);
+    MapCell *step_cell = &probe->levels[0].cells[0][11];
+    step_cell->type = CELL_DOOR;
+    step_cell->captive_code = 0x13u;
+    step_cell->gm_source_type = 0x22u;
+    interior_step_ok = interior_step_ok && captive_audit_has_interior_step(probe, NULL);
+    step_cell->type = CELL_WALL;
+    step_cell->captive_code = 0u;
+    step_cell->gm_source_type = UINT16_MAX;
+    interior_step_ok = interior_step_ok && !captive_audit_has_interior_step(probe, NULL);
+    step_cell->type = CELL_FLOOR;
+    step_cell->captive_code = 0x20u;
+    step_cell->gm_source_type = UINT16_MAX;
     /* The map and first-person hints must describe the same next action. */
     const char *walk_hint = captive_waypoint_step_hint(probe, DIR_EAST);
     bool step_hints_ok = walk_hint && strcmp(walk_hint, _("Waypoint: east.")) == 0;
@@ -5727,7 +5743,7 @@ static bool captive_check_return_component(const GameState *source) {
     hint_cell->type = CELL_FLOOR;
     hint_cell->captive_code = 0x20u;
     hint_cell->gm_source_type = UINT16_MAX;
-    bool ok = footer_ok && step_hints_ok && captive_return_component_unreachable(probe, NULL) &&
+    bool ok = footer_ok && interior_step_ok && step_hints_ok && captive_return_component_unreachable(probe, NULL) &&
         probe->levels[0].cells[0][10].flags == 0x80u;
     probe->captive_return_target = 10u;
     probe->captive_runtime.return_clock.phase = 0u;
@@ -11396,6 +11412,26 @@ static bool captive_check_planned_step(GameState *probe, int x, int y) {
     return game_state_move_party(probe, dx, dy);
 }
 
+/* A sealed start can still change as groups react to the party's facing.
+ * Check only steps that leave the setup waypoint behind. */
+static bool captive_audit_has_interior_step(GameState *gs, const CreatureList *actors) {
+    static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    for (unsigned d = 0u; d < 4u; ++d) {
+        int x = gs->party_x + dx[d], y = gs->party_y + dy[d];
+        if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
+            (x == gs->captive_setup_x && y == gs->captive_setup_y) ||
+            captive_audit_cell_blocked(gs, actors, x, y)) continue;
+        int ex, ey;
+        game_state_captive_step_endpoint(gs, x, y, &ex, &ey);
+        if ((ex == gs->captive_setup_x && ey == gs->captive_setup_y) ||
+            captive_audit_cell_blocked(gs, actors, ex, ey)) continue;
+        if (game_state_can_move_party(gs, dx[d], dy[d]) ||
+            game_state_can_enter_after_opening_door(gs, dx[d], dy[d]) ||
+            captive_iris_can_open_for_step(gs, dx[d], dy[d])) return true;
+    }
+    return false;
+}
+
 /* Exercise a sustained walk in the generated interior with the live tick
  * bridge. Select a reachable waypoint without changing the map or party. */
 static bool captive_check_interior_walk_impl(const GameState *gs, const CreatureList *actors,
@@ -11480,27 +11516,39 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
             }
             *waited = *gs;
             *moving = *actors;
-            static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
             bool available = false;
             unsigned ticks = 0u;
             unsigned wait_limit = captive_audit_wait_limit("OPEN_CAPTIVE_SEALED_WAIT_TICKS", 4096u);
             while (!available && ticks < wait_limit &&
                    captive_replay_setup_wait(waited, bridge, moving, 1u)) {
                 ++ticks;
-                for (unsigned d = 0u; d < 4u; ++d) {
-                    int x = waited->party_x + dx[d], y = waited->party_y + dy[d];
-                    if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
-                        (x == waited->captive_setup_x && y == waited->captive_setup_y) ||
-                        captive_audit_cell_blocked(waited, moving, x, y)) continue;
-                    int ex, ey;
-                    game_state_captive_step_endpoint(waited, x, y, &ex, &ey);
-                    if ((ex == waited->captive_setup_x && ey == waited->captive_setup_y) ||
-                        captive_audit_cell_blocked(waited, moving, ex, ey)) continue;
-                    if (game_state_can_move_party(waited, dx[d], dy[d])) available = true;
-                }
+                available = captive_audit_has_interior_step(waited, moving);
             }
             if (ticks) printf("Native point %u initial interior waited %u ticks, available=%u\n",
                               gs->captive_route_index, ticks, (unsigned)available);
+            /* Turning is a real input and can change the placement selector.
+             * Retry each facing from the original checkpoint, keeping only
+             * a branch whose complete ticks actually expose a step. */
+            for (unsigned turns = 1u; !available && turns < 4u; ++turns) {
+                *waited = *gs;
+                *moving = *actors;
+                captive_dungeon_bridge_reset(bridge);
+                SDL_Event turn = {0};
+                turn.type = SDL_EVENT_KEY_DOWN;
+                turn.key.key = SDLK_D;
+                for (unsigned i = 0u; i < turns; ++i) game_handle_input(waited, &turn, NULL);
+                unsigned turn_ticks = 0u;
+                while (turn_ticks < wait_limit &&
+                       captive_replay_setup_wait(waited, bridge, moving, 1u)) {
+                    ++turn_ticks;
+                    if (captive_audit_has_interior_step(waited, moving)) {
+                        available = true;
+                        break;
+                    }
+                }
+                printf("Native point %u sealed turn wait: turns=%u ticks=%u available=%u\n",
+                       gs->captive_route_index, turns, turn_ticks, (unsigned)available);
+            }
             bool ok = available && captive_check_interior_walk_impl(waited, moving,
                 level_puzzles, end, end_actors, false, excluded, chosen_goal);
             free(waited); free(moving); free(bridge);

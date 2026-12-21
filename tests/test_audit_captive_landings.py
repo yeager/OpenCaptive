@@ -165,6 +165,8 @@ class LandingAuditTests(unittest.TestCase):
         detail = parse([
             'Native point 7 automatic edge failure: stage=idle_clock initial_phase=0 counter=0 final_phase=0 dirty=0 ticks=256',
             'Native point 7 initial interior waited 256 ticks, available=0',
+            'Native point 7 sealed turn wait: turns=1 ticks=256 available=0',
+            'Native point 7 sealed turn wait: turns=2 ticks=12 available=1',
             'Native interior walk has no suitable waypoint from (48,0), max distance=0 power=1',
             'Native interior neighbor: direction=2 code=7 flags=0 type=0 movable=0 occupied=1',
             'Native interior walk stopped at (2,1), goal=(4,1), steps=2 attempts=3',
@@ -183,6 +185,10 @@ class LandingAuditTests(unittest.TestCase):
             'final_phase': 0, 'dirty': 0, 'ticks': 256,
         }])
         self.assertEqual(detail['initial_wait'], {'ticks': 256, 'available': False})
+        self.assertEqual(detail['sealed_turn_waits'], [
+            {'turns': 1, 'ticks': 256, 'available': False},
+            {'turns': 2, 'ticks': 12, 'available': True},
+        ])
         self.assertEqual(detail['interior_stop']['goal'], [4, 1])
         self.assertEqual(detail['return_edge'], {'phase': 2, 'dirty': 0})
         self.assertEqual(detail['return_stop']['goal'], [11, 0])

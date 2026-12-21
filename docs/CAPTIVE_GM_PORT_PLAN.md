@@ -3640,3 +3640,13 @@ the displayed status rows. The native pointer handler follows those
 boundaries. Returning to the initial page preserves the selected roster
 word, as the original back handler does. The local computer comparison
 checks the full canvas width at the selection and back boundary rows.
+
+### Sealed interior facing checks
+
+When the interior audit cannot find a step, it first waits at the current
+facing, then retries each other facing from the original checkpoint using
+normal turn input and bounded native ticks. An available step can include an
+openable door or indexed iris. The subsequent walk must still execute the
+interaction and movement. With `--explain-setup`, the report records the
+ticks and availability of each attempted facing. These branches do not
+establish an uninterrupted walk or prove that a sealed start can always open.

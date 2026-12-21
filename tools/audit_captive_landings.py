@@ -344,6 +344,12 @@ def parse_walk_diagnostics(lines):
         if match:
             detail["initial_wait"] = {"ticks": int(match[2]), "available": bool(int(match[3]))}
         match = re.fullmatch(
+            r"Native point (\d+) sealed turn wait: turns=(\d+) ticks=(\d+) available=([01])", line)
+        if match:
+            detail.setdefault("sealed_turn_waits", []).append({
+                "turns": int(match[2]), "ticks": int(match[3]), "available": bool(int(match[4])),
+            })
+        match = re.fullmatch(
             r"Native interior walk stopped at \((\d+),(\d+)\), goal=\((\d+),(\d+)\), "
             r"steps=(\d+) attempts=(\d+)", line)
         if match:
