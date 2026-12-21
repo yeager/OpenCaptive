@@ -3833,6 +3833,22 @@ static bool captive_request_edge_recovery(GameState *gs) {
 }
 
 /* Navigation owns the ship and roster. Dungeon state is replaced on LAND. */
+/* A snapshot stores flags and a seed, so its layout must be reproducible
+ * from that seed. Never attach flags from a stale or unrelated map. */
+static bool captive_capture_navigation_map(const GameState *gs, const Holamap *map,
+    CaptiveNavigationPointSnapshot *snapshot) {
+    if (!gs || !map || !snapshot || !captive_navigation_points_valid ||
+        !map->navigation_points_valid || gs->mission_seed > UINT16_MAX ||
+        map->seed != gs->mission_seed || gs->captive_navigation_snapshot.valid > 1u)
+        return false;
+    uint16_t seed = gs->captive_navigation_snapshot.valid
+        ? gs->captive_navigation_snapshot.map_seed : (uint16_t)gs->mission_seed;
+    CaptiveNavigationPointSets expected;
+    return captive_navigation_points_generate(seed, captive_navigation_displacements, &expected) &&
+        captive_navigation_points_same_layout(&expected, &map->navigation_points) &&
+        captive_navigation_points_capture(snapshot, seed, &map->navigation_points);
+}
+
 static void captive_clear_dungeon_for_navigation(GameState *gs) {
     gs->num_levels = 0;
     gs->current_level = 0;
@@ -4047,16 +4063,10 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
     if (!snapshot) return false;
     *snapshot = *gs;
     /* Preserve live route flags, including changes made since map creation. */
-    if (captive_holamap.navigation_points_valid) {
-        uint16_t map_seed = snapshot->captive_navigation_snapshot.valid
-            ? snapshot->captive_navigation_snapshot.map_seed
-            : (uint16_t)snapshot->mission_seed;
-        if (snapshot->mission_seed > UINT16_MAX ||
-            !captive_navigation_points_capture(&snapshot->captive_navigation_snapshot,
-                map_seed, &captive_holamap.navigation_points)) {
-            free(snapshot);
-            return false;
-        }
+    if (!captive_capture_navigation_map(gs, &captive_holamap,
+                                        &snapshot->captive_navigation_snapshot)) {
+        free(snapshot);
+        return false;
     }
     snapshot->captive_saved_orbit_valid = 0u;
     memset(&snapshot->captive_saved_orbit, 0, sizeof(snapshot->captive_saved_orbit));
@@ -4131,11 +4141,8 @@ static bool captive_save_dungeon_reveal(const GameState *gs, const CreatureList 
     if (!snapshot) return false;
     *snapshot = *gs;
     snapshot->mode = STATE_GAME;
-    uint16_t seed = snapshot->captive_navigation_snapshot.valid
-        ? snapshot->captive_navigation_snapshot.map_seed : (uint16_t)snapshot->mission_seed;
-    bool ok = snapshot->mission_seed <= UINT16_MAX &&
-        captive_navigation_points_capture(&snapshot->captive_navigation_snapshot,
-            seed, &captive_holamap.navigation_points);
+    bool ok = captive_capture_navigation_map(gs, &captive_holamap,
+                                            &snapshot->captive_navigation_snapshot);
     const Holamap *view = &captive_holamap;
     const Holamap *destination = &captive_reveal_destination;
     snapshot->captive_saved_reveal = captive_native_reveal;
@@ -4508,10 +4515,7 @@ static bool captive_native_retarget_orbit(GameState *gs) {
     if (discard_dungeon) {
         if (!captive_can_abandon_dungeon(gs) || gs->mission_seed > UINT16_MAX)
             return false;
-        snapshot = gs->captive_navigation_snapshot;
-        uint16_t map_seed = snapshot.valid ? snapshot.map_seed : (uint16_t)gs->mission_seed;
-        if (!captive_navigation_points_capture(&snapshot, map_seed,
-                                               &captive_holamap.navigation_points))
+        if (!captive_capture_navigation_map(gs, &captive_holamap, &snapshot))
             return false;
     }
     if (!captive_holamap_orbit(gs)) return false;
@@ -5937,12 +5941,8 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
             handoff.ax, handoff.bx, handoff.cx, handoff.dx);
     if (prepared) {
         candidate->captive_route_index = landing_index;
-        uint16_t map_seed = candidate->captive_navigation_snapshot.valid
-            ? candidate->captive_navigation_snapshot.map_seed
-            : (uint16_t)candidate->mission_seed;
-        prepared = candidate->mission_seed <= UINT16_MAX &&
-            captive_navigation_points_capture(&candidate->captive_navigation_snapshot,
-                map_seed, &captive_holamap.navigation_points);
+        prepared = captive_capture_navigation_map(gs, &captive_holamap,
+                                                   &candidate->captive_navigation_snapshot);
         candidate->captive_saved_orbit_valid = 1u;
         candidate->captive_saved_orbit = captive_native_flight;
         candidate->captive_view_focused_discovery = 0u;
@@ -8917,12 +8917,22 @@ static bool captive_route_check_orbit_roundtrip(GameState *orbit) {
     bool ok = captured && restored && actors && puzzles && map &&
         captive_save_holomap(orbit, path);
     if (ok) {
+        /* A stale map must not overwrite the valid checkpoint. */
+        uint32_t seed = captive_holamap.seed;
+        captive_holamap.seed ^= 1u;
+        bool rejected_seed = !captive_save_holomap(orbit, path);
+        captive_holamap.seed = seed;
+        int16_t x = captive_holamap.navigation_points.set_a[0].x;
+        captive_holamap.navigation_points.set_a[0].x ^= 1;
+        bool rejected_layout = !captive_save_holomap(orbit, path);
+        captive_holamap.navigation_points.set_a[0].x = x;
         /* An invalid live orbit must not overwrite the valid save. */
         CaptiveNavigationFlight saved_flight = captive_native_flight;
         captive_native_flight.point_x ^= 1u;
         bool rejected = !captive_save_holomap(orbit, path);
         captive_native_flight = saved_flight;
-        ok = rejected && captive_load_game(restored, actors, puzzles, path) &&
+        ok = rejected_seed && rejected_layout && rejected &&
+            captive_load_game(restored, actors, puzzles, path) &&
             restored->captive_saved_orbit.point_x == saved_flight.point_x;
     }
     if (ok) {
