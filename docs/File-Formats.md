@@ -374,6 +374,11 @@ fields. Older OST1 versions remain readable.
 OST1 version 16 appends the 16-bit navigation marked counter. Older saves
 initialize this counter to zero because they do not contain it.
 
+OST1 version 20 appends a byte indicating that a retained dungeon was saved
+from orbit. It requires a valid dungeon runtime and a phase-6 orbit token.
+Earlier versions restore the dungeon view as before. Version 19's fractional
+movement cooldown remains readable.
+
 OCSV version 14 uses bit 7 of the cell-type byte to retain Captive's
 host-side visited-cell state. The remaining bits hold the cell type. Earlier
 versions have no visited-cell bit and remain readable. Continue and quickload

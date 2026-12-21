@@ -68,7 +68,8 @@ typedef struct {
 /* Captive runtime state was added as a self-describing trailer so the fixed
  * v5 header and droid records remain readable on older installations. */
 #define SAVE_STATE_MAGIC 0x3154534Fu /* "OST1" */
-#define SAVE_STATE_VERSION 19u
+#define SAVE_STATE_VERSION 20u
+#define SAVE_STATE_FRACTION_VERSION 19u
 #define SAVE_STATE_PARTY_ORDER_VERSION 18u
 #define SAVE_STATE_FLAGS_VERSION 17u
 #define SAVE_STATE_MARKED_VERSION 16u
@@ -100,7 +101,8 @@ typedef struct {
 #define SAVE_STATE_V11_BLOCK_SIZE 268L
 #define SAVE_STATE_V12_BLOCK_SIZE 421L
 #define SAVE_STATE_FLAGS_BLOCK_SIZE 463L
-#define SAVE_STATE_BLOCK_SIZE 467L
+#define SAVE_STATE_BLOCK_SIZE 468L
+#define SAVE_STATE_FRACTION_BLOCK_SIZE 467L
 #define SAVE_STATE_MARKED_BLOCK_SIZE 455L
 #define SAVE_STATE_REVEAL_BLOCK_SIZE 453L
 #define SAVE_STATE_ORBIT_BLOCK_SIZE 422L
@@ -502,6 +504,11 @@ static bool write_save_state_extension(FILE *f, const GameState *gs,
           !captive_navigation_marker_discovered(gs->captive_discovery_mask,
                                                gs->captive_view_focused_discovery))))
         return false;
+    if (gs->captive_saved_retained_orbit > 1u ||
+        (gs->captive_saved_retained_orbit &&
+         (!gs->captive_runtime_active || gs->num_levels != 1 ||
+          !gs->captive_saved_orbit_valid || gs->captive_saved_orbit.phase != 6u)))
+        return false;
     return write_saved_orbit(f, gs) &&
         fwrite(&gs->captive_view_symbols_valid, 1, 1, f) == 1 &&
         fwrite(&gs->captive_view_symbol_mode, 1, 1, f) == 1 &&
@@ -514,7 +521,8 @@ static bool write_save_state_extension(FILE *f, const GameState *gs,
         fwrite(&gs->captive_view_focused_discovery, 1, 1, f) == 1 &&
         write_saved_reveal(f, gs) && write_u16_le(f, gs->captive_marked_count) &&
         write_step_record_flags(f, &gs->captive_step_records) &&
-        fwrite(gs->captive_party_order, 1, 4, f) == 4;
+        fwrite(gs->captive_party_order, 1, 4, f) == 4 &&
+        fwrite(&gs->captive_saved_retained_orbit, 1, 1, f) == 1;
 }
 
 static bool read_save_state_extension(FILE *f, GameState *gs,
@@ -541,8 +549,9 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
          (version != SAVE_STATE_REVEAL_VERSION || size != SAVE_STATE_REVEAL_BLOCK_SIZE) &&
          (version != SAVE_STATE_MARKED_VERSION || size != SAVE_STATE_MARKED_BLOCK_SIZE) &&
          (version != SAVE_STATE_FLAGS_VERSION || size != SAVE_STATE_FLAGS_BLOCK_SIZE) &&
-         ((version != SAVE_STATE_PARTY_ORDER_VERSION && version != SAVE_STATE_VERSION) ||
-          size != SAVE_STATE_BLOCK_SIZE)) ||
+         (version != SAVE_STATE_FRACTION_VERSION || size != SAVE_STATE_FRACTION_BLOCK_SIZE) &&
+         (version != SAVE_STATE_PARTY_ORDER_VERSION || size != SAVE_STATE_FRACTION_BLOCK_SIZE) &&
+         (version != SAVE_STATE_VERSION || size != SAVE_STATE_BLOCK_SIZE)) ||
         !read_u32_le(f, &score) ||
         fread(&gs->secondary_obj_type, 1, 1, f) != 1 ||
         fread(&gs->secondary_obj_done, 1, 1, f) != 1 ||
@@ -585,8 +594,8 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
     if (version >= SAVE_STATE_V5_VERSION) {
         uint32_t movement;
         if (!read_u32_le(f, &movement)) return false;
-        gs->captive_move_fraction = version >= SAVE_STATE_VERSION ? (uint16_t)(movement >> 16u) : 0u;
-        gs->move_cooldown = version >= SAVE_STATE_VERSION ? movement & 0xffffu : movement;
+        gs->captive_move_fraction = version >= SAVE_STATE_FRACTION_VERSION ? (uint16_t)(movement >> 16u) : 0u;
+        gs->move_cooldown = version >= SAVE_STATE_FRACTION_VERSION ? movement & 0xffffu : movement;
         if (gs->move_cooldown > CAPTIVE_MOVE_COOLDOWN_MAX ||
             gs->captive_move_fraction >= 1000u ||
             (!gs->move_cooldown && gs->captive_move_fraction)) return false;
@@ -670,6 +679,13 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
         }
         memcpy(gs->captive_party_order, order, sizeof(order));
     }
+    if (version >= SAVE_STATE_VERSION &&
+        (fread(&gs->captive_saved_retained_orbit, 1, 1, f) != 1 ||
+         gs->captive_saved_retained_orbit > 1u ||
+         (gs->captive_saved_retained_orbit &&
+          (gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
+           !gs->captive_saved_orbit_valid || gs->captive_saved_orbit.phase != 6u))))
+        return false;
     return true;
 }
 
@@ -2012,7 +2028,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         SAVE_RUNTIME_MARKERS_BLOCK_SIZE, SAVE_RUNTIME_BINDINGS_BLOCK_SIZE,
         SAVE_RUNTIME_CARVING_BLOCK_SIZE, SAVE_RUNTIME_LINKS_BLOCK_SIZE, SAVE_RUNTIME_RETURN_BLOCK_SIZE,
         SAVE_RUNTIME_DOORS_BLOCK_SIZE, SAVE_RUNTIME_PANELS_BLOCK_SIZE};
-    const long state_sizes[] = {SAVE_STATE_BLOCK_SIZE, SAVE_STATE_FLAGS_BLOCK_SIZE, SAVE_STATE_MARKED_BLOCK_SIZE,
+    const long state_sizes[] = {SAVE_STATE_BLOCK_SIZE, SAVE_STATE_FRACTION_BLOCK_SIZE, SAVE_STATE_FLAGS_BLOCK_SIZE, SAVE_STATE_MARKED_BLOCK_SIZE,
                                 SAVE_STATE_REVEAL_BLOCK_SIZE};
     for (size_t j = 0; j < sizeof(state_sizes) / sizeof(state_sizes[0]) && !state_growth; ++j) {
         for (size_t i = 0; i < sizeof(runtime_sizes) / sizeof(runtime_sizes[0]); ++i) {
@@ -2169,6 +2185,10 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         free(restored);
         return false;
     }
+    if (restored->captive_saved_retained_orbit && !restored->captive_runtime_active) {
+        free(restored);
+        return false;
+    }
     if (restored->captive_saved_reveal.active && restored->num_levels != 0 &&
         !restored->captive_runtime_active) {
         free(restored);
@@ -2178,7 +2198,8 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         ? (restored->captive_saved_orbit_valid
            ? (restored->captive_saved_orbit.phase < 6u ? STATE_SPACE_FLIGHT : STATE_ORBIT)
            : STATE_HOLAMAP)
-        : STATE_GAME;
+        : restored->captive_saved_retained_orbit ? STATE_ORBIT : STATE_GAME;
+    restored->captive_saved_retained_orbit = 0u;
     restored->config = active_config;
     *gs = *restored;
     free(restored);

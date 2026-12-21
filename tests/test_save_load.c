@@ -24,6 +24,16 @@ static const char save_path[] = "opencaptive-test-save.bin";
 
 /* Historical fixtures retain the v16 state extension without record flags. */
 static void strip_step_flags(unsigned char *bytes, size_t *length) {
+    for (size_t i = 0; i + 468u <= *length; ++i) {
+        if (memcmp(bytes + i, "OST1", 4) == 0 && bytes[i + 4] == 20u &&
+            bytes[i + 5] == 0u && bytes[i + 6] == 0xD4u && bytes[i + 7] == 1u) {
+            bytes[i + 4] = 19u;
+            bytes[i + 6] = 0xD3u;
+            memmove(bytes + i + 467u, bytes + i + 468u, *length - i - 468u);
+            --*length;
+            break;
+        }
+    }
     for (size_t i = 0; i + 467u <= *length; ++i) {
         if (memcmp(bytes + i, "OST1", 4) == 0 && bytes[i + 4] == 19u &&
             bytes[i + 5] == 0u && bytes[i + 6] == 0xD3u && bytes[i + 7] == 1u) {
@@ -1374,8 +1384,25 @@ static void test_partial_cooldown_round_trip(void) {
     assert(bytes && fread(bytes, 1, (size_t)length, f) == (size_t)length && fclose(f) == 0);
     size_t extension = (size_t)length;
     for (size_t i = 0u; i + 467u <= (size_t)length; ++i)
-        if (!memcmp(bytes + i, "OST1", 4) && bytes[i + 4u] == 19u) { extension = i; break; }
+        if (!memcmp(bytes + i, "OST1", 4) && bytes[i + 4u] == 20u) { extension = i; break; }
     assert(extension < (size_t)length);
+    /* A retained-orbit flag without a dungeon runtime and orbit is invalid. */
+    bytes[extension + 467u] = 1u;
+    write_test_save_with_crc(bytes, (size_t)length);
+    assert(!load_game(&loaded, &restored, &restored_puzzles, save_path));
+    bytes[extension + 467u] = 0u;
+    /* Version 19 retains fractional movement without the orbit-view byte. */
+    unsigned char *v19 = malloc((size_t)length);
+    assert(v19);
+    memcpy(v19, bytes, (size_t)length);
+    v19[extension + 4u] = 19u;
+    v19[extension + 6u] = 0xd3u;
+    memmove(v19 + extension + 467u, v19 + extension + 468u,
+            (size_t)length - extension - 468u);
+    write_test_save_with_crc(v19, (size_t)length - 1u);
+    assert(load_game(&loaded, &restored, &restored_puzzles, save_path));
+    assert(loaded.move_cooldown == 2u && loaded.captive_move_fraction == 940u);
+    free(v19);
     size_t movement = (size_t)length;
     for (size_t i = extension + 8u; i + 4u <= extension + 467u; ++i)
         if (bytes[i] == 2u && bytes[i + 1u] == 0u &&
@@ -1385,8 +1412,11 @@ static void test_partial_cooldown_round_trip(void) {
     write_test_save_with_crc(bytes, (size_t)length);
     assert(!load_game(&loaded, &restored, &restored_puzzles, save_path));
     bytes[extension + 4u] = 18u;
+    bytes[extension + 6u] = 0xd3u;
     bytes[movement + 2u] = bytes[movement + 3u] = 0u;
-    write_test_save_with_crc(bytes, (size_t)length);
+    memmove(bytes + extension + 467u, bytes + extension + 468u,
+            (size_t)length - extension - 468u);
+    write_test_save_with_crc(bytes, (size_t)length - 1u);
     assert(load_game(&loaded, &restored, &restored_puzzles, save_path));
     assert(loaded.move_cooldown == 2u && loaded.captive_move_fraction == 0u);
     free(bytes);

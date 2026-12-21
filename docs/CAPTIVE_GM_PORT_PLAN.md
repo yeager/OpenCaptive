@@ -1057,9 +1057,9 @@ landing on the next LAND and restores the selected orbit. It does not advance
 the setup phase or resolve disconnected terrain. The route verifier checks
 the transition for point 43, rejects a missing orbit token and verifies
 that a subsequent LAND reconstructs the same route and entry.
-With the route save directory enabled, the check also saves the abandoned
-orbit through the navigation save path and verifies that loading retains
-the flight token and navigation snapshot without the dungeon.
+With the route save directory enabled, the check saves the retained dungeon
+from orbit and verifies that loading restores its runtime, position and
+flight token. Leaving orbit for a new destination still discards that dungeon.
 After the setup handoff, the same menu offers **Abandon dungeon** when
 the orbit token still matches the route. Selecting it discards the current
 dungeon on the next LAND. This is an explicit recovery option for an

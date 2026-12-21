@@ -1000,6 +1000,8 @@ static void captive_holamap_prepare(const GameState *gs) {
 static void captive_holamap_reset(GameState *gs) {
     bool dungeon_reveal = gs->mode == STATE_GAME && gs->captive_runtime_active &&
                           gs->captive_saved_reveal.active;
+    bool retained_orbit = gs->mode == STATE_ORBIT && gs->num_levels == 1 &&
+                          gs->captive_runtime_active && gs->captive_saved_orbit_valid;
     memset(&captive_native_reveal, 0, sizeof(captive_native_reveal));
     /* A dungeon reveal is presentation layered over a restored dungeon.
      * Keep its recovery flags and authenticated orbit token intact. */
@@ -1014,7 +1016,7 @@ static void captive_holamap_reset(GameState *gs) {
     captive_holamap_prepare(gs);
     if (dungeon_reveal && captive_native_flight.active && captive_native_flight.phase == 6u)
         captive_holamap.flight_target_index = captive_native_flight.route_index;
-    if (dungeon_reveal && gs->captive_view_valid) {
+    if ((dungeon_reveal || retained_orbit) && gs->captive_view_valid) {
         holamap_restore_view(&captive_holamap, gs->captive_view_scale,
             gs->captive_view_x, gs->captive_view_y, gs->captive_view_symbols_valid != 0u,
             gs->captive_view_symbol_mode, gs->captive_view_symbol_limit);
@@ -1037,10 +1039,10 @@ static void captive_holamap_reset(GameState *gs) {
     }
     memset(&gs->captive_saved_reveal, 0, sizeof(gs->captive_saved_reveal));
     if ((gs->mode == STATE_HOLAMAP || gs->mode == STATE_SPACE_FLIGHT ||
-         gs->mode == STATE_ORBIT) && gs->num_levels == 0 &&
+         gs->mode == STATE_ORBIT) && (gs->num_levels == 0 || retained_orbit) &&
         gs->captive_saved_orbit_valid) {
         CaptiveNavigationFlight flight = gs->captive_saved_orbit;
-        gs->captive_saved_orbit_valid = 0u;
+        if (!retained_orbit) gs->captive_saved_orbit_valid = 0u;
         gs->mode = STATE_HOLAMAP; /* Fall back safely if the route cannot be restored. */
         if (captive_transit_tables_valid && captive_holamap.navigation_points_valid &&
             holamap_route_discovered(&captive_holamap, flight.route_index) &&
@@ -1053,8 +1055,13 @@ static void captive_holamap_reset(GameState *gs) {
             captive_orbit_arrived = flight.phase == 6u;
             captive_native_flight_active = flight.phase != 6u;
             gs->mode = flight.phase == 6u ? STATE_ORBIT : STATE_SPACE_FLIGHT;
-        } else
+        } else {
+            if (retained_orbit) {
+                gs->mode = STATE_PAUSE;
+                gs->paused = true;
+            }
             msg_push(_("Unable to verify the loaded route."), 0xFFFFFF44);
+        }
     }
 }
 
@@ -4067,10 +4074,10 @@ static bool captive_load_game(GameState *gs, CreatureList *actors,
         CaptiveNavigationPointSets points;
         ok = captive_loaded_navigation_points(loaded, &points);
     }
-    if (ok && loaded->num_levels == 0 &&
-        (loaded->mode == STATE_SPACE_FLIGHT || loaded->mode == STATE_ORBIT))
+    if (ok && (loaded->mode == STATE_SPACE_FLIGHT || loaded->mode == STATE_ORBIT))
         ok = captive_loaded_flight_valid(loaded);
-    if (ok && loaded->mode == STATE_GAME && loaded->captive_runtime_active) {
+    if (ok && (loaded->mode == STATE_GAME || loaded->mode == STATE_ORBIT) &&
+        loaded->captive_runtime_active) {
         /* Resolve legacy route indices on the staged state. A bad route must
          * leave the current game and its presentation available. */
         uint16_t saved_route = loaded->captive_route_index;
@@ -4188,6 +4195,41 @@ static bool captive_save_holomap(const GameState *gs, const char *path) {
         framebuffer, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
     free(snapshot);
     return saved;
+}
+
+/* Orbiting a retained dungeon is a resumable session. Keep its map, actors
+ * and schedule alongside the orbit token when saving from this surface. */
+static bool captive_save_navigation(const GameState *gs, const CreatureList *actors,
+                                    const PuzzleList *level_puzzles, const char *path) {
+    if (!gs || gs->mode != STATE_ORBIT || !gs->num_levels)
+        return captive_save_holomap(gs, path);
+    if (!actors || !level_puzzles || !gs->captive_runtime_active ||
+        !captive_orbit_arrived || !captive_native_flight.active ||
+        captive_native_flight.phase != 6u ||
+        captive_native_flight.route_index != gs->captive_route_index ||
+        !captive_native_setup_route_valid(gs)) return false;
+    GameState *snapshot = malloc(sizeof(*snapshot));
+    if (!snapshot) return false;
+    *snapshot = *gs;
+    bool ok = captive_capture_navigation_map(gs, &captive_holamap,
+                                              &snapshot->captive_navigation_snapshot);
+    snapshot->captive_saved_orbit_valid = 1u;
+    snapshot->captive_saved_retained_orbit = 1u;
+    snapshot->captive_saved_orbit = captive_native_flight;
+    snapshot->captive_view_valid = snapshot->captive_view_symbols_valid = 1u;
+    snapshot->captive_view_scale = captive_holamap.navigation.scale;
+    snapshot->captive_view_x = captive_holamap.navigation.x;
+    snapshot->captive_view_y = captive_holamap.navigation.y;
+    snapshot->captive_view_symbol_mode = captive_holamap.navigation_symbol_mode;
+    snapshot->captive_view_symbol_limit = captive_holamap.navigation_symbol_limit;
+    snapshot->captive_view_focused_discovery = captive_holamap.focused_discovery;
+    if (ok) ok = captive_navigation_flight_matches_points(&snapshot->captive_saved_orbit,
+                    &captive_holamap.navigation_points) &&
+        captive_native_flight_checkpoint_valid(&snapshot->captive_saved_orbit) &&
+        save_game_with_thumbnail(snapshot, actors, level_puzzles, path, framebuffer,
+                                CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+    free(snapshot);
+    return ok;
 }
 
 static void captive_render_dungeon_view(const GameState *gs, const TextureAtlas *atlas,
@@ -5660,7 +5702,7 @@ static void captive_navigation_quick_io(GameState *gs, CreatureList *creatures,
         snprintf(leaf, sizeof(leaf), "opencaptive.sav");
     bool ok = saving
         ? save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
-          captive_save_holomap(gs, path)
+          captive_save_navigation(gs, creatures, puzzles, path)
         : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
           captive_load_game(gs, creatures, puzzles, path);
     captive_finish_dialog_io(ok);
@@ -7843,7 +7885,8 @@ static bool captive_native_view_check(const GameState *gs, const TextureAtlas *a
     return false;
 }
 
-static bool captive_route_check_abandoned_orbit_save(const GameState *gs, uint16_t index);
+static bool captive_route_check_abandoned_orbit_save(const GameState *gs,
+    const CreatureList *actors, const PuzzleList *puzzles, uint16_t index);
 
 /* Resume navigation after a seed advance using the actual save format. */
 static bool captive_check_navigation_save(GameState *gs) {
@@ -8062,7 +8105,8 @@ static bool captive_native_route_check(GameState *gs,
                 check->game.paused = true;
                 reserved_ok = reserved_ok && moved && captive_abandon_dungeon_to_orbit(&check->game) &&
                     check->game.mode == STATE_ORBIT && !check->game.paused &&
-                    captive_route_check_abandoned_orbit_save(&check->game, 0u);
+                    captive_route_check_abandoned_orbit_save(&check->game, &check->actors,
+                        &check->puzzles, 0u);
                 if (reserved_ok) {
                     check->game.mode = STATE_PAUSE;
                     check->game.paused = true;
@@ -8278,7 +8322,7 @@ static bool captive_flight_states_equal(const CaptiveNavigationFlight *a,
 
 /* Exercise the real navigation save after abandoning a landing. */
 static bool captive_route_check_abandoned_orbit_save(const GameState *gs,
-                                                      uint16_t index) {
+    const CreatureList *source_actors, const PuzzleList *source_puzzles, uint16_t index) {
     const char *directory = getenv("OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR");
     if (!directory || !*directory) return true;
     char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
@@ -8290,13 +8334,40 @@ static bool captive_route_check_abandoned_orbit_save(const GameState *gs,
     GameState *loaded = calloc(1u, sizeof(*loaded));
     CreatureList *actors = calloc(1u, sizeof(*actors));
     PuzzleList *puzzles = calloc(1u, sizeof(*puzzles));
-    bool ok = loaded && actors && puzzles && captive_save_holomap(gs, path) &&
+    bool ok = loaded && actors && puzzles && captive_save_navigation(gs, source_actors, source_puzzles, path) &&
         load_game(loaded, actors, puzzles, path) &&
-        loaded->mode == STATE_ORBIT && loaded->num_levels == 0 &&
-        !loaded->captive_runtime_active && !loaded->captive_route_index &&
+        loaded->mode == STATE_ORBIT && loaded->num_levels == 1 &&
+        loaded->captive_runtime_active && loaded->captive_route_index == gs->captive_route_index &&
+        loaded->party_x == gs->party_x && loaded->party_y == gs->party_y &&
+        loaded->tick == gs->tick && loaded->captive_runtime.tick_fraction == gs->captive_runtime.tick_fraction &&
+        actors->num_creatures == source_actors->num_creatures &&
         loaded->mission_seed == gs->mission_seed && loaded->captive_gm_bx == gs->captive_gm_bx &&
         loaded->captive_navigation_snapshot.valid && loaded->captive_saved_orbit_valid &&
         captive_flight_states_equal(&loaded->captive_saved_orbit, &captive_native_flight);
+    if (ok) {
+        Holamap saved_map = captive_holamap;
+        CaptiveNavigationFlight saved_flight = captive_native_flight;
+        CaptiveNavigationReveal saved_reveal = captive_native_reveal;
+        bool active = captive_native_flight_active, arrived = captive_orbit_arrived;
+        bool path_set = captive_flight_path_set, requested = captive_landing_requested;
+        bool isolated = captive_isolated_landing, orbit = captive_isolated_orbit_available;
+        bool edge = captive_edge_recovery, overlay = captive_probe_dungeon_overlay;
+        int droid = captive_probe_droid, slot = captive_probe_slot;
+        uint64_t update = captive_native_flight_update_ms, failure = captive_landing_failure_until_ms;
+        captive_holamap_reset(loaded);
+        ok = loaded->mode == STATE_ORBIT && captive_orbit_arrived && !captive_native_flight_active &&
+            captive_flight_states_equal(&captive_native_flight, &saved_flight) &&
+            captive_can_abandon_dungeon(loaded);
+        captive_holamap = saved_map;
+        captive_native_flight = saved_flight;
+        captive_native_reveal = saved_reveal;
+        captive_native_flight_active = active; captive_orbit_arrived = arrived;
+        captive_flight_path_set = path_set; captive_landing_requested = requested;
+        captive_isolated_landing = isolated; captive_isolated_orbit_available = orbit;
+        captive_edge_recovery = edge; captive_probe_dungeon_overlay = overlay;
+        captive_probe_droid = droid; captive_probe_slot = slot;
+        captive_native_flight_update_ms = update; captive_landing_failure_until_ms = failure;
+    }
     free(puzzles); free(actors); free(loaded);
     if (remove(path) != 0) ok = false;
     return ok;
@@ -12268,7 +12339,7 @@ static bool captive_native_additional_route_check(
             captive_native_flight.route_index == index &&
             captive_holamap.flight_target_index == index;
         if (ok) {
-            ok = captive_route_check_abandoned_orbit_save(abandoned, index);
+            ok = captive_route_check_abandoned_orbit_save(abandoned, creatures, puzzles, index);
         }
         if (ok) {
             CreatureList relanded_actors = *creatures;
@@ -14065,11 +14136,11 @@ static void captive_disk_dialog_render(uint32_t *fb, int w, int h) {
         char detail[40];
         snprintf(detail, sizeof(detail), _("Mission %d"), summary->mission);
         draw_simple_text(fb, w, h, 169, 34, detail, 0xFFFFFF44, 1);
-        if (summary->has_dungeon)
+        if (summary->mode == STATE_ORBIT)
+            snprintf(detail, sizeof(detail), "%s", summary->has_dungeon ? _("Orbit + dungeon") : _("Orbit"));
+        else if (summary->has_dungeon)
             snprintf(detail, sizeof(detail), _("Level %d (%d,%d)"),
                      summary->level + 1, summary->party_x, summary->party_y);
-        else if (summary->mode == STATE_ORBIT)
-            snprintf(detail, sizeof(detail), "%s", _("Orbit"));
         else if (summary->mode == STATE_SPACE_FLIGHT)
             snprintf(detail, sizeof(detail), "%s", _("Space flight"));
         else snprintf(detail, sizeof(detail), "%s", _("Holomap"));
@@ -22971,7 +23042,7 @@ int main(int argc, char *argv[]) {
                         bool saving = event.key.key == SDLK_F5;
                         bool ok = saving
                             ? save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
-                              captive_save_holomap(&gs, path)
+                              captive_save_navigation(&gs, &creatures, &puzzles, path)
                             : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
                               captive_load_game(&gs, &creatures, &puzzles, path);
                         captive_finish_dialog_io(ok);

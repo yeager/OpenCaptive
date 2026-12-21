@@ -217,6 +217,8 @@ typedef struct {
     uint8_t     captive_view_focused_discovery;
     /* Optional native orbit checkpoint, restored after rebuilding the holomap. */
     uint8_t     captive_saved_orbit_valid;
+    /* A navigation save can retain the dungeon while viewing its orbit. */
+    uint8_t     captive_saved_retained_orbit;
     CaptiveNavigationFlight captive_saved_orbit;
     /* Optional checkpoint for a probe reveal in progress. */
     CaptiveNavigationReveal captive_saved_reveal;
