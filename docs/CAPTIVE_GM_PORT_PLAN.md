@@ -3577,3 +3577,7 @@ Returning to the dungeon preserves the fractional tick. A world transition
 closes the probe overlay before displaying the resulting dungeon. The local
 flow check waits for a tick while browsing the map, and the clock regression
 covers pausing and resuming across views.
+
+If the dungeon changes or pauses during a probe reveal, the overlay completes
+the reveal before closing. The consumed probe's discovery is retained. The
+local flow check exercises this close path on a copy of the active session.

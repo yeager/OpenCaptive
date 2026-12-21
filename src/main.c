@@ -5888,6 +5888,48 @@ static void captive_native_skip_reveal(GameState *gs) {
     captive_native_publish_reveal(gs);
 }
 
+/* A consumed probe must retain its discovery even if the dungeon changes
+ * while the reveal is being shown. Finish the presentation before closing. */
+static void captive_close_probe_overlay_after_world_change(GameState *gs) {
+    if (!captive_probe_dungeon_overlay) return;
+    captive_native_skip_reveal(gs);
+    captive_probe_dungeon_overlay = false;
+    captive_probe_droid = captive_probe_slot = -1;
+    captive_probe_dragging = false;
+}
+
+static bool captive_check_probe_overlay_world_close(const GameState *source) {
+    if (!source || !captive_probe_dungeon_overlay || !captive_native_reveal.active) return false;
+    GameState *probe = malloc(sizeof(*probe));
+    if (!probe) return false;
+    *probe = *source;
+    Holamap saved_map = captive_holamap;
+    CaptiveNavigationReveal saved_reveal = captive_native_reveal;
+    int saved_droid = captive_probe_droid, saved_slot = captive_probe_slot;
+    bool saved_dragging = captive_probe_dragging;
+    char saved_notice[sizeof(captive_save_notice)];
+    memcpy(saved_notice, captive_save_notice, sizeof(saved_notice));
+    uint32_t saved_color = captive_save_notice_color;
+    uint64_t saved_until = captive_save_notice_until;
+    uint16_t discovery = captive_reveal_destination.discovery_mask;
+    captive_close_probe_overlay_after_world_change(probe);
+    bool ok = !captive_probe_dungeon_overlay && !captive_native_reveal.active &&
+        captive_probe_droid == -1 && captive_probe_slot == -1 && !captive_probe_dragging &&
+        discovery != source->captive_discovery_mask && probe->captive_discovery_mask == discovery &&
+        captive_holamap.discovery_mask == discovery;
+    captive_holamap = saved_map;
+    captive_native_reveal = saved_reveal;
+    captive_probe_dungeon_overlay = true;
+    captive_probe_droid = saved_droid;
+    captive_probe_slot = saved_slot;
+    captive_probe_dragging = saved_dragging;
+    memcpy(captive_save_notice, saved_notice, sizeof(saved_notice));
+    captive_save_notice_color = saved_color;
+    captive_save_notice_until = saved_until;
+    free(probe);
+    return ok;
+}
+
 static void captive_native_reveal_update(GameState *gs) {
     if (!captive_native_reveal.active) return;
     unsigned ticks = captive_navigation_flight_ticks_due(&captive_reveal_update_ms,
@@ -18666,6 +18708,10 @@ int main(int argc, char *argv[]) {
                         (unsigned)captive_native_reveal.active, captive_save_notice);
                     running = false; exit_status = 1; break;
                 }
+                if (!captive_check_probe_overlay_world_close(&gs)) {
+                    fprintf(stderr, "Native dungeon probe discovery was lost on world change\n");
+                    running = false; exit_status = 1; break;
+                }
                 const SDL_Keycode keys[] = {SDLK_ESCAPE};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 522u;
@@ -23761,11 +23807,7 @@ int main(int argc, char *argv[]) {
                         &view_frame, &transition_failed);
                 if (result != CAPTIVE_BRIDGE_DONE) {
                     captive_sleeping = false;
-                    if (captive_probe_dungeon_overlay) {
-                        captive_probe_dungeon_overlay = false;
-                        captive_probe_droid = captive_probe_slot = -1;
-                        memset(&captive_native_reveal, 0, sizeof(captive_native_reveal));
-                    }
+                    captive_close_probe_overlay_after_world_change(&gs);
                     if (result == CAPTIVE_BRIDGE_EVENT && step.placement_deferred) {
                         captive_pause_for_placement(&gs, &creatures, captive_dungeon_bridge, &step);
                     } else {
@@ -23800,23 +23842,13 @@ int main(int argc, char *argv[]) {
                 if (dispatch == CAPTIVE_WORLD_REENTERED ||
                     dispatch == CAPTIVE_WORLD_PENDING_REENTERED) {
                     captive_sleeping = false;
-                    if (captive_probe_dungeon_overlay) {
-                        captive_probe_dungeon_overlay = false;
-                        captive_probe_droid = captive_probe_slot = -1;
-                        captive_probe_dragging = false;
-                        memset(&captive_native_reveal, 0, sizeof(captive_native_reveal));
-                    }
+                    captive_close_probe_overlay_after_world_change(&gs);
                     if (dispatch == CAPTIVE_WORLD_PENDING_REENTERED)
                         msg_push(_("Dungeon reentry complete."), 0xFFFFFF44);
                     break;
                 }
                 if (dispatch != CAPTIVE_WORLD_CONTINUE) {
-                    if (captive_probe_dungeon_overlay) {
-                        captive_probe_dungeon_overlay = false;
-                        captive_probe_droid = captive_probe_slot = -1;
-                        captive_probe_dragging = false;
-                        memset(&captive_native_reveal, 0, sizeof(captive_native_reveal));
-                    }
+                    captive_close_probe_overlay_after_world_change(&gs);
                     memcpy(pause_background, framebuffer, sizeof(pause_background));
                     pause_cursor = 0;
                     captive_stop_runtime_at(CAPTIVE_PAUSE_RUNTIME_FAILURE);
