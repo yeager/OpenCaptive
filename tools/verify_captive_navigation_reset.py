@@ -104,7 +104,10 @@ def verify_dispatch_reset(image):
         UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_IP, UC_X86_REG_EFLAGS)
 
     code, dungeon, stack = 0x40000, 0x0e3f0, 0x90000
-    for seed in (0, 0xffff):
+    cases = [(3, seed, 0, 40) for seed in (0, 0xffff)]
+    cases += [(phase, 0, context, counter) for phase in (1, 2)
+              for context in (0, 1) for counter in (0, 1)]
+    for phase, seed, context, counter in cases:
         cpu = Uc(UC_ARCH_X86, UC_MODE_16)
         cpu.mem_map(0, 0x100000)
         cpu.mem_write(code, image[:0x10000])
@@ -116,8 +119,9 @@ def verify_dispatch_reset(image):
             cpu.mem_write(dungeon + offset, value.to_bytes(size, "little"))
         def get(offset, size=2):
             return int.from_bytes(cpu.mem_read(dungeon + offset, size), "little")
-        for offset, value in ((0x92e2, 7), (0x92f4, 40), (0x92e4, 0),
-                (0x92e0, seed), (0x8cfd, 3), (0x931e, 2), (0x9320, 2)):
+        for offset, value in ((0x92e2, 7 if phase == 3 else 0), (0x92f4, counter), (0x92e4, 0),
+                (0x92e0, seed), (0x8cfd, phase), (0x8d75, context),
+                (0x92f6, 0x1234), (0x931e, 2), (0x9320, 2)):
             put(offset, value)
         put(0x9297, 0xff, 1)
         put(0x92c4, 0, 1)
@@ -135,10 +139,13 @@ def verify_dispatch_reset(image):
         cpu.emu_start(code + 0x6440, code + 0xff00, count=1000)
         if cpu.reg_read(UC_X86_REG_IP) != 0xff00:
             raise AssertionError("combined reset did not return")
+        expected = ((seed + 1) & 0xffff, 0) if phase == 3 else (seed, 2)
         if (get(0x92c4, 1), get(0x92e2), get(0x92f4), get(0x9297, 1),
-                get(0x92e0), get(0x931e)) != (1, 0xffff, 0, 0, (seed + 1) & 0xffff, 0):
+                get(0x92e0), get(0x931e)) != (1, 0xffff, 0, 0, *expected):
             raise AssertionError("combined reset state differs")
-    return 2
+        if phase != 3 and (get(0x8d75), get(0x92f6)) != (0, 0xfffe if context else 0x1234):
+            raise AssertionError("refresh context differs")
+    return len(cases)
 
 
 def main():

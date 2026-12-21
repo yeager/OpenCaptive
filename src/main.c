@@ -4705,6 +4705,12 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
         gs->captive_runtime.route_aux = state.route_aux;
         gs->captive_runtime.navigation_dirty = state.dirty;
         gs->captive_runtime.special_counter = state.special_counter;
+        if (boundary != CAPTIVE_RETURN_SELECT) {
+            /* The refresh paths enter 5500 with the placement gate set,
+             * which consumes the pending dungeon state. */
+            gs->captive_runtime.placement_gate = true;
+            captive_dungeon_runtime_reset_continuation(&gs->captive_runtime);
+        }
         return true;
     }
     /* WAIT is also a committed dispatcher result. A wrapped counter can
@@ -8839,6 +8845,29 @@ static bool captive_check_native_carving(const GameState *gs,
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     GameState *probe = malloc(sizeof(*probe));
     if (!probe) return false;
+    /* Refresh and context clearing both pass through the gated reset. */
+    for (unsigned context = 0u; context < 2u; ++context) {
+        for (unsigned counter = 0u; counter < 2u; ++counter) {
+            *probe = *gs;
+            probe->captive_gm_cx = 2u;
+            probe->captive_runtime_active = true;
+            probe->captive_runtime.placement_gate = false;
+            probe->captive_runtime.navigation_dirty = 0xffu;
+            probe->captive_runtime.special_counter = (uint16_t)counter;
+            probe->captive_runtime.return_context = (uint16_t)context;
+            probe->captive_runtime.return_result = 0x1234u;
+            probe->captive_runtime.route_aux = 0u;
+            bool reentered = false;
+            if (!captive_native_dispatch_special(probe, NULL, NULL, NULL, &reentered) ||
+                reentered || !probe->captive_runtime.placement_gate ||
+                probe->captive_runtime.navigation_dirty || probe->captive_runtime.special_counter ||
+                probe->captive_runtime.return_context || probe->captive_runtime.route_aux != UINT16_MAX ||
+                probe->captive_runtime.return_result != (context ? 0xfffeu : 0x1234u)) {
+                free(probe);
+                return false;
+            }
+        }
+    }
     bool ok = false;
     for (int y = 0; y < MAP_HEIGHT && !ok; ++y) {
         for (int x = 0; x < MAP_WIDTH && !ok; ++x) {

@@ -1586,3 +1586,11 @@ For seed 0, point 1, the setup waypoint at (22,22) is reachable through
 the iris. The route check now requires that result. A live walk also
 reached the waypoint and completed the handoff in five steps with one
 opening. The return walk still used a simulated return clock.
+
+### Refreshing navigation after a dungeon event
+
+The refresh and context-clear branches enter the gated reset continuation.
+The native dispatcher now consumes the dirty flag and special counter on
+both branches and preserves the result word when the context is already clear.
+The native route check covers both contexts with and without a pending counter.
+The local CAPPO continuation verifier also exercises both dungeon phases.
