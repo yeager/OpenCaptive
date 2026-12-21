@@ -6579,6 +6579,27 @@ static void captive_close_probe_overlay_after_world_change(GameState *gs) {
     captive_probe_dragging = false;
 }
 
+/* The return footer is available after a reveal, once no probe is held. */
+static bool captive_probe_return_at(const GameState *gs, float x, float y) {
+    return gs && gs->mode == STATE_HOLAMAP && captive_probe_dungeon_overlay &&
+        !captive_native_reveal.active && captive_probe_droid < 0 &&
+        x >= 70.0f && x < 250.0f && y >= 187.0f && y < 200.0f;
+}
+
+static void captive_close_probe_view(GameState *gs) {
+    if (!gs || gs->mode != STATE_HOLAMAP || !captive_probe_dungeon_overlay ||
+        captive_native_reveal.active) return;
+    bool keep_waypoint = captive_waypoint_session == captive_input_reset_generation &&
+        captive_waypoint_x >= 0 && captive_waypoint_y >= 0;
+    captive_probe_droid = captive_probe_slot = -1;
+    captive_probe_dragging = false;
+    captive_probe_dungeon_overlay = false;
+    gs->mode = STATE_GAME;
+    ++captive_input_reset_generation;
+    if (keep_waypoint) captive_waypoint_session = captive_input_reset_generation;
+    captive_reanchor_modal_clocks(SDL_GetTicks());
+}
+
 /* A probe map is still a live dungeon. Finish a consumed probe before
  * pausing its underlying dungeon on focus loss or app suspension. */
 static bool captive_prepare_focus_pause_view(GameState *gs) {
@@ -6640,8 +6661,22 @@ static bool captive_check_probe_overlay_world_close(const GameState *source) {
             synchronized = captive_saved_reveal_valid(probe);
         }
     }
+    /* The footer cannot close a reveal or discard a held probe. */
+    bool footer_ok = !captive_probe_return_at(probe, 100.0f, 190.0f);
+    CaptiveNavigationReveal footer_reveal = captive_native_reveal;
+    int footer_droid = captive_probe_droid;
+    captive_native_reveal.active = false;
+    captive_probe_droid = -1;
+    footer_ok = footer_ok && captive_probe_return_at(probe, 100.0f, 190.0f) &&
+        !captive_probe_return_at(probe, 69.0f, 190.0f) &&
+        !captive_probe_return_at(probe, 100.0f, 186.0f) &&
+        !captive_probe_return_at(probe, 250.0f, 190.0f);
+    captive_probe_droid = 0;
+    footer_ok = footer_ok && !captive_probe_return_at(probe, 100.0f, 190.0f);
+    captive_probe_droid = footer_droid;
+    captive_native_reveal = footer_reveal;
     captive_close_probe_overlay_after_world_change(probe);
-    bool ok = synchronized &&
+    bool ok = synchronized && footer_ok &&
         captive_holamap.navigation.x == saved_destination.navigation.x &&
         captive_holamap.navigation.y == saved_destination.navigation.y &&
         captive_capture_navigation_map(probe, &captive_holamap, &captured) &&
@@ -22889,16 +22924,14 @@ int main(int argc, char *argv[]) {
                              event.key.key == SDLK_ESCAPE;
                 close |= event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                          event.button.button == SDL_BUTTON_RIGHT;
+                if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                    event.button.button == SDL_BUTTON_LEFT) {
+                    float x, y;
+                    close |= window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y) &&
+                        captive_probe_return_at(&gs, x, y);
+                }
                 if (close) {
-                    bool keep_waypoint = captive_waypoint_session == captive_input_reset_generation &&
-                        captive_waypoint_x >= 0 && captive_waypoint_y >= 0;
-                    captive_probe_droid = captive_probe_slot = -1;
-                    captive_probe_dragging = false;
-                    captive_probe_dungeon_overlay = false;
-                    gs.mode = STATE_GAME;
-                    ++captive_input_reset_generation;
-                    if (keep_waypoint) captive_waypoint_session = captive_input_reset_generation;
-                    captive_reanchor_modal_clocks(SDL_GetTicks());
+                    captive_close_probe_view(&gs);
                     continue;
                 }
                 if (event.type == SDL_EVENT_KEY_DOWN) {
@@ -26455,7 +26488,7 @@ int main(int argc, char *argv[]) {
                 } else if (captive_probe_dungeon_overlay && !captive_native_reveal.active) {
                     draw_centered(framebuffer, CAPTIVE_ORIGINAL_WIDTH,
                                   CAPTIVE_ORIGINAL_HEIGHT, 190,
-                                  _("Esc: return to dungeon"), 0xFFFFFF44u, 1);
+                                  _("Tap/Esc: return to dungeon"), 0xFFFFFF44u, 1);
                 }
                 /* Native hit targets stay visible over the reference frame. */
                 break;

@@ -1,5 +1,10 @@
 # OpenCaptive — Completed work
 
+The dungeon probe map now accepts a tap on its return footer after the reveal
+finishes. Escape and right-click share the same return handling. The local
+flow checks the footer bounds and prevents closing during a reveal or while
+a probe is selected.
+
 A sealed walking position now guides the player toward a validated adjacent
 return passage. Tapping the hint turns the party and uses the normal passage
 command. The native carving check exercises adjacent direction detection.
