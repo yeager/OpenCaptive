@@ -135,6 +135,9 @@ static bool map_route(const GameState *gs, const bool *visible,
             if (pos != start && unexplored_neighbor && distance < best_distance) {
                 best_distance = distance;
                 goal = pos;
+                /* The queue is breadth-first. For the nearest-frontier mode
+                 * the first match already has the shortest known walk. */
+                if (frontier == 2u) break;
             }
         }
         if (passage) {

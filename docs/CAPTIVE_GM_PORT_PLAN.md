@@ -3735,3 +3735,9 @@ ticks. Changing the target, party position, visibility buffer or guide
 generation refreshes it immediately. Each displayed step is checked against
 the current map before it can be used. The obstacle fixture also switches
 targets within one tick to verify immediate refresh.
+
+### Nearest frontier search
+
+Nearest-frontier guidance stops its breadth-first search at the first
+reachable frontier. Target-directed exploration still searches the reachable
+area for a frontier near the destination.
