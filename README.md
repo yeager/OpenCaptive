@@ -419,6 +419,10 @@ direction to face for the interaction.
 When no passage or probe computer is known, the corresponding guide highlights
 a nearby reachable cell that can reveal more of the map. Follow the trail and
 the guide will switch to a verified target when one becomes visible.
+
+When the return clock is idle, the route guide first points to a visible,
+reachable passage whose transition passes the native path check. Face it and
+press Enter to start the transition. The guide then resumes return guidance.
 | F1–F4 | Open the corresponding droid panel in Captive |
 | F10 | Runtime options popup: display effects, overlays, and cheats |
 

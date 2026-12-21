@@ -2849,6 +2849,17 @@ static bool captive_map_verified_passage_route(const GameState *gs, const bool *
                                       captive_map_check_passage, &guide_bridge, first_direction);
 }
 
+/* An idle return clock cannot dispatch at the edge. Guide to a checked
+ * passage first when one is already visible and reachable. */
+static bool captive_map_return_prerequisite_route(const GameState *gs, const bool *visible,
+    bool route[MAP_HEIGHT][MAP_WIDTH], int *x, int *y, Direction *facing, int *first_direction) {
+    if (!gs || gs->captive_gm_cx != 0u || !gs->captive_route_index ||
+        gs->captive_runtime.return_clock.phase != 0u ||
+        gs->captive_runtime.special_counter || gs->captive_runtime.navigation_dirty)
+        return false;
+    return captive_map_verified_passage_route(gs, visible, route, x, y, facing, first_direction);
+}
+
 static bool captive_map_check_probe(const GameState *gs, uint16_t position, void *context) {
     const CaptiveDungeonBridge *bridge = context;
     if (!gs || !bridge || !bridge->initialized ||
@@ -9870,10 +9881,21 @@ static bool captive_check_native_carving(const GameState *gs,
                                 guide_x == (int)passage_x && guide_y == (int)passage_y &&
                                 guide_facing == probe->party_dir &&
                                 played->captive_runtime.return_clock.phase == 4u;
+                            if (ok && played->captive_route_index) {
+                                played->captive_runtime.return_clock = (CaptiveNavigationReturnClock){0};
+                                played->captive_runtime.special_counter = 0u;
+                                played->captive_runtime.navigation_dirty = 0u;
+                                ok = captive_map_return_prerequisite_route(played, visible, trail,
+                                    &guide_x, &guide_y, &guide_facing, NULL) &&
+                                    guide_x == (int)passage_x && guide_y == (int)passage_y;
+                                played->captive_runtime.return_clock.phase = 4u;
+                                ok = ok && !captive_map_return_prerequisite_route(played, visible, trail,
+                                    &guide_x, &guide_y, &guide_facing, NULL);
+                            }
                             captive_dungeon_bridge = entry_bridge;
                             if (ok) captive_replay_apply(played, NULL, NULL, NULL, &input);
                             captive_dungeon_bridge = saved_bridge;
-                            ok = played->captive_runtime.return_clock.phase == 1u &&
+                            ok = ok && played->captive_runtime.return_clock.phase == 1u &&
                                 played->captive_runtime.return_clock.countdown == 100u &&
                                 played->captive_runtime.return_position == probe->captive_runtime.return_position &&
                                 !played->captive_runtime.camera_preview;
@@ -26224,16 +26246,22 @@ int main(int argc, char *argv[]) {
                         static bool frontier_found;
                         static bool approach_found;
                         static bool waypoint_approach;
+                        static bool return_prerequisite;
                         static int first_direction = -1;
                         static int passage_x = -1, passage_y = -1;
                         static Direction passage_facing;
-                        unsigned refresh_ticks = captive_map_guide >= 2u || frontier_found ? 8u : 1u;
+                        unsigned refresh_ticks = captive_map_guide >= 2u || frontier_found ||
+                            (captive_map_guide == 1u && gs.captive_gm_cx == 0u &&
+                             gs.captive_runtime.return_clock.phase == 0u) ? 8u : 1u;
                         if (route_generation != captive_map_guide_generation ||
                             (uint32_t)(gs.tick - route_tick) >= refresh_ticks ||
                             route_x != gs.party_x || route_y != gs.party_y) {
                             passage_x = passage_y = -1;
                             first_direction = -1;
-                            route_found = waypoint
+                            return_prerequisite = !waypoint && captive_map_guide == 1u &&
+                                captive_map_return_prerequisite_route(&gs, visited, route,
+                                    &passage_x, &passage_y, &passage_facing, &first_direction);
+                            route_found = return_prerequisite ? true : waypoint
                                 ? captive_map_waypoint_route(&gs, visited, captive_waypoint_x,
                                     captive_waypoint_y, route, &first_direction)
                                 : captive_map_guide == 3u
@@ -26290,14 +26318,29 @@ int main(int argc, char *argv[]) {
                                 first_direction < 0 ? _("Waypoint reached. Click to clear.") :
                                 _(steps[first_direction]);
                         }
-                        if (captive_map_guide == 1u && route_found && first_direction >= 0) {
+                        if (return_prerequisite) {
+                            static const char *steps[] = {
+                                "Next: north. Start passage.", "Next: east. Start passage.",
+                                "Next: south. Start passage.", "Next: west. Start passage."
+                            };
+                            static const char *faces[] = {
+                                "Face north. Enter to start.", "Face east. Enter to start.",
+                                "Face south. Enter to start.", "Face west. Enter to start."
+                            };
+                            if (first_direction >= 0 && first_direction < 4)
+                                guide_text = _(steps[first_direction]);
+                            else if (passage_facing >= DIR_NORTH && passage_facing <= DIR_WEST)
+                                guide_text = gs.party_dir == passage_facing
+                                    ? _("Enter to start passage.") : _(faces[passage_facing]);
+                        }
+                        if (!return_prerequisite && captive_map_guide == 1u && route_found && first_direction >= 0) {
                             static const char *steps[] = {
                                 "Next: north. R: passage.", "Next: east. R: passage.",
                                 "Next: south. R: passage.", "Next: west. R: passage."
                             };
                             guide_text = _(steps[first_direction]);
                         }
-                        if (!waypoint && captive_map_guide == 1u && route_found &&
+                        if (!waypoint && !return_prerequisite && captive_map_guide == 1u && route_found &&
                             first_direction < 0 && !frontier_found && !approach_found) {
                             const char *arrival = captive_map_arrival_hint(&gs);
                             if (arrival) guide_text = arrival;
