@@ -2951,7 +2951,9 @@ static const char *captive_waypoint_step_hint(const GameState *gs, int direction
 }
 
 /* Keep the selected route useful while the first-person view is open. */
-static const char *captive_waypoint_hint(const GameState *gs, const bool *visible) {
+static const char *captive_waypoint_hint_step(const GameState *gs, const bool *visible,
+                                              int *step_direction) {
+    if (step_direction) *step_direction = -1;
     if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
         gs->mode != STATE_GAME || gs->paused || gs->map_overlay ||
         captive_waypoint_session != captive_input_reset_generation ||
@@ -2992,13 +2994,34 @@ static const char *captive_waypoint_hint(const GameState *gs, const bool *visibl
     static const char *faces[] = {"Face north. Enter to start.", "Face east. Enter to start.",
                                   "Face south. Enter to start.", "Face west. Enter to start."};
     if (!cache.found) return _("Waypoint blocked. Open map.");
-    if (cache.direction >= 0 && cache.direction < 4)
+    if (cache.direction >= 0 && cache.direction < 4) {
+        if (step_direction && captive_map_step(gs, cache.direction) == CAPTIVE_MAP_STEP_WALK)
+            *step_direction = cache.direction;
         return captive_waypoint_step_hint(gs, cache.direction);
+    }
     if (cache.passage && cache.facing >= DIR_NORTH && cache.facing <= DIR_WEST)
         return gs->party_dir == cache.facing ? _("Enter to start passage.") : _(faces[cache.facing]);
     if (cache.probe && cache.facing >= DIR_NORTH && cache.facing <= DIR_WEST)
         return gs->party_dir == cache.facing ? _("Enter to use probe.") : _(faces[cache.facing]);
     return _("Waypoint reached or occupied. Open map.");
+}
+
+static const char *captive_waypoint_hint(const GameState *gs, const bool *visible) {
+    return captive_waypoint_hint_step(gs, visible, NULL);
+}
+
+/* A click on a displayed walking hint sends the ordinary relative movement
+ * input. Doors and irises retain their separate interaction controls. */
+static SDL_Keycode captive_waypoint_click_key(const GameState *gs, const bool *visible,
+                                               float x, float y) {
+    if (!gs || x < 32.0f || x >= 176.0f || y < 180.0f || y >= 198.0f ||
+        captive_sleeping || SDL_GetTicks() < captive_save_notice_until ||
+        captive_floor_item_hint(gs) || captive_movement_hint(gs)) return SDLK_UNKNOWN;
+    int direction = -1;
+    if (!captive_waypoint_hint_step(gs, visible, &direction) || direction < 0 ||
+        gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST) return SDLK_UNKNOWN;
+    static const SDL_Keycode keys[] = {SDLK_W, SDLK_E, SDLK_S, SDLK_Q};
+    return keys[(direction + 4 - (int)gs->party_dir) % 4];
 }
 
 /* An idle return clock cannot dispatch at the edge. Guide to a checked
@@ -22408,6 +22431,37 @@ int main(int argc, char *argv[]) {
                 printf("Native menu-to-dungeon flow check passed: route, orbit, "
                        "LAND, iris clicks, passage, pause and defeat recovery; "
                        "returned to (%d,%d)\n", gs.party_x, gs.party_y);
+                static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+                captive_save_notice_until = 0u;
+                gs.move_cooldown = 0u;
+                bool selected = false;
+                for (unsigned d = 0u; d < 4u && !selected; ++d) {
+                    if (captive_map_step(&gs, (int)d) != CAPTIVE_MAP_STEP_WALK) continue;
+                    int x = gs.party_x + dx[d], y = gs.party_y + dy[d];
+                    captive_waypoint_x = x;
+                    captive_waypoint_y = y;
+                    captive_waypoint_session = captive_input_reset_generation;
+                    ++captive_map_guide_generation;
+                    selected = captive_waypoint_click_key(&gs,
+                        custom.reveal_map ? NULL : automap_state.visited, 100.0f, 190.0f) != SDLK_UNKNOWN;
+                    if (selected) {
+                        captive_flow_pause_x = x;
+                        captive_flow_pause_y = y;
+                    }
+                }
+                if (!selected || !captive_flow_push_canvas_click(&renderer, 100.0f, 190.0f)) {
+                    fprintf(stderr, "Native waypoint click fixture unavailable\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_flow_check_stage = 605u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 605u && gs.mode == STATE_GAME) {
+                if (gs.party_x != captive_flow_pause_x || gs.party_y != captive_flow_pause_y ||
+                    captive_waypoint_x != -1) {
+                    fprintf(stderr, "Native waypoint click did not move to the target\n");
+                    running = false; exit_status = 1; break;
+                }
+                printf("Native waypoint click verified\n");
                 running = false;
                 exit_status = 0;
                 break;
@@ -24024,6 +24078,23 @@ int main(int argc, char *argv[]) {
                                 (int)canvas_x, (int)canvas_y, &map_x, &map_y)) {
                             captive_select_map_waypoint(&gs, &automap_state, custom.reveal_map,
                                                         map_x, map_y);
+                        } else if (window_to_canvas(&renderer, event.button.x, event.button.y,
+                                             &canvas_x, &canvas_y) &&
+                            !gs.map_overlay && !runtime_popup.open && !captive_disk_dialog.open &&
+                            captive_waypoint_click_key(&gs,
+                                custom.reveal_map ? NULL : automap_state.visited,
+                                canvas_x, canvas_y) != SDLK_UNKNOWN) {
+                            SDL_Event control = {0};
+                            control.type = SDL_EVENT_KEY_DOWN;
+                            control.key.key = captive_waypoint_click_key(&gs,
+                                custom.reveal_map ? NULL : automap_state.visited,
+                                canvas_x, canvas_y);
+                            if (custom.replay_record) {
+                                uint8_t action;
+                                if (captive_replay_encode_key(control.key.key, &action))
+                                    replay_record_input(&replay, gs.tick, action, 0u);
+                            }
+                            game_handle_input(&gs, &control, &automap_state);
                         } else if (window_to_canvas(&renderer, event.button.x, event.button.y,
                                              &canvas_x, &canvas_y) &&
                             captive_floor_item_hint_at(&gs, canvas_x, canvas_y)) {
@@ -27300,10 +27371,17 @@ int main(int argc, char *argv[]) {
             const char *hint = captive_sleeping ? _("Sleeping. Click or press a key to wake.") :
                 captive_floor_item_hint(&gs);
             if (!hint) hint = captive_movement_hint(&gs);
-            if (!hint) hint = captive_waypoint_hint(&gs, custom.reveal_map ? NULL : automap_state.visited);
+            int step_direction = -1;
+            if (!hint) hint = captive_waypoint_hint_step(&gs,
+                custom.reveal_map ? NULL : automap_state.visited, &step_direction);
             if (!hint) hint = captive_passage_hint_impl(&gs, &creatures, true);
             if (!hint) hint = captive_native_guide_hint(&gs, custom.reveal_map ? NULL : automap_state.visited);
-            if (hint)
+            if (hint && step_direction >= 0) {
+                char clickable[160];
+                snprintf(clickable, sizeof(clickable), "%s %s", hint, _("Click to step."));
+                captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
+                                            clickable, 0xFFFFFF44u);
+            } else if (hint)
                 captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
                                             hint, 0xFFFFFF44u);
         }
