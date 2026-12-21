@@ -3966,6 +3966,9 @@ static bool captive_load_game(GameState *gs, CreatureList *actors,
         *gs = *loaded;
         *actors = *loaded_actors;
         *level_puzzles = *loaded_puzzles;
+        /* A loaded map can share the previous position and tick while
+         * having different passages or visibility. Recompute the guide. */
+        ++captive_map_guide_generation;
     }
     free(loaded);
     free(loaded_actors);
@@ -8033,8 +8036,10 @@ static bool captive_flight_save_check(const GameState *gs,
             GameState *before = malloc(sizeof(*before));
             CreatureList *before_actors = malloc(sizeof(*before_actors));
             PuzzleList *before_puzzles = malloc(sizeof(*before_puzzles));
+            unsigned initial_guide_generation = captive_map_guide_generation;
             ok = before && before_actors && before_puzzles &&
-                captive_load_game(loaded, loaded_actors, loaded_puzzles, path);
+                captive_load_game(loaded, loaded_actors, loaded_puzzles, path) &&
+                captive_map_guide_generation == initial_guide_generation + 1u;
             if (ok) {
                 *before = *loaded;
                 *snapshot = *loaded;
@@ -8047,7 +8052,9 @@ static bool captive_flight_save_check(const GameState *gs,
                 if (ok) {
                     *before_actors = *loaded_actors;
                     *before_puzzles = *loaded_puzzles;
+                    unsigned guide_generation = captive_map_guide_generation;
                     ok = !captive_load_game(loaded, loaded_actors, loaded_puzzles, path) &&
+                        captive_map_guide_generation == guide_generation &&
                         memcmp(before, loaded, sizeof(*before)) == 0 &&
                         memcmp(before_actors, loaded_actors, sizeof(*before_actors)) == 0 &&
                         memcmp(before_puzzles, loaded_puzzles, sizeof(*before_puzzles)) == 0;
