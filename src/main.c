@@ -6217,7 +6217,19 @@ static void captive_drop_selected_probe(GameState *gs, int x, int y) {
  * is authenticated for the new seed. Saves use this same synchronized map. */
 static bool captive_sync_probe_map_seed(const GameState *gs) {
     if (!gs || !captive_holamap.navigation_points_valid) return false;
-    if (gs->mission_seed == captive_holamap.seed) return true;
+    if (gs->mission_seed == captive_holamap.seed) {
+        /* The return dispatcher may have advanced the live map already.
+         * The reveal destination still belongs to the previous seed. */
+        if (captive_native_reveal.active &&
+            captive_reveal_destination.seed != gs->mission_seed) {
+            if (!gs->captive_navigation_snapshot.valid ||
+                !captive_reveal_destination.navigation_points_valid ||
+                !captive_navigation_points_same_layout(&captive_holamap.navigation_points,
+                    &captive_reveal_destination.navigation_points)) return false;
+            captive_reveal_destination.seed = gs->mission_seed;
+        }
+        return true;
+    }
     if (!gs->captive_navigation_snapshot.valid || gs->mission_seed > UINT16_MAX)
         return false;
     Holamap current = captive_holamap;
@@ -6278,6 +6290,7 @@ static void captive_native_skip_reveal(GameState *gs) {
  * while the reveal is being shown. Finish the presentation before closing. */
 static void captive_close_probe_overlay_after_world_change(GameState *gs) {
     if (!captive_probe_dungeon_overlay) return;
+    (void)captive_sync_probe_map_seed(gs);
     captive_native_skip_reveal(gs);
     captive_probe_dungeon_overlay = false;
     captive_probe_droid = captive_probe_slot = -1;
@@ -6318,7 +6331,14 @@ static bool captive_check_probe_overlay_world_close(const GameState *source) {
     probe->mission_seed = (uint16_t)(source->mission_seed + 1u);
     captive_holamap.navigation_points.metadata_a[0].flags ^= 2u;
     uint8_t route_flags = captive_holamap.navigation_points.metadata_a[0].flags;
-    bool synchronized = captive_sync_probe_map_seed(probe) &&
+    /* Also cover the ordering where the return dispatcher has already
+     * advanced the live map before the reveal is synchronized. */
+    captive_holamap.seed = probe->mission_seed;
+    bool dispatcher_synchronized = captive_sync_probe_map_seed(probe) &&
+        captive_reveal_destination.seed == probe->mission_seed;
+    captive_holamap.seed = saved_map.seed;
+    captive_reveal_destination = saved_destination;
+    bool synchronized = dispatcher_synchronized && captive_sync_probe_map_seed(probe) &&
         captive_holamap.seed == probe->mission_seed &&
         captive_reveal_destination.seed == probe->mission_seed &&
         captive_holamap.navigation.x == saved_map.navigation.x &&
@@ -25133,7 +25153,7 @@ int main(int argc, char *argv[]) {
                     break;
                 }
                 game_state_tick_move_cooldown(&gs);
-                if (captive_probe_dungeon_overlay && captive_native_reveal.active)
+                if (captive_probe_dungeon_overlay)
                     (void)captive_sync_probe_map_seed(&gs);
                 if (sleeping) {
                     if (step.has_special || step.has_motion)

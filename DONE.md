@@ -5678,3 +5678,8 @@ A probe reveal now synchronizes its map and pending destination when a
 dungeon tick advances the navigation seed. The retained point layout must
 match before synchronization. The flow check verifies the preserved view,
 destination and validity of the in-progress save after a seed advance.
+
+Probe-map synchronization also handles a return dispatcher that has already
+advanced the live map seed. The pending reveal follows the authenticated
+layout in that ordering. The dungeon overlay keeps its view synchronized
+even between reveals.
