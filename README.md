@@ -565,3 +565,7 @@ synthetic visited flag and verifies the generated map and runtime. With the
 route verifier’s isolated save directory it also checks save/load and resumed
 runtime continuity. This probe
 does not establish the full original revisit sequence.
+
+Starting a new Captive game protects existing save slots from an accidental
+first quicksave in each slot. Confirm replacement in the save dialog when
+prompted. Subsequent quicksaves to that slot use the normal shortcut.

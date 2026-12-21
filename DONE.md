@@ -5683,3 +5683,7 @@ Probe-map synchronization also handles a return dispatcher that has already
 advanced the live map seed. The pending reveal follows the authenticated
 layout in that ordering. The dungeon overlay keeps its view synchronized
 even between reveals.
+
+New-game quicksave protection now tracks successful saves per slot. Saving
+one slot leaves existing saves in other slots protected until explicitly
+confirmed. The SDL flow check exercises switching the protected slot.

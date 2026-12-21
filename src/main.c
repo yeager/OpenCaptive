@@ -86,11 +86,18 @@
 static int quicksave_slot = -1;
 /* A new game must not silently overwrite an earlier session's save. */
 static bool captive_new_session_save_guard;
+/* Bit zero is the unnumbered save, bits one through ten are numbered slots. */
+static uint16_t captive_session_saved_slots;
+static uint16_t captive_save_slot_bit(int slot) {
+    return slot >= -1 && slot <= 9 ? (uint16_t)(1u << (slot + 1)) : 0u;
+}
 /* A dialog selection becomes the quick slot only after successful I/O. */
 static int captive_dialog_previous_slot = -2;
 
-static void captive_finish_dialog_io(bool success) {
-    if (success) captive_new_session_save_guard = false;
+static void captive_finish_dialog_io(bool success, bool saving) {
+    if (success && saving)
+        captive_session_saved_slots |= captive_save_slot_bit(quicksave_slot);
+    if (success && !saving) captive_new_session_save_guard = false;
     if (captive_dialog_previous_slot == -2) return;
     if (!success) quicksave_slot = captive_dialog_previous_slot;
     captive_dialog_previous_slot = -2;
@@ -5820,6 +5827,7 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
  * loading a game. The map and any saved flight are restored separately. */
 static void captive_reset_session_presentation(void) {
     captive_new_session_save_guard = false;
+    captive_session_saved_slots = 0u;
     captive_new_landing_confirm_until = 0u;
     captive_orbit_departure_confirm_until = 0u;
     captive_orbit_retarget_confirm_until = 0u;
@@ -6001,7 +6009,7 @@ static void captive_navigation_quick_io(GameState *gs, CreatureList *creatures,
           captive_save_navigation(gs, creatures, puzzles, path)
         : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
           captive_load_game(gs, creatures, puzzles, path);
-    captive_finish_dialog_io(ok);
+    captive_finish_dialog_io(ok, saving);
     if (ok && !saving)
         restore_loaded_game_presentation(gs, creatures, puzzles, automap);
     if (ok && !saving) captive_show_loaded_notice(gs);
@@ -6015,7 +6023,7 @@ static void captive_probe_overlay_disk_io(GameState *gs, CreatureList *actors,
     PuzzleList *level_puzzles, Automap *automap, bool saving,
     const TextureAtlas *atlas, const uint32_t *hud, CaptiveRenderMode render_mode) {
     if (!gs || gs->mode != STATE_HOLAMAP || !captive_probe_dungeon_overlay) {
-        captive_finish_dialog_io(false);
+        captive_finish_dialog_io(false, false);
         return;
     }
     static uint32_t thumbnail[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
@@ -6041,7 +6049,7 @@ static void captive_probe_overlay_disk_io(GameState *gs, CreatureList *actors,
           captive_save_dungeon_reveal(gs, actors, level_puzzles, path, thumbnail)
         : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
           captive_load_game(gs, actors, level_puzzles, path);
-    captive_finish_dialog_io(ok);
+    captive_finish_dialog_io(ok, saving);
     if (ok && !saving) {
         captive_probe_dungeon_overlay = false;
         captive_probe_droid = captive_probe_slot = -1;
@@ -14942,7 +14950,9 @@ static bool captive_disk_slot_exists(int slot) {
 }
 
 static bool captive_quicksave_needs_confirmation(void) {
-    return captive_new_session_save_guard && captive_disk_slot_exists(quicksave_slot);
+    uint16_t bit = captive_save_slot_bit(quicksave_slot);
+    return captive_new_session_save_guard && bit &&
+        !(captive_session_saved_slots & bit) && captive_disk_slot_exists(quicksave_slot);
 }
 
 static void captive_disk_select_slot(int slot) {
@@ -16304,12 +16314,12 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             gs->captive_waypoint_x = old_x;
             gs->captive_waypoint_y = old_y;
             if (!saved) {
-                captive_finish_dialog_io(false);
+                captive_finish_dialog_io(false, false);
                 fprintf(stderr, "Could not write Captive save\n");
                 captive_show_notice(_("Could not save game"), 0xFFFF4444);
                 return;
             }
-            captive_finish_dialog_io(true);
+            captive_finish_dialog_io(true, true);
             captive_show_notice(_("Game saved"), 0xFFFFFF44);
             if (custom_feat_ptr && custom_feat_ptr->cross_save) {
                 if (numbered)
@@ -16338,7 +16348,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 snprintf(leaf, sizeof(leaf), "opencaptive.sav");
             bool loaded = save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
                 captive_load_game(gs, &creatures, &puzzles, path);
-            captive_finish_dialog_io(loaded);
+            captive_finish_dialog_io(loaded, false);
             if (!loaded) {
                 fprintf(stderr, "Could not load Captive save\n");
                 captive_show_notice(_("Could not load game"), 0xFFFF4444);
@@ -18743,6 +18753,7 @@ int main(int argc, char *argv[]) {
                        captive_flow_check_stage == 33u &&
                        gs.mode == STATE_HOLAMAP) {
                 captive_new_session_save_guard = true;
+                captive_session_saved_slots = 0u;
                 const SDL_Keycode keys[] = {SDLK_F5};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 341u;
@@ -18765,9 +18776,26 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Cancelled save cleared new-session protection\n");
                     running = false; exit_status = 1; break;
                 }
-                captive_finish_dialog_io(true);
-                if (captive_quicksave_needs_confirmation()) {
-                    fprintf(stderr, "Successful save did not clear protection\n");
+                /* A save in another slot must not authorize this one. */
+                int other_slot = quicksave_slot == -1 ? 0 : -1;
+                captive_session_saved_slots |= captive_save_slot_bit(other_slot);
+                if (!captive_quicksave_needs_confirmation()) {
+                    fprintf(stderr, "Saving another slot removed protection\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_session_saved_slots = 0u;
+                captive_finish_dialog_io(true, true);
+                if (captive_quicksave_needs_confirmation() ||
+                    !captive_new_session_save_guard ||
+                    !(captive_session_saved_slots & captive_save_slot_bit(quicksave_slot))) {
+                    fprintf(stderr, "Successful save did not clear protection for its slot\n");
+                    running = false; exit_status = 1; break;
+                }
+                /* Saving one slot must not authorize overwriting another. */
+                int saved_slot = quicksave_slot;
+                uint16_t other_bit = captive_save_slot_bit(saved_slot == -1 ? 0 : -1);
+                if (!other_bit || (captive_session_saved_slots & other_bit)) {
+                    fprintf(stderr, "New-session slot protection leaked\n");
                     running = false; exit_status = 1; break;
                 }
                 captive_flow_check_stage = 343u;
@@ -22642,7 +22670,7 @@ int main(int argc, char *argv[]) {
                     char path[SAVE_DIRECTORY_MAX + 64];
                     bool recovered = captive_disk_selected_path(path, sizeof(path)) &&
                         captive_load_map_recovery(&gs, &creatures, &puzzles, path);
-                    captive_finish_dialog_io(recovered);
+                    captive_finish_dialog_io(recovered, false);
                     if (recovered) {
                         restore_loaded_game_presentation(&gs, &creatures, &puzzles, &automap_state);
                         captive_show_notice(_("Saved map loaded. Dungeon progress discarded."), 0xFFFFFF44);
@@ -24284,7 +24312,7 @@ int main(int argc, char *argv[]) {
                               captive_save_navigation(&gs, &creatures, &puzzles, path)
                             : save_path_for_read(app_save_directory, leaf, path, sizeof(path)) &&
                               captive_load_game(&gs, &creatures, &puzzles, path);
-                        captive_finish_dialog_io(ok);
+                        captive_finish_dialog_io(ok, saving);
                         if (ok && !saving) {
                             restore_loaded_game_presentation(&gs, &creatures, &puzzles, &automap_state);
                         }
