@@ -2297,6 +2297,9 @@ static bool captive_can_recover_landing(const GameState *gs);
 static bool captive_pause_can_leave_dungeon(const GameState *gs);
 static const char *captive_blocked_passage_notice(const GameState *gs);
 static bool captive_native_landing_has_exit(GameState *gs, const CreatureList *actors);
+static bool captive_prepare_carving_bridge(const GameState *gs, CaptiveDungeonBridge *bridge);
+static bool captive_native_carving_position_valid(const GameState *gs,
+    const CaptiveDungeonBridge *bridge, uint16_t position);
 
 /* Movement queries use one level and the fields below. The hint is drawn on
  * the main thread every frame, so retain a scratch state and copy only the
@@ -2338,6 +2341,7 @@ static bool captive_return_component_unreachable(const GameState *gs, bool *inac
     int queue[MAP_WIDTH * MAP_HEIGHT], count = 1;
     bool visited[MAP_WIDTH * MAP_HEIGHT] = {false};
     bool linked_landing[MAP_WIDTH * MAP_HEIGHT] = {false};
+    uint8_t checked_command[MAP_WIDTH * MAP_HEIGHT] = {0};
     queue[0] = gs->party_y * MAP_WIDTH + gs->party_x;
     visited[queue[0]] = true;
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
@@ -2366,10 +2370,21 @@ static bool captive_return_component_unreachable(const GameState *gs, bool *inac
         for (unsigned d = 0; d < 4u; ++d) {
             int x = probe->party_x + dx[d], y = probe->party_y + dy[d];
             if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT) continue;
-            /* The return clock can only be started beside a 28h/29h cell.
-             * Count even a blocked cell, since the command selects it by facing. */
-            if ((probe->levels[0].cells[y][x].captive_code & 0x7eu) == 0x28u)
-                command = true;
+            /* A command cell can be blocked for movement. Check the same
+             * transition path as the input handler before treating it as
+             * a way to activate an idle return clock. */
+            if (inactive_edge && !command && gs->captive_runtime.return_clock.phase == 0u &&
+                (probe->levels[0].cells[y][x].captive_code & 0x7eu) == 0x28u) {
+                static CaptiveDungeonBridge guide_bridge;
+                uint16_t position = (uint16_t)((y << 8u) | x);
+                unsigned index = (unsigned)y * MAP_WIDTH + (unsigned)x;
+                if (!checked_command[index]) {
+                    bool valid = captive_prepare_carving_bridge(gs, &guide_bridge) &&
+                        captive_native_carving_position_valid(gs, &guide_bridge, position);
+                    checked_command[index] = valid ? 2u : 1u;
+                }
+                command = checked_command[index] == 2u;
+            }
             if (edge && (command || gs->captive_runtime.return_clock.phase != 0u ||
                          gs->captive_runtime.navigation_dirty || gs->captive_runtime.special_counter))
                 return false;
@@ -5315,6 +5330,12 @@ static bool captive_check_return_component(const GameState *source) {
     ok = ok && !captive_return_component_cached(probe, &cache, &inactive) && inactive;
     ok = ok && !captive_return_component_unreachable(probe, &inactive) && inactive;
     probe->levels[0].cells[1][19].captive_code = 0x28u;
+    /* A visible command without its transition tables cannot activate
+     * the return clock. The recovery hint must remain available. */
+    size_t module_size = captive_runtime_module_size;
+    captive_runtime_module_size = 0u;
+    ok = ok && !captive_return_component_unreachable(probe, &inactive) && inactive;
+    captive_runtime_module_size = module_size;
     ok = ok && !captive_return_component_unreachable(probe, &inactive) && !inactive;
     /* A selected map cell guides without moving the party; selecting it again
      * clears the guide. */

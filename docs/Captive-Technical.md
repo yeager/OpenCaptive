@@ -4837,3 +4837,10 @@ discovered. It confirms the password, saves and reloads the result, follows
 the reserved point's flight, and initializes the selector-one dungeon.
 This fixture supplies the required marked count of ten. It does not establish
 that a full campaign naturally reaches that count.
+
+### Return guidance and transition validation
+
+The idle-return hint counts a reachable passage command only when its
+transition path passes the same validation used by the input handler.
+A command without available transition tables leaves the pause recovery
+hint active. The native component check covers both cases.
