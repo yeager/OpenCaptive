@@ -1,5 +1,9 @@
 # OpenCaptive — Completed work
 
+Rejected LAND requests in native orbit now explain whether to find the
+landing point, find the selected route, or return to the map. The route
+check verifies that an inconsistent orbit remains unchanged after rejection.
+
 The local flow verifier now saves a chained departure through the native
 navigation save path, checks the restored discovery and route flags, and
 compares the next flight tick before re-landing.

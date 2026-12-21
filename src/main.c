@@ -7366,8 +7366,19 @@ static bool captive_native_request_land(GameState *gs, Automap *automap_state,
                                         CreatureList *creatures, PuzzleList *puzzles) {
     uint16_t index;
     CaptiveNavigationGmHandoff handoff;
-    if (captive_native_landing_status(gs, &index, &handoff) != CAPTIVE_LAND_READY) {
+    CaptiveLandingStatus status = captive_native_landing_status(gs, &index, &handoff);
+    if (status != CAPTIVE_LAND_READY) {
         captive_new_landing_confirm_until = 0u;
+        /* Keyboard LAND uses the same selection gate as the status line.
+         * Explain a rejected request without changing the flight or cursor. */
+        if (gs && gs->mode == STATE_ORBIT && !captive_live_session_active) {
+            const char *message = status == CAPTIVE_LAND_RESERVED_LOCKED
+                ? _("Special destination locked.")
+                : status == CAPTIVE_LAND_SELECT_POINT ? _("Press L to find the landing point.")
+                : status == CAPTIVE_LAND_OTHER_ROUTE ? _("Press L to find the selected route.")
+                : _("Landing data unavailable. Return to the map to retry.");
+            captive_show_notice(message, 0xFFFFFF44);
+        }
         return false;
     }
     /* LAND replaces a retained dungeon. Require a second deliberate action
@@ -13871,6 +13882,11 @@ static bool captive_native_additional_route_check(
         gs->captive_ship_x_16_16 ^= 1u;
         bool rejected = captive_native_landing_status(gs, &selected_index, &selected_handoff) ==
             CAPTIVE_LAND_UNAVAILABLE;
+        /* A rejected LAND must leave the orbit intact and explain the failure. */
+        uint32_t rejected_x = gs->captive_ship_x_16_16;
+        rejected = rejected && !captive_native_request_land(gs, NULL, NULL, NULL) &&
+            gs->mode == STATE_ORBIT && gs->captive_ship_x_16_16 == rejected_x &&
+            strcmp(captive_save_notice, _("Landing data unavailable. Return to the map to retry.")) == 0;
         gs->captive_ship_x_16_16 = ship_x;
         captive_native_flight.point_x ^= 1;
         rejected = rejected && captive_native_landing_status(gs, &selected_index, &selected_handoff) ==
