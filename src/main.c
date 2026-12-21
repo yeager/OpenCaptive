@@ -10642,7 +10642,8 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
             static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
             bool available = false;
             unsigned ticks = 0u;
-            while (!available && ticks < 256u &&
+            unsigned wait_limit = captive_audit_wait_limit("OPEN_CAPTIVE_SEALED_WAIT_TICKS", 4096u);
+            while (!available && ticks < wait_limit &&
                    captive_replay_setup_wait(waited, bridge, moving, 1u)) {
                 ++ticks;
                 for (unsigned d = 0u; d < 4u; ++d) {

@@ -3601,3 +3601,13 @@ across save/load, then selects the discovered surface, advances flight to orbit,
 and builds the next dungeon and its runtime schedule. The original live
 transition into the handler still needs
 verification across a complete campaign.
+
+### Waiting at a sealed interior start
+
+The interior walk audit now uses the same `--sealed-wait-ticks` budget as
+the setup audit. Each wait advances the native runtime on a disposable
+checkpoint before checking adjacent movement. The default budget is 4096
+ticks. For local seed 0, routes 68, 108 and 136 remained sealed throughout
+that window. Their initial positions were on the return edge, with no
+movable adjacent cell. This bounded observation does not establish that
+the original campaign can never leave those positions.
