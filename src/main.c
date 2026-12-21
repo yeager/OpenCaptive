@@ -5676,7 +5676,8 @@ static bool captive_native_advance_setup(GameState *gs, CreatureList *actors,
         /* Recovery belongs to the new map, including when a handoff happens
          * through Enter or a relocation instead of the movement handler. */
         captive_update_landing_recovery(gs, actors, captive_native_landing_orbit_available(gs));
-        if (gs->captive_gm_cx == 0u && !captive_native_landing_has_exit(gs, actors))
+        if (!captive_native_landing_has_exit(gs, actors) &&
+            captive_pause_can_leave_dungeon(gs))
             captive_show_notice(captive_blocked_passage_notice(gs), 0xFFFFFF44);
     }
     free(next);
@@ -7653,8 +7654,8 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     music_play_for_game(gs, MUSIC_BASE);
     captive_update_landing_recovery(gs, creatures, true);
     if (!has_exit)
-        captive_show_notice(captive_can_recover_landing(gs)
-            ? _("No passage available. Pause to recover.")
+        captive_show_notice(captive_pause_can_leave_dungeon(gs)
+            ? captive_blocked_passage_notice(gs)
             : _("No adjacent passage available."), 0xFFFFFF44);
     printf("Native LAND entered point %u at (%d,%d), facing south; %d GM entities loaded\n",
            (unsigned)landing_index, gs->party_x, gs->party_y, creatures->num_creatures);
@@ -10626,6 +10627,10 @@ static bool captive_route_check_save_roundtrip(
             restored->base_id == gs->base_id &&
             restored->party_x == gs->party_x && restored->party_y == gs->party_y &&
             restored->party_dir == gs->party_dir &&
+            restored->tick == gs->tick &&
+            restored->move_cooldown == gs->move_cooldown &&
+            restored->captive_move_fraction == gs->captive_move_fraction &&
+            restored->captive_runtime.tick_fraction == gs->captive_runtime.tick_fraction &&
             restored->captive_gm_ax == gs->captive_gm_ax &&
             restored->captive_gm_bx == gs->captive_gm_bx &&
             restored->captive_gm_cx == gs->captive_gm_cx &&
