@@ -5751,3 +5751,9 @@ both outcomes and verifies that unrelated waypoints are preserved.
 
 Dungeon waypoint hints now report a blocked next step when the live movement
 check rejects it. The boundary check covers walkable, door and blocked cells.
+
+The native orbit status controls now accept mouse clicks for finding and
+browsing destinations. Selecting another route offers an orbit departure
+with the existing confirmation when a dungeon would be discarded. The
+chained route check covers departure confirmation and the transit restart
+check exercises the find and browse controls.

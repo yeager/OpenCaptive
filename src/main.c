@@ -4386,6 +4386,11 @@ static void captive_cancel_orbit_departure_on_event(const OpenCaptiveRenderer *r
             CaptiveNavigationAction action;
             same = captive_navigation_mouse_action(renderer, &event->button, &action) &&
                 action == CAPTIVE_NAV_ACTION_ORBIT;
+            float x, y;
+            if (event->button.button == SDL_BUTTON_LEFT &&
+                window_to_canvas(renderer, event->button.x, event->button.y, &x, &y) &&
+                x >= 32 && x < 176 && y >= 188 && y < CAPTIVE_ORIGINAL_HEIGHT)
+                same = true;
         }
         if (!same && (event->type == SDL_EVENT_KEY_DOWN ||
             event->type == SDL_EVENT_MOUSE_BUTTON_DOWN || event->type == SDL_EVENT_MOUSE_WHEEL ||
@@ -7162,23 +7167,45 @@ static void captive_draw_orbit_resume_button(uint32_t *fb, const GameState *gs) 
                      188, 146, _("R: RESUME DUNGEON"), 0xffffff44u, 1);
 }
 
-/* The native orbit status line is also a mouse control. It performs the
- * same focus or LAND action as the corresponding keyboard shortcut. */
-static bool captive_native_orbit_status_click(const OpenCaptiveRenderer *renderer,
-    const SDL_MouseButtonEvent *button, GameState *gs, Automap *automap_state,
-    CreatureList *creatures, PuzzleList *puzzles) {
-    float x, y;
-    if (!button || button->button != SDL_BUTTON_LEFT || captive_live_session_active ||
-        !window_to_canvas(renderer, button->x, button->y, &x, &y))
-        return false;
+/* Orbit navigation is shared by the keyboard and the visible controls. */
+static void captive_native_orbit_browse(bool reverse) {
+    uint16_t current = 0u, next;
+    (void)holamap_route_point_under_cursor(&captive_holamap, &current);
+    if (!holamap_focus_next_route(&captive_holamap, current, reverse, &next))
+        captive_show_notice(_("No discovered landing point available"), 0xFFFFFF44);
+}
+
+static void captive_native_orbit_find(void) {
+    if (!holamap_focus_landing_route(&captive_holamap, captive_native_flight.route_index))
+        captive_show_notice(_("Landing point cannot be focused"), 0xFFFFAA44);
+}
+
+/* The native orbit status line is also a mouse control. */
+static bool captive_native_orbit_status_action(float x, float y, GameState *gs,
+    Automap *automap_state, CreatureList *creatures, PuzzleList *puzzles) {
+    if (captive_live_session_active) return false;
     if (captive_orbit_resume_button_at(gs, x, y)) {
         if (captive_resume_retained_dungeon(gs, automap_state, creatures))
             captive_show_notice(_("Returned to the retained dungeon."), 0xFFFFFF44);
         else captive_show_notice(_("Unable to resume the retained dungeon."), 0xFFFF4444);
         return true;
     }
+    if (gs && gs->mode == STATE_ORBIT && captive_orbit_arrived &&
+        x >= 183 && x < 320 && y >= 159 && y < 172) {
+        if (x < 230) captive_native_orbit_find();
+        else captive_native_orbit_browse(false);
+        return true;
+    }
     if (x < 32.0f || x >= 176.0f || y < 188.0f || y >= CAPTIVE_ORIGINAL_HEIGHT)
         return false;
+    uint16_t route;
+    if (gs && gs->mode == STATE_ORBIT && captive_orbit_arrived &&
+        holamap_route_point_under_cursor(&captive_holamap, &route) &&
+        route != captive_native_flight.route_index) {
+        if (!captive_native_retarget_orbit(gs))
+            captive_show_notice(_("Select another destination first."), 0xFFFFFF44);
+        return true;
+    }
     uint16_t index;
     CaptiveNavigationGmHandoff handoff;
     CaptiveLandingStatus status = captive_native_landing_status(gs, &index, &handoff);
@@ -7194,6 +7221,15 @@ static bool captive_native_orbit_status_click(const OpenCaptiveRenderer *rendere
         return true;
     }
     return false;
+}
+
+static bool captive_native_orbit_status_click(const OpenCaptiveRenderer *renderer,
+    const SDL_MouseButtonEvent *button, GameState *gs, Automap *automap_state,
+    CreatureList *creatures, PuzzleList *puzzles) {
+    float x, y;
+    return button && button->button == SDL_BUTTON_LEFT &&
+        window_to_canvas(renderer, button->x, button->y, &x, &y) &&
+        captive_native_orbit_status_action(x, y, gs, automap_state, creatures, puzzles);
 }
 
 /* Explore static terrain using the same movement and door-side gates as
@@ -13696,7 +13732,8 @@ static bool captive_native_additional_route_check(
                     holamap_focus_landing_route(&captive_holamap, 1u);
                 if (ok) {
                     captive_orbit_retarget_confirm_until = 0u;
-                    ok = captive_native_retarget_orbit(abandoned) &&
+                    ok = captive_native_orbit_status_action(104.0f, 193.0f, abandoned,
+                        &relanded_map, &relanded_actors, &relanded_puzzles) &&
                         abandoned->mode == STATE_ORBIT && abandoned->num_levels == 1 &&
                         captive_orbit_retarget_confirm_until != 0u;
                     SDL_Event interrupt = {0};
@@ -13704,11 +13741,13 @@ static bool captive_native_additional_route_check(
                     interrupt.key.key = SDLK_F5;
                     captive_cancel_orbit_departure_on_event(NULL, &interrupt);
                     ok = ok && !captive_orbit_retarget_confirm_until &&
-                        captive_native_retarget_orbit(abandoned) &&
+                        captive_native_orbit_status_action(104.0f, 193.0f, abandoned,
+                            &relanded_map, &relanded_actors, &relanded_puzzles) &&
                         abandoned->mode == STATE_ORBIT && abandoned->num_levels == 1;
                 }
                 ok = ok &&
-                    captive_native_retarget_orbit(abandoned) &&
+                    captive_native_orbit_status_action(104.0f, 193.0f, abandoned,
+                        &relanded_map, &relanded_actors, &relanded_puzzles) &&
                     abandoned->mode == STATE_SPACE_FLIGHT &&
                     abandoned->num_levels == 0 &&
                     !abandoned->captive_runtime_active &&
@@ -18604,6 +18643,33 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                Holamap before_browse = captive_holamap;
+                SDL_Event browse_click, find_click;
+                Holamap expected_browse = before_browse;
+                uint16_t current = 0u, expected = UINT16_MAX;
+                uint16_t browsed = UINT16_MAX, found = UINT16_MAX;
+                (void)holamap_route_point_under_cursor(&expected_browse, &current);
+                bool expected_ok = holamap_focus_next_route(&expected_browse, current, false, &expected);
+                bool clicked_browse = captive_flow_canvas_button_event(&renderer, 275.0f, 165.0f,
+                        SDL_BUTTON_LEFT, &browse_click) &&
+                    captive_native_orbit_status_click(&renderer, &browse_click.button,
+                        &gs, NULL, &creatures, &puzzles);
+                bool has_browsed = holamap_landing_target_under_cursor(&captive_holamap, &browsed);
+                bool clicked_find = captive_flow_canvas_button_event(&renderer, 205.0f, 165.0f,
+                        SDL_BUTTON_LEFT, &find_click) &&
+                    captive_native_orbit_status_click(&renderer, &find_click.button,
+                        &gs, NULL, &creatures, &puzzles);
+                bool has_found = holamap_landing_target_under_cursor(&captive_holamap, &found);
+                bool browse_ok = expected_ok && clicked_browse && has_browsed && browsed == expected &&
+                    clicked_find && has_found && found == index;
+                captive_holamap = before_browse;
+                if (!browse_ok) {
+                    fprintf(stderr, "Native orbit browse and find click failed "
+                        "(browse=%d/%d/%u find=%d/%d/%u expected=%u)\n",
+                        clicked_browse, has_browsed, browsed, clicked_find, has_found, found, index);
+                    running = false; exit_status = 1; break;
+                }
+                printf("Native orbit browse and find clicks verified\n");
                 /* Force staging failure and verify the status click is
                  * consumed without changing the orbit state. */
                 SDL_Event failed_click;
@@ -25354,23 +25420,11 @@ int main(int argc, char *argv[]) {
                                 break;
                             case SDLK_L:
                                 if (!event.key.repeat && !captive_live_session_active &&
-                                    captive_orbit_arrived) {
-                                    if (!holamap_focus_landing_route(&captive_holamap,
-                                            captive_native_flight.route_index))
-                                        captive_show_notice(
-                                            _("Landing point cannot be focused"), 0xFFFFAA44);
-                                }
+                                    captive_orbit_arrived) captive_native_orbit_find();
                                 break;
                             case SDLK_TAB:
-                                if (!captive_live_session_active && !event.key.repeat) {
-                                    uint16_t current = 0u, next;
-                                    (void)holamap_landing_target_under_cursor(
-                                        &captive_holamap, &current);
-                                    if (!holamap_focus_next_route(&captive_holamap, current,
-                                            (event.key.mod & SDL_KMOD_SHIFT) != 0, &next))
-                                        captive_show_notice(_("No discovered landing point available"),
-                                                            0xFFFFFF44);
-                                }
+                                if (!captive_live_session_active && !event.key.repeat)
+                                    captive_native_orbit_browse((event.key.mod & SDL_KMOD_SHIFT) != 0);
                                 break;
                             case SDLK_O: case SDLK_KP_7:
                                 if (!event.key.repeat && !captive_live_session_active &&
@@ -27052,6 +27106,14 @@ int main(int argc, char *argv[]) {
                         status == CAPTIVE_LAND_SELECT_POINT ? _("L: FIND LANDING POINT") :
                         status == CAPTIVE_LAND_OTHER_ROUTE ? _("L: FIND SELECTED ROUTE") :
                         _("Landing data unavailable");
+                    uint16_t selected_route;
+                    if (captive_orbit_arrived &&
+                        holamap_route_point_under_cursor(&captive_holamap, &selected_route) &&
+                        selected_route != captive_native_flight.route_index)
+                        label = captive_orbit_retarget_confirm_until &&
+                            SDL_GetTicks() < captive_orbit_retarget_confirm_until &&
+                            captive_orbit_retarget_confirm_route == selected_route
+                            ? _("ORBIT again: discard dungeon") : _("ORBIT: selected route");
                     if (status == CAPTIVE_LAND_READY &&
                         captive_new_landing_confirmation_active(&gs, landing_index))
                         label = _("LAND again: replace dungeon");
