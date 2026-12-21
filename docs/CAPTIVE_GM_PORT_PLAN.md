@@ -3548,3 +3548,7 @@ current navigation seed and that its point layout can be regenerated from
 the saved layout seed. Live marker flags are preserved. A mismatched map is
 rejected before replacing the existing save. The orbit regression checks
 both a changed seed and a changed point coordinate.
+
+Reentry and navigation reset also validate the live layout before publishing
+the next state. The local regression corrupts a point and checks that the
+pending return remains unchanged when the transition is rejected.

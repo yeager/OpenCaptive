@@ -4631,8 +4631,12 @@ static bool captive_native_advance_setup(GameState *gs, CreatureList *actors,
 static bool captive_native_commit_reentry(GameState *gs, CreatureList *actors,
     PuzzleList *level_puzzles, Automap *map, const CaptiveNavigationPointSets *points,
     const CaptiveNavigationReturnState *state) {
+    CaptiveNavigationPointSnapshot snapshot;
     if (!gs || !actors || !level_puzzles || !points || !state ||
-        !captive_native_setup_route_valid(gs)) return false;
+        !captive_native_setup_route_valid(gs) ||
+        !captive_capture_navigation_map(gs, &captive_holamap, &snapshot) ||
+        !captive_navigation_points_same_layout(points, &captive_holamap.navigation_points))
+        return false;
     uint16_t phase, selector;
     if (!captive_navigation_gm_mode(state->phase, state->point_index, &phase, &selector) ||
         phase != 1u || selector != 2u) return false;
@@ -4668,8 +4672,7 @@ static bool captive_native_commit_reentry(GameState *gs, CreatureList *actors,
     }
     if (ready)
         ready = captive_navigation_points_capture(&next->captive_navigation_snapshot,
-            gs->captive_navigation_snapshot.valid ? gs->captive_navigation_snapshot.map_seed :
-                (uint16_t)gs->mission_seed, points) &&
+            snapshot.map_seed, points) &&
             combat_import_captive_native_groups(next, &next_actors, &skipped) == CAPTIVE_IMPORT_OK;
     if (ready) {
         *gs = *next;
@@ -4765,10 +4768,10 @@ static bool captive_native_dispatch_special(GameState *gs, CreatureList *actors,
     /* WAIT is also a committed dispatcher result. A wrapped counter can
      * reach it without advancing the seed or entering a new map. */
     if (boundary == CAPTIVE_RETURN_RESET || boundary == CAPTIVE_RETURN_WAIT) {
-        uint16_t map_seed = gs->captive_navigation_snapshot.valid
-            ? gs->captive_navigation_snapshot.map_seed : (uint16_t)gs->mission_seed;
         CaptiveNavigationPointSnapshot snapshot;
-        if (!captive_navigation_points_capture(&snapshot, map_seed, &points)) return false;
+        if (!captive_capture_navigation_map(gs, &captive_holamap, &snapshot) ||
+            !captive_navigation_points_same_layout(&points, &captive_holamap.navigation_points) ||
+            !captive_navigation_points_capture(&snapshot, snapshot.map_seed, &points)) return false;
         gs->captive_navigation_snapshot = snapshot;
         gs->captive_runtime.return_context = state.context;
         gs->captive_runtime.return_result = state.result;
@@ -9335,6 +9338,23 @@ static bool captive_check_native_carving(const GameState *gs,
                                         GameState *special = malloc(sizeof(*special));
                                         ok = special != NULL;
                                         if (special) {
+                                            /* A mismatched live map cannot publish a
+                                             * reentry or alter the pending checkpoint. */
+                                            GameState *before = malloc(sizeof(*before));
+                                            *special = *probe;
+                                            special->captive_runtime.navigation_dirty = 0xffu;
+                                            if (before) *before = *special;
+                                            CreatureList unchanged_actors = reentered_actors;
+                                            PuzzleList unchanged_puzzles = reentered_puzzles;
+                                            int16_t original_x = captive_holamap.navigation_points.set_a[0].x;
+                                            captive_holamap.navigation_points.set_a[0].x ^= 1;
+                                            bool rejected = !captive_native_reenter(special,
+                                                &unchanged_actors, &unchanged_puzzles, NULL);
+                                            captive_holamap.navigation_points.set_a[0].x = original_x;
+                                            ok = before && rejected && memcmp(before, special, sizeof(*before)) == 0 &&
+                                                memcmp(&unchanged_actors, &reentered_actors, sizeof(unchanged_actors)) == 0 &&
+                                                memcmp(&unchanged_puzzles, &reentered_puzzles, sizeof(unchanged_puzzles)) == 0;
+                                            free(before);
                                             static const uint16_t counters[] = {1u, 40u};
                                             for (unsigned i = 0u; ok && i < 2u; ++i) {
                                                 *special = *probe;
@@ -9406,7 +9426,13 @@ static bool captive_check_native_carving(const GameState *gs,
                                                     .marked_count = 9u, .seed = (uint16_t)special->mission_seed
                                                 };
                                                 bool entered = false;
-                                                ok = captive_navigation_return_dispatch(&expected_points, &expected) ==
+                                                captive_holamap.navigation_points.set_a[0].x ^= 1;
+                                                bool rejected = !captive_native_dispatch_special(special,
+                                                    &reentered_actors, &reentered_puzzles, NULL, &entered) &&
+                                                    !entered && special->captive_runtime.navigation_dirty == 0xffu &&
+                                                    special->captive_runtime.special_counter == UINT16_MAX;
+                                                captive_holamap = saved_map;
+                                                ok = rejected && captive_navigation_return_dispatch(&expected_points, &expected) ==
                                                     CAPTIVE_RETURN_WAIT &&
                                                     captive_native_dispatch_special(special, &reentered_actors,
                                                         &reentered_puzzles, NULL, &entered) && !entered &&
