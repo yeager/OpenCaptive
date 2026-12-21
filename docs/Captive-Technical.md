@@ -4729,6 +4729,9 @@ The planner uses the same movement and door checks as the game, follows
 linked passage endpoints and leaves the live state unchanged. It does not
 predict future map changes or operate doors. Tests cover visible and hidden
 corridors, blocked routes and the map trail renderer.
+For linked passages, outgoing edges are checked from a temporary cleared
+floor cell matching the live arrival behavior. The original cell is restored
+in the planner’s scratch state after each expansion.
 
 The route guide also finds a reachable cell adjacent to a visible passage
 command. It checks the current auxiliary path with the same validator used

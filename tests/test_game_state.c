@@ -3667,6 +3667,46 @@ static bool test_passage_position_check(const GameState *gs, uint16_t position, 
     return gs && context && position == *(const uint16_t *)context;
 }
 
+static void test_map_route_link_landing(void) {
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(gs);
+    test_game_state_init_with_droids(gs, GAME_CAPTIVE, 1);
+    gs->num_levels = 1;
+    gs->current_level = 0;
+    gs->captive_runtime_active = 1u;
+    gs->party_x = 1;
+    gs->party_y = 1;
+    gs->droids[0].chip_installed = true;
+    gs->droids[0].energy = gs->droids[0].energy_max = 10;
+    memset(gs->captive_runtime.links, 0xff, sizeof(gs->captive_runtime.links));
+    const uint8_t link[] = {2u, 1u, 5u, 1u, 0u, 0u};
+    memcpy(gs->captive_runtime.links, link, sizeof(link));
+    static const int cells[] = {1, 2, 5, 6};
+    bool visible[MAP_WIDTH * MAP_HEIGHT] = {false};
+    bool route[MAP_HEIGHT][MAP_WIDTH];
+    for (unsigned i = 0u; i < sizeof(cells) / sizeof(cells[0]); ++i) {
+        MapCell *cell = &gs->levels[0].cells[1][cells[i]];
+        cell->type = CELL_FLOOR;
+        cell->captive_code = 0x20u;
+        cell->gm_source_type = 0u;
+        cell->flags = 0u;
+        visible[MAP_WIDTH + cells[i]] = true;
+    }
+    gs->levels[0].cells[1][2].captive_code = 0x36u;
+    /* The link clears this initially impassable edge on arrival. */
+    gs->levels[0].cells[1][5].type = CELL_WALL;
+    gs->levels[0].cells[1][5].captive_code = 0x3au;
+    int first = -1;
+    assert(captive_map_waypoint_route(gs, visible, 6, 1, route, &first));
+    assert(first == DIR_EAST && route[1][2] && route[1][5] && route[1][6]);
+    assert(gs->levels[0].cells[1][5].captive_code == 0x3au);
+    assert(game_state_move_party(gs, 1, 0));
+    assert(gs->party_x == 5 && gs->party_y == 1);
+    assert(game_state_move_party(gs, 1, 0));
+    assert(gs->party_x == 6 && gs->party_y == 1);
+    free(gs);
+}
+
 static void test_captive_map_route(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs);
@@ -3878,6 +3918,7 @@ static void test_captive_map_route(void) {
 
 int main(void) {
     test_captive_map_route();
+    test_map_route_link_landing();
     test_power_recovery_target();
     test_captive_probe_guard_clipboard();
     test_captive_computer_panel_selection();

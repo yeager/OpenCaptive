@@ -56,10 +56,26 @@ static bool map_route(const GameState *gs, const bool *visible,
     parent[start] = start;
     queue[tail++] = start;
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
+    MapCell *temporary_landing = NULL;
+    MapCell saved_landing;
     while (head < tail && (frontier || goal < 0 || parent[goal] < 0)) {
+        if (temporary_landing) {
+            *temporary_landing = saved_landing;
+            temporary_landing = NULL;
+        }
         int pos = queue[head++];
         probe->party_x = pos % MAP_WIDTH;
         probe->party_y = pos / MAP_WIDTH;
+        if (pos != start && via[pos] != pos) {
+            /* Entering a linked passage clears its destination before the
+             * next step. Test outgoing edges from that live floor cell. */
+            temporary_landing = &probe->levels[0].cells[probe->party_y][probe->party_x];
+            saved_landing = *temporary_landing;
+            temporary_landing->type = CELL_FLOOR;
+            temporary_landing->captive_code = 0u;
+            temporary_landing->captive_iris_index = 0u;
+            temporary_landing->flags |= 0x80u;
+        }
         if (approach && abs(probe->party_x - gx) + abs(probe->party_y - gy) == 1) {
             MapCell *destination = &probe->levels[0].cells[gy][gx];
             uint8_t flags = destination->flags;
@@ -128,6 +144,7 @@ static bool map_route(const GameState *gs, const bool *visible,
             queue[tail++] = next;
         }
     }
+    if (temporary_landing) *temporary_landing = saved_landing;
     bool found = goal >= 0 && parent[goal] >= 0 && (!frontier || goal != start);
     if (found) {
         for (int pos = goal; pos != start; pos = parent[pos]) {
