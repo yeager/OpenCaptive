@@ -3650,3 +3650,11 @@ openable door or indexed iris. The subsequent walk must still execute the
 interaction and movement. With `--explain-setup`, the report records the
 ticks and availability of each attempted facing. These branches do not
 establish an uninterrupted walk or prove that a sealed start can always open.
+
+### Automatic edge checks under the probe map
+
+The probe map keeps the dungeon clock running. Automatic north-edge checks
+now run on those ticks as well, and a successful handoff closes the overlay.
+The boundary recovery check exercises both the dungeon and probe-map views
+with a dispatchable clock. An idle clock still cannot establish natural
+reentry.

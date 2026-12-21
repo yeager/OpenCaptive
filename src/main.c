@@ -5599,8 +5599,15 @@ static bool captive_native_finish_pending_edge(GameState *gs, CreatureList *acto
  * committed world tick before the return dispatcher. */
 static bool captive_native_dispatch_frame(GameState *gs, CreatureList *actors,
     PuzzleList *level_puzzles, Automap *map, bool *reentered) {
-    if (gs && gs->captive_runtime_active && !gs->captive_runtime.navigation_dirty)
+    if (gs && gs->captive_runtime_active && !gs->captive_runtime.navigation_dirty) {
+        /* A probe map overlays a live dungeon. Its presentation mode must
+         * not suppress the viewport's automatic edge check during ticks. */
+        GameStateMode saved_mode = gs->mode;
+        if (saved_mode == STATE_HOLAMAP && captive_probe_dungeon_overlay)
+            gs->mode = STATE_GAME;
         (void)game_state_captive_mark_return_edge(gs);
+        gs->mode = saved_mode;
+    }
     return captive_native_dispatch_special(gs, actors, level_puzzles, map, reentered);
 }
 
@@ -7558,16 +7565,26 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
             bool can_test = !captive_dungeon_bridge || bridge_before;
             if (bridge_before) *bridge_before = *captive_dungeon_bridge;
             uint64_t generation_before = captive_input_reset_generation;
-            *automatic = *probe;
-            automatic->captive_runtime.return_clock = (CaptiveNavigationReturnClock){2u, 0u};
-            automatic->captive_runtime.navigation_dirty = 0u;
-            automatic->captive_runtime.special_counter = 0u;
-            reentered = false;
-            automatic_ok = can_test &&
-                captive_native_dispatch_frame(automatic, actors, level_puzzles, map, &reentered) &&
-                reentered && automatic->captive_gm_cx == 2u &&
-                automatic->captive_runtime.navigation_dirty == 0u;
-            if (bridge_before) *captive_dungeon_bridge = *bridge_before;
+            bool overlay_before = captive_probe_dungeon_overlay;
+            for (unsigned view = 0u; can_test && automatic_ok && view < 2u; ++view) {
+                *automatic = *probe;
+                automatic->mode = view ? STATE_HOLAMAP : STATE_GAME;
+                automatic->paused = false;
+                captive_probe_dungeon_overlay = view != 0u;
+                automatic->captive_runtime.return_clock = (CaptiveNavigationReturnClock){2u, 0u};
+                automatic->captive_runtime.navigation_dirty = 0u;
+                automatic->captive_runtime.special_counter = 0u;
+                reentered = false;
+                automatic_ok = captive_native_dispatch_frame(automatic, actors, level_puzzles,
+                    map, &reentered) && reentered && automatic->mode == STATE_GAME &&
+                    automatic->captive_gm_cx == 2u &&
+                    automatic->captive_runtime.navigation_dirty == 0u;
+                if (bridge_before) *captive_dungeon_bridge = *bridge_before;
+                captive_holamap = saved_map;
+                captive_input_reset_generation = generation_before;
+            }
+            automatic_ok = automatic_ok && can_test;
+            captive_probe_dungeon_overlay = overlay_before;
             free(bridge_before);
             captive_holamap = saved_map;
             captive_isolated_landing = saved_landing;
