@@ -20246,6 +20246,24 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Navigation save button failed\n");
                     running = false; exit_status = 1; break;
                 }
+                const SDL_Keycode keys[] = {SDLK_KP_2};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 539u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 539u && captive_disk_dialog.open) {
+                if (captive_disk_dialog.slot != 1 || !gs.paused) {
+                    fprintf(stderr, "Numeric keypad disk slot selection failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_KP_0};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 540u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 540u && captive_disk_dialog.open) {
+                if (captive_disk_dialog.slot != 9 || !gs.paused) {
+                    fprintf(stderr, "Numeric keypad last disk slot selection failed\n");
+                    running = false; exit_status = 1; break;
+                }
                 const SDL_Keycode keys[] = {SDLK_ESCAPE};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 536u;
@@ -20284,22 +20302,22 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 55u && captive_disk_dialog.open) {
                 captive_flow_disk_initial_slot = captive_disk_dialog.slot;
-                const SDL_Keycode keys[] = {SDLK_KP_2};
+                const SDL_Keycode keys[] = {SDLK_DOWN};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 155u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 155u && captive_disk_dialog.open) {
                 if (captive_disk_dialog.slot != (captive_flow_disk_initial_slot + 2) % 11 - 1) {
-                    fprintf(stderr, "Native disk keypad down failed\n");
+                    fprintf(stderr, "Native disk arrow down failed\n");
                     running = false; exit_status = 1; break;
                 }
-                const SDL_Keycode keys[] = {SDLK_KP_8};
+                const SDL_Keycode keys[] = {SDLK_UP};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 156u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 156u && captive_disk_dialog.open) {
                 if (captive_disk_dialog.slot != captive_flow_disk_initial_slot) {
-                    fprintf(stderr, "Native disk keypad navigation failed\n");
+                    fprintf(stderr, "Native disk arrow navigation failed\n");
                     running = false; exit_status = 1; break;
                 }
                 pushed = captive_flow_push_canvas_wheel(&renderer, 90.5f, 80.5f, -1.0f);
@@ -24522,19 +24540,24 @@ int main(int argc, char *argv[]) {
                 }
                 else if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                     switch (event.key.key) {
-                        case SDLK_UP: case SDLK_W: case SDLK_KP_8:
+                        case SDLK_UP: case SDLK_W:
                             captive_disk_step_slot(-1);
                             break;
-                        case SDLK_DOWN: case SDLK_S: case SDLK_KP_2:
+                        case SDLK_DOWN: case SDLK_S:
                             captive_disk_step_slot(1);
                             break;
                         case SDLK_HOME: captive_disk_choose_slot(-1); break;
                         case SDLK_END: captive_disk_choose_slot(9); break;
-                        case SDLK_0: captive_disk_choose_slot(9); break;
-                        case SDLK_1: case SDLK_2: case SDLK_3: case SDLK_4: case SDLK_5:
-                        case SDLK_6: case SDLK_7: case SDLK_8: case SDLK_9:
-                            captive_disk_choose_slot((int)event.key.key - SDLK_1);
-                            break;
+                        case SDLK_0: case SDLK_KP_0: captive_disk_choose_slot(9); break;
+                        case SDLK_1: case SDLK_KP_1: captive_disk_choose_slot(0); break;
+                        case SDLK_2: case SDLK_KP_2: captive_disk_choose_slot(1); break;
+                        case SDLK_3: case SDLK_KP_3: captive_disk_choose_slot(2); break;
+                        case SDLK_4: case SDLK_KP_4: captive_disk_choose_slot(3); break;
+                        case SDLK_5: case SDLK_KP_5: captive_disk_choose_slot(4); break;
+                        case SDLK_6: case SDLK_KP_6: captive_disk_choose_slot(5); break;
+                        case SDLK_7: case SDLK_KP_7: captive_disk_choose_slot(6); break;
+                        case SDLK_8: case SDLK_KP_8: captive_disk_choose_slot(7); break;
+                        case SDLK_9: case SDLK_KP_9: captive_disk_choose_slot(8); break;
                         case SDLK_RETURN: case SDLK_KP_ENTER: confirm = true; break;
                         case SDLK_ESCAPE: cancel = true; break;
                         default: break;

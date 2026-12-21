@@ -137,6 +137,8 @@ In native navigation, use = or + to zoom in and - to zoom out. Press O to
 request orbit. In native orbit, press L
 to focus the selected route's landing point, then Enter to land. Keypad 9
 also lands when the cursor selects a valid landing point.
+In the save and load dialog, number keys and keypad digits select slots 1–10
+with 0 selecting slot 10. Home selects Quick Save.
 On the ground, the control cluster can be clicked for movement, turning and
 floor changes. Hold an arrow to keep moving. Iris controls are clicked on
 the projected door. Press M to toggle the full-level map overlay. It shows
