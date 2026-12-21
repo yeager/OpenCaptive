@@ -5635,3 +5635,8 @@ Native probe reveals can be finished with Escape. The same destination and
 discovery are published as on the final animation tick; a second Escape
 returns from the dungeon map. The flow check exercises this after loading
 an in-progress dungeon reveal.
+
+Retained-dungeon orbit saves validate the ship position and discovery against
+the flight token using the loader's checks. A rejected save leaves the previous
+checkpoint intact. The route check tests a mismatched ship position and
+reloads the original checkpoint.

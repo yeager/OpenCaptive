@@ -4263,9 +4263,9 @@ static bool captive_save_navigation(const GameState *gs, const CreatureList *act
     snapshot->captive_view_symbol_mode = captive_holamap.navigation_symbol_mode;
     snapshot->captive_view_symbol_limit = captive_holamap.navigation_symbol_limit;
     snapshot->captive_view_focused_discovery = captive_holamap.focused_discovery;
-    if (ok) ok = captive_navigation_flight_matches_points(&snapshot->captive_saved_orbit,
-                    &captive_holamap.navigation_points) &&
-        captive_native_flight_checkpoint_valid(&snapshot->captive_saved_orbit) &&
+    /* Apply the loader's checks before replacing a usable save, including
+     * ship position and discovery consistency. */
+    if (ok) ok = captive_loaded_flight_valid(snapshot) &&
         save_game_with_thumbnail(snapshot, actors, level_puzzles, path, framebuffer,
                                 CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
     free(snapshot);
@@ -8566,6 +8566,14 @@ static bool captive_route_check_abandoned_orbit_save(const GameState *gs,
         loaded->mission_seed == gs->mission_seed && loaded->captive_gm_bx == gs->captive_gm_bx &&
         loaded->captive_navigation_snapshot.valid && loaded->captive_saved_orbit_valid &&
         captive_flight_states_equal(&loaded->captive_saved_orbit, &captive_native_flight);
+    if (ok) {
+        /* A rejected orbit save must leave the previous checkpoint intact. */
+        loaded->captive_ship_x_16_16 ^= 1u;
+        ok = !captive_save_navigation(loaded, actors, puzzles, path) &&
+            load_game(loaded, actors, puzzles, path) &&
+            captive_loaded_flight_valid(loaded) &&
+            loaded->captive_ship_x_16_16 == gs->captive_ship_x_16_16;
+    }
     if (ok) {
         Holamap saved_map = captive_holamap;
         CaptiveNavigationFlight saved_flight = captive_native_flight;
