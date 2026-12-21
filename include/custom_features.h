@@ -66,6 +66,9 @@ void minimap_render(uint32_t *fb, int fb_w, int fb_h,
 void dungeon_map_overlay_render(uint32_t *fb, int width, int height,
                                 const DungeonLevel *level, int party_x, int party_y,
                                 Direction direction, const bool *visited);
+void dungeon_map_route_render(uint32_t *fb, int width, int height,
+                              const bool route[MAP_HEIGHT][MAP_WIDTH],
+                              int party_x, int party_y);
 
 // --- Debug HUD ---
 

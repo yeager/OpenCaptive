@@ -1,6 +1,6 @@
 # OpenCaptive
 
-**Current release: v1.1.291**
+**Current release: v1.1.292**
 
 A modern C/SDL3 reimplementation of **Captive** (1990) and **Liberation: Captive 2** (1993) by Antony Crowther, published by Mindscape.
 
@@ -353,6 +353,7 @@ In Liberation, Left and Right turn the party.
 | F9 | Load game |
 | F6 | Cycle save slots |
 | M | Toggle dungeon map overlay |
+| R (on dungeon map) | Toggle the optional route guide through visible cells |
 | Shift+M | City map (Liberation) |
 | H | Help screen |
 | ESC | Pause menu |

@@ -4721,3 +4721,11 @@ reuses the result within a simulation tick. The check describes the current
 map and does not predict future map changes or establish campaign completion.
 The native flow regression covers a long sealed corridor, a connected edge
 and a reachable passage command.
+
+### Optional dungeon map route guide
+
+The native map overlay can show a route through currently visible cells.
+The planner uses the same movement and door checks as the game, follows
+linked passage endpoints and leaves the live state unchanged. It does not
+predict future map changes or operate doors. Tests cover visible and hidden
+corridors, blocked routes and the map trail renderer.

@@ -550,3 +550,12 @@ When facing a return passage with an idle clock or camera preview, press
 Enter to try opening it. The on-screen hint can also be tapped. Holding Enter
 does not restart the passage countdown. An unavailable path leaves the dungeon
 unchanged.
+
+### Native Captive route guide
+
+Open the dungeon map with **M**, then press **R** or tap **Route guide**
+to show or hide a cyan trail. The guide uses currently visible cells and
+points toward the setup waypoint or return edge when a known route exists.
+It can include an ordinary door that needs opening. A missing trail means
+no route was found through the currently visible, traversable cells. The
+trail updates as the map changes and is hidden when the map is closed.

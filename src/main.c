@@ -19,6 +19,7 @@
 #include "captive_data.h"
 #include "captive_dos_map_load.h"
 #include "captive_navigation.h"
+#include "captive_map_route.h"
 #include "captive_computer.h"
 #include "captive_scene_assets.h"
 #include "holamap.h"
@@ -105,6 +106,8 @@ static GameStateMode post_story_mode = STATE_DROID_CONFIG;
  * previous mission after shopping from the Holomap. */
 static GameStateMode shop_return_mode = STATE_GAME;
 static Holamap captive_holamap;
+static bool captive_map_guide;
+static unsigned captive_map_guide_generation;
 static CaptiveNavigationPointSets captive_navigation_points;
 static bool captive_navigation_points_valid;
 static uint16_t captive_initial_navigation_seed;
@@ -14388,6 +14391,14 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
     }
     if (event->type != SDL_EVENT_KEY_DOWN) return;
 
+    if (gs->game_type == GAME_CAPTIVE && gs->map_overlay && event->key.key == SDLK_R) {
+        if (!event->key.repeat) {
+            captive_map_guide = !captive_map_guide;
+            ++captive_map_guide_generation;
+        }
+        return;
+    }
+
     if (gs->game_type == GAME_CAPTIVE && event->key.key >= SDLK_F1 &&
         event->key.key <= SDLK_F4) {
         int record = droid_ui_party_record(gs, (int)(event->key.key - SDLK_F1));
@@ -14474,6 +14485,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
         case SDLK_M:
             if (gs->game_type == GAME_CAPTIVE && event->key.repeat) return;
             gs->map_overlay = !gs->map_overlay;
+            captive_map_guide = false;
             return;
         case SDLK_I:
             droid_ui_init(&droid_ui, gs->selected_droid);
@@ -19581,6 +19593,26 @@ int main(int argc, char *argv[]) {
                     exit_status = 1;
                     break;
                 }
+                if (!gs.map_overlay) {
+                    game_handle_input(&gs, &map_key, &automap_state);
+                }
+                SDL_Event guide_key = {0};
+                guide_key.type = SDL_EVENT_KEY_DOWN;
+                guide_key.key.key = SDLK_R;
+                bool old_guide = captive_map_guide;
+                game_handle_input(&gs, &guide_key, &automap_state);
+                bool guide_toggled = captive_map_guide != old_guide;
+                guide_key.key.repeat = true;
+                game_handle_input(&gs, &guide_key, &automap_state);
+                guide_key.key.repeat = false;
+                bool guide_repeat_ignored = captive_map_guide != old_guide;
+                game_handle_input(&gs, &guide_key, &automap_state);
+                if (!guide_toggled || !guide_repeat_ignored || captive_map_guide != old_guide) {
+                    fprintf(stderr, "Native map route guide toggle failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                if (gs.map_overlay != original_overlay)
+                    game_handle_input(&gs, &map_key, &automap_state);
                 const SDL_Keycode keys[] = {SDLK_ESCAPE};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 300u;
@@ -21304,7 +21336,14 @@ int main(int argc, char *argv[]) {
                         int map_x, map_y, face;
                         unsigned corner;
                         CaptiveNavigationAction touch_action = CAPTIVE_NAV_ACTION_NONE;
-                        if (window_to_canvas(&renderer, event.button.x, event.button.y,
+                        if (gs.map_overlay &&
+                            window_to_canvas(&renderer, event.button.x, event.button.y,
+                                             &canvas_x, &canvas_y) &&
+                            canvas_x >= 32 && canvas_x < 176 &&
+                            canvas_y >= 180 && canvas_y < 198) {
+                            captive_map_guide = !captive_map_guide;
+                            ++captive_map_guide_generation;
+                        } else if (window_to_canvas(&renderer, event.button.x, event.button.y,
                                              &canvas_x, &canvas_y) &&
                             captive_floor_item_hint_at(&gs, canvas_x, canvas_y)) {
                             SDL_Event control = {0};
@@ -24240,6 +24279,29 @@ int main(int argc, char *argv[]) {
                         automap_state.visited + gs.current_level * MAP_WIDTH * MAP_HEIGHT;
                     dungeon_map_overlay_render(framebuffer, frame_width, frame_height,
                         mlvl, gs.party_x, gs.party_y, gs.party_dir, visited);
+                    if (gs.game_type == GAME_CAPTIVE && captive_map_guide) {
+                        static bool route[MAP_HEIGHT][MAP_WIDTH];
+                        static uint32_t route_tick;
+                        static int route_x = -1, route_y = -1;
+                        static unsigned route_generation;
+                        static bool route_found;
+                        if (route_generation != captive_map_guide_generation ||
+                            route_tick != gs.tick || route_x != gs.party_x || route_y != gs.party_y) {
+                            route_found = captive_map_route(&gs, visited, route);
+                            route_generation = captive_map_guide_generation;
+                            route_tick = gs.tick;
+                            route_x = gs.party_x;
+                            route_y = gs.party_y;
+                        }
+                        dungeon_map_route_render(framebuffer, frame_width, frame_height,
+                            route, gs.party_x, gs.party_y);
+                        captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
+                            route_found ? _("Route guide on. R: hide.") :
+                                          _("No known route. R: hide."), 0xFF00FFFFu);
+                    } else if (gs.game_type == GAME_CAPTIVE) {
+                        captive_draw_dungeon_message(framebuffer, frame_width, frame_height,
+                            _("R: route guide"), 0xFF00FFFFu);
+                    }
                 } else {
                     minimap_render(framebuffer, frame_width, frame_height,
                                    mlvl, gs.party_x, gs.party_y, gs.party_dir,
@@ -24257,7 +24319,7 @@ int main(int argc, char *argv[]) {
                 replay.seed = gs.mission_seed;
         }
 
-        if (!captive_live_session_active && !runtime_popup.open &&
+        if (!captive_live_session_active && !runtime_popup.open && !gs.map_overlay &&
             SDL_GetTicks() >= captive_save_notice_until) {
             const char *hint = captive_floor_item_hint(&gs);
             if (!hint) hint = captive_movement_hint(&gs);

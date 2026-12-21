@@ -1,5 +1,23 @@
 # OpenCaptive Release Notes
 
+## v1.1.292 (2026-12-21)
+
+### Added
+
+- Add an optional dungeon route guide through visible cells.
+
+### Changed
+
+- Check return connectivity across the full reachable dungeon area.
+- Validate saved return camera facing and render from the displayed camera.
+- Restrict relative mouse look to active dungeon views.
+
+### Known limitations
+
+- Natural return and full campaign completion remain unverified for some generated dungeons.
+- Original game media is excluded from release packages.
+
+
 ## v1.1.291 (2026-12-20)
 
 ### Added

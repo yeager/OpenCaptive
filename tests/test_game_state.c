@@ -1,4 +1,5 @@
 #include "game_state.h"
+#include "captive_map_route.h"
 #include "captive_power_recovery.h"
 #include "inventory.h"
 #include "captive_data.h"
@@ -3650,7 +3651,47 @@ static void test_power_recovery_target(void) {
     assert(!game_state_captive_power_recovery_target(&gs, &db, &record, &slot));
 }
 
+static void test_captive_map_route(void) {
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(gs);
+    test_game_state_init_with_droids(gs, GAME_CAPTIVE, 1);
+    gs->num_levels = 1;
+    gs->current_level = 0;
+    gs->captive_runtime_active = 1;
+    gs->captive_gm_cx = 2;
+    gs->party_x = 2;
+    gs->party_y = 2;
+    gs->captive_setup_x = 4;
+    gs->captive_setup_y = 2;
+    for (int x = 2; x <= 4; ++x) {
+        MapCell *cell = &gs->levels[0].cells[2][x];
+        cell->type = CELL_FLOOR;
+        cell->captive_code = 0x20;
+        cell->gm_source_type = UINT16_MAX;
+    }
+    gs->droids[0].chip_installed = true;
+    gs->droids[0].energy = gs->droids[0].energy_max = 10;
+    bool visible[MAP_WIDTH * MAP_HEIGHT] = {false};
+    bool route[MAP_HEIGHT][MAP_WIDTH];
+    for (int x = 2; x <= 4; ++x) visible[2 * MAP_WIDTH + x] = true;
+    assert(captive_map_route(gs, visible, route));
+    assert(!route[2][2] && route[2][3] && route[2][4]);
+    visible[2 * MAP_WIDTH + 3] = false;
+    assert(!captive_map_route(gs, visible, route));
+    assert(!route[2][3] && !route[2][4]);
+    visible[2 * MAP_WIDTH + 3] = true;
+    gs->levels[0].cells[2][3].type = CELL_WALL;
+    gs->levels[0].cells[2][3].captive_code = 0;
+    assert(!captive_map_route(gs, visible, route));
+    gs->captive_gm_cx = 0;
+    gs->captive_route_index = 1;
+    gs->captive_return_target = 4;
+    assert(!captive_map_route(gs, visible, route));
+    free(gs);
+}
+
 int main(void) {
+    test_captive_map_route();
     test_power_recovery_target();
     test_captive_probe_guard_clipboard();
     test_captive_computer_panel_selection();
