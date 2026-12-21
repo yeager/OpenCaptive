@@ -3616,3 +3616,10 @@ The local CAPPO/GM landing-chain comparison also matches the native map,
 clock, links and all four initial movement attempts for each of these three
 routes. This verifies the initial handoff against the original executable.
 It does not cover subsequent interactions or establish a natural return.
+
+### View state at dungeon handoff
+
+A successful native dungeon generation clears the previous map overlay and
+pause state before entering the first-person view. Rejected generation leaves
+the previous view intact. The game-state regression covers both landing and
+setup generation paths.

@@ -268,6 +268,10 @@ static bool new_captive_mission_with_gm(
     gs->levels[0].cells[entry_y][entry_x].flags |= 0x80u;
     gs->levels[0].cells[entry_y][entry_x].flags |= MAP_CELL_FLAG_VISITED;
     captive_reveal_auxiliary(&gs->levels[0], entry_x, entry_y);
+    /* A generated dungeon starts in its first-person view. Transient
+     * navigation and pause views belong to the previous map. */
+    gs->map_overlay = false;
+    gs->paused = false;
     /* The verified CAPPO landing checkpoints face south. */
     gs->party_dir = DIR_SOUTH;
     gs->mode = STATE_GAME;

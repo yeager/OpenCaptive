@@ -3499,6 +3499,26 @@ static void test_captive_generated_waypoint_matches_map(void) {
     free(b);
 }
 
+static void test_captive_new_dungeon_view(void) {
+    GameState *gs = calloc(1, sizeof(*gs));
+    assert(gs);
+    game_state_init(gs, GAME_CAPTIVE, 1);
+    for (unsigned landing = 0; landing < 2; ++landing) {
+        gs->map_overlay = true;
+        gs->paused = true;
+        gs->mode = STATE_PAUSE;
+        /* A rejected handoff must leave the current view intact. */
+        assert(!game_state_new_captive_mission_with_gm_params(gs, 0, 0, 0, 2, 0));
+        assert(gs->map_overlay && gs->paused && gs->mode == STATE_PAUSE);
+        bool ready = landing
+            ? game_state_new_captive_mission_at_landing(gs, 1, 0, 0, 2, 0)
+            : game_state_new_captive_mission_with_gm_params(gs, 1, 0, 0, 2, 0);
+        assert(ready);
+        assert(!gs->map_overlay && !gs->paused && gs->mode == STATE_GAME);
+    }
+    free(gs);
+}
+
 static void test_captive_return_requires_waypoint(void) {
     GameState *gs = calloc(1, sizeof(*gs));
     assert(gs);
@@ -4005,6 +4025,7 @@ int main(void) {
     test_captive_probe_discovery();
     test_captive_landing_recovery_uses_generated_position();
     test_captive_generated_waypoint_matches_map();
+    test_captive_new_dungeon_view();
     test_captive_return_requires_waypoint();
     test_captive_setup_transition();
     test_captive_landing_uses_gm_marker();
