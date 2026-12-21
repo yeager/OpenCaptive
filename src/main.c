@@ -241,6 +241,8 @@ static bool captive_orbit_arrived;
 static bool captive_landing_requested;
 static uint64_t captive_landing_failure_until_ms;
 static const char *captive_landing_failure_label;
+static uint64_t captive_new_landing_confirm_until;
+static uint16_t captive_new_landing_confirm_route;
 static bool captive_native_flight_checkpoint_valid(const CaptiveNavigationFlight *flight) {
     return captive_transit_tables_valid &&
         captive_navigation_flight_matches_target(flight, captive_transit_tables.orbit_table) &&
@@ -3961,6 +3963,7 @@ static bool captive_leave_native_orbit(GameState *gs) {
         if (!captive_navigation_points_capture(&gs->captive_navigation_snapshot,
                 map_seed, &captive_holamap.navigation_points)) return false;
     }
+    captive_new_landing_confirm_until = 0u;
     captive_clear_dungeon_for_navigation(gs);
     gs->captive_saved_orbit_valid = 0u;
     memset(&gs->captive_saved_orbit, 0, sizeof(gs->captive_saved_orbit));
@@ -4637,6 +4640,7 @@ static bool captive_native_retarget_orbit(GameState *gs) {
             return false;
     }
     if (!captive_holamap_orbit(gs)) return false;
+    captive_new_landing_confirm_until = 0u;
     if (discard_dungeon) {
         captive_clear_dungeon_for_navigation(gs);
         gs->captive_navigation_snapshot = snapshot;
@@ -4658,6 +4662,7 @@ static bool captive_abandon_dungeon_to_orbit(GameState *gs) {
     if (!holamap_prepare_landing_view(&landing_view, gs->captive_saved_orbit.route_index))
         return false;
     captive_holamap = landing_view;
+    captive_new_landing_confirm_until = 0u;
     captive_native_flight = gs->captive_saved_orbit;
     captive_native_flight_active = false;
     captive_orbit_arrived = true;
@@ -5587,6 +5592,7 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
 /* Host input and timing belong to the previous session when starting or
  * loading a game. The map and any saved flight are restored separately. */
 static void captive_reset_session_presentation(void) {
+    captive_new_landing_confirm_until = 0u;
     captive_sleeping = false;
     captive_close_computer(NULL);
     captive_pause_iris_open = false;
@@ -5611,6 +5617,7 @@ static bool captive_resume_retained_dungeon(GameState *gs, Automap *map,
         !gs->captive_runtime_active || gs->num_levels != 1 ||
         gs->current_level != 0 || !gs->captive_navigation_snapshot.valid ||
         !captive_native_setup_route_valid(gs)) return false;
+    captive_new_landing_confirm_until = 0u;
     gs->mode = STATE_GAME;
     gs->paused = false;
     captive_restore_landing_recovery(gs, actors);
@@ -6249,12 +6256,32 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     return true;
 }
 
+static bool captive_new_landing_confirmation_active(const GameState *gs, uint16_t route) {
+    return gs && gs->mode == STATE_ORBIT && gs->captive_runtime_active &&
+        gs->num_levels > 0 && captive_new_landing_confirm_route == route &&
+        SDL_GetTicks() < captive_new_landing_confirm_until;
+}
+
 static bool captive_native_request_land(GameState *gs, Automap *automap_state,
                                         CreatureList *creatures, PuzzleList *puzzles) {
     uint16_t index;
     CaptiveNavigationGmHandoff handoff;
-    if (captive_native_landing_status(gs, &index, &handoff) != CAPTIVE_LAND_READY)
+    if (captive_native_landing_status(gs, &index, &handoff) != CAPTIVE_LAND_READY) {
+        captive_new_landing_confirm_until = 0u;
         return false;
+    }
+    /* LAND replaces a retained dungeon. Require a second deliberate action
+     * while keeping the separate resume control available. */
+    if (gs->num_levels > 0 && gs->captive_runtime_active &&
+        !captive_new_landing_confirmation_active(gs, index)) {
+        captive_landing_failure_until_ms = 0u;
+        captive_landing_failure_label = NULL;
+        captive_new_landing_confirm_route = index;
+        captive_new_landing_confirm_until = SDL_GetTicks() + 3000u;
+        captive_show_notice(_("LAND again to replace dungeon. R resumes."), 0xFFFFFF44);
+        return false;
+    }
+    captive_new_landing_confirm_until = 0u;
     const char *failure = NULL;
     bool landed = captive_native_land(gs, automap_state, creatures, puzzles, &failure);
     captive_landing_failure_until_ms = landed ? 0u : SDL_GetTicks() + 3000u;
@@ -12430,7 +12457,22 @@ static bool captive_native_additional_route_check(
             CreatureList relanded_actors = *creatures;
             PuzzleList relanded_puzzles = *puzzles;
             Automap relanded_map;
-            ok = captive_native_request_land(abandoned, &relanded_map,
+            GameState *before_land = malloc(sizeof(*before_land));
+            ok = before_land != NULL;
+            if (ok) {
+                *before_land = *abandoned;
+                ok = !captive_native_request_land(abandoned, &relanded_map,
+                        &relanded_actors, &relanded_puzzles) &&
+                    memcmp(before_land, abandoned, sizeof(*before_land)) == 0 &&
+                    captive_new_landing_confirmation_active(abandoned, index);
+                /* An expired confirmation must require another request. */
+                captive_new_landing_confirm_until = 0u;
+                ok = ok && !captive_native_request_land(abandoned, &relanded_map,
+                        &relanded_actors, &relanded_puzzles) &&
+                    memcmp(before_land, abandoned, sizeof(*before_land)) == 0;
+            }
+            free(before_land);
+            ok = ok && captive_native_request_land(abandoned, &relanded_map,
                     &relanded_actors, &relanded_puzzles) &&
                 abandoned->mode == STATE_GAME &&
                 abandoned->captive_route_index == index &&
@@ -24944,6 +24986,9 @@ int main(int argc, char *argv[]) {
                         status == CAPTIVE_LAND_SELECT_POINT ? _("L: FIND LANDING POINT") :
                         status == CAPTIVE_LAND_OTHER_ROUTE ? _("L: FIND SELECTED ROUTE") :
                         _("Landing data unavailable");
+                    if (status == CAPTIVE_LAND_READY &&
+                        captive_new_landing_confirmation_active(&gs, landing_index))
+                        label = _("LAND again: replace dungeon");
                     if (status == CAPTIVE_LAND_READY &&
                         SDL_GetTicks() < captive_landing_failure_until_ms)
                         label = captive_landing_failure_label

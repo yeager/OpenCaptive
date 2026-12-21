@@ -1630,9 +1630,9 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
         ok = write_droid_v8(f, &gs->droids[i]);
 
     // Save dungeon state (doors opened, generators destroyed, etc.)
-    for (int i = 0; i < gs->num_levels; i++) {
-        for (int y = 0; y < MAP_HEIGHT; y++) {
-            for (int x = 0; x < MAP_WIDTH; x++) {
+    for (int i = 0; ok && i < gs->num_levels; i++) {
+        for (int y = 0; ok && y < MAP_HEIGHT; y++) {
+            for (int x = 0; ok && x < MAP_WIDTH; x++) {
                 uint8_t cell_state[4] = {
                     (uint8_t)(gs->levels[i].cells[y][x].type |
                         ((gs->game_type == GAME_CAPTIVE &&
@@ -1642,7 +1642,10 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
                     gs->levels[i].cells[y][x].captive_code,
                     gs->levels[i].cells[y][x].captive_aux
                 };
-                if (fwrite(cell_state, 1, sizeof(cell_state), f) != sizeof(cell_state))
+                /* Some stdio implementations can report a full buffered
+                 * write while also setting the stream error indicator. */
+                if (fwrite(cell_state, 1, sizeof(cell_state), f) != sizeof(cell_state) ||
+                    ferror(f))
                     ok = false;
                 if (ok)
                     ok = write_u16_le(f,

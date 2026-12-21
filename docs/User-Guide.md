@@ -226,8 +226,9 @@ When a verified orbit is available, the pause menu labels the action
 
 Saving while viewing the orbit retains the current dungeon and its position.
 Loading restores that orbit. Press R or click **RESUME DUNGEON** to return to the saved
-position without regenerating the map. Select LAND to restart the landing after
-an explicit abandonment, or select another destination to travel elsewhere.
+position without regenerating the map. To replace the retained dungeon, select
+LAND again within three seconds after the first LAND request. Select another
+destination to travel elsewhere.
 The resume button also works with touch. Escape resumes the dungeon if the
 orbit departure cannot be verified.
 
