@@ -750,8 +750,13 @@ def audit_seed(args, seed):
             elif args.check_return and f"Native point {index} return walk failed" in lines:
                 reason = "phase-three return walk failed"
             elif args.check_interior and f"Native point {index} interior walk failed" in lines:
-                reason = ("live interior stopped at pending placement pass" if placement_pass
-                          else "live interior walk failed")
+                wait = sealed_waits.get(index, {})
+                if (wait.get("ticks", 0) > 0 and wait.get("result") == 0 and
+                        wait.get("passage") == 0 and wait.get("moved") == 0):
+                    reason = "live interior sealed after bounded wait"
+                else:
+                    reason = ("live interior stopped at pending placement pass" if placement_pass
+                              else "live interior walk failed")
             elif args.check_setup and has_failure and any(
                 line.startswith("Pending placement pass at ring offset ") for line in lines):
                 reason = "live setup stopped at pending placement pass"

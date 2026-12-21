@@ -11,8 +11,8 @@ import tempfile
 
 
 
-def strict_landing_gaps(report, route_count=150):
-    """Return missing evidence for each marked route in a complete audit."""
+def marked_landing_routes(report, route_count):
+    """Validate a complete audit and return its marked routes."""
     outcomes = report.get("outcomes", {})
     if not isinstance(outcomes, dict):
         raise ValueError("invalid landing outcomes")
@@ -29,6 +29,29 @@ def strict_landing_gaps(report, route_count=150):
     marked = seen - set(outcomes.get("no landing marker", []))
     if not marked:
         raise ValueError("no landing markers verified")
+    return marked, outcomes
+
+
+def forward_landing_gaps(report, route_count=150):
+    """Require live setup, interior movement and saves on every marked route."""
+    marked, outcomes = marked_landing_routes(report, route_count)
+    evidence = ("live_setup", "continuous_setup_interior", "live_interior",
+                "save_load", "interior_step_save_checks", "step_save_checks")
+    gaps = {}
+    for key in evidence:
+        present = report.get(key)
+        if not isinstance(present, list) or any(type(r) is not int for r in present):
+            raise ValueError(f"missing landing evidence: {key}")
+        if marked - set(present):
+            gaps[key] = sorted(marked - set(present))
+    if marked - set(outcomes.get("passed", [])):
+        gaps["outcomes"] = sorted(marked - set(outcomes.get("passed", [])))
+    return gaps
+
+
+def strict_landing_gaps(report, route_count=150):
+    """Return missing evidence for each marked route in a complete audit."""
+    marked, outcomes = marked_landing_routes(report, route_count)
     evidence = ("live_setup", "continuous_setup_interior", "live_return",
                 "continuous_reentry", "save_load", "interior_step_save_checks",
                 "return_step_save_checks")
@@ -46,13 +69,15 @@ def strict_landing_gaps(report, route_count=150):
     return gaps
 
 
-def verify_strict_landings(executable, data, audit, env, seeds, timeout):
+def verify_strict_landings(executable, data, audit, env, seeds, timeout, forward_only=False):
     ok = True
     for seed in seeds:
-        print(f"Checking all landing routes with natural reentry, seed {seed}", flush=True)
+        scope = "live interior movement and saves" if forward_only else "natural reentry"
+        print(f"Checking all landing routes with {scope}, seed {seed}", flush=True)
         command = [sys.executable, str(audit), str(executable), str(data),
-                   "--seed", str(seed), "--check-natural-reentry",
-                   "--check-every-step", "--return-wait-ticks", "4096", "--json"]
+                   "--seed", str(seed), "--check-every-step", "--json"]
+        command += (["--check-interior"] if forward_only else
+                    ["--check-natural-reentry", "--return-wait-ticks", "4096"])
         try:
             result = subprocess.run(command, env=env, stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, text=True,
@@ -60,7 +85,7 @@ def verify_strict_landings(executable, data, audit, env, seeds, timeout):
             reports = json.loads(result.stdout)["seeds"]
             if len(reports) != 1 or reports[0].get("seed") != seed:
                 raise ValueError("unexpected seed report")
-            gaps = strict_landing_gaps(reports[0])
+            gaps = (forward_landing_gaps if forward_only else strict_landing_gaps)(reports[0])
             if gaps or result.returncode:
                 print(f"Seed {seed} has unverified landing evidence "
                       f"(exit {result.returncode}): {json.dumps(gaps, sort_keys=True)}")
@@ -79,6 +104,8 @@ def main():
                         help="time limit per game process (1–3600 seconds)")
     parser.add_argument("--strict-landings", action="store_true",
                         help="also require continuous walks, natural reentry and saves on every marked route")
+    parser.add_argument("--forward-landings", action="store_true",
+                        help="also require live setup, interior movement and saves on every marked route for seeds 0, 1, 2 and 7")
     parser.add_argument("--strict-seed", type=int, action="append",
                         help="seed for the strict audit, repeatable; defaults to 0, 1, 2 and 7")
     args = parser.parse_args()
@@ -113,6 +140,10 @@ def main():
                          OPEN_CAPTIVE_SAVE_DIR=str(audit_profile))
         print("Checking native landing routes and save checkpoints", flush=True)
         audit = Path(__file__).with_name("audit_captive_landings.py")
+        if args.forward_landings and not verify_strict_landings(
+                executable, data, audit, audit_env, [0, 1, 2, 7], args.timeout,
+                forward_only=True):
+            return 1
         if args.strict_landings and not verify_strict_landings(
                 executable, data, audit, audit_env,
                 list(dict.fromkeys(args.strict_seed or [0, 1, 2, 7])), args.timeout):

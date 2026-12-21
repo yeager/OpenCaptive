@@ -45,6 +45,24 @@ class LandingAuditTests(unittest.TestCase):
                         AUDIT()
                 self.assertEqual(error.exception.code, 2)
 
+    def test_failed_interior_distinguishes_a_sealed_wait(self):
+        for wait, expected in (
+            ('ticks=4096 passage=0 moved=0 result=0', 'live interior sealed after bounded wait'),
+            ('ticks=8 passage=0 moved=0 result=1', 'live interior walk failed'),
+            ('ticks=8 passage=1 moved=1 result=0', 'live interior walk failed'),
+        ):
+            output = io.StringIO()
+            result = subprocess.CompletedProcess([], 1, '\n'.join([
+                f'Native point 7 sealed wait: {wait}',
+                'Native point 7 interior walk failed',
+            ]))
+            with patch.object(sys, 'argv', ['audit', 'game', 'data', '--route', '7',
+                    '--check-interior', '--json']), patch('subprocess.run', return_value=result), \
+                    contextlib.redirect_stdout(output):
+                self.assertEqual(AUDIT(), 1)
+            self.assertEqual(json.loads(output.getvalue())['seeds'][0]['outcomes'],
+                             {expected: [7]})
+
     def test_sealed_entry_requires_wait_save(self):
         lines = [
             'Native point 7 save/load round trip passed',

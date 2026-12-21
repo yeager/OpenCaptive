@@ -3800,6 +3800,20 @@ For the four isolated or dead-end routes, the local comparison matched
 waypoint was outside each static reachable set. Runtime events, dialog
 choices and subsequent campaign transitions remain outside this comparison.
 
+The forward landing audit distinguishes a live interior that remains sealed
+after a successful bounded wait from a failed walking or placement check.
+It still exits unsuccessfully when no interior walk was verified. For
+example, seed 0 routes 68, 108 and 136 remain sealed during the 4,096-tick
+probe. Their saved pause exits were verified locally. This recovery does not
+establish that those generated interiors are traversable.
+
+Run `python3 tools/verify_captive_local_flow.py LOCAL_DATA BUILD --forward-landings`
+to require live setup, continuous interior movement and per-step saves on
+every marked route for seeds 0, 1, 2 and 7. The separate
+`--strict-landings` option additionally requires natural reentry and return
+walks. Both checks fail when evidence is missing. The forward audit currently
+also stops on seed 1 route 44 after a live interior path becomes blocked.
+
 ### Native dungeon controls
 
 W/S and Up/Down move forward and backward. Left/Right and Q/E

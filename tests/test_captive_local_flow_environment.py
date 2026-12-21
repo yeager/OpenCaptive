@@ -33,6 +33,33 @@ class StrictLandingTests(unittest.TestCase):
         self.assertEqual(check(report, 3), {
             "continuous_reentry": [3], "return_step_save_checks": [1, 3]})
 
+    def test_forward_check_requires_continuous_walk_and_saves(self):
+        report = self.report()
+        report.update(live_interior=[1, 3], step_save_checks=[1, 3])
+        check = FLOW["forward_landing_gaps"]
+        self.assertEqual(check(report, 3), {})
+        report["continuous_setup_interior"] = [1]
+        report["interior_step_save_checks"] = [1]
+        self.assertEqual(check(report, 3), {
+            "continuous_setup_interior": [3], "interior_step_save_checks": [3]})
+        del report["live_interior"]
+        with self.assertRaises(ValueError):
+            check(report, 3)
+
+    def test_forward_audit_does_not_require_a_return_walk(self):
+        report = self.report()
+        report.update(seed=7, live_interior=[1, 3], step_save_checks=[1, 3])
+        report["outcomes"]["no landing marker"] = [2, *range(4, 151)]
+        result = subprocess.CompletedProcess([], 0, json.dumps({"seeds": [report]}))
+        with patch("subprocess.run", return_value=result) as run, \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(FLOW["verify_strict_landings"](
+                "game", "data", "audit", {}, [7], 30, forward_only=True))
+        command = run.call_args.args[0]
+        self.assertIn("--check-interior", command)
+        self.assertIn("--check-every-step", command)
+        self.assertNotIn("--check-natural-reentry", command)
+
     def test_rejects_missing_duplicate_and_unmarked_audits(self):
         check = FLOW["strict_landing_gaps"]
         for outcomes in ({"passed": [1]}, {"passed": [1, 2], "no landing marker": [2, 3]},
