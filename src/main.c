@@ -5852,6 +5852,16 @@ static void restore_loaded_game_presentation(GameState *gs,
     if (!gs || !actors || !level_puzzles) return;
     captive_loaded_route_unverified = false;
     captive_reset_session_presentation();
+    captive_waypoint_x = captive_waypoint_y = -1;
+    if (gs->game_type == GAME_CAPTIVE && gs->mode == STATE_GAME &&
+        gs->captive_runtime_active && gs->captive_waypoint_valid) {
+        captive_waypoint_x = gs->captive_waypoint_x;
+        captive_waypoint_y = gs->captive_waypoint_y;
+        captive_waypoint_session = captive_input_reset_generation;
+        gs->map_overlay = true;
+        ++captive_map_guide_generation;
+    }
+    gs->captive_waypoint_valid = 0u;
     gs->captive_runtime.selected_panel = 0u;
     /* A loaded session can share generator parameters with the previous one
      * while requiring a fresh transient workspace. */
@@ -16035,12 +16045,28 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 snprintf(leaf, sizeof(leaf), "opencaptive_slot%d.sav", quicksave_slot);
             else
                 snprintf(leaf, sizeof(leaf), "opencaptive.sav");
-            if (!save_path_for_write(app_save_directory, leaf, path, sizeof(path)) ||
-                !save_game_with_thumbnail(gs, &creatures, &puzzles, path,
+            uint8_t old_valid = gs->captive_waypoint_valid;
+            uint8_t old_x = gs->captive_waypoint_x, old_y = gs->captive_waypoint_y;
+            gs->captive_waypoint_valid = 0u;
+            if (gs->game_type == GAME_CAPTIVE && gs->mode == STATE_GAME &&
+                gs->captive_runtime_active && gs->map_overlay &&
+                captive_waypoint_session == captive_input_reset_generation &&
+                captive_waypoint_x >= 0 && captive_waypoint_x < MAP_WIDTH &&
+                captive_waypoint_y >= 0 && captive_waypoint_y < MAP_HEIGHT) {
+                gs->captive_waypoint_valid = 1u;
+                gs->captive_waypoint_x = (uint8_t)captive_waypoint_x;
+                gs->captive_waypoint_y = (uint8_t)captive_waypoint_y;
+            }
+            bool saved = save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
+                save_game_with_thumbnail(gs, &creatures, &puzzles, path,
                     captive_save_thumbnail_override ? captive_save_thumbnail_override :
                     gs->game_type == GAME_CAPTIVE && gs->mode == STATE_PAUSE
                         ? pause_background : framebuffer,
-                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT)) {
+                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+            gs->captive_waypoint_valid = old_valid;
+            gs->captive_waypoint_x = old_x;
+            gs->captive_waypoint_y = old_y;
+            if (!saved) {
                 captive_finish_dialog_io(false);
                 fprintf(stderr, "Could not write Captive save\n");
                 captive_show_notice(_("Could not save game"), 0xFFFF4444);
@@ -19619,6 +19645,29 @@ int main(int argc, char *argv[]) {
                 if (!gs.map_overlay || captive_map_cursor_x != gs.party_x ||
                     captive_map_cursor_y != gs.party_y || captive_waypoint_x != -1) {
                     fprintf(stderr, "Native map keyboard selection failed to clear waypoint\n");
+                    running = false; exit_status = 1; break;
+                }
+                /* Save a selected waypoint through the actual dungeon input path. */
+                captive_waypoint_x = gs.party_x == 0 ? 1 : gs.party_x - 1;
+                captive_waypoint_y = gs.party_y;
+                captive_waypoint_session = captive_input_reset_generation;
+                const SDL_Keycode keys[] = {SDLK_F5};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 534u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 534u && gs.mode == STATE_GAME &&
+                       strcmp(captive_save_notice, _("Game saved")) == 0) {
+                const SDL_Keycode keys[] = {SDLK_F9};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 535u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 535u && gs.mode == STATE_GAME &&
+                       strcmp(captive_save_notice, _("Game loaded")) == 0) {
+                if (!gs.map_overlay ||
+                    captive_waypoint_x != (gs.party_x == 0 ? 1 : gs.party_x - 1) ||
+                    captive_waypoint_y != gs.party_y ||
+                    captive_waypoint_session != captive_input_reset_generation) {
+                    fprintf(stderr, "Native waypoint save/load failed\n");
                     running = false; exit_status = 1; break;
                 }
                 const SDL_Keycode keys[] = {SDLK_M};

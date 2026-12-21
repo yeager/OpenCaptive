@@ -68,7 +68,8 @@ typedef struct {
 /* Captive runtime state was added as a self-describing trailer so the fixed
  * v5 header and droid records remain readable on older installations. */
 #define SAVE_STATE_MAGIC 0x3154534Fu /* "OST1" */
-#define SAVE_STATE_VERSION 21u
+#define SAVE_STATE_VERSION 22u
+#define SAVE_STATE_CURSOR_VERSION 21u
 #define SAVE_STATE_RETAINED_ORBIT_VERSION 20u
 #define SAVE_STATE_FRACTION_VERSION 19u
 #define SAVE_STATE_PARTY_ORDER_VERSION 18u
@@ -102,7 +103,8 @@ typedef struct {
 #define SAVE_STATE_V11_BLOCK_SIZE 268L
 #define SAVE_STATE_V12_BLOCK_SIZE 421L
 #define SAVE_STATE_FLAGS_BLOCK_SIZE 463L
-#define SAVE_STATE_BLOCK_SIZE 471L
+#define SAVE_STATE_BLOCK_SIZE 474L
+#define SAVE_STATE_CURSOR_BLOCK_SIZE 471L
 #define SAVE_STATE_RETAINED_ORBIT_BLOCK_SIZE 468L
 #define SAVE_STATE_FRACTION_BLOCK_SIZE 467L
 #define SAVE_STATE_MARKED_BLOCK_SIZE 455L
@@ -530,7 +532,15 @@ static bool write_save_state_extension(FILE *f, const GameState *gs,
          (gs->captive_view_valid && gs->captive_view_cursor_y < 128u)) &&
         fwrite(&gs->captive_view_cursor_valid, 1, 1, f) == 1 &&
         fwrite(&gs->captive_view_cursor_x, 1, 1, f) == 1 &&
-        fwrite(&gs->captive_view_cursor_y, 1, 1, f) == 1;
+        fwrite(&gs->captive_view_cursor_y, 1, 1, f) == 1 &&
+        gs->captive_waypoint_valid <= 1u &&
+        (!gs->captive_waypoint_valid ||
+         (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+          gs->num_levels == 1 && gs->current_level == 0 &&
+          gs->captive_waypoint_x < MAP_WIDTH && gs->captive_waypoint_y < MAP_HEIGHT)) &&
+        fwrite(&gs->captive_waypoint_valid, 1, 1, f) == 1 &&
+        fwrite(&gs->captive_waypoint_x, 1, 1, f) == 1 &&
+        fwrite(&gs->captive_waypoint_y, 1, 1, f) == 1;
 }
 
 static bool read_save_state_extension(FILE *f, GameState *gs,
@@ -560,6 +570,7 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
          (version != SAVE_STATE_FRACTION_VERSION || size != SAVE_STATE_FRACTION_BLOCK_SIZE) &&
          (version != SAVE_STATE_PARTY_ORDER_VERSION || size != SAVE_STATE_FRACTION_BLOCK_SIZE) &&
          (version != SAVE_STATE_RETAINED_ORBIT_VERSION || size != SAVE_STATE_RETAINED_ORBIT_BLOCK_SIZE) &&
+         (version != SAVE_STATE_CURSOR_VERSION || size != SAVE_STATE_CURSOR_BLOCK_SIZE) &&
          (version != SAVE_STATE_VERSION || size != SAVE_STATE_BLOCK_SIZE)) ||
         !read_u32_le(f, &score) ||
         fread(&gs->secondary_obj_type, 1, 1, f) != 1 ||
@@ -695,13 +706,23 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
           (gs->game_type != GAME_CAPTIVE || gs->num_levels != 1 ||
            !gs->captive_saved_orbit_valid || gs->captive_saved_orbit.phase != 6u))))
         return false;
-    if (version >= SAVE_STATE_VERSION &&
+    if (version >= SAVE_STATE_CURSOR_VERSION &&
         (fread(&gs->captive_view_cursor_valid, 1, 1, f) != 1 ||
          gs->captive_view_cursor_valid > 1u ||
          fread(&gs->captive_view_cursor_x, 1, 1, f) != 1 ||
          fread(&gs->captive_view_cursor_y, 1, 1, f) != 1 ||
          (gs->captive_view_cursor_valid &&
           (!gs->captive_view_valid || gs->captive_view_cursor_y >= 128u))))
+        return false;
+    if (version >= SAVE_STATE_VERSION &&
+        (fread(&gs->captive_waypoint_valid, 1, 1, f) != 1 ||
+         fread(&gs->captive_waypoint_x, 1, 1, f) != 1 ||
+         fread(&gs->captive_waypoint_y, 1, 1, f) != 1 ||
+         gs->captive_waypoint_valid > 1u ||
+         (gs->captive_waypoint_valid &&
+          (gs->game_type != GAME_CAPTIVE ||
+           gs->num_levels != 1 || gs->current_level != 0 ||
+           gs->captive_waypoint_x >= MAP_WIDTH || gs->captive_waypoint_y >= MAP_HEIGHT))))
         return false;
     return true;
 }
@@ -2048,7 +2069,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         SAVE_RUNTIME_MARKERS_BLOCK_SIZE, SAVE_RUNTIME_BINDINGS_BLOCK_SIZE,
         SAVE_RUNTIME_CARVING_BLOCK_SIZE, SAVE_RUNTIME_LINKS_BLOCK_SIZE, SAVE_RUNTIME_RETURN_BLOCK_SIZE,
         SAVE_RUNTIME_DOORS_BLOCK_SIZE, SAVE_RUNTIME_PANELS_BLOCK_SIZE};
-    const long state_sizes[] = {SAVE_STATE_BLOCK_SIZE, SAVE_STATE_RETAINED_ORBIT_BLOCK_SIZE, SAVE_STATE_FRACTION_BLOCK_SIZE, SAVE_STATE_FLAGS_BLOCK_SIZE, SAVE_STATE_MARKED_BLOCK_SIZE,
+    const long state_sizes[] = {SAVE_STATE_BLOCK_SIZE, SAVE_STATE_CURSOR_BLOCK_SIZE, SAVE_STATE_RETAINED_ORBIT_BLOCK_SIZE, SAVE_STATE_FRACTION_BLOCK_SIZE, SAVE_STATE_FLAGS_BLOCK_SIZE, SAVE_STATE_MARKED_BLOCK_SIZE,
                                 SAVE_STATE_REVEAL_BLOCK_SIZE};
     for (size_t j = 0; j < sizeof(state_sizes) / sizeof(state_sizes[0]) && !state_growth; ++j) {
         for (size_t i = 0; i < sizeof(runtime_sizes) / sizeof(runtime_sizes[0]); ++i) {
@@ -2202,6 +2223,10 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         }
     }
     if (fclose(f) != 0) {
+        free(restored);
+        return false;
+    }
+    if (restored->captive_waypoint_valid && !restored->captive_runtime_active) {
         free(restored);
         return false;
     }

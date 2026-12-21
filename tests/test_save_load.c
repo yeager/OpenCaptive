@@ -24,6 +24,16 @@ static const char save_path[] = "opencaptive-test-save.bin";
 
 /* Historical fixtures retain the v16 state extension without record flags. */
 static void strip_step_flags(unsigned char *bytes, size_t *length) {
+    for (size_t i = 0; i + 474u <= *length; ++i) {
+        if (memcmp(bytes + i, "OST1", 4) == 0 && bytes[i + 4] == 22u &&
+            bytes[i + 5] == 0u && bytes[i + 6] == 0xDAu && bytes[i + 7] == 1u) {
+            bytes[i + 4] = 21u;
+            bytes[i + 6] = 0xD7u;
+            memmove(bytes + i + 471u, bytes + i + 474u, *length - i - 474u);
+            *length -= 3u;
+            break;
+        }
+    }
     for (size_t i = 0; i + 471u <= *length; ++i) {
         if (memcmp(bytes + i, "OST1", 4) == 0 && bytes[i + 4] == 21u &&
             bytes[i + 5] == 0u && bytes[i + 6] == 0xD7u && bytes[i + 7] == 1u) {
@@ -1411,9 +1421,12 @@ static void test_partial_cooldown_round_trip(void) {
     assert(bytes && fread(bytes, 1, (size_t)length, f) == (size_t)length && fclose(f) == 0);
     size_t extension = (size_t)length;
     for (size_t i = 0u; i + 467u <= (size_t)length; ++i)
-        if (!memcmp(bytes + i, "OST1", 4) && bytes[i + 4u] == 21u) { extension = i; break; }
+        if (!memcmp(bytes + i, "OST1", 4) && bytes[i + 4u] == 22u) { extension = i; break; }
     assert(extension < (size_t)length);
     /* Work with a v20 fixture for the historical movement checks. */
+    memmove(bytes + extension + 471u, bytes + extension + 474u,
+            (size_t)length - extension - 474u);
+    length -= 3;
     bytes[extension + 4u] = 20u;
     bytes[extension + 6u] = 0xd4u;
     memmove(bytes + extension + 468u, bytes + extension + 471u,
@@ -3053,6 +3066,16 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(captive_dungeon_runtime_init(&saved.captive_runtime, work, clock,
                                         &slots, 17u, 1u));
     saved.captive_runtime_active = 1u;
+    saved.captive_waypoint_valid = 1u;
+    saved.captive_waypoint_x = 23u;
+    saved.captive_waypoint_y = 18u;
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.captive_waypoint_valid && loaded.captive_waypoint_x == 23u &&
+           loaded.captive_waypoint_y == 18u);
+    saved.captive_waypoint_y = MAP_HEIGHT;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    saved.captive_waypoint_valid = 0u;
     /* Two native groups can occupy the same cell after its marker clears. */
     {
         static GameState original;

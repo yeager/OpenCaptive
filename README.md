@@ -422,6 +422,9 @@ the guide will switch to a verified target when one becomes visible.
 | F1–F4 | Open the corresponding droid panel in Captive |
 | F10 | Runtime options popup: display effects, overlays, and cheats |
 
+Saving with a dungeon waypoint selected retains it and reopens the dungeon
+map on load. Older saves have no selected waypoint.
+
 The native Captive flow opens at the holomap, follows the recovered Mission
 0001 flight model to orbit, and accepts keypad-9 landing only when the
 authenticated scale-0 point-1 projection is under the cursor. Holomap panning
