@@ -9763,6 +9763,42 @@ static bool captive_check_native_carving(const GameState *gs,
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     GameState *probe = malloc(sizeof(*probe));
     if (!probe) return false;
+    /* A passage command at an idle return edge must reach the carving
+     * validator instead of being consumed by the return request. */
+    if (gs->captive_route_index) {
+        CaptiveDungeonBridge *test_bridge = calloc(1u, sizeof(*test_bridge));
+        if (!test_bridge) { free(probe); return false; }
+        *probe = *gs;
+        probe->mode = STATE_GAME;
+        probe->paused = false;
+        probe->captive_gm_cx = 0u;
+        probe->party_x = probe->captive_return_target = 1;
+        probe->party_y = 0;
+        probe->party_dir = DIR_SOUTH;
+        probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){0};
+        probe->captive_runtime.navigation_dirty = 0u;
+        probe->levels[0].cells[1][1].captive_code = 0x28u;
+        CaptiveDungeonBridge *saved_bridge = captive_dungeon_bridge;
+        char saved_notice[sizeof(captive_save_notice)];
+        memcpy(saved_notice, captive_save_notice, sizeof(saved_notice));
+        uint64_t saved_until = captive_save_notice_until;
+        uint32_t saved_color = captive_save_notice_color;
+        captive_dungeon_bridge = test_bridge;
+        captive_save_notice[0] = '\0';
+        SDL_Event input = {0};
+        input.type = SDL_EVENT_KEY_DOWN;
+        input.key.key = SDLK_RETURN;
+        game_handle_input(probe, &input, NULL);
+        bool handled = probe->captive_runtime.return_clock.phase == 1u ||
+            strcmp(captive_save_notice, _("This dungeon path cannot be opened.")) == 0;
+        handled = handled && !probe->captive_runtime.navigation_dirty;
+        captive_dungeon_bridge = saved_bridge;
+        memcpy(captive_save_notice, saved_notice, sizeof(saved_notice));
+        captive_save_notice_until = saved_until;
+        captive_save_notice_color = saved_color;
+        free(test_bridge);
+        if (!handled) { free(probe); return false; }
+    }
     /* Refresh and context clearing both pass through the gated reset. */
     for (unsigned context = 0u; context < 2u; ++context) {
         for (unsigned counter = 0u; counter < 2u; ++counter) {
@@ -15980,6 +16016,14 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
                 gs->levels[gs->current_level].cells[gs->party_y][gs->party_x].item_id) {
                 if (!event->key.repeat) captive_collect_current_item(gs);
+                return;
+            }
+            /* An idle return edge cannot dispatch. Allow the passage command
+             * ahead to start its transition even when standing on that edge. */
+            if (gs->captive_runtime.return_clock.phase == 0u &&
+                captive_carving_command_ahead(gs)) {
+                (void)captive_native_start_checked_carving(gs, 0x52, 0x5d,
+                                                           &captive_dungeon_bridge);
                 return;
             }
             if (captive_request_edge_recovery(gs)) {

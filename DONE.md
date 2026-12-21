@@ -5644,3 +5644,7 @@ reloads the original checkpoint.
 LAND now verifies the arrived flight against the selected point table and
 the published ship position before offering the handoff. The route check
 rejects a mismatched ship position and a damaged destination token.
+
+At an idle return edge, Enter now attempts the passage command ahead before
+requesting reentry. The native carving check exercises this keyboard path and
+verifies that a rejected command leaves no pending return.
