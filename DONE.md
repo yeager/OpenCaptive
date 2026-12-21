@@ -1,5 +1,9 @@
 # OpenCaptive — Completed work
 
+Returning from orbit now rejects a stale holomap seed before discarding a
+retained dungeon. The departure check verifies that rejection leaves the
+session unchanged.
+
 Dungeon quicksaves now capture the current holomap route flags. The landing
 save check changes a live flag and verifies that it survives a save and reload.
 

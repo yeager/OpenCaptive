@@ -4291,18 +4291,11 @@ static bool captive_leave_native_orbit(GameState *gs) {
     if (gs->num_levels && (!captive_holamap.navigation_points_valid ||
                            gs->mission_seed > UINT16_MAX)) return false;
     if (captive_holamap.navigation_points_valid) {
-        if (gs->mission_seed > UINT16_MAX) return false;
-        uint16_t map_seed = gs->captive_navigation_snapshot.valid
-            ? gs->captive_navigation_snapshot.map_seed : (uint16_t)gs->mission_seed;
-        CaptiveNavigationPointSets expected;
-        bool restored = gs->captive_navigation_snapshot.valid
-            ? captive_navigation_points_restore(&gs->captive_navigation_snapshot,
-                captive_navigation_displacements, &expected)
-            : captive_navigation_points_generate(map_seed, captive_navigation_displacements, &expected);
-        if (!restored || !captive_navigation_points_same_layout(
-                &expected, &captive_holamap.navigation_points)) return false;
-        if (!captive_navigation_points_capture(&gs->captive_navigation_snapshot,
-                map_seed, &captive_holamap.navigation_points)) return false;
+        /* A matching layout alone is insufficient after the mission seed
+         * advances. Reject a stale view before discarding the dungeon. */
+        CaptiveNavigationPointSnapshot snapshot;
+        if (!captive_capture_navigation_map(gs, &captive_holamap, &snapshot)) return false;
+        gs->captive_navigation_snapshot = snapshot;
     }
     captive_new_landing_confirm_until = 0u;
     captive_orbit_departure_confirm_until = 0u;
@@ -4375,6 +4368,10 @@ static bool captive_check_departure_rejection(const GameState *gs) {
     captive_holamap.navigation_points.set_a[0].x ^= 1;
     ok = ok && !captive_leave_native_orbit(probe) && !memcmp(probe, before, sizeof(*probe));
     captive_holamap.navigation_points.set_a[0].x = x;
+    uint32_t seed = captive_holamap.seed;
+    captive_holamap.seed = seed ^ 1u;
+    ok = ok && !captive_leave_native_orbit(probe) && !memcmp(probe, before, sizeof(*probe));
+    captive_holamap.seed = seed;
     free(before); free(probe);
     if (ok) puts("Unavailable or mismatched departure map rejected");
     return ok;
