@@ -21650,14 +21650,31 @@ int main(int argc, char *argv[]) {
                 if (getenv("OPEN_CAPTIVE_ISOLATED_FLOW_CHECK")) {
                     captive_flow_previous_slot = quicksave_slot;
                     quicksave_slot = 8;
-                    const SDL_Keycode keys[] = {SDLK_F5};
-                    pushed = captive_flow_push_keys(keys, 1u);
-                    if (pushed) captive_flow_check_stage = 933u;
+                    pushed = captive_flow_push_shift_key(SDLK_F5);
+                    if (pushed) captive_flow_check_stage = 934u;
                 } else {
                     const SDL_Keycode keys[] = {SDLK_ESCAPE};
                     pushed = captive_flow_push_keys(keys, 1u);
                     if (pushed) captive_flow_check_stage = 903u;
                 }
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 934u && captive_disk_dialog.open) {
+                if (!captive_disk_dialog.saving || !gs.paused || !captive_pause_inventory_open) {
+                    fprintf(stderr, "Paused inventory save chooser failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 935u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 935u && captive_disk_dialog.confirm_overwrite) {
+                const SDL_Keycode keys[] = {SDLK_RETURN};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 933u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 935u && !captive_disk_dialog.open &&
+                       gs.mode == STATE_INVENTORY) {
+                captive_flow_check_stage = 933u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 933u && gs.mode == STATE_INVENTORY) {
                 char path[SAVE_DIRECTORY_MAX + 64];
@@ -23257,7 +23274,7 @@ int main(int argc, char *argv[]) {
              * slot. Route that request through the overwrite confirmation. */
             if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
                 !captive_disk_dialog.open && !runtime_popup.open &&
-                !captive_pause_iris_open && !captive_pause_inventory_open &&
+                !captive_pause_iris_open &&
                 !droid_name_text_active && captive_password_dialog.result != CAPTIVE_DIALOG_OPEN &&
                 (gs.mode == STATE_GAME || gs.mode == STATE_HOLAMAP ||
                  gs.mode == STATE_SPACE_FLIGHT || gs.mode == STATE_ORBIT ||
@@ -23564,8 +23581,7 @@ int main(int argc, char *argv[]) {
              * Panels and the probe overlay route the operation to the dungeon. */
             if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
                 !custom.replay_playback && !captive_disk_dialog.open && !runtime_popup.open &&
-                !captive_pause_iris_open &&
-                !captive_pause_inventory_open && !droid_name_text_active &&
+                !captive_pause_iris_open && !droid_name_text_active &&
                 captive_password_dialog.result != CAPTIVE_DIALOG_OPEN &&
                 (gs.mode == STATE_GAME || gs.mode == STATE_HOLAMAP ||
                  gs.mode == STATE_SPACE_FLIGHT || gs.mode == STATE_ORBIT || gs.mode == STATE_PAUSE ||
@@ -23852,7 +23868,7 @@ int main(int argc, char *argv[]) {
                 captive_disk_feedback();
                 captive_disk_dialog.open = false;
                 captive_disk_wheel_remainder = 0.0f;
-                gs.paused = gs.mode == STATE_PAUSE;
+                gs.paused = gs.mode == STATE_PAUSE || captive_pause_inventory_open;
                 if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active)
                     captive_reanchor_modal_clocks(SDL_GetTicks());
                 memcpy(framebuffer, captive_disk_dialog.background,
@@ -23884,7 +23900,7 @@ int main(int argc, char *argv[]) {
                      * dungeon and keep the panel open on a failed load. */
                     if (key.key.key == SDLK_F5) {
                         static uint32_t thumbnail[CAPTIVE_ORIGINAL_WIDTH * CAPTIVE_ORIGINAL_HEIGHT];
-                        gs.mode = STATE_GAME;
+                        gs.mode = captive_pause_inventory_open ? STATE_PAUSE : STATE_GAME;
                         captive_render_dungeon_view(&gs, &atlas, hud_bg, config.render_mode,
                                                     thumbnail);
                         captive_save_thumbnail_override = thumbnail;
