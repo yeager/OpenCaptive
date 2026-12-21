@@ -2913,6 +2913,13 @@ static bool captive_placement_retry_available(void) {
         (!captive_pause_retry_checked || captive_pause_retry_mask != 0u);
 }
 
+static bool captive_pause_turn_ready(const GameState *gs, int turn) {
+    if (!gs || !captive_pause_retry_checked || gs->party_dir < DIR_NORTH ||
+        gs->party_dir > DIR_WEST || (turn != -1 && turn != 1)) return false;
+    unsigned direction = ((unsigned)gs->party_dir + (unsigned)turn) & 3u;
+    return (captive_pause_retry_mask & (1u << direction)) != 0u;
+}
+
 static void captive_turn_paused_placement(GameState *gs, int turn) {
     if (captive_placement_pause() && (turn == -1 || turn == 1) &&
         game_state_turn_party(gs, turn)) {
@@ -19222,6 +19229,10 @@ int main(int argc, char *argv[]) {
                     captive_pause_retry_mask = 0u;
                     turn_ok = turn_ok && !captive_placement_retry_available() &&
                         captive_pause_turn_at_point(&gs, 12, 65, CAPTIVE_ORIGINAL_WIDTH) == -1;
+                    captive_pause_retry_mask = 1u << (((unsigned)gs.party_dir + 1u) & 3u);
+                    turn_ok = turn_ok && captive_pause_turn_ready(&gs, 1) &&
+                        !captive_pause_turn_ready(&gs, -1) &&
+                        !captive_pause_turn_ready(&gs, 0);
                     turned->mode = STATE_PAUSE;
                     turned->paused = true;
                     turned->move_cooldown = 1u;
@@ -24657,9 +24668,14 @@ int main(int argc, char *argv[]) {
                 }
                 if (captive_placement_pause()) {
                     int y = captive_pause_row_y(&gs, 0) + 1;
-                    draw_simple_text(framebuffer, pw, ph, 8, y, _("< TURN"), 0xFFFFFF44, 1);
+                    if (captive_pause_retry_checked && captive_pause_retry_mask)
+                        draw_centered(framebuffer, pw, ph, ph - 42,
+                            _("Green turn allows retry"), 0xff66ff99u, 1);
+                    draw_simple_text(framebuffer, pw, ph, 8, y, _("< TURN"),
+                        captive_pause_turn_ready(&gs, -1) ? 0xff66ff99u : 0xffffff44u, 1);
                     draw_simple_text(framebuffer, pw, ph, 8, 80, _("DROIDS"), 0xFFFFFF44, 1);
-                    draw_simple_text(framebuffer, pw, ph, pw - 44, y, _("TURN >"), 0xFFFFFF44, 1);
+                    draw_simple_text(framebuffer, pw, ph, pw - 44, y, _("TURN >"),
+                        captive_pause_turn_ready(&gs, 1) ? 0xff66ff99u : 0xffffff44u, 1);
                     draw_simple_text(framebuffer, pw, ph, 8, 99, _("FWD"), 0xFFFFFF44, 1);
                     draw_simple_text(framebuffer, pw, ph, 8, 117, _("BACK"), 0xFFFFFF44, 1);
                     draw_simple_text(framebuffer, pw, ph, 8, 140, _("OPEN"), 0xFFFFFF44, 1);

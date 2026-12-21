@@ -3564,3 +3564,7 @@ move the party or reveal additional terrain.
 An occupied, discovered destination can be selected when a neighboring cell
 is reachable. The route ends beside the destination and reports when the party
 must wait. Once the marker clears, the guide can route into the destination.
+
+At a placement pause, a green turn control indicates that the resulting
+facing passed the isolated next-tick preview. Turn and select Retry Placement
+to resume through the normal runtime check.
