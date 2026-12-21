@@ -88,8 +88,8 @@ Tap a dungeon message that offers pause recovery to open the pause menu.
 Messages asking you to wait for a transition do not open it.
 Selecting another destination with ORBIT likewise requires a second ORBIT
 action on the same destination within three seconds.
-Alternatively, click CONNECT DROID CHIP when no droid is active and a chip
-is available. This opens the inventory with the chip selected. Press Enter
+Alternatively, click CONNECT DROID CHIP to select the next unconnected
+droid's chip. This opens the inventory with the chip selected. Press Enter
 to continue to the head socket and name entry.
 Use Tab to
 switch to inventory, select a planet probe with Enter, then press H to return

@@ -16018,8 +16018,6 @@ static void captive_password_render(uint32_t *fb, int w, int h) {
 
 static int captive_native_unconnected_chip(const GameState *state, int *slot) {
     if (!state || state->game_type != GAME_CAPTIVE) return -1;
-    for (int i = 0; i < 4; ++i)
-        if (game_state_captive_droid_active(&state->droids[i])) return -1;
     for (int i = 0; i < 4; ++i) {
         int record = droid_ui_party_record(state, i);
         if (record < 0 || state->droids[record].chip_installed) continue;
@@ -21829,6 +21827,15 @@ int main(int argc, char *argv[]) {
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 19u && gs.mode == STATE_GAME) {
                 SDL_Keycode keys[1];
+                int next_slot = -1;
+                int next_record = captive_native_unconnected_chip(&gs, &next_slot);
+                if (captive_flow_check_droid < 3u
+                    ? (next_record != droid_ui_party_record(&gs, (int)captive_flow_check_droid + 1) ||
+                       next_slot != 0)
+                    : next_record != -1) {
+                    fprintf(stderr, "Native chip shortcut did not track the remaining droids\n");
+                    running = false; exit_status = 1; break;
+                }
                 if (captive_flow_check_droid < 3u) {
                     keys[0] = (SDL_Keycode)(SDLK_F1 + ++captive_flow_check_droid);
                     captive_flow_check_stage = 16u;
