@@ -405,6 +405,8 @@ render rates, with bounded catch-up after a delayed frame.
 On the native dungeon map, click a cell to select a route, or hold Shift
 and use the arrow keys to position the outlined cursor. Shift+Enter selects
 the cursor cell. Selecting the party's cell clears the waypoint.
+Loading a save clears the previous session's route guide. A saved waypoint
+is restored on the dungeon map without inheriting the old guide mode.
 
 The dungeon route guide includes indexed irises that can be opened and
 crossed after their passage animation. It names the direction when the next

@@ -5826,6 +5826,11 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
 /* Host input and timing belong to the previous session when starting or
  * loading a game. The map and any saved flight are restored separately. */
 static void captive_reset_session_presentation(void) {
+    /* Guide modes belong to the previous session. A loaded waypoint is
+     * restored separately and must not inherit its passage/probe guide. */
+    captive_map_guide = 0u;
+    captive_waypoint_x = captive_waypoint_y = -1;
+    ++captive_map_guide_generation;
     captive_new_session_save_guard = false;
     captive_session_saved_slots = 0u;
     captive_new_landing_confirm_until = 0u;
@@ -9544,10 +9549,12 @@ static bool captive_route_check_save_roundtrip(
                                  * session and must not survive a dungeon load. */
                                 captive_probe_droid = 0;
                                 captive_probe_slot = 0;
+                                captive_map_guide = 3u;
                                 restore_loaded_game_presentation(restored, actors, restored_puzzles, NULL);
                                 ok = captive_holamap.navigation_points_valid &&
                                     captive_native_setup_route_valid(restored) &&
-                                    captive_probe_droid == -1 && captive_probe_slot == -1;
+                                    captive_probe_droid == -1 && captive_probe_slot == -1 &&
+                                    captive_map_guide == 0u;
                             }
                             captive_holamap = *saved_map;
                             captive_native_flight = saved_flight;
