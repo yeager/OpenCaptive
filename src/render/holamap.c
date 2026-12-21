@@ -406,10 +406,27 @@ static uint16_t holamap_nearest_pan_offset(uint16_t current, int32_t target) {
     return (uint16_t)(current + steps * 4);
 }
 
+static bool holamap_focus_reserved_axis(uint16_t center, uint16_t old,
+    uint16_t scale, int16_t point, uint16_t *result);
+
 bool holamap_focus_discovery(Holamap *hm, uint8_t marker_type) {
     if (!hm || !hm->navigation_points_valid || hm->navigation.scale > 8u ||
         !captive_navigation_marker_discovered(hm->discovery_mask, marker_type))
         return false;
+    if (marker_type == 11u) {
+        if (!hm->navigation_points.reserved_valid) return false;
+        Holamap candidate = *hm;
+        uint16_t scale = candidate.navigation.scale, resolved;
+        if (!holamap_focus_reserved_axis(CAPPO_NAVIGATION_CURSOR_X, candidate.navigation.x,
+                scale, candidate.navigation_points.reserved.x, &candidate.navigation.x) ||
+            !holamap_focus_reserved_axis(CAPPO_NAVIGATION_CURSOR_Y, candidate.navigation.y,
+                scale, candidate.navigation_points.reserved.y, &candidate.navigation.y) ||
+            !holamap_route_point_under_cursor(&candidate, &resolved) || resolved) return false;
+        candidate.focused_discovery = marker_type;
+        candidate.flight_target_index = UINT16_MAX;
+        *hm = candidate;
+        return true;
+    }
     bool have_fallback = false;
     uint16_t fallback_x = 0u, fallback_y = 0u;
     for (size_t i = 0; i < CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT; ++i) {
@@ -472,19 +489,20 @@ bool holamap_focus_discovery(Holamap *hm, uint8_t marker_type) {
     return true;
 }
 
-/* Select a scale-zero cursor position on the current keyboard pan lattice
- * where possible. CAPPO quantizes world coordinates into point cells. */
+/* Select a cursor position on the current keyboard pan lattice where
+ * possible. CAPPO quantizes world coordinates into point cells. */
 static bool holamap_focus_reserved_axis(uint16_t center, uint16_t old,
-                                       int16_t point, uint16_t *result) {
-    if (!result || point == INT16_MIN) return false;
+    uint16_t scale, int16_t point, uint16_t *result) {
+    if (!result || scale > 8u || point == INT16_MIN) return false;
+    int32_t limit = 0x2800 >> scale;
     for (unsigned pass = 0u; pass < 2u; ++pass) {
         bool found = false;
         int32_t best_distance = INT32_MAX;
-        for (int32_t world = -0x2800; world <= 0x2800; ++world) {
-            uint16_t cursor = (uint16_t)(center + world);
+        for (int32_t offset = -limit; offset <= limit; ++offset) {
+            uint16_t cursor = (uint16_t)(center + offset);
             if (pass == 0u && ((uint16_t)(cursor - old) & 3u)) continue;
-            if (holamap_cappo_point_coordinate(cursor, center, 0u) != point) continue;
-            int32_t distance = world + (int32_t)point;
+            if (holamap_cappo_point_coordinate(cursor, center, scale) != point) continue;
+            int32_t distance = offset * (1 << scale) + (int32_t)point;
             if (distance < 0) distance = -distance;
             if (distance < best_distance) {
                 best_distance = distance;
@@ -509,9 +527,9 @@ bool holamap_focus_landing_route(Holamap *hm, uint16_t point_index) {
         while (candidate.navigation.scale) holamap_zoom_in(&candidate);
         uint16_t resolved;
         if (!holamap_focus_reserved_axis(CAPPO_NAVIGATION_CURSOR_X, candidate.navigation.x,
-                candidate.navigation_points.reserved.x, &candidate.navigation.x) ||
+                0u, candidate.navigation_points.reserved.x, &candidate.navigation.x) ||
             !holamap_focus_reserved_axis(CAPPO_NAVIGATION_CURSOR_Y, candidate.navigation.y,
-                candidate.navigation_points.reserved.y, &candidate.navigation.y) ||
+                0u, candidate.navigation_points.reserved.y, &candidate.navigation.y) ||
             !holamap_lookup_point(&candidate, &resolved) || resolved)
             return false;
         if (candidate.flight_target_index != point_index)
@@ -634,6 +652,8 @@ bool holamap_focus_next_route(Holamap *hm, uint16_t after, bool reverse,
             continue;
         if (holamap_focus_landing_route(hm, (uint16_t)index)) {
             hm->flight_target_index = UINT16_MAX;
+            /* The reserved destination is unique across zoom levels. */
+            if (!index) hm->focused_discovery = 11u;
             *point_index = (uint16_t)index;
             return true;
         }

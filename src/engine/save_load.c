@@ -377,7 +377,7 @@ static bool valid_saved_reveal(const GameState *gs) {
          gs->captive_reveal_mask == expected_mask &&
          captive_navigation_symbol_gate_valid(gs->captive_reveal_symbol_mode,
                                              gs->captive_reveal_symbol_limit) &&
-         gs->captive_reveal_focus <= 10u &&
+         gs->captive_reveal_focus <= 11u &&
          (!gs->captive_reveal_focus || captive_navigation_marker_discovered(
              gs->captive_reveal_mask, gs->captive_reveal_focus)));
 }
@@ -498,7 +498,7 @@ static bool write_save_state_extension(FILE *f, const GameState *gs,
         (gs->captive_route_index && (gs->game_type != GAME_CAPTIVE || gs->num_levels != 1)))
         return false;
     if (gs->captive_navigation_snapshot.valid > 1u ||
-        gs->captive_view_focused_discovery > 10u ||
+        gs->captive_view_focused_discovery > 11u ||
         (gs->captive_view_focused_discovery &&
          (!gs->captive_view_valid ||
           !captive_navigation_marker_discovered(gs->captive_discovery_mask,
@@ -652,7 +652,7 @@ static bool read_save_state_extension(FILE *f, GameState *gs,
         return false;
     if (version >= SAVE_STATE_FOCUSED_VERSION &&
         (fread(&gs->captive_view_focused_discovery, 1, 1, f) != 1 ||
-         gs->captive_view_focused_discovery > 10u ||
+         gs->captive_view_focused_discovery > 11u ||
          (gs->captive_view_focused_discovery &&
           (!gs->captive_view_valid ||
            !captive_navigation_marker_discovered(gs->captive_discovery_mask,

@@ -733,6 +733,35 @@ static void test_probe_focus_follows_zoom_until_manual_pan(void) {
     assert(hm.focused_discovery == 0u);
 }
 
+static void test_reserved_discovery_focus_follows_zoom(void) {
+    Holamap hm;
+    CaptiveNavigationPointSets points = {0};
+    points.reserved = (CaptiveNavigationPoint){-512, -4608};
+    points.reserved_valid = true;
+    holamap_init(&hm, 1u);
+    holamap_set_navigation_points(&hm, &points);
+    holamap_set_discovery_mask(&hm, 0x03ffu);
+    assert(!holamap_focus_discovery(&hm, 11u));
+    holamap_set_discovery_mask(&hm, 0x07ffu);
+    assert(holamap_focus_discovery(&hm, 11u));
+    uint16_t browsed = UINT16_MAX;
+    assert(holamap_focus_next_route(&hm, 1u, true, &browsed) && browsed == 0u);
+    assert(hm.focused_discovery == 11u);
+    for (unsigned i = 0u; i < 8u; ++i) holamap_zoom_in(&hm);
+    uint16_t resolved = UINT16_MAX;
+    assert(hm.focused_discovery == 11u);
+    assert(holamap_route_point_under_cursor(&hm, &resolved) && resolved == 0u);
+    assert(holamap_set_flight_target(&hm) && hm.flight_target_index == 0u);
+    assert(holamap_focus_discovery(&hm, 11u));
+    holamap_zoom_out(&hm);
+    assert(hm.focused_discovery == 11u);
+    holamap_apply_navigation_action(&hm, CAPTIVE_NAV_ACTION_LEFT);
+    assert(hm.focused_discovery == 0u);
+    points.reserved_valid = false;
+    holamap_set_navigation_points(&hm, &points);
+    assert(!holamap_focus_discovery(&hm, 11u));
+}
+
 static void test_probe_focus_prefers_selectable_point(void) {
     Holamap hm;
     CaptiveNavigationPointSets points = {0};
@@ -1750,6 +1779,7 @@ int main(int argc, char **argv) {
     test_browse_discovered_routes();
     test_landing_label_uses_discovery_and_point_index();
     test_probe_focus_follows_zoom_until_manual_pan();
+    test_reserved_discovery_focus_follows_zoom();
     test_probe_focus_prefers_selectable_point();
     test_pan_and_restore_clear_stale_target();
     test_rejected_route_clears_previous_target();

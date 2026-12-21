@@ -820,6 +820,14 @@ static void test_captive_holomap_round_trip(void) {
            loaded.captive_view_symbol_mode == 0xFFu &&
            loaded.captive_view_symbol_limit == 0x1Fu &&
            loaded.captive_view_focused_discovery == 10u);
+    saved.captive_discovery_mask |= 0x0400u;
+    saved.captive_view_focused_discovery = 11u;
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.captive_view_focused_discovery == 11u);
+    saved.captive_discovery_mask &= (uint16_t)~0x0400u;
+    assert(!save_game(&saved, &creatures, &puzzles, save_path));
+    saved.captive_view_focused_discovery = 10u;
     assert(save_game_v17_fixture(&saved, &creatures, &puzzles, save_path));
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.mode == STATE_HOLAMAP && loaded.num_levels == 0);
