@@ -5716,11 +5716,24 @@ static void captive_show_loaded_notice(const GameState *gs) {
 /* Continue can load a valid file whose navigation token cannot be verified.
  * Give that warning priority over the alternate-slot notice. */
 static void captive_show_continue_notice(const GameState *gs, bool used_fallback, int slot) {
-    if (captive_loaded_route_unverified ||
+    bool unverified = captive_loaded_route_unverified ||
         (gs && gs->mode == STATE_PAUSE && captive_event_pause &&
-         captive_event_pause_position == CAPTIVE_PAUSE_PLACEMENT) ||
-        (gs && gs->mode == STATE_PAUSE && captive_event_pause &&
-         captive_event_pause_position == CAPTIVE_PAUSE_RUNTIME_FAILURE))
+         captive_event_pause_position == CAPTIVE_PAUSE_RUNTIME_FAILURE);
+    bool placement = gs && gs->mode == STATE_PAUSE && captive_event_pause &&
+        captive_event_pause_position == CAPTIVE_PAUSE_PLACEMENT;
+    if (used_fallback && (unverified || placement)) {
+        char message[64];
+        const char *reason = unverified ? _("route unverified") : _("placement paused");
+        if (slot < 0)
+            snprintf(message, sizeof(message), "%s. %s", _("Loaded quick save"), reason);
+        else {
+            char label[32];
+            snprintf(label, sizeof(label), _("Loaded fallback slot %d"), slot + 1);
+            snprintf(message, sizeof(message), "%s. %s", label, reason);
+        }
+        captive_show_notice(message, unverified ? 0xFFFF4444 : 0xFFFFFF44);
+        captive_loaded_route_unverified = false;
+    } else if (unverified || placement)
         captive_show_loaded_notice(gs);
     else if (used_fallback) {
         /* Subsequent quick saves target the recovered slot. Identify it so
@@ -20702,8 +20715,15 @@ int main(int argc, char *argv[]) {
                 restore_loaded_game_presentation(&gs, &creatures, &puzzles, &automap_state);
                 captive_show_continue_notice(&gs, true, 0);
                 if (gs.mode != STATE_HOLAMAP || gs.captive_saved_orbit_valid ||
-                    strcmp(captive_save_notice, _("Loaded route could not be verified.")) != 0) {
+                    strcmp(captive_save_notice, _("Loaded fallback slot 1. route unverified")) != 0 ||
+                    captive_loaded_route_unverified) {
                     fprintf(stderr, "Invalid loaded route did not report map recovery\n");
+                    running = false; exit_status = 1; break;
+                }
+                captive_loaded_route_unverified = true;
+                captive_show_continue_notice(&gs, true, -1);
+                if (strcmp(captive_save_notice, _("Loaded quick save. route unverified")) != 0) {
+                    fprintf(stderr, "Fallback quick-save warning was incorrect\n");
                     running = false; exit_status = 1; break;
                 }
                 captive_show_continue_notice(&gs, true, 2);
