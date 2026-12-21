@@ -1,5 +1,8 @@
 # OpenCaptive — Completed work
 
+Dungeon quicksaves now capture the current holomap route flags. The landing
+save check changes a live flag and verifies that it survives a save and reload.
+
 The optional flight sweep now restores the native map presentation from saved
 transit and orbit checkpoints and compares the next flight update with the
 uninterrupted flight. The verifier requires evidence for both presentations.

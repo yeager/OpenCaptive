@@ -4651,6 +4651,18 @@ static bool captive_save_navigation(const GameState *gs, const CreatureList *act
     return ok;
 }
 
+/* A dungeon can outlive changes to the navigation flags. Capture the live
+ * map in the save copy so returning after a load retains those changes. */
+static bool captive_prepare_dungeon_save(const GameState *gs, GameState *snapshot) {
+    if (!gs || !snapshot) return false;
+    *snapshot = *gs;
+    if (gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
+        !captive_holamap.navigation_points_valid) return true;
+    return captive_sync_probe_map_seed(gs) &&
+        captive_capture_navigation_map(gs, &captive_holamap,
+                                       &snapshot->captive_navigation_snapshot);
+}
+
 static void captive_render_dungeon_view(const GameState *gs, const TextureAtlas *atlas,
     const uint32_t *hud, CaptiveRenderMode mode, uint32_t *pixels);
 
@@ -9804,6 +9816,23 @@ static bool captive_route_check_save_roundtrip(
     CreatureList *actors = calloc(1, sizeof(*actors));
     PuzzleList *restored_puzzles = calloc(1, sizeof(*restored_puzzles));
     bool ok = restored && actors && restored_puzzles;
+    if (ok && gs->captive_runtime_active && captive_holamap.navigation_points_valid &&
+        captive_holamap.seed == gs->mission_seed) {
+        GameState *prepared = malloc(sizeof(*prepared));
+        uint8_t original = captive_holamap.navigation_points.metadata_a[0].flags;
+        captive_holamap.navigation_points.metadata_a[0].flags ^= 0x40u;
+        uint8_t changed = captive_holamap.navigation_points.metadata_a[0].flags;
+        ok = prepared && captive_prepare_dungeon_save(gs, prepared) &&
+            prepared->captive_navigation_snapshot.valid &&
+            prepared->captive_navigation_snapshot.flags[0] == changed &&
+            save_game(prepared, creatures, puzzles, path) &&
+            load_game(restored, actors, restored_puzzles, path) &&
+            restored->captive_navigation_snapshot.valid &&
+            restored->captive_navigation_snapshot.flags[0] == changed;
+        captive_holamap.navigation_points.metadata_a[0].flags = original;
+        free(prepared);
+        if (!ok) fprintf(stderr, "Native point %u live navigation flags save failed\n", index);
+    }
     if (ok && !save_game(gs, creatures, puzzles, path)) {
         fprintf(stderr, "Native point %u save failed\n", index);
         ok = false;
@@ -16844,12 +16873,15 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 gs->captive_waypoint_x = (uint8_t)captive_waypoint_x;
                 gs->captive_waypoint_y = (uint8_t)captive_waypoint_y;
             }
-            bool saved = save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
-                save_game_with_thumbnail(gs, &creatures, &puzzles, path,
+            GameState *snapshot = malloc(sizeof(*snapshot));
+            bool saved = snapshot && captive_prepare_dungeon_save(gs, snapshot) &&
+                save_path_for_write(app_save_directory, leaf, path, sizeof(path)) &&
+                save_game_with_thumbnail(snapshot, &creatures, &puzzles, path,
                     captive_save_thumbnail_override ? captive_save_thumbnail_override :
                     gs->game_type == GAME_CAPTIVE && gs->mode == STATE_PAUSE
                         ? pause_background : framebuffer,
                     CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+            free(snapshot);
             gs->captive_waypoint_valid = old_valid;
             gs->captive_waypoint_x = old_x;
             gs->captive_waypoint_y = old_y;
