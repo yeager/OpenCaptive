@@ -75,6 +75,27 @@ class StrictLandingTests(unittest.TestCase):
 
 
 class FlowEnvironmentTests(unittest.TestCase):
+    def test_forward_seed_validation(self):
+        for extra in (["--forward-seed", "1"],
+                      ["--forward-landings", "--forward-seed", "65536"]):
+            with patch.object(sys, "argv", ["flow", "data", "build", *extra]), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                MAIN()
+            self.assertEqual(error.exception.code, 2)
+
+    def test_forward_seed_selection(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / ("opencaptive.exe" if sys.platform == "win32" else "opencaptive")).touch()
+            args = ["flow", str(root), str(root), "--forward-landings",
+                    "--forward-seed", "7", "--forward-seed", "1", "--forward-seed", "7"]
+            def verify(*a, **kw):
+                self.assertEqual(a[4], [7, 1])
+                self.assertTrue(kw["forward_only"])
+                return False
+            with patch.object(sys, "argv", args), patch.dict(
+                    MAIN.__globals__, {"verify_strict_landings": verify}):
+                self.assertEqual(MAIN(), 1)
+
     def test_profiles_share_only_temporary_asset_cache(self):
         caches = set()
         profiles = set()

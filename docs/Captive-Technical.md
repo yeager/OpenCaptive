@@ -3811,10 +3811,17 @@ Run `python3 tools/verify_captive_local_flow.py LOCAL_DATA BUILD --forward-landi
 to require live setup, continuous interior movement and per-step saves on
 every marked route for seeds 0, 1, 2 and 7. The separate
 `--strict-landings` option additionally requires natural reentry and return
-walks. Both checks fail when evidence is missing. When a live interior path
+walks. Use repeated `--forward-seed N` options with `--forward-landings` to
+select other seeds. Both checks fail when evidence is missing. When a live interior path
 remains blocked after waiting, subsequent waypoint attempts now avoid that
 cell. Seed 1 route 44 can complete its live interior walk and step saves
 through a different approach.
+
+A local forward audit of seeds 1, 2 and 7 checked all 450 Mission 0001
+routes. All 30 routes with landing markers passed live setup, continuous
+interior movement and per-step save/load checks. Two interiors opened after
+a bounded wait. The other 420 routes had no landing marker. This audit did
+not establish natural reentry or cover other missions.
 
 ### Native dungeon controls
 

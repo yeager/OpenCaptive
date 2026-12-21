@@ -108,11 +108,17 @@ def main():
                         help="also require live setup, interior movement and saves on every marked route for seeds 0, 1, 2 and 7")
     parser.add_argument("--strict-seed", type=int, action="append",
                         help="seed for the strict audit, repeatable; defaults to 0, 1, 2 and 7")
+    parser.add_argument("--forward-seed", type=int, action="append",
+                        help="seed for the forward audit, repeatable; defaults to 0, 1, 2 and 7")
     args = parser.parse_args()
     if args.strict_seed and not args.strict_landings:
         parser.error("--strict-seed requires --strict-landings")
     if args.strict_seed and any(not 0 <= seed <= 65535 for seed in args.strict_seed):
         parser.error("--strict-seed must be between 0 and 65535")
+    if args.forward_seed and not args.forward_landings:
+        parser.error("--forward-seed requires --forward-landings")
+    if args.forward_seed and any(not 0 <= seed <= 65535 for seed in args.forward_seed):
+        parser.error("--forward-seed must be between 0 and 65535")
     if not 1 <= args.timeout <= 3600:
         parser.error("--timeout must be between 1 and 3600 seconds")
     data = args.data_dir.resolve(strict=True)
@@ -141,7 +147,8 @@ def main():
         print("Checking native landing routes and save checkpoints", flush=True)
         audit = Path(__file__).with_name("audit_captive_landings.py")
         if args.forward_landings and not verify_strict_landings(
-                executable, data, audit, audit_env, [0, 1, 2, 7], args.timeout,
+                executable, data, audit, audit_env,
+                list(dict.fromkeys(args.forward_seed or [0, 1, 2, 7])), args.timeout,
                 forward_only=True):
             return 1
         if args.strict_landings and not verify_strict_landings(
