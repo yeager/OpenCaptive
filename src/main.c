@@ -680,6 +680,23 @@ static bool captive_flow_push_canvas_click(const OpenCaptiveRenderer *renderer,
                                             SDL_BUTTON_LEFT);
 }
 
+static bool captive_flow_push_probe_handoff(const OpenCaptiveRenderer *renderer,
+                                            float end_x, float end_y) {
+    SDL_Event start, via, end, motion = {0};
+    if (!captive_flow_canvas_button_event(renderer, 200.5f, 92.5f, SDL_BUTTON_LEFT, &start) ||
+        !captive_flow_canvas_button_event(renderer, 50.5f, 181.5f, SDL_BUTTON_LEFT, &via) ||
+        !captive_flow_canvas_button_event(renderer, end_x, end_y, SDL_BUTTON_LEFT, &end))
+        return false;
+    motion.type = SDL_EVENT_MOUSE_MOTION;
+    motion.motion.windowID = via.button.windowID;
+    motion.motion.state = SDL_BUTTON_LMASK;
+    motion.motion.x = via.button.x;
+    motion.motion.y = via.button.y;
+    end.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    end.button.down = false;
+    return SDL_PushEvent(&start) && SDL_PushEvent(&motion) && SDL_PushEvent(&end);
+}
+
 /* Find a pixel inside the requested native iris corner, then map its canvas
  * center back through the same letterbox/HiDPI transform used for real mouse
  * input.  The flow verifier therefore exercises the SDL event path rather
@@ -18112,6 +18129,7 @@ int main(int argc, char *argv[]) {
     bool native_navigation_focus_lost = false;
     int native_droid_drag_slot = -1;
     bool native_probe_dragging = false;
+    bool native_probe_handoff_drag = false;
     bool native_navigation_minimized = false;
     bool captive_flow_lifecycle_suspended = false;
     uint64_t captive_flow_lifecycle_ms = 0u;
@@ -18822,8 +18840,7 @@ int main(int argc, char *argv[]) {
                 if (pushed) captive_flow_check_stage = 501u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 501u && droid_ui.probe_droid >= 0) {
-                const SDL_Keycode keys[] = {SDLK_H};
-                pushed = captive_flow_push_keys(keys, 1u);
+                pushed = captive_flow_push_probe_handoff(&renderer, 310.5f, 198.5f);
                 if (pushed) captive_flow_check_stage = 502u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 502u && gs.mode == STATE_HOLAMAP) {
@@ -22462,6 +22479,55 @@ int main(int argc, char *argv[]) {
                     running = false; exit_status = 1; break;
                 }
                 printf("Native waypoint click verified\n");
+                int record = droid_ui_party_record(&gs, 0);
+                if (record < 0) {
+                    fprintf(stderr, "Native probe drag fixture has no droid\n");
+                    running = false; exit_status = 1; break;
+                }
+                gs.droids[record].items[4] = ITEM_ID_PLANET_PROBE;
+                captive_flow_saved_discovery = gs.captive_discovery_mask;
+                const SDL_Keycode keys[] = {SDLK_F1};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 606u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 606u && gs.mode == STATE_INVENTORY) {
+                pushed = captive_flow_push_probe_handoff(&renderer, 116.5f, 103.5f);
+                if (pushed) captive_flow_check_stage = 607u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 607u && gs.mode == STATE_HOLAMAP) {
+                int record = droid_ui_party_record(&gs, 0);
+                if (record < 0 || !captive_probe_dungeon_overlay || !captive_native_reveal.active ||
+                    gs.droids[record].items[4] || gs.captive_discovery_mask != captive_flow_saved_discovery ||
+                    captive_reveal_destination.discovery_mask == captive_flow_saved_discovery) {
+                    fprintf(stderr, "Native cross-screen probe drop failed: overlay=%u reveal=%u "
+                            "item=%u discovery=%u destination=%u selected=%d/%d scale=%u notice=%s\n",
+                            (unsigned)captive_probe_dungeon_overlay, (unsigned)captive_native_reveal.active,
+                            record >= 0 ? (unsigned)gs.droids[record].items[4] : 255u,
+                            (unsigned)gs.captive_discovery_mask, (unsigned)captive_reveal_destination.discovery_mask,
+                            captive_probe_droid, captive_probe_slot, captive_holamap.navigation.scale,
+                            captive_save_notice);
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 608u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 608u && !captive_native_reveal.active) {
+                if (!captive_probe_dungeon_overlay ||
+                    gs.captive_discovery_mask == captive_flow_saved_discovery) {
+                    fprintf(stderr, "Native dragged probe reveal failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 609u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 609u && gs.mode == STATE_GAME) {
+                if (captive_probe_dungeon_overlay || !gs.captive_runtime_active) {
+                    fprintf(stderr, "Native dragged probe return failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                printf("Native cross-screen probe drag verified\n");
                 running = false;
                 exit_status = 0;
                 break;
@@ -22871,6 +22937,7 @@ int main(int argc, char *argv[]) {
                 event.type == SDL_EVENT_WINDOW_MINIMIZED) {
                 native_droid_drag_slot = -1;
                 native_probe_dragging = false;
+                native_probe_handoff_drag = false;
                 captive_probe_dragging = false;
                 if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active) {
                     /* Minimized windows may retain keyboard focus on some
@@ -22965,6 +23032,26 @@ int main(int argc, char *argv[]) {
                  event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
                  event.type == SDL_EVENT_MOUSE_WHEEL))
                 continue;
+
+            /* The inventory handoff can span frames and reset navigation input.
+             * Route its release explicitly to the newly opened map. */
+            if (native_probe_handoff_drag && event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
+                event.button.button == SDL_BUTTON_LEFT) {
+                native_probe_handoff_drag = false;
+                captive_probe_dragging = false;
+                float x, y;
+                if (gs.mode == STATE_HOLAMAP &&
+                    window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y) &&
+                    holamap_contains_map_pixel((int)x, (int)y))
+                    captive_drop_selected_probe(&gs, (int)x, (int)y);
+                continue;
+            }
+            if (native_probe_handoff_drag &&
+                (gs.mode != STATE_HOLAMAP || event.type == SDL_EVENT_KEY_DOWN ||
+                 event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)) {
+                native_probe_handoff_drag = false;
+                captive_probe_dragging = false;
+            }
 
             /* Keyboard users can choose a slot without opening the pause menu.
              * The probe overlay routes the chosen operation to its dungeon. */
@@ -24479,6 +24566,20 @@ int main(int argc, char *argv[]) {
                         break;
                     }
                     if (gs.game_type == GAME_CAPTIVE &&
+                        event.type == SDL_EVENT_MOUSE_MOTION && native_probe_dragging &&
+                        (event.motion.state & SDL_BUTTON_LMASK)) {
+                        float cx, cy;
+                        if (window_to_canvas(&renderer, event.motion.x, event.motion.y, &cx, &cy) &&
+                            droid_ui_probe_holomap_target_at((int)cx, (int)cy) &&
+                            captive_open_probe_holomap(&gs, &droid_ui)) {
+                            /* Keep the same drag alive in the map until release. */
+                            native_probe_dragging = false;
+                            captive_probe_dragging = true;
+                            native_probe_handoff_drag = true;
+                        }
+                        break;
+                    }
+                    if (gs.game_type == GAME_CAPTIVE &&
                         event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
                         event.button.button == SDL_BUTTON_LEFT && native_probe_dragging) {
                         float cx, cy;
@@ -25546,7 +25647,9 @@ int main(int argc, char *argv[]) {
         if (native_input_generation != captive_input_reset_generation) {
             native_input_generation = captive_input_reset_generation;
             native_map_drag.active = false;
-            captive_probe_dragging = false;
+            captive_probe_dragging = native_probe_handoff_drag &&
+                gs.mode == STATE_HOLAMAP && captive_probe_droid >= 0 &&
+                !captive_native_reveal.active;
             native_droid_drag_slot = -1;
             native_probe_dragging = false;
             native_pan_held = CAPTIVE_NAV_ACTION_NONE;

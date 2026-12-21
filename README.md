@@ -45,6 +45,9 @@ Successful use clears the selected waypoint. Cancelling the password dialog
 keeps it available for another attempt.
 After a dungeon probe reveal, tap the return footer, press Escape, or
 right-click to return to the dungeon.
+To launch a carried probe with one drag, drag it from the droid inventory
+over the Holomap command, then release it over the map. Releasing outside
+the map keeps the probe selected and in the inventory.
 When a walkable exit is blocked but an adjacent return passage can be opened,
 the dungeon hint gives the facing direction. Tap the hint to turn and start
 the passage, or face it and press Enter.
