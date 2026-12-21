@@ -39,6 +39,7 @@ In the dungeon map, click a visible passage entrance to guide the party to
 its entry. The waypoint clears after the passage transports the party.
 If the party runs out of power while the map is open, the footer shows the
 recovery hint. Click it to select an available battery in the droid inventory.
+The selected waypoint remains active after the battery interaction.
 The disk icon remains available while a dungeon computer is open. Right-click
 to choose a save slot or left-click to choose a load slot. Cancelling the
 disk dialog keeps the computer open. Loading restores the saved game view.

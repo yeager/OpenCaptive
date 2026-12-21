@@ -2595,12 +2595,18 @@ static bool captive_open_power_panel(GameState *gs) {
     int record, slot;
     if (!captive_movement_hint(gs) ||
         !game_state_captive_power_recovery_target(gs, &item_db, &record, &slot)) return false;
+    /* Opening the panel releases held input. The map waypoint still belongs
+     * to this dungeon and should survive the battery interaction. */
+    bool keep_waypoint = gs->map_overlay && captive_waypoint_x >= 0 &&
+        captive_waypoint_session == captive_input_reset_generation;
     gs->selected_droid = record;
     droid_ui_init(&droid_ui, record);
     droid_ui.ui_mode = DROID_UI_INVENTORY;
     droid_ui.cursor = slot;
     gs->mode = STATE_INVENTORY;
     ++captive_input_reset_generation;
+    if (keep_waypoint) captive_waypoint_session = captive_input_reset_generation;
+    ++captive_map_guide_generation;
     return true;
 }
 
@@ -5442,12 +5448,22 @@ static bool captive_check_return_component(const GameState *source) {
         !captive_power_hint_at(probe, 176.0f, 180.0f);
     DroidUIState saved_ui = droid_ui;
     uint64_t saved_input_generation = captive_input_reset_generation;
+    uint64_t saved_waypoint_session = captive_waypoint_session;
+    unsigned saved_guide_generation = captive_map_guide_generation;
+    int saved_waypoint_x = captive_waypoint_x, saved_waypoint_y = captive_waypoint_y;
     int saved_selected = probe->selected_droid;
+    captive_waypoint_x = 11; captive_waypoint_y = 0;
+    captive_waypoint_session = captive_input_reset_generation;
     footer_ok = footer_ok && captive_open_power_panel(probe) &&
         probe->mode == STATE_INVENTORY && probe->selected_droid == 0 &&
-        droid_ui.ui_mode == DROID_UI_INVENTORY && droid_ui.cursor == 0;
+        droid_ui.ui_mode == DROID_UI_INVENTORY && droid_ui.cursor == 0 &&
+        captive_waypoint_x == 11 && captive_waypoint_y == 0 &&
+        captive_waypoint_session == captive_input_reset_generation;
     droid_ui = saved_ui;
     captive_input_reset_generation = saved_input_generation;
+    captive_waypoint_session = saved_waypoint_session;
+    captive_waypoint_x = saved_waypoint_x; captive_waypoint_y = saved_waypoint_y;
+    captive_map_guide_generation = saved_guide_generation;
     probe->selected_droid = saved_selected;
     probe->mode = STATE_GAME;
     probe->droids[0].items[0] = 0u; probe->droids[0].energy = 1;
