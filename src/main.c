@@ -5917,8 +5917,21 @@ static void captive_drop_selected_probe(GameState *gs, int x, int y) {
 }
 
 static void captive_native_publish_reveal(GameState *gs) {
-    captive_holamap = captive_reveal_destination;
-    gs->captive_discovery_mask = captive_reveal_destination.discovery_mask;
+    /* The dungeon can update route flags or advance the seed while the
+     * reveal is displayed. Publish only the view and discovery, preserving
+     * the live navigation state. */
+    if (captive_holamap.seed == captive_reveal_destination.seed) {
+        captive_holamap.navigation = captive_reveal_destination.navigation;
+        captive_holamap.cursor_x = captive_reveal_destination.cursor_x;
+        captive_holamap.cursor_y = captive_reveal_destination.cursor_y;
+        captive_holamap.navigation_symbol_mode = captive_reveal_destination.navigation_symbol_mode;
+        captive_holamap.navigation_symbol_limit = captive_reveal_destination.navigation_symbol_limit;
+        captive_holamap.focused_discovery = captive_reveal_destination.focused_discovery;
+    }
+    uint16_t discovery = (uint16_t)(gs->captive_discovery_mask |
+        captive_holamap.discovery_mask | captive_reveal_destination.discovery_mask);
+    holamap_set_discovery_mask(&captive_holamap, discovery);
+    gs->captive_discovery_mask = captive_holamap.discovery_mask;
     captive_show_notice(_("Probe reveals a base"), 0xFFFFFF44);
 }
 
@@ -5954,11 +5967,16 @@ static bool captive_check_probe_overlay_world_close(const GameState *source) {
     uint32_t saved_color = captive_save_notice_color;
     uint64_t saved_until = captive_save_notice_until;
     uint16_t discovery = captive_reveal_destination.discovery_mask;
+    /* Simulate a route update while the reveal is in progress. */
+    captive_holamap.seed = saved_map.seed + 1u;
+    captive_holamap.navigation_points.metadata_a[0].flags ^= 2u;
+    uint8_t route_flags = captive_holamap.navigation_points.metadata_a[0].flags;
     captive_close_probe_overlay_after_world_change(probe);
     bool ok = !captive_probe_dungeon_overlay && !captive_native_reveal.active &&
         captive_probe_droid == -1 && captive_probe_slot == -1 && !captive_probe_dragging &&
         discovery != source->captive_discovery_mask && probe->captive_discovery_mask == discovery &&
-        captive_holamap.discovery_mask == discovery;
+        captive_holamap.discovery_mask == discovery && captive_holamap.seed == saved_map.seed + 1u &&
+        captive_holamap.navigation_points.metadata_a[0].flags == route_flags;
     captive_holamap = saved_map;
     captive_native_reveal = saved_reveal;
     captive_probe_dungeon_overlay = true;

@@ -3581,3 +3581,6 @@ covers pausing and resuming across views.
 If the dungeon changes or pauses during a probe reveal, the overlay completes
 the reveal before closing. The consumed probe's discovery is retained. The
 local flow check exercises this close path on a copy of the active session.
+Publishing the reveal preserves the live navigation seed and route flags,
+including changes made by a dungeon transition during the animation. The flow
+check changes both before closing the overlay and verifies their retention.
