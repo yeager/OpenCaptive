@@ -4823,3 +4823,9 @@ on a generated route. A timeout or failed scan remains a failed audit.
 The walked-edge probe checks the viewport dispatch on arrival before advancing
 another world tick. This preserves the order used during play when the edge
 is already dispatchable.
+
+Live setup audits now use the same path planner as subsequent replans. The
+planner restores the party's underlying marker and models linked arrivals.
+It can also propose a path through a scheduled group's current marker.
+The audit must still wait for the real simulation to clear that marker before
+moving. A proposed path alone never establishes a successful setup handoff.

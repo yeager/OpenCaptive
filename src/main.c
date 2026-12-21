@@ -6253,6 +6253,9 @@ static bool captive_native_terrain_reachable(const GameState *gs,
  * This search keeps actors at their initial positions and does not tick time. */
 static bool captive_check_replan(const GameState *walk, const CreatureList *actors,
     int goal, int path[MAP_WIDTH * MAP_HEIGHT], unsigned *length, bool allow_openings);
+static bool captive_check_replan_impl(const GameState *walk, const CreatureList *actors,
+    int goal, int path[MAP_WIDTH * MAP_HEIGHT], unsigned *length, bool allow_openings,
+    bool plan_for_moving_groups);
 
 /* A live actor may vacate its marked cell before the party reaches it.
  * Plan through that cell, then wait or replan using the committed map. */
@@ -6999,7 +7002,13 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
             queue[tail++] = next;
         }
     }
-    if (parent[goal] < 0) {
+    /* Live setup uses the same marker restoration and linked-arrival rules
+     * as subsequent replans. A scheduled marker may move before arrival;
+     * actual steps still wait for the committed map to permit them. */
+    bool shared_setup_path = live_walk &&
+        (captive_check_replan_impl(gs, actors, goal, path, &length, true, false) ||
+         captive_check_replan_impl(gs, actors, goal, path, &length, true, true));
+    if (!shared_setup_path && parent[goal] < 0) {
         if (live_walk || getenv("OPEN_CAPTIVE_TRACE_SETUP_PATH") || getenv("OPEN_CAPTIVE_TRACE_SETUP_WAIT")) {
             const MapCell *target = &gs->levels[0].cells[gs->captive_setup_y][gs->captive_setup_x];
             printf("Setup target: type=%u code=%02x flags=%02x source=%04x occupied=%u\n",
@@ -7068,7 +7077,8 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
             return false;
         }
     }
-    for (int pos = goal; !setup_wait_ticks && pos != start && length < MAP_WIDTH * MAP_HEIGHT;
+    for (int pos = goal; !shared_setup_path && !setup_wait_ticks && pos != start &&
+         length < MAP_WIDTH * MAP_HEIGHT;
          pos = parent[pos]) path[length++] = via[pos];
     /* Input handling uses the live actor and puzzle lists. Restore both after
      * the diagnostic handoff so the enclosing route check remains unchanged. */
