@@ -3611,3 +3611,8 @@ ticks. For local seed 0, routes 68, 108 and 136 remained sealed throughout
 that window. Their initial positions were on the return edge, with no
 movable adjacent cell. This bounded observation does not establish that
 the original campaign can never leave those positions.
+
+The local CAPPO/GM landing-chain comparison also matches the native map,
+clock, links and all four initial movement attempts for each of these three
+routes. This verifies the initial handoff against the original executable.
+It does not cover subsequent interactions or establish a natural return.
