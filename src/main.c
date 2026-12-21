@@ -208,6 +208,14 @@ static void captive_init_native_state(GameState *gs) {
 static CaptiveNavigationFlight captive_native_flight;
 static bool captive_native_flight_active;
 static uint64_t captive_input_reset_generation;
+/* A modal view releases held input without changing the dungeon session. */
+static void captive_reset_input_preserving_waypoint(void) {
+    bool keep = captive_waypoint_session == captive_input_reset_generation &&
+        captive_waypoint_x >= 0 && captive_waypoint_x < MAP_WIDTH &&
+        captive_waypoint_y >= 0 && captive_waypoint_y < MAP_HEIGHT;
+    ++captive_input_reset_generation;
+    if (keep) captive_waypoint_session = captive_input_reset_generation;
+}
 static uint64_t captive_native_flight_update_ms;
 static CaptiveNavigationReveal captive_native_reveal;
 static CaptiveCappoRevealStyle captive_reveal_style;
@@ -330,7 +338,7 @@ static GameStateMode help_return_mode = STATE_GAME;
 static void captive_close_help(GameState *gs) {
     gs->mode = help_return_mode;
     if (gs->game_type == GAME_CAPTIVE && !captive_live_session_active) {
-        ++captive_input_reset_generation;
+        captive_reset_input_preserving_waypoint();
         captive_reanchor_modal_clocks(SDL_GetTicks());
     }
 }
@@ -4795,7 +4803,7 @@ static bool captive_open_probe_holomap(GameState *gs, DroidUIState *ui) {
         !droid_ui_take_probe_for_holomap(ui, gs, &captive_probe_droid, &captive_probe_slot))
         return false;
     captive_probe_dungeon_overlay = from_dungeon;
-    if (from_dungeon) ++captive_input_reset_generation;
+    if (from_dungeon) captive_reset_input_preserving_waypoint();
     holamap_set_discovery_mask(&captive_holamap, gs->captive_discovery_mask);
     gs->mode = STATE_HOLAMAP;
     return true;
@@ -19895,6 +19903,10 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native inventory function-key selection failed\n");
                     running = false; exit_status = 1; break;
                 }
+                captive_waypoint_x = gs.party_x == 0 ? 1 : gs.party_x - 1;
+                captive_waypoint_y = gs.party_y;
+                captive_waypoint_session = captive_input_reset_generation;
+                ++captive_map_guide_generation;
                 const SDL_Keycode keys[] = {SDLK_F1, SDLK_H};
                 pushed = captive_flow_push_keys(keys, 2u);
                 if (pushed) captive_flow_check_stage = 511u;
@@ -19903,6 +19915,9 @@ int main(int argc, char *argv[]) {
                 if (!captive_probe_dungeon_overlay || !gs.captive_runtime_active ||
                     captive_probe_droid != captive_flow_dungeon_probe_record ||
                     captive_probe_slot != 4 ||
+                    captive_waypoint_x != (gs.party_x == 0 ? 1 : gs.party_x - 1) ||
+                    captive_waypoint_y != gs.party_y ||
+                    captive_waypoint_session != captive_input_reset_generation ||
                     gs.droids[captive_flow_dungeon_probe_record].items[4] != ITEM_ID_PLANET_PROBE) {
                     fprintf(stderr, "Native dungeon probe handoff failed\n");
                     running = false; exit_status = 1; break;
@@ -19947,10 +19962,15 @@ int main(int argc, char *argv[]) {
                 if (captive_probe_dungeon_overlay || !gs.captive_runtime_active ||
                     gs.party_x != captive_flow_dungeon_probe_x ||
                     gs.party_y != captive_flow_dungeon_probe_y ||
+                    !gs.map_overlay || captive_waypoint_x != (gs.party_x == 0 ? 1 : gs.party_x - 1) ||
+                    captive_waypoint_y != gs.party_y ||
                     gs.droids[captive_flow_dungeon_probe_record].items[4] != ITEM_ID_PLANET_PROBE) {
                     fprintf(stderr, "Native dungeon overlay save/load failed\n");
                     running = false; exit_status = 1; break;
                 }
+                gs.map_overlay = false;
+                captive_waypoint_x = captive_waypoint_y = -1;
+                ++captive_map_guide_generation;
                 char leaf[64], path[SAVE_DIRECTORY_MAX + 64];
                 static uint32_t preview[SAVE_THUMB_PIXELS];
                 if (quicksave_slot >= 0)
@@ -20167,6 +20187,21 @@ int main(int argc, char *argv[]) {
                 if (captive_waypoint_x != (gs.party_x == 0 ? 1 : gs.party_x - 1) ||
                     captive_waypoint_y != gs.party_y || !captive_waypoint_hint(&gs, automap_state.visited)) {
                     fprintf(stderr, "Native waypoint lost on map close\n");
+                    running = false; exit_status = 1; break;
+                }
+                const SDL_Keycode keys[] = {SDLK_H};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 542u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 542u && gs.mode == STATE_HELP) {
+                const SDL_Keycode keys[] = {SDLK_ESCAPE};
+                pushed = captive_flow_push_keys(keys, 1u);
+                if (pushed) captive_flow_check_stage = 543u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 543u && gs.mode == STATE_GAME) {
+                if (captive_waypoint_x != (gs.party_x == 0 ? 1 : gs.party_x - 1) ||
+                    captive_waypoint_y != gs.party_y || !captive_waypoint_hint(&gs, automap_state.visited)) {
+                    fprintf(stderr, "Native waypoint lost after help\n");
                     running = false; exit_status = 1; break;
                 }
                 const SDL_Keycode keys[] = {SDLK_F5};
