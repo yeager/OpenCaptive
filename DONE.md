@@ -5673,3 +5673,8 @@ while the window is unfocused or minimized. Release and lifecycle events
 still reach the input handler. The SDL flow check queues focus loss followed
 by flight controls and verifies that the flight remains unchanged before
 focus is restored.
+
+A probe reveal now synchronizes its map and pending destination when a
+dungeon tick advances the navigation seed. The retained point layout must
+match before synchronization. The flow check verifies the preserved view,
+destination and validity of the in-progress save after a seed advance.

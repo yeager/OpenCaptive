@@ -117,6 +117,7 @@ class FlowEnvironmentTests(unittest.TestCase):
                 "Native saved-map recovery verified\n"
                 "Native advanced-seed map recovery verified\n"
                 "Native runtime retry preview verified\n"
+                "Native navigation focus input boundary verified\n"
                 "Native flight cancel button verified\n"
                 "Native holomap navigation controls visible\n"
                 "Native holomap chip shortcut verified\n"

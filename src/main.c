@@ -360,6 +360,7 @@ static uint16_t captive_dos_ds_segment = 0x0E3F;
 static uint16_t captive_dos_source_bank_segment = 0x0824;
 static uint64_t captive_dos_dump_mtime_ns;
 
+static bool captive_sync_probe_map_seed(const GameState *gs);
 static bool captive_native_land(GameState *gs, Automap *automap_state,
                                 CreatureList *creatures,
                                 PuzzleList *puzzles, const char **failure);
@@ -4398,7 +4399,7 @@ static void captive_render_dungeon_view(const GameState *gs, const TextureAtlas 
 static bool captive_save_dungeon_reveal(const GameState *gs, const CreatureList *actors,
     const PuzzleList *level_puzzles, const char *path, const uint32_t *thumbnail) {
     if (!gs || !gs->captive_runtime_active || !captive_native_reveal.active ||
-        !captive_holamap.navigation_points_valid) return false;
+        !captive_sync_probe_map_seed(gs)) return false;
     GameState *snapshot = malloc(sizeof(*snapshot));
     if (!snapshot) return false;
     *snapshot = *gs;
@@ -6211,34 +6212,44 @@ static void captive_drop_selected_probe(GameState *gs, int x, int y) {
         captive_show_notice(_("Cannot reveal a base here. Probe retained."), 0xFFFFAA44);
 }
 
+/* A dungeon tick can advance the seed while the probe map is open.
+ * Keep its live view and pending destination when the retained point layout
+ * is authenticated for the new seed. Saves use this same synchronized map. */
+static bool captive_sync_probe_map_seed(const GameState *gs) {
+    if (!gs || !captive_holamap.navigation_points_valid) return false;
+    if (gs->mission_seed == captive_holamap.seed) return true;
+    if (!gs->captive_navigation_snapshot.valid || gs->mission_seed > UINT16_MAX)
+        return false;
+    Holamap current = captive_holamap;
+    captive_holamap_prepare(gs);
+    if (!captive_holamap.navigation_points_valid ||
+        !captive_navigation_points_same_layout(&current.navigation_points,
+                                                &captive_holamap.navigation_points) ||
+        (captive_native_reveal.active &&
+         (!captive_reveal_destination.navigation_points_valid ||
+          !captive_navigation_points_same_layout(&current.navigation_points,
+              &captive_reveal_destination.navigation_points)))) {
+        captive_holamap = current;
+        return false;
+    }
+    captive_holamap.navigation_points = current.navigation_points;
+    captive_holamap.navigation = current.navigation;
+    captive_holamap.cursor_x = current.cursor_x;
+    captive_holamap.cursor_y = current.cursor_y;
+    captive_holamap.navigation_symbol_mode = current.navigation_symbol_mode;
+    captive_holamap.navigation_symbol_limit = current.navigation_symbol_limit;
+    captive_holamap.focused_discovery = current.focused_discovery;
+    captive_holamap.ship_world_x_16_16 = current.ship_world_x_16_16;
+    captive_holamap.ship_world_y_16_16 = current.ship_world_y_16_16;
+    captive_holamap.ship_heading = current.ship_heading;
+    if (captive_native_reveal.active)
+        captive_reveal_destination.seed = gs->mission_seed;
+    return true;
+}
+
 static void captive_native_publish_reveal(GameState *gs) {
     if (!gs) return;
-    /* A dungeon tick can advance the seed while a probe is in flight.
-     * Rebuild the map for that seed using the retained point snapshot.
-     * Preserve live marker flags, which may have changed since launch. */
-    if (gs->mission_seed != captive_holamap.seed &&
-        gs->captive_navigation_snapshot.valid &&
-        captive_holamap.navigation_points_valid) {
-        Holamap current = captive_holamap;
-        captive_holamap_prepare(gs);
-        if (captive_holamap.navigation_points_valid &&
-            captive_navigation_points_same_layout(&current.navigation_points,
-                                                   &captive_holamap.navigation_points)) {
-            captive_holamap.navigation_points = current.navigation_points;
-            captive_holamap.navigation = current.navigation;
-            captive_holamap.cursor_x = current.cursor_x;
-            captive_holamap.cursor_y = current.cursor_y;
-            captive_holamap.navigation_symbol_mode = current.navigation_symbol_mode;
-            captive_holamap.navigation_symbol_limit = current.navigation_symbol_limit;
-            captive_holamap.focused_discovery = current.focused_discovery;
-            captive_holamap.ship_world_x_16_16 = current.ship_world_x_16_16;
-            captive_holamap.ship_world_y_16_16 = current.ship_world_y_16_16;
-            captive_holamap.ship_heading = current.ship_heading;
-        } else {
-            /* An unrelated layout cannot accept the in-flight destination. */
-            captive_holamap = current;
-        }
-    }
+    (void)captive_sync_probe_map_seed(gs);
     /* Publish only the view and discovery, preserving live navigation state. */
     if (captive_holamap.seed == captive_reveal_destination.seed) {
         captive_holamap.navigation = captive_reveal_destination.navigation;
@@ -6293,6 +6304,7 @@ static bool captive_check_probe_overlay_world_close(const GameState *source) {
     if (!probe) return false;
     *probe = *source;
     Holamap saved_map = captive_holamap;
+    Holamap saved_destination = captive_reveal_destination;
     CaptiveNavigationReveal saved_reveal = captive_native_reveal;
     int saved_droid = captive_probe_droid, saved_slot = captive_probe_slot;
     bool saved_dragging = captive_probe_dragging;
@@ -6306,9 +6318,31 @@ static bool captive_check_probe_overlay_world_close(const GameState *source) {
     probe->mission_seed = (uint16_t)(source->mission_seed + 1u);
     captive_holamap.navigation_points.metadata_a[0].flags ^= 2u;
     uint8_t route_flags = captive_holamap.navigation_points.metadata_a[0].flags;
-    captive_close_probe_overlay_after_world_change(probe);
+    bool synchronized = captive_sync_probe_map_seed(probe) &&
+        captive_holamap.seed == probe->mission_seed &&
+        captive_reveal_destination.seed == probe->mission_seed &&
+        captive_holamap.navigation.x == saved_map.navigation.x &&
+        captive_holamap.navigation.y == saved_map.navigation.y &&
+        captive_reveal_destination.navigation.x == saved_destination.navigation.x &&
+        captive_reveal_destination.navigation.y == saved_destination.navigation.y;
+    /* The synchronized in-progress view must also form a valid save. */
     CaptiveNavigationPointSnapshot captured;
-    bool ok = captive_capture_navigation_map(probe, &captive_holamap, &captured) &&
+    if (synchronized) {
+        synchronized = captive_capture_navigation_map(probe, &captive_holamap, &captured);
+        if (synchronized) {
+            probe->captive_navigation_snapshot = captured;
+            probe->captive_saved_reveal = captive_native_reveal;
+            probe->captive_view_scale = captive_holamap.navigation.scale;
+            probe->captive_view_x = captive_holamap.navigation.x;
+            probe->captive_view_y = captive_holamap.navigation.y;
+            synchronized = captive_saved_reveal_valid(probe);
+        }
+    }
+    captive_close_probe_overlay_after_world_change(probe);
+    bool ok = synchronized &&
+        captive_holamap.navigation.x == saved_destination.navigation.x &&
+        captive_holamap.navigation.y == saved_destination.navigation.y &&
+        captive_capture_navigation_map(probe, &captive_holamap, &captured) &&
         captured.map_seed == source->captive_navigation_snapshot.map_seed &&
         captured.flags[0] == route_flags && !captive_probe_dungeon_overlay && !captive_native_reveal.active &&
         captive_probe_droid == -1 && captive_probe_slot == -1 && !captive_probe_dragging &&
@@ -6328,6 +6362,7 @@ static bool captive_check_probe_overlay_world_close(const GameState *source) {
         captive_pause_background_pending = pending;
     }
     captive_holamap = saved_map;
+    captive_reveal_destination = saved_destination;
     captive_native_reveal = saved_reveal;
     captive_probe_dungeon_overlay = true;
     captive_probe_droid = saved_droid;
@@ -25098,6 +25133,8 @@ int main(int argc, char *argv[]) {
                     break;
                 }
                 game_state_tick_move_cooldown(&gs);
+                if (captive_probe_dungeon_overlay && captive_native_reveal.active)
+                    (void)captive_sync_probe_map_seed(&gs);
                 if (sleeping) {
                     if (step.has_special || step.has_motion)
                         captive_sleeping = false;
