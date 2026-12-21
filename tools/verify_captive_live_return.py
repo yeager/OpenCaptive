@@ -18,6 +18,8 @@ def main():
         parser.add_argument(name, type=Path)
     parser.add_argument("--route", type=int, required=True)
     parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--require-return-reachable", action="store_true",
+                        help="fail when the captured static graph cannot reach the edge")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--checkpoint", type=int, default=1,
                         help="failed checkpoint number, starting at 1")
@@ -64,7 +66,9 @@ def main():
     check = subprocess.run([sys.executable, str(verifier), str(args.gm_exe),
                             str(args.cappo_exe), str(args.step_helper), "--all-cells",
                             "--live-interior", "--live-map-stdin", "--return-connectivity",
-                            "--return-start", x, y, ax, bx, cx, dx], input=payload,
+                            "--return-start", x, y,
+                            *(["--require-return-reachable"] if args.require_return_reachable else []),
+                            ax, bx, cx, dx], input=payload,
                            capture_output=True, timeout=180, check=False)
     for line in check.stdout.decode(errors="replace").splitlines():
         if line.startswith(("Map directions", "Static return connectivity",

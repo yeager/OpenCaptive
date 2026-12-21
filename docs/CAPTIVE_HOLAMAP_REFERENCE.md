@@ -1611,3 +1611,17 @@ edge transition can return to orbit.
 python3 tools/audit_captive_landings.py BUILD/opencaptive LOCAL_DATA \
   --seed 7 --check-orbit-recovery --check-interior --check-saves --summary
 ```
+
+### Strict static return connectivity
+
+The local `verify_captive_landing_steps.py` comparison can report identical
+movement graphs even when both graphs seal the return edge. Add
+`--require-return-reachable` to `--all-cells --live-interior --return-connectivity` to make that case fail. Supply `--return-start X Y`
+when testing a particular checkpoint. This is a static graph check. Live
+occupancy, timed transitions and a completed campaign still require the
+separate native flow audit.
+
+The same flag is available on `verify_captive_live_return.py` for captured
+checkpoints. A reachable edge alone does not establish a dispatchable return
+clock. Use `audit_captive_landings.py --check-natural-reentry` for the live
+transition requirement.

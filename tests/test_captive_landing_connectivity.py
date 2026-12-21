@@ -4,7 +4,8 @@ import unittest
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from verify_captive_landing_steps import minimum_blocked_steps, reachable_cells, step_blocked
+from verify_captive_landing_steps import (minimum_blocked_steps, reachable_cells,
+                                         return_connection_verified, step_blocked)
 
 
 class StepGateTests(unittest.TestCase):
@@ -19,6 +20,15 @@ class StepGateTests(unittest.TestCase):
 
 
 class MinimumBlockedStepsTests(unittest.TestCase):
+    def test_return_requires_both_graphs_to_reach_edge(self):
+        edge = (1, 0)
+        start = {(0, 0)}
+        connected = start | {edge}
+        self.assertFalse(return_connection_verified(start, start, edge))
+        self.assertFalse(return_connection_verified(connected, start, edge))
+        self.assertFalse(return_connection_verified(start, connected, edge))
+        self.assertTrue(return_connection_verified(connected, connected, edge))
+
     def test_reachable_cells_respects_direction(self):
         blocks = [True] * 8
         blocks[3] = False

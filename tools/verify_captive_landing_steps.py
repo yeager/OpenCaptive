@@ -42,6 +42,11 @@ def reachable_cells(blocks, start, width=64, height=32):
     return visited
 
 
+def return_connection_verified(original_reachable, native_reachable, target):
+    """Require both graphs to reach the edge, including when both are sealed."""
+    return target in original_reachable and target in native_reachable
+
+
 def minimum_blocked_steps(blocks, start, goal, width=64, height=32):
     """Return blocked destination cells on a path minimizing blocks, then length.
 
@@ -94,6 +99,8 @@ def main():
                         help="compare a captured local map and native movement graph from stdin")
     parser.add_argument("--return-connectivity", action="store_true",
                         help="compare static phase-three connectivity to the GM return edge")
+    parser.add_argument("--require-return-reachable", action="store_true",
+                        help="fail if either static graph cannot reach the return edge")
     parser.add_argument("--return-start", nargs=2, type=int, metavar=("X", "Y"),
                         help="use a live checkpoint position for the static return search")
     parser.add_argument("--setup-connectivity", action="store_true",
@@ -112,6 +119,8 @@ def main():
         parser.error("--live-interior requires --all-cells and GM selector 0")
     if args.return_connectivity and not args.live_interior:
         parser.error("--return-connectivity requires --live-interior")
+    if args.require_return_reachable and not args.return_connectivity:
+        parser.error("--require-return-reachable requires --return-connectivity")
     if args.live_map_stdin and not (args.live_interior and args.all_cells and args.return_start):
         parser.error("--live-map-stdin requires --live-interior, --all-cells and --return-start")
     if args.return_start and (not args.return_connectivity or not
@@ -218,6 +227,7 @@ def main():
     print(f"{'Map' if args.all_cells else 'Landing'} directions checked={checked}, original passages={passages}, "
           f"differences={differences}, {record_label} steps={record_steps}")
     connectivity_difference = False
+    return_unreachable = False
     if args.return_connectivity:
         target = (map_state[3], 0)
         start = tuple(args.return_start) if args.return_start else landing
@@ -226,6 +236,8 @@ def main():
         original_reachable = reachable_cells(original_blocks, start)
         native_reachable = reachable_cells(native, start)
         connectivity_difference = original_reachable != native_reachable
+        return_unreachable = args.require_return_reachable and not return_connection_verified(
+            original_reachable, native_reachable, target)
         print(f"Static return connectivity: start={start}, edge={target}, "
               f"original reachable={target in original_reachable}, "
               f"native reachable={target in native_reachable}, "
@@ -273,7 +285,7 @@ def main():
         print("Live edge differences (origin, destination, direction, original blocked): " +
               ", ".join(f"{a:02x}/{b:02x}/{d}/{int(v)}={n}"
                         for (a, b, d, v), n in sorted(differing_edges.items())))
-    return int(differences != 0 or connectivity_difference)
+    return int(differences != 0 or connectivity_difference or return_unreachable)
 
 
 if __name__ == "__main__":
