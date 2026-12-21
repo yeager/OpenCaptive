@@ -5640,3 +5640,7 @@ Retained-dungeon orbit saves validate the ship position and discovery against
 the flight token using the loader's checks. A rejected save leaves the previous
 checkpoint intact. The route check tests a mismatched ship position and
 reloads the original checkpoint.
+
+LAND now verifies the arrived flight against the selected point table and
+the published ship position before offering the handoff. The route check
+rejects a mismatched ship position and a damaged destination token.

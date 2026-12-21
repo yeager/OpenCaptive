@@ -2653,7 +2653,15 @@ static CaptiveLandingStatus captive_native_landing_status(
         !captive_cappo_descriptors_ready() ||
         gs->mission < 1 || gs->mission > 10 ||
         captive_holamap.seed != gs->mission_seed ||
-        !captive_holamap.navigation_points_valid)
+        !captive_holamap.navigation_points_valid ||
+        !captive_native_flight.active || captive_native_flight.phase != 6u ||
+        !holamap_route_discovered(&captive_holamap, captive_native_flight.route_index) ||
+        !captive_navigation_flight_matches_points(&captive_native_flight,
+                                                   &captive_holamap.navigation_points) ||
+        !captive_native_flight_checkpoint_valid(&captive_native_flight) ||
+        gs->captive_ship_x_16_16 != captive_native_flight.ship_x_16_16 ||
+        gs->captive_ship_y_16_16 != captive_native_flight.ship_y_16_16 ||
+        gs->captive_ship_heading != captive_native_flight.heading)
         return CAPTIVE_LAND_UNAVAILABLE;
     if (captive_holamap.navigation.scale == 0u &&
         holamap_route_point_under_cursor(&captive_holamap, landing_index) &&
@@ -8481,14 +8489,43 @@ static bool captive_native_route_check(GameState *gs,
         if (!reserved_ok) return false;
         printf("Reserved landing, seed advance, saved orbit and next landing verified\n");
     }
-    captive_native_flight.route_index = 43u;
-    CaptiveLandingStatus status = captive_native_landing_status(
-        gs, &selected_index, &selected_handoff);
-    captive_native_flight.route_index = 1u;
-    if (status != CAPTIVE_LAND_OTHER_ROUTE) return false;
+    /* A different *valid* arrival must still reject the cursor's landing.
+     * A route number alone is no longer an authenticated flight. */
+    CaptiveNavigationFlight original_flight = captive_native_flight;
+    uint32_t original_x = gs->captive_ship_x_16_16, original_y = gs->captive_ship_y_16_16;
+    uint16_t original_heading = gs->captive_ship_heading, other = 2u;
+    uint16_t original_mask = captive_holamap.discovery_mask;
+    captive_holamap.discovery_mask = 0x07ffu;
+    while (other <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT &&
+           !holamap_route_discovered(&captive_holamap, other)) ++other;
+    bool other_ok = other <= CAPTIVE_NAVIGATION_ROUTE_POINT_COUNT &&
+        captive_navigation_flight_start_from(&captive_native_flight, other,
+            &captive_holamap.navigation_points, captive_transit_tables.direction_thresholds,
+            original_x, original_y, original_heading);
+    for (unsigned tick = 0u; other_ok && captive_native_flight.phase != 6u && tick < 10000u; ++tick)
+        other_ok = captive_navigation_flight_update(&captive_native_flight,
+            captive_transit_tables.direction_thresholds, captive_transit_tables.step_thresholds,
+            captive_transit_tables.orbit_table);
+    if (other_ok && captive_native_flight.phase == 6u) {
+        captive_native_publish_flight_position(gs);
+        other_ok = captive_native_landing_status(gs, &selected_index, &selected_handoff) ==
+            CAPTIVE_LAND_OTHER_ROUTE;
+    } else other_ok = false;
+    captive_native_flight = original_flight;
+    gs->captive_ship_x_16_16 = original_x;
+    gs->captive_ship_y_16_16 = original_y;
+    gs->captive_ship_heading = original_heading;
+    captive_holamap.ship_world_x_16_16 = original_x;
+    captive_holamap.ship_world_y_16_16 = original_y;
+    captive_holamap.ship_heading = original_heading;
+    captive_holamap.discovery_mask = original_mask;
+    if (!other_ok) {
+        fprintf(stderr, "Alternate arrival status check failed for route %u\n", other);
+        return false;
+    }
     uint8_t flags = captive_holamap.navigation_points.metadata_a[0].flags;
     captive_holamap.navigation_points.metadata_a[0].flags |= 2u;
-    status = captive_native_landing_status(gs, &selected_index, &selected_handoff);
+    CaptiveLandingStatus status = captive_native_landing_status(gs, &selected_index, &selected_handoff);
     if (status != CAPTIVE_LAND_READY || selected_handoff.cx != 6u) {
         captive_holamap.navigation_points.metadata_a[0].flags = flags;
         return false;
@@ -12606,6 +12643,23 @@ static bool captive_native_additional_route_check(
         }
     }
     const char *failure = "no selectable landing cursor";
+    if (selected && gs->mission_seed == 0u && index == 1u) {
+        uint16_t selected_index;
+        CaptiveNavigationGmHandoff selected_handoff;
+        uint32_t ship_x = gs->captive_ship_x_16_16;
+        CaptiveNavigationFlight flight = captive_native_flight;
+        gs->captive_ship_x_16_16 ^= 1u;
+        bool rejected = captive_native_landing_status(gs, &selected_index, &selected_handoff) ==
+            CAPTIVE_LAND_UNAVAILABLE;
+        gs->captive_ship_x_16_16 = ship_x;
+        captive_native_flight.point_x ^= 1;
+        rejected = rejected && captive_native_landing_status(gs, &selected_index, &selected_handoff) ==
+            CAPTIVE_LAND_UNAVAILABLE;
+        captive_native_flight = flight;
+        if (!rejected || captive_native_landing_status(gs, &selected_index, &selected_handoff) !=
+            CAPTIVE_LAND_READY)
+            return captive_route_check_failure(index, "inconsistent orbit accepted for landing");
+    }
     uint64_t input_generation = captive_input_reset_generation;
     if (!selected || !captive_native_land(gs, automap_state, creatures, puzzles, &failure)) {
         fprintf(stderr, "Native point %u landing: %s\n", index, failure);
