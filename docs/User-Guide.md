@@ -556,7 +556,10 @@ unchanged.
 Open the dungeon map with **M**. Press **R** or tap **Route guide** to cycle
 through the route to the setup waypoint or return edge, the nearest visible
 passage command, and hidden guidance. Cyan marks a trail through visible
-cells. A yellow mark identifies the passage to face and try with Enter.
+cells. When the destination is unexplored, the route guide can point to a
+reachable explored cell near unexplored terrain. The yellow mark then shows
+that cell. This is a direction for exploration, and may lead to a dead end.
+A yellow mark in passage mode identifies the passage to face and try with Enter.
 The guide checks the current passage path. A changing map may still reject
 the command when you try it. A missing
 trail means no route was found through currently visible traversable cells.

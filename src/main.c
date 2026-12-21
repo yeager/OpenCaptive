@@ -24385,9 +24385,10 @@ int main(int argc, char *argv[]) {
                         static int route_x = -1, route_y = -1;
                         static unsigned route_generation;
                         static bool route_found;
+                        static bool frontier_found;
                         static int passage_x = -1, passage_y = -1;
                         static Direction passage_facing;
-                        unsigned refresh_ticks = captive_map_guide == 2u ? 8u : 1u;
+                        unsigned refresh_ticks = captive_map_guide == 2u || frontier_found ? 8u : 1u;
                         if (route_generation != captive_map_guide_generation ||
                             (uint32_t)(gs.tick - route_tick) >= refresh_ticks ||
                             route_x != gs.party_x || route_y != gs.party_y) {
@@ -24396,6 +24397,10 @@ int main(int argc, char *argv[]) {
                                 ? captive_map_verified_passage_route(&gs, visited, route,
                                     &passage_x, &passage_y, &passage_facing)
                                 : captive_map_route(&gs, visited, route);
+                            frontier_found = false;
+                            if (captive_map_guide == 1u && !route_found && visited)
+                                frontier_found = captive_map_exploration_route(&gs, visited,
+                                    route, &passage_x, &passage_y);
                             route_generation = captive_map_guide_generation;
                             route_tick = gs.tick;
                             route_x = gs.party_x;
@@ -24405,6 +24410,8 @@ int main(int argc, char *argv[]) {
                             route, gs.party_x, gs.party_y, passage_x, passage_y);
                         const char *guide_text = route_found ? _("Route guide. R: passage.")
                                                              : _("No known route. R: passage.");
+                        if (frontier_found)
+                            guide_text = _("Explore toward marker. R: passage.");
                         if (captive_map_guide == 2u) {
                             guide_text = route_found ? _("Passage guide. R: hide.")
                                                      : _("No known passage. R: hide.");

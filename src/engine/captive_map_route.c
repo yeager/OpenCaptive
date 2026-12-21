@@ -1,10 +1,11 @@
 #include "captive_map_route.h"
 
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
 static bool map_route(const GameState *gs, const bool *visible,
-    bool route[MAP_HEIGHT][MAP_WIDTH], bool passage,
+    bool route[MAP_HEIGHT][MAP_WIDTH], bool passage, bool frontier,
     int *target_x, int *target_y, Direction *facing, CaptiveMapPassageCheck check, void *context) {
     if (!route) return false;
     memset(route, 0, sizeof(bool) * MAP_WIDTH * MAP_HEIGHT);
@@ -26,7 +27,8 @@ static bool map_route(const GameState *gs, const bool *visible,
         gy = 0;
     } else return false;
     if (!passage && (gx < 0 || gx >= MAP_WIDTH || gy < 0 || gy >= MAP_HEIGHT ||
-        (visible && !visible[gy * MAP_WIDTH + gx]))) return false;
+        (!frontier && visible && !visible[gy * MAP_WIDTH + gx]))) return false;
+    if (frontier && (!visible || !target_x || !target_y)) return false;
     GameState *probe = malloc(sizeof(*probe));
     if (!probe) return false;
     *probe = *gs;
@@ -35,14 +37,31 @@ static bool map_route(const GameState *gs, const bool *visible,
     signed char checked[MAP_WIDTH * MAP_HEIGHT] = {0};
     for (int i = 0; i < MAP_WIDTH * MAP_HEIGHT; ++i) parent[i] = -1;
     int start = gs->party_y * MAP_WIDTH + gs->party_x;
-    int goal = passage ? -1 : gy * MAP_WIDTH + gx, head = 0, tail = 0;
+    int goal = passage || frontier ? -1 : gy * MAP_WIDTH + gx, head = 0, tail = 0;
+    int best_distance = INT_MAX;
     parent[start] = start;
     queue[tail++] = start;
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
-    while (head < tail && (goal < 0 || parent[goal] < 0)) {
+    while (head < tail && (frontier || goal < 0 || parent[goal] < 0)) {
         int pos = queue[head++];
         probe->party_x = pos % MAP_WIDTH;
         probe->party_y = pos / MAP_WIDTH;
+        if (frontier) {
+            bool unexplored_neighbor = false;
+            for (int d = 0; d < 4; ++d) {
+                int x = probe->party_x + dx[d], y = probe->party_y + dy[d];
+                if (x >= 0 && x < MAP_WIDTH && y >= 0 && y < MAP_HEIGHT &&
+                    !visible[y * MAP_WIDTH + x]) unexplored_neighbor = true;
+            }
+            int distance = abs(probe->party_x - gx) + abs(probe->party_y - gy);
+            /* BFS order breaks ties in favour of the shorter known walk.
+             * Include the start so the guide never sends the player in a loop
+             * merely to revisit the same frontier. */
+            if (unexplored_neighbor && distance < best_distance) {
+                best_distance = distance;
+                goal = pos;
+            }
+        }
         if (passage) {
             for (int d = 0; d < 4; ++d) {
                 int x = probe->party_x + dx[d], y = probe->party_y + dy[d];
@@ -79,13 +98,16 @@ static bool map_route(const GameState *gs, const bool *visible,
             queue[tail++] = next;
         }
     }
-    bool found = goal >= 0 && parent[goal] >= 0;
+    bool found = goal >= 0 && parent[goal] >= 0 && (!frontier || goal != start);
     if (found) {
         for (int pos = goal; pos != start; pos = parent[pos]) {
             route[pos / MAP_WIDTH][pos % MAP_WIDTH] = true;
             route[via[pos] / MAP_WIDTH][via[pos] % MAP_WIDTH] = true;
         }
-        if (!passage) route[gy][gx] = true;
+        if (frontier) {
+            *target_x = goal % MAP_WIDTH;
+            *target_y = goal / MAP_WIDTH;
+        } else if (!passage) route[gy][gx] = true;
     }
     free(probe);
     return found;
@@ -93,11 +115,18 @@ static bool map_route(const GameState *gs, const bool *visible,
 
 bool captive_map_route(const GameState *gs, const bool *visible,
                        bool route[MAP_HEIGHT][MAP_WIDTH]) {
-    return map_route(gs, visible, route, false, NULL, NULL, NULL, NULL, NULL);
+    return map_route(gs, visible, route, false, false, NULL, NULL, NULL, NULL, NULL);
+}
+
+bool captive_map_exploration_route(const GameState *gs, const bool *visible,
+    bool route[MAP_HEIGHT][MAP_WIDTH], int *frontier_x, int *frontier_y) {
+    if (frontier_x) *frontier_x = -1;
+    if (frontier_y) *frontier_y = -1;
+    return map_route(gs, visible, route, false, true, frontier_x, frontier_y, NULL, NULL, NULL);
 }
 
 bool captive_map_passage_route(const GameState *gs, const bool *visible,
     bool route[MAP_HEIGHT][MAP_WIDTH], int *target_x, int *target_y, Direction *facing,
     CaptiveMapPassageCheck check, void *context) {
-    return map_route(gs, visible, route, true, target_x, target_y, facing, check, context);
+    return map_route(gs, visible, route, true, false, target_x, target_y, facing, check, context);
 }
