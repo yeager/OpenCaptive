@@ -21828,6 +21828,28 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Paused inventory save chooser failed\n");
                     running = false; exit_status = 1; break;
                 }
+                SDL_Event lost = {0};
+                lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+                pushed = SDL_PushEvent(&lost);
+                if (pushed) captive_flow_check_stage = 936u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 936u) {
+                if (captive_disk_dialog.open || gs.mode != STATE_INVENTORY ||
+                    !gs.paused || !captive_pause_inventory_open ||
+                    gs.tick != captive_flow_popup_tick) {
+                    fprintf(stderr, "Focus loss resumed a paused inventory\n");
+                    running = false; exit_status = 1; break;
+                }
+                SDL_Event gained = {0};
+                gained.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
+                pushed = SDL_PushEvent(&gained) && captive_flow_push_shift_key(SDLK_F5);
+                if (pushed) captive_flow_check_stage = 937u;
+            } else if (!captive_continue_check_requested &&
+                       captive_flow_check_stage == 937u && captive_disk_dialog.open) {
+                if (!captive_disk_dialog.saving || !gs.paused || !captive_pause_inventory_open) {
+                    fprintf(stderr, "Paused inventory chooser did not reopen\n");
+                    running = false; exit_status = 1; break;
+                }
                 const SDL_Keycode keys[] = {SDLK_RETURN};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 935u;
@@ -23682,7 +23704,7 @@ int main(int argc, char *argv[]) {
                 captive_disk_dialog.confirm_overwrite = false;
                 captive_disk_dialog.confirm_map_recovery = false;
                 captive_disk_wheel_remainder = 0.0f;
-                gs.paused = gs.mode == STATE_PAUSE;
+                gs.paused = gs.mode == STATE_PAUSE || captive_pause_inventory_open;
                 if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active)
                     captive_reanchor_modal_clocks(SDL_GetTicks());
             }
