@@ -3597,5 +3597,7 @@ after all eleven are discovered.
 `tools/verify_captive_landing_discovery.py LOCAL_CAPPO_EXE BUILD/captive_landing_event_fingerprint`
 compares the handler for all incomplete eleven-bit masks with the gate both
 enabled and disabled. The native flow checks discovery and item preservation
-across save/load. The original live transition into the handler still needs
+across save/load, then selects the discovered surface, advances flight to orbit,
+and builds the next dungeon and its runtime schedule. The original live
+transition into the handler still needs
 verification across a complete campaign.

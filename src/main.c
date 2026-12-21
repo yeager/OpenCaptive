@@ -13339,8 +13339,47 @@ static bool captive_native_password_open(SDL_Window *window, const GameState *gs
     return true;
 }
 
-/* Verify the generated position, dialog and one-time record update together
- * on a disposable native session. */
+/* A password discovery must lead to a selectable surface and a generated
+ * dungeon after loading, using the same flight and GM handoff as play. */
+static bool captive_check_discovered_landing(const GameState *loaded, uint8_t type) {
+    if (!loaded || !captive_transit_tables_valid || type < 1u || type > 11u ||
+        !captive_navigation_marker_discovered(loaded->captive_discovery_mask, type)) return false;
+    captive_holamap_prepare(loaded);
+    uint16_t index, encoded, selected;
+    if (!captive_holamap.navigation_points_valid) return false;
+    Holamap view = captive_holamap;
+    uint8_t previous_type;
+    uint16_t previous_mask = (uint16_t)(loaded->captive_discovery_mask & ~(1u << (type - 1u)));
+    if (!captive_navigation_reveal_target(&captive_holamap.navigation_points,
+            previous_mask, &previous_type, &index, &encoded) || previous_type != type ||
+        index != encoded || !index || !holamap_focus_landing_route(&view, index) ||
+        !holamap_set_flight_target(&view)) return false;
+    CaptiveNavigationFlight flight;
+    if (!captive_navigation_flight_start_from(&flight, index, &view.navigation_points,
+            captive_transit_tables.direction_thresholds, loaded->captive_ship_x_16_16,
+            loaded->captive_ship_y_16_16, loaded->captive_ship_heading)) return false;
+    unsigned ticks = 0u;
+    while (flight.phase != 6u && ticks++ < 10000u)
+        if (!captive_navigation_flight_update(&flight, captive_transit_tables.direction_thresholds,
+                captive_transit_tables.step_thresholds, captive_transit_tables.orbit_table)) return false;
+    CaptiveNavigationSurfaceSelection selection;
+    CaptiveNavigationGmHandoff handoff;
+    if (flight.phase != 6u || !holamap_prepare_landing_view(&view, index) ||
+        !holamap_landing_handoff_under_cursor(&view, &selected, &selection, &handoff) ||
+        selected != index) return false;
+    GameState *next = malloc(sizeof(*next));
+    if (!next) return false;
+    *next = *loaded;
+    bool ok = game_state_new_captive_mission_at_landing(next, loaded->mission,
+        handoff.ax, handoff.bx, handoff.cx, handoff.dx) &&
+        captive_native_prepare_dungeon_runtime(next, NULL) &&
+        next->captive_runtime_active && next->captive_runtime.schedule.valid &&
+        next->captive_discovery_mask == loaded->captive_discovery_mask;
+    free(next);
+    return ok;
+}
+
+/* Check the computer controls on a disposable native session. */
 static bool captive_check_computer_panel(const GameState *base, const CaptiveGmWork *work) {
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     GameState *probe = malloc(sizeof(*probe));
@@ -13516,6 +13555,8 @@ static bool captive_check_landing_password(const GameState *source) {
              * is present. The item must remain untouched. */
             probe->levels[0].cells[py][px].item_id = ITEM_ID_DROID_CHIP;
             uint16_t expected_discovery = probe->captive_discovery_mask;
+            uint8_t discovered_type = 0u;
+            if (!captive_navigation_next_discovery(expected_discovery, &discovered_type)) break;
             bool expected_new = captive_landing_discover(&expected_discovery, true);
             if (!expected_new) break;
             SDL_Event input = {0};
@@ -13578,6 +13619,7 @@ static bool captive_check_landing_password(const GameState *source) {
                     loaded->levels[0].cells[py][px].item_id == ITEM_ID_DROID_CHIP &&
                     loaded->captive_discovery_mask == expected_discovery &&
                     !captive_open_landing_password(loaded);
+                if (record_ok) record_ok = captive_check_discovered_landing(loaded, discovered_type);
                 if (!record_ok) fprintf(stderr, "Landing password save check: reserved=%d saved=%d restored=%d\n",
                                  reserved, saved, restored);
                 if (reserved) remove(path);
