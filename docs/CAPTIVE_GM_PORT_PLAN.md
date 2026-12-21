@@ -3693,3 +3693,12 @@ passage prerequisite in the first-person view. The status panel can
 step toward it, face it, and send the normal interaction input. The
 guide is unavailable when no checked passage route is found. The
 first-base carving check exercises the approach and interaction hint.
+
+### Exploring for a passage or probe in first person
+
+When the passage or probe guide has no reachable known target, the dungeon
+view now follows the same explored frontier shown on the map. The status
+panel can step toward it and operate doors or face irises using the normal
+controls. Unknown cells remain hidden. The guide switches back to the
+checked target when it becomes available. The route and native guide checks
+cover the frontier direction for both guide modes.

@@ -47,6 +47,10 @@ bool captive_map_exploration_route(const GameState *gs, const bool *visible,
 bool captive_map_nearest_frontier(const GameState *gs, const bool *visible,
     bool route[MAP_HEIGHT][MAP_WIDTH], int *frontier_x, int *frontier_y);
 
+/* Return the first ordinary movement direction toward the nearest frontier. */
+bool captive_map_nearest_frontier_step(const GameState *gs, const bool *visible,
+    bool route[MAP_HEIGHT][MAP_WIDTH], int *frontier_x, int *frontier_y, int *first_direction);
+
 typedef bool (*CaptiveMapPassageCheck)(const GameState *gs, uint16_t position, void *context);
 
 /* Find a visible passage command from a reachable adjacent cell. An optional

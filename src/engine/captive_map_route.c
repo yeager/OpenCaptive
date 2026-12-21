@@ -295,3 +295,13 @@ bool captive_map_waypoint_probe_route(const GameState *gs, const bool *visible,
     return map_route(gs, visible, route, 0x2eu, false, false, &target_x, &target_y,
                      facing, check, context, first_direction, waypoint);
 }
+
+bool captive_map_nearest_frontier_step(const GameState *gs, const bool *visible,
+    bool route[MAP_HEIGHT][MAP_WIDTH], int *frontier_x, int *frontier_y, int *first_direction) {
+    if (!first_direction) return false;
+    *first_direction = -1;
+    if (frontier_x) *frontier_x = -1;
+    if (frontier_y) *frontier_y = -1;
+    return map_route(gs, visible, route, 0, 2u, false, frontier_x, frontier_y,
+                     NULL, NULL, NULL, first_direction, NULL);
+}

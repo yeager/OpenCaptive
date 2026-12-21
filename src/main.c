@@ -3305,7 +3305,7 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         unsigned generation, guide;
         int x, y, direction;
         Direction facing;
-        bool found, prerequisite;
+        bool found;
     } cache;
     if (cache.state != gs || cache.visible != visible || cache.guide != captive_map_guide ||
         cache.generation != captive_map_guide_generation || cache.x != gs->party_x ||
@@ -3313,16 +3313,22 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         bool route[MAP_HEIGHT][MAP_WIDTH];
         int x, y;
         cache.direction = -1;
-        cache.prerequisite = captive_map_guide == 1u &&
+        cache.found = captive_map_guide == 1u &&
             captive_map_return_prerequisite_route(gs, visible, route, &x, &y,
                                                    &cache.facing, &cache.direction);
-        cache.found = cache.prerequisite;
         if (captive_map_guide == 2u)
             cache.found = captive_map_verified_passage_route(gs, visible, route, &x, &y,
                                                               &cache.facing, &cache.direction);
         else if (captive_map_guide == 3u)
             cache.found = captive_map_verified_probe_route(gs, visible, route, &x, &y,
                                                             &cache.facing, &cache.direction);
+        /* The map already offers an explored frontier when no known passage
+         * or probe is reachable. Keep that route available after closing it. */
+        bool search_allowed = captive_map_guide == 2u ? gs->captive_gm_cx == 0u :
+            captive_map_guide == 3u && gs->captive_runtime.return_clock.phase <= 1u;
+        if (!cache.found && search_allowed && visible)
+            cache.found = captive_map_nearest_frontier_step(gs, visible, route, &x, &y,
+                                                             &cache.direction);
         cache.state = gs; cache.visible = visible; cache.tick = gs->tick;
         cache.generation = captive_map_guide_generation; cache.guide = captive_map_guide;
         cache.x = gs->party_x; cache.y = gs->party_y;
@@ -3350,8 +3356,11 @@ static bool captive_native_guide_click_action(GameState *gs, const bool *visible
     if (!gs || x < 32.0f || x >= 176.0f || y < 180.0f || y >= 198.0f ||
         captive_live_session_active || captive_sleeping || SDL_GetTicks() < captive_save_notice_until ||
         captive_floor_item_hint(gs) || captive_movement_hint(gs) ||
-        captive_waypoint_hint(gs, visible) ||
-        (captive_map_guide != 1u && captive_passage_hint(gs, &creatures)))
+        captive_waypoint_hint(gs, visible) || captive_carving_command_ahead(gs) ||
+        (game_state_captive_return_ready(gs) && gs->party_y == 0 &&
+         gs->party_x == gs->captive_return_target &&
+         gs->captive_runtime.return_clock.phase >= 2u &&
+         gs->captive_runtime.return_clock.phase <= 4u))
         return false;
     return captive_native_guide_hint(gs, visible, direction, obstacle, interaction) &&
         gs->party_dir >= DIR_NORTH && gs->party_dir <= DIR_WEST &&
@@ -10955,12 +10964,58 @@ static bool captive_audit_start_adjacent_carving(GameState *walk,
 static bool captive_audit_finish_carving(GameState *walk, CaptiveDungeonBridge *bridge,
                                          CreatureList *actors);
 
+/* An unknown passage can be approached through the same explored frontier
+ * in the map and first-person views. Never reveal or modify the live map. */
+static bool captive_check_frontier_guide(const GameState *gs) {
+    GameState *probe = malloc(sizeof(*probe));
+    if (!probe) return false;
+    *probe = *gs;
+    probe->mode = STATE_GAME;
+    probe->paused = probe->map_overlay = false;
+    probe->captive_gm_cx = 0u;
+    probe->captive_runtime_active = true;
+    probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){0};
+    probe->party_x = probe->party_y = 10;
+    probe->party_dir = DIR_EAST;
+    for (int y = 0; y < MAP_HEIGHT; ++y) for (int x = 0; x < MAP_WIDTH; ++x) {
+        MapCell *cell = &probe->levels[0].cells[y][x];
+        memset(cell, 0, sizeof(*cell));
+        cell->type = CELL_WALL;
+        cell->gm_source_type = UINT16_MAX;
+    }
+    bool visible[MAP_WIDTH * MAP_HEIGHT] = {false};
+    for (int x = 10; x <= 11; ++x) {
+        MapCell *cell = &probe->levels[0].cells[10][x];
+        cell->type = CELL_FLOOR;
+        cell->captive_code = 0x20u;
+        visible[10 * MAP_WIDTH + x] = true;
+    }
+    unsigned guide = captive_map_guide;
+    int wx = captive_waypoint_x, wy = captive_waypoint_y;
+    captive_map_guide = 2u;
+    captive_waypoint_x = captive_waypoint_y = -1;
+    ++captive_map_guide_generation;
+    int step = -1, obstacle = -1, interaction = -1;
+    bool ok = captive_native_guide_hint(probe, visible, &step, &obstacle, &interaction) &&
+        step == DIR_EAST && obstacle < 0 && interaction < 0;
+    captive_map_guide = 3u;
+    ++captive_map_guide_generation;
+    ok = ok && captive_native_guide_hint(probe, visible, &step, &obstacle, &interaction) &&
+        step == DIR_EAST;
+    captive_map_guide = guide;
+    captive_waypoint_x = wx; captive_waypoint_y = wy;
+    ++captive_map_guide_generation;
+    free(probe);
+    return ok;
+}
+
 /* Exercise carving on a copy of the generated map, including save/resume. */
 static bool captive_check_native_carving(const GameState *gs,
     const CreatureList *actors, const PuzzleList *level_puzzles) {
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     GameState *probe = malloc(sizeof(*probe));
     if (!probe) return false;
+    if (!captive_check_frontier_guide(gs)) { free(probe); return false; }
     /* A passage command at an idle return edge must reach the carving
      * validator instead of being consumed by the return request. */
     if (gs->captive_route_index) {
@@ -28576,11 +28631,15 @@ int main(int argc, char *argv[]) {
             if (!hint) hint = captive_waypoint_hint_step(&gs,
                 custom.reveal_map ? NULL : automap_state.visited, &step_direction, &obstacle_direction);
             int interaction_direction = -1;
-            if (!hint && captive_map_guide == 1u) hint = captive_native_guide_hint(&gs,
-                custom.reveal_map ? NULL : automap_state.visited, &step_direction, &obstacle_direction, &interaction_direction);
+            bool return_action_available = game_state_captive_return_ready(&gs) &&
+                gs.party_y == 0 && gs.party_x == gs.captive_return_target &&
+                gs.captive_runtime.return_clock.phase >= 2u &&
+                gs.captive_runtime.return_clock.phase <= 4u;
+            if (!hint && !captive_carving_command_ahead(&gs) && !return_action_available)
+                hint = captive_native_guide_hint(&gs,
+                    custom.reveal_map ? NULL : automap_state.visited,
+                    &step_direction, &obstacle_direction, &interaction_direction);
             if (!hint) hint = captive_passage_hint_impl(&gs, &creatures, true);
-            if (!hint) hint = captive_native_guide_hint(&gs,
-                custom.reveal_map ? NULL : automap_state.visited, &step_direction, &obstacle_direction, &interaction_direction);
             if (hint && (step_direction >= 0 || obstacle_direction >= 0 || interaction_direction >= 0)) {
                 char clickable[160];
                 const char *action = step_direction >= 0 ? _("Click to step.") :

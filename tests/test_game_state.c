@@ -3947,6 +3947,13 @@ static void test_captive_map_route(void) {
     assert(frontier_x == 3 && frontier_y == 2 && route[2][3] && !route[2][4]);
     assert(captive_map_nearest_frontier(gs, visible, route, &frontier_x, &frontier_y));
     assert(frontier_x == 3 && frontier_y == 2 && route[2][3] && !route[2][4]);
+    int frontier_direction = -1;
+    assert(captive_map_nearest_frontier_step(gs, visible, route, &frontier_x, &frontier_y,
+                                            &frontier_direction));
+    assert(frontier_x == 3 && frontier_y == 2 && frontier_direction == DIR_EAST);
+    assert(!captive_map_nearest_frontier_step(gs, NULL, route, &frontier_x, &frontier_y,
+                                             &frontier_direction));
+    assert(frontier_direction == -1);
     /* Changing unseen terrain must not change the advice. */
     gs->levels[0].cells[2][4].type = CELL_WALL;
     assert(captive_map_exploration_route(gs, visible, route, &frontier_x, &frontier_y));
