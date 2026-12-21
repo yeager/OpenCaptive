@@ -308,6 +308,10 @@ def main():
                     print("Native waypoint obstacle hint was not verified")
                     return 1
                 if (name == "native flow" and option == "--captive-flow-check" and
+                        "Native passage guide clicks verified" not in result.stdout):
+                    print("Native passage guide clicks were not verified")
+                    return 1
+                if (name == "native flow" and option == "--captive-flow-check" and
                         "Native holomap status ORBIT click verified" not in result.stdout):
                     print("Native holomap status ORBIT click was not verified")
                     return 1

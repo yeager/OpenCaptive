@@ -3682,7 +3682,8 @@ audit walker and does not establish natural return to orbit.
 ### Clicking passage guide steps
 
 The passage and probe guides now accept clicks on the displayed walking
-hint in the dungeon status panel. Each click sends one ordinary movement
-input in the indicated direction. The panel retains priority for floor
-items, power recovery, and selected waypoints. Doors and irises continue
-to require their interaction controls.
+hint in the dungeon status panel. Each walking click sends one ordinary
+movement input in the indicated direction. A door hint turns the party
+toward the door and uses the normal interaction input. An iris hint faces
+the panel, which still requires its individual clicks. The panel retains
+priority for floor items, power recovery, and selected waypoints.
