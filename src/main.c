@@ -3345,6 +3345,19 @@ static void captive_clear_interaction_waypoint(uint16_t position) {
     ++captive_map_guide_generation;
 }
 
+/* A step can land at a linked destination or trigger a floor relocation. */
+static bool captive_complete_moved_waypoint(const GameState *gs, int entered_x, int entered_y) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
+        captive_waypoint_session != captive_input_reset_generation ||
+        captive_waypoint_x < 0 || captive_waypoint_y < 0 ||
+        !((captive_waypoint_x == entered_x && captive_waypoint_y == entered_y) ||
+          (captive_waypoint_x == gs->party_x && captive_waypoint_y == gs->party_y)))
+        return false;
+    captive_waypoint_x = captive_waypoint_y = -1;
+    ++captive_map_guide_generation;
+    return true;
+}
+
 static bool captive_native_start_checked_carving(GameState *gs, int x, int y,
                                                   CaptiveDungeonBridge **bridge_ptr) {
     if (!gs || !bridge_ptr) return false;
@@ -6136,6 +6149,17 @@ static bool captive_check_return_component(const GameState *source) {
         probe->party_x == 10 && probe->party_y == 0 && captive_map_guide == 0u;
     captive_select_map_waypoint(probe, &waypoint_map, false, 11, 0);
     ok = ok && captive_waypoint_x == -1 && captive_waypoint_y == -1;
+    /* A linked step or a floor event can end away from the entered cell. */
+    captive_waypoint_x = probe->party_x;
+    captive_waypoint_y = probe->party_y;
+    captive_waypoint_session = captive_input_reset_generation;
+    ok = ok && captive_complete_moved_waypoint(probe, 11, 0) &&
+        captive_waypoint_x == -1 && captive_waypoint_y == -1;
+    captive_waypoint_x = 11; captive_waypoint_y = 0;
+    ok = ok && captive_complete_moved_waypoint(probe, 11, 0);
+    captive_waypoint_x = probe->party_x; captive_waypoint_y = probe->party_y;
+    captive_waypoint_session = captive_input_reset_generation + 1u;
+    ok = ok && !captive_complete_moved_waypoint(probe, 11, 0);
     captive_waypoint_x = saved_wx; captive_waypoint_y = saved_wy;
     captive_waypoint_session = saved_session;
     captive_map_guide = saved_guide; captive_map_guide_generation = saved_generation;
@@ -17486,14 +17510,6 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
          * Actor records alone do not imply that the cell is marked. */
         if (game_state_move_party_guarded(gs, dx, dy,
                 gs->captive_runtime_active ? NULL : puzzle_destination_occupied, &creatures)) {
-            /* A linked entrance counts as reached before relocation too. */
-            if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
-                captive_waypoint_session == captive_input_reset_generation &&
-                captive_waypoint_x == nx && captive_waypoint_y == ny) {
-                captive_waypoint_x = captive_waypoint_y = -1;
-                ++captive_map_guide_generation;
-                captive_show_notice(_("Waypoint reached."), 0xFFFFFF44);
-            }
             {
                 int total_weight = 0;
                 int leg_damage = 0;
@@ -17521,6 +17537,8 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             puzzle_check_party_step_guarded(&puzzles, gs, captive_puzzle_destination_occupied,
                                              &occupancy);
             /* A floor event can relocate the party and reveal another area. */
+            if (captive_complete_moved_waypoint(gs, nx, ny))
+                captive_show_notice(_("Waypoint reached."), 0xFFFFFF44);
             if (gs->game_type == GAME_CAPTIVE && automap_state)
                 automap_restore_captive(automap_state, gs);
             if (gs->mode == STATE_GAMEOVER) return;

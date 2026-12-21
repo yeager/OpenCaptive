@@ -5778,3 +5778,7 @@ files are preserved. Tests cover collisions and failed writes.
 Dungeon probe-map saves now restore the map view and selected probe across
 process restarts. Closing the restored view returns to the retained dungeon.
 The local flow verifier runs a separate probe restart profile.
+
+Waypoint guidance now clears when a floor relocation lands on the selected
+cell, as well as when the party steps onto the selected entrance. The
+waypoint check covers both positions and rejects stale input sessions.
