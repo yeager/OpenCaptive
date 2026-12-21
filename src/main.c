@@ -108,6 +108,9 @@ static GameStateMode shop_return_mode = STATE_GAME;
 static Holamap captive_holamap;
 static unsigned captive_map_guide;
 static unsigned captive_map_guide_generation;
+/* Sleep advances real dungeon ticks in bounded batches. It is a presentation
+ * control and is never restored from a save. */
+static unsigned captive_sleep_remaining;
 static CaptiveNavigationPointSets captive_navigation_points;
 static bool captive_navigation_points_valid;
 static uint16_t captive_initial_navigation_seed;
@@ -14423,6 +14426,15 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
     }
     if (event->type != SDL_EVENT_KEY_DOWN) return;
 
+    if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+        gs->mode == STATE_GAME && !gs->paused && event->key.key == SDLK_Z) {
+        if (!event->key.repeat) {
+            captive_sleep_remaining = captive_sleep_remaining ? 0u : 600u;
+            gs->map_overlay = false;
+        }
+        return;
+    }
+
     if (gs->game_type == GAME_CAPTIVE && gs->map_overlay && event->key.key == SDLK_R) {
         if (!event->key.repeat) {
             captive_map_guide = (captive_map_guide + 1u) % 3u;
@@ -19649,6 +19661,20 @@ int main(int argc, char *argv[]) {
                 }
                 if (gs.map_overlay != original_overlay)
                     game_handle_input(&gs, &map_key, &automap_state);
+                SDL_Event sleep_key = {0};
+                sleep_key.type = SDL_EVENT_KEY_DOWN;
+                sleep_key.key.key = SDLK_Z;
+                game_handle_input(&gs, &sleep_key, &automap_state);
+                bool sleep_started = captive_sleep_remaining == 600u;
+                sleep_key.key.repeat = true;
+                game_handle_input(&gs, &sleep_key, &automap_state);
+                bool sleep_repeat_ignored = captive_sleep_remaining == 600u;
+                sleep_key.key.repeat = false;
+                game_handle_input(&gs, &sleep_key, &automap_state);
+                if (!sleep_started || !sleep_repeat_ignored || captive_sleep_remaining) {
+                    fprintf(stderr, "Native dungeon sleep toggle failed\n");
+                    running = false; exit_status = 1; break;
+                }
                 const SDL_Keycode keys[] = {SDLK_ESCAPE};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) captive_flow_check_stage = 300u;
@@ -20087,6 +20113,16 @@ int main(int argc, char *argv[]) {
         }
         captive_droid_name_sync_input(renderer.window, &droid_ui, &gs, &droid_name_text_active);
         while (SDL_PollEvent(&event)) {
+            if (captive_sleep_remaining) {
+                if (event.type == SDL_EVENT_KEY_DOWN && event.key.key != SDLK_Z)
+                    captive_sleep_remaining = 0u;
+                else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+                    captive_sleep_remaining = 0u;
+                    continue;
+                } else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+                           event.type == SDL_EVENT_WINDOW_MINIMIZED)
+                    captive_sleep_remaining = 0u;
+            }
             /* A load or handoff can occur earlier in this same event batch.
              * Never apply a release from the old view to the new state. */
             if (native_input_generation != captive_input_reset_generation) {
@@ -22835,6 +22871,10 @@ int main(int argc, char *argv[]) {
                 native_pan_keyboard_next_ms = SDL_GetTicks() + 75u;
             }
         }
+        if (captive_sleep_remaining) {
+            native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
+            native_pan_held = CAPTIVE_NAV_ACTION_NONE;
+        }
         if (native_dungeon_held != CAPTIVE_NAV_ACTION_NONE) {
             float mouse_x, mouse_y, canvas_x, canvas_y;
             SDL_MouseButtonFlags buttons = SDL_GetMouseState(&mouse_x, &mouse_y);
@@ -22869,7 +22909,7 @@ int main(int argc, char *argv[]) {
         }
 
         if (gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME &&
-            !native_wait_for_key_release &&
+            !captive_sleep_remaining && !native_wait_for_key_release &&
             !native_navigation_focus_lost && !native_navigation_minimized &&
             !gs.paused && !captive_live_session_active && !runtime_popup.open &&
             !captive_computer.panel &&
@@ -22969,6 +23009,11 @@ int main(int argc, char *argv[]) {
             ++replay.playback_pos;
             captive_replay_apply(&gs, &automap_state, &puzzles, &creatures, next);
         }
+        if (gs.mode != STATE_GAME || gs.paused || !gs.captive_runtime_active ||
+            captive_live_session_active || runtime_popup.open || captive_computer.panel ||
+            captive_password_dialog.result == CAPTIVE_DIALOG_OPEN || custom.replay_playback ||
+            custom.replay_record || native_navigation_focus_lost || native_navigation_minimized)
+            captive_sleep_remaining = 0u;
         uint32_t previous_native_tick = gs.tick;
         if (!captive_live_session_active && gs.game_type == GAME_CAPTIVE &&
             (runtime_popup.open || captive_computer.panel ||
@@ -22982,8 +23027,13 @@ int main(int argc, char *argv[]) {
         if (!captive_live_session_active && gs.captive_runtime_active &&
             gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME && !gs.paused) {
             uint32_t elapsed_ticks = gs.tick - previous_native_tick;
+            if (captive_sleep_remaining) {
+                elapsed_ticks = captive_sleep_remaining < 8u ? captive_sleep_remaining : 8u;
+                captive_native_tick_clock.initialized = false;
+            }
             gs.tick = previous_native_tick;
             for (uint32_t i = 0u; i < elapsed_ticks; ++i) {
+                bool sleeping = captive_sleep_remaining != 0u;
                 if (!captive_dungeon_bridge)
                     captive_dungeon_bridge = calloc(1u, sizeof(*captive_dungeon_bridge));
                 if (custom.replay_playback) {
@@ -23005,6 +23055,7 @@ int main(int argc, char *argv[]) {
                         &creatures, &step, captive_runtime_module[scratch],
                         &view_frame, &transition_failed);
                 if (result != CAPTIVE_BRIDGE_DONE) {
+                    captive_sleep_remaining = 0u;
                     if (result == CAPTIVE_BRIDGE_EVENT && step.placement_deferred) {
                         captive_pause_for_placement(&gs, &creatures, captive_dungeon_bridge, &step);
                     } else {
@@ -23029,6 +23080,11 @@ int main(int argc, char *argv[]) {
                     break;
                 }
                 game_state_tick_move_cooldown(&gs);
+                if (sleeping) {
+                    --captive_sleep_remaining;
+                    if (step.has_special || step.has_motion)
+                        captive_sleep_remaining = 0u;
+                }
                 captive_native_update_camera(&gs, view_frame);
                 captive_event_pause = false;
                 /* The counter can complete a return even while the edge
@@ -23045,7 +23101,10 @@ int main(int argc, char *argv[]) {
                         captive_show_notice(_("Unable to resume the dungeon. Pause to recover."), 0xFFFFFF44);
                         break;
                     }
-                    if (reentered) break;
+                    if (reentered) {
+                        captive_sleep_remaining = 0u;
+                        break;
+                    }
                 }
                 if (captive_edge_recovery &&
                     gs.captive_runtime.return_clock.phase >= 2u &&
@@ -23054,6 +23113,7 @@ int main(int argc, char *argv[]) {
                     !gs.captive_runtime.special_counter) {
                     if (captive_native_finish_pending_edge(&gs, &creatures, &puzzles,
                                                           &automap_state)) {
+                        captive_sleep_remaining = 0u;
                         msg_push(_("Dungeon reentry complete."), 0xFFFFFF44);
                         break;
                     }
@@ -23074,6 +23134,10 @@ int main(int argc, char *argv[]) {
                     if (!was_isolated && captive_isolated_landing)
                         captive_show_notice(captive_blocked_passage_notice(&gs), 0xFFFFFF44);
                 }
+                if (sleeping && (gs.mode != STATE_GAME || gs.paused ||
+                    captive_computer.panel || captive_password_dialog.result == CAPTIVE_DIALOG_OPEN))
+                    captive_sleep_remaining = 0u;
+                if (sleeping && !captive_sleep_remaining) break;
             }
         }
 
@@ -24378,7 +24442,8 @@ int main(int argc, char *argv[]) {
 
         if (!captive_live_session_active && !runtime_popup.open && !gs.map_overlay &&
             SDL_GetTicks() >= captive_save_notice_until) {
-            const char *hint = captive_floor_item_hint(&gs);
+            const char *hint = captive_sleep_remaining ? _("Sleeping. Press a key to wake.") :
+                captive_floor_item_hint(&gs);
             if (!hint) hint = captive_movement_hint(&gs);
             if (!hint) hint = captive_passage_hint_impl(&gs, &creatures, true);
             if (hint)
