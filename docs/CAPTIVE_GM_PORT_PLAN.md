@@ -3584,3 +3584,18 @@ local flow check exercises this close path on a copy of the active session.
 Publishing the reveal preserves the live navigation seed and route flags,
 including changes made by a dungeon transition during the animation. The flow
 check changes both before closing the overlay and verifies their retention.
+
+### Discovery after a computer password
+
+The native password handler now applies CAPPO's 90FC event to the discovery
+mask instead of placing a planet probe on the floor. The original handler
+requires DS:92C5 to be one. Native active dungeon sessions use that enabled
+branch. Existing floor items are preserved and do not block password entry.
+The native map supports eleven marker types and does not add further bits
+after all eleven are discovered.
+
+`tools/verify_captive_landing_discovery.py LOCAL_CAPPO_EXE BUILD/captive_landing_event_fingerprint`
+compares the handler for all incomplete eleven-bit masks with the gate both
+enabled and disabled. The native flow checks discovery and item preservation
+across save/load. The original live transition into the handler still needs
+verification across a complete campaign.

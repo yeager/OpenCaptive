@@ -3795,14 +3795,8 @@ static bool captive_open_landing_password(GameState *gs) {
     unsigned record;
     if (!captive_landing_event_prepare(&event, &record))
         return false;
-    /* Leave interaction available to collect the item under the party.
-     * The password must remain unused until the floor can receive its result. */
     if (gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
         gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return false;
-    if (gs->levels[0].cells[gs->party_y][gs->party_x].item_id) {
-        captive_show_notice(_("Collect the floor item and try again."), 0xFFFFAA44);
-        return false;
-    }
     if (!captive_native_password_open(captive_native_window, gs, &event, gs->captive_gm_ax))
         return false;
     captive_password_pending_record = (int)record;
@@ -3818,14 +3812,12 @@ static void captive_finish_landing_password(GameState *gs) {
         captive_password_dialog.event.records[record] == UINT16_MAX) {
         if (gs->current_level != 0 || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
             gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return;
-        MapCell *floor = &gs->levels[0].cells[gs->party_y][gs->party_x];
-        if (floor->item_id) {
-            captive_show_notice(_("Collect the floor item and try again."), 0xFFFFAA44);
-            return;
-        }
-        /* The unlocked computer dispenses a probe for collection. */
-        floor->item_id = ITEM_ID_PLANET_PROBE;
         gs->captive_runtime.landing_record_used |= (uint8_t)(1u << record);
+        /* CAPPO 90FC handles 5Bh by setting the first undiscovered mask
+         * bit. It does not place an item on the dungeon floor. */
+        bool discovered = captive_landing_discover(&gs->captive_discovery_mask, true);
+        if (captive_holamap.seed == gs->mission_seed)
+            holamap_set_discovery_mask(&captive_holamap, gs->captive_discovery_mask);
         /* The native renderer redraws every frame. Apply the completed
          * ordinary-cell redraw at the party position before the next tick. */
         if (gs->party_x >= 0 && gs->party_x < MAP_WIDTH &&
@@ -3835,7 +3827,8 @@ static void captive_finish_landing_password(GameState *gs) {
             cell->captive_code = captive_landing_redraw_cell(before);
             if (cell->captive_code != before) gs->captive_runtime.map_carved = true;
         }
-        captive_show_notice(_("Probe ready for collection."), 0xFFFFFF44);
+        captive_show_notice(discovered ? _("A base has been discovered.") : _("No new base found."),
+                            0xFFFFFF44);
     }
 }
 
@@ -13423,7 +13416,10 @@ static bool captive_check_computer_panel(const GameState *base, const CaptiveGmW
 }
 
 static bool captive_check_landing_password(const GameState *source) {
-    if (!source || !source->captive_runtime_active || !captive_native_window) return false;
+    if (!source || !source->captive_runtime_active || !captive_native_window) {
+        fprintf(stderr, "Landing password source unavailable\n");
+        return false;
+    }
     GameState *probe = malloc(sizeof(*probe)), *base = malloc(sizeof(*base));
     CaptiveGmWork *work = malloc(sizeof(*work));
     if (!probe || !base || !work) { free(probe); free(base); free(work); return false; }
@@ -13432,24 +13428,31 @@ static bool captive_check_landing_password(const GameState *source) {
     *base = *source;
     if (!game_state_new_captive_mission_with_gm_params(base, source->mission,
             source->captive_gm_ax, source->captive_gm_bx, 0u, source->captive_gm_dx)) {
+        fprintf(stderr, "Landing password mission generation failed\n");
         free(probe); free(base); free(work); return false;
     }
     base->captive_runtime = source->captive_runtime;
     if (!captive_dungeon_runtime_enter_level(&base->captive_runtime, work)) {
+        fprintf(stderr, "Landing password runtime entry failed\n");
         free(probe); free(base); free(work); return false;
     }
     /* This generated fixture no longer belongs to the source flight route. */
     base->captive_saved_orbit_valid = 0u;
     base->captive_runtime_active = 1u;
+    /* Earlier flow checks may have discovered every marker. Start this
+     * fixture with one discovery so the password can reveal the next base. */
+    base->captive_discovery_mask = 1u;
     if (!captive_check_computer_panel(base, work)) {
         fprintf(stderr, "Native computer panel interaction failed\n");
         free(probe); free(base); free(work); return false;
     }
     bool ok = true;
+    Holamap saved_holamap = captive_holamap;
     unsigned eligible = 0u, candidates = 0u, opened = 0u, reopened = 0u, accepted = 0u;
     CaptiveGmSpawnGroup groups[256];
     size_t group_count = 0u;
     if (!captive_gm_spawn_groups_decode(work, groups, 256u, &group_count)) {
+        fprintf(stderr, "Landing password group decode failed\n");
         free(probe); free(base); free(work); return false;
     }
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
@@ -13509,19 +13512,12 @@ static bool captive_check_landing_password(const GameState *source) {
             if (probe->levels[0].cells[py][px].item_id != expected_clipboard ||
                 game_state_captive_collect_floor_item(probe) != CAPTIVE_PICKUP_COLLECTED ||
                 probe->droids[0].items[0] != expected_clipboard) break;
-            /* A floor item must be collectible before accepting a password
-             * whose result needs the same cell. */
+            /* Password confirmation changes discovery, even if a floor item
+             * is present. The item must remain untouched. */
             probe->levels[0].cells[py][px].item_id = ITEM_ID_DROID_CHIP;
-            if (captive_open_landing_password(probe) ||
-                probe->captive_runtime.landing_record_used ||
-                probe->levels[0].cells[py][px].item_id != ITEM_ID_DROID_CHIP) break;
-            SDL_Event collect = {0};
-            collect.type = SDL_EVENT_KEY_DOWN;
-            collect.key.key = SDLK_RETURN;
-            game_handle_input(probe, &collect, NULL);
-            if (probe->levels[0].cells[py][px].item_id ||
-                probe->droids[0].items[1] != ITEM_ID_DROID_CHIP) break;
-            probe->droids[0].items[1] = 0u;
+            uint16_t expected_discovery = probe->captive_discovery_mask;
+            bool expected_new = captive_landing_discover(&expected_discovery, true);
+            if (!expected_new) break;
             SDL_Event input = {0};
             input.type = SDL_EVENT_KEY_DOWN;
             input.key.key = SDLK_KP_8;
@@ -13532,7 +13528,7 @@ static bool captive_check_landing_password(const GameState *source) {
             ReplayInput edit = {.action = CAPTIVE_REPLAY_PASSWORD_KEY, .param = 27u};
             captive_replay_apply(probe, NULL, NULL, NULL, &edit);
             if (probe->captive_runtime.landing_record_used) continue;
-            input.key.key = SDLK_RETURN;
+            input.key.key = SDLK_KP_8;
             game_handle_input(probe, &input, NULL);
             if (captive_password_dialog.result != CAPTIVE_DIALOG_OPEN) continue;
             ++reopened;
@@ -13553,7 +13549,8 @@ static bool captive_check_landing_password(const GameState *source) {
             }
             if (generated) ++accepted;
             record_ok = generated && probe->captive_runtime.landing_record_used == (1u << record) &&
-                probe->levels[0].cells[py][px].item_id == ITEM_ID_PLANET_PROBE &&
+                probe->levels[0].cells[py][px].item_id == ITEM_ID_DROID_CHIP &&
+                probe->captive_discovery_mask == expected_discovery &&
                 !captive_open_landing_password(probe);
             if (record_ok) {
                 uint8_t used = probe->captive_runtime.landing_record_used;
@@ -13578,7 +13575,8 @@ static bool captive_check_landing_password(const GameState *source) {
                 bool restored = saved && load_game(loaded, actors, level_puzzles, path);
                 record_ok = restored && loaded->party_x == px && loaded->party_y == py &&
                     loaded->captive_runtime.landing_record_used == used &&
-                    loaded->levels[0].cells[py][px].item_id == ITEM_ID_PLANET_PROBE &&
+                    loaded->levels[0].cells[py][px].item_id == ITEM_ID_DROID_CHIP &&
+                    loaded->captive_discovery_mask == expected_discovery &&
                     !captive_open_landing_password(loaded);
                 if (!record_ok) fprintf(stderr, "Landing password save check: reserved=%d saved=%d restored=%d\n",
                                  reserved, saved, restored);
@@ -13593,6 +13591,7 @@ static bool captive_check_landing_password(const GameState *source) {
                      eligible, candidates, opened, reopened, accepted);
     else printf("Native landing password records verified: %u\n", eligible);
     SDL_StopTextInput(captive_native_window);
+    captive_holamap = saved_holamap;
     captive_password_pending_record = -1;
     memset(&captive_password_dialog, 0, sizeof(captive_password_dialog));
     free(probe); free(base); free(work);

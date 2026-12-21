@@ -4,6 +4,14 @@
 #include <string.h>
 
 int main(void) {
+    uint16_t discovery = 1u;
+    assert(!captive_landing_discover(&discovery, false) && discovery == 1u);
+    for (unsigned bit = 1u; bit < 11u; ++bit) {
+        assert(captive_landing_discover(&discovery, true));
+        assert(discovery == (uint16_t)((1u << (bit + 1u)) - 1u));
+    }
+    assert(!captive_landing_discover(&discovery, true) && discovery == 0x07ffu);
+    assert(!captive_landing_discover(NULL, true));
     for (unsigned raw = 0u; raw < 256u; ++raw) {
         unsigned family = raw & 0x7eu;
         bool ordinary = (family >= 0x1eu && family <= 0x28u && family != 0x22u) ||

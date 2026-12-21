@@ -29,6 +29,9 @@ bool captive_landing_event_prepare(const CaptiveLandingEventState *state,
 /* Apply the 7811 branch only after the caller has resolved the dialog.
  * The caller must handle the subsequent 71A1 boundary. */
 bool captive_landing_event_commit(CaptiveLandingEventState *state, bool confirmed);
+/* CAPPO 90FC applies event 5Bh to the discovery mask while its gate is set.
+ * Returns whether a new marker type was discovered. */
+bool captive_landing_discover(uint16_t *mask, bool enabled);
 /* Final cell byte after CAPPO's 71A1/73D1 redraw for the ordinary
  * cell families. Other families may require external handlers. */
 uint8_t captive_landing_redraw_cell(uint8_t cell);

@@ -5,6 +5,16 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--discover")) {
+        unsigned mask, enabled;
+        while (scanf("%u %u", &mask, &enabled) == 2) {
+            if (mask > 65535u || enabled > 1u) return 2;
+            uint16_t result = (uint16_t)mask;
+            int changed = captive_landing_discover(&result, enabled != 0u);
+            printf("%d %u\n", changed, (unsigned)result);
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--redraw-cell")) {
         unsigned cell;
         while (scanf("%u", &cell) == 1) {

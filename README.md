@@ -8,7 +8,7 @@ OpenCaptive is under active development. Captive's native Mission 0001 path
 supports holomap navigation, orbit, landing, first-base entry, movement and
 save/Continue without DOSBox. The first-base iris and droid chip controls are
 available. Other generated bases can be entered, but some routes still require
-pause recovery and natural return remains unverified. Authentic probe retrieval,
+pause recovery and natural return remains unverified. Full original computer behavior,
 full campaign parity and original CAPPO save compatibility remain unfinished.
 
 Native music uses locally supplied MIDI tracks through the shared OPL player.
@@ -69,7 +69,8 @@ right-click returns to the dungeon after the reveal.
 Save and load are available again in the dungeon.
 Probe computer guards can drop a clipboard. Collect it and select it in
 inventory to read its password, then enter the password at the computer.
-The precise original drop and probe placement still need live verification.
+The accepted password discovers the next base directly on the holomap.
+The precise original clipboard drop behavior still needs live verification.
 Press P in the native holomap to select a carried planet probe directly, then
 use Tab or Shift+Tab to cycle through probes in either direction in displayed
 droid-tab order, including after the tabs have been rearranged. Then

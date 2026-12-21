@@ -1,4 +1,11 @@
 #include "captive_landing_event.h"
+#include "captive_navigation.h"
+
+bool captive_landing_discover(uint16_t *mask, bool enabled) {
+    uint8_t type;
+    return enabled && mask && captive_navigation_next_discovery(*mask, &type) &&
+        captive_navigation_commit_discovery(mask, type);
+}
 
 bool captive_landing_link_enter(uint16_t source, uint8_t records[96],
                                 uint8_t *map, size_t map_size,
