@@ -257,6 +257,10 @@ def main():
                     print("\n".join(dict.fromkeys(errors + lines[-12:])))
                     return 1
                 if (name == "native flow" and option == "--captive-flow-check" and
+                        "Native holomap status ORBIT click verified" not in result.stdout):
+                    print("Native holomap status ORBIT click was not verified")
+                    return 1
+                if (name == "native flow" and option == "--captive-flow-check" and
                         "Native navigation focus input boundary verified" not in result.stdout):
                     print("Native navigation focus input boundary was not verified")
                     return 1

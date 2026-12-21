@@ -2338,6 +2338,31 @@ static bool captive_request_holamap_orbit(GameState *gs) {
     return false;
 }
 
+/* The native status row gives mouse users the same route browsing and
+ * flight action as Tab and O. It never owns probe or dungeon-overlay input. */
+static bool captive_holomap_status_available(const GameState *gs) {
+    return gs && gs->game_type == GAME_CAPTIVE && gs->mode == STATE_HOLAMAP &&
+        !gs->paused && !captive_live_session_active && !captive_probe_dungeon_overlay &&
+        !captive_native_reveal.active && captive_probe_droid < 0;
+}
+
+static bool captive_holomap_status_at(const GameState *gs, float x, float y) {
+    return captive_holomap_status_available(gs) &&
+        x >= 32.0f && x < 176.0f && y >= 188.0f && y < 200.0f;
+}
+
+static void captive_holomap_status_activate(GameState *gs) {
+    uint16_t route;
+    if (holamap_route_point_under_cursor(&captive_holamap, &route)) {
+        (void)captive_request_holamap_orbit(gs);
+    } else {
+        uint16_t current = 0u, next;
+        (void)holamap_landing_target_under_cursor(&captive_holamap, &current);
+        if (!holamap_focus_next_route(&captive_holamap, current, false, &next))
+            captive_show_notice(_("No discovered landing point available"), 0xFFFFFF44);
+    }
+}
+
 /* Keep the movement prerequisite visible until the party can walk. This is
  * native UI guidance and does not change the connected droid state. */
 static ItemDatabase item_db;
@@ -19655,11 +19680,18 @@ int main(int argc, char *argv[]) {
                     break;
                 }
                 printf("Native flight cancel button verified\n");
-                const SDL_Keycode keys[] = {SDLK_KP_7};
-                pushed = captive_flow_push_keys(keys, 1u);
+                if (!captive_holomap_status_at(&gs, 100.0f, 190.0f) ||
+                    captive_holomap_status_at(&gs, 31.0f, 190.0f) ||
+                    captive_holomap_status_at(&gs, 100.0f, 187.0f) ||
+                    captive_holomap_status_at(&gs, 176.0f, 190.0f)) {
+                    fprintf(stderr, "Native holomap status bounds failed\n");
+                    running = false; exit_status = 1; break;
+                }
+                pushed = captive_flow_push_canvas_click(&renderer, 100.5f, 190.5f);
                 if (pushed) captive_flow_check_stage = 202u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 202u && gs.mode == STATE_SPACE_FLIGHT) {
+                printf("Native holomap status ORBIT click verified\n");
                 captive_flow_flight_view_scale = captive_holamap.navigation.scale;
                 pushed = captive_flow_push_canvas_button(&renderer,
                                                          captive_flow_flight_view_scale ? 251.5f : 201.5f, 114.5f,
@@ -24916,6 +24948,13 @@ int main(int argc, char *argv[]) {
                         captive_probe_droid = captive_probe_slot = -1;
                     } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                                event.button.button == SDL_BUTTON_LEFT) {
+                        float status_x, status_y;
+                        if (window_to_canvas(&renderer, event.button.x, event.button.y,
+                                             &status_x, &status_y) &&
+                            captive_holomap_status_at(&gs, status_x, status_y)) {
+                            captive_holomap_status_activate(&gs);
+                            break;
+                        }
                         if (!captive_live_session_active &&
                             !captive_probe_dungeon_overlay && captive_probe_droid < 0) {
                             float x, y;
@@ -26803,6 +26842,12 @@ int main(int argc, char *argv[]) {
                 if (!captive_live_session_active && !captive_native_reveal.active &&
                     captive_probe_droid < 0)
                     captive_draw_selected_target(framebuffer);
+                if (captive_holomap_status_available(&gs)) {
+                    uint16_t route;
+                    captive_draw_navigation_panel_line(framebuffer, 190,
+                        holamap_route_point_under_cursor(&captive_holamap, &route)
+                            ? _("Click: ORBIT") : _("Click: browse routes"), 0xffffff44u);
+                }
                 if (captive_probe_droid >= 0) {
                     char probe_hint[80];
                     snprintf(probe_hint, sizeof(probe_hint),

@@ -1,5 +1,8 @@
 # OpenCaptive — Completed work
 
+The holomap status row now opens ORBIT or browses discovered routes by
+click or tap. The native flow checks the click bounds and departure.
+
 Returning from orbit now rejects a stale holomap seed before discarding a
 retained dungeon. The departure check verifies that rejection leaves the
 session unchanged.
