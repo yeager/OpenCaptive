@@ -891,11 +891,13 @@ void game_state_tick_move_cooldown(GameState *gs) {
     }
 }
 
-void game_state_update_native_ticks_at_rate(GameState *gs, GameNativeTickClock *clock,
-                                            uint64_t now_ms, unsigned rate) {
+static void game_state_update_native_clock(GameState *gs, GameNativeTickClock *clock,
+                                           uint64_t now_ms, unsigned rate, bool probe_view) {
     if (!clock) return;
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->num_levels < 1 ||
-        gs->num_levels > MAX_LEVELS || gs->mode != STATE_GAME || gs->paused) {
+        gs->num_levels > MAX_LEVELS || gs->paused ||
+        (gs->mode != STATE_GAME && !(probe_view && gs->mode == STATE_HOLAMAP &&
+                                     gs->captive_runtime_active))) {
         /* Resume from a fresh host timestamp. Time spent outside play must
          * never be included when the next frame arrives. */
         clock->initialized = false;
@@ -934,6 +936,16 @@ void game_state_update_native_ticks_at_rate(GameState *gs, GameNativeTickClock *
     clock->tick_millis = ticks % 1000u;
     if (gs->captive_runtime_active)
         gs->captive_runtime.tick_fraction = (uint16_t)clock->tick_millis;
+}
+
+void game_state_update_native_ticks_at_rate(GameState *gs, GameNativeTickClock *clock,
+                                            uint64_t now_ms, unsigned rate) {
+    game_state_update_native_clock(gs, clock, now_ms, rate, false);
+}
+
+void game_state_update_native_probe_ticks(GameState *gs, GameNativeTickClock *clock,
+                                          uint64_t now_ms) {
+    game_state_update_native_clock(gs, clock, now_ms, 1u, true);
 }
 
 void game_state_update_native_ticks(GameState *gs, GameNativeTickClock *clock,

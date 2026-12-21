@@ -386,6 +386,9 @@ void game_state_update_native_ticks(GameState *gs, GameNativeTickClock *clock,
 /* Reanchor clock->initialized when changing rates. Rates are clamped to 1..8. */
 void game_state_update_native_ticks_at_rate(GameState *gs, GameNativeTickClock *clock,
                                             uint64_t now_ms, unsigned rate);
+/* Advance the retained dungeon while its probe map is displayed. */
+void game_state_update_native_probe_ticks(GameState *gs, GameNativeTickClock *clock,
+                                          uint64_t now_ms);
 /* Import a complete CAPPO dungeon handoff from a caller-owned DOS memory
  * image. The decoder validates the original entry marker and GM parameters;
  * failure leaves the active game state unchanged. */

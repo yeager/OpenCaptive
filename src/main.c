@@ -16506,8 +16506,7 @@ int main(int argc, char *argv[]) {
     int captive_flow_dungeon_probe_record = -1;
     int captive_flow_dungeon_probe_x = -1, captive_flow_dungeon_probe_y = -1;
     uint16_t captive_flow_dungeon_probe_discovery = 0u;
-    static CaptiveDungeonRuntime captive_flow_probe_runtime;
-    static DungeonLevel captive_flow_probe_level;
+    uint32_t captive_flow_probe_tick = 0u;
     bool captive_flow_help_orbit_checked = false;
     bool captive_flow_retarget_checked = false;
     uint16_t captive_flow_retarget_index = UINT16_MAX;
@@ -18586,8 +18585,6 @@ int main(int argc, char *argv[]) {
                 }
                 captive_probe_slot = 4;
                 captive_flow_saved_discovery = gs.captive_discovery_mask;
-                captive_flow_probe_runtime = gs.captive_runtime;
-                captive_flow_probe_level = gs.levels[gs.current_level];
                 captive_render_dungeon_view(&gs, &atlas, hud_bg, config.render_mode,
                                             captive_flow_overlay_preview);
                 const SDL_Keycode keys[] = {SDLK_F5, SDLK_F9};
@@ -18633,8 +18630,6 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Native dungeon overlay reopen failed\n");
                     running = false; exit_status = 1; break;
                 }
-                captive_flow_probe_runtime = gs.captive_runtime;
-                captive_flow_probe_level = gs.levels[gs.current_level];
                 const SDL_Keycode keys[] = {SDLK_SPACE, SDLK_F5};
                 pushed = captive_flow_push_keys(keys, 2u);
                 if (pushed) captive_flow_check_stage = 519u;
@@ -18681,17 +18676,16 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Skipping the dungeon reveal changed its destination\n");
                     running = false; exit_status = 1; break;
                 }
+                captive_flow_probe_tick = gs.tick;
                 captive_flow_check_stage = 513u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 513u && gs.mode == STATE_HOLAMAP &&
-                       !captive_native_reveal.active) {
+                       !captive_native_reveal.active && gs.tick > captive_flow_probe_tick) {
                 if (!captive_probe_dungeon_overlay || captive_disk_dialog.open ||
                     gs.droids[captive_flow_dungeon_probe_record].items[4] != 0u ||
                     gs.captive_discovery_mask == captive_flow_saved_discovery ||
-                    memcmp(&gs.captive_runtime, &captive_flow_probe_runtime,
-                           sizeof(captive_flow_probe_runtime)) != 0 ||
-                    memcmp(&gs.levels[gs.current_level], &captive_flow_probe_level,
-                           sizeof(captive_flow_probe_level)) != 0) {
+                    !gs.captive_runtime_active || gs.party_x != captive_flow_dungeon_probe_x ||
+                    gs.party_y != captive_flow_dungeon_probe_y) {
                     fprintf(stderr, "Native dungeon probe discovery failed\n");
                     running = false; exit_status = 1; break;
                 }
@@ -23729,11 +23723,17 @@ int main(int argc, char *argv[]) {
             /* Keep the fractional tick and reanchor on closing settings. */
             captive_native_tick_clock.initialized = false;
             captive_native_tick_clock.last_update_ms = SDL_GetTicks();
-        } else if (!captive_live_session_active)
-            game_state_update_native_ticks_at_rate(&gs, &captive_native_tick_clock,
-                SDL_GetTicks(), captive_sleeping ? 8u : 1u);
+        } else if (!captive_live_session_active) {
+            if (captive_probe_dungeon_overlay && gs.mode == STATE_HOLAMAP)
+                game_state_update_native_probe_ticks(&gs, &captive_native_tick_clock, SDL_GetTicks());
+            else
+                game_state_update_native_ticks_at_rate(&gs, &captive_native_tick_clock,
+                    SDL_GetTicks(), captive_sleeping ? 8u : 1u);
+        }
         if (!captive_live_session_active && gs.captive_runtime_active &&
-            gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME && !gs.paused) {
+            gs.game_type == GAME_CAPTIVE &&
+            (gs.mode == STATE_GAME || (captive_probe_dungeon_overlay && gs.mode == STATE_HOLAMAP)) &&
+            !gs.paused) {
             uint32_t elapsed_ticks = gs.tick - previous_native_tick;
             bool was_sleeping = captive_sleeping;
             gs.tick = previous_native_tick;
@@ -23741,7 +23741,7 @@ int main(int argc, char *argv[]) {
                 bool sleeping = captive_sleeping != 0u;
                 if (!captive_dungeon_bridge)
                     captive_dungeon_bridge = calloc(1u, sizeof(*captive_dungeon_bridge));
-                if (custom.replay_playback) {
+                if (custom.replay_playback && !captive_probe_dungeon_overlay) {
                     const ReplayInput *input;
                     while ((input = replay_next(&replay, gs.tick)) != NULL) {
                         captive_replay_apply(&gs, &automap_state, &puzzles, &creatures, input);
@@ -23761,6 +23761,11 @@ int main(int argc, char *argv[]) {
                         &view_frame, &transition_failed);
                 if (result != CAPTIVE_BRIDGE_DONE) {
                     captive_sleeping = false;
+                    if (captive_probe_dungeon_overlay) {
+                        captive_probe_dungeon_overlay = false;
+                        captive_probe_droid = captive_probe_slot = -1;
+                        memset(&captive_native_reveal, 0, sizeof(captive_native_reveal));
+                    }
                     if (result == CAPTIVE_BRIDGE_EVENT && step.placement_deferred) {
                         captive_pause_for_placement(&gs, &creatures, captive_dungeon_bridge, &step);
                     } else {
@@ -23795,11 +23800,23 @@ int main(int argc, char *argv[]) {
                 if (dispatch == CAPTIVE_WORLD_REENTERED ||
                     dispatch == CAPTIVE_WORLD_PENDING_REENTERED) {
                     captive_sleeping = false;
+                    if (captive_probe_dungeon_overlay) {
+                        captive_probe_dungeon_overlay = false;
+                        captive_probe_droid = captive_probe_slot = -1;
+                        captive_probe_dragging = false;
+                        memset(&captive_native_reveal, 0, sizeof(captive_native_reveal));
+                    }
                     if (dispatch == CAPTIVE_WORLD_PENDING_REENTERED)
                         msg_push(_("Dungeon reentry complete."), 0xFFFFFF44);
                     break;
                 }
                 if (dispatch != CAPTIVE_WORLD_CONTINUE) {
+                    if (captive_probe_dungeon_overlay) {
+                        captive_probe_dungeon_overlay = false;
+                        captive_probe_droid = captive_probe_slot = -1;
+                        captive_probe_dragging = false;
+                        memset(&captive_native_reveal, 0, sizeof(captive_native_reveal));
+                    }
                     memcpy(pause_background, framebuffer, sizeof(pause_background));
                     pause_cursor = 0;
                     captive_stop_runtime_at(CAPTIVE_PAUSE_RUNTIME_FAILURE);

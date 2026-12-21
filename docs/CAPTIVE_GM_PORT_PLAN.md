@@ -3568,3 +3568,12 @@ must wait. Once the marker clears, the guide can route into the destination.
 At a placement pause, a green turn control indicates that the resulting
 facing passed the isolated next-tick preview. Turn and select Retry Placement
 to resume through the normal runtime check.
+
+### Dungeon time in the probe map
+
+The probe map opened from a dungeon retains the active dungeon and advances
+its world ticks at the normal rate. Opening a disk dialog pauses those ticks.
+Returning to the dungeon preserves the fractional tick. A world transition
+closes the probe overlay before displaying the resulting dungeon. The local
+flow check waits for a tick while browsing the map, and the clock regression
+covers pausing and resuming across views.

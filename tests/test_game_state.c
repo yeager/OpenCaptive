@@ -1220,6 +1220,37 @@ static void test_native_sleep_ticks_follow_elapsed_time(void) {
     assert(gs.tick - start == 545u && clock.tick_millis == 20u);
 }
 
+static void test_native_probe_map_keeps_dungeon_clock(void) {
+    GameState gs;
+    GameNativeTickClock clock = {0};
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_captive_mission(&gs, 1));
+    gs.captive_runtime_active = 1u;
+    gs.captive_runtime.tick_fraction = 0u;
+    uint32_t start = gs.tick;
+    game_state_update_native_ticks(&gs, &clock, 0u);
+    game_state_update_native_ticks(&gs, &clock, 10u);
+    assert(gs.tick == start && gs.captive_runtime.tick_fraction == 600u);
+    gs.mode = STATE_HOLAMAP;
+    game_state_update_native_probe_ticks(&gs, &clock, 20u);
+    assert(gs.tick == start + 1u && gs.captive_runtime.tick_fraction == 200u);
+    gs.paused = true;
+    game_state_update_native_probe_ticks(&gs, &clock, 1000u);
+    gs.paused = false;
+    game_state_update_native_probe_ticks(&gs, &clock, 2000u);
+    assert(gs.tick == start + 1u && gs.captive_runtime.tick_fraction == 200u);
+    gs.mode = STATE_INVENTORY;
+    game_state_update_native_probe_ticks(&gs, &clock, 3000u);
+    gs.mode = STATE_GAME;
+    game_state_update_native_ticks(&gs, &clock, 4000u);
+    game_state_update_native_ticks(&gs, &clock, 4014u);
+    assert(gs.tick == start + 2u && gs.captive_runtime.tick_fraction == 40u);
+    gs.mode = STATE_HOLAMAP;
+    gs.captive_runtime_active = 0u;
+    game_state_update_native_probe_ticks(&gs, &clock, 5000u);
+    assert(gs.tick == start + 2u);
+}
+
 static void test_native_move_cooldown_uses_host_clock(void) {
     GameState gs;
     GameMoveCooldownClock clock = {0};
@@ -3998,6 +4029,7 @@ int main(void) {
     test_native_captive_requires_connected_droid();
     test_native_ticks_use_active_play_time();
     test_native_sleep_ticks_follow_elapsed_time();
+    test_native_probe_map_keeps_dungeon_clock();
     test_captive_floor_pickup();
     test_native_move_cooldown_uses_host_clock();
     test_placement_pause_drains_only_input_cooldown();
