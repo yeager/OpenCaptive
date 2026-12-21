@@ -6353,6 +6353,7 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
 /* Host input and timing belong to the previous session when starting or
  * loading a game. The map and any saved flight are restored separately. */
 static void captive_reset_session_presentation(void) {
+    captive_abandon_confirmation = false;
     /* Guide modes belong to the previous session. A loaded waypoint is
      * restored separately and must not inherit its passage/probe guide. */
     captive_map_guide = 0u;
@@ -15976,6 +15977,9 @@ static bool captive_disk_selected_path(char *path, size_t size) {
 }
 
 static void captive_disk_open(bool saving) {
+    /* Leaving the pause menu for disk I/O cancels a pending discard.
+     * Returning from the dialog must require a fresh confirmation. */
+    captive_abandon_confirmation = false;
     captive_disk_dialog.open = true;
     captive_disk_dialog.saving = saving;
     for (int slot = -1; slot < 10; ++slot)
@@ -20628,11 +20632,20 @@ int main(int argc, char *argv[]) {
                     running = false; exit_status = 1; break;
                 }
                 gs.party_dir = (Direction)((captive_flow_pause_saved_dir + 1) & 3);
+                /* A disk dialog must cancel an armed dungeon discard. */
+                captive_abandon_confirmation = true;
                 pushed = captive_flow_push_canvas_click(&renderer, 160.5f,
                     (float)captive_pause_row_y(&gs, captive_pause_disk_first(&gs) + 1) + 0.5f);
                 if (pushed) captive_flow_check_stage = 233u;
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 233u &&
                        captive_disk_dialog.open) {
+                /* Check the dialog entry itself, independently of row navigation. */
+                captive_abandon_confirmation = true;
+                captive_disk_open(false);
+                if (captive_abandon_confirmation) {
+                    fprintf(stderr, "Disk dialog retained discard confirmation\n");
+                    running = false; exit_status = 1; break;
+                }
                 char path[SAVE_DIRECTORY_MAX + 64];
                 SDL_PathInfo info;
                 SDL_DateTime modified;
@@ -26141,6 +26154,7 @@ int main(int argc, char *argv[]) {
                                                         pause_background);
                             captive_pause_background_pending = false;
                         }
+                        captive_abandon_confirmation = false;
                         game_handle_input(&gs, &event, &automap_state);
                         break;
                     }
