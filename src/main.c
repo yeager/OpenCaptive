@@ -246,6 +246,7 @@ static uint64_t captive_landing_failure_until_ms;
 static const char *captive_landing_failure_label;
 static uint64_t captive_new_landing_confirm_until;
 static uint16_t captive_new_landing_confirm_route;
+static uint64_t captive_orbit_departure_confirm_until;
 static bool captive_native_flight_checkpoint_valid(const CaptiveNavigationFlight *flight) {
     return captive_transit_tables_valid &&
         captive_navigation_flight_matches_target(flight, captive_transit_tables.orbit_table) &&
@@ -3982,6 +3983,7 @@ static bool captive_leave_native_orbit(GameState *gs) {
                 map_seed, &captive_holamap.navigation_points)) return false;
     }
     captive_new_landing_confirm_until = 0u;
+    captive_orbit_departure_confirm_until = 0u;
     captive_clear_dungeon_for_navigation(gs);
     gs->captive_saved_orbit_valid = 0u;
     memset(&gs->captive_saved_orbit, 0, sizeof(gs->captive_saved_orbit));
@@ -3992,6 +3994,30 @@ static bool captive_leave_native_orbit(GameState *gs) {
     gs->mode = STATE_HOLAMAP;
     ++captive_input_reset_generation;
     return true;
+}
+
+/* Leaving a retained orbit discards the dungeon. Require a second Escape
+ * before performing that transaction. */
+static bool captive_confirm_orbit_departure(const GameState *gs) {
+    if (!gs || gs->mode != STATE_ORBIT || !gs->num_levels ||
+        !gs->captive_runtime_active) return true;
+    uint64_t now = SDL_GetTicks();
+    if (captive_orbit_departure_confirm_until && now < captive_orbit_departure_confirm_until) {
+        captive_orbit_departure_confirm_until = 0u;
+        return true;
+    }
+    captive_orbit_departure_confirm_until = now + 3000u;
+    captive_show_notice(_("Escape again to discard dungeon. R resumes."), 0xFFFFFF44);
+    return false;
+}
+
+static void captive_cancel_orbit_departure_on_event(const SDL_Event *event) {
+    if (!captive_orbit_departure_confirm_until || !event) return;
+    if (event->type == SDL_EVENT_KEY_DOWN && event->key.key == SDLK_ESCAPE) return;
+    if (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+        event->type == SDL_EVENT_MOUSE_WHEEL || event->type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+        event->type == SDL_EVENT_WINDOW_MINIMIZED)
+        captive_orbit_departure_confirm_until = 0u;
 }
 
 /* Check rejection without publishing a departure or touching the live game. */
@@ -5638,6 +5664,7 @@ static void captive_restore_landing_recovery(GameState *gs, const CreatureList *
 static void captive_reset_session_presentation(void) {
     captive_new_session_save_guard = false;
     captive_new_landing_confirm_until = 0u;
+    captive_orbit_departure_confirm_until = 0u;
     captive_sleeping = false;
     captive_close_computer(NULL);
     captive_pause_iris_open = false;
@@ -5663,6 +5690,7 @@ static bool captive_resume_retained_dungeon(GameState *gs, Automap *map,
         gs->current_level != 0 || !gs->captive_navigation_snapshot.valid ||
         !captive_native_setup_route_valid(gs)) return false;
     captive_new_landing_confirm_until = 0u;
+    captive_orbit_departure_confirm_until = 0u;
     gs->mode = STATE_GAME;
     gs->paused = false;
     captive_restore_landing_recovery(gs, actors);
@@ -12598,6 +12626,25 @@ static bool captive_native_additional_route_check(
             captive_holamap_landing_target(&captive_holamap, index);
         if (ok) {
             ok = captive_route_check_abandoned_orbit_save(abandoned, creatures, puzzles, index);
+        }
+        if (ok) {
+            GameState *before = malloc(sizeof(*before));
+            ok = before != NULL;
+            if (before) {
+                *before = *abandoned;
+                captive_orbit_departure_confirm_until = 0u;
+                ok = !captive_confirm_orbit_departure(abandoned) &&
+                    !memcmp(before, abandoned, sizeof(*before));
+                SDL_Event interrupt = {0};
+                interrupt.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+                captive_cancel_orbit_departure_on_event(&interrupt);
+                ok = ok && !captive_orbit_departure_confirm_until &&
+                    !captive_confirm_orbit_departure(abandoned) &&
+                    captive_confirm_orbit_departure(abandoned) &&
+                    !memcmp(before, abandoned, sizeof(*before));
+                captive_orbit_departure_confirm_until = 0u;
+                free(before);
+            }
         }
         if (ok) {
             CreatureList relanded_actors = *creatures;
@@ -21283,6 +21330,7 @@ int main(int argc, char *argv[]) {
         captive_droid_name_sync_input(renderer.window, &droid_ui, &gs, &droid_name_text_active);
         while (SDL_PollEvent(&event)) {
             captive_cancel_landing_confirmation_on_event(&renderer, &event);
+            captive_cancel_orbit_departure_on_event(&event);
             /* Mouse interactions may change a door or iris directly, without
              * passing through game_handle_input or advancing the world tick. */
             if (gs.game_type == GAME_CAPTIVE && gs.mode == STATE_GAME &&
@@ -23664,7 +23712,9 @@ int main(int argc, char *argv[]) {
                                         &puzzles);
                                 break;
                             case SDLK_ESCAPE:
+                                if (event.key.repeat) break;
                                 if (!captive_live_session_active) {
+                                    if (!captive_confirm_orbit_departure(&gs)) break;
                                     bool had_dungeon = gs.num_levels > 0;
                                     if (captive_leave_native_orbit(&gs) && had_dungeon) {
                                         combat_init(&creatures);
