@@ -3823,6 +3823,12 @@ interior movement and per-step save/load checks. Two interiors opened after
 a bounded wait. The other 420 routes had no landing marker. This audit did
 not establish natural reentry or cover other missions.
 
+A further forward sweep of seeds 8 through 15 found eight sealed starts and
+two interrupted approaches. The interior audit now remembers the cell that
+became marked during a movement cooldown, so subsequent waypoint attempts
+avoid that approach. Seed 9 routes 17 and 136 passed live interior movement
+and per-step save/load after this change. The sealed starts remain unresolved.
+
 ### Native dungeon controls
 
 W/S and Up/Down move forward and backward. Left/Right and Q/E

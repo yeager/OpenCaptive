@@ -174,6 +174,28 @@ def main():
         if not verified:
             print("Native landing route checkpoints were not verified")
             return 1
+        # A marker can move during the cooldown before a planned step. The
+        # interior walker must avoid that interrupted cell on its next attempt.
+        print("Checking interrupted interior approaches", flush=True)
+        interrupted_routes = [17, 136]
+        command = [sys.executable, str(audit), str(executable), str(data),
+                   "--seed", "9", "--check-interior", "--check-every-step", "--json"]
+        for route in interrupted_routes:
+            command.extend(("--route", str(route)))
+        try:
+            result = subprocess.run(command, env=audit_env, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, text=True,
+                                    timeout=args.timeout + 30, check=False)
+            report = json.loads(result.stdout)["seeds"][0]
+            verified = result.returncode == 0 and all(
+                report.get(key) == interrupted_routes for key in
+                ("live_setup", "continuous_setup_interior", "live_interior",
+                 "interior_step_save_checks", "save_load"))
+        except (subprocess.TimeoutExpired, ValueError, KeyError, IndexError):
+            verified = False
+        if not verified:
+            print("Interrupted interior approaches were not verified")
+            return 1
         # A moving group can block the narrow setup passage on this seed.
         # Require a real retreat and subsequent interior handoff.
         print("Checking a blocked native setup passage", flush=True)

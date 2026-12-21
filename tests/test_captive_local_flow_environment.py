@@ -112,6 +112,15 @@ class FlowEnvironmentTests(unittest.TestCase):
             caches.add(cache)
             profiles.add(profile)
             if any(str(arg).endswith("audit_captive_landings.py") for arg in command):
+                if "--check-interior" in command and "--seed" in command and \
+                        command[command.index("--seed") + 1] == "9":
+                    routes = [17, 136]
+                    self.assertEqual(command[command.index("--seed") + 1], "9")
+                    report = dict.fromkeys(("live_setup", "continuous_setup_interior",
+                                            "live_interior", "interior_step_save_checks",
+                                            "save_load"), routes)
+                    return subprocess.CompletedProcess(command, 0,
+                        json.dumps({"seeds": [report]}))
                 if "--check-every-step" in command:
                     route = int(command[command.index("--route") + 1])
                     walked_routes.append((int(command[command.index("--seed") + 1]), route))

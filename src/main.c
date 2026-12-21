@@ -12619,6 +12619,7 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
         free(walk); free(moving); free(bridge);
         return false;
     }
+    int interrupted_cell = -1;
     bool ok = captive_check_replan(walk, moving, goal, path, &length, true);
     while (walk->party_y * MAP_WIDTH + walk->party_x != goal && attempts++ < 128u) {
         if (!ok) break;
@@ -12662,8 +12663,11 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
                 /* Retrying only the destination can select the same blocked
                  * approach repeatedly. Exclude the failed cell from later
                  * candidate paths as well as excluding failed goals. */
-                if (ok && excluded && nx >= 0 && nx < MAP_WIDTH && ny >= 0 && ny < MAP_HEIGHT)
-                    excluded[ny * MAP_WIDTH + nx] = true;
+                int blocked_cell = nx >= 0 && nx < MAP_WIDTH && ny >= 0 && ny < MAP_HEIGHT
+                    ? ny * MAP_WIDTH + nx : interrupted_cell;
+                if (ok && excluded && blocked_cell >= 0 &&
+                    blocked_cell < MAP_WIDTH * MAP_HEIGHT)
+                    excluded[blocked_cell] = true;
                 /* The chosen waypoint can become unreachable as groups move.
                  * Preserve a sustained live walk when its current checkpoint
                  * has a route to the return edge. The return walk still has
@@ -12752,9 +12756,11 @@ static bool captive_check_interior_walk_impl(const GameState *gs, const Creature
                 ok = false;
                 break;
             }
-            length = 0u; /* The live actor moved during the cooldown. */
+            interrupted_cell = next;
+            length = 0u; /* The live marker changed during the cooldown. */
             continue;
         }
+        interrupted_cell = -1;
         --length;
         ++steps;
         /* During a natural round trip the player may encounter the return
