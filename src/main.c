@@ -26042,20 +26042,38 @@ int main(int argc, char *argv[]) {
                     }
                     break;
                 case STATE_INVENTORY:
+                    if (gs.game_type == GAME_CAPTIVE && native_inventory_drag_slot >= 0 &&
+                        event.type == SDL_EVENT_MOUSE_MOTION &&
+                        (event.motion.state & SDL_BUTTON_LMASK)) {
+                        float cx, cy;
+                        if (window_to_canvas(&renderer, event.motion.x, event.motion.y, &cx, &cy)) {
+                            int tab = droid_ui_party_slot_at((int)cx, (int)cy);
+                            int record = droid_ui_party_record(&gs, tab);
+                            if (record >= 0 && record != droid_ui.droid_idx) {
+                                (void)droid_ui_cancel_probe(&droid_ui);
+                                gs.selected_droid = record;
+                                droid_ui_select_droid(&droid_ui, record);
+                                droid_ui.ui_mode = DROID_UI_INVENTORY;
+                            }
+                        }
+                        break;
+                    }
                     if (gs.game_type == GAME_CAPTIVE &&
                         event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
                         event.button.button == SDL_BUTTON_LEFT && native_inventory_drag_slot >= 0) {
                         float cx, cy;
                         int source = native_inventory_drag_slot, di = native_inventory_drag_droid;
                         native_inventory_drag_slot = native_inventory_drag_droid = -1;
-                        if (droid_ui.active && !droid_ui.entering_name && droid_ui.droid_idx == di &&
+                        if (droid_ui.active && !droid_ui.entering_name &&
+                            di >= 0 && di < 4 && droid_ui.droid_idx >= 0 && droid_ui.droid_idx < 4 &&
                             gs.droids[di].items[source] == native_inventory_drag_item &&
                             window_to_canvas(&renderer, event.button.x, event.button.y, &cx, &cy)) {
                             int target = droid_ui_inventory_slot_at((int)cx, (int)cy);
-                            if (target == source)
+                            if (target == source && droid_ui.droid_idx == di)
                                 (void)droid_ui_handle_click(&droid_ui, &gs, &item_db,
                                     (int)cx, (int)cy, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
-                            else if (target >= 0 && droid_ui_move_inventory_slot(&gs, di, source, target))
+                            else if (target >= 0 && droid_ui_transfer_inventory_slot(
+                                         &gs, di, source, droid_ui.droid_idx, target))
                                 (void)droid_ui_cancel_probe(&droid_ui);
                         }
                         break;
@@ -26086,13 +26104,19 @@ int main(int argc, char *argv[]) {
                         event.type == SDL_EVENT_MOUSE_MOTION && native_probe_dragging &&
                         (event.motion.state & SDL_BUTTON_LMASK)) {
                         float cx, cy;
-                        if (window_to_canvas(&renderer, event.motion.x, event.motion.y, &cx, &cy) &&
-                            droid_ui_probe_holomap_target_at((int)cx, (int)cy) &&
-                            captive_open_probe_holomap(&gs, &droid_ui)) {
-                            /* Keep the same drag alive in the map until release. */
-                            native_probe_dragging = false;
-                            captive_probe_dragging = true;
-                            native_probe_handoff_drag = true;
+                        if (window_to_canvas(&renderer, event.motion.x, event.motion.y, &cx, &cy)) {
+                            int tab = droid_ui_party_slot_at((int)cx, (int)cy);
+                            int record = droid_ui_party_record(&gs, tab);
+                            if (record >= 0 && record != droid_ui.droid_idx) {
+                                gs.selected_droid = record;
+                                droid_ui_select_droid(&droid_ui, record);
+                            } else if (droid_ui_probe_holomap_target_at((int)cx, (int)cy) &&
+                                       captive_open_probe_holomap(&gs, &droid_ui)) {
+                                /* Keep the same drag alive in the map until release. */
+                                native_probe_dragging = false;
+                                captive_probe_dragging = true;
+                                native_probe_handoff_drag = true;
+                            }
                         }
                         break;
                     }

@@ -186,6 +186,8 @@ New recordings distinguish keypad 1/3 from comma/period. Older recordings
 retain their original comma/period interpretation.
 Other mouse actions remain unverified in native play.
 In a droid inventory, drag ordinary items between rows to move or swap them.
+While holding an item, hover over a droid tab to switch inventories, then
+release on the destination row. Probes can move to an empty row this way.
 Release on the original row to activate an item as usual. Dropping outside
 the inventory cancels the drag. Probes retain their separate holomap handoff.
 Recordings hold up to 65,536 inputs. If further inputs are dropped, the

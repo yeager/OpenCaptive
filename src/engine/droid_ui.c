@@ -142,14 +142,21 @@ int droid_ui_inventory_slot_at(int x, int y) {
 }
 
 bool droid_ui_move_inventory_slot(GameState *gs, int droid, int source, int destination) {
-    if (!gs || gs->game_type != GAME_CAPTIVE || droid < 0 || droid >= 4 ||
+    return droid_ui_transfer_inventory_slot(gs, droid, source, droid, destination);
+}
+
+bool droid_ui_transfer_inventory_slot(GameState *gs, int source_droid, int source,
+                                      int destination_droid, int destination) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || source_droid < 0 || source_droid >= 4 ||
+        destination_droid < 0 || destination_droid >= 4 ||
         source < 0 || source >= 10 || destination < 0 || destination >= 10 ||
-        source == destination) return false;
-    uint8_t *items = gs->droids[droid].items;
-    if (!items[source]) return false;
-    uint8_t previous = items[destination];
-    items[destination] = items[source];
-    items[source] = previous;
+        (source_droid == destination_droid && source == destination)) return false;
+    uint8_t *from = &gs->droids[source_droid].items[source];
+    uint8_t *to = &gs->droids[destination_droid].items[destination];
+    if (!*from) return false;
+    uint8_t previous = *to;
+    *to = *from;
+    *from = previous;
     return true;
 }
 

@@ -460,6 +460,15 @@ static void test_captive_inventory_reordering(void) {
     assert(!droid_ui_move_inventory_slot(&gs, 4, 5, 0));
     assert(!droid_ui_move_inventory_slot(&gs, 1, 5, 10));
     assert(!droid_ui_move_inventory_slot(NULL, 1, 5, 0));
+    gs.droids[3].items[1] = 7u;
+    assert(droid_ui_transfer_inventory_slot(&gs, 1, 5, 3, 0));
+    assert(gs.droids[1].items[5] == 0u && gs.droids[3].items[0] == 8u);
+    assert(droid_ui_transfer_inventory_slot(&gs, 3, 1, 1, 4));
+    assert(gs.droids[3].items[1] == 9u && gs.droids[1].items[4] == 7u);
+    assert(!droid_ui_transfer_inventory_slot(&gs, 3, 2, 1, 4));
+    assert(!droid_ui_transfer_inventory_slot(&gs, 3, 1, -1, 4));
+    assert(droid_ui_transfer_inventory_slot(&gs, 3, 0, 1, 5));
+    assert(droid_ui_transfer_inventory_slot(&gs, 3, 1, 1, 4));
     gs.game_type = GAME_LIBERATION;
     assert(!droid_ui_move_inventory_slot(&gs, 1, 5, 0));
     assert(gs.droids[1].items[4] == 9u && gs.droids[1].items[5] == 8u);
