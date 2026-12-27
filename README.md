@@ -185,6 +185,9 @@ with their viewport coordinates and replayed through the native hit tests.
 New recordings distinguish keypad 1/3 from comma/period. Older recordings
 retain their original comma/period interpretation.
 Other mouse actions remain unverified in native play.
+In a droid inventory, drag ordinary items between rows to move or swap them.
+Release on the original row to activate an item as usual. Dropping outside
+the inventory cancels the drag. Probes retain their separate holomap handoff.
 Recordings hold up to 65,536 inputs. If further inputs are dropped, the
 program reports the limit on exit and leaves any existing replay file intact.
 The original drag interface, animated reveal, base-computer retrieval and

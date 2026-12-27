@@ -19299,6 +19299,8 @@ int main(int argc, char *argv[]) {
     bool native_wait_for_key_release = false;
     bool native_navigation_focus_lost = false;
     int native_droid_drag_slot = -1;
+    int native_inventory_drag_slot = -1, native_inventory_drag_droid = -1;
+    uint8_t native_inventory_drag_item = 0u;
     bool native_probe_dragging = false;
     bool native_probe_handoff_drag = false;
     bool native_navigation_minimized = false;
@@ -19325,6 +19327,7 @@ int main(int argc, char *argv[]) {
                 native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
                 native_wait_for_key_release = true;
                 native_droid_drag_slot = -1;
+                native_inventory_drag_slot = native_inventory_drag_droid = -1;
                 native_probe_dragging = captive_probe_dragging = false;
                 captive_disk_dialog.open = false;
                 captive_disk_dialog.confirm_overwrite = false;
@@ -24125,6 +24128,7 @@ int main(int argc, char *argv[]) {
                 native_mouse_turn_remainder = 0.0f;
                 captive_probe_dragging = false;
                 native_droid_drag_slot = -1;
+                native_inventory_drag_slot = native_inventory_drag_droid = -1;
                 native_probe_dragging = false;
                 native_pan_held = CAPTIVE_NAV_ACTION_NONE;
                 native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;
@@ -24328,6 +24332,7 @@ int main(int argc, char *argv[]) {
             if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
                 event.type == SDL_EVENT_WINDOW_MINIMIZED) {
                 native_droid_drag_slot = -1;
+                native_inventory_drag_slot = native_inventory_drag_droid = -1;
                 native_probe_dragging = false;
                 native_probe_handoff_drag = false;
                 captive_probe_dragging = false;
@@ -24343,7 +24348,10 @@ int main(int argc, char *argv[]) {
             if (gs.mode != STATE_HOLAMAP || captive_probe_droid < 0 ||
                 event.type == SDL_EVENT_KEY_DOWN)
                 captive_probe_dragging = false;
-            if (gs.mode != STATE_INVENTORY) native_probe_dragging = false;
+            if (gs.mode != STATE_INVENTORY) {
+                native_probe_dragging = false;
+                native_inventory_drag_slot = native_inventory_drag_droid = -1;
+            }
             if (event.type == SDL_EVENT_MOUSE_BUTTON_UP && gs.mode != STATE_INVENTORY)
                 native_droid_drag_slot = -1;
             if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
@@ -26034,6 +26042,24 @@ int main(int argc, char *argv[]) {
                     }
                     break;
                 case STATE_INVENTORY:
+                    if (gs.game_type == GAME_CAPTIVE &&
+                        event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
+                        event.button.button == SDL_BUTTON_LEFT && native_inventory_drag_slot >= 0) {
+                        float cx, cy;
+                        int source = native_inventory_drag_slot, di = native_inventory_drag_droid;
+                        native_inventory_drag_slot = native_inventory_drag_droid = -1;
+                        if (droid_ui.active && !droid_ui.entering_name && droid_ui.droid_idx == di &&
+                            gs.droids[di].items[source] == native_inventory_drag_item &&
+                            window_to_canvas(&renderer, event.button.x, event.button.y, &cx, &cy)) {
+                            int target = droid_ui_inventory_slot_at((int)cx, (int)cy);
+                            if (target == source)
+                                (void)droid_ui_handle_click(&droid_ui, &gs, &item_db,
+                                    (int)cx, (int)cy, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                            else if (target >= 0 && droid_ui_move_inventory_slot(&gs, di, source, target))
+                                (void)droid_ui_cancel_probe(&droid_ui);
+                        }
+                        break;
+                    }
                     /* Save the dungeon beneath the panel. Loading reconstructs
                      * any placement pause from the next pending tick. */
                     if (gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active &&
@@ -26118,6 +26144,16 @@ int main(int argc, char *argv[]) {
                             if (droid_ui.probe_droid >= 0 &&
                                 droid_ui_probe_holomap_target_at((int)cx, (int)cy)) {
                                 (void)captive_open_probe_holomap(&gs, &droid_ui);
+                                break;
+                            }
+                            int item_slot = droid_ui_inventory_slot_at((int)cx, (int)cy);
+                            if (droid_ui.active && !droid_ui.entering_name && droid_ui.chip_slot < 0 &&
+                                droid_ui.droid_idx >= 0 && droid_ui.droid_idx < 4 && item_slot >= 0 &&
+                                gs.droids[droid_ui.droid_idx].items[item_slot]) {
+                                /* Defer activation until release so dragging cannot use the item. */
+                                native_inventory_drag_slot = item_slot;
+                                native_inventory_drag_droid = droid_ui.droid_idx;
+                                native_inventory_drag_item = gs.droids[droid_ui.droid_idx].items[item_slot];
                                 break;
                             }
                             native_droid_drag_slot = droid_ui.active && !droid_ui.entering_name
@@ -27144,6 +27180,7 @@ int main(int argc, char *argv[]) {
                 gs.mode == STATE_HOLAMAP && captive_probe_droid >= 0 &&
                 !captive_native_reveal.active;
             native_droid_drag_slot = -1;
+            native_inventory_drag_slot = native_inventory_drag_droid = -1;
             native_probe_dragging = false;
             native_pan_held = CAPTIVE_NAV_ACTION_NONE;
             native_dungeon_held = CAPTIVE_NAV_ACTION_NONE;

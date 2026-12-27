@@ -445,7 +445,28 @@ static void test_captive_probe_mouse_targets(void) {
     assert(droid_ui_probe_slot_at(&ui, &gs, 164, 47) == -1);
 }
 
+static void test_captive_inventory_reordering(void) {
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    gs.droids[1].items[2] = 8u;
+    gs.droids[1].items[5] = 9u;
+    assert(droid_ui_move_inventory_slot(&gs, 1, 2, 4));
+    assert(gs.droids[1].items[2] == 0u && gs.droids[1].items[4] == 8u);
+    assert(droid_ui_move_inventory_slot(&gs, 1, 4, 5));
+    assert(gs.droids[1].items[4] == 9u && gs.droids[1].items[5] == 8u);
+    assert(!droid_ui_move_inventory_slot(&gs, 1, 2, 5));
+    assert(!droid_ui_move_inventory_slot(&gs, 1, 5, 5));
+    assert(!droid_ui_move_inventory_slot(&gs, 4, 5, 0));
+    assert(!droid_ui_move_inventory_slot(&gs, 1, 5, 10));
+    assert(!droid_ui_move_inventory_slot(NULL, 1, 5, 0));
+    gs.game_type = GAME_LIBERATION;
+    assert(!droid_ui_move_inventory_slot(&gs, 1, 5, 0));
+    assert(gs.droids[1].items[4] == 9u && gs.droids[1].items[5] == 8u);
+}
+
 int main(void) {
+    test_captive_inventory_reordering();
     test_probe_inventory_drop();
     test_captive_probe_mouse_targets();
     test_captive_party_slots();
