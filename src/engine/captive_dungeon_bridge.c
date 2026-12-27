@@ -67,6 +67,34 @@ bool game_state_captive_return_view_open(GameState *gs, uint16_t target, bool *o
     return true;
 }
 
+/* 985C calls 9881/6EFF after opening a passage. Keep the same writer for
+ * both the camera and the group scan so the next placement pass sees it. */
+static bool queue_passage_placement(GameState *gs, uint16_t position,
+    const uint8_t *module, size_t size) {
+    const size_t data = 0x0e3fu * 16u;
+    if (!gs || !module || size <= data + 0x9c72u) return false;
+    CaptiveCappoSpawnPlacement placement = {
+        .source = module[data + 0x9c71u],
+        .ordinal = captive_landing_passage_ordinal(gs->captive_gm_ax,
+            (uint8_t)(gs->captive_runtime.schedule.clock.random_word >> 8u), 0u),
+        .packed_placement = 4u,
+        .value = 0x1401u
+    };
+    /* A full ring drops the write in 4FD1. */
+    (void)captive_cappo_placement_write(&gs->captive_runtime.slots, position,
+                                        module[data + 0x9c72u], &placement);
+    return true;
+}
+
+bool game_state_captive_return_view_open_with_placement(GameState *gs, uint16_t target,
+    const uint8_t *module, size_t size, bool *opened) {
+    const size_t data = 0x0e3fu * 16u;
+    if (!module || size <= data + 0x9c72u || !opened || !return_map_available(gs) ||
+        (target & 255u) >= MAP_WIDTH || (target >> 8u) >= MAP_HEIGHT) return false;
+    if (!game_state_captive_return_view_open(gs, target, opened)) return false;
+    return !*opened || queue_passage_placement(gs, target, module, size);
+}
+
 CaptiveNavigationReturnStep game_state_captive_return_map_step(GameState *gs,
     const uint8_t aux_tail[32], const uint16_t directions[12],
     const uint8_t quadrant[16], const uint16_t special[8], uint16_t *position) {
@@ -271,8 +299,7 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
                     return CAPTIVE_BRIDGE_INVALID;
                 }
                 size_t at = (size_t)y * MAP_WIDTH + x;
-                size_t data = 0x0e3fu * 16u;
-                if (module_size <= data + 0x9c72u) {
+                if (!module || module_size <= 0x0e3fu * 16u + 0x9c72u) {
                     gs->captive_runtime = original;
                     return CAPTIVE_BRIDGE_INVALID;
                 }
@@ -282,22 +309,10 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
                     gs->captive_runtime = original;
                     return CAPTIVE_BRIDGE_INVALID;
                 }
-                /* 6524 copies 5E86 to 8D79 on selection. The GM AX
-                 * handoff retains that word through setup and reentry.
-                 * The normal scan follows the nested generator, which
-                 * clears 929B before returning. */
-                uint16_t depth = gs->captive_gm_ax;
-                uint8_t gate = module[data + 0x929bu];
-                CaptiveCappoSpawnPlacement placement = {
-                    .source = module[data + 0x9c71u],
-                    .ordinal = captive_landing_passage_ordinal(depth,
-                        (uint8_t)(gs->captive_runtime.schedule.clock.random_word >> 8u), gate),
-                    .packed_placement = 4u,
-                    .value = 0x1401u
-                };
-                /* 4FD1 drops the write when all 32 slots are occupied. */
-                (void)captive_cappo_placement_write(&gs->captive_runtime.slots,
-                    step->special.position, module[data + 0x9c72u], &placement);
+                if (!queue_passage_placement(gs, step->special.position, module, module_size)) {
+                    gs->captive_runtime = original;
+                    return CAPTIVE_BRIDGE_INVALID;
+                }
                 bridge->map[at] = step->special.cell;
                 continue;
             }

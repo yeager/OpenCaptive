@@ -717,6 +717,31 @@ static void test_return_map_bridge(void) {
     assert(cell->captive_code == 0xa1u && cell->type == CELL_FLOOR &&
            cell->flags == 0x81u && cell->gm_source_type == 123u);
     assert(game_state_captive_return_view_open(gs, 0x0a0au, &opened) && !opened);
+    /* A camera-driven passage uses the same placement writer as a scan.
+     * Repeated frames must not enqueue it again. */
+    uint8_t *module = calloc(0x19000u, 1u);
+    assert(module);
+    module[0x0e3fu * 16u + 0x9c71u] = 0x71u;
+    module[0x0e3fu * 16u + 0x9c72u] = 0x18u;
+    gs->captive_gm_ax = 1u;
+    assert(captive_cappo_placement_reset(&gs->captive_runtime.slots, 0u));
+    cell->captive_code = 0xa2u;
+    cell->type = CELL_WALL;
+    CaptiveCappoPlacementSlots before = gs->captive_runtime.slots;
+    assert(!game_state_captive_return_view_open_with_placement(gs, 0x0a0au,
+        module, 1u, &opened));
+    assert(cell->captive_code == 0xa2u &&
+        !memcmp(&before, &gs->captive_runtime.slots, sizeof(before)));
+    assert(game_state_captive_return_view_open_with_placement(gs, 0x0a0au,
+        module, 0x19000u, &opened) && opened);
+    const uint8_t *slot = gs->captive_runtime.slots.slots + gs->captive_runtime.slots.cursor;
+    assert(slot[0] == 10u && slot[1] == 10u && slot[2] == 0x71u && slot[3] == 0x18u &&
+        slot[4] >= 78u && slot[4] <= 93u && slot[5] == 4u && slot[6] == 0x14u && slot[7] == 1u);
+    before = gs->captive_runtime.slots;
+    assert(game_state_captive_return_view_open_with_placement(gs, 0x0a0au,
+        module, 0x19000u, &opened) && !opened);
+    assert(!memcmp(&before, &gs->captive_runtime.slots, sizeof(before)));
+    free(module);
     gs->captive_runtime_active = 0u;
     assert(!game_state_captive_return_entry_map(gs, 0x0a0au));
     assert(game_state_captive_return_map_step(gs, tail, directions, quadrant,

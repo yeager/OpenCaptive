@@ -3657,7 +3657,8 @@ static bool captive_native_carving_tick(GameState *gs, const CaptiveDungeonBridg
         }
     } else if (tick == CAPTIVE_RETURN_TICK_FRAME) {
         bool opened;
-        if (game_state_captive_return_view_open(gs, runtime->return_position, &opened)) {
+        if (game_state_captive_return_view_open_with_placement(gs, runtime->return_position,
+                captive_runtime_module, captive_runtime_module_size, &opened)) {
             if (view_frame) *view_frame = frame;
             return true;
         }

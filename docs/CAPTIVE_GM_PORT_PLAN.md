@@ -3790,3 +3790,9 @@ placement and redraw-pending state. The local
 record, gate and cell cases against CAPPO. Its oracle intercepts the
 placement writer and selected-record address lookup. The live 93AE
 allocation and lifetime and the full 6EFF continuation remain unconnected.
+
+Camera-driven passage openings now also queue the 9881/6EFF placement
+through the shared live writer. Repeated camera frames leave an already
+opened passage and its ring unchanged. The runtime regression checks the
+record and rejection of an unavailable module before map mutation. The
+6EA3 record continuation and nested 98E8 generation remain outstanding.
