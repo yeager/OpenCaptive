@@ -3773,9 +3773,11 @@ of depth, random high byte and passage gate, including out-of-range depth.
 Run `tools/verify_captive_landing_passage.py` with the local DOS archive
 and the built `captive_landing_event_fingerprint` executable.
 
-This verifies the first placement ordinal only. The live 8D79/929B
-state and the subsequent 6EA3 continuation still need to be carried through
-the native dungeon runtime before passage placement has full parity.
+The live dungeon tick now writes the first placement into the native ring
+when a passage opens. It uses the load-image values for 8D79, 929B and the
+9C71/9C72 template bytes, and the live random word. The 6524 transition and
+nested generator state still need live tracking. The local comparison also
+checks the complete 4FD1 ring record using synthetic template bytes.
 
 The native 6EA3 iteration now resolves the first matching 93AE record,
 applies the 8D73 gate or selected-record counter, retires the record and

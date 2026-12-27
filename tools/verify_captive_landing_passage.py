@@ -37,7 +37,7 @@ def main():
     reached = []
 
     def observe(machine, address, size, _):
-        if address == 0x14fd1:
+        if address == 0x16f35:
             reached.append(True)
             machine.emu_stop()
 
@@ -56,6 +56,9 @@ def main():
         word(0x9309, high)
         cpu.mem_write(0x3929b, bytes([gate]))
         word(0x5e95, 0x0c14)
+        cpu.mem_write(0x39c71, b"\x71\x18")
+        word(0x5ff5, 0)
+        word(0x5efd, 0x8888)
         call(0x9887)
         if cpu.reg_read(UC_X86_REG_IP) != 0x7000:
             raise ValueError("Passage calculation did not return")
@@ -66,6 +69,9 @@ def main():
         actual = cpu.mem_read(0x39c73, 1)[0]
         if actual != int(expected):
             raise ValueError(f"Ordinal mismatch for {depth}/{high}/{gate}")
+        record = bytes(cpu.mem_read(0x35efd, 8))
+        if record != bytes((20, 12, 0x71, 0x18, actual, 4, 0x14, 1)):
+            raise ValueError("Placement ring record mismatch")
     print(f"Passage placement ordinals compared={len(cases)}, differences=0")
 
 

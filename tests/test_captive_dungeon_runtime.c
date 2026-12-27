@@ -281,9 +281,20 @@ static void test_game_state_bridge(void) {
     assert(!step.placement_deferred && step.has_special);
     /* The live tick handles passage effects internally, unlike the
      * recoverable scan above, and commits them with the clock. */
+    module[0x0e3fu * 16u + 0x9c71u] = 0x71u;
+    module[0x0e3fu * 16u + 0x9c72u] = 0x18u;
     assert(game_state_captive_runtime_advance_tick(gs, bridge, module, 0x19000u,
         0u, &step, &actors) == CAPTIVE_BRIDGE_DONE);
     assert(gs->tick == original_tick + 1u && !gs->captive_runtime.event_pending);
+    unsigned passage_writes = 0u;
+    for (unsigned i = 0u; i < 32u; ++i) {
+        const uint8_t *slot = gs->captive_runtime.slots.slots + 8u * i;
+        if (slot[5] == 4u && slot[6] == 0x14u && slot[7] == 1u) {
+            assert(slot[2] == 0x71u && slot[3] == 0x18u);
+            ++passage_writes;
+        }
+    }
+    assert(passage_writes > 0u);
     for (size_t i = 0u; i < count; ++i) {
         unsigned pos = groups[i].packed_position;
         assert(gs->levels[0].cells[pos >> 8u][pos & 255u].captive_code == 0x20u);
@@ -292,6 +303,13 @@ static void test_game_state_bridge(void) {
     gs->levels[0] = original_level;
     actors = original_actors;
     gs->captive_runtime = original;
+    /* Isolate expiration from the passage writer, which may reuse the
+     * just-expired ring slot during this scan. */
+    for (size_t i = 0u; i < count; ++i) {
+        unsigned pos = groups[i].packed_position;
+        gs->levels[0].cells[pos >> 8u][pos & 255u].captive_code = 0x20u;
+        gs->levels[0].cells[pos >> 8u][pos & 255u].type = CELL_FLOOR;
+    }
     uint8_t *expiring = gs->captive_runtime.slots.slots + 248u;
     expiring[0] = 3u;
     expiring[2] = 0x67u;
@@ -300,7 +318,7 @@ static void test_game_state_bridge(void) {
     assert(game_state_captive_runtime_advance_tick(gs, bridge, module, 0x19000u,
         0u, &step, &actors) == CAPTIVE_BRIDGE_DONE);
     assert(gs->tick == original_tick + 1u);
-    assert(gs->captive_runtime.map_carved);
+    assert(!gs->captive_runtime.map_carved);
     assert(expiring[0] == 0xc0u && expiring[1] == 0xc0u &&
            expiring[3] == 1u && expiring[6] == 0u);
     for (size_t i = 0u; i < count; ++i) {

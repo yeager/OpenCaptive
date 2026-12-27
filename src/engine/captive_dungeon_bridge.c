@@ -2,6 +2,7 @@
 #include "captive_dos_map_load.h"
 #include "captive_direction.h"
 #include "captive_iris.h"
+#include "captive_landing_event.h"
 
 #include <string.h>
 
@@ -270,12 +271,34 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
                     return CAPTIVE_BRIDGE_INVALID;
                 }
                 size_t at = (size_t)y * MAP_WIDTH + x;
+                size_t data = 0x0e3fu * 16u;
+                if (module_size <= data + 0x9c72u) {
+                    gs->captive_runtime = original;
+                    return CAPTIVE_BRIDGE_INVALID;
+                }
                 if ((bridge->map[at] & 0x7Eu) != 0x22u ||
                     step->special.cell != (uint8_t)(bridge->map[at] - 2u) ||
                     !captive_dungeon_runtime_acknowledge(&gs->captive_runtime)) {
                     gs->captive_runtime = original;
                     return CAPTIVE_BRIDGE_INVALID;
                 }
+                /* 985C calls 9887/6EFF before the next placement pass.
+                 * The normal dungeon path retains the load-image values of
+                 * 8D79, 929B and the 9C72 template byte. The 6524 transition
+                 * and nested generator gate still need live state tracking. */
+                uint16_t depth = (uint16_t)(module[data + 0x8d79u] |
+                    ((uint16_t)module[data + 0x8d7au] << 8u));
+                uint8_t gate = module[data + 0x929bu];
+                CaptiveCappoSpawnPlacement placement = {
+                    .source = module[data + 0x9c71u],
+                    .ordinal = captive_landing_passage_ordinal(depth,
+                        (uint8_t)(gs->captive_runtime.schedule.clock.random_word >> 8u), gate),
+                    .packed_placement = 4u,
+                    .value = 0x1401u
+                };
+                /* 4FD1 drops the write when all 32 slots are occupied. */
+                (void)captive_cappo_placement_write(&gs->captive_runtime.slots,
+                    step->special.position, module[data + 0x9c72u], &placement);
                 bridge->map[at] = step->special.cell;
                 continue;
             }
