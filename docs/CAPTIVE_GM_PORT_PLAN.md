@@ -3676,8 +3676,9 @@ moving actor blocks a narrow passage and no detour is available. It then
 replans against the live map, allowing scheduled groups to move before
 committing further input. The retreat uses the normal movement handler.
 The local flow regression covers route 108 with navigation seed 2 and
-requires the retreat and subsequent interior handoff. This exercises the
-audit walker and does not establish natural return to orbit.
+requires the subsequent interior handoff. A separate slow-party fixture
+requires the retreat. This exercises the audit walker and does not establish
+natural return to orbit.
 
 The native movement adapter no longer counts empty legacy leg slots as
 damaged. The local flow checks route 108 with the ordinary party and separately
@@ -3759,3 +3760,7 @@ scan. It checks that passages open and the clock advances once. An invalid
 module case checks that the tick, runtime, map and actors retain their last
 safe values. These fixtures do not establish natural return on a generated
 landing route.
+
+Boundary-wait audits advance the camera after each successful native tick,
+matching the setup-wait replay and live presentation before examining the
+resulting checkpoint.

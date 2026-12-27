@@ -13200,6 +13200,9 @@ static bool captive_check_phase_three_edge(const GameState *gs,
                 captive_runtime_module[scratch], &frame, &transition_failed);
             if (result != CAPTIVE_BRIDGE_DONE) break;
             ++ticks;
+            /* Boundary waits must advance the same camera state as live ticks
+             * and setup waits before the resulting checkpoint is inspected. */
+            captive_native_update_camera(waited, frame);
             game_state_tick_move_cooldown(waited);
         }
         printf("Native point %u boundary wait: %u ticks, passage=%s, result=%d\n",

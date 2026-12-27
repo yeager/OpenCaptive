@@ -159,6 +159,7 @@ class FlowEnvironmentTests(unittest.TestCase):
                 "Native saved-map recovery verified\n"
                 "Native advanced-seed map recovery verified\n"
                 "Native runtime retry preview verified\n"
+                "Native new game atlas reload verified\n"
                 "Native navigation focus input boundary verified\n"
                 "Native flight cancel button verified\n"
                 "Native holomap navigation controls visible\n"
@@ -181,8 +182,8 @@ class FlowEnvironmentTests(unittest.TestCase):
             root = Path(temporary)
             (root / ("opencaptive.exe" if sys.platform == "win32" else "opencaptive")).touch()
             with patch.object(sys, "argv", ["flow", str(root), str(root)]), \
-                 patch("subprocess.run", side_effect=run), contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(MAIN(), 0)
+                 patch("subprocess.run", side_effect=run), contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(MAIN(), 0, output.getvalue())
         self.assertEqual(len(caches), 1)
         self.assertEqual(len(profiles), 5)
         self.assertEqual(walked_routes, [(3, 17), (1, 44)])
