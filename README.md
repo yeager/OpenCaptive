@@ -505,7 +505,9 @@ legacy slowdown for populated slots remains an approximation until the
 original Captive body records are fully mapped.
 
 At first-base entry, each droid carries its DROID CHIP. Open a droid panel with F1–F4 or inventory with I,
-select the chip and then the head socket, and enter a name to commit it. The
+select the chip and then the head socket, and enter a name to commit it.
+You can also drag the chip directly from its inventory row onto HEAD to
+open name entry. The
 numbered buttons at the bottom of the panel select a droid. Escape
 cancels name entry without consuming the chip. The native panel currently uses
 the existing configuration layout. CAPPO's exact hit regions and presentation

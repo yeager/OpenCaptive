@@ -5787,3 +5787,8 @@ Leaving a dungeon for navigation clears its pending movement cooldown and
 dungeon-only saved view flags. The retained-orbit check covers this cleanup.
 Replacing a retained dungeon with LAND also clears the old movement
 cooldown. The chained landing check exercises this path.
+
+The native droid panel now accepts dragging a carried droid chip directly
+onto the selected droid's head. Name confirmation commits the chip, and
+cancel leaves it in inventory. The SDL flow check exercises cancellation
+after a drop, and the droid UI test covers bounds and invalid sources.

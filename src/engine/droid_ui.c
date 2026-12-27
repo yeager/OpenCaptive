@@ -183,6 +183,27 @@ bool droid_ui_drop_probe(DroidUIState *ui, GameState *gs, int slot) {
     return true;
 }
 
+bool droid_ui_head_socket_at(int x, int y) {
+    return x >= 24 && x < 160 && y >= 47 && y < 57;
+}
+
+bool droid_ui_drop_chip_on_head(DroidUIState *ui, const GameState *gs,
+                               int source_droid, int source_slot, int x, int y) {
+    if (!ui || !gs || !ui->active || ui->entering_name ||
+        gs->game_type != GAME_CAPTIVE || ui->chip_slot >= 0 || ui->probe_droid >= 0 ||
+        source_droid < 0 || source_droid >= 4 || ui->droid_idx != source_droid ||
+        source_slot < 0 || source_slot >= 10 || !droid_ui_head_socket_at(x, y))
+        return false;
+    const Droid *d = &gs->droids[source_droid];
+    if (d->chip_installed || d->items[source_slot] != ITEM_ID_DROID_CHIP) return false;
+    ui->chip_slot = source_slot;
+    ui->ui_mode = DROID_UI_EQUIP;
+    ui->cursor = 0;
+    ui->entering_name = true;
+    ui->name_entry[0] = '\0';
+    return true;
+}
+
 int droid_ui_party_slot_at(int x, int y) {
     if (y < DROID_TABS_Y || y >= DROID_TABS_Y + DROID_TAB_HEIGHT ||
         x < DROID_TABS_X || x >= DROID_TABS_X + 4 * DROID_TAB_WIDTH ||

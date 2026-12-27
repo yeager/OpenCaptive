@@ -93,6 +93,34 @@ static void test_captive_chip_name_commit_and_cancel(void) {
     assert(gs.droids[0].skill_levels[0] == 1 && gs.droids[0].skill_levels[1] == 1);
 }
 
+static void test_captive_chip_drop_on_head(void) {
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    gs.droids[0].items[3] = ITEM_ID_DROID_CHIP;
+    DroidUIState ui;
+    droid_ui_init(&ui, 0);
+    assert(droid_ui_head_socket_at(24, 47));
+    assert(droid_ui_head_socket_at(159, 56));
+    assert(!droid_ui_head_socket_at(23, 47));
+    assert(!droid_ui_head_socket_at(160, 47));
+    assert(!droid_ui_head_socket_at(24, 46));
+    assert(!droid_ui_head_socket_at(24, 57));
+    assert(!droid_ui_drop_chip_on_head(&ui, &gs, 1, 3, 30, 48));
+    assert(!droid_ui_drop_chip_on_head(&ui, &gs, 0, 2, 30, 48));
+    assert(!droid_ui_drop_chip_on_head(&ui, &gs, 0, 3, 30, 58));
+    assert(droid_ui_drop_chip_on_head(&ui, &gs, 0, 3, 30, 48));
+    assert(ui.entering_name && ui.chip_slot == 3 && ui.cursor == 0);
+    assert(!droid_ui_name_key(&ui, &gs, 0x0d));
+    assert(droid_ui_name_key(&ui, &gs, 0x1b));
+    assert(gs.droids[0].items[3] == ITEM_ID_DROID_CHIP && !gs.droids[0].chip_installed);
+    assert(droid_ui_drop_chip_on_head(&ui, &gs, 0, 3, 30, 48));
+    assert(droid_ui_name_key(&ui, &gs, 'a'));
+    assert(droid_ui_name_key(&ui, &gs, 0x0d));
+    assert(gs.droids[0].chip_installed && !gs.droids[0].items[3]);
+    assert(!droid_ui_drop_chip_on_head(&ui, &gs, 0, 3, 30, 48));
+}
+
 static void test_captive_name_dialog_buttons(void) {
     static GameState gs;
     memset(&gs, 0, sizeof(gs));
@@ -483,6 +511,7 @@ int main(void) {
     test_captive_probe_holomap_handoff();
     test_droid_selector_clicks();
     test_captive_chip_name_commit_and_cancel();
+    test_captive_chip_drop_on_head();
     test_captive_name_dialog_buttons();
     test_pending_chip_removed_before_socket_selection();
     test_inactive_ui_cannot_mutate_state();

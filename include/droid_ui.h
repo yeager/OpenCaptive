@@ -34,6 +34,12 @@ bool droid_ui_probe_holomap_target_at(int x, int y);
 int droid_ui_probe_slot_at(const DroidUIState *ui, const GameState *gs, int x, int y);
 /* Return the inventory row under the pointer, including empty slots. */
 int droid_ui_inventory_slot_at(int x, int y);
+/* The head socket shares the first equipment row. */
+bool droid_ui_head_socket_at(int x, int y);
+/* Begin naming after dropping the selected droid's chip on its head.
+ * The chip remains in inventory until the name is confirmed. */
+bool droid_ui_drop_chip_on_head(DroidUIState *ui, const GameState *gs,
+                               int source_droid, int source_slot, int x, int y);
 /* Move a pending probe to an empty inventory slot on the selected droid. */
 bool droid_ui_drop_probe(DroidUIState *ui, GameState *gs, int slot);
 /* Reorder two inventory rows without activating either item. */

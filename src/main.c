@@ -21956,17 +21956,18 @@ int main(int argc, char *argv[]) {
                         record >= 0 && record < 4 ? (unsigned)gs.droids[record].items[0] : 0u);
                     running = false; exit_status = 1; break;
                 }
-                pushed = captive_flow_push_canvas_click(&renderer, 185.5f, 48.5f);
+                pushed = captive_flow_push_canvas_drag(&renderer, 185.5f, 48.5f,
+                                                       30.5f, 48.5f);
                 if (pushed) captive_flow_check_stage = 261u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 261u && gs.mode == STATE_INVENTORY &&
-                       droid_ui.chip_slot >= 0) {
-                if (droid_ui.chip_slot != 0 || droid_ui.ui_mode != DROID_UI_EQUIP) {
-                    fprintf(stderr, "Mouse chip selection failed\n");
+                       droid_ui.entering_name) {
+                if (droid_ui.chip_slot != 0 || droid_ui.ui_mode != DROID_UI_EQUIP ||
+                    droid_ui.cursor != 0) {
+                    fprintf(stderr, "Mouse chip drop failed\n");
                     running = false; exit_status = 1; break;
                 }
-                pushed = captive_flow_push_canvas_click(&renderer, 30.5f, 48.5f);
-                if (pushed) captive_flow_check_stage = 262u;
+                captive_flow_check_stage = 262u;
             } else if (!captive_continue_check_requested &&
                        captive_flow_check_stage == 262u && gs.mode == STATE_INVENTORY &&
                        droid_ui.entering_name) {
@@ -26069,6 +26070,9 @@ int main(int argc, char *argv[]) {
                             gs.droids[di].items[source] == native_inventory_drag_item &&
                             window_to_canvas(&renderer, event.button.x, event.button.y, &cx, &cy)) {
                             int target = droid_ui_inventory_slot_at((int)cx, (int)cy);
+                            if (droid_ui_drop_chip_on_head(&droid_ui, &gs, di, source,
+                                                          (int)cx, (int)cy))
+                                break;
                             if (target == source && droid_ui.droid_idx == di)
                                 (void)droid_ui_handle_click(&droid_ui, &gs, &item_db,
                                     (int)cx, (int)cy, CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
