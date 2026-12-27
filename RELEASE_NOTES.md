@@ -1,5 +1,26 @@
 # OpenCaptive Release Notes
 
+## v1.1.296 (2026-12-27)
+
+### Added
+
+- Add local checks for native landing, movement and save continuity.
+
+### Changed
+
+- Restore navigation and graphics state when resuming or starting Captive.
+- Avoid slowing movement for empty body slots.
+- Correct boundary camera replay and the flow test fixture.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Natural return remains unverified on some generated routes.
+- Original game media is excluded from release packages.
+
 ## v1.1.294 (2026-12-21)
 
 ### Added
