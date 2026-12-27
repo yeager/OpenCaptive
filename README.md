@@ -493,6 +493,9 @@ slice does not yet provide a complete Captive campaign. `--captive-dungeon` rema
 direct generator entry for engine verification. In the native orbit view,
 a LAND-LEV0 hint appears when the cursor satisfies the landing gate.
 
+After changing the game-data directory in Settings, starting Captive reloads
+the graphics from the selected directory before opening the holomap.
+
 At first-base entry, each droid carries its DROID CHIP. Open a droid panel with F1–F4 or inventory with I,
 select the chip and then the head socket, and enter a name to commit it. The
 numbered buttons at the bottom of the panel select a droid. Escape

@@ -19696,6 +19696,11 @@ int main(int argc, char *argv[]) {
                     fprintf(stderr, "Generated probe destination check failed\n");
                     running = false; exit_status = 1; break;
                 }
+                /* Simulate starting with no decoded atlas, as when the data
+                 * directory is corrected in the launcher settings. */
+                texture_atlas_free(&atlas);
+                hud_bg = shop_bg = NULL;
+                textures_loaded = false;
                 const SDL_Keycode keys[] = {SDLK_RETURN};
                 pushed = captive_flow_push_keys(keys, 1u);
                 if (pushed) {
@@ -19713,10 +19718,12 @@ int main(int argc, char *argv[]) {
                        captive_flow_check_stage == 1u &&
                        gs.mode == STATE_HOLAMAP) {
                 if (fade_target != STATE_HOLAMAP || gs.game_type != GAME_CAPTIVE ||
-                    gs.num_levels != 0 || !captive_native_data_available()) {
+                    gs.num_levels != 0 || !captive_native_data_available() ||
+                    !textures_loaded || !atlas.loaded || !hud_bg) {
                     fprintf(stderr, "Native new game did not prepare the holomap destination\n");
                     running = false; exit_status = 1; break;
                 }
+                puts("Native new game atlas reload verified");
                 uint8_t *saved_module = captive_runtime_module;
                 captive_runtime_module = NULL;
                 bool missing_module_rejected = !captive_native_data_available();
@@ -25172,6 +25179,14 @@ int main(int argc, char *argv[]) {
                                 break;
                             }
                             if (!captive_native_data_ready(renderer.window)) break;
+                            /* Settings may have changed the data directory
+                             * since startup. Rebuild the atlas from this VFS
+                             * before entering the native game. */
+                            textures_loaded = reload_captive_assets(&atlas, &vfs, &hud_bg, &shop_bg);
+                            if (!textures_loaded) {
+                                show_missing_data_dialog_diag(config.data_path, vfs.num_zips);
+                                break;
+                            }
                             captive_init_native_state(&gs);
                             gs.config = config;
                             /* Starting from mission 1 resets the holomap
