@@ -5,6 +5,37 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--passage-continue")) {
+        unsigned position, gate, busy, counter, raw_cell;
+        while (scanf("%u %u %u %u %u", &position, &gate, &busy, &counter, &raw_cell) == 5) {
+            CaptivePassageRecord records[4];
+            if (position > 65535u || gate > 1u || busy > 65535u || counter > 255u ||
+                raw_cell > 255u)
+                return 2;
+            uint8_t cell = (uint8_t)raw_cell;
+            for (unsigned i = 0u; i < 4u; ++i) {
+                unsigned p, d, f, a;
+                if (scanf("%u %u %u %u", &p, &d, &f, &a) != 4 ||
+                    p > 65535u || d > 255u || f > 255u || a > 255u) return 2;
+                records[i] = (CaptivePassageRecord){(uint16_t)p, (uint8_t)d,
+                                                    (uint8_t)f, (uint8_t)a};
+            }
+            CaptivePassageContinuation next;
+            unsigned count = 0u;
+            while (count < 4u && captive_landing_passage_continue((uint16_t)position,
+                    gate != 0u, (uint16_t)busy, (uint8_t)counter, records, &cell, &next)) {
+                printf("%u %u ", next.index, (unsigned)next.ordinal);
+                ++count;
+            }
+            printf("%u %u", count, (unsigned)cell);
+            for (unsigned i = 0u; i < 4u; ++i)
+                printf(" %u %u %u %u", (unsigned)records[i].position,
+                    (unsigned)records[i].direction, (unsigned)records[i].flags,
+                    (unsigned)records[i].active);
+            putchar('\n');
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--passage-ordinal")) {
         unsigned depth, random_high, gate;
         while (scanf("%u %u %u", &depth, &random_high, &gate) == 3) {

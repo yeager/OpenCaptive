@@ -3776,3 +3776,12 @@ and the built `captive_landing_event_fingerprint` executable.
 This verifies the first placement ordinal only. The live 8D79/929B
 state and the subsequent 6EA3 continuation still need to be carried through
 the native dungeon runtime before passage placement has full parity.
+
+The native 6EA3 iteration now resolves the first matching 93AE record,
+applies the 8D73 gate or selected-record counter, retires the record and
+performs the 692C cell-bit change. The caller must commit the returned
+placement and redraw-pending state. The local
+`tools/verify_captive_landing_continuation.py` compares 600 synthetic
+record, gate and cell cases against CAPPO. Its oracle intercepts the
+placement writer and selected-record address lookup. The live 93AE
+allocation and lifetime and the full 6EFF continuation remain unconnected.

@@ -78,6 +78,25 @@ uint8_t captive_landing_passage_ordinal(uint16_t depth, uint8_t random_high,
     return (uint8_t)(value > 255u ? 255u : value);
 }
 
+bool captive_landing_passage_continue(uint16_t position, bool gate,
+    uint16_t selected_busy, uint8_t selected_counter,
+    CaptivePassageRecord records[4], uint8_t *cell, CaptivePassageContinuation *out) {
+    if (!records || !cell || !out || (position & 255u) >= 64u || (position >> 8u) >= 32u)
+        return false;
+    unsigned index = 0u;
+    while (index < 4u && records[index].position != position) ++index;
+    if (index == 4u || (!gate && (selected_busy || selected_counter <= 15u)))
+        return false;
+    unsigned value = gate ? 25u : (unsigned)selected_counter + 6u;
+    out->index = index;
+    out->ordinal = (uint8_t)(value > 255u ? 255u : value);
+    records[index].position = UINT16_MAX;
+    records[index].direction = records[index].flags = UINT8_MAX;
+    records[index].active = 0u;
+    if ((*cell & 0x7eu) == 0x24u) *cell &= 0xfbu;
+    return true;
+}
+
 bool captive_panel_selection(uint16_t phase, uint16_t forward_position,
                              const uint16_t positions[9], unsigned *selection) {
     if (phase != 3u || !positions || !selection) return false;

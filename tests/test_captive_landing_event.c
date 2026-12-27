@@ -16,6 +16,26 @@ int main(void) {
     assert(captive_landing_passage_ordinal(1u, 255u, 0u) == 93u);
     assert(captive_landing_passage_ordinal(15u, 0u, 0u) == 255u);
     assert(captive_landing_passage_ordinal(0u, 0u, 1u) == 255u);
+    CaptivePassageRecord passage[4] = {
+        {0x1234u, 1u, 2u, 1u}, {0x1234u, 3u, 4u, 1u},
+        {0xffffu, 0xffu, 0xffu, 0u}, {0xffffu, 0xffu, 0xffu, 0u}
+    };
+    CaptivePassageContinuation continuation;
+    uint8_t passage_cell = 0xa5u;
+    assert(!captive_landing_passage_continue(0x1234u, false, 1u, 50u,
+                                              passage, &passage_cell, &continuation));
+    assert(!captive_landing_passage_continue(0x1234u, false, 0u, 15u,
+                                              passage, &passage_cell, &continuation));
+    assert(captive_landing_passage_continue(0x1234u, true, 1u, 0u,
+                                             passage, &passage_cell, &continuation));
+    assert(continuation.index == 0u && continuation.ordinal == 25u);
+    assert(passage[0].position == 0xffffu && !passage[0].active);
+    assert(passage_cell == 0xa1u);
+    assert(captive_landing_passage_continue(0x1234u, false, 0u, 255u,
+                                             passage, &passage_cell, &continuation));
+    assert(continuation.index == 1u && continuation.ordinal == 255u);
+    assert(!captive_landing_passage_continue(0x1234u, true, 0u, 0u,
+                                              passage, &passage_cell, &continuation));
     assert(!captive_landing_discover(NULL, true));
     for (unsigned raw = 0u; raw < 256u; ++raw) {
         unsigned family = raw & 0x7eu;

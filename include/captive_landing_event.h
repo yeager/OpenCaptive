@@ -40,6 +40,26 @@ uint8_t captive_landing_redraw_cell(uint8_t cell);
  * call only. The caller must handle the subsequent 6EA3 continuation. */
 uint8_t captive_landing_passage_ordinal(uint16_t depth, uint8_t random_high,
                                        uint8_t passage_gate);
+
+/* CAPPO's four 93AE records and parallel 93BE activity bytes. */
+typedef struct {
+    uint16_t position;
+    uint8_t direction, flags, active;
+} CaptivePassageRecord;
+
+typedef struct {
+    unsigned index;
+    uint8_t ordinal;
+} CaptivePassageContinuation;
+
+/* One 6EA3 iteration after 985C opens a passage. The selected record's
+ * busy word and counter are supplied by the caller when the gate is clear.
+ * A successful iteration retires the matching record even if the placement
+ * ring is full. The cell receives 6E88's 692C change. The caller applies
+ * the placement and sets the redraw-pending flag when this returns true. */
+bool captive_landing_passage_continue(uint16_t position, bool gate,
+    uint16_t selected_busy, uint8_t selected_counter,
+    CaptivePassageRecord records[4], uint8_t *cell, CaptivePassageContinuation *out);
 /* Compare the entered text with the generated password before committing.
  * The caller supplies the authenticated seed, index and helper entry mode. */
 bool captive_landing_event_password(CaptiveLandingEventState *state,
