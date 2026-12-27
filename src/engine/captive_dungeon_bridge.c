@@ -282,12 +282,11 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
                     gs->captive_runtime = original;
                     return CAPTIVE_BRIDGE_INVALID;
                 }
-                /* 985C calls 9887/6EFF before the next placement pass.
-                 * The normal dungeon path retains the load-image values of
-                 * 8D79, 929B and the 9C72 template byte. The 6524 transition
-                 * and nested generator gate still need live state tracking. */
-                uint16_t depth = (uint16_t)(module[data + 0x8d79u] |
-                    ((uint16_t)module[data + 0x8d7au] << 8u));
+                /* 6524 copies 5E86 to 8D79 on selection. The GM AX
+                 * handoff retains that word through setup and reentry.
+                 * The normal scan follows the nested generator, which
+                 * clears 929B before returning. */
+                uint16_t depth = gs->captive_gm_ax;
                 uint8_t gate = module[data + 0x929bu];
                 CaptiveCappoSpawnPlacement placement = {
                     .source = module[data + 0x9c71u],

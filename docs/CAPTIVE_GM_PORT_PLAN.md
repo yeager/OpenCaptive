@@ -3774,10 +3774,13 @@ Run `tools/verify_captive_landing_passage.py` with the local DOS archive
 and the built `captive_landing_event_fingerprint` executable.
 
 The live dungeon tick now writes the first placement into the native ring
-when a passage opens. It uses the load-image values for 8D79, 929B and the
-9C71/9C72 template bytes, and the live random word. The 6524 transition and
-nested generator state still need live tracking. The local comparison also
-checks the complete 4FD1 ring record using synthetic template bytes.
+when a passage opens. CAPPO 6524 copies the selected world word from 5E86
+to 8D79. The native GM handoff retains that word as AX through setup and
+reentry, including in saves. The passage ordinal uses it with the live random
+word. The normal scan follows the nested generator, which clears 929B.
+The 9C71/9C72 template bytes still come from the load image. The local
+comparison also checks the complete 4FD1 ring record using synthetic template
+bytes.
 
 The native 6EA3 iteration now resolves the first matching 93AE record,
 applies the 8D73 gate or selected-record counter, retires the record and

@@ -291,6 +291,9 @@ static void test_game_state_bridge(void) {
         const uint8_t *slot = gs->captive_runtime.slots.slots + 8u * i;
         if (slot[5] == 4u && slot[6] == 0x14u && slot[7] == 1u) {
             assert(slot[2] == 0x71u && slot[3] == 0x18u);
+            /* The fixture's selected GM AX is 1, so 8D79 is 1.
+             * Using the load-image zero would yield 62..77 instead. */
+            assert(slot[4] >= 78u && slot[4] <= 93u);
             ++passage_writes;
         }
     }
