@@ -11,6 +11,11 @@ int main(void) {
         assert(discovery == (uint16_t)((1u << (bit + 1u)) - 1u));
     }
     assert(!captive_landing_discover(&discovery, true) && discovery == 0x07ffu);
+    assert(captive_landing_passage_ordinal(0u, 0u, 0u) == 62u);
+    assert(captive_landing_passage_ordinal(1u, 0u, 0u) == 78u);
+    assert(captive_landing_passage_ordinal(1u, 255u, 0u) == 93u);
+    assert(captive_landing_passage_ordinal(15u, 0u, 0u) == 255u);
+    assert(captive_landing_passage_ordinal(0u, 0u, 1u) == 255u);
     assert(!captive_landing_discover(NULL, true));
     for (unsigned raw = 0u; raw < 256u; ++raw) {
         unsigned family = raw & 0x7eu;

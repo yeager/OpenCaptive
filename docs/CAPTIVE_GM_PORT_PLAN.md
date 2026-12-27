@@ -3764,3 +3764,15 @@ landing route.
 Boundary-wait audits advance the camera after each successful native tick,
 matching the setup-wait replay and live presentation before examining the
 resulting checkpoint.
+
+### Passage placement ordinal
+
+The native passage calculation now models CAPPO 9887 followed by 6EFF's
+byte saturation. A local Unicorn comparison covers 10,240 combinations
+of depth, random high byte and passage gate, including out-of-range depth.
+Run `tools/verify_captive_landing_passage.py` with the local DOS archive
+and the built `captive_landing_event_fingerprint` executable.
+
+This verifies the first placement ordinal only. The live 8D79/929B
+state and the subsequent 6EA3 continuation still need to be carried through
+the native dungeon runtime before passage placement has full parity.

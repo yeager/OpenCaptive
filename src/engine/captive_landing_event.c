@@ -69,6 +69,15 @@ uint8_t captive_landing_redraw_cell(uint8_t cell) {
     return cell;
 }
 
+uint8_t captive_landing_passage_ordinal(uint16_t depth, uint8_t random_high,
+                                       uint8_t passage_gate) {
+    /* 9887 clamps the depth and combines it with bits from 9309.
+     * 6EFF saturates the resulting word when its high byte is set. */
+    unsigned level = passage_gate || depth > 15u ? 15u : depth;
+    unsigned value = level * 16u + 14u + ((0x81u | random_high) >> 3u) + 32u;
+    return (uint8_t)(value > 255u ? 255u : value);
+}
+
 bool captive_panel_selection(uint16_t phase, uint16_t forward_position,
                              const uint16_t positions[9], unsigned *selection) {
     if (phase != 3u || !positions || !selection) return false;

@@ -35,6 +35,11 @@ bool captive_landing_discover(uint16_t *mask, bool enabled);
 /* Final cell byte after CAPPO's 71A1/73D1 redraw for the ordinary
  * cell families. Other families may require external handlers. */
 uint8_t captive_landing_redraw_cell(uint8_t cell);
+/* CAPPO 9887 followed by 6EFF converts the live passage depth and
+ * random high byte into the placement ordinal. This is the first writer
+ * call only. The caller must handle the subsequent 6EA3 continuation. */
+uint8_t captive_landing_passage_ordinal(uint16_t depth, uint8_t random_high,
+                                       uint8_t passage_gate);
 /* Compare the entered text with the generated password before committing.
  * The caller supplies the authenticated seed, index and helper entry mode. */
 bool captive_landing_event_password(CaptiveLandingEventState *state,

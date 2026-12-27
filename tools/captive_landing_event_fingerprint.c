@@ -5,6 +5,15 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--passage-ordinal")) {
+        unsigned depth, random_high, gate;
+        while (scanf("%u %u %u", &depth, &random_high, &gate) == 3) {
+            if (depth > 65535u || random_high > 255u || gate > 255u) return 2;
+            printf("%u\n", (unsigned)captive_landing_passage_ordinal(
+                (uint16_t)depth, (uint8_t)random_high, (uint8_t)gate));
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--discover")) {
         unsigned mask, enabled;
         while (scanf("%u %u", &mask, &enabled) == 2) {
