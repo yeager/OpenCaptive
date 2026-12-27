@@ -196,24 +196,32 @@ def main():
         if not verified:
             print("Interrupted interior approaches were not verified")
             return 1
-        # A moving group can block the narrow setup passage on this seed.
-        # Require a real retreat and subsequent interior handoff.
+        # Check the normal party first. A synthetic slow party then exercises
+        # the narrow-passage retreat at the timing that originally exposed it.
         print("Checking a blocked native setup passage", flush=True)
         retreat_env = dict(audit_env, OPEN_CAPTIVE_VERIFY_SETUP_WALK="1",
                            OPEN_CAPTIVE_VERIFY_LIVE_WALK="1",
                            OPEN_CAPTIVE_VERIFY_INTERIOR_WALK="1")
-        try:
-            result = subprocess.run(
-                [str(executable), "--data", str(data), "--captive-route-index-check",
-                 "108", "--captive-audit-seed", "2"], env=retreat_env,
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                timeout=args.timeout, check=False)
-            verified = result.returncode == 0 and all(message in result.stdout for message in (
-                "Native point 108 setup retreats verified",
-                "Native point 108 interior handoff verified",
-                "Native point 108 route check passed"))
-        except subprocess.TimeoutExpired:
-            verified = False
+        verified = True
+        for slow_fixture in (False, True):
+            env = dict(retreat_env)
+            if slow_fixture:
+                env["OPEN_CAPTIVE_VERIFY_SLOW_PARTY_FIXTURE"] = "1"
+            try:
+                result = subprocess.run(
+                    [str(executable), "--data", str(data), "--captive-route-index-check",
+                     "108", "--captive-audit-seed", "2"], env=env,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                    timeout=args.timeout, check=False)
+                required = ["Native point 108 interior handoff verified",
+                            "Native point 108 route check passed"]
+                if slow_fixture:
+                    required.append("Native point 108 setup retreats verified")
+                verified = result.returncode == 0 and all(m in result.stdout for m in required)
+            except subprocess.TimeoutExpired:
+                verified = False
+            if not verified:
+                break
         if not verified:
             print("Blocked native setup passage was not verified")
             return 1

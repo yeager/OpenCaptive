@@ -495,6 +495,9 @@ a LAND-LEV0 hint appears when the cursor satisfies the landing gate.
 
 After changing the game-data directory in Settings, starting Captive reloads
 the graphics from the selected directory before opening the holomap.
+Movement no longer treats unpopulated body slots as damaged legs. The
+legacy slowdown for populated slots remains an approximation until the
+original Captive body records are fully mapped.
 
 At first-base entry, each droid carries its DROID CHIP. Open a droid panel with F1–F4 or inventory with I,
 select the chip and then the head socket, and enter a name to commit it. The

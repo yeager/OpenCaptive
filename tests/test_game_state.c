@@ -3714,6 +3714,21 @@ static void test_optional_local_cappo_handoff(void) {
     free(memory);
 }
 
+static void test_captive_known_leg_damage(void) {
+    Droid droid = {0};
+    assert(game_state_captive_known_leg_damage(NULL) == 0u);
+    assert(game_state_captive_known_leg_damage(&droid) == 0u);
+    /* Empty slots have no health value, even if an old save has stale HP. */
+    droid.body_part_hp[4] = 12u;
+    assert(game_state_captive_known_leg_damage(&droid) == 0u);
+    droid.body_parts[4] = droid.body_parts[5] = 1u;
+    droid.body_part_hp[4] = 127u;
+    droid.body_part_hp[5] = 128u;
+    assert(game_state_captive_known_leg_damage(&droid) == 1u);
+    droid.body_part_hp[5] = 0u;
+    assert(game_state_captive_known_leg_damage(&droid) == 2u);
+}
+
 static void test_power_recovery_target(void) {
     static GameState gs;
     memset(&gs, 0, sizeof(gs));
@@ -4062,6 +4077,7 @@ static void test_captive_map_route(void) {
 int main(void) {
     test_captive_map_route();
     test_map_route_link_landing();
+    test_captive_known_leg_damage();
     test_power_recovery_target();
     test_captive_probe_guard_clipboard();
     test_captive_computer_panel_selection();

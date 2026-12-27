@@ -3679,6 +3679,11 @@ The local flow regression covers route 108 with navigation seed 2 and
 requires the retreat and subsequent interior handoff. This exercises the
 audit walker and does not establish natural return to orbit.
 
+The native movement adapter no longer counts empty legacy leg slots as
+damaged. The local flow checks route 108 with the ordinary party and separately
+uses an explicitly synthetic slow-party fixture to retain the blocked-passage
+retreat regression. The fixture is confined to the audit copy.
+
 ### Clicking passage guide steps
 
 The passage and probe guides now accept clicks on the displayed walking

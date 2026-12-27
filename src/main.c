@@ -8834,6 +8834,14 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
     *saved_actors = creatures;
     *saved_puzzles = puzzles;
     *walk = *gs;
+    /* A synthetic slow-party fixture reproduces the blocked-passage timing
+     * for the retreat regression. Never alter the live landing state. */
+    if (getenv("OPEN_CAPTIVE_VERIFY_SLOW_PARTY_FIXTURE")) {
+        for (unsigned i = 0u; i < 4u; ++i) {
+            walk->droids[i].body_parts[4] = walk->droids[i].body_parts[5] = 1u;
+            walk->droids[i].body_part_hp[4] = walk->droids[i].body_part_hp[5] = 0u;
+        }
+    }
     unsigned steps = 0u, opened = 0u, replans = 0u, goal_wait_ticks = 0u;
     unsigned step_saves = 0u, iris_openings = 0u, iris_corner_saves = 0u;
     bool every_step_save = live_walk && getenv("OPEN_CAPTIVE_VERIFY_EVERY_STEP_SAVE") != NULL;
@@ -18119,8 +18127,12 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                         if (dd->items[si] != 0) total_weight += 2;
                     for (int w = 0; w < 2; w++)
                         if (dd->weapons[w] != 0) total_weight += 3;
-                    if (dd->body_part_hp[4] < 128) leg_damage++;
-                    if (dd->body_part_hp[5] < 128) leg_damage++;
+                    if (gs->game_type == GAME_CAPTIVE) {
+                        leg_damage += (int)game_state_captive_known_leg_damage(dd);
+                    } else {
+                        if (dd->body_part_hp[4] < 128) leg_damage++;
+                        if (dd->body_part_hp[5] < 128) leg_damage++;
+                    }
                 }
                 uint32_t cd = 2 + (uint32_t)(total_weight / 20) + (uint32_t)(leg_damage / 2);
                 if (cd > CAPTIVE_MOVE_COOLDOWN_MAX) cd = CAPTIVE_MOVE_COOLDOWN_MAX;

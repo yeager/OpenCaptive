@@ -831,6 +831,15 @@ bool game_state_captive_droid_active(const Droid *droid) {
     return droid->chip_installed;
 }
 
+unsigned game_state_captive_known_leg_damage(const Droid *droid) {
+    if (!droid) return 0u;
+    unsigned count = 0u;
+    for (unsigned slot = 4u; slot < 6u; ++slot)
+        if (droid->body_parts[slot] && droid->body_part_hp[slot] < 128u)
+            ++count;
+    return count;
+}
+
 bool game_state_captive_party_has_power(const GameState *gs) {
     if (!gs) return false;
     bool registered = false;
