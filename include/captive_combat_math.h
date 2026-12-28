@@ -62,6 +62,25 @@ static inline bool captive_combat_drop_destination(uint16_t position,
     return true;
 }
 
+/* 71FA can select offsets immediately before or after the usual four
+ * directions. The 36-byte GM table includes those neighbouring words. */
+static inline bool captive_combat_redraw_destination(uint16_t position,
+    const uint8_t table[36], uint16_t *destination) {
+    if (!table || !destination) return false;
+    unsigned x = position & 255u, y = position >> 8u;
+    if (x >= 64u || y >= 32u) return false;
+    unsigned choice = table[(y >> 3u) * 4u + (x >> 4u)];
+    if (!choice || choice > 7u) return false;
+    unsigned at = 12u + 2u * choice;
+    uint16_t dx = (uint16_t)(table[at] | ((unsigned)table[at + 1u] << 8u));
+    uint16_t dy = (uint16_t)(table[at + 8u] | ((unsigned)table[at + 9u] << 8u));
+    uint16_t nx = (uint16_t)(x - dx), ny = (uint16_t)(y - dy);
+    if (nx >= 64u || ny >= 32u || table[(ny >> 3u) * 4u + (nx >> 4u)] != choice - 1u)
+        return false;
+    *destination = (uint16_t)((ny << 8u) | nx);
+    return true;
+}
+
 /* 7237 marks the map cell after a successful insertion for these codes. */
 static inline bool captive_combat_drop_marks_tile(uint8_t raw) {
     unsigned code = raw & 0x7fu;

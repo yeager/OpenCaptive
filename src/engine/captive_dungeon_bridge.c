@@ -1,5 +1,6 @@
 #include "captive_dungeon_bridge.h"
 #include "captive_actor.h"
+#include "captive_combat_math.h"
 #include "captive_dos_map_load.h"
 #include "captive_direction.h"
 #include "captive_iris.h"
@@ -431,6 +432,7 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
             &gs->captive_runtime.schedule, &rewards, NULL,
             captive_dungeon_schedule_remove_instance
         };
+        passages.redraw_tables = bridge->work.b;
         if (!captive_cappo_placement_expire_pass_with_passages(&gs->captive_runtime.slots,
                 gs->captive_runtime.placement_gate, &offset, module, module_size,
                 bridge->map, sizeof(bridge->map),
@@ -564,6 +566,11 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
                        (live & 0x7Eu) == 0x20u &&
                        ((cell->captive_code ^ live) & 1u)) {
                 cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) | (live & 0x7Fu));
+                gs->captive_runtime.map_carved = true;
+            } else if (captive_combat_drop_marks_tile(cell->captive_code) &&
+                       !(cell->captive_code & 1u) &&
+                       (live & 0x7fu) == ((cell->captive_code & 0x7fu) | 1u)) {
+                cell->captive_code |= 1u;
                 gs->captive_runtime.map_carved = true;
             } else if ((cell->captive_code & 0x7Eu) == 0x22u &&
                        (live & 0x7Eu) == 0x20u) {

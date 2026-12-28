@@ -185,6 +185,30 @@ static void test_placement_group_death(void) {
         0x20000u, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
     assert(schedule.size == 4u && schedule.death_count == 1u && rewards.kills == 1u &&
            map[12u*64u+20u] == 0x20u);
+    /* A neighbouring 1Bh cell uses the step-record bank during redraw. */
+    schedule = original_schedule;
+    schedule.records[0] = 19u;
+    slots = original_slots;
+    map[12u*64u+20u] = 0x22u;
+    map[12u*64u+19u] = 0x9bu;
+    module[data + 0x9c7cu] = 0xffu;
+    module[data + 0x9c84u] = 5u;
+    module[data + 0x9c9bu] = 0xa0u;
+    passages.groups_size = schedule.size;
+    party.position = 0x0c13u; party.inactive_mask = 15u;
+    selector = 0u; effect = 50508u; dispatch = 0u;
+    feedback = (CaptiveGroupFeedback){0}; rewards = (CaptiveDeathRewards){0};
+    assert(!captive_cappo_placement_expire_pass_with_passages(&slots, 0u, NULL, module,
+        0x20000u, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
+    assert(!memcmp(&slots, &original_slots, sizeof(slots)) && map[12u*64u+19u] == 0x9bu);
+    CaptiveStepRecords steps;
+    captive_step_records_init(&steps);
+    steps.code_1b[2] = (CaptiveStepRecord){0x0c13u, 1u, 0x10u};
+    CaptiveStepRecords original_steps = steps;
+    assert(captive_cappo_placement_expire_pass_with_passages(&slots, 0u, NULL, module,
+        0x20000u, map, sizeof(map), 3u, &steps, NULL, NULL, &party, &passages));
+    assert(schedule.size == 4u && rewards.kills == 1u && map[12u*64u+19u] == 0x1bu &&
+           !memcmp(&steps, &original_steps, sizeof(steps)));
     free(module);
 }
 

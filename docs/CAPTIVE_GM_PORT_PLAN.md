@@ -4105,11 +4105,26 @@ occupancy. The 8F03 redraw supports ordinary, draw-only and bit-clear cell
 families. The temporary 8F69 marker on eligible 20h cells is cleared when
 the 74A5 redraw is processed. Passage opening and its placement writer now precede the source
 group effect, as in 985C/6EFF. The nested pass stages map and placement changes
-until the complete effect succeeds. Special cell continuations such as 1Bh,
-22h–23h and 30h–32h remain deferred.
+until the complete effect succeeds. At this stage, special cell continuations such as 1Bh,
+22h–23h and 30h–32h remained deferred.
 
 The local group-death verifier accepts `--full` to execute the source passage
 from 71A6 and `--last` to exercise final-member removal. `--neighbour --cell
 0x20 --last` checks a neighbouring cell and the occupancy/marker result.
 The supported cell families were also checked individually with 16 cases
 per cell, with and without final-member removal.
+
+### Additional placement redraws
+
+Placement redraws on 1Bh now use the live step records. The 30h–32h
+branches use the live GM quadrant and offset tables to resolve the
+redirected cell. The drawing marker is retained on that cell, and
+final-member removal clears occupancy at the original group position.
+The save reader accepts the corresponding drawing marker changes on
+authenticated GM cells when the map has been modified.
+
+The local drop verifier compares 4,000 randomized 36-byte table cases
+against CAPPO. The group-death verifier also covers 1Bh and each of
+30h–32h with both continuing and final-member groups. Passage redraws
+on 22h–23h, surviving zero-health instances and special damage modes
+still require implementation and verification.

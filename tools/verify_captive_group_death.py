@@ -22,9 +22,12 @@ def main():
     parser.add_argument("--cell", type=lambda s: int(s, 0), default=0, help="Neighbour map cell code")
     parser.add_argument("--cases", type=int, default=512)
     parser.add_argument("--all-states", action="store_true", help="Sample all six-bit instance states")
+    parser.add_argument("--step-match", action="store_true", help="Match the neighbouring 1Bh step record")
     args = parser.parse_args()
     if args.cell and not args.neighbour:
         parser.error("--cell requires --neighbour")
+    if args.step_match and not (args.neighbour and args.cell == 0x1b):
+        parser.error("--step-match requires --neighbour --cell 0x1b")
     if args.full and args.neighbour:
         parser.error("--full requires the source group")
     if not 0 <= args.cell <= 127 or args.cases < 1:
@@ -52,6 +55,8 @@ def main():
     payload = struct.pack("<I", len(image)) + image + ("\n".join(lines) + "\n").encode()
     mode = "--group-neighbour-death" if args.neighbour else "--group-death"
     command = [str(args.fingerprint), mode] + ([str(args.cell)] if args.neighbour else [])
+    if args.step_match:
+        command.append("match")
     output = subprocess.run(command, input=payload,
                             capture_output=True, check=True).stdout.decode().splitlines()
     assert len(output) == len(cases)
@@ -86,10 +91,18 @@ def main():
         put(0x5ff5, b"\0\0")
         cell = (args.cell | (0x80 if args.last else 0)) if args.neighbour else (0x22 if args.full else 0x20)
         put(0x7cb3 + 12*64 + group_x, bytes([cell]))
+        if args.neighbour and 0x30 <= args.cell <= 0x32:
+            quadrant = bytearray(16)
+            quadrant[4], quadrant[5] = 2, 3
+            put(0x7c8f, bytes(quadrant))
+            put(0x7c9f, struct.pack("<8H", 0, 16, 0, 0, 0, 0, 0, 0))
+            put(0x7cb3 + 12*64 + 3, b"\xa1")
         put(0x5e95, struct.pack("<H", 0x0c00 | group_x))
         put(0x929b, b"\0")
         put(0x9c74, data[0x9c74:0x9c7c])
         put(0x93ae, (b"\xff\xff\xff\xff") * 4 + bytes(4))
+        for i in range(4):
+            put(0x5ea3 - 4*i, b"\x13\x0c\x01\x10" if args.step_match and i == 2 else b"\xff"*4)
         put(0x6207, bytes(0x100))
         put(0x6207, bytes.fromhex("0001f80082888188"))
         put(0xa163, data[0xa163:0xa164])
@@ -151,6 +164,10 @@ def main():
         actual_map = uc.mem_read(base+0x7cb3+12*64+group_x, 1)[0]
         if actual_map != int(fields[group_index+8]):
             raise SystemExit(f"Group map mismatch: {actual_map} / {fields[group_index+8]}, {case}")
+        if args.neighbour and 0x30 <= args.cell <= 0x32:
+            destination = uc.mem_read(base+0x7cb3+12*64+3, 1)[0]
+            if destination != int(fields[group_index+9]):
+                raise SystemExit(f"Redraw destination mismatch: {destination} / {fields[group_index+9]}, {case}")
         if deaths[0]:
             resolved += 1
             two_member += len(items) == 2

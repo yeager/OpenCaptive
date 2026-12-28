@@ -252,6 +252,8 @@ typedef struct {
     bool (*remove_instance)(struct CaptiveDungeonSchedule *, uint16_t, uint16_t,
                             uint16_t, CaptiveGroupRemoval *);
     uint8_t *redraw_map; /* Staged 64x32 map for death redraw validation. */
+    const CaptiveStepRecords *redraw_records; /* Staged 1Bh position bank. */
+    const uint8_t *redraw_tables; /* Live 36-byte GM quadrant and offset tables. */
 } CaptivePlacementPassages;
 /* As above, with the live passage table and 9887 inputs. Passage changes
  * commit with the rest of the pass, or all changes are discarded. */

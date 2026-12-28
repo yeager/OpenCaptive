@@ -3789,6 +3789,19 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(loaded.captive_runtime.map_carved);
     assert(loaded.levels[0].cells[carved_y][carved_x].captive_code == 0x20u);
     assert(loaded.levels[0].cells[carved_y][carved_x].gm_source_type == 0x0024u);
+    /* A redirected 7237 redraw can toggle the marker on another cell. */
+    for (unsigned bit = 0u; bit < 2u; ++bit) {
+        carved->gm_source_type = (uint16_t)(0x0cu + bit);
+        carved->gm_selector = 1u;
+        carved->captive_code = (uint8_t)(0x20u + (bit ^ 1u));
+        carved->type = CELL_FLOOR;
+        assert(save_game(&saved, &creatures, &puzzles, save_path));
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        assert(loaded.levels[0].cells[carved_y][carved_x].captive_code == carved->captive_code);
+        saved.captive_runtime.map_carved = false;
+        assert(!save_game(&saved, &creatures, &puzzles, save_path));
+        saved.captive_runtime.map_carved = true;
+    }
     /* A passage marked by 6E37 must survive a save before it opens. */
     for (unsigned bit = 0u; bit < 2u; ++bit) {
         carved->gm_source_type = (uint16_t)(0x0cu + bit); /* 20h or 21h */

@@ -31,6 +31,8 @@ def main():
                           'return captive_combat_drop_tile_at(0x1b,3,p,&r);}\n'
                           'int destination(uint16_t p,const uint8_t*q,const uint16_t*d,uint16_t*out)'
                           '{return captive_combat_drop_destination(p,q,d,out);}'
+                          'int redraw(uint16_t p,const uint8_t*t,uint16_t*out)'
+                          '{return captive_combat_redraw_destination(p,t,out);}'
                           'int mark(uint8_t c){return captive_combat_drop_marks_tile(c);}\n')
         subprocess.run(["cc", "-shared", "-fPIC", "-I", str(root / "include"),
                         str(source), "-o", str(library)], check=True)
@@ -90,6 +92,23 @@ def main():
             allowed = (cpu.reg_read(UC_X86_REG_CX) & 0xff) == 0
             actual = int.from_bytes(cpu.mem_read(0x35e95, 2), "little")
             assert bool(accepted) == allowed and out.value == actual, (position, accepted, allowed)
+        native.redraw.argtypes = [ctypes.c_uint16, ctypes.POINTER(ctypes.c_uint8),
+                                   ctypes.POINTER(ctypes.c_uint16)]
+        for _ in range(4000):
+            position = (rng.randrange(32) << 8) | rng.randrange(64)
+            table = (ctypes.c_uint8 * 36)()
+            table[:16] = [rng.randrange(8) for _ in range(16)]
+            for offset in range(16, 36, 2):
+                value = rng.randrange(-2, 3) & 65535
+                table[offset], table[offset + 1] = value & 255, value >> 8
+            out = ctypes.c_uint16(position)
+            accepted = native.redraw(position, table, ctypes.byref(out))
+            cpu.mem_write(0x37c8f, bytes(table))
+            cpu.mem_write(0x35e95, struct.pack("<H", position))
+            call(0x71b1, 0x30 + rng.randrange(3))
+            allowed = (cpu.reg_read(UC_X86_REG_CX) & 0xff) == 0
+            actual = int.from_bytes(cpu.mem_read(0x35e95, 2), "little")
+            assert bool(accepted) == allowed and out.value == actual, (position, accepted, allowed, out.value, actual)
         for code in range(256):
             if code & 0x7f in dynamic:
                 assert native.tile(code) == 2, code

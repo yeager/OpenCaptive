@@ -89,14 +89,15 @@ int main(int argc, char **argv) {
         }
         return ferror(stdin) ? 2 : 0;
     }
-    bool neighbour_mode = (argc == 2 || argc == 3) && strcmp(argv[1], "--group-neighbour-death") == 0;
+    bool neighbour_mode = (argc >= 2 && argc <= 4) && strcmp(argv[1], "--group-neighbour-death") == 0;
     unsigned cell_code = 0u;
-    if (neighbour_mode && argc == 3) {
+    if (neighbour_mode && argc >= 3) {
         char *end = NULL;
         unsigned long value = strtoul(argv[2], &end, 0);
         if (!end || *end || value > 127u) return 2;
         cell_code = (unsigned)value;
     }
+    bool step_match = neighbour_mode && argc == 4 && strcmp(argv[3], "match") == 0;
     bool death_mode = neighbour_mode || (argc == 2 && strcmp(argv[1], "--group-death") == 0);
     if (death_mode || (argc == 2 && strcmp(argv[1], "--group-pass") == 0)) {
         uint32_t size;
@@ -123,6 +124,10 @@ int main(int argc, char **argv) {
             uint8_t map[2048] = {0}, dispatch = 0u;
             map[12u*64u+20u] = 0x22u;
             if (neighbour_mode) map[12u*64u+19u] = (uint8_t)(cell_code | (n == 1u ? 0x80u : 0u));
+            uint8_t redraw_tables[36] = {0};
+            redraw_tables[4] = 2u; redraw_tables[5] = 3u; redraw_tables[18] = 16u;
+            if (neighbour_mode && cell_code >= 0x30u && cell_code <= 0x32u)
+                map[12u*64u+3u] = 0xa1u;
             CaptiveCappoPlacementSlots slots;
             if (!captive_cappo_placement_reset(&slots, 0u)) { free(module); return 2; }
             memcpy(slots.slots, (uint8_t[]){20u,12u,0x30u,0u,0u,0u,1u,0u}, 8u);
@@ -139,9 +144,13 @@ int main(int argc, char **argv) {
             CaptiveDeathRewards rewards = {.party = {{0,0,2},{0,0,3},{0,2,4},{0,0,5}}};
             CaptivePlacementParty party = {0x0101u, 0u, {0,1,2,3}, 0u};
             if (neighbour_mode) { party.position = 0x0c13u; party.inactive_mask = 15u; }
+            CaptiveStepRecords steps;
+            captive_step_records_init(&steps);
+            if (step_match) steps.code_1b[2] = (CaptiveStepRecord){0x0c13u, 1u, 0x10u};
             uint16_t selector = (uint16_t)sr, effect = (uint16_t)er;
             CaptivePlacementPassages p = {bank, (uint16_t)depth, (uint8_t)high,
                 groups, 12u + 8u*n, &dispatch, &selector, &effect, &feedback};
+            p.redraw_tables = redraw_tables;
             if (death_mode) {
                 p.groups = schedule.records;
                 p.schedule = &schedule;
@@ -149,7 +158,7 @@ int main(int argc, char **argv) {
                 p.remove_instance = captive_dungeon_schedule_remove_instance;
             }
             bool ok = captive_cappo_placement_expire_pass_with_passages(&slots, 0u, NULL,
-                module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &p);
+                module, size, map, sizeof(map), 3u, &steps, NULL, NULL, &party, &p);
             printf("%u %u %u %u %u %u ", ok, dispatch, selector, effect, feedback.head, feedback.count);
             for (unsigned i = 0; i < feedback.count; ++i)
                 printf("%u %u ", feedback.entries[i].ordinal, feedback.entries[i].damage);
@@ -161,6 +170,7 @@ int main(int argc, char **argv) {
                 unsigned slot = neighbour_mode ? 8u : 16u;
                 for (unsigned i = slot; i < slot + 8u; ++i) printf("%02x", slots.slots[i]);
                 printf(" %u", (unsigned)map[12u*64u+(neighbour_mode ? 19u : 20u)]);
+                printf(" %u", (unsigned)map[12u*64u+3u]);
             } else for (unsigned i = 0; i < 8u + 8u*n; ++i) printf("%02x", groups[i]);
             putchar('\n');
         }

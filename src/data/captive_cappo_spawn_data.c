@@ -1,6 +1,7 @@
 #include "captive_cappo_spawn_data.h"
 #include "captive_spawn_dispatch.h"
 #include "captive_dungeon_schedule.h"
+#include "captive_combat_math.h"
 
 #include <string.h>
 
@@ -707,6 +708,7 @@ static bool placement_group_apply(const uint8_t *module, size_t size,
                     return false;
                 uint16_t position = (uint16_t)(p->groups[header] |
                     ((unsigned)p->groups[header + 1u] << 8u));
+                uint16_t redraw_position = position;
                 if (continuation.redraw_count) {
                     unsigned x = position & 255u, y = position >> 8u;
                     /* 8F03 calls 71A6 at the group position. Apply the
@@ -714,10 +716,22 @@ static bool placement_group_apply(const uint8_t *module, size_t size,
                     if (!p->redraw_map || x >= 64u || y >= 32u) return false;
                     uint8_t *cell = p->redraw_map + y * 64u + x;
                     unsigned code = *cell & 0x7fu;
-                    if (code > 0x13u && !(code >= 0x18u && code <= 0x1au) &&
+                    if (code >= 0x30u && code <= 0x32u) {
+                        if (!p->redraw_tables) return false;
+                        unsigned choice = p->redraw_tables[(y >> 3u) * 4u + (x >> 4u)];
+                        if (choice > 7u) return false;
+                        if (captive_combat_redraw_destination(position, p->redraw_tables,
+                                &redraw_position)) {
+                            cell = p->redraw_map + (redraw_position >> 8u) * 64u + (redraw_position & 255u);
+                            /* 7237 marks the redirected cell. 8F27 restores
+                             * 5E95 to the group before the drawing queue drains. */
+                            if (captive_combat_drop_marks_tile(*cell)) *cell |= 1u;
+                        }
+                    } else if (code > 0x13u && !(code >= 0x18u && code <= 0x1au) &&
+                        !(code == 0x1bu && p->redraw_records && p->redraw_records->valid) &&
                         !placement_expiry_draw_only(*cell) &&
                         !placement_expiry_clear_cell_bit(*cell)) return false;
-                    if (placement_expiry_clear_cell_bit(*cell)) *cell &= 0xfeu;
+                    else if (placement_expiry_clear_cell_bit(*cell)) *cell &= 0xfeu;
                 }
                 if (continuation.remove_group && !continuation.redraw_count) return false;
                 CaptiveCappoSpawnPlacement placement;
@@ -1030,7 +1044,10 @@ bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlot
     uint8_t staged_map[2048];
     memcpy(staged_map, map, sizeof(staged_map));
     CaptivePlacementPassages *staged_context = destination_passages ? &passage_context : NULL;
-    if (staged_context) staged_context->redraw_map = staged_map;
+    if (staged_context) {
+        staged_context->redraw_map = staged_map;
+        staged_context->redraw_records = records ? &staged_records : NULL;
+    }
     for (size_t offset = 0u; offset < sizeof(staged.slots); offset += 8u) {
         if (placement_pending_passage(&staged, offset, module, module_size,
                                       staged_map, party, staged_context)) continue;

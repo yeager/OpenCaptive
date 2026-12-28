@@ -8,6 +8,8 @@
 #include "captive_iris.h"
 #include "captive_landing_event.h"
 #include "captive_dos_map_load.h"
+#include "captive_combat_math.h"
+#include "captive_direction.h"
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -1708,6 +1710,11 @@ static bool valid_gm_source_metadata(const MapCell *cell, bool carving) {
     /* CAPPO 9853 opens this passage by subtracting two. Preserve the
      * authenticated GM inputs while accepting that one live map mutation. */
     return baseline == current ||
+        /* 7237/74A5 can toggle the drawing marker on these cells. */
+        (carving && captive_combat_drop_marks_tile(baseline) &&
+         current == (baseline ^ 1u) &&
+         cell->type == (captive_is_door_code(current) ? CELL_DOOR :
+             captive_gm_output_cell_is_blocked(current) ? CELL_WALL : CELL_FLOOR)) ||
         (carving && current != baseline &&
          current == captive_landing_redraw_cell(baseline) &&
          cell->type == (captive_gm_output_cell_is_blocked(current) ? CELL_WALL : CELL_FLOOR)) ||
