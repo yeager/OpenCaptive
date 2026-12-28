@@ -4242,4 +4242,10 @@ not establish a complete route through those maps.
 The droid inventory panel resolves native component names through the local
 CAPPO catalogue when available. It retains the component type number as a
 fallback when the catalogue cannot be decoded. The rendered panel is covered
-by a synthetic catalogue test. Full original condition display remains open.
+by a synthetic catalogue test. The selected inventory header also shows normalized component condition.
+The full original panel presentation remains open.
+
+The local flow check additionally requires live setup, interior and return
+walks with per-step saves for routes 140 and 88 at seed zero. A static terrain
+result alone does not establish their reachability. Sealed interior recovery
+checks now fail the route check if the pause exit fails.

@@ -1,6 +1,7 @@
 #include "droid_ui.h"
 #include "captive_components.h"
 #include "captive_shop.h"
+#include "captive_combat_math.h"
 #include "captive_data.h"
 #include "i18n.h"
 #include "xp_level.h"
@@ -349,7 +350,16 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
     }
 
     // Inventory section (right side)
-    draw_txt(pixels, width, height, px + pw/2 + 8, py + 28, _("INVENTORY"), 0xFF88FF88);
+    unsigned condition;
+    if (gs->game_type == GAME_CAPTIVE && d->captive_components_valid &&
+        ui->ui_mode == DROID_UI_INVENTORY && ui->cursor >= 0 && ui->cursor < 10 &&
+        !d->items[ui->cursor] &&
+        captive_combat_condition_percent(d->captive_components[ui->cursor], &condition)) {
+        snprintf(buf, sizeof(buf), "%s %u%%", _("INVENTORY"), condition);
+        draw_txt(pixels, width, height, px + pw/2 + 8, py + 28, buf, 0xFF88FF88);
+    } else {
+        draw_txt(pixels, width, height, px + pw/2 + 8, py + 28, _("INVENTORY"), 0xFF88FF88);
+    }
 
     for (int i = 0; i < 10; i++) {
         int iy = py + 38 + i * 10;

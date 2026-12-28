@@ -4,6 +4,16 @@
 #include <stdlib.h>
 
 int main(void) {
+    uint8_t condition_raw[4] = {0u, 11u, 0u, 0xffu};
+    unsigned percent = 0u;
+    assert(captive_combat_condition_percent(condition_raw, &percent) && percent == 100u);
+    condition_raw[3] = 0x20u;
+    assert(captive_combat_condition_percent(condition_raw, &percent) && percent == 51u);
+    condition_raw[1] = 1u;
+    condition_raw[3] = 0x80u;
+    assert(captive_combat_condition_percent(condition_raw, &percent) && percent == 50u);
+    condition_raw[1] = 0u;
+    assert(!captive_combat_condition_percent(condition_raw, &percent));
     uint8_t energy_raw[4] = {0u, 11u, 0x1fu, 0xffu};
     uint32_t current, maximum;
     assert(captive_combat_decode_energy(energy_raw, 40u, &current, &maximum));

@@ -9744,6 +9744,7 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
         }
         printf("Native point %u sealed interior pause recovery: %s\n",
                gs->captive_route_index, recovered ? "verified" : "failed");
+        ok = recovered;
     }
     if (ok && check_interior &&
         walk->party_y == 0 && walk->party_x == walk->captive_return_target &&

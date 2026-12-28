@@ -260,6 +260,25 @@ def main():
                           OPEN_CAPTIVE_VERIFY_INTERIOR_WALK="1", OPEN_CAPTIVE_VERIFY_RETURN_WALK="1",
                           OPEN_CAPTIVE_VERIFY_PLACEMENT_RECOVERY="1",
                           OPEN_CAPTIVE_RETURN_WAIT_TICKS="4096")
+        # These alternate maps have misleading static connectivity results.
+        # Require the live setup, interior and return, including saved steps.
+        for route in (140, 88):
+            walked_env = dict(sealed_env, OPEN_CAPTIVE_VERIFY_EVERY_STEP_SAVE="1")
+            try:
+                result = subprocess.run([str(executable), "--data", str(data),
+                    "--captive-route-index-check", str(route), "--captive-audit-seed", "0"],
+                    env=walked_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    text=True, timeout=args.timeout + 30, check=False)
+                verified = result.returncode == 0 and all(message in result.stdout for message in (
+                    f"Native point {route} live setup walk verified",
+                    f"Native point {route} interior walk verified",
+                    f"Native point {route} interior step saves verified",
+                    "Phase-three live return walk verified"))
+            except subprocess.TimeoutExpired:
+                verified = False
+            if not verified:
+                print(f"Native alternate interior and return were not verified for route {route}")
+                return 1
         for route in (68, 108, 136):
             try:
                 result = subprocess.run([str(executable), "--data", str(data),

@@ -149,6 +149,14 @@ class FlowEnvironmentTests(unittest.TestCase):
                     return subprocess.CompletedProcess(command, 0,
                         "Native chained departure save verified\n"
                         "Native setup landing abandonment and chained re-landing verified\n")
+                if route in (140, 88):
+                    self.assertEqual(env["OPEN_CAPTIVE_VERIFY_EVERY_STEP_SAVE"], "1")
+                    self.assertEqual(env["OPEN_CAPTIVE_VERIFY_RETURN_WALK"], "1")
+                    return subprocess.CompletedProcess(command, 0,
+                        f"Native point {route} live setup walk verified\n"
+                        f"Native point {route} interior walk verified\n"
+                        f"Native point {route} interior step saves verified\n"
+                        "Phase-three live return walk verified\n")
                 if route in (68, 108, 136):
                     self.assertEqual(env["OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR"], str(profile))
                     return subprocess.CompletedProcess(command, 0,

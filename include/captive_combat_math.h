@@ -154,6 +154,17 @@ static inline bool captive_combat_slot_cache(const uint8_t raw[4],
     return true;
 }
 
+/* Normalize the condition byte used by 5D46 for the inventory display.
+ * Energy components share the upper bits with other packed flags. */
+static inline bool captive_combat_condition_percent(const uint8_t raw[4], unsigned *percent) {
+    if (!raw || !percent || !raw[1] || raw[1] > 24u) return false;
+    bool packed = raw[1] >= 11u && raw[1] <= 20u;
+    unsigned maximum = packed ? 63u : 255u;
+    unsigned current = raw[3] & maximum;
+    *percent = (current * 100u + maximum / 2u) / maximum;
+    return true;
+}
+
 /* CAPPO 5E43 supplies the word consumed twice by 7F95 on a movement
  * step. The class table and component scales come from the load module. */
 static inline uint16_t captive_combat_movement_profile(const uint8_t raw[4],
