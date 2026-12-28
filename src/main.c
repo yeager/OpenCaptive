@@ -27520,6 +27520,21 @@ int main(int argc, char *argv[]) {
                         captive_show_notice(_("Unable to resume the dungeon. Pause to recover."), 0xFFFFFF44);
                     break;
                 }
+                if (combat_native_tick(&creatures, &gs) && creatures.attack_occurred) {
+                    int target = creatures.last_attack_target;
+                    char message[64];
+                    snprintf(message, sizeof(message), _("Droid %d hit for %d!"),
+                             target + 1, creatures.last_attack_damage);
+                    msg_push(message, 0xFFFF4444);
+                    damage_flash_ttl = 8;
+                    sfx_play(&sfx, SFX_HIT);
+                    if (target >= 0 && target < 4 && gs.droids[target].hp <= 0) {
+                        snprintf(message, sizeof(message), _("Droid %d destroyed!"), target + 1);
+                        msg_push(message, 0xFFFF0000);
+                        sfx_play(&sfx, SFX_DEATH);
+                    }
+                }
+                if (gs.mode != STATE_GAME && !captive_probe_dungeon_overlay) break;
                 /* Live map updates can seal or reopen a landing without a
                  * party step. Keep the pause recovery option in sync. */
                 if ((gs.tick & 7u) == 0u && game_state_captive_near_landing(&gs)) {

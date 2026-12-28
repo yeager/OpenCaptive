@@ -116,6 +116,9 @@ bool combat_cell_occupied(const CreatureList *cl, int level, int x, int y);
  * by an active creature.  A rejected transition leaves the game state intact. */
 bool combat_change_floor_if_clear(GameState *gs, CreatureList *cl, int direction);
 void combat_tick(CreatureList *cl, GameState *gs);
+/* Advance the compatibility combat simulation on committed native dungeon
+ * ticks. Native group movement remains owned by the dungeon scheduler. */
+bool combat_native_tick(CreatureList *cl, GameState *gs);
 bool combat_droid_attack(GameState *gs, CreatureList *cl, int droid_idx);
 /* Runtime entry point that resolves the equipped weapon whose range can reach
  * the selected target.  The legacy wrapper above remains available for

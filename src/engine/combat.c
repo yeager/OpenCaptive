@@ -896,6 +896,16 @@ void combat_tick(CreatureList *cl, GameState *gs) {
     }
 }
 
+bool combat_native_tick(CreatureList *cl, GameState *gs) {
+    if (!cl || !gs || gs->game_type != GAME_CAPTIVE ||
+        !gs->captive_runtime_active || gs->mode != STATE_GAME || gs->paused ||
+        gs->tick % 10u != 0u) return false;
+    /* The native scheduler owns bound group movement. combat_tick already
+     * excludes those groups from its legacy pursuit path. */
+    combat_tick(cl, gs);
+    return true;
+}
+
 typedef struct {
     uint16_t encoded_damage;
     int damage;

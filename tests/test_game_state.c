@@ -2125,6 +2125,41 @@ static void test_captive_combat_scaled_damage(void) {
     assert(captive_combat_scaled_damage(0xffffu) == 0xfffdu);
 }
 
+static void test_native_combat_runs_on_committed_ticks(void) {
+    GameState gs;
+    CreatureList actors = {0};
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_mission(&gs, 1));
+    gs.captive_runtime_active = 1u;
+    gs.mode = STATE_GAME;
+    gs.paused = false;
+    gs.party_x = 10;
+    gs.party_y = 10;
+    gs.current_level = 0;
+    gs.difficulty = 1;
+    gs.captive_runtime.combat_random = 123u;
+    gs.levels[0].cells[10][10].type = CELL_FLOOR;
+    gs.levels[0].cells[10][11].type = CELL_FLOOR;
+    for (int i = 1; i < 4; ++i) gs.droids[i].hp = 0;
+    actors.num_creatures = 1;
+    actors.creatures[0] = (Creature){ .type = CREATURE_ALIEN1,
+        .hp = 20, .hp_max = 20, .damage_min = 4, .damage_max = 4,
+        .range = 1, .x = 11, .y = 10, .active = true,
+        .captive_group_offset = 1u };
+    int hp = gs.droids[0].hp;
+    gs.tick = 9u;
+    assert(!combat_native_tick(&actors, &gs));
+    assert(gs.droids[0].hp == hp && gs.captive_runtime.combat_random == 123u);
+    gs.tick = 10u;
+    gs.paused = true;
+    assert(!combat_native_tick(&actors, &gs));
+    gs.paused = false;
+    assert(combat_native_tick(&actors, &gs));
+    assert(actors.attack_occurred && gs.droids[0].hp < hp);
+    assert(actors.creatures[0].x == 11 && actors.creatures[0].y == 10);
+    assert(gs.captive_runtime.combat_random != 123u);
+}
+
 static void test_captive_combat_random_is_dungeon_owned(void) {
     GameState *first = calloc(1u, sizeof(*first));
     GameState *second = calloc(1u, sizeof(*second));
@@ -4130,6 +4165,7 @@ static void test_captive_map_route(void) {
 
 int main(void) {
     test_captive_combat_scaled_damage();
+    test_native_combat_runs_on_committed_ticks();
     test_captive_combat_random_is_dungeon_owned();
     test_captive_map_route();
     test_map_route_link_landing();

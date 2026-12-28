@@ -504,6 +504,11 @@ Movement no longer treats unpopulated body slots as damaged legs. The
 legacy slowdown for populated slots remains an approximation until the
 original Captive body records are fully mapped.
 
+Native dungeon actors can attack during committed world ticks. Their movement
+is controlled by the dungeon scheduler. Enemy damage, targeting and the
+ten-tick combat cadence still use the compatibility combat model and require
+comparison with the original runtime.
+
 At first-base entry, each droid carries its DROID CHIP. Open a droid panel with F1–F4 or inventory with I,
 select the chip and then the head socket, and enter a name to commit it.
 You can also drag the chip directly from its inventory row onto HEAD to
