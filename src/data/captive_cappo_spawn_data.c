@@ -648,8 +648,7 @@ static bool placement_matched_party_effect(CaptiveCappoPlacementSlots *slots, si
     return true;
 }
 
-/* Resolve ordinary 8D92 hits. The external 8E21 death continuation and
- * special-mode hits remain deferred. The caller stages the complete pass. */
+/* Resolve 8D92 hits. The caller stages the complete pass. */
 static bool placement_group_apply(const uint8_t *module, size_t size,
     CaptivePlacementPassages *p, size_t header, unsigned length, uint8_t selector) {
     const size_t data = 0x0e3fu * 16u;
@@ -675,22 +674,26 @@ static bool placement_group_apply(const uint8_t *module, size_t size,
     }
     uint8_t flags = p->groups[header + 5u] | 0x14u;
     if (matches) {
-        /* 9306 is cleared by the ordinary placement continuation. The
-         * special 5354 and 92AD paths can force damage and remain deferred. */
+        /* 92AD is set by the separate environmental damage continuation. */
         if (!p->selector_random || !p->effect_random || !p->feedback || matches >= 256u ||
-            (selector & 15u) == 1u || module[data + 0x9306u] ||
-            module[data + 0x9307u] || module[data + 0x92adu]) return false;
+            (selector & 15u) == 1u ||
+            (!p->special_5354 && !p->special_selector_mode &&
+             (module[data + 0x9306u] || module[data + 0x9307u])) ||
+            module[data + 0x92adu]) return false;
         uint16_t selector_rng = *p->selector_random, effect_rng = *p->effect_random;
         uint32_t accumulated = 0u;
         unsigned depth = p->depth > 15u ? 15u : p->depth;
-        unsigned strength = ((depth * 16u + 14u) * (0x81u | p->random_high)) / matches;
+        unsigned strength = (p->special_5354 ? 25u * 16u :
+            (depth * 16u + 14u) * (0x81u | p->random_high)) / matches;
         strength |= 1u;
         /* 8A72 advances 8D8B once per group. Its MUL leaves DX live
          * across 93D9; the sign of the incremented DL gates 8D92. */
         uint32_t product = (uint32_t)selector_rng * 0x5e5u;
         uint16_t dx = (uint16_t)(product >> 16u);
         selector_rng = (uint16_t)(product + 0x29u);
-        if (selector_rng <= 0x58f0u && (flags & 0x10u)) flags |= 8u;
+        if (p->special_5354 || (p->special_selector_mode && *p->special_selector_mode)) {
+            if (selector_rng <= 0x3830u) flags &= (uint8_t)~8u;
+        } else if (selector_rng <= 0x58f0u && (flags & 0x10u)) flags |= 8u;
         for (unsigned i = 0u; i < instances; ++i) {
             if (!selected[i]) continue;
             dx = (uint16_t)((dx & 0xff00u) | ((dx + 1u) & 255u));
@@ -828,6 +831,44 @@ static bool placement_group_lookup(const uint8_t *module, size_t size,
         at += length;
     }
     return false;
+}
+
+int captive_cappo_special_group(const uint8_t *module, size_t size,
+    CaptivePlacementPassages *p, uint16_t position) {
+    const size_t data = 0x0e3fu * 16u;
+    if (!module || size <= data + 0x9c5fu || !p || !p->groups ||
+        p->groups_size < 4u) return -1;
+    uint8_t selector = module[data + 0x9c5fu] & 15u;
+    size_t pointer = data + 0x9c90u + 2u * selector;
+    if (size < pointer + 2u) return -1;
+    unsigned list = module[pointer] | ((unsigned)module[pointer + 1u] << 8u);
+    if (list >= size - data) return -1;
+    unsigned count = module[data + list];
+    if (count > 128u) count = 0u;
+    if (count + 1u > size - data - list - 1u) return -1;
+    bool matched = false;
+    for (size_t at = 0u; at <= p->groups_size - 4u;) {
+        const uint8_t *g = p->groups + at;
+        unsigned length = g[2] | ((unsigned)g[3] << 8u);
+        unsigned pos = g[0] | ((unsigned)g[1] << 8u);
+        if (length & 0x8000u) break;
+        if (length < 16u || (length & 7u) || length > p->groups_size - at) return -1;
+        if (pos == position) {
+            for (unsigned i = 0u; i < length / 8u - 1u; ++i)
+                for (unsigned j = 0u; j <= count; ++j)
+                    if ((g[9u + 8u * i] & 15u) == module[data + list + 1u + j])
+                        matched = true;
+            break;
+        }
+        at += length;
+    }
+    bool previous = p->special_5354;
+    p->special_5354 = true;
+    if (p->special_selector_mode) *p->special_selector_mode = true;
+    size_t header;
+    bool ok = placement_group_lookup(module, size, p, position, selector, &header);
+    p->special_5354 = previous;
+    return ok ? (matched ? 1 : 0) : -1;
 }
 
 /* 98E8 selects a neighbour by byte subtraction, testing X first.
@@ -1004,6 +1045,7 @@ bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlot
     uint8_t *destination_groups = NULL, *destination_dispatch = NULL;
     uint16_t staged_selector = 0u, staged_effect = 0u;
     uint16_t *destination_selector = NULL, *destination_effect = NULL;
+    bool staged_special = false, *destination_special = NULL;
     CaptiveGroupFeedback staged_feedback = {0}, *destination_feedback = NULL;
     CaptiveDungeonSchedule staged_schedule, *destination_schedule = NULL;
     CaptiveDeathRewards staged_rewards = {0}, *destination_rewards = NULL;
@@ -1011,6 +1053,9 @@ bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlot
     if (passages && passages->records) {
         memcpy(staged_passages, passages->records, sizeof(staged_passages));
         passage_context = *passages;
+        destination_special = passages->special_selector_mode;
+        if (destination_special) staged_special = *destination_special;
+        passage_context.special_selector_mode = destination_special ? &staged_special : NULL;
         passage_context.records = staged_passages;
         destination_selector = passages->selector_random;
         destination_effect = passages->effect_random;
@@ -1085,7 +1130,10 @@ bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlot
                 party->position != UINT16_MAX &&
                 party->position == (uint16_t)(((unsigned)staged.slots[offset + 1u] << 8u) |
                                               staged.slots[offset]) &&
-                placement_matched_party_effect(&staged, offset, module, module_size, party)) continue;
+                placement_matched_party_effect(&staged, offset, module, module_size, party)) {
+                if (destination_special) staged_special = false;
+                continue;
+            }
             if (reason) *reason = local_reason;
             if (deferred_offset) *deferred_offset = offset;
             if (snapshot) {
@@ -1115,6 +1163,7 @@ bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlot
     if (destination_rewards) *destination_rewards = staged_rewards;
     if (destination_selector) *destination_selector = staged_selector;
     if (destination_effect) *destination_effect = staged_effect;
+    if (destination_special) *destination_special = staged_special;
     if (destination_feedback) *destination_feedback = staged_feedback;
     memcpy(map, staged_map, sizeof(staged_map));
     if (records) *records = staged_records;

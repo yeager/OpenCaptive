@@ -69,6 +69,7 @@ bool captive_dungeon_runtime_cold_start(CaptiveDungeonRuntime *r,
     r->route_aux = module_word(module, 0x92e2u);
     r->navigation_dirty = module[0x0E3Fu * 16u + 0x9297u];
     r->placement_gate = module[0x0E3Fu * 16u + 0x92c4u] != 0u;
+    r->special_selector_mode = module_word(module, 0x9306u) != 0u;
     return true;
 }
 
@@ -82,6 +83,7 @@ bool captive_dungeon_runtime_enter_level(CaptiveDungeonRuntime *r,
         !captive_dungeon_runtime_init(&next, generated, r->schedule.clock,
             &slots, r->selector_random, r->dispatch_state)) return false;
     next.special_counter = r->special_counter;
+    next.special_selector_mode = r->special_selector_mode;
     next.combat_random = r->combat_random;
     next.effect_random = r->effect_random;
     next.schedule.death_count = r->schedule.death_count;
@@ -204,7 +206,7 @@ enum { RUNTIME_OLD_HEADER = 262, RUNTIME_V3_HEADER = 265,
        RUNTIME_V10_HEADER = 373, RUNTIME_V11_HEADER = 501,
        RUNTIME_V13_HEADER = 502, RUNTIME_V14_HEADER = 522,
        RUNTIME_V16_HEADER = 524, RUNTIME_V17_HEADER = 526,
-       RUNTIME_HEADER = 578, RUNTIME_VERSION = 18 };
+       RUNTIME_HEADER = 578, RUNTIME_VERSION = 19 };
 
 size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     uint8_t *output, size_t capacity) {
@@ -269,7 +271,7 @@ size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     output[526] = (uint8_t)r->group_feedback.head;
     output[527] = (uint8_t)(r->group_feedback.head >> 8u);
     output[528] = (uint8_t)r->group_feedback.count;
-    output[529] = 0u;
+    output[529] = r->special_selector_mode ? 1u : 0u;
     for (unsigned i = 0u; i < 8u; ++i) {
         const CaptiveGroupFeedbackEntry *e = &r->group_feedback.entries[i];
         uint8_t *p = output + 530u + 6u * i;
@@ -299,7 +301,9 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     CaptiveDungeonRuntime candidate = {0};
     if (input[0] >= 18u) {
         candidate.group_feedback.head = runtime_word(input + 526u);
-        candidate.group_feedback.count = runtime_word(input + 528u);
+        candidate.group_feedback.count = input[528u];
+        if (input[0] < 19u ? input[529u] != 0u : input[529u] > 1u) return false;
+        candidate.special_selector_mode = input[0] >= 19u && input[529u] != 0u;
         if (candidate.group_feedback.count > 8u) return false;
         for (unsigned i = 0u; i < 8u; ++i) {
             const uint8_t *p = input + 530u + 6u * i;

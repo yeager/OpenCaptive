@@ -369,6 +369,55 @@ bool captive_dungeon_sync_group_motion(CreatureList *actors, const CaptiveDungeo
     return true;
 }
 
+static void captive_bridge_commit_map(GameState *gs, const CaptiveDungeonBridge *bridge) {
+    for (int y = 0; y < MAP_HEIGHT; ++y)
+        for (int x = 0; x < MAP_WIDTH; ++x) {
+            MapCell *cell = &gs->levels[0].cells[y][x];
+            uint8_t live = bridge->map[(size_t)y * MAP_WIDTH + x];
+            /* 74A5 clears bit zero for these redraw families. Preserve
+             * occupancy and synchronize the terrain used by collision/save. */
+            unsigned family = cell->captive_code & 0x7eu;
+            bool redraw_bit = family == 0x1eu || family == 0x20u ||
+                family == 0x24u || family == 0x26u || family == 0x28u ||
+                family == 0x34u || family == 0x36u || family == 0x60u;
+            if (redraw_bit && (cell->captive_code & 1u) &&
+                (live & 0x7fu) == ((cell->captive_code & 0x7fu) & 0x7eu)) {
+                cell->captive_code &= 0xfeu;
+                cell->type = captive_is_door_code(live) ? CELL_DOOR :
+                    captive_gm_output_cell_is_blocked(live & 0x7fu) ? CELL_WALL : CELL_FLOOR;
+                gs->captive_runtime.map_carved = true;
+            } else if ((cell->captive_code & 0x7Eu) == 0x20u &&
+                       (live & 0x7Eu) == 0x20u &&
+                       ((cell->captive_code ^ live) & 1u)) {
+                cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) | (live & 0x7Fu));
+                gs->captive_runtime.map_carved = true;
+            } else if (captive_combat_drop_marks_tile(cell->captive_code) &&
+                       !(cell->captive_code & 1u) &&
+                       (live & 0x7fu) == ((cell->captive_code & 0x7fu) | 1u)) {
+                cell->captive_code |= 1u;
+                gs->captive_runtime.map_carved = true;
+            } else if ((cell->captive_code & 0x7Eu) == 0x22u &&
+                       (live & 0x7Eu) == 0x20u) {
+                cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) |
+                                               (live & 0x7Fu));
+                /* Keep the native collision and rendering type in sync with
+                 * the newly opened raw passage. Preserve cell metadata. */
+                cell->type = CELL_FLOOR;
+                gs->captive_runtime.map_carved = true;
+            } else if (((cell->captive_code & 0x7Fu) == 0x40u ||
+                        (cell->captive_code & 0x7Fu) == 0x48u ||
+                        (cell->captive_code & 0x7Fu) == 0x47u ||
+                        (cell->captive_code & 0x7Fu) == 0x4Fu) &&
+                       (live & 0x7Fu) == ((cell->captive_code & 0x7Fu) | 0x10u)) {
+                cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) | (live & 0x7Fu));
+                cell->type = captive_is_door_code(live) ? CELL_DOOR :
+                    captive_gm_output_cell_is_blocked(live & 0x7fu) ? CELL_WALL : CELL_FLOOR;
+                gs->captive_runtime.map_carved = true;
+            }
+            cell->flags = (uint8_t)((cell->flags & 0x7Fu) | (live & 0x80u));
+        }
+}
+
 static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
     CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
     uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors,
@@ -433,6 +482,7 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
             captive_dungeon_schedule_remove_instance
         };
         passages.redraw_tables = bridge->work.b;
+        passages.special_selector_mode = &gs->captive_runtime.special_selector_mode;
         if (!captive_cappo_placement_expire_pass_with_passages(&gs->captive_runtime.slots,
                 gs->captive_runtime.placement_gate, &offset, module, module_size,
                 bridge->map, sizeof(bridge->map),
@@ -546,52 +596,7 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
             break;
         }
     }
-    for (int y = 0; y < MAP_HEIGHT; ++y)
-        for (int x = 0; x < MAP_WIDTH; ++x) {
-            MapCell *cell = &gs->levels[0].cells[y][x];
-            uint8_t live = bridge->map[(size_t)y * MAP_WIDTH + x];
-            /* 74A5 clears bit zero for these redraw families. Preserve
-             * occupancy and synchronize the terrain used by collision/save. */
-            unsigned family = cell->captive_code & 0x7eu;
-            bool redraw_bit = family == 0x1eu || family == 0x20u ||
-                family == 0x24u || family == 0x26u || family == 0x28u ||
-                family == 0x34u || family == 0x36u || family == 0x60u;
-            if (redraw_bit && (cell->captive_code & 1u) &&
-                (live & 0x7fu) == ((cell->captive_code & 0x7fu) & 0x7eu)) {
-                cell->captive_code &= 0xfeu;
-                cell->type = captive_is_door_code(live) ? CELL_DOOR :
-                    captive_gm_output_cell_is_blocked(live & 0x7fu) ? CELL_WALL : CELL_FLOOR;
-                gs->captive_runtime.map_carved = true;
-            } else if ((cell->captive_code & 0x7Eu) == 0x20u &&
-                       (live & 0x7Eu) == 0x20u &&
-                       ((cell->captive_code ^ live) & 1u)) {
-                cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) | (live & 0x7Fu));
-                gs->captive_runtime.map_carved = true;
-            } else if (captive_combat_drop_marks_tile(cell->captive_code) &&
-                       !(cell->captive_code & 1u) &&
-                       (live & 0x7fu) == ((cell->captive_code & 0x7fu) | 1u)) {
-                cell->captive_code |= 1u;
-                gs->captive_runtime.map_carved = true;
-            } else if ((cell->captive_code & 0x7Eu) == 0x22u &&
-                       (live & 0x7Eu) == 0x20u) {
-                cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) |
-                                               (live & 0x7Fu));
-                /* Keep the native collision and rendering type in sync with
-                 * the newly opened raw passage. Preserve cell metadata. */
-                cell->type = CELL_FLOOR;
-                gs->captive_runtime.map_carved = true;
-            } else if (((cell->captive_code & 0x7Fu) == 0x40u ||
-                        (cell->captive_code & 0x7Fu) == 0x48u ||
-                        (cell->captive_code & 0x7Fu) == 0x47u ||
-                        (cell->captive_code & 0x7Fu) == 0x4Fu) &&
-                       (live & 0x7Fu) == ((cell->captive_code & 0x7Fu) | 0x10u)) {
-                cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) | (live & 0x7Fu));
-                cell->type = captive_is_door_code(live) ? CELL_DOOR :
-                    captive_gm_output_cell_is_blocked(live & 0x7fu) ? CELL_WALL : CELL_FLOOR;
-                gs->captive_runtime.map_carved = true;
-            }
-            cell->flags = (uint8_t)((cell->flags & 0x7Fu) | (live & 0x80u));
-        }
+    captive_bridge_commit_map(gs, bridge);
     if (actors) *actors = staged;
     for (unsigned i = 0u; i < 4u; ++i) gs->droids[i].xp = rewards.party[i].xp;
     gs->captive_step_records = staged_records;
@@ -617,6 +622,65 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_scan(GameState *gs,
         module_size, source_high, step, NULL);
 }
 
+/* Stage the 5277/5354 effect together with its step record. */
+static bool captive_bridge_step_special(GameState *gs, CaptiveDungeonBridge *bridge,
+    const uint8_t *module, size_t size, unsigned index, CreatureList *actors) {
+    CaptiveStepRecord *live = &gs->captive_step_records.code_50[index];
+    uint16_t position = live->position;
+    if (!module || position == UINT16_MAX ||
+        position == (uint16_t)((gs->party_y << 8) | gs->party_x)) return false;
+    CaptiveDungeonRuntime staged = gs->captive_runtime;
+    CreatureList staged_actors;
+    if (actors) staged_actors = *actors;
+    CaptiveDeathRewards rewards = {.kills = staged.schedule.death_count,
+                                   .return_result = staged.return_result};
+    for (unsigned i = 0u; i < 4u; ++i) {
+        const Droid *d = &gs->droids[i];
+        bool active = d->hp_max > 0 ? d->hp > 0 : d->chip_installed;
+        rewards.party[i] = (CaptiveDeathPartySlot){d->xp, active ? 0u : 2u,
+                                                   d->character_values[2]};
+    }
+    CaptivePlacementPassages p = {
+        staged.passages, gs->captive_gm_ax,
+        (uint8_t)(staged.schedule.clock.random_word >> 8u),
+        staged.schedule.records, staged.schedule.size, &staged.dispatch_state,
+        &staged.selector_random, &staged.effect_random, &staged.group_feedback,
+        &staged.schedule, &rewards, &staged.slots, captive_dungeon_schedule_remove_instance,
+        bridge->map, &gs->captive_step_records, bridge->work.b
+    };
+    p.special_selector_mode = &staged.special_selector_mode;
+    uint8_t original_map[MAP_WIDTH * MAP_HEIGHT];
+    memcpy(original_map, bridge->map, sizeof(original_map));
+    int result = captive_cappo_special_group(module, size, &p, position);
+    if (result < 0 || (actors && !combat_rebind_captive_actors(
+            &staged_actors, &gs->captive_runtime.schedule, &staged.schedule))) {
+        memcpy(bridge->map, original_map, sizeof(original_map));
+        return false;
+    }
+    if (actors) for (int i = 0; i < staged_actors.num_creatures; ++i) {
+        Creature *actor = &staged_actors.creatures[i];
+        uint8_t species;
+        uint16_t hp;
+        if (actor->active && actor->captive_group_offset &&
+            captive_dungeon_schedule_instance_stats(&staged.schedule, actor->captive_group_offset,
+                actor->captive_group_instance, &species, &hp) &&
+            species == (unsigned)actor->type && hp < actor->hp) actor->hp = (int16_t)hp;
+    }
+    staged.return_result = rewards.return_result;
+    staged.return_position = position;
+    gs->captive_runtime = staged;
+    live->flags &= 0xfdu;
+    live->state = 0u;
+    if (result) {
+        ++live->state;
+        live->flags = (uint8_t)((live->flags ^ 0x10u) | 0x20u);
+    }
+    captive_bridge_commit_map(gs, bridge);
+    if (actors) *actors = staged_actors;
+    for (unsigned i = 0u; i < 4u; ++i) gs->droids[i].xp = rewards.party[i].xp;
+    return true;
+}
+
 CaptiveDungeonBridgeResult game_state_captive_runtime_advance_tick(GameState *gs,
     CaptiveDungeonBridge *bridge, const uint8_t *module, size_t module_size,
     uint8_t source_high, CaptiveDungeonRuntimeStep *step, CreatureList *actors) {
@@ -640,6 +704,10 @@ CaptiveDungeonBridgeResult game_state_captive_runtime_advance_tick(GameState *gs
                 !(record->flags & 0x10u)) {
                 MapCell *cell = &gs->levels[0].cells[y][x];
                 uint8_t raw = (uint8_t)((cell->captive_code & 0x7Fu) | (cell->flags & 0x80u));
+                if (record->state == 1u && (raw & 0x80u)) {
+                    (void)captive_bridge_step_special(gs, bridge, module, module_size, i, actors);
+                    continue;
+                }
                 uint8_t before = raw;
                 uint16_t position = record->position;
                 bool advanced = captive_step_record_50_countdown(record, &raw);

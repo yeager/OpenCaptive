@@ -4143,3 +4143,12 @@ The 8D92 arithmetic also supports the 92AD forced-damage branch and the
 9315 forced-hit condition. The local hit verifier exercises both flags
 against CAPPO. The callers that establish and clear these flags still need
 to be connected to the native placement and environmental effects.
+
+The 5277 marked-cell countdown now invokes the 5354 group effect with
+its fixed strength and selector rules. The 9306 selector mode survives
+level transitions and save/load in runtime version 19. Group effects
+are staged with actor, reward, map and placement updates. The local
+`verify_captive_group_death.py --special-5354` comparison exercises
+512 cases, with `--special-no-match` covering unmatched selectors.
+The branch where the party occupies the marked cell and nested passage
+redraws remain unresolved.

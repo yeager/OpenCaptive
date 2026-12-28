@@ -151,6 +151,23 @@ static void test_placement_group_death(void) {
     CaptivePlacementPassages passages = {bank, 0u, 255u, schedule.records, schedule.size,
         &dispatch, &selector, &effect, &feedback, &schedule, &rewards, NULL,
         captive_dungeon_schedule_remove_instance};
+    {
+        CaptiveDungeonSchedule ss = schedule;
+        CaptiveCappoPlacementSlots ring = slots;
+        CaptiveDeathRewards rr = rewards;
+        CaptiveGroupFeedback ff = feedback;
+        uint8_t mm[2048] = {0}, dd = 0u;
+        uint16_t sr = selector, er = effect;
+        bool special = false;
+        CaptivePlacementPassages pp = {bank, 0u, 255u, ss.records, ss.size,
+            &dd, &sr, &er, &ff, &ss, &rr, &ring, captive_dungeon_schedule_remove_instance};
+        pp.redraw_map = mm;
+        pp.special_selector_mode = &special;
+        module[data + 0x9c5fu] = 4u;
+        assert(captive_cappo_special_group(module, 0x20000u, &pp, 0x0c14u) == 1);
+        assert(special && dd == 0x80u);
+        module[data + 0x9c5fu] = 0u;
+    }
     assert(captive_cappo_placement_expire_pass_with_passages(&slots, 0u, NULL, module,
         0x20000u, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
     assert(schedule.size == 28u && schedule.compacted && schedule.death_count == 1u);
@@ -649,6 +666,24 @@ static void test_game_state_bridge(void) {
     assert(gs->captive_step_records.code_1b[0].state == 2u &&
            gs->captive_step_records.code_1b[0].flags == 0x10u &&
            gs->captive_runtime.return_position == 0x1021u);
+    {
+        /* A marked 50h countdown invokes 5354 even without a group. */
+        captive_step_records_init(&gs->captive_step_records);
+        gs->captive_step_records.code_50[0] = (CaptiveStepRecord){0x1f3fu, 1u, 0u};
+        gs->levels[0].cells[31][63].flags |= 0x80u;
+        gs->captive_runtime.special_selector_mode = false;
+        CaptiveDungeonRuntimeStep step;
+        assert(game_state_captive_runtime_advance_tick(gs, bridge, module, 0x19000u,
+            0u, &step, NULL) == CAPTIVE_BRIDGE_DONE);
+        assert(gs->captive_step_records.code_50[0].state == 0u);
+        assert(gs->captive_runtime.special_selector_mode);
+        uint8_t snapshot[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
+        size_t bytes = captive_dungeon_runtime_encode(&gs->captive_runtime, snapshot, sizeof(snapshot));
+        CaptiveDungeonRuntime restored;
+        assert(bytes && snapshot[0] == 19u &&
+            captive_dungeon_runtime_decode(&restored, snapshot, bytes, work));
+        assert(restored.special_selector_mode);
+    }
     free(module); free(work); free(bridge); free(gs);
 }
 

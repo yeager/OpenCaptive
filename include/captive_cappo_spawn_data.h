@@ -257,7 +257,13 @@ typedef struct {
     uint8_t *redraw_map; /* Staged 64x32 map for death redraw validation. */
     const CaptiveStepRecords *redraw_records; /* Staged 1Bh position bank. */
     const uint8_t *redraw_tables; /* Live 36-byte GM quadrant and offset tables. */
+    bool special_5354; /* 5354 supplies 1019h and sets the 9306 word. */
+    bool *special_selector_mode; /* Live 9306 word, staged with the pass. */
 } CaptivePlacementPassages;
+/* Execute the 5354 group effect. The caller stages all mutable inputs.
+ * Returns -1 for an unresolved effect, 0 for no match, and 1 for a match. */
+int captive_cappo_special_group(const uint8_t *module, size_t size,
+    CaptivePlacementPassages *passages, uint16_t position);
 /* As above, with the live passage table and 9887 inputs. Passage changes
  * commit with the rest of the pass, or all changes are discarded. */
 bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlots *slots,

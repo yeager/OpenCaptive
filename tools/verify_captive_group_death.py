@@ -23,6 +23,8 @@ def main():
     parser.add_argument("--cases", type=int, default=512)
     parser.add_argument("--all-states", action="store_true", help="Sample all six-bit instance states")
     parser.add_argument("--step-match", action="store_true", help="Match the neighbouring 1Bh step record")
+    parser.add_argument("--special-5354", action="store_true", help="Exercise the 5354 strength and selector mode")
+    parser.add_argument("--special-no-match", action="store_true", help="Exercise a 5354 group without a matching selector")
     args = parser.parse_args()
     if args.cell and not args.neighbour:
         parser.error("--cell requires --neighbour")
@@ -30,6 +32,10 @@ def main():
         parser.error("--step-match requires --neighbour --cell 0x1b")
     if args.full and args.neighbour:
         parser.error("--full requires the source group")
+    if args.special_5354 and (args.full or args.neighbour):
+        parser.error("--special-5354 requires the direct source group")
+    if args.special_no_match and not args.special_5354:
+        parser.error("--special-no-match requires --special-5354")
     if not 0 <= args.cell <= 127 or args.cases < 1:
         parser.error("Invalid cell or case count")
     exe = read_dos_executable(args.cappo, "CAPPO.EXE")
@@ -45,7 +51,8 @@ def main():
     states = tuple(range(64)) if args.all_states else (6, 8, 0, 3)
     for _ in range(args.cases):
         depth, high, sr, er = rng.randrange(16), rng.randrange(256), rng.randrange(65536), rng.randrange(65536)
-        items = [(rng.choice(states), rng.choice(sorted(candidates)), 1, rng.randrange(128))]
+        items = [(rng.choice(states), rng.choice(absent if args.special_no_match else sorted(candidates)),
+                  1, rng.randrange(128))]
         items += [(rng.choice(states), rng.choice(absent), 30000, 0)
                   for _ in range(0 if args.last else rng.choice((1, 2)))]
         rng.shuffle(items)
@@ -53,7 +60,8 @@ def main():
     lines = [" ".join(map(str, (d, h, s, e, len(items), *(v for item in items for v in item))))
              for d, h, s, e, items in cases]
     payload = struct.pack("<I", len(image)) + image + ("\n".join(lines) + "\n").encode()
-    mode = "--group-neighbour-death" if args.neighbour else "--group-death"
+    mode = "--group-neighbour-death" if args.neighbour else (
+        "--group-special-death" if args.special_5354 else "--group-death")
     command = [str(args.fingerprint), mode] + ([str(args.cell)] if args.neighbour else [])
     if args.step_match:
         command.append("match")
@@ -109,6 +117,8 @@ def main():
         put(0x5e80, b"\x01"); put(0x5e82, b"\x01")
         for offset in (0x8d7b, 0x9306, 0x92ad, 0x8daf, 0x8dad, 0x92f6):
             put(offset, b"\0\0")
+        if args.special_5354:
+            put(0x9306, b"\xff\xff")
         put(0x9316, bytes(4))
         put(0x8d79, struct.pack("<H", depth))
         put(0x9309, bytes([high]))
@@ -121,7 +131,9 @@ def main():
         put(0x5d13, b"\0")
         put(0x8d8b, struct.pack("<H", sr)); put(0x5e91, struct.pack("<H", er))
         put(0xb000, struct.pack("<HBBBBBB", 0x0c00 | group_x, 0, 0, 0,
-                                5 if args.neighbour else 4, depth*16+14, 0x81 | high))
+                                5 if args.neighbour else 4,
+                                25 if args.special_5354 else depth*16+14,
+                                16 if args.special_5354 else 0x81 | high))
         for reg, value in ((UC_X86_REG_CS, 0), (UC_X86_REG_DS, 0xe3f),
                            (UC_X86_REG_DI, 0x7cb3+12*64+group_x if args.full else 0xb000),
                            (UC_X86_REG_SS, 0x7000),
@@ -177,7 +189,7 @@ def main():
             actual_slot[6] -= 1
             if actual_slot != bytes.fromhex(fields[group_index+7]):
                 raise SystemExit(f"Death placement mismatch: {actual_slot.hex()} / {fields[group_index+7]}")
-    assert resolved > 0
+    assert resolved > 0 or args.special_no_match
     print(f"CAPPO placement deaths verified: {resolved} ({two_member} in two-member groups); "
           f"{deferred} redraw cases deferred, {len(cases)} total cases")
 

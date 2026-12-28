@@ -30,6 +30,7 @@ typedef struct {
     uint16_t route_aux;      /* CAPPO 92E2 */
     uint8_t navigation_dirty;
     bool placement_gate; /* CAPPO DS:92C4, nonzero skips the placement pass. */
+    bool special_selector_mode; /* CAPPO DS:9306 */
     uint8_t dispatch_state;
     CaptiveNavigationReturnClock return_clock;
     uint16_t return_position;

@@ -98,7 +98,9 @@ int main(int argc, char **argv) {
         cell_code = (unsigned)value;
     }
     bool step_match = neighbour_mode && argc == 4 && strcmp(argv[3], "match") == 0;
-    bool death_mode = neighbour_mode || (argc == 2 && strcmp(argv[1], "--group-death") == 0);
+    bool special_5354 = argc == 2 && strcmp(argv[1], "--group-special-death") == 0;
+    bool death_mode = neighbour_mode || special_5354 ||
+        (argc == 2 && strcmp(argv[1], "--group-death") == 0);
     if (death_mode || (argc == 2 && strcmp(argv[1], "--group-pass") == 0)) {
         uint32_t size;
         if (fread(&size, sizeof(size), 1u, stdin) != 1u || size > 2u * 1024u * 1024u) return 2;
@@ -151,6 +153,7 @@ int main(int argc, char **argv) {
             CaptivePlacementPassages p = {bank, (uint16_t)depth, (uint8_t)high,
                 groups, 12u + 8u*n, &dispatch, &selector, &effect, &feedback};
             p.redraw_tables = redraw_tables;
+            p.special_5354 = special_5354;
             if (death_mode) {
                 p.groups = schedule.records;
                 p.schedule = &schedule;
