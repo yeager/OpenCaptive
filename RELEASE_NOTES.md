@@ -1,5 +1,26 @@
 # OpenCaptive Release Notes
 
+## v1.1.297 (2026-12-28)
+
+### Added
+
+- Add local checks for native passage interaction and landing records.
+
+### Changed
+
+- Preserve active passage animations when commands are repeated.
+- Guide players toward validated passages and reachable exploration frontiers.
+- Improve native inventory component handling and combat state persistence.
+
+### Removed
+
+- No features removed.
+
+### Known limitations
+
+- Natural return and full campaign parity remain unverified on some generated routes.
+- Original game media is excluded from release packages.
+
 ## v1.1.296 (2026-12-27)
 
 ### Added
