@@ -94,6 +94,75 @@ def main():
     if not checked:
         raise SystemExit("No applicable selector lists")
     print(f"CAPPO empty-group effects verified: {checked}")
+    # Exercise 8A57 with matching instances whose 8D92 checks all return
+    # before changing the instances. Compare both RNG streams and flags.
+    selector = 4
+    offset = struct.unpack_from("<H", data, 0x9c90 + 2 * selector)[0]
+    count = data[offset]
+    allowed = set(data[offset + 1:offset + 2 + (count if count <= 128 else 0)])
+    candidates = sorted(allowed & set(range(16)))
+    if not candidates:
+        raise SystemExit("No matching selector candidates")
+    checked = 0
+    for _ in range(5000):
+        n = rng.randrange(1, 4)
+        depth, high = rng.randrange(16), rng.randrange(256)
+        strength = ((depth * 16 + 14) * (0x81 | high)) // n | 1
+        selector_rng, effect_rng = rng.randrange(65536), rng.randrange(65536)
+        original_selector, original_effect = selector_rng, effect_rng
+        flags = rng.randrange(256)
+        original_flags = flags
+        flags |= 0x14
+        product = selector_rng * 0x5e5
+        dx = product >> 16
+        selector_rng = (product + 0x29) & 65535
+        if selector_rng <= 0x58f0 and flags & 0x10:
+            flags |= 8
+        safe = True
+        for _ in range(n):
+            dx = (dx & 0xff00) | ((dx + 1) & 255)
+            if dx & 0x80:
+                continue
+            effect_rng = (effect_rng * 0x5e5 + 0x29) & 65535
+            if effect_rng * strength >> 16 > strength >> 3:
+                safe = False
+            dx = strength >> 3
+        if not safe:
+            continue
+        uc = Uc(UC_ARCH_X86, UC_MODE_16)
+        uc.mem_map(0, 0x100000)
+        uc.mem_write(0, image)
+        position = 0x0c14
+        header = bytes([20, 12, 8 + n * 8, 0, 0, original_flags, 0, 0])
+        instances = b"".join(bytes([0, rng.choice(candidates), 255, 255, 0, 0, 0, 0])
+                             for _ in range(n))
+        uc.mem_write(base + 0x6a4f, header + instances + bytes.fromhex("82888188"))
+        uc.mem_write(base + 0x5e80, bytes([1]))
+        uc.mem_write(base + 0x5e82, bytes([1]))
+        uc.mem_write(base + 0x9306, b"\x00\x00")
+        uc.mem_write(base + 0x92ad, b"\x00")
+        uc.mem_write(base + 0x8d8b, struct.pack("<H", original_selector))
+        uc.mem_write(base + 0x5e91, struct.pack("<H", original_effect))
+        uc.mem_write(base + 0xb000, struct.pack("<HBBBBBB", position, 0, 0, 0,
+                                                selector, depth * 16 + 14, 0x81 | high))
+        uc.reg_write(UC_X86_REG_CS, 0)
+        uc.reg_write(UC_X86_REG_DS, 0xe3f)
+        uc.reg_write(UC_X86_REG_DI, 0xb000)
+        uc.reg_write(UC_X86_REG_SS, 0x7000)
+        uc.reg_write(UC_X86_REG_SP, 0xfffc)
+        uc.mem_write(0x7fffc, b"\x00\x01")
+        uc.emu_start(0x8933, 0x100, count=10000)
+        assert uc.reg_read(UC_X86_REG_AX) == 0
+        assert uc.mem_read(base + 0x6a54, 1)[0] == flags
+        assert uc.mem_read(base + 0x6a57, n * 8) == instances
+        assert struct.unpack("<H", uc.mem_read(base + 0x8d8b, 2))[0] == selector_rng
+        assert struct.unpack("<H", uc.mem_read(base + 0x5e91, 2))[0] == effect_rng
+        checked += 1
+        if checked == 128:
+            break
+    if checked < 128:
+        raise SystemExit(f"Only {checked} no-damage cases")
+    print(f"CAPPO matching no-damage effects verified: {checked}")
 
 
 if __name__ == "__main__":

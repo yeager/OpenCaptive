@@ -515,10 +515,68 @@ static bool placement_matched_party_effect(CaptiveCappoPlacementSlots *slots, si
     return true;
 }
 
-/* 8933 -> 29F3 marks the matching group before 8A37 tests its instances.
- * If no instance can match 93D9, 8A09 returns without advancing either RNG.
- * Return the header to mark after all passage checks have succeeded.
- * SIZE_MAX denotes a validated lookup without a matching group. */
+/* Resolve 8A37 only when every selected instance takes 8D1A's
+ * no-damage return. A hit can enter the external 8E21 continuation. */
+static bool placement_group_no_hit(const uint8_t *module, size_t size,
+    const CaptivePlacementPassages *p, size_t header, unsigned length, uint8_t selector) {
+    const size_t data = 0x0e3fu * 16u;
+    if (!p->dispatch_state) return false;
+    size_t pointer = data + 0x9c90u + 2u * (selector & 15u);
+    if (!module || size < pointer + 2u) return false;
+    unsigned list = module[pointer] | ((unsigned)module[pointer + 1u] << 8u);
+    if (list >= size - data) return false;
+    unsigned count = module[data + list];
+    if (count > 128u) count = 0u;
+    if (count + 1u > size - data - list - 1u) return false;
+    bool selected[511] = {false};
+    unsigned matches = 0u, instances = length / 8u - 1u;
+    if (instances > 511u) return false;
+    for (unsigned i = 0u; i < instances; ++i) {
+        uint8_t candidate = p->groups[header + 9u + 8u * i] & 15u;
+        for (unsigned j = 0u; j <= count; ++j)
+            if (module[data + list + 1u + j] == candidate) {
+                selected[i] = true;
+                ++matches;
+                break;
+            }
+    }
+    uint8_t flags = p->groups[header + 5u] | 0x14u;
+    if (matches) {
+        /* 9306 is cleared by the ordinary placement continuation. The
+         * special 5354 and 92AD paths can force damage and remain deferred. */
+        if (!p->selector_random || !p->effect_random || matches >= 256u ||
+            (selector & 15u) == 1u || module[data + 0x9306u] ||
+            module[data + 0x9307u] || module[data + 0x92adu] ||
+            module[data + 0x9c76u] || module[data + 0x9c77u] ||
+            module[data + 0x9c8au] || module[data + 0x9c8bu]) return false;
+        uint16_t selector_rng = *p->selector_random, effect_rng = *p->effect_random;
+        unsigned depth = p->depth > 15u ? 15u : p->depth;
+        unsigned strength = ((depth * 16u + 14u) * (0x81u | p->random_high)) / matches;
+        strength |= 1u;
+        /* 8A72 advances 8D8B once per group. Its MUL leaves DX live
+         * across 93D9; the sign of the incremented DL gates 8D92. */
+        uint32_t product = (uint32_t)selector_rng * 0x5e5u;
+        uint16_t dx = (uint16_t)(product >> 16u);
+        selector_rng = (uint16_t)(product + 0x29u);
+        if (selector_rng <= 0x58f0u && (flags & 0x10u)) flags |= 8u;
+        for (unsigned i = 0u; i < instances; ++i) {
+            if (!selected[i]) continue;
+            dx = (uint16_t)((dx & 0xff00u) | ((dx + 1u) & 255u));
+            if (dx & 0x80u) continue;
+            effect_rng = (uint16_t)((uint32_t)effect_rng * 0x5e5u + 0x29u);
+            if (((uint32_t)effect_rng * strength >> 16u) > (strength >> 3u))
+                return false;
+            dx = (uint16_t)(strength >> 3u);
+        }
+        *p->selector_random = selector_rng;
+        *p->effect_random = effect_rng;
+    }
+    p->groups[header + 5u] = flags;
+    *p->dispatch_state |= 0x80u;
+    return true;
+}
+
+/* 8933 -> 29F3. Validate the whole chain before applying a group effect. */
 static bool placement_group_lookup(const uint8_t *module, size_t size,
     const CaptivePlacementPassages *p, uint16_t position, uint8_t selector,
     size_t *header) {
@@ -530,24 +588,17 @@ static bool placement_group_lookup(const uint8_t *module, size_t size,
         const uint8_t *g = p->groups + at;
         unsigned length = g[2] | ((unsigned)g[3] << 8u);
         unsigned pos = g[0] | ((unsigned)g[1] << 8u);
-        if (length & 0x8000u)
-            return pos == 0x8882u && length == 0x8881u && at == p->groups_size - 4u;
+        if (length & 0x8000u) {
+            if (pos != 0x8882u || length != 0x8881u || at != p->groups_size - 4u)
+                return false;
+            if (*header == SIZE_MAX) return true;
+            const uint8_t *g = p->groups + *header;
+            return placement_group_no_hit(module, size, p, *header,
+                                          g[2] | ((unsigned)g[3] << 8u), selector);
+        }
         if (length < 16u || (length & 7u) ||
             length > p->groups_size - at) return false;
         if (pos == position && *header == SIZE_MAX) {
-            if (!p->dispatch_state) return false;
-            size_t pointer = pointers + 2u * (selector & 15u);
-            unsigned list = module[pointer] | ((unsigned)module[pointer + 1u] << 8u);
-            if (list >= size - data) return false;
-            unsigned count = module[data + list];
-            if (count > 128u) count = 0u;
-            if (count + 1u > size - data - list - 1u) return false;
-            for (size_t instance = 8u; instance < length; instance += 8u) {
-                uint8_t candidate = g[instance + 1u] & 15u;
-                for (unsigned j = 0u; j <= count; ++j)
-                    if (module[data + list + 1u + j] == candidate)
-                        return false; /* 8A57 requires the full effect path. */
-            }
             *header = at;
         }
         at += length;
@@ -591,6 +642,21 @@ static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t
         record[2] > 0x66u || record[6] != 1u) return false;
     unsigned at = (unsigned)record[1] * 64u + record[0];
     if ((map[at] & 0x7eu) != 0x22u) return false;
+    if (!passages->groups || passages->groups_size > 0xffcu) return false;
+    /* A neighbour effect precedes the source effect. Keep both private
+     * until the complete opening has succeeded. */
+    uint8_t groups[0xffcu];
+    memcpy(groups, passages->groups, passages->groups_size);
+    uint8_t dispatch = passages->dispatch_state ? *passages->dispatch_state : 0u;
+    uint16_t selector_rng = passages->selector_random ? *passages->selector_random : 0u;
+    uint16_t effect_rng = passages->effect_random ? *passages->effect_random : 0u;
+    CaptivePlacementPassages staged = *passages;
+    staged.groups = groups;
+    staged.dispatch_state = passages->dispatch_state ? &dispatch : NULL;
+    staged.selector_random = passages->selector_random ? &selector_rng : NULL;
+    staged.effect_random = passages->effect_random ? &effect_rng : NULL;
+    const CaptivePlacementPassages *destination = passages;
+    passages = &staged;
     uint16_t position = (uint16_t)(((unsigned)record[1] << 8u) | record[0]);
     /* At the source, 98E8 has no neighbour call. The 6EFF writer still
      * invokes 8933 with the 9C74 template's selector. */
@@ -624,13 +690,12 @@ static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t
         p->active = 0u;
         (void)captive_cappo_placement_write(slots, position, module[data + 0x9c72u], &placement);
     }
-    if (neighbour_header != SIZE_MAX || source_header != SIZE_MAX) {
-        if (neighbour_header != SIZE_MAX) passages->groups[neighbour_header + 5u] |= 0x14u;
-        if (source_header != SIZE_MAX) passages->groups[source_header + 5u] |= 0x14u;
-        *passages->dispatch_state |= 0x80u;
-    }
     record[6] = 0u;
     record[0] = record[1] = 0xc0u;
+    memcpy(destination->groups, groups, destination->groups_size);
+    if (destination->dispatch_state) *destination->dispatch_state = dispatch;
+    if (destination->selector_random) *destination->selector_random = selector_rng;
+    if (destination->effect_random) *destination->effect_random = effect_rng;
     return true;
 }
 
@@ -685,11 +750,19 @@ bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlot
     CaptivePlacementPassages passage_context;
     uint8_t staged_groups[0xffcu], staged_dispatch = 0u;
     uint8_t *destination_groups = NULL, *destination_dispatch = NULL;
+    uint16_t staged_selector = 0u, staged_effect = 0u;
+    uint16_t *destination_selector = NULL, *destination_effect = NULL;
     CaptivePassageRecord *destination_passages = passages ? passages->records : NULL;
     if (passages && passages->records) {
         memcpy(staged_passages, passages->records, sizeof(staged_passages));
         passage_context = *passages;
         passage_context.records = staged_passages;
+        destination_selector = passages->selector_random;
+        destination_effect = passages->effect_random;
+        if (destination_selector) staged_selector = *destination_selector;
+        if (destination_effect) staged_effect = *destination_effect;
+        passage_context.selector_random = destination_selector ? &staged_selector : NULL;
+        passage_context.effect_random = destination_effect ? &staged_effect : NULL;
         if (passages->groups && passages->dispatch_state &&
             passages->groups_size <= sizeof(staged_groups)) {
             destination_groups = passages->groups;
@@ -760,6 +833,8 @@ bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlot
         memcpy(destination_groups, staged_groups, passage_context.groups_size);
         *destination_dispatch = staged_dispatch;
     }
+    if (destination_selector) *destination_selector = staged_selector;
+    if (destination_effect) *destination_effect = staged_effect;
     memcpy(map, staged_map, sizeof(staged_map));
     if (records) *records = staged_records;
     return true;

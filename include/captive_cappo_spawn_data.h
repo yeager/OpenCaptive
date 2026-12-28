@@ -175,6 +175,8 @@ typedef struct {
     uint8_t *groups;
     size_t groups_size;
     uint8_t *dispatch_state; /* Live 5D13; required for a group-header effect. */
+    uint16_t *selector_random; /* Live 8D8B. */
+    uint16_t *effect_random;   /* Live 5E91. */
 } CaptivePlacementPassages;
 /* As above, with the live passage table and 9887 inputs. Passage changes
  * commit with the rest of the pass, or all changes are discarded. */

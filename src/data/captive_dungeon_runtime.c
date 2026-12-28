@@ -48,6 +48,7 @@ bool captive_dungeon_runtime_cold_start(CaptiveDungeonRuntime *r,
         module_word(module, 0x8d8bu), module[0x0E3Fu * 16u + 0x5d13u])) return false;
     r->special_counter = module_word(module, 0x92f4u);
     r->combat_random = module_word(module, 0x92f8u);
+    r->effect_random = module_word(module, 0x5e91u);
     r->return_context = module_word(module, 0x8d75u);
     r->return_result = module_word(module, 0x92f6u);
     r->route_aux = module_word(module, 0x92e2u);
@@ -67,6 +68,7 @@ bool captive_dungeon_runtime_enter_level(CaptiveDungeonRuntime *r,
             &slots, r->selector_random, r->dispatch_state)) return false;
     next.special_counter = r->special_counter;
     next.combat_random = r->combat_random;
+    next.effect_random = r->effect_random;
     next.return_context = r->return_context;
     next.return_result = r->return_result;
     /* CAPPO's setup retains DS:5E95 across GM execution. */
@@ -184,7 +186,7 @@ enum { RUNTIME_OLD_HEADER = 262, RUNTIME_V3_HEADER = 265,
        RUNTIME_V4_HEADER = 271, RUNTIME_V8_HEADER = 367,
        RUNTIME_V10_HEADER = 373, RUNTIME_V11_HEADER = 501,
        RUNTIME_V13_HEADER = 502, RUNTIME_V14_HEADER = 522,
-       RUNTIME_HEADER = 524, RUNTIME_VERSION = 16 };
+       RUNTIME_V16_HEADER = 524, RUNTIME_HEADER = 526, RUNTIME_VERSION = 17 };
 
 size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     uint8_t *output, size_t capacity) {
@@ -244,6 +246,8 @@ size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     }
     output[522] = (uint8_t)r->combat_random;
     output[523] = (uint8_t)(r->combat_random >> 8u);
+    output[524] = (uint8_t)r->effect_random;
+    output[525] = (uint8_t)(r->effect_random >> 8u);
     return RUNTIME_HEADER + schedule_size;
 }
 
@@ -252,7 +256,7 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     if (!r || !input || size < RUNTIME_OLD_HEADER ||
         (input[0] < 1u || input[0] > RUNTIME_VERSION))
         return false;
-    size_t header = input[0] >= 15u ? RUNTIME_HEADER : input[0] >= 14u ? RUNTIME_V14_HEADER : input[0] >= 13u ? RUNTIME_V13_HEADER : input[0] >= 11u ? RUNTIME_V11_HEADER : input[0] >= 9u ? RUNTIME_V10_HEADER :
+    size_t header = input[0] >= 17u ? RUNTIME_HEADER : input[0] >= 15u ? RUNTIME_V16_HEADER : input[0] >= 14u ? RUNTIME_V14_HEADER : input[0] >= 13u ? RUNTIME_V13_HEADER : input[0] >= 11u ? RUNTIME_V11_HEADER : input[0] >= 9u ? RUNTIME_V10_HEADER :
         input[0] >= 8u ? RUNTIME_V8_HEADER :
         input[0] >= 4u ? RUNTIME_V4_HEADER :
         input[0] == 3u ? RUNTIME_V3_HEADER : RUNTIME_OLD_HEADER;
@@ -286,6 +290,8 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     candidate.combat_random = input[0] >= 15u
         ? (uint16_t)(input[522] | ((unsigned)input[523] << 8u))
         : candidate.schedule.clock.random_word;
+    candidate.effect_random = input[0] >= 17u
+        ? (uint16_t)(input[524] | ((unsigned)input[525] << 8u)) : 0u;
     uint16_t links = captive_gm_wget(generated, 0x3592u);
     if ((size_t)links + sizeof(candidate.links) > sizeof(generated->b)) return false;
     memcpy(candidate.links, input[0] >= 8u ? input + RUNTIME_V4_HEADER :

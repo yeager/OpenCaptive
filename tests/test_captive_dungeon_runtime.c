@@ -589,10 +589,12 @@ static void test_level_initialization(void) {
     runtime.selected_panel = 9u;
     runtime.passages[2] = (CaptivePassageRecord){0x1234u, 2u, 7u, 1u};
     runtime.combat_random = 0x7261u;
+    runtime.effect_random = 0x9137u;
     size_t snapshot_size = captive_dungeon_runtime_encode(&runtime, snapshot, sizeof(snapshot));
     CaptiveDungeonRuntime restored;
     assert(snapshot_size && captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     assert(restored.combat_random == 0x7261u);
+    assert(restored.effect_random == 0x9137u);
     assert(restored.party_marker_underlay && restored.slots.cursor == 24u);
     assert(!memcmp(restored.links, runtime.links, sizeof(runtime.links)));
     assert(restored.return_clock.phase == 2u && restored.return_clock.countdown == 9u &&
@@ -621,6 +623,11 @@ static void test_level_initialization(void) {
     assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     snapshot[265] = 4u;
     snapshot[266] = 0u;
+    memmove(snapshot + 524u, snapshot + 526u, snapshot_size - 526u);
+    snapshot_size -= 2u;
+    snapshot[0] = 16u;
+    assert(captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
+    assert(restored.combat_random == 0x7261u && restored.effect_random == 0u);
     memmove(snapshot + 522u, snapshot + 524u, snapshot_size - 524u);
     snapshot_size -= 2u;
     snapshot[0] = 14u;

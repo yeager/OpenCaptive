@@ -123,6 +123,51 @@ int main(void) {
         assert(captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
             module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
         assert(occupied[5] == 0x16u && dispatch == 0xa1u && map[12 * 64 + 20] == 0x20u);
+        /* Matching instances can also take 8D1A without applying damage.
+         * A hit still requires the external continuation and rolls back. */
+        assert(captive_cappo_placement_reset(&slots, 0u));
+        memcpy(slots.slots, expiring, 8u);
+        map[12 * 64 + 20] = 0x22u;
+        occupied[5] = 2u;
+        dispatch = 0u;
+        uint16_t selector_rng = 0u, effect_rng = 0x8000u;
+        passages.selector_random = &selector_rng;
+        passages.effect_random = &effect_rng;
+        module[data + 0x301u] = 7u;
+        assert(!captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
+            module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
+        assert(selector_rng == 0u && effect_rng == 0x8000u && occupied[5] == 2u);
+        effect_rng = 0u;
+        assert(captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
+            module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
+        assert(selector_rng == 0x29u && effect_rng == 0x29u);
+        assert(occupied[5] == 0x1eu && dispatch == 0x80u);
+        /* 8A72's MUL leaves a signed DL for 93D9. In this case
+         * 8AB0 skips 8D92, leaving the effect stream untouched. */
+        assert(captive_cappo_placement_reset(&slots, 0u));
+        memcpy(slots.slots, expiring, 8u);
+        map[12 * 64 + 20] = 0x22u;
+        occupied[5] = 2u;
+        dispatch = 0u;
+        selector_rng = effect_rng = 0x8000u;
+        assert(captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
+            module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
+        assert(selector_rng == 0x8029u && effect_rng == 0x8000u);
+        assert(occupied[5] == 0x16u && dispatch == 0x80u);
+        /* Two matches share the group RNG step. The first 8D92
+         * return leaves a signed DL, so the second match is skipped. */
+        uint8_t pair[28] = {20u, 12u, 24u, 0u, 0u, 2u};
+        pair[9] = pair[17] = 7u;
+        memcpy(pair + 24u, groups, 4u);
+        passages.groups = pair;
+        passages.groups_size = sizeof(pair);
+        assert(captive_cappo_placement_reset(&slots, 0u));
+        memcpy(slots.slots, expiring, 8u);
+        map[12 * 64 + 20] = 0x22u;
+        selector_rng = effect_rng = 0u;
+        assert(captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
+            module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
+        assert(selector_rng == 0x29u && effect_rng == 0x29u && pair[5] == 0x1eu);
         free(module);
     }
     {

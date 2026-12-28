@@ -2499,10 +2499,18 @@ The pass also handles a group whose instances cannot match the 93D9
 selector. It commits the 29F3 header flags and 5D13 dispatch bit with the
 map, ring and passage bank. The source template reuses the selector
 restored to four by 98DE; the neighbour receives its selector from 98E8.
-A matching instance still defers the pass. The local
+Matching instances now also run through the 8A57/8D92 path when every
+selected instance returns without damage. The 8D8B stream advances once
+per group. The signed low byte of DX can skip 8D92, and 5E91 advances
+only when that routine is called. A damage result or a special-mode
+continuation still defers the whole pass. Both streams and group flags
+commit atomically with the passage. The new 5E91 stream is saved in
+runtime version 17 (CDRC). Older saves initialize this previously
+unrecorded stream to zero. The local
 `tools/verify_captive_empty_group_effect.py` probe checks the original
-header and dispatch effects in 256 isolated executions. C tests cover
-commit, matching-instance deferral and rollback after a later failure.
+header and dispatch effects in 256 isolated executions and matching
+no-damage effects in 128 further executions. C tests cover commit,
+damage deferral, the signed-DL skip and rollback after a later failure.
 
 The eight previously stopped routes were rerun with live setup, interior
 and return checks. Seeds/routes 2/30, 10/42, 24/74, 27/4, 27/19 and
