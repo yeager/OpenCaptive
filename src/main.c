@@ -10696,7 +10696,19 @@ static void captive_route_audit_runtime(const GameState *original,
     }
     *state = *original;
     *staged = *actors;
-    for (unsigned tick = 0u; tick < 600u; ++tick) {
+    unsigned tick_limit = 600u;
+    const char *limit = getenv("OPEN_CAPTIVE_RUNTIME_AUDIT_TICKS");
+    if (limit && *limit) {
+        char *end = NULL;
+        unsigned long parsed = strtoul(limit, &end, 10);
+        if (end != limit && !*end && parsed > 0u && parsed <= 60000u)
+            tick_limit = (unsigned)parsed;
+    }
+    bool walk = getenv("OPEN_CAPTIVE_RUNTIME_AUDIT_WALK") != NULL;
+    uint16_t visits[MAP_WIDTH * MAP_HEIGHT] = {0};
+    unsigned moves = 0u;
+    visits[state->party_y * MAP_WIDTH + state->party_x] = 1u;
+    for (unsigned tick = 0u; tick < tick_limit; ++tick) {
         CaptiveDungeonRuntimeStep step = {0};
         CaptiveDungeonBridgeResult result = game_state_captive_runtime_advance_tick(
             state, bridge, captive_runtime_module, captive_runtime_module_size,
@@ -10707,10 +10719,40 @@ static void captive_route_audit_runtime(const GameState *original,
                 step.writes.written ? "placement" : "other";
             printf("Runtime audit route %u: %u completed ticks, boundary=%s\n",
                    (unsigned)index, tick, category);
+            if (walk) printf("Runtime audit walk: %u moves, position=(%d,%d)\n",
+                             moves, state->party_x, state->party_y);
             goto cleanup;
         }
+        if (walk) {
+            static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+            game_state_tick_move_cooldown(state);
+            if (!state->move_cooldown) {
+                int best = -1;
+                unsigned score = UINT_MAX;
+                for (unsigned turn = 0u; turn < 4u; ++turn) {
+                    unsigned dir = ((unsigned)state->party_dir + turn) & 3u;
+                    if (!game_state_can_move_party(state, dx[dir], dy[dir])) continue;
+                    int x = state->party_x + dx[dir], y = state->party_y + dy[dir];
+                    unsigned value = visits[y * MAP_WIDTH + x];
+                    if (value < score) { score = value; best = (int)dir; }
+                }
+                if (best >= 0) {
+                    game_state_turn_party(state, best - (int)state->party_dir);
+                    if (game_state_move_party(state, dx[best], dy[best])) {
+                        uint16_t *count = &visits[state->party_y * MAP_WIDTH + state->party_x];
+                        if (*count < UINT16_MAX) ++*count;
+                        /* Exercise the movement gate at a bounded cadence.
+                         * This diagnostic bypasses UI input and energy use. */
+                        state->move_cooldown = 2u;
+                        ++moves;
+                    }
+                }
+            }
+        }
     }
-    printf("Runtime audit route %u: 600 completed ticks\n", (unsigned)index);
+    printf("Runtime audit route %u: %u completed ticks\n", (unsigned)index, tick_limit);
+    if (walk) printf("Runtime audit walk: %u moves, position=(%d,%d)\n",
+                     moves, state->party_x, state->party_y);
 cleanup:
     free(bridge); free(staged); free(state);
 }

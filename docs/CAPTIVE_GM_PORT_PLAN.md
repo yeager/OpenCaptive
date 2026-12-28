@@ -1265,6 +1265,11 @@ state for up to 600 ticks. The diagnostic reports the number of completed
 ticks and the first boundary category. It leaves the route check state
 unchanged and does not export map or module bytes. The audit stops at the
 first unsupported boundary and does not prove continuous gameplay beyond it.
+Set `OPEN_CAPTIVE_RUNTIME_AUDIT_TICKS` to a value from 1 to 60000 to change
+the limit. Setting `OPEN_CAPTIVE_RUNTIME_AUDIT_WALK` also exercises the native
+movement gate along a deterministic least-visited route. This diagnostic
+walk uses a two-tick cadence and bypasses UI input, energy consumption,
+interactions and combat actions.
 
 For flight checkpoints, set `OPEN_CAPTIVE_FLIGHT_CHECKPOINT_ROUTE` to the
 desired route and `OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR` to an empty isolated
