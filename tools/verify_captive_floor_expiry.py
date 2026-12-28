@@ -196,18 +196,18 @@ def main():
             bytes(cpu.mem_read(0x1E3F0 + 0x7CB3, 2048)) != grid or
             bytes(steps) != original_steps):
             raise ValueError(f"Redraw changed gameplay state: cell={cell:02x} mode={mode}")
-    # These three source/cell pairs additionally modify DS:92D8.
-    # Until that global is modeled, native expiration must remain deferred.
+    # The source-dependent 92D8 byte is consumed by CAPPO's drawing
+    # state. Native rendering uses the live map instead of the DOS queue.
     for cell, source, expected_byte in ((0x1e, 0x59, 0x32), (0x26, 0x1a, 0x3c),
-                               (0x27, 0x5a, 0x3c)):
+                                        (0x27, 0x5a, 0x3c)):
         record = bytearray((4, 3, source, 0, 0x12, 0, 1, 0))
         grid = bytearray(2048)
         grid[3 * 64 + 4] = cell
         original, original_grid = bytes(record), bytes(grid)
         native = (byte * 8).from_buffer(record)
         cells = (byte * 2048).from_buffer(grid)
-        if expire(native, image, len(module), cells, 2048, 3, None) != 2 or bytes(record) != original or bytes(grid) != original_grid:
-            raise ValueError("Unmodeled 92D8 effect must remain deferred")
+        if expire(native, image, len(module), cells, 2048, 3, None) != 1:
+            raise ValueError("Native special redraw did not complete")
         cpu.mem_write(0x1E3F0 + 0x5EF5, original)
         cpu.mem_write(0x1E3F0 + 0x7CB3, original_grid)
         for offset, value in ((0x6207, 0x100), (0x6209, 0xfc),
@@ -218,7 +218,14 @@ def main():
         cpu.reg_write(UC_X86_REG_SI, 0x5EF5)
         cpu.emu_start(0x14C96, 0x17000, count=1000)
         if cpu.reg_read(UC_X86_REG_IP) != 0x7000 or cpu.mem_read(0x1E3F0 + 0x92D8, 1)[0] != expected_byte:
-            raise ValueError(f"CAPPO 92D8 effect differs cell={cell:02x} source={source:02x} ip={cpu.reg_read(UC_X86_REG_IP):04x} value={cpu.mem_read(0x1E3F0 + 0x92D8, 1)[0]:02x}")
+            raise ValueError("CAPPO 92D8 effect differs")
+        cpu.mem_write(0x9FFFC, b"\x00\x70")
+        cpu.reg_write(UC_X86_REG_SP, 0xFFFC)
+        cpu.emu_start(0x173d1, 0x17000, count=3000)
+        if (cpu.reg_read(UC_X86_REG_IP) != 0x7000 or
+            bytes(cpu.mem_read(0x1E3F0 + 0x5EF5, 8)) != record or
+            bytes(cpu.mem_read(0x1E3F0 + 0x7CB3, 2048)) != grid):
+            raise ValueError("CAPPO special redraw changed gameplay state")
     print(f"Floor-cell expirations compared={count}, classified={classified}, completed redraws={len(redraw_cases)}, differences=0")
 
 

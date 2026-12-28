@@ -3836,11 +3836,13 @@ validation. The CAPPO oracle compares the final map after 73D1 for both
 marker states and four modes. The native implementation applies the final
 redraw result immediately, so intra-scan timing of the DOS drawing queue
 is still a verification gap. The 1Eh and 26h families are supported
-except for source 59h on 1Eh and sources 1Ah/5Ah on 26h, which also
-modify the unmodeled 92D8 byte and remain deferred.
+for map changes as well. Source 59h on 1Eh and sources 1Ah/5Ah on 26h
+also modify 92D8 for CAPPO's drawing state. The native renderer uses
+live cells and does not reproduce that DOS animation state.
 
 Pending 4DF3 updates now use the same verified 71A6 redraw families as
 expiration after appending the replacement slot. The pending oracle exercises
 random raw maps and drains the CAPPO drawing queue before comparing the map.
-The special 92D8 source pairs remain deferred. The save-pause fixture uses
+The oracle checks the special 92D8 source pairs and their final map
+effects. The save-pause fixture uses
 an out-of-bounds pending slot to exercise recovery independently of map layout.

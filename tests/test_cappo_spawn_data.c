@@ -390,8 +390,9 @@ int main(void) {
                 expiring[0] = 4u; expiring[1] = 3u; expiring[6] = 1u;
                 expiring[2] = special_sources[i]; map[196] = special_cells[i];
                 assert(captive_cappo_placement_expire_on_map(expiring, module, table + 160u,
-                    map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_DEFERRED);
-                assert(expiring[0] == 4u && expiring[6] == 1u && map[196] == special_cells[i]);
+                    map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_EXPIRED);
+                assert(expiring[0] == 0xc0u && expiring[6] == 0u &&
+                    map[196] == (special_cells[i] & 0xfeu));
             }
         }
         assert(module);

@@ -71,12 +71,11 @@ def main():
         for cell in range(2048):
             grid[cell] = rng.randrange(256)
         target = rng.choice(supported)
-        if (target & 0x7e == 0x1e and source == 0x59 or
-            target & 0x7e == 0x26 and source in (0x1a, 0x5a)):
-            entry[2] = 0x22
+        if trial < 3:
+            target, source = ((0x1e, 0x59), (0x26, 0x1a), (0x27, 0x5a))[trial]
+            entry[2] = source
             slots.slots[248:256] = entry
             original = bytes(slots.slots)
-            source = 0x22
         grid[entry[1] * 64 + entry[0]] = target | (rng.randrange(2) << 7)
         original_grid = bytes(grid)
         steps = StepRecords()
