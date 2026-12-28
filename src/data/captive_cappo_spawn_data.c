@@ -599,6 +599,41 @@ static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t
     return true;
 }
 
+/* 4DF3 appends its redraw before entering 4E1D/71A6. A passage
+ * therefore writes its placements after the ordinary redraw append. Stage
+ * the ring and passage bank until the neighbour/group effects are resolved. */
+static bool placement_pending_passage(CaptiveCappoPlacementSlots *slots, size_t offset,
+    const uint8_t *module, size_t size, uint8_t map[2048],
+    const CaptivePlacementParty *party, const CaptivePlacementPassages *passages) {
+    const size_t scratch = 0x0e3fu * 16u + 0xa15eu;
+    const uint8_t *record = slots->slots + offset;
+    if (!module || size < scratch + 4u || !passages || !passages->records ||
+        record[0] >= 64u || record[1] >= 32u || record[2] > 0x66u ||
+        record[2] == 0x60u || record[2] == 0x61u || record[2] == 0x6cu ||
+        !(record[5] & 0x10u) || record[6] == 1u ||
+        (map[(size_t)record[1] * 64u + record[0]] & 0x7eu) != 0x22u)
+        return false;
+    CaptiveCappoPlacementSlots staged = *slots;
+    CaptivePassageRecord bank[4];
+    memcpy(bank, passages->records, sizeof(bank));
+    CaptivePlacementPassages context = *passages;
+    context.records = bank;
+    uint8_t *entry = staged.slots + offset;
+    --entry[6];
+    entry[5] &= 0xefu;
+    placement_append_redraw(&staged, entry, module, scratch);
+    /* Reuse the resolved 71A6 passage path after the append. Its countdown
+     * is retired on success, so the intermediate value is unobservable. */
+    uint8_t remaining = entry[6];
+    entry[6] = 1u;
+    if (!placement_expiring_passage(&staged, offset, module, size, map, party, &context))
+        return false;
+    entry[6] = remaining;
+    *slots = staged;
+    memcpy(passages->records, bank, sizeof(bank));
+    return true;
+}
+
 bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlots *slots,
     uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
     uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,
@@ -625,6 +660,8 @@ bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlot
     uint8_t staged_map[2048];
     memcpy(staged_map, map, sizeof(staged_map));
     for (size_t offset = 0u; offset < sizeof(staged.slots); offset += 8u) {
+        if (placement_pending_passage(&staged, offset, module, module_size,
+                                      staged_map, party, passages)) continue;
         if (placement_expiring_passage(&staged, offset, module, module_size,
                                        staged_map, party, passages)) continue;
         if (placement_pending_redraw(&staged, offset, module, module_size,

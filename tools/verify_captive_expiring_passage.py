@@ -66,7 +66,7 @@ def main():
 
     cpu.hook_add(UC_HOOK_CODE, reject_effect, begin=0x18989, end=0x18989)
     cpu.hook_add(UC_HOOK_CODE, reject_effect, begin=0x18a31, end=0x18a31)
-    checked = adjacent = same = deferred = 0
+    checked = adjacent = same = deferred = pending_checked = 0
     for trial in range(1024):
         x, y = rng.randrange(3, 60), rng.randrange(3, 28)
         position = (y << 8) | x
@@ -84,7 +84,10 @@ def main():
         slots.cursor = rng.randrange(32) * 8
         # The last slot isolates the opening from subsequent scans of the
         # newly written placements.
-        slots.slots[248:] = bytes((x, y, rng.randrange(0x67), 0, 0, 0, 1, 0))
+        source = rng.choice([n for n in range(0x67) if n not in (0x60, 0x61, 0x6c)])
+        pending = trial % 2 == 1
+        slots.slots[248:] = bytes((x, y, source, 0, 0, 0x10 if pending else 0,
+                                  rng.randrange(2, 256) if pending else 1, 0))
         bank = (Passage * 4)()
         for i in range(4):
             bank[i] = Passage(position if i < trial % 5 else 0xffff,
@@ -150,12 +153,13 @@ def main():
                     p.position, p.direction, p.flags, p.active):
                 raise ValueError(f"Passage table mismatch at trial {trial}")
         checked += 1
+        pending_checked += int(pending)
         adjacent += int(abs(px - x) == 1 or abs(py - y) == 1)
         same += int(px == x and py == y)
-    if not adjacent or not same or not deferred:
+    if not adjacent or not same or not deferred or not pending_checked:
         raise ValueError("Missing neighbour or deferred coverage")
     print(f"Expiring passage passes compared={checked}, neighbour={adjacent}, same={same}, "
-          f"deferred={deferred}, differences=0")
+          f"pending={pending_checked}, deferred={deferred}, differences=0")
 
 
 if __name__ == "__main__":

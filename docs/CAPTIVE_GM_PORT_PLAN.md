@@ -3985,3 +3985,12 @@ energy is reconstructed from its last energy slot, as in the 5D46 scan.
 Purchases and repairs use the same slot-order rule. The UI regression
 covers exchanging two energy records and rejecting a transfer when the
 local scale table is unavailable.
+
+
+A pending 4DF3 redraw can also encounter a passage. The native pass
+appends the ordinary redraw first, then applies the 71A6 passage effects
+and retires the original slot. The remaining countdown is retained.
+The local expiration verifier now compares both pending and expiring
+cases, including ring contents, cursor, map and passage records.
+Neighbour effects with a live group or matching party selector remain
+deferred.

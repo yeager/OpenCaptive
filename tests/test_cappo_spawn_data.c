@@ -34,6 +34,20 @@ int main(void) {
         assert(slots.slots[248] == 0xc0u && slots.slots[254] == 0u);
         assert(slots.slots[8 + 4] == 78u && slots.slots[16 + 4] == 25u &&
                slots.slots[24 + 4] == 25u);
+        /* Pending redraw appends its own record before the passage writes. */
+        assert(captive_cappo_placement_reset(&slots, 0u));
+        memcpy(slots.slots + 248u, expiring, 8u);
+        slots.slots[253] = 0x10u;
+        slots.slots[254] = 4u;
+        map[12 * 64 + 20] = 0xa3u;
+        bank[0] = (CaptivePassageRecord){0x0c14u, 2u, 3u, 1u};
+        bank[1] = (CaptivePassageRecord){0x0c14u, 1u, 4u, 1u};
+        assert(captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
+            module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
+        assert(map[12 * 64 + 20] == 0xa1u && !bank[0].active && !bank[1].active);
+        assert(slots.slots[248] == 0xc0u && slots.slots[254] == 3u);
+        assert(slots.slots[16 + 4] == 78u && slots.slots[24 + 4] == 25u &&
+               slots.slots[32 + 4] == 25u);
         /* A later unresolved slot rolls back the map, ring and bank. */
         assert(captive_cappo_placement_reset(&slots, 0u));
         memcpy(slots.slots, expiring, 8u);
