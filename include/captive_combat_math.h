@@ -44,6 +44,24 @@ static inline CaptiveDropTile captive_combat_drop_tile_at(uint8_t raw, uint16_t 
     return CAPTIVE_DROP_BLOCKED;
 }
 
+/* CAPPO 4972/49B4 selects the previous quadrant for 30–32 drops.
+ * The selected position is used by 2AA2 for the insertion. */
+static inline bool captive_combat_drop_destination(uint16_t position,
+    const uint8_t quadrant[16], const uint16_t directions[8], uint16_t *destination) {
+    if (!quadrant || !directions || !destination) return false;
+    unsigned x = position & 255u, y = position >> 8u;
+    if (x >= 64u || y >= 32u) return false;
+    unsigned choice = quadrant[(y >> 3u) * 4u + (x >> 4u)];
+    if (choice < 2u || choice > 5u) return false;
+    unsigned index = choice - 2u;
+    uint16_t nx = (uint16_t)(x - directions[index]);
+    uint16_t ny = (uint16_t)(y - directions[index + 4u]);
+    if (nx >= 64u || ny >= 32u ||
+        quadrant[(ny >> 3u) * 4u + (nx >> 4u)] != choice - 1u) return false;
+    *destination = (uint16_t)((ny << 8u) | nx);
+    return true;
+}
+
 /* 7237 marks the map cell after a successful insertion for these codes. */
 static inline bool captive_combat_drop_marks_tile(uint8_t raw) {
     unsigned code = raw & 0x7fu;

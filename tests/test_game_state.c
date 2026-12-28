@@ -2184,6 +2184,16 @@ static bool test_passage_redraw(GameState *gs, uint8_t source, uint8_t selector)
     return true;
 }
 
+static bool test_drop_tables(const GameState *gs, uint8_t quadrant[16], uint16_t directions[8]) {
+    (void)gs;
+    memset(quadrant, 0, 16u);
+    memset(directions, 0, 8u * sizeof(*directions));
+    quadrant[5] = 3u;
+    quadrant[4] = 2u;
+    directions[1] = 1u;
+    return true;
+}
+
 static void test_native_component_floor_transfer(void) {
     size_t module_size = 0xe3f0u + 0x9c73u;
     uint8_t *module = calloc(module_size, 1u);
@@ -2293,6 +2303,22 @@ static void test_native_component_floor_transfer(void) {
     assert(test_passage_redraws == 1u && !disabled->captive_components[9][1]);
     assert(gs.captive_floor_component_count == 1u && cell->captive_code == 0x21u);
     assert(gs.captive_floor_components[0].raw[1] == 6u);
+    assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
+    combat_captive_set_drop_tables(test_drop_tables);
+    gs.party_x = 16;
+    gs.levels[0].cells[10][16].captive_code = 0x30u;
+    gs.levels[0].cells[10][15].captive_code = 0x20u;
+    disabled->captive_drop_resolved = false;
+    disabled->captive_components[9][1] = 5u;
+    combat_captive_resolve_disabled(&gs);
+    assert(gs.captive_floor_component_count == 1u && gs.captive_floor_components[0].x == 15u &&
+           gs.captive_floor_components[0].y == 10u);
+    assert(gs.levels[0].cells[10][15].captive_code == 0x21u);
+    assert(!game_state_captive_has_floor_component(&gs));
+    gs.party_x = 15;
+    assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
+    assert(gs.levels[0].cells[10][15].captive_code == 0x20u);
+    combat_captive_set_drop_tables(NULL);
     combat_captive_set_passage_redraw(NULL);
     assert(!combat_captive_configure_components(NULL, 0u));
 }

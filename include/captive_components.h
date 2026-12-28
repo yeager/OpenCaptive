@@ -9,6 +9,8 @@ bool combat_captive_configure_components(const uint8_t *module, size_t size);
 bool combat_captive_components_ready(void);
 typedef bool (*CaptivePassageRedraw)(GameState *gs, uint8_t source, uint8_t selector);
 void combat_captive_set_passage_redraw(CaptivePassageRedraw redraw);
+typedef bool (*CaptiveDropTables)(const GameState *gs, uint8_t quadrant[16], uint16_t directions[8]);
+void combat_captive_set_drop_tables(CaptiveDropTables tables);
 bool combat_captive_damage_component(Droid *droid, unsigned start, uint16_t damage);
 void combat_captive_sync_energy(Droid *droid);
 /* Resolve a newly disabled droid at the party's current map position. */

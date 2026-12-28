@@ -5,6 +5,8 @@ import ctypes
 from pathlib import Path
 import subprocess
 import tempfile
+import random
+import struct
 
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
 from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_SS,
@@ -27,6 +29,8 @@ def main():
                           'int record_tile(uint16_t p,int slot){CaptiveStepRecords r;'
                           'captive_step_records_init(&r);if(slot>=0)r.code_1b[slot].position=p;'
                           'return captive_combat_drop_tile_at(0x1b,3,p,&r);}\n'
+                          'int destination(uint16_t p,const uint8_t*q,const uint16_t*d,uint16_t*out)'
+                          '{return captive_combat_drop_destination(p,q,d,out);}'
                           'int mark(uint8_t c){return captive_combat_drop_marks_tile(c);}\n')
         subprocess.run(["cc", "-shared", "-fPIC", "-I", str(root / "include"),
                         str(source), "-o", str(library)], check=True)
@@ -70,6 +74,22 @@ def main():
                 call(0x71b1, 0x1b)
                 allowed = (cpu.reg_read(UC_X86_REG_CX) & 0xff) == 0
                 assert native.record_tile(position, slot) == int(allowed), (position, slot)
+        native.destination.argtypes = [ctypes.c_uint16, ctypes.POINTER(ctypes.c_uint8),
+            ctypes.POINTER(ctypes.c_uint16), ctypes.POINTER(ctypes.c_uint16)]
+        rng = random.Random(0x71b1)
+        for _ in range(2000):
+            position = (rng.randrange(32) << 8) | rng.randrange(64)
+            quadrant = (ctypes.c_uint8 * 16)(*(rng.randrange(2, 6) for _ in range(16)))
+            directions = (ctypes.c_uint16 * 8)(*(rng.randrange(-2, 3) & 65535 for _ in range(8)))
+            out = ctypes.c_uint16(position)
+            accepted = native.destination(position, quadrant, directions, ctypes.byref(out))
+            cpu.mem_write(0x37c8f, bytes(quadrant))
+            cpu.mem_write(0x37c9f, bytes(directions))
+            cpu.mem_write(0x35e95, struct.pack("<H", position))
+            call(0x71b1, 0x30 + rng.randrange(3))
+            allowed = (cpu.reg_read(UC_X86_REG_CX) & 0xff) == 0
+            actual = int.from_bytes(cpu.mem_read(0x35e95, 2), "little")
+            assert bool(accepted) == allowed and out.value == actual, (position, accepted, allowed)
         for code in range(256):
             if code & 0x7f in dynamic:
                 assert native.tile(code) == 2, code

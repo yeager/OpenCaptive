@@ -371,6 +371,19 @@ static CaptivePasswordDialog captive_password_dialog;
 static SDL_Window *captive_native_window;
 static int captive_password_pending_record = -1;
 static CaptiveDungeonBridge *captive_dungeon_bridge;
+
+/* Drop routing uses the live GM workspace's quadrant and direction tables. */
+static bool captive_native_drop_tables(const GameState *gs, uint8_t quadrant[16],
+                                        uint16_t directions[8]) {
+    if (!gs || !captive_dungeon_bridge || !captive_dungeon_bridge->initialized) return false;
+    uint16_t params[4] = {gs->captive_gm_ax, gs->captive_gm_bx,
+                          gs->captive_gm_cx, gs->captive_gm_dx};
+    if (memcmp(params, captive_dungeon_bridge->params, sizeof(params))) return false;
+    memcpy(quadrant, captive_dungeon_bridge->work.b, 16u);
+    for (unsigned i = 0u; i < 8u; ++i)
+        directions[i] = captive_gm_wget(&captive_dungeon_bridge->work, (uint16_t)(16u + 2u*i));
+    return true;
+}
 /* Reused by the single-threaded SDL simulation between idle ticks. */
 static CaptiveDungeonBridge *captive_idle_bridge_checkpoint;
 /* Keep the original CAPPO timer moving after ORBIT has been requested.  The
@@ -1238,6 +1251,7 @@ static void captive_load_navigation_points(const DataVFS *vfs) {
         captive_runtime_module_size = module_size;
         (void)combat_captive_configure_components(module, module_size);
         combat_captive_set_passage_redraw(game_state_captive_redraw_passage_at_party);
+        combat_captive_set_drop_tables(captive_native_drop_tables);
         (void)captive_cappo_reveal_style_from_module(module, module_size,
                                                      &captive_reveal_style);
         (void)captive_cappo_flight_style_from_module(module, module_size,

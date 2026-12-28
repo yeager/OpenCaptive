@@ -553,6 +553,9 @@ The 2C and 2E cells follow CAPPO's phase-dependent rule and reject drops
 during phase 3. Their acceptance outside phase 3 is checked by the same oracle.
 The 1B cell accepts a drop when its position matches a live 1B record.
 The local oracle also checks all four record slots and the missing-record case.
+Cells 30–32 route drops to the adjacent quadrant selected by CAPPO's live
+direction tables. The destination retains the component until collected there.
+The oracle compares 2,000 position and table combinations with original code.
 Installed equipment outside the ten
 represented records and exact pickup slot selection remain incomplete.
 Firing, energy drain, battery use and power-socket recharge encode the
