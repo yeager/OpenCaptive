@@ -4000,6 +4000,8 @@ static void test_native_single_actor_kill(void) {
     actors.creatures[0] = (Creature){.type = species, .hp_max = 10, .hp = 0,
         .x = (int)x, .y = (int)y, .level = 0, .active = true,
         .captive_group_offset = groups[chosen].record_offset};
+    CaptiveDungeonSchedule before_kill = gs->captive_runtime.schedule;
+    Creature before_actor = actors.creatures[0];
     combat_register_kill(gs, &actors, &actors.creatures[0]);
     assert(!actors.creatures[0].active && !actors.creatures[0].respawn_timer);
     assert(!(gs->levels[0].cells[y][x].flags & 0x80u));
@@ -4007,6 +4009,17 @@ static void test_native_single_actor_kill(void) {
                                                        groups[chosen].packed_position));
     combat_tick(&actors, gs);
     assert(!actors.creatures[0].active);
+    /* A caller that sets HP to zero directly must follow the same retirement
+     * path on the next tick, without leaving a respawn timer or map marker. */
+    gs->captive_runtime.schedule = before_kill;
+    gs->levels[0].cells[y][x].flags = 0x80u;
+    actors.creatures[0] = before_actor;
+    combat_tick(&actors, gs);
+    assert(!actors.creatures[0].active && !actors.creatures[0].respawn_timer);
+    assert(actors.creature_killed);
+    assert(!(gs->levels[0].cells[y][x].flags & 0x80u));
+    assert(!captive_dungeon_schedule_position_occupied(&gs->captive_runtime.schedule,
+                                                       groups[chosen].packed_position));
     free(work);
     free(gs);
 }

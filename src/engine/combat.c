@@ -729,6 +729,14 @@ void combat_tick(CreatureList *cl, GameState *gs) {
         if (c->x < 0 || c->x >= MAP_WIDTH || c->y < 0 || c->y >= MAP_HEIGHT)
             continue;
         if (c->active && c->hp <= 0) {
+            /* Damage can be applied by callers outside the weapon path.
+             * Bound actors must retire their schedule entry before the
+             * generic respawn logic sees them. */
+            if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+                c->captive_group_offset) {
+                combat_register_kill(gs, cl, c);
+                if (!c->active) continue;
+            }
             c->active = false;
             if (c->respawn_timer == 0) c->respawn_timer = 600;
         }
