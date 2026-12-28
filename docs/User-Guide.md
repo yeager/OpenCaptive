@@ -605,6 +605,9 @@ advance each page. Press Enter to choose a droid and an empty slot. Left and rig
 the droid, and up and down change the slot. Enter confirms the purchase and
 Escape cancels placement. The placement controls also support clicking.
 Starting droids have full inventories. Free a slot in the droid panel first.
+The Sell tab lets you choose a droid and inventory slot to see the shop's
+offer. Press Enter to sell the selected item. A zero offer means the shop
+cannot buy that slot. Escape cancels the selection.
 When no passage or exploration frontier is known, the guide shows the
 available pause recovery destination. Pause and select the return option
 to leave the dungeon.

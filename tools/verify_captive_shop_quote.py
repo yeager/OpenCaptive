@@ -146,8 +146,24 @@ def main():
                     raise ValueError(f"Component mismatch at {(index, selection, variant)} "
                                      f"native={components[n]} original={actual}")
                 n += 1
+    decoded = subprocess.check_output([str(args.helper.resolve()), "--decode"],
+                                      text=True).splitlines()
+    if len(decoded) != 256 * 256:
+        raise ValueError("Unexpected decode count")
+    for identity in range(256):
+        for detail in range(256):
+            cpu.mem_write(0x38d0d, bytes((0, identity, detail, 0)))
+            cpu.mem_write(0x9fffc, b"\x00\x70")
+            cpu.reg_write(UC_X86_REG_SP, 0xfffc)
+            cpu.reg_write(UC_X86_REG_DI, 0x8d0d)
+            cpu.emu_start(0x16239, 0x17000, count=100)
+            kind = cpu.reg_read(UC_X86_REG_AX) & 255
+            pair = cpu.reg_read(UC_X86_REG_CX)
+            expected = f"{kind - 1} {pair & 255} {pair >> 8}" if 1 <= kind <= 95 else "-"
+            if cpu.reg_read(UC_X86_REG_IP) != 0x7000 or decoded[identity * 256 + detail] != expected:
+                raise ValueError(f"Held record decode mismatch at {(identity, detail)}")
     print(f"Shop quotes={len(cases)}, availability={len(availability)}, labels={len(labels)}, "
-          f"options={len(options)}, components={n}, differences=0")
+          f"options={len(options)}, components={n}, decodes={len(decoded)}, differences=0")
 
 
 if __name__ == "__main__":

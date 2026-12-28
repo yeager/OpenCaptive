@@ -3962,5 +3962,8 @@ The Buy pages expose mission-dependent selections and available variants.
 Purchases place the converted record in a selected empty droid slot and
 deduct the quoted price on confirmation. Placement and payment are atomic
 in the native UI. The dungeon audit exercises replay confirmation and rejects
-insufficient funds and occupied slots. The original held-item interaction
-and Sell/Fix transactions remain open.
+insufficient funds and occupied slots. Sell uses the decoded inventory record
+and CAPPO's condition-dependent offer. `tools/verify_captive_shop_sell.py`
+compares 54,720 offers against the original. The native Sell view selects a
+slot and commits removal and payment together. The original held-item
+interaction and Fix transactions remain open.

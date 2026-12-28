@@ -26,5 +26,11 @@ bool captive_shop_component(const uint8_t *module, size_t size, unsigned index,
 unsigned captive_shop_selection_limit(uint16_t mission, unsigned shop);
 uint8_t captive_shop_variant_mask(const uint8_t *module, size_t size,
                                  unsigned index, uint16_t selection, uint16_t mission, unsigned shop);
+/* Decode a held inventory record using CAPPO 6239. */
+bool captive_shop_decode(const uint8_t raw[4], unsigned *index,
+                         uint16_t *selection, uint16_t *variant);
+/* CAPPO's condition-dependent offer for an inventory record. */
+uint16_t captive_shop_sell_quote(const uint8_t *module, size_t size, const uint8_t raw[4],
+                                 uint16_t mission, unsigned shop);
 
 #endif

@@ -4,6 +4,27 @@ static uint16_t shop_word(const uint8_t *p) {
     return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
 }
 
+bool captive_shop_decode(const uint8_t raw[4], unsigned *index,
+                         uint16_t *selection, uint16_t *variant) {
+    if (!raw || !index || !selection || !variant || !raw[1]) return false;
+    unsigned id = raw[1], choice = 0u, kind;
+    uint8_t detail = raw[2];
+    if (id <= 10u || id >= 128u) { kind = 1u; choice = id - 1u; }
+    else if (id <= 20u) { kind = 2u; choice = id - 11u; }
+    else {
+        kind = id - 18u;
+        choice = detail & 15u;
+    }
+    unsigned option = ((unsigned)detail >> 5u) & 7u;
+    if (id > 20u && id < 128u && (kind == 7u || kind == 74u || kind == 75u)) choice = option = 0u;
+    if (kind <= 6u && !choice) option = 0u;
+    if (!kind || kind > 95u) return false;
+    *index = kind - 1u;
+    *selection = (uint16_t)choice;
+    *variant = (uint16_t)option;
+    return true;
+}
+
 bool captive_shop_record(const uint8_t *module, size_t size, unsigned index,
                          CaptiveShopRecord *record) {
     /* B08B scans at most 0x2f8 bytes of the DGROUP catalogue. */
@@ -58,30 +79,67 @@ unsigned captive_shop_selection_limit(uint16_t mission, unsigned shop) {
     return limit > 9u ? 9u : limit;
 }
 
+/* B363 seeds a 16-bit generator from the selection and catalogue entry. */
+static uint16_t shop_pattern(CaptiveShopRecord r, unsigned index, uint16_t selection,
+                             uint16_t mission, unsigned shop) {
+    if (!selection && index <= 5u) return 0x80u;
+    uint16_t word = (uint16_t)((selection << 4u) | (selection >> 12u));
+    word = (uint16_t)(word + index + r.identity + shop);
+    word = (uint16_t)((word << 4u) | (word >> 12u));
+    word = (uint16_t)(word + mission);
+    word = (uint16_t)((uint32_t)word * 0x5e5u + 0x29u);
+    word = (uint16_t)((word >> 3u) | (word << 13u));
+    word ^= 0x0800u;
+    if (!(word & 255u)) word |= 0x80u;
+    return word;
+}
+
 uint8_t captive_shop_variant_mask(const uint8_t *module, size_t size,
                                  unsigned index, uint16_t selection, uint16_t mission, unsigned shop) {
     const size_t table = 0x0e3fu * 16u + 0x144eu;
     CaptiveShopRecord r;
     if (size < table + 8u || shop < 1u || shop > 9u ||
         !captive_shop_record(module, size, index, &r)) return 0u;
-    /* B363 seeds the option pattern from the selection, catalogue identity,
-     * shop and mission. 867B advances the 16-bit generator once. */
-    uint8_t mask;
-    if (!selection && index <= 5u) mask = 0x80u;
-    else {
-        uint16_t word = (uint16_t)((selection << 4u) | (selection >> 12u));
-        word = (uint16_t)(word + index + r.identity + shop);
-        word = (uint16_t)((word << 4u) | (word >> 12u));
-        word = (uint16_t)(word + mission);
-        word = (uint16_t)((uint32_t)word * 0x5e5u + 0x29u);
-        word = (uint16_t)((word >> 3u) | (word << 13u));
-        mask = (uint8_t)word;
-        if (!mask) mask = 0x80u;
-    }
-    uint8_t result = 0u;
+    uint8_t mask = (uint8_t)shop_pattern(r, index, selection, mission, shop), result = 0u;
     for (unsigned i = 0u; i < 8u; ++i)
         if (module[table + 7u - i] & mask) result |= (uint8_t)(1u << i);
     return result;
+}
+
+uint16_t captive_shop_sell_quote(const uint8_t *module, size_t size, const uint8_t raw[4],
+                                 uint16_t mission, unsigned shop) {
+    const size_t table = 0x0e3fu * 16u + 0x144eu;
+    unsigned index;
+    uint16_t selection, variant;
+    CaptiveShopRecord r;
+    if (shop < 1u || shop > 9u || size < table + 8u ||
+        !captive_shop_decode(raw, &index, &selection, &variant) || variant >= 8u ||
+        !captive_shop_record(module, size, index, &r)) return 0u;
+    uint16_t pattern = shop_pattern(r, index, selection, mission, shop);
+    /* AE13 checks the record's availability before using the pattern. */
+    CaptiveShopRecord availability = {.base = (uint16_t)(r.flags & 0xff00u)};
+    unsigned kind = r.flags >> 8u;
+    uint16_t limit = kind == 0u ? pattern : kind == 1u
+        ? (uint16_t)captive_shop_selection_limit(mission, shop)
+        : (uint16_t)((mission > 100u ? 100u : mission) + 1u);
+    if (!captive_shop_available(availability, mission, shop) ||
+        ((r.flags & 2u) && selection >= (uint16_t)(limit + 1u))) pattern &= 0xff00u;
+    uint16_t price = captive_shop_quote(r, mission, selection, variant);
+    if (!price || !(r.flags & 0x10u)) return 0u;
+    /* B24A and B28D scale the offer by the stored condition when applicable. */
+    uint8_t condition = 0xffu;
+    if ((r.flags & 0x10u) && (r.flags & 4u)) {
+        condition = raw[3];
+        if (index == 1u) condition = (uint8_t)((condition & 0x3fu) << 2u);
+    }
+    if (!(condition & 0x80u)) {
+        uint16_t scaled = (uint16_t)(((uint32_t)210u * price) >> 8u);
+        uint16_t remainder = (uint16_t)(price - scaled);
+        price = (uint16_t)(remainder + (((uint32_t)(condition + 1u) * scaled) >> 8u));
+    }
+    if (!(module[table + 7u - variant] & (uint8_t)pattern) && (r.flags & 1u))
+        price = (uint16_t)((price >> 1u) + 1u);
+    return price;
 }
 
 bool captive_shop_label(const uint8_t *module, size_t size, unsigned index,

@@ -5,6 +5,45 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--sell") == 0) {
+        size_t capacity = 2u * 1024u * 1024u;
+        uint8_t *module = malloc(capacity);
+        if (!module) return 1;
+        size_t size = fread(module, 1, capacity, stdin);
+        if (ferror(stdin)) { free(module); return 1; }
+        static const uint16_t selections[] = {0, 1, 7, 9}, variants[] = {0, 1, 4, 7};
+        static const uint16_t missions[] = {0, 9, 100};
+        static const uint8_t conditions[] = {0, 63, 127, 255};
+        static const unsigned shops[] = {1, 5, 9};
+        for (unsigned i = 0; i < 95u; ++i)
+            for (unsigned s = 0; s < 4u; ++s)
+                for (unsigned v = 0; v < 4u; ++v)
+                    for (unsigned c = 0; c < 4u; ++c)
+                        for (unsigned m = 0; m < 3u; ++m)
+                            for (unsigned h = 0; h < 3u; ++h) {
+                                uint8_t raw[4];
+                                if (!captive_shop_component(module, size, i, selections[s], variants[v], raw)) {
+                                    free(module); return 1;
+                                }
+                                raw[3] = conditions[c];
+                                printf("%02x%02x%02x%02x %u\n", raw[0], raw[1], raw[2], raw[3],
+                                    (unsigned)captive_shop_sell_quote(module, size, raw, missions[m], shops[h]));
+                            }
+        free(module);
+        return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "--decode") == 0) {
+        for (unsigned id = 0; id < 256u; ++id)
+            for (unsigned detail = 0; detail < 256u; ++detail) {
+                uint8_t raw[4] = {0, (uint8_t)id, (uint8_t)detail, 0};
+                unsigned index;
+                uint16_t selection, variant;
+                if (captive_shop_decode(raw, &index, &selection, &variant))
+                    printf("%u %u %u\n", index, selection, variant);
+                else puts("-");
+            }
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--options") == 0) {
         size_t capacity = 2u * 1024u * 1024u;
         uint8_t *module = malloc(capacity);
