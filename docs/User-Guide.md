@@ -609,3 +609,7 @@ highlight a tab. Press Enter to open it. Number keys 1–4 open tabs directly.
 
 The droid numbers on the panel follow the current party slots. After dragging
 a tab to reorder the party, F1–F4 and 1–4 select the numbered slots shown.
+
+While a return passage is opening, additional clicks on its command area leave
+the running animation intact. The passage hint returns when the animation
+allows another command.

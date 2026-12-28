@@ -2641,6 +2641,8 @@ static bool captive_carving_command_ahead(const GameState *gs) {
 /* A raw 28h cell can have a cyclic or out-of-bounds carving path. Only
  * advertise a direction that passes the same check as the input handler. */
 static int captive_carving_hint_direction(GameState *gs, const CreatureList *actors) {
+    if (!gs || gs->captive_runtime.return_clock.phase == 1u ||
+        gs->captive_runtime.return_clock.phase == 2u) return -1;
     int direction = captive_adjacent_carving_direction(gs);
     if (direction < 0 || !gs) return -1;
     if (direction == (int)gs->party_dir ||
@@ -3662,6 +3664,14 @@ static bool captive_complete_moved_waypoint(const GameState *gs, int entered_x, 
 static bool captive_native_start_checked_carving(GameState *gs, int x, int y,
                                                   CaptiveDungeonBridge **bridge_ptr) {
     if (!gs || !bridge_ptr) return false;
+    /* A second click must not restart the entry countdown or replace a
+     * passage currently being carved. Consume the command while it runs. */
+    if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+        gs->mode == STATE_GAME && !gs->paused && gs->captive_gm_cx == 0u &&
+        (gs->captive_runtime.return_clock.phase == 1u ||
+         gs->captive_runtime.return_clock.phase == 2u) &&
+        x >= 0x52 && x <= 0x7c && y >= 0x5d && y <= 0x76 &&
+        captive_carving_command_ahead(gs)) return true;
     CaptiveNavigationReturnClock clock = gs->captive_runtime.return_clock;
     uint16_t position = gs->captive_runtime.return_position;
     bool camera = gs->captive_runtime.camera_preview;
@@ -11427,6 +11437,20 @@ static bool captive_check_native_carving(const GameState *gs,
                 /* A held interaction key must leave an in-progress passage
                  * countdown intact. Check each keyboard binding. */
                 probe->captive_runtime.return_clock.countdown = 42u;
+                CaptiveDungeonBridge *repeat_bridge = &adjacent_bridge;
+                if (!captive_native_start_checked_carving(probe, 0x52, 0x5d, &repeat_bridge) ||
+                    probe->captive_runtime.return_clock.phase != 1u ||
+                    probe->captive_runtime.return_clock.countdown != 42u ||
+                    captive_carving_hint_direction(probe, NULL) >= 0) {
+                    free(probe); return false;
+                }
+                probe->captive_runtime.return_clock.phase = 2u;
+                if (!captive_native_start_checked_carving(probe, 0x52, 0x5d, &repeat_bridge) ||
+                    probe->captive_runtime.return_clock.phase != 2u ||
+                    probe->captive_runtime.return_clock.countdown != 42u) {
+                    free(probe); return false;
+                }
+                probe->captive_runtime.return_clock.phase = 1u;
                 const SDL_Keycode interaction_keys[] = {SDLK_F, SDLK_RETURN, SDLK_KP_ENTER};
                 bool repeat_ok = true;
                 for (unsigned key = 0u; key < sizeof(interaction_keys) / sizeof(interaction_keys[0]); ++key) {
@@ -11611,8 +11635,8 @@ static bool captive_check_native_carving(const GameState *gs,
                         retry.type = SDL_EVENT_KEY_DOWN;
                         retry.key.key = SDLK_RETURN;
                         game_handle_input(probe, &retry, NULL);
-                        ok = ok && probe->captive_runtime.return_clock.phase == 1u &&
-                            probe->captive_runtime.return_clock.countdown == 100u &&
+                        ok = ok && probe->captive_runtime.return_clock.phase == (phase <= 2u ? phase : 1u) &&
+                            probe->captive_runtime.return_clock.countdown == (phase <= 2u ? 17u : 100u) &&
                             probe->captive_runtime.return_position == position;
                     }
                     probe->captive_runtime.return_clock = clock;
