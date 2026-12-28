@@ -152,20 +152,21 @@ bool droid_ui_transfer_inventory_slot(GameState *gs, int source_droid, int sourc
         destination_droid < 0 || destination_droid >= 4 ||
         source < 0 || source >= 10 || destination < 0 || destination >= 10 ||
         (source_droid == destination_droid && source == destination)) return false;
-    uint8_t *from = &gs->droids[source_droid].items[source];
-    uint8_t *to = &gs->droids[destination_droid].items[destination];
-    if (!*from && !*to && gs->droids[source_droid].captive_components_valid &&
-        gs->droids[destination_droid].captive_components_valid &&
-        gs->droids[source_droid].captive_components[source][1]) {
+    Droid *a = &gs->droids[source_droid];
+    Droid *b = &gs->droids[destination_droid];
+    uint8_t *from = &a->items[source];
+    uint8_t *to = &b->items[destination];
+    bool native_from = a->captive_components_valid && a->captive_components[source][1];
+    bool native_to = b->captive_components_valid && b->captive_components[destination][1];
+    if ((!*from && !native_from) || (*from && native_from) || (*to && native_to) ||
+        (native_from && !b->captive_components_valid) ||
+        (native_to && !a->captive_components_valid)) return false;
+    if (a->captive_components_valid && b->captive_components_valid) {
         uint8_t previous[4];
-        uint8_t *a = gs->droids[source_droid].captive_components[source];
-        uint8_t *b = gs->droids[destination_droid].captive_components[destination];
-        memcpy(previous, b, 4u);
-        memcpy(b, a, 4u);
-        memcpy(a, previous, 4u);
-        return true;
+        memcpy(previous, b->captive_components[destination], 4u);
+        memcpy(b->captive_components[destination], a->captive_components[source], 4u);
+        memcpy(a->captive_components[source], previous, 4u);
     }
-    if (!*from) return false;
     uint8_t previous = *to;
     *to = *from;
     *from = previous;

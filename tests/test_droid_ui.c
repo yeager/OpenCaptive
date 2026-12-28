@@ -539,7 +539,33 @@ static void test_captive_inventory_reordering(void) {
     assert(gs.droids[1].items[4] == 9u && gs.droids[1].items[5] == 8u);
 }
 
+static void test_captive_component_inventory_transfer(void) {
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    gs.droids[0].captive_components_valid = true;
+    gs.droids[1].captive_components_valid = true;
+    const uint8_t component[4] = { 7, 42, 3, 9 };
+    memcpy(gs.droids[0].captive_components[2], component, 4);
+    gs.droids[1].items[4] = 8;
+    assert(droid_ui_transfer_inventory_slot(&gs, 0, 2, 1, 4));
+    assert(gs.droids[0].items[2] == 8);
+    assert(!memcmp(gs.droids[1].captive_components[4], component, 4));
+    assert(!gs.droids[0].captive_components[2][1]);
+    assert(droid_ui_transfer_inventory_slot(&gs, 0, 2, 1, 4));
+    assert(gs.droids[1].items[4] == 8);
+    assert(!memcmp(gs.droids[0].captive_components[2], component, 4));
+    GameState before = gs;
+    assert(!droid_ui_transfer_inventory_slot(&gs, 0, 2, 2, 0));
+    assert(!memcmp(&gs, &before, sizeof(gs)));
+    gs.droids[0].items[2] = 1;
+    before = gs;
+    assert(!droid_ui_transfer_inventory_slot(&gs, 0, 2, 1, 4));
+    assert(!memcmp(&gs, &before, sizeof(gs)));
+}
+
 int main(void) {
+    test_captive_component_inventory_transfer();
     test_captive_inventory_reordering();
     test_probe_inventory_drop();
     test_captive_probe_mouse_targets();
