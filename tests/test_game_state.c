@@ -2216,6 +2216,38 @@ static void test_combat_saturated_weapon_damage_stays_positive(void) {
     assert(creatures.creatures[0].hp == 0);
 }
 
+static void test_native_connected_droid_can_fire_without_health_mapping(void) {
+    GameState gs;
+    CreatureList actors = {0};
+    game_state_init(&gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_mission(&gs, 1));
+    gs.captive_runtime_active = 1u;
+    gs.party_x = gs.party_y = 1;
+    gs.party_dir = DIR_EAST;
+    gs.current_level = 0;
+    gs.levels[0].cells[1][1].type = CELL_FLOOR;
+    gs.levels[0].cells[1][2].type = CELL_FLOOR;
+    Droid *d = &gs.droids[0];
+    d->energy = d->energy_max = 100;
+    d->weapons[0] = 13;
+    d->weapon_damage = 0xffffu;
+    actors.num_creatures = 1;
+    actors.creatures[0] = (Creature){ .type = CREATURE_ALIEN1, .hp = 1,
+        .hp_max = 1, .x = 2, .y = 1, .active = true };
+    assert(!combat_droid_attack(&gs, &actors, 0));
+    assert(captive_droid_connect_chip(d, 0u, "TEST"));
+    d->xp = 1023u;
+    d->character_values[2] = 1u;
+    assert(combat_droid_attack(&gs, &actors, 0));
+    assert(!actors.creatures[0].active && actors.level_up_occurred);
+    assert(d->energy == d->energy_max && d->energy_max == 105);
+    assert(d->hp == 0 && d->hp_max == 0);
+    d->hp_max = 100;
+    actors.creatures[0].active = true;
+    actors.creatures[0].hp = 1;
+    assert(!combat_droid_attack(&gs, &actors, 0));
+}
+
 static void test_combat_zero_wisdom_awards_no_xp(void) {
     GameState gs;
     CreatureList creatures = {0};
@@ -4255,6 +4287,7 @@ int main(void) {
     test_combat_respawn_waits_for_party_cell();
     test_combat_gold_reward_saturates();
     test_combat_saturated_weapon_damage_stays_positive();
+    test_native_connected_droid_can_fire_without_health_mapping();
     test_combat_zero_wisdom_awards_no_xp();
     test_combat_level_up_uses_pre_attack_xp();
     test_combat_attack_events_are_per_attack();

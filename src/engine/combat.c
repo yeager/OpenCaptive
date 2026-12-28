@@ -41,6 +41,13 @@ static bool combat_all_droids_dead(const GameState *gs) {
     return true;
 }
 
+static bool combat_droid_can_act(const GameState *gs, const Droid *droid) {
+    if (!gs || !droid) return false;
+    if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active)
+        return game_state_captive_droid_active(droid);
+    return droid->hp > 0;
+}
+
 bool combat_cell_occupied(const CreatureList *cl, int level, int x, int y) {
     if (!cl || cl->num_creatures <= 0) return false;
     int count = cl->num_creatures > MAX_CREATURES ? MAX_CREATURES :
@@ -451,7 +458,7 @@ static void combat_award_kill_xp(GameState *gs, CreatureList *cl,
      * the original shared progression model. */
     for (int i = 0; i < 4; ++i) {
         Droid *recipient = &gs->droids[i];
-        if (recipient->hp <= 0) continue;
+        if (!combat_droid_can_act(gs, recipient)) continue;
 
         uint32_t old_xp = recipient->xp;
         uint32_t xp_reward = xp_award((int)target->speed, target->level,
@@ -465,9 +472,12 @@ static void combat_award_kill_xp(GameState *gs, CreatureList *cl,
         uint16_t old_level = xp_to_display_level(old_xp);
         uint16_t new_level = xp_to_display_level(recipient->xp);
         if (new_level > old_level) {
-            recipient->hp_max = (recipient->hp_max > INT16_MAX - 10) ?
-                INT16_MAX : (int16_t)(recipient->hp_max + 10);
-            recipient->hp = recipient->hp_max;
+            /* An uninitialized native health mapping must stay unknown. */
+            if (recipient->hp_max > 0) {
+                recipient->hp_max = (recipient->hp_max > INT16_MAX - 10) ?
+                    INT16_MAX : (int16_t)(recipient->hp_max + 10);
+                recipient->hp = recipient->hp_max;
+            }
             recipient->energy_max = (recipient->energy_max > INT16_MAX - 5) ?
                 INT16_MAX : (int16_t)(recipient->energy_max + 5);
             recipient->energy = recipient->energy_max;
@@ -572,7 +582,7 @@ bool combat_throw_grenade(GameState *gs, CreatureList *cl,
 
     Droid *droid = &gs->droids[gs->selected_droid];
     /* A destroyed droid cannot perform an alternate weapon action. */
-    if (droid->hp <= 0) return false;
+    if (!combat_droid_can_act(gs, droid)) return false;
 
     int grenade_slot = -1;
     for (int slot = 0; slot < 10; ++slot) {
@@ -932,7 +942,7 @@ bool combat_droid_attack_with_items(GameState *gs, CreatureList *cl,
     if (creature_count < 0) creature_count = 0;
     if (creature_count > MAX_CREATURES) creature_count = MAX_CREATURES;
     Droid *d = &gs->droids[droid_idx];
-    if (d->hp <= 0) return false;
+    if (!combat_droid_can_act(gs, d)) return false;
     if (d->stun_timer > 0) return false;
 
     bool has_weapon = false;
