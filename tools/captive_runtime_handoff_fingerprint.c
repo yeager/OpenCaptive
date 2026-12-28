@@ -89,7 +89,8 @@ int main(int argc, char **argv) {
         }
         return ferror(stdin) ? 2 : 0;
     }
-    bool death_mode = argc == 2 && strcmp(argv[1], "--group-death") == 0;
+    bool neighbour_mode = argc == 2 && strcmp(argv[1], "--group-neighbour-death") == 0;
+    bool death_mode = neighbour_mode || (argc == 2 && strcmp(argv[1], "--group-death") == 0);
     if (death_mode || (argc == 2 && strcmp(argv[1], "--group-pass") == 0)) {
         uint32_t size;
         if (fread(&size, sizeof(size), 1u, stdin) != 1u || size > 2u * 1024u * 1024u) return 2;
@@ -100,6 +101,7 @@ int main(int argc, char **argv) {
             if (!n || n > 3u || depth > 15u || high > 255u || sr > 65535u || er > 65535u)
                 { free(module); return 2; }
             uint8_t groups[36] = {20u, 12u, (uint8_t)(8u + 8u*n), 0u, 0u, 2u};
+            if (neighbour_mode) groups[0] = 19u;
             for (unsigned i = 0u; i < n; ++i) {
                 unsigned state, selector, hp, resistance;
                 if (scanf("%u %u %u %u", &state, &selector, &hp, &resistance) != 4 ||
@@ -127,6 +129,7 @@ int main(int argc, char **argv) {
             }
             CaptiveDeathRewards rewards = {.party = {{0,0,2},{0,0,3},{0,2,4},{0,0,5}}};
             CaptivePlacementParty party = {0x0101u, 0u, {0,1,2,3}, 0u};
+            if (neighbour_mode) { party.position = 0x0c13u; party.inactive_mask = 15u; }
             uint16_t selector = (uint16_t)sr, effect = (uint16_t)er;
             CaptivePlacementPassages p = {bank, (uint16_t)depth, (uint8_t)high,
                 groups, 12u + 8u*n, &dispatch, &selector, &effect, &feedback};

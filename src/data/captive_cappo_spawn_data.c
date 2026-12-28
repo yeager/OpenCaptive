@@ -695,21 +695,29 @@ static bool placement_group_apply(const uint8_t *module, size_t size,
             };
             CaptiveGroupHitResult result = captive_cappo_group_hit(&hit, instance[4], (uint16_t)strength);
             if (result == CAPTIVE_GROUP_DEATH) {
-                /* The last member and the two-member redraw continuations
-                 * require 71A6 map effects. Resolve deaths whose continuation
-                 * only writes the placement and removes an instance. */
+                /* The last member needs header removal and map effects.
+                 * A redraw on an ordinary floor has no map continuation. */
                 CaptiveDeathContinuation continuation;
                 static const uint8_t unused_table[64] = {0};
                 if (!p->schedule || !p->death_rewards || !p->placement_slots || !p->remove_instance ||
-                    p->groups != p->schedule->records || length <= 24u ||
+                    p->groups != p->schedule->records || length <= 16u ||
                     size <= data + 0xa163u ||
                     !captive_cappo_death_continuation(unused_table, (uint16_t)length,
                         p->groups[header + 4u], instance[5], p->depth,
                         hit.random, selector_rng, &continuation) ||
-                    continuation.redraw_count || continuation.remove_group)
+                    continuation.remove_group)
                     return false;
                 uint16_t position = (uint16_t)(p->groups[header] |
                     ((unsigned)p->groups[header + 1u] << 8u));
+                if (continuation.redraw_count) {
+                    unsigned x = position & 255u, y = position >> 8u;
+                    /* 8F03 calls 71A6 at the group position. For 00h..13h
+                     * it returns directly. Other cells can mutate the map
+                     * or invoke another effect and remain deferred. */
+                    if (!p->redraw_map || x >= 64u || y >= 32u ||
+                        (p->redraw_map[y * 64u + x] & 0x7fu) > 0x13u)
+                        return false;
+                }
                 CaptiveCappoSpawnPlacement placement;
                 uint8_t high;
                 if (!captive_cappo_death_placement(module, size, hit.state, instance[1],
@@ -1001,6 +1009,7 @@ bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlot
     uint8_t staged_map[2048];
     memcpy(staged_map, map, sizeof(staged_map));
     CaptivePlacementPassages *staged_context = destination_passages ? &passage_context : NULL;
+    if (staged_context) staged_context->redraw_map = staged_map;
     for (size_t offset = 0u; offset < sizeof(staged.slots); offset += 8u) {
         if (placement_pending_passage(&staged, offset, module, module_size,
                                       staged_map, party, staged_context)) continue;

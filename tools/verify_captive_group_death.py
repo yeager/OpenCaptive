@@ -16,12 +16,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cappo", type=Path)
     parser.add_argument("fingerprint", type=Path)
+    parser.add_argument("--neighbour", action="store_true", help="Test redraws on an ordinary neighbouring floor")
     args = parser.parse_args()
     exe = read_dos_executable(args.cappo, "CAPPO.EXE")
     image = unpack_lzexe(exe) if exe[28:32] == b"LZ91" else exe[struct.unpack_from("<H", exe, 8)[0]*16:]
     base = 0xe3f * 16
     data = image[base:]
-    ptr = struct.unpack_from("<H", data, 0x9c98)[0]
+    ptr = struct.unpack_from("<H", data, 0x9c9a if args.neighbour else 0x9c98)[0]
     count = data[ptr] if data[ptr] <= 128 else 0
     candidates = set(data[ptr+1:ptr+2+count]) & set(range(16))
     absent = sorted(set(range(16)) - candidates)
@@ -30,21 +31,29 @@ def main():
     for _ in range(512):
         depth, high, sr, er = rng.randrange(16), rng.randrange(256), rng.randrange(65536), rng.randrange(65536)
         items = [(rng.choice((6, 8, 0, 3)), rng.choice(sorted(candidates)), 1, rng.randrange(128))]
-        items += [(rng.choice((6, 8, 0, 3)), rng.choice(absent), 30000, 0) for _ in range(2)]
+        items += [(rng.choice((6, 8, 0, 3)), rng.choice(absent), 30000, 0)
+                  for _ in range(rng.choice((1, 2)))]
+        rng.shuffle(items)
         cases.append((depth, high, sr, er, items))
     lines = [" ".join(map(str, (d, h, s, e, len(items), *(v for item in items for v in item))))
              for d, h, s, e, items in cases]
     payload = struct.pack("<I", len(image)) + image + ("\n".join(lines) + "\n").encode()
-    output = subprocess.run([str(args.fingerprint), "--group-death"], input=payload,
+    mode = "--group-neighbour-death" if args.neighbour else "--group-death"
+    output = subprocess.run([str(args.fingerprint), mode], input=payload,
                             capture_output=True, check=True).stdout.decode().splitlines()
     assert len(output) == len(cases)
     uc = Uc(UC_ARCH_X86, UC_MODE_16)
     uc.mem_map(0, 0x100000)
     uc.mem_write(0, image)
     deaths = [0]
-    def trace(_machine, address, _size, _context):
+    redraws = [0]
+    def trace(machine, address, _size, _context):
         if address == 0x8e21:
             deaths[0] += 1
+        if address == 0x8f03:
+            redraws[0] += 1
+            if not args.neighbour:
+                machine.emu_stop()
     uc.hook_add(UC_HOOK_CODE, trace)
     def put(offset, value):
         uc.mem_write(base + offset, value)
@@ -52,16 +61,18 @@ def main():
         return struct.unpack("<H", uc.mem_read(base + offset, 2))[0]
     def dword(offset):
         return struct.unpack("<I", uc.mem_read(base + offset, 4))[0]
-    resolved = 0
+    resolved = two_member = deferred = 0
     for case, line in zip(cases, output):
         depth, high, sr, er, items = case
-        group = bytes([20, 12, 32, 0, 0, 2, 0, 0]) + b"".join(
+        group_x = 19 if args.neighbour else 20
+        group = bytes([group_x, 12, 8 + 8*len(items), 0, 0, 2, 0, 0]) + b"".join(
             struct.pack("<BBHBBBB", state, sel, hp, res, 0, 0, 0)
             for state, sel, hp, res in items)
         put(0x6a4b, struct.pack("<HH", 0x1000, 0x1000 - 4 - len(group) - 4))
         put(0x6a4f, group + bytes.fromhex("82888188"))
         put(0x5ef5, (b"\x88\x88" + bytes(6)) * 32)
         put(0x5ff5, b"\0\0")
+        put(0x7cb3 + 12*64 + group_x, b"\0" if args.neighbour else b"\x22")
         put(0xa163, data[0xa163:0xa164])
         put(0x5e80, b"\x01"); put(0x5e82, b"\x01")
         for offset in (0x8d7b, 0x9306, 0x92ad, 0x8daf, 0x8dad, 0x92f6):
@@ -75,15 +86,21 @@ def main():
             put(at+0x32, struct.pack("<H", 2 if i == 2 else 0))
         put(0x5d13, b"\0")
         put(0x8d8b, struct.pack("<H", sr)); put(0x5e91, struct.pack("<H", er))
-        put(0xb000, struct.pack("<HBBBBBB", 0x0c14, 0, 0, 0, 4, depth*16+14, 0x81 | high))
+        put(0xb000, struct.pack("<HBBBBBB", 0x0c00 | group_x, 0, 0, 0,
+                                5 if args.neighbour else 4, depth*16+14, 0x81 | high))
         for reg, value in ((UC_X86_REG_CS, 0), (UC_X86_REG_DS, 0xe3f),
                            (UC_X86_REG_DI, 0xb000), (UC_X86_REG_SS, 0x7000),
                            (UC_X86_REG_SP, 0xfffc), (UC_X86_REG_AX, 0), (UC_X86_REG_CX, 0)):
             uc.reg_write(reg, value)
         uc.mem_write(0x7fffc, b"\x00\x01")
         deaths[0] = 0
+        redraws[0] = 0
         uc.emu_start(0x8933, 0x100, count=20000)
         fields = line.split()
+        if redraws[0] and not args.neighbour:
+            deferred += 1
+            assert not int(fields[0]), f"Unresolved redraw accepted: {case}"
+            continue
         assert int(fields[0]), f"Native rejected {case}"
         queued = int(fields[5])
         group_index = 6 + 2*queued
@@ -92,18 +109,29 @@ def main():
         rewards = (dword(0x9316), word(0x92f6),
                    *(dword(0x8dc7+i*0x10e+0x22) for i in range(4)))
         expected_rewards = tuple(map(int, fields[group_index+1:group_index+7]))
+        actual_feedback = [(word(0x8d8d+4*i), word(0x8d8f+4*i))
+                           for i in range(word(0x8daf))]
+        expected_feedback = [(int(fields[6+2*i]), int(fields[7+2*i]))
+                             for i in range(queued)]
+        actual_state = (uc.mem_read(base+0x5d13, 1)[0], word(0x8d8b),
+                        word(0x5e91), word(0x8dad), actual_feedback)
+        expected_state = (*map(int, fields[1:5]), expected_feedback)
+        if actual_state != expected_state:
+            raise SystemExit(f"Death feedback mismatch: {case}: {actual_state} / {expected_state}")
         if actual_group != native_group or rewards != expected_rewards:
             raise SystemExit(f"Death mismatch {case}: group {actual_group.hex()} / {native_group.hex()}, "
                              f"rewards {rewards} / {expected_rewards}")
         if deaths[0]:
             resolved += 1
+            two_member += len(items) == 2
             actual_slot = bytearray(uc.mem_read(base+0x5ef5+8, 8))
             # The native harness completes the surrounding 5042 slot pass.
             actual_slot[6] -= 1
             if actual_slot != bytes.fromhex(fields[group_index+7]):
                 raise SystemExit(f"Death placement mismatch: {actual_slot.hex()} / {fields[group_index+7]}")
     assert resolved > 0
-    print(f"CAPPO placement deaths verified: {resolved} of {len(cases)} cases")
+    print(f"CAPPO placement deaths verified: {resolved} ({two_member} in two-member groups); "
+          f"{deferred} redraw cases deferred, {len(cases)} total cases")
 
 
 if __name__ == "__main__":

@@ -4092,3 +4092,10 @@ BUILD_DIR/captive_runtime_handoff_fingerprint` compares 512 placement cases
 with local CAPPO execution, including 231 deaths. The comparison covers group
 bytes, rewards and the placement record. Native tests also exercise actor
 rebinding and the schedule counter's save round trip.
+
+Two-member deaths can also proceed when the 8F03 redraw targets an
+ordinary floor (00h–13h), where 71A6 returns without a map effect. Redraws
+on passages and other special cells remain deferred. The verifier's
+`--neighbour` mode checks 512 cases with the group on a neighbouring floor,
+including 119 two-member deaths, against local CAPPO execution. It also
+compares the dispatch state, random streams and damage feedback queue.
