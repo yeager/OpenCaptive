@@ -122,7 +122,12 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
         module_size > 0x0E3Fu * 16u + 0x9C3Eu + (record[5] & 15u)) {
         uint8_t cell = map[(size_t)record[1] * 64u + record[0]];
         uint16_t position = (uint16_t)(((unsigned)record[1] << 8u) | record[0]);
-        if (placement_cell_no_redraw(cell, dungeon_mode, position, records)) {
+        /* A matching 1Bh record sends 71A6 to the 7237 drawing queue.
+         * For 1Bh, neither 7237 nor 74A5 changes the map or step records.
+         * The native renderer draws the live map directly. This shortcut
+         * applies only to expiration, where 7169 is not called. */
+        bool draw_only = (cell & 0x7fu) == 0x1bu && records && records->valid;
+        if (placement_cell_no_redraw(cell, dungeon_mode, position, records) || draw_only) {
             record[6] = 0u;
             record[0] = record[1] = 0xc0u;
             return CAPTIVE_PLACEMENT_EXPIRED;

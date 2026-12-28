@@ -370,7 +370,10 @@ int main(void) {
             captive_step_records_init(&expiry_steps);
             expiry_steps.code_1b[2].position = 0x0304u;
             assert(captive_cappo_placement_expire_on_map(expiring, module, table + 160u,
-                map, sizeof(map), 3u, &expiry_steps) == CAPTIVE_PLACEMENT_DEFERRED);
+                map, sizeof(map), 3u, &expiry_steps) == CAPTIVE_PLACEMENT_EXPIRED);
+            assert(expiring[0] == 0xc0u && map[196] == 0x1bu &&
+                expiry_steps.code_1b[2].position == 0x0304u);
+            expiring[0] = 4u; expiring[1] = 3u; expiring[6] = 1u;
             expiry_steps.code_1b[2].position = 0xffffu;
             assert(captive_cappo_placement_expire_on_map(expiring, module, table + 160u,
                 map, sizeof(map), 3u, &expiry_steps) == CAPTIVE_PLACEMENT_EXPIRED);

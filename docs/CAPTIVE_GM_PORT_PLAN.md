@@ -3813,5 +3813,11 @@ records. It also classifies all other low-seven-bit cell codes across four
 modes and both marker states, stopping before unresolved redraw, passage and
 coordinate effects. The native helper must leave unresolved slots and maps
 unchanged. The comparison covers 6,656 ordinary expirations, 1,016
-classifications and four matching-position redraw boundaries. This checks
-the expiry boundary only and does not establish a complete live campaign.
+classifications and 64 completed matching-position redraws. For a 1Bh
+expiration, 71A6 can enter the drawing queue when a position matches.
+Neither the queue nor its 74A5 processing changes the 1Bh map cell or step
+records. The native renderer draws the live map, so the placement can retire
+without retaining the DOS drawing queue. This shortcut is restricted to
+expiration and requires valid step records. Other redraw effects remain
+unresolved. This checks the expiry boundary only and does not establish a
+complete live campaign.

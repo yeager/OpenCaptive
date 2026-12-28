@@ -14,7 +14,7 @@ def main():
     parser.add_argument("library", type=Path, help="Native placement helper library")
     args = parser.parse_args()
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
-    from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_SS,
+    from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS,
                                    UC_X86_REG_SP, UC_X86_REG_SI, UC_X86_REG_IP)
 
     module = unpack_lzexe(read_dos_executable(args.cappo, "CAPPO.EXE"))
@@ -39,13 +39,13 @@ def main():
     cpu.mem_write(0x10000, module)
     cpu.mem_write(0x12340, b"\x3f\x1e")
     for reg, value in ((UC_X86_REG_CS, 0x1000), (UC_X86_REG_DS, 0x1E3F),
-                       (UC_X86_REG_SS, 0x9000)):
+                       (UC_X86_REG_ES, 0x1E3F), (UC_X86_REG_SS, 0x9000)):
         cpu.reg_write(reg, value)
     redraws = []
     def redraw(uc, address, size, data):
         redraws.append(address)
         uc.emu_stop()
-    cpu.hook_add(UC_HOOK_CODE, redraw, begin=0x17237, end=0x17237)
+    redraw_hook = cpu.hook_add(UC_HOOK_CODE, redraw, begin=0x17237, end=0x17237)
     rng = random.Random(44)
     count = 0
     for cell in (*range(0x14), *range(0x18, 0x1C), 0x2c, 0x2e):
@@ -134,31 +134,46 @@ def main():
                 classified += 1
     for hook in hooks:
         cpu.hook_del(hook)
-    for index in range(4):
-        record = bytearray((4, 3, 0x22, 0, 0, 0, 1, 0))
-        grid = bytearray(2048)
-        grid[3 * 64 + 4] = 0x1b
+    cpu.hook_del(redraw_hook)
+    for index in range(64):
+        record = bytearray((4, 3, rng.randrange(0x67), rng.randrange(256),
+                            rng.randrange(256), rng.randrange(256), 1, rng.randrange(256)))
+        grid = bytearray(rng.randbytes(2048))
+        grid[3 * 64 + 4] = 0x1b | (0x80 if index & 1 else 0)
         steps = StepRecords()
         ctypes.memset(ctypes.byref(steps), 0xff, ctypes.sizeof(steps))
         steps.valid = 1
-        steps.code_1b[index].position = 0x0304
+        steps.code_1b[index % 4].position = 0x0304
         native = (byte * 8).from_buffer(record)
         cells = (byte * 2048).from_buffer(grid)
-        if expire(native, image, len(module), cells, 2048, 3, ctypes.byref(steps)) != 2:
-            raise ValueError("Native matching-position expiration did not defer")
-        cpu.mem_write(0x1E3F0 + 0x5EF5, bytes(record))
-        cpu.mem_write(0x1E3F0 + 0x7CB3, bytes(grid))
+        original = bytes(record)
+        original_grid = bytes(grid)
+        original_steps = bytes(steps)
+        if expire(native, image, len(module), cells, 2048, 3, ctypes.byref(steps)) != 1:
+            raise ValueError("Native matching-position expiration did not complete")
+        cpu.mem_write(0x1E3F0 + 0x5EF5, original)
+        cpu.mem_write(0x1E3F0 + 0x7CB3, original_grid)
         for i, entry in enumerate(steps.code_1b):
             cpu.mem_write(0x1E3F0 + 0x5EA3 - 4 * i, bytes(entry))
+        for offset, value in ((0x6207, 0x100), (0x6209, 0xfc),
+                              (0x620b, 0xffff), (0x620d, 0x8881)):
+            cpu.mem_write(0x1E3F0 + offset, value.to_bytes(2, "little"))
         cpu.mem_write(0x9FFFC, b"\x00\x70")
         cpu.reg_write(UC_X86_REG_DS, 0x1E3F)
         cpu.reg_write(UC_X86_REG_SP, 0xFFFC)
         cpu.reg_write(UC_X86_REG_SI, 0x5EF5)
-        redraws.clear()
-        cpu.emu_start(0x14C96, 0x17000, count=500)
-        if not redraws:
-            raise ValueError("CAPPO matching position did not reach redraw")
-    print(f"Floor-cell expirations compared={count}, classified={classified}, matching redraws=4, differences=0")
+        cpu.emu_start(0x14C96, 0x17000, count=1000)
+        if cpu.reg_read(UC_X86_REG_IP) != 0x7000:
+            raise ValueError("CAPPO matching position did not return")
+        cpu.mem_write(0x9FFFC, b"\x00\x70")
+        cpu.reg_write(UC_X86_REG_SP, 0xFFFC)
+        cpu.emu_start(0x173d1, 0x17000, count=3000)
+        if (cpu.reg_read(UC_X86_REG_IP) != 0x7000 or
+            bytes(cpu.mem_read(0x1E3F0 + 0x5EF5, 8)) != record or
+            bytes(cpu.mem_read(0x1E3F0 + 0x7CB3, 2048)) != grid or
+            bytes(steps) != original_steps):
+            raise ValueError("Matching-position redraw changed gameplay state")
+    print(f"Floor-cell expirations compared={count}, classified={classified}, completed matching redraws=64, differences=0")
 
 
 if __name__ == "__main__":
