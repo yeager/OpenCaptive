@@ -2128,6 +2128,16 @@ static void test_captive_combat_scaled_damage(void) {
     assert(captive_combat_damage_slot(0xc0u, 20u, 1u, 255u, 3u) == 0xffu);
     assert(captive_combat_damage_slot(0xc0u, 21u, 1u, 255u, 3u) == 252u);
     assert(captive_combat_damage_slot(0xc0u, 10u, 1u, 255u, 65535u) == 0u);
+    uint16_t cached[CAPTIVE_COMBAT_SLOT_COUNT] = {0};
+    const uint8_t steps[CAPTIVE_COMBAT_SLOT_COUNT] = {1, 0, 255, 255};
+    cached[1] = 12u;
+    assert(captive_combat_select_slot(cached, steps, 10u, 3u) == 1u);
+    cached[1] = 0u;
+    assert(captive_combat_select_slot(cached, steps, 10u, 3u) == 1u);
+    assert(captive_combat_select_slot(cached, steps, 1u, 3u) == UINT8_MAX);
+    assert(captive_combat_select_slot(cached, steps, 10u, 10u) == UINT8_MAX);
+    const uint8_t cycle[CAPTIVE_COMBAT_SLOT_COUNT] = {1, 255};
+    assert(captive_combat_select_slot(cached, cycle, 10u, 0u) == UINT8_MAX);
 }
 
 static void test_native_combat_runs_on_committed_ticks(void) {

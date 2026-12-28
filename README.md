@@ -516,6 +516,10 @@ verified against local DOS execution with
 `python3 tools/verify_captive_damage_slot.py /path/to/Captive_DOS_EN.zip`.
 This verifies the update before slot recalculation. Native slot selection,
 initialization, recalculation and defeat handling remain to be integrated.
+The bounded slot-selection routine is also checked with
+`python3 tools/verify_captive_slot_selection.py /path/to/Captive_DOS_EN.zip`.
+It reads the selection steps from the local executable and rejects invalid
+or cyclic traversals. The oracle checks every occupancy mask and start slot.
 
 At first-base entry, each droid carries its DROID CHIP. Open a droid panel with F1–F4 or inventory with I,
 select the chip and then the head socket, and enter a name to commit it.

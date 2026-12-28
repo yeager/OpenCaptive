@@ -3,6 +3,26 @@
 
 #include <stdint.h>
 
+#define CAPTIVE_COMBAT_SLOT_COUNT 10u
+
+/* CAPPO 8B13 follows the selection table until it finds a nonzero cached
+ * slot word or a zero step. Return 0xff for an invalid or cyclic traversal.
+ * The table is supplied by the authenticated local executable. */
+static inline uint8_t captive_combat_select_slot(
+    const uint16_t cached[CAPTIVE_COMBAT_SLOT_COUNT], const uint8_t *steps,
+    unsigned step_count, uint8_t index) {
+    if (!cached || !steps) return UINT8_MAX;
+    for (unsigned n = 0; n < CAPTIVE_COMBAT_SLOT_COUNT; ++n) {
+        if (index >= CAPTIVE_COMBAT_SLOT_COUNT) return UINT8_MAX;
+        if (cached[index]) return index;
+        if (index >= step_count) return UINT8_MAX;
+        uint8_t step = steps[index];
+        if (!step) return index;
+        index = (uint8_t)(index + step);
+    }
+    return UINT8_MAX;
+}
+
 /* CAPPO 8B93..8BC8, before the derived slot fields are recalculated.
  * The caller supplies the cached word and current byte for the selected slot.
  * Keep the upper two bits of the packed condition for types 11 through 20.
