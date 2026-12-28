@@ -3073,9 +3073,30 @@ static bool captive_waypoint_probe_route(const GameState *gs, const bool *visibl
                                             captive_map_check_probe, &bridge, direction);
 }
 
+static bool captive_map_check_computer(const GameState *gs, uint16_t position, void *context) {
+    const CaptiveDungeonBridge *bridge = context;
+    if (!gs || !bridge || !bridge->initialized ||
+        (gs->captive_gm_cx != 0u && gs->captive_gm_cx != 1u)) return false;
+    for (unsigned i = 0u; i < 9u; ++i)
+        if (captive_gm_wget(&bridge->work, CAPTIVE_GM_PANEL_RECORDS + 2u * i) == position)
+            return true;
+    return false;
+}
+
+static bool captive_waypoint_computer_route(const GameState *gs, const bool *visible,
+    int x, int y, bool route[MAP_HEIGHT][MAP_WIDTH], Direction *facing, int *direction) {
+    static CaptiveDungeonBridge bridge;
+    if (!gs || x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
+        (visible && !visible[y * MAP_WIDTH + x]) ||
+        (gs->levels[0].cells[y][x].captive_code & 0x7eu) != 0x2cu ||
+        !captive_prepare_carving_bridge(gs, &bridge)) return false;
+    return captive_map_waypoint_computer_route(gs, visible, x, y, route, facing,
+                                               captive_map_check_computer, &bridge, direction);
+}
+
 typedef enum {
     CAPTIVE_WAYPOINT_NONE, CAPTIVE_WAYPOINT_WALK, CAPTIVE_WAYPOINT_PASSAGE,
-    CAPTIVE_WAYPOINT_PROBE, CAPTIVE_WAYPOINT_APPROACH
+    CAPTIVE_WAYPOINT_PROBE, CAPTIVE_WAYPOINT_COMPUTER, CAPTIVE_WAYPOINT_APPROACH
 } CaptiveWaypointRoute;
 
 /* A usable passage is an interaction target even when its cell is also
@@ -3088,6 +3109,8 @@ static CaptiveWaypointRoute captive_selected_waypoint_route(const GameState *gs,
         return CAPTIVE_WAYPOINT_PASSAGE;
     if (captive_waypoint_probe_route(gs, visible, x, y, route, facing, direction))
         return CAPTIVE_WAYPOINT_PROBE;
+    if (captive_waypoint_computer_route(gs, visible, x, y, route, facing, direction))
+        return CAPTIVE_WAYPOINT_COMPUTER;
     if (captive_map_waypoint_route(gs, visible, x, y, route, direction))
         return CAPTIVE_WAYPOINT_WALK;
     int ax, ay;
@@ -3128,7 +3151,7 @@ static const char *captive_waypoint_hint_step(const GameState *gs, const bool *v
         unsigned generation;
         int x, y, target_x, target_y, direction;
         Direction facing;
-        bool found, passage, probe;
+        bool found, passage, probe, computer;
     } cache;
     if (cache.state != gs || cache.visible != visible || (uint32_t)(gs->tick - cache.tick) >= 8u ||
         cache.generation != captive_map_guide_generation || cache.x != gs->party_x ||
@@ -3140,6 +3163,7 @@ static const char *captive_waypoint_hint_step(const GameState *gs, const bool *v
             captive_waypoint_x, captive_waypoint_y, route, &cache.facing, &cache.direction);
         cache.passage = kind == CAPTIVE_WAYPOINT_PASSAGE;
         cache.probe = kind == CAPTIVE_WAYPOINT_PROBE;
+        cache.computer = kind == CAPTIVE_WAYPOINT_COMPUTER;
         cache.found = kind != CAPTIVE_WAYPOINT_NONE;
         cache.state = gs; cache.visible = visible; cache.tick = gs->tick;
         cache.generation = captive_map_guide_generation;
@@ -3162,6 +3186,8 @@ static const char *captive_waypoint_hint_step(const GameState *gs, const bool *v
         return gs->party_dir == cache.facing ? _("Enter to start passage.") : _(faces[cache.facing]);
     if (cache.probe && cache.facing >= DIR_NORTH && cache.facing <= DIR_WEST)
         return gs->party_dir == cache.facing ? _("Enter to use probe.") : _(faces[cache.facing]);
+    if (cache.computer && cache.facing >= DIR_NORTH && cache.facing <= DIR_WEST)
+        return gs->party_dir == cache.facing ? _("Enter to use computer.") : _(faces[cache.facing]);
     return _("Waypoint reached or occupied. Open map.");
 }
 
@@ -3325,7 +3351,9 @@ static int captive_waypoint_interaction_at(const GameState *gs, const bool *visi
     if (!captive_map_waypoint_passage_route(gs, visible, captive_waypoint_x, captive_waypoint_y,
                                            route, &facing, &direction) &&
         !captive_waypoint_probe_route(gs, visible, captive_waypoint_x, captive_waypoint_y,
-                                      route, &facing, &direction)) return -1;
+                                      route, &facing, &direction) &&
+        !captive_waypoint_computer_route(gs, visible, captive_waypoint_x, captive_waypoint_y,
+                                         route, &facing, &direction)) return -1;
     if (direction != -1 || facing < DIR_NORTH || facing > DIR_WEST) return -1;
     return (int)facing;
 }
@@ -4691,6 +4719,10 @@ static void captive_finish_landing_password(GameState *gs) {
 static bool captive_select_computer_panel(GameState *gs) {
     unsigned panel;
     if (!game_state_captive_select_panel(gs, &panel)) return false;
+    uint16_t position;
+    if (captive_landing_event_forward_position((uint8_t)gs->party_x,
+            (uint8_t)gs->party_y, captive_raw_direction(gs->party_dir), &position))
+        captive_clear_interaction_waypoint(position);
     (void)captive_computer_open(&captive_computer, panel);
     sfx_play(&sfx, SFX_BUTTON);
     return true;
@@ -15938,9 +15970,25 @@ static bool captive_check_computer_panel(const GameState *base, const CaptiveGmW
             probe->captive_runtime.selected_panel = 0u;
             if (!game_state_relocate_party(probe, px, py)) continue;
             probe->party_dir = (Direction)d;
+            bool route[MAP_HEIGHT][MAP_WIDTH];
+            Direction facing;
+            int direction;
+            if (!captive_waypoint_computer_route(probe, NULL, x, y, route, &facing, &direction) ||
+                direction != -1 || facing != (Direction)d) continue;
+            int saved_x = captive_waypoint_x, saved_y = captive_waypoint_y;
+            uint64_t saved_session = captive_waypoint_session;
+            captive_waypoint_x = x; captive_waypoint_y = y;
+            captive_waypoint_session = captive_input_reset_generation;
             SDL_Event input = {0};
             input.type = SDL_EVENT_KEY_DOWN; input.key.key = SDLK_RETURN;
             game_handle_input(probe, &input, NULL);
+            bool cleared = captive_waypoint_x == -1 && captive_waypoint_y == -1;
+            captive_waypoint_x = saved_x; captive_waypoint_y = saved_y;
+            captive_waypoint_session = saved_session;
+            if (!cleared) {
+                captive_computer_close(&captive_computer);
+                continue;
+            }
             if (probe->captive_runtime.selected_panel != i + 1u ||
                 captive_computer.panel != i + 1u || captive_computer.page != 0u) {
                 captive_computer_close(&captive_computer);
@@ -29009,6 +29057,7 @@ int main(int argc, char *argv[]) {
                         static bool waypoint_approach;
                         static bool waypoint_passage;
                         static bool waypoint_probe;
+                        static bool waypoint_computer;
                         static bool return_prerequisite;
                         static int first_direction = -1;
                         static int passage_x = -1, passage_y = -1;
@@ -29038,12 +29087,14 @@ int main(int argc, char *argv[]) {
                             waypoint_approach = false;
                             waypoint_passage = false;
                             waypoint_probe = false;
+                            waypoint_computer = false;
                             if (waypoint) {
                                 CaptiveWaypointRoute kind = captive_selected_waypoint_route(&gs,
                                     visited, captive_waypoint_x, captive_waypoint_y, route,
                                     &passage_facing, &first_direction);
                                 waypoint_passage = kind == CAPTIVE_WAYPOINT_PASSAGE;
                                 waypoint_probe = kind == CAPTIVE_WAYPOINT_PROBE;
+                                waypoint_computer = kind == CAPTIVE_WAYPOINT_COMPUTER;
                                 waypoint_approach = kind == CAPTIVE_WAYPOINT_APPROACH;
                                 route_found = kind != CAPTIVE_WAYPOINT_NONE;
                                 passage_x = captive_waypoint_x;
@@ -29084,6 +29135,11 @@ int main(int argc, char *argv[]) {
                                          _("Face west. Enter to start.")}[passage_facing]) :
                                 waypoint_probe && first_direction < 0 ?
                                     (gs.party_dir == passage_facing ? _("Enter to use probe.") :
+                                     (const char *[]){_("Face north. Enter to use."),
+                                         _("Face east. Enter to use."), _("Face south. Enter to use."),
+                                         _("Face west. Enter to use.")}[passage_facing]) :
+                                waypoint_computer && first_direction < 0 ?
+                                    (gs.party_dir == passage_facing ? _("Enter to use computer.") :
                                      (const char *[]){_("Face north. Enter to use."),
                                          _("Face east. Enter to use."), _("Face south. Enter to use."),
                                          _("Face west. Enter to use.")}[passage_facing]) :

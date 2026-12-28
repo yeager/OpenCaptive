@@ -595,6 +595,9 @@ The guide checks the current passage path. A changing map may still reject
 the command when you try it. A missing
 trail means no route was found through currently visible traversable cells.
 The guide can include an ordinary door that needs opening.
+Click a visible computer panel on the map to guide the party to a position
+where the panel can be used. Follow the facing hint and press Enter, or tap
+the hint in the dungeon view. Opening the panel clears the waypoint.
 When no passage or exploration frontier is known, the guide shows the
 available pause recovery destination. Pause and select the return option
 to leave the dungeon.
