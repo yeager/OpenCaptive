@@ -114,24 +114,43 @@ bool captive_dungeon_schedule_group_at(const CaptiveDungeonSchedule *s,
     return false;
 }
 
-bool captive_dungeon_schedule_retire_single(CaptiveDungeonSchedule *s,
+bool captive_dungeon_schedule_retire_instance(CaptiveDungeonSchedule *s,
     uint16_t offset, uint16_t instance, uint16_t position) {
     CaptiveGmSpawnGroup group;
     uint8_t species;
-    if (!s || s->scanning || instance != 0u ||
+    if (!s || s->scanning ||
         !captive_dungeon_schedule_group_at(s, offset, &group, &species) ||
-        group.instance_count != 1u || group.packed_position != position) return false;
+        instance >= group.instance_count || group.packed_position != position) return false;
     size_t at = (size_t)offset - RECORD_START;
-    if (!(s->initial_selectors[at / 8u] & 0x80u) ||
-        !word_at(s->records + at + 10u)) return false;
-    s->records[at + 10u] = s->records[at + 11u] = 0u;
+    size_t hp = at + 10u + (size_t)instance * 8u;
+    if (!(s->initial_selectors[at / 8u + instance] & 0x80u) ||
+        !word_at(s->records + hp)) return false;
+    s->records[hp] = s->records[hp + 1u] = 0u;
     return true;
 }
 
-static bool retired_single(const CaptiveDungeonSchedule *s, size_t at) {
-    return word_at(s->records + at + 2u) == 16u &&
-        (s->initial_selectors[at / 8u] & 0x80u) &&
-        word_at(s->records + at + 10u) == 0u;
+static bool instance_retired(const CaptiveDungeonSchedule *s, size_t at, size_t instance) {
+    return (s->initial_selectors[at / 8u + instance] & 0x80u) &&
+        word_at(s->records + at + 10u + instance * 8u) == 0u;
+}
+
+bool captive_dungeon_schedule_retired_instances(const CaptiveDungeonSchedule *s,
+    uint16_t offset, uint8_t *retired, size_t capacity) {
+    CaptiveGmSpawnGroup group;
+    uint8_t species;
+    if (!retired || !captive_dungeon_schedule_group_at(s, offset, &group, &species) ||
+        group.instance_count > capacity) return false;
+    size_t at = (size_t)offset - RECORD_START;
+    for (size_t i = 0u; i < group.instance_count; ++i)
+        retired[i] = instance_retired(s, at, i) ? 1u : 0u;
+    return true;
+}
+
+static bool group_retired(const CaptiveDungeonSchedule *s, size_t at) {
+    size_t count = word_at(s->records + at + 2u) / 8u - 1u;
+    for (size_t i = 0u; i < count; ++i)
+        if (!instance_retired(s, at, i)) return false;
+    return true;
 }
 
 bool captive_dungeon_schedule_position_occupied(const CaptiveDungeonSchedule *s,
@@ -141,7 +160,7 @@ bool captive_dungeon_schedule_position_occupied(const CaptiveDungeonSchedule *s,
     for (size_t at = 0u; at + 4u < s->size;) {
         unsigned length = word_at(s->records + at + 2u);
         if (length & 0x8000u) break;
-        if (word_at(s->records + at) == position && !retired_single(s, at))
+        if (word_at(s->records + at) == position && !group_retired(s, at))
             return true;
         at += length;
     }
@@ -163,7 +182,7 @@ CaptiveSpawnScheduleResult captive_dungeon_schedule_next(
     CaptiveSpawnScheduleResult result;
     do {
         result = captive_spawn_schedule_next(s->records, s->size, &s->cursor, &due);
-    } while (result == CAPTIVE_SCHEDULE_DUE && retired_single(s, due));
+    } while (result == CAPTIVE_SCHEDULE_DUE && group_retired(s, due));
     if (result != CAPTIVE_SCHEDULE_DUE) {
         s->scanning = false;
         return result;

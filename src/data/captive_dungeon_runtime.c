@@ -111,12 +111,15 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
         &r->schedule, &next.group);
     if (result == CAPTIVE_SCHEDULE_DONE) return CAPTIVE_RUNTIME_DONE;
     if (result == CAPTIVE_SCHEDULE_DUE) next.previous_position = next.group.packed_position;
+    uint8_t retired[511u];
     if (result != CAPTIVE_SCHEDULE_DUE ||
+        !captive_dungeon_schedule_retired_instances(&r->schedule, next.group.record_offset,
+                                                     retired, sizeof(retired)) ||
         !captive_dungeon_schedule_restore_work(&r->schedule, work) ||
-        !captive_gm_spawn_dispatch_group(module, module_size, work, &next.group,
+        !captive_gm_spawn_dispatch_group_live(module, module_size, work, &next.group,
             player_x, player_y, source_high, &r->schedule.clock.random_word,
             &r->selector_random, &r->dispatch_state, &r->slots, instances,
-            capacity, &next.writes, &next.dispatch, dungeon_mode))
+            capacity, &next.writes, &next.dispatch, dungeon_mode, retired))
         return CAPTIVE_RUNTIME_INVALID;
     /* CS:4FD1 writes the placement ring synchronously. The dispatch has
      * already committed those writes to r->slots; the next slot pass handles
@@ -162,8 +165,8 @@ CaptiveDungeonRuntimeResult captive_dungeon_runtime_next(
         if (next.has_motion && next.position.accepted)
             direction = (uint8_t)(next.dispatch.check_direction_word & 3u);
         uint8_t *record = work->b + next.group.record_offset;
-        if (!captive_cappo_spawn_finish_group(module, module_size, record,
-                next.group.encoded_size, direction, r->schedule.clock.random_word))
+        if (!captive_cappo_spawn_finish_group_live(module, module_size, record,
+                next.group.encoded_size, direction, r->schedule.clock.random_word, retired))
             return CAPTIVE_RUNTIME_INVALID;
         memcpy(next.group.header_bytes, record + 4u, 4u);
     }

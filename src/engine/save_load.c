@@ -780,6 +780,11 @@ static bool runtime_actor_bindings_valid(const CaptiveDungeonSchedule *schedule,
         if (!captive_dungeon_schedule_instance_species(schedule, actor->captive_group_offset,
                 actor->captive_group_instance, &species) ||
             species != (unsigned)actor->type || actor->level != 0) return false;
+        uint8_t retired[511u];
+        if (!captive_dungeon_schedule_retired_instances(schedule, actor->captive_group_offset,
+                retired, sizeof(retired)) ||
+            (retired[actor->captive_group_instance] &&
+             (actor->active || actor->respawn_timer))) return false;
         /* Live actors move with their scheduled group. A mismatched save
          * would otherwise fail on the next group-motion continuation. Dead
          * actors may retain their last position after the group moves. */

@@ -27,10 +27,11 @@ bool captive_dungeon_schedule_group_at(const CaptiveDungeonSchedule *schedule,
     uint16_t offset, CaptiveGmSpawnGroup *group, uint8_t *species);
 bool captive_dungeon_schedule_instance_species(const CaptiveDungeonSchedule *schedule,
     uint16_t offset, uint16_t instance, uint8_t *species);
-/* Retire a represented single-instance group after combat. The schedule's
- * zero HP persists in its existing snapshot. Other groups are untouched. */
-bool captive_dungeon_schedule_retire_single(CaptiveDungeonSchedule *schedule,
+/* Zero HP on an initially live instance records its defeat in the snapshot. */
+bool captive_dungeon_schedule_retire_instance(CaptiveDungeonSchedule *schedule,
     uint16_t offset, uint16_t instance, uint16_t position);
+bool captive_dungeon_schedule_retired_instances(const CaptiveDungeonSchedule *schedule,
+    uint16_t offset, uint8_t *retired, size_t capacity);
 bool captive_dungeon_schedule_position_occupied(const CaptiveDungeonSchedule *schedule,
     uint16_t position);
 /* Recover an old save's binding only when position and initial species are unique. */

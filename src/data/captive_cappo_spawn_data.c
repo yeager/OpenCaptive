@@ -858,9 +858,9 @@ bool captive_cappo_spawn_resolve(const uint8_t *module, size_t size,
     return true;
 }
 
-bool captive_cappo_spawn_resolve_group(
+bool captive_cappo_spawn_resolve_group_live(
     const uint8_t *module, size_t size, uint8_t group_flags,
-    const uint8_t *instances, size_t instance_count, uint8_t direction,
+    const uint8_t *instances, const uint8_t *retired, size_t instance_count, uint8_t direction,
     uint16_t *random_word, CaptiveCappoSpawnInstanceResult *out,
     size_t capacity) {
     if (!module || !random_word || direction >= 4u || instance_count > capacity ||
@@ -869,6 +869,7 @@ bool captive_cappo_spawn_resolve_group(
     uint16_t rng = *random_word;
     for (size_t i = 0; i < instance_count; ++i) {
         CaptiveCappoSpawnInstanceResult result = {0};
+        if (retired && retired[i]) { out[i] = result; continue; }
         const uint8_t *instance = instances + i * 8u;
         uint8_t placement;
         if ((group_flags & 0x10u) && captive_cappo_spawn_direction_placement(
@@ -888,6 +889,14 @@ bool captive_cappo_spawn_resolve_group(
     }
     *random_word = rng;
     return true;
+}
+
+bool captive_cappo_spawn_resolve_group(
+    const uint8_t *module, size_t size, uint8_t group_flags,
+    const uint8_t *instances, size_t instance_count, uint8_t direction,
+    uint16_t *random_word, CaptiveCappoSpawnInstanceResult *out, size_t capacity) {
+    return captive_cappo_spawn_resolve_group_live(module, size, group_flags, instances,
+        NULL, instance_count, direction, random_word, out, capacity);
 }
 
 bool captive_cappo_placement_write(CaptiveCappoPlacementSlots *slots,
@@ -948,8 +957,9 @@ bool captive_cappo_placement_reset(CaptiveCappoPlacementSlots *slots,
     return true;
 }
 
-bool captive_cappo_spawn_finish_group(const uint8_t *module, size_t size,
-    uint8_t *group, size_t group_size, uint8_t direction, uint16_t random_word) {
+bool captive_cappo_spawn_finish_group_live(const uint8_t *module, size_t size,
+    uint8_t *group, size_t group_size, uint8_t direction, uint16_t random_word,
+    const uint8_t *retired) {
     const size_t base = 0x0E3Fu * 16u;
     if (!module || !group || direction >= 4u || group_size < 16u ||
         (group_size & 7u) ||
@@ -958,20 +968,24 @@ bool captive_cappo_spawn_finish_group(const uint8_t *module, size_t size,
     if (!(group[5] & 4u)) return true;
     uint8_t flags = group[5] & (uint8_t)~4u;
     size_t count = group_size / 8u - 1u;
+    size_t first_live = 0u;
+    while (retired && first_live < count && retired[first_live]) ++first_live;
+    if (first_live == count) { group[5] = flags; return true; }
     uint8_t selectors[7];
     size_t changes = 0u;
     if (group_size == 16u) {
         selectors[0] = (uint8_t)((group[9] & 0xE0u) | 0x14u);
         changes = 1u;
-    } else if (group_size != 0x50u && !(group[9] & 0x10u)) {
+    } else if (group_size != 0x50u && !(group[9u + first_live * 8u] & 0x10u)) {
         if (random_word <= 0xAFC8u && count <= 7u) {
             uint16_t mask = 0u;
             size_t table = base + 0x1456u;
             if (table > size || size - table < 32u) return false;
             for (size_t i = 0; i < count; ++i) {
                 unsigned index = group[9u + i * 8u] & 15u;
-                mask |= (uint16_t)(module[table + index * 2u] |
-                                    ((unsigned)module[table + index * 2u + 1u] << 8u));
+                if (!retired || !retired[i])
+                    mask |= (uint16_t)(module[table + index * 2u] |
+                                        ((unsigned)module[table + index * 2u + 1u] << 8u));
                 selectors[i] = group[9u + i * 8u];
             }
             size_t first = base + 0xA525u + ((size_t)direction * 16u + count - 2u) * 8u;
@@ -995,7 +1009,7 @@ bool captive_cappo_spawn_finish_group(const uint8_t *module, size_t size,
                         ((unsigned)module[table + index * 2u + 1u] << 8u);
                     if (value & mask) {
                         for (size_t j = 0; j < count; ++j) {
-                            if ((selectors[j] & 15u) == index) {
+                            if ((!retired || !retired[j]) && (selectors[j] & 15u) == index) {
                                 selectors[j] = (uint8_t)((selectors[j] & 0xF0u) | chosen);
                                 changes = count;
                                 break;
@@ -1014,6 +1028,13 @@ bool captive_cappo_spawn_finish_group(const uint8_t *module, size_t size,
         changes = 2u;
     }
     group[5] = flags;
-    for (size_t i = 0; i < changes; ++i) group[9u + i * 8u] = selectors[i];
+    for (size_t i = 0; i < changes; ++i)
+        if (!retired || !retired[i]) group[9u + i * 8u] = selectors[i];
     return true;
+}
+
+bool captive_cappo_spawn_finish_group(const uint8_t *module, size_t size,
+    uint8_t *group, size_t group_size, uint8_t direction, uint16_t random_word) {
+    return captive_cappo_spawn_finish_group_live(module, size, group, group_size,
+                                                 direction, random_word, NULL);
 }

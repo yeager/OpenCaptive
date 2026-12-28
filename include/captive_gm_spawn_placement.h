@@ -32,6 +32,14 @@ bool captive_gm_spawn_dispatch_group(
     CaptiveCappoPlacementSlots *slots, CaptiveCappoSpawnInstanceResult *instances,
     size_t capacity, CaptiveCappoPlacementWrites *writes,
     CaptiveSpawnDispatchResult *dispatch, uint16_t dungeon_mode);
+bool captive_gm_spawn_dispatch_group_live(
+    const uint8_t *module, size_t module_size, CaptiveGmWork *work,
+    CaptiveGmSpawnGroup *group, uint8_t player_x, uint8_t player_y,
+    uint8_t source_high, uint16_t *random_word, uint16_t *selector_random,
+    uint8_t *dispatch_state, CaptiveCappoPlacementSlots *slots,
+    CaptiveCappoSpawnInstanceResult *instances, size_t capacity,
+    CaptiveCappoPlacementWrites *writes, CaptiveSpawnDispatchResult *dispatch,
+    uint16_t dungeon_mode, const uint8_t *retired);
 
 /* Finish a 95F7 check against the current 64x32 map. The map and record
  * lists must describe the same runtime state. Out-of-map targets are

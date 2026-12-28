@@ -285,6 +285,7 @@ def main():
         subprocess.run([os.environ.get("CC", "cc"), "-shared", "-fPIC",
                         "-I", str(root / "include"),
                         str(root / "src/data/captive_cappo_spawn_data.c"),
+                        str(root / "src/data/captive_spawn_dispatch.c"),
                         "-o", str(library_path)], check=True)
         module = module_path.read_bytes()
         library = c.CDLL(str(library_path))

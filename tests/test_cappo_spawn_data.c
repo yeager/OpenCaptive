@@ -965,6 +965,17 @@ int main(void) {
     assert(results[0].count == 3u && results[0].selector_flags == 0xA0u);
     assert(results[1].count == 0u && results[1].selector_flags == 0u);
     assert(random_word == 0x29u);
+    {
+        const uint8_t retired[] = {1u, 0u};
+        uint8_t both[16];
+        memcpy(both, instances, sizeof(both));
+        memcpy(both + 8u, instances, 8u);
+        random_word = 0u;
+        assert(captive_cappo_spawn_resolve_group_live(module, size, 0x14u, both,
+            retired, 2u, 1u, &random_word, results, 2u));
+        assert(!results[0].count && !results[0].special_path &&
+               results[1].count == 3u && random_word == 0x29u);
+    }
     assert(captive_cappo_spawn_resolve_group(module, size, 0u, instances,
                                              2u, 1u, &random_word, results, 2u));
     assert(results[0].count == 0u && random_word == 0x29u);
@@ -1017,16 +1028,46 @@ int main(void) {
     CaptiveSpawnClock initial_clock = {.random_word = 42u, .mode_word = 1u};
     assert(captive_dungeon_schedule_init(&runtime_schedule, work, initial_clock));
     {
+        bool tested = false;
+        for (size_t g = 0u; g < group_count && !tested; ++g) {
+            if (groups[g].instance_count < 2u) continue;
+            CaptiveDungeonSchedule partial = runtime_schedule;
+            uint16_t offset = groups[g].record_offset, pos = groups[g].packed_position;
+            if (!captive_dungeon_schedule_retire_instance(&partial, offset, 0u, pos) ||
+                !captive_dungeon_schedule_retire_instance(&partial, offset, 1u, pos)) continue;
+            uint8_t retired[511];
+            assert(captive_dungeon_schedule_retired_instances(&partial, offset, retired, 511u));
+            assert(retired[0] && retired[1]);
+            assert(!captive_dungeon_schedule_retired_instances(&partial, offset, retired, 1u));
+            bool all_retired = true;
+            for (uint16_t i = 2u; i < groups[g].instance_count; ++i)
+                if (!captive_dungeon_schedule_retire_instance(&partial, offset, i, pos))
+                    all_retired = false;
+            if (all_retired) {
+                for (unsigned tick = 0u; tick < 300u; ++tick) {
+                    assert(captive_dungeon_schedule_begin(&partial));
+                    CaptiveGmSpawnGroup due;
+                    CaptiveSpawnScheduleResult result;
+                    while ((result = captive_dungeon_schedule_next(&partial, &due)) == CAPTIVE_SCHEDULE_DUE)
+                        assert(due.record_offset != offset);
+                    assert(result == CAPTIVE_SCHEDULE_DONE);
+                }
+            }
+            tested = true;
+        }
+        assert(tested);
+    }
+    {
         CaptiveDungeonSchedule retired = runtime_schedule, restored;
         size_t chosen = 0u;
         while (chosen < group_count && groups[chosen].instance_count != 1u) ++chosen;
         assert(chosen < group_count);
         uint16_t offset = groups[chosen].record_offset;
         uint16_t position = groups[chosen].packed_position;
-        assert(!captive_dungeon_schedule_retire_single(&retired, offset, 1u, position));
-        assert(!captive_dungeon_schedule_retire_single(&retired, offset, 0u, position ^ 1u));
-        assert(captive_dungeon_schedule_retire_single(&retired, offset, 0u, position));
-        assert(!captive_dungeon_schedule_retire_single(&retired, offset, 0u, position));
+        assert(!captive_dungeon_schedule_retire_instance(&retired, offset, 1u, position));
+        assert(!captive_dungeon_schedule_retire_instance(&retired, offset, 0u, position ^ 1u));
+        assert(captive_dungeon_schedule_retire_instance(&retired, offset, 0u, position));
+        assert(!captive_dungeon_schedule_retire_instance(&retired, offset, 0u, position));
         uint8_t encoded[CAPTIVE_DUNGEON_RECORD_CAPACITY + 16u];
         size_t bytes = captive_dungeon_schedule_encode(&retired, encoded, sizeof(encoded));
         assert(bytes && captive_dungeon_schedule_decode(&restored, encoded, bytes, work));

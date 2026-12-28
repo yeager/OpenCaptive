@@ -3899,7 +3899,7 @@ static void test_mixed_group_binding_round_trip(void) {
         Creature *actor = &actors.creatures[i];
         CaptiveDungeonSchedule probe = saved.captive_runtime.schedule;
         uint16_t pos = (uint16_t)((actor->y << 8) | actor->x);
-        if (actor->active && captive_dungeon_schedule_retire_single(&probe,
+        if (actor->active && captive_dungeon_schedule_retire_instance(&probe,
                 actor->captive_group_offset, actor->captive_group_instance, pos) &&
             !captive_dungeon_schedule_position_occupied(&probe, pos)) {
             killed = i;
@@ -3916,6 +3916,35 @@ static void test_mixed_group_binding_round_trip(void) {
     assert(!(loaded.levels[0].cells[dead->y][dead->x].flags & 0x80u));
     assert(!captive_dungeon_schedule_position_occupied(&loaded.captive_runtime.schedule,
         (uint16_t)((dead->y << 8) | dead->x)));
+    int partial = -1;
+    for (int i = 0; i < actors.num_creatures && partial < 0; ++i) {
+        Creature *actor = &actors.creatures[i];
+        CaptiveGmSpawnGroup group;
+        uint8_t species;
+        if (!actor->active || !captive_dungeon_schedule_group_at(&saved.captive_runtime.schedule,
+                actor->captive_group_offset, &group, &species) || group.instance_count < 2u)
+            continue;
+        partial = i;
+        actor->hp = 0;
+        combat_register_kill(&saved, &actors, actor);
+    }
+    assert(partial >= 0);
+    Creature *killed_part = &actors.creatures[partial];
+    uint8_t retired[511];
+    assert(captive_dungeon_schedule_retired_instances(&saved.captive_runtime.schedule,
+        killed_part->captive_group_offset, retired, sizeof(retired)));
+    assert(retired[killed_part->captive_group_instance]);
+    assert(captive_dungeon_schedule_position_occupied(&saved.captive_runtime.schedule,
+        (uint16_t)((killed_part->y << 8) | killed_part->x)));
+    killed_part->active = true;
+    assert(!save_game(&saved, &actors, &puzzles, save_path));
+    killed_part->active = false;
+    assert(save_game(&saved, &actors, &puzzles, save_path));
+    assert(load_game(&loaded, &restored, &loaded_puzzles, save_path));
+    assert(!restored.creatures[partial].active && !restored.creatures[partial].respawn_timer);
+    assert(captive_dungeon_schedule_retired_instances(&loaded.captive_runtime.schedule,
+        killed_part->captive_group_offset, retired, sizeof(retired)) &&
+        retired[killed_part->captive_group_instance]);
     for (int i = 0; i < actors.num_creatures; ++i) {
         if (!actors.creatures[i].captive_group_instance) continue;
         actors.creatures[i].captive_group_instance = 0u;
@@ -3941,7 +3970,7 @@ static void test_native_single_actor_kill(void) {
         CaptiveDungeonSchedule probe = gs->captive_runtime.schedule;
         if (groups[i].instance_count == 1u &&
             captive_dungeon_schedule_instance_species(&probe, groups[i].record_offset, 0u, &species) &&
-            captive_dungeon_schedule_retire_single(&probe, groups[i].record_offset, 0u,
+            captive_dungeon_schedule_retire_instance(&probe, groups[i].record_offset, 0u,
                                                     groups[i].packed_position) &&
             !captive_dungeon_schedule_position_occupied(&probe, groups[i].packed_position)) {
             chosen = i;

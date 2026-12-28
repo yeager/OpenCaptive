@@ -498,7 +498,7 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
         if (captive_dungeon_schedule_instance_species(&gs->captive_runtime.schedule,
                 target->captive_group_offset, target->captive_group_instance, &species) &&
             species == (unsigned)target->type &&
-            captive_dungeon_schedule_retire_single(&gs->captive_runtime.schedule,
+            captive_dungeon_schedule_retire_instance(&gs->captive_runtime.schedule,
                 target->captive_group_offset, target->captive_group_instance, position)) {
             /* A retired native group must not respawn through the legacy
              * combat timer or keep blocking its map cell. */

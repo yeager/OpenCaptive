@@ -80,6 +80,13 @@ bool captive_cappo_spawn_resolve_group(
     const uint8_t *instances, size_t instance_count, uint8_t direction,
     uint16_t *random_word, CaptiveCappoSpawnInstanceResult *out,
     size_t capacity);
+/* Native combat can retire individual instances without changing record
+ * offsets. Retired entries produce no placements or random draws. */
+bool captive_cappo_spawn_resolve_group_live(
+    const uint8_t *module, size_t size, uint8_t group_flags,
+    const uint8_t *instances, const uint8_t *retired, size_t instance_count,
+    uint8_t direction, uint16_t *random_word,
+    CaptiveCappoSpawnInstanceResult *out, size_t capacity);
 
 /* CAPPO CS:4FD1's 32 eight-byte placement slots. A slot is free when
  * bit 7 of its second byte is set. The cursor is a byte offset into slots.
@@ -184,6 +191,9 @@ bool captive_cappo_placement_expire_pass_inspect(CaptiveCappoPlacementSlots *slo
  * direction, and random_word is DS:9308. Mutations are atomic on failure. */
 bool captive_cappo_spawn_finish_group(const uint8_t *module, size_t module_size,
     uint8_t *group, size_t group_size, uint8_t direction, uint16_t random_word);
+bool captive_cappo_spawn_finish_group_live(const uint8_t *module, size_t module_size,
+    uint8_t *group, size_t group_size, uint8_t direction, uint16_t random_word,
+    const uint8_t *retired);
 
 /* CAPPO 4B83 clears each slot to 8888/0000/0000/0000. The ring
  * cursor survives a level change and is supplied as a byte offset. */

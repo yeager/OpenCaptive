@@ -108,14 +108,14 @@ bool captive_gm_spawn_complete_position(
     return true;
 }
 
-bool captive_gm_spawn_dispatch_group(
+bool captive_gm_spawn_dispatch_group_live(
     const uint8_t *module, size_t module_size, CaptiveGmWork *work,
     CaptiveGmSpawnGroup *group, uint8_t player_x, uint8_t player_y,
     uint8_t source_high, uint16_t *random_word, uint16_t *selector_random,
     uint8_t *dispatch_state,
     CaptiveCappoPlacementSlots *slots, CaptiveCappoSpawnInstanceResult *instances,
     size_t capacity, CaptiveCappoPlacementWrites *writes,
-    CaptiveSpawnDispatchResult *dispatch, uint16_t dungeon_mode) {
+    CaptiveSpawnDispatchResult *dispatch, uint16_t dungeon_mode, const uint8_t *retired) {
     const size_t table = 0x0E3Fu * 16u + 0xA2CFu;
     CaptiveGmSpawnInstance first;
     if (!module || !work || !group || !random_word || !selector_random || !dispatch_state ||
@@ -136,6 +136,9 @@ bool captive_gm_spawn_dispatch_group(
     if (!(group->header_bytes[1] & 0x20u) &&
         !captive_cappo_spawn_prepare_selectors(group->header_bytes[1], prepared,
             group->instance_count, &selector_rng)) return false;
+    if (retired)
+        for (size_t i = 0u; i < group->instance_count; ++i)
+            if (retired[i]) prepared[i * 8u + 1u] = work->b[offset + 9u + i * 8u];
     CaptiveSpawnDispatchInput input = {
         group->packed_position, *random_word, player_x, player_y,
         group->header_bytes[1], first.candidate_index,
@@ -184,8 +187,8 @@ bool captive_gm_spawn_dispatch_group(
     CaptiveCappoPlacementWrites next_writes = {0u, 0u};
     if (result.boundary == CAPTIVE_SPAWN_PLACE) {
         if (group->instance_count > capacity ||
-            !captive_cappo_spawn_resolve_group(module, module_size,
-                flags, prepared, group->instance_count,
+            !captive_cappo_spawn_resolve_group_live(module, module_size,
+                flags, prepared, retired, group->instance_count,
                 result.direction, &rng, instances, capacity) ||
             !captive_cappo_placement_write_group(&next_slots, group->packed_position,
                 source_high, instances, group->instance_count, &next_writes))
@@ -204,6 +207,19 @@ bool captive_gm_spawn_dispatch_group(
     *dispatch_state = result.dispatch_state;
     *dispatch = result;
     return true;
+}
+
+bool captive_gm_spawn_dispatch_group(
+    const uint8_t *module, size_t module_size, CaptiveGmWork *work,
+    CaptiveGmSpawnGroup *group, uint8_t player_x, uint8_t player_y,
+    uint8_t source_high, uint16_t *random_word, uint16_t *selector_random,
+    uint8_t *dispatch_state, CaptiveCappoPlacementSlots *slots,
+    CaptiveCappoSpawnInstanceResult *instances, size_t capacity,
+    CaptiveCappoPlacementWrites *writes, CaptiveSpawnDispatchResult *dispatch,
+    uint16_t dungeon_mode) {
+    return captive_gm_spawn_dispatch_group_live(module, module_size, work, group,
+        player_x, player_y, source_high, random_word, selector_random, dispatch_state,
+        slots, instances, capacity, writes, dispatch, dungeon_mode, NULL);
 }
 
 bool captive_gm_spawn_place_group(
