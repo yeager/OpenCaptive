@@ -871,6 +871,13 @@ int captive_cappo_special_group(const uint8_t *module, size_t size,
     return ok ? (matched ? 1 : 0) : -1;
 }
 
+bool captive_cappo_special_party_unmatched(const uint8_t *module, size_t size,
+    const CaptivePlacementParty *party, uint16_t position) {
+    size_t selector = 0x0e3fu * 16u + 0x9c5fu;
+    return module && size > selector && party && party->position == position &&
+        placement_unmatched_party(module, size, party, position, module[selector] & 15u);
+}
+
 /* 98E8 selects a neighbour by byte subtraction, testing X first.
  * Its 8933 call can be skipped only when both the party selector and
  * the group lookup are known to have no effect. */

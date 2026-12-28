@@ -92,6 +92,13 @@ static void test_party_selection(void) {
     assert(!captive_cappo_party_selection(module, size, 1u, duplicate, 3u, 0u, slots, &mask));
     assert(memcmp(slots, expected, sizeof(slots)) == 0 && mask == 6u);
     assert(!captive_cappo_party_selection(module, 10u, 1u, order, 3u, 0u, slots, &mask));
+    module[data + 0x9c5fu] = 3u;
+    CaptivePlacementParty party = {0x0312u, 1u, {2u, 0u, 3u, 1u}, 6u};
+    assert(captive_cappo_special_party_unmatched(module, size, &party, 0x0312u));
+    party.inactive_mask = 0u;
+    assert(!captive_cappo_special_party_unmatched(module, size, &party, 0x0312u));
+    party.inactive_mask = 15u;
+    assert(!captive_cappo_special_party_unmatched(module, size, &party, 0x0313u));
     free(module);
 }
 

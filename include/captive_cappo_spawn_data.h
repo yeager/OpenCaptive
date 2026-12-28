@@ -264,6 +264,9 @@ typedef struct {
  * Returns -1 for an unresolved effect, 0 for no match, and 1 for a match. */
 int captive_cappo_special_group(const uint8_t *module, size_t size,
     CaptivePlacementPassages *passages, uint16_t position);
+/* True when 8933's party-position branch has no active matching droid. */
+bool captive_cappo_special_party_unmatched(const uint8_t *module, size_t size,
+    const CaptivePlacementParty *party, uint16_t position);
 /* As above, with the live passage table and 9887 inputs. Passage changes
  * commit with the rest of the pass, or all changes are discarded. */
 bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlots *slots,

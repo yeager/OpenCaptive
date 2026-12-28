@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Compare CAPPO 8D10 component damage rolls with the native calculation."""
+import argparse
+import ctypes
+from pathlib import Path
+import random
+import subprocess
+import tempfile
+
+from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
+from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_BP,
+    UC_X86_REG_CX, UC_X86_REG_DX, UC_X86_REG_IP, UC_X86_REG_AX,
+    UC_X86_REG_BX, UC_X86_REG_DI, UC_X86_REG_SS, UC_X86_REG_SP)
+from verify_captive_gm_map import read_dos_executable, unpack_lzexe
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("cappo", type=Path)
+    args = parser.parse_args()
+    image = unpack_lzexe(read_dos_executable(args.cappo, "CAPPO.EXE"))
+    root = Path(__file__).resolve().parents[1]
+    with tempfile.TemporaryDirectory() as tmp:
+        source, library = Path(tmp) / "roll.c", Path(tmp) / "roll.so"
+        source.write_text('#include "captive_combat_math.h"\n'
+            'int roll(uint16_t b,uint16_t c,uint16_t d,uint16_t r,uint16_t*v)'
+            '{return captive_combat_component_roll(b,c,d,r,v);}'
+            'int start(uint16_t*r,uint8_t*s){return captive_combat_component_start(r,s);}')
+        subprocess.run(["cc", "-shared", "-fPIC", "-I", str(root / "include"),
+                        str(source), "-o", str(library)], check=True)
+        native = ctypes.CDLL(str(library)).roll
+        native.argtypes = [ctypes.c_uint16] * 4 + [ctypes.POINTER(ctypes.c_uint16)]
+        start = ctypes.CDLL(str(library)).start
+        start.argtypes = [ctypes.POINTER(ctypes.c_uint16), ctypes.POINTER(ctypes.c_uint8)]
+        cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+        cpu.mem_map(0, 0x100000)
+        cpu.mem_write(0x10000, image)
+        for reg, value in ((UC_X86_REG_CS, 0x1000), (UC_X86_REG_DS, 0x3000)):
+            cpu.reg_write(reg, value)
+        stops = []
+        def stop(uc, address, _size, _data):
+            if address in (0x18d5c, 0x18d60):
+                stops.append(address)
+                uc.emu_stop()
+        cpu.hook_add(UC_HOOK_CODE, stop, begin=0x18d5c, end=0x18d60)
+        rng = random.Random(0x8d10)
+        for _ in range(10000):
+            bp = rng.randrange(65536)
+            cx = rng.randrange(65536)
+            dx = rng.randrange(65536)
+            seed = rng.randrange(65536)
+            damage = ctypes.c_uint16()
+            accepted = native(bp, cx, dx, seed, ctypes.byref(damage))
+            cpu.mem_write(0x392f8, seed.to_bytes(2, "little"))
+            for reg, value in ((UC_X86_REG_BP, bp), (UC_X86_REG_CX, cx), (UC_X86_REG_DX, dx)):
+                cpu.reg_write(reg, value)
+            stops.clear()
+            cpu.emu_start(0x18d10, 0x19000, count=100)
+            assert stops
+            actual_seed = int.from_bytes(cpu.mem_read(0x392f8, 2), "little")
+            actual = cpu.reg_read(UC_X86_REG_CX)
+            assert bool(accepted) == (stops[0] == 0x18d5c), (bp, cx, dx)
+            assert seed == actual_seed and (not accepted or damage.value == actual), (
+                bp, cx, dx, seed, damage.value, actual)
+        # 8C3D calls 8678 before constructing the mutable A4C5 table.
+        cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+        cpu.mem_map(0, 0x100000)
+        cpu.mem_write(0, image)
+        base = 0xe3f0
+        for reg, value in ((UC_X86_REG_CS, 0), (UC_X86_REG_DS, 0xe3f),
+                           (UC_X86_REG_SS, 0x7000)):
+            cpu.reg_write(reg, value)
+        cpu.hook_add(UC_HOOK_CODE, lambda uc, *_: uc.emu_stop(), begin=0x8cc4, end=0x8cc4)
+        for _ in range(10000):
+            seed = rng.randrange(65536)
+            raw = bytes(rng.randrange(256) for _ in range(24))
+            scratch = (ctypes.c_uint8 * 24).from_buffer_copy(raw)
+            state = ctypes.c_uint16(seed)
+            slot = start(ctypes.byref(state), scratch)
+            cpu.mem_write(base + 0xa4c5, raw)
+            cpu.mem_write(base + 0x92f8, seed.to_bytes(2, "little"))
+            cpu.mem_write(base + 0x8d77, b"\0\0")
+            cpu.mem_write(base + 0x8dc9, b"\x01\0")
+            for reg, value in ((UC_X86_REG_DI, 0x8dc7), (UC_X86_REG_AX, 0),
+                               (UC_X86_REG_CX, 100), (UC_X86_REG_SP, 0xfffc)):
+                cpu.reg_write(reg, value)
+            cpu.mem_write(0x7fffc, b"\x00\x01")
+            cpu.emu_start(0x8c3d, 0x100, count=500)
+            assert cpu.reg_read(UC_X86_REG_IP) == 0x8cc4
+            actual_seed = int.from_bytes(cpu.mem_read(base + 0x92f8, 2), "little")
+            assert state.value == actual_seed and slot == cpu.reg_read(UC_X86_REG_BX), (
+                seed, state.value, actual_seed, slot, cpu.reg_read(UC_X86_REG_BX), raw.hex(),
+                bytes(cpu.mem_read(base + 0xa4c5, 24)).hex())
+            assert bytes(scratch) == bytes(cpu.mem_read(base + 0xa4c5, 24))
+    print("CAPPO component damage rolls and starting slots verified: 20000 cases")
+
+
+if __name__ == "__main__":
+    main()

@@ -4152,3 +4152,11 @@ are staged with actor, reward, map and placement updates. The local
 512 cases, with `--special-no-match` covering unmatched selectors.
 The branch where the party occupies the marked cell and nested passage
 redraws remain unresolved.
+
+The marked-cell path also resolves an unmatched party at the same position.
+The local `verify_captive_special_party.py` comparison checks 3,072
+orientation, selector and inactive-slot combinations against 8933.
+The component damage roll and starting-slot scratch table have separate
+8D10 and 8C85 comparisons in `verify_captive_component_roll.py`.
+The 20,000 cases verify the arithmetic and table mutation. Applying damage
+to matching party members still requires the complete 8C3D continuation.

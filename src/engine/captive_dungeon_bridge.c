@@ -627,8 +627,7 @@ static bool captive_bridge_step_special(GameState *gs, CaptiveDungeonBridge *bri
     const uint8_t *module, size_t size, unsigned index, CreatureList *actors) {
     CaptiveStepRecord *live = &gs->captive_step_records.code_50[index];
     uint16_t position = live->position;
-    if (!module || position == UINT16_MAX ||
-        position == (uint16_t)((gs->party_y << 8) | gs->party_x)) return false;
+    if (!module || position == UINT16_MAX) return false;
     CaptiveDungeonRuntime staged = gs->captive_runtime;
     CreatureList staged_actors;
     if (actors) staged_actors = *actors;
@@ -651,7 +650,20 @@ static bool captive_bridge_step_special(GameState *gs, CaptiveDungeonBridge *bri
     p.special_selector_mode = &staged.special_selector_mode;
     uint8_t original_map[MAP_WIDTH * MAP_HEIGHT];
     memcpy(original_map, bridge->map, sizeof(original_map));
-    int result = captive_cappo_special_group(module, size, &p, position);
+    int result;
+    if (position == (uint16_t)((gs->party_y << 8) | gs->party_x)) {
+        CaptivePlacementParty party = {.position = position,
+            .facing = captive_raw_direction(gs->party_dir)};
+        memcpy(party.order, gs->captive_party_order, sizeof(party.order));
+        for (unsigned i = 0u; i < 4u; ++i)
+            if (rewards.party[i].inactive == 2u) party.inactive_mask |= (uint8_t)(1u << i);
+        if (!captive_cappo_special_party_unmatched(module, size, &party, position))
+            return false;
+        /* 8933 sets its position before returning FFFF on an unmatched
+         * party. The group chain is not consulted on this branch. */
+        staged.special_selector_mode = true;
+        result = 0;
+    } else result = captive_cappo_special_group(module, size, &p, position);
     if (result < 0 || (actors && !combat_rebind_captive_actors(
             &staged_actors, &gs->captive_runtime.schedule, &staged.schedule))) {
         memcpy(bridge->map, original_map, sizeof(original_map));

@@ -220,6 +220,48 @@ static inline uint8_t captive_combat_damage_slot(uint8_t packed,
     return (uint8_t)remaining;
 }
 
+/* 8D10 computes the component damage passed to 8B3B. The caller supplies
+ * the live BP, CX and DX words from 8CF3. An out-of-range slot returns
+ * before using the next 92F8 value. 8D4B does not store that value. */
+static inline bool captive_combat_component_roll(uint16_t bp, uint16_t cx,
+    uint16_t dx, uint16_t random, uint16_t *damage) {
+    if (!damage) return false;
+    bp = (bp & 0xfc00u) ? UINT16_MAX : (uint16_t)(bp << 6u);
+    uint8_t cl = (uint8_t)cx, ch = (uint8_t)(cx >> 8u), dh = (uint8_t)(dx >> 8u);
+    if (cl <= dh) {
+        cl = (uint8_t)((cl << 4u) | (cl >> 4u));
+        unsigned sum = (unsigned)cl + dh;
+        ch = (uint8_t)(ch * 2u + (sum >> 8u));
+        cl = (uint8_t)sum;
+        cx = (uint16_t)((unsigned)ch << 8u | cl);
+        if (cx > 0x170u) return false;
+        uint32_t product = (uint32_t)dh * bp;
+        uint16_t adjustment = (uint16_t)(product >> 8u);
+        bp = (uint16_t)(bp - adjustment);
+    }
+    uint16_t next = (uint16_t)((uint32_t)random * 0x5e5u + 0x29u);
+    uint16_t high = (uint16_t)((uint32_t)next * bp >> 16u);
+    *damage = (uint16_t)(bp - (high >> 1u));
+    return true;
+}
+
+/* 8C85..8CB2 chooses the starting component for 8B13. The scratch
+ * area begins at the caller's selected A4C5 block and spans 16 bytes.
+ * The table is mutable and can read beyond the four bytes just written. */
+static inline uint8_t captive_combat_component_start(uint16_t *random,
+    uint8_t scratch[16]) {
+    if (!random || !scratch) return UINT8_MAX;
+    *random = (uint16_t)((uint32_t)*random * 0x5e5u + 0x29u);
+    uint16_t rotated = (uint16_t)((*random >> 3u) | (*random << 13u));
+    rotated ^= 0x0800u;
+    bool alternate = (rotated & 0x80u) != 0u;
+    scratch[0] = 0u;
+    scratch[1] = alternate ? 9u : 7u;
+    scratch[2] = alternate ? 5u : 3u;
+    scratch[3] = 6u;
+    return scratch[(rotated >> 4u) & 15u];
+}
+
 /* CAPPO 93F4/93FC multiplies the two encoded bytes and shifts the
  * resulting word three times. The sign is checked before each shift.
  * The final shift can therefore return a word with its sign bit set. */
