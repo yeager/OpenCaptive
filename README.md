@@ -462,6 +462,9 @@ close the map to see its next step in first person. Reopen the map and
 press R to change or hide the guide.
 Click a verified return passage on the dungeon map to guide the party to
 an adjacent cell. Face the passage and press Enter to start its transition.
+With an idle return clock, the route guide searches the explored frontier
+when no verified passage is visible and reachable. It resumes edge guidance
+when the transition has completed.
 The probe computer guide follows explored cells to a reachable, unused
 computer record. Face the indicated direction and press Enter to interact.
 While walking toward a passage or probe, the guide shows the next direction

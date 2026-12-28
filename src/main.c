@@ -3314,6 +3314,16 @@ static bool captive_map_return_prerequisite_route(const GameState *gs, const boo
     return captive_map_verified_passage_route(gs, visible, route, x, y, facing, first_direction);
 }
 
+/* An idle clock cannot use the return edge. Search the explored frontier
+ * before guiding the player to that edge when no passage is known. */
+static bool captive_map_return_frontier_route(const GameState *gs, const bool *visible,
+    bool route[MAP_HEIGHT][MAP_WIDTH], int *x, int *y, int *first_direction) {
+    return gs && visible && gs->captive_gm_cx == 0u && gs->captive_route_index &&
+        gs->captive_runtime.return_clock.phase == 0u &&
+        !gs->captive_runtime.special_counter && !gs->captive_runtime.navigation_dirty &&
+        captive_map_nearest_frontier_step(gs, visible, route, x, y, first_direction);
+}
+
 static bool captive_map_check_probe(const GameState *gs, uint16_t position, void *context) {
     const CaptiveDungeonBridge *bridge = context;
     if (!gs || !bridge || !bridge->initialized ||
@@ -3370,6 +3380,11 @@ static const char *captive_native_guide_hint(const GameState *gs, const bool *vi
         else if (captive_map_guide == 3u)
             cache.found = captive_map_verified_probe_route(gs, visible, route, &x, &y,
                                                             &cache.facing, &cache.direction);
+        if (!cache.found && captive_map_guide == 1u) {
+            cache.found = captive_map_return_frontier_route(gs, visible, route, &x, &y,
+                                                            &cache.direction);
+            if (cache.found) cache.destination_kind = 3u;
+        }
         /* Guide the setup or return destination in the dungeon as well as
          * on the map. A checked passage prerequisite takes priority. */
         if (!cache.found && captive_map_guide == 1u) {
@@ -11216,6 +11231,21 @@ static bool captive_check_frontier_guide(const GameState *gs) {
     ++captive_map_guide_generation;
     ok = ok && captive_native_guide_hint(probe, visible, &step, &obstacle, &interaction) &&
         step == DIR_EAST;
+    /* With an idle return clock, explore for a passage before heading to
+     * the return edge. Hidden cells remain outside the route. */
+    probe->captive_gm_cx = 0u;
+    probe->captive_route_index = 1u;
+    probe->captive_return_target = 10u;
+    ++captive_map_guide_generation;
+    bool trail[MAP_HEIGHT][MAP_WIDTH];
+    int fx = -1, fy = -1, first = -1;
+    ok = ok && captive_map_return_frontier_route(probe, visible, trail, &fx, &fy, &first) &&
+        first == DIR_EAST &&
+        captive_native_guide_hint(probe, visible, &step, &obstacle, &interaction) &&
+        step == DIR_EAST &&
+        !captive_map_return_frontier_route(probe, NULL, trail, &fx, &fy, &first);
+    probe->captive_runtime.return_clock.phase = 3u;
+    ok = ok && !captive_map_return_frontier_route(probe, visible, trail, &fx, &fy, &first);
     captive_map_guide = guide;
     captive_waypoint_x = wx; captive_waypoint_y = wy;
     ++captive_map_guide_generation;
@@ -28888,14 +28918,16 @@ int main(int argc, char *argv[]) {
                             return_prerequisite = !waypoint && captive_map_guide == 1u &&
                                 captive_map_return_prerequisite_route(&gs, visited, route,
                                     &passage_x, &passage_y, &passage_facing, &first_direction);
-                            route_found = return_prerequisite ? true : waypoint ? false : captive_map_guide == 3u
+                            frontier_found = !waypoint && !return_prerequisite && captive_map_guide == 1u &&
+                                captive_map_return_frontier_route(&gs, visited, route,
+                                    &passage_x, &passage_y, &first_direction);
+                            route_found = return_prerequisite || frontier_found ? true : waypoint ? false : captive_map_guide == 3u
                                 ? captive_map_verified_probe_route(&gs, visited, route,
                                     &passage_x, &passage_y, &passage_facing, &first_direction)
                                 : captive_map_guide == 2u
                                 ? captive_map_verified_passage_route(&gs, visited, route,
                                     &passage_x, &passage_y, &passage_facing, &first_direction)
                                 : captive_map_route_step(&gs, visited, route, &first_direction);
-                            frontier_found = false;
                             approach_found = false;
                             waypoint_approach = false;
                             waypoint_passage = false;
