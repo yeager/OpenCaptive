@@ -167,12 +167,13 @@ static inline uint16_t captive_combat_movement_profile(const uint8_t raw[4],
     return (uint16_t)(classes[cls] * (uint8_t)(scales[index * 4u + 3u] + variant));
 }
 
-/* 7F42 visits slots 0/1 and 4/5. A missing second current repeats the
+/* 7F42 visits slots 4/5 and 8/9 of the ten-slot bank at droid+96h.
+ * A missing second current repeats the
  * first profile after its one-point condition update. */
 static inline uint32_t captive_combat_movement_cost(const uint8_t raw[10][4],
     const uint8_t scales[64], const uint8_t classes[6]) {
     uint32_t cost = 0u;
-    for (unsigned bank = 0u; bank < 8u; bank += 4u) {
+    for (unsigned bank = 4u; bank < 10u; bank += 4u) {
         uint16_t cached;
         uint8_t current;
         if (!captive_combat_slot_cache(raw[bank], scales, &cached, &current) || !current)
@@ -189,6 +190,34 @@ static inline uint32_t captive_combat_movement_cost(const uint8_t raw[10][4],
 static inline uint32_t captive_combat_movement_xp(uint32_t xp, uint8_t wisdom) {
     if (xp >= 0xf8ffffffu) return xp;
     return xp + ((((unsigned)wisdom + 2u) >> 2u) | 1u);
+}
+
+/* 5E95/5CEB computes the weight of an installed component. The six
+ * eight-byte class records supply the first word of each class. */
+static inline uint16_t captive_combat_component_weight(const uint8_t raw[4],
+                                                       const uint16_t weights[6]) {
+    if (!raw || !weights || !raw[1] || raw[1] > 24u) return 0u;
+    unsigned kind = raw[1];
+    unsigned cls = kind <= 10u ? 0u : kind <= 20u ? 1u : kind - 19u;
+    unsigned index = kind <= 10u ? kind - 1u :
+        kind <= 20u ? kind - 11u : raw[2] & 15u;
+    unsigned variant = index ? raw[2] >> 5u : 0u;
+    return (uint16_t)(2u * weights[cls] * (21u + 8u * index + variant));
+}
+
+/* 7F20 compares the signed, wrapped difference of two words. */
+static inline unsigned captive_combat_overload_delay(uint16_t weight, uint16_t capacity) {
+    uint16_t difference = (uint16_t)(weight - capacity);
+    if (!difference || (difference & 0x8000u)) return 0u;
+    return difference <= 500u ? 2u : difference <= 1000u ? 3u : 4u;
+}
+
+/* 7EED combines the 7F42 movement result and 7F20 overload delay. */
+static inline unsigned captive_combat_move_delay(unsigned delay, unsigned movement_result,
+    unsigned active_droids, uint16_t weight, uint16_t capacity) {
+    if (movement_result > delay && active_droids != 1u) delay = 20u;
+    unsigned overload = captive_combat_overload_delay(weight, capacity);
+    return overload > delay ? overload : delay;
 }
 
 /* CAPPO 5D46/5E43 builds the additional per-slot values consumed by

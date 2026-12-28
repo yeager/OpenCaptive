@@ -1314,7 +1314,7 @@ static void test_native_move_cooldown_uses_host_clock(void) {
             game_state_update_native_move_cooldown(&gs, &clock, ms);
         if (100u % frame_ms)
             game_state_update_native_move_cooldown(&gs, &clock, 100u);
-        assert(gs.move_cooldown == 2u);
+        assert(gs.move_cooldown == CAPTIVE_MOVE_COOLDOWN_MAX - 6u);
     }
     clock = (GameMoveCooldownClock){0};
     gs.move_cooldown = 12u;
@@ -2370,7 +2370,7 @@ static void test_native_component_floor_transfer(void) {
 }
 
 static void test_native_component_damage(void) {
-    size_t size = 0xe3f0u + 0x9c52u;
+    size_t size = 0xe3f0u + 0xa0e2u;
     uint8_t *module = calloc(size, 1u);
     assert(module);
     for (unsigned i = 0; i < 16u; ++i) {
@@ -2378,8 +2378,34 @@ static void test_native_component_damage(void) {
         module[0xe3f0u + 0x9ba8u + i * 4u + 3u] = 20u;
     }
     module[0xe3f0u + 0x9b22u] = 2u;
+    module[0xe3f0u + 0x9e60u] = 1u;
+    module[0xe3f0u + 0xa0e0u] = 10u;
     assert(combat_captive_configure_components(module, size));
     free(module);
+    {
+        static GameState timing;
+        game_state_init(&timing, GAME_CAPTIVE, 1);
+        timing.captive_runtime_active = 1u;
+        for (unsigned d = 0u; d < 4u; ++d) {
+            Droid *r = &timing.droids[d];
+            memset(r, 0, sizeof(*r));
+            r->captive_components_valid = true;
+            r->energy = 10;
+            for (unsigned slot = 1u; slot < 10u; slot += 3u) {
+                r->captive_components[slot][1] = 1u;
+                r->captive_components[slot][3] = 10u;
+            }
+            r->captive_components[4][1] = r->captive_components[8][1] = 1u;
+            r->captive_components[4][3] = r->captive_components[8][3] = 10u;
+        }
+        unsigned delay = 0u;
+        assert(combat_captive_movement_delay(&timing, &delay) && delay == 1u);
+        timing.droids[0].captive_components[4][1] = 0u;
+        timing.droids[0].captive_components[8][1] = 0u;
+        assert(combat_captive_movement_delay(&timing, &delay) && delay == 20u);
+        timing.droids[0].items[0] = ITEM_ID_DROID_CHIP;
+        assert(!combat_captive_movement_delay(&timing, &delay));
+    }
     static GameState gs;
     CreatureList actors = {0};
     test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
@@ -2397,8 +2423,10 @@ static void test_native_component_damage(void) {
         Droid moving = gs.droids[0];
         moving.energy = 10;
         moving.captive_energy_fraction = 77u;
-        moving.captive_components[0][1] = moving.captive_components[1][1] = 1u;
-        moving.captive_components[0][3] = moving.captive_components[1][3] = 10u;
+        moving.captive_components[1][1] = 1u;
+        moving.captive_components[1][3] = 10u;
+        moving.captive_components[4][1] = moving.captive_components[5][1] = 1u;
+        moving.captive_components[4][3] = moving.captive_components[5][3] = 10u;
         assert(combat_captive_move_energy(&moving));
         assert(moving.energy == 9 && moving.captive_energy_fraction == 173u);
         assert(!moving.captive_disabled);

@@ -22,6 +22,8 @@ void combat_captive_sync_energy(Droid *droid);
 void combat_captive_store_energy(Droid *droid);
 /* Apply the CAPPO 7F42 movement drain to an initialized droid. */
 bool combat_captive_move_energy(Droid *droid);
+/* Resolve 7EED when the party's carried weight has a native representation. */
+bool combat_captive_movement_delay(const GameState *gs, unsigned *delay);
 /* Apply CAPPO's energy values when an inventory record is installed or fixed. */
 bool combat_captive_apply_component_energy(Droid *droid, const uint8_t raw[4]);
 /* Prepare a copy of an energy record for transfer using its owner's live energy. */

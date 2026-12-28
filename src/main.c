@@ -9570,6 +9570,12 @@ static bool captive_check_setup_walk(const GameState *gs, const CreatureList *ac
             int from_x = walk->party_x, from_y = walk->party_y;
             walk->move_cooldown = 0u; /* Advance the input repeat clock. */
             game_handle_input(walk, &input, NULL);
+            /* Preserve the regression's six-tick synthetic cadence. Native
+             * component timing no longer uses the legacy leg fixture. */
+            if (getenv("OPEN_CAPTIVE_VERIFY_SLOW_PARTY_FIXTURE")) {
+                walk->move_cooldown = 6u;
+                walk->captive_move_fraction = 0u;
+            }
             if (walk->captive_gm_cx != 0u)
                 ok = walk->party_x == end_x && walk->party_y == end_y && walk->party_dir == facing;
             else
@@ -18891,6 +18897,8 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 int total_weight = 0;
                 int leg_damage = 0;
                 bool newly_disabled = false;
+                unsigned native_delay = 0u;
+                bool native_timing = combat_captive_movement_delay(gs, &native_delay);
                 for (int di = 0; di < 4; di++) {
                     Droid *dd = &gs->droids[di];
                     if (gs->game_type == GAME_CAPTIVE
@@ -18916,7 +18924,8 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 }
                 if (newly_disabled) combat_captive_resolve_disabled(gs);
                 uint32_t cd = 2 + (uint32_t)(total_weight / 20) + (uint32_t)(leg_damage / 2);
-                if (cd > CAPTIVE_MOVE_COOLDOWN_MAX) cd = CAPTIVE_MOVE_COOLDOWN_MAX;
+                if (native_timing) cd = native_delay;
+                else if (cd > 8u) cd = 8u;
                 gs->move_cooldown = cd;
                 gs->captive_move_fraction = 0u;
                 if (captive_native_dungeon_present(gs) &&

@@ -4,6 +4,8 @@
 
 static uint8_t captive_component_scales[64], captive_component_steps[10];
 static uint8_t captive_movement_classes[6];
+static uint16_t captive_weight_classes[6], captive_frame_weight;
+static bool captive_weight_configured;
 static uint8_t captive_component_shift, captive_component_shift_n;
 static bool captive_components_configured;
 static CaptivePassageRedraw captive_passage_redraw;
@@ -44,6 +46,7 @@ static void captive_check_disabled(Droid *droid) {
 bool combat_captive_configure_components(const uint8_t *module, size_t size) {
     const size_t base = 0xe3f0u;
     captive_components_configured = false;
+    captive_weight_configured = false;
     captive_passage_configured = false;
     if (!module || size < base + 0x9c48u + sizeof(captive_component_steps))
         return false;
@@ -51,6 +54,16 @@ bool combat_captive_configure_components(const uint8_t *module, size_t size) {
            sizeof(captive_component_scales));
     memcpy(captive_movement_classes, module + base + 0x9b22u,
            sizeof(captive_movement_classes));
+    if (size >= base + 0xa0e2u) {
+        for (unsigned i = 0u; i < 6u; ++i) {
+            const uint8_t *word = module + base + 0x9e60u + i * 8u;
+            captive_weight_classes[i] = (uint16_t)(word[0] | ((unsigned)word[1] << 8u));
+        }
+        /* 4B74 initializes the first carried record to type 99. */
+        const uint8_t *frame = module + base + 0xa0e0u;
+        captive_frame_weight = (uint16_t)(frame[0] | ((unsigned)frame[1] << 8u));
+        captive_weight_configured = true;
+    }
     memcpy(captive_component_steps, module + base + 0x9c48u,
            sizeof(captive_component_steps));
     captive_component_shift = module[base + 0x12cau] & 31u;
@@ -147,13 +160,73 @@ void combat_captive_store_energy(Droid *droid) {
     (void)captive_store_energy(droid);
 }
 
+bool combat_captive_movement_delay(const GameState *gs, unsigned *delay) {
+    if (!gs || !delay || !captive_components_configured || !captive_weight_configured ||
+        gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active) return false;
+    uint16_t capacity[4] = {0};
+    unsigned result[4] = {0}, active = 0u;
+    for (unsigned d = 0u; d < 4u; ++d) {
+        const Droid *droid = &gs->droids[d];
+        if (!droid->captive_components_valid) return false;
+        /* Legacy item IDs do not yet retain CAPPO's carried record words. */
+        for (unsigned i = 0u; i < sizeof(droid->items); ++i)
+            if (droid->items[i]) return false;
+        for (unsigned i = 0u; i < sizeof(droid->weapons); ++i)
+            if (droid->weapons[i]) return false;
+        for (unsigned i = 0u; i < 10u; ++i)
+            capacity[d] = (uint16_t)(capacity[d] + captive_combat_component_weight(
+                droid->captive_components[i], captive_weight_classes));
+        if (droid->captive_disabled) continue;
+        ++active;
+        uint16_t cached;
+        uint8_t current;
+        bool second = captive_combat_slot_cache(droid->captive_components[1],
+            captive_component_scales, &cached, &current) && current;
+        if ((!droid->energy && !droid->captive_energy_fraction) || !second) {
+            result[d] = (captive_frame_weight || capacity[d]) ? 0xffffu : 0u;
+            continue;
+        }
+        bool first_bank = captive_combat_slot_cache(droid->captive_components[4],
+            captive_component_scales, &cached, &current) && current;
+        bool second_bank = captive_combat_slot_cache(droid->captive_components[8],
+            captive_component_scales, &cached, &current) && current;
+        result[d] = (unsigned)(!first_bank + !second_bank) * 3u;
+    }
+    unsigned value = 1u;
+    for (unsigned d = 0u; d < 4u; ++d)
+        value = captive_combat_move_delay(value, result[d], active,
+                                         captive_frame_weight, capacity[d]);
+    *delay = value;
+    return true;
+}
+
 bool combat_captive_move_energy(Droid *droid) {
     if (!captive_components_configured || !droid || !droid->captive_components_valid ||
         !droid->chip_installed || droid->captive_disabled ||
         droid->energy < 0 || droid->energy > UINT16_MAX) return false;
     uint32_t energy = ((uint32_t)(uint16_t)droid->energy << 8u) |
                       droid->captive_energy_fraction;
-    for (unsigned bank = 0u; bank < 8u; bank += 4u) {
+    uint16_t bank_cache;
+    uint8_t bank_current;
+    if (!energy || !captive_combat_slot_cache(droid->captive_components[1],
+            captive_component_scales, &bank_cache, &bank_current) || !bank_current)
+        return true;
+    bool any_bank = false;
+    for (unsigned bank = 4u; bank < 10u; bank += 4u)
+        any_bank |= captive_combat_slot_cache(droid->captive_components[bank],
+            captive_component_scales, &bank_cache, &bank_current) && bank_current;
+    if (!any_bank) {
+        /* 7F84 applies the fallback condition update to slot 1. */
+        uint8_t *raw = droid->captive_components[1];
+        if (captive_combat_slot_cache(raw, captive_component_scales, &bank_cache, &bank_current)) {
+            raw[3] = captive_combat_damage_slot(raw[3], raw[1], bank_cache, bank_current, 1u);
+            if (raw[1] >= 11u && raw[1] <= 20u)
+                (void)combat_captive_apply_component_energy(droid, raw);
+            captive_check_disabled(droid);
+        }
+        return true;
+    }
+    for (unsigned bank = 4u; bank < 10u; bank += 4u) {
         uint16_t cached;
         uint8_t current, second;
         uint8_t *raw = droid->captive_components[bank];
@@ -172,6 +245,11 @@ bool combat_captive_move_energy(Droid *droid) {
         if (!has_second &&
             captive_combat_slot_cache(raw, captive_component_scales, &cached, &current)) {
             raw[3] = captive_combat_damage_slot(raw[3], raw[1], cached, current, 1u);
+            if (raw[1] >= 11u && raw[1] <= 20u) {
+                (void)combat_captive_apply_component_energy(droid, raw);
+                energy = ((uint32_t)(uint16_t)droid->energy << 8u) |
+                         droid->captive_energy_fraction;
+            }
             captive_check_disabled(droid);
         }
         energy = ((uint32_t)(uint16_t)droid->energy << 8u) | droid->captive_energy_fraction;
@@ -181,7 +259,6 @@ bool combat_captive_move_energy(Droid *droid) {
         if (!droid->captive_disabled)
             droid->xp = captive_combat_movement_xp(droid->xp, droid->character_values[2]);
     }
-    combat_captive_store_energy(droid);
     return true;
 }
 

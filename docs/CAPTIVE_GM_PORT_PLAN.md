@@ -4218,14 +4218,19 @@ calls. The drop
 resolver uses the existing native inventory representation and its
 full 835A equivalence remains to be verified.
 
-Native movement updates the last energy component's packed value after
-spending energy. The 7F42 movement drain now uses the 5E43 component profiles
-and preserves fractional energy. It awards 7FB2 experience for each active
-bank. The local movement verifier compares 6,144 profiles and 10,000 energy
-and experience cases with CAPPO. Its subtraction comparison stubs the 8B79
-condition and display continuation. Full movement timing and the condition
-display continuation remain unverified. The flow check restores both scalar
-energy and component records after its last-unit diagnostic.
+Native movement uses the 5E43 profiles for slots 4/5 and 8/9 of the
+ten-slot bank. It preserves fractional energy and awards 7FB2 experience
+for each active bank. Energy is repacked on transfer or when the component
+condition is recalculated, matching the distinction in CAPPO.
+The local verifier compares 6,144 profiles and weights, 10,000 energy and
+experience cases, 10,000 scheduling cases, 250 full party delay cases, and
+1,000 live component continuations. The latter retain the 8B79 condition path and keep energy
+charged to avoid the separate disable and drop continuation.
+The 7EED delay uses the native 5E95 capacity and 7F20 overload calculation
+when no legacy carried item IDs are present. Those IDs lack the original
+packed weight records and still use the previous timing estimate.
+The condition display and disable/drop continuation remain unverified.
+The flow check restores the complete droid state after its last-unit diagnostic.
 
 The live first-base interior audit starts at the iris and excludes the setup
 waypoint from its old-map path. Entering that waypoint performs the separately

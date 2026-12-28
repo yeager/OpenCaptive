@@ -99,7 +99,7 @@ typedef struct {
     uint8_t  ca_thickness;   // wall thickness code from CA rules (0x10/0x18/0x80/0xC0)
 } MapCell;
 
-#define CAPTIVE_MOVE_COOLDOWN_MAX 8u
+#define CAPTIVE_MOVE_COOLDOWN_MAX 20u
 
 typedef struct {
     uint64_t last_update_ms;
