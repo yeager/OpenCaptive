@@ -242,12 +242,9 @@ int main(void) {
         CaptiveStepRecords steps;
         captive_step_records_init(&steps);
         steps.code_1b[0].position = 0x0304u;
-        assert(!captive_cappo_placement_expire_pass_on_map(&slots, 0u, &deferred,
-            module, data + 4u, map, sizeof(map), 3u, &steps));
-        assert(deferred == 248u && slots.cursor == 0u);
-        steps.code_1b[0].position = 0xffffu;
         assert(captive_cappo_placement_expire_pass_on_map(&slots, 0u, &deferred,
             module, data + 4u, map, sizeof(map), 3u, &steps));
+        assert(steps.code_1b[0].position == 0x0304u && map[196] == 0x1bu);
         assert(slots.slots[248] == 0xc0u && slots.slots[249] == 0xc0u &&
                slots.slots[251] == 0x81u && slots.slots[254] == 1u);
         assert(captive_cappo_placement_reset(&slots, 0u));
@@ -387,6 +384,15 @@ int main(void) {
                 map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_EXPIRED);
             assert(expiring[0] == 0xc0u && map[196] == 0xacu);
             map[196] = 0u;
+            const uint8_t special_cells[] = {0x1eu, 0x26u, 0x27u};
+            const uint8_t special_sources[] = {0x59u, 0x1au, 0x5au};
+            for (unsigned i = 0u; i < 3u; ++i) {
+                expiring[0] = 4u; expiring[1] = 3u; expiring[6] = 1u;
+                expiring[2] = special_sources[i]; map[196] = special_cells[i];
+                assert(captive_cappo_placement_expire_on_map(expiring, module, table + 160u,
+                    map, sizeof(map), 3u, NULL) == CAPTIVE_PLACEMENT_DEFERRED);
+                assert(expiring[0] == 4u && expiring[6] == 1u && map[196] == special_cells[i]);
+            }
         }
         assert(module);
         {

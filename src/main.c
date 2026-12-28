@@ -4076,18 +4076,13 @@ static bool captive_check_placement_pause_save(const GameState *source,
     bool ok = snapshot && loaded && loaded_actors && loaded_puzzles;
     if (ok) {
         *snapshot = *source;
-        unsigned pos = 2048u;
-        for (unsigned i = 0u; i < 2048u; ++i)
-            if ((snapshot->levels[0].cells[i / 64u][i % 64u].captive_code & 0x7fu) == 0x20u) {
-                pos = i;
-                break;
-            }
-        ok = pos < 2048u && !snapshot->captive_runtime.schedule.scanning &&
+        /* A pending placement outside the map remains unresolved even
+         * when ordinary redraws can complete. Exercise its safe save. */
+        ok = !snapshot->captive_runtime.schedule.scanning &&
             captive_cappo_placement_reset(&snapshot->captive_runtime.slots, 0u);
         if (ok) {
             uint8_t *slot = snapshot->captive_runtime.slots.slots;
-            slot[0] = (uint8_t)(pos % 64u); slot[1] = (uint8_t)(pos / 64u);
-            /* A pending redraw on this cell still needs its continuation. */
+            slot[0] = 64u; slot[1] = 0u;
             slot[2] = 0x22u; slot[5] = 0x10u; slot[6] = 2u;
             snapshot->mode = STATE_PAUSE; snapshot->paused = true;
             ok = droid_ui_swap_party_slots(snapshot, 0, 3) &&

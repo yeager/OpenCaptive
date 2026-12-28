@@ -93,11 +93,14 @@ static bool placement_expiry_draw_only(uint8_t cell) {
 }
 
 /* 7237/74A5 clear bit zero for these families. The 1Eh and 26h
- * families also affect 92D8, and 22h enters the passage handler. */
-static bool placement_expiry_clear_cell_bit(uint8_t cell) {
+ * families can also write 92D8 for particular placement sources. */
+static bool placement_expiry_clear_cell_bit(uint8_t cell, uint8_t source) {
     unsigned family = cell & 0x7eu;
-    return family == 0x20u || family == 0x24u || family == 0x28u ||
-        family == 0x34u || family == 0x36u || family == 0x60u;
+    if ((family == 0x1eu && source == 0x59u) ||
+        (family == 0x26u && (source == 0x1au || source == 0x5au))) return false;
+    return family == 0x1eu || family == 0x20u || family == 0x24u ||
+        family == 0x26u || family == 0x28u || family == 0x34u ||
+        family == 0x36u || family == 0x60u;
 }
 
 static bool placement_cell_no_redraw(uint8_t cell, uint16_t dungeon_mode,
@@ -148,7 +151,7 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
          * applies only to expiration, where 7169 is not called. */
         bool draw_only = placement_expiry_draw_only(cell) ||
             ((cell & 0x7fu) == 0x1bu && records && records->valid);
-        bool clear_bit = placement_expiry_clear_cell_bit(cell);
+        bool clear_bit = placement_expiry_clear_cell_bit(cell, record[2]);
         if (placement_cell_no_redraw(cell, dungeon_mode, position, records) || draw_only || clear_bit) {
             if (clear_bit) map[(size_t)record[1] * 64u + record[0]] &= 0xfeu;
             record[6] = 0u;
@@ -326,7 +329,7 @@ static void placement_append_redraw(CaptiveCappoPlacementSlots *slots,
  * The rendering call at 4E54 has no map or slot effects. */
 static bool placement_pending_redraw(CaptiveCappoPlacementSlots *slots,
     size_t offset, const uint8_t *module, size_t module_size,
-    const uint8_t *map, uint16_t dungeon_mode, const CaptiveStepRecords *records) {
+    uint8_t *map, uint16_t dungeon_mode, const CaptiveStepRecords *records) {
     const size_t scratch = 0x0E3Fu * 16u + 0xA15Eu;
     if (!slots || !module || scratch + 4u > module_size ||
         slots->cursor >= sizeof(slots->slots) || (slots->cursor & 7u))
@@ -337,9 +340,16 @@ static bool placement_pending_redraw(CaptiveCappoPlacementSlots *slots,
         return false;
     if (record[2] <= 0x66u) {
         if (!map || record[0] >= 64u || record[1] >= 32u) return false;
+        size_t at = (size_t)record[1] * 64u + record[0];
         uint16_t position = (uint16_t)(((unsigned)record[1] << 8u) | record[0]);
-        if (!placement_cell_no_redraw(map[(size_t)record[1] * 64u + record[0]],
-                                      dungeon_mode, position, records)) return false;
+        uint8_t cell = map[at];
+        /* 4DF3 appends the placement, then falls through 4E1D to
+         * 71A6 for low sources. Resolve the same redraw families as expiry. */
+        bool clear_bit = placement_expiry_clear_cell_bit(cell, record[2]);
+        if (!placement_cell_no_redraw(cell, dungeon_mode, position, records) &&
+            !placement_expiry_draw_only(cell) && !clear_bit &&
+            !((cell & 0x7fu) == 0x1bu && records && records->valid)) return false;
+        if (clear_bit) map[at] &= 0xfeu;
     }
     --record[6];
     record[5] &= 0xEFu;

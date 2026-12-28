@@ -350,7 +350,8 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
             /* 74A5 clears bit zero for these redraw families. Preserve
              * occupancy and synchronize the terrain used by collision/save. */
             unsigned family = cell->captive_code & 0x7eu;
-            bool redraw_bit = family == 0x20u || family == 0x24u || family == 0x28u ||
+            bool redraw_bit = family == 0x1eu || family == 0x20u ||
+                family == 0x24u || family == 0x26u || family == 0x28u ||
                 family == 0x34u || family == 0x36u || family == 0x60u;
             if (redraw_bit && (cell->captive_code & 1u) &&
                 (live & 0x7fu) == ((cell->captive_code & 0x7fu) & 0x7eu)) {
