@@ -30,8 +30,10 @@ def main():
         words = re.findall(
             r"Landing parameters ax=([0-9a-fA-F]{4}) bx=([0-9a-fA-F]{4}) "
             r"cx=([0-9a-fA-F]{4}) dx=([0-9a-fA-F]{4})", result.stdout)
-        if not words or len(set(words)) != 1:
-            print(f"Route {route}: no unique landing handoff", file=sys.stderr)
+        # Route diagnostics can subsequently land at another point during
+        # recovery. The first handoff belongs to the requested route.
+        if not words:
+            print(f"Route {route}: no landing handoff", file=sys.stderr)
             failed = True
             continue
         params = [str(int(word, 16)) for word in words[0]]

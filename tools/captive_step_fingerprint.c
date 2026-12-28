@@ -481,10 +481,14 @@ int main(int argc, char **argv) {
         /* Print in CAPPO direction order, matching --landing. */
         static const int map_dx[4] = {0, -1, 0, 1};
         bool setup_steps = !strcmp(argv[1], "--generated-setup-steps");
+        bool fresh_steps = !strcmp(argv[1], "--generated-map-steps");
         if (setup_steps && params[2] != 2u) return 2;
         if (live_steps && params[2] != 0u) return 2;
-        if (live_steps) {
+        if (live_steps || fresh_steps) {
             gs.captive_runtime_active = 1u;
+            /* The plain 6284 oracle uses phase three, independently of
+             * the parameters that generated this fresh map. */
+            if (fresh_steps) gs.captive_gm_cx = 0u;
             power_movement_probe(&gs);
             /* Compare the fresh generated map before any party marker or
              * runtime changes, matching the original oracle's input. */

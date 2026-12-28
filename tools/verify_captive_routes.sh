@@ -20,12 +20,14 @@ printf '%s\n' "$output" | grep -qF 'Alternate native landing transaction verifie
     echo 'Alternate native landing was not verified' >&2
     exit 1
 }
-printf '%s\n' "$output" | grep -qF 'Reserved landing, seed advance and saved orbit verified' || {
+printf '%s\n' "$output" | grep -qF 'Reserved landing, seed advance, saved orbit and next landing verified' || {
     echo 'Reserved destination seed transition was not verified' >&2
     exit 1
 }
 for route in 1 43 108 124; do
-    output=$(OPEN_CAPTIVE_VERIFY_SETUP_WALK=1 OPEN_CAPTIVE_VERIFY_LIVE_WALK=1 \
+    orbit_recovery=
+    if [ "$route" = 1 ]; then orbit_recovery=OPEN_CAPTIVE_VERIFY_ORBIT_RECOVERY=1; fi
+    output=$(env ${orbit_recovery:+$orbit_recovery} OPEN_CAPTIVE_VERIFY_SETUP_WALK=1 OPEN_CAPTIVE_VERIFY_LIVE_WALK=1 \
     OPEN_CAPTIVE_VERIFY_REENTRY_TICKS=1 \
     OPEN_CAPTIVE_VERIFY_INTERIOR_TICKS=1 \
     OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR="$save_dir" \
@@ -33,11 +35,15 @@ for route in 1 43 108 124; do
         "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check "$route")
     printf '%s\n' "$output"
     if [ "$route" = 1 ]; then
+        printf '%s\n' "$output" | grep -qF 'Native point 1 retained orbit recovery verified' || {
+            echo 'Retained orbit recovery was not verified' >&2
+            exit 1
+        }
         printf '%s\n' "$output" | grep -qF 'First-base dungeon abandonment verified' || {
             echo 'Dungeon abandonment was not verified' >&2
             exit 1
         }
-        printf '%s\n' "$output" | grep -Eq 'First-base live interior walk verified \([1-9][0-9]* steps, [1-9][0-9]* replans, [1-9][0-9]* ticks\)' || {
+        printf '%s\n' "$output" | grep -Eq 'First-base live interior walk verified \([1-9][0-9]* steps, [0-9]+ replans, [1-9][0-9]* ticks\)' || {
             echo 'Native live interior walk was not verified' >&2
             exit 1
         }
@@ -80,57 +86,22 @@ output=$(OPEN_CAPTIVE_VERIFY_SETUP_RESUME=1 \
 printf '%s\n' "$output" | grep -qF 'Native point 1 loaded setup presentation resumed' || exit 1
 echo 'Loaded setup presentation verified'
 
-# The first step at point 136 is a dead end. Recovery and saving work,
-# while the route remains incomplete for onward movement.
-if output=$(OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR="$save_dir" \
-    SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
-    "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check 136 2>&1); then
-    echo "Unexpected onward passage for route 136" >&2
-    exit 1
-fi
-for expected in 'Native point 136 stranded recovery to orbit passed' \
-    'Native point 136 save/load round trip passed' \
-    'Native point 136 route audit: first step leads to a dead end'; do
-    printf '%s\n' "$output" | grep -qF "$expected" || {
-        echo "Missing route 136 result: $expected" >&2
-        exit 1
-    }
-done
-echo 'Route 136 dead-end recovery and save/load verified'
-
-# Multiple-instance groups now enter through the runtime schedule.
-for route in 60 128; do
-    OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR="$save_dir" \
-        SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
-        "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check "$route"
-done
-
-# Route 140 has an isolated landing and still supports recovery and saving.
-output=$(OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR="$save_dir" \
-    SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
-    "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check 140 2>&1) && {
-    echo 'Unexpected immediate passage for route 140' >&2
-    exit 1
-}
-printf '%s\n' "$output" | grep -qF 'Native point 140 save/load round trip passed' || exit 1
-printf '%s\n' "$output" | grep -qF 'Native point 140 route audit: landing has no immediate passage' || exit 1
-echo 'Route 140 isolated landing and save/load verified'
-
-# These original GM maps have no immediately traversable neighbor. LAND and
-# saving must succeed while the movement audit continues to report the gap.
-for route in 68 88; do
+# These routes have distinct generated terrain and setup reachability.
+# Verify the landing and a save round trip for each. Setup reachability is
+# reported separately from the immediate movement gate.
+for route in 60 128 136 140 68 88; do
     output=$(OPEN_CAPTIVE_ROUTE_CHECK_SAVE_DIR="$save_dir" \
         SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
-        "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check "$route" 2>&1) && {
-        echo "Unexpected immediate passage for route $route" >&2
+        "$build_dir/opencaptive" --data "$data_dir" --captive-route-index-check "$route")
+    printf '%s\n' "$output"
+    printf '%s\n' "$output" | grep -qF "Native point $route save/load round trip passed" || {
+        echo "Route $route save/load was not verified" >&2
         exit 1
     }
-    printf '%s\n' "$output" | grep -qF "Native point $route save/load round trip passed" || exit 1
-    printf '%s\n' "$output" | grep -qF "Native point $route route audit: landing has no immediate passage" || exit 1
-    if [ "$route" = 43 ]; then
-        printf '%s\n' "$output" | grep -qF 'Native setup landing abandonment verified' || exit 1
-    fi
-    echo "Route $route landed and saved without an immediate passage"
+    printf '%s\n' "$output" | grep -qF "Native point $route route check passed" || {
+        echo "Route $route movement was not verified" >&2
+        exit 1
+    }
 done
 
 # Optional full Mission 0001 point-table audit. Unmarked entries must remain

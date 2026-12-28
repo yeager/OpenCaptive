@@ -4224,3 +4224,10 @@ and other callers that explicitly request it. Movement still uses the native
 movement cost model. Exact CAPPO movement energy consumption remains to be
 verified. The flow check restores both scalar energy and component records
 after its last-unit diagnostic.
+
+The live first-base interior audit starts at the iris and excludes the setup
+waypoint from its old-map path. Entering that waypoint performs the separately
+checked handoff. The route script checks current landing and save outcomes
+for points 60, 128, 136, 140, 68 and 88. Points 140, 68 and 88 can still
+report an unreachable setup waypoint, so a successful landing check does
+not establish a complete route through those maps.

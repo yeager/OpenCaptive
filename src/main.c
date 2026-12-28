@@ -14642,6 +14642,40 @@ static bool captive_check_first_base_walk(const GameState *gs,
             walk->party_x = start % MAP_WIDTH;
             walk->party_y = start / MAP_WIDTH;
         }
+        if (getenv("OPEN_CAPTIVE_VERIFY_INTERIOR_TICKS") && ok) {
+            /* Live movement onto the setup waypoint replaces this map.
+             * The static walk's origin beyond the iris can itself be the
+             * waypoint. Start at the iris and avoid crossing the handoff. */
+            ok = game_state_relocate_party(walk, iris_x, iris_y);
+            start = iris_y * MAP_WIDTH + iris_x;
+            for (unsigned i = 0u; i < MAP_WIDTH * MAP_HEIGHT; ++i) parent[i] = -1;
+            head = tail = 0u;
+            queue[tail++] = start;
+            parent[start] = start;
+            farthest = start;
+            while (head < tail) {
+                int pos = queue[head++];
+                farthest = pos;
+                walk->party_x = pos % MAP_WIDTH;
+                walk->party_y = pos / MAP_WIDTH;
+                for (unsigned d = 0u; d < 4u; ++d) {
+                    int x = walk->party_x + dx[d], y = walk->party_y + dy[d], ex, ey;
+                    if (x < 0 || x >= MAP_WIDTH || y < 0 || y >= MAP_HEIGHT ||
+                        !game_state_can_move_party(walk, dx[d], dy[d]) ||
+                        combat_cell_occupied(actors, walk->current_level, x, y)) continue;
+                    game_state_captive_step_endpoint(walk, x, y, &ex, &ey);
+                    if ((ex == walk->captive_setup_x && ey == walk->captive_setup_y) ||
+                        combat_cell_occupied(actors, walk->current_level, ex, ey)) continue;
+                    int next = ey * MAP_WIDTH + ex;
+                    if (parent[next] >= 0) continue;
+                    parent[next] = pos;
+                    via[next] = y * MAP_WIDTH + x;
+                    queue[tail++] = next;
+                }
+            }
+            walk->party_x = start % MAP_WIDTH;
+            walk->party_y = start / MAP_WIDTH;
+        }
         length = 0u;
         for (int pos = farthest; pos != start && length < MAP_WIDTH * MAP_HEIGHT;
              pos = parent[pos]) {
