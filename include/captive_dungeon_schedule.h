@@ -11,8 +11,8 @@
  * to records. Persist fields explicitly; the C struct is not a file format. */
 typedef struct {
     uint8_t records[CAPTIVE_DUNGEON_RECORD_CAPACITY];
-    /* Initial first-instance selector, indexed by record offset / 8.
-     * Rebuilt from GM on load; CAPPO may change the live selector. */
+    /* Initial selector and bit 7 for positive initial HP, indexed by
+     * instance offset / 8. Rebuilt from GM on load. */
     uint8_t initial_selectors[(CAPTIVE_DUNGEON_RECORD_CAPACITY + 7u) / 8u];
     size_t size, cursor;
     CaptiveSpawnClock clock;
@@ -27,6 +27,12 @@ bool captive_dungeon_schedule_group_at(const CaptiveDungeonSchedule *schedule,
     uint16_t offset, CaptiveGmSpawnGroup *group, uint8_t *species);
 bool captive_dungeon_schedule_instance_species(const CaptiveDungeonSchedule *schedule,
     uint16_t offset, uint16_t instance, uint8_t *species);
+/* Retire a represented single-instance group after combat. The schedule's
+ * zero HP persists in its existing snapshot. Other groups are untouched. */
+bool captive_dungeon_schedule_retire_single(CaptiveDungeonSchedule *schedule,
+    uint16_t offset, uint16_t instance, uint16_t position);
+bool captive_dungeon_schedule_position_occupied(const CaptiveDungeonSchedule *schedule,
+    uint16_t position);
 /* Recover an old save's binding only when position and initial species are unique. */
 bool captive_dungeon_schedule_find_unique_instance(const CaptiveDungeonSchedule *schedule,
     uint8_t x, uint8_t y, uint8_t species, uint16_t *offset, uint16_t *instance);

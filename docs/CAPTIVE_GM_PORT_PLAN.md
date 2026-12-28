@@ -2501,6 +2501,19 @@ and return checks. Seeds/routes 2/30, 10/42, 24/74, 27/4, 27/19 and
 4096 ticks. Route 30/8 remained blocked by a mobile actor at the setup
 goal after 4096 ticks. These results cover the selected routes only.
 
+### Native combat and singleton group retirement
+
+When the existing combat path kills a bound single-instance group, the
+native schedule records its HP as zero, stops dispatching that group and
+clears the map marker if no other group occupies the position. The existing
+schedule snapshot retains the change across save/load. The compatibility
+respawn timer is disabled for this case. Multi-instance retirement and
+original CAPPO combat effects remain unimplemented.
+
+The regression checks the schedule over 300 ticks, a combat kill, and a
+save/load of a killed actor. This integrates the existing native combat
+model and does not establish exact CAPPO damage behavior.
+
 ### Save continuity at every setup step
 
 The landing audit accepts `--check-every-step` to save and reload after

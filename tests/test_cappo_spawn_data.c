@@ -1016,6 +1016,30 @@ int main(void) {
     CaptiveDungeonSchedule runtime_schedule;
     CaptiveSpawnClock initial_clock = {.random_word = 42u, .mode_word = 1u};
     assert(captive_dungeon_schedule_init(&runtime_schedule, work, initial_clock));
+    {
+        CaptiveDungeonSchedule retired = runtime_schedule, restored;
+        size_t chosen = 0u;
+        while (chosen < group_count && groups[chosen].instance_count != 1u) ++chosen;
+        assert(chosen < group_count);
+        uint16_t offset = groups[chosen].record_offset;
+        uint16_t position = groups[chosen].packed_position;
+        assert(!captive_dungeon_schedule_retire_single(&retired, offset, 1u, position));
+        assert(!captive_dungeon_schedule_retire_single(&retired, offset, 0u, position ^ 1u));
+        assert(captive_dungeon_schedule_retire_single(&retired, offset, 0u, position));
+        assert(!captive_dungeon_schedule_retire_single(&retired, offset, 0u, position));
+        uint8_t encoded[CAPTIVE_DUNGEON_RECORD_CAPACITY + 16u];
+        size_t bytes = captive_dungeon_schedule_encode(&retired, encoded, sizeof(encoded));
+        assert(bytes && captive_dungeon_schedule_decode(&restored, encoded, bytes, work));
+        assert(!memcmp(retired.records, restored.records, retired.size));
+        for (unsigned tick = 0u; tick < 300u; ++tick) {
+            assert(captive_dungeon_schedule_begin(&restored));
+            CaptiveGmSpawnGroup due;
+            CaptiveSpawnScheduleResult result;
+            while ((result = captive_dungeon_schedule_next(&restored, &due)) == CAPTIVE_SCHEDULE_DUE)
+                assert(due.record_offset != offset);
+            assert(result == CAPTIVE_SCHEDULE_DONE);
+        }
+    }
     uint8_t reference[CAPTIVE_DUNGEON_RECORD_CAPACITY];
     memcpy(reference, runtime_schedule.records, runtime_schedule.size);
     for (unsigned tick = 0; tick < 200u; ++tick) {

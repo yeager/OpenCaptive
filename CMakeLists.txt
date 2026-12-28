@@ -553,6 +553,7 @@ target_link_libraries(test_start_menu PRIVATE SDL3::SDL3 ${SDL3_TTF_TARGET} ${MA
 add_test(NAME start_menu COMMAND test_start_menu)
 
 add_executable(test_game_state tests/test_game_state.c
+    src/data/captive_dungeon_schedule.c src/data/captive_spawn_dispatch.c
     src/engine/captive_map_route.c src/custom/minimap.c
     src/engine/captive_iris_route.c
     src/engine/engine.c src/engine/captive_landing_event.c src/engine/captive_navigation.c src/engine/captive_navigation_points.c src/engine/captive_iris.c src/engine/map_gen.c src/engine/combat.c
@@ -610,6 +611,7 @@ add_executable(captive_gm_map_fingerprint tools/captive_gm_map_fingerprint.c
 target_include_directories(captive_gm_map_fingerprint PRIVATE ${CMAKE_SOURCE_DIR}/include)
 
 add_executable(captive_step_fingerprint tools/captive_step_fingerprint.c
+    src/data/captive_dungeon_schedule.c src/data/captive_spawn_dispatch.c
     src/data/sha256.c
     src/engine/engine.c src/engine/captive_landing_event.c src/engine/captive_navigation.c src/engine/captive_navigation_points.c src/engine/captive_iris.c src/engine/map_gen.c src/engine/combat.c
     src/engine/captive_data.c src/engine/xp_level.c src/engine/inventory.c

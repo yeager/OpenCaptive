@@ -3893,6 +3893,29 @@ static void test_mixed_group_binding_round_trip(void) {
            fputc(123, damaged) == 123 && fclose(damaged) == 0);
     assert(!load_game(&loaded, &restored, &loaded_puzzles, save_path));
     assert(!save_read_thumbnail(save_path, preview));
+    /* A killed singleton stays retired after a real save/load. */
+    int killed = -1;
+    for (int i = 0; i < actors.num_creatures; ++i) {
+        Creature *actor = &actors.creatures[i];
+        CaptiveDungeonSchedule probe = saved.captive_runtime.schedule;
+        uint16_t pos = (uint16_t)((actor->y << 8) | actor->x);
+        if (actor->active && captive_dungeon_schedule_retire_single(&probe,
+                actor->captive_group_offset, actor->captive_group_instance, pos) &&
+            !captive_dungeon_schedule_position_occupied(&probe, pos)) {
+            killed = i;
+            actor->hp = 0;
+            combat_register_kill(&saved, &actors, actor);
+            break;
+        }
+    }
+    assert(killed >= 0);
+    assert(save_game(&saved, &actors, &puzzles, save_path));
+    assert(load_game(&loaded, &restored, &loaded_puzzles, save_path));
+    assert(!restored.creatures[killed].active && !restored.creatures[killed].respawn_timer);
+    Creature *dead = &restored.creatures[killed];
+    assert(!(loaded.levels[0].cells[dead->y][dead->x].flags & 0x80u));
+    assert(!captive_dungeon_schedule_position_occupied(&loaded.captive_runtime.schedule,
+        (uint16_t)((dead->y << 8) | dead->x)));
     for (int i = 0; i < actors.num_creatures; ++i) {
         if (!actors.creatures[i].captive_group_instance) continue;
         actors.creatures[i].captive_group_instance = 0u;
@@ -3902,7 +3925,54 @@ static void test_mixed_group_binding_round_trip(void) {
     free(work);
 }
 
+static void test_native_single_actor_kill(void) {
+    GameState *gs = calloc(1u, sizeof(*gs));
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    assert(gs && work);
+    captive_gm_generate(work, 1u, 0u, 0u, 0u);
+    assert(captive_dungeon_schedule_init(&gs->captive_runtime.schedule, work,
+                                        (CaptiveSpawnClock){0}));
+    CaptiveGmSpawnGroup groups[512];
+    size_t count = 0u;
+    assert(captive_gm_spawn_groups_decode(work, groups, 512u, &count));
+    size_t chosen = count;
+    uint8_t species = 0u;
+    for (size_t i = 0u; i < count; ++i) {
+        CaptiveDungeonSchedule probe = gs->captive_runtime.schedule;
+        if (groups[i].instance_count == 1u &&
+            captive_dungeon_schedule_instance_species(&probe, groups[i].record_offset, 0u, &species) &&
+            captive_dungeon_schedule_retire_single(&probe, groups[i].record_offset, 0u,
+                                                    groups[i].packed_position) &&
+            !captive_dungeon_schedule_position_occupied(&probe, groups[i].packed_position)) {
+            chosen = i;
+            break;
+        }
+    }
+    assert(chosen < count);
+    gs->game_type = GAME_CAPTIVE;
+    gs->captive_runtime_active = true;
+    gs->num_levels = 1;
+    unsigned x = groups[chosen].packed_position & 255u;
+    unsigned y = groups[chosen].packed_position >> 8u;
+    gs->levels[0].cells[y][x].flags = 0x80u;
+    CreatureList actors = {0};
+    actors.num_creatures = 1;
+    actors.creatures[0] = (Creature){.type = species, .hp_max = 10, .hp = 0,
+        .x = (int)x, .y = (int)y, .level = 0, .active = true,
+        .captive_group_offset = groups[chosen].record_offset};
+    combat_register_kill(gs, &actors, &actors.creatures[0]);
+    assert(!actors.creatures[0].active && !actors.creatures[0].respawn_timer);
+    assert(!(gs->levels[0].cells[y][x].flags & 0x80u));
+    assert(!captive_dungeon_schedule_position_occupied(&gs->captive_runtime.schedule,
+                                                       groups[chosen].packed_position));
+    combat_tick(&actors, gs);
+    assert(!actors.creatures[0].active);
+    free(work);
+    free(gs);
+}
+
 int main(void) {
+    test_native_single_actor_kill();
 #ifndef _WIN32
     test_failed_write_preserves_checkpoint();
 #endif

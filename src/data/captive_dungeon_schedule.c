@@ -46,8 +46,11 @@ bool captive_dungeon_schedule_init(CaptiveDungeonSchedule *s,
     memcpy(s->records, work->b + RECORD_START, s->size);
     for (size_t i = 0u; i < count; ++i) {
         size_t at = (size_t)groups[i].record_offset - RECORD_START;
-        for (size_t j = 0u; j < groups[i].instance_count; ++j)
-            s->initial_selectors[at / 8u + j] = s->records[at + 9u + j * 8u] & 0x1Fu;
+        for (size_t j = 0u; j < groups[i].instance_count; ++j) {
+            size_t instance = at + 8u + j * 8u;
+            s->initial_selectors[at / 8u + j] = (s->records[instance + 1u] & 0x1Fu) |
+                (word_at(s->records + instance + 2u) ? 0x80u : 0u);
+        }
     }
     s->clock = clock;
     s->valid = true;
@@ -61,7 +64,7 @@ bool captive_dungeon_schedule_instance_species(const CaptiveDungeonSchedule *s,
     uint8_t first;
     if (!species || !captive_dungeon_schedule_group_at(s, offset, &group, &first) ||
         instance >= group.instance_count) return false;
-    *species = s->initial_selectors[((size_t)offset - RECORD_START) / 8u + instance];
+    *species = s->initial_selectors[((size_t)offset - RECORD_START) / 8u + instance] & 0x1fu;
     return true;
 }
 
@@ -75,7 +78,7 @@ bool captive_dungeon_schedule_find_unique_instance(const CaptiveDungeonSchedule 
         if (length & 0x8000u) break;
         if (s->records[at] == x && s->records[at + 1u] == y) {
             for (unsigned i = 0u; i < length / 8u - 1u; ++i) {
-                if (s->initial_selectors[at / 8u + i] != species) continue;
+                if ((s->initial_selectors[at / 8u + i] & 0x1fu) != species) continue;
                 if (found) return false;
                 found = true;
                 found_offset = (uint16_t)(RECORD_START + at);
@@ -102,10 +105,44 @@ bool captive_dungeon_schedule_group_at(const CaptiveDungeonSchedule *s,
             group->encoded_size = (uint16_t)length;
             group->instance_count = (uint16_t)(length / 8u - 1u);
             memcpy(group->header_bytes, s->records + at + 4u, 4u);
-            *species = s->initial_selectors[at / 8u];
+            *species = s->initial_selectors[at / 8u] & 0x1fu;
             return true;
         }
         if (length & 0x8000u) break;
+        at += length;
+    }
+    return false;
+}
+
+bool captive_dungeon_schedule_retire_single(CaptiveDungeonSchedule *s,
+    uint16_t offset, uint16_t instance, uint16_t position) {
+    CaptiveGmSpawnGroup group;
+    uint8_t species;
+    if (!s || s->scanning || instance != 0u ||
+        !captive_dungeon_schedule_group_at(s, offset, &group, &species) ||
+        group.instance_count != 1u || group.packed_position != position) return false;
+    size_t at = (size_t)offset - RECORD_START;
+    if (!(s->initial_selectors[at / 8u] & 0x80u) ||
+        !word_at(s->records + at + 10u)) return false;
+    s->records[at + 10u] = s->records[at + 11u] = 0u;
+    return true;
+}
+
+static bool retired_single(const CaptiveDungeonSchedule *s, size_t at) {
+    return word_at(s->records + at + 2u) == 16u &&
+        (s->initial_selectors[at / 8u] & 0x80u) &&
+        word_at(s->records + at + 10u) == 0u;
+}
+
+bool captive_dungeon_schedule_position_occupied(const CaptiveDungeonSchedule *s,
+    uint16_t position) {
+    /* An invalid chain cannot prove that a marker is safe to remove. */
+    if (!valid_chain(s)) return true;
+    for (size_t at = 0u; at + 4u < s->size;) {
+        unsigned length = word_at(s->records + at + 2u);
+        if (length & 0x8000u) break;
+        if (word_at(s->records + at) == position && !retired_single(s, at))
+            return true;
         at += length;
     }
     return false;
@@ -123,8 +160,10 @@ CaptiveSpawnScheduleResult captive_dungeon_schedule_next(
     CaptiveDungeonSchedule *s, CaptiveGmSpawnGroup *group) {
     if (!group || !valid_chain(s) || !s->scanning) return CAPTIVE_SCHEDULE_INVALID;
     size_t due = 0u;
-    CaptiveSpawnScheduleResult result = captive_spawn_schedule_next(
-        s->records, s->size, &s->cursor, &due);
+    CaptiveSpawnScheduleResult result;
+    do {
+        result = captive_spawn_schedule_next(s->records, s->size, &s->cursor, &due);
+    } while (result == CAPTIVE_SCHEDULE_DUE && retired_single(s, due));
     if (result != CAPTIVE_SCHEDULE_DUE) {
         s->scanning = false;
         return result;

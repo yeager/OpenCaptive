@@ -490,6 +490,24 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
      * if an already-finalized target is presented again. */
     target->active = false;
     target->respawn_timer = 600;
+    if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+        target->captive_group_offset && target->level == 0 &&
+        target->x >= 0 && target->x < MAP_WIDTH && target->y >= 0 && target->y < MAP_HEIGHT) {
+        uint16_t position = (uint16_t)((target->y << 8) | target->x);
+        uint8_t species;
+        if (captive_dungeon_schedule_instance_species(&gs->captive_runtime.schedule,
+                target->captive_group_offset, target->captive_group_instance, &species) &&
+            species == (unsigned)target->type &&
+            captive_dungeon_schedule_retire_single(&gs->captive_runtime.schedule,
+                target->captive_group_offset, target->captive_group_instance, position)) {
+            /* A retired native group must not respawn through the legacy
+             * combat timer or keep blocking its map cell. */
+            target->respawn_timer = 0u;
+            if (!captive_dungeon_schedule_position_occupied(&gs->captive_runtime.schedule, position) &&
+                !combat_cell_occupied(cl, 0, target->x, target->y))
+                gs->levels[0].cells[target->y][target->x].flags &= 0x7fu;
+        }
+    }
     cl->creature_killed = true;
 
     uint32_t score_reward = (uint32_t)(target->hp_max / 2 + 1);
