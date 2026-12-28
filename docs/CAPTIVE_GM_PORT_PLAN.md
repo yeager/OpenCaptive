@@ -3941,3 +3941,19 @@ authenticate the resulting 22h/23h cell against its original 20h/21h
 translation while the map is marked as changed. Regression tests cover
 both variants, the independent occupancy marker and save/load. Selection
 of command 5Eh from ordinary input remains to be connected.
+
+### Shop catalogue and panel identification
+
+The 7855 handler selects one of the nine generated shop positions. Its
+destination uses the shop menu, as shown by the 9F01/AD78/B03F drawing path.
+The native code retains the older internal computer naming for this view.
+The Buy browser now reads the catalogue from the authenticated local CAPPO
+module. It applies the B0D6 availability check and B1EF quote calculation.
+The B414 text lookup is also read from that module. No catalogue data is
+included in the repository.
+
+Run `tools/verify_captive_shop_quote.py LOCAL_CAPPO_EXE BUILD_DIR/captive_computer_fingerprint`
+to compare 5,000 quotes, 18,432 availability cases and 95 text lookups
+against CAPPO. The browser currently previews listings. Native purchase
+confirmation, item conversion and the remaining shop transactions still
+require implementation and verification.

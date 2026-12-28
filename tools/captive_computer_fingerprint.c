@@ -1,8 +1,44 @@
 #include "captive_computer.h"
+#include "captive_shop.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--labels") == 0) {
+        size_t capacity = 2u * 1024u * 1024u;
+        uint8_t *module = malloc(capacity);
+        if (!module) return 1;
+        size_t size = fread(module, 1, capacity, stdin);
+        if (ferror(stdin)) { free(module); return 1; }
+        for (unsigned i = 0; i < 0x2f8u / 8u; ++i) {
+            char label[128] = {0};
+            (void)captive_shop_label(module, size, i, label, sizeof(label));
+            puts(label);
+        }
+        free(module);
+        return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "--available") == 0) {
+        unsigned base, mission, shop;
+        while (scanf("%u %u %u", &base, &mission, &shop) == 3) {
+            if (base > 65535u || mission > 65535u || shop > 9u) return 1;
+            CaptiveShopRecord r = {.base = (uint16_t)base};
+            printf("%u\n", (unsigned)captive_shop_available(r, (uint16_t)mission, shop));
+        }
+        return ferror(stdin) ? 1 : 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "--quote") == 0) {
+        unsigned base, increment, flags, mission, selection, variant;
+        while (scanf("%u %u %u %u %u %u", &base, &increment, &flags,
+                     &mission, &selection, &variant) == 6) {
+            if ((base | increment | flags | mission | selection | variant) > 65535u) return 1;
+            CaptiveShopRecord record = {0u, (uint16_t)base, (uint16_t)increment, (uint16_t)flags};
+            printf("%u\n", (unsigned)captive_shop_quote(record, (uint16_t)mission,
+                                                         (uint16_t)selection, (uint16_t)variant));
+        }
+        return ferror(stdin) ? 1 : 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--activate") == 0) {
         unsigned selected;
         while (scanf("%u", &selected) == 1) {

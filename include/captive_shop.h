@@ -1,0 +1,23 @@
+#ifndef CAPTIVE_SHOP_H
+#define CAPTIVE_SHOP_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/* CAPPO's shop price routine reads an eight-byte catalogue record.
+ * The catalogue is supplied by the locally authenticated game module. */
+typedef struct {
+    uint16_t identity, base, increment, flags;
+} CaptiveShopRecord;
+
+bool captive_shop_record(const uint8_t *module, size_t size, unsigned index,
+                         CaptiveShopRecord *record);
+uint16_t captive_shop_quote(CaptiveShopRecord record, uint16_t mission,
+                            uint16_t selection, uint16_t variant);
+bool captive_shop_available(CaptiveShopRecord record, uint16_t mission, unsigned shop);
+/* Resolve the catalogue text through CAPPO's B414 record walk. */
+bool captive_shop_label(const uint8_t *module, size_t size, unsigned index,
+                        char *label, size_t capacity);
+
+#endif

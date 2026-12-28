@@ -595,9 +595,12 @@ The guide checks the current passage path. A changing map may still reject
 the command when you try it. A missing
 trail means no route was found through currently visible traversable cells.
 The guide can include an ordinary door that needs opening.
-Click a visible computer panel on the map to guide the party to a position
-where the panel can be used. Follow the facing hint and press Enter, or tap
-the hint in the dungeon view. Opening the panel clears the waypoint.
+Click a visible shop on the map to guide the party to a position
+where it can be opened. Follow the facing hint and press Enter, or tap
+the hint in the dungeon view. Opening the shop clears the waypoint.
+The Buy list uses the local game's catalogue. Use the up and down keys to
+browse it and Enter to inspect a listing. Purchases from this view are
+currently unavailable.
 When no passage or exploration frontier is known, the guide shows the
 available pause recovery destination. Pause and select the return option
 to leave the dungeon.
@@ -607,7 +610,7 @@ Alternatively press **Z** in the dungeon. Sleep advances the live dungeon
 clock until input or a runtime event wakes the party. Click or press a key
 to wake. Sleep is unavailable during replay recording and playback.
 
-The native computer's initial page also supports arrow keys or WASD to
+The native shop's initial page also supports arrow keys or WASD to
 highlight a tab. Press Enter to open it. Number keys 1–4 open tabs directly.
 
 The droid numbers on the panel follow the current party slots. After dragging

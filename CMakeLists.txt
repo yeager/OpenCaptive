@@ -93,6 +93,7 @@ set(OPENCAPTIVE_SOURCES
     src/engine/captive_landing.c
     src/engine/captive_landing_event.c
     src/engine/captive_computer.c
+    src/engine/captive_shop.c
     src/engine/captive_landing_password.c
     src/engine/captive_password_dialog.c
     src/engine/captive_navigation_labels.c
@@ -1116,8 +1117,11 @@ add_executable(test_captive_computer tests/test_captive_computer.c src/engine/ca
 target_include_directories(test_captive_computer PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME captive_computer COMMAND test_captive_computer)
 add_executable(captive_computer_fingerprint tools/captive_computer_fingerprint.c
-    src/engine/captive_computer.c)
+    src/engine/captive_computer.c src/engine/captive_shop.c)
 target_include_directories(captive_computer_fingerprint PRIVATE ${CMAKE_SOURCE_DIR}/include)
+add_executable(test_captive_shop tests/test_captive_shop.c src/engine/captive_shop.c)
+target_include_directories(test_captive_shop PRIVATE ${CMAKE_SOURCE_DIR}/include)
+add_test(NAME captive_shop COMMAND test_captive_shop)
 
 get_property(opencaptive_directory_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
 foreach(test_target IN LISTS opencaptive_directory_targets)

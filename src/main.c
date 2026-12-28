@@ -21,6 +21,7 @@
 #include "captive_navigation.h"
 #include "captive_map_route.h"
 #include "captive_computer.h"
+#include "captive_shop.h"
 #include "captive_scene_assets.h"
 #include "holamap.h"
 #include "music.h"
@@ -162,6 +163,23 @@ static int captive_probe_slot = -1;
 static bool captive_probe_dungeon_overlay = false;
 static bool captive_probe_dragging;
 static CaptiveComputer captive_computer;
+static uint8_t *captive_runtime_module;
+static size_t captive_runtime_module_size;
+static unsigned captive_shop_cursor, captive_shop_selected;
+
+/* Return the catalogue entries visible to this shop at this mission. */
+static unsigned captive_shop_entries(const GameState *gs, unsigned entries[95]) {
+    if (!gs || !captive_computer.panel) return 0u;
+    unsigned count = 0u;
+    for (unsigned i = 0u; i < 95u; ++i) {
+        CaptiveShopRecord record;
+        if (!captive_shop_record(captive_runtime_module, captive_runtime_module_size, i, &record) ||
+            (record.identity & 0x8000u)) break;
+        if (record.base && captive_shop_available(record, gs->captive_gm_ax, captive_computer.panel))
+            entries[count++] = i;
+    }
+    return count;
+}
 
 static void captive_close_computer(GameState *gs) {
     captive_computer_close(&captive_computer);
@@ -170,7 +188,28 @@ static void captive_close_computer(GameState *gs) {
 
 /* Replay and keyboard use the same common controls as the pointer. */
 static bool captive_computer_command(GameState *gs, unsigned command) {
-    if (!captive_computer.panel || command > 18u) return false;
+    if (!captive_computer.panel || command > 27u) return false;
+    if (command >= 19u) {
+        if (captive_computer.page != 1u) return false;
+        unsigned entries[95], count = captive_shop_entries(gs, entries);
+        if (!count) return false;
+        if (captive_shop_cursor >= count) captive_shop_cursor = count - 1u;
+        if (command == 25u || command == 26u) {
+            if (command == 25u && captive_shop_cursor) --captive_shop_cursor;
+            if (command == 26u && captive_shop_cursor + 1u < count) ++captive_shop_cursor;
+            return true;
+        }
+        unsigned index = command == 27u ? captive_shop_cursor :
+            (captive_shop_cursor / 6u) * 6u + command - 19u;
+        if (index >= count) return false;
+        CaptiveShopRecord record;
+        if (!captive_shop_record(captive_runtime_module, captive_runtime_module_size,
+                                 entries[index], &record)) return false;
+        captive_shop_cursor = index;
+        captive_shop_selected = entries[index];
+        captive_computer.page = record.flags & 2u ? 5u : record.flags & 1u ? 6u : 7u;
+        return true;
+    }
     /* Initial tab focus and activation have separate replay actions. */
     if (command >= 14u && command <= 17u)
         return captive_computer_select_tab(&captive_computer, command - 13u);
@@ -195,11 +234,10 @@ static bool captive_computer_command(GameState *gs, unsigned command) {
     }
     if (captive_computer.page) return false;
     static const int rows[] = {121, 131, 140, 149};
-    return captive_computer_pointer(&captive_computer, 100, rows[command - 1u]);
+    bool changed = captive_computer_pointer(&captive_computer, 100, rows[command - 1u]);
+    if (changed && captive_computer.page == 1u) captive_shop_cursor = captive_shop_selected = 0u;
+    return changed;
 }
-
-static uint8_t *captive_runtime_module;
-static size_t captive_runtime_module_size;
 
 static void captive_apply_starting_energy(GameState *gs) {
     if (!gs || !captive_starting_energy_valid) return;
@@ -3187,7 +3225,7 @@ static const char *captive_waypoint_hint_step(const GameState *gs, const bool *v
     if (cache.probe && cache.facing >= DIR_NORTH && cache.facing <= DIR_WEST)
         return gs->party_dir == cache.facing ? _("Enter to use probe.") : _(faces[cache.facing]);
     if (cache.computer && cache.facing >= DIR_NORTH && cache.facing <= DIR_WEST)
-        return gs->party_dir == cache.facing ? _("Enter to use computer.") : _(faces[cache.facing]);
+        return gs->party_dir == cache.facing ? _("Enter to open shop.") : _(faces[cache.facing]);
     return _("Waypoint reached or occupied. Open map.");
 }
 
@@ -15994,6 +16032,18 @@ static bool captive_check_computer_panel(const GameState *base, const CaptiveGmW
                 captive_computer_close(&captive_computer);
                 continue;
             }
+            unsigned stock[95], stock_count;
+            bool shop_ok = captive_computer_command(probe, 1u);
+            stock_count = captive_shop_entries(probe, stock);
+            shop_ok = shop_ok && stock_count && captive_computer_command(probe, 27u) &&
+                captive_shop_selected == stock[0] && captive_computer.page >= 5u &&
+                captive_computer.page <= 7u && captive_computer_command(probe, 0u) &&
+                captive_computer.page == 1u && captive_computer_command(probe, 0u) &&
+                captive_computer.page == 0u;
+            if (!shop_ok) {
+                captive_computer_close(&captive_computer);
+                continue;
+            }
             ReplayInput tab = {.action = CAPTIVE_REPLAY_COMPUTER, .param = 2u};
             captive_replay_apply(probe, NULL, NULL, NULL, &tab);
             bool controls_ok = captive_computer.page == 2u;
@@ -16443,18 +16493,47 @@ static void captive_computer_render(const GameState *gs, uint32_t *fb, int w, in
     draw_simple_text(fb, w, h, 82, 68, captive_computer.page ? _("BACK") : _("CLOSE"),
                     0xffaaffbbu, 1);
     char text[48];
-    snprintf(text, sizeof(text), _("Computer %u"), (unsigned)captive_computer.panel);
+    snprintf(text, sizeof(text), _("Shop %u"), (unsigned)captive_computer.panel);
     draw_simple_text(fb, w, h, 160, 12, text, 0xffaaffbbu, 1);
     snprintf(text, sizeof(text), _("Page %u"), (unsigned)captive_computer.page);
     draw_simple_text(fb, w, h, 160, 26, text, 0xffffffffu, 1);
     if (!captive_computer.page) {
         static const int rows[] = {121, 131, 140, 149};
+        static const char *labels[] = {"BUY", "SELL", "FIX", "FIX PLAYER"};
         for (int i = 0; i < 4; ++i) {
-            snprintf(text, sizeof(text), "%d", i + 1);
-            draw_rect(fb, w, h, 76, rows[i], 55, 8,
+            draw_rect(fb, w, h, 76, rows[i], 78, 8,
                 captive_computer.selected_tab == i + 1 ? 0xff467d52u : 0xff245037u);
-            draw_simple_text(fb, w, h, 82, rows[i], text, 0xffaaffbbu, 1);
+            draw_simple_text(fb, w, h, 82, rows[i], _(labels[i]), 0xffaaffbbu, 1);
         }
+    } else if (captive_computer.page == 1u) {
+        unsigned entries[95], count = captive_shop_entries(gs, entries);
+        unsigned top = (captive_shop_cursor / 6u) * 6u;
+        draw_simple_text(fb, w, h, 76, 80, _("Select an item"), 0xffcccc99u, 1);
+        for (unsigned row = 0u; row < 6u && top + row < count; ++row) {
+            unsigned index = entries[top + row];
+            char label[32];
+            if (!captive_shop_label(captive_runtime_module, captive_runtime_module_size,
+                                   index, label, sizeof(label))) continue;
+            int y = 88 + (int)row * 8;
+            if (top + row == captive_shop_cursor)
+                draw_rect(fb, w, h, 76, y, 238, 8, 0xff245037u);
+            draw_simple_text(fb, w, h, 80, y, label, 0xffaaffbbu, 1);
+        }
+        draw_simple_text(fb, w, h, 82, 149, _("BACK"), 0xffaaffbbu, 1);
+    } else if (captive_computer.page >= 5u && captive_computer.page <= 7u && gs) {
+        CaptiveShopRecord record;
+        char label[32];
+        if (captive_shop_record(captive_runtime_module, captive_runtime_module_size,
+                                captive_shop_selected, &record) &&
+            captive_shop_label(captive_runtime_module, captive_runtime_module_size,
+                               captive_shop_selected, label, sizeof(label))) {
+            draw_simple_text(fb, w, h, 80, 88, label, 0xffaaffbbu, 1);
+            snprintf(text, sizeof(text), _("Base quote: %u"),
+                     (unsigned)captive_shop_quote(record, gs->captive_gm_ax, 0u, 0u));
+            draw_simple_text(fb, w, h, 80, 104, text, 0xffffffffu, 1);
+            draw_simple_text(fb, w, h, 80, 120, _("Purchase unavailable"), 0xffcccc99u, 1);
+        }
+        draw_simple_text(fb, w, h, 82, 149, _("BACK"), 0xffaaffbbu, 1);
     } else if (captive_computer.page == 3u && captive_computer.droid_entry >= 1u &&
                captive_computer.droid_entry <= 4u && gs) {
         int record = droid_ui_party_record(gs, (int)captive_computer.droid_entry - 1);
@@ -24411,12 +24490,18 @@ int main(int argc, char *argv[]) {
                     if (event.key.key == SDLK_ESCAPE) command = 0u;
                     else if (event.key.key >= SDLK_1 && event.key.key <= SDLK_4)
                         command = (unsigned)(event.key.key - SDLK_1) +
-                            (captive_computer.page == 4u ? 10u : 1u);
+                            (captive_computer.page == 1u ? 19u :
+                             captive_computer.page == 4u ? 10u : 1u);
                     else if (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) {
-                        if (captive_computer.page == 4u && captive_computer.selected_entry)
+                        if (captive_computer.page == 1u) command = 27u;
+                        else if (captive_computer.page == 4u && captive_computer.selected_entry)
                             command = 5u + captive_computer.selected_entry;
                         else if (!captive_computer.page && captive_computer.selected_tab)
                             command = 18u;
+                    } else if (captive_computer.page == 1u &&
+                        (event.key.key == SDLK_UP || event.key.key == SDLK_W ||
+                         event.key.key == SDLK_DOWN || event.key.key == SDLK_S)) {
+                        command = event.key.key == SDLK_UP || event.key.key == SDLK_W ? 25u : 26u;
                     } else if (!captive_computer.page &&
                         (event.key.key == SDLK_UP || event.key.key == SDLK_W ||
                          event.key.key == SDLK_DOWN || event.key.key == SDLK_S ||
@@ -24437,7 +24522,9 @@ int main(int argc, char *argv[]) {
                     float x, y;
                     if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y)) {
                         CaptiveComputer before = captive_computer;
-                        if (captive_computer_pointer(&captive_computer, (int)x, (int)y)) {
+                        if (before.page == 1u && y >= 88 && y < 136) {
+                            command = 19u + (unsigned)((int)y - 88) / 8u;
+                        } else if (captive_computer_pointer(&captive_computer, (int)x, (int)y)) {
                             command = before.page == 4u && captive_computer_entry_at_point((int)x, (int)y)
                                 ? 5u + captive_computer.selected_entry :
                                 !captive_computer.panel ? 5u : before.page ? 0u : captive_computer.page;
@@ -24445,7 +24532,7 @@ int main(int argc, char *argv[]) {
                         }
                     }
                 }
-                if (command <= 18u && captive_computer_command(&gs, command) && custom.replay_record)
+                if (command <= 27u && captive_computer_command(&gs, command) && custom.replay_record)
                     replay_record_input(&replay, gs.tick, CAPTIVE_REPLAY_COMPUTER, (uint8_t)command);
                 continue;
             }
@@ -29139,7 +29226,7 @@ int main(int argc, char *argv[]) {
                                          _("Face east. Enter to use."), _("Face south. Enter to use."),
                                          _("Face west. Enter to use.")}[passage_facing]) :
                                 waypoint_computer && first_direction < 0 ?
-                                    (gs.party_dir == passage_facing ? _("Enter to use computer.") :
+                                    (gs.party_dir == passage_facing ? _("Enter to open shop.") :
                                      (const char *[]){_("Face north. Enter to use."),
                                          _("Face east. Enter to use."), _("Face south. Enter to use."),
                                          _("Face west. Enter to use.")}[passage_facing]) :
