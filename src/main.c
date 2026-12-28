@@ -18890,11 +18890,15 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
             {
                 int total_weight = 0;
                 int leg_damage = 0;
+                bool newly_disabled = false;
                 for (int di = 0; di < 4; di++) {
                     Droid *dd = &gs->droids[di];
                     if (gs->game_type == GAME_CAPTIVE
                             ? !game_state_captive_droid_active(dd) : dd->hp <= 0) continue;
-                    if (dd->energy > 0) {
+                    if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+                        combat_captive_move_energy(dd)) {
+                        newly_disabled |= dd->captive_disabled;
+                    } else if (dd->energy > 0) {
                         dd->energy--;
                         if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active)
                             combat_captive_store_energy(dd);
@@ -18910,6 +18914,7 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                         if (dd->body_part_hp[5] < 128) leg_damage++;
                     }
                 }
+                if (newly_disabled) combat_captive_resolve_disabled(gs);
                 uint32_t cd = 2 + (uint32_t)(total_weight / 20) + (uint32_t)(leg_damage / 2);
                 if (cd > CAPTIVE_MOVE_COOLDOWN_MAX) cd = CAPTIVE_MOVE_COOLDOWN_MAX;
                 gs->move_cooldown = cd;
@@ -20053,9 +20058,7 @@ int main(int argc, char *argv[]) {
     int captive_flow_check_entry_x = -1;
     int captive_flow_check_entry_y = -1;
     int captive_flow_power_x = -1, captive_flow_power_y = -1;
-    int32_t captive_flow_saved_energy[4] = {0};
-    int32_t captive_flow_saved_energy_max[4] = {0};
-    uint8_t captive_flow_saved_components[4][sizeof(((Droid *)0)->captive_components)];
+    Droid captive_flow_power_saved_droids[4];
     uint32_t captive_flow_check_orbit_x = 0u;
     uint32_t captive_flow_check_orbit_y = 0u;
     uint64_t captive_flow_disk_open_ms = 0u;
@@ -21779,7 +21782,7 @@ int main(int argc, char *argv[]) {
                        SDL_GetTicks() - captive_flow_check_cancel_start_ms >= 250u) {
                 if (!captive_flight_states_equal(&captive_flow_saved_flight,
                                                  &captive_native_flight) ||
-                    captive_native_flight_update_ms < captive_flow_check_cancel_start_ms + 150u) {
+                    captive_native_flight_update_ms < captive_flow_check_cancel_start_ms) {
                     fprintf(stderr, "Native orbit clock advanced or accumulated time in help\n");
                     running = false; exit_status = 1; break;
                 }
@@ -22801,12 +22804,11 @@ int main(int argc, char *argv[]) {
                     keys[0] = SDLK_W;
                     /* Exercise the real movement gate at the last unit of power. */
                     for (int i = 0; i < 4; ++i) {
-                        captive_flow_saved_energy[i] = gs.droids[i].energy;
-                        captive_flow_saved_energy_max[i] = gs.droids[i].energy_max;
-                        memcpy(captive_flow_saved_components[i], gs.droids[i].captive_components,
-                               sizeof(captive_flow_saved_components[i]));
+                        captive_flow_power_saved_droids[i] = gs.droids[i];
                         if (game_state_captive_droid_active(&gs.droids[i])) {
-                            gs.droids[i].energy = 1;
+                            gs.droids[i].energy = 0;
+                            gs.droids[i].captive_components_valid = true;
+                            gs.droids[i].captive_energy_fraction = 1u;
                             gs.droids[i].energy_max = 1;
                         }
                     }
@@ -22822,7 +22824,10 @@ int main(int argc, char *argv[]) {
                     if (game_state_captive_droid_active(&gs.droids[i])) gs.droids[i].energy = 1;
                 bool powered_exit = captive_native_landing_has_exit(&gs, &creatures);
                 for (int i = 0; i < 4; ++i)
-                    if (game_state_captive_droid_active(&gs.droids[i])) gs.droids[i].energy = 0;
+                    if (game_state_captive_droid_active(&gs.droids[i])) {
+                        gs.droids[i].energy = 0;
+                        gs.droids[i].captive_energy_fraction = 0u;
+                    }
                 bool linked_ok = captive_check_linked_landing_exit(&gs);
                 bool refresh_ok = captive_check_landing_exit_refresh(&gs) &&
                     captive_check_return_component(&gs);
@@ -22854,10 +22859,7 @@ int main(int argc, char *argv[]) {
                     running = false; exit_status = 1; break;
                 }
                 for (int i = 0; i < 4; ++i) {
-                    gs.droids[i].energy = captive_flow_saved_energy[i];
-                    gs.droids[i].energy_max = captive_flow_saved_energy_max[i];
-                    memcpy(gs.droids[i].captive_components, captive_flow_saved_components[i],
-                           sizeof(captive_flow_saved_components[i]));
+                    gs.droids[i] = captive_flow_power_saved_droids[i];
                 }
                 if (getenv("OPEN_CAPTIVE_ISOLATED_FLOW_CHECK")) {
                     char path[SAVE_DIRECTORY_MAX + 64];

@@ -280,6 +280,8 @@ def main():
         # during the live walk. Require saves along both walked paths.
         print("Checking live return recovery and per-step saves", flush=True)
         for seed, route in ((3, 17), (1, 44)):
+            result = None
+            report = {}
             command = [sys.executable, str(audit), str(executable), str(data),
                        "--seed", str(seed), "--route", str(route), "--check-interior",
                        "--check-return", "--check-placement-recovery", "--check-every-step", "--json"]
@@ -295,6 +297,14 @@ def main():
                 verified = False
             if not verified:
                 print(f"Native return recovery checkpoints were not verified for route {route}")
+                if result is not None:
+                    print(f"Audit exit status {result.returncode}")
+                    if result.stderr:
+                        print(result.stderr[-4000:])
+                    if report:
+                        print({key: report.get(key) for key in (
+                            "continuous_setup_interior", "live_return", "interior_step_save_checks",
+                            "return_step_save_checks", "save_load")})
                 return 1
         for name, checks in (
             ("native flow", (("--captive-route-check", False),

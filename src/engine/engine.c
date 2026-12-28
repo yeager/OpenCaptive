@@ -851,7 +851,9 @@ bool game_state_captive_party_has_power(const GameState *gs) {
         const Droid *droid = &gs->droids[i];
         if (droid->chip_installed || droid->hp_max > 0) registered = true;
         if (!game_state_captive_droid_active(droid)) continue;
-        if (droid->energy_max > 0 && droid->energy > 0 &&
+        if (droid->energy_max > 0 &&
+            (droid->energy > 0 || (droid->captive_components_valid && droid->captive_energy_fraction)) &&
+            droid->energy >= 0 &&
             droid->energy <= droid->energy_max) return true;
     }
     /* Native dungeons require a connected droid. Keep the legacy

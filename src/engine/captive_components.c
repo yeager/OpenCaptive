@@ -3,6 +3,7 @@
 #include <string.h>
 
 static uint8_t captive_component_scales[64], captive_component_steps[10];
+static uint8_t captive_movement_classes[6];
 static uint8_t captive_component_shift, captive_component_shift_n;
 static bool captive_components_configured;
 static CaptivePassageRedraw captive_passage_redraw;
@@ -48,6 +49,8 @@ bool combat_captive_configure_components(const uint8_t *module, size_t size) {
         return false;
     memcpy(captive_component_scales, module + base + 0x9ba8u,
            sizeof(captive_component_scales));
+    memcpy(captive_movement_classes, module + base + 0x9b22u,
+           sizeof(captive_movement_classes));
     memcpy(captive_component_steps, module + base + 0x9c48u,
            sizeof(captive_component_steps));
     captive_component_shift = module[base + 0x12cau] & 31u;
@@ -142,6 +145,44 @@ static bool captive_store_energy(Droid *droid) {
 
 void combat_captive_store_energy(Droid *droid) {
     (void)captive_store_energy(droid);
+}
+
+bool combat_captive_move_energy(Droid *droid) {
+    if (!captive_components_configured || !droid || !droid->captive_components_valid ||
+        !droid->chip_installed || droid->captive_disabled ||
+        droid->energy < 0 || droid->energy > UINT16_MAX) return false;
+    uint32_t energy = ((uint32_t)(uint16_t)droid->energy << 8u) |
+                      droid->captive_energy_fraction;
+    for (unsigned bank = 0u; bank < 8u; bank += 4u) {
+        uint16_t cached;
+        uint8_t current, second;
+        uint8_t *raw = droid->captive_components[bank];
+        if (!captive_combat_slot_cache(raw, captive_component_scales, &cached, &current) ||
+            !current) continue;
+        uint32_t first = 2u * captive_combat_movement_profile(raw,
+            captive_component_scales, captive_movement_classes);
+        bool has_second = captive_combat_slot_cache(droid->captive_components[bank + 1u],
+            captive_component_scales, &cached, &second) && second;
+        uint32_t next = has_second ? 2u * captive_combat_movement_profile(
+            droid->captive_components[bank + 1u], captive_component_scales,
+            captive_movement_classes) : first;
+        energy = energy > first ? energy - first : 0u;
+        droid->energy = (int32_t)(energy >> 8u);
+        droid->captive_energy_fraction = (uint8_t)energy;
+        if (!has_second &&
+            captive_combat_slot_cache(raw, captive_component_scales, &cached, &current)) {
+            raw[3] = captive_combat_damage_slot(raw[3], raw[1], cached, current, 1u);
+            captive_check_disabled(droid);
+        }
+        energy = ((uint32_t)(uint16_t)droid->energy << 8u) | droid->captive_energy_fraction;
+        energy = energy > next ? energy - next : 0u;
+        droid->energy = (int32_t)(energy >> 8u);
+        droid->captive_energy_fraction = (uint8_t)energy;
+        if (!droid->captive_disabled)
+            droid->xp = captive_combat_movement_xp(droid->xp, droid->character_values[2]);
+    }
+    combat_captive_store_energy(droid);
+    return true;
 }
 
 void combat_captive_sync_energy(Droid *droid) {

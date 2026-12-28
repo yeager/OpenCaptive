@@ -154,6 +154,43 @@ static inline bool captive_combat_slot_cache(const uint8_t raw[4],
     return true;
 }
 
+/* CAPPO 5E43 supplies the word consumed twice by 7F95 on a movement
+ * step. The class table and component scales come from the load module. */
+static inline uint16_t captive_combat_movement_profile(const uint8_t raw[4],
+    const uint8_t scales[64], const uint8_t classes[6]) {
+    if (!raw || !scales || !classes || !raw[1] || raw[1] > 24u) return 0u;
+    unsigned kind = raw[1];
+    unsigned cls = kind <= 10u ? 0u : kind <= 20u ? 1u : kind - 19u;
+    unsigned index = kind <= 10u ? kind - 1u :
+        kind <= 20u ? kind - 11u : raw[2] & 15u;
+    unsigned variant = index ? raw[2] >> 5u : 0u;
+    return (uint16_t)(classes[cls] * (uint8_t)(scales[index * 4u + 3u] + variant));
+}
+
+/* 7F42 visits slots 0/1 and 4/5. A missing second current repeats the
+ * first profile after its one-point condition update. */
+static inline uint32_t captive_combat_movement_cost(const uint8_t raw[10][4],
+    const uint8_t scales[64], const uint8_t classes[6]) {
+    uint32_t cost = 0u;
+    for (unsigned bank = 0u; bank < 8u; bank += 4u) {
+        uint16_t cached;
+        uint8_t current;
+        if (!captive_combat_slot_cache(raw[bank], scales, &cached, &current) || !current)
+            continue;
+        uint16_t first = captive_combat_movement_profile(raw[bank], scales, classes);
+        bool second = captive_combat_slot_cache(raw[bank + 1u], scales, &cached, &current) && current;
+        cost += 2u * first;
+        cost += 2u * (second ? captive_combat_movement_profile(raw[bank + 1u], scales, classes) : first);
+    }
+    return cost;
+}
+
+/* 7FB2/7FEC awards experience for each bank with a current. */
+static inline uint32_t captive_combat_movement_xp(uint32_t xp, uint8_t wisdom) {
+    if (xp >= 0xf8ffffffu) return xp;
+    return xp + ((((unsigned)wisdom + 2u) >> 2u) | 1u);
+}
+
 /* CAPPO 5D46/5E43 builds the additional per-slot values consumed by
  * 8CD3. These describe the component type and its scale, independently
  * of the mutable condition in raw[3]. */

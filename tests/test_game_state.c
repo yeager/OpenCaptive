@@ -1081,6 +1081,11 @@ static void test_captive_depleted_party_cannot_move(void) {
     gs.droids[0].energy_max = 100;
     gs.droids[0].energy = 0;
     assert(!game_state_can_move_party(&gs, 1, 0));
+    gs.droids[0].captive_components_valid = true;
+    gs.droids[0].captive_energy_fraction = 1u;
+    assert(game_state_captive_party_has_power(&gs));
+    gs.droids[0].captive_components_valid = false;
+    gs.droids[0].captive_energy_fraction = 0u;
     assert(!game_state_move_party(&gs, 1, 0));
     gs.droids[0].energy = 1;
     assert(game_state_can_move_party(&gs, 1, 0));
@@ -2372,6 +2377,7 @@ static void test_native_component_damage(void) {
         module[0xe3f0u + 0x9ba8u + i * 4u + 2u] = 20u;
         module[0xe3f0u + 0x9ba8u + i * 4u + 3u] = 20u;
     }
+    module[0xe3f0u + 0x9b22u] = 2u;
     assert(combat_captive_configure_components(module, size));
     free(module);
     static GameState gs;
@@ -2387,6 +2393,16 @@ static void test_native_component_damage(void) {
     gs.droids[0].hp = gs.droids[0].hp_max = 0;
     gs.droids[0].chip_installed = true;
     gs.droids[0].captive_components_valid = true;
+    {
+        Droid moving = gs.droids[0];
+        moving.energy = 10;
+        moving.captive_energy_fraction = 77u;
+        moving.captive_components[0][1] = moving.captive_components[1][1] = 1u;
+        moving.captive_components[0][3] = moving.captive_components[1][3] = 10u;
+        assert(combat_captive_move_energy(&moving));
+        assert(moving.energy == 9 && moving.captive_energy_fraction == 173u);
+        assert(!moving.captive_disabled);
+    }
     for (unsigned i = 0; i < 10u; ++i) {
         gs.droids[0].captive_components[i][1] = 1u;
         gs.droids[0].captive_components[i][3] = 255u;

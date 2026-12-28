@@ -20,6 +20,8 @@ bool combat_captive_apply_component_hit_pending(Droid *droid, uint16_t strength,
 void combat_captive_sync_energy(Droid *droid);
 /* Update the packed energy record without triggering the 8D69 damage check. */
 void combat_captive_store_energy(Droid *droid);
+/* Apply the CAPPO 7F42 movement drain to an initialized droid. */
+bool combat_captive_move_energy(Droid *droid);
 /* Apply CAPPO's energy values when an inventory record is installed or fixed. */
 bool combat_captive_apply_component_energy(Droid *droid, const uint8_t raw[4]);
 /* Prepare a copy of an energy record for transfer using its owner's live energy. */
