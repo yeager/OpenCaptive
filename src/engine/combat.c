@@ -483,6 +483,7 @@ static void combat_award_kill_xp(GameState *gs, CreatureList *cl,
             recipient->energy = recipient->energy_max;
             recipient->captive_energy_fraction = 0u;
             combat_captive_sync_energy(recipient);
+            combat_captive_resolve_disabled(gs);
             cl->level_up_occurred = true;
         }
     }
@@ -707,6 +708,7 @@ void combat_tick(CreatureList *cl, GameState *gs) {
             if (native_components) {
                 unsigned slot = combat_game_rand(gs) % CAPTIVE_COMBAT_SLOT_COUNT;
                 (void)combat_captive_damage_component(d, slot, (uint16_t)pdmg);
+                combat_captive_resolve_disabled(gs);
             } else {
                 if (pdmg >= d->hp) d->hp = 0;
                 else d->hp -= (int16_t)pdmg;
@@ -815,6 +817,7 @@ void combat_tick(CreatureList *cl, GameState *gs) {
                 unsigned slot = combat_game_rand(gs) % CAPTIVE_COMBAT_SLOT_COUNT;
                 uint16_t amount = damage > UINT16_MAX ? UINT16_MAX : (uint16_t)damage;
                 if (!combat_captive_damage_component(d, slot, amount)) damage = 0;
+                combat_captive_resolve_disabled(gs);
             } else {
                 /* The runtime shield is a first-line damage sink.  Do not apply
                  * body-part wear until damage has passed through it; otherwise a
@@ -863,6 +866,7 @@ void combat_tick(CreatureList *cl, GameState *gs) {
                 else d->energy -= (int16_t)drain;
                 if (!d->energy) d->captive_energy_fraction = 0u;
                 combat_captive_sync_energy(d);
+                combat_captive_resolve_disabled(gs);
             }
             if (!native_components && combat_all_droids_dead(gs)) gs->mode = STATE_GAMEOVER;
             c->cooldown = c->speed;
@@ -1048,6 +1052,7 @@ bool combat_droid_attack_with_items(GameState *gs, CreatureList *cl,
     if (d->energy < 3) return false;
     d->energy -= 3;
     combat_captive_sync_energy(d);
+    combat_captive_resolve_disabled(gs);
 
     /* CAPPO 93F4/93FC returns an unsigned word, including its FFFDh
      * overflow sentinel. Keep that value unsigned through damage application. */

@@ -154,6 +154,17 @@ bool droid_ui_transfer_inventory_slot(GameState *gs, int source_droid, int sourc
         (source_droid == destination_droid && source == destination)) return false;
     uint8_t *from = &gs->droids[source_droid].items[source];
     uint8_t *to = &gs->droids[destination_droid].items[destination];
+    if (!*from && !*to && gs->droids[source_droid].captive_components_valid &&
+        gs->droids[destination_droid].captive_components_valid &&
+        gs->droids[source_droid].captive_components[source][1]) {
+        uint8_t previous[4];
+        uint8_t *a = gs->droids[source_droid].captive_components[source];
+        uint8_t *b = gs->droids[destination_droid].captive_components[destination];
+        memcpy(previous, b, 4u);
+        memcpy(b, a, 4u);
+        memcpy(a, previous, 4u);
+        return true;
+    }
     if (!*from) return false;
     uint8_t previous = *to;
     *to = *from;
@@ -331,7 +342,12 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
         if (sel) fill(pixels, width, height, px + pw/2 + 4, iy - 1, pw/2 - 8, 10, 0xFF222266);
 
         const Item *item = d->items[i] ? item_db_get(db, d->items[i]) : NULL;
-        snprintf(buf, sizeof(buf), "%d: %s", i + 1, item ? item->name : "---");
+        if (!item && gs->game_type == GAME_CAPTIVE && d->captive_components_valid &&
+            d->captive_components[i][1])
+            snprintf(buf, sizeof(buf), "%d: %s %u", i + 1, _("COMPONENT"),
+                     (unsigned)d->captive_components[i][1]);
+        else
+            snprintf(buf, sizeof(buf), "%d: %s", i + 1, item ? item->name : "---");
         draw_txt(pixels, width, height, px + pw/2 + 8, iy, buf,
                  sel ? 0xFFFFFF00 : 0xFFAAAAAA);
     }
@@ -531,6 +547,7 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
                     d->energy = (int16_t)charged;
                     if (charged == d->energy_max) d->captive_energy_fraction = 0u;
                     combat_captive_sync_energy(d);
+                    combat_captive_resolve_disabled(gs);
                     d->items[ui->cursor] = 0;
                     return true;
                 }

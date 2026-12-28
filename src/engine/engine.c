@@ -9,6 +9,7 @@
 #include "captive_gm_translate.h"
 #include "captive_iris.h"
 #include "captive_navigation.h"
+#include "captive_combat_math.h"
 #include "captive_map_reveal.h"
 #include "inventory.h"
 #include <stdlib.h>
@@ -129,6 +130,7 @@ bool game_state_new_mission_seeded(GameState *gs, int mission, uint32_t seed) {
     gs->mission_seed = seed;
     memset(&gs->captive_navigation_snapshot, 0, sizeof(gs->captive_navigation_snapshot));
     gs->captive_runtime_active = 0u;
+    gs->captive_floor_component_count = 0u;
     memset(&gs->captive_runtime, 0, sizeof(gs->captive_runtime));
     gs->captive_gm_ax = 0;
     gs->captive_gm_bx = 0;
@@ -252,6 +254,7 @@ static bool new_captive_mission_with_gm(
     gs->captive_route_index = 0u;
     captive_step_records_init(&gs->captive_step_records);
     gs->captive_runtime_active = 0u;
+    gs->captive_floor_component_count = 0u;
     memset(&gs->captive_runtime, 0, sizeof(gs->captive_runtime));
 
     gs->generators_total = 0;
@@ -878,17 +881,47 @@ bool game_state_captive_power_recovery_target(const GameState *gs, const ItemDat
     return false;
 }
 
+bool game_state_captive_has_floor_component(const GameState *gs) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
+        gs->current_level != 0 || gs->captive_floor_component_count > CAPTIVE_FLOOR_COMPONENT_CAPACITY)
+        return false;
+    for (unsigned i = 0; i < gs->captive_floor_component_count; ++i)
+        if (gs->captive_floor_components[i].x == gs->party_x &&
+            gs->captive_floor_components[i].y == gs->party_y) return true;
+    return false;
+}
+
 CaptivePickupResult game_state_captive_collect_floor_item(GameState *gs) {
     if (!gs || gs->game_type != GAME_CAPTIVE || gs->current_level < 0 ||
         gs->current_level >= gs->num_levels || gs->num_levels > MAX_LEVELS ||
         gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
         gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return CAPTIVE_PICKUP_UNAVAILABLE;
     MapCell *cell = &gs->levels[gs->current_level].cells[gs->party_y][gs->party_x];
-    if (!cell->item_id) return CAPTIVE_PICKUP_EMPTY;
+    bool native_component = !cell->item_id && game_state_captive_has_floor_component(gs);
+    if (!cell->item_id && !native_component) return CAPTIVE_PICKUP_EMPTY;
     if (gs->selected_droid < 0 || gs->selected_droid >= 4 ||
         !game_state_captive_droid_active(&gs->droids[gs->selected_droid]))
         return CAPTIVE_PICKUP_UNAVAILABLE;
     Droid *droid = &gs->droids[gs->selected_droid];
+    if (native_component) {
+        if (!droid->captive_components_valid) return CAPTIVE_PICKUP_UNAVAILABLE;
+        for (size_t slot = 0; slot < CAPTIVE_COMBAT_SLOT_COUNT; ++slot) {
+            if (droid->items[slot] || droid->captive_components[slot][1]) continue;
+            for (unsigned n = gs->captive_floor_component_count; n > 0u; --n) {
+                unsigned i = n - 1u;
+                CaptiveFloorComponent *drop = &gs->captive_floor_components[i];
+                if (drop->x != gs->party_x || drop->y != gs->party_y) continue;
+                memcpy(droid->captive_components[slot], drop->raw, 4u);
+                memmove(drop, drop + 1, (gs->captive_floor_component_count - i - 1u) * sizeof(*drop));
+                --gs->captive_floor_component_count;
+                if (!game_state_captive_has_floor_component(gs) &&
+                    (cell->captive_code & 0x7eu) == 0x20u)
+                    cell->captive_code &= 0xfeu;
+                return CAPTIVE_PICKUP_COLLECTED;
+            }
+        }
+        return CAPTIVE_PICKUP_FULL;
+    }
     for (size_t i = 0u; i < sizeof(droid->items); ++i) {
         if (droid->items[i]) continue;
         droid->items[i] = cell->item_id;
@@ -1043,6 +1076,7 @@ static bool restore_captive_iris_records(DungeonLevel *level,
  * to the previous dungeon only after the new map has been validated. */
 static void captive_reset_imported_runtime(GameState *gs) {
     gs->captive_runtime_active = 0u;
+    gs->captive_floor_component_count = 0u;
     memset(&gs->captive_runtime, 0, sizeof(gs->captive_runtime));
     gs->captive_setup_x = gs->captive_setup_y = -1;
     gs->captive_route_index = 0u;

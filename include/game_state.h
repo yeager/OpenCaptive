@@ -128,6 +128,8 @@ typedef struct Droid {
      * Valid only after loading the authenticated local starting templates. */
     bool    captive_components_valid;
     bool    captive_disabled; /* CAPPO droid status word == 2 */
+    bool    captive_drop_resolved; /* Disable placement was attempted at the original position. */
+    uint32_t captive_disable_energy; /* Energy at the disable transition, for transfer encoding. */
     uint8_t captive_energy_fraction; /* low byte of CAPPO's fixed-point energy */
     uint8_t captive_components[10][4];
     int16_t hp;
@@ -147,6 +149,12 @@ typedef struct Droid {
     uint32_t xp;              // 32-bit XP accumulator (max 0xF8FFFFFF)
     uint16_t weapon_damage;   // lo*hi encoding from 0x9BF4
 } Droid;
+
+#define CAPTIVE_FLOOR_COMPONENT_CAPACITY 40u
+typedef struct {
+    uint8_t x, y;
+    uint8_t raw[4];
+} CaptiveFloorComponent;
 
 typedef enum {
     GAME_CAPTIVE,
@@ -183,6 +191,8 @@ typedef struct {
 
     // Party
     Droid       droids[4];
+    uint8_t     captive_floor_component_count;
+    CaptiveFloorComponent captive_floor_components[CAPTIVE_FLOOR_COMPONENT_CAPACITY];
     int         party_x;
     int         party_y;
     Direction   party_dir;
@@ -357,6 +367,7 @@ typedef enum {
 } CaptivePickupResult;
 /* Collect the item under the party into the selected active droid. */
 CaptivePickupResult game_state_captive_collect_floor_item(GameState *gs);
+bool game_state_captive_has_floor_component(const GameState *gs);
 /* Relocate after the caller validates a teleport or rollback destination.
  * Keeps Captive's live map marker synchronized with the party position. */
 bool game_state_relocate_party(GameState *gs, int x, int y);

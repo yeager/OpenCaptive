@@ -2415,7 +2415,8 @@ static const char *captive_floor_item_hint(const GameState *gs) {
         gs->current_level >= gs->num_levels || gs->current_level >= MAX_LEVELS ||
         gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
         gs->party_y < 0 || gs->party_y >= MAP_HEIGHT ||
-        !gs->levels[gs->current_level].cells[gs->party_y][gs->party_x].item_id) return NULL;
+        (!gs->levels[gs->current_level].cells[gs->party_y][gs->party_x].item_id &&
+         !game_state_captive_has_floor_component(gs))) return NULL;
     return _("Click here to collect the floor item");
 }
 
@@ -18203,7 +18204,8 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                 MapCell *step_cell =
                     &gs->levels[gs->current_level].cells[landed_y][landed_x];
                 if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active) {
-                    if (step_cell->item_id) captive_collect_current_item(gs);
+                    if (step_cell->item_id || game_state_captive_has_floor_component(gs))
+                        captive_collect_current_item(gs);
                 } else if (step_cell->item_id > 0) {
                     Droid *d = &gs->droids[gs->selected_droid];
                     for (int si = 0; si < 10; si++) {
@@ -26092,6 +26094,9 @@ int main(int argc, char *argv[]) {
                         if (droid_ui.active && !droid_ui.entering_name &&
                             di >= 0 && di < 4 && droid_ui.droid_idx >= 0 && droid_ui.droid_idx < 4 &&
                             gs.droids[di].items[source] == native_inventory_drag_item &&
+                            (native_inventory_drag_item ||
+                             (gs.droids[di].captive_components_valid &&
+                              gs.droids[di].captive_components[source][1])) &&
                             window_to_canvas(&renderer, event.button.x, event.button.y, &cx, &cy)) {
                             int target = droid_ui_inventory_slot_at((int)cx, (int)cy);
                             if (droid_ui_drop_chip_on_head(&droid_ui, &gs, di, source,
@@ -26201,7 +26206,9 @@ int main(int argc, char *argv[]) {
                             int item_slot = droid_ui_inventory_slot_at((int)cx, (int)cy);
                             if (droid_ui.active && !droid_ui.entering_name && droid_ui.chip_slot < 0 &&
                                 droid_ui.droid_idx >= 0 && droid_ui.droid_idx < 4 && item_slot >= 0 &&
-                                gs.droids[droid_ui.droid_idx].items[item_slot]) {
+                                (gs.droids[droid_ui.droid_idx].items[item_slot] ||
+                                 (gs.droids[droid_ui.droid_idx].captive_components_valid &&
+                                  gs.droids[droid_ui.droid_idx].captive_components[item_slot][1]))) {
                                 /* Defer activation until release so dragging cannot use the item. */
                                 native_inventory_drag_slot = item_slot;
                                 native_inventory_drag_droid = droid_ui.droid_idx;

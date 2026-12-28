@@ -536,8 +536,13 @@ The decision is checked with
 Saves 24 and 25 preserve the disabled flag. On disable, packed inventory
 records are prepared using CAPPO 5D88. The preparation is checked with
 `python3 tools/verify_captive_component_transfer.py /path/to/Captive_DOS_EN.zip`.
-Prepared records remain on the disabled droid until native map placement and
-pickup are implemented. Equipment drop placement remains incomplete.
+The disable loop is checked with
+`python3 tools/verify_captive_disable_slots.py /path/to/Captive_DOS_EN.zip`.
+On plain floor, represented inventory records can be dropped, collected and
+transferred between droids. Saves 26 and 27 preserve these records and the
+placement decision. Other tile classes retain the equipment on the disabled
+droid until their placement rules are implemented. Installed equipment outside
+the ten represented records and exact pickup slot selection remain incomplete.
 Firing, energy drain, battery use and power-socket recharge encode the
 fixed-point energy back into the component record using CAPPO 5DFC.
 Saves 22 and 23 retain the fractional

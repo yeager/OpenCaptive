@@ -160,15 +160,22 @@ static void test_native_components_round_trip(void) {
     saved.mode = STATE_HOLAMAP;
     saved.droids[2].captive_components_valid = true;
     saved.droids[2].captive_disabled = true;
+    saved.droids[2].captive_drop_resolved = true;
+    saved.captive_floor_component_count = 1u;
+    saved.captive_floor_components[0] = (CaptiveFloorComponent){10u, 11u, {0u, 3u, 0u, 42u}};
     saved.droids[2].captive_components[4][3] = 91u;
     saved.droids[2].captive_energy_fraction = 77u;
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     FILE *f = fopen(save_path, "rb");
     assert(f && fseek(f, 4, SEEK_SET) == 0 &&
-           fgetc(f) == SAVE_VERSION_DISABLED_DROIDS && fclose(f) == 0);
+           fgetc(f) == SAVE_VERSION_FLOOR_COMPONENTS && fclose(f) == 0);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.droids[2].captive_components_valid);
     assert(loaded.droids[2].captive_disabled);
+    assert(loaded.droids[2].captive_drop_resolved);
+    assert(loaded.captive_floor_component_count == 1u);
+    assert(memcmp(loaded.captive_floor_components[0].raw,
+                  saved.captive_floor_components[0].raw, 4u) == 0);
     assert(loaded.droids[2].captive_energy_fraction == 77u);
     assert(memcmp(loaded.droids[2].captive_components,
                   saved.droids[2].captive_components,

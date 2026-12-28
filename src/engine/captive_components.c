@@ -18,13 +18,7 @@ static void captive_check_disabled(Droid *droid) {
     uint32_t energy = droid->energy > 0 ? (uint32_t)(uint16_t)droid->energy << 8u : 0u;
     energy |= droid->captive_energy_fraction;
     if (!captive_combat_should_disable(0u, current, energy)) return;
-    /* 835A prepares each inventory record with 5D88 before attempting
-     * to place it on the map. Retain the prepared records until placement
-     * is supported, so disabling cannot silently destroy equipment. */
-    for (unsigned i = 0; i < CAPTIVE_COMBAT_SLOT_COUNT; ++i) {
-        uint8_t *raw = droid->captive_components[i];
-        if (raw[1]) (void)captive_combat_prepare_transfer(raw, captive_component_scales, energy);
-    }
+    droid->captive_disable_energy = energy;
     droid->captive_disabled = true;
     droid->energy = 0;
     droid->captive_energy_fraction = 0u;
@@ -83,3 +77,47 @@ void combat_captive_sync_energy(Droid *droid) {
 }
 
 bool combat_captive_components_ready(void) { return captive_components_configured; }
+
+void combat_captive_resolve_disabled(GameState *gs) {
+    if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
+        gs->current_level != 0 || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return;
+    MapCell *cell = &gs->levels[0].cells[gs->party_y][gs->party_x];
+    for (unsigned d = 0; d < 4u; ++d) {
+        Droid *droid = &gs->droids[d];
+        if (!droid->captive_components_valid || !droid->captive_disabled ||
+            droid->captive_drop_resolved) continue;
+        droid->captive_drop_resolved = true;
+        /* CAPPO 71B1 permits plain floor. Other tile classes can require
+         * additional state or transformations in 7237. Keep records when
+         * placement cannot be represented safely. */
+        unsigned code = cell->captive_code & 0x7fu;
+        unsigned on_tile = 0u;
+        for (unsigned i = 0; i < gs->captive_floor_component_count; ++i)
+            if (gs->captive_floor_components[i].x == gs->party_x &&
+                gs->captive_floor_components[i].y == gs->party_y) ++on_tile;
+        /* A marked tile without a represented list may contain native
+         * objects. Its occupancy cannot be inferred from the map byte. */
+        for (unsigned n = CAPTIVE_COMBAT_SLOT_COUNT; n > 0u; --n) {
+            uint8_t *raw = droid->captive_components[n - 1u];
+            if (!raw[1]) continue;
+            /* 83EE advances SI by four before the outer loop subtracts
+             * eight. A failed placement ends the outer loop. */
+            if (!captive_components_configured ||
+                !captive_combat_prepare_transfer(raw, captive_component_scales,
+                                                 droid->captive_disable_energy)) break;
+            if (cell->type != CELL_FLOOR || (code & 0x7eu) != 0x20u ||
+                ((code & 1u) && !on_tile) ||
+                gs->captive_floor_component_count >= CAPTIVE_FLOOR_COMPONENT_CAPACITY)
+                break;
+            CaptiveFloorComponent *drop =
+                &gs->captive_floor_components[gs->captive_floor_component_count++];
+            drop->x = (uint8_t)gs->party_x;
+            drop->y = (uint8_t)gs->party_y;
+            memcpy(drop->raw, raw, sizeof(drop->raw));
+            memset(raw, 0, 4u);
+            ++on_tile;
+            cell->captive_code |= 1u;
+        }
+    }
+}

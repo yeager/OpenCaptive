@@ -24,14 +24,17 @@ static bool current_save_layout(uint32_t version) {
            version == SAVE_VERSION_ENERGY_FRACTION ||
            version == SAVE_VERSION_ENERGY_FRACTION_EXTENDED ||
            version == SAVE_VERSION_DISABLED_DROIDS ||
-           version == SAVE_VERSION_DISABLED_DROIDS_EXTENDED;
+           version == SAVE_VERSION_DISABLED_DROIDS_EXTENDED ||
+           version == SAVE_VERSION_FLOOR_COMPONENTS ||
+           version == SAVE_VERSION_FLOOR_COMPONENTS_EXTENDED;
 }
 
 static bool extended_save_layout(uint32_t version) {
     return version == SAVE_VERSION_EXTENDED_ACTORS ||
            version == SAVE_VERSION_COMPONENTS_EXTENDED ||
            version == SAVE_VERSION_ENERGY_FRACTION_EXTENDED ||
-           version == SAVE_VERSION_DISABLED_DROIDS_EXTENDED;
+           version == SAVE_VERSION_DISABLED_DROIDS_EXTENDED ||
+           version == SAVE_VERSION_FLOOR_COMPONENTS_EXTENDED;
 }
 
 #define SAVE_VERSION_IRIS_INDEX 17
@@ -1218,6 +1221,8 @@ static bool read_droid_v9(FILE *f, Droid *d) {
     d->captive_components_valid = valid != 0u;
     d->captive_energy_fraction = 0u;
     d->captive_disabled = false;
+    d->captive_drop_resolved = false;
+    d->captive_disable_energy = 0u;
     return true;
 }
 
@@ -1240,6 +1245,50 @@ static bool read_droid_v11(FILE *f, Droid *d) {
     if (!read_droid_v10(f, d) || fread(&disabled, 1, 1, f) != 1 ||
         disabled > 1u || (disabled && !d->captive_components_valid)) return false;
     d->captive_disabled = disabled != 0u;
+    d->captive_drop_resolved = d->captive_disabled;
+    return true;
+}
+
+static bool write_droid_v12(FILE *f, const Droid *d) {
+    uint8_t resolved = d->captive_drop_resolved ? 1u : 0u;
+    return (!resolved || d->captive_disabled) && write_droid_v11(f, d) &&
+           fwrite(&resolved, 1, 1, f) == 1 && write_u32_le(f, d->captive_disable_energy);
+}
+
+static bool read_droid_v12(FILE *f, Droid *d) {
+    uint8_t resolved;
+    if (!read_droid_v11(f, d) || fread(&resolved, 1, 1, f) != 1 ||
+        resolved > 1u || (resolved && !d->captive_disabled) ||
+        !read_u32_le(f, &d->captive_disable_energy) ||
+        d->captive_disable_energy > 0xffffffu) return false;
+    d->captive_drop_resolved = resolved != 0u;
+    return true;
+}
+
+static bool write_floor_components(FILE *f, const GameState *gs) {
+    unsigned count = gs->captive_floor_component_count;
+    if (count > CAPTIVE_FLOOR_COMPONENT_CAPACITY ||
+        fwrite(&gs->captive_floor_component_count, 1, 1, f) != 1) return false;
+    for (unsigned i = 0; i < count; ++i) {
+        const CaptiveFloorComponent *p = &gs->captive_floor_components[i];
+        if (p->x >= MAP_WIDTH || p->y >= MAP_HEIGHT || !p->raw[1] ||
+            p->raw[1] > 24u || fwrite(&p->x, 1, 1, f) != 1 ||
+            fwrite(&p->y, 1, 1, f) != 1 || fwrite(p->raw, 1, 4, f) != 4) return false;
+    }
+    return true;
+}
+
+static bool read_floor_components(FILE *f, GameState *gs) {
+    uint8_t count;
+    if (fread(&count, 1, 1, f) != 1 || count > CAPTIVE_FLOOR_COMPONENT_CAPACITY)
+        return false;
+    for (unsigned i = 0; i < count; ++i) {
+        CaptiveFloorComponent *p = &gs->captive_floor_components[i];
+        if (fread(&p->x, 1, 1, f) != 1 || fread(&p->y, 1, 1, f) != 1 ||
+            fread(p->raw, 1, 4, f) != 4 || p->x >= MAP_WIDTH ||
+            p->y >= MAP_HEIGHT || !p->raw[1] || p->raw[1] > 24u) return false;
+    }
+    gs->captive_floor_component_count = count;
     return true;
 }
 
@@ -1787,15 +1836,17 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
     for (unsigned i = 0; i < 4u; ++i) {
         if (gs->droids[i].captive_components_valid) {
             hdr.version = extended_save_layout(hdr.version)
-                ? SAVE_VERSION_DISABLED_DROIDS_EXTENDED : SAVE_VERSION_DISABLED_DROIDS;
+                ? SAVE_VERSION_FLOOR_COMPONENTS_EXTENDED : SAVE_VERSION_FLOOR_COMPONENTS;
             break;
         }
     }
 
     bool ok = write_header_current(f, &hdr);
     for (size_t i = 0; ok && i < sizeof(gs->droids) / sizeof(gs->droids[0]); ++i)
-        ok = hdr.version >= SAVE_VERSION_DISABLED_DROIDS
-            ? write_droid_v11(f, &gs->droids[i]) : write_droid_v8(f, &gs->droids[i]);
+        ok = hdr.version >= SAVE_VERSION_FLOOR_COMPONENTS
+            ? write_droid_v12(f, &gs->droids[i]) : write_droid_v8(f, &gs->droids[i]);
+    if (ok && hdr.version >= SAVE_VERSION_FLOOR_COMPONENTS)
+        ok = write_floor_components(f, gs);
 
     // Save dungeon state (doors opened, generators destroyed, etc.)
     for (int i = 0; ok && i < gs->num_levels; i++) {
@@ -1977,7 +2028,9 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
 
     if (hdr.version >= SAVE_VERSION_PREVIOUS) {
         for (size_t i = 0; i < sizeof(restored->droids) / sizeof(restored->droids[0]); ++i) {
-            bool read_ok = hdr.version >= SAVE_VERSION_DISABLED_DROIDS
+            bool read_ok = hdr.version >= SAVE_VERSION_FLOOR_COMPONENTS
+                ? read_droid_v12(f, &restored->droids[i])
+                : hdr.version >= SAVE_VERSION_DISABLED_DROIDS
                 ? read_droid_v11(f, &restored->droids[i])
                 : hdr.version >= SAVE_VERSION_ENERGY_FRACTION
                 ? read_droid_v10(f, &restored->droids[i])
@@ -1992,6 +2045,8 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                     : read_droid_v5(f, &restored->droids[i]));
             if (!read_ok) LOAD_FAIL();
         }
+        if (hdr.version >= SAVE_VERSION_FLOOR_COMPONENTS &&
+            !read_floor_components(f, restored)) LOAD_FAIL();
     } else {
         LegacyDroidV4 legacy_droids[4];
         if (fread(legacy_droids, sizeof(legacy_droids), 1, f) != 1)
