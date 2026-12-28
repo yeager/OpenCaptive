@@ -2223,6 +2223,34 @@ static void test_native_component_floor_transfer(void) {
     cell->captive_code = 0x20u;
     combat_captive_resolve_disabled(&gs);
     assert(disabled->captive_components[9][1] == 4u && !gs.captive_floor_component_count);
+    disabled->captive_drop_resolved = false;
+    cell->captive_code = 0x14u;
+    combat_captive_resolve_disabled(&gs);
+    assert(gs.captive_floor_component_count == 1u && cell->captive_code == 0x14u);
+    assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
+    assert(cell->captive_code == 0x14u);
+    disabled->captive_drop_resolved = false;
+    disabled->captive_components[9][1] = 5u;
+    cell->captive_code = 0x1eu;
+    combat_captive_resolve_disabled(&gs);
+    assert(gs.captive_floor_component_count == 1u && cell->captive_code == 0x1fu);
+    assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
+    assert(cell->captive_code == 0x1eu);
+    disabled->captive_drop_resolved = false;
+    disabled->captive_components[9][1] = 5u;
+    cell->captive_code = 0x34u;
+    combat_captive_resolve_disabled(&gs);
+    Droid *second = &gs.droids[2];
+    second->captive_components_valid = second->captive_disabled = true;
+    second->captive_drop_resolved = false;
+    memset(second->captive_components, 0, sizeof(second->captive_components));
+    second->captive_components[9][1] = 6u;
+    combat_captive_resolve_disabled(&gs);
+    assert(gs.captive_floor_component_count == 2u && cell->captive_code == 0x35u);
+    assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
+    assert(cell->captive_code == 0x35u);
+    assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
+    assert(cell->captive_code == 0x34u);
 }
 
 static void test_native_component_damage(void) {

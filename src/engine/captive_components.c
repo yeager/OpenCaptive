@@ -88,14 +88,17 @@ void combat_captive_resolve_disabled(GameState *gs) {
         if (!droid->captive_components_valid || !droid->captive_disabled ||
             droid->captive_drop_resolved) continue;
         droid->captive_drop_resolved = true;
-        /* CAPPO 71B1 permits plain floor. Other tile classes can require
-         * additional state or transformations in 7237. Keep records when
-         * placement cannot be represented safely. */
+        /* 71B1's dynamic classes need live object state. Keep records
+         * when placement cannot be represented safely. */
         unsigned code = cell->captive_code & 0x7fu;
         unsigned on_tile = 0u;
+        bool restore_mark = false;
         for (unsigned i = 0; i < gs->captive_floor_component_count; ++i)
             if (gs->captive_floor_components[i].x == gs->party_x &&
-                gs->captive_floor_components[i].y == gs->party_y) ++on_tile;
+                gs->captive_floor_components[i].y == gs->party_y) {
+                ++on_tile;
+                restore_mark = gs->captive_floor_components[i].restore_mark;
+            }
         /* A marked tile without a represented list may contain native
          * objects. Its occupancy cannot be inferred from the map byte. */
         for (unsigned n = CAPTIVE_COMBAT_SLOT_COUNT; n > 0u; --n) {
@@ -106,8 +109,7 @@ void combat_captive_resolve_disabled(GameState *gs) {
             if (!captive_components_configured ||
                 !captive_combat_prepare_transfer(raw, captive_component_scales,
                                                  droid->captive_disable_energy)) break;
-            if (cell->type != CELL_FLOOR || (code & 0x7eu) != 0x20u ||
-                ((code & 1u) && !on_tile) ||
+            if (captive_combat_drop_tile((uint8_t)code) != CAPTIVE_DROP_ALLOWED ||
                 gs->captive_floor_component_count >= CAPTIVE_FLOOR_COMPONENT_CAPACITY)
                 break;
             CaptiveFloorComponent *drop =
@@ -115,9 +117,12 @@ void combat_captive_resolve_disabled(GameState *gs) {
             drop->x = (uint8_t)gs->party_x;
             drop->y = (uint8_t)gs->party_y;
             memcpy(drop->raw, raw, sizeof(drop->raw));
+            if (!on_tile)
+                restore_mark = captive_combat_drop_marks_tile((uint8_t)code) && !(code & 1u);
+            drop->restore_mark = restore_mark;
             memset(raw, 0, 4u);
             ++on_tile;
-            cell->captive_code |= 1u;
+            if (captive_combat_drop_marks_tile((uint8_t)code)) cell->captive_code |= 1u;
         }
     }
 }

@@ -154,6 +154,7 @@ typedef struct Droid {
 typedef struct {
     uint8_t x, y;
     uint8_t raw[4];
+    bool restore_mark; /* This drop set the map's redraw bit. */
 } CaptiveFloorComponent;
 
 typedef enum {

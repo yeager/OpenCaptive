@@ -911,11 +911,11 @@ CaptivePickupResult game_state_captive_collect_floor_item(GameState *gs) {
                 unsigned i = n - 1u;
                 CaptiveFloorComponent *drop = &gs->captive_floor_components[i];
                 if (drop->x != gs->party_x || drop->y != gs->party_y) continue;
+                bool restore_mark = drop->restore_mark;
                 memcpy(droid->captive_components[slot], drop->raw, 4u);
                 memmove(drop, drop + 1, (gs->captive_floor_component_count - i - 1u) * sizeof(*drop));
                 --gs->captive_floor_component_count;
-                if (!game_state_captive_has_floor_component(gs) &&
-                    (cell->captive_code & 0x7eu) == 0x20u)
+                if (!game_state_captive_has_floor_component(gs) && restore_mark)
                     cell->captive_code &= 0xfeu;
                 return CAPTIVE_PICKUP_COLLECTED;
             }

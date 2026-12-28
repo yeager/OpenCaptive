@@ -6,6 +6,31 @@
 
 #define CAPTIVE_COMBAT_SLOT_COUNT 10u
 
+/* 71B1 has several tile classes whose acceptance depends on live map
+ * objects or action state. Leave those to the caller's map dispatcher. */
+typedef enum {
+    CAPTIVE_DROP_BLOCKED,
+    CAPTIVE_DROP_ALLOWED,
+    CAPTIVE_DROP_DYNAMIC
+} CaptiveDropTile;
+
+static inline CaptiveDropTile captive_combat_drop_tile(uint8_t raw) {
+    unsigned code = raw & 0x7fu;
+    if (code <= 0x13u || (code >= 0x18u && code <= 0x1au))
+        return CAPTIVE_DROP_BLOCKED;
+    if (code == 0x1bu || (code & 0x7eu) == 0x22u ||
+        code == 0x2cu || code == 0x2eu || (code >= 0x30u && code <= 0x32u))
+        return CAPTIVE_DROP_DYNAMIC;
+    return CAPTIVE_DROP_ALLOWED;
+}
+
+/* 7237 marks the map cell after a successful insertion for these codes. */
+static inline bool captive_combat_drop_marks_tile(uint8_t raw) {
+    unsigned code = raw & 0x7fu;
+    return code == 0x34u || code == 0x36u || code == 0x60u ||
+           (code > 0x1du && code <= 0x28u);
+}
+
 /* CAPPO 8D69 requests status 2 when the second cached current byte
  * is zero or the droid-wide energy word pair is zero. */
 static inline bool captive_combat_should_disable(uint16_t status,
