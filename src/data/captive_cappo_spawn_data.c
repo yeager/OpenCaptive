@@ -93,17 +93,24 @@ bool captive_cappo_death_placement(const uint8_t *module, size_t size,
 
 CaptiveGroupHitResult captive_cappo_group_hit(CaptiveGroupHitState *s,
     uint8_t resistance, uint16_t strength) {
+    return captive_cappo_group_hit_mode(s, resistance, strength, false, false);
+}
+
+CaptiveGroupHitResult captive_cappo_group_hit_mode(CaptiveGroupHitState *s,
+    uint8_t resistance, uint16_t strength, bool forced_damage, bool forced_hit) {
     if (!s) return CAPTIVE_GROUP_INVALID;
     /* CS:8DA1 advances 5E91 even when the subsequent comparison misses. */
     s->random = (uint16_t)((uint32_t)s->random * 0x5e5u + 0x29u);
-    uint16_t rolled = (uint16_t)((uint32_t)s->random * strength >> 16u);
-    if (rolled <= (strength >> 3u))
+    uint16_t rolled = forced_damage ? UINT16_MAX :
+        (uint16_t)((uint32_t)s->random * strength >> 16u);
+    if (!forced_damage && !forced_hit && rolled <= (strength >> 3u))
         return CAPTIVE_GROUP_MISS;
     if (s->state == 6u || s->state == 8u) ++s->state;
     /* 8DF2..8E07 subtracts the unsigned resistance product shifted by
      * eight, including the borrow into the high word. */
-    uint32_t damage = (uint32_t)rolled - (((uint32_t)resistance * rolled) >> 8u);
-    s->accumulated += damage;
+    uint32_t damage = forced_damage ? rolled :
+        (uint32_t)rolled - (((uint32_t)resistance * rolled) >> 8u);
+    if (!forced_damage) s->accumulated += damage;
     uint16_t low = (uint16_t)damage, high = (uint16_t)(damage >> 16u);
     uint16_t result = (uint16_t)(s->health - low);
     uint16_t result_high = (uint16_t)(0u - high - (s->health < low ? 1u : 0u));

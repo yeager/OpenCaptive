@@ -4138,3 +4138,8 @@ eligible for the next hit. Snapshot version 4 stores the live-zero flag
 in the unused high bit of the origin-block index. Older snapshots remain
 readable. The local hit verifier includes exact-subtraction cases, and
 the runtime tests cover materialization, removal and snapshot round trips.
+
+The 8D92 arithmetic also supports the 92AD forced-damage branch and the
+9315 forced-hit condition. The local hit verifier exercises both flags
+against CAPPO. The callers that establish and clear these flags still need
+to be connected to the native placement and environmental effects.

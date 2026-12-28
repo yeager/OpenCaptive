@@ -34,8 +34,13 @@ def main():
         if rolled > (strength >> 3):
             damage = rolled - ((resistance * rolled) >> 8)
             cases.append((6, damage, seed, 0, resistance, strength))
+    cases = [(*c, 0, 0) for c in cases]
+    for _ in range(512):
+        cases.append((rng.choice((6, 8, 0, 255)), rng.randrange(65536),
+                      rng.randrange(65536), rng.randrange(2**32), rng.randrange(256),
+                      rng.randrange(65536), rng.randrange(2), rng.randrange(2)))
     payload = "".join(" ".join(map(str, c)) + "\n" for c in cases)
-    output = subprocess.run([str(args.fingerprint), "--group-hit"], input=payload,
+    output = subprocess.run([str(args.fingerprint), "--group-hit-mode"], input=payload,
                             text=True, capture_output=True, check=True).stdout.splitlines()
     assert len(output) == len(cases)
     uc = Uc(UC_ARCH_X86, UC_MODE_16)
@@ -51,7 +56,8 @@ def main():
             machine.emu_stop()
     uc.hook_add(UC_HOOK_CODE, trace)
     for case, line in zip(cases, output):
-        state, hp, seed, total, resistance, strength = case
+        state, hp, seed, total, resistance, strength = case[:6]
+        forced_damage, forced_hit = case[6:]
         def put(offset, data):
             uc.mem_write(base + offset, data)
         put(0xb002, struct.pack("<H", 0xb100))
@@ -59,9 +65,9 @@ def main():
         put(0xb100, struct.pack("<BBHBB", state, 0, hp, resistance, 0))
         put(0x5e91, struct.pack("<H", seed))
         put(0x8db3, struct.pack("<I", total))
-        put(0x92ad, b"\0")
+        put(0x92ad, bytes([forced_damage]))
         put(0x9313, b"\0")
-        put(0x9315, b"\0")
+        put(0x9315, bytes([forced_hit]))
         for reg, value in ((UC_X86_REG_CS, 0), (UC_X86_REG_DS, 0xe3f),
                            (UC_X86_REG_SS, 0x7000), (UC_X86_REG_SP, 0xfffc),
                            (UC_X86_REG_BX, 0xb000), (UC_X86_REG_SI, 0xb100),

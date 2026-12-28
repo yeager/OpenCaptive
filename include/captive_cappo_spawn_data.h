@@ -22,6 +22,9 @@ typedef struct {
 } CaptiveGroupHitState;
 CaptiveGroupHitResult captive_cappo_group_hit(CaptiveGroupHitState *state,
     uint8_t resistance, uint16_t strength);
+/* 92AD forces damage, while 9315=1 with 9313=0 bypasses the hit threshold. */
+CaptiveGroupHitResult captive_cappo_group_hit_mode(CaptiveGroupHitState *state,
+    uint8_t resistance, uint16_t strength, bool forced_damage, bool forced_hit);
 
 /* CS:8E21 through 8E88. The subsequent placement and map effects are separate. */
 typedef struct {
