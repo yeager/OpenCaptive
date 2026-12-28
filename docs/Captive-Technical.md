@@ -2475,6 +2475,9 @@ xp_gain = droid_wisdom * xp_base * 12
 ```
 where `droid_wisdom` is `[di+0x0B]`, populated by the name-record commit. The raw zero-word
 guard is preserved here without assigning it an unverified status label.
+The native combat award path leaves XP unchanged when the Wisdom product is
+zero, matching the direct addition at `CS:8E73`. The general-purpose XP
+addition helper retains its minimum-one convention for other callers.
 
 **Display level** (0xB142): `level = xp >> 10`. So 1024 XP = level 1.
 

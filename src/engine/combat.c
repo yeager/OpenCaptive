@@ -476,7 +476,11 @@ static void combat_award_kill_xp(GameState *gs, CreatureList *cl,
         uint32_t old_xp = recipient->xp;
         uint32_t xp_reward = xp_award((int)target->speed, target->level,
                                       recipient->character_values[2]);
-        recipient->xp = xp_add(old_xp, xp_reward);
+        /* CAPPO's award loop adds the product directly. A zero Wisdom
+         * byte therefore leaves XP unchanged. xp_add has a separate
+         * minimum-one convention used by other progression paths. */
+        if (xp_reward != 0u)
+            recipient->xp = xp_add(old_xp, xp_reward);
 
         uint16_t old_level = xp_to_display_level(old_xp);
         uint16_t new_level = xp_to_display_level(recipient->xp);

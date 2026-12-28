@@ -2181,6 +2181,23 @@ static void test_combat_saturated_weapon_damage_stays_positive(void) {
     assert(creatures.creatures[0].hp == 0);
 }
 
+static void test_combat_zero_wisdom_awards_no_xp(void) {
+    GameState gs;
+    CreatureList creatures = {0};
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_mission(&gs, 1));
+    gs.droids[0].character_values[2] = 0;
+    gs.droids[0].xp = 1023;
+    gs.droids[1].character_values[2] = 1;
+    gs.droids[1].xp = 100;
+    Creature *target = &creatures.creatures[0];
+    *target = (Creature){ .type = CREATURE_ALIEN1, .hp = 0,
+        .hp_max = 30, .speed = 5, .active = true };
+    combat_register_kill(&gs, &creatures, target);
+    assert(gs.droids[0].xp == 1023);
+    assert(gs.droids[1].xp == 196);
+}
+
 static void test_combat_level_up_uses_pre_attack_xp(void) {
     GameState gs;
     CreatureList creatures = {0};
@@ -4202,6 +4219,7 @@ int main(void) {
     test_combat_respawn_waits_for_party_cell();
     test_combat_gold_reward_saturates();
     test_combat_saturated_weapon_damage_stays_positive();
+    test_combat_zero_wisdom_awards_no_xp();
     test_combat_level_up_uses_pre_attack_xp();
     test_combat_attack_events_are_per_attack();
     test_combat_uses_ranged_hand_when_melee_is_first();
