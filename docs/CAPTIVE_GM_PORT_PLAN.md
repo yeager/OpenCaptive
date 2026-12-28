@@ -3977,4 +3977,11 @@ full interaction and persistence remain to be integrated.
 Installing or fixing an energy record also updates the droid's fixed-point
 energy and maximum using CAPPO 5DC4. The local
 `tools/verify_captive_energy_decoding.py LOCAL_CAPPO_EXE` comparison checks
-32,768 combinations against the original routine.
+65,536 combinations against the original routine.
+
+Inventory transfers now prepare each outgoing energy record with CAPPO's
+5D88 encoding using the original owner's live energy. The receiving droid's
+energy is reconstructed from its last energy slot, as in the 5D46 scan.
+Purchases and repairs use the same slot-order rule. The UI regression
+covers exchanging two energy records and rejecting a transfer when the
+local scale table is unavailable.

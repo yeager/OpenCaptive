@@ -577,6 +577,32 @@ static void test_captive_component_inventory_transfer(void) {
     assert(!memcmp(&gs, &before, sizeof(gs)));
 }
 
+static void test_native_energy_transfer(void) {
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    size_t size = 0xe3f0u + 0x9c73u;
+    uint8_t *module = calloc(size, 1u);
+    assert(module);
+    module[0xe3f0u + 0x9ba8u + 3u] = 20u;
+    assert(combat_captive_configure_components(module, size));
+    for (unsigned i = 0u; i < 2u; ++i) {
+        gs.droids[i].captive_components_valid = true;
+        gs.droids[i].captive_components[0][1] = 11u;
+        gs.droids[i].energy_max = 5120;
+    }
+    gs.droids[0].energy = 3000;
+    gs.droids[1].energy = 1000;
+    assert(droid_ui_transfer_inventory_slot(&gs, 0, 0, 1, 0));
+    assert(gs.droids[0].energy == 1000 && gs.droids[1].energy == 3000);
+    assert(gs.droids[0].energy_max == 5120 && gs.droids[1].energy_max == 5120);
+    assert(!combat_captive_configure_components(NULL, 0u));
+    GameState before = gs;
+    assert(!droid_ui_transfer_inventory_slot(&gs, 0, 0, 1, 0));
+    assert(!memcmp(&gs, &before, sizeof(gs)));
+    free(module);
+}
+
 static void test_native_component_placement(void) {
     size_t size = 0xe3f0u + 0x9c73u;
     uint8_t *module = calloc(size, 1u);
@@ -616,6 +642,7 @@ static void test_native_component_placement(void) {
 int main(void) {
     test_native_component_placement();
     test_captive_component_inventory_transfer();
+    test_native_energy_transfer();
     test_captive_inventory_reordering();
     test_probe_inventory_drop();
     test_captive_probe_mouse_targets();

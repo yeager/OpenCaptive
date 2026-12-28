@@ -162,10 +162,21 @@ bool droid_ui_transfer_inventory_slot(GameState *gs, int source_droid, int sourc
         (native_from && !b->captive_components_valid) ||
         (native_to && !a->captive_components_valid)) return false;
     if (a->captive_components_valid && b->captive_components_valid) {
-        uint8_t previous[4];
-        memcpy(previous, b->captive_components[destination], 4u);
-        memcpy(b->captive_components[destination], a->captive_components[source], 4u);
-        memcpy(a->captive_components[source], previous, 4u);
+        uint8_t outgoing[4], incoming[4];
+        memcpy(outgoing, a->captive_components[source], 4u);
+        memcpy(incoming, b->captive_components[destination], 4u);
+        bool from_energy = outgoing[1] >= 11u && outgoing[1] <= 20u;
+        bool to_energy = incoming[1] >= 11u && incoming[1] <= 20u;
+        /* 5D88 uses each original owner's energy before either slot moves.
+         * Stage both records so a failed preparation leaves the swap intact. */
+        if ((from_energy && !combat_captive_prepare_energy_transfer(a, outgoing)) ||
+            (to_energy && !combat_captive_prepare_energy_transfer(b, incoming))) return false;
+        memcpy(b->captive_components[destination], outgoing, 4u);
+        memcpy(a->captive_components[source], incoming, 4u);
+        if (from_energy || to_energy) {
+            combat_captive_refresh_component_energy(a);
+            if (a != b) combat_captive_refresh_component_energy(b);
+        }
     }
     uint8_t previous = *to;
     *to = *from;

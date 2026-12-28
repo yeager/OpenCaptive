@@ -15,6 +15,9 @@ bool combat_captive_damage_component(Droid *droid, unsigned start, uint16_t dama
 void combat_captive_sync_energy(Droid *droid);
 /* Apply CAPPO's energy values when an inventory record is installed or fixed. */
 bool combat_captive_apply_component_energy(Droid *droid, const uint8_t raw[4]);
+/* Prepare a copy of an energy record for transfer using its owner's live energy. */
+bool combat_captive_prepare_energy_transfer(const Droid *droid, uint8_t raw[4]);
+void combat_captive_refresh_component_energy(Droid *droid);
 /* Place one carried native component at the party position. Failure leaves
  * the inventory record intact. */
 bool combat_captive_drop_inventory_component(GameState *gs, unsigned droid, unsigned slot);

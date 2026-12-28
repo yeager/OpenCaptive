@@ -103,6 +103,26 @@ bool combat_captive_apply_component_energy(Droid *droid, const uint8_t raw[4]) {
     return true;
 }
 
+bool combat_captive_prepare_energy_transfer(const Droid *droid, uint8_t raw[4]) {
+    if (!captive_components_configured || !droid || !raw || droid->energy < 0 ||
+        droid->energy > UINT16_MAX) return false;
+    uint32_t energy = ((uint32_t)droid->energy << 8u) | droid->captive_energy_fraction;
+    return captive_combat_prepare_transfer(raw, captive_component_scales, energy);
+}
+
+void combat_captive_refresh_component_energy(Droid *droid) {
+    if (!droid || !droid->captive_components_valid) return;
+    /* 5D46 processes records in slot order, leaving the last energy
+     * record as the owner of the droid-wide value. */
+    for (unsigned i = CAPTIVE_COMBAT_SLOT_COUNT; i > 0u; --i) {
+        const uint8_t *raw = droid->captive_components[i - 1u];
+        if (raw[1] >= 11u && raw[1] <= 20u) {
+            (void)combat_captive_apply_component_energy(droid, raw);
+            return;
+        }
+    }
+}
+
 bool combat_captive_components_ready(void) { return captive_components_configured; }
 
 /* Shared placement for a prepared component. A passage redraw consumes the

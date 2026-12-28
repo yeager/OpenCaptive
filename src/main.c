@@ -228,9 +228,10 @@ static bool captive_shop_purchase(GameState *gs, unsigned party, unsigned slot) 
     unsigned price = captive_shop_quote(record, gs->captive_gm_ax,
                                         (uint16_t)captive_shop_selection, (uint16_t)captive_shop_variant);
     if (!price || gs->gold < 0 || (unsigned)gs->gold < price) return false;
-    if (raw[1] >= 11u && raw[1] <= 20u &&
-        !combat_captive_apply_component_energy(&gs->droids[droid], raw)) return false;
+    if (raw[1] >= 11u && raw[1] <= 20u && !combat_captive_components_ready()) return false;
     memcpy(gs->droids[droid].captive_components[slot], raw, sizeof(raw));
+    if (raw[1] >= 11u && raw[1] <= 20u)
+        combat_captive_refresh_component_energy(&gs->droids[droid]);
     gs->gold -= (int)price;
     return true;
 }
@@ -269,9 +270,10 @@ static bool captive_shop_fix_slot(GameState *gs, unsigned party, unsigned slot) 
     uint8_t repaired[4];
     memcpy(repaired, gs->droids[droid].captive_components[slot], 4u);
     if (!captive_shop_repair(captive_runtime_module, captive_runtime_module_size, repaired)) return false;
-    if (repaired[1] >= 11u && repaired[1] <= 20u &&
-        !combat_captive_apply_component_energy(&gs->droids[droid], repaired)) return false;
+    if (repaired[1] >= 11u && repaired[1] <= 20u && !combat_captive_components_ready()) return false;
     memcpy(gs->droids[droid].captive_components[slot], repaired, 4u);
+    if (repaired[1] >= 11u && repaired[1] <= 20u)
+        combat_captive_refresh_component_energy(&gs->droids[droid]);
     gs->gold -= (int)cost;
     return true;
 }
