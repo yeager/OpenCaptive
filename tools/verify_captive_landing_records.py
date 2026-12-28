@@ -13,7 +13,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("gm", type=Path)
     parser.add_argument("helper", type=Path)
-    parser.add_argument("--cappo", type=Path, help="verify the panel copy descriptor in local CAPPO")
+    parser.add_argument("--cappo", type=Path, help="verify landing and panel copy descriptors in local CAPPO")
     args = parser.parse_args()
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
     from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_ES,
@@ -25,6 +25,9 @@ def main():
         destination, segment, size = struct.unpack_from("<3H", cap, 0x0E3F * 16 + 0x1204 + 2 * 6)
         if (destination, segment, size) != (0x600B, 0x0E3F, 18):
             raise ValueError("Unexpected CAPPO panel copy descriptor")
+        destination, segment, size = struct.unpack_from("<3H", cap, 0x0E3F * 16 + 0x1204 + 3 * 6)
+        if (destination, segment, size) != (0x601D, 0x0E3F, 8):
+            raise ValueError("Unexpected CAPPO landing copy descriptor")
     if gm[0x25:0x28] != bytes.fromhex("b8cf02"):
         raise ValueError("Unexpected GM entry")
     gm[0x26:0x28] = struct.pack("<H", 0x12cf)
@@ -45,7 +48,10 @@ def main():
                     cpu.emu_start(0x10008, 0x100bc, count=20_000_000)
                     if cpu.reg_read(UC_X86_REG_IP) != 0xbc:
                         raise ValueError("GM did not reach the copy boundary")
-                    digest = hashlib.sha256(cpu.mem_read(0x12cf0 + 0x3df6, 8)).hexdigest()
+                    landing_source = struct.unpack("<H", cpu.mem_read(0x12cf0 + 0x6df0 + 2 * 3, 2))[0]
+                    if landing_source != 0x3df6:
+                        raise ValueError("Unexpected GM landing source")
+                    digest = hashlib.sha256(cpu.mem_read(0x12cf0 + landing_source, 8)).hexdigest()
                     native = subprocess.check_output([str(args.helper.resolve()),
                         "--landing-digest", *map(str, (ax, bx, cx, dx))], text=True).strip()
                     if digest != native:

@@ -3340,7 +3340,11 @@ static bool captive_map_return_frontier_route(const GameState *gs, const bool *v
 
 static bool captive_map_check_probe(const GameState *gs, uint16_t position, void *context) {
     const CaptiveDungeonBridge *bridge = context;
+    unsigned x = position & 255u, y = position >> 8u;
     if (!gs || !bridge || !bridge->initialized ||
+        gs->current_level != 0 || gs->num_levels != 1 ||
+        x >= MAP_WIDTH || y >= MAP_HEIGHT ||
+        (gs->levels[0].cells[y][x].captive_code & 0x7fu) != 0x2eu ||
         gs->captive_runtime.return_clock.phase > 1u) return false;
     CaptiveLandingEventState event = {.position = position,
         .interaction_count = gs->captive_runtime.return_clock.phase};
@@ -16009,6 +16013,14 @@ static bool captive_check_landing_password(const GameState *source, uint16_t ini
         CaptiveDungeonBridge *guide = calloc(1u, sizeof(*guide));
         bool guide_ok = guide && captive_prepare_carving_bridge(base, guide) &&
             captive_map_check_probe(base, pos, guide);
+        if (guide_ok) {
+            /* The route search groups 2Eh and 2Fh. Only 2Eh opens the
+             * password dialog, even if a record points at the other cell. */
+            uint8_t code = base->levels[0].cells[y][x].captive_code;
+            base->levels[0].cells[y][x].captive_code = (uint8_t)((code & 0x80u) | 0x2fu);
+            guide_ok = !captive_map_check_probe(base, pos, guide);
+            base->levels[0].cells[y][x].captive_code = code;
+        }
         if (guide_ok) {
             base->captive_runtime.landing_record_used |= (uint8_t)(1u << record);
             guide_ok = !captive_map_check_probe(base, pos, guide);
