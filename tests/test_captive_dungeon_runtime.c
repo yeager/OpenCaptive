@@ -158,6 +158,33 @@ static void test_placement_group_death(void) {
     assert(rewards.kills == 1u && rewards.party[0].xp == 202u &&
            rewards.party[1].xp == 20u && rewards.party[2].xp == 126u);
     assert(feedback.count == 1u && dispatch == 0x80u);
+    /* A final-member death opens the passage before removing the header. */
+    schedule = (CaptiveDungeonSchedule){.valid = true, .size = 20u};
+    memcpy(schedule.records, (uint8_t[]){20,12,16,0,0,2,0,0,
+        6,1,1,0,0,5,0,0, 0x82,0x88,0x81,0x88}, 20u);
+    schedule.origin_blocks[1] = 1u;
+    schedule.initial_selectors[0] = 0x81u;
+    schedule.initial_health[0] = 1u;
+    assert(captive_cappo_placement_reset(&slots, 0u));
+    memcpy(slots.slots, (uint8_t[]){20,12,0x30,0,0,0,1,0}, 8u);
+    map[12u*64u+20u] = 0x22u;
+    passages.groups_size = schedule.size;
+    selector = 0u; effect = 50508u; dispatch = 0u;
+    feedback = (CaptiveGroupFeedback){0};
+    rewards = (CaptiveDeathRewards){0};
+    CaptiveCappoPlacementSlots original_slots = slots;
+    CaptiveDungeonSchedule original_schedule = schedule;
+    module[data + 0x9306u] = 1u;
+    assert(!captive_cappo_placement_expire_pass_with_passages(&slots, 0u, NULL, module,
+        0x20000u, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
+    assert(!memcmp(&slots, &original_slots, sizeof(slots)) &&
+           !memcmp(&schedule, &original_schedule, sizeof(schedule)) &&
+           map[12u*64u+20u] == 0x22u && !rewards.kills);
+    module[data + 0x9306u] = 0u;
+    assert(captive_cappo_placement_expire_pass_with_passages(&slots, 0u, NULL, module,
+        0x20000u, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
+    assert(schedule.size == 4u && schedule.death_count == 1u && rewards.kills == 1u &&
+           map[12u*64u+20u] == 0x20u);
     free(module);
 }
 

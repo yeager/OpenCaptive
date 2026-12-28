@@ -4099,3 +4099,17 @@ on passages and other special cells remain deferred. The verifier's
 `--neighbour` mode checks 512 cases with the group on a neighbouring floor,
 including 119 two-member deaths, against local CAPPO execution. It also
 compares the dispatch state, random streams and damage feedback queue.
+
+Final-member placement deaths now remove the group header and clear its map
+occupancy. The 8F03 redraw supports ordinary, draw-only and bit-clear cell
+families. The temporary 8F69 marker on eligible 20h cells is cleared when
+the 74A5 redraw is processed. Passage opening and its placement writer now precede the source
+group effect, as in 985C/6EFF. The nested pass stages map and placement changes
+until the complete effect succeeds. Special cell continuations such as 1Bh,
+22h–23h and 30h–32h remain deferred.
+
+The local group-death verifier accepts `--full` to execute the source passage
+from 71A6 and `--last` to exercise final-member removal. `--neighbour --cell
+0x20 --last` checks a neighbouring cell and the occupancy/marker result.
+The supported cell families were also checked individually with 16 cases
+per cell, with and without final-member removal.

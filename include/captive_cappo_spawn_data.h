@@ -251,7 +251,7 @@ typedef struct {
     CaptiveCappoPlacementSlots *placement_slots; /* Set by the staged pass. */
     bool (*remove_instance)(struct CaptiveDungeonSchedule *, uint16_t, uint16_t,
                             uint16_t, CaptiveGroupRemoval *);
-    const uint8_t *redraw_map; /* Staged 64x32 map for death redraw validation. */
+    uint8_t *redraw_map; /* Staged 64x32 map for death redraw validation. */
 } CaptivePlacementPassages;
 /* As above, with the live passage table and 9887 inputs. Passage changes
  * commit with the rest of the pass, or all changes are discarded. */

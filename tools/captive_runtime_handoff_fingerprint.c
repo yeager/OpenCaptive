@@ -89,7 +89,14 @@ int main(int argc, char **argv) {
         }
         return ferror(stdin) ? 2 : 0;
     }
-    bool neighbour_mode = argc == 2 && strcmp(argv[1], "--group-neighbour-death") == 0;
+    bool neighbour_mode = (argc == 2 || argc == 3) && strcmp(argv[1], "--group-neighbour-death") == 0;
+    unsigned cell_code = 0u;
+    if (neighbour_mode && argc == 3) {
+        char *end = NULL;
+        unsigned long value = strtoul(argv[2], &end, 0);
+        if (!end || *end || value > 127u) return 2;
+        cell_code = (unsigned)value;
+    }
     bool death_mode = neighbour_mode || (argc == 2 && strcmp(argv[1], "--group-death") == 0);
     if (death_mode || (argc == 2 && strcmp(argv[1], "--group-pass") == 0)) {
         uint32_t size;
@@ -102,6 +109,7 @@ int main(int argc, char **argv) {
                 { free(module); return 2; }
             uint8_t groups[36] = {20u, 12u, (uint8_t)(8u + 8u*n), 0u, 0u, 2u};
             if (neighbour_mode) groups[0] = 19u;
+            if (death_mode && n == 1u) groups[4] = (high & 1u) ? 0x80u : 0u;
             for (unsigned i = 0u; i < n; ++i) {
                 unsigned state, selector, hp, resistance;
                 if (scanf("%u %u %u %u", &state, &selector, &hp, &resistance) != 4 ||
@@ -114,6 +122,7 @@ int main(int argc, char **argv) {
             memcpy(groups + 8u + 8u*n, "\x82\x88\x81\x88", 4u);
             uint8_t map[2048] = {0}, dispatch = 0u;
             map[12u*64u+20u] = 0x22u;
+            if (neighbour_mode) map[12u*64u+19u] = (uint8_t)(cell_code | (n == 1u ? 0x80u : 0u));
             CaptiveCappoPlacementSlots slots;
             if (!captive_cappo_placement_reset(&slots, 0u)) { free(module); return 2; }
             memcpy(slots.slots, (uint8_t[]){20u,12u,0x30u,0u,0u,0u,1u,0u}, 8u);
@@ -149,7 +158,9 @@ int main(int argc, char **argv) {
                 printf(" %u %u", (unsigned)rewards.kills, (unsigned)rewards.return_result);
                 for (unsigned i = 0; i < 4u; ++i) printf(" %u", (unsigned)rewards.party[i].xp);
                 putchar(' ');
-                for (unsigned i = 8u; i < 16u; ++i) printf("%02x", slots.slots[i]);
+                unsigned slot = neighbour_mode ? 8u : 16u;
+                for (unsigned i = slot; i < slot + 8u; ++i) printf("%02x", slots.slots[i]);
+                printf(" %u", (unsigned)map[12u*64u+(neighbour_mode ? 19u : 20u)]);
             } else for (unsigned i = 0; i < 8u + 8u*n; ++i) printf("%02x", groups[i]);
             putchar('\n');
         }

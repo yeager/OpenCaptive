@@ -560,8 +560,13 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
                 cell->type = captive_is_door_code(live) ? CELL_DOOR :
                     captive_gm_output_cell_is_blocked(live & 0x7fu) ? CELL_WALL : CELL_FLOOR;
                 gs->captive_runtime.map_carved = true;
+            } else if ((cell->captive_code & 0x7Eu) == 0x20u &&
+                       (live & 0x7Eu) == 0x20u &&
+                       ((cell->captive_code ^ live) & 1u)) {
+                cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) | (live & 0x7Fu));
+                gs->captive_runtime.map_carved = true;
             } else if ((cell->captive_code & 0x7Eu) == 0x22u &&
-                (live & 0x7Fu) == ((cell->captive_code & 0x7Fu) - 2u)) {
+                       (live & 0x7Eu) == 0x20u) {
                 cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) |
                                                (live & 0x7Fu));
                 /* Keep the native collision and rendering type in sync with

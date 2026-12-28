@@ -8,7 +8,7 @@ import subprocess
 
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
 from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CS, UC_X86_REG_CX,
-    UC_X86_REG_DI, UC_X86_REG_DS, UC_X86_REG_SP, UC_X86_REG_SS)
+    UC_X86_REG_DI, UC_X86_REG_DS, UC_X86_REG_IP, UC_X86_REG_SP, UC_X86_REG_SS)
 from verify_captive_gm_map import read_dos_executable, unpack_lzexe
 
 
@@ -17,7 +17,18 @@ def main():
     parser.add_argument("cappo", type=Path)
     parser.add_argument("fingerprint", type=Path)
     parser.add_argument("--neighbour", action="store_true", help="Test redraws on an ordinary neighbouring floor")
+    parser.add_argument("--last", action="store_true", help="Test final-member removal")
+    parser.add_argument("--full", action="store_true", help="Execute the complete source passage")
+    parser.add_argument("--cell", type=lambda s: int(s, 0), default=0, help="Neighbour map cell code")
+    parser.add_argument("--cases", type=int, default=512)
+    parser.add_argument("--all-states", action="store_true", help="Sample all six-bit instance states")
     args = parser.parse_args()
+    if args.cell and not args.neighbour:
+        parser.error("--cell requires --neighbour")
+    if args.full and args.neighbour:
+        parser.error("--full requires the source group")
+    if not 0 <= args.cell <= 127 or args.cases < 1:
+        parser.error("Invalid cell or case count")
     exe = read_dos_executable(args.cappo, "CAPPO.EXE")
     image = unpack_lzexe(exe) if exe[28:32] == b"LZ91" else exe[struct.unpack_from("<H", exe, 8)[0]*16:]
     base = 0xe3f * 16
@@ -28,18 +39,20 @@ def main():
     absent = sorted(set(range(16)) - candidates)
     rng = random.Random(0x8e21)
     cases = []
-    for _ in range(512):
+    states = tuple(range(64)) if args.all_states else (6, 8, 0, 3)
+    for _ in range(args.cases):
         depth, high, sr, er = rng.randrange(16), rng.randrange(256), rng.randrange(65536), rng.randrange(65536)
-        items = [(rng.choice((6, 8, 0, 3)), rng.choice(sorted(candidates)), 1, rng.randrange(128))]
-        items += [(rng.choice((6, 8, 0, 3)), rng.choice(absent), 30000, 0)
-                  for _ in range(rng.choice((1, 2)))]
+        items = [(rng.choice(states), rng.choice(sorted(candidates)), 1, rng.randrange(128))]
+        items += [(rng.choice(states), rng.choice(absent), 30000, 0)
+                  for _ in range(0 if args.last else rng.choice((1, 2)))]
         rng.shuffle(items)
         cases.append((depth, high, sr, er, items))
     lines = [" ".join(map(str, (d, h, s, e, len(items), *(v for item in items for v in item))))
              for d, h, s, e, items in cases]
     payload = struct.pack("<I", len(image)) + image + ("\n".join(lines) + "\n").encode()
     mode = "--group-neighbour-death" if args.neighbour else "--group-death"
-    output = subprocess.run([str(args.fingerprint), mode], input=payload,
+    command = [str(args.fingerprint), mode] + ([str(args.cell)] if args.neighbour else [])
+    output = subprocess.run(command, input=payload,
                             capture_output=True, check=True).stdout.decode().splitlines()
     assert len(output) == len(cases)
     uc = Uc(UC_ARCH_X86, UC_MODE_16)
@@ -52,8 +65,6 @@ def main():
             deaths[0] += 1
         if address == 0x8f03:
             redraws[0] += 1
-            if not args.neighbour:
-                machine.emu_stop()
     uc.hook_add(UC_HOOK_CODE, trace)
     def put(offset, value):
         uc.mem_write(base + offset, value)
@@ -65,20 +76,30 @@ def main():
     for case, line in zip(cases, output):
         depth, high, sr, er, items = case
         group_x = 19 if args.neighbour else 20
-        group = bytes([group_x, 12, 8 + 8*len(items), 0, 0, 2, 0, 0]) + b"".join(
+        group_flags = 0x80 if args.last and high & 1 else 0
+        group = bytes([group_x, 12, 8 + 8*len(items), 0, group_flags, 2, 0, 0]) + b"".join(
             struct.pack("<BBHBBBB", state, sel, hp, res, 0, 0, 0)
             for state, sel, hp, res in items)
         put(0x6a4b, struct.pack("<HH", 0x1000, 0x1000 - 4 - len(group) - 4))
         put(0x6a4f, group + bytes.fromhex("82888188"))
         put(0x5ef5, (b"\x88\x88" + bytes(6)) * 32)
         put(0x5ff5, b"\0\0")
-        put(0x7cb3 + 12*64 + group_x, b"\0" if args.neighbour else b"\x22")
+        cell = (args.cell | (0x80 if args.last else 0)) if args.neighbour else (0x22 if args.full else 0x20)
+        put(0x7cb3 + 12*64 + group_x, bytes([cell]))
+        put(0x5e95, struct.pack("<H", 0x0c00 | group_x))
+        put(0x929b, b"\0")
+        put(0x9c74, data[0x9c74:0x9c7c])
+        put(0x93ae, (b"\xff\xff\xff\xff") * 4 + bytes(4))
+        put(0x6207, bytes(0x100))
+        put(0x6207, bytes.fromhex("0001f80082888188"))
         put(0xa163, data[0xa163:0xa164])
         put(0x5e80, b"\x01"); put(0x5e82, b"\x01")
         for offset in (0x8d7b, 0x9306, 0x92ad, 0x8daf, 0x8dad, 0x92f6):
             put(offset, b"\0\0")
         put(0x9316, bytes(4))
         put(0x8d79, struct.pack("<H", depth))
+        put(0x9309, bytes([high]))
+        put(0x5e86, struct.pack("<H", depth))
         for i, wisdom in enumerate((2, 3, 4, 5)):
             at = 0x8dc7 + i*0x10e
             put(at+0xb, bytes([wisdom]))
@@ -89,18 +110,24 @@ def main():
         put(0xb000, struct.pack("<HBBBBBB", 0x0c00 | group_x, 0, 0, 0,
                                 5 if args.neighbour else 4, depth*16+14, 0x81 | high))
         for reg, value in ((UC_X86_REG_CS, 0), (UC_X86_REG_DS, 0xe3f),
-                           (UC_X86_REG_DI, 0xb000), (UC_X86_REG_SS, 0x7000),
+                           (UC_X86_REG_DI, 0x7cb3+12*64+group_x if args.full else 0xb000),
+                           (UC_X86_REG_SS, 0x7000),
                            (UC_X86_REG_SP, 0xfffc), (UC_X86_REG_AX, 0), (UC_X86_REG_CX, 0)):
             uc.reg_write(reg, value)
         uc.mem_write(0x7fffc, b"\x00\x01")
         deaths[0] = 0
         redraws[0] = 0
-        uc.emu_start(0x8933, 0x100, count=20000)
+        uc.emu_start(0x71a6 if args.full else 0x8933, 0x100, count=50000)
+        if uc.reg_read(UC_X86_REG_IP) != 0x100:
+            raise SystemExit(f"CAPPO did not return: IP={uc.reg_read(UC_X86_REG_IP):04x}, case={case}")
+        if redraws[0]:
+            # Drain the DOS drawing queue before comparing the live map.
+            uc.mem_write(0x7fffc, b"\x00\x01")
+            uc.reg_write(UC_X86_REG_SP, 0xfffc)
+            uc.emu_start(0x73d1, 0x100, count=5000)
+            if uc.reg_read(UC_X86_REG_IP) != 0x100:
+                raise SystemExit(f"CAPPO redraw queue did not return: IP={uc.reg_read(UC_X86_REG_IP):04x}, {case}")
         fields = line.split()
-        if redraws[0] and not args.neighbour:
-            deferred += 1
-            assert not int(fields[0]), f"Unresolved redraw accepted: {case}"
-            continue
         assert int(fields[0]), f"Native rejected {case}"
         queued = int(fields[5])
         group_index = 6 + 2*queued
@@ -121,10 +148,14 @@ def main():
         if actual_group != native_group or rewards != expected_rewards:
             raise SystemExit(f"Death mismatch {case}: group {actual_group.hex()} / {native_group.hex()}, "
                              f"rewards {rewards} / {expected_rewards}")
+        actual_map = uc.mem_read(base+0x7cb3+12*64+group_x, 1)[0]
+        if actual_map != int(fields[group_index+8]):
+            raise SystemExit(f"Group map mismatch: {actual_map} / {fields[group_index+8]}, {case}")
         if deaths[0]:
             resolved += 1
             two_member += len(items) == 2
-            actual_slot = bytearray(uc.mem_read(base+0x5ef5+8, 8))
+            slot_offset = 16 if args.full else 8
+            actual_slot = bytearray(uc.mem_read(base+0x5ef5+slot_offset, 8))
             # The native harness completes the surrounding 5042 slot pass.
             actual_slot[6] -= 1
             if actual_slot != bytes.fromhex(fields[group_index+7]):
