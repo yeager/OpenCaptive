@@ -172,8 +172,9 @@ typedef struct {
     uint16_t depth;
     uint8_t random_high;
     /* Live 6A4F group chain used by 29F3, including its 8882/8881 end. */
-    const uint8_t *groups;
+    uint8_t *groups;
     size_t groups_size;
+    uint8_t *dispatch_state; /* Live 5D13; required for a group-header effect. */
 } CaptivePlacementPassages;
 /* As above, with the live passage table and 9887 inputs. Passage changes
  * commit with the rest of the pass, or all changes are discarded. */

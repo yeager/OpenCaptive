@@ -515,18 +515,47 @@ static bool placement_matched_party_effect(CaptiveCappoPlacementSlots *slots, si
     return true;
 }
 
-/* 8933 -> 29F3 can invoke group effects at the opened position.
- * Only resolve the empty lookup here. Reject malformed chains as unknown. */
-static bool placement_no_group_at(const CaptivePlacementPassages *p, uint16_t position) {
-    if (!p || !p->groups || p->groups_size < 4u) return false;
+/* 8933 -> 29F3 marks the matching group before 8A37 tests its instances.
+ * If no instance can match 93D9, 8A09 returns without advancing either RNG.
+ * Return the header to mark after all passage checks have succeeded.
+ * SIZE_MAX denotes a validated lookup without a matching group. */
+static bool placement_group_lookup(const uint8_t *module, size_t size,
+    const CaptivePlacementPassages *p, uint16_t position, uint8_t selector,
+    size_t *header) {
+    const size_t data = 0x0e3fu * 16u, pointers = data + 0x9c90u;
+    if (!module || size < pointers + 32u || !p || !p->groups ||
+        p->groups_size < 4u || !header) return false;
+    *header = SIZE_MAX;
     for (size_t at = 0u; at <= p->groups_size - 4u;) {
         const uint8_t *g = p->groups + at;
         unsigned length = g[2] | ((unsigned)g[3] << 8u);
         unsigned pos = g[0] | ((unsigned)g[1] << 8u);
         if (length & 0x8000u)
             return pos == 0x8882u && length == 0x8881u && at == p->groups_size - 4u;
-        if (pos == position || length < 16u || (length & 7u) ||
+        if (length < 16u || (length & 7u) ||
             length > p->groups_size - at) return false;
+        if (pos == position && *header == SIZE_MAX) {
+            if (!p->dispatch_state) return false;
+            /* The source template's selector is mutable scratch. A value
+             * outside the nibble range requires proof for every selector. */
+            unsigned first = selector < 16u ? selector : 0u;
+            unsigned end = selector < 16u ? selector + 1u : 16u;
+            for (unsigned s = first; s < end; ++s) {
+                size_t pointer = pointers + 2u * s;
+                unsigned list = module[pointer] | ((unsigned)module[pointer + 1u] << 8u);
+                if (list >= size - data) return false;
+                unsigned count = module[data + list];
+                if (count > 128u) count = 0u;
+                if (count + 1u > size - data - list - 1u) return false;
+                for (size_t instance = 8u; instance < length; instance += 8u) {
+                    uint8_t candidate = g[instance + 1u] & 15u;
+                    for (unsigned j = 0u; j <= count; ++j)
+                        if (module[data + list + 1u + j] == candidate)
+                            return false; /* 8A57 requires the full effect path. */
+                }
+            }
+            *header = at;
+        }
         at += length;
     }
     return false;
@@ -537,7 +566,7 @@ static bool placement_no_group_at(const CaptivePlacementPassages *p, uint16_t po
  * the group lookup are known to have no effect. */
 static bool placement_passage_neighbour_clear(const uint8_t *module, size_t size,
     const CaptivePlacementParty *party, const CaptivePlacementPassages *passages,
-    uint8_t x, uint8_t y) {
+    uint8_t x, uint8_t y, size_t *header) {
     const size_t table = 0x0e3fu * 16u + 0x9c7cu;
     if (!module || size <= table + 8u || !party || party->position == UINT16_MAX)
         return false;
@@ -545,13 +574,14 @@ static bool placement_passage_neighbour_clear(const uint8_t *module, size_t size
     uint8_t dy = (uint8_t)((party->position >> 8u) - y);
     int direction = dx == 255u ? 0 : dx == 1u ? 2 :
                     dy == 255u ? 1 : dy == 1u ? 3 : -1;
-    if (direction < 0) return true;
+    if (direction < 0) { *header = SIZE_MAX; return true; }
     uint8_t nx = (uint8_t)(x + module[table + (unsigned)direction]);
     uint8_t ny = (uint8_t)(y + module[table + 4u + (unsigned)direction]);
     uint16_t neighbour = (uint16_t)(((unsigned)ny << 8u) | nx);
-    if (!placement_no_group_at(passages, neighbour)) return false;
+    uint8_t selector = module[table + 8u + (unsigned)direction] & 15u;
+    if (!placement_group_lookup(module, size, passages, neighbour, selector, header)) return false;
     return placement_unmatched_party(module, size, party, neighbour,
-                                     module[table + 8u + (unsigned)direction] & 15u);
+                                     selector);
 }
 
 /* 71B1 -> 98E8 -> 985C. The placement writer runs before
@@ -570,12 +600,15 @@ static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t
     uint16_t position = (uint16_t)(((unsigned)record[1] << 8u) | record[0]);
     /* At the source, 98E8 has no neighbour call. The 6EFF writer still
      * invokes 8933 with the 9C74 template's selector. */
+    size_t neighbour_header = SIZE_MAX, source_header = SIZE_MAX;
     if (party->position == position) {
         if (!placement_unmatched_party(module, size, party, position,
                                        module[data + 0x9c79u] & 15u)) return false;
     } else if (!placement_passage_neighbour_clear(module, size, party, passages,
-                                                   record[0], record[1])) return false;
-    if (!placement_no_group_at(passages, position)) return false;
+                                                   record[0], record[1],
+                                                   &neighbour_header)) return false;
+    if (!placement_group_lookup(module, size, passages, position, 0xffu,
+                                &source_header)) return false;
     unsigned level = passages->depth > 15u ? 15u : passages->depth;
     unsigned ordinal = level * 16u + 14u + ((0x81u | passages->random_high) >> 3u) + 32u;
     CaptiveCappoSpawnPlacement placement = {
@@ -593,6 +626,11 @@ static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t
         p->direction = p->flags = UINT8_MAX;
         p->active = 0u;
         (void)captive_cappo_placement_write(slots, position, module[data + 0x9c72u], &placement);
+    }
+    if (neighbour_header != SIZE_MAX || source_header != SIZE_MAX) {
+        if (neighbour_header != SIZE_MAX) passages->groups[neighbour_header + 5u] |= 0x14u;
+        if (source_header != SIZE_MAX) passages->groups[source_header + 5u] |= 0x14u;
+        *passages->dispatch_state |= 0x80u;
     }
     record[6] = 0u;
     record[0] = record[1] = 0xc0u;
@@ -648,11 +686,24 @@ bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlot
     CaptiveCappoPlacementSlots staged = *slots;
     CaptivePassageRecord staged_passages[4];
     CaptivePlacementPassages passage_context;
+    uint8_t staged_groups[0xffcu], staged_dispatch = 0u;
+    uint8_t *destination_groups = NULL, *destination_dispatch = NULL;
     CaptivePassageRecord *destination_passages = passages ? passages->records : NULL;
     if (passages && passages->records) {
         memcpy(staged_passages, passages->records, sizeof(staged_passages));
         passage_context = *passages;
         passage_context.records = staged_passages;
+        if (passages->groups && passages->dispatch_state &&
+            passages->groups_size <= sizeof(staged_groups)) {
+            destination_groups = passages->groups;
+            destination_dispatch = passages->dispatch_state;
+            memcpy(staged_groups, destination_groups, passages->groups_size);
+            staged_dispatch = *destination_dispatch;
+            passage_context.groups = staged_groups;
+            passage_context.dispatch_state = &staged_dispatch;
+        } else {
+            passage_context.dispatch_state = NULL;
+        }
         passages = &passage_context;
     }
     CaptiveStepRecords staged_records;
@@ -708,6 +759,10 @@ bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlot
     }
     *slots = staged;
     if (destination_passages) memcpy(destination_passages, staged_passages, sizeof(staged_passages));
+    if (destination_groups) {
+        memcpy(destination_groups, staged_groups, passage_context.groups_size);
+        *destination_dispatch = staged_dispatch;
+    }
     memcpy(map, staged_map, sizeof(staged_map));
     if (records) *records = staged_records;
     return true;

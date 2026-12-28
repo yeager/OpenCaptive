@@ -88,6 +88,40 @@ int main(void) {
         assert(captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
             module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
         assert(map[12 * 64 + 20] == 0x20u);
+        /* 29F3 marks the group even when 93D9 finds no matching instance.
+         * No effect RNG is consumed on the 8A09 return. */
+        assert(captive_cappo_placement_reset(&slots, 0u));
+        memcpy(slots.slots, expiring, 8u);
+        map[12 * 64 + 20] = 0x22u;
+        party.position = 0x0a12u;
+        occupied[0] = 20u;
+        occupied[1] = 12u;
+        occupied[5] = 0x02u;
+        occupied[9] = 7u;
+        module[data + 0x9c90u] = 0x00u;
+        module[data + 0x9c91u] = 0x03u;
+        module[data + 0x300u] = 0u;
+        module[data + 0x301u] = 3u;
+        uint8_t dispatch = 0x21u;
+        passages.groups = occupied;
+        passages.groups_size = sizeof(occupied);
+        passages.dispatch_state = &dispatch;
+        /* A later failure must also roll back the header and dispatch. */
+        memcpy(slots.slots + 8u, unresolved, 8u);
+        map[12 * 64 + 25] = 0x31u;
+        assert(!captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
+            module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
+        assert(occupied[5] == 0x02u && dispatch == 0x21u && map[12 * 64 + 20] == 0x22u);
+        assert(captive_cappo_placement_reset(&slots, 0u));
+        memcpy(slots.slots, expiring, 8u);
+        module[data + 0x301u] = 7u;
+        assert(!captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
+            module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
+        assert(occupied[5] == 0x02u && dispatch == 0x21u);
+        module[data + 0x301u] = 3u;
+        assert(captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
+            module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
+        assert(occupied[5] == 0x16u && dispatch == 0xa1u && map[12 * 64 + 20] == 0x20u);
         free(module);
     }
     {

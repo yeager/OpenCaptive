@@ -414,7 +414,8 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
             gs->captive_runtime.passages, gs->captive_gm_ax,
             (uint8_t)(gs->captive_runtime.schedule.clock.random_word >> 8u),
             gs->captive_runtime.schedule.valid ? gs->captive_runtime.schedule.records : NULL,
-            gs->captive_runtime.schedule.size
+            gs->captive_runtime.schedule.size,
+            &gs->captive_runtime.dispatch_state
         };
         if (!captive_cappo_placement_expire_pass_with_passages(&gs->captive_runtime.slots,
                 gs->captive_runtime.placement_gate, &offset, module, module_size,

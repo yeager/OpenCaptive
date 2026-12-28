@@ -2495,6 +2495,15 @@ effect is reached. Actual matched-party and occupied-group effects remain
 pending. Neighbour lookup follows the original byte arithmetic, with the
 horizontal test taking precedence.
 
+The pass also handles a group whose instances cannot match the 93D9
+selector. It commits the 29F3 header flags and 5D13 dispatch bit with the
+map, ring and passage bank. The source template's mutable selector is not
+tracked yet, so this path requires the absence of a match for all sixteen
+selectors there. A matching instance still defers the pass. The local
+`tools/verify_captive_empty_group_effect.py` probe checks the original
+header and dispatch effects in 256 isolated executions. C tests cover
+commit, matching-instance deferral and rollback after a later failure.
+
 The eight previously stopped routes were rerun with live setup, interior
 and return checks. Seeds/routes 2/30, 10/42, 24/74, 27/4, 27/19 and
 31/90 passed. Route 24/57 still reached a sealed interior boundary after
