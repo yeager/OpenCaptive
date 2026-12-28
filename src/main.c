@@ -8115,6 +8115,7 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
         automatic->selected_droid = 0;
         automatic->droids[0].hp_max = automatic->droids[0].hp = 10;
         memset(automatic->droids[0].items, 0, sizeof(automatic->droids[0].items));
+        memset(automatic->droids[0].captive_components, 0, sizeof(automatic->droids[0].captive_components));
         automatic->captive_runtime.return_clock = (CaptiveNavigationReturnClock){0u, 0u};
         automatic->captive_runtime.navigation_dirty = 0u;
         MapCell *floor = &automatic->levels[0].cells[automatic->party_y][automatic->party_x];
@@ -13882,6 +13883,7 @@ static bool captive_check_floor_pickup_input(const GameState *original) {
     gs->selected_droid = 1;
     gs->droids[1].hp_max = gs->droids[1].hp = 10;
     memset(gs->droids[1].items, 0, sizeof(gs->droids[1].items));
+    memset(gs->droids[1].captive_components, 0, sizeof(gs->droids[1].captive_components));
     input.key.repeat = true;
     game_handle_input(gs, &input, NULL);
     ok = ok && cell->item_id == ITEM_ID_PLANET_PROBE && !gs->droids[1].items[0];
@@ -16043,6 +16045,7 @@ static bool captive_check_landing_password(const GameState *source, uint16_t ini
             probe->droids[0].hp_max = probe->droids[0].hp = 1;
             probe->droids[0].energy_max = probe->droids[0].energy = 1;
             memset(probe->droids[0].items, 0, sizeof(probe->droids[0].items));
+            memset(probe->droids[0].captive_components, 0, sizeof(probe->droids[0].captive_components));
             probe->levels[0].cells[py][px].item_id = 0u;
             guard_list->num_creatures = 1;
             guard_list->creatures[0] = (Creature){.active = true, .level = 0,
@@ -19494,6 +19497,7 @@ int main(int argc, char *argv[]) {
                 gs.selected_droid = 0;
                 gs.droids[0].hp_max = gs.droids[0].hp = 10;
                 memset(gs.droids[0].items, 0, sizeof(gs.droids[0].items));
+                memset(gs.droids[0].captive_components, 0, sizeof(gs.droids[0].captive_components));
                 pushed = captive_flow_push_canvas_click(&renderer, 226.0f, 94.0f);
                 if (pushed) captive_flow_check_stage = 328u;
             } else if (!captive_continue_check_requested && captive_flow_check_stage == 328u &&
