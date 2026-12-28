@@ -2406,6 +2406,10 @@ static void test_native_component_damage(void) {
         Droid previous = droid;
         uint16_t previous_random = random;
         droid.name[2] = 'n';
+        assert(combat_captive_apply_component_hit(&droid, 32u, &random, scratch));
+        droid = previous;
+        random = previous_random;
+        droid.name[0] = 0;
         assert(!combat_captive_apply_component_hit(&droid, 32u, &random, scratch));
         assert(random == previous_random &&
                !memcmp(droid.captive_components, previous.captive_components,
@@ -2413,6 +2417,21 @@ static void test_native_component_damage(void) {
         bool disabled = false;
         const uint8_t disable_scratch[16] = {0u, 0u, 0u, 0u, 1u, 1u, 1u, 1u,
                                               1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u};
+        bool forced_hit = false;
+        for (unsigned seed = 0u; seed < 1000u && !forced_hit; ++seed) {
+            droid = previous;
+            droid.name[2] = 'h';
+            random = (uint16_t)seed;
+            bool pending = false;
+            assert(combat_captive_apply_component_hit_pending(&droid, 3201u, &random,
+                                                               disable_scratch, &pending));
+            if (!pending) {
+                assert(droid.captive_disabled);
+                forced_hit = true;
+            }
+        }
+        assert(forced_hit);
+        droid = previous;
         previous.captive_components[1][3] = 1u;
         for (unsigned seed = 0u; seed < 1000u && !disabled; ++seed) {
             droid = previous;

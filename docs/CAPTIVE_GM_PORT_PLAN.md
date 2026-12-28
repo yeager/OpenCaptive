@@ -4196,7 +4196,11 @@ bytes and the load image supplies the selected block.
 
 The component continuation now retains the second cached condition for the
 immediate 8D69 check before energy packing discards its low two bits. The
-local verifier checks 176 such conditions against CAPPO. Special name
-branches still defer. The drop
+local verifier checks low-bit conditions against CAPPO. The lowercase
+third-name-byte h branch sets the 92AE forced-disable flag until a damage
+roll consumes it. The n branch uses its separate shift count. Runtime
+snapshot version 20 retains the pending flag across saves and levels.
+The component verifier exercises both names and carries the flag between
+calls. The drop
 resolver uses the existing native inventory representation and its
 full 835A equivalence remains to be verified.

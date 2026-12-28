@@ -679,6 +679,7 @@ static void test_game_state_bridge(void) {
         gs->captive_step_records.code_50[0] = (CaptiveStepRecord){0x1f3fu, 1u, 0u};
         gs->levels[0].cells[31][63].flags |= 0x80u;
         gs->captive_runtime.special_selector_mode = false;
+        gs->captive_runtime.forced_component_disable = true;
         CaptiveDungeonRuntimeStep step;
         assert(game_state_captive_runtime_advance_tick(gs, bridge, module, 0x19000u,
             0u, &step, NULL) == CAPTIVE_BRIDGE_DONE);
@@ -687,9 +688,17 @@ static void test_game_state_bridge(void) {
         uint8_t snapshot[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
         size_t bytes = captive_dungeon_runtime_encode(&gs->captive_runtime, snapshot, sizeof(snapshot));
         CaptiveDungeonRuntime restored;
-        assert(bytes && snapshot[0] == 19u &&
+        assert(bytes && snapshot[0] == 20u &&
             captive_dungeon_runtime_decode(&restored, snapshot, bytes, work));
         assert(restored.special_selector_mode);
+        assert(restored.forced_component_disable);
+        snapshot[0] = 19u;
+        snapshot[529] &= 1u;
+        assert(captive_dungeon_runtime_decode(&restored, snapshot, bytes, work));
+        assert(restored.special_selector_mode && !restored.forced_component_disable);
+        snapshot[0] = 20u;
+        snapshot[529] = 4u;
+        assert(!captive_dungeon_runtime_decode(&restored, snapshot, bytes, work));
     }
     free(module); free(work); free(bridge); free(gs);
 }

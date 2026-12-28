@@ -680,8 +680,9 @@ static bool captive_bridge_step_special(GameState *gs, CaptiveDungeonBridge *bri
                 size_t block = scratch_at + captive_combat_scratch_offset(
                     (uint8_t)d->name[2], (uint8_t)d->name[3]);
                 if (block > size || size - block < 16u) return false;
-                if (!combat_captive_apply_component_hit(&staged_droids[i], strength,
-                        &staged.combat_random, module + block)) return false;
+                if (!combat_captive_apply_component_hit_pending(&staged_droids[i], strength,
+                        &staged.combat_random, module + block,
+                        &staged.forced_component_disable)) return false;
                 rewards.party[i].xp = staged_droids[i].xp;
             }
         }

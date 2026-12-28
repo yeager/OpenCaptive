@@ -986,7 +986,7 @@ static bool read_dungeon_runtime(FILE *f, GameState *gs, CreatureList *actors) {
     bool effect_format = magic == SAVE_RUNTIME_EFFECT_MAGIC || feedback_format;
     bool combat_format = magic == SAVE_RUNTIME_COMBAT_MAGIC || effect_format;
     if (combat_format) {
-        if (effect_format ? (feedback_format ? (data[0] != 18u && data[0] != 19u) :
+        if (effect_format ? (feedback_format ? (data[0] != 18u && data[0] != 19u && data[0] != 20u) :
             data[0] != 17u) : (data[0] != 15u && data[0] != 16u)) return false;
         magic = SAVE_RUNTIME_DOORS_MAGIC;
     } else if (magic == SAVE_RUNTIME_PASSAGES_MAGIC) {
@@ -1001,7 +1001,7 @@ static bool read_dungeon_runtime(FILE *f, GameState *gs, CreatureList *actors) {
     /* The outer block determines which fields follow it. Reject a runtime
      * header from a different format before interpreting those fields. */
     if (!size || (magic == SAVE_RUNTIME_DOORS_MAGIC &&
-                  (data[0] < 11u || data[0] > (feedback_format ? 19u : effect_format ? 17u : combat_format ? 16u : 14u))) ||
+                  (data[0] < 11u || data[0] > (feedback_format ? 20u : effect_format ? 17u : combat_format ? 16u : 14u))) ||
         (magic == SAVE_RUNTIME_RETURN_MAGIC && (data[0] < 9u || data[0] > 10u)) ||
         (magic == SAVE_RUNTIME_LINKS_MAGIC && data[0] != 8u) ||
         (magic == SAVE_RUNTIME_CARVING_MAGIC && (data[0] < 4u || data[0] > 7u)) ||

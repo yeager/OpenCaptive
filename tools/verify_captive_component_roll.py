@@ -35,8 +35,8 @@ def main():
             'uint16_t w,uint16_t*z,uint8_t*b,CaptiveComponentTarget*v)'
             '{return captive_combat_component_target((const uint8_t (*)[4])r,s,t,10,n,f,w,z,b,v);}'
             'int apply(uint8_t (*r)[4],uint8_t*s,uint8_t*t,uint8_t n,uint8_t f,'
-            'uint16_t w,uint32_t e,uint16_t*z,uint8_t*b,uint32_t*x,uint8_t*c)'
-            '{return captive_combat_component_apply(r,s,t,10,n,f,w,e,z,b,x,c);}'
+            'uint16_t w,uint32_t e,uint16_t*z,uint8_t*b,uint32_t*x,uint8_t*c,_Bool*h)'
+            '{return captive_combat_component_apply(r,s,t,10,n,f,w,e,z,b,x,c,h);}'
             'unsigned offset(uint8_t a,uint8_t b){return captive_combat_scratch_offset(a,b);}'
             'int disable(uint8_t c,uint32_t e){'
             'return captive_combat_should_disable(0,c,e);}')
@@ -60,12 +60,16 @@ def main():
             ctypes.POINTER(Target)]
         apply = ctypes.CDLL(str(library)).apply
         apply.argtypes = target.argtypes[:6] + [ctypes.c_uint32] + target.argtypes[6:-1] + [
-            ctypes.POINTER(ctypes.c_uint32), ctypes.POINTER(ctypes.c_uint8)]
+            ctypes.POINTER(ctypes.c_uint32), ctypes.POINTER(ctypes.c_uint8),
+            ctypes.POINTER(ctypes.c_bool)]
         offset = ctypes.CDLL(str(library)).offset
         offset.argtypes = [ctypes.c_uint8, ctypes.c_uint8]
         offset.restype = ctypes.c_uint
         disable = ctypes.CDLL(str(library)).disable
         disable.argtypes = [ctypes.c_uint8, ctypes.c_uint32]
+        def shifted_strength(strength, third):
+            at = base + (0x12da if third == ord("n") else 0x12ca)
+            return strength >> (int.from_bytes(image[at:at+2], "little") & 31)
         cpu = Uc(UC_ARCH_X86, UC_MODE_16)
         cpu.mem_map(0, 0x100000)
         cpu.mem_write(0x10000, image)
@@ -140,14 +144,15 @@ def main():
                     rng.randrange(256), rng.randrange(256)) for _ in range(10)]
             name, factor, strength, seed = (rng.randrange(65, 91), rng.randrange(3, 16),
                                              rng.randrange(65536), rng.randrange(65536))
-            third, fourth = (0, rng.randrange(256)) if rng.randrange(2) else (65, 0)
+            third, fourth = rng.choice(((0, rng.randrange(256)), (65, 0),
+                                        (ord("h"), 0), (ord("n"), 0)))
             scratch_at = 0xa4c5 + offset(third, fourth)
             assert scratch_at == 0xa4c5 + (16 * fourth if not third else 0)
             scratch_bytes = bytes(rng.randrange(10) for _ in range(16))
             scratch = (ctypes.c_uint8 * 16).from_buffer_copy(scratch_bytes)
             slots = ((ctypes.c_uint8 * 4) * 10)(*((ctypes.c_uint8 * 4)(*r) for r in raw))
             state, result = ctypes.c_uint16(seed), Target()
-            accepted = target(slots, scales, steps, name, factor, strength,
+            accepted = target(slots, scales, steps, name, factor, shifted_strength(strength, third),
                               ctypes.byref(state), scratch, ctypes.byref(result))
             droid = 0x8dc7
             cpu.mem_write(base+droid, bytes(0x110))
@@ -167,6 +172,7 @@ def main():
             cpu.mem_write(base+scratch_at, scratch_bytes)
             cpu.mem_write(base+0x92f8, seed.to_bytes(2, "little"))
             cpu.mem_write(base+0x8d77, b"\0\0")
+            cpu.mem_write(base+0x92ae, b"\0")
             cpu.mem_write(0x7fffc, b"\x00\x01")
             for reg, value in ((UC_X86_REG_DI, droid), (UC_X86_REG_AX, 0),
                                (UC_X86_REG_CX, strength), (UC_X86_REG_SP, 0xfffc)):
@@ -191,6 +197,9 @@ def main():
             uc.emu_stop()
         cpu.hook_add(UC_HOOK_CODE, stop_disabled, begin=0x835a, end=0x835a)
         resolved = energy_hits = disables = low_energy_conditions = 0
+        pending_forced = False
+        special_names = forced_hits = 0
+        cpu.mem_write(base+0x92ae, b"\0")
         for case_index in range(10000):
             raw = [(0, rng.randrange(1, 25),
                     rng.randrange(256), rng.randrange(1, 256)) for _ in range(10)]
@@ -200,7 +209,8 @@ def main():
                 raw = [(0, 0, 0, 0)] * 10
                 raw[1] = (0, rng.randrange(11, 21), rng.randrange(256), rng.randrange(1, 17))
                 strength = rng.randrange(1, 2048)
-            third, fourth = (0, rng.randrange(256)) if rng.randrange(2) else (65, 0)
+            third, fourth = rng.choice(((0, rng.randrange(256)), (65, 0),
+                                        (ord("h"), 0), (ord("n"), 0)))
             scratch_at = 0xa4c5 + offset(third, fourth)
             scratch_bytes = bytes(rng.randrange(10) for _ in range(16))
             scratch = (ctypes.c_uint8 * 16).from_buffer_copy(scratch_bytes)
@@ -208,11 +218,22 @@ def main():
             state, xp = ctypes.c_uint16(seed), ctypes.c_uint32(initial_xp)
             probe_state, probe_target = ctypes.c_uint16(seed), Target()
             probe_scratch = (ctypes.c_uint8 * 16).from_buffer_copy(scratch_bytes)
-            has_target = target(slots, scales, steps, name, factor, strength,
+            native_strength = shifted_strength(strength, third)
+            has_target = target(slots, scales, steps, name, factor, native_strength,
                                 ctypes.byref(probe_state), probe_scratch, ctypes.byref(probe_target))
             second = ctypes.c_uint8()
-            accepted = apply(slots, scales, steps, name, factor, strength, energy,
-                             ctypes.byref(state), scratch, ctypes.byref(xp), ctypes.byref(second))
+            rolled = ctypes.c_bool()
+            accepted = apply(slots, scales, steps, name, factor, native_strength, energy,
+                             ctypes.byref(state), scratch, ctypes.byref(xp), ctypes.byref(second),
+                             ctypes.byref(rolled))
+            if third == ord("h"):
+                pending_forced = True
+            if third in (ord("h"), ord("n")) and accepted:
+                special_names += 1
+            if pending_forced and rolled.value:
+                second.value = 0
+                pending_forced = False
+                forced_hits += 1
             cpu.mem_write(base+droid, bytes(0x110))
             cpu.mem_write(base+droid, bytes([name, 65, third, fourth]))
             cpu.mem_write(base+droid+0x0a, bytes([factor]))
@@ -245,10 +266,12 @@ def main():
                 if disabled:
                     assert cpu.reg_read(UC_X86_REG_IP) == 0x835a
                     disables += 1
+                    # The hook stops before 8B69 clears the forced flag.
+                    cpu.mem_write(base+0x92ae, b"\0")
                 else:
                     assert cpu.reg_read(UC_X86_REG_IP) == 0x100
                 assert bool(disabled) == bool(disable(second.value, energy)), (
-                    raw, strength, bytes(slots[1]), second.value, bool(disabled))
+                    raw, strength, third, bytes(slots[1]), second.value, bool(disabled))
                 assert bytes(slots) == bytes(cpu.mem_read(base+droid+0x96, 40))
                 actual_xp = int.from_bytes(cpu.mem_read(base+droid+0x22, 4), "little")
                 assert xp.value == actual_xp, (initial_xp, strength, xp.value, actual_xp)
@@ -257,6 +280,7 @@ def main():
                 resolved += 1
         assert resolved > 1000 and energy_hits > 1000 and disables > 0 and low_energy_conditions > 0, (
             resolved, energy_hits, disables, low_energy_conditions)
+        assert special_names > 1000 and forced_hits > 0
         # 8CD3 prepares BP, CX and DX after the experience update.
         cpu = Uc(UC_ARCH_X86, UC_MODE_16)
         cpu.mem_map(0, 0x100000)
@@ -315,7 +339,8 @@ def main():
             assert bytes(scratch) == bytes(cpu.mem_read(base + 0xa4c5, 24))
     print(f"CAPPO component profiles, targets, preparation and rolls verified; "
           f"{resolved} supported hits matched, including {energy_hits} energy records "
-          f"{disables} disable transitions and {low_energy_conditions} low-bit conditions")
+          f"{disables} disable transitions, {low_energy_conditions} low-bit conditions "
+          f"and {forced_hits} forced name hits")
 
 
 if __name__ == "__main__":

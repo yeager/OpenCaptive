@@ -12,10 +12,11 @@ void combat_captive_set_passage_redraw(CaptivePassageRedraw redraw);
 typedef bool (*CaptiveDropTables)(const GameState *gs, uint8_t quadrant[16], uint16_t directions[8]);
 void combat_captive_set_drop_tables(CaptiveDropTables tables);
 bool combat_captive_damage_component(Droid *droid, unsigned start, uint16_t damage);
-/* Apply the supported 8C3D continuation. Energy-record hits and disabling
- * transitions require their additional effects and leave inputs unchanged. */
+/* Apply 8C3D. The pending variant carries DS:92AE between droid hits. */
 bool combat_captive_apply_component_hit(Droid *droid, uint16_t strength,
     uint16_t *random, const uint8_t scratch[16]);
+bool combat_captive_apply_component_hit_pending(Droid *droid, uint16_t strength,
+    uint16_t *random, const uint8_t scratch[16], bool *forced_disable);
 void combat_captive_sync_energy(Droid *droid);
 /* Apply CAPPO's energy values when an inventory record is installed or fixed. */
 bool combat_captive_apply_component_energy(Droid *droid, const uint8_t raw[4]);

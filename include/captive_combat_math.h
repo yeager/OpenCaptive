@@ -354,7 +354,8 @@ static inline bool captive_combat_component_target(
 static inline bool captive_combat_component_apply(uint8_t raw[CAPTIVE_COMBAT_SLOT_COUNT][4],
     const uint8_t scales[64], const uint8_t *steps, unsigned step_count,
     uint8_t name_first, uint8_t droid_factor, uint16_t strength, uint32_t energy,
-    uint16_t *random, uint8_t scratch[16], uint32_t *xp, uint8_t *second_condition) {
+    uint16_t *random, uint8_t scratch[16], uint32_t *xp, uint8_t *second_condition,
+    bool *rolled_hit) {
     if (!raw || !random || !scratch || !xp || !raw[1][1] || !raw[1][3]) return false;
     uint16_t second_cached;
     uint8_t second_current;
@@ -376,7 +377,8 @@ static inline bool captive_combat_component_apply(uint8_t raw[CAPTIVE_COMBAT_SLO
         !captive_combat_slot_profile(slot, scales, &condition, &factor, &protection))
         return false;
     uint8_t packed[4] = {slot[0], slot[1], slot[2], slot[3]};
-    if (captive_combat_component_roll(target.bp, target.cx, target.dx, next, &damage)) {
+    bool hit = captive_combat_component_roll(target.bp, target.cx, target.dx, next, &damage);
+    if (hit) {
         uint16_t remaining = cached > damage ? (uint16_t)(cached - damage) : 0u;
         bool energy_record = kind >= 11u && kind <= 20u;
         unsigned index = kind <= 10u ? kind - 1u :
@@ -394,6 +396,7 @@ static inline bool captive_combat_component_apply(uint8_t raw[CAPTIVE_COMBAT_SLO
     for (unsigned i = 0u; i < 4u; ++i) slot[i] = packed[i];
     *random = next;
     if (second_condition) *second_condition = final_second;
+    if (rolled_hit) *rolled_hit = hit;
     for (unsigned i = 0u; i < 16u; ++i) scratch[i] = staged[i];
     return true;
 }

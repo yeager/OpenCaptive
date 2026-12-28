@@ -3,6 +3,7 @@
 #include <string.h>
 
 static uint8_t captive_component_scales[64], captive_component_steps[10];
+static uint8_t captive_component_shift, captive_component_shift_n;
 static bool captive_components_configured;
 static CaptivePassageRedraw captive_passage_redraw;
 static CaptiveDropTables captive_drop_tables;
@@ -49,6 +50,8 @@ bool combat_captive_configure_components(const uint8_t *module, size_t size) {
            sizeof(captive_component_scales));
     memcpy(captive_component_steps, module + base + 0x9c48u,
            sizeof(captive_component_steps));
+    captive_component_shift = module[base + 0x12cau] & 31u;
+    captive_component_shift_n = module[base + 0x12dau] & 31u;
     if (size > base + 0x9c72u) {
         captive_passage_source = module[base + 0x9c71u];
         captive_passage_selector = module[base + 0x9c72u];
@@ -81,12 +84,17 @@ bool combat_captive_damage_component(Droid *droid, unsigned start, uint16_t dama
 
 bool combat_captive_apply_component_hit(Droid *droid, uint16_t strength,
     uint16_t *random, const uint8_t scratch[16]) {
-    if (!captive_components_configured || !droid || !random || !scratch ||
+    bool forced = false;
+    return combat_captive_apply_component_hit_pending(droid, strength, random, scratch, &forced);
+}
+
+bool combat_captive_apply_component_hit_pending(Droid *droid, uint16_t strength,
+    uint16_t *random, const uint8_t scratch[16], bool *forced_disable) {
+    if (!captive_components_configured || !droid || !random || !scratch || !forced_disable ||
         !droid->captive_components_valid || !droid->chip_installed ||
         droid->captive_disabled || droid->energy < 0 || droid->energy > UINT16_MAX ||
         (!droid->energy && !droid->captive_energy_fraction) ||
-        !droid->name[0] ||
-        droid->name[2] == 'h' || droid->name[2] == 'n') return false;
+        !droid->name[0]) return false;
     uint16_t cached;
     uint8_t current;
     if (!captive_combat_slot_cache(droid->captive_components[1], captive_component_scales,
@@ -96,10 +104,20 @@ bool combat_captive_apply_component_hit(Droid *droid, uint16_t strength,
     uint32_t energy = ((uint32_t)(uint16_t)droid->energy << 8u) |
                       droid->captive_energy_fraction;
     uint8_t second_current;
+    bool rolled;
+    unsigned shift = droid->name[2] == 'n' ? captive_component_shift_n : captive_component_shift;
+    strength = (uint16_t)(strength >> shift);
     bool applied = captive_combat_component_apply(droid->captive_components, captive_component_scales,
         captive_component_steps, sizeof(captive_component_steps), (uint8_t)droid->name[0],
         droid->character_values[1], strength, energy, random, staged_scratch, &droid->xp,
-        &second_current);
+        &second_current, &rolled);
+    if (applied) {
+        if (droid->name[2] == 'h') *forced_disable = true;
+        if (rolled && *forced_disable) {
+            second_current = 0u;
+            *forced_disable = false;
+        }
+    }
     if (applied) captive_check_disabled_current(droid, &second_current);
     return applied;
 }
