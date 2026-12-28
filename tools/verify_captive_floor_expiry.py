@@ -94,6 +94,9 @@ def main():
     draw_cells = (*range(0x14, 0x18), *range(0x1c, 0x1e),
                   *range(0x2a, 0x30), 0x33, *range(0x38, 0x60),
                   *range(0x62, 0x80))
+    clear_cells = tuple(cell for family in (0x20, 0x24, 0x28, 0x34, 0x36, 0x60)
+                        for cell in (family, family + 1))
+    draw_cells += clear_cells
     # Classify every remaining cell by the actual continuation. Stop before
     # effects that need live queue, passage or coordinate state.
     effects = []
@@ -131,8 +134,11 @@ def main():
                     expected = bytearray(original)
                     expected[0:2] = b"\xc0\xc0"
                     expected[6] = 0
-                    if result != 1 or record != expected or bytes(grid) != original_grid:
-                        raise ValueError(f"Draw-only expiration differs: {cell:02x}/{mode}")
+                    expected_grid = bytearray(original_grid)
+                    if cell in clear_cells:
+                        expected_grid[3 * 64 + 4] &= 0xfe
+                    if result != 1 or record != expected or grid != expected_grid:
+                        raise ValueError(f"Redraw expiration differs: {cell:02x}/{mode}")
                 elif needs_effect:
                     if result != 2 or bytes(record) != original or bytes(grid) != original_grid:
                         raise ValueError(f"Unresolved effect mutated state: {cell:02x}/{mode}")

@@ -480,6 +480,25 @@ static void test_iris_expiration_reopens_panel(void) {
             assert(captive_iris_press_at(gs, 10, 9, corners[i]));
         assert(iris->type == CELL_IRIS_OPEN);
     }
+    /* Redraw processing changes bit zero in the live map, including the
+     * independent occupancy marker. The bridge must commit the mutation. */
+    const uint8_t redraw_codes[] = {0x21u, 0x25u, 0x29u, 0x35u, 0x37u, 0x61u};
+    for (unsigned i = 0u; i < sizeof(redraw_codes); ++i) {
+        memset(gs->captive_runtime.slots.slots, 0xff, sizeof(slots.slots));
+        uint8_t *slot = gs->captive_runtime.slots.slots;
+        memset(slot, 0, 8u);
+        slot[0] = 10u; slot[1] = 9u; slot[2] = 0x22u; slot[6] = 1u;
+        MapCell *cell = &gs->levels[0].cells[9][10];
+        cell->captive_code = redraw_codes[i];
+        cell->flags = 0x80u;
+        gs->captive_runtime.map_carved = false;
+        CaptiveDungeonRuntimeStep step;
+        assert(game_state_captive_runtime_advance_tick(gs, bridge, module, 0x19000u,
+            0u, &step, NULL) == CAPTIVE_BRIDGE_DONE);
+        assert(cell->captive_code == (redraw_codes[i] & 0xfeu));
+        assert((cell->flags & 0x80u) && gs->captive_runtime.map_carved);
+        assert(slot[0] == 0xc0u && slot[6] == 0u);
+    }
     free(module); free(work); free(bridge); free(gs);
 }
 

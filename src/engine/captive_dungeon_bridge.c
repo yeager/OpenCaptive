@@ -347,8 +347,18 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
         for (int x = 0; x < MAP_WIDTH; ++x) {
             MapCell *cell = &gs->levels[0].cells[y][x];
             uint8_t live = bridge->map[(size_t)y * MAP_WIDTH + x];
-            /* Commit only the verified passage and position-marker changes. */
-            if ((cell->captive_code & 0x7Eu) == 0x22u &&
+            /* 74A5 clears bit zero for these redraw families. Preserve
+             * occupancy and synchronize the terrain used by collision/save. */
+            unsigned family = cell->captive_code & 0x7eu;
+            bool redraw_bit = family == 0x20u || family == 0x24u || family == 0x28u ||
+                family == 0x34u || family == 0x36u || family == 0x60u;
+            if (redraw_bit && (cell->captive_code & 1u) &&
+                (live & 0x7fu) == ((cell->captive_code & 0x7fu) & 0x7eu)) {
+                cell->captive_code &= 0xfeu;
+                cell->type = captive_is_door_code(live) ? CELL_DOOR :
+                    captive_gm_output_cell_is_blocked(live & 0x7fu) ? CELL_WALL : CELL_FLOOR;
+                gs->captive_runtime.map_carved = true;
+            } else if ((cell->captive_code & 0x7Eu) == 0x22u &&
                 (live & 0x7Fu) == ((cell->captive_code & 0x7Fu) - 2u)) {
                 cell->captive_code = (uint8_t)((cell->captive_code & 0x80u) |
                                                (live & 0x7Fu));

@@ -4087,7 +4087,8 @@ static bool captive_check_placement_pause_save(const GameState *source,
         if (ok) {
             uint8_t *slot = snapshot->captive_runtime.slots.slots;
             slot[0] = (uint8_t)(pos % 64u); slot[1] = (uint8_t)(pos / 64u);
-            slot[2] = 0x22u; slot[6] = 1u;
+            /* A pending redraw on this cell still needs its continuation. */
+            slot[2] = 0x22u; slot[5] = 0x10u; slot[6] = 2u;
             snapshot->mode = STATE_PAUSE; snapshot->paused = true;
             ok = droid_ui_swap_party_slots(snapshot, 0, 3) &&
                 save_game(snapshot, actors, level_puzzles, path) &&

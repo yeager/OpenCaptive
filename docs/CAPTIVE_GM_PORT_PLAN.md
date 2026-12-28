@@ -3828,3 +3828,12 @@ CAPPO comparison runs 7237 and 73D1 for each supported cell, both
 marker states and four dungeon modes. It checks the entire map and
 placement record. Passage, coordinate and map-bit-changing branches
 remain deferred. The native renderer reads the live map directly.
+
+Expiry on 20h/21h, 24h/25h, 28h/29h, 34h/35h, 36h/37h
+and 60h/61h now applies the 74A5 bit-zero clear. The dungeon bridge
+commits that change to the live cell and marks the map as carved for save
+validation. The CAPPO oracle compares the final map after 73D1 for both
+marker states and four modes. The native implementation applies the final
+redraw result immediately, so intra-scan timing of the DOS drawing queue
+is still a verification gap. The 1Eh and 26h families also affect 92D8
+and remain deferred.

@@ -92,6 +92,14 @@ static bool placement_expiry_draw_only(uint8_t cell) {
         (code >= 0x62u && code <= 0x7fu);
 }
 
+/* 7237/74A5 clear bit zero for these families. The 1Eh and 26h
+ * families also affect 92D8, and 22h enters the passage handler. */
+static bool placement_expiry_clear_cell_bit(uint8_t cell) {
+    unsigned family = cell & 0x7eu;
+    return family == 0x20u || family == 0x24u || family == 0x28u ||
+        family == 0x34u || family == 0x36u || family == 0x60u;
+}
+
 static bool placement_cell_no_redraw(uint8_t cell, uint16_t dungeon_mode,
     uint16_t position, const CaptiveStepRecords *records) {
     cell &= 0x7fu;
@@ -140,7 +148,9 @@ static CaptivePlacementExpiry placement_expire_on_map(uint8_t record[8],
          * applies only to expiration, where 7169 is not called. */
         bool draw_only = placement_expiry_draw_only(cell) ||
             ((cell & 0x7fu) == 0x1bu && records && records->valid);
-        if (placement_cell_no_redraw(cell, dungeon_mode, position, records) || draw_only) {
+        bool clear_bit = placement_expiry_clear_cell_bit(cell);
+        if (placement_cell_no_redraw(cell, dungeon_mode, position, records) || draw_only || clear_bit) {
+            if (clear_bit) map[(size_t)record[1] * 64u + record[0]] &= 0xfeu;
             record[6] = 0u;
             record[0] = record[1] = 0xc0u;
             return CAPTIVE_PLACEMENT_EXPIRED;
