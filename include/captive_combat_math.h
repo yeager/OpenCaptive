@@ -154,6 +154,24 @@ static inline bool captive_combat_slot_cache(const uint8_t raw[4],
     return true;
 }
 
+/* CAPPO 5D46/5E43 builds the additional per-slot values consumed by
+ * 8CD3. These describe the component type and its scale, independently
+ * of the mutable condition in raw[3]. */
+static inline bool captive_combat_slot_profile(const uint8_t raw[4],
+    const uint8_t scales[64], uint8_t *condition, uint8_t *factor,
+    uint8_t *protection) {
+    if (!raw || !scales || !condition || !factor || !protection ||
+        !raw[1] || raw[1] > 24u) return false;
+    unsigned index = raw[1] <= 10u ? raw[1] - 1u :
+        raw[1] <= 20u ? raw[1] - 11u : raw[2] & 15u;
+    unsigned variant = index ? raw[2] >> 5u : 0u;
+    unsigned level = index * 8u + variant;
+    *condition = (uint8_t)((level > 14u ? level - 14u : 0u) + 1u);
+    *factor = (uint8_t)(scales[index * 4u] + variant * 2u);
+    *protection = (uint8_t)(scales[index * 4u + 1u] + variant * 2u);
+    return true;
+}
+
 /* CAPPO 5D88 prepares a packed slot for transfer. The caller supplies
  * the current droid energy, which 5DFC uses for energy records. */
 static inline bool captive_combat_prepare_transfer(uint8_t raw[4],
@@ -284,6 +302,43 @@ static inline uint8_t captive_combat_component_start(uint16_t *random,
     scratch[2] = alternate ? 5u : 3u;
     scratch[3] = 6u;
     return scratch[(rotated >> 4u) & 15u];
+}
+
+typedef struct {
+    uint8_t slot;
+    uint16_t bp, cx, dx;
+} CaptiveComponentTarget;
+
+/* Resolve 8C85..8D0F for a named droid whose third name byte is nonzero.
+ * The caller supplies the strength after the 8C54 shift. The scratch block
+ * is the first 16 bytes at A4C5. A failed selection leaves inputs unchanged. */
+static inline bool captive_combat_component_target(
+    const uint8_t raw[CAPTIVE_COMBAT_SLOT_COUNT][4], const uint8_t scales[64],
+    const uint8_t *steps, unsigned step_count, uint8_t name_first,
+    uint8_t droid_factor, uint16_t strength, uint16_t *random,
+    uint8_t scratch[16], CaptiveComponentTarget *target) {
+    if (!raw || !scales || !steps || !random || !scratch || !target) return false;
+    uint16_t next = *random, cached[CAPTIVE_COMBAT_SLOT_COUNT] = {0};
+    uint8_t staged[16], current;
+    for (unsigned i = 0u; i < CAPTIVE_COMBAT_SLOT_COUNT; ++i)
+        if (raw[i][1] && !captive_combat_slot_cache(raw[i], scales, &cached[i], &current))
+            return false;
+    for (unsigned i = 0u; i < 16u; ++i) staged[i] = scratch[i];
+    uint8_t start = captive_combat_component_start(&next, staged);
+    uint8_t slot = captive_combat_select_slot(cached, steps, step_count, start);
+    if (slot == UINT8_MAX || !cached[slot]) return false;
+    uint8_t condition, factor, protection;
+    if (!captive_combat_slot_profile(raw[slot], scales, &condition, &factor, &protection))
+        return false;
+    uint16_t rotated = (uint16_t)(((next >> 3u) | (next << 13u)) ^ 0x0800u);
+    CaptiveComponentTarget result = {.slot = slot};
+    captive_combat_component_prepare(rotated & 0xff00u, strength, rotated & 15u,
+        condition, name_first, factor, protection, droid_factor,
+        &result.bp, &result.cx, &result.dx);
+    for (unsigned i = 0u; i < 16u; ++i) scratch[i] = staged[i];
+    *random = next;
+    *target = result;
+    return true;
 }
 
 /* CAPPO 93F4/93FC multiplies the two encoded bytes and shifts the

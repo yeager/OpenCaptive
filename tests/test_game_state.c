@@ -2124,6 +2124,21 @@ static void test_combat_gold_reward_saturates(void) {
 }
 
 static void test_captive_combat_scaled_damage(void) {
+    uint8_t raw_slots[CAPTIVE_COMBAT_SLOT_COUNT][4] = {{0}};
+    uint8_t scales[64] = {0}, scratch[16] = {0}, target_steps[10] = {0};
+    uint16_t random = 123u;
+    CaptiveComponentTarget target;
+    assert(!captive_combat_component_target(raw_slots, scales, target_steps, 10u,
+        'A', 4u, 100u, &random, scratch, &target));
+    assert(random == 123u && scratch[0] == 0u);
+    scales[2] = 2u;
+    for (unsigned i = 0u; i < CAPTIVE_COMBAT_SLOT_COUNT; ++i) {
+        raw_slots[i][1] = 1u;
+        raw_slots[i][3] = 10u;
+    }
+    assert(captive_combat_component_target(raw_slots, scales, target_steps, 10u,
+        'A', 4u, 100u, &random, scratch, &target));
+    assert(target.slot < CAPTIVE_COMBAT_SLOT_COUNT && random != 123u && scratch[0] == 0u);
     uint16_t bp, cx, dx;
     captive_combat_component_prepare(0x1234u, 100u, 0x9934u,
         4u, 5u, 6u, 8u, 4u, &bp, &cx, &dx);

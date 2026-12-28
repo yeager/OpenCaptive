@@ -4166,3 +4166,11 @@ The 8CD3 register preparation is now also implemented and compared with
 the BP, CX and DX inputs to 8D10, including the alternate strength branch.
 The live matching-party continuation still needs its register inputs,
 experience effects and scratch-table state connected before it can commit.
+
+The component-target helper now combines slot profiles, the A4C5 selection
+table and the 8CD3 register preparation. The verifier compares 10,000
+synthetic droids with CAPPO through the 8D10 entry, including slot identity
+and random state. It covers named droids with a nonzero third name byte.
+The helper stages its random and scratch inputs on unresolved selections.
+Experience updates, component mutation and disabled-droid effects remain
+separate from this preparation.

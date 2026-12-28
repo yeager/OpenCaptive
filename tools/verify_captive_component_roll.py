@@ -28,7 +28,12 @@ def main():
             'int start(uint16_t*r,uint8_t*s){return captive_combat_component_start(r,s);}'
             'void prep(uint16_t a,uint16_t c,uint16_t d,uint8_t s,uint8_t t,'
             'uint8_t f,uint8_t p,uint8_t g,uint16_t*b,uint16_t*x,uint16_t*y)'
-            '{captive_combat_component_prepare(a,c,d,s,t,f,p,g,b,x,y);}')
+            '{captive_combat_component_prepare(a,c,d,s,t,f,p,g,b,x,y);}'
+            'int profile(uint8_t*r,uint8_t*s,uint8_t*c,uint8_t*f,uint8_t*p)'
+            '{return captive_combat_slot_profile(r,s,c,f,p);}'
+            'int target(uint8_t (*r)[4],uint8_t*s,uint8_t*t,uint8_t n,uint8_t f,'
+            'uint16_t w,uint16_t*z,uint8_t*b,CaptiveComponentTarget*v)'
+            '{return captive_combat_component_target((const uint8_t (*)[4])r,s,t,10,n,f,w,z,b,v);}')
         subprocess.run(["cc", "-shared", "-fPIC", "-I", str(root / "include"),
                         str(source), "-o", str(library)], check=True)
         native = ctypes.CDLL(str(library)).roll
@@ -38,6 +43,15 @@ def main():
         prep = ctypes.CDLL(str(library)).prep
         prep.argtypes = [ctypes.c_uint16] * 3 + [ctypes.c_uint8] * 5 + [
             ctypes.POINTER(ctypes.c_uint16)] * 3
+        profile = ctypes.CDLL(str(library)).profile
+        profile.argtypes = [ctypes.POINTER(ctypes.c_uint8)] * 5
+        class Target(ctypes.Structure):
+            _fields_ = [("slot", ctypes.c_uint8), ("bp", ctypes.c_uint16),
+                        ("cx", ctypes.c_uint16), ("dx", ctypes.c_uint16)]
+        target = ctypes.CDLL(str(library)).target
+        target.argtypes = [ctypes.c_void_p] * 3 + [ctypes.c_uint8] * 2 + [
+            ctypes.c_uint16, ctypes.POINTER(ctypes.c_uint16), ctypes.c_void_p,
+            ctypes.POINTER(Target)]
         cpu = Uc(UC_ARCH_X86, UC_MODE_16)
         cpu.mem_map(0, 0x100000)
         cpu.mem_write(0x10000, image)
@@ -68,6 +82,87 @@ def main():
             assert bool(accepted) == (stops[0] == 0x18d5c), (bp, cx, dx)
             assert seed == actual_seed and (not accepted or damage.value == actual), (
                 bp, cx, dx, seed, damage.value, actual)
+        # 5D46 builds the slot profile later read by 8CD3.
+        cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+        cpu.mem_map(0, 0x100000)
+        cpu.mem_write(0, image)
+        base = 0xe3f0
+        scales = (ctypes.c_uint8 * 64).from_buffer_copy(image[base + 0x9ba8:base + 0x9be8])
+        for reg, value in ((UC_X86_REG_DS, 0xe3f), (UC_X86_REG_SS, 0x7000)):
+            cpu.reg_write(reg, value)
+        for _ in range(10000):
+            raw = bytes((0, rng.randrange(1, 25), rng.randrange(256), rng.randrange(256)))
+            cpu.mem_write(base + 0xb000, raw + bytes(0x54))
+            cpu.mem_write(base + 0xc000, bytes(0x110))
+            cpu.mem_write(0x7fffc, b"\x00\x01")
+            for reg, value in ((UC_X86_REG_SI, 0xb000), (UC_X86_REG_DI, 0xc000),
+                               (UC_X86_REG_SP, 0xfffc)):
+                cpu.reg_write(reg, value)
+            cpu.emu_start(0x5d46, 0x100, count=500)
+            assert cpu.reg_read(UC_X86_REG_IP) == 0x100
+            c, f, p = (ctypes.c_uint8() for _ in range(3))
+            native_raw = (ctypes.c_uint8 * 4).from_buffer_copy(raw)
+            assert profile(native_raw, scales, ctypes.byref(c), ctypes.byref(f), ctypes.byref(p))
+            actual = tuple(cpu.mem_read(base + 0xb000 + offset, 1)[0]
+                           for offset in (0x2b, 0x52, 0x53))
+            assert (c.value, f.value, p.value) == actual, (
+                raw, (c.value, f.value, p.value), actual)
+        # 8C85 through 8D0F selects a slot and prepares the roll registers.
+        cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+        cpu.mem_map(0, 0x100000)
+        cpu.mem_write(0, image)
+        for reg, value in ((UC_X86_REG_DS, 0xe3f), (UC_X86_REG_SS, 0x7000)):
+            cpu.reg_write(reg, value)
+        steps = (ctypes.c_uint8 * 10).from_buffer_copy(image[base+0x9c48:base+0x9c52])
+        stops = []
+        def target_stop(uc, *_):
+            stops.append(True)
+            uc.emu_stop()
+        cpu.hook_add(UC_HOOK_CODE, target_stop, begin=0x8d10, end=0x8d10)
+        for _ in range(10000):
+            raw = [(0, rng.randrange(25),
+                    rng.randrange(256), rng.randrange(256)) for _ in range(10)]
+            name, factor, strength, seed = (rng.randrange(65, 91), rng.randrange(3, 16),
+                                             rng.randrange(65536), rng.randrange(65536))
+            scratch_bytes = bytes(rng.randrange(10) for _ in range(16))
+            scratch = (ctypes.c_uint8 * 16).from_buffer_copy(scratch_bytes)
+            slots = ((ctypes.c_uint8 * 4) * 10)(*((ctypes.c_uint8 * 4)(*r) for r in raw))
+            state, result = ctypes.c_uint16(seed), Target()
+            accepted = target(slots, scales, steps, name, factor, strength,
+                              ctypes.byref(state), scratch, ctypes.byref(result))
+            droid = 0x8dc7
+            cpu.mem_write(base+droid, bytes(0x110))
+            cpu.mem_write(base+droid, bytes([name, 65, 65]))
+            cpu.mem_write(base+droid+0x0a, bytes([factor]))
+            cpu.mem_write(base+droid+0x32, b"\x02\x00")
+            for i, record in enumerate(raw):
+                if record[1]:
+                    cpu.mem_write(base+droid+0x96+4*i, bytes(record))
+            for i, record in enumerate(raw):
+                if record[1]:
+                    cpu.mem_write(0x7fffc, b"\x00\x01")
+                    for reg, value in ((UC_X86_REG_SI, droid+0x96+4*i),
+                                       (UC_X86_REG_DI, droid), (UC_X86_REG_SP, 0xfffc)):
+                        cpu.reg_write(reg, value)
+                    cpu.emu_start(0x5d46, 0x100, count=500)
+            cpu.mem_write(base+0xa4c5, scratch_bytes)
+            cpu.mem_write(base+0x92f8, seed.to_bytes(2, "little"))
+            cpu.mem_write(base+0x8d77, b"\0\0")
+            cpu.mem_write(0x7fffc, b"\x00\x01")
+            for reg, value in ((UC_X86_REG_DI, droid), (UC_X86_REG_AX, 0),
+                               (UC_X86_REG_CX, strength), (UC_X86_REG_SP, 0xfffc)):
+                cpu.reg_write(reg, value)
+            stops.clear()
+            cpu.emu_start(0x8c3d, 0x100, count=2000)
+            assert bool(accepted) == bool(stops), (raw, accepted, stops, cpu.reg_read(UC_X86_REG_IP))
+            if accepted:
+                actual = tuple(cpu.reg_read(reg) for reg in
+                               (UC_X86_REG_BP, UC_X86_REG_CX, UC_X86_REG_DX))
+                assert (result.bp, result.cx, result.dx) == actual, (
+                    raw, (result.bp, result.cx, result.dx), actual)
+                assert cpu.reg_read(UC_X86_REG_SI) == droid + 0x96 + 4*result.slot
+                assert state.value == int.from_bytes(cpu.mem_read(base+0x92f8, 2), "little")
+                assert bytes(scratch) == bytes(cpu.mem_read(base+0xa4c5, 16))
         # 8CD3 prepares BP, CX and DX after the experience update.
         cpu = Uc(UC_ARCH_X86, UC_MODE_16)
         cpu.mem_map(0, 0x100000)
@@ -124,7 +219,7 @@ def main():
                 seed, state.value, actual_seed, slot, cpu.reg_read(UC_X86_REG_BX), raw.hex(),
                 bytes(cpu.mem_read(base + 0xa4c5, 24)).hex())
             assert bytes(scratch) == bytes(cpu.mem_read(base + 0xa4c5, 24))
-    print("CAPPO component damage rolls and starting slots verified: 20000 cases")
+    print("CAPPO component profiles, targets, preparation and rolls verified: 50000 cases")
 
 
 if __name__ == "__main__":
