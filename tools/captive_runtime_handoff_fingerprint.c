@@ -4,8 +4,52 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdint.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--group-pass") == 0) {
+        uint32_t size;
+        if (fread(&size, sizeof(size), 1u, stdin) != 1u || size > 2u * 1024u * 1024u) return 2;
+        uint8_t *module = malloc(size);
+        if (!module || fread(module, 1u, size, stdin) != size) { free(module); return 2; }
+        unsigned depth, high, sr, er, n;
+        while (scanf("%u %u %u %u %u", &depth, &high, &sr, &er, &n) == 5) {
+            if (!n || n > 3u || depth > 15u || high > 255u || sr > 65535u || er > 65535u)
+                { free(module); return 2; }
+            uint8_t groups[36] = {20u, 12u, (uint8_t)(8u + 8u*n), 0u, 0u, 2u};
+            for (unsigned i = 0u; i < n; ++i) {
+                unsigned state, selector, hp, resistance;
+                if (scanf("%u %u %u %u", &state, &selector, &hp, &resistance) != 4 ||
+                    state > 255u || selector > 255u || hp > 65535u || resistance > 255u)
+                    { free(module); return 2; }
+                uint8_t *p = groups + 8u + 8u*i;
+                p[0] = (uint8_t)state; p[1] = (uint8_t)selector;
+                p[2] = (uint8_t)hp; p[3] = (uint8_t)(hp >> 8u); p[4] = (uint8_t)resistance;
+            }
+            memcpy(groups + 8u + 8u*n, "\x82\x88\x81\x88", 4u);
+            uint8_t map[2048] = {0}, dispatch = 0u;
+            map[12u*64u+20u] = 0x22u;
+            CaptiveCappoPlacementSlots slots;
+            if (!captive_cappo_placement_reset(&slots, 0u)) { free(module); return 2; }
+            memcpy(slots.slots, (uint8_t[]){20u,12u,0x30u,0u,0u,0u,1u,0u}, 8u);
+            CaptivePassageRecord bank[4];
+            for (unsigned i = 0; i < 4u; ++i) bank[i] = (CaptivePassageRecord){UINT16_MAX,255u,255u,0u};
+            CaptiveGroupFeedback feedback = {0};
+            CaptivePlacementParty party = {0x0101u, 0u, {0,1,2,3}, 0u};
+            uint16_t selector = (uint16_t)sr, effect = (uint16_t)er;
+            CaptivePlacementPassages p = {bank, (uint16_t)depth, (uint8_t)high,
+                groups, 12u + 8u*n, &dispatch, &selector, &effect, &feedback};
+            bool ok = captive_cappo_placement_expire_pass_with_passages(&slots, 0u, NULL,
+                module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &p);
+            printf("%u %u %u %u %u %u ", ok, dispatch, selector, effect, feedback.head, feedback.count);
+            for (unsigned i = 0; i < feedback.count; ++i)
+                printf("%u %u ", feedback.entries[i].ordinal, feedback.entries[i].damage);
+            for (unsigned i = 0; i < 8u + 8u*n; ++i) printf("%02x", groups[i]);
+            putchar('\n');
+        }
+        free(module);
+        return ferror(stdin) ? 2 : 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--group-hit") == 0) {
         unsigned state, health, random, accumulated, resistance, strength;
         while (scanf("%u %u %u %u %u %u", &state, &health, &random,

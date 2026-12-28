@@ -131,6 +131,8 @@ int main(void) {
         occupied[5] = 2u;
         dispatch = 0u;
         uint16_t selector_rng = 0u, effect_rng = 0x8000u;
+        CaptiveGroupFeedback feedback = {0};
+        passages.feedback = &feedback;
         passages.selector_random = &selector_rng;
         passages.effect_random = &effect_rng;
         module[data + 0x301u] = 7u;
@@ -142,6 +144,31 @@ int main(void) {
             module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
         assert(selector_rng == 0x29u && effect_rng == 0x29u);
         assert(occupied[5] == 0x1eu && dispatch == 0x80u);
+        /* A surviving hit changes health and queues the aggregate damage. */
+        assert(captive_cappo_placement_reset(&slots, 0u));
+        memcpy(slots.slots, expiring, 8u);
+        map[12 * 64 + 20] = 0x22u;
+        occupied[5] = 2u;
+        occupied[8] = 6u;
+        occupied[10] = 0x60u; occupied[11] = 0xeau;
+        dispatch = 0u; selector_rng = 0u; effect_rng = 0x8000u;
+        assert(captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
+            module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
+        assert(occupied[8] == 7u && (occupied[10] != 0x60u || occupied[11] != 0xeau));
+        assert(feedback.count == 1u && feedback.entries[0].position == 0x0c14u &&
+               feedback.entries[0].damage > 0u);
+        CaptiveGroupFeedbackEntry damage_entry;
+        assert(captive_cappo_group_feedback_pop(&feedback, &damage_entry));
+        assert(feedback.count == 0u && feedback.head == 1u);
+        /* A lethal continuation still rolls back all staged effects. */
+        assert(captive_cappo_placement_reset(&slots, 0u));
+        memcpy(slots.slots, expiring, 8u);
+        map[12 * 64 + 20] = 0x22u;
+        occupied[5] = 2u; occupied[8] = 6u; occupied[10] = occupied[11] = 0u;
+        selector_rng = 0u; effect_rng = 0x8000u;
+        assert(!captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
+            module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
+        assert(occupied[8] == 6u && feedback.count == 0u && selector_rng == 0u && effect_rng == 0x8000u);
         /* 8A72's MUL leaves a signed DL for 93D9. In this case
          * 8AB0 skips 8D92, leaving the effect stream untouched. */
         assert(captive_cappo_placement_reset(&slots, 0u));

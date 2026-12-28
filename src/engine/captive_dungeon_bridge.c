@@ -417,7 +417,8 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
             gs->captive_runtime.schedule.size,
             &gs->captive_runtime.dispatch_state,
             &gs->captive_runtime.selector_random,
-            &gs->captive_runtime.effect_random
+            &gs->captive_runtime.effect_random,
+            &gs->captive_runtime.group_feedback
         };
         if (!captive_cappo_placement_expire_pass_with_passages(&gs->captive_runtime.slots,
                 gs->captive_runtime.placement_gate, &offset, module, module_size,
@@ -438,6 +439,18 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
         if (!captive_dungeon_runtime_begin(&gs->captive_runtime)) {
             gs->captive_runtime = original;
             return CAPTIVE_BRIDGE_INVALID;
+        }
+        /* Placement damage changes the schedule before the group scan.
+         * Reflect it in already materialized actors without healing them. */
+        if (actors) for (int i = 0; i < staged.num_creatures && i < MAX_CREATURES; ++i) {
+            Creature *actor = &staged.creatures[i];
+            uint8_t species;
+            uint16_t hp;
+            if (actor->active && actor->captive_group_offset &&
+                captive_dungeon_schedule_instance_stats(&gs->captive_runtime.schedule,
+                    actor->captive_group_offset, actor->captive_group_instance, &species, &hp) &&
+                species == (unsigned)actor->type && hp > 0u && hp < actor->hp)
+                actor->hp = (int16_t)hp;
         }
     }
     CaptiveDungeonBridgeResult result;

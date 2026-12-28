@@ -23,6 +23,17 @@ typedef struct {
 CaptiveGroupHitResult captive_cappo_group_hit(CaptiveGroupHitState *state,
     uint8_t resistance, uint16_t strength);
 
+/* CAPPO's eight-entry damage display queue. */
+/* CAPPO stores the matching-instance ordinal and damage. Position is retained
+ * additionally for the native viewport projection. */
+typedef struct { uint16_t position, damage, ordinal; } CaptiveGroupFeedbackEntry;
+typedef struct {
+    uint16_t head, count;
+    CaptiveGroupFeedbackEntry entries[8];
+} CaptiveGroupFeedback;
+bool captive_cappo_group_feedback_pop(CaptiveGroupFeedback *queue,
+                                     CaptiveGroupFeedbackEntry *entry);
+
 /* Resolve the slot permutation from CS:5626 and the matching party records
  * from CS:93D9. slot_order is the four-byte DS:8DBD permutation. The mask
  * indexes the four runtime records in their iteration order. Inactive bits
@@ -190,6 +201,7 @@ typedef struct {
     uint8_t *dispatch_state; /* Live 5D13; required for a group-header effect. */
     uint16_t *selector_random; /* Live 8D8B. */
     uint16_t *effect_random;   /* Live 5E91. */
+    CaptiveGroupFeedback *feedback; /* Live 8DAD/8DAF and 8D8D. */
 } CaptivePlacementPassages;
 /* As above, with the live passage table and 9887 inputs. Passage changes
  * commit with the rest of the pass, or all changes are discarded. */

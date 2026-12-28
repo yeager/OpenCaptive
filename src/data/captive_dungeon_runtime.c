@@ -33,6 +33,10 @@ static uint16_t module_word(const uint8_t *module, size_t offset) {
     return (uint16_t)(p[0] | ((uint16_t)p[1] << 8u));
 }
 
+static uint16_t runtime_word(const uint8_t *p) {
+    return (uint16_t)(p[0] | ((unsigned)p[1] << 8u));
+}
+
 bool captive_dungeon_runtime_cold_start(CaptiveDungeonRuntime *r,
     const CaptiveGmWork *generated, const uint8_t *module, size_t size) {
     if (!r || !module || size < 0x0E3Fu * 16u + 0x9310u) return false;
@@ -49,6 +53,15 @@ bool captive_dungeon_runtime_cold_start(CaptiveDungeonRuntime *r,
     r->special_counter = module_word(module, 0x92f4u);
     r->combat_random = module_word(module, 0x92f8u);
     r->effect_random = module_word(module, 0x5e91u);
+    r->group_feedback.head = module_word(module, 0x8dadu);
+    r->group_feedback.count = module_word(module, 0x8dafu);
+    if (r->group_feedback.count > 8u) return false;
+    for (unsigned i = 0u; i < 8u; ++i) {
+        r->group_feedback.entries[i].position = module_word(module, 0x8d8du + 4u * i);
+        r->group_feedback.entries[i].damage = module_word(module, 0x8d8fu + 4u * i);
+        r->group_feedback.entries[i].ordinal = r->group_feedback.entries[i].position;
+        r->group_feedback.entries[i].position = UINT16_MAX;
+    }
     r->return_context = module_word(module, 0x8d75u);
     r->return_result = module_word(module, 0x92f6u);
     r->route_aux = module_word(module, 0x92e2u);
@@ -69,6 +82,7 @@ bool captive_dungeon_runtime_enter_level(CaptiveDungeonRuntime *r,
     next.special_counter = r->special_counter;
     next.combat_random = r->combat_random;
     next.effect_random = r->effect_random;
+    next.group_feedback = r->group_feedback;
     next.return_context = r->return_context;
     next.return_result = r->return_result;
     /* CAPPO's setup retains DS:5E95 across GM execution. */
@@ -186,13 +200,14 @@ enum { RUNTIME_OLD_HEADER = 262, RUNTIME_V3_HEADER = 265,
        RUNTIME_V4_HEADER = 271, RUNTIME_V8_HEADER = 367,
        RUNTIME_V10_HEADER = 373, RUNTIME_V11_HEADER = 501,
        RUNTIME_V13_HEADER = 502, RUNTIME_V14_HEADER = 522,
-       RUNTIME_V16_HEADER = 524, RUNTIME_HEADER = 526, RUNTIME_VERSION = 17 };
+       RUNTIME_V16_HEADER = 524, RUNTIME_V17_HEADER = 526,
+       RUNTIME_HEADER = 578, RUNTIME_VERSION = 18 };
 
 size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     uint8_t *output, size_t capacity) {
     if (!r || r->event_pending || !output || capacity < RUNTIME_HEADER ||
         (r->camera_preview && (r->return_clock.phase != 4u || r->camera_preview_direction > 3u)) ||
-        r->return_clock.phase > 4u || r->tick_fraction >= 1000u ||
+        r->return_clock.phase > 4u || r->tick_fraction >= 1000u || r->group_feedback.count > 8u ||
         r->landing_record_used > 3u || r->selected_panel > 9u ||
         (r->passage_command && r->passage_command != 0x1eu) ||
         (r->return_clock.phase && ((r->return_position & 255u) >= 64u ||
@@ -248,6 +263,17 @@ size_t captive_dungeon_runtime_encode(const CaptiveDungeonRuntime *r,
     output[523] = (uint8_t)(r->combat_random >> 8u);
     output[524] = (uint8_t)r->effect_random;
     output[525] = (uint8_t)(r->effect_random >> 8u);
+    output[526] = (uint8_t)r->group_feedback.head;
+    output[527] = (uint8_t)(r->group_feedback.head >> 8u);
+    output[528] = (uint8_t)r->group_feedback.count;
+    output[529] = 0u;
+    for (unsigned i = 0u; i < 8u; ++i) {
+        const CaptiveGroupFeedbackEntry *e = &r->group_feedback.entries[i];
+        uint8_t *p = output + 530u + 6u * i;
+        p[0] = (uint8_t)e->position; p[1] = (uint8_t)(e->position >> 8u);
+        p[2] = (uint8_t)e->damage; p[3] = (uint8_t)(e->damage >> 8u);
+        p[4] = (uint8_t)e->ordinal; p[5] = (uint8_t)(e->ordinal >> 8u);
+    }
     return RUNTIME_HEADER + schedule_size;
 }
 
@@ -256,7 +282,7 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     if (!r || !input || size < RUNTIME_OLD_HEADER ||
         (input[0] < 1u || input[0] > RUNTIME_VERSION))
         return false;
-    size_t header = input[0] >= 17u ? RUNTIME_HEADER : input[0] >= 15u ? RUNTIME_V16_HEADER : input[0] >= 14u ? RUNTIME_V14_HEADER : input[0] >= 13u ? RUNTIME_V13_HEADER : input[0] >= 11u ? RUNTIME_V11_HEADER : input[0] >= 9u ? RUNTIME_V10_HEADER :
+    size_t header = input[0] >= 18u ? RUNTIME_HEADER : input[0] >= 17u ? RUNTIME_V17_HEADER : input[0] >= 15u ? RUNTIME_V16_HEADER : input[0] >= 14u ? RUNTIME_V14_HEADER : input[0] >= 13u ? RUNTIME_V13_HEADER : input[0] >= 11u ? RUNTIME_V11_HEADER : input[0] >= 9u ? RUNTIME_V10_HEADER :
         input[0] >= 8u ? RUNTIME_V8_HEADER :
         input[0] >= 4u ? RUNTIME_V4_HEADER :
         input[0] == 3u ? RUNTIME_V3_HEADER : RUNTIME_OLD_HEADER;
@@ -268,6 +294,16 @@ bool captive_dungeon_runtime_decode(CaptiveDungeonRuntime *r,
     unsigned cursor = input[4];
     if (cursor >= 256u || (cursor & 7u)) return false;
     CaptiveDungeonRuntime candidate = {0};
+    if (input[0] >= 18u) {
+        candidate.group_feedback.head = runtime_word(input + 526u);
+        candidate.group_feedback.count = runtime_word(input + 528u);
+        if (candidate.group_feedback.count > 8u) return false;
+        for (unsigned i = 0u; i < 8u; ++i) {
+            const uint8_t *p = input + 530u + 6u * i;
+            candidate.group_feedback.entries[i] = (CaptiveGroupFeedbackEntry){
+                runtime_word(p), runtime_word(p + 2u), runtime_word(p + 4u)};
+        }
+    }
     if (input[0] >= 16u && (input[RUNTIME_V11_HEADER] & 0x10u))
         candidate.passage_command = 0x1eu;
     for (unsigned i = 0u; i < 4u; ++i) {

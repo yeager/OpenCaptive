@@ -3497,6 +3497,8 @@ static void test_dungeon_runtime_round_trip(void) {
     saved.captive_runtime.selected_panel = 9u;
     saved.captive_runtime.combat_random = 0x7261u;
     saved.captive_runtime.effect_random = 0x9137u;
+    saved.captive_runtime.group_feedback = (CaptiveGroupFeedback){.head = 3u, .count = 1u,
+        .entries = {[3] = {0x0a0bu, 37u, 2u}}};
     saved.captive_runtime.return_clock = (CaptiveNavigationReturnClock){2u, 9u};
     saved.captive_runtime.return_position = 0x0a0bu;
     /* A live CAPPO selector can change while the imported actor retains
@@ -3526,11 +3528,24 @@ static void test_dungeon_runtime_round_trip(void) {
     size_t marker_bytes = MAP_WIDTH * MAP_HEIGHT / 8u;
     size_t magic = (size_t)length - binding_bytes - marker_bytes -
                    CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES - 6u;
-    assert(memcmp(bytes + magic, "CDRC", 4u) == 0);
+    assert(memcmp(bytes + magic, "CDRD", 4u) == 0);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_runtime.selected_panel == 9u);
     assert(loaded.captive_runtime.combat_random == 0x7261u);
     assert(loaded.captive_runtime.effect_random == 0x9137u);
+    assert(loaded.captive_runtime.group_feedback.count == 1u &&
+           loaded.captive_runtime.group_feedback.entries[3].position == 0x0a0bu &&
+           loaded.captive_runtime.group_feedback.entries[3].damage == 37u &&
+           loaded.captive_runtime.group_feedback.entries[3].ordinal == 2u);
+    /* Construct the previous CDRC trailer without the feedback queue. */
+    memmove(bytes + magic + 6u + 526u, bytes + magic + 6u + 578u,
+            (size_t)length - (magic + 6u + 578u));
+    length -= 52;
+    bytes[magic + 3u] = 'C';
+    bytes[magic + 6u] = 17u;
+    size_t previous_size = (bytes[magic + 4u] | ((size_t)bytes[magic + 5u] << 8u)) - 52u;
+    bytes[magic + 4u] = (unsigned char)previous_size;
+    bytes[magic + 5u] = (unsigned char)(previous_size >> 8u);
     /* Remove the placement stream to construct a CDRB fixture. */
     memmove(bytes + magic + 6u + 524u, bytes + magic + 6u + 526u,
             (size_t)length - (magic + 6u + 526u));
@@ -3545,7 +3560,7 @@ static void test_dungeon_runtime_round_trip(void) {
            fclose(legacy) == 0);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_runtime.combat_random == 0x7261u &&
-           loaded.captive_runtime.effect_random == 0u);
+           loaded.captive_runtime.effect_random == 0u && !loaded.captive_runtime.group_feedback.count);
     /* Remove the combat stream to construct a CDRA fixture. */
     memmove(bytes + magic + 6u + 522u, bytes + magic + 6u + 524u,
             (size_t)length - (magic + 6u + 524u));

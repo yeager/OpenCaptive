@@ -40,6 +40,8 @@ bool viewport_front_door_at(const GameState *gs, int canvas_x, int canvas_y);
 bool viewport_front_shop_at(const GameState *gs, int canvas_x, int canvas_y);
 /* Hit region of the cell directly ahead, in original canvas coordinates. */
 bool viewport_front_cell_at(int canvas_x, int canvas_y);
+/* Project a visible dungeon cell into original canvas coordinates. */
+bool viewport_cell_feedback_position(const GameState *gs, uint16_t position, int *x, int *y);
 /* Hit-test a control on a wall adjacent to the party. The returned cell
  * owns the ornament and face is its absolute map direction. */
 bool viewport_wall_control_at(const GameState *gs, int canvas_x, int canvas_y,

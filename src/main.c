@@ -29855,6 +29855,35 @@ int main(int argc, char *argv[]) {
                                             hint, 0xFFFFFF44u);
         }
 
+        /* Display one queued CAPPO group-damage number at a time. The queue
+         * remains in the dungeon snapshot until the display consumes it. */
+        {
+            static uint64_t feedback_until;
+            if (gs.game_type == GAME_CAPTIVE && gs.captive_runtime_active &&
+                gs.mode == STATE_GAME && !gs.map_overlay && !captive_live_session_active &&
+                !runtime_popup.open && gs.captive_runtime.group_feedback.count) {
+                CaptiveGroupFeedback *q = &gs.captive_runtime.group_feedback;
+                uint64_t now = SDL_GetTicks();
+                if (!feedback_until) feedback_until = now + 250u;
+                if (now >= feedback_until) {
+                    CaptiveGroupFeedbackEntry consumed;
+                    (void)captive_cappo_group_feedback_pop(q, &consumed);
+                    feedback_until = 0u;
+                } else {
+                    const CaptiveGroupFeedbackEntry *entry = &q->entries[q->head & 7u];
+                    int x, y;
+                    if (viewport_cell_feedback_position(&gs, entry->position, &x, &y)) {
+                        char number[8];
+                        snprintf(number, sizeof(number), "%u", (unsigned)entry->damage);
+                        x = x * frame_width / CAPTIVE_ORIGINAL_WIDTH;
+                        y = y * frame_height / CAPTIVE_ORIGINAL_HEIGHT;
+                        draw_simple_text(framebuffer, frame_width, frame_height,
+                            x - (int)strlen(number) * 3, y, number, 0xFFFFFF44u, 1);
+                    }
+                }
+            } else feedback_until = 0u;
+        }
+
         if (gs.game_type == GAME_CAPTIVE && !captive_live_session_active &&
             (gs.mode == STATE_GAME || gs.mode == STATE_HOLAMAP ||
              gs.mode == STATE_SPACE_FLIGHT || gs.mode == STATE_ORBIT ||

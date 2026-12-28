@@ -7,7 +7,7 @@
 #include "captive_navigation.h"
 #include "captive_landing_event.h"
 
-#define CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES (526u + 16u + CAPTIVE_DUNGEON_RECORD_CAPACITY)
+#define CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES (578u + 16u + CAPTIVE_DUNGEON_RECORD_CAPACITY)
 
 /* Mutable CAPPO group state. Clock and slot initialization must come from
  * the caller's handoff. The placement ring is retained across scans. */
@@ -21,6 +21,7 @@ typedef struct {
     CaptivePassageRecord passages[4];
     uint16_t selector_random;
     uint16_t effect_random; /* CAPPO 5E91, used by placement group effects. */
+    CaptiveGroupFeedback group_feedback;
     uint16_t combat_random; /* Native combat compatibility stream, saved with the dungeon. */
     uint16_t special_counter;
     uint16_t return_context; /* CAPPO 8D75 */

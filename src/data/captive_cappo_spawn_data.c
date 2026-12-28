@@ -24,6 +24,23 @@ CaptiveGroupHitResult captive_cappo_group_hit(CaptiveGroupHitState *s,
     return CAPTIVE_GROUP_HIT;
 }
 
+bool captive_cappo_group_feedback_pop(CaptiveGroupFeedback *q, CaptiveGroupFeedbackEntry *entry) {
+    if (!q || !entry || !q->count || q->count > 8u) return false;
+    *entry = q->entries[q->head & 7u];
+    ++q->head;
+    --q->count;
+    return true;
+}
+
+static void group_feedback_push(CaptiveGroupFeedback *q, uint16_t position, uint32_t damage,
+                                uint16_t ordinal) {
+    if (!q || !damage || q->count >= 8u) return;
+    unsigned slot = (q->head + q->count) & 7u;
+    q->entries[slot] = (CaptiveGroupFeedbackEntry){position,
+        (uint16_t)(damage >> 16u ? UINT16_MAX : damage), ordinal};
+    ++q->count;
+}
+
 bool captive_cappo_party_selection(const uint8_t *module, size_t size,
     uint16_t direction, const uint8_t slot_order[4], uint8_t selector,
     uint8_t inactive_mask, uint8_t slots[4], uint8_t *match_mask) {
@@ -536,9 +553,9 @@ static bool placement_matched_party_effect(CaptiveCappoPlacementSlots *slots, si
     return true;
 }
 
-/* Resolve 8A37 only when every selected instance takes 8D1A's
- * no-damage return. A hit can enter the external 8E21 continuation. */
-static bool placement_group_no_hit(const uint8_t *module, size_t size,
+/* Resolve ordinary 8D92 hits. The external 8E21 death continuation and
+ * special-mode hits remain deferred. The caller stages the complete pass. */
+static bool placement_group_apply(const uint8_t *module, size_t size,
     const CaptivePlacementPassages *p, size_t header, unsigned length, uint8_t selector) {
     const size_t data = 0x0e3fu * 16u;
     if (!p->dispatch_state) return false;
@@ -565,11 +582,9 @@ static bool placement_group_no_hit(const uint8_t *module, size_t size,
     if (matches) {
         /* 9306 is cleared by the ordinary placement continuation. The
          * special 5354 and 92AD paths can force damage and remain deferred. */
-        if (!p->selector_random || !p->effect_random || matches >= 256u ||
+        if (!p->selector_random || !p->effect_random || !p->feedback || matches >= 256u ||
             (selector & 15u) == 1u || module[data + 0x9306u] ||
-            module[data + 0x9307u] || module[data + 0x92adu] ||
-            module[data + 0x9c76u] || module[data + 0x9c77u] ||
-            module[data + 0x9c8au] || module[data + 0x9c8bu]) return false;
+            module[data + 0x9307u] || module[data + 0x92adu]) return false;
         uint16_t selector_rng = *p->selector_random, effect_rng = *p->effect_random;
         uint32_t accumulated = 0u;
         unsigned depth = p->depth > 15u ? 15u : p->depth;
@@ -585,22 +600,30 @@ static bool placement_group_no_hit(const uint8_t *module, size_t size,
             if (!selected[i]) continue;
             dx = (uint16_t)((dx & 0xff00u) | ((dx + 1u) & 255u));
             if (dx & 0x80u) continue;
-            const uint8_t *instance = p->groups + header + 8u + 8u * i;
+            uint8_t *instance = p->groups + header + 8u + 8u * i;
             CaptiveGroupHitState hit = {
                 .state = instance[0],
                 .health = (uint16_t)(instance[2] | ((unsigned)instance[3] << 8u)),
                 .random = effect_rng, .accumulated = accumulated
             };
-            /* A hit still requires the feedback queue or death continuation.
-             * Keep the whole placement pass atomic until those are handled. */
-            if (captive_cappo_group_hit(&hit, instance[4], (uint16_t)strength) !=
-                CAPTIVE_GROUP_MISS) return false;
+            CaptiveGroupHitResult result = captive_cappo_group_hit(&hit, instance[4], (uint16_t)strength);
+            /* Zero health has distinct CAPPO semantics and cannot yet be
+             * represented by the native retirement flag. */
+            if (result == CAPTIVE_GROUP_DEATH || (result == CAPTIVE_GROUP_HIT && !hit.health))
+                return false;
+            if (result == CAPTIVE_GROUP_HIT) {
+                instance[0] = hit.state;
+                instance[2] = (uint8_t)hit.health;
+                instance[3] = (uint8_t)(hit.health >> 8u);
+            }
             effect_rng = hit.random;
             accumulated = hit.accumulated;
-            dx = (uint16_t)(strength >> 3u);
+            dx = result == CAPTIVE_GROUP_HIT ? 0u : (uint16_t)(strength >> 3u);
         }
         *p->selector_random = selector_rng;
         *p->effect_random = effect_rng;
+        group_feedback_push(p->feedback, (uint16_t)(p->groups[header] |
+            ((unsigned)p->groups[header + 1u] << 8u)), accumulated, (uint16_t)(matches - 1u));
     }
     p->groups[header + 5u] = flags;
     *p->dispatch_state |= 0x80u;
@@ -624,7 +647,7 @@ static bool placement_group_lookup(const uint8_t *module, size_t size,
                 return false;
             if (*header == SIZE_MAX) return true;
             const uint8_t *g = p->groups + *header;
-            return placement_group_no_hit(module, size, p, *header,
+            return placement_group_apply(module, size, p, *header,
                                           g[2] | ((unsigned)g[3] << 8u), selector);
         }
         if (length < 16u || (length & 7u) ||
@@ -681,11 +704,13 @@ static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t
     uint8_t dispatch = passages->dispatch_state ? *passages->dispatch_state : 0u;
     uint16_t selector_rng = passages->selector_random ? *passages->selector_random : 0u;
     uint16_t effect_rng = passages->effect_random ? *passages->effect_random : 0u;
+    CaptiveGroupFeedback feedback = passages->feedback ? *passages->feedback : (CaptiveGroupFeedback){0};
     CaptivePlacementPassages staged = *passages;
     staged.groups = groups;
     staged.dispatch_state = passages->dispatch_state ? &dispatch : NULL;
     staged.selector_random = passages->selector_random ? &selector_rng : NULL;
     staged.effect_random = passages->effect_random ? &effect_rng : NULL;
+    staged.feedback = passages->feedback ? &feedback : NULL;
     const CaptivePlacementPassages *destination = passages;
     passages = &staged;
     uint16_t position = (uint16_t)(((unsigned)record[1] << 8u) | record[0]);
@@ -727,6 +752,7 @@ static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t
     if (destination->dispatch_state) *destination->dispatch_state = dispatch;
     if (destination->selector_random) *destination->selector_random = selector_rng;
     if (destination->effect_random) *destination->effect_random = effect_rng;
+    if (destination->feedback) *destination->feedback = feedback;
     return true;
 }
 
@@ -783,6 +809,7 @@ bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlot
     uint8_t *destination_groups = NULL, *destination_dispatch = NULL;
     uint16_t staged_selector = 0u, staged_effect = 0u;
     uint16_t *destination_selector = NULL, *destination_effect = NULL;
+    CaptiveGroupFeedback staged_feedback = {0}, *destination_feedback = NULL;
     CaptivePassageRecord *destination_passages = passages ? passages->records : NULL;
     if (passages && passages->records) {
         memcpy(staged_passages, passages->records, sizeof(staged_passages));
@@ -794,6 +821,9 @@ bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlot
         if (destination_effect) staged_effect = *destination_effect;
         passage_context.selector_random = destination_selector ? &staged_selector : NULL;
         passage_context.effect_random = destination_effect ? &staged_effect : NULL;
+        destination_feedback = passages->feedback;
+        if (destination_feedback) staged_feedback = *destination_feedback;
+        passage_context.feedback = destination_feedback ? &staged_feedback : NULL;
         if (passages->groups && passages->dispatch_state &&
             passages->groups_size <= sizeof(staged_groups)) {
             destination_groups = passages->groups;
@@ -866,6 +896,7 @@ bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlot
     }
     if (destination_selector) *destination_selector = staged_selector;
     if (destination_effect) *destination_effect = staged_effect;
+    if (destination_feedback) *destination_feedback = staged_feedback;
     memcpy(map, staged_map, sizeof(staged_map));
     if (records) *records = staged_records;
     return true;

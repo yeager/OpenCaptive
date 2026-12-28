@@ -602,11 +602,21 @@ static void test_level_initialization(void) {
     runtime.passages[2] = (CaptivePassageRecord){0x1234u, 2u, 7u, 1u};
     runtime.combat_random = 0x7261u;
     runtime.effect_random = 0x9137u;
+    runtime.group_feedback = (CaptiveGroupFeedback){.head = 65535u, .count = 2u,
+        .entries = {{0x1234u, 42u}, {0x0102u, 65535u}}};
     size_t snapshot_size = captive_dungeon_runtime_encode(&runtime, snapshot, sizeof(snapshot));
     CaptiveDungeonRuntime restored;
     assert(snapshot_size && captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     assert(restored.combat_random == 0x7261u);
     assert(restored.effect_random == 0x9137u);
+    assert(!memcmp(&restored.group_feedback, &runtime.group_feedback, sizeof(runtime.group_feedback)));
+    CaptiveGroupFeedback queue = restored.group_feedback;
+    CaptiveGroupFeedbackEntry entry;
+    assert(captive_cappo_group_feedback_pop(&queue, &entry) && entry.position == 0u);
+    assert(queue.head == 0u && queue.count == 1u);
+    snapshot[528] = 9u;
+    assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
+    snapshot[528] = 2u;
     assert(restored.party_marker_underlay && restored.slots.cursor == 24u);
     assert(!memcmp(restored.links, runtime.links, sizeof(runtime.links)));
     assert(restored.return_clock.phase == 2u && restored.return_clock.countdown == 9u &&
@@ -635,6 +645,11 @@ static void test_level_initialization(void) {
     assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     snapshot[265] = 4u;
     snapshot[266] = 0u;
+    memmove(snapshot + 526u, snapshot + 578u, snapshot_size - 578u);
+    snapshot_size -= 52u;
+    snapshot[0] = 17u;
+    assert(captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
+    assert(restored.group_feedback.count == 0u);
     memmove(snapshot + 524u, snapshot + 526u, snapshot_size - 526u);
     snapshot_size -= 2u;
     snapshot[0] = 16u;

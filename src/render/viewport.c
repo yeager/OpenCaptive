@@ -1288,6 +1288,32 @@ static bool foreground_sprite_covers(const ForegroundSprite *sprites, int count,
     return false;
 }
 
+bool viewport_cell_feedback_position(const GameState *gs, uint16_t position, int *x, int *y) {
+    if (!gs || !x || !y || gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST) return false;
+    static const int fx[] = {0, 1, 0, -1}, fy[] = {-1, 0, 1, 0};
+    static const int lx[] = {1, 0, -1, 0}, ly[] = {0, 1, 0, -1};
+    int dx = (position & 255u) - gs->party_x, dy = (position >> 8u) - gs->party_y;
+    int forward = dx * fx[gs->party_dir] + dy * fy[gs->party_dir];
+    int lateral = dx * lx[gs->party_dir] + dy * ly[gs->party_dir];
+    if (forward < 0 || forward > 4 || lateral < -2 || lateral > 2) return false;
+    CaptiveViewWindow view;
+    captive_view_window_build(gs, &view);
+    for (int i = 0; i < CAPTIVE_VISIBLE_CELL_COUNT; ++i) {
+        if (captive_visible_cell_positions[i].forward != forward ||
+            captive_visible_cell_positions[i].lateral != lateral || view.hidden[i]) continue;
+        CellType type = view.visible[i].type;
+        if (type == CELL_WALL || type == CELL_DOOR || type == CELL_DOOR_LOCKED || captive_iris_is_locked(type))
+            return false;
+        const RangeParams *rp = &range_params[forward];
+        int columns = forward >= 3 ? 5 : 3;
+        int width = (rp->right_x - rp->left_x + 1) / columns;
+        *x = CAPTIVE_VIEWPORT_X + rp->left_x + (lateral + columns / 2) * width + width / 2;
+        *y = CAPTIVE_VIEWPORT_Y + rp->top_y + rp->wall_height / 2;
+        return true;
+    }
+    return false;
+}
+
 void viewport_render_creatures_at(const GameState *gs, const CreatureList *cl,
                              const TextureAtlas *atlas, uint32_t *framebuffer,
                              int fb_width, int fb_height, int camera_x, int camera_y,
