@@ -17,6 +17,17 @@
 #include <stdlib.h>
 #include <string.h>
 
+static bool current_save_layout(uint32_t version) {
+    return version == SAVE_VERSION || version == SAVE_VERSION_EXTENDED_ACTORS ||
+           version == SAVE_VERSION_COMPONENTS ||
+           version == SAVE_VERSION_COMPONENTS_EXTENDED;
+}
+
+static bool extended_save_layout(uint32_t version) {
+    return version == SAVE_VERSION_EXTENDED_ACTORS ||
+           version == SAVE_VERSION_COMPONENTS_EXTENDED;
+}
+
 #define SAVE_VERSION_IRIS_INDEX 17
 #define SAVE_INTEGRITY_MAGIC 0x31435243u /* "CRC1" */
 #define SAVE_INTEGRITY_SIZE 8L
@@ -1054,7 +1065,7 @@ static bool read_header(FILE *f, SaveHeader *hdr) {
     if (!read_u32_le(f, &first[0]) || !read_u32_le(f, &first[1])) return false;
     hdr->magic = first[0];
     hdr->version = first[1];
-    if (hdr->version == SAVE_VERSION || hdr->version == SAVE_VERSION_EXTENDED_ACTORS ||
+    if (current_save_layout(hdr->version) ||
         hdr->version == SAVE_VERSION_IRIS_INDEX ||
         hdr->version == SAVE_VERSION_IRIS_MASK ||
         hdr->version == SAVE_VERSION_NAVIGATION ||
@@ -1183,6 +1194,22 @@ static bool read_droid_v8(FILE *f, Droid *d) {
     if (!read_droid_v7(f, d) || fread(&installed, 1, 1, f) != 1 || installed > 1u)
         return false;
     d->chip_installed = installed != 0u;
+    return true;
+}
+
+static bool write_droid_v9(FILE *f, const Droid *d) {
+    uint8_t valid = d->captive_components_valid ? 1u : 0u;
+    return write_droid_v8(f, d) && fwrite(&valid, 1, 1, f) == 1 &&
+           fwrite(d->captive_components, 1, sizeof(d->captive_components), f) ==
+               sizeof(d->captive_components);
+}
+
+static bool read_droid_v9(FILE *f, Droid *d) {
+    uint8_t valid;
+    if (!read_droid_v8(f, d) || fread(&valid, 1, 1, f) != 1 || valid > 1u ||
+        fread(d->captive_components, 1, sizeof(d->captive_components), f) !=
+            sizeof(d->captive_components)) return false;
+    d->captive_components_valid = valid != 0u;
     return true;
 }
 
@@ -1727,9 +1754,18 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
         .captive_gm_dx = gs->captive_gm_dx,
     };
 
+    for (unsigned i = 0; i < 4u; ++i) {
+        if (gs->droids[i].captive_components_valid) {
+            hdr.version = extended_save_layout(hdr.version)
+                ? SAVE_VERSION_COMPONENTS_EXTENDED : SAVE_VERSION_COMPONENTS;
+            break;
+        }
+    }
+
     bool ok = write_header_current(f, &hdr);
     for (size_t i = 0; ok && i < sizeof(gs->droids) / sizeof(gs->droids[0]); ++i)
-        ok = write_droid_v8(f, &gs->droids[i]);
+        ok = hdr.version >= SAVE_VERSION_COMPONENTS
+            ? write_droid_v9(f, &gs->droids[i]) : write_droid_v8(f, &gs->droids[i]);
 
     // Save dungeon state (doors opened, generators destroyed, etc.)
     for (int i = 0; ok && i < gs->num_levels; i++) {
@@ -1765,7 +1801,7 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
         ok = write_puzzle_v5(f, &puzzles->puzzles[i]);
     if (ok) ok = write_save_state_extension(f, gs, creatures);
     if (ok) ok = write_dungeon_runtime(f, gs, creatures);
-    if (ok && hdr.version == SAVE_VERSION_EXTENDED_ACTORS) ok = write_extra_actors(f, gs, creatures);
+    if (ok && extended_save_layout(hdr.version)) ok = write_extra_actors(f, gs, creatures);
     if (ok) {
         long length = ftell(f);
         uint32_t crc;
@@ -1814,7 +1850,7 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     SaveHeader hdr;
     if (!read_header(f, &hdr)) { fclose(f); return false; }
     if (hdr.magic != SAVE_MAGIC ||
-        (hdr.version != SAVE_VERSION && hdr.version != SAVE_VERSION_EXTENDED_ACTORS &&
+        (!current_save_layout(hdr.version) &&
          hdr.version != SAVE_VERSION_IRIS_INDEX &&
          hdr.version != SAVE_VERSION_IRIS_MASK &&
          hdr.version != SAVE_VERSION_NAVIGATION &&
@@ -1843,14 +1879,14 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         hdr.generators_destroyed > hdr.generators_total ||
         hdr.gold < 0 ||
         hdr.num_creatures < 0 || hdr.num_creatures > MAX_CREATURES ||
-        (hdr.version == SAVE_VERSION_EXTENDED_ACTORS ? hdr.num_creatures <= (int)SAVE_LEGACY_ACTORS :
+        (extended_save_layout(hdr.version) ? hdr.num_creatures <= (int)SAVE_LEGACY_ACTORS :
             hdr.num_creatures > (int)SAVE_LEGACY_ACTORS) ||
         hdr.num_puzzles < 0 || hdr.num_puzzles > MAX_PUZZLES ||
         hdr.selected_droid < 0 || hdr.selected_droid >= 4) {
         fclose(f);
         return false;
     }
-    if ((hdr.version == SAVE_VERSION || hdr.version == SAVE_VERSION_EXTENDED_ACTORS) &&
+    if ((current_save_layout(hdr.version)) &&
         !verify_save_payload_crc(f)) {
         fclose(f);
         return false;
@@ -1911,7 +1947,9 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
 
     if (hdr.version >= SAVE_VERSION_PREVIOUS) {
         for (size_t i = 0; i < sizeof(restored->droids) / sizeof(restored->droids[0]); ++i) {
-            bool read_ok = hdr.version >= SAVE_VERSION_COOLDOWN
+            bool read_ok = hdr.version >= SAVE_VERSION_COMPONENTS
+                ? read_droid_v9(f, &restored->droids[i])
+                : hdr.version >= SAVE_VERSION_COOLDOWN
                 ? read_droid_v8(f, &restored->droids[i])
                 : hdr.version >= SAVE_VERSION_DROID_CHARACTER
                 ? read_droid_v7(f, &restored->droids[i])
@@ -2116,13 +2154,13 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
         LOAD_FAIL();
     }
     long file_end = ftell(f);
-    if (hdr.version == SAVE_VERSION || hdr.version == SAVE_VERSION_EXTENDED_ACTORS)
+    if (current_save_layout(hdr.version))
         file_end -= SAVE_INTEGRITY_SIZE;
     if (file_end < 0) {
         LOAD_FAIL();
     }
     long trailing = file_end - payload_end;
-    long extra_actor_size = hdr.version == SAVE_VERSION_EXTENDED_ACTORS
+    long extra_actor_size = extended_save_layout(hdr.version)
         ? 6L + 4L * (hdr.num_creatures - (long)SAVE_LEGACY_ACTORS) : 0L;
     if (trailing < extra_actor_size) LOAD_FAIL();
     trailing -= extra_actor_size;
@@ -2283,12 +2321,11 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
     if (has_thumb) {
         uint32_t thumb_magic;
         long thumb_offset = payload_end + state_size + state_growth + extra_actor_size +
-                            ((hdr.version == SAVE_VERSION || hdr.version == SAVE_VERSION_EXTENDED_ACTORS)
+                            ((current_save_layout(hdr.version))
                                 ? SAVE_INTEGRITY_SIZE : 0L);
         if (fseek(f, thumb_offset, SEEK_SET) != 0 ||
             !read_u32_le(f, &thumb_magic) ||
-            (thumb_magic != SAVE_THUMB_MAGIC && hdr.version != SAVE_VERSION &&
-             hdr.version != SAVE_VERSION_EXTENDED_ACTORS)) {
+            (thumb_magic != SAVE_THUMB_MAGIC && !current_save_layout(hdr.version))) {
             LOAD_FAIL();
         }
     }

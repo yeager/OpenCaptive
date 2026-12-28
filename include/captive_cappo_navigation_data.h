@@ -54,6 +54,11 @@ bool captive_cappo_starting_energy_from_exe(
     const uint8_t *packed_exe, size_t packed_size,
     CaptiveCappoStartingEnergy energy[4]);
 
+/* Read 49C8/4B42's starting inventory records from the authenticated load
+ * module. These are native packed records, independent of UI item IDs. */
+bool captive_cappo_starting_components_from_module(
+    const uint8_t *module, size_t size, uint8_t components[4][10][4]);
+
 /* D710's fixed label and D29B's fractional dot advance. */
 typedef struct {
     char text[16];

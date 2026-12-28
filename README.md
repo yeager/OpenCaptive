@@ -520,6 +520,13 @@ The bounded slot-selection routine is also checked with
 `python3 tools/verify_captive_slot_selection.py /path/to/Captive_DOS_EN.zip`.
 It reads the selection steps from the local executable and rejects invalid
 or cyclic traversals. The oracle checks every occupancy mask and start slot.
+Starting packed component records are now initialized from the authenticated
+local CAPPO module and preserved in save versions 20 and 21. Versions 18 and
+19 remain readable and are still written when no component records exist.
+The local check
+`python3 tools/verify_captive_starting_components.py /path/to/Captive_DOS_EN.zip /path/to/captive_navigation_exe_check`
+compares initialization with CAPPO. Inventory transfers, component
+recalculation and combat damage still need to update these records.
 
 At first-base entry, each droid carries its DROID CHIP. Open a droid panel with F1–F4 or inventory with I,
 select the chip and then the head socket, and enter a name to commit it.

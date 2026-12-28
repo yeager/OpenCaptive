@@ -152,6 +152,32 @@ static void test_current_save_integrity(void) {
     assert(!load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
 }
 
+static void test_native_components_round_trip(void) {
+    static GameState saved, loaded;
+    CreatureList creatures = {0}, loaded_creatures = {0};
+    PuzzleList puzzles = {0}, loaded_puzzles = {0};
+    test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
+    saved.mode = STATE_HOLAMAP;
+    saved.droids[2].captive_components_valid = true;
+    saved.droids[2].captive_components[4][3] = 91u;
+    assert(save_game(&saved, &creatures, &puzzles, save_path));
+    FILE *f = fopen(save_path, "rb");
+    assert(f && fseek(f, 4, SEEK_SET) == 0 &&
+           fgetc(f) == SAVE_VERSION_COMPONENTS && fclose(f) == 0);
+    assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+    assert(loaded.droids[2].captive_components_valid);
+    assert(memcmp(loaded.droids[2].captive_components,
+                  saved.droids[2].captive_components,
+                  sizeof(saved.droids[2].captive_components)) == 0);
+    assert(!loaded.droids[0].captive_components_valid);
+    uint32_t pixel = 0xff123456u;
+    assert(save_game_write_thumbnail(save_path, &pixel, 1, 1));
+    f = fopen(save_path, "r+b");
+    assert(f && fseek(f, 13 * 4, SEEK_SET) == 0 && fputc(42, f) == 42 &&
+           fclose(f) == 0);
+    assert(!save_game_write_thumbnail(save_path, &pixel, 1, 1));
+}
+
 static void test_damaged_optional_preview(void) {
     static GameState saved, loaded;
     static CreatureList creatures, loaded_creatures;
@@ -4038,6 +4064,7 @@ int main(void) {
     test_turn_clears_camera_preview();
     test_live_passage_cell_round_trip();
     test_current_save_integrity();
+    test_native_components_round_trip();
     test_damaged_optional_preview();
     test_current_dungeon_checkpoint_damage();
     test_directional_wall_party_save();

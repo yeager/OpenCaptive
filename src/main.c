@@ -198,6 +198,9 @@ static bool captive_computer_command(GameState *gs, unsigned command) {
     return captive_computer_pointer(&captive_computer, 100, rows[command - 1u]);
 }
 
+static uint8_t *captive_runtime_module;
+static size_t captive_runtime_module_size;
+
 static void captive_apply_starting_energy(GameState *gs) {
     if (!gs || !captive_starting_energy_valid) return;
     for (size_t i = 0; i < 4u; ++i) {
@@ -206,11 +209,23 @@ static void captive_apply_starting_energy(GameState *gs) {
     }
 }
 
+static void captive_apply_starting_components(GameState *gs) {
+    uint8_t components[4][10][4];
+    if (!gs || !captive_cappo_starting_components_from_module(
+            captive_runtime_module, captive_runtime_module_size, components))
+        return;
+    for (unsigned i = 0; i < 4u; ++i) {
+        memcpy(gs->droids[i].captive_components, components[i], sizeof(components[i]));
+        gs->droids[i].captive_components_valid = true;
+    }
+}
+
 static void captive_init_native_state(GameState *gs) {
     game_state_init(gs, GAME_CAPTIVE, 1);
     /* The native Captive save's seed stores the raw CAPPO navigation seed. */
     gs->mission_seed = captive_initial_navigation_seed;
     captive_apply_starting_energy(gs);
+    captive_apply_starting_components(gs);
 }
 static CaptiveNavigationFlight captive_native_flight;
 static bool captive_native_flight_active;
@@ -350,8 +365,6 @@ static void captive_close_help(GameState *gs) {
     }
 }
 /* Authenticated local CAPPO module and transient dungeon workspace. */
-static uint8_t *captive_runtime_module;
-static size_t captive_runtime_module_size;
 static CaptivePasswordDialog captive_password_dialog;
 static SDL_Window *captive_native_window;
 static int captive_password_pending_record = -1;
@@ -18905,6 +18918,7 @@ int main(int argc, char *argv[]) {
     /* Diagnostic entry points start outside the menu, but need the same
      * authenticated energy as a normal native session. Keep audit seeds. */
     captive_apply_starting_energy(&gs);
+    captive_apply_starting_components(&gs);
     if (captive_dos_memory_active && !captive_dos_ds_segment_explicit) {
         uint16_t runtime_ds = 0;
         if (captive_find_navigation_runtime_segment(

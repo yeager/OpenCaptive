@@ -350,6 +350,18 @@ static int report_starting_energy(const char *path) {
     return 0;
 }
 
+static int report_starting_components(const char *path) {
+    size_t size = 0u, module_size = 0u;
+    uint8_t *exe = read_file(path, &size), *module = NULL;
+    uint8_t components[4][10][4];
+    bool ok = exe && captive_cappo_load_module_from_exe(exe, size, &module, &module_size) &&
+        captive_cappo_starting_components_from_module(module, module_size, components);
+    free(exe);
+    free(module);
+    if (!ok) return 1;
+    return fwrite(components, 1, sizeof(components), stdout) == sizeof(components) ? 0 : 1;
+}
+
 static int check_gm_handoff(const char *exe_path, const char *dump_path,
                             const char *segment_text) {
     char *end = NULL;
@@ -434,6 +446,8 @@ static int report_spawn_templates(const char *path) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 3 && strcmp(argv[1], "--starting-components") == 0)
+        return report_starting_components(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--spawn-templates") == 0)
         return report_spawn_templates(argv[2]);
     if ((argc == 4 || argc == 5) && strcmp(argv[1], "--gm-handoff") == 0)

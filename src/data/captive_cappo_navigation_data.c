@@ -285,6 +285,32 @@ bool captive_cappo_starting_energy_from_exe(
     return ok;
 }
 
+bool captive_cappo_starting_components_from_module(
+    const uint8_t *module, size_t size, uint8_t components[4][10][4]) {
+    const size_t base = (size_t)CAPPO_NAVIGATION_DGROUP * 16u;
+    const size_t templates[2] = {0x9AF6u, 0x9B0Cu};
+    uint8_t decoded[2][10][4];
+    if (!module || !components || size < base + templates[1] + 22u)
+        return false;
+    for (unsigned t = 0; t < 2u; ++t) {
+        const uint8_t *source = module + base + templates[t];
+        for (unsigned i = 0; i < 10u; ++i) {
+            uint16_t word = read_u16(source + 2u * i);
+            if (!word) return false;
+            /* 4B56 loads a word, exchanges its bytes and stores it between
+             * the zero marker and the initial condition byte. */
+            decoded[t][i][0] = 0u;
+            decoded[t][i][1] = (uint8_t)(word >> 8u);
+            decoded[t][i][2] = (uint8_t)word;
+            decoded[t][i][3] = UINT8_MAX;
+        }
+        if (read_u16(source + 20u) != 0u) return false;
+    }
+    for (unsigned i = 0; i < 4u; ++i)
+        memcpy(components[i], decoded[i % 2u], sizeof(decoded[0]));
+    return true;
+}
+
 bool captive_cappo_navigation_data_from_exe(
     const uint8_t *packed_exe, size_t packed_size, uint16_t *seed,
     CaptiveNavigationPoint b_displacements[

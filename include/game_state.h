@@ -124,6 +124,10 @@ typedef struct Droid {
     char    name[DROID_NAME_CAPACITY];
     uint8_t character_values[3]; // CAPPO name record bytes +9..+0B; third is Wisdom
     bool    chip_installed; /* Captive: own chip connected and name committed */
+    /* Original CAPPO inventory records, kept separately from the UI item IDs.
+     * Valid only after loading the authenticated local starting templates. */
+    bool    captive_components_valid;
+    uint8_t captive_components[10][4];
     int16_t hp;
     int16_t hp_max;
     int16_t energy;
