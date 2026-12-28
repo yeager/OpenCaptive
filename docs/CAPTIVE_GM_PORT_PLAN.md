@@ -4238,3 +4238,8 @@ checked handoff. The route script checks current landing and save outcomes
 for points 60, 128, 136, 140, 68 and 88. Points 140, 68 and 88 can still
 report an unreachable setup waypoint, so a successful landing check does
 not establish a complete route through those maps.
+
+The droid inventory panel resolves native component names through the local
+CAPPO catalogue when available. It retains the component type number as a
+fallback when the catalogue cannot be decoded. The rendered panel is covered
+by a synthetic catalogue test. Full original condition display remains open.

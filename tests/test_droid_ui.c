@@ -228,10 +228,10 @@ static void test_captive_party_slots(void) {
     static uint32_t before[320 * 200], after[320 * 200];
     memset(before, 0, sizeof(before));
     memset(after, 0, sizeof(after));
-    droid_ui_render(&ui, &gs, &db, before, 320, 200);
+    droid_ui_render(&ui, &gs, &db, before, 320, 200, NULL, 0);
     assert(droid_ui_swap_party_slots(&gs, 0, 2));
     droid_ui_select_droid(&ui, 0);
-    droid_ui_render(&ui, &gs, &db, after, 320, 200);
+    droid_ui_render(&ui, &gs, &db, after, 320, 200, NULL, 0);
     /* The same displayed slot has the same label after changing records. */
     assert(memcmp(before + 153 * 320, after + 153 * 320,
                   17 * 320 * sizeof(*before)) == 0);
@@ -639,7 +639,31 @@ static void test_native_component_placement(void) {
     assert(!combat_captive_configure_components(NULL, 0u));
 }
 
+static void test_native_component_catalogue_render(void) {
+    static GameState gs;
+    static uint32_t first[320 * 200], second[320 * 200];
+    ItemDatabase db;
+    DroidUIState ui;
+    size_t size = 0xe3f0u + 0xb8c0u;
+    uint8_t *module = calloc(size, 1u);
+    assert(module);
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    gs.droids[0].captive_components_valid = true;
+    gs.droids[0].captive_components[0][1] = 1u;
+    memcpy(module + 0xe3f0u + 0xb8b0u, "TEST COMPONENT", 14u);
+    item_db_init(&db);
+    droid_ui_init(&ui, 0);
+    memset(first, 0, sizeof(first));
+    memset(second, 0, sizeof(second));
+    droid_ui_render(&ui, &gs, &db, first, 320, 200, module, size);
+    droid_ui_render(&ui, &gs, &db, second, 320, 200, NULL, 0u);
+    assert(memcmp(first, second, sizeof(first)) != 0);
+    free(module);
+}
+
 int main(void) {
+    test_native_component_catalogue_render();
     test_native_component_placement();
     test_captive_component_inventory_transfer();
     test_native_energy_transfer();

@@ -49,7 +49,8 @@ bool droid_ui_transfer_inventory_slot(GameState *gs, int source_droid, int sourc
                                       int destination_droid, int destination);
 void droid_recalc_weapon_damage(Droid *d, const ItemDatabase *db);
 void droid_ui_render(const DroidUIState *ui, const GameState *gs,
-                     const ItemDatabase *db, uint32_t *pixels, int width, int height);
+                     const ItemDatabase *db, uint32_t *pixels, int width, int height,
+                     const uint8_t *module, size_t module_size);
 bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db, int key);
 bool droid_ui_handle_click(DroidUIState *ui, GameState *gs, const ItemDatabase *db,
                            int mx, int my, int width, int height);

@@ -1,5 +1,6 @@
 #include "droid_ui.h"
 #include "captive_components.h"
+#include "captive_shop.h"
 #include "captive_data.h"
 #include "i18n.h"
 #include "xp_level.h"
@@ -269,7 +270,8 @@ bool droid_ui_swap_party_slots(GameState *gs, int first, int second) {
 }
 
 void droid_ui_render(const DroidUIState *ui, const GameState *gs,
-                     const ItemDatabase *db, uint32_t *pixels, int width, int height) {
+                     const ItemDatabase *db, uint32_t *pixels, int width, int height,
+                     const uint8_t *module, size_t module_size) {
     if (!ui || !gs || !db || !pixels || width <= 0 || height <= 0 ||
         ui->droid_idx < 0 || ui->droid_idx >= 4) return;
     // Dark overlay
@@ -356,10 +358,18 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
 
         const Item *item = d->items[i] ? item_db_get(db, d->items[i]) : NULL;
         if (!item && gs->game_type == GAME_CAPTIVE && d->captive_components_valid &&
-            d->captive_components[i][1])
-            snprintf(buf, sizeof(buf), "%d: %s %u", i + 1, _("COMPONENT"),
-                     (unsigned)d->captive_components[i][1]);
-        else
+            d->captive_components[i][1]) {
+            const uint8_t *raw = d->captive_components[i];
+            unsigned index;
+            uint16_t selection, variant;
+            char label[48];
+            if (captive_shop_decode(raw, &index, &selection, &variant) &&
+                captive_shop_label(module, module_size, index, label, sizeof(label)))
+                snprintf(buf, sizeof(buf), "%d: %.15s", i + 1, label);
+            else
+                snprintf(buf, sizeof(buf), "%d: %s %u", i + 1, _("COMPONENT"),
+                         (unsigned)raw[1]);
+        } else
             snprintf(buf, sizeof(buf), "%d: %s", i + 1, item ? item->name : "---");
         draw_txt(pixels, width, height, px + pw/2 + 8, iy, buf,
                  sel ? 0xFFFFFF00 : 0xFFAAAAAA);

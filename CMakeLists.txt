@@ -741,7 +741,7 @@ add_test(NAME item_price COMMAND test_item_price)
 
 add_executable(test_droid_ui tests/test_droid_ui.c
     src/engine/droid_ui.c src/engine/inventory.c src/engine/captive_data.c
-    src/engine/xp_level.c tests/test_i18n_stub.c)
+    src/engine/captive_shop.c src/engine/xp_level.c tests/test_i18n_stub.c)
 target_include_directories(test_droid_ui PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME droid_ui COMMAND test_droid_ui)
 

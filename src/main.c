@@ -29036,10 +29036,12 @@ int main(int argc, char *argv[]) {
                             captive_landed_dungeon_reference_height, framebuffer,
                             CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
                     droid_ui_render(&droid_ui, &gs, &item_db, framebuffer,
-                                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                                    captive_runtime_module, captive_runtime_module_size);
                 } else {
                     droid_ui_render(&droid_ui, &gs, &item_db, framebuffer,
-                                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
+                                    CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT,
+                                    captive_runtime_module, captive_runtime_module_size);
                 }
                 captive_render_probe_clipboard(&gs, &droid_ui, framebuffer,
                                                CAPTIVE_ORIGINAL_WIDTH, CAPTIVE_ORIGINAL_HEIGHT);
