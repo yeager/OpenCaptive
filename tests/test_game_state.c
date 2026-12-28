@@ -2175,6 +2175,57 @@ static void test_native_combat_runs_on_committed_ticks(void) {
     assert(gs.captive_runtime.combat_random != 123u);
 }
 
+static void test_native_component_damage(void) {
+    size_t size = 0xe3f0u + 0x9c52u;
+    uint8_t *module = calloc(size, 1u);
+    assert(module);
+    for (unsigned i = 0; i < 16u; ++i)
+        module[0xe3f0u + 0x9ba8u + i * 4u + 2u] = 20u;
+    assert(combat_captive_configure_components(module, size));
+    free(module);
+    static GameState gs;
+    CreatureList actors = {0};
+    test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
+    assert(game_state_new_mission(&gs, 1));
+    gs.captive_runtime_active = 1u;
+    gs.mode = STATE_GAME;
+    gs.paused = false;
+    gs.party_x = gs.party_y = 10;
+    gs.current_level = 0;
+    gs.difficulty = 1;
+    gs.droids[0].hp = gs.droids[0].hp_max = 0;
+    gs.droids[0].chip_installed = true;
+    gs.droids[0].captive_components_valid = true;
+    for (unsigned i = 0; i < 10u; ++i) {
+        gs.droids[0].captive_components[i][1] = 1u;
+        gs.droids[0].captive_components[i][3] = 255u;
+    }
+    assert(combat_captive_damage_component(&gs.droids[0], 0u, 10u));
+    assert(gs.droids[0].captive_components[0][3] == 245u);
+    gs.levels[0].cells[10][10].type = CELL_FLOOR;
+    gs.levels[0].cells[10][11].type = CELL_FLOOR;
+    actors.num_creatures = 1;
+    actors.creatures[0] = (Creature){.type = CREATURE_ALIEN1,
+        .hp = 20, .hp_max = 20, .damage_min = 4, .damage_max = 4,
+        .range = 1, .x = 11, .y = 10, .active = true, .captive_group_offset = 1u};
+    combat_tick(&actors, &gs);
+    assert(actors.attack_occurred);
+    unsigned sum = 0;
+    for (unsigned i = 0; i < 10u; ++i) sum += gs.droids[0].captive_components[i][3];
+    assert(sum == 10u * 255u - 14u);
+    actors.num_creatures = 0;
+    gs.droids[0].status = STATUS_POISON | STATUS_STUN;
+    gs.droids[0].poison_timer = 1u;
+    gs.droids[0].stun_timer = 1u;
+    combat_tick(&actors, &gs);
+    sum = 0;
+    for (unsigned i = 0; i < 10u; ++i) sum += gs.droids[0].captive_components[i][3];
+    assert(sum == 10u * 255u - 16u);
+    assert(!gs.droids[0].status && !gs.droids[0].poison_timer &&
+           !gs.droids[0].stun_timer);
+    assert(!combat_captive_configure_components(NULL, 0u));
+}
+
 static void test_captive_combat_random_is_dungeon_owned(void) {
     GameState *first = calloc(1u, sizeof(*first));
     GameState *second = calloc(1u, sizeof(*second));
@@ -4213,6 +4264,7 @@ static void test_captive_map_route(void) {
 int main(void) {
     test_captive_combat_scaled_damage();
     test_native_combat_runs_on_committed_ticks();
+    test_native_component_damage();
     test_captive_combat_random_is_dungeon_owned();
     test_captive_map_route();
     test_map_route_link_landing();

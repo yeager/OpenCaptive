@@ -17,6 +17,41 @@
 #include <string.h>
 
 static uint32_t combat_seed;
+static uint8_t captive_component_scales[64], captive_component_steps[10];
+static bool captive_components_configured;
+
+bool combat_captive_configure_components(const uint8_t *module, size_t size) {
+    const size_t base = 0xe3f0u;
+    captive_components_configured = false;
+    if (!module || size < base + 0x9c48u + sizeof(captive_component_steps))
+        return false;
+    memcpy(captive_component_scales, module + base + 0x9ba8u,
+           sizeof(captive_component_scales));
+    memcpy(captive_component_steps, module + base + 0x9c48u,
+           sizeof(captive_component_steps));
+    captive_components_configured = true;
+    return true;
+}
+
+bool combat_captive_damage_component(Droid *droid, unsigned start, uint16_t damage) {
+    if (!captive_components_configured || !droid || !droid->captive_components_valid ||
+        start >= CAPTIVE_COMBAT_SLOT_COUNT) return false;
+    uint16_t cached[CAPTIVE_COMBAT_SLOT_COUNT] = {0};
+    uint8_t current[CAPTIVE_COMBAT_SLOT_COUNT] = {0};
+    for (unsigned i = 0; i < CAPTIVE_COMBAT_SLOT_COUNT; ++i) {
+        const uint8_t *raw = droid->captive_components[i];
+        if (raw[1] && !captive_combat_slot_cache(raw, captive_component_scales,
+                                                 &cached[i], &current[i]))
+            return false;
+    }
+    uint8_t slot = captive_combat_select_slot(cached, captive_component_steps,
+                                              sizeof(captive_component_steps), (uint8_t)start);
+    if (slot == UINT8_MAX || !cached[slot]) return false;
+    uint8_t *raw = droid->captive_components[slot];
+    raw[3] = captive_combat_damage_slot(raw[3], raw[1], cached[slot],
+                                        current[slot], damage);
+    return true;
+}
 
 static uint32_t combat_rand(void) {
     return captive_combat_prng(&combat_seed);
@@ -694,14 +729,23 @@ void combat_tick(CreatureList *cl, GameState *gs) {
 
     for (int di = 0; di < 4; di++) {
         Droid *d = &gs->droids[di];
-        if (d->hp <= 0) continue;
+        bool native_components = gs->game_type == GAME_CAPTIVE &&
+            gs->captive_runtime_active && captive_components_configured &&
+            d->captive_components_valid;
+        if (native_components ? !game_state_captive_droid_active(d) : d->hp <= 0)
+            continue;
         if (d->poison_timer > 0) {
             d->poison_timer--;
             int pdmg = 2;
-            if (pdmg >= d->hp) d->hp = 0;
-            else d->hp -= (int16_t)pdmg;
-            if (d->hp <= 0 && combat_all_droids_dead(gs))
-                gs->mode = STATE_GAMEOVER;
+            if (native_components) {
+                unsigned slot = combat_game_rand(gs) % CAPTIVE_COMBAT_SLOT_COUNT;
+                (void)combat_captive_damage_component(d, slot, (uint16_t)pdmg);
+            } else {
+                if (pdmg >= d->hp) d->hp = 0;
+                else d->hp -= (int16_t)pdmg;
+                if (d->hp <= 0 && combat_all_droids_dead(gs))
+                    gs->mode = STATE_GAMEOVER;
+            }
         }
         if (d->stun_timer > 0) d->stun_timer--;
         if (d->poison_timer == 0) d->status &= ~STATUS_POISON;
@@ -767,14 +811,21 @@ void combat_tick(CreatureList *cl, GameState *gs) {
 
         if (dist <= c->range && combat_has_line_of_sight(gs, c->x, c->y,
                                                           gs->party_x, gs->party_y)) {
+            bool native_components = gs->game_type == GAME_CAPTIVE &&
+                gs->captive_runtime_active && c->captive_group_offset &&
+                captive_components_configured;
             int living = 0;
             for (int di = 0; di < 4; di++)
-                if (gs->droids[di].hp > 0) living++;
+                if (native_components ? (gs->droids[di].captive_components_valid &&
+                    game_state_captive_droid_active(&gs->droids[di])) :
+                    gs->droids[di].hp > 0) living++;
             if (living == 0) continue;
             int target_pick = combat_game_rand(gs) % living;
             int target = 0;
             for (int di = 0; di < 4; di++) {
-                if (gs->droids[di].hp <= 0) continue;
+                if (native_components ? (!gs->droids[di].captive_components_valid ||
+                    !game_state_captive_droid_active(&gs->droids[di])) :
+                    gs->droids[di].hp <= 0) continue;
                 if (target_pick-- == 0) {
                     target = di;
                     break;
@@ -793,37 +844,43 @@ void combat_tick(CreatureList *cl, GameState *gs) {
             if (gs->difficulty == 0) damage = damage * 2 / 3;
             else if (gs->difficulty == 2) damage = damage * 3 / 2;
             if (damage < 1) damage = 1;
-            /* The runtime shield is a first-line damage sink.  Do not apply
-             * body-part wear until damage has passed through it; otherwise a
-             * fully charged shield still damages armor on every hit. */
-            if (d->shield != 0 && d->shield_hp > 0) {
-                if (damage <= d->shield_hp) {
-                    d->shield_hp -= (int16_t)damage;
-                    damage = 0;
-                } else {
-                    damage -= d->shield_hp;
-                    d->shield_hp = 0;
+            if (native_components) {
+                unsigned slot = combat_game_rand(gs) % CAPTIVE_COMBAT_SLOT_COUNT;
+                uint16_t amount = damage > UINT16_MAX ? UINT16_MAX : (uint16_t)damage;
+                if (!combat_captive_damage_component(d, slot, amount)) damage = 0;
+            } else {
+                /* The runtime shield is a first-line damage sink.  Do not apply
+                 * body-part wear until damage has passed through it; otherwise a
+                 * fully charged shield still damages armor on every hit. */
+                if (d->shield != 0 && d->shield_hp > 0) {
+                    if (damage <= d->shield_hp) {
+                        d->shield_hp -= (int16_t)damage;
+                        damage = 0;
+                    } else {
+                        damage -= d->shield_hp;
+                        d->shield_hp = 0;
+                    }
                 }
-            }
-            if (damage > 0) {
-                int part = combat_game_rand(gs) % 6;
-                if (d->body_parts[part] != 0 && d->body_part_hp[part] > 0) {
-                    int armor_reduce = d->body_part_hp[part] / 32;
-                    if (armor_reduce > 0) damage -= armor_reduce;
-                    if (damage < 1) damage = 1;
-                    int part_dmg = damage / 4;
-                    if (part_dmg < 1) part_dmg = 1;
-                    if (part_dmg >= d->body_part_hp[part])
-                        d->body_part_hp[part] = 0;
+                if (damage > 0) {
+                    int part = combat_game_rand(gs) % 6;
+                    if (d->body_parts[part] != 0 && d->body_part_hp[part] > 0) {
+                        int armor_reduce = d->body_part_hp[part] / 32;
+                        if (armor_reduce > 0) damage -= armor_reduce;
+                        if (damage < 1) damage = 1;
+                        int part_dmg = damage / 4;
+                        if (part_dmg < 1) part_dmg = 1;
+                        if (part_dmg >= d->body_part_hp[part])
+                            d->body_part_hp[part] = 0;
+                        else
+                            d->body_part_hp[part] -= (uint8_t)part_dmg;
+                    }
+                }
+                if (damage > 0) {
+                    if (damage >= d->hp)
+                        d->hp = 0;
                     else
-                        d->body_part_hp[part] -= (uint8_t)part_dmg;
+                        d->hp = (int16_t)(d->hp - damage);
                 }
-            }
-            if (damage > 0) {
-                if (damage >= d->hp)
-                    d->hp = 0;
-                else
-                    d->hp = (int16_t)(d->hp - damage);
             }
             if (c->status_attack & STATUS_POISON) {
                 d->status |= STATUS_POISON;
@@ -838,7 +895,7 @@ void combat_tick(CreatureList *cl, GameState *gs) {
                 if (drain > d->energy) d->energy = 0;
                 else d->energy -= (int16_t)drain;
             }
-            if (combat_all_droids_dead(gs)) gs->mode = STATE_GAMEOVER;
+            if (!native_components && combat_all_droids_dead(gs)) gs->mode = STATE_GAMEOVER;
             c->cooldown = c->speed;
             cl->last_attack_damage = damage;
             cl->last_attack_target = target;

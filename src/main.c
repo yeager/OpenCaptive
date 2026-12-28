@@ -1190,6 +1190,7 @@ static void captive_load_navigation_points(const DataVFS *vfs) {
     free(captive_runtime_module);
     captive_runtime_module = NULL;
     captive_runtime_module_size = 0u;
+    (void)combat_captive_configure_components(NULL, 0u);
     memset(&captive_reveal_style, 0, sizeof(captive_reveal_style));
     memset(&captive_flight_style, 0, sizeof(captive_flight_style));
     if (vfs) captive_load_reference_frames(vfs->data_path);
@@ -1233,6 +1234,7 @@ static void captive_load_navigation_points(const DataVFS *vfs) {
         (void)captive_cappo_descriptors_load(module, module_size);
         captive_runtime_module = module;
         captive_runtime_module_size = module_size;
+        (void)combat_captive_configure_components(module, module_size);
         (void)captive_cappo_reveal_style_from_module(module, module_size,
                                                      &captive_reveal_style);
         (void)captive_cappo_flight_style_from_module(module, module_size,

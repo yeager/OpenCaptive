@@ -505,17 +505,15 @@ legacy slowdown for populated slots remains an approximation until the
 original Captive body records are fully mapped.
 
 Native dungeon actors can attack during committed world ticks. Their movement
-is controlled by the dungeon scheduler. Enemy damage, targeting and the
-ten-tick combat cadence still use the compatibility combat model and require
-comparison with the original runtime.
-Connected droids can fire and receive XP before the native health fields
-are mapped. Incoming damage still requires initialized health, so normal
-first-base combat cannot yet reproduce droid damage or defeat.
+is controlled by the dungeon scheduler. Incoming hits now update the packed
+component records of connected native droids. Target selection, damage amounts,
+status effects and the ten-tick combat cadence still use the compatibility
+combat model. Native defeat handling and inventory transfers remain incomplete.
+Connected droids can fire and receive XP before native health fields are mapped.
 The packed slot-condition update at CAPPO 8B93 is now independently
 verified against local DOS execution with
 `python3 tools/verify_captive_damage_slot.py /path/to/Captive_DOS_EN.zip`.
-This verifies the update before slot recalculation. Native slot selection,
-initialization, recalculation and defeat handling remain to be integrated.
+This verifies the update before slot recalculation.
 The bounded slot-selection routine is also checked with
 `python3 tools/verify_captive_slot_selection.py /path/to/Captive_DOS_EN.zip`.
 It reads the selection steps from the local executable and rejects invalid
@@ -525,8 +523,13 @@ local CAPPO module and preserved in save versions 20 and 21. Versions 18 and
 19 remain readable and are still written when no component records exist.
 The local check
 `python3 tools/verify_captive_starting_components.py /path/to/Captive_DOS_EN.zip /path/to/captive_navigation_exe_check`
-compares initialization with CAPPO. Inventory transfers, component
-recalculation and combat damage still need to update these records.
+compares initialization with CAPPO. Inventory transfers still need to keep
+these records synchronized.
+The native hit path now selects and updates a packed record using CAPPO's
+verified slot cache and condition arithmetic. Check the cache with
+`python3 tools/verify_captive_slot_cache.py /path/to/Captive_DOS_EN.zip`.
+This path currently uses the compatibility attack amount and a randomly
+chosen starting slot. Droid-wide derived effects and defeat remain unmapped.
 
 At first-base entry, each droid carries its DROID CHIP. Open a droid panel with F1–F4 or inventory with I,
 select the chip and then the head socket, and enter a name to commit it.

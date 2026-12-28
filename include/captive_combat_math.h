@@ -2,8 +2,36 @@
 #define CAPTIVE_COMBAT_MATH_H
 
 #include <stdint.h>
+#include <stdbool.h>
 
 #define CAPTIVE_COMBAT_SLOT_COUNT 10u
+
+/* CAPPO 6239/5E43/5D46. Only the cached word and current byte are
+ * reconstructed here. Other droid-wide effects of 5DC4 remain separate.
+ * The 16 four-byte scale records come from the authenticated load module. */
+static inline bool captive_combat_slot_cache(const uint8_t raw[4],
+    const uint8_t scales[64], uint16_t *cached, uint8_t *current) {
+    if (!raw || !scales || !cached || !current) return false;
+    unsigned kind = raw[1], index, variant;
+    if (!kind || kind > 24u) return false;
+    if (kind <= 10u) {
+        index = kind - 1u;
+        variant = raw[2] >> 5u;
+    } else if (kind <= 20u) {
+        index = kind - 11u;
+        variant = ((unsigned)raw[2] << 3u | raw[2] >> 5u) & 7u;
+    } else {
+        index = raw[2] & 15u;
+        variant = raw[2] >> 5u;
+    }
+    if (!index) variant = 0u; /* 6239 clears CH when CL is zero. */
+    uint8_t scale = (uint8_t)(scales[index * 4u + 2u] + 2u * variant);
+    uint8_t condition = kind >= 11u && kind <= 20u
+        ? (uint8_t)(raw[3] << 2u) : raw[3];
+    *current = condition;
+    *cached = (uint16_t)((unsigned)condition * scale);
+    return true;
+}
 
 /* CAPPO 8B13 follows the selection table until it finds a nonzero cached
  * slot word or a zero step. Return 0xff for an invalid or cyclic traversal.
