@@ -189,7 +189,8 @@ bool droid_ui_drop_probe(DroidUIState *ui, GameState *gs, int slot) {
         ui->probe_slot >= 10 || slot < 0 || slot >= 10) return false;
     uint8_t *source = &gs->droids[ui->probe_droid].items[ui->probe_slot];
     uint8_t *target = &gs->droids[ui->droid_idx].items[slot];
-    if (*source != ITEM_ID_PLANET_PROBE || *target != 0) return false;
+    if (*source != ITEM_ID_PLANET_PROBE ||
+        droid_inventory_slot_occupied(&gs->droids[ui->droid_idx], (unsigned)slot)) return false;
     *target = *source;
     *source = 0;
     droid_ui_cancel_probe(ui);
@@ -607,7 +608,7 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
                 if (item_id == 0) return true;
                 int empty_slot = -1;
                 for (int i = 0; i < 10; i++) {
-                    if (d->items[i] == 0) {
+                    if (!droid_inventory_slot_occupied(d, (unsigned)i)) {
                         empty_slot = i;
                         break;
                     }
@@ -624,7 +625,7 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
                 uint8_t item_id = d->weapons[wi];
                 if (item_id == 0) return true;
                 for (int i = 0; i < 10; i++) {
-                    if (d->items[i] == 0) {
+                    if (!droid_inventory_slot_occupied(d, (unsigned)i)) {
                         d->items[i] = item_id;
                         d->weapons[wi] = 0;
                         droid_recalc_weapon_damage(d, db);
@@ -634,7 +635,7 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
             } else {
                 if (d->shield == 0) return true;
                 for (int i = 0; i < 10; i++) {
-                    if (d->items[i] == 0) {
+                    if (!droid_inventory_slot_occupied(d, (unsigned)i)) {
                         d->items[i] = d->shield;
                         d->shield = 0;
                         d->shield_hp = 0;

@@ -906,7 +906,7 @@ CaptivePickupResult game_state_captive_collect_floor_item(GameState *gs) {
     if (native_component) {
         if (!droid->captive_components_valid) return CAPTIVE_PICKUP_UNAVAILABLE;
         for (size_t slot = 0; slot < CAPTIVE_COMBAT_SLOT_COUNT; ++slot) {
-            if (droid->items[slot] || droid->captive_components[slot][1]) continue;
+            if (droid_inventory_slot_occupied(droid, (unsigned)slot)) continue;
             for (unsigned n = gs->captive_floor_component_count; n > 0u; --n) {
                 unsigned i = n - 1u;
                 CaptiveFloorComponent *drop = &gs->captive_floor_components[i];
@@ -923,7 +923,7 @@ CaptivePickupResult game_state_captive_collect_floor_item(GameState *gs) {
         return CAPTIVE_PICKUP_FULL;
     }
     for (size_t i = 0u; i < sizeof(droid->items); ++i) {
-        if (droid->items[i]) continue;
+        if (droid_inventory_slot_occupied(droid, (unsigned)i)) continue;
         droid->items[i] = cell->item_id;
         cell->item_id = 0u;
         return CAPTIVE_PICKUP_COLLECTED;

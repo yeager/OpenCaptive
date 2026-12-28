@@ -1138,6 +1138,11 @@ static void test_captive_floor_pickup(void) {
     assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_FULL);
     assert(cell->item_id == ITEM_ID_PLANET_PROBE);
     gs.droids[0].items[9] = 0;
+    gs.droids[0].captive_components_valid = true;
+    gs.droids[0].captive_components[9][1] = 3;
+    assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_FULL);
+    assert(cell->item_id == ITEM_ID_PLANET_PROBE && gs.droids[0].captive_components[9][1] == 3);
+    gs.droids[0].captive_components[9][1] = 0;
     assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
     assert(gs.droids[0].items[9] == ITEM_ID_PLANET_PROBE && !cell->item_id);
     assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_EMPTY);

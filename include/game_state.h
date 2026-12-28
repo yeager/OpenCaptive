@@ -150,6 +150,12 @@ typedef struct Droid {
     uint16_t weapon_damage;   // lo*hi encoding from 0x9BF4
 } Droid;
 
+/* A Captive slot can hold a legacy item ID or a packed native component. */
+static inline bool droid_inventory_slot_occupied(const Droid *droid, unsigned slot) {
+    return !droid || slot >= 10u || droid->items[slot] ||
+        (droid->captive_components_valid && droid->captive_components[slot][1]);
+}
+
 #define CAPTIVE_FLOOR_COMPONENT_CAPACITY 40u
 typedef struct {
     uint8_t x, y;

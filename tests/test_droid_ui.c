@@ -27,6 +27,11 @@ static void test_probe_inventory_drop(void) {
     droid_ui_select_droid(&ui, 1);
     assert(!droid_ui_drop_probe(&ui, &gs, 4));
     assert(gs.droids[0].items[2] == ITEM_ID_PLANET_PROBE);
+    gs.droids[1].captive_components_valid = true;
+    gs.droids[1].captive_components[9][1] = 3;
+    assert(!droid_ui_drop_probe(&ui, &gs, 9));
+    assert(gs.droids[1].captive_components[9][1] == 3);
+    gs.droids[1].captive_components[9][1] = 0;
     assert(droid_ui_drop_probe(&ui, &gs, 9));
     assert(gs.droids[0].items[2] == 0 && gs.droids[1].items[9] == ITEM_ID_PLANET_PROBE);
     assert(ui.probe_droid == -1 && ui.probe_slot == -1);
@@ -371,6 +376,14 @@ static void test_unequip_armor_preserves_item_when_inventory_full(void) {
     assert(!droid_ui_handle_key(&ui, &gs, &db, 0x0D));
     assert(gs.droids[0].body_parts[0] == 1);
     for (int i = 0; i < 10; i++) assert(gs.droids[0].items[i] == 40);
+    memset(gs.droids[0].items, 0, sizeof(gs.droids[0].items));
+    gs.droids[0].captive_components_valid = true;
+    for (int i = 0; i < 10; i++) gs.droids[0].captive_components[i][1] = 3;
+    assert(!droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(gs.droids[0].body_parts[0] == 1);
+    gs.droids[0].captive_components[7][1] = 0;
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(gs.droids[0].items[7] == 1 && gs.droids[0].body_parts[0] == 0);
 }
 
 static void test_shield_can_be_equipped_and_removed(void) {
