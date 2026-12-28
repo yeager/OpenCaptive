@@ -61,13 +61,22 @@ def main():
         uc.reg_write(UC_X86_REG_IP, ret)
 
     cpu.hook_add(UC_HOOK_CODE, skip_draw, begin=0x1a029, end=0x1a029)
-    for trial in range(256):
+    def reject_effect(uc, address, size, _):
+        raise ValueError(f"Unexpected active party or group effect at {address:05x}")
+
+    cpu.hook_add(UC_HOOK_CODE, reject_effect, begin=0x18989, end=0x18989)
+    cpu.hook_add(UC_HOOK_CODE, reject_effect, begin=0x18a31, end=0x18a31)
+    checked = adjacent = same = deferred = 0
+    for trial in range(1024):
         x, y = rng.randrange(3, 60), rng.randrange(3, 28)
         position = (y << 8) | x
         px, py = rng.randrange(64), rng.randrange(32)
-        while abs(px - x) == 1 or abs(py - y) == 1 or (px == x and py == y):
-            px, py = rng.randrange(64), rng.randrange(32)
-        party_pos = (py << 8) | px  # Outside 98E8's neighbour cases.
+        if trial % 4:
+            px = x + rng.choice((-2, -1, 0, 1, 2))
+            py = y + rng.choice((-2, -1, 0, 1, 2))
+        if trial % 8 == 0:
+            px, py = x, y
+        party_pos = (py << 8) | px
         depth, high = rng.randrange(32), rng.randrange(256)
         slots = Slots()
         for i in range(0, 256, 8):
@@ -86,12 +95,16 @@ def main():
         grid = (byte * 2048)()
         grid[y*64+x] = 0x22 | (trial & 1) | (0x80 if trial & 2 else 0)
         original_grid = bytes(grid)
-        party = Party(party_pos, 0, (byte * 4)(0, 1, 2, 3), 0)
+        order = list(range(4))
+        rng.shuffle(order)
+        facing, inactive = rng.randrange(4), rng.randrange(16)
+        party = Party(party_pos, facing, (byte * 4)(*order), inactive)
         groups = (byte * 4)(0x82, 0x88, 0x81, 0x88)
         context = Context(bank, depth, high, groups, len(groups))
         if not run(c.byref(slots), 0, None, image, len(module), grid, 2048, 3,
                    None, None, None, c.byref(party), c.byref(context)):
-            raise ValueError(f"Native pass deferred at trial {trial}")
+            deferred += 1
+            continue
         def word(offset, value):
             cpu.mem_write(base + offset, value.to_bytes(2, "little"))
         cpu.mem_write(base + 0x5ef5, original_slots)
@@ -104,6 +117,12 @@ def main():
         cpu.mem_write(base + 0x929b, b"\0")
         cpu.mem_write(base + 0x92c4, b"\0")
         word(0x8d7b, 0)
+        selected = bytearray(4)
+        for i, slot in enumerate(order):
+            selected[slot] = module[data + 0x5e28 + 4 * facing + i]
+        cpu.mem_write(base + 0x5e38, bytes(selected))
+        for i in range(4):
+            word(0x8dc7 + i * 0x10e + 0x32, 2 if inactive & (1 << i) else 0)
         word(0x6a4f, 0xffff)
         word(0x6a51, 0x8000)  # Empty group index for 29F3.
         for i, (p, d, f, a) in enumerate(original_bank):
@@ -130,7 +149,13 @@ def main():
                     cpu.mem_read(base + 0x93be + i, 1)[0]) != (
                     p.position, p.direction, p.flags, p.active):
                 raise ValueError(f"Passage table mismatch at trial {trial}")
-    print("Expiring passage passes compared=256, differences=0")
+        checked += 1
+        adjacent += int(abs(px - x) == 1 or abs(py - y) == 1)
+        same += int(px == x and py == y)
+    if not adjacent or not same or not deferred:
+        raise ValueError("Missing neighbour or deferred coverage")
+    print(f"Expiring passage passes compared={checked}, neighbour={adjacent}, same={same}, "
+          f"deferred={deferred}, differences=0")
 
 
 if __name__ == "__main__":

@@ -2487,6 +2487,20 @@ The fixture uses the last placement slot to isolate the opening from later
 slot scans. C tests also cover rollback and occupied group lookup. The
 adjacent-party and occupied-group continuations remain incomplete.
 
+The pass also resolves 98E8's neighbour lookup when the selected position
+has no group and no active party selector match. At the source position it
+checks the 9C74 writer selector before opening. The oracle varies party
+order, facing and inactive records, and stops if an active party or group
+effect is reached. Actual matched-party and occupied-group effects remain
+pending. Neighbour lookup follows the original byte arithmetic, with the
+horizontal test taking precedence.
+
+The eight previously stopped routes were rerun with live setup, interior
+and return checks. Seeds/routes 2/30, 10/42, 24/74, 27/4, 27/19 and
+31/90 passed. Route 24/57 still reached a sealed interior boundary after
+4096 ticks. Route 30/8 remained blocked by a mobile actor at the setup
+goal after 4096 ticks. These results cover the selected routes only.
+
 ### Save continuity at every setup step
 
 The landing audit accepts `--check-every-step` to save and reload after

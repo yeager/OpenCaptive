@@ -60,6 +60,20 @@ int main(void) {
         assert(!captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
             module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
         assert(!memcmp(&slots, &saved_slots, sizeof(slots)) && map[12 * 64 + 20] == 0x22u);
+        /* 98E8 chooses the horizontal neighbour first on a diagonal.
+         * A group at that intermediate position still needs 8933. */
+        module[data + 0x9c7cu] = 0xffu;
+        party.position = 0x0b13u;
+        occupied[0] = 19u;
+        passages.groups = occupied;
+        assert(!captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
+            module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
+        assert(!memcmp(&slots, &saved_slots, sizeof(slots)));
+        passages.groups = groups;
+        passages.groups_size = sizeof(groups);
+        assert(captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
+            module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
+        assert(map[12 * 64 + 20] == 0x20u);
         free(module);
     }
     {

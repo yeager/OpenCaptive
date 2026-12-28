@@ -532,8 +532,29 @@ static bool placement_no_group_at(const CaptivePlacementPassages *p, uint16_t po
     return false;
 }
 
-/* 71B1 -> 98E8 -> 985C. Resolve the branch where 98E8 does not
- * enter its adjacent-party handler. The placement writer runs before
+/* 98E8 selects a neighbour by byte subtraction, testing X first.
+ * Its 8933 call can be skipped only when both the party selector and
+ * the group lookup are known to have no effect. */
+static bool placement_passage_neighbour_clear(const uint8_t *module, size_t size,
+    const CaptivePlacementParty *party, const CaptivePlacementPassages *passages,
+    uint8_t x, uint8_t y) {
+    const size_t table = 0x0e3fu * 16u + 0x9c7cu;
+    if (!module || size <= table + 8u || !party || party->position == UINT16_MAX)
+        return false;
+    uint8_t dx = (uint8_t)((party->position & 255u) - x);
+    uint8_t dy = (uint8_t)((party->position >> 8u) - y);
+    int direction = dx == 255u ? 0 : dx == 1u ? 2 :
+                    dy == 255u ? 1 : dy == 1u ? 3 : -1;
+    if (direction < 0) return true;
+    uint8_t nx = (uint8_t)(x + module[table + (unsigned)direction]);
+    uint8_t ny = (uint8_t)(y + module[table + 4u + (unsigned)direction]);
+    uint16_t neighbour = (uint16_t)(((unsigned)ny << 8u) | nx);
+    if (!placement_no_group_at(passages, neighbour)) return false;
+    return placement_unmatched_party(module, size, party, neighbour,
+                                     module[table + 8u + (unsigned)direction] & 15u);
+}
+
+/* 71B1 -> 98E8 -> 985C. The placement writer runs before
  * the expiring slot is retired at 4E4F. */
 static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t offset,
     const uint8_t *module, size_t size, uint8_t map[2048],
@@ -546,12 +567,14 @@ static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t
         record[2] > 0x66u || record[6] != 1u) return false;
     unsigned at = (unsigned)record[1] * 64u + record[0];
     if ((map[at] & 0x7eu) != 0x22u) return false;
-    int dx = (int)(party->position & 255u) - record[0];
-    int dy = (int)(party->position >> 8u) - record[1];
-    /* 98E8 tests byte differences independently. Exclude its neighbour
-     * table and the party position, which can invoke 8933 effects. */
-    if (dx == 1 || dx == -1 || dy == 1 || dy == -1 || (!dx && !dy)) return false;
     uint16_t position = (uint16_t)(((unsigned)record[1] << 8u) | record[0]);
+    /* At the source, 98E8 has no neighbour call. The 6EFF writer still
+     * invokes 8933 with the 9C74 template's selector. */
+    if (party->position == position) {
+        if (!placement_unmatched_party(module, size, party, position,
+                                       module[data + 0x9c79u] & 15u)) return false;
+    } else if (!placement_passage_neighbour_clear(module, size, party, passages,
+                                                   record[0], record[1])) return false;
     if (!placement_no_group_at(passages, position)) return false;
     unsigned level = passages->depth > 15u ? 15u : passages->depth;
     unsigned ordinal = level * 16u + 14u + ((0x81u | passages->random_high) >> 3u) + 32u;
