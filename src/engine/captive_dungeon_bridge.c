@@ -142,15 +142,22 @@ bool game_state_captive_passage_command(GameState *gs, uint16_t canvas_x,
     }
     *branch = captive_landing_passage_input(raw, canvas_x, (uint8_t)direction,
         latched, command, both, equal, raw_direction);
-    if (*branch == CAPTIVE_PASSAGE_INPUT_ALLOCATE) {
+    if (*branch == CAPTIVE_PASSAGE_INPUT_ALLOCATE ||
+        *branch == CAPTIVE_PASSAGE_INPUT_MARK) {
         uint8_t *cell = passage_live_cell(gs, forward);
         uint8_t previous = *cell;
-        (void)captive_landing_passage_allocate(gs->captive_runtime.passages,
-            position, (uint8_t)direction, (uint8_t)(previous & 0x7eu), cell);
+        if (*branch == CAPTIVE_PASSAGE_INPUT_MARK) {
+            /* 6E37 sets bit 1 on the forward cell before the redraw. */
+            *cell |= 2u;
+        } else {
+            (void)captive_landing_passage_allocate(gs->captive_runtime.passages,
+                position, (uint8_t)direction, (uint8_t)(previous & 0x7eu), cell);
+        }
         if (*cell != previous) {
             MapCell *target = &gs->levels[0].cells[forward >> 8u][forward & 255u];
-            target->type = captive_is_door_code(*cell) ? CELL_DOOR :
-                captive_gm_output_cell_is_blocked(*cell) ? CELL_WALL : CELL_FLOOR;
+            uint8_t terrain = *cell & 0x7fu;
+            target->type = captive_is_door_code(terrain) ? CELL_DOOR :
+                captive_gm_output_cell_is_blocked(terrain) ? CELL_WALL : CELL_FLOOR;
             target->captive_iris_index = 0u;
             gs->captive_runtime.map_carved = true;
         }

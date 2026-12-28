@@ -924,6 +924,16 @@ static void test_live_passage_command(void) {
     assert(!gs->captive_runtime.passage_command);
     assert(gs->captive_runtime.passages[1].active);
     assert(gs->levels[0].cells[10][11].captive_code == 0x24u);
+    captive_landing_passages_reset(gs->captive_runtime.passages);
+    gs->levels[0].cells[10][11].captive_code = 0xa1u;
+    gs->levels[0].cells[10][11].flags = 0x80u;
+    direction = 0xfeu;
+    assert(game_state_captive_passage_command(gs, 0x68u, 0x5eu, false, &branch, &direction));
+    assert(branch == CAPTIVE_PASSAGE_INPUT_MARK);
+    assert(gs->levels[0].cells[10][11].captive_code == 0xa3u);
+    assert(gs->levels[0].cells[10][11].type == CELL_FLOOR);
+    assert(gs->levels[0].cells[10][11].flags & 0x80u);
+    assert(gs->captive_runtime.map_carved && !gs->captive_runtime.passages[0].active);
     free(gs);
 }
 

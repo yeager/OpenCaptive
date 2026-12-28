@@ -3929,3 +3929,9 @@ The native mouse path retains the selection until the lower command strip
 is clicked, then runs the live 6DCF allocation boundary. The selection is
 included in version 16 runtime snapshots. Other command branches and their
 full input latch lifetime still require integration.
+
+The 6E37 mark branch now sets bit 1 on the live forward cell. Saves
+authenticate the resulting 22h/23h cell against its original 20h/21h
+translation while the map is marked as changed. Regression tests cover
+both variants, the independent occupancy marker and save/load. Selection
+of command 5Eh from ordinary input remains to be connected.
