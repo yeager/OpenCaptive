@@ -8,6 +8,24 @@
 #include <string.h>
 
 int main(void) {
+    uint8_t chain[] = {1,2,24,0,0,0,0,0, 6,1,2,3,4,5,0,0,
+        7,1,2,3,4,5,0,0, 3,4,16,0,0,0,0,0, 8,1,2,3,4,5,0,0, 0x82,0x88,0x81,0x88};
+    size_t chain_size = sizeof(chain);
+    CaptiveGroupRemoval removed;
+    assert(!captive_cappo_group_remove(chain, &chain_size, 1u, 0u, &removed));
+    assert(chain_size == sizeof(chain));
+    assert(captive_cappo_group_remove(chain, &chain_size, 0u, 0u, &removed));
+    assert(removed.removed_at == 8u && removed.removed_bytes == 8u && !removed.removed_header);
+    assert(chain[2] == 16u && chain[8] == 7u);
+    assert(captive_cappo_group_remove(chain, &chain_size, 0u, 0u, &removed));
+    assert(removed.removed_header && removed.removed_bytes == 16u && chain[0] == 3u);
+    assert(chain_size == sizeof(chain) - 24u);
+    assert(chain[chain_size - 4u] == 0x82u);
+    uint8_t redraw_table[64] = {0};
+    CaptiveDeathContinuation continuation;
+    assert(!captive_cappo_death_continuation(NULL, 16u, 0u, 0u, 0u, 0u, 0u, &continuation));
+    assert(captive_cappo_death_continuation(redraw_table, 32u, 0u, 1u, 1u, 1u, 0x10b8u, &continuation));
+    assert(!continuation.remove_group && continuation.clear_group_flag && !continuation.redraw_count);
     CaptiveDeathRewards rewards = {.party = {{UINT32_MAX, 0u, 2u},
         {123u, 2u, 255u}, {0u, 0u, 0u}, {1u, 0u, 1u}},
         .kills = UINT32_MAX, .return_result = 7u};

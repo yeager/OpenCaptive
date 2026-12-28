@@ -16,6 +16,66 @@ bool captive_cappo_death_rewards(CaptiveDeathRewards *r, uint8_t state,
     return true;
 }
 
+bool captive_cappo_death_continuation(const uint8_t table[64],
+    uint16_t length, uint8_t flags, uint8_t value, uint16_t depth,
+    uint16_t effect_random, uint16_t selector_random, CaptiveDeathContinuation *out) {
+    if (!table || !out || length < 16u || (length & 7u))
+        return false;
+    CaptiveDeathContinuation result = {0};
+    result.remove_group = length == 16u;
+    result.clear_group_flag = !result.remove_group && selector_random <= 0x10b8u;
+    if (length <= 24u) {
+        if (length == 16u && (flags & 0x80u)) {
+            size_t at = 4u * (flags & 15u);
+            result.redraw[result.redraw_count++] = (CaptiveDeathRedraw){
+                (uint16_t)(table[at + 1u] | ((unsigned)table[at + 2u] << 8u)),
+                table[at + 3u]};
+        }
+        /* 8ED2 adds in a word before the unsigned cap. 8EDF keeps
+         * the low product word before shifting it right. */
+        uint16_t level = (uint16_t)(depth + 8u);
+        if (level > 27u) level = 27u;
+        uint16_t dx = (uint16_t)(value + 3u + (depth > 100u ? 100u : depth));
+        uint16_t factor = (uint16_t)((uint16_t)(level * dx) >> 1u);
+        uint16_t high = (uint16_t)(((uint32_t)effect_random * factor) >> 16u);
+        if (high) result.redraw[result.redraw_count++] = (CaptiveDeathRedraw){
+            (uint16_t)((high << 8u) | 0x19u), (uint8_t)(high >> 8u)};
+    }
+    *out = result;
+    return true;
+}
+
+bool captive_cappo_group_remove(uint8_t *groups, size_t *size, size_t header,
+    unsigned instance, CaptiveGroupRemoval *removal) {
+    if (!groups || !size || !removal || *size < 20u || *size > 0xffcu) return false;
+    size_t at = 0u, length = 0u;
+    bool found = false;
+    while (at + 4u <= *size) {
+        unsigned pos = groups[at] | ((unsigned)groups[at + 1u] << 8u);
+        unsigned n = groups[at + 2u] | ((unsigned)groups[at + 3u] << 8u);
+        if (n & 0x8000u) {
+            if (pos != 0x8882u || n != 0x8881u || at + 4u != *size) return false;
+            break;
+        }
+        if (n < 16u || (n & 7u) || n > *size - at) return false;
+        if (at == header) { found = true; length = n; }
+        at += n;
+    }
+    if (at + 4u != *size || !found || instance >= length / 8u - 1u) return false;
+    bool whole = length == 16u;
+    size_t start = whole ? header : header + 8u + (size_t)instance * 8u;
+    size_t amount = whole ? 16u : 8u;
+    if (!whole) {
+        unsigned next = (unsigned)length - 8u;
+        groups[header + 2u] = (uint8_t)next;
+        groups[header + 3u] = (uint8_t)(next >> 8u);
+    }
+    memmove(groups + start, groups + start + amount, *size - start - amount);
+    *size -= amount;
+    *removal = (CaptiveGroupRemoval){start, amount, whole};
+    return true;
+}
+
 bool captive_cappo_death_placement(const uint8_t *module, size_t size,
     uint8_t state, uint8_t selector, uint8_t scratch_source,
     CaptiveCappoSpawnPlacement *placement, uint8_t *source_high) {

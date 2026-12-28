@@ -7,6 +7,48 @@
 #include <stdint.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--group-remove") == 0) {
+        unsigned header, instance;
+        char hex[8185];
+        uint8_t groups[0xffc];
+        while (scanf("%u %u %8184s", &header, &instance, hex) == 3) {
+            size_t n = strlen(hex) / 2u;
+            if ((strlen(hex) & 1u) || n > sizeof(groups)) return 2;
+            for (size_t i = 0; i < n; ++i) {
+                unsigned byte;
+                if (sscanf(hex + 2u*i, "%2x", &byte) != 1) return 2;
+                groups[i] = (uint8_t)byte;
+            }
+            CaptiveGroupRemoval r;
+            if (!captive_cappo_group_remove(groups, &n, header, instance, &r)) {
+                puts("invalid");
+                continue;
+            }
+            printf("%zu %zu %u ", r.removed_at, r.removed_bytes, r.removed_header);
+            for (size_t i = 0; i < n; ++i) printf("%02x", groups[i]);
+            putchar('\n');
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "--death-continuation") == 0) {
+        uint8_t table[64];
+        if (fread(table, 1u, sizeof(table), stdin) != sizeof(table)) return 2;
+        unsigned length, flags, value, depth, effect, selector;
+        while (scanf("%u %u %u %u %u %u", &length, &flags, &value, &depth,
+                     &effect, &selector) == 6) {
+            CaptiveDeathContinuation c;
+            if (length > 65535u || flags > 255u || value > 255u || depth > 65535u ||
+                effect > 65535u || selector > 65535u ||
+                !captive_cappo_death_continuation(table, (uint16_t)length,
+                    (uint8_t)flags, (uint8_t)value, (uint16_t)depth,
+                    (uint16_t)effect, (uint16_t)selector, &c)) return 2;
+            printf("%u %u %u", c.remove_group, c.clear_group_flag, c.redraw_count);
+            for (unsigned i = 0; i < c.redraw_count; ++i)
+                printf(" %u %u", (unsigned)c.redraw[i].dx, (unsigned)c.redraw[i].al);
+            putchar('\n');
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--death-placement") == 0) {
         uint32_t size;
         if (fread(&size, sizeof(size), 1u, stdin) != 1u || size > 2u * 1024u * 1024u)

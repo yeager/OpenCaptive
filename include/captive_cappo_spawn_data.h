@@ -37,6 +37,28 @@ typedef struct {
 bool captive_cappo_death_rewards(CaptiveDeathRewards *rewards, uint8_t state,
     uint8_t group_flags, uint8_t value, uint16_t depth);
 
+typedef struct { uint16_t dx; uint8_t al; } CaptiveDeathRedraw;
+typedef struct {
+    CaptiveDeathRedraw redraw[2];
+    unsigned redraw_count;
+    bool remove_group, clear_group_flag;
+} CaptiveDeathContinuation;
+/* CS:8E9E..8F27 and the 8F7F flag condition. redraw_table is the live
+ * 64-byte DS:6A0B table, populated during play. */
+bool captive_cappo_death_continuation(const uint8_t redraw_table[64],
+    uint16_t group_length, uint8_t group_flags, uint8_t value, uint16_t depth,
+    uint16_t effect_random, uint16_t selector_random, CaptiveDeathContinuation *out);
+
+typedef struct {
+    size_t removed_at, removed_bytes;
+    bool removed_header;
+} CaptiveGroupRemoval;
+/* Compact a complete 6A4F-style chain, including its 8882/8881 terminator.
+ * The caller must relocate bindings and any scan cursor using the returned
+ * byte range. No bytes are changed on invalid input. */
+bool captive_cappo_group_remove(uint8_t *groups, size_t *size, size_t header,
+    unsigned instance, CaptiveGroupRemoval *removal);
+
 /* CAPPO's eight-entry damage display queue. */
 /* CAPPO stores the matching-instance ordinal and damage. Position is retained
  * additionally for the native viewport projection. */

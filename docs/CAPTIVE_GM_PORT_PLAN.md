@@ -4052,3 +4052,17 @@ placement executions using `tools/verify_captive_death_rewards.py` and
 executable or DOS ZIP and the built runtime fingerprint helper. They
 remain unconnected to the live death branch until placement, map redraw,
 secondary effects and saved reward state can be applied together.
+
+The 8E9E–8F27 continuation now also resolves the conditional redraw calls
+and the 8F7F group flag condition. Its 6A0B lookup table is supplied as
+live state because the executable's initial table is empty. The local
+`tools/verify_captive_death_continuation.py` comparison exercises 768
+cases with synthetic live table values. The actual redraw effects and
+group removal remain pending.
+
+The 7368/736B group-chain compactor now removes a single instance or
+its entire header when it was the last instance. It reports the removed
+byte range for binding and cursor relocation. The local
+`tools/verify_captive_group_remove.py` comparison checks 512 synthetic
+chains against CAPPO. Runtime binding relocation and snapshot migration
+are still required before using this operation in the live death path.
