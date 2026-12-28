@@ -347,18 +347,20 @@ static inline bool captive_combat_component_target(
     return true;
 }
 
-/* Apply 8C3D through the packed-slot update. The caller handles
- * status and the 835A disable/drop continuation separately.
+/* Apply 8C3D through the packed-slot update. The second cached condition
+ * can retain low bits that the energy record cannot encode. The caller uses
+ * that condition for 8D69 and handles the 835A disable/drop continuation.
  * The supplied strength has already undergone the 8C54 shift. */
 static inline bool captive_combat_component_apply(uint8_t raw[CAPTIVE_COMBAT_SLOT_COUNT][4],
     const uint8_t scales[64], const uint8_t *steps, unsigned step_count,
     uint8_t name_first, uint8_t droid_factor, uint16_t strength, uint32_t energy,
-    uint16_t *random, uint8_t scratch[16], uint32_t *xp) {
+    uint16_t *random, uint8_t scratch[16], uint32_t *xp, uint8_t *second_condition) {
     if (!raw || !random || !scratch || !xp || !raw[1][1] || !raw[1][3]) return false;
     uint16_t second_cached;
     uint8_t second_current;
     if (!captive_combat_slot_cache(raw[1], scales, &second_cached, &second_current) ||
         !second_current) return false;
+    uint8_t final_second = second_current;
     uint16_t next = *random;
     uint8_t staged[16];
     for (unsigned i = 0u; i < 16u; ++i) staged[i] = scratch[i];
@@ -382,19 +384,16 @@ static inline bool captive_combat_component_apply(uint8_t raw[CAPTIVE_COMBAT_SLO
         unsigned variant = index ? slot[2] >> 5u : 0u;
         uint8_t scale = (uint8_t)(scales[index * 4u + 2u] + variant * 2u);
         uint8_t condition_byte = (uint8_t)(scale ? remaining / scale : remaining);
+        if (target.slot == 1u) final_second = condition_byte;
         if (energy_record) {
             captive_combat_encode_energy(packed, captive_combat_energy_scale(slot, scales), energy);
             packed[3] = (uint8_t)((packed[3] & 0xc0u) | ((condition_byte >> 2u) & 0x3fu));
         } else packed[3] = condition_byte;
-        /* 8D69 reads the cached condition byte. Energy packing loses its
-         * low two bits, so retain the unresolved case where they alone
-         * keep the cached byte nonzero. */
-        if (target.slot == 1u && energy_record && condition_byte > 0u &&
-            condition_byte < 4u) return false;
     }
     if (*xp < 0xf8ffffffu) *xp += (strength >> 5u) | 1u;
     for (unsigned i = 0u; i < 4u; ++i) slot[i] = packed[i];
     *random = next;
+    if (second_condition) *second_condition = final_second;
     for (unsigned i = 0u; i < 16u; ++i) scratch[i] = staged[i];
     return true;
 }

@@ -35,9 +35,11 @@ def main():
             'uint16_t w,uint16_t*z,uint8_t*b,CaptiveComponentTarget*v)'
             '{return captive_combat_component_target((const uint8_t (*)[4])r,s,t,10,n,f,w,z,b,v);}'
             'int apply(uint8_t (*r)[4],uint8_t*s,uint8_t*t,uint8_t n,uint8_t f,'
-            'uint16_t w,uint32_t e,uint16_t*z,uint8_t*b,uint32_t*x)'
-            '{return captive_combat_component_apply(r,s,t,10,n,f,w,e,z,b,x);}'
-            'unsigned offset(uint8_t a,uint8_t b){return captive_combat_scratch_offset(a,b);}')
+            'uint16_t w,uint32_t e,uint16_t*z,uint8_t*b,uint32_t*x,uint8_t*c)'
+            '{return captive_combat_component_apply(r,s,t,10,n,f,w,e,z,b,x,c);}'
+            'unsigned offset(uint8_t a,uint8_t b){return captive_combat_scratch_offset(a,b);}'
+            'int disable(uint8_t c,uint32_t e){'
+            'return captive_combat_should_disable(0,c,e);}')
         subprocess.run(["cc", "-shared", "-fPIC", "-I", str(root / "include"),
                         str(source), "-o", str(library)], check=True)
         native = ctypes.CDLL(str(library)).roll
@@ -58,10 +60,12 @@ def main():
             ctypes.POINTER(Target)]
         apply = ctypes.CDLL(str(library)).apply
         apply.argtypes = target.argtypes[:6] + [ctypes.c_uint32] + target.argtypes[6:-1] + [
-            ctypes.POINTER(ctypes.c_uint32)]
+            ctypes.POINTER(ctypes.c_uint32), ctypes.POINTER(ctypes.c_uint8)]
         offset = ctypes.CDLL(str(library)).offset
         offset.argtypes = [ctypes.c_uint8, ctypes.c_uint8]
         offset.restype = ctypes.c_uint
+        disable = ctypes.CDLL(str(library)).disable
+        disable.argtypes = [ctypes.c_uint8, ctypes.c_uint32]
         cpu = Uc(UC_ARCH_X86, UC_MODE_16)
         cpu.mem_map(0, 0x100000)
         cpu.mem_write(0x10000, image)
@@ -186,12 +190,16 @@ def main():
             disabled.append(True)
             uc.emu_stop()
         cpu.hook_add(UC_HOOK_CODE, stop_disabled, begin=0x835a, end=0x835a)
-        resolved = energy_hits = disables = 0
-        for _ in range(5000):
+        resolved = energy_hits = disables = low_energy_conditions = 0
+        for case_index in range(10000):
             raw = [(0, rng.randrange(1, 25),
                     rng.randrange(256), rng.randrange(1, 256)) for _ in range(10)]
             name, factor, strength, seed, initial_xp, energy = (65, 4, rng.randrange(65536),
                 rng.randrange(65536), rng.randrange(0xf9000000), rng.randrange(0x10000, 0x1000000))
+            if case_index >= 5000:
+                raw = [(0, 0, 0, 0)] * 10
+                raw[1] = (0, rng.randrange(11, 21), rng.randrange(256), rng.randrange(1, 17))
+                strength = rng.randrange(1, 2048)
             third, fourth = (0, rng.randrange(256)) if rng.randrange(2) else (65, 0)
             scratch_at = 0xa4c5 + offset(third, fourth)
             scratch_bytes = bytes(rng.randrange(10) for _ in range(16))
@@ -202,14 +210,17 @@ def main():
             probe_scratch = (ctypes.c_uint8 * 16).from_buffer_copy(scratch_bytes)
             has_target = target(slots, scales, steps, name, factor, strength,
                                 ctypes.byref(probe_state), probe_scratch, ctypes.byref(probe_target))
+            second = ctypes.c_uint8()
             accepted = apply(slots, scales, steps, name, factor, strength, energy,
-                             ctypes.byref(state), scratch, ctypes.byref(xp))
+                             ctypes.byref(state), scratch, ctypes.byref(xp), ctypes.byref(second))
             cpu.mem_write(base+droid, bytes(0x110))
             cpu.mem_write(base+droid, bytes([name, 65, third, fourth]))
             cpu.mem_write(base+droid+0x0a, bytes([factor]))
             for i, record in enumerate(raw):
                 cpu.mem_write(base+droid+0x96+4*i, bytes(record))
             for i in range(10):
+                if not raw[i][1]:
+                    continue
                 cpu.mem_write(0x7fffc, b"\x00\x01")
                 for reg, value in ((UC_X86_REG_SI, droid+0x96+4*i),
                                    (UC_X86_REG_DI, droid), (UC_X86_REG_SP, 0xfffc)):
@@ -229,19 +240,23 @@ def main():
             if accepted:
                 if has_target and 11 <= raw[probe_target.slot][1] <= 20:
                     energy_hits += 1
+                    if probe_target.slot == 1 and 0 < second.value < 4 and slots[1][3] & 63 == 0:
+                        low_energy_conditions += 1
                 if disabled:
                     assert cpu.reg_read(UC_X86_REG_IP) == 0x835a
                     disables += 1
                 else:
                     assert cpu.reg_read(UC_X86_REG_IP) == 0x100
+                assert bool(disabled) == bool(disable(second.value, energy)), (
+                    raw, strength, bytes(slots[1]), second.value, bool(disabled))
                 assert bytes(slots) == bytes(cpu.mem_read(base+droid+0x96, 40))
                 actual_xp = int.from_bytes(cpu.mem_read(base+droid+0x22, 4), "little")
                 assert xp.value == actual_xp, (initial_xp, strength, xp.value, actual_xp)
                 assert state.value == int.from_bytes(cpu.mem_read(base+0x92f8, 2), "little")
                 assert bytes(scratch) == bytes(cpu.mem_read(base+scratch_at, 16))
                 resolved += 1
-        assert resolved > 1000 and energy_hits > 1000 and disables > 0, (
-            resolved, energy_hits, disables)
+        assert resolved > 1000 and energy_hits > 1000 and disables > 0 and low_energy_conditions > 0, (
+            resolved, energy_hits, disables, low_energy_conditions)
         # 8CD3 prepares BP, CX and DX after the experience update.
         cpu = Uc(UC_ARCH_X86, UC_MODE_16)
         cpu.mem_map(0, 0x100000)
@@ -300,7 +315,7 @@ def main():
             assert bytes(scratch) == bytes(cpu.mem_read(base + 0xa4c5, 24))
     print(f"CAPPO component profiles, targets, preparation and rolls verified; "
           f"{resolved} supported hits matched, including {energy_hits} energy records "
-          f"and {disables} disable transitions")
+          f"{disables} disable transitions and {low_energy_conditions} low-bit conditions")
 
 
 if __name__ == "__main__":

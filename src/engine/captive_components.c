@@ -17,12 +17,13 @@ void combat_captive_set_drop_tables(CaptiveDropTables tables) { captive_drop_tab
 
 /* 8D69 checks the second inventory record's cached current byte and the
  * droid-wide 32-bit energy. 835A sets status 2 when either is zero. */
-static void captive_check_disabled(Droid *droid) {
+static void captive_check_disabled_current(Droid *droid, const uint8_t *current_override) {
     if (!droid || !droid->captive_components_valid || !droid->chip_installed ||
         droid->captive_disabled) return;
     uint16_t cached = 0u;
     uint8_t current = 0u;
-    if (droid->captive_components[1][1] &&
+    if (current_override) current = *current_override;
+    else if (droid->captive_components[1][1] &&
         !captive_combat_slot_cache(droid->captive_components[1],
             captive_component_scales, &cached, &current)) return;
     uint32_t energy = droid->energy > 0 ? (uint32_t)(uint16_t)droid->energy << 8u : 0u;
@@ -32,6 +33,10 @@ static void captive_check_disabled(Droid *droid) {
     droid->captive_disabled = true;
     droid->energy = 0;
     droid->captive_energy_fraction = 0u;
+}
+
+static void captive_check_disabled(Droid *droid) {
+    captive_check_disabled_current(droid, NULL);
 }
 
 bool combat_captive_configure_components(const uint8_t *module, size_t size) {
@@ -90,10 +95,12 @@ bool combat_captive_apply_component_hit(Droid *droid, uint16_t strength,
     memcpy(staged_scratch, scratch, sizeof(staged_scratch));
     uint32_t energy = ((uint32_t)(uint16_t)droid->energy << 8u) |
                       droid->captive_energy_fraction;
+    uint8_t second_current;
     bool applied = captive_combat_component_apply(droid->captive_components, captive_component_scales,
         captive_component_steps, sizeof(captive_component_steps), (uint8_t)droid->name[0],
-        droid->character_values[1], strength, energy, random, staged_scratch, &droid->xp);
-    if (applied) captive_check_disabled(droid);
+        droid->character_values[1], strength, energy, random, staged_scratch, &droid->xp,
+        &second_current);
+    if (applied) captive_check_disabled_current(droid, &second_current);
     return applied;
 }
 

@@ -4194,7 +4194,9 @@ the third is zero. The local component verifier exercises this selection,
 including bytes after the terminator. The native name buffer supplies those
 bytes and the load image supplies the selected block.
 
-Special name branches and energy records whose cached condition has only
-its low two bits remaining still defer. The drop
+The component continuation now retains the second cached condition for the
+immediate 8D69 check before energy packing discards its low two bits. The
+local verifier checks 176 such conditions against CAPPO. Special name
+branches still defer. The drop
 resolver uses the existing native inventory representation and its
 full 835A equivalence remains to be verified.
