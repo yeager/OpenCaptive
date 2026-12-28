@@ -3713,6 +3713,21 @@ static void test_dungeon_runtime_round_trip(void) {
         assert(!save_game(&saved, &creatures, &puzzles, save_path));
         saved.captive_runtime.map_carved = true;
     }
+    /* Both allocation and selection change bit 2 of a passage cell. */
+    for (unsigned bit = 0u; bit < 2u; ++bit) {
+        carved->gm_source_type = (uint16_t)(0x0cu + bit);
+        carved->gm_selector = 1u;
+        carved->captive_code = (uint8_t)(0x24u + bit);
+        carved->type = CELL_FLOOR;
+        assert(save_game(&saved, &creatures, &puzzles, save_path));
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        assert(loaded.levels[0].cells[carved_y][carved_x].captive_code == 0x24u + bit);
+        carved->gm_source_type = (uint16_t)(((0x24u + bit) << 8u) | 0x2cu);
+        carved->captive_code = (uint8_t)(0x20u + bit);
+        assert(save_game(&saved, &creatures, &puzzles, save_path));
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        assert(loaded.levels[0].cells[carved_y][carved_x].captive_code == 0x20u + bit);
+    }
     *carved = before_passage;
     saved.captive_runtime.map_carved = before_carving;
     saved.captive_runtime.return_clock.phase = before_phase;

@@ -3930,6 +3930,12 @@ is clicked, then runs the live 6DCF allocation boundary. The selection is
 included in version 16 runtime snapshots. Other command branches and their
 full input latch lifetime still require integration.
 
+Selection now executes 6E88 on the matching record. It retires the first
+match and clears bit 2 of a 24h/25h forward cell. The local
+`tools/verify_captive_passage_select_commit.py` comparison exercises all
+256 cell bytes at each record index against CAPPO. Saves authenticate
+the bit-2 changes made by both selection and allocation.
+
 The 6E37 mark branch now sets bit 1 on the live forward cell. Saves
 authenticate the resulting 22h/23h cell against its original 20h/21h
 translation while the map is marked as changed. Regression tests cover

@@ -55,6 +55,10 @@ void captive_landing_passages_reset(CaptivePassageRecord records[4]);
 bool captive_landing_passage_select(uint16_t canvas_x, uint8_t cursor_cell,
     bool input_active, uint8_t command, uint16_t position,
     const CaptivePassageRecord records[4], uint8_t *selected_command);
+/* 6E88 retires the first matching record and clears bit 2 of a 24h/25h
+ * forward cell. Returns false when no position matches. */
+bool captive_landing_passage_select_commit(CaptivePassageRecord records[4],
+    uint16_t position, uint8_t *cell);
 /* CAPPO 6E51 allocates the first inactive entry. 69C5 sets bit 2 of
  * the current cell when the caller's raw BH is 20h. The fourth record
  * byte is retained. A full table leaves the cell and records unchanged. */

@@ -5,6 +5,28 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--passage-select-commit")) {
+        unsigned position, cell, p[4], d[4], f[4], a[4];
+        while (scanf("%u %u", &position, &cell) == 2) {
+            if (position > 65535u || cell > 255u) return 2;
+            CaptivePassageRecord records[4];
+            for (unsigned i = 0; i < 4; ++i) {
+                if (scanf("%u %u %u %u", &p[i], &d[i], &f[i], &a[i]) != 4 ||
+                    p[i] > 65535u || d[i] > 255u || f[i] > 255u || a[i] > 255u) return 2;
+                records[i] = (CaptivePassageRecord){(uint16_t)p[i], (uint8_t)d[i],
+                                                    (uint8_t)f[i], (uint8_t)a[i]};
+            }
+            uint8_t raw = (uint8_t)cell;
+            bool ok = captive_landing_passage_select_commit(records, (uint16_t)position, &raw);
+            printf("%u %u", (unsigned)ok, (unsigned)raw);
+            for (unsigned i = 0; i < 4; ++i)
+                printf(" %u %u %u %u", (unsigned)records[i].position,
+                    (unsigned)records[i].direction, (unsigned)records[i].flags,
+                    (unsigned)records[i].active);
+            putchar('\n');
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--passage-select")) {
         unsigned x, cell, active, command, position, p[4];
         while (scanf("%u %u %u %u %u %u %u %u %u", &x, &cell, &active,

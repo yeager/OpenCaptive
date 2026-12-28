@@ -191,6 +191,17 @@ bool game_state_captive_passage_click(GameState *gs, int x, int y) {
     if (!captive_landing_passage_select((uint16_t)x, cell->captive_code, active,
             gs->captive_runtime.passage_command, forward,
             gs->captive_runtime.passages, &selected)) return false;
+    uint8_t *terrain = passage_live_cell(gs, forward);
+    uint8_t previous = *terrain;
+    if (!captive_landing_passage_select_commit(gs->captive_runtime.passages,
+                                                forward, terrain)) return false;
+    if (*terrain != previous) {
+        MapCell *target = &gs->levels[0].cells[forward >> 8u][forward & 255u];
+        uint8_t code = *terrain & 0x7fu;
+        target->type = captive_is_door_code(code) ? CELL_DOOR :
+            captive_gm_output_cell_is_blocked(code) ? CELL_WALL : CELL_FLOOR;
+        gs->captive_runtime.map_carved = true;
+    }
     gs->captive_runtime.passage_command = selected;
     return true;
 }

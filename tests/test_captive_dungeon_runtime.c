@@ -894,13 +894,16 @@ static void test_live_passage_command(void) {
     assert(game_state_captive_passage_command(gs, 0x68u, 0x1eu, false, &branch, &direction));
     assert(branch == CAPTIVE_PASSAGE_INPUT_REDRAW);
     captive_landing_passages_reset(gs->captive_runtime.passages);
-    gs->levels[0].cells[10][11].captive_code = 0x20u;
+    gs->levels[0].cells[10][11].captive_code = 0x24u;
     gs->mode = STATE_GAME;
     gs->captive_runtime.passages[0].position = 0x0a0bu;
     gs->captive_runtime.passages[0].active = 1u;
     assert(!game_state_captive_passage_click(gs, 0x51, 0x5d));
     assert(game_state_captive_passage_click(gs, 0x52, 0x5d));
     assert(gs->captive_runtime.passage_command == 0x1eu);
+    assert(gs->captive_runtime.passages[0].position == UINT16_MAX &&
+           !gs->captive_runtime.passages[0].active);
+    assert(gs->levels[0].cells[10][11].captive_code == 0x20u);
     uint8_t snapshot[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
     /* A pending selection must survive the same snapshot used for saves. */
     CaptiveDungeonRuntime restored;
@@ -922,7 +925,7 @@ static void test_live_passage_command(void) {
     free(work);
     assert(game_state_captive_passage_click(gs, 0x67, 0x8a));
     assert(!gs->captive_runtime.passage_command);
-    assert(gs->captive_runtime.passages[1].active);
+    assert(gs->captive_runtime.passages[0].active);
     assert(gs->levels[0].cells[10][11].captive_code == 0x24u);
     captive_landing_passages_reset(gs->captive_runtime.passages);
     gs->levels[0].cells[10][11].captive_code = 0xa1u;

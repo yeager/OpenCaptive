@@ -1667,6 +1667,10 @@ static bool valid_gm_source_metadata(const MapCell *cell, bool carving) {
         /* 6E37 marks a 20h/21h passage before 9853 opens it. */
         (carving && (baseline & 0x7eu) == 0x20u && current == (baseline | 2u) &&
          cell->type == (captive_gm_output_cell_is_blocked(current) ? CELL_WALL : CELL_FLOOR)) ||
+        /* 6E51 sets bit 2 and 6E88 clears it on a passage cell. */
+        (carving && (((baseline & 0x7eu) == 0x20u && current == (baseline | 4u)) ||
+                     ((baseline & 0x7eu) == 0x24u && current == (baseline & 0x7bu))) &&
+         cell->type == (captive_gm_output_cell_is_blocked(current) ? CELL_WALL : CELL_FLOOR)) ||
         ((uint8_t)cell->gm_source_type == 0x22u &&
          baseline >= 0x10u && baseline <= 0x13u &&
          current == (baseline | 4u) && cell->type == CELL_FLOOR) ||

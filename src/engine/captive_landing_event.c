@@ -104,6 +104,20 @@ bool captive_landing_passage_select(uint16_t canvas_x, uint8_t cursor_cell,
     return false;
 }
 
+bool captive_landing_passage_select_commit(CaptivePassageRecord records[4],
+    uint16_t position, uint8_t *cell) {
+    if (!records || !cell) return false;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        if (records[i].position != position) continue;
+        records[i].position = UINT16_MAX;
+        records[i].direction = records[i].flags = UINT8_MAX;
+        records[i].active = 0u;
+        if ((*cell & 0x7eu) == 0x24u) *cell &= 0xfbu;
+        return true;
+    }
+    return false;
+}
+
 bool captive_landing_passage_allocate(CaptivePassageRecord records[4],
     uint16_t position, uint8_t direction, uint8_t raw_bh, uint8_t *cell) {
     if (!records || !cell) return false;
