@@ -3908,3 +3908,16 @@ boundary. The local `tools/verify_captive_passage_input.py` comparison runs
 comparison result at their call boundaries. This verifies the classifier
 alone. The live command state and 69AD result still need to be connected
 before the allocator can be called from normal play.
+
+### Live passage allocation boundary
+
+The 69AD comparison now uses the native 6284 status classifier and checks
+the returned cell family. `tools/verify_captive_passage_probe.py` compares
+10,240 cases with CAPPO, including directional edges and position records.
+The live-map command boundary combines that probe with the 6DCF classifier
+and 6E51 allocation. Its regression checks the latch, record position,
+direction, map bit and a rejected second allocation.
+
+The input dispatcher still needs to supply the authentic selected command
+and latch before this boundary can run during ordinary play. The bridge
+returns the other command branches to its caller for their continuations.

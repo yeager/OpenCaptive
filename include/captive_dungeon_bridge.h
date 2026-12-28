@@ -4,6 +4,7 @@
 #include "game_state.h"
 #include "combat.h"
 #include "captive_navigation.h"
+#include "captive_landing_event.h"
 
 /* Apply verified return-map operations to the active native dungeon. The
  * animation position is separate from the party position. */
@@ -21,6 +22,12 @@ bool game_state_captive_redraw_party_cell(GameState *gs, const uint8_t *module,
 /* 98E8/985C at the party position, using the authenticated placement bytes. */
 bool game_state_captive_redraw_passage_at_party(GameState *gs, uint8_t source,
     uint8_t selector);
+/* Execute the allocation branch of a CAPPO 6DCF command on the live map.
+ * The caller supplies the selected command and latch from the input dispatcher.
+ * Other branches are returned for the caller's redraw or input handling. */
+bool game_state_captive_passage_command(GameState *gs, uint16_t canvas_x,
+    uint8_t command, bool latched, CaptivePassageInputBranch *branch,
+    uint8_t *raw_direction);
 CaptiveNavigationReturnStep game_state_captive_return_map_step(GameState *gs,
     const uint8_t aux_tail[32], const uint16_t directions[12],
     const uint8_t quadrant[16], const uint16_t special[8], uint16_t *position);

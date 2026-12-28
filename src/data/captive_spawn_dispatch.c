@@ -168,6 +168,19 @@ bool captive_spawn_step_status(uint8_t source, uint8_t target,
         target_position, 3u, records, status);
 }
 
+bool captive_spawn_passage_probe_equal(uint8_t source, uint8_t target,
+    uint8_t direction, uint16_t target_position, uint16_t dungeon_mode,
+    const CaptiveStepRecords *records, bool *equal) {
+    uint8_t status;
+    if (!equal || !captive_spawn_step_status_mode(source, target, direction,
+            target_position, dungeon_mode, records, &status)) return false;
+    /* 69AD compares CH against FF/FD/FC, then BH against 24h.
+     * On the ordinary return BH contains the target's even cell family. */
+    *equal = status == 0xffu || status == 0xfdu || status == 0xfcu ||
+             (target & 0x7eu) == 0x24u;
+    return true;
+}
+
 CaptiveSpawnUpdate captive_spawn_update(uint16_t position, uint16_t target,
     uint8_t timer, uint8_t timer_source, uint8_t direction, uint16_t random_word,
     CaptiveSpawnPositionResult check) {

@@ -6,6 +6,7 @@
 #include "captive_direction.h"
 #include "game_state.h"
 #include "captive_navigation.h"
+#include "captive_spawn_dispatch.h"
 #include "sha256.h"
 #include <errno.h>
 #include <stdio.h>
@@ -22,6 +23,27 @@ static void power_movement_probe(GameState *gs) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--passage-probe")) {
+        unsigned source, target, direction, mode, matched, state;
+        static const int dx[] = {0, -1, 0, 1}, dy[] = {-1, 0, 1, 0};
+        while (scanf("%u %u %u %u %u %u", &source, &target, &direction,
+                     &mode, &matched, &state) == 6) {
+            if (source > 255u || target > 255u || direction > 3u || mode > 65535u ||
+                matched > 1u || state > 255u) return 2;
+            uint16_t pos = (uint16_t)(((16 + dy[direction]) << 8) | (32 + dx[direction]));
+            CaptiveStepRecords records;
+            captive_step_records_init(&records);
+            if (matched) {
+                records.code_1b[0].position = records.code_50[0].position = pos;
+                records.code_1b[0].state = records.code_50[0].state = (uint8_t)state;
+            }
+            bool equal;
+            if (!captive_spawn_passage_probe_equal((uint8_t)source, (uint8_t)target,
+                    (uint8_t)direction, pos, (uint16_t)mode, &records, &equal)) return 2;
+            printf("%u\n", (unsigned)equal);
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
     if (argc == 5 && (!strcmp(argv[1], "--setup-origin-roundtrip") ||
                       !strcmp(argv[1], "--entry-steps"))) {
         bool entry_steps = !strcmp(argv[1], "--entry-steps");

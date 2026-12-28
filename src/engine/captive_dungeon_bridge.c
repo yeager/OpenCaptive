@@ -3,6 +3,7 @@
 #include "captive_direction.h"
 #include "captive_iris.h"
 #include "captive_landing_event.h"
+#include "captive_spawn_dispatch.h"
 
 #include <string.h>
 
@@ -110,6 +111,51 @@ static bool queue_passage_placement(GameState *gs, uint16_t position,
 
 static uint8_t *passage_live_cell(GameState *gs, uint16_t position) {
     return &gs->levels[0].cells[position >> 8u][position & 255u].captive_code;
+}
+
+bool game_state_captive_passage_command(GameState *gs, uint16_t canvas_x,
+    uint8_t command, bool latched, CaptivePassageInputBranch *branch,
+    uint8_t *raw_direction) {
+    if (!return_map_available(gs) || !branch || !raw_direction ||
+        gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT ||
+        gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST) return false;
+    unsigned direction = captive_raw_direction(gs->party_dir);
+    uint16_t position = (uint16_t)((gs->party_y << 8) | gs->party_x);
+    const MapCell *origin = &gs->levels[0].cells[gs->party_y][gs->party_x];
+    uint8_t source = (uint8_t)((origin->captive_code & 0x7fu) | (origin->flags & 0x80u));
+    const CaptivePassageRecord *records = gs->captive_runtime.passages;
+    bool both = true;
+    for (unsigned i = 0u; i < 4u; ++i) both = both && records[i].active == 1u;
+    bool equal = true;
+    uint16_t forward = 0u;
+    if ((source & 0x7fu) > 0x17u && !latched && !both && command == 0x1eu) {
+        if (!captive_landing_event_forward_position((uint8_t)gs->party_x,
+                (uint8_t)gs->party_y, direction, &forward) ||
+            (forward & 255u) >= MAP_WIDTH || (forward >> 8u) >= MAP_HEIGHT) return false;
+        const MapCell *target = &gs->levels[0].cells[forward >> 8u][forward & 255u];
+        uint8_t raw = (uint8_t)((target->captive_code & 0x7fu) | (target->flags & 0x80u));
+        uint16_t mode = gs->captive_gm_cx == 2u ? 1u :
+                        gs->captive_gm_cx == 6u ? 2u : 3u;
+        if (!captive_spawn_passage_probe_equal(source, raw, (uint8_t)direction,
+                forward, mode, &gs->captive_step_records, &equal)) return false;
+    }
+    *branch = captive_landing_passage_input(source, canvas_x, (uint8_t)direction,
+        latched, command, both, equal, raw_direction);
+    if (*branch == CAPTIVE_PASSAGE_INPUT_ALLOCATE) {
+        uint8_t *cell = passage_live_cell(gs, forward);
+        uint8_t previous = *cell;
+        (void)captive_landing_passage_allocate(gs->captive_runtime.passages,
+            position, (uint8_t)direction, (uint8_t)(previous & 0x7eu), cell);
+        if (*cell != previous) {
+            MapCell *target = &gs->levels[0].cells[forward >> 8u][forward & 255u];
+            target->type = captive_is_door_code(*cell) ? CELL_DOOR :
+                captive_gm_output_cell_is_blocked(*cell) ? CELL_WALL : CELL_FLOOR;
+            target->captive_iris_index = 0u;
+            gs->captive_runtime.map_carved = true;
+        }
+    }
+    return true;
 }
 
 bool game_state_captive_redraw_passage_at_party(GameState *gs, uint8_t source,

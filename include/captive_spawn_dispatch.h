@@ -74,6 +74,12 @@ bool captive_spawn_step_status(uint8_t source, uint8_t target,
     uint8_t direction, uint16_t target_position,
     const CaptiveStepRecords *records, uint8_t *status);
 
+/* CAPPO 69AD tests the 6284 result and its returned cell family.
+ * The caller resolves the forward cell and the live position records. */
+bool captive_spawn_passage_probe_equal(uint8_t source, uint8_t target,
+    uint8_t direction, uint16_t target_position, uint16_t dungeon_mode,
+    const CaptiveStepRecords *records, bool *equal);
+
 /* Finish 95F7..960D using the 6291 and 978B results. The accepted path
  * changes the group's direction to the checked direction. */
 bool captive_spawn_check_position(uint8_t source, uint16_t target_position,

@@ -867,7 +867,37 @@ static void test_return_map_bridge(void) {
     free(gs);
 }
 
+static void test_live_passage_command(void) {
+    GameState *gs = calloc(1u, sizeof(*gs));
+    assert(gs);
+    gs->game_type = GAME_CAPTIVE;
+    gs->num_levels = 1;
+    gs->captive_runtime_active = 1u;
+    gs->party_x = gs->party_y = 10;
+    gs->party_dir = DIR_EAST;
+    captive_step_records_init(&gs->captive_step_records);
+    captive_landing_passages_reset(gs->captive_runtime.passages);
+    gs->levels[0].cells[10][10].captive_code = 0x28u;
+    gs->levels[0].cells[10][11].captive_code = 0x20u;
+    CaptivePassageInputBranch branch;
+    uint8_t direction = 0xfeu;
+    assert(game_state_captive_passage_command(gs, 0x67u, 0x1eu, true, &branch, &direction));
+    assert(branch == CAPTIVE_PASSAGE_INPUT_LATCHED && direction == 0xfeu);
+    assert(!gs->captive_runtime.passages[0].active);
+    assert(game_state_captive_passage_command(gs, 0x67u, 0x1eu, false, &branch, &direction));
+    assert(branch == CAPTIVE_PASSAGE_INPUT_ALLOCATE && direction == 2u);
+    assert(gs->captive_runtime.passages[0].active &&
+           gs->captive_runtime.passages[0].position == 0x0a0au &&
+           gs->captive_runtime.passages[0].direction == 3u);
+    assert(gs->levels[0].cells[10][11].captive_code == 0x24u &&
+           gs->captive_runtime.map_carved);
+    assert(game_state_captive_passage_command(gs, 0x68u, 0x1eu, false, &branch, &direction));
+    assert(branch == CAPTIVE_PASSAGE_INPUT_REDRAW);
+    free(gs);
+}
+
 int main(void) {
+    test_live_passage_command();
     test_reset_continuation();
     test_legacy_instance_resolution();
     test_party_selection();
