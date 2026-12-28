@@ -3970,4 +3970,7 @@ interaction remains open. Fix inventory uses the CAPPO condition-dependent
 quote and record update. The native view charges the quoted amount and
 updates the selected record together. Run `tools/verify_captive_shop_sell.py`
 with `--repair` to compare 54,720 quotes and condition updates against CAPPO.
-The separate Fix Player flow remains to be integrated.
+Fix Player opens the selected droid and offers the same repair transaction,
+initially selecting the inventory position used by AF3C. The native interface
+repairs the record in place. CAPPO moves it into the held-item buffer, whose
+full interaction and persistence remain to be integrated.

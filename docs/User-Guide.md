@@ -611,6 +611,8 @@ cannot buy that slot. Escape cancels the selection.
 The Fix tab lets you select a droid and inventory slot to see the repair
 cost. Press Enter to pay and restore the selected item's condition. A zero
 cost means no repair is offered. Escape cancels the selection.
+Fix Player opens the selected droid's status. Press Enter to choose an
+inventory position for repair, then confirm the cost with Enter.
 When no passage or exploration frontier is known, the guide shows the
 available pause recovery destination. Pause and select the return option
 to leave the dungeon.

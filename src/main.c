@@ -320,12 +320,15 @@ static bool captive_computer_command(GameState *gs, unsigned command) {
     }
     if (command >= 28u) {
         if (!gs || (captive_computer.page != 2u && captive_computer.page != 3u &&
-            captive_computer.page != 7u && captive_computer.page != 6u) ||
-            (captive_computer.page == 3u && captive_computer.droid_entry)) return false;
+            captive_computer.page != 7u && captive_computer.page != 6u)) return false;
         if (command == 28u) {
             if (captive_shop_placing || (captive_computer.page == 6u && captive_shop_variant >= 8u)) return false;
             captive_shop_placing = true;
             captive_shop_droid = captive_shop_slot = 0u;
+            if (captive_computer.page == 3u && captive_computer.droid_entry) {
+                captive_shop_droid = captive_computer.droid_entry - 1u;
+                captive_shop_slot = 1u;
+            }
         } else {
             if (!captive_shop_placing) return false;
             if (command == 29u) captive_shop_droid = (captive_shop_droid + 3u) % 4u;
@@ -16393,6 +16396,9 @@ static bool captive_check_computer_panel(const GameState *base, const CaptiveGmW
             captive_replay_apply(probe, NULL, NULL, NULL, &tab);
             controls_ok = controls_ok && captive_computer.page == 3u &&
                           captive_computer.droid_entry == 4u && captive_computer.selected_entry == 1u;
+            controls_ok = controls_ok && captive_computer_command(probe, 28u) &&
+                          captive_shop_placing && captive_shop_droid == 3u && captive_shop_slot == 1u &&
+                          captive_computer_command(probe, 34u) && !captive_shop_placing;
             tab.param = 0u;
             captive_replay_apply(probe, NULL, NULL, NULL, &tab);
             tab.param = 3u;
@@ -16965,6 +16971,7 @@ static void captive_computer_render(const GameState *gs, uint32_t *fb, int w, in
         draw_simple_text(fb, w, h, 160, 128,
                          droid->chip_installed ? _("Chip connected") : _("No chip connected"),
                          0xffcccc99u, 1);
+        draw_simple_text(fb, w, h, 80, 120, _("Enter: fix"), 0xffaaffbbu, 1);
         draw_rect(fb, w, h, 76, 149, 55, 8, 0xff245037u);
         draw_simple_text(fb, w, h, 82, 149, _("BACK"), 0xffaaffbbu, 1);
     } else if (captive_computer.page == 4u) {
@@ -24696,9 +24703,10 @@ int main(int argc, char *argv[]) {
                 if (now >= 592u) captive_native_flight_update_ms = now - 592u;
             }
             unsigned ticks;
-            if (captive_native_flow_check_requested && captive_flow_check_stage == 233u) {
-                /* The queued save/load must observe the captured flight even
-                 * when the host frame takes longer than one flight tick. */
+            if (captive_native_flow_check_requested &&
+                (captive_flow_check_stage == 233u || captive_flow_check_stage == 320u)) {
+                /* The queued save/load and focus-loss events must observe
+                 * the captured flight even on a slow host frame. */
                 captive_native_flight_update_ms = SDL_GetTicks();
                 ticks = 0u;
             } else {
@@ -24912,7 +24920,7 @@ int main(int argc, char *argv[]) {
                     else if (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) {
                         if (captive_computer.page == 1u) command = 27u;
                         else if (captive_computer.page == 2u) command = 28u;
-                        else if (captive_computer.page == 3u && !captive_computer.droid_entry) command = 28u;
+                        else if (captive_computer.page == 3u) command = 28u;
                         else if (captive_computer.page == 5u) command = 67u;
                         else if (captive_computer.page == 6u) command = 28u;
                         else if (captive_computer.page == 7u) command = 28u;
@@ -24966,8 +24974,8 @@ int main(int argc, char *argv[]) {
                             if (before.page == 6u && choice < 8u) command = 59u + choice;
                         } else if ((before.page == 5u || before.page == 6u) && y >= 142 && y < 149) {
                             command = before.page == 5u ? 67u : 28u;
-                        } else if ((before.page == 2u || (before.page == 3u && !before.droid_entry) || before.page == 7u) &&
-                                   x >= 76 && y >= 116 && y < 136) {
+                        } else if ((before.page == 2u || before.page == 3u || before.page == 7u) &&
+                                   x >= 76 && x < 156 && y >= 116 && y < 136) {
                             command = 28u;
                         } else if (before.page == 1u && y >= 88 && y < 136) {
                             command = 19u + (unsigned)((int)y - 88) / 8u;
