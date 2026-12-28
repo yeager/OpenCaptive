@@ -26,6 +26,14 @@ def main():
     cases += [(6, hp, seed, 0, resistance, strength)
               for hp in (0, 1, 255, 65535) for seed in (0, 65535)
               for resistance in (0, 255) for strength in (0, 1, 65535)]
+    # Exact subtraction reaches zero without taking CAPPO's signed-borrow
+    # death branch. Exercise this boundary with varied resistance and seeds.
+    for _ in range(256):
+        seed, strength, resistance = rng.randrange(65536), rng.randrange(1, 65536), rng.randrange(256)
+        rolled = (((seed * 0x5e5 + 0x29) & 65535) * strength) >> 16
+        if rolled > (strength >> 3):
+            damage = rolled - ((resistance * rolled) >> 8)
+            cases.append((6, damage, seed, 0, resistance, strength))
     payload = "".join(" ".join(map(str, c)) + "\n" for c in cases)
     output = subprocess.run([str(args.fingerprint), "--group-hit"], input=payload,
                             text=True, capture_output=True, check=True).stdout.splitlines()

@@ -824,8 +824,12 @@ static bool runtime_actor_bindings_valid(const CaptiveDungeonSchedule *schedule,
         if (actor->active) {
             CaptiveGmSpawnGroup group;
             uint8_t first_species;
+            uint16_t hp;
             if (!captive_dungeon_schedule_group_at(schedule, actor->captive_group_offset,
                     &group, &first_species) ||
+                (!actor->hp && (!captive_dungeon_schedule_instance_stats(schedule,
+                    actor->captive_group_offset, actor->captive_group_instance, &first_species, &hp)
+                    || hp != 0u)) ||
                 actor->x != (group.packed_position & 255u) ||
                 actor->y != (group.packed_position >> 8u)) return false;
         }
@@ -1599,7 +1603,7 @@ static bool valid_creature_runtime_state(const Creature *c) {
            c->range <= 7 && c->cooldown >= 0 && c->cooldown <= 60 &&
            c->respawn_timer >= 0 && c->respawn_timer <= 600 &&
            ((!c->active && c->hp == 0) ||
-            (c->active && c->hp > 0));
+            (c->active && (c->hp > 0 || (c->hp == 0 && c->captive_group_offset))));
 }
 
 static bool valid_scheduled_actor_binding(const GameState *gs, const Creature *actor) {

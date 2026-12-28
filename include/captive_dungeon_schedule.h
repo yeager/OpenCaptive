@@ -12,7 +12,8 @@
  * to records. Persist fields explicitly; the C struct is not a file format. */
 typedef struct CaptiveDungeonSchedule {
     uint8_t records[CAPTIVE_DUNGEON_RECORD_CAPACITY];
-    /* Initial selector and bit 7 for positive initial HP, indexed by
+    /* Initial selector, bit 7 for positive initial HP and bit 6 for
+     * a live zero-health instance, indexed by
      * instance offset / 8. Rebuilt from GM on load. */
     uint8_t initial_selectors[(CAPTIVE_DUNGEON_RECORD_CAPACITY + 7u) / 8u];
     /* Rebuilt from the generated level on load, like initial_selectors. */

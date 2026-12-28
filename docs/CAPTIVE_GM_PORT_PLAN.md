@@ -4126,5 +4126,15 @@ authenticated GM cells when the map has been modified.
 The local drop verifier compares 4,000 randomized 36-byte table cases
 against CAPPO. The group-death verifier also covers 1Bh and each of
 30h–32h with both continuing and final-member groups. Passage redraws
-on 22h–23h, surviving zero-health instances and special damage modes
-still require implementation and verification.
+on 22h–23h and special damage modes still require implementation and
+verification. Exact zero health is covered below.
+
+### Exact zero health
+
+The 8D92 subtraction can leave an instance at zero health without taking
+the signed-borrow death branch. The schedule now distinguishes this state
+from a retired instance. Materialized actors retain zero health and remain
+eligible for the next hit. Snapshot version 4 stores the live-zero flag
+in the unused high bit of the origin-block index. Older snapshots remain
+readable. The local hit verifier includes exact-subtraction cases, and
+the runtime tests cover materialization, removal and snapshot round trips.

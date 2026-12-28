@@ -92,7 +92,10 @@ bool combat_materialize_captive_group(CreatureList *cl,
     int x = group.packed_position & 255u, y = group.packed_position >> 8u;
     if (x >= MAP_WIDTH || y >= MAP_HEIGHT) return false;
     bool present[511u] = {false};
+    uint8_t retired[511u];
     if (group.instance_count > sizeof(present) / sizeof(present[0])) return false;
+    if (!captive_dungeon_schedule_retired_instances(schedule, offset, retired, sizeof(retired)))
+        return false;
     for (int i = 0; i < cl->num_creatures; ++i) {
         const Creature *actor = &cl->creatures[i];
         if (actor->captive_group_offset != offset) continue;
@@ -113,7 +116,7 @@ bool combat_materialize_captive_group(CreatureList *cl,
             !captive_dungeon_schedule_initial_health(schedule, offset, i, &initial_hp))
             return false;
         if (!present[i] && species >= 1u && species <= CREATURE_TYPE_COUNT &&
-            hp > 0u && hp <= INT16_MAX) ++needed;
+            !retired[i] && (hp > 0u || initial_hp > 0u) && hp <= INT16_MAX) ++needed;
     }
     if (needed > (size_t)(MAX_CREATURES - cl->num_creatures)) return false;
     if (needed) {
@@ -138,7 +141,7 @@ bool combat_materialize_captive_group(CreatureList *cl,
             !captive_dungeon_schedule_initial_health(schedule, offset, i, &initial_hp))
             return false;
         if (present[i] || species < 1u || species > CREATURE_TYPE_COUNT ||
-            hp == 0u || hp > INT16_MAX) continue;
+            retired[i] || (!hp && !initial_hp) || hp > INT16_MAX) continue;
         Creature *actor = &cl->creatures[cl->num_creatures++];
         init_captive_actor(actor, species, hp, x, y, 0, offset, i);
         if (initial_hp >= hp && initial_hp <= INT16_MAX)

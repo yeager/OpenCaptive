@@ -229,6 +229,37 @@ static void test_compacted_actor_bindings(void) {
     uint8_t species, next_species;
     assert(captive_dungeon_schedule_instance_species(&schedule, offset, 0u, &species));
     assert(captive_dungeon_schedule_instance_species(&schedule, next, 0u, &next_species));
+    {
+        CaptiveDungeonSchedule zero = schedule, decoded;
+        uint16_t hp;
+        uint8_t zero_species;
+        size_t z = 0u;
+        while (z < count &&
+            (!captive_dungeon_schedule_instance_stats(&zero, groups[z].record_offset, 0u,
+                &zero_species, &hp) || !zero_species || zero_species > CREATURE_TYPE_COUNT ||
+                !hp || hp > INT16_MAX)) ++z;
+        assert(z < count);
+        uint16_t zo = groups[z].record_offset, zp = groups[z].packed_position;
+        assert(captive_dungeon_schedule_update_health(&zero, zo, 0u, zp, 0u));
+        uint8_t retired[511];
+        assert(captive_dungeon_schedule_retired_instances(&zero, zo, retired, sizeof(retired)));
+        assert(!retired[0]);
+        uint8_t snapshot[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
+        size_t length = captive_dungeon_schedule_encode(&zero, snapshot, sizeof(snapshot));
+        assert(length && snapshot[0] == 4u);
+        assert(captive_dungeon_schedule_decode(&decoded, snapshot, length, work));
+        assert(captive_dungeon_schedule_retired_instances(&decoded, zo, retired, sizeof(retired)));
+        assert(!retired[0]);
+        CreatureList materialized = {0};
+        assert(combat_materialize_captive_group(&materialized, &decoded, zo));
+        assert(materialized.num_creatures && materialized.creatures[0].active &&
+               materialized.creatures[0].hp == 0 && materialized.creatures[0].hp_max > 0);
+        CaptiveGroupRemoval removal;
+        assert(captive_dungeon_schedule_remove_instance(&decoded, zo, 0u, zp, &removal));
+        assert(captive_dungeon_schedule_retire_instance(&zero, zo, 0u, zp));
+        assert(captive_dungeon_schedule_retired_instances(&zero, zo, retired, sizeof(retired)));
+        assert(retired[0]);
+    }
     CreatureList actors = {0};
     actors.num_creatures = 3;
     actors.creatures[0] = (Creature){.active = true, .type = (CreatureType)species,
@@ -311,7 +342,8 @@ static void test_materialize_missing_group(void) {
         assert(actors.num_creatures == 1 && actors.creatures[0].hp == 1);
         assert(!captive_dungeon_schedule_update_health(&schedule, offset, 0u,
             groups[g].packed_position ^ 1u, 1u));
-        assert(!captive_dungeon_schedule_update_health(&schedule, offset, 0u,
+        CaptiveDungeonSchedule zero = schedule;
+        assert(captive_dungeon_schedule_update_health(&zero, offset, 0u,
             groups[g].packed_position, 0u));
         assert(captive_dungeon_schedule_update_health(&schedule, offset, 0u,
             groups[g].packed_position, 1u));

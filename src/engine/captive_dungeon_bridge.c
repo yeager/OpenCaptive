@@ -469,7 +469,7 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
             if (actor->active && actor->captive_group_offset &&
                 captive_dungeon_schedule_instance_stats(&gs->captive_runtime.schedule,
                     actor->captive_group_offset, actor->captive_group_instance, &species, &hp) &&
-                species == (unsigned)actor->type && hp > 0u && hp < actor->hp)
+                species == (unsigned)actor->type && hp < actor->hp)
                 actor->hp = (int16_t)hp;
         }
     }

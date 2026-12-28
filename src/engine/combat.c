@@ -491,9 +491,27 @@ static void combat_award_kill_xp(GameState *gs, CreatureList *cl,
 
 /* Keep the mutable GM instance alive at its current health when its actor
  * leaves the materialized set. Death follows the separate retirement path. */
+static bool combat_captive_live_zero(const GameState *gs, const Creature *actor) {
+    if (!gs || !actor || actor->hp != 0 || gs->game_type != GAME_CAPTIVE ||
+        !gs->captive_runtime_active || !actor->captive_group_offset) return false;
+    CaptiveGmSpawnGroup group;
+    uint8_t species, retired[511];
+    uint16_t hp;
+    return captive_dungeon_schedule_group_at(&gs->captive_runtime.schedule,
+               actor->captive_group_offset, &group, &species) &&
+           actor->captive_group_instance < group.instance_count &&
+           captive_dungeon_schedule_retired_instances(&gs->captive_runtime.schedule,
+               actor->captive_group_offset, retired, sizeof(retired)) &&
+           captive_dungeon_schedule_instance_stats(&gs->captive_runtime.schedule,
+               actor->captive_group_offset, actor->captive_group_instance, &species, &hp) &&
+           hp == 0u &&
+           !retired[actor->captive_group_instance] &&
+           species == (unsigned)actor->type;
+}
+
 static void combat_captive_record_health(GameState *gs, const Creature *actor) {
     if (!gs || !actor || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
-        !actor->captive_group_offset || actor->level != 0 || actor->hp <= 0 ||
+        !actor->captive_group_offset || actor->level != 0 || actor->hp < 0 ||
         actor->x < 0 || actor->x >= MAP_WIDTH || actor->y < 0 || actor->y >= MAP_HEIGHT)
         return;
     uint8_t species;
@@ -637,12 +655,14 @@ bool combat_throw_grenade(GameState *gs, CreatureList *cl,
     for (int i = 0; i < creature_count; ++i) {
         Creature *target = &cl->creatures[i];
         if (!target->active || target->level != gs->current_level ||
-            target->hp <= 0) continue;
+            (target->hp <= 0 && !combat_captive_live_zero(gs, target))) continue;
         int distance = abs(target->x - target_x) + abs(target->y - target_y);
         if (distance > 2) continue;
         int effective = damage - target->defense / 3;
         if (effective < 1) effective = 1;
-        if (effective >= target->hp) {
+        if (effective > target->hp || (effective == target->hp &&
+            !(gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+              target->captive_group_offset))) {
             target->hp = 0;
             combat_register_kill(gs, cl, target);
         } else {
@@ -754,7 +774,7 @@ void combat_tick(CreatureList *cl, GameState *gs) {
             continue;
         if (c->x < 0 || c->x >= MAP_WIDTH || c->y < 0 || c->y >= MAP_HEIGHT)
             continue;
-        if (c->active && c->hp <= 0) {
+        if (c->active && c->hp <= 0 && !combat_captive_live_zero(gs, c)) {
             /* Damage can be applied by callers outside the weapon path.
              * Bound actors must retire their schedule entry before the
              * generic respawn logic sees them. */
@@ -1029,7 +1049,8 @@ bool combat_droid_attack_with_items(GameState *gs, CreatureList *cl,
 
     for (int i = 0; i < creature_count; i++) {
         Creature *c = &cl->creatures[i];
-        if (!c->active || c->level != gs->current_level || c->hp <= 0 ||
+        if (!c->active || c->level != gs->current_level ||
+            (c->hp <= 0 && !combat_captive_live_zero(gs, c)) ||
             c->hp_max <= 0 ||
             c->x < 0 || c->x >= MAP_WIDTH || c->y < 0 || c->y >= MAP_HEIGHT)
             continue;
@@ -1080,11 +1101,12 @@ bool combat_droid_attack_with_items(GameState *gs, CreatureList *cl,
     int damage = base_damage - target->defense / 2;
     if (damage < 1) damage = 1;
 
-    if (damage >= target->hp)
-        target->hp = 0;
-    else
-        target->hp = (int16_t)(target->hp - damage);
-    if (target->hp <= 0) {
+    bool live_zero = damage == target->hp && gs->game_type == GAME_CAPTIVE &&
+                     gs->captive_runtime_active && target->captive_group_offset;
+    bool lethal = damage > target->hp || (damage == target->hp && !live_zero);
+    if (lethal || live_zero) target->hp = 0;
+    else target->hp = (int16_t)(target->hp - damage);
+    if (lethal) {
         combat_register_kill(gs, cl, target);
     } else combat_captive_record_health(gs, target);
 
@@ -1099,12 +1121,14 @@ bool combat_droid_attack_with_items(GameState *gs, CreatureList *cl,
         for (int i = 0; i < creature_count; i++) {
             Creature *c = &cl->creatures[i];
             if (c == target || !c->active || c->level != gs->current_level ||
-                c->hp <= 0) continue;
+                (c->hp <= 0 && !combat_captive_live_zero(gs, c))) continue;
             int cdist = distance(c->x, c->y, target->x, target->y);
             if (cdist > 2) continue;
             int splash = base_damage / 3 - c->defense / 4;
             if (splash < 1) splash = 1;
-            if (splash >= c->hp) {
+            if (splash > c->hp || (splash == c->hp &&
+                !(gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+                  c->captive_group_offset))) {
                 c->hp = 0;
                 combat_register_kill(gs, cl, c);
             } else {

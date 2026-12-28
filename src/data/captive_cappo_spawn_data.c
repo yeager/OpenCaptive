@@ -768,10 +768,13 @@ static bool placement_group_apply(const uint8_t *module, size_t size,
                 --i;
                 continue;
             }
-            /* A surviving zero-health instance needs a distinct live state. */
-            if (result == CAPTIVE_GROUP_HIT && !hit.health)
-                return false;
             if (result == CAPTIVE_GROUP_HIT) {
+                if (!hit.health) {
+                    if (!p->schedule || p->groups != p->schedule->records ||
+                        !(p->schedule->initial_selectors[header / 8u + i] & 0x80u))
+                        return false;
+                    p->schedule->initial_selectors[header / 8u + i] |= 0x40u;
+                }
                 instance[0] = hit.state;
                 instance[2] = (uint8_t)hit.health;
                 instance[3] = (uint8_t)(hit.health >> 8u);
