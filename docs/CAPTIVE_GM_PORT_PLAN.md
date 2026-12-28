@@ -2473,6 +2473,20 @@ route 30, setup without the interior check reached the waypoint in 53 steps.
 The sustained interior check stopped at tick 60 on a pending placement pass.
 The original continuation for this occupied source still needs implementation.
 
+### Expiring passage placements
+
+The native placement pass now handles a timed low-source placement opening
+an eligible passage when the party is outside the adjacent cases and the
+live group chain contains no group at that position. The map, placement
+ring and four passage records commit together. Unknown or occupied group
+lookups remain pending for the additional 8933h effects.
+
+`tools/verify_captive_expiring_passage.py` compares 256 isolated openings
+against local CAPPO, including the placement ring, map and passage records.
+The fixture uses the last placement slot to isolate the opening from later
+slot scans. C tests also cover rollback and occupied group lookup. The
+adjacent-party and occupied-group continuations remain incomplete.
+
 ### Save continuity at every setup step
 
 The landing audit accepts `--check-every-step` to save and reload after

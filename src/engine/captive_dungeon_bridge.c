@@ -285,12 +285,18 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
             if (!active)
                 party.inactive_mask |= (uint8_t)(1u << i);
         }
-        if (!captive_cappo_placement_expire_pass_with_party(&gs->captive_runtime.slots,
+        CaptivePlacementPassages passages = {
+            gs->captive_runtime.passages, gs->captive_gm_ax,
+            (uint8_t)(gs->captive_runtime.schedule.clock.random_word >> 8u),
+            gs->captive_runtime.schedule.valid ? gs->captive_runtime.schedule.records : NULL,
+            gs->captive_runtime.schedule.size
+        };
+        if (!captive_cappo_placement_expire_pass_with_passages(&gs->captive_runtime.slots,
                 gs->captive_runtime.placement_gate, &offset, module, module_size,
                 bridge->map, sizeof(bridge->map),
                 gs->captive_gm_cx == 2u ? 1u : gs->captive_gm_cx == 6u ? 2u : 3u,
                 &staged_records, &reason, &snapshot,
-                &party)) {
+                &party, &passages)) {
             /* The pass is atomic. Keep the last safe state available for
              * saving until this external placement effect is implemented. */
             memset(step, 0, sizeof(*step));

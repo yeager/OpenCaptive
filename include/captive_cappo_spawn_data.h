@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "captive_step_records.h"
+#include "captive_landing_event.h"
 
 #define CAPTIVE_CAPPO_SPAWN_CANDIDATES 64u
 #define CAPTIVE_CAPPO_SPAWN_ROWS 3u
@@ -159,6 +160,21 @@ bool captive_cappo_placement_expire_pass_with_party(CaptiveCappoPlacementSlots *
     uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,
     CaptivePlacementDeferredReason *reason, CaptivePlacementFailureSnapshot *snapshot,
     const CaptivePlacementParty *party);
+typedef struct {
+    CaptivePassageRecord *records; /* Four live 93AE/93BE entries. */
+    uint16_t depth;
+    uint8_t random_high;
+    /* Live 6A4F group chain used by 29F3, including its 8882/8881 end. */
+    const uint8_t *groups;
+    size_t groups_size;
+} CaptivePlacementPassages;
+/* As above, with the live passage table and 9887 inputs. Passage changes
+ * commit with the rest of the pass, or all changes are discarded. */
+bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlots *slots,
+    uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
+    uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,
+    CaptivePlacementDeferredReason *reason, CaptivePlacementFailureSnapshot *snapshot,
+    const CaptivePlacementParty *party, const CaptivePlacementPassages *passages);
 bool captive_cappo_placement_expire_pass_inspect(CaptiveCappoPlacementSlots *slots,
     uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
     uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,

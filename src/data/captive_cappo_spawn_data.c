@@ -515,11 +515,72 @@ static bool placement_matched_party_effect(CaptiveCappoPlacementSlots *slots, si
     return true;
 }
 
-bool captive_cappo_placement_expire_pass_with_party(CaptiveCappoPlacementSlots *slots,
+/* 8933 -> 29F3 can invoke group effects at the opened position.
+ * Only resolve the empty lookup here. Reject malformed chains as unknown. */
+static bool placement_no_group_at(const CaptivePlacementPassages *p, uint16_t position) {
+    if (!p || !p->groups || p->groups_size < 4u) return false;
+    for (size_t at = 0u; at <= p->groups_size - 4u;) {
+        const uint8_t *g = p->groups + at;
+        unsigned length = g[2] | ((unsigned)g[3] << 8u);
+        unsigned pos = g[0] | ((unsigned)g[1] << 8u);
+        if (length & 0x8000u)
+            return pos == 0x8882u && length == 0x8881u && at == p->groups_size - 4u;
+        if (pos == position || length < 16u || (length & 7u) ||
+            length > p->groups_size - at) return false;
+        at += length;
+    }
+    return false;
+}
+
+/* 71B1 -> 98E8 -> 985C. Resolve the branch where 98E8 does not
+ * enter its adjacent-party handler. The placement writer runs before
+ * the expiring slot is retired at 4E4F. */
+static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t offset,
+    const uint8_t *module, size_t size, uint8_t map[2048],
+    const CaptivePlacementParty *party, const CaptivePlacementPassages *passages) {
+    const size_t data = 0x0e3fu * 16u;
+    if (!module || size <= data + 0x9c72u || !party || party->position == UINT16_MAX ||
+        !passages || !passages->records) return false;
+    uint8_t *record = slots->slots + offset;
+    if ((record[0] & 0x80u) || record[0] >= 64u || record[1] >= 32u ||
+        record[2] > 0x66u || record[6] != 1u) return false;
+    unsigned at = (unsigned)record[1] * 64u + record[0];
+    if ((map[at] & 0x7eu) != 0x22u) return false;
+    int dx = (int)(party->position & 255u) - record[0];
+    int dy = (int)(party->position >> 8u) - record[1];
+    /* 98E8 tests byte differences independently. Exclude its neighbour
+     * table and the party position, which can invoke 8933 effects. */
+    if (dx == 1 || dx == -1 || dy == 1 || dy == -1 || (!dx && !dy)) return false;
+    uint16_t position = (uint16_t)(((unsigned)record[1] << 8u) | record[0]);
+    if (!placement_no_group_at(passages, position)) return false;
+    unsigned level = passages->depth > 15u ? 15u : passages->depth;
+    unsigned ordinal = level * 16u + 14u + ((0x81u | passages->random_high) >> 3u) + 32u;
+    CaptiveCappoSpawnPlacement placement = {
+        .source = module[data + 0x9c71u],
+        .ordinal = (uint8_t)(ordinal > 255u ? 255u : ordinal),
+        .packed_placement = 4u, .value = 0x1401u
+    };
+    map[at] = (uint8_t)(map[at] - 2u);
+    (void)captive_cappo_placement_write(slots, position, module[data + 0x9c72u], &placement);
+    placement.ordinal = 25u;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        CaptivePassageRecord *p = &passages->records[i];
+        if (p->position != position) continue;
+        p->position = UINT16_MAX;
+        p->direction = p->flags = UINT8_MAX;
+        p->active = 0u;
+        (void)captive_cappo_placement_write(slots, position, module[data + 0x9c72u], &placement);
+    }
+    record[6] = 0u;
+    record[0] = record[1] = 0xc0u;
+    return true;
+}
+
+bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlots *slots,
     uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
     uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,
     CaptivePlacementDeferredReason *reason, CaptivePlacementFailureSnapshot *snapshot,
-    const CaptivePlacementParty *party) {
+    const CaptivePlacementParty *party, const CaptivePlacementPassages *passages) {
     if (reason) *reason = CAPTIVE_PLACEMENT_REASON_NONE;
     if (snapshot) memset(snapshot, 0, sizeof(*snapshot));
     if (!slots) return false;
@@ -527,11 +588,22 @@ bool captive_cappo_placement_expire_pass_with_party(CaptiveCappoPlacementSlots *
     if (gate) return true;
     if (!map || map_size < 2048u) return false;
     CaptiveCappoPlacementSlots staged = *slots;
+    CaptivePassageRecord staged_passages[4];
+    CaptivePlacementPassages passage_context;
+    CaptivePassageRecord *destination_passages = passages ? passages->records : NULL;
+    if (passages && passages->records) {
+        memcpy(staged_passages, passages->records, sizeof(staged_passages));
+        passage_context = *passages;
+        passage_context.records = staged_passages;
+        passages = &passage_context;
+    }
     CaptiveStepRecords staged_records;
     if (records) staged_records = *records;
     uint8_t staged_map[2048];
     memcpy(staged_map, map, sizeof(staged_map));
     for (size_t offset = 0u; offset < sizeof(staged.slots); offset += 8u) {
+        if (placement_expiring_passage(&staged, offset, module, module_size,
+                                       staged_map, party, passages)) continue;
         if (placement_pending_redraw(&staged, offset, module, module_size,
                                      staged_map, dungeon_mode,
                                      records ? &staged_records : NULL))
@@ -575,9 +647,19 @@ bool captive_cappo_placement_expire_pass_with_party(CaptiveCappoPlacementSlots *
         }
     }
     *slots = staged;
+    if (destination_passages) memcpy(destination_passages, staged_passages, sizeof(staged_passages));
     memcpy(map, staged_map, sizeof(staged_map));
     if (records) *records = staged_records;
     return true;
+}
+
+bool captive_cappo_placement_expire_pass_with_party(CaptiveCappoPlacementSlots *slots,
+    uint8_t gate, size_t *deferred_offset, const uint8_t *module, size_t module_size,
+    uint8_t *map, size_t map_size, uint16_t dungeon_mode, CaptiveStepRecords *records,
+    CaptivePlacementDeferredReason *reason, CaptivePlacementFailureSnapshot *snapshot,
+    const CaptivePlacementParty *party) {
+    return captive_cappo_placement_expire_pass_with_passages(slots, gate, deferred_offset,
+        module, module_size, map, map_size, dungeon_mode, records, reason, snapshot, party, NULL);
 }
 
 bool captive_cappo_placement_expire_pass_at_party(CaptiveCappoPlacementSlots *slots,

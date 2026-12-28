@@ -9,6 +9,60 @@
 
 int main(void) {
     {
+        const size_t data = 0x0e3fu * 16u, size = data + 0xa162u;
+        uint8_t *module = calloc(size, 1u);
+        assert(module);
+        module[data + 0x9c71u] = 0x71u;
+        module[data + 0x9c72u] = 0x18u;
+        uint8_t map[2048] = {0};
+        map[12 * 64 + 20] = 0xa3u;
+        CaptiveCappoPlacementSlots slots;
+        assert(captive_cappo_placement_reset(&slots, 0u));
+        const uint8_t expiring[8] = {20, 12, 0x30, 0, 0, 0, 1, 0};
+        memcpy(slots.slots + 248u, expiring, 8u);
+        CaptivePassageRecord bank[4] = {
+            {0x0c14u, 2u, 3u, 1u}, {0x0c14u, 1u, 4u, 1u},
+            {UINT16_MAX, 255u, 255u, 0u}, {UINT16_MAX, 255u, 255u, 0u}
+        };
+        CaptivePlacementParty party = {0x0a12u, 0u, {0, 1, 2, 3}, 0u};
+        uint8_t groups[] = {0x82u, 0x88u, 0x81u, 0x88u};
+        CaptivePlacementPassages passages = {bank, 1u, 0u, groups, sizeof(groups)};
+        size_t offset;
+        assert(captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
+            module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
+        assert(map[12 * 64 + 20] == 0xa1u && !bank[0].active && !bank[1].active);
+        assert(slots.slots[248] == 0xc0u && slots.slots[254] == 0u);
+        assert(slots.slots[8 + 4] == 78u && slots.slots[16 + 4] == 25u &&
+               slots.slots[24 + 4] == 25u);
+        /* A later unresolved slot rolls back the map, ring and bank. */
+        assert(captive_cappo_placement_reset(&slots, 0u));
+        memcpy(slots.slots, expiring, 8u);
+        const uint8_t unresolved[8] = {25, 12, 0x30, 0, 0, 0, 1, 0};
+        memcpy(slots.slots + 8u, unresolved, 8u);
+        map[12 * 64 + 20] = 0x22u;
+        map[12 * 64 + 25] = 0x31u;
+        bank[0] = (CaptivePassageRecord){0x0c14u, 2u, 3u, 1u};
+        CaptiveCappoPlacementSlots saved_slots = slots;
+        CaptivePassageRecord saved_bank[4];
+        memcpy(saved_bank, bank, sizeof(bank));
+        assert(!captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
+            module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
+        assert(!memcmp(&slots, &saved_slots, sizeof(slots)) &&
+               !memcmp(bank, saved_bank, sizeof(bank)) && map[12 * 64 + 20] == 0x22u);
+        /* An occupied or unknown group lookup must leave the opening pending. */
+        assert(captive_cappo_placement_reset(&slots, 0u));
+        memcpy(slots.slots, expiring, 8u);
+        saved_slots = slots;
+        uint8_t occupied[20] = {20, 12, 16, 0};
+        memcpy(occupied + 16, groups, 4);
+        passages.groups = occupied;
+        passages.groups_size = sizeof(occupied);
+        assert(!captive_cappo_placement_expire_pass_with_passages(&slots, 0u, &offset,
+            module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
+        assert(!memcmp(&slots, &saved_slots, sizeof(slots)) && map[12 * 64 + 20] == 0x22u);
+        free(module);
+    }
+    {
         const size_t data = 0x0e3fu * 16u;
         const size_t size = data + 0xa162u;
         uint8_t *module = calloc(size, 1u);
