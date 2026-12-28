@@ -3,6 +3,7 @@
 
 #include "captive_gm_generator.h"
 #include "captive_spawn_dispatch.h"
+#include "captive_cappo_spawn_data.h"
 
 #define CAPTIVE_DUNGEON_RECORD_CAPACITY 0xFFCu
 #define CAPTIVE_DUNGEON_RECORD_START 0x3FE4u
@@ -16,9 +17,11 @@ typedef struct {
     uint8_t initial_selectors[(CAPTIVE_DUNGEON_RECORD_CAPACITY + 7u) / 8u];
     /* Rebuilt from the generated level on load, like initial_selectors. */
     uint16_t initial_health[(CAPTIVE_DUNGEON_RECORD_CAPACITY + 7u) / 8u];
+    /* Original eight-byte block indices, retained when death compacts the chain. */
+    uint16_t origin_blocks[CAPTIVE_DUNGEON_RECORD_CAPACITY / 8u];
     size_t size, cursor;
     CaptiveSpawnClock clock;
-    bool valid, scanning;
+    bool valid, scanning, compacted;
 } CaptiveDungeonSchedule;
 
 bool captive_dungeon_schedule_init(CaptiveDungeonSchedule *schedule,
@@ -37,6 +40,10 @@ bool captive_dungeon_schedule_initial_health(const CaptiveDungeonSchedule *sched
 /* Zero HP on an initially live instance records its defeat in the snapshot. */
 bool captive_dungeon_schedule_retire_instance(CaptiveDungeonSchedule *schedule,
     uint16_t offset, uint16_t instance, uint16_t position);
+/* Remove a physical instance and retain original species/health metadata.
+ * Bindings must be relocated using removal before the next actor scan. */
+bool captive_dungeon_schedule_remove_instance(CaptiveDungeonSchedule *schedule,
+    uint16_t offset, uint16_t instance, uint16_t position, CaptiveGroupRemoval *removal);
 /* Record a live instance's reduced health without changing its binding. */
 bool captive_dungeon_schedule_update_health(CaptiveDungeonSchedule *schedule,
     uint16_t offset, uint16_t instance, uint16_t position, uint16_t health);

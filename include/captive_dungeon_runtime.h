@@ -7,7 +7,8 @@
 #include "captive_navigation.h"
 #include "captive_landing_event.h"
 
-#define CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES (578u + 16u + CAPTIVE_DUNGEON_RECORD_CAPACITY)
+#define CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES (578u + 16u + CAPTIVE_DUNGEON_RECORD_CAPACITY + \
+    2u * (CAPTIVE_DUNGEON_RECORD_CAPACITY / 8u))
 
 /* Mutable CAPPO group state. Clock and slot initialization must come from
  * the caller's handoff. The placement ring is retained across scans. */

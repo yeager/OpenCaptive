@@ -44,6 +44,8 @@ bool captive_dungeon_schedule_init(CaptiveDungeonSchedule *s,
     s->size = 0xFF8u - remaining + 4u;
     if (s->size > sizeof(s->records)) return false;
     memcpy(s->records, work->b + RECORD_START, s->size);
+    for (size_t i = 0u; i < (s->size - 4u) / 8u; ++i)
+        s->origin_blocks[i] = (uint16_t)i;
     for (size_t i = 0u; i < count; ++i) {
         size_t at = (size_t)groups[i].record_offset - RECORD_START;
         for (size_t j = 0u; j < groups[i].instance_count; ++j) {
@@ -149,6 +151,40 @@ bool captive_dungeon_schedule_retire_instance(CaptiveDungeonSchedule *s,
     if (!(s->initial_selectors[at / 8u + instance] & 0x80u) ||
         !word_at(s->records + hp)) return false;
     s->records[hp] = s->records[hp + 1u] = 0u;
+    return true;
+}
+
+bool captive_dungeon_schedule_remove_instance(CaptiveDungeonSchedule *s,
+    uint16_t offset, uint16_t instance, uint16_t position, CaptiveGroupRemoval *removal) {
+    CaptiveGmSpawnGroup group;
+    uint8_t species;
+    if (!removal || !captive_dungeon_schedule_group_at(s, offset, &group, &species) ||
+        group.packed_position != position || instance >= group.instance_count) return false;
+    size_t header = (size_t)offset - RECORD_START;
+    size_t hp = header + 10u + (size_t)instance * 8u;
+    if (!word_at(s->records + hp)) return false;
+    CaptiveDungeonSchedule candidate = *s;
+    CaptiveGroupRemoval r;
+    if (!captive_cappo_group_remove(candidate.records, &candidate.size, header, instance, &r))
+        return false;
+    size_t blocks = r.removed_bytes / 8u;
+    size_t physical = r.removed_at / 8u;
+    size_t logical = r.removed_header ? header / 8u : header / 8u + instance;
+    size_t old_blocks = (s->size - 4u) / 8u;
+    memmove(candidate.origin_blocks + physical, candidate.origin_blocks + physical + blocks,
+            (old_blocks - physical - blocks) * sizeof(candidate.origin_blocks[0]));
+    memmove(candidate.initial_selectors + logical, candidate.initial_selectors + logical + blocks,
+            old_blocks - logical - blocks);
+    memmove(candidate.initial_health + logical, candidate.initial_health + logical + blocks,
+            (old_blocks - logical - blocks) * sizeof(candidate.initial_health[0]));
+    if (candidate.cursor > r.removed_at) {
+        size_t end = r.removed_at + r.removed_bytes;
+        candidate.cursor = candidate.cursor >= end ? candidate.cursor - r.removed_bytes : r.removed_at;
+    }
+    candidate.compacted = true;
+    if (!valid_chain(&candidate)) return false;
+    *s = candidate;
+    *removal = r;
     return true;
 }
 
@@ -259,7 +295,7 @@ bool captive_dungeon_schedule_capture_work(CaptiveDungeonSchedule *s,
     return true;
 }
 
-enum { SNAPSHOT_HEADER = 16, SNAPSHOT_VERSION = 1 };
+enum { SNAPSHOT_HEADER = 16, SNAPSHOT_VERSION = 1, SNAPSHOT_COMPACTED = 2 };
 
 static void put_word(uint8_t *p, unsigned value) {
     p[0] = (uint8_t)value;
@@ -268,9 +304,12 @@ static void put_word(uint8_t *p, unsigned value) {
 
 size_t captive_dungeon_schedule_encode(const CaptiveDungeonSchedule *s,
     uint8_t *output, size_t capacity) {
-    if (!valid_chain(s) || !output || capacity < SNAPSHOT_HEADER + s->size)
+    if (!valid_chain(s) || !output) return 0u;
+    size_t blocks = (s->size - 4u) / 8u;
+    size_t extra = s->compacted ? blocks * 2u : 0u;
+    if (capacity < SNAPSHOT_HEADER + s->size + extra)
         return 0u;
-    output[0] = SNAPSHOT_VERSION;
+    output[0] = s->compacted ? SNAPSHOT_COMPACTED : SNAPSHOT_VERSION;
     output[1] = s->scanning ? 1u : 0u;
     put_word(output + 2u, (unsigned)s->size);
     put_word(output + 4u, (unsigned)s->cursor);
@@ -280,23 +319,69 @@ size_t captive_dungeon_schedule_encode(const CaptiveDungeonSchedule *s,
     put_word(output + 12u, s->clock.active_word);
     put_word(output + 14u, s->clock.mode_word);
     memcpy(output + SNAPSHOT_HEADER, s->records, s->size);
-    return SNAPSHOT_HEADER + s->size;
+    if (s->compacted)
+        for (size_t i = 0u; i < blocks; ++i)
+            put_word(output + SNAPSHOT_HEADER + s->size + 2u * i, s->origin_blocks[i]);
+    return SNAPSHOT_HEADER + s->size + extra;
 }
 
 bool captive_dungeon_schedule_decode(CaptiveDungeonSchedule *s,
     const uint8_t *input, size_t size, const CaptiveGmWork *generated) {
     if (!s || !input || size < SNAPSHOT_HEADER ||
-        input[0] != SNAPSHOT_VERSION || input[1] > 1u) return false;
+        (input[0] != SNAPSHOT_VERSION && input[0] != SNAPSHOT_COMPACTED) ||
+        input[1] > 1u) return false;
     CaptiveDungeonSchedule candidate;
     CaptiveSpawnClock clock = {
         (uint16_t)word_at(input + 6u), (uint16_t)word_at(input + 8u),
         (uint16_t)word_at(input + 10u), (uint16_t)word_at(input + 12u),
         (uint16_t)word_at(input + 14u)
     };
-    if (!captive_dungeon_schedule_init(&candidate, generated, clock) ||
-        word_at(input + 2u) != candidate.size ||
-        size != SNAPSHOT_HEADER + candidate.size) return false;
+    if (!captive_dungeon_schedule_init(&candidate, generated, clock)) return false;
     size_t cursor = word_at(input + 4u);
+    if (input[0] == SNAPSHOT_COMPACTED) {
+        size_t used = word_at(input + 2u);
+        if (used < 4u || used > candidate.size || (used - 4u) % 8u ||
+            size != SNAPSHOT_HEADER + used + ((used - 4u) / 8u) * 2u) return false;
+        CaptiveDungeonSchedule original = candidate;
+        bool headers[CAPTIVE_DUNGEON_RECORD_CAPACITY / 8u] = {false};
+        for (size_t at = 0u; at + 4u < original.size;) {
+            headers[at / 8u] = true;
+            at += word_at(original.records + at + 2u);
+        }
+        candidate.size = used;
+        candidate.cursor = cursor;
+        candidate.scanning = input[1] != 0u;
+        candidate.compacted = true;
+        memcpy(candidate.records, input + SNAPSHOT_HEADER, used);
+        if (!valid_chain(&candidate)) return false;
+        memset(candidate.initial_selectors, 0, sizeof(candidate.initial_selectors));
+        memset(candidate.initial_health, 0, sizeof(candidate.initial_health));
+        size_t blocks = (used - 4u) / 8u;
+        for (size_t i = 0u; i < blocks; ++i) {
+            unsigned origin = word_at(input + SNAPSHOT_HEADER + used + 2u * i);
+            if (origin >= (original.size - 4u) / 8u ||
+                (i && origin <= candidate.origin_blocks[i - 1u])) return false;
+            candidate.origin_blocks[i] = (uint16_t)origin;
+        }
+        for (size_t at = 0u; at + 4u < used;) {
+            unsigned origin = candidate.origin_blocks[at / 8u];
+            if (!headers[origin]) return false;
+            unsigned original_length = word_at(original.records + 8u * origin + 2u);
+            unsigned length = word_at(candidate.records + at + 2u);
+            for (unsigned j = 0u; j < length / 8u - 1u; ++j) {
+                unsigned instance = candidate.origin_blocks[at / 8u + 1u + j];
+                if (instance <= origin || instance >= origin + original_length / 8u)
+                    return false;
+                candidate.initial_selectors[at / 8u + j] = original.initial_selectors[instance - 1u];
+                candidate.initial_health[at / 8u + j] = original.initial_health[instance - 1u];
+            }
+            at += length;
+        }
+        *s = candidate;
+        return true;
+    }
+    if (word_at(input + 2u) != candidate.size ||
+        size != SNAPSHOT_HEADER + candidate.size) return false;
     /* Compare against the generated layout before accepting mutable bytes. */
     for (size_t at = 0u; at + 4u < candidate.size;) {
         unsigned length = word_at(candidate.records + at + 2u);

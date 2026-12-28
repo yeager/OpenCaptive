@@ -8,6 +8,7 @@
 #include "captive_dos_map_load.h"
 #include "captive_iris.h"
 #include "captive_dungeon_bridge.h"
+#include "captive_actor.h"
 #include "combat.h"
 #include "inventory.h"
 #include <assert.h>
@@ -3528,7 +3529,7 @@ static void test_dungeon_runtime_round_trip(void) {
     size_t marker_bytes = MAP_WIDTH * MAP_HEIGHT / 8u;
     size_t magic = (size_t)length - binding_bytes - marker_bytes -
                    CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES - 6u;
-    assert(memcmp(bytes + magic, "CDRD", 4u) == 0);
+    assert(memcmp(bytes + magic, "CDRE", 4u) == 0);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_runtime.selected_panel == 9u);
     assert(loaded.captive_runtime.combat_random == 0x7261u);
@@ -3537,6 +3538,13 @@ static void test_dungeon_runtime_round_trip(void) {
            loaded.captive_runtime.group_feedback.entries[3].position == 0x0a0bu &&
            loaded.captive_runtime.group_feedback.entries[3].damage == 37u &&
            loaded.captive_runtime.group_feedback.entries[3].ordinal == 2u);
+    /* Remove the additional compacted-schedule capacity for older trailers. */
+    size_t extra = 2u * (CAPTIVE_DUNGEON_RECORD_CAPACITY / 8u);
+    size_t old_capacity = CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES - extra;
+    memmove(bytes + magic + 6u + old_capacity,
+            bytes + magic + 6u + CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES,
+            (size_t)length - (magic + 6u + CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES));
+    length -= (long)extra;
     /* Construct the previous CDRC trailer without the feedback queue. */
     memmove(bytes + magic + 6u + 526u, bytes + magic + 6u + 578u,
             (size_t)length - (magic + 6u + 578u));
@@ -4079,6 +4087,34 @@ static void test_mixed_group_binding_round_trip(void) {
            fputc(123, damaged) == 123 && fclose(damaged) == 0);
     assert(!load_game(&loaded, &restored, &loaded_puzzles, save_path));
     assert(!save_read_thumbnail(save_path, preview));
+    /* A compacted chain and all relocated actor tokens survive the full
+     * file format, including its regenerated-level validation. */
+    {
+        GameState *compact = malloc(sizeof(*compact));
+        CreatureList *bound = malloc(sizeof(*bound));
+        assert(compact && bound);
+        *compact = saved;
+        *bound = actors;
+        int victim = -1;
+        for (int i = 0; i < bound->num_creatures; ++i) {
+            Creature *c = &bound->creatures[i];
+            if (c->active && c->captive_group_offset &&
+                combat_remove_captive_instance(bound, &compact->captive_runtime.schedule,
+                    c->captive_group_offset, c->captive_group_instance,
+                    (uint16_t)((c->y << 8) | c->x))) { victim = i; break; }
+        }
+        assert(victim >= 0);
+        assert(save_game(compact, bound, &puzzles, save_path));
+        test_game_state_init_with_droids(&loaded, GAME_CAPTIVE, 1);
+        assert(load_game(&loaded, &restored, &loaded_puzzles, save_path));
+        assert(loaded.captive_runtime.schedule.compacted && !restored.creatures[victim].active);
+        for (int i = 0; i < bound->num_creatures; ++i) {
+            assert(restored.creatures[i].captive_group_offset == bound->creatures[i].captive_group_offset);
+            assert(restored.creatures[i].captive_group_instance == bound->creatures[i].captive_group_instance);
+        }
+        free(bound);
+        free(compact);
+    }
     /* A killed singleton stays retired after a real save/load. */
     int killed = -1;
     for (int i = 0; i < actors.num_creatures; ++i) {
@@ -4116,10 +4152,7 @@ static void test_mixed_group_binding_round_trip(void) {
     }
     assert(partial >= 0);
     Creature *killed_part = &actors.creatures[partial];
-    uint8_t retired[511];
-    assert(captive_dungeon_schedule_retired_instances(&saved.captive_runtime.schedule,
-        killed_part->captive_group_offset, retired, sizeof(retired)));
-    assert(retired[killed_part->captive_group_instance]);
+    assert(!killed_part->captive_group_offset && !killed_part->captive_group_instance);
     assert(captive_dungeon_schedule_position_occupied(&saved.captive_runtime.schedule,
         (uint16_t)((killed_part->y << 8) | killed_part->x)));
     killed_part->active = true;
@@ -4128,9 +4161,7 @@ static void test_mixed_group_binding_round_trip(void) {
     assert(save_game(&saved, &actors, &puzzles, save_path));
     assert(load_game(&loaded, &restored, &loaded_puzzles, save_path));
     assert(!restored.creatures[partial].active && !restored.creatures[partial].respawn_timer);
-    assert(captive_dungeon_schedule_retired_instances(&loaded.captive_runtime.schedule,
-        killed_part->captive_group_offset, retired, sizeof(retired)) &&
-        retired[killed_part->captive_group_instance]);
+    assert(!restored.creatures[partial].captive_group_offset);
     for (int i = 0; i < actors.num_creatures; ++i) {
         if (!actors.creatures[i].captive_group_instance) continue;
         actors.creatures[i].captive_group_instance = 0u;

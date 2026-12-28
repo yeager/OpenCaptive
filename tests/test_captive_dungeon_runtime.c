@@ -2,6 +2,7 @@
 #include "captive_dungeon_bridge.h"
 #include "captive_cappo_spawn_data.h"
 #include "captive_iris.h"
+#include "captive_actor.h"
 
 #include <assert.h>
 #include <stdlib.h>
@@ -116,6 +117,61 @@ static void test_actor_motion_sync(void) {
     actors.creatures[2].level = 0;
     actors.creatures[2].captive_group_offset = 100u;
     assert(!captive_dungeon_sync_actor_motion(&actors, from, to, 100u, CREATURE_ALIEN1));
+}
+
+static void test_compacted_actor_bindings(void) {
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    assert(work);
+    captive_gm_generate(work, 1u, 0u, 0u, 0u);
+    CaptiveDungeonSchedule schedule, restored;
+    assert(captive_dungeon_schedule_init(&schedule, work, (CaptiveSpawnClock){0}));
+    CaptiveGmSpawnGroup groups[256];
+    size_t count = 0u, chosen = 0u;
+    assert(captive_gm_spawn_groups_decode(work, groups, 256u, &count));
+    while (chosen + 1u < count && groups[chosen].instance_count < 2u) ++chosen;
+    assert(chosen + 1u < count);
+    uint16_t offset = groups[chosen].record_offset;
+    uint16_t next = groups[chosen + 1u].record_offset;
+    uint16_t pos = groups[chosen].packed_position;
+    uint8_t species, next_species;
+    assert(captive_dungeon_schedule_instance_species(&schedule, offset, 0u, &species));
+    assert(captive_dungeon_schedule_instance_species(&schedule, next, 0u, &next_species));
+    CreatureList actors = {0};
+    actors.num_creatures = 3;
+    actors.creatures[0] = (Creature){.active = true, .type = (CreatureType)species,
+        .captive_group_offset = offset};
+    actors.creatures[1] = (Creature){.active = true, .captive_group_offset = offset,
+        .captive_group_instance = 1u};
+    assert(captive_dungeon_schedule_instance_species(&schedule, offset, 1u, &species));
+    actors.creatures[1].type = (CreatureType)species;
+    actors.creatures[2] = (Creature){.active = true, .type = (CreatureType)next_species,
+        .captive_group_offset = next};
+    assert(!combat_remove_captive_instance(&actors, &schedule, offset, 0u, pos ^ 1u));
+    assert(combat_remove_captive_instance(&actors, &schedule, offset, 0u, pos));
+    assert(!actors.creatures[0].active && !actors.creatures[0].captive_group_offset);
+    assert(actors.creatures[1].captive_group_offset == offset &&
+           actors.creatures[1].captive_group_instance == 0u);
+    assert(actors.creatures[2].captive_group_offset == next - 8u);
+    uint8_t encoded[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
+    size_t bytes = captive_dungeon_schedule_encode(&schedule, encoded, sizeof(encoded));
+    assert(bytes && encoded[0] == 2u);
+    assert(captive_dungeon_schedule_decode(&restored, encoded, bytes, work));
+    assert(restored.size == schedule.size &&
+           !memcmp(restored.records, schedule.records, schedule.size));
+    assert(!memcmp(restored.initial_selectors, schedule.initial_selectors,
+                   (schedule.size - 4u) / 8u - 1u));
+    assert(!memcmp(restored.initial_health, schedule.initial_health,
+                   ((schedule.size - 4u) / 8u - 1u) * sizeof(uint16_t)));
+    encoded[bytes - 1u] = 0xffu;
+    assert(!captive_dungeon_schedule_decode(&restored, encoded, bytes, work));
+    for (unsigned i = 1u; i < groups[chosen].instance_count; ++i)
+        assert(combat_remove_captive_instance(&actors, &schedule, offset, 0u, pos));
+    assert(!actors.creatures[1].active &&
+           actors.creatures[2].captive_group_offset ==
+               next - groups[chosen].encoded_size);
+    bytes = captive_dungeon_schedule_encode(&schedule, encoded, sizeof(encoded));
+    assert(bytes && captive_dungeon_schedule_decode(&restored, encoded, bytes, work));
+    free(work);
 }
 
 static void test_materialize_missing_group(void) {
@@ -999,6 +1055,7 @@ int main(void) {
     test_party_selection();
     test_return_map_bridge();
     test_actor_motion_sync();
+    test_compacted_actor_bindings();
     test_materialize_missing_group();
     test_group_motion_sync();
     test_game_state_bridge();

@@ -1,6 +1,40 @@
 #include "captive_actor.h"
 #include <limits.h>
 
+bool combat_remove_captive_instance(CreatureList *actors, CaptiveDungeonSchedule *schedule,
+    uint16_t offset, uint16_t instance, uint16_t position) {
+    if (!actors || !schedule || actors->num_creatures < 0 ||
+        actors->num_creatures > MAX_CREATURES) return false;
+    for (int i = 0; i < actors->num_creatures; ++i) {
+        const Creature *actor = &actors->creatures[i];
+        uint8_t species;
+        if (actor->captive_group_offset &&
+            (!captive_dungeon_schedule_instance_species(schedule, actor->captive_group_offset,
+                actor->captive_group_instance, &species) || species != (unsigned)actor->type))
+            return false;
+    }
+    CaptiveGroupRemoval removal;
+    if (!captive_dungeon_schedule_remove_instance(schedule, offset, instance, position, &removal))
+        return false;
+    size_t removed_at = CAPTIVE_DUNGEON_RECORD_START + removal.removed_at;
+    for (int i = 0; i < actors->num_creatures; ++i) {
+        Creature *actor = &actors->creatures[i];
+        if (!actor->captive_group_offset) continue;
+        if (actor->captive_group_offset == offset) {
+            if (actor->captive_group_instance == instance) {
+                actor->active = false;
+                actor->hp = 0;
+                actor->captive_group_offset = actor->captive_group_instance = 0u;
+            } else if (actor->captive_group_instance > instance) {
+                --actor->captive_group_instance;
+            }
+        } else if (actor->captive_group_offset > removed_at) {
+            actor->captive_group_offset = (uint16_t)(actor->captive_group_offset - removal.removed_bytes);
+        }
+    }
+    return true;
+}
+
 bool combat_materialize_captive_group(CreatureList *cl,
     const CaptiveDungeonSchedule *schedule, uint16_t offset) {
     CaptiveGmSpawnGroup group;

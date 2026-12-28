@@ -4064,5 +4064,15 @@ The 7368/736B group-chain compactor now removes a single instance or
 its entire header when it was the last instance. It reports the removed
 byte range for binding and cursor relocation. The local
 `tools/verify_captive_group_remove.py` comparison checks 512 synthetic
-chains against CAPPO. Runtime binding relocation and snapshot migration
-are still required before using this operation in the live death path.
+chains against CAPPO.
+
+Native combat kills now compact the schedule and relocate bound actors.
+The schedule retains original block identities to recover species and
+initial health after loading. Compacted schedules use snapshot version 2
+and the CDRE trailer. Older CDRD and earlier trailers remain readable.
+Tests cover repeated removals, actor relocation, malformed identity maps
+and full save/load. If actor bindings cannot be safely relocated, the
+existing retirement path remains available.
+
+The CAPPO placement-damage death branch still requires its redraw,
+placement and reward effects to be applied together.

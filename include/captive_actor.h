@@ -3,7 +3,12 @@
 
 #include "combat.h"
 #include "creature_stats.h"
+#include "captive_dungeon_schedule.h"
 #include <string.h>
+
+/* Compact the schedule and relocate every bound actor in one transaction. */
+bool combat_remove_captive_instance(CreatureList *actors, CaptiveDungeonSchedule *schedule,
+    uint16_t offset, uint16_t instance, uint16_t position);
 
 static inline void init_captive_actor(Creature *creature, uint8_t species, uint16_t hp,
     int x, int y, int level, uint16_t offset, uint16_t instance) {
