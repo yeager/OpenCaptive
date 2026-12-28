@@ -1,5 +1,6 @@
 #include "captive_direction.h"
 #include "combat.h"
+#include "captive_combat_math.h"
 #include "game_state.h"
 #include "captive_data.h"
 #include "creature_stats.h"
@@ -997,23 +998,10 @@ bool combat_droid_attack_with_items(GameState *gs, CreatureList *cl,
     if (d->energy < 3) return false;
     d->energy -= 3;
 
-    /* Damage formula from CAPPO.EXE:
-     * 0x9BF4: ax=[di+6]; mul ah → lo_byte × hi_byte = base damage
-     * 0x9BFC: shl cx,1 up to 3 times (×8), cap at 0xFFFD on sign overflow */
+    /* CAPPO 93F4/93FC returns an unsigned word, including its FFFDh
+     * overflow sentinel. Keep that value unsigned through damage application. */
     uint16_t dmg_word = db ? selected_weapon.encoded_damage : d->weapon_damage;
-    uint8_t lo = dmg_word & 0xFF;
-    uint8_t hi = (dmg_word >> 8) & 0xFF;
-    int cx = (int)lo * (int)hi;
-    if (cx <= 0) cx = 5;
-    for (int i = 0; i < 3; i++) {
-        int next = cx * 2;
-        /* CAPPO keeps this saturated value as an unsigned 16-bit damage
-         * word.  Converting 0xFFFD through int16_t would turn it into -3 and
-         * collapse an over-range weapon into the minimum one-point hit. */
-        if (next > 0x7FFF) { cx = 0xFFFD; break; }
-        cx = next;
-    }
-    int base_damage = (int)cx;
+    int base_damage = captive_combat_scaled_damage(dmg_word);
     int damage = base_damage - target->defense / 2;
     if (damage < 1) damage = 1;
 

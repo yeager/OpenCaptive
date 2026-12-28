@@ -9,6 +9,7 @@
 #include "captive_iris.h"
 #include "captive_gm_generator.h"
 #include "combat.h"
+#include "captive_combat_math.h"
 #include "puzzle.h"
 #include "xp_level.h"
 #include "test_game_state_fixture.h"
@@ -2116,6 +2117,14 @@ static void test_combat_gold_reward_saturates(void) {
     assert(gs.gold == INT_MAX);
 }
 
+static void test_captive_combat_scaled_damage(void) {
+    assert(captive_combat_scaled_damage(0u) == 0u);
+    assert(captive_combat_scaled_damage(0x2104u) == 1056u);
+    /* The last shift may set the sign bit without taking the overflow path. */
+    assert(captive_combat_scaled_damage(0x11f1u) == 0x8008u);
+    assert(captive_combat_scaled_damage(0xffffu) == 0xfffdu);
+}
+
 static void test_combat_saturated_weapon_damage_stays_positive(void) {
     GameState gs;
     CreatureList creatures = {0};
@@ -4075,6 +4084,7 @@ static void test_captive_map_route(void) {
 }
 
 int main(void) {
+    test_captive_combat_scaled_damage();
     test_captive_map_route();
     test_map_route_link_landing();
     test_captive_known_leg_damage();

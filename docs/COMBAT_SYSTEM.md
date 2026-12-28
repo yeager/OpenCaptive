@@ -31,6 +31,13 @@ to be recovered before claiming exact parity.
 The runtime uses the same bounded lo*hi representation for compatibility with
 the weapon damage path.
 
+The player weapon scaling helper follows CAPPO 93F4/93FC. It preserves zero
+and checks the sign before each shift, including the final shift's possible
+signed result. The overflow path returns FFFDh. Run
+`tools/verify_captive_combat_math.py LOCAL_CAPPO_OR_DOS_ARCHIVE` with
+Unicorn to compare all 65,536 encoded words. This verifies the arithmetic
+routine alone. Target selection and enemy attack behavior remain separate.
+
 Defense scales with category and level: `category * 2 + level`.
 Range: categories 0-3 are melee (1-2), categories 4-7 are ranged (4-7).
 The spawn API uses the zero-based dungeon level as its difficulty input, so
