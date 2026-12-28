@@ -543,8 +543,10 @@ dropped, collected and transferred between droids. Saves 28 and 29 preserve
 these records and the placement decision. The static acceptance and redraw
 rules are checked with
 `python3 tools/verify_captive_drop_tiles.py /path/to/Captive_DOS_EN.zip`.
-Dynamic tile classes retain the equipment on the disabled droid until their
-placement rules are implemented. Installed equipment outside the ten
+Dropping onto a passage invokes CAPPO's passage redraw and consumes the
+first record. Subsequent records use the resulting tile. Other dynamic tile
+classes retain the equipment until their placement rules are implemented.
+Installed equipment outside the ten
 represented records and exact pickup slot selection remain incomplete.
 Firing, energy drain, battery use and power-socket recharge encode the
 fixed-point energy back into the component record using CAPPO 5DFC.

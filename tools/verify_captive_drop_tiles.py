@@ -8,7 +8,8 @@ import tempfile
 
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
 from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_SS,
-                               UC_X86_REG_SP, UC_X86_REG_DI, UC_X86_REG_CX)
+                               UC_X86_REG_SP, UC_X86_REG_DI, UC_X86_REG_CX,
+                               UC_X86_REG_IP, UC_X86_REG_EFLAGS)
 from verify_captive_gm_map import read_dos_executable, unpack_lzexe
 
 
@@ -58,6 +59,23 @@ def main():
                 reached_mark.clear()
                 call(0x72a7, code)
                 assert bool(native.mark(code)) == bool(reached_mark), code
+        # 71A6's passage branch invokes 98E8 and returns success to its
+        # caller without entering the insertion routine at 7237.
+        calls = []
+        def watch_passage(uc, address, size, data):
+            calls.append(address - 0x10000)
+            if address == 0x198e8:
+                sp = uc.reg_read(UC_X86_REG_SP)
+                ret = int.from_bytes(uc.mem_read(0x80000 + sp, 2), "little")
+                uc.reg_write(UC_X86_REG_SP, (sp + 2) & 0xffff)
+                uc.reg_write(UC_X86_REG_IP, ret)
+        cpu.hook_add(UC_HOOK_CODE, watch_passage, begin=0x198e8, end=0x198e8)
+        cpu.hook_add(UC_HOOK_CODE, watch_passage, begin=0x17237, end=0x17237)
+        for code in (0x22, 0x23, 0xa2, 0xa3):
+            calls.clear()
+            call(0x71a6, code)
+            assert calls == [0x98e8], (code, calls)
+            assert cpu.reg_read(UC_X86_REG_EFLAGS) & 0x40
         print("256 CAPPO drop classifications and static redraw flags matched")
 
 

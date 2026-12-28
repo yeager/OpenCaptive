@@ -18,6 +18,9 @@ bool game_state_captive_return_view_open_with_placement(GameState *gs, uint16_t 
 /* Apply 71A1's redraw at the party position after a landing interaction. */
 bool game_state_captive_redraw_party_cell(GameState *gs, const uint8_t *module,
     size_t module_size);
+/* 98E8/985C at the party position, using the authenticated placement bytes. */
+bool game_state_captive_redraw_passage_at_party(GameState *gs, uint8_t source,
+    uint8_t selector);
 CaptiveNavigationReturnStep game_state_captive_return_map_step(GameState *gs,
     const uint8_t aux_tail[32], const uint16_t directions[12],
     const uint8_t quadrant[16], const uint16_t special[8], uint16_t *position);

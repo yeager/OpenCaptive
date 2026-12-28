@@ -2176,13 +2176,24 @@ static void test_native_combat_runs_on_committed_ticks(void) {
     assert(gs.captive_runtime.combat_random != 123u);
 }
 
+static unsigned test_passage_redraws;
+static bool test_passage_redraw(GameState *gs, uint8_t source, uint8_t selector) {
+    assert(source == 12u && selector == 34u);
+    ++test_passage_redraws;
+    gs->levels[0].cells[gs->party_y][gs->party_x].captive_code -= 2u;
+    return true;
+}
+
 static void test_native_component_floor_transfer(void) {
-    size_t module_size = 0xe3f0u + 0x9c52u;
+    size_t module_size = 0xe3f0u + 0x9c73u;
     uint8_t *module = calloc(module_size, 1u);
     assert(module);
     for (unsigned i = 0; i < 16u; ++i)
         module[0xe3f0u + 0x9ba8u + i * 4u + 2u] = 20u;
+    module[0xe3f0u + 0x9c71u] = 12u;
+    module[0xe3f0u + 0x9c72u] = 34u;
     assert(combat_captive_configure_components(module, module_size));
+    combat_captive_set_passage_redraw(test_passage_redraw);
     free(module);
     static GameState gs;
     test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
@@ -2217,7 +2228,7 @@ static void test_native_component_floor_transfer(void) {
     assert(!gs.captive_floor_component_count && cell->captive_code == 0x20u);
     disabled->captive_drop_resolved = false;
     disabled->captive_components[9][1] = 4u;
-    cell->captive_code = 0x22u;
+    cell->captive_code = 0x1bu;
     combat_captive_resolve_disabled(&gs);
     assert(disabled->captive_components[9][1] == 4u && !gs.captive_floor_component_count);
     cell->captive_code = 0x20u;
@@ -2251,6 +2262,17 @@ static void test_native_component_floor_transfer(void) {
     assert(cell->captive_code == 0x35u);
     assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
     assert(cell->captive_code == 0x34u);
+    disabled->captive_drop_resolved = false;
+    disabled->captive_components[9][1] = 5u;
+    disabled->captive_components[8][1] = 6u;
+    cell->captive_code = 0x22u;
+    test_passage_redraws = 0u;
+    combat_captive_resolve_disabled(&gs);
+    assert(test_passage_redraws == 1u && !disabled->captive_components[9][1]);
+    assert(gs.captive_floor_component_count == 1u && cell->captive_code == 0x21u);
+    assert(gs.captive_floor_components[0].raw[1] == 6u);
+    combat_captive_set_passage_redraw(NULL);
+    assert(!combat_captive_configure_components(NULL, 0u));
 }
 
 static void test_native_component_damage(void) {

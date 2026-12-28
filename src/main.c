@@ -1237,6 +1237,7 @@ static void captive_load_navigation_points(const DataVFS *vfs) {
         captive_runtime_module = module;
         captive_runtime_module_size = module_size;
         (void)combat_captive_configure_components(module, module_size);
+        combat_captive_set_passage_redraw(game_state_captive_redraw_passage_at_party);
         (void)captive_cappo_reveal_style_from_module(module, module_size,
                                                      &captive_reveal_style);
         (void)captive_cappo_flight_style_from_module(module, module_size,

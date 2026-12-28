@@ -4,6 +4,13 @@
 
 static uint8_t captive_component_scales[64], captive_component_steps[10];
 static bool captive_components_configured;
+static CaptivePassageRedraw captive_passage_redraw;
+static uint8_t captive_passage_source, captive_passage_selector;
+static bool captive_passage_configured;
+
+void combat_captive_set_passage_redraw(CaptivePassageRedraw redraw) {
+    captive_passage_redraw = redraw;
+}
 
 /* 8D69 checks the second inventory record's cached current byte and the
  * droid-wide 32-bit energy. 835A sets status 2 when either is zero. */
@@ -27,12 +34,18 @@ static void captive_check_disabled(Droid *droid) {
 bool combat_captive_configure_components(const uint8_t *module, size_t size) {
     const size_t base = 0xe3f0u;
     captive_components_configured = false;
+    captive_passage_configured = false;
     if (!module || size < base + 0x9c48u + sizeof(captive_component_steps))
         return false;
     memcpy(captive_component_scales, module + base + 0x9ba8u,
            sizeof(captive_component_scales));
     memcpy(captive_component_steps, module + base + 0x9c48u,
            sizeof(captive_component_steps));
+    if (size > base + 0x9c72u) {
+        captive_passage_source = module[base + 0x9c71u];
+        captive_passage_selector = module[base + 0x9c72u];
+        captive_passage_configured = true;
+    }
     captive_components_configured = true;
     return true;
 }
@@ -99,8 +112,6 @@ void combat_captive_resolve_disabled(GameState *gs) {
                 ++on_tile;
                 restore_mark = gs->captive_floor_components[i].restore_mark;
             }
-        /* A marked tile without a represented list may contain native
-         * objects. Its occupancy cannot be inferred from the map byte. */
         for (unsigned n = CAPTIVE_COMBAT_SLOT_COUNT; n > 0u; --n) {
             uint8_t *raw = droid->captive_components[n - 1u];
             if (!raw[1]) continue;
@@ -109,6 +120,16 @@ void combat_captive_resolve_disabled(GameState *gs) {
             if (!captive_components_configured ||
                 !captive_combat_prepare_transfer(raw, captive_component_scales,
                                                  droid->captive_disable_energy)) break;
+            code = cell->captive_code & 0x7fu;
+            if ((code & 0x7eu) == 0x22u) {
+                /* 71B1 dispatches 98E8 and returns success without inserting
+                 * a record. The next slot sees the opened passage. */
+                if (!captive_passage_configured || !captive_passage_redraw ||
+                    !captive_passage_redraw(gs, captive_passage_source,
+                                             captive_passage_selector)) break;
+                memset(raw, 0, 4u);
+                continue;
+            }
             if (captive_combat_drop_tile((uint8_t)code) != CAPTIVE_DROP_ALLOWED ||
                 gs->captive_floor_component_count >= CAPTIVE_FLOOR_COMPONENT_CAPACITY)
                 break;
