@@ -5,6 +5,25 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--options") == 0) {
+        size_t capacity = 2u * 1024u * 1024u;
+        uint8_t *module = malloc(capacity);
+        if (!module) return 1;
+        size_t size = fread(module, 1, capacity, stdin);
+        if (ferror(stdin)) { free(module); return 1; }
+        static const uint16_t missions[] = {0, 1, 2, 9, 18, 99, 100, 65535};
+        for (unsigned i = 0; i < 95u; ++i) {
+            CaptiveShopRecord r;
+            if (!captive_shop_record(module, size, i, &r)) { free(module); return 1; }
+            for (unsigned m = 0; m < sizeof(missions) / sizeof(missions[0]); ++m)
+                for (unsigned shop = 1; shop <= 9u; ++shop)
+                    for (unsigned selection = 0; selection < 10u; ++selection)
+                        printf("%u %u\n", captive_shop_selection_limit(missions[m], shop),
+                            (unsigned)captive_shop_variant_mask(module, size, i, (uint16_t)selection, missions[m], shop));
+        }
+        free(module);
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--components") == 0) {
         size_t capacity = 2u * 1024u * 1024u;
         uint8_t *module = malloc(capacity);

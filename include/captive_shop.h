@@ -22,5 +22,9 @@ bool captive_shop_label(const uint8_t *module, size_t size, unsigned index,
 /* Build the four-byte held inventory record produced by CAPPO ACFC. */
 bool captive_shop_component(const uint8_t *module, size_t size, unsigned index,
                             uint16_t selection, uint16_t variant, uint8_t raw[4]);
+/* CAPPO's available selection range and variant bitset for the Buy pages. */
+unsigned captive_shop_selection_limit(uint16_t mission, unsigned shop);
+uint8_t captive_shop_variant_mask(const uint8_t *module, size_t size,
+                                 unsigned index, uint16_t selection, uint16_t mission, unsigned shop);
 
 #endif

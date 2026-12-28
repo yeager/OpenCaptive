@@ -68,6 +68,44 @@ def main():
         actual = bool(cpu.reg_read(UC_X86_REG_DX) & 255)
         if cpu.reg_read(UC_X86_REG_IP) != 0x7000 or actual != bool(int(line)):
             raise ValueError(f"Availability mismatch for {(base, mission, shop)}")
+    options = subprocess.check_output([str(args.helper.resolve()), "--options"],
+                                      input=image).decode("ascii").splitlines()
+    missions = (0, 1, 2, 9, 18, 99, 100, 65535)
+    if len(options) != 95 * len(missions) * 9 * 10:
+        raise ValueError("Unexpected option count")
+    cpu.mem_write(0x30000, image[0xe3f0:0xe3f0 + 0x10000])
+    # Relocate the generator's fixed DGROUP segment to the verifier's DS.
+    cpu.mem_write(0x1867e, b"\x00\x30")
+    table = image[0xe3f0 + 0x144e:0xe3f0 + 0x1456]
+    n = 0
+    for index in range(95):
+        for mission in missions:
+            for shop in range(1, 10):
+                for selection in range(10):
+                    limit, mask = map(int, options[n].split())
+                    for offset, value in ((0x5e86, mission), (0x8d03, shop),
+                                          (0x8d11, index), (0x8d13, selection)):
+                        cpu.mem_write(0x30000 + offset, struct.pack("<H", value))
+                    cpu.mem_write(0x9fffc, b"\x00\x70")
+                    cpu.reg_write(UC_X86_REG_SP, 0xfffc)
+                    cpu.reg_write(UC_X86_REG_SI, 0x9e60 + index * 8)
+                    cpu.emu_start(0x1b363, 0x17000, count=100)
+                    word = cpu.reg_read(UC_X86_REG_AX) & 255
+                    expected = sum(1 << i for i in range(8) if table[7 - i] & word)
+                    if cpu.reg_read(UC_X86_REG_IP) != 0x7000 or mask != expected:
+                        raise ValueError(f"Variant mask mismatch at {(index, mission, shop, selection)} "
+                                         f"got {mask} expected {expected}")
+                    if selection == 0:
+                        cpu.mem_write(0x9fffc, b"\x00\x70")
+                        cpu.reg_write(UC_X86_REG_SP, 0xfffc)
+                        cpu.reg_write(UC_X86_REG_AX, 0xffff)
+                        cpu.reg_write(UC_X86_REG_DX, 1)
+                        cpu.emu_start(0x1b0d9, 0x17000, count=100)
+                        half = cpu.reg_read(UC_X86_REG_AX)
+                        available = bool(cpu.reg_read(UC_X86_REG_DX) & 255)
+                        if limit != (min(9, half) if available else 0):
+                            raise ValueError(f"Selection limit mismatch at {(mission, shop)}")
+                    n += 1
     labels = subprocess.check_output([str(args.helper.resolve()), "--labels"],
                                      input=image).decode("ascii").splitlines()
     if len(labels) != 0x2f8 // 8:
@@ -109,7 +147,7 @@ def main():
                                      f"native={components[n]} original={actual}")
                 n += 1
     print(f"Shop quotes={len(cases)}, availability={len(availability)}, labels={len(labels)}, "
-          f"components={n}, differences=0")
+          f"options={len(options)}, components={n}, differences=0")
 
 
 if __name__ == "__main__":

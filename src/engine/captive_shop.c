@@ -50,6 +50,40 @@ bool captive_shop_available(CaptiveShopRecord r, uint16_t mission, unsigned shop
     return level > kind;
 }
 
+unsigned captive_shop_selection_limit(uint16_t mission, unsigned shop) {
+    if (shop < 1u || shop > 9u) return 0u;
+    unsigned half = ((mission > 100u ? 100u : mission) + 1u) / 2u;
+    if (half <= shop - 1u) return 0u;
+    unsigned limit = shop == 1u ? half : half - shop;
+    return limit > 9u ? 9u : limit;
+}
+
+uint8_t captive_shop_variant_mask(const uint8_t *module, size_t size,
+                                 unsigned index, uint16_t selection, uint16_t mission, unsigned shop) {
+    const size_t table = 0x0e3fu * 16u + 0x144eu;
+    CaptiveShopRecord r;
+    if (size < table + 8u || shop < 1u || shop > 9u ||
+        !captive_shop_record(module, size, index, &r)) return 0u;
+    /* B363 seeds the option pattern from the selection, catalogue identity,
+     * shop and mission. 867B advances the 16-bit generator once. */
+    uint8_t mask;
+    if (!selection && index <= 5u) mask = 0x80u;
+    else {
+        uint16_t word = (uint16_t)((selection << 4u) | (selection >> 12u));
+        word = (uint16_t)(word + index + r.identity + shop);
+        word = (uint16_t)((word << 4u) | (word >> 12u));
+        word = (uint16_t)(word + mission);
+        word = (uint16_t)((uint32_t)word * 0x5e5u + 0x29u);
+        word = (uint16_t)((word >> 3u) | (word << 13u));
+        mask = (uint8_t)word;
+        if (!mask) mask = 0x80u;
+    }
+    uint8_t result = 0u;
+    for (unsigned i = 0u; i < 8u; ++i)
+        if (module[table + 7u - i] & mask) result |= (uint8_t)(1u << i);
+    return result;
+}
+
 bool captive_shop_label(const uint8_t *module, size_t size, unsigned index,
                         char *label, size_t capacity) {
     size_t pos = 0x0e3fu * 16u + 0xb8b0u;

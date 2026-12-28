@@ -3954,9 +3954,13 @@ included in the repository.
 
 Run `tools/verify_captive_shop_quote.py LOCAL_CAPPO_EXE BUILD_DIR/captive_computer_fingerprint`
 to compare 5,000 quotes, 18,432 availability cases, 95 text lookups and
-1,520 held-record conversions against CAPPO. The single-price purchase view
-places the converted record in a selected empty droid slot and deducts the
-quoted price on confirmation. Placement and payment are atomic in the native
-UI. The dungeon audit exercises replay confirmation and rejects insufficient
-funds and occupied slots. Selection and variant controls for the other Buy
-pages, the original held-item interaction, and Sell/Fix transactions remain open.
+1,520 held-record conversions against CAPPO. The verifier also checks 68,400
+option masks against B363 and the local option table, and selection limits
+against B0D9. B363 derives its pattern from the selection, catalogue identity,
+shop and mission using the original 16-bit generator.
+The Buy pages expose mission-dependent selections and available variants.
+Purchases place the converted record in a selected empty droid slot and
+deduct the quoted price on confirmation. Placement and payment are atomic
+in the native UI. The dungeon audit exercises replay confirmation and rejects
+insufficient funds and occupied slots. The original held-item interaction
+and Sell/Fix transactions remain open.
