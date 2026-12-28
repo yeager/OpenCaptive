@@ -64,10 +64,19 @@ def main():
             steps = StepRecords()
             ctypes.memset(ctypes.byref(steps), 0xff, ctypes.sizeof(steps))
             steps.valid = 1
-            if expire(native, image, len(module), cells, 2048, 3, ctypes.byref(steps)) != 1:
+            if cell == 0x1b:
+                position = (y << 8) | x
+                for entry in steps.code_1b:
+                    other = rng.randrange(65536)
+                    entry.position = other if other != position else other ^ 1
+                    entry.state = rng.randrange(256)
+                    entry.flags = rng.randrange(256)
+            mode = 3 if cell in (0x2c, 0x2e) else flags & 3
+            if expire(native, image, len(module), cells, 2048, mode, ctypes.byref(steps)) != 1:
                 raise ValueError("Native expiration deferred")
-            cpu.mem_write(0x1E3F0 + 0x5E97, b"\xff" * 16)
-            cpu.mem_write(0x1E3F0 + 0x8CFD, b"\x03\x00")
+            for i, entry in enumerate(steps.code_1b):
+                cpu.mem_write(0x1E3F0 + 0x5EA3 - 4 * i, bytes(entry))
+            cpu.mem_write(0x1E3F0 + 0x8CFD, bytes((mode, 0)))
             cpu.mem_write(0x1E3F0 + 0x5EF5, original)
             cpu.mem_write(0x1E3F0 + 0x7CB3, original_grid)
             cpu.mem_write(0x9FFFC, b"\x00\x70")
@@ -76,12 +85,55 @@ def main():
             redraws.clear()
             cpu.emu_start(0x14C96, 0x17000, count=500)
             if redraws or cpu.reg_read(UC_X86_REG_IP) != 0x7000:
-                raise ValueError("CAPPO reached an unexpected effect")
+                raise ValueError(f"CAPPO unexpected effect cell={cell:02x} flags={flags:02x} mode={mode} ip={cpu.reg_read(UC_X86_REG_IP):04x} redraw={redraws}")
             cpu.emu_start(0x15054, 0x1505E, count=30)
             if (bytes(cpu.mem_read(0x1E3F0 + 0x5EF5, 8)) != record or
                 bytes(cpu.mem_read(0x1E3F0 + 0x7CB3, 2048)) != grid):
                 raise ValueError("Expiration differs from CAPPO")
             count += 1
+    # Classify every remaining cell by the actual continuation. Stop before
+    # effects that need live queue, passage or coordinate state.
+    effects = []
+    def effect(uc, address, size, data):
+        effects.append(address)
+        uc.emu_stop()
+    hooks = [cpu.hook_add(UC_HOOK_CODE, effect, begin=address, end=address)
+             for address in (0x171e6, 0x171fa)]
+    classified = 0
+    for cell in (c for c in range(128) if c != 0x1b):
+        for mode in range(4):
+            for marker in (0, 0x80):
+                record = bytearray((4, 3, 0x22, 0x80, 0, 0, 1, 0))
+                grid = bytearray(2048)
+                grid[3 * 64 + 4] = cell | marker
+                original, original_grid = bytes(record), bytes(grid)
+                native = (byte * 8).from_buffer(record)
+                cells = (byte * 2048).from_buffer(grid)
+                steps = StepRecords()
+                ctypes.memset(ctypes.byref(steps), 0xff, ctypes.sizeof(steps))
+                steps.valid = 1
+                result = expire(native, image, len(module), cells, 2048, mode,
+                                ctypes.byref(steps))
+                cpu.mem_write(0x1E3F0 + 0x8CFD, bytes((mode, 0)))
+                cpu.mem_write(0x1E3F0 + 0x5EF5, original)
+                cpu.mem_write(0x1E3F0 + 0x7CB3, original_grid)
+                cpu.mem_write(0x9FFFC, b"\x00\x70")
+                cpu.reg_write(UC_X86_REG_SP, 0xFFFC)
+                cpu.reg_write(UC_X86_REG_SI, 0x5EF5)
+                effects.clear()
+                redraws.clear()
+                cpu.emu_start(0x14C96, 0x17000, count=500)
+                needs_effect = bool(effects or redraws)
+                if needs_effect:
+                    if result != 2 or bytes(record) != original or bytes(grid) != original_grid:
+                        raise ValueError(f"Unresolved effect mutated state: {cell:02x}/{mode}")
+                elif (cpu.reg_read(UC_X86_REG_IP) != 0x7000 or result != 1 or
+                      bytes(cpu.mem_read(0x1E3F0 + 0x5EF5, 8)) != record or
+                      bytes(cpu.mem_read(0x1E3F0 + 0x7CB3, 2048)) != grid):
+                    raise ValueError(f"Effect-free classification differs: {cell:02x}/{mode}")
+                classified += 1
+    for hook in hooks:
+        cpu.hook_del(hook)
     for index in range(4):
         record = bytearray((4, 3, 0x22, 0, 0, 0, 1, 0))
         grid = bytearray(2048)
@@ -106,7 +158,7 @@ def main():
         cpu.emu_start(0x14C96, 0x17000, count=500)
         if not redraws:
             raise ValueError("CAPPO matching position did not reach redraw")
-    print(f"Floor-cell expirations compared={count}, matching redraws=4, differences=0")
+    print(f"Floor-cell expirations compared={count}, classified={classified}, matching redraws=4, differences=0")
 
 
 if __name__ == "__main__":

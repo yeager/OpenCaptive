@@ -3807,3 +3807,11 @@ Password acceptance also handles a passage under the party during the
 sets the passage gate before 985C queues the placement. The local passage
 oracle checks this boundary at 128 positions. Other 98E8 paths and the
 6EA3 record continuation still require implementation.
+
+The floor-expiry oracle now varies dungeon mode and the four 1Bh position
+records. It also classifies all other low-seven-bit cell codes across four
+modes and both marker states, stopping before unresolved redraw, passage and
+coordinate effects. The native helper must leave unresolved slots and maps
+unchanged. The comparison covers 6,656 ordinary expirations, 1,016
+classifications and four matching-position redraw boundaries. This checks
+the expiry boundary only and does not establish a complete live campaign.
