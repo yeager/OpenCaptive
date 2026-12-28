@@ -4183,9 +4183,18 @@ handles energy-record repacking and sends newly disabled droids through
 the existing inventory-drop resolver. Disabled droids are excluded from
 subsequent party selection. The verifier compares energy records and
 the state at entry to 835A. CAPPO's per-droid damage display feedback
-is still unmodeled on this path. Nested passage redraws remain open.
+is still unmodeled on this path. Passage redraws now resolve nested nonlethal group effects and preserve the
+shared selector, damage accumulator and feedback ordinal. The death placement
+is written before the redraw. A further death during the nested lookup remains
+deferred. The local group-death verifier exercises both passage cell values
+and final-member and multi-member groups.
 
-Short names, special name branches and energy records whose cached
-condition has only its low two bits remaining still defer. The drop
+Short names now select the A4C5 block using the fourth name byte when
+the third is zero. The local component verifier exercises this selection,
+including bytes after the terminator. The native name buffer supplies those
+bytes and the load image supplies the selected block.
+
+Special name branches and energy records whose cached condition has only
+its low two bits remaining still defer. The drop
 resolver uses the existing native inventory representation and its
 full 835A equivalence remains to be verified.

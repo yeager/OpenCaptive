@@ -2124,6 +2124,9 @@ static void test_combat_gold_reward_saturates(void) {
 }
 
 static void test_captive_combat_scaled_damage(void) {
+    assert(captive_combat_scratch_offset(0u, 0u) == 0u);
+    assert(captive_combat_scratch_offset(0u, 65u) == 1040u);
+    assert(captive_combat_scratch_offset(65u, 65u) == 0u);
     uint8_t raw_slots[CAPTIVE_COMBAT_SLOT_COUNT][4] = {{0}};
     uint8_t scales[64] = {0}, scratch[16] = {0}, target_steps[10] = {0};
     uint16_t random = 123u;

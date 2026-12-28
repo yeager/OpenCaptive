@@ -145,7 +145,7 @@ int main(int argc, char **argv) {
             }
             CaptiveDeathRewards rewards = {.party = {{0,0,2},{0,0,3},{0,2,4},{0,0,5}}};
             CaptivePlacementParty party = {0x0101u, 0u, {0,1,2,3}, 0u};
-            if (neighbour_mode) { party.position = 0x0c13u; party.inactive_mask = 15u; }
+            if (neighbour_mode) { party.position = 0x0113u; party.inactive_mask = 15u; }
             CaptiveStepRecords steps;
             captive_step_records_init(&steps);
             if (step_match) steps.code_1b[2] = (CaptiveStepRecord){0x0c13u, 1u, 0x10u};

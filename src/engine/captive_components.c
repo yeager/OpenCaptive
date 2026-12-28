@@ -80,7 +80,7 @@ bool combat_captive_apply_component_hit(Droid *droid, uint16_t strength,
         !droid->captive_components_valid || !droid->chip_installed ||
         droid->captive_disabled || droid->energy < 0 || droid->energy > UINT16_MAX ||
         (!droid->energy && !droid->captive_energy_fraction) ||
-        !droid->name[0] || !droid->name[1] || !droid->name[2] ||
+        !droid->name[0] ||
         droid->name[2] == 'h' || droid->name[2] == 'n') return false;
     uint16_t cached;
     uint8_t current;

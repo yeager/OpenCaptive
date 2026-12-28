@@ -648,6 +648,10 @@ static bool placement_matched_party_effect(CaptiveCappoPlacementSlots *slots, si
     return true;
 }
 
+static bool placement_open_passage(CaptiveCappoPlacementSlots *slots, size_t offset,
+    uint16_t position, bool retire, const uint8_t *module, size_t size, uint8_t map[2048],
+    const CaptivePlacementParty *party, CaptivePlacementPassages *passages);
+
 /* Resolve 8D92 hits. The caller stages the complete pass. */
 static bool placement_group_apply(const uint8_t *module, size_t size,
     CaptivePlacementPassages *p, size_t header, unsigned length, uint8_t selector) {
@@ -673,7 +677,9 @@ static bool placement_group_apply(const uint8_t *module, size_t size,
             }
     }
     uint8_t flags = p->groups[header + 5u] | 0x14u;
+    p->last_group_ordinal = (uint16_t)(matches - 1u);
     if (matches) {
+        p->last_group_selector = selector;
         /* 92AD is set by the separate environmental damage continuation. */
         if (!p->selector_random || !p->effect_random || !p->feedback || matches >= 256u ||
             (selector & 15u) == 1u ||
@@ -694,6 +700,7 @@ static bool placement_group_apply(const uint8_t *module, size_t size,
         if (p->special_5354 || (p->special_selector_mode && *p->special_selector_mode)) {
             if (selector_rng <= 0x3830u) flags &= (uint8_t)~8u;
         } else if (selector_rng <= 0x58f0u && (flags & 0x10u)) flags |= 8u;
+        p->groups[header + 5u] = flags;
         for (unsigned i = 0u; i < instances; ++i) {
             if (!selected[i]) continue;
             dx = (uint16_t)((dx & 0xff00u) | ((dx + 1u) & 255u));
@@ -706,6 +713,7 @@ static bool placement_group_apply(const uint8_t *module, size_t size,
             };
             CaptiveGroupHitResult result = captive_cappo_group_hit(&hit, instance[4], (uint16_t)strength);
             if (result == CAPTIVE_GROUP_DEATH) {
+                if (p->opening_passage) return false;
                 /* A redraw on an ordinary floor has no map continuation. */
                 CaptiveDeathContinuation continuation;
                 static const uint8_t unused_table[64] = {0};
@@ -718,15 +726,48 @@ static bool placement_group_apply(const uint8_t *module, size_t size,
                     return false;
                 uint16_t position = (uint16_t)(p->groups[header] |
                     ((unsigned)p->groups[header + 1u] << 8u));
-                uint16_t redraw_position = position;
-                if (continuation.redraw_count) {
+                /* 8F9B writes the death placement before 8F03 redraws the
+                 * cell. A passage redraw can append its own placements. */
+                CaptiveCappoSpawnPlacement placement;
+                uint8_t high;
+                if (!captive_cappo_death_placement(module, size, hit.state, instance[1],
+                        module[data + 0xa163u], &placement, &high)) return false;
+                (void)captive_cappo_placement_write(p->placement_slots, position, high, &placement);
+                bool opened_passage = false;
+                bool queued_group_redraw = false;
+                bool initial_flag_redraw = length == 16u && (p->groups[header + 4u] & 0x80u);
+                for (unsigned redraw = 0u; redraw < continuation.redraw_count; ++redraw) {
+                    uint16_t redraw_position = position;
                     unsigned x = position & 255u, y = position >> 8u;
                     /* 8F03 calls 71A6 at the group position. Apply the
                      * same draw-only and bit-clear families as expiration. */
                     if (!p->redraw_map || x >= 64u || y >= 32u) return false;
                     uint8_t *cell = p->redraw_map + y * 64u + x;
                     unsigned code = *cell & 0x7fu;
-                    if (code >= 0x30u && code <= 0x32u) {
+                    if (code >= 0x1eu && code <= 0x28u) queued_group_redraw = true;
+                    if ((code & 0x7eu) == 0x22u) {
+                        queued_group_redraw = false;
+                        opened_passage = true;
+                        if (!p->redraw_party || p->opening_passage) return false;
+                        /* 8D92 updates the instance state and random streams
+                         * before 8F03 enters another 8933 lookup. */
+                        instance[0] = hit.state;
+                        *p->selector_random = selector_rng;
+                        *p->effect_random = hit.random;
+                        p->last_accumulated = hit.accumulated;
+                        CaptivePlacementPassages opening = *p;
+                        opening.opening_passage = true;
+                        if (!placement_open_passage(p->placement_slots, 0u, position, false,
+                                module, size, p->redraw_map, p->redraw_party, &opening))
+                            return false;
+                        p->groups_size = opening.groups_size;
+                        p->last_accumulated = opening.last_accumulated;
+                        p->last_group_selector = opening.last_group_selector;
+                        p->last_group_ordinal = opening.last_group_ordinal;
+                        selector_rng = *p->selector_random;
+                        hit.random = *p->effect_random;
+                        hit.accumulated = p->last_accumulated;
+                    } else if (code >= 0x30u && code <= 0x32u) {
                         if (!p->redraw_tables) return false;
                         unsigned choice = p->redraw_tables[(y >> 3u) * 4u + (x >> 4u)];
                         if (choice > 7u) return false;
@@ -741,16 +782,19 @@ static bool placement_group_apply(const uint8_t *module, size_t size,
                         !(code == 0x1bu && p->redraw_records && p->redraw_records->valid) &&
                         !placement_expiry_draw_only(*cell) &&
                         !placement_expiry_clear_cell_bit(*cell)) return false;
-                    else if (placement_expiry_clear_cell_bit(*cell)) *cell &= 0xfeu;
+                    else if (placement_expiry_clear_cell_bit(*cell))
+                        *cell &= 0xfeu;
+                    if (redraw == 0u && initial_flag_redraw) {
+                        CaptiveDeathContinuation remaining;
+                        if (!captive_cappo_death_continuation(unused_table, (uint16_t)length,
+                                0u, instance[5], p->depth, hit.random, selector_rng,
+                                &remaining)) return false;
+                        continuation.redraw_count = 1u + remaining.redraw_count;
+                    }
                 }
                 if (continuation.remove_group && !continuation.redraw_count) return false;
-                CaptiveCappoSpawnPlacement placement;
-                uint8_t high;
-                if (!captive_cappo_death_placement(module, size, hit.state, instance[1],
-                        module[data + 0xa163u], &placement, &high) ||
-                    !captive_cappo_death_rewards(p->death_rewards, hit.state,
+                if (!captive_cappo_death_rewards(p->death_rewards, hit.state,
                         i == 0u ? flags : instance[-3], instance[5], p->depth)) return false;
-                (void)captive_cappo_placement_write(p->placement_slots, position, high, &placement);
                 CaptiveGroupRemoval removal;
                 uint16_t offset = (uint16_t)(CAPTIVE_DUNGEON_RECORD_START + header);
                 if (!p->remove_instance(p->schedule, offset,
@@ -758,20 +802,48 @@ static bool placement_group_apply(const uint8_t *module, size_t size,
                 p->groups_size = p->schedule->size;
                 p->schedule->death_count = p->death_rewards->kills;
                 if (removal.removed_header) {
-                    /* 8F4A clears occupancy. The temporary 8F69 marker on
-                     * 20h cells is cleared by the queued 74A5 redraw. */
+                    /* 8F4A clears occupancy. 8F69 can mark a 20h cell.
+                     * A queued 74A5 redraw clears that marker. */
                     uint8_t *cell = p->redraw_map + (position >> 8u) * 64u + (position & 255u);
                     *cell &= 0x7fu;
+                    if (opened_passage && (*cell & 0x7eu) == 0x20u) {
+                        size_t descriptor = data + 0xa227u + 2u * (hit.state & 63u);
+                        if (descriptor + 1u >= size) return false;
+                        if ((module[descriptor + 1u] & 0x40u) && p->depth > 1u) *cell |= 1u;
+                        if (queued_group_redraw) *cell &= 0xfeu;
+                    }
                     *p->selector_random = selector_rng;
                     *p->effect_random = hit.random;
                     group_feedback_push(p->feedback, position, hit.accumulated,
-                                        (uint16_t)(matches - 1u));
+                                        p->last_group_ordinal);
+                    p->last_accumulated = hit.accumulated;
                     *p->dispatch_state |= 0x80u;
                     return true;
                 }
                 memmove(selected + i, selected + i + 1u, (instances - i - 1u) * sizeof(selected[0]));
                 --instances;
                 length -= 8u;
+                /* Nested 8933 can replace 5E68 before the enclosing
+                 * 8AA1 loop resumes. Recheck the remaining instances. */
+                if (p->last_group_selector != selector) {
+                    size_t ptr = data + 0x9c90u + 2u * p->last_group_selector;
+                    if (ptr + 2u > size) return false;
+                    unsigned list2 = module[ptr] | ((unsigned)module[ptr + 1u] << 8u);
+                    if (list2 >= size - data) return false;
+                    unsigned n2 = module[data + list2];
+                    if (n2 > 128u) n2 = 0u;
+                    if (n2 + 1u > size - data - list2 - 1u) return false;
+                    for (unsigned j = i; j < instances; ++j) {
+                        selected[j] = false;
+                        uint8_t candidate = p->groups[header + 9u + 8u * j] & 15u;
+                        for (unsigned k = 0; k <= n2; ++k)
+                            if (module[data + list2 + 1u + k] == candidate) {
+                                selected[j] = true;
+                                break;
+                            }
+                    }
+                    selector = p->last_group_selector;
+                }
                 effect_rng = hit.random;
                 accumulated = hit.accumulated;
                 dx = UINT16_MAX;
@@ -795,10 +867,11 @@ static bool placement_group_apply(const uint8_t *module, size_t size,
         }
         *p->selector_random = selector_rng;
         *p->effect_random = effect_rng;
+        p->last_accumulated = accumulated;
         group_feedback_push(p->feedback, (uint16_t)(p->groups[header] |
-            ((unsigned)p->groups[header + 1u] << 8u)), accumulated, (uint16_t)(matches - 1u));
+            ((unsigned)p->groups[header + 1u] << 8u)), accumulated, p->last_group_ordinal);
     }
-    p->groups[header + 5u] = flags;
+    if (!matches) p->groups[header + 5u] = flags;
     *p->dispatch_state |= 0x80u;
     return true;
 }
@@ -810,6 +883,7 @@ static bool placement_group_lookup(const uint8_t *module, size_t size,
     const size_t data = 0x0e3fu * 16u, pointers = data + 0x9c90u;
     if (!module || size < pointers + 32u || !p || !p->groups ||
         p->groups_size < 4u || !header) return false;
+    p->last_accumulated = 0u;
     *header = SIZE_MAX;
     for (size_t at = 0u; at <= p->groups_size - 4u;) {
         const uint8_t *g = p->groups + at;
@@ -896,27 +970,29 @@ static bool placement_passage_neighbour_clear(const uint8_t *module, size_t size
     uint8_t ny = (uint8_t)(y + module[table + 4u + (unsigned)direction]);
     uint16_t neighbour = (uint16_t)(((unsigned)ny << 8u) | nx);
     uint8_t selector = module[table + 8u + (unsigned)direction] & 15u;
+    if (party->position == neighbour)
+        return placement_unmatched_party(module, size, party, neighbour, selector);
     if (!placement_group_lookup(module, size, passages, neighbour, selector, header)) return false;
-    return placement_unmatched_party(module, size, party, neighbour,
-                                     selector);
+    return true;
 }
 
 /* 71B1 -> 98E8 -> 985C. The placement writer runs before
  * the expiring slot is retired at 4E4F. */
-static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t offset,
+static bool placement_open_passage(CaptiveCappoPlacementSlots *slots, size_t offset,
+    uint16_t position, bool retire,
     const uint8_t *module, size_t size, uint8_t map[2048],
     const CaptivePlacementParty *party, CaptivePlacementPassages *passages) {
     const size_t data = 0x0e3fu * 16u;
     if (!module || size <= data + 0x9c79u || !party || party->position == UINT16_MAX ||
         !passages || !passages->records) return false;
-    uint8_t *record = slots->slots + offset;
-    if ((record[0] & 0x80u) || record[0] >= 64u || record[1] >= 32u ||
-        record[2] > 0x66u || record[6] != 1u) return false;
-    unsigned at = (unsigned)record[1] * 64u + record[0];
+    unsigned x = position & 255u, y = position >> 8u;
+    if (!slots || !map || x >= 64u || y >= 32u ||
+        (retire && offset > sizeof(slots->slots) - 8u)) return false;
+    unsigned at = y * 64u + x;
     if ((map[at] & 0x7eu) != 0x22u) return false;
     if (!passages->groups || passages->groups_size > 0xffcu) return false;
     CaptiveCappoPlacementSlots staged_slots = *slots;
-    record = staged_slots.slots + offset;
+    uint8_t *record = staged_slots.slots + offset;
     /* A neighbour effect precedes the source effect. Keep both private
      * until the complete opening has succeeded. */
     uint8_t groups[0xffcu];
@@ -949,7 +1025,6 @@ static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t
     staged.feedback = passages->feedback ? &feedback : NULL;
     CaptivePlacementPassages *destination = passages;
     passages = &staged;
-    uint16_t position = (uint16_t)(((unsigned)record[1] << 8u) | record[0]);
     /* At the source, 98E8 has no neighbour call. The 6EFF writer still
      * invokes 8933 with the 9C74 template's selector. */
     size_t neighbour_header = SIZE_MAX, source_header = SIZE_MAX;
@@ -957,7 +1032,7 @@ static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t
         if (!placement_unmatched_party(module, size, party, position,
                                        module[data + 0x9c79u] & 15u)) return false;
     } else if (!placement_passage_neighbour_clear(module, size, party, passages,
-                                                   record[0], record[1],
+                                                   (uint8_t)x, (uint8_t)y,
                                                    &neighbour_header)) return false;
     /* 985C opens the cell before 6EFF writes its placement and invokes
      * 8933. Death redraws must see the opened cell and the writer's slot. */
@@ -970,7 +1045,9 @@ static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t
     };
     staged_map[at] = (uint8_t)(staged_map[at] - 2u);
     (void)captive_cappo_placement_write(&staged_slots, position, module[data + 0x9c72u], &placement);
-    if (!placement_group_lookup(module, size, passages, position,
+    /* 8933 tests the party position before consulting the group chain. */
+    if (party->position != position &&
+        !placement_group_lookup(module, size, passages, position,
                                 module[data + 0x9c79u] & 15u,
                                 &source_header)) return false;
     placement.ordinal = 25u;
@@ -982,8 +1059,10 @@ static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t
         p->active = 0u;
         (void)captive_cappo_placement_write(&staged_slots, position, module[data + 0x9c72u], &placement);
     }
-    record[6] = 0u;
-    record[0] = record[1] = 0xc0u;
+    if (retire) {
+        record[6] = 0u;
+        record[0] = record[1] = 0xc0u;
+    }
     if (destination->schedule) {
         *destination->schedule = schedule;
         destination->groups_size = schedule.size;
@@ -993,9 +1072,24 @@ static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t
     if (destination->selector_random) *destination->selector_random = selector_rng;
     if (destination->effect_random) *destination->effect_random = effect_rng;
     if (destination->feedback) *destination->feedback = feedback;
+    destination->last_accumulated = staged.last_accumulated;
+    destination->last_group_selector = staged.last_group_selector;
+    destination->last_group_ordinal = staged.last_group_ordinal;
     *slots = staged_slots;
     memcpy(map, staged_map, sizeof(staged_map));
     return true;
+}
+
+static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t offset,
+    const uint8_t *module, size_t size, uint8_t map[2048],
+    const CaptivePlacementParty *party, CaptivePlacementPassages *passages) {
+    if (!slots || offset > sizeof(slots->slots) - 8u) return false;
+    const uint8_t *record = slots->slots + offset;
+    if (record[0] >= 64u || record[1] >= 32u || record[2] > 0x66u ||
+        record[6] != 1u) return false;
+    uint16_t position = (uint16_t)(record[0] | ((unsigned)record[1] << 8u));
+    return placement_open_passage(slots, offset, position, true, module, size, map,
+                                  party, passages);
 }
 
 /* 4DF3 appends its redraw before entering 4E1D/71A6. A passage
@@ -1109,6 +1203,7 @@ bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlot
     if (staged_context) {
         staged_context->redraw_map = staged_map;
         staged_context->redraw_records = records ? &staged_records : NULL;
+        if (!staged_context->redraw_party) staged_context->redraw_party = party;
     }
     for (size_t offset = 0u; offset < sizeof(staged.slots); offset += 8u) {
         if (placement_pending_passage(&staged, offset, module, module_size,

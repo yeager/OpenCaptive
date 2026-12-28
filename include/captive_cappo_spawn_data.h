@@ -257,6 +257,11 @@ typedef struct {
     uint8_t *redraw_map; /* Staged 64x32 map for death redraw validation. */
     const CaptiveStepRecords *redraw_records; /* Staged 1Bh position bank. */
     const uint8_t *redraw_tables; /* Live 36-byte GM quadrant and offset tables. */
+    const CaptivePlacementParty *redraw_party;
+    bool opening_passage; /* Nested deaths require another redraw continuation. */
+    uint32_t last_accumulated; /* Live 8DB3/8DB5 after the most recent lookup. */
+    uint8_t last_group_selector; /* 5E68 selector retained by nested 8933 calls. */
+    uint16_t last_group_ordinal; /* 8DB1 is shared by nested group lookups. */
     bool special_5354; /* 5354 supplies 1019h and sets the 9306 word. */
     bool *special_selector_mode; /* Live 9306 word, staged with the pass. */
 } CaptivePlacementPassages;

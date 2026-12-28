@@ -309,9 +309,15 @@ typedef struct {
     uint16_t bp, cx, dx;
 } CaptiveComponentTarget;
 
-/* Resolve 8C85..8D0F for a named droid whose third name byte is nonzero.
+/* 8C73 selects a 16-byte A4C5 block using the fourth name byte when
+ * the third byte is zero. Bytes after the terminator remain significant. */
+static inline unsigned captive_combat_scratch_offset(uint8_t third, uint8_t fourth) {
+    return third ? 0u : (unsigned)fourth * 16u;
+}
+
+/* Resolve 8C85..8D0F for a named droid.
  * The caller supplies the strength after the 8C54 shift. The scratch block
- * is the first 16 bytes at A4C5. A failed selection leaves inputs unchanged. */
+ * is the selected 16-byte block at A4C5. A failed selection leaves inputs unchanged. */
 static inline bool captive_combat_component_target(
     const uint8_t raw[CAPTIVE_COMBAT_SLOT_COUNT][4], const uint8_t scales[64],
     const uint8_t *steps, unsigned step_count, uint8_t name_first,

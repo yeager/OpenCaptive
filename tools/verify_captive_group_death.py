@@ -87,6 +87,11 @@ def main():
         return struct.unpack("<I", uc.mem_read(base + offset, 4))[0]
     resolved = two_member = deferred = 0
     for case, line in zip(cases, output):
+        if not int(line.split()[0]):
+            if not (args.neighbour and args.cell in (0x22, 0x23)):
+                raise SystemExit(f"Native rejected {case}")
+            deferred += 1
+            continue
         depth, high, sr, er, items = case
         group_x = 19 if args.neighbour else 20
         group_flags = 0x80 if args.last and high & 1 else 0

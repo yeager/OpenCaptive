@@ -154,7 +154,7 @@ static void test_placement_group_death(void) {
     CaptiveGroupFeedback feedback = {0};
     CaptiveDeathRewards rewards = {.party = {{10,0,2}, {20,2,4}, {30,0,1}, {40,2,1}}};
     uint16_t selector = 0u, effect = 50508u;
-    CaptivePlacementParty party = {0x0c14u, 0u, {0,1,2,3}, 15u};
+    CaptivePlacementParty party = {0x0101u, 0u, {0,1,2,3}, 15u};
     CaptivePlacementPassages passages = {bank, 0u, 255u, schedule.records, schedule.size,
         &dispatch, &selector, &effect, &feedback, &schedule, &rewards, NULL,
         captive_dungeon_schedule_remove_instance};
@@ -219,7 +219,7 @@ static void test_placement_group_death(void) {
     module[data + 0x9c84u] = 5u;
     module[data + 0x9c9bu] = 0xa0u;
     passages.groups_size = schedule.size;
-    party.position = 0x0c13u; party.inactive_mask = 15u;
+    party.position = 0x0113u; party.inactive_mask = 15u;
     selector = 0u; effect = 50508u; dispatch = 0u;
     feedback = (CaptiveGroupFeedback){0}; rewards = (CaptiveDeathRewards){0};
     assert(!captive_cappo_placement_expire_pass_with_passages(&slots, 0u, NULL, module,

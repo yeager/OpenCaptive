@@ -36,7 +36,8 @@ def main():
             '{return captive_combat_component_target((const uint8_t (*)[4])r,s,t,10,n,f,w,z,b,v);}'
             'int apply(uint8_t (*r)[4],uint8_t*s,uint8_t*t,uint8_t n,uint8_t f,'
             'uint16_t w,uint32_t e,uint16_t*z,uint8_t*b,uint32_t*x)'
-            '{return captive_combat_component_apply(r,s,t,10,n,f,w,e,z,b,x);}')
+            '{return captive_combat_component_apply(r,s,t,10,n,f,w,e,z,b,x);}'
+            'unsigned offset(uint8_t a,uint8_t b){return captive_combat_scratch_offset(a,b);}')
         subprocess.run(["cc", "-shared", "-fPIC", "-I", str(root / "include"),
                         str(source), "-o", str(library)], check=True)
         native = ctypes.CDLL(str(library)).roll
@@ -58,6 +59,9 @@ def main():
         apply = ctypes.CDLL(str(library)).apply
         apply.argtypes = target.argtypes[:6] + [ctypes.c_uint32] + target.argtypes[6:-1] + [
             ctypes.POINTER(ctypes.c_uint32)]
+        offset = ctypes.CDLL(str(library)).offset
+        offset.argtypes = [ctypes.c_uint8, ctypes.c_uint8]
+        offset.restype = ctypes.c_uint
         cpu = Uc(UC_ARCH_X86, UC_MODE_16)
         cpu.mem_map(0, 0x100000)
         cpu.mem_write(0x10000, image)
@@ -132,6 +136,9 @@ def main():
                     rng.randrange(256), rng.randrange(256)) for _ in range(10)]
             name, factor, strength, seed = (rng.randrange(65, 91), rng.randrange(3, 16),
                                              rng.randrange(65536), rng.randrange(65536))
+            third, fourth = (0, rng.randrange(256)) if rng.randrange(2) else (65, 0)
+            scratch_at = 0xa4c5 + offset(third, fourth)
+            assert scratch_at == 0xa4c5 + (16 * fourth if not third else 0)
             scratch_bytes = bytes(rng.randrange(10) for _ in range(16))
             scratch = (ctypes.c_uint8 * 16).from_buffer_copy(scratch_bytes)
             slots = ((ctypes.c_uint8 * 4) * 10)(*((ctypes.c_uint8 * 4)(*r) for r in raw))
@@ -140,7 +147,7 @@ def main():
                               ctypes.byref(state), scratch, ctypes.byref(result))
             droid = 0x8dc7
             cpu.mem_write(base+droid, bytes(0x110))
-            cpu.mem_write(base+droid, bytes([name, 65, 65]))
+            cpu.mem_write(base+droid, bytes([name, 65, third, fourth]))
             cpu.mem_write(base+droid+0x0a, bytes([factor]))
             cpu.mem_write(base+droid+0x32, b"\x02\x00")
             for i, record in enumerate(raw):
@@ -153,7 +160,7 @@ def main():
                                        (UC_X86_REG_DI, droid), (UC_X86_REG_SP, 0xfffc)):
                         cpu.reg_write(reg, value)
                     cpu.emu_start(0x5d46, 0x100, count=500)
-            cpu.mem_write(base+0xa4c5, scratch_bytes)
+            cpu.mem_write(base+scratch_at, scratch_bytes)
             cpu.mem_write(base+0x92f8, seed.to_bytes(2, "little"))
             cpu.mem_write(base+0x8d77, b"\0\0")
             cpu.mem_write(0x7fffc, b"\x00\x01")
@@ -170,7 +177,7 @@ def main():
                     raw, (result.bp, result.cx, result.dx), actual)
                 assert cpu.reg_read(UC_X86_REG_SI) == droid + 0x96 + 4*result.slot
                 assert state.value == int.from_bytes(cpu.mem_read(base+0x92f8, 2), "little")
-                assert bytes(scratch) == bytes(cpu.mem_read(base+0xa4c5, 16))
+                assert bytes(scratch) == bytes(cpu.mem_read(base+scratch_at, 16))
         # Compare the complete supported continuation, including
         # packed condition and 7FDC experience. Stop if CAPPO disables.
         stop_at_roll[0] = False
@@ -185,6 +192,8 @@ def main():
                     rng.randrange(256), rng.randrange(1, 256)) for _ in range(10)]
             name, factor, strength, seed, initial_xp, energy = (65, 4, rng.randrange(65536),
                 rng.randrange(65536), rng.randrange(0xf9000000), rng.randrange(0x10000, 0x1000000))
+            third, fourth = (0, rng.randrange(256)) if rng.randrange(2) else (65, 0)
+            scratch_at = 0xa4c5 + offset(third, fourth)
             scratch_bytes = bytes(rng.randrange(10) for _ in range(16))
             scratch = (ctypes.c_uint8 * 16).from_buffer_copy(scratch_bytes)
             slots = ((ctypes.c_uint8 * 4) * 10)(*((ctypes.c_uint8 * 4)(*r) for r in raw))
@@ -196,7 +205,7 @@ def main():
             accepted = apply(slots, scales, steps, name, factor, strength, energy,
                              ctypes.byref(state), scratch, ctypes.byref(xp))
             cpu.mem_write(base+droid, bytes(0x110))
-            cpu.mem_write(base+droid, bytes([name, 65, 65]))
+            cpu.mem_write(base+droid, bytes([name, 65, third, fourth]))
             cpu.mem_write(base+droid+0x0a, bytes([factor]))
             for i, record in enumerate(raw):
                 cpu.mem_write(base+droid+0x96+4*i, bytes(record))
@@ -208,7 +217,7 @@ def main():
                 cpu.emu_start(0x5d46, 0x100, count=500)
             cpu.mem_write(base+droid+0x22, initial_xp.to_bytes(4, "little"))
             cpu.mem_write(base+droid+0x2a, energy.to_bytes(4, "little"))
-            cpu.mem_write(base+0xa4c5, scratch_bytes)
+            cpu.mem_write(base+scratch_at, scratch_bytes)
             cpu.mem_write(base+0x92f8, seed.to_bytes(2, "little"))
             cpu.mem_write(base+0x8d77, b"\0\0")
             cpu.mem_write(0x7fffc, b"\x00\x01")
@@ -229,7 +238,7 @@ def main():
                 actual_xp = int.from_bytes(cpu.mem_read(base+droid+0x22, 4), "little")
                 assert xp.value == actual_xp, (initial_xp, strength, xp.value, actual_xp)
                 assert state.value == int.from_bytes(cpu.mem_read(base+0x92f8, 2), "little")
-                assert bytes(scratch) == bytes(cpu.mem_read(base+0xa4c5, 16))
+                assert bytes(scratch) == bytes(cpu.mem_read(base+scratch_at, 16))
                 resolved += 1
         assert resolved > 1000 and energy_hits > 1000 and disables > 0, (
             resolved, energy_hits, disables)
