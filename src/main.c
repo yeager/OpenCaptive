@@ -206,6 +206,8 @@ static void captive_apply_starting_energy(GameState *gs) {
     for (size_t i = 0; i < 4u; ++i) {
         gs->droids[i].energy = (int16_t)(captive_starting_energy[i].current_8_8 >> 8);
         gs->droids[i].energy_max = (int16_t)(captive_starting_energy[i].maximum_8_8 >> 8);
+        gs->droids[i].captive_energy_fraction =
+            (uint8_t)captive_starting_energy[i].current_8_8;
     }
 }
 

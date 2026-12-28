@@ -6,6 +6,27 @@
 
 #define CAPTIVE_COMBAT_SLOT_COUNT 10u
 
+/* CAPPO 5DFC writes the energy factor into the middle seven bits of
+ * the slot's byte-swapped final word. The runtime energy is a 32-bit
+ * fixed-point value. A zero scale follows CAPPO's division bypass. */
+static inline void captive_combat_encode_energy(uint8_t raw[4], uint8_t scale,
+                                                 uint32_t energy) {
+    uint32_t factor = energy >> 9u;
+    if (scale) factor /= scale;
+    uint16_t packed = (uint16_t)(((uint16_t)raw[2] << 8u) | raw[3]);
+    packed = (uint16_t)((packed & 0xe03fu) | ((factor & 0x7fu) << 6u));
+    raw[2] = (uint8_t)(packed >> 8u);
+    raw[3] = (uint8_t)packed;
+}
+
+static inline uint8_t captive_combat_energy_scale(const uint8_t raw[4],
+                                                   const uint8_t scales[64]) {
+    if (raw[1] < 11u || raw[1] > 20u) return 0u;
+    unsigned index = raw[1] - 11u;
+    unsigned variant = index ? raw[2] >> 5u : 0u;
+    return (uint8_t)(scales[index * 4u + 3u] + variant);
+}
+
 /* CAPPO 6239/5E43/5D46. Only the cached word and current byte are
  * reconstructed here. Other droid-wide effects of 5DC4 remain separate.
  * The 16 four-byte scale records come from the authenticated load module. */

@@ -519,8 +519,8 @@ The bounded slot-selection routine is also checked with
 It reads the selection steps from the local executable and rejects invalid
 or cyclic traversals. The oracle checks every occupancy mask and start slot.
 Starting packed component records are now initialized from the authenticated
-local CAPPO module and preserved in save versions 20 and 21. Versions 18 and
-19 remain readable and are still written when no component records exist.
+local CAPPO module and preserved in saves. Versions 18 through 21 remain
+readable. Versions 18 and 19 are still written without component records.
 The local check
 `python3 tools/verify_captive_starting_components.py /path/to/Captive_DOS_EN.zip /path/to/captive_navigation_exe_check`
 compares initialization with CAPPO. Inventory transfers still need to keep
@@ -530,6 +530,12 @@ verified slot cache and condition arithmetic. Check the cache with
 `python3 tools/verify_captive_slot_cache.py /path/to/Captive_DOS_EN.zip`.
 This path currently uses the compatibility attack amount and a randomly
 chosen starting slot. Droid-wide derived effects and defeat remain unmapped.
+Firing, energy drain, battery use and power-socket recharge encode the
+fixed-point energy back into the component record using CAPPO 5DFC.
+Saves 22 and 23 retain the fractional
+energy byte. The encoding is checked with
+`python3 tools/verify_captive_energy_encoding.py /path/to/Captive_DOS_EN.zip`.
+Weapon energy cost and recharge amounts still use compatibility rules.
 
 At first-base entry, each droid carries its DROID CHIP. Open a droid panel with F1–F4 or inventory with I,
 select the chip and then the head socket, and enter a name to commit it.

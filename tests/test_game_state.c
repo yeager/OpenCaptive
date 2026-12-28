@@ -2179,8 +2179,10 @@ static void test_native_component_damage(void) {
     size_t size = 0xe3f0u + 0x9c52u;
     uint8_t *module = calloc(size, 1u);
     assert(module);
-    for (unsigned i = 0; i < 16u; ++i)
+    for (unsigned i = 0; i < 16u; ++i) {
         module[0xe3f0u + 0x9ba8u + i * 4u + 2u] = 20u;
+        module[0xe3f0u + 0x9ba8u + i * 4u + 3u] = 20u;
+    }
     assert(combat_captive_configure_components(module, size));
     free(module);
     static GameState gs;
@@ -2223,6 +2225,20 @@ static void test_native_component_damage(void) {
     assert(sum == 10u * 255u - 16u);
     assert(!gs.droids[0].status && !gs.droids[0].poison_timer &&
            !gs.droids[0].stun_timer);
+    gs.droids[0].captive_components[9][1] = 11u;
+    gs.droids[0].energy = 100;
+    gs.droids[0].captive_energy_fraction = 77u;
+    gs.droids[0].weapons[0] = 13u;
+    gs.droids[0].weapon_damage = 0x2104u;
+    gs.party_dir = DIR_EAST;
+    actors.num_creatures = 1;
+    actors.creatures[0] = (Creature){.type = CREATURE_ALIEN1,
+        .hp = 3000, .hp_max = 3000, .x = 11, .y = 10, .active = true};
+    assert(combat_droid_attack(&gs, &actors, 0));
+    assert(gs.droids[0].energy == 97 && gs.droids[0].captive_energy_fraction == 77u);
+    uint8_t *raw = gs.droids[0].captive_components[9];
+    unsigned factor = ((((unsigned)raw[2] << 8u) | raw[3]) >> 6u) & 127u;
+    assert(factor == (((97u << 8u | 77u) >> 9u) / 20u));
     assert(!combat_captive_configure_components(NULL, 0u));
 }
 

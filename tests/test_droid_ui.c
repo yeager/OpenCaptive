@@ -1,5 +1,7 @@
 #include "droid_ui.h"
+#include "captive_components.h"
 #include <assert.h>
+#include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -262,6 +264,36 @@ static void test_battery_rejects_invalid_energy_state(void) {
     assert(gs.droids[0].items[0] == 8);
 }
 
+static void test_native_battery_updates_component(void) {
+    size_t size = 0xe3f0u + 0x9c52u;
+    uint8_t *module = calloc(size, 1u);
+    assert(module);
+    module[0xe3f0u + 0x9ba8u + 3u] = 20u;
+    assert(combat_captive_configure_components(module, size));
+    free(module);
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    Droid *d = &gs.droids[0];
+    d->captive_components_valid = true;
+    d->captive_components[0][1] = 11u;
+    d->captive_energy_fraction = 77u;
+    d->energy = 90;
+    d->energy_max = 100;
+    d->items[0] = 8u;
+    ItemDatabase db;
+    item_db_init(&db);
+    DroidUIState ui;
+    droid_ui_init(&ui, 0);
+    ui.ui_mode = DROID_UI_INVENTORY;
+    assert(droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(d->energy == 100 && d->captive_energy_fraction == 0u);
+    unsigned packed = ((unsigned)d->captive_components[0][2] << 8u) |
+                      d->captive_components[0][3];
+    assert(((packed >> 6u) & 127u) == ((100u << 8u) >> 9u) / 20u);
+    assert(!combat_captive_configure_components(NULL, 0u));
+}
+
 static void test_unknown_inventory_item_is_not_equipped(void) {
     DroidUIState ui;
     static GameState gs;
@@ -516,6 +548,7 @@ int main(void) {
     test_pending_chip_removed_before_socket_selection();
     test_inactive_ui_cannot_mutate_state();
     test_battery_rejects_invalid_energy_state();
+    test_native_battery_updates_component();
     test_unknown_inventory_item_is_not_equipped();
     test_non_weapon_item_is_not_equipped_as_weapon();
     test_weapon_damage_uses_product_not_packed_order();

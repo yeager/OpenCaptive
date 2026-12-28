@@ -127,6 +127,7 @@ typedef struct Droid {
     /* Original CAPPO inventory records, kept separately from the UI item IDs.
      * Valid only after loading the authenticated local starting templates. */
     bool    captive_components_valid;
+    uint8_t captive_energy_fraction; /* low byte of CAPPO's fixed-point energy */
     uint8_t captive_components[10][4];
     int16_t hp;
     int16_t hp_max;

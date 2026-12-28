@@ -1,4 +1,5 @@
 #include "droid_ui.h"
+#include "captive_components.h"
 #include "captive_data.h"
 #include "i18n.h"
 #include "xp_level.h"
@@ -527,6 +528,8 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
                     if (charged > d->energy_max) charged = d->energy_max;
                     if (charged > INT16_MAX) charged = INT16_MAX;
                     d->energy = (int16_t)charged;
+                    if (charged == d->energy_max) d->captive_energy_fraction = 0u;
+                    combat_captive_sync_energy(d);
                     d->items[ui->cursor] = 0;
                     return true;
                 }

@@ -2,6 +2,7 @@
 #define COMBAT_H
 
 #include "game_state.h"
+#include "captive_components.h"
 #include "inventory.h"
 
 /* Captive has 6 alien sprite sets (ALIEN1-ALIEN6.PL5).
@@ -82,12 +83,6 @@ typedef struct {
 } CreatureList;
 
 void combat_init(CreatureList *cl);
-/* Configure CAPPO's local scale and selection tables from its authenticated
- * load module. A null module clears the configuration. */
-bool combat_captive_configure_components(const uint8_t *module, size_t size);
-/* Apply the 8B89/8B93 packed-slot update. Damage units and attack scheduling
- * are supplied by the caller. Returns false when no usable slot is selected. */
-bool combat_captive_damage_component(Droid *droid, unsigned start, uint16_t damage);
 /* Import GM.EXE's verified entity groups for the current byte-exact native
  * Captive level. Unknown/multi-instance records fail without partial changes. */
 bool combat_import_captive_gm_entities(GameState *gs, CreatureList *cl);

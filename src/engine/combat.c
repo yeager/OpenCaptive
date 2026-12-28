@@ -2,6 +2,7 @@
 #include "combat.h"
 #include "captive_actor.h"
 #include "captive_combat_math.h"
+#include "captive_components.h"
 #include "game_state.h"
 #include "captive_data.h"
 #include "creature_stats.h"
@@ -17,42 +18,6 @@
 #include <string.h>
 
 static uint32_t combat_seed;
-static uint8_t captive_component_scales[64], captive_component_steps[10];
-static bool captive_components_configured;
-
-bool combat_captive_configure_components(const uint8_t *module, size_t size) {
-    const size_t base = 0xe3f0u;
-    captive_components_configured = false;
-    if (!module || size < base + 0x9c48u + sizeof(captive_component_steps))
-        return false;
-    memcpy(captive_component_scales, module + base + 0x9ba8u,
-           sizeof(captive_component_scales));
-    memcpy(captive_component_steps, module + base + 0x9c48u,
-           sizeof(captive_component_steps));
-    captive_components_configured = true;
-    return true;
-}
-
-bool combat_captive_damage_component(Droid *droid, unsigned start, uint16_t damage) {
-    if (!captive_components_configured || !droid || !droid->captive_components_valid ||
-        start >= CAPTIVE_COMBAT_SLOT_COUNT) return false;
-    uint16_t cached[CAPTIVE_COMBAT_SLOT_COUNT] = {0};
-    uint8_t current[CAPTIVE_COMBAT_SLOT_COUNT] = {0};
-    for (unsigned i = 0; i < CAPTIVE_COMBAT_SLOT_COUNT; ++i) {
-        const uint8_t *raw = droid->captive_components[i];
-        if (raw[1] && !captive_combat_slot_cache(raw, captive_component_scales,
-                                                 &cached[i], &current[i]))
-            return false;
-    }
-    uint8_t slot = captive_combat_select_slot(cached, captive_component_steps,
-                                              sizeof(captive_component_steps), (uint8_t)start);
-    if (slot == UINT8_MAX || !cached[slot]) return false;
-    uint8_t *raw = droid->captive_components[slot];
-    raw[3] = captive_combat_damage_slot(raw[3], raw[1], cached[slot],
-                                        current[slot], damage);
-    return true;
-}
-
 static uint32_t combat_rand(void) {
     return captive_combat_prng(&combat_seed);
 }
@@ -516,6 +481,8 @@ static void combat_award_kill_xp(GameState *gs, CreatureList *cl,
             recipient->energy_max = (recipient->energy_max > INT16_MAX - 5) ?
                 INT16_MAX : (int16_t)(recipient->energy_max + 5);
             recipient->energy = recipient->energy_max;
+            recipient->captive_energy_fraction = 0u;
+            combat_captive_sync_energy(recipient);
             cl->level_up_occurred = true;
         }
     }
@@ -730,7 +697,7 @@ void combat_tick(CreatureList *cl, GameState *gs) {
     for (int di = 0; di < 4; di++) {
         Droid *d = &gs->droids[di];
         bool native_components = gs->game_type == GAME_CAPTIVE &&
-            gs->captive_runtime_active && captive_components_configured &&
+            gs->captive_runtime_active && combat_captive_components_ready() &&
             d->captive_components_valid;
         if (native_components ? !game_state_captive_droid_active(d) : d->hp <= 0)
             continue;
@@ -813,7 +780,7 @@ void combat_tick(CreatureList *cl, GameState *gs) {
                                                           gs->party_x, gs->party_y)) {
             bool native_components = gs->game_type == GAME_CAPTIVE &&
                 gs->captive_runtime_active && c->captive_group_offset &&
-                captive_components_configured;
+                combat_captive_components_ready();
             int living = 0;
             for (int di = 0; di < 4; di++)
                 if (native_components ? (gs->droids[di].captive_components_valid &&
@@ -894,6 +861,8 @@ void combat_tick(CreatureList *cl, GameState *gs) {
                 int drain = damage > 0 ? damage / 2 : 5;
                 if (drain > d->energy) d->energy = 0;
                 else d->energy -= (int16_t)drain;
+                if (!d->energy) d->captive_energy_fraction = 0u;
+                combat_captive_sync_energy(d);
             }
             if (!native_components && combat_all_droids_dead(gs)) gs->mode = STATE_GAMEOVER;
             c->cooldown = c->speed;
@@ -1078,6 +1047,7 @@ bool combat_droid_attack_with_items(GameState *gs, CreatureList *cl,
 
     if (d->energy < 3) return false;
     d->energy -= 3;
+    combat_captive_sync_energy(d);
 
     /* CAPPO 93F4/93FC returns an unsigned word, including its FFFDh
      * overflow sentinel. Keep that value unsigned through damage application. */

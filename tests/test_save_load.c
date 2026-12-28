@@ -160,12 +160,14 @@ static void test_native_components_round_trip(void) {
     saved.mode = STATE_HOLAMAP;
     saved.droids[2].captive_components_valid = true;
     saved.droids[2].captive_components[4][3] = 91u;
+    saved.droids[2].captive_energy_fraction = 77u;
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     FILE *f = fopen(save_path, "rb");
     assert(f && fseek(f, 4, SEEK_SET) == 0 &&
-           fgetc(f) == SAVE_VERSION_COMPONENTS && fclose(f) == 0);
+           fgetc(f) == SAVE_VERSION_ENERGY_FRACTION && fclose(f) == 0);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.droids[2].captive_components_valid);
+    assert(loaded.droids[2].captive_energy_fraction == 77u);
     assert(memcmp(loaded.droids[2].captive_components,
                   saved.droids[2].captive_components,
                   sizeof(saved.droids[2].captive_components)) == 0);
@@ -2838,6 +2840,12 @@ static void test_puzzle_interact_rejects_invalid_state(void) {
 }
 
 static void test_power_socket_recharges_420_energy(void) {
+    size_t module_size = 0xe3f0u + 0x9c52u;
+    uint8_t *module = calloc(module_size, 1u);
+    assert(module);
+    module[0xe3f0u + 0x9ba8u + 3u] = 20u;
+    assert(combat_captive_configure_components(module, module_size));
+    free(module);
     PuzzleList puzzles = {0};
     GameState gs;
     test_game_state_init_with_droids(&gs, GAME_CAPTIVE, 1);
@@ -2845,6 +2853,9 @@ static void test_power_socket_recharges_420_energy(void) {
     gs.selected_droid = 0;
     gs.droids[0].energy = 100;
     gs.droids[0].energy_max = 1000;
+    gs.droids[0].captive_components_valid = true;
+    gs.droids[0].captive_components[0][1] = 11u;
+    gs.droids[0].captive_energy_fraction = 77u;
     puzzles.num_puzzles = 1;
     puzzles.puzzles[0] = (Puzzle){
         .type = PUZZLE_POWER_SOCKET, .x = 1, .y = 1, .level = gs.current_level,
@@ -2853,12 +2864,18 @@ static void test_power_socket_recharges_420_energy(void) {
 
     assert(puzzle_interact(&puzzles, &gs, 1, 1, DIR_NORTH));
     assert(gs.droids[0].energy == 520);
+    unsigned packed = ((unsigned)gs.droids[0].captive_components[0][2] << 8u) |
+                      gs.droids[0].captive_components[0][3];
+    assert(((packed >> 6u) & 127u) == (((520u << 8u) | 77u) >> 9u) / 20u);
+    assert(gs.droids[0].captive_energy_fraction == 77u);
     assert(puzzles.puzzles[0].state == 0);
 
     gs.droids[0].energy = 900;
     puzzles.puzzles[0].state = 1;
     assert(puzzle_interact(&puzzles, &gs, 1, 1, DIR_NORTH));
     assert(gs.droids[0].energy == 1000);
+    assert(gs.droids[0].captive_energy_fraction == 0u);
+    assert(!combat_captive_configure_components(NULL, 0u));
 }
 
 static void test_binary_lever_hint_uses_bit_zero(void) {

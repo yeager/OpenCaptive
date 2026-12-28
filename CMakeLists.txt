@@ -1125,3 +1125,13 @@ foreach(test_target IN LISTS opencaptive_directory_targets)
         opencaptive_enable_test_assertions(${test_target})
     endif()
 endforeach()
+
+# Component state is shared by combat, inventory and puzzle energy changes.
+foreach(component_target IN LISTS opencaptive_directory_targets)
+    get_target_property(component_sources ${component_target} SOURCES)
+    if("src/engine/combat.c" IN_LIST component_sources OR
+       "src/engine/droid_ui.c" IN_LIST component_sources OR
+       "src/engine/puzzle.c" IN_LIST component_sources)
+        target_sources(${component_target} PRIVATE src/engine/captive_components.c)
+    endif()
+endforeach()
