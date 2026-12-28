@@ -827,6 +827,7 @@ bool game_state_move_party_guarded(GameState *gs, int dx, int dy,
 
 bool game_state_captive_droid_active(const Droid *droid) {
     if (!droid) return false;
+    if (droid->captive_components_valid && droid->captive_disabled) return false;
     if (droid->hp_max > 0) return droid->hp > 0;
     return droid->chip_installed;
 }

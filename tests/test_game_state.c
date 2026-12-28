@@ -2239,6 +2239,15 @@ static void test_native_component_damage(void) {
     uint8_t *raw = gs.droids[0].captive_components[9];
     unsigned factor = ((((unsigned)raw[2] << 8u) | raw[3]) >> 6u) & 127u;
     assert(factor == (((97u << 8u | 77u) >> 9u) / 20u));
+    gs.droids[0].captive_components[1][3] = 1u;
+    assert(combat_captive_damage_component(&gs.droids[0], 1u, 1u));
+    assert(gs.droids[0].captive_disabled && !game_state_captive_droid_active(&gs.droids[0]));
+    assert(gs.droids[0].energy == 0 && !gs.droids[0].captive_energy_fraction);
+    Droid drained = gs.droids[0];
+    drained.captive_disabled = false;
+    drained.captive_components[1][3] = 255u;
+    combat_captive_sync_energy(&drained);
+    assert(drained.captive_disabled);
     assert(!combat_captive_configure_components(NULL, 0u));
 }
 

@@ -522,6 +522,7 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
                 const Item *use_item = item_db_get(db, item_id);
                 if (!use_item) return false;
                 if (use_item && use_item->category == ITEM_BATTERY) {
+                    if (d->captive_components_valid && d->captive_disabled) return false;
                     if (d->energy < 0 || d->energy_max < 0 ||
                         d->energy >= d->energy_max) return false;
                     int charged = (int)d->energy + 50;

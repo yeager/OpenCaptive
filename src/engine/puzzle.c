@@ -666,6 +666,8 @@ bool puzzle_interact_guarded(PuzzleList *pl, GameState *gs, int x, int y, int fa
                     if (gs->selected_droid < 0 ||
                         gs->selected_droid >= (int)(sizeof(gs->droids) / sizeof(gs->droids[0])))
                         return false;
+                    if (gs->droids[gs->selected_droid].captive_components_valid &&
+                        gs->droids[gs->selected_droid].captive_disabled) return false;
                     p->state--;
                     // Recharge selected droid (420 energy per charge)
                     Droid *d = &gs->droids[gs->selected_droid];

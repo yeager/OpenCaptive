@@ -291,6 +291,11 @@ static void test_native_battery_updates_component(void) {
     unsigned packed = ((unsigned)d->captive_components[0][2] << 8u) |
                       d->captive_components[0][3];
     assert(((packed >> 6u) & 127u) == ((100u << 8u) >> 9u) / 20u);
+    d->captive_disabled = true;
+    d->energy = 1;
+    d->items[0] = 8u;
+    assert(!droid_ui_handle_key(&ui, &gs, &db, 0x0D));
+    assert(d->energy == 1 && d->items[0] == 8u);
     assert(!combat_captive_configure_components(NULL, 0u));
 }
 

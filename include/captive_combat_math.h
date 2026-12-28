@@ -6,6 +6,14 @@
 
 #define CAPTIVE_COMBAT_SLOT_COUNT 10u
 
+/* CAPPO 8D69 requests status 2 when the second cached current byte
+ * is zero or the droid-wide energy word pair is zero. */
+static inline bool captive_combat_should_disable(uint16_t status,
+                                                  uint8_t second_current,
+                                                  uint32_t energy) {
+    return status != 2u && (!second_current || !energy);
+}
+
 /* CAPPO 5DFC writes the energy factor into the middle seven bits of
  * the slot's byte-swapped final word. The runtime energy is a 32-bit
  * fixed-point value. A zero scale follows CAPPO's division bypass. */

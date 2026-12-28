@@ -45,7 +45,9 @@ static bool thumbnail_payload_valid(FILE *f, long end) {
         version != SAVE_VERSION_COMPONENTS &&
         version != SAVE_VERSION_COMPONENTS_EXTENDED &&
         version != SAVE_VERSION_ENERGY_FRACTION &&
-        version != SAVE_VERSION_ENERGY_FRACTION_EXTENDED)) return true;
+        version != SAVE_VERSION_ENERGY_FRACTION_EXTENDED &&
+        version != SAVE_VERSION_DISABLED_DROIDS &&
+        version != SAVE_VERSION_DISABLED_DROIDS_EXTENDED)) return true;
     if (save_checksum_at_end(f, end)) return true;
     if (end < SAVE_THUMB_BLOCK_SIZE) return false;
     /* A damaged preview signature can be replaced when the preceding

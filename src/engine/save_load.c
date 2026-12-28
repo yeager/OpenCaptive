@@ -22,13 +22,16 @@ static bool current_save_layout(uint32_t version) {
            version == SAVE_VERSION_COMPONENTS ||
            version == SAVE_VERSION_COMPONENTS_EXTENDED ||
            version == SAVE_VERSION_ENERGY_FRACTION ||
-           version == SAVE_VERSION_ENERGY_FRACTION_EXTENDED;
+           version == SAVE_VERSION_ENERGY_FRACTION_EXTENDED ||
+           version == SAVE_VERSION_DISABLED_DROIDS ||
+           version == SAVE_VERSION_DISABLED_DROIDS_EXTENDED;
 }
 
 static bool extended_save_layout(uint32_t version) {
     return version == SAVE_VERSION_EXTENDED_ACTORS ||
            version == SAVE_VERSION_COMPONENTS_EXTENDED ||
-           version == SAVE_VERSION_ENERGY_FRACTION_EXTENDED;
+           version == SAVE_VERSION_ENERGY_FRACTION_EXTENDED ||
+           version == SAVE_VERSION_DISABLED_DROIDS_EXTENDED;
 }
 
 #define SAVE_VERSION_IRIS_INDEX 17
@@ -1214,6 +1217,7 @@ static bool read_droid_v9(FILE *f, Droid *d) {
             sizeof(d->captive_components)) return false;
     d->captive_components_valid = valid != 0u;
     d->captive_energy_fraction = 0u;
+    d->captive_disabled = false;
     return true;
 }
 
@@ -1223,6 +1227,20 @@ static bool write_droid_v10(FILE *f, const Droid *d) {
 
 static bool read_droid_v10(FILE *f, Droid *d) {
     return read_droid_v9(f, d) && fread(&d->captive_energy_fraction, 1, 1, f) == 1;
+}
+
+static bool write_droid_v11(FILE *f, const Droid *d) {
+    uint8_t disabled = d->captive_disabled ? 1u : 0u;
+    return (!disabled || d->captive_components_valid) &&
+           write_droid_v10(f, d) && fwrite(&disabled, 1, 1, f) == 1;
+}
+
+static bool read_droid_v11(FILE *f, Droid *d) {
+    uint8_t disabled;
+    if (!read_droid_v10(f, d) || fread(&disabled, 1, 1, f) != 1 ||
+        disabled > 1u || (disabled && !d->captive_components_valid)) return false;
+    d->captive_disabled = disabled != 0u;
+    return true;
 }
 
 static bool write_creature_v5(FILE *f, const Creature *c) {
@@ -1769,15 +1787,15 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
     for (unsigned i = 0; i < 4u; ++i) {
         if (gs->droids[i].captive_components_valid) {
             hdr.version = extended_save_layout(hdr.version)
-                ? SAVE_VERSION_ENERGY_FRACTION_EXTENDED : SAVE_VERSION_ENERGY_FRACTION;
+                ? SAVE_VERSION_DISABLED_DROIDS_EXTENDED : SAVE_VERSION_DISABLED_DROIDS;
             break;
         }
     }
 
     bool ok = write_header_current(f, &hdr);
     for (size_t i = 0; ok && i < sizeof(gs->droids) / sizeof(gs->droids[0]); ++i)
-        ok = hdr.version >= SAVE_VERSION_ENERGY_FRACTION
-            ? write_droid_v10(f, &gs->droids[i]) : write_droid_v8(f, &gs->droids[i]);
+        ok = hdr.version >= SAVE_VERSION_DISABLED_DROIDS
+            ? write_droid_v11(f, &gs->droids[i]) : write_droid_v8(f, &gs->droids[i]);
 
     // Save dungeon state (doors opened, generators destroyed, etc.)
     for (int i = 0; ok && i < gs->num_levels; i++) {
@@ -1959,7 +1977,9 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
 
     if (hdr.version >= SAVE_VERSION_PREVIOUS) {
         for (size_t i = 0; i < sizeof(restored->droids) / sizeof(restored->droids[0]); ++i) {
-            bool read_ok = hdr.version >= SAVE_VERSION_ENERGY_FRACTION
+            bool read_ok = hdr.version >= SAVE_VERSION_DISABLED_DROIDS
+                ? read_droid_v11(f, &restored->droids[i])
+                : hdr.version >= SAVE_VERSION_ENERGY_FRACTION
                 ? read_droid_v10(f, &restored->droids[i])
                 : hdr.version >= SAVE_VERSION_COMPONENTS
                 ? read_droid_v9(f, &restored->droids[i])

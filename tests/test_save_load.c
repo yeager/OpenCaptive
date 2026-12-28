@@ -159,14 +159,16 @@ static void test_native_components_round_trip(void) {
     test_game_state_init_with_droids(&saved, GAME_CAPTIVE, 1);
     saved.mode = STATE_HOLAMAP;
     saved.droids[2].captive_components_valid = true;
+    saved.droids[2].captive_disabled = true;
     saved.droids[2].captive_components[4][3] = 91u;
     saved.droids[2].captive_energy_fraction = 77u;
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     FILE *f = fopen(save_path, "rb");
     assert(f && fseek(f, 4, SEEK_SET) == 0 &&
-           fgetc(f) == SAVE_VERSION_ENERGY_FRACTION && fclose(f) == 0);
+           fgetc(f) == SAVE_VERSION_DISABLED_DROIDS && fclose(f) == 0);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.droids[2].captive_components_valid);
+    assert(loaded.droids[2].captive_disabled);
     assert(loaded.droids[2].captive_energy_fraction == 77u);
     assert(memcmp(loaded.droids[2].captive_components,
                   saved.droids[2].captive_components,
@@ -2875,6 +2877,11 @@ static void test_power_socket_recharges_420_energy(void) {
     assert(puzzle_interact(&puzzles, &gs, 1, 1, DIR_NORTH));
     assert(gs.droids[0].energy == 1000);
     assert(gs.droids[0].captive_energy_fraction == 0u);
+    gs.droids[0].captive_disabled = true;
+    gs.droids[0].energy = 0;
+    puzzles.puzzles[0].state = 1;
+    assert(!puzzle_interact(&puzzles, &gs, 1, 1, DIR_NORTH));
+    assert(gs.droids[0].energy == 0 && puzzles.puzzles[0].state == 1);
     assert(!combat_captive_configure_components(NULL, 0u));
 }
 

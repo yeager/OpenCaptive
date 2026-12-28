@@ -5,6 +5,24 @@
 static uint8_t captive_component_scales[64], captive_component_steps[10];
 static bool captive_components_configured;
 
+/* 8D69 checks the second inventory record's cached current byte and the
+ * droid-wide 32-bit energy. 835A sets status 2 when either is zero. */
+static void captive_check_disabled(Droid *droid) {
+    if (!droid || !droid->captive_components_valid || !droid->chip_installed ||
+        droid->captive_disabled) return;
+    uint16_t cached = 0u;
+    uint8_t current = 0u;
+    if (droid->captive_components[1][1] &&
+        !captive_combat_slot_cache(droid->captive_components[1],
+            captive_component_scales, &cached, &current)) return;
+    uint32_t energy = droid->energy > 0 ? (uint32_t)(uint16_t)droid->energy << 8u : 0u;
+    energy |= droid->captive_energy_fraction;
+    if (!captive_combat_should_disable(0u, current, energy)) return;
+    droid->captive_disabled = true;
+    droid->energy = 0;
+    droid->captive_energy_fraction = 0u;
+}
+
 bool combat_captive_configure_components(const uint8_t *module, size_t size) {
     const size_t base = 0xe3f0u;
     captive_components_configured = false;
@@ -35,6 +53,7 @@ bool combat_captive_damage_component(Droid *droid, unsigned start, uint16_t dama
     uint8_t *raw = droid->captive_components[slot];
     raw[3] = captive_combat_damage_slot(raw[3], raw[1], cached[slot],
                                         current[slot], damage);
+    captive_check_disabled(droid);
     return true;
 }
 
@@ -50,6 +69,7 @@ void combat_captive_sync_energy(Droid *droid) {
         if (raw[1] < 11u || raw[1] > 20u) continue;
         uint8_t scale = captive_combat_energy_scale(raw, captive_component_scales);
         captive_combat_encode_energy(raw, scale, energy);
+        captive_check_disabled(droid);
         return;
     }
 }

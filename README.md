@@ -529,7 +529,12 @@ The native hit path now selects and updates a packed record using CAPPO's
 verified slot cache and condition arithmetic. Check the cache with
 `python3 tools/verify_captive_slot_cache.py /path/to/Captive_DOS_EN.zip`.
 This path currently uses the compatibility attack amount and a randomly
-chosen starting slot. Droid-wide derived effects and defeat remain unmapped.
+chosen starting slot. CAPPO 8D69's disable decision is now applied after
+component damage and energy changes. Disabled droids cannot move or fire.
+The decision is checked with
+`python3 tools/verify_captive_disabled.py /path/to/Captive_DOS_EN.zip`.
+Saves 24 and 25 preserve the disabled flag. CAPPO's selective clearing of
+equipment on disable remains to be mapped.
 Firing, energy drain, battery use and power-socket recharge encode the
 fixed-point energy back into the component record using CAPPO 5DFC.
 Saves 22 and 23 retain the fractional

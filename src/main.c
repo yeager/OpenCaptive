@@ -17158,9 +17158,14 @@ static bool all_droids_dead(const GameState *gs) {
     return true;
 }
 
-/* Captive's starting health mapping is still unresolved. An uninitialized
- * party has zero health capacity and cannot be classified as defeated. */
+/* CAPPO's disabled status is independent of the legacy scalar health.
+ * Unconnected starting droids remain available for chip activation. */
 static bool captive_party_defeated(const GameState *gs) {
+    bool all_native_disabled = true;
+    for (int i = 0; i < 4; ++i)
+        all_native_disabled &= gs->droids[i].captive_components_valid &&
+                               gs->droids[i].captive_disabled;
+    if (all_native_disabled) return true;
     for (int i = 0; i < 4; ++i)
         if (gs->droids[i].hp_max > 0) return all_droids_dead(gs);
     return false;
