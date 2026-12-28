@@ -8,7 +8,8 @@ import subprocess
 
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
 from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CS, UC_X86_REG_CX,
-    UC_X86_REG_DI, UC_X86_REG_DS, UC_X86_REG_IP, UC_X86_REG_SP, UC_X86_REG_SS)
+    UC_X86_REG_DI, UC_X86_REG_DS, UC_X86_REG_IP, UC_X86_REG_SP, UC_X86_REG_SS,
+    UC_X86_REG_SI)
 from verify_captive_gm_map import read_dos_executable, unpack_lzexe
 
 
@@ -25,6 +26,8 @@ def main():
     parser.add_argument("--step-match", action="store_true", help="Match the neighbouring 1Bh step record")
     parser.add_argument("--nested-members", action="store_true",
                         help="Exercise a second member killed by the passage source lookup")
+    parser.add_argument("--audit-deferred", action="store_true",
+                        help="Execute rejected cases in CAPPO and classify their nested deaths")
     parser.add_argument("--special-5354", action="store_true", help="Exercise the 5354 strength and selector mode")
     parser.add_argument("--special-no-match", action="store_true", help="Exercise a 5354 group without a matching selector")
     args = parser.parse_args()
@@ -90,15 +93,21 @@ def main():
     redraws = [0]
     redraw_depth = [0]
     nested_deaths = [0]
+    redraw_instances = []
+    protected_deaths = [0]
     def trace(machine, address, _size, _context):
         if address == 0x8e21:
             deaths[0] += 1
             nested_deaths[0] += redraw_depth[0] > 0
+            if redraw_instances and machine.reg_read(UC_X86_REG_SI) <= redraw_instances[-1]:
+                protected_deaths[0] += 1
         if address == 0x8f03:
             redraws[0] += 1
             redraw_depth[0] += 1
+            redraw_instances.append(machine.reg_read(UC_X86_REG_SI))
         if address == 0x8f26:
             redraw_depth[0] -= 1
+            redraw_instances.pop()
     uc.hook_add(UC_HOOK_CODE, trace)
     def put(offset, value):
         uc.mem_write(base + offset, value)
@@ -107,12 +116,16 @@ def main():
     def dword(offset):
         return struct.unpack("<I", uc.mem_read(base + offset, 4))[0]
     resolved = two_member = deferred = nested = 0
+    deferred_nested = deferred_other = deferred_nonreturn = 0
+    deferred_protected = 0
     for case, line in zip(cases, output):
-        if not int(line.split()[0]):
+        rejected = not int(line.split()[0])
+        if rejected:
             if not (args.neighbour and args.cell in (0x22, 0x23)):
                 raise SystemExit(f"Native rejected {case}")
             deferred += 1
-            continue
+            if not args.audit_deferred:
+                continue
         depth, high, sr, er, items = case
         group_x = 19 if args.neighbour else 20
         group_flags = 0x80 if args.last and high & 1 else 0
@@ -172,7 +185,20 @@ def main():
         deaths[0] = 0
         redraws[0] = 0
         redraw_depth[0] = nested_deaths[0] = 0
+        protected_deaths[0] = 0
+        redraw_instances.clear()
         uc.emu_start(0x71a6 if args.full or args.neighbour else 0x8933, 0x100, count=50000)
+        if rejected:
+            if uc.reg_read(UC_X86_REG_IP) != 0x100:
+                deferred_nonreturn += 1
+            elif nested_deaths[0]:
+                deferred_nested += 1
+                deferred_protected += bool(protected_deaths[0])
+            else:
+                deferred_other += 1
+            continue
+        if args.audit_deferred and protected_deaths[0]:
+            raise SystemExit(f"Native accepted a protected CAPPO address: {case}")
         if uc.reg_read(UC_X86_REG_IP) != 0x100:
             raise SystemExit(f"CAPPO did not return: IP={uc.reg_read(UC_X86_REG_IP):04x}, case={case}")
         if redraws[0]:
@@ -235,6 +261,9 @@ def main():
         assert nested > 0, "No nested deaths were verified"
     print(f"CAPPO placement deaths verified: {resolved} ({two_member} in two-member groups); "
           f"{nested} nested, {deferred} redraw cases deferred, {len(cases)} total cases")
+    if args.audit_deferred:
+        print(f"Deferred CAPPO cases: {deferred_nested} nested deaths ({deferred_protected} protected addresses), "
+              f"{deferred_other} without nested death, {deferred_nonreturn} without return")
 
 
 if __name__ == "__main__":

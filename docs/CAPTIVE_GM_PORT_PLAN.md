@@ -4191,6 +4191,11 @@ instance remains deferred because the original can invalidate its saved
 pointers. The local group-death verifier exercises both passage cell values,
 including `--nested-members` cases that compare the placement ring and count
 deaths executed inside 8F03.
+The verifier's `--audit-deferred` option also executes rejected cases in
+CAPPO and checks the instance address against the enclosing redraw's saved
+address. With 8,192 generated cases per passage code, all 1,580 rejections
+per code involved a protected address. Accepted cases never crossed that
+address in this comparison.
 
 Short names now select the A4C5 block using the fourth name byte when
 the third is zero. The local component verifier exercises this selection,
