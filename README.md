@@ -533,8 +533,11 @@ chosen starting slot. CAPPO 8D69's disable decision is now applied after
 component damage and energy changes. Disabled droids cannot move or fire.
 The decision is checked with
 `python3 tools/verify_captive_disabled.py /path/to/Captive_DOS_EN.zip`.
-Saves 24 and 25 preserve the disabled flag. CAPPO's selective clearing of
-equipment on disable remains to be mapped.
+Saves 24 and 25 preserve the disabled flag. On disable, packed inventory
+records are prepared using CAPPO 5D88. The preparation is checked with
+`python3 tools/verify_captive_component_transfer.py /path/to/Captive_DOS_EN.zip`.
+Prepared records remain on the disabled droid until native map placement and
+pickup are implemented. Equipment drop placement remains incomplete.
 Firing, energy drain, battery use and power-socket recharge encode the
 fixed-point energy back into the component record using CAPPO 5DFC.
 Saves 22 and 23 retain the fractional

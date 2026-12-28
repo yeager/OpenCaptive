@@ -18,6 +18,13 @@ static void captive_check_disabled(Droid *droid) {
     uint32_t energy = droid->energy > 0 ? (uint32_t)(uint16_t)droid->energy << 8u : 0u;
     energy |= droid->captive_energy_fraction;
     if (!captive_combat_should_disable(0u, current, energy)) return;
+    /* 835A prepares each inventory record with 5D88 before attempting
+     * to place it on the map. Retain the prepared records until placement
+     * is supported, so disabling cannot silently destroy equipment. */
+    for (unsigned i = 0; i < CAPTIVE_COMBAT_SLOT_COUNT; ++i) {
+        uint8_t *raw = droid->captive_components[i];
+        if (raw[1]) (void)captive_combat_prepare_transfer(raw, captive_component_scales, energy);
+    }
     droid->captive_disabled = true;
     droid->energy = 0;
     droid->captive_energy_fraction = 0u;
@@ -59,6 +66,7 @@ bool combat_captive_damage_component(Droid *droid, unsigned start, uint16_t dama
 
 void combat_captive_sync_energy(Droid *droid) {
     if (!captive_components_configured || !droid || !droid->captive_components_valid ||
+        droid->captive_disabled ||
         droid->energy < 0) return;
     uint32_t energy = ((uint32_t)(uint16_t)droid->energy << 8u) |
                       droid->captive_energy_fraction;

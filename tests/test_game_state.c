@@ -2239,9 +2239,18 @@ static void test_native_component_damage(void) {
     uint8_t *raw = gs.droids[0].captive_components[9];
     unsigned factor = ((((unsigned)raw[2] << 8u) | raw[3]) >> 6u) & 127u;
     assert(factor == (((97u << 8u | 77u) >> 9u) / 20u));
+    uint8_t prepared[4];
+    memcpy(prepared, raw, sizeof(prepared));
+    uint8_t scales[64] = {0};
+    for (unsigned i = 0; i < 16u; ++i) {
+        scales[i * 4u + 2u] = 20u;
+        scales[i * 4u + 3u] = 20u;
+    }
+    assert(captive_combat_prepare_transfer(prepared, scales, (97u << 8u) | 77u));
     gs.droids[0].captive_components[1][3] = 1u;
     assert(combat_captive_damage_component(&gs.droids[0], 1u, 1u));
     assert(gs.droids[0].captive_disabled && !game_state_captive_droid_active(&gs.droids[0]));
+    assert(memcmp(prepared, raw, sizeof(prepared)) == 0);
     assert(gs.droids[0].energy == 0 && !gs.droids[0].captive_energy_fraction);
     Droid drained = gs.droids[0];
     drained.captive_disabled = false;

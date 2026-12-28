@@ -62,6 +62,37 @@ static inline bool captive_combat_slot_cache(const uint8_t raw[4],
     return true;
 }
 
+/* CAPPO 5D88 prepares a packed slot for transfer. The caller supplies
+ * the current droid energy, which 5DFC uses for energy records. */
+static inline bool captive_combat_prepare_transfer(uint8_t raw[4],
+    const uint8_t scales[64], uint32_t energy) {
+    uint16_t cached;
+    uint8_t current;
+    if (!captive_combat_slot_cache(raw, scales, &cached, &current)) return false;
+    unsigned kind = raw[1], index, variant;
+    if (kind <= 10u) {
+        index = kind - 1u;
+        variant = raw[2] >> 5u;
+    } else if (kind <= 20u) {
+        index = kind - 11u;
+        variant = ((unsigned)raw[2] << 3u | raw[2] >> 5u) & 7u;
+    } else {
+        index = raw[2] & 15u;
+        variant = raw[2] >> 5u;
+    }
+    if (!index) variant = 0u;
+    uint8_t low = (uint8_t)(scales[index * 4u + 2u] + 2u * variant);
+    uint16_t value = cached;
+    if (low) value = (uint16_t)(value / low);
+    if (kind >= 11u && kind <= 20u) {
+        captive_combat_encode_energy(raw, captive_combat_energy_scale(raw, scales), energy);
+        raw[3] = (uint8_t)((raw[3] & 0xc0u) | ((value >> 2u) & 0x3fu));
+    } else {
+        raw[3] = (uint8_t)value;
+    }
+    return true;
+}
+
 /* CAPPO 8B13 follows the selection table until it finds a nonzero cached
  * slot word or a zero step. Return 0xff for an invalid or cyclic traversal.
  * The table is supplied by the authenticated local executable. */
