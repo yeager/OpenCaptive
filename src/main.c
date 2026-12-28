@@ -166,6 +166,29 @@ static CaptiveComputer captive_computer;
 static uint8_t *captive_runtime_module;
 static size_t captive_runtime_module_size;
 static unsigned captive_shop_cursor, captive_shop_selected;
+static bool captive_shop_placing;
+static unsigned captive_shop_droid, captive_shop_slot;
+
+/* Commit the purchase and placement together so a save cannot lose a held item. */
+static bool captive_shop_purchase(GameState *gs, unsigned party, unsigned slot) {
+    CaptiveShopRecord record;
+    uint8_t raw[4];
+    int droid = droid_ui_party_record(gs, (int)party);
+    if (!gs || gs->game_type != GAME_CAPTIVE || captive_computer.page != 7u ||
+        droid < 0 || slot >= 10u || !gs->droids[droid].captive_components_valid ||
+        !game_state_captive_droid_active(&gs->droids[droid]) ||
+        droid_inventory_slot_occupied(&gs->droids[droid], slot) ||
+        !captive_shop_record(captive_runtime_module, captive_runtime_module_size,
+                             captive_shop_selected, &record) ||
+        !captive_shop_available(record, gs->captive_gm_ax, captive_computer.panel) ||
+        !captive_shop_component(captive_runtime_module, captive_runtime_module_size,
+                                captive_shop_selected, 0u, 0u, raw) || !raw[1]) return false;
+    unsigned price = captive_shop_quote(record, gs->captive_gm_ax, 0u, 0u);
+    if (!price || gs->gold < 0 || (unsigned)gs->gold < price) return false;
+    memcpy(gs->droids[droid].captive_components[slot], raw, sizeof(raw));
+    gs->gold -= (int)price;
+    return true;
+}
 
 /* Return the catalogue entries visible to this shop at this mission. */
 static unsigned captive_shop_entries(const GameState *gs, unsigned entries[95]) {
@@ -182,13 +205,38 @@ static unsigned captive_shop_entries(const GameState *gs, unsigned entries[95]) 
 }
 
 static void captive_close_computer(GameState *gs) {
+    captive_shop_placing = false;
     captive_computer_close(&captive_computer);
     if (gs) gs->captive_runtime.selected_panel = 0u;
 }
 
 /* Replay and keyboard use the same common controls as the pointer. */
 static bool captive_computer_command(GameState *gs, unsigned command) {
-    if (!captive_computer.panel || command > 27u) return false;
+    if (!captive_computer.panel || command > 48u) return false;
+    if (command >= 28u) {
+        if (!gs || captive_computer.page != 7u) return false;
+        if (command == 28u) {
+            if (captive_shop_placing) return false;
+            captive_shop_placing = true;
+            captive_shop_droid = captive_shop_slot = 0u;
+        } else {
+            if (!captive_shop_placing) return false;
+            if (command == 29u) captive_shop_droid = (captive_shop_droid + 3u) % 4u;
+            if (command == 30u) captive_shop_droid = (captive_shop_droid + 1u) % 4u;
+            if (command == 31u) captive_shop_slot = (captive_shop_slot + 9u) % 10u;
+            if (command == 32u) captive_shop_slot = (captive_shop_slot + 1u) % 10u;
+            if (command == 33u) {
+                if (!captive_shop_purchase(gs, captive_shop_droid, captive_shop_slot)) return false;
+                captive_shop_placing = false;
+                captive_computer.page = 1u;
+            }
+            if (command == 34u) captive_shop_placing = false;
+            if (command >= 35u && command <= 38u) captive_shop_droid = command - 35u;
+            if (command >= 39u && command <= 48u) captive_shop_slot = command - 39u;
+        }
+        return true;
+    }
+    if (captive_shop_placing) return false;
     if (command >= 19u) {
         if (captive_computer.page != 1u) return false;
         unsigned entries[95], count = captive_shop_entries(gs, entries);
@@ -4761,6 +4809,7 @@ static bool captive_select_computer_panel(GameState *gs) {
     if (captive_landing_event_forward_position((uint8_t)gs->party_x,
             (uint8_t)gs->party_y, captive_raw_direction(gs->party_dir), &position))
         captive_clear_interaction_waypoint(position);
+    captive_shop_placing = false;
     (void)captive_computer_open(&captive_computer, panel);
     sfx_play(&sfx, SFX_BUTTON);
     return true;
@@ -15989,6 +16038,54 @@ static bool captive_check_discovered_landing(const GameState *loaded, uint8_t ty
 }
 
 /* Check the computer controls on a disposable native session. */
+/* Exercise the replayable purchase path on a disposable dungeon state. */
+static bool captive_check_shop_purchase(GameState *probe) {
+    unsigned entries[95], count = captive_shop_entries(probe, entries);
+    for (unsigned i = 0u; i < count; ++i) {
+        CaptiveShopRecord r;
+        uint8_t expected[4];
+        if (!captive_shop_record(captive_runtime_module, captive_runtime_module_size, entries[i], &r) ||
+            (r.flags & 3u) || !captive_shop_component(captive_runtime_module,
+                captive_runtime_module_size, entries[i], 0u, 0u, expected) || !expected[1]) continue;
+        unsigned party = 0u, slot = 0u;
+        bool found = false;
+        for (; party < 4u && !found; ++party) {
+            int d = droid_ui_party_record(probe, (int)party);
+            if (d < 0 || !probe->droids[d].captive_components_valid ||
+                !game_state_captive_droid_active(&probe->droids[d])) continue;
+            /* Starting templates fill every slot. Free one in this fixture. */
+            slot = 0u;
+            probe->droids[d].items[slot] = 0u;
+            memset(probe->droids[d].captive_components[slot], 0, 4u);
+            found = true;
+        }
+        if (!found) return false;
+        --party;
+        int d = droid_ui_party_record(probe, (int)party);
+        while (captive_shop_cursor < i)
+            if (!captive_computer_command(probe, 26u)) return false;
+        if (!captive_computer_command(probe, 27u) || captive_computer.page != 7u ||
+            !captive_computer_command(probe, 28u) ||
+            !captive_computer_command(probe, 35u + party) ||
+            !captive_computer_command(probe, 39u + slot)) return false;
+        unsigned price = captive_shop_quote(r, probe->captive_gm_ax, 0u, 0u);
+        probe->gold = 0;
+        if (!price || captive_computer_command(probe, 33u) || probe->gold ||
+            droid_inventory_slot_occupied(&probe->droids[d], slot)) return false;
+        probe->gold = (int)price;
+        ReplayInput commit = {.action = CAPTIVE_REPLAY_COMPUTER, .param = 33u};
+        captive_replay_apply(probe, NULL, NULL, NULL, &commit);
+        bool committed = !probe->gold && !captive_shop_placing && captive_computer.page == 1u &&
+            memcmp(probe->droids[d].captive_components[slot], expected, 4u) == 0;
+        captive_computer.page = 7u;
+        probe->gold = (int)price;
+        bool rejected = !captive_shop_purchase(probe, party, slot) && probe->gold == (int)price;
+        captive_computer.page = 1u;
+        return committed && rejected;
+    }
+    return false;
+}
+
 static bool captive_check_computer_panel(const GameState *base, const CaptiveGmWork *work) {
     static const int dx[] = {0, 1, 0, -1}, dy[] = {-1, 0, 1, 0};
     GameState *probe = malloc(sizeof(*probe));
@@ -16034,6 +16131,13 @@ static bool captive_check_computer_panel(const GameState *base, const CaptiveGmW
             }
             unsigned stock[95], stock_count;
             bool shop_ok = captive_computer_command(probe, 1u);
+            if (shop_ok) shop_ok = captive_check_shop_purchase(probe);
+            if (!shop_ok) {
+                captive_shop_placing = false;
+                captive_computer_close(&captive_computer);
+                continue;
+            }
+            captive_shop_cursor = 0u;
             stock_count = captive_shop_entries(probe, stock);
             shop_ok = shop_ok && stock_count && captive_computer_command(probe, 27u) &&
                 captive_shop_selected == stock[0] && captive_computer.page >= 5u &&
@@ -16118,6 +16222,8 @@ static bool captive_check_landing_password(const GameState *source, uint16_t ini
     /* Exercise both ordinary and reserved discoveries from saved sessions. */
     base->captive_discovery_mask = initial_discovery;
     if (initial_discovery == 0x03ffu) base->captive_marked_count = 10u;
+    /* This generated audit fixture bypasses normal native initialization. */
+    captive_apply_starting_components(base);
     if (!captive_check_computer_panel(base, work)) {
         fprintf(stderr, "Native computer panel interaction failed\n");
         free(probe); free(base); free(work); return false;
@@ -16520,6 +16626,30 @@ static void captive_computer_render(const GameState *gs, uint32_t *fb, int w, in
             draw_simple_text(fb, w, h, 80, y, label, 0xffaaffbbu, 1);
         }
         draw_simple_text(fb, w, h, 82, 149, _("BACK"), 0xffaaffbbu, 1);
+    } else if (captive_computer.page == 7u && captive_shop_placing && gs) {
+        draw_simple_text(fb, w, h, 80, 80, _("Choose droid and slot"), 0xffcccc99u, 1);
+        for (unsigned i = 0; i < 4u; ++i) {
+            int x = 80 + (int)i * 54;
+            if (i == captive_shop_droid) draw_rect(fb, w, h, x, 90, 50, 9, 0xff245037u);
+            snprintf(text, sizeof(text), _("Droid %u"), i + 1u);
+            draw_simple_text(fb, w, h, x, 90, text, 0xffaaffbbu, 1);
+        }
+        int droid = droid_ui_party_record(gs, (int)captive_shop_droid);
+        for (unsigned i = 0; i < 10u; ++i) {
+            int x = 80 + (int)(i / 5u) * 112, y = 101 + (int)(i % 5u) * 8;
+            if (i == captive_shop_slot) draw_rect(fb, w, h, x, y, 108, 8, 0xff245037u);
+            bool occupied = droid < 0 || !gs->droids[droid].captive_components_valid ||
+                droid_inventory_slot_occupied(&gs->droids[droid], i);
+            snprintf(text, sizeof(text), _("Slot %u %s"), i + 1u, occupied ? _("occupied") : _("empty"));
+            draw_simple_text(fb, w, h, x, y, text, 0xffaaffbbu, 1);
+        }
+        const char *placement_status = droid < 0 || !gs->droids[droid].captive_components_valid ||
+            !game_state_captive_droid_active(&gs->droids[droid]) ? _("Droid unavailable") :
+            droid_inventory_slot_occupied(&gs->droids[droid], captive_shop_slot) ? _("Slot occupied") : NULL;
+        if (placement_status)
+            draw_simple_text(fb, w, h, 80, 135, placement_status, 0xffffaa77u, 1);
+        draw_simple_text(fb, w, h, 80, 143, _("Enter: confirm"), 0xffcccc99u, 1);
+        draw_simple_text(fb, w, h, 220, 143, _("Esc: cancel"), 0xffcccc99u, 1);
     } else if (captive_computer.page >= 5u && captive_computer.page <= 7u && gs) {
         CaptiveShopRecord record;
         char label[32];
@@ -16531,7 +16661,10 @@ static void captive_computer_render(const GameState *gs, uint32_t *fb, int w, in
             snprintf(text, sizeof(text), _("Base quote: %u"),
                      (unsigned)captive_shop_quote(record, gs->captive_gm_ax, 0u, 0u));
             draw_simple_text(fb, w, h, 80, 104, text, 0xffffffffu, 1);
-            draw_simple_text(fb, w, h, 80, 120, _("Purchase unavailable"), 0xffcccc99u, 1);
+            unsigned price = captive_shop_quote(record, gs->captive_gm_ax, 0u, 0u);
+            draw_simple_text(fb, w, h, 80, 120, captive_computer.page != 7u
+                ? _("Options unavailable") : gs->gold < 0 || (unsigned)gs->gold < price
+                ? _("Insufficient funds") : _("Enter: place purchase"), 0xffcccc99u, 1);
         }
         draw_simple_text(fb, w, h, 82, 149, _("BACK"), 0xffaaffbbu, 1);
     } else if (captive_computer.page == 3u && captive_computer.droid_entry >= 1u &&
@@ -24487,13 +24620,21 @@ int main(int argc, char *argv[]) {
                         if (event.key.key == SDLK_F5) gs.captive_runtime.selected_panel = panel;
                         continue;
                     }
-                    if (event.key.key == SDLK_ESCAPE) command = 0u;
+                    if (captive_shop_placing) {
+                        if (event.key.key == SDLK_ESCAPE) command = 34u;
+                        else if (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) command = 33u;
+                        else if (event.key.key == SDLK_LEFT || event.key.key == SDLK_A) command = 29u;
+                        else if (event.key.key == SDLK_RIGHT || event.key.key == SDLK_D) command = 30u;
+                        else if (event.key.key == SDLK_UP || event.key.key == SDLK_W) command = 31u;
+                        else if (event.key.key == SDLK_DOWN || event.key.key == SDLK_S) command = 32u;
+                    } else if (event.key.key == SDLK_ESCAPE) command = 0u;
                     else if (event.key.key >= SDLK_1 && event.key.key <= SDLK_4)
                         command = (unsigned)(event.key.key - SDLK_1) +
                             (captive_computer.page == 1u ? 19u :
                              captive_computer.page == 4u ? 10u : 1u);
                     else if (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) {
                         if (captive_computer.page == 1u) command = 27u;
+                        else if (captive_computer.page == 7u) command = 28u;
                         else if (captive_computer.page == 4u && captive_computer.selected_entry)
                             command = 5u + captive_computer.selected_entry;
                         else if (!captive_computer.page && captive_computer.selected_tab)
@@ -24522,7 +24663,16 @@ int main(int argc, char *argv[]) {
                     float x, y;
                     if (window_to_canvas(&renderer, event.button.x, event.button.y, &x, &y)) {
                         CaptiveComputer before = captive_computer;
-                        if (before.page == 1u && y >= 88 && y < 136) {
+                        if (captive_shop_placing) {
+                            if (y >= 90 && y < 99 && x >= 80 && x < 296)
+                                command = 35u + ((unsigned)x - 80u) / 54u;
+                            else if (y >= 101 && y < 141 && x >= 80 && x < 304)
+                                command = 39u + (((unsigned)x - 80u) / 112u) * 5u + ((unsigned)y - 101u) / 8u;
+                            else if (y >= 142 && y < 155) command = x < 200 ? 33u : 34u;
+                            else if (y >= 64 && y < 78) command = 34u;
+                        } else if (before.page == 7u && x >= 76 && y >= 116 && y < 136) {
+                            command = 28u;
+                        } else if (before.page == 1u && y >= 88 && y < 136) {
                             command = 19u + (unsigned)((int)y - 88) / 8u;
                         } else if (captive_computer_pointer(&captive_computer, (int)x, (int)y)) {
                             command = before.page == 4u && captive_computer_entry_at_point((int)x, (int)y)
@@ -24532,7 +24682,7 @@ int main(int argc, char *argv[]) {
                         }
                     }
                 }
-                if (command <= 27u && captive_computer_command(&gs, command) && custom.replay_record)
+                if (command <= 48u && captive_computer_command(&gs, command) && custom.replay_record)
                     replay_record_input(&replay, gs.tick, CAPTIVE_REPLAY_COMPUTER, (uint8_t)command);
                 continue;
             }

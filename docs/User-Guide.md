@@ -599,8 +599,12 @@ Click a visible shop on the map to guide the party to a position
 where it can be opened. Follow the facing hint and press Enter, or tap
 the hint in the dungeon view. Opening the shop clears the waypoint.
 The Buy list uses the local game's catalogue. Use the up and down keys to
-browse it and Enter to inspect a listing. Purchases from this view are
-currently unavailable.
+browse it and Enter to inspect a listing. For listings with a single price,
+press Enter again to choose a droid and an empty slot. Left and right change
+the droid, and up and down change the slot. Enter confirms the purchase and
+Escape cancels placement. The placement controls also support clicking.
+Starting droids have full inventories. Free a slot in the droid panel first.
+Listings with additional options are still unavailable for purchase.
 When no passage or exploration frontier is known, the guide shows the
 available pause recovery destination. Pause and select the return option
 to leave the dungeon.

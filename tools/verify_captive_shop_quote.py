@@ -17,7 +17,8 @@ def main():
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
     from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_SS,
                                     UC_X86_REG_SP, UC_X86_REG_DX, UC_X86_REG_IP,
-                                    UC_X86_REG_AX, UC_X86_REG_SI)
+                                    UC_X86_REG_AX, UC_X86_REG_SI, UC_X86_REG_BX,
+                                    UC_X86_REG_CX, UC_X86_REG_DI)
 
     image = unpack_lzexe(read_dos_executable(args.cappo, "CAPPO.EXE"))
     if image[0xb1ef:0xb1f2] != bytes.fromhex("505351"):
@@ -86,7 +87,29 @@ def main():
         expected = "".join(chr(c) for c in raw if 32 <= c <= 126)[:127]
         if label != expected:
             raise ValueError(f"Catalogue label mismatch at index {index}")
-    print(f"Shop quotes={len(cases)}, availability={len(availability)}, labels={len(labels)}, differences=0")
+    components = subprocess.check_output([str(args.helper.resolve()), "--components"],
+                                         input=image).decode("ascii").splitlines()
+    if len(components) != 95 * 16:
+        raise ValueError("Unexpected component count")
+    n = 0
+    for index in range(95):
+        for selection in (0, 1, 7, 31):
+            for variant in (0, 1, 7, 255):
+                cpu.mem_write(0x38d0d, bytes(4))
+                cpu.mem_write(0x3ae6c, struct.pack("<H", 0x9e60))
+                cpu.mem_write(0x9fffc, b"\x00\x70")
+                for reg, value in ((UC_X86_REG_SP, 0xfffc), (UC_X86_REG_AX, index + 1),
+                                   (UC_X86_REG_CX, selection), (UC_X86_REG_BX, variant),
+                                   (UC_X86_REG_DI, 0x8d0d)):
+                    cpu.reg_write(reg, value)
+                cpu.emu_start(0x1acfc, 0x17000, count=100)
+                actual = bytes(cpu.mem_read(0x38d0d, 4)).hex()
+                if cpu.reg_read(UC_X86_REG_IP) != 0x7000 or actual != components[n]:
+                    raise ValueError(f"Component mismatch at {(index, selection, variant)} "
+                                     f"native={components[n]} original={actual}")
+                n += 1
+    print(f"Shop quotes={len(cases)}, availability={len(availability)}, labels={len(labels)}, "
+          f"components={n}, differences=0")
 
 
 if __name__ == "__main__":

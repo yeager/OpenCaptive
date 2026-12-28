@@ -5,6 +5,27 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--components") == 0) {
+        size_t capacity = 2u * 1024u * 1024u;
+        uint8_t *module = malloc(capacity);
+        if (!module) return 1;
+        size_t size = fread(module, 1, capacity, stdin);
+        if (ferror(stdin)) { free(module); return 1; }
+        static const uint16_t selections[] = {0, 1, 7, 31};
+        static const uint16_t variants[] = {0, 1, 7, 255};
+        for (unsigned i = 0; i < 95u; ++i)
+            for (unsigned c = 0; c < 4u; ++c)
+                for (unsigned v = 0; v < 4u; ++v) {
+                    uint8_t raw[4];
+                    if (!captive_shop_component(module, size, i, selections[c], variants[v], raw)) {
+                        free(module);
+                        return 1;
+                    }
+                    printf("%02x%02x%02x%02x\n", raw[0], raw[1], raw[2], raw[3]);
+                }
+        free(module);
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--labels") == 0) {
         size_t capacity = 2u * 1024u * 1024u;
         uint8_t *module = malloc(capacity);

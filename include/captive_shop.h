@@ -19,5 +19,8 @@ bool captive_shop_available(CaptiveShopRecord record, uint16_t mission, unsigned
 /* Resolve the catalogue text through CAPPO's B414 record walk. */
 bool captive_shop_label(const uint8_t *module, size_t size, unsigned index,
                         char *label, size_t capacity);
+/* Build the four-byte held inventory record produced by CAPPO ACFC. */
+bool captive_shop_component(const uint8_t *module, size_t size, unsigned index,
+                            uint16_t selection, uint16_t variant, uint8_t raw[4]);
 
 #endif

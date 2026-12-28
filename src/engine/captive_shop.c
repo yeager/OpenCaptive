@@ -71,3 +71,35 @@ bool captive_shop_label(const uint8_t *module, size_t size, unsigned index,
     label[n] = '\0';
     return n != 0u;
 }
+
+bool captive_shop_component(const uint8_t *module, size_t size, unsigned index,
+                            uint16_t selection, uint16_t variant, uint8_t raw[4]) {
+    CaptiveShopRecord r;
+    if (!raw || !captive_shop_record(module, size, index, &r)) return false;
+    uint16_t value = (uint16_t)(index + 1u);
+    uint8_t rotated = (uint8_t)variant;
+    rotated = (uint8_t)((rotated >> 3u) | (rotated << 5u));
+    if (value == 1u) value = (uint16_t)(value + selection);
+    else if (value == 2u) value = (uint16_t)(value + selection + 9u);
+    else value = (uint16_t)(value + 0x12u);
+    raw[0] = (uint8_t)(value >> 8u);
+    raw[1] = (uint8_t)value;
+    if (index < 2u || (uint8_t)value <= 0x18u) {
+        raw[2] = index < 2u ? rotated : (uint8_t)(rotated | selection);
+        raw[3] = 0xffu;
+    } else if ((uint8_t)value == 0x1au) {
+        raw[2] = rotated;
+        raw[3] = 0x40u;
+    } else if (r.flags & 8u) {
+        size_t at = 0x0e3fu * 16u + (uint16_t)((uint8_t)((uint8_t)value - 0x4du) - 0x475eu);
+        if (at >= size) return false;
+        raw[2] = 0u;
+        raw[3] = module[at];
+    } else if (!(r.flags & 1u)) {
+        raw[2] = raw[3] = 0u;
+    } else {
+        raw[2] = rotated;
+        raw[3] = (r.flags & 4u) ? 0xffu : 0u;
+    }
+    return true;
+}

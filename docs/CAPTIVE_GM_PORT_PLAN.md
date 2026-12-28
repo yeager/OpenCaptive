@@ -3953,7 +3953,10 @@ The B414 text lookup is also read from that module. No catalogue data is
 included in the repository.
 
 Run `tools/verify_captive_shop_quote.py LOCAL_CAPPO_EXE BUILD_DIR/captive_computer_fingerprint`
-to compare 5,000 quotes, 18,432 availability cases and 95 text lookups
-against CAPPO. The browser currently previews listings. Native purchase
-confirmation, item conversion and the remaining shop transactions still
-require implementation and verification.
+to compare 5,000 quotes, 18,432 availability cases, 95 text lookups and
+1,520 held-record conversions against CAPPO. The single-price purchase view
+places the converted record in a selected empty droid slot and deducts the
+quoted price on confirmation. Placement and payment are atomic in the native
+UI. The dungeon audit exercises replay confirmation and rejects insufficient
+funds and occupied slots. Selection and variant controls for the other Buy
+pages, the original held-item interaction, and Sell/Fix transactions remain open.
