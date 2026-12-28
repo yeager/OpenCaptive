@@ -10,7 +10,7 @@
 
 /* Runtime copy of GM's mutable group records. Offsets in the scan are relative
  * to records. Persist fields explicitly; the C struct is not a file format. */
-typedef struct {
+typedef struct CaptiveDungeonSchedule {
     uint8_t records[CAPTIVE_DUNGEON_RECORD_CAPACITY];
     /* Initial selector and bit 7 for positive initial HP, indexed by
      * instance offset / 8. Rebuilt from GM on load. */
@@ -20,6 +20,7 @@ typedef struct {
     /* Original eight-byte block indices, retained when death compacts the chain. */
     uint16_t origin_blocks[CAPTIVE_DUNGEON_RECORD_CAPACITY / 8u];
     size_t size, cursor;
+    uint32_t death_count;
     CaptiveSpawnClock clock;
     bool valid, scanning, compacted;
 } CaptiveDungeonSchedule;

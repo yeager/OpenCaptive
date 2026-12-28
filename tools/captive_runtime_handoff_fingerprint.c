@@ -89,7 +89,8 @@ int main(int argc, char **argv) {
         }
         return ferror(stdin) ? 2 : 0;
     }
-    if (argc == 2 && strcmp(argv[1], "--group-pass") == 0) {
+    bool death_mode = argc == 2 && strcmp(argv[1], "--group-death") == 0;
+    if (death_mode || (argc == 2 && strcmp(argv[1], "--group-pass") == 0)) {
         uint32_t size;
         if (fread(&size, sizeof(size), 1u, stdin) != 1u || size > 2u * 1024u * 1024u) return 2;
         uint8_t *module = malloc(size);
@@ -117,16 +118,36 @@ int main(int argc, char **argv) {
             CaptivePassageRecord bank[4];
             for (unsigned i = 0; i < 4u; ++i) bank[i] = (CaptivePassageRecord){UINT16_MAX,255u,255u,0u};
             CaptiveGroupFeedback feedback = {0};
+            CaptiveDungeonSchedule schedule = {.valid = true, .size = 12u + 8u*n};
+            memcpy(schedule.records, groups, schedule.size);
+            for (unsigned i = 0u; i <= n; ++i) schedule.origin_blocks[i] = (uint16_t)i;
+            for (unsigned i = 0u; i < n; ++i) {
+                schedule.initial_selectors[i] = (uint8_t)(0x80u | (groups[9u + 8u*i] & 31u));
+                schedule.initial_health[i] = (uint16_t)(groups[10u+8u*i] | ((unsigned)groups[11u+8u*i] << 8u));
+            }
+            CaptiveDeathRewards rewards = {.party = {{0,0,2},{0,0,3},{0,2,4},{0,0,5}}};
             CaptivePlacementParty party = {0x0101u, 0u, {0,1,2,3}, 0u};
             uint16_t selector = (uint16_t)sr, effect = (uint16_t)er;
             CaptivePlacementPassages p = {bank, (uint16_t)depth, (uint8_t)high,
                 groups, 12u + 8u*n, &dispatch, &selector, &effect, &feedback};
+            if (death_mode) {
+                p.groups = schedule.records;
+                p.schedule = &schedule;
+                p.death_rewards = &rewards;
+                p.remove_instance = captive_dungeon_schedule_remove_instance;
+            }
             bool ok = captive_cappo_placement_expire_pass_with_passages(&slots, 0u, NULL,
                 module, size, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &p);
             printf("%u %u %u %u %u %u ", ok, dispatch, selector, effect, feedback.head, feedback.count);
             for (unsigned i = 0; i < feedback.count; ++i)
                 printf("%u %u ", feedback.entries[i].ordinal, feedback.entries[i].damage);
-            for (unsigned i = 0; i < 8u + 8u*n; ++i) printf("%02x", groups[i]);
+            if (death_mode) {
+                for (size_t i = 0; i < schedule.size; ++i) printf("%02x", schedule.records[i]);
+                printf(" %u %u", (unsigned)rewards.kills, (unsigned)rewards.return_result);
+                for (unsigned i = 0; i < 4u; ++i) printf(" %u", (unsigned)rewards.party[i].xp);
+                putchar(' ');
+                for (unsigned i = 8u; i < 16u; ++i) printf("%02x", slots.slots[i]);
+            } else for (unsigned i = 0; i < 8u + 8u*n; ++i) printf("%02x", groups[i]);
             putchar('\n');
         }
         free(module);

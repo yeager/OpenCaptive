@@ -1,5 +1,6 @@
 #include "captive_cappo_spawn_data.h"
 #include "captive_spawn_dispatch.h"
+#include "captive_dungeon_schedule.h"
 
 #include <string.h>
 
@@ -642,7 +643,7 @@ static bool placement_matched_party_effect(CaptiveCappoPlacementSlots *slots, si
 /* Resolve ordinary 8D92 hits. The external 8E21 death continuation and
  * special-mode hits remain deferred. The caller stages the complete pass. */
 static bool placement_group_apply(const uint8_t *module, size_t size,
-    const CaptivePlacementPassages *p, size_t header, unsigned length, uint8_t selector) {
+    CaptivePlacementPassages *p, size_t header, unsigned length, uint8_t selector) {
     const size_t data = 0x0e3fu * 16u;
     if (!p->dispatch_state) return false;
     size_t pointer = data + 0x9c90u + 2u * (selector & 15u);
@@ -693,9 +694,46 @@ static bool placement_group_apply(const uint8_t *module, size_t size,
                 .random = effect_rng, .accumulated = accumulated
             };
             CaptiveGroupHitResult result = captive_cappo_group_hit(&hit, instance[4], (uint16_t)strength);
-            /* Zero health has distinct CAPPO semantics and cannot yet be
-             * represented by the native retirement flag. */
-            if (result == CAPTIVE_GROUP_DEATH || (result == CAPTIVE_GROUP_HIT && !hit.health))
+            if (result == CAPTIVE_GROUP_DEATH) {
+                /* The last member and the two-member redraw continuations
+                 * require 71A6 map effects. Resolve deaths whose continuation
+                 * only writes the placement and removes an instance. */
+                CaptiveDeathContinuation continuation;
+                static const uint8_t unused_table[64] = {0};
+                if (!p->schedule || !p->death_rewards || !p->placement_slots || !p->remove_instance ||
+                    p->groups != p->schedule->records || length <= 24u ||
+                    size <= data + 0xa163u ||
+                    !captive_cappo_death_continuation(unused_table, (uint16_t)length,
+                        p->groups[header + 4u], instance[5], p->depth,
+                        hit.random, selector_rng, &continuation) ||
+                    continuation.redraw_count || continuation.remove_group)
+                    return false;
+                uint16_t position = (uint16_t)(p->groups[header] |
+                    ((unsigned)p->groups[header + 1u] << 8u));
+                CaptiveCappoSpawnPlacement placement;
+                uint8_t high;
+                if (!captive_cappo_death_placement(module, size, hit.state, instance[1],
+                        module[data + 0xa163u], &placement, &high) ||
+                    !captive_cappo_death_rewards(p->death_rewards, hit.state,
+                        instance[-3], instance[5], p->depth)) return false;
+                (void)captive_cappo_placement_write(p->placement_slots, position, high, &placement);
+                CaptiveGroupRemoval removal;
+                uint16_t offset = (uint16_t)(CAPTIVE_DUNGEON_RECORD_START + header);
+                if (!p->remove_instance(p->schedule, offset,
+                        (uint16_t)i, position, &removal)) return false;
+                p->groups_size = p->schedule->size;
+                p->schedule->death_count = p->death_rewards->kills;
+                memmove(selected + i, selected + i + 1u, (instances - i - 1u) * sizeof(selected[0]));
+                --instances;
+                length -= 8u;
+                effect_rng = hit.random;
+                accumulated = hit.accumulated;
+                dx = UINT16_MAX;
+                --i;
+                continue;
+            }
+            /* A surviving zero-health instance needs a distinct live state. */
+            if (result == CAPTIVE_GROUP_HIT && !hit.health)
                 return false;
             if (result == CAPTIVE_GROUP_HIT) {
                 instance[0] = hit.state;
@@ -718,7 +756,7 @@ static bool placement_group_apply(const uint8_t *module, size_t size,
 
 /* 8933 -> 29F3. Validate the whole chain before applying a group effect. */
 static bool placement_group_lookup(const uint8_t *module, size_t size,
-    const CaptivePlacementPassages *p, uint16_t position, uint8_t selector,
+    CaptivePlacementPassages *p, uint16_t position, uint8_t selector,
     size_t *header) {
     const size_t data = 0x0e3fu * 16u, pointers = data + 0x9c90u;
     if (!module || size < pointers + 32u || !p || !p->groups ||
@@ -750,7 +788,7 @@ static bool placement_group_lookup(const uint8_t *module, size_t size,
  * Its 8933 call can be skipped only when both the party selector and
  * the group lookup are known to have no effect. */
 static bool placement_passage_neighbour_clear(const uint8_t *module, size_t size,
-    const CaptivePlacementParty *party, const CaptivePlacementPassages *passages,
+    const CaptivePlacementParty *party, CaptivePlacementPassages *passages,
     uint8_t x, uint8_t y, size_t *header) {
     const size_t table = 0x0e3fu * 16u + 0x9c7cu;
     if (!module || size <= table + 8u || !party || party->position == UINT16_MAX)
@@ -773,7 +811,7 @@ static bool placement_passage_neighbour_clear(const uint8_t *module, size_t size
  * the expiring slot is retired at 4E4F. */
 static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t offset,
     const uint8_t *module, size_t size, uint8_t map[2048],
-    const CaptivePlacementParty *party, const CaptivePlacementPassages *passages) {
+    const CaptivePlacementParty *party, CaptivePlacementPassages *passages) {
     const size_t data = 0x0e3fu * 16u;
     if (!module || size <= data + 0x9c79u || !party || party->position == UINT16_MAX ||
         !passages || !passages->records) return false;
@@ -791,13 +829,26 @@ static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t
     uint16_t selector_rng = passages->selector_random ? *passages->selector_random : 0u;
     uint16_t effect_rng = passages->effect_random ? *passages->effect_random : 0u;
     CaptiveGroupFeedback feedback = passages->feedback ? *passages->feedback : (CaptiveGroupFeedback){0};
+    CaptiveDungeonSchedule schedule;
+    CaptiveDeathRewards rewards;
     CaptivePlacementPassages staged = *passages;
-    staged.groups = groups;
+    if (passages->schedule) {
+        schedule = *passages->schedule;
+        if (passages->groups != passages->schedule->records ||
+            passages->groups_size != schedule.size) return false;
+        staged.schedule = &schedule;
+        staged.groups = schedule.records;
+    } else staged.groups = groups;
+    if (passages->death_rewards) {
+        rewards = *passages->death_rewards;
+        staged.death_rewards = &rewards;
+    }
+    staged.placement_slots = slots;
     staged.dispatch_state = passages->dispatch_state ? &dispatch : NULL;
     staged.selector_random = passages->selector_random ? &selector_rng : NULL;
     staged.effect_random = passages->effect_random ? &effect_rng : NULL;
     staged.feedback = passages->feedback ? &feedback : NULL;
-    const CaptivePlacementPassages *destination = passages;
+    CaptivePlacementPassages *destination = passages;
     passages = &staged;
     uint16_t position = (uint16_t)(((unsigned)record[1] << 8u) | record[0]);
     /* At the source, 98E8 has no neighbour call. The 6EFF writer still
@@ -834,7 +885,11 @@ static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t
     }
     record[6] = 0u;
     record[0] = record[1] = 0xc0u;
-    memcpy(destination->groups, groups, destination->groups_size);
+    if (destination->schedule) {
+        *destination->schedule = schedule;
+        destination->groups_size = schedule.size;
+    } else memcpy(destination->groups, groups, destination->groups_size);
+    if (destination->death_rewards) *destination->death_rewards = rewards;
     if (destination->dispatch_state) *destination->dispatch_state = dispatch;
     if (destination->selector_random) *destination->selector_random = selector_rng;
     if (destination->effect_random) *destination->effect_random = effect_rng;
@@ -847,7 +902,7 @@ static bool placement_expiring_passage(CaptiveCappoPlacementSlots *slots, size_t
  * the ring and passage bank until the neighbour/group effects are resolved. */
 static bool placement_pending_passage(CaptiveCappoPlacementSlots *slots, size_t offset,
     const uint8_t *module, size_t size, uint8_t map[2048],
-    const CaptivePlacementParty *party, const CaptivePlacementPassages *passages) {
+    const CaptivePlacementParty *party, CaptivePlacementPassages *passages) {
     const size_t scratch = 0x0e3fu * 16u + 0xa15eu;
     const uint8_t *record = slots->slots + offset;
     if (!module || size < scratch + 4u || !passages || !passages->records ||
@@ -874,6 +929,7 @@ static bool placement_pending_passage(CaptiveCappoPlacementSlots *slots, size_t 
     entry[6] = remaining;
     *slots = staged;
     memcpy(passages->records, bank, sizeof(bank));
+    passages->groups_size = context.groups_size;
     return true;
 }
 
@@ -896,6 +952,8 @@ bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlot
     uint16_t staged_selector = 0u, staged_effect = 0u;
     uint16_t *destination_selector = NULL, *destination_effect = NULL;
     CaptiveGroupFeedback staged_feedback = {0}, *destination_feedback = NULL;
+    CaptiveDungeonSchedule staged_schedule, *destination_schedule = NULL;
+    CaptiveDeathRewards staged_rewards = {0}, *destination_rewards = NULL;
     CaptivePassageRecord *destination_passages = passages ? passages->records : NULL;
     if (passages && passages->records) {
         memcpy(staged_passages, passages->records, sizeof(staged_passages));
@@ -910,13 +968,28 @@ bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlot
         destination_feedback = passages->feedback;
         if (destination_feedback) staged_feedback = *destination_feedback;
         passage_context.feedback = destination_feedback ? &staged_feedback : NULL;
+        passage_context.placement_slots = &staged;
+        destination_schedule = passages->schedule;
+        destination_rewards = passages->death_rewards;
+        if (destination_rewards) {
+            staged_rewards = *destination_rewards;
+            passage_context.death_rewards = &staged_rewards;
+        }
         if (passages->groups && passages->dispatch_state &&
             passages->groups_size <= sizeof(staged_groups)) {
             destination_groups = passages->groups;
             destination_dispatch = passages->dispatch_state;
-            memcpy(staged_groups, destination_groups, passages->groups_size);
             staged_dispatch = *destination_dispatch;
-            passage_context.groups = staged_groups;
+            if (destination_schedule) {
+                if (destination_groups != destination_schedule->records ||
+                    passages->groups_size != destination_schedule->size) return false;
+                staged_schedule = *destination_schedule;
+                passage_context.schedule = &staged_schedule;
+                passage_context.groups = staged_schedule.records;
+            } else {
+                memcpy(staged_groups, destination_groups, passages->groups_size);
+                passage_context.groups = staged_groups;
+            }
             passage_context.dispatch_state = &staged_dispatch;
         } else {
             passage_context.dispatch_state = NULL;
@@ -927,11 +1000,12 @@ bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlot
     if (records) staged_records = *records;
     uint8_t staged_map[2048];
     memcpy(staged_map, map, sizeof(staged_map));
+    CaptivePlacementPassages *staged_context = destination_passages ? &passage_context : NULL;
     for (size_t offset = 0u; offset < sizeof(staged.slots); offset += 8u) {
         if (placement_pending_passage(&staged, offset, module, module_size,
-                                      staged_map, party, passages)) continue;
+                                      staged_map, party, staged_context)) continue;
         if (placement_expiring_passage(&staged, offset, module, module_size,
-                                       staged_map, party, passages)) continue;
+                                       staged_map, party, staged_context)) continue;
         if (placement_pending_redraw(&staged, offset, module, module_size,
                                      staged_map, dungeon_mode,
                                      records ? &staged_records : NULL))
@@ -977,9 +1051,11 @@ bool captive_cappo_placement_expire_pass_with_passages(CaptiveCappoPlacementSlot
     *slots = staged;
     if (destination_passages) memcpy(destination_passages, staged_passages, sizeof(staged_passages));
     if (destination_groups) {
-        memcpy(destination_groups, staged_groups, passage_context.groups_size);
+        if (destination_schedule) *destination_schedule = staged_schedule;
+        else memcpy(destination_groups, staged_groups, passage_context.groups_size);
         *destination_dispatch = staged_dispatch;
     }
+    if (destination_rewards) *destination_rewards = staged_rewards;
     if (destination_selector) *destination_selector = staged_selector;
     if (destination_effect) *destination_effect = staged_effect;
     if (destination_feedback) *destination_feedback = staged_feedback;

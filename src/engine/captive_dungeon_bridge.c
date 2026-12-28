@@ -1,4 +1,5 @@
 #include "captive_dungeon_bridge.h"
+#include "captive_actor.h"
 #include "captive_dos_map_load.h"
 #include "captive_direction.h"
 #include "captive_iris.h"
@@ -395,6 +396,14 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
     CaptiveStepRecords staged_records = gs->captive_step_records;
     CreatureList staged;
     if (actors) staged = *actors;
+    CaptiveDeathRewards rewards = {.kills = gs->captive_runtime.schedule.death_count,
+                                   .return_result = gs->captive_runtime.return_result};
+    for (unsigned i = 0u; i < 4u; ++i) {
+        const Droid *d = &gs->droids[i];
+        bool active = d->hp_max > 0 ? d->hp > 0 : d->chip_installed;
+        rewards.party[i] = (CaptiveDeathPartySlot){d->xp, active ? 0u : 2u,
+                                                   d->character_values[2]};
+    }
     if (!gs->captive_runtime.schedule.scanning) {
         size_t offset;
         CaptivePlacementDeferredReason reason;
@@ -418,7 +427,9 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
             &gs->captive_runtime.dispatch_state,
             &gs->captive_runtime.selector_random,
             &gs->captive_runtime.effect_random,
-            &gs->captive_runtime.group_feedback
+            &gs->captive_runtime.group_feedback,
+            &gs->captive_runtime.schedule, &rewards, NULL,
+            captive_dungeon_schedule_remove_instance
         };
         if (!captive_cappo_placement_expire_pass_with_passages(&gs->captive_runtime.slots,
                 gs->captive_runtime.placement_gate, &offset, module, module_size,
@@ -440,6 +451,13 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
             gs->captive_runtime = original;
             return CAPTIVE_BRIDGE_INVALID;
         }
+        if (actors && original.schedule.size != gs->captive_runtime.schedule.size &&
+            !combat_rebind_captive_actors(&staged, &original.schedule,
+                                          &gs->captive_runtime.schedule)) {
+            gs->captive_runtime = original;
+            return CAPTIVE_BRIDGE_INVALID;
+        }
+        gs->captive_runtime.return_result = rewards.return_result;
         /* Placement damage changes the schedule before the group scan.
          * Reflect it in already materialized actors without healing them. */
         if (actors) for (int i = 0; i < staged.num_creatures && i < MAX_CREATURES; ++i) {
@@ -563,6 +581,7 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
             cell->flags = (uint8_t)((cell->flags & 0x7Fu) | (live & 0x80u));
         }
     if (actors) *actors = staged;
+    for (unsigned i = 0u; i < 4u; ++i) gs->droids[i].xp = rewards.party[i].xp;
     gs->captive_step_records = staged_records;
     return result;
 }

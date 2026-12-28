@@ -295,7 +295,8 @@ bool captive_dungeon_schedule_capture_work(CaptiveDungeonSchedule *s,
     return true;
 }
 
-enum { SNAPSHOT_HEADER = 16, SNAPSHOT_VERSION = 1, SNAPSHOT_COMPACTED = 2 };
+enum { SNAPSHOT_HEADER = 16, SNAPSHOT_VERSION = 1, SNAPSHOT_COMPACTED = 2,
+       SNAPSHOT_COUNTER = 3 };
 
 static void put_word(uint8_t *p, unsigned value) {
     p[0] = (uint8_t)value;
@@ -306,10 +307,11 @@ size_t captive_dungeon_schedule_encode(const CaptiveDungeonSchedule *s,
     uint8_t *output, size_t capacity) {
     if (!valid_chain(s) || !output) return 0u;
     size_t blocks = (s->size - 4u) / 8u;
-    size_t extra = s->compacted ? blocks * 2u : 0u;
+    bool extended = s->compacted || s->death_count != 0u;
+    size_t extra = s->compacted ? blocks * 2u + 4u : extended ? 4u : 0u;
     if (capacity < SNAPSHOT_HEADER + s->size + extra)
         return 0u;
-    output[0] = s->compacted ? SNAPSHOT_COMPACTED : SNAPSHOT_VERSION;
+    output[0] = s->compacted ? SNAPSHOT_COMPACTED : extended ? SNAPSHOT_COUNTER : SNAPSHOT_VERSION;
     output[1] = s->scanning ? 1u : 0u;
     put_word(output + 2u, (unsigned)s->size);
     put_word(output + 4u, (unsigned)s->cursor);
@@ -319,16 +321,21 @@ size_t captive_dungeon_schedule_encode(const CaptiveDungeonSchedule *s,
     put_word(output + 12u, s->clock.active_word);
     put_word(output + 14u, s->clock.mode_word);
     memcpy(output + SNAPSHOT_HEADER, s->records, s->size);
-    if (s->compacted)
-        for (size_t i = 0u; i < blocks; ++i)
+    if (extended) {
+        if (s->compacted) for (size_t i = 0u; i < blocks; ++i)
             put_word(output + SNAPSHOT_HEADER + s->size + 2u * i, s->origin_blocks[i]);
+        size_t at = SNAPSHOT_HEADER + s->size + (s->compacted ? blocks * 2u : 0u);
+        put_word(output + at, (uint16_t)s->death_count);
+        put_word(output + at + 2u, (uint16_t)(s->death_count >> 16u));
+    }
     return SNAPSHOT_HEADER + s->size + extra;
 }
 
 bool captive_dungeon_schedule_decode(CaptiveDungeonSchedule *s,
     const uint8_t *input, size_t size, const CaptiveGmWork *generated) {
     if (!s || !input || size < SNAPSHOT_HEADER ||
-        (input[0] != SNAPSHOT_VERSION && input[0] != SNAPSHOT_COMPACTED) ||
+        (input[0] != SNAPSHOT_VERSION && input[0] != SNAPSHOT_COMPACTED &&
+         input[0] != SNAPSHOT_COUNTER) ||
         input[1] > 1u) return false;
     CaptiveDungeonSchedule candidate;
     CaptiveSpawnClock clock = {
@@ -340,8 +347,9 @@ bool captive_dungeon_schedule_decode(CaptiveDungeonSchedule *s,
     size_t cursor = word_at(input + 4u);
     if (input[0] == SNAPSHOT_COMPACTED) {
         size_t used = word_at(input + 2u);
-        if (used < 4u || used > candidate.size || (used - 4u) % 8u ||
-            size != SNAPSHOT_HEADER + used + ((used - 4u) / 8u) * 2u) return false;
+        if (used < 4u || used > candidate.size || (used - 4u) % 8u) return false;
+        size_t base_size = SNAPSHOT_HEADER + used + ((used - 4u) / 8u) * 2u;
+        if (size != base_size && size != base_size + 4u) return false;
         CaptiveDungeonSchedule original = candidate;
         bool headers[CAPTIVE_DUNGEON_RECORD_CAPACITY / 8u] = {false};
         for (size_t at = 0u; at + 4u < original.size;) {
@@ -352,6 +360,9 @@ bool captive_dungeon_schedule_decode(CaptiveDungeonSchedule *s,
         candidate.cursor = cursor;
         candidate.scanning = input[1] != 0u;
         candidate.compacted = true;
+        if (size == base_size + 4u)
+            candidate.death_count = (uint32_t)word_at(input + base_size) |
+                ((uint32_t)word_at(input + base_size + 2u) << 16u);
         memcpy(candidate.records, input + SNAPSHOT_HEADER, used);
         if (!valid_chain(&candidate)) return false;
         memset(candidate.initial_selectors, 0, sizeof(candidate.initial_selectors));
@@ -381,7 +392,13 @@ bool captive_dungeon_schedule_decode(CaptiveDungeonSchedule *s,
         return true;
     }
     if (word_at(input + 2u) != candidate.size ||
-        size != SNAPSHOT_HEADER + candidate.size) return false;
+        size != SNAPSHOT_HEADER + candidate.size + (input[0] == SNAPSHOT_COUNTER ? 4u : 0u))
+        return false;
+    if (input[0] == SNAPSHOT_COUNTER) {
+        size_t at = SNAPSHOT_HEADER + candidate.size;
+        candidate.death_count = (uint32_t)word_at(input + at) |
+            ((uint32_t)word_at(input + at + 2u) << 16u);
+    }
     /* Compare against the generated layout before accepting mutable bytes. */
     for (size_t at = 0u; at + 4u < candidate.size;) {
         unsigned length = word_at(candidate.records + at + 2u);

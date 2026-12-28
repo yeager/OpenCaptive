@@ -244,6 +244,13 @@ typedef struct {
     uint16_t *selector_random; /* Live 8D8B. */
     uint16_t *effect_random;   /* Live 5E91. */
     CaptiveGroupFeedback *feedback; /* Live 8DAD/8DAF and 8D8D. */
+    /* Optional live schedule and reward state for placement-triggered deaths.
+     * The pass stages both and commits them only when all effects succeed. */
+    struct CaptiveDungeonSchedule *schedule;
+    CaptiveDeathRewards *death_rewards;
+    CaptiveCappoPlacementSlots *placement_slots; /* Set by the staged pass. */
+    bool (*remove_instance)(struct CaptiveDungeonSchedule *, uint16_t, uint16_t,
+                            uint16_t, CaptiveGroupRemoval *);
 } CaptivePlacementPassages;
 /* As above, with the live passage table and 9887 inputs. Passage changes
  * commit with the rest of the pass, or all changes are discarded. */

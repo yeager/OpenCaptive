@@ -4076,3 +4076,19 @@ existing retirement path remains available.
 
 The CAPPO placement-damage death branch still requires its redraw,
 placement and reward effects to be applied together.
+
+### Placement-induced group deaths
+
+The live placement pass now applies the 8E21 reward and placement continuation
+when a group retains at least two members after removal and the continuation
+does not require a redraw. It compacts the schedule, rebinds materialized
+actors by their original block identity, and persists the wrapping kill count
+and party XP. Unsupported continuations still leave the pass uncommitted.
+The last-member and two-member redraw paths, surviving zero-health instances,
+and special damage modes remain open.
+
+`tools/verify_captive_group_death.py LOCAL_CAPPO_EXE_OR_ZIP
+BUILD_DIR/captive_runtime_handoff_fingerprint` compares 512 placement cases
+with local CAPPO execution, including 231 deaths. The comparison covers group
+bytes, rewards and the placement record. Native tests also exercise actor
+rebinding and the schedule counter's save round trip.

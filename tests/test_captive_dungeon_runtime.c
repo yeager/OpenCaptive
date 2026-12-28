@@ -119,6 +119,48 @@ static void test_actor_motion_sync(void) {
     assert(!captive_dungeon_sync_actor_motion(&actors, from, to, 100u, CREATURE_ALIEN1));
 }
 
+static void test_placement_group_death(void) {
+    const size_t data = 0xe3fu * 16u;
+    uint8_t *module = calloc(0x20000u, 1u);
+    assert(module);
+    module[data + 0x9c79u] = 4u;
+    module[data + 0x9c98u] = 0u;
+    module[data + 0x9c99u] = 0xa0u;
+    module[data + 0xa001u] = 1u;
+    module[data + 0xa163u] = 0x71u;
+    CaptiveDungeonSchedule schedule = {.valid = true, .size = 36u};
+    memcpy(schedule.records, (uint8_t[]){20,12,32,0,0,2,0,0,
+        6,1,1,0,0,5,0,0, 6,2,0xf4,1,0,5,0,0, 6,2,0xf4,1,0,5,0,0,
+        0x82,0x88,0x81,0x88}, 36u);
+    for (unsigned i = 0u; i < 4u; ++i) schedule.origin_blocks[i] = (uint16_t)i;
+    for (unsigned i = 0u; i < 3u; ++i) {
+        schedule.initial_selectors[i] = 0x81u;
+        schedule.initial_health[i] = i ? 500u : 1u;
+    }
+    CaptiveCappoPlacementSlots slots;
+    assert(captive_cappo_placement_reset(&slots, 0u));
+    memcpy(slots.slots, (uint8_t[]){20,12,0x30,0,0,0,1,0}, 8u);
+    uint8_t map[2048] = {0}, dispatch = 0u;
+    map[12u*64u+20u] = 0x22u;
+    CaptivePassageRecord bank[4];
+    captive_landing_passages_reset(bank);
+    CaptiveGroupFeedback feedback = {0};
+    CaptiveDeathRewards rewards = {.party = {{10,0,2}, {20,2,4}, {30,0,1}, {40,2,1}}};
+    uint16_t selector = 0u, effect = 50508u;
+    CaptivePlacementParty party = {0x0c14u, 0u, {0,1,2,3}, 15u};
+    CaptivePlacementPassages passages = {bank, 0u, 255u, schedule.records, schedule.size,
+        &dispatch, &selector, &effect, &feedback, &schedule, &rewards, NULL,
+        captive_dungeon_schedule_remove_instance};
+    assert(captive_cappo_placement_expire_pass_with_passages(&slots, 0u, NULL, module,
+        0x20000u, map, sizeof(map), 3u, NULL, NULL, NULL, &party, &passages));
+    assert(schedule.size == 28u && schedule.compacted && schedule.death_count == 1u);
+    assert(schedule.records[2] == 24u && schedule.origin_blocks[1] == 2u);
+    assert(rewards.kills == 1u && rewards.party[0].xp == 202u &&
+           rewards.party[1].xp == 20u && rewards.party[2].xp == 126u);
+    assert(feedback.count == 1u && dispatch == 0x80u);
+    free(module);
+}
+
 static void test_compacted_actor_bindings(void) {
     CaptiveGmWork *work = malloc(sizeof(*work));
     assert(work);
@@ -146,23 +188,32 @@ static void test_compacted_actor_bindings(void) {
     actors.creatures[1].type = (CreatureType)species;
     actors.creatures[2] = (Creature){.active = true, .type = (CreatureType)next_species,
         .captive_group_offset = next};
+    CaptiveDungeonSchedule before = schedule;
+    CreatureList rebound = actors;
     assert(!combat_remove_captive_instance(&actors, &schedule, offset, 0u, pos ^ 1u));
     assert(combat_remove_captive_instance(&actors, &schedule, offset, 0u, pos));
     assert(!actors.creatures[0].active && !actors.creatures[0].captive_group_offset);
     assert(actors.creatures[1].captive_group_offset == offset &&
            actors.creatures[1].captive_group_instance == 0u);
     assert(actors.creatures[2].captive_group_offset == next - 8u);
+    assert(combat_rebind_captive_actors(&rebound, &before, &schedule));
+    assert(!rebound.creatures[0].active && !rebound.creatures[0].captive_group_offset);
+    assert(rebound.creatures[1].captive_group_offset == offset &&
+           rebound.creatures[1].captive_group_instance == 0u &&
+           rebound.creatures[2].captive_group_offset == next - 8u);
+    schedule.death_count = 0x12345678u;
     uint8_t encoded[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
     size_t bytes = captive_dungeon_schedule_encode(&schedule, encoded, sizeof(encoded));
     assert(bytes && encoded[0] == 2u);
     assert(captive_dungeon_schedule_decode(&restored, encoded, bytes, work));
+    assert(restored.death_count == 0x12345678u);
     assert(restored.size == schedule.size &&
            !memcmp(restored.records, schedule.records, schedule.size));
     assert(!memcmp(restored.initial_selectors, schedule.initial_selectors,
                    (schedule.size - 4u) / 8u - 1u));
     assert(!memcmp(restored.initial_health, schedule.initial_health,
                    ((schedule.size - 4u) / 8u - 1u) * sizeof(uint16_t)));
-    encoded[bytes - 1u] = 0xffu;
+    encoded[bytes - 5u] = 0xffu;
     assert(!captive_dungeon_schedule_decode(&restored, encoded, bytes, work));
     for (unsigned i = 1u; i < groups[chosen].instance_count; ++i)
         assert(combat_remove_captive_instance(&actors, &schedule, offset, 0u, pos));
@@ -1056,6 +1107,7 @@ int main(void) {
     test_return_map_bridge();
     test_actor_motion_sync();
     test_compacted_actor_bindings();
+    test_placement_group_death();
     test_materialize_missing_group();
     test_group_motion_sync();
     test_game_state_bridge();

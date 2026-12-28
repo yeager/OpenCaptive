@@ -9,6 +9,8 @@
 /* Compact the schedule and relocate every bound actor in one transaction. */
 bool combat_remove_captive_instance(CreatureList *actors, CaptiveDungeonSchedule *schedule,
     uint16_t offset, uint16_t instance, uint16_t position);
+bool combat_rebind_captive_actors(CreatureList *actors, const CaptiveDungeonSchedule *before,
+    const CaptiveDungeonSchedule *after);
 
 static inline void init_captive_actor(Creature *creature, uint8_t species, uint16_t hp,
     int x, int y, int level, uint16_t offset, uint16_t instance) {

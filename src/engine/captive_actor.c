@@ -1,6 +1,54 @@
 #include "captive_actor.h"
 #include <limits.h>
 
+bool combat_rebind_captive_actors(CreatureList *actors, const CaptiveDungeonSchedule *before,
+    const CaptiveDungeonSchedule *after) {
+    if (!actors || !before || !after || !before->valid || !after->valid ||
+        actors->num_creatures < 0 || actors->num_creatures > MAX_CREATURES) return false;
+    CreatureList staged = *actors;
+    for (int i = 0; i < staged.num_creatures; ++i) {
+        Creature *actor = &staged.creatures[i];
+        if (!actor->captive_group_offset) continue;
+        uint8_t species;
+        if (!captive_dungeon_schedule_instance_species(before, actor->captive_group_offset,
+                actor->captive_group_instance, &species) || species != (unsigned)actor->type)
+            return false;
+        size_t block = ((size_t)actor->captive_group_offset - CAPTIVE_DUNGEON_RECORD_START) / 8u
+                     + 1u + actor->captive_group_instance;
+        if (block >= (before->size - 4u) / 8u) return false;
+        uint16_t origin = before->origin_blocks[block];
+        size_t found = SIZE_MAX;
+        for (size_t j = 0u; j < (after->size - 4u) / 8u; ++j)
+            if (after->origin_blocks[j] == origin) { found = j; break; }
+        if (found == SIZE_MAX) {
+            actor->active = false;
+            actor->hp = actor->respawn_timer = 0;
+            actor->captive_group_offset = actor->captive_group_instance = 0u;
+            continue;
+        }
+        bool resolved = false;
+        for (size_t at = 0u; at + 4u < after->size;) {
+            unsigned length = after->records[at + 2u] | ((unsigned)after->records[at + 3u] << 8u);
+            if (length & 0x8000u) break;
+            size_t first = at / 8u + 1u, end = (at + length) / 8u;
+            if (found >= first && found < end) {
+                uint16_t offset = (uint16_t)(CAPTIVE_DUNGEON_RECORD_START + at);
+                uint16_t instance = (uint16_t)(found - first);
+                if (!captive_dungeon_schedule_instance_species(after, offset, instance, &species) ||
+                    species != (unsigned)actor->type) return false;
+                actor->captive_group_offset = offset;
+                actor->captive_group_instance = instance;
+                resolved = true;
+                break;
+            }
+            at += length;
+        }
+        if (!resolved) return false;
+    }
+    *actors = staged;
+    return true;
+}
+
 bool combat_remove_captive_instance(CreatureList *actors, CaptiveDungeonSchedule *schedule,
     uint16_t offset, uint16_t instance, uint16_t position) {
     if (!actors || !schedule || actors->num_creatures < 0 ||

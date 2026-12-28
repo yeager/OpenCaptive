@@ -53,6 +53,8 @@ bool captive_dungeon_runtime_cold_start(CaptiveDungeonRuntime *r,
     r->special_counter = module_word(module, 0x92f4u);
     r->combat_random = module_word(module, 0x92f8u);
     r->effect_random = module_word(module, 0x5e91u);
+    r->schedule.death_count = (uint32_t)module_word(module, 0x9316u) |
+        ((uint32_t)module_word(module, 0x9318u) << 16u);
     r->group_feedback.head = module_word(module, 0x8dadu);
     r->group_feedback.count = module_word(module, 0x8dafu);
     if (r->group_feedback.count > 8u) return false;
@@ -82,6 +84,7 @@ bool captive_dungeon_runtime_enter_level(CaptiveDungeonRuntime *r,
     next.special_counter = r->special_counter;
     next.combat_random = r->combat_random;
     next.effect_random = r->effect_random;
+    next.schedule.death_count = r->schedule.death_count;
     next.group_feedback = r->group_feedback;
     next.return_context = r->return_context;
     next.return_result = r->return_result;
