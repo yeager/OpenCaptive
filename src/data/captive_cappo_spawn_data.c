@@ -3,6 +3,27 @@
 
 #include <string.h>
 
+CaptiveGroupHitResult captive_cappo_group_hit(CaptiveGroupHitState *s,
+    uint8_t resistance, uint16_t strength) {
+    if (!s) return CAPTIVE_GROUP_INVALID;
+    /* CS:8DA1 advances 5E91 even when the subsequent comparison misses. */
+    s->random = (uint16_t)((uint32_t)s->random * 0x5e5u + 0x29u);
+    uint16_t rolled = (uint16_t)((uint32_t)s->random * strength >> 16u);
+    if (rolled <= (strength >> 3u))
+        return CAPTIVE_GROUP_MISS;
+    if (s->state == 6u || s->state == 8u) ++s->state;
+    /* 8DF2..8E07 subtracts the unsigned resistance product shifted by
+     * eight, including the borrow into the high word. */
+    uint32_t damage = (uint32_t)rolled - (((uint32_t)resistance * rolled) >> 8u);
+    s->accumulated += damage;
+    uint16_t low = (uint16_t)damage, high = (uint16_t)(damage >> 16u);
+    uint16_t result = (uint16_t)(s->health - low);
+    uint16_t result_high = (uint16_t)(0u - high - (s->health < low ? 1u : 0u));
+    if (result_high & 0x8000u) return CAPTIVE_GROUP_DEATH;
+    s->health = result;
+    return CAPTIVE_GROUP_HIT;
+}
+
 bool captive_cappo_party_selection(const uint8_t *module, size_t size,
     uint16_t direction, const uint8_t slot_order[4], uint8_t selector,
     uint8_t inactive_mask, uint8_t slots[4], uint8_t *match_mask) {
@@ -550,6 +571,7 @@ static bool placement_group_no_hit(const uint8_t *module, size_t size,
             module[data + 0x9c76u] || module[data + 0x9c77u] ||
             module[data + 0x9c8au] || module[data + 0x9c8bu]) return false;
         uint16_t selector_rng = *p->selector_random, effect_rng = *p->effect_random;
+        uint32_t accumulated = 0u;
         unsigned depth = p->depth > 15u ? 15u : p->depth;
         unsigned strength = ((depth * 16u + 14u) * (0x81u | p->random_high)) / matches;
         strength |= 1u;
@@ -563,9 +585,18 @@ static bool placement_group_no_hit(const uint8_t *module, size_t size,
             if (!selected[i]) continue;
             dx = (uint16_t)((dx & 0xff00u) | ((dx + 1u) & 255u));
             if (dx & 0x80u) continue;
-            effect_rng = (uint16_t)((uint32_t)effect_rng * 0x5e5u + 0x29u);
-            if (((uint32_t)effect_rng * strength >> 16u) > (strength >> 3u))
-                return false;
+            const uint8_t *instance = p->groups + header + 8u + 8u * i;
+            CaptiveGroupHitState hit = {
+                .state = instance[0],
+                .health = (uint16_t)(instance[2] | ((unsigned)instance[3] << 8u)),
+                .random = effect_rng, .accumulated = accumulated
+            };
+            /* A hit still requires the feedback queue or death continuation.
+             * Keep the whole placement pass atomic until those are handled. */
+            if (captive_cappo_group_hit(&hit, instance[4], (uint16_t)strength) !=
+                CAPTIVE_GROUP_MISS) return false;
+            effect_rng = hit.random;
+            accumulated = hit.accumulated;
             dx = (uint16_t)(strength >> 3u);
         }
         *p->selector_random = selector_rng;

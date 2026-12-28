@@ -3,8 +3,23 @@
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--group-hit") == 0) {
+        unsigned state, health, random, accumulated, resistance, strength;
+        while (scanf("%u %u %u %u %u %u", &state, &health, &random,
+                     &accumulated, &resistance, &strength) == 6) {
+            if (state > 255u || health > 65535u || random > 65535u ||
+                resistance > 255u || strength > 65535u) return 2;
+            CaptiveGroupHitState hit = {(uint8_t)state, (uint16_t)health,
+                (uint16_t)random, (uint32_t)accumulated};
+            int result = captive_cappo_group_hit(&hit, (uint8_t)resistance, (uint16_t)strength);
+            printf("%d %u %u %u %u\n", result, (unsigned)hit.state,
+                (unsigned)hit.health, (unsigned)hit.random, (unsigned)hit.accumulated);
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
     if (argc != 4 && argc != 5) return 2;
     unsigned long values[4] = {0};
     for (unsigned i = 0u; i < (unsigned)(argc - 1); ++i) {

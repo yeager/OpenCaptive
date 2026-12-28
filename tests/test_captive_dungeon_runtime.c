@@ -959,7 +959,25 @@ static void test_live_passage_command(void) {
     free(gs);
 }
 
+static void test_group_hit_arithmetic(void) {
+    assert(captive_cappo_group_hit(NULL, 0u, 0u) == CAPTIVE_GROUP_INVALID);
+    CaptiveGroupHitState hit = {0u, 25310u, 50508u, 2772964837u};
+    assert(captive_cappo_group_hit(&hit, 239u, 8175u) == CAPTIVE_GROUP_HIT);
+    assert(hit.state == 0u && hit.health == 24781u && hit.random == 63781u &&
+           hit.accumulated == 2772965366u);
+    hit = (CaptiveGroupHitState){6u, 0u, 50508u, 0u};
+    assert(captive_cappo_group_hit(&hit, 0u, 8175u) == CAPTIVE_GROUP_DEATH);
+    assert(hit.state == 7u && hit.health == 0u && hit.accumulated == 7956u);
+    hit = (CaptiveGroupHitState){8u, 65535u, 50508u, 0u};
+    assert(captive_cappo_group_hit(&hit, 255u, 8175u) == CAPTIVE_GROUP_HIT);
+    assert(hit.state == 9u && hit.health == 65503u && hit.accumulated == 32u);
+    hit = (CaptiveGroupHitState){6u, 100u, 0u, 123u};
+    assert(captive_cappo_group_hit(&hit, 0u, 0u) == CAPTIVE_GROUP_MISS);
+    assert(hit.state == 6u && hit.health == 100u && hit.accumulated == 123u && hit.random == 41u);
+}
+
 int main(void) {
+    test_group_hit_arithmetic();
     test_live_passage_command();
     test_reset_continuation();
     test_legacy_instance_resolution();

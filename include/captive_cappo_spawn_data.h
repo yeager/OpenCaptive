@@ -10,6 +10,19 @@
 #define CAPTIVE_CAPPO_SPAWN_CANDIDATES 64u
 #define CAPTIVE_CAPPO_SPAWN_ROWS 3u
 
+/* Ordinary 8D92 hit calculation. Special-mode and 8E21 death continuations
+ * remain the caller's responsibility. The accumulator is the 8DB3:8DB5 word pair. */
+typedef enum {
+    CAPTIVE_GROUP_INVALID = -1, CAPTIVE_GROUP_MISS, CAPTIVE_GROUP_HIT, CAPTIVE_GROUP_DEATH
+} CaptiveGroupHitResult;
+typedef struct {
+    uint8_t state;
+    uint16_t health, random;
+    uint32_t accumulated;
+} CaptiveGroupHitState;
+CaptiveGroupHitResult captive_cappo_group_hit(CaptiveGroupHitState *state,
+    uint8_t resistance, uint16_t strength);
+
 /* Resolve the slot permutation from CS:5626 and the matching party records
  * from CS:93D9. slot_order is the four-byte DS:8DBD permutation. The mask
  * indexes the four runtime records in their iteration order. Inactive bits

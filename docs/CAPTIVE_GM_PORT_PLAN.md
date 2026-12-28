@@ -4020,3 +4020,14 @@ Loading an older save also reconciles a damaged actor with its unchanged
 schedule. Death continues through the separate retirement path. Tests cover
 damage, invalid bindings, rematerialization and save/load reconciliation.
 This does not yet implement the remaining CAPPO hit feedback and death effects.
+
+### Ordinary group hit arithmetic
+
+The ordinary 8D92 calculation now resolves the random roll, resistance,
+instance state change, health subtraction and 32-bit feedback accumulator.
+The placement pass uses it to classify misses and still defers hits until
+the feedback queue and 8E21 death continuation are integrated. Special-mode
+hits remain deferred. The calculation is checked against 1,072 local CAPPO
+executions with `tools/verify_captive_group_hit.py LOCAL_CAPPO_EXE_OR_ZIP
+BUILD_DIR/captive_runtime_handoff_fingerprint`. The verifier stops at the
+death continuation before external effects are applied.
