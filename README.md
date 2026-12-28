@@ -511,6 +511,11 @@ comparison with the original runtime.
 Connected droids can fire and receive XP before the native health fields
 are mapped. Incoming damage still requires initialized health, so normal
 first-base combat cannot yet reproduce droid damage or defeat.
+The packed slot-condition update at CAPPO 8B93 is now independently
+verified against local DOS execution with
+`python3 tools/verify_captive_damage_slot.py /path/to/Captive_DOS_EN.zip`.
+This verifies the update before slot recalculation. Native slot selection,
+initialization, recalculation and defeat handling remain to be integrated.
 
 At first-base entry, each droid carries its DROID CHIP. Open a droid panel with F1–F4 or inventory with I,
 select the chip and then the head socket, and enter a name to commit it.
