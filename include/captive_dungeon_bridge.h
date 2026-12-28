@@ -28,6 +28,8 @@ bool game_state_captive_redraw_passage_at_party(GameState *gs, uint8_t source,
 bool game_state_captive_passage_command(GameState *gs, uint16_t canvas_x,
     uint8_t command, bool latched, CaptivePassageInputBranch *branch,
     uint8_t *raw_direction);
+/* Handle the two mouse stages of CAPPO's passage command strip. */
+bool game_state_captive_passage_click(GameState *gs, int canvas_x, int canvas_y);
 CaptiveNavigationReturnStep game_state_captive_return_map_step(GameState *gs,
     const uint8_t aux_tail[32], const uint16_t directions[12],
     const uint8_t quadrant[16], const uint16_t special[8], uint16_t *position);

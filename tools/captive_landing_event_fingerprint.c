@@ -5,6 +5,24 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--passage-select")) {
+        unsigned x, cell, active, command, position, p[4];
+        while (scanf("%u %u %u %u %u %u %u %u %u", &x, &cell, &active,
+                     &command, &position, &p[0], &p[1], &p[2], &p[3]) == 9) {
+            if (x > 65535u || cell > 255u || active > 1u || command > 255u ||
+                position > 65535u) return 2;
+            CaptivePassageRecord records[4] = {0};
+            for (unsigned i = 0; i < 4; ++i) {
+                if (p[i] > 65535u) return 2;
+                records[i].position = (uint16_t)p[i];
+            }
+            uint8_t selected = 0;
+            bool ok = captive_landing_passage_select((uint16_t)x, (uint8_t)cell,
+                active != 0, (uint8_t)command, (uint16_t)position, records, &selected);
+            printf("%u %u\n", (unsigned)ok, (unsigned)selected);
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "--passage-input")) {
         unsigned cell, x, direction, latch, command, both, equal;
         while (scanf("%u %u %u %u %u %u %u", &cell, &x, &direction, &latch,

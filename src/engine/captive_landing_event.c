@@ -87,6 +87,23 @@ void captive_landing_passages_reset(CaptivePassageRecord records[4]) {
     }
 }
 
+bool captive_landing_passage_select(uint16_t canvas_x, uint8_t cursor_cell,
+    bool input_active, uint8_t command, uint16_t position,
+    const CaptivePassageRecord records[4], uint8_t *selected_command) {
+    if (!records || !selected_command || !input_active || command ||
+        canvas_x < 0x52u || canvas_x > 0x7cu ||
+        ((cursor_cell & 0x7fu) >= 0x40u && (cursor_cell & 0x7fu) <= 0x5fu))
+        return false;
+    /* 7541 searches positions even for inactive entries. 6F94 rejects
+     * the negative result returned when no position matches. */
+    for (unsigned i = 0u; i < 4u; ++i) {
+        if (records[i].position != position) continue;
+        *selected_command = 0x1eu;
+        return true;
+    }
+    return false;
+}
+
 bool captive_landing_passage_allocate(CaptivePassageRecord records[4],
     uint16_t position, uint8_t direction, uint8_t raw_bh, uint8_t *cell) {
     if (!records || !cell) return false;

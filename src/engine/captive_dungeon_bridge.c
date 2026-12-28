@@ -158,6 +158,36 @@ bool game_state_captive_passage_command(GameState *gs, uint16_t canvas_x,
     return true;
 }
 
+bool game_state_captive_passage_click(GameState *gs, int x, int y) {
+    if (!return_map_available(gs) || gs->mode != STATE_GAME || gs->paused ||
+        gs->map_overlay || gs->captive_gm_cx != 0u || x < 0 || x > 319 ||
+        y < 0 || y > 151 || gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST)
+        return false;
+    if (y >= 0x8a) {
+        if (gs->captive_runtime.passage_command != 0x1eu) return false;
+        CaptivePassageInputBranch branch;
+        uint8_t direction = 0xfeu;
+        if (!game_state_captive_passage_command(gs, (uint16_t)x, 0x1eu, false,
+                                                 &branch, &direction)) return false;
+        gs->captive_runtime.passage_command = 0u;
+        return true;
+    }
+    if (gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return false;
+    uint16_t forward;
+    if (!captive_landing_event_forward_position((uint8_t)gs->party_x,
+            (uint8_t)gs->party_y, captive_raw_direction(gs->party_dir), &forward) ||
+        (forward & 255u) >= MAP_WIDTH || (forward >> 8u) >= MAP_HEIGHT) return false;
+    const MapCell *cell = &gs->levels[0].cells[forward >> 8u][forward & 255u];
+    uint8_t selected;
+    bool active = gs->party_x || gs->party_y || gs->party_dir != DIR_NORTH;
+    if (!captive_landing_passage_select((uint16_t)x, cell->captive_code, active,
+            gs->captive_runtime.passage_command, forward,
+            gs->captive_runtime.passages, &selected)) return false;
+    gs->captive_runtime.passage_command = selected;
+    return true;
+}
+
 bool game_state_captive_redraw_passage_at_party(GameState *gs, uint8_t source,
     uint8_t selector) {
     if (!return_map_available(gs) || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||

@@ -6067,6 +6067,12 @@ static bool captive_puzzle_interact(GameState *gs, Automap *map, PuzzleList *lev
 /* Replay the same viewport hit test as a real click in the current state. */
 static void captive_replay_apply(GameState *gs, Automap *map, PuzzleList *level_puzzles,
                                  CreatureList *actors, const ReplayInput *input) {
+    if (input->action == CAPTIVE_REPLAY_PASSAGE_SELECT ||
+        input->action == CAPTIVE_REPLAY_PASSAGE_STRIP) {
+        (void)game_state_captive_passage_click(gs, input->param,
+            input->action == CAPTIVE_REPLAY_PASSAGE_SELECT ? 0x5d : 0x8a);
+        return;
+    }
     if (input->action == CAPTIVE_REPLAY_POWER_PANEL) {
         if (input->param == 0u) (void)captive_open_power_panel(gs);
         return;
@@ -25637,7 +25643,19 @@ int main(int argc, char *argv[]) {
                         int map_x, map_y, face;
                         unsigned corner;
                         CaptiveNavigationAction touch_action = CAPTIVE_NAV_ACTION_NONE;
-                        if (gs.map_overlay && gs.captive_runtime_active &&
+                        if (!runtime_popup.open && !captive_disk_dialog.open &&
+                            window_to_canvas(&renderer, event.button.x, event.button.y,
+                                             &canvas_x, &canvas_y) &&
+                            game_state_captive_passage_click(&gs, (int)canvas_x, (int)canvas_y)) {
+                            if (gs.captive_runtime.passage_command == 0x1eu)
+                                captive_show_notice(_("Passage command selected. Click the lower command strip."),
+                                                    0xFF88CCFF);
+                            if (custom.replay_record)
+                                replay_record_input(&replay, gs.tick,
+                                    (int)canvas_y < 0x8a ? CAPTIVE_REPLAY_PASSAGE_SELECT :
+                                                          CAPTIVE_REPLAY_PASSAGE_STRIP,
+                                    (uint8_t)(int)canvas_x);
+                        } else if (gs.map_overlay && gs.captive_runtime_active &&
                             !custom.replay_record && !custom.replay_playback &&
                             window_to_canvas(&renderer, event.button.x, event.button.y,
                                              &canvas_x, &canvas_y) &&

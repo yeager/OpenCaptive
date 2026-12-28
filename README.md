@@ -190,6 +190,9 @@ While holding an item, hover over a droid tab to switch inventories, then
 release on the destination row. Probes can move to an empty row this way.
 Release on the original row to activate an item as usual. Dropping outside
 the inventory cancels the drag. Probes retain their separate holomap handoff.
+When the passage command is available, clicking its command area selects it.
+Click the lower command strip to apply the selected command. A notice confirms
+the selection, which is retained when saving and loading.
 Recordings hold up to 65,536 inputs. If further inputs are dropped, the
 program reports the limit on exit and leaves any existing replay file intact.
 The original drag interface, animated reveal, base-computer retrieval and

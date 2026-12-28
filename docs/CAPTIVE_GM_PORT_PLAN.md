@@ -3918,6 +3918,14 @@ The live-map command boundary combines that probe with the 6DCF classifier
 and 6E51 allocation. Its regression checks the latch, record position,
 direction, map bit and a rejected second allocation.
 
-The input dispatcher still needs to supply the authentic selected command
-and latch before this boundary can run during ordinary play. The bridge
-returns the other command branches to its caller for their continuations.
+The bridge returns the other command branches to its caller for their
+continuations.
+
+The 6F70–6F99 command selection now checks the forward position against
+the four stored positions and selects 1Eh only within the command area.
+`tools/verify_captive_passage_select.py` compares 5,000 synthetic cases
+against CAPPO, intercepting the call that updates the selection display.
+The native mouse path retains the selection until the lower command strip
+is clicked, then runs the live 6DCF allocation boundary. The selection is
+included in version 16 runtime snapshots. Other command branches and their
+full input latch lifetime still require integration.

@@ -38,6 +38,7 @@ typedef struct {
     uint8_t camera_preview_direction;
     uint8_t landing_record_used; /* Two consumed CAPPO 601Dh records. */
     uint8_t selected_panel; /* CAPPO 8D03, one-based, zero before selection. */
+    uint8_t passage_command; /* CAPPO 92CF, currently the 1Eh passage selection. */
 } CaptiveDungeonRuntime;
 
 typedef enum {

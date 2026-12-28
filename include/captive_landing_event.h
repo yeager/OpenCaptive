@@ -49,6 +49,12 @@ typedef struct {
 
 /* CAPPO 4B95 initializes the four 93AE records and 93BE activity bytes. */
 void captive_landing_passages_reset(CaptivePassageRecord records[4]);
+/* CAPPO 6F70..6F99 selects command 1Eh from the command strip.
+ * position is the lookup word at 5E95, and input_active is the combined
+ * 5E82/5E84 input gate. A matching position record enables selection. */
+bool captive_landing_passage_select(uint16_t canvas_x, uint8_t cursor_cell,
+    bool input_active, uint8_t command, uint16_t position,
+    const CaptivePassageRecord records[4], uint8_t *selected_command);
 /* CAPPO 6E51 allocates the first inactive entry. 69C5 sets bit 2 of
  * the current cell when the caller's raw BH is 20h. The fourth record
  * byte is retained. A full table leaves the cell and records unchanged. */

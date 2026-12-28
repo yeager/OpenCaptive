@@ -4,6 +4,20 @@
 #include <string.h>
 
 int main(void) {
+    {
+        CaptivePassageRecord records[4];
+        captive_landing_passages_reset(records);
+        records[2].position = 0x1234;
+        uint8_t selected = 0;
+        assert(captive_landing_passage_select(0x52, 0x28, true, 0, 0x1234, records, &selected));
+        assert(selected == 0x1e);
+        assert(!captive_landing_passage_select(0x51, 0x28, true, 0, 0x1234, records, &selected));
+        assert(!captive_landing_passage_select(0x7d, 0x28, true, 0, 0x1234, records, &selected));
+        assert(!captive_landing_passage_select(0x52, 0xc0, true, 0, 0x1234, records, &selected));
+        assert(!captive_landing_passage_select(0x52, 0x28, true, 0, 0x1235, records, &selected));
+        assert(!captive_landing_passage_select(0x52, 0x28, false, 0, 0x1235, records, &selected));
+        assert(!captive_landing_passage_select(0x52, 0x28, true, 1, 0x1235, records, &selected));
+    }
     uint8_t direction = 0xfeu;
     assert(captive_landing_passage_input(0x17u, 0u, 2u, false, 0x1eu, false,
                                         false, &direction) == CAPTIVE_PASSAGE_INPUT_REDRAW);

@@ -893,6 +893,37 @@ static void test_live_passage_command(void) {
            gs->captive_runtime.map_carved);
     assert(game_state_captive_passage_command(gs, 0x68u, 0x1eu, false, &branch, &direction));
     assert(branch == CAPTIVE_PASSAGE_INPUT_REDRAW);
+    captive_landing_passages_reset(gs->captive_runtime.passages);
+    gs->levels[0].cells[10][11].captive_code = 0x20u;
+    gs->mode = STATE_GAME;
+    gs->captive_runtime.passages[0].position = 0x0a0bu;
+    gs->captive_runtime.passages[0].active = 1u;
+    assert(!game_state_captive_passage_click(gs, 0x51, 0x5d));
+    assert(game_state_captive_passage_click(gs, 0x52, 0x5d));
+    assert(gs->captive_runtime.passage_command == 0x1eu);
+    uint8_t snapshot[CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES];
+    /* A pending selection must survive the same snapshot used for saves. */
+    CaptiveDungeonRuntime restored;
+    CaptiveGmWork *work = calloc(1u, sizeof(*work));
+    assert(work);
+    captive_gm_generate(work, 6u, 67u, 0u, 0u);
+    CaptiveDungeonRuntime *runtime = calloc(1u, sizeof(*runtime));
+    assert(runtime);
+    CaptiveCappoPlacementSlots slots;
+    assert(captive_cappo_placement_reset(&slots, 0u));
+    assert(captive_dungeon_runtime_init(runtime, work, (CaptiveSpawnClock){0}, &slots, 0u, 0u));
+    runtime->passage_command = 0x1eu;
+    size_t size = captive_dungeon_runtime_encode(runtime, snapshot, sizeof(snapshot));
+    assert(size && captive_dungeon_runtime_decode(&restored, snapshot, size, work));
+    assert(restored.passage_command == 0x1eu);
+    snapshot[501] = 0x20u;
+    assert(!captive_dungeon_runtime_decode(&restored, snapshot, size, work));
+    free(runtime);
+    free(work);
+    assert(game_state_captive_passage_click(gs, 0x67, 0x8a));
+    assert(!gs->captive_runtime.passage_command);
+    assert(gs->captive_runtime.passages[1].active);
+    assert(gs->levels[0].cells[10][11].captive_code == 0x24u);
     free(gs);
 }
 
