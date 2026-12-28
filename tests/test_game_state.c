@@ -2236,6 +2236,14 @@ static void test_native_component_floor_transfer(void) {
     assert(receiver->captive_components[0][1] == 3u &&
            receiver->captive_components[0][3] == 42u);
     assert(!gs.captive_floor_component_count && cell->captive_code == 0x20u);
+    receiver->chip_installed = false;
+    receiver->energy = 10;
+    assert(combat_captive_drop_inventory_component(&gs, 1u, 0u));
+    assert(!receiver->captive_components[0][1] && gs.captive_floor_component_count == 1u);
+    receiver->chip_installed = true;
+    assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
+    assert(receiver->captive_components[0][1] == 3u &&
+           receiver->captive_components[0][3] == 42u && !gs.captive_floor_component_count);
     disabled->captive_drop_resolved = false;
     disabled->captive_components[9][1] = 4u;
     cell->captive_code = 0x1bu;

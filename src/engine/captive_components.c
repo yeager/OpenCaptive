@@ -94,6 +94,58 @@ void combat_captive_sync_energy(Droid *droid) {
 
 bool combat_captive_components_ready(void) { return captive_components_configured; }
 
+/* Shared placement for a prepared component. A passage redraw consumes the
+ * insertion without creating a floor record, as in the disabled-droid path. */
+static bool captive_place_component(GameState *gs, const uint8_t raw[4]) {
+    uint16_t position = (uint16_t)((gs->party_y << 8) | gs->party_x);
+    MapCell *cell = &gs->levels[0].cells[gs->party_y][gs->party_x];
+    unsigned code = cell->captive_code & 0x7fu;
+    if ((code & 0x7eu) == 0x22u)
+        return captive_passage_configured && captive_passage_redraw &&
+            captive_passage_redraw(gs, captive_passage_source, captive_passage_selector);
+    unsigned phase = (gs->captive_gm_cx == 0u || gs->captive_gm_cx == 1u) ? 3u : 0u;
+    if (gs->captive_floor_component_count >= CAPTIVE_FLOOR_COMPONENT_CAPACITY) return false;
+    if (code >= 0x30u && code <= 0x32u) {
+        uint8_t quadrant[16];
+        uint16_t directions[8];
+        if (!captive_drop_tables || !captive_drop_tables(gs, quadrant, directions) ||
+            !captive_combat_drop_destination(position, quadrant, directions, &position)) return false;
+        cell = &gs->levels[0].cells[position >> 8u][position & 255u];
+        code = cell->captive_code & 0x7fu;
+    } else if (captive_combat_drop_tile_at((uint8_t)code, phase, position,
+                   &gs->captive_step_records) != CAPTIVE_DROP_ALLOWED) return false;
+    unsigned x = position & 255u, y = position >> 8u;
+    bool restore_mark = captive_combat_drop_marks_tile((uint8_t)code) && !(code & 1u);
+    for (unsigned i = 0; i < gs->captive_floor_component_count; ++i)
+        if (gs->captive_floor_components[i].x == x && gs->captive_floor_components[i].y == y)
+            restore_mark = gs->captive_floor_components[i].restore_mark;
+    CaptiveFloorComponent *drop = &gs->captive_floor_components[gs->captive_floor_component_count++];
+    drop->x = (uint8_t)x;
+    drop->y = (uint8_t)y;
+    memcpy(drop->raw, raw, sizeof(drop->raw));
+    drop->restore_mark = restore_mark;
+    if (captive_combat_drop_marks_tile((uint8_t)code)) cell->captive_code |= 1u;
+    return true;
+}
+
+bool combat_captive_drop_inventory_component(GameState *gs, unsigned index, unsigned slot) {
+    if (!captive_components_configured || !gs || gs->game_type != GAME_CAPTIVE ||
+        !gs->captive_runtime_active || gs->num_levels != 1 || gs->current_level != 0 ||
+        gs->party_x < 0 || gs->party_x >= MAP_WIDTH || gs->party_y < 0 || gs->party_y >= MAP_HEIGHT ||
+        index >= 4u || slot >= CAPTIVE_COMBAT_SLOT_COUNT) return false;
+    Droid *droid = &gs->droids[index];
+    if (!droid->captive_components_valid || droid->captive_disabled || droid->items[slot] ||
+        !droid->captive_components[slot][1] || droid->energy < 0) return false;
+    uint8_t prepared[4];
+    memcpy(prepared, droid->captive_components[slot], sizeof(prepared));
+    uint32_t energy = ((uint32_t)(uint16_t)droid->energy << 8u) | droid->captive_energy_fraction;
+    if (!captive_combat_prepare_transfer(prepared, captive_component_scales, energy) ||
+        !captive_place_component(gs, prepared)) return false;
+    memset(droid->captive_components[slot], 0, sizeof(prepared));
+    captive_check_disabled(droid);
+    return true;
+}
+
 void combat_captive_resolve_disabled(GameState *gs) {
     if (!gs || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
         gs->current_level != 0 || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
@@ -103,7 +155,6 @@ void combat_captive_resolve_disabled(GameState *gs) {
         if (!droid->captive_components_valid || !droid->captive_disabled ||
             droid->captive_drop_resolved) continue;
         droid->captive_drop_resolved = true;
-        unsigned code = 0u;
         for (unsigned n = CAPTIVE_COMBAT_SLOT_COUNT; n > 0u; --n) {
             uint8_t *raw = droid->captive_components[n - 1u];
             if (!raw[1]) continue;
@@ -112,44 +163,8 @@ void combat_captive_resolve_disabled(GameState *gs) {
             if (!captive_components_configured ||
                 !captive_combat_prepare_transfer(raw, captive_component_scales,
                                                  droid->captive_disable_energy)) break;
-            uint16_t position = (uint16_t)((gs->party_y << 8) | gs->party_x);
-            MapCell *cell = &gs->levels[0].cells[gs->party_y][gs->party_x];
-            code = cell->captive_code & 0x7fu;
-            if ((code & 0x7eu) == 0x22u) {
-                /* 71B1 dispatches 98E8 and returns success without inserting
-                 * a record. The next slot sees the opened passage. */
-                if (!captive_passage_configured || !captive_passage_redraw ||
-                    !captive_passage_redraw(gs, captive_passage_source,
-                                             captive_passage_selector)) break;
-                memset(raw, 0, 4u);
-                continue;
-            }
-            /* The two phase-3 GM handoffs share CAPPO's drop restriction. */
-            unsigned phase = (gs->captive_gm_cx == 0u || gs->captive_gm_cx == 1u) ? 3u : 0u;
-            if (gs->captive_floor_component_count >= CAPTIVE_FLOOR_COMPONENT_CAPACITY) break;
-            if (code >= 0x30u && code <= 0x32u) {
-                uint8_t quadrant[16];
-                uint16_t directions[8];
-                if (!captive_drop_tables || !captive_drop_tables(gs, quadrant, directions) ||
-                    !captive_combat_drop_destination(position, quadrant, directions, &position)) break;
-                cell = &gs->levels[0].cells[position >> 8u][position & 255u];
-                code = cell->captive_code & 0x7fu;
-            } else if (captive_combat_drop_tile_at((uint8_t)code, phase, position,
-                       &gs->captive_step_records) != CAPTIVE_DROP_ALLOWED)
-                break;
-            unsigned x = position & 255u, y = position >> 8u;
-            bool restore_mark = captive_combat_drop_marks_tile((uint8_t)code) && !(code & 1u);
-            for (unsigned i = 0; i < gs->captive_floor_component_count; ++i)
-                if (gs->captive_floor_components[i].x == x && gs->captive_floor_components[i].y == y)
-                    restore_mark = gs->captive_floor_components[i].restore_mark;
-            CaptiveFloorComponent *drop =
-                &gs->captive_floor_components[gs->captive_floor_component_count++];
-            drop->x = (uint8_t)x;
-            drop->y = (uint8_t)y;
-            memcpy(drop->raw, raw, sizeof(drop->raw));
-            drop->restore_mark = restore_mark;
+            if (!captive_place_component(gs, raw)) break;
             memset(raw, 0, 4u);
-            if (captive_combat_drop_marks_tile((uint8_t)code)) cell->captive_code |= 1u;
         }
     }
 }

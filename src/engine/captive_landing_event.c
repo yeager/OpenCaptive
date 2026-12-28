@@ -101,11 +101,11 @@ bool captive_landing_passage_allocate(CaptivePassageRecord records[4],
     return false;
 }
 
-CaptivePassageInputBranch captive_landing_passage_input(uint8_t party_cell,
+CaptivePassageInputBranch captive_landing_passage_input(uint8_t forward_cell,
     uint16_t canvas_x, uint8_t direction, bool latched, uint8_t command,
     bool both_active_markers, bool allocation_probe_equal, uint8_t *raw_direction) {
     /* 6DD8 rejects the low cell families before updating the latch. */
-    if ((party_cell & 0x7fu) <= 0x17u) return CAPTIVE_PASSAGE_INPUT_REDRAW;
+    if ((forward_cell & 0x7fu) <= 0x17u) return CAPTIVE_PASSAGE_INPUT_REDRAW;
     if (latched) return CAPTIVE_PASSAGE_INPUT_LATCHED;
     if ((uint8_t)canvas_x < 0x68u) direction = (uint8_t)(direction - 1u);
     if (raw_direction) *raw_direction = direction;
@@ -114,7 +114,7 @@ CaptivePassageInputBranch captive_landing_passage_input(uint8_t party_cell,
         return allocation_probe_equal ? CAPTIVE_PASSAGE_INPUT_REDRAW
                                       : CAPTIVE_PASSAGE_INPUT_ALLOCATE;
     if (!both_active_markers && command == 0x5eu &&
-        (party_cell & 0x7eu) == 0x20u) return CAPTIVE_PASSAGE_INPUT_MARK;
+        (forward_cell & 0x7eu) == 0x20u) return CAPTIVE_PASSAGE_INPUT_MARK;
     return CAPTIVE_PASSAGE_INPUT_REDRAW_DIRECTION;
 }
 

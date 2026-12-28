@@ -564,7 +564,44 @@ static void test_captive_component_inventory_transfer(void) {
     assert(!memcmp(&gs, &before, sizeof(gs)));
 }
 
+static void test_native_component_placement(void) {
+    size_t size = 0xe3f0u + 0x9c73u;
+    uint8_t *module = calloc(size, 1u);
+    assert(module);
+    module[0xe3f0u + 0x9ba8u + 2u] = 20u;
+    assert(combat_captive_configure_components(module, size));
+    free(module);
+    static GameState gs;
+    memset(&gs, 0, sizeof(gs));
+    gs.game_type = GAME_CAPTIVE;
+    gs.captive_runtime_active = 1u;
+    gs.num_levels = 1;
+    gs.party_x = gs.party_y = 10;
+    Droid *d = &gs.droids[0];
+    d->captive_components_valid = true;
+    d->captive_components[3][1] = 1u;
+    d->captive_components[3][3] = 42u;
+    MapCell *cell = &gs.levels[0].cells[10][10];
+    cell->captive_code = 0x10u;
+    DroidUIState ui;
+    ItemDatabase db;
+    item_db_init(&db);
+    droid_ui_init(&ui, 0);
+    ui.ui_mode = DROID_UI_INVENTORY;
+    ui.cursor = 3;
+    assert(!droid_ui_handle_key(&ui, &gs, &db, 'd'));
+    assert(d->captive_components[3][1] == 1u && !gs.captive_floor_component_count);
+    cell->captive_code = 0x20u;
+    assert(droid_ui_handle_click(&ui, &gs, &db, 60, 180, 320, 200));
+    assert(!d->captive_components[3][1] && gs.captive_floor_component_count == 1u);
+    assert(gs.captive_floor_components[0].raw[1] == 1u &&
+           gs.captive_floor_components[0].raw[3] == 42u && cell->captive_code == 0x21u);
+    assert(!droid_ui_handle_key(&ui, &gs, &db, 'd'));
+    assert(!combat_captive_configure_components(NULL, 0u));
+}
+
 int main(void) {
+    test_native_component_placement();
     test_captive_component_inventory_transfer();
     test_captive_inventory_reordering();
     test_probe_inventory_drop();

@@ -434,6 +434,12 @@ Floor items go to the selected active droid when the party steps onto them.
 If its inventory is full or the droid is inactive, the item stays on the
 floor. Select another active droid and step back onto the item to collect it.
 
+To place a native component at the party position, select its inventory row
+and press **D** or click **PLACE AT FEET** in the panel footer. The component
+remains in inventory if the current tile cannot accept it. Step away and
+back to collect a placed component. Removing essential components can disable
+the droid.
+
 Inside the panel, F1–F4 or 1–4 switch party slots. A selected planet probe
 remains selected when switching. Press H with a probe selected to open the
 map, then click the map or press Space to launch it. Escape returns to the

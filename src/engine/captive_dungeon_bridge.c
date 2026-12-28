@@ -122,25 +122,25 @@ bool game_state_captive_passage_command(GameState *gs, uint16_t canvas_x,
         gs->party_dir < DIR_NORTH || gs->party_dir > DIR_WEST) return false;
     unsigned direction = captive_raw_direction(gs->party_dir);
     uint16_t position = (uint16_t)((gs->party_y << 8) | gs->party_x);
+    uint16_t forward;
+    if (!captive_landing_event_forward_position((uint8_t)gs->party_x,
+            (uint8_t)gs->party_y, direction, &forward) ||
+        (forward & 255u) >= MAP_WIDTH || (forward >> 8u) >= MAP_HEIGHT) return false;
     const MapCell *origin = &gs->levels[0].cells[gs->party_y][gs->party_x];
+    const MapCell *target = &gs->levels[0].cells[forward >> 8u][forward & 255u];
     uint8_t source = (uint8_t)((origin->captive_code & 0x7fu) | (origin->flags & 0x80u));
+    uint8_t raw = (uint8_t)((target->captive_code & 0x7fu) | (target->flags & 0x80u));
     const CaptivePassageRecord *records = gs->captive_runtime.passages;
     bool both = true;
     for (unsigned i = 0u; i < 4u; ++i) both = both && records[i].active == 1u;
     bool equal = true;
-    uint16_t forward = 0u;
-    if ((source & 0x7fu) > 0x17u && !latched && !both && command == 0x1eu) {
-        if (!captive_landing_event_forward_position((uint8_t)gs->party_x,
-                (uint8_t)gs->party_y, direction, &forward) ||
-            (forward & 255u) >= MAP_WIDTH || (forward >> 8u) >= MAP_HEIGHT) return false;
-        const MapCell *target = &gs->levels[0].cells[forward >> 8u][forward & 255u];
-        uint8_t raw = (uint8_t)((target->captive_code & 0x7fu) | (target->flags & 0x80u));
+    if ((raw & 0x7fu) > 0x17u && !latched && !both && command == 0x1eu) {
         uint16_t mode = gs->captive_gm_cx == 2u ? 1u :
                         gs->captive_gm_cx == 6u ? 2u : 3u;
         if (!captive_spawn_passage_probe_equal(source, raw, (uint8_t)direction,
                 forward, mode, &gs->captive_step_records, &equal)) return false;
     }
-    *branch = captive_landing_passage_input(source, canvas_x, (uint8_t)direction,
+    *branch = captive_landing_passage_input(raw, canvas_x, (uint8_t)direction,
         latched, command, both, equal, raw_direction);
     if (*branch == CAPTIVE_PASSAGE_INPUT_ALLOCATE) {
         uint8_t *cell = passage_live_cell(gs, forward);

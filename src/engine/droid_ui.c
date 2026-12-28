@@ -393,6 +393,13 @@ void droid_ui_render(const DroidUIState *ui, const GameState *gs,
     } else if (ui->chip_slot >= 0) {
         draw_txt(pixels, width, height, px + 8, py + ph - 12,
                  _("SELECT HEAD SOCKET  ESC:CANCEL"), 0xFFFFFF00);
+    } else if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
+               !ui->return_to_holomap && combat_captive_components_ready() &&
+               ui->ui_mode == DROID_UI_INVENTORY && ui->cursor >= 0 && ui->cursor < 10 &&
+               d->captive_components_valid && d->captive_components[ui->cursor][1] &&
+               !d->items[ui->cursor]) {
+        draw_txt(pixels, width, height, px + 8, py + ph - 12,
+                 _("D:PLACE AT FEET  ESC:CLOSE"), 0xFFFFFF00);
     } else if (gs->game_type == GAME_CAPTIVE && ui->droid_idx >= 0 &&
                ui->droid_idx < 4 && !gs->droids[ui->droid_idx].chip_installed &&
                ui->ui_mode == DROID_UI_INVENTORY && ui->cursor >= 0 &&
@@ -481,6 +488,12 @@ bool droid_ui_handle_key(DroidUIState *ui, GameState *gs, const ItemDatabase *db
     if (ui->entering_name) return false;
 
     switch (key) {
+        case 'd':
+            return gs->game_type == GAME_CAPTIVE && !ui->return_to_holomap &&
+                ui->ui_mode == DROID_UI_INVENTORY &&
+                ui->probe_droid < 0 && ui->chip_slot < 0 &&
+                combat_captive_drop_inventory_component(gs, (unsigned)ui->droid_idx,
+                                                       (unsigned)ui->cursor);
         case 0x50:
             if (ui->cursor > 0) ui->cursor--;
             return true;
@@ -642,6 +655,13 @@ bool droid_ui_handle_click(DroidUIState *ui, GameState *gs, const ItemDatabase *
     if (!ui || !gs || !db || !ui->active || ui->entering_name) return false;
     (void)width; (void)height;
     int px = 20, py = 10, pw = 280;
+    if (ui->droid_idx >= 0 && ui->droid_idx < 4 &&
+        mx >= px + 4 && mx < px + pw - 4 && my >= 178 && my < 190 &&
+        gs->game_type == GAME_CAPTIVE && ui->ui_mode == DROID_UI_INVENTORY &&
+        ui->probe_droid < 0 && ui->chip_slot < 0 && ui->cursor >= 0 && ui->cursor < 10 &&
+        gs->droids[ui->droid_idx].captive_components_valid &&
+        gs->droids[ui->droid_idx].captive_components[ui->cursor][1])
+        return droid_ui_handle_key(ui, gs, db, 'd');
     int slot_y_start = py + 38;
 
     if (my >= DROID_TABS_Y && my < DROID_TABS_Y + DROID_TAB_HEIGHT &&

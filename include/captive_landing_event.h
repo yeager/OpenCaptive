@@ -65,9 +65,9 @@ typedef enum {
 } CaptivePassageInputBranch;
 
 /* CAPPO 6DCF..6E49 classifies a command before its redraw or allocation.
- * The caller supplies the raw cell at the party position and the 69AD
+ * The caller supplies the raw forward cell and the 69AD
  * comparison result for the allocation probe. */
-CaptivePassageInputBranch captive_landing_passage_input(uint8_t party_cell,
+CaptivePassageInputBranch captive_landing_passage_input(uint8_t forward_cell,
     uint16_t canvas_x, uint8_t direction, bool latched, uint8_t command,
     bool both_active_markers, bool allocation_probe_equal, uint8_t *raw_direction);
 
