@@ -3974,3 +3974,7 @@ Fix Player opens the selected droid and offers the same repair transaction,
 initially selecting the inventory position used by AF3C. The native interface
 repairs the record in place. CAPPO moves it into the held-item buffer, whose
 full interaction and persistence remain to be integrated.
+Installing or fixing an energy record also updates the droid's fixed-point
+energy and maximum using CAPPO 5DC4. The local
+`tools/verify_captive_energy_decoding.py LOCAL_CAPPO_EXE` comparison checks
+32,768 combinations against the original routine.

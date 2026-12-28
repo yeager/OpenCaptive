@@ -674,7 +674,7 @@ bool puzzle_interact_guarded(PuzzleList *pl, GameState *gs, int x, int y, int fa
                     int charged = (int)d->energy + 420;
                     if (charged > d->energy_max) charged = d->energy_max;
                     if (charged > INT16_MAX) charged = INT16_MAX;
-                    d->energy = (int16_t)charged;
+                    d->energy = charged;
                     if (charged == d->energy_max) d->captive_energy_fraction = 0u;
                     combat_captive_sync_energy(d);
                     combat_captive_resolve_disabled(gs);

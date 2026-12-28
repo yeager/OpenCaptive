@@ -134,8 +134,8 @@ typedef struct Droid {
     uint8_t captive_components[10][4];
     int16_t hp;
     int16_t hp_max;
-    int16_t energy;
-    int16_t energy_max;
+    int32_t energy; /* CAPPO high word is unsigned */
+    int32_t energy_max;
     uint8_t body_parts[6];   // head, torso, l_arm, r_arm, l_leg, r_leg (item ID)
     uint8_t body_part_hp[6]; // condition per part (0=destroyed, 255=perfect)
     uint8_t weapons[2];      // left/right hand weapon ID

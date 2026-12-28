@@ -92,6 +92,17 @@ void combat_captive_sync_energy(Droid *droid) {
     }
 }
 
+bool combat_captive_apply_component_energy(Droid *droid, const uint8_t raw[4]) {
+    uint32_t current, maximum;
+    if (!captive_components_configured || !droid || !raw ||
+        !captive_combat_decode_energy(raw, captive_combat_energy_scale(raw, captive_component_scales),
+                                      &current, &maximum)) return false;
+    droid->energy = (int32_t)(current >> 8u);
+    droid->energy_max = (int32_t)(maximum >> 8u);
+    droid->captive_energy_fraction = (uint8_t)current;
+    return true;
+}
+
 bool combat_captive_components_ready(void) { return captive_components_configured; }
 
 /* Shared placement for a prepared component. A passage redraw consumes the

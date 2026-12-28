@@ -276,7 +276,7 @@ bool captive_cappo_starting_energy_from_exe(
             found = true;
         }
         ok = found && terminated && decoded[t].maximum_8_8 != 0u &&
-             decoded[t].maximum_8_8 <= 0x7FFF00u &&
+             decoded[t].maximum_8_8 <= 0xFFFF00u &&
              decoded[t].current_8_8 <= decoded[t].maximum_8_8;
     }
     if (ok)

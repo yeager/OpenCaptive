@@ -13,6 +13,8 @@ typedef bool (*CaptiveDropTables)(const GameState *gs, uint8_t quadrant[16], uin
 void combat_captive_set_drop_tables(CaptiveDropTables tables);
 bool combat_captive_damage_component(Droid *droid, unsigned start, uint16_t damage);
 void combat_captive_sync_energy(Droid *droid);
+/* Apply CAPPO's energy values when an inventory record is installed or fixed. */
+bool combat_captive_apply_component_energy(Droid *droid, const uint8_t raw[4]);
 /* Place one carried native component at the party position. Failure leaves
  * the inventory record intact. */
 bool combat_captive_drop_inventory_component(GameState *gs, unsigned droid, unsigned slot);

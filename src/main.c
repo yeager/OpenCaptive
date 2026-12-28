@@ -228,6 +228,8 @@ static bool captive_shop_purchase(GameState *gs, unsigned party, unsigned slot) 
     unsigned price = captive_shop_quote(record, gs->captive_gm_ax,
                                         (uint16_t)captive_shop_selection, (uint16_t)captive_shop_variant);
     if (!price || gs->gold < 0 || (unsigned)gs->gold < price) return false;
+    if (raw[1] >= 11u && raw[1] <= 20u &&
+        !combat_captive_apply_component_energy(&gs->droids[droid], raw)) return false;
     memcpy(gs->droids[droid].captive_components[slot], raw, sizeof(raw));
     gs->gold -= (int)price;
     return true;
@@ -267,6 +269,8 @@ static bool captive_shop_fix_slot(GameState *gs, unsigned party, unsigned slot) 
     uint8_t repaired[4];
     memcpy(repaired, gs->droids[droid].captive_components[slot], 4u);
     if (!captive_shop_repair(captive_runtime_module, captive_runtime_module_size, repaired)) return false;
+    if (repaired[1] >= 11u && repaired[1] <= 20u &&
+        !combat_captive_apply_component_energy(&gs->droids[droid], repaired)) return false;
     memcpy(gs->droids[droid].captive_components[slot], repaired, 4u);
     gs->gold -= (int)cost;
     return true;
@@ -407,8 +411,8 @@ static bool captive_computer_command(GameState *gs, unsigned command) {
 static void captive_apply_starting_energy(GameState *gs) {
     if (!gs || !captive_starting_energy_valid) return;
     for (size_t i = 0; i < 4u; ++i) {
-        gs->droids[i].energy = (int16_t)(captive_starting_energy[i].current_8_8 >> 8);
-        gs->droids[i].energy_max = (int16_t)(captive_starting_energy[i].maximum_8_8 >> 8);
+        gs->droids[i].energy = (int32_t)(captive_starting_energy[i].current_8_8 >> 8);
+        gs->droids[i].energy_max = (int32_t)(captive_starting_energy[i].maximum_8_8 >> 8);
         gs->droids[i].captive_energy_fraction =
             (uint8_t)captive_starting_energy[i].current_8_8;
     }
@@ -16171,9 +16175,8 @@ static bool captive_check_shop_service(GameState *probe, bool repair) {
             int d = droid_ui_party_record(probe, (int)party);
             if (d < 0 || !probe->droids[d].captive_components_valid ||
                 !game_state_captive_droid_active(&probe->droids[d])) continue;
-            uint8_t previous[4], item = probe->droids[d].items[0];
+            Droid previous = probe->droids[d];
             int gold = probe->gold;
-            memcpy(previous, probe->droids[d].captive_components[0], 4u);
             memcpy(probe->droids[d].captive_components[0], raw, 4u);
             probe->droids[d].items[0] = 0u;
             if (!captive_computer_command(probe, 28u) ||
@@ -16192,8 +16195,7 @@ static bool captive_check_shop_service(GameState *probe, bool repair) {
             bool ok = probe->gold == (repair ? 0 : (int)offer) &&
                 !memcmp(probe->droids[d].captive_components[0], expected, 4u) &&
                 !captive_shop_placing && captive_computer.page == (repair ? 3u : 2u);
-            memcpy(probe->droids[d].captive_components[0], previous, 4u);
-            probe->droids[d].items[0] = item;
+            probe->droids[d] = previous;
             probe->gold = gold;
             return ok;
         }
@@ -19969,8 +19971,8 @@ int main(int argc, char *argv[]) {
     int captive_flow_check_entry_x = -1;
     int captive_flow_check_entry_y = -1;
     int captive_flow_power_x = -1, captive_flow_power_y = -1;
-    int16_t captive_flow_saved_energy[4] = {0};
-    int16_t captive_flow_saved_energy_max[4] = {0};
+    int32_t captive_flow_saved_energy[4] = {0};
+    int32_t captive_flow_saved_energy_max[4] = {0};
     uint32_t captive_flow_check_orbit_x = 0u;
     uint32_t captive_flow_check_orbit_y = 0u;
     uint64_t captive_flow_disk_open_ms = 0u;

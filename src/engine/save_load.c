@@ -1135,13 +1135,23 @@ static bool write_droid_v5(FILE *f, const Droid *d) {
     snprintf(legacy_name, sizeof(legacy_name), "%s", d->name);
     return fwrite(legacy_name, 1, sizeof(legacy_name), f) == sizeof(legacy_name) &&
            write_i16_le(f, d->hp) && write_i16_le(f, d->hp_max) &&
-           write_i16_le(f, d->energy) && write_i16_le(f, d->energy_max) &&
+           write_u16_le(f, (uint16_t)d->energy) && write_u16_le(f, (uint16_t)d->energy_max) &&
            fwrite(d->body_parts, 1, sizeof(d->body_parts), f) == sizeof(d->body_parts) &&
            fwrite(d->body_part_hp, 1, sizeof(d->body_part_hp), f) == sizeof(d->body_part_hp) &&
            fwrite(d->weapons, 1, sizeof(d->weapons), f) == sizeof(d->weapons) &&
            fwrite(d->items, 1, sizeof(d->items), f) == sizeof(d->items) &&
            fwrite(d->skill_levels, 1, sizeof(d->skill_levels), f) == sizeof(d->skill_levels) &&
            write_u32_le(f, d->xp) && write_u16_le(f, d->weapon_damage);
+}
+
+/* Legacy records store signed energy. CAPPO component records later
+ * reinterpret these words as unsigned after their validity flag is read. */
+static bool read_droid_energy_legacy(FILE *f, Droid *d) {
+    int16_t energy, maximum;
+    if (!read_i16_le(f, &energy) || !read_i16_le(f, &maximum)) return false;
+    d->energy = energy;
+    d->energy_max = maximum;
+    return true;
 }
 
 static bool read_droid_v5(FILE *f, Droid *d) {
@@ -1151,7 +1161,7 @@ static bool read_droid_v5(FILE *f, Droid *d) {
     memcpy(d->name, legacy_name, sizeof(legacy_name));
     d->name[sizeof(d->name) - 1] = '\0';
     return read_i16_le(f, &d->hp) && read_i16_le(f, &d->hp_max) &&
-           read_i16_le(f, &d->energy) && read_i16_le(f, &d->energy_max) &&
+           read_droid_energy_legacy(f, d) &&
            fread(d->body_parts, 1, sizeof(d->body_parts), f) == sizeof(d->body_parts) &&
            fread(d->body_part_hp, 1, sizeof(d->body_part_hp), f) == sizeof(d->body_part_hp) &&
            fread(d->weapons, 1, sizeof(d->weapons), f) == sizeof(d->weapons) &&
@@ -1163,7 +1173,7 @@ static bool read_droid_v5(FILE *f, Droid *d) {
 static bool write_droid_v6(FILE *f, const Droid *d) {
     return fwrite(d->name, 1, sizeof(d->name), f) == sizeof(d->name) &&
            write_i16_le(f, d->hp) && write_i16_le(f, d->hp_max) &&
-           write_i16_le(f, d->energy) && write_i16_le(f, d->energy_max) &&
+           write_u16_le(f, (uint16_t)d->energy) && write_u16_le(f, (uint16_t)d->energy_max) &&
            fwrite(d->body_parts, 1, sizeof(d->body_parts), f) == sizeof(d->body_parts) &&
            fwrite(d->body_part_hp, 1, sizeof(d->body_part_hp), f) == sizeof(d->body_part_hp) &&
            fwrite(d->weapons, 1, sizeof(d->weapons), f) == sizeof(d->weapons) &&
@@ -1175,7 +1185,7 @@ static bool write_droid_v6(FILE *f, const Droid *d) {
 static bool read_droid_v6(FILE *f, Droid *d) {
     return fread(d->name, 1, sizeof(d->name), f) == sizeof(d->name) &&
            read_i16_le(f, &d->hp) && read_i16_le(f, &d->hp_max) &&
-           read_i16_le(f, &d->energy) && read_i16_le(f, &d->energy_max) &&
+           read_droid_energy_legacy(f, d) &&
            fread(d->body_parts, 1, sizeof(d->body_parts), f) == sizeof(d->body_parts) &&
            fread(d->body_part_hp, 1, sizeof(d->body_part_hp), f) == sizeof(d->body_part_hp) &&
            fread(d->weapons, 1, sizeof(d->weapons), f) == sizeof(d->weapons) &&
@@ -1222,6 +1232,10 @@ static bool read_droid_v9(FILE *f, Droid *d) {
         fread(d->captive_components, 1, sizeof(d->captive_components), f) !=
             sizeof(d->captive_components)) return false;
     d->captive_components_valid = valid != 0u;
+    if (d->captive_components_valid) {
+        d->energy = (uint16_t)d->energy;
+        d->energy_max = (uint16_t)d->energy_max;
+    }
     d->captive_energy_fraction = 0u;
     d->captive_disabled = false;
     d->captive_drop_resolved = false;
@@ -1775,6 +1789,7 @@ static bool save_game_internal(const GameState *gs, const CreatureList *creature
         const Droid *d = &gs->droids[i];
         if (d->hp < 0 || d->hp_max < 0 || d->hp > d->hp_max ||
             d->energy < 0 || d->energy_max < 0 || d->energy > d->energy_max ||
+            d->energy_max > (d->captive_components_valid ? UINT16_MAX : INT16_MAX) ||
             !valid_droid_items(&item_db, d) ||
             !valid_droid_runtime_state(&item_db, d))
             return false;

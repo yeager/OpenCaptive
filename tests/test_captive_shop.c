@@ -1,8 +1,15 @@
 #include "captive_shop.h"
+#include "captive_combat_math.h"
 #include <assert.h>
 #include <stdlib.h>
 
 int main(void) {
+    uint8_t energy_raw[4] = {0u, 11u, 0x1fu, 0xffu};
+    uint32_t current, maximum;
+    assert(captive_combat_decode_energy(energy_raw, 40u, &current, &maximum));
+    assert(current == 127u * 40u * 512u && maximum == 40u * 65536u);
+    energy_raw[1] = 10u;
+    assert(!captive_combat_decode_energy(energy_raw, 40u, &current, &maximum));
     CaptiveShopRecord r = {0, 100, 10, 0x21};
     assert(captive_shop_quote(r, 3, 2, 4) == 810);
     assert(captive_shop_quote(r, 65535, 0, 0) == 32868);

@@ -165,6 +165,8 @@ static void test_native_components_round_trip(void) {
     saved.captive_floor_components[0] = (CaptiveFloorComponent){10u, 11u, {0u, 3u, 0u, 42u}, true};
     saved.droids[2].captive_components[4][3] = 91u;
     saved.droids[2].captive_energy_fraction = 77u;
+    saved.droids[2].energy = 48000;
+    saved.droids[2].energy_max = 62720;
     assert(save_game(&saved, &creatures, &puzzles, save_path));
     FILE *f = fopen(save_path, "rb");
     assert(f && fseek(f, 4, SEEK_SET) == 0 &&
@@ -178,6 +180,8 @@ static void test_native_components_round_trip(void) {
     assert(memcmp(loaded.captive_floor_components[0].raw,
                   saved.captive_floor_components[0].raw, 4u) == 0);
     assert(loaded.droids[2].captive_energy_fraction == 77u);
+    assert(loaded.droids[2].energy == 48000);
+    assert(loaded.droids[2].energy_max == 62720);
     assert(memcmp(loaded.droids[2].captive_components,
                   saved.droids[2].captive_components,
                   sizeof(saved.droids[2].captive_components)) == 0);

@@ -98,6 +98,16 @@ static inline uint8_t captive_combat_energy_scale(const uint8_t raw[4],
     return (uint8_t)(scales[index * 4u + 3u] + variant);
 }
 
+/* CAPPO 5DC4 reconstructs the droid's fixed-point energy from the slot. */
+static inline bool captive_combat_decode_energy(const uint8_t raw[4], uint8_t scale,
+                                               uint32_t *current, uint32_t *maximum) {
+    if (!raw || !current || !maximum || raw[1] < 11u || raw[1] > 20u) return false;
+    unsigned packed = ((unsigned)raw[2] << 8u) | raw[3];
+    *current = ((packed >> 6u) & 127u) * (uint32_t)scale * 512u;
+    *maximum = (uint32_t)scale << 16u;
+    return true;
+}
+
 /* CAPPO 6239/5E43/5D46. Only the cached word and current byte are
  * reconstructed here. Other droid-wide effects of 5DC4 remain separate.
  * The 16 four-byte scale records come from the authenticated load module. */
