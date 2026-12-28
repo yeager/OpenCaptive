@@ -23,6 +23,20 @@ typedef struct {
 CaptiveGroupHitResult captive_cappo_group_hit(CaptiveGroupHitState *state,
     uint8_t resistance, uint16_t strength);
 
+/* CS:8E21 through 8E88. The subsequent placement and map effects are separate. */
+typedef struct {
+    uint32_t xp;
+    uint16_t inactive;
+    uint8_t wisdom;
+} CaptiveDeathPartySlot;
+typedef struct {
+    CaptiveDeathPartySlot party[4];
+    uint32_t kills;
+    uint16_t return_result;
+} CaptiveDeathRewards;
+bool captive_cappo_death_rewards(CaptiveDeathRewards *rewards, uint8_t state,
+    uint8_t group_flags, uint8_t value, uint16_t depth);
+
 /* CAPPO's eight-entry damage display queue. */
 /* CAPPO stores the matching-instance ordinal and damage. Position is retained
  * additionally for the native viewport projection. */
@@ -71,6 +85,12 @@ typedef struct {
     uint8_t packed_placement;
     uint16_t value;
 } CaptiveCappoSpawnPlacement;
+
+/* CS:8F9B prepares a placement writer call using the state descriptor at
+ * DS:A227. scratch_source is the retained byte at DS:A163. */
+bool captive_cappo_death_placement(const uint8_t *module, size_t size,
+    uint8_t state, uint8_t selector, uint8_t scratch_source,
+    CaptiveCappoSpawnPlacement *placement, uint8_t *source_high);
 
 /* Resolve the placement-writer calls made by CS:9A26..9ACD for one GM
  * instance. The caller supplies the live CAPPO random word and direction.

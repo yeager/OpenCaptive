@@ -8,6 +8,15 @@
 #include <string.h>
 
 int main(void) {
+    CaptiveDeathRewards rewards = {.party = {{UINT32_MAX, 0u, 2u},
+        {123u, 2u, 255u}, {0u, 0u, 0u}, {1u, 0u, 1u}},
+        .kills = UINT32_MAX, .return_result = 7u};
+    assert(!captive_cappo_death_rewards(NULL, 0u, 0u, 0u, 0u));
+    assert(captive_cappo_death_rewards(&rewards, 0x1fu, 0x10u, 5u, 101u));
+    assert(rewards.kills == 0u && rewards.return_result == 4u);
+    assert(rewards.party[0].xp == 2591u && rewards.party[1].xp == 123u);
+    assert(rewards.party[2].xp == 0u && rewards.party[3].xp == 1297u);
+    assert(!captive_cappo_death_placement(NULL, 0u, 0u, 0u, 0u, NULL, NULL));
     {
         const size_t data = 0x0e3fu * 16u, size = data + 0xa162u;
         uint8_t *module = calloc(size, 1u);

@@ -3,6 +3,32 @@
 
 #include <string.h>
 
+bool captive_cappo_death_rewards(CaptiveDeathRewards *r, uint8_t state,
+    uint8_t group_flags, uint8_t value, uint16_t depth) {
+    if (!r) return false;
+    if (state == 0x1fu && (group_flags & 0x10u)) r->return_result = 4u;
+    uint16_t dx = (uint16_t)(value + 3u + (depth > 100u ? 100u : depth));
+    ++r->kills;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        CaptiveDeathPartySlot *slot = &r->party[i];
+        if (slot->inactive == 0u) slot->xp += (uint32_t)slot->wisdom * dx * 12u;
+    }
+    return true;
+}
+
+bool captive_cappo_death_placement(const uint8_t *module, size_t size,
+    uint8_t state, uint8_t selector, uint8_t scratch_source,
+    CaptiveCappoSpawnPlacement *placement, uint8_t *source_high) {
+    size_t at = 0x0e3fu * 16u + 0xa227u + 2u * state;
+    if (!module || !placement || !source_high || at + 2u > size) return false;
+    uint8_t descriptor = module[at];
+    *placement = (CaptiveCappoSpawnPlacement){scratch_source,
+        (uint8_t)((descriptor << 4u) | 15u), (uint8_t)(selector & 15u), 0x1401u};
+    *source_high = (uint8_t)(1u | ((descriptor & 0x10u) ? 0x20u : 0u) |
+        ((descriptor & 0x20u) ? 4u : 0u) | (descriptor & 0x40u));
+    return true;
+}
+
 CaptiveGroupHitResult captive_cappo_group_hit(CaptiveGroupHitState *s,
     uint8_t resistance, uint16_t strength) {
     if (!s) return CAPTIVE_GROUP_INVALID;

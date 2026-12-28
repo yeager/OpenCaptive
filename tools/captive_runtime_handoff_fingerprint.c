@@ -7,6 +7,46 @@
 #include <stdint.h>
 
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--death-placement") == 0) {
+        uint32_t size;
+        if (fread(&size, sizeof(size), 1u, stdin) != 1u || size > 2u * 1024u * 1024u)
+            return 2;
+        uint8_t *module = malloc(size);
+        if (!module || fread(module, 1u, size, stdin) != size) { free(module); return 2; }
+        unsigned state, selector, source;
+        while (scanf("%u %u %u", &state, &selector, &source) == 3) {
+            CaptiveCappoSpawnPlacement p;
+            uint8_t high;
+            if (state > 255u || selector > 255u || source > 255u ||
+                !captive_cappo_death_placement(module, size, (uint8_t)state,
+                    (uint8_t)selector, (uint8_t)source, &p, &high)) { free(module); return 2; }
+            printf("%u %u %u %u %u\n", (unsigned)p.source, (unsigned)high,
+                (unsigned)p.ordinal, (unsigned)p.packed_placement, (unsigned)p.value);
+        }
+        free(module);
+        return ferror(stdin) ? 2 : 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "--death-rewards") == 0) {
+        unsigned state, flags, value, depth, kills, result;
+        while (scanf("%u %u %u %u %u %u", &state, &flags, &value, &depth,
+                     &kills, &result) == 6) {
+            if (state > 255u || flags > 255u || value > 255u ||
+                depth > 65535u || result > 65535u) return 2;
+            CaptiveDeathRewards r = {.kills = kills, .return_result = (uint16_t)result};
+            for (unsigned i = 0; i < 4u; ++i) {
+                unsigned xp, inactive, wisdom;
+                if (scanf("%u %u %u", &xp, &inactive, &wisdom) != 3 ||
+                    inactive > 65535u || wisdom > 255u) return 2;
+                r.party[i] = (CaptiveDeathPartySlot){xp, (uint16_t)inactive, (uint8_t)wisdom};
+            }
+            if (!captive_cappo_death_rewards(&r, (uint8_t)state, (uint8_t)flags,
+                                             (uint8_t)value, (uint16_t)depth)) return 2;
+            printf("%u %u", (unsigned)r.kills, (unsigned)r.return_result);
+            for (unsigned i = 0; i < 4u; ++i) printf(" %u", (unsigned)r.party[i].xp);
+            putchar('\n');
+        }
+        return ferror(stdin) ? 2 : 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--group-pass") == 0) {
         uint32_t size;
         if (fread(&size, sizeof(size), 1u, stdin) != 1u || size > 2u * 1024u * 1024u) return 2;

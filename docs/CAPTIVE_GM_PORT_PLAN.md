@@ -4037,3 +4037,18 @@ death continuation before external effects are applied.
 group passes, including 89 surviving damage-queue cases, against local CAPPO.
 The saved queue retains the original ordinal and damage alongside the native
 cell position used for projection. Failed passes roll back queue and health.
+
+### Death continuation prerequisites
+
+The 8E21–8E88 reward prelude now models the wrapping kill counter,
+conditional return result and per-slot XP additions. It preserves the
+original 32-bit arithmetic and skips slots whose state word is nonzero.
+The 8F9B helper also resolves the placement-writer arguments from the
+local state descriptor and retained scratch byte.
+
+The helpers are verified independently against 512 reward and 256
+placement executions using `tools/verify_captive_death_rewards.py` and
+`tools/verify_captive_death_placement.py`, each taking a local CAPPO
+executable or DOS ZIP and the built runtime fingerprint helper. They
+remain unconnected to the live death branch until placement, map redraw,
+secondary effects and saved reward state can be applied together.
