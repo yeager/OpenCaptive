@@ -341,6 +341,45 @@ static inline bool captive_combat_component_target(
     return true;
 }
 
+/* Apply the non-energy, non-disabling 8C3D continuation. The caller handles
+ * status, energy records and the 835A disable/drop continuation separately.
+ * The supplied strength has already undergone the 8C54 shift. */
+static inline bool captive_combat_component_apply(uint8_t raw[CAPTIVE_COMBAT_SLOT_COUNT][4],
+    const uint8_t scales[64], const uint8_t *steps, unsigned step_count,
+    uint8_t name_first, uint8_t droid_factor, uint16_t strength,
+    uint16_t *random, uint8_t scratch[16], uint32_t *xp) {
+    if (!raw || !random || !scratch || !xp || !raw[1][1] || !raw[1][3]) return false;
+    uint16_t next = *random;
+    uint8_t staged[16];
+    for (unsigned i = 0u; i < 16u; ++i) staged[i] = scratch[i];
+    CaptiveComponentTarget target;
+    if (!captive_combat_component_target((const uint8_t (*)[4])raw, scales, steps,
+            step_count, name_first, droid_factor, strength, &next, staged, &target))
+        return false;
+    uint8_t *slot = raw[target.slot];
+    unsigned kind = slot[1];
+    if (kind >= 11u && kind <= 20u) return false;
+    uint16_t damage, cached;
+    uint8_t current, condition, factor, protection;
+    if (!captive_combat_slot_cache(slot, scales, &cached, &current) ||
+        !captive_combat_slot_profile(slot, scales, &condition, &factor, &protection))
+        return false;
+    uint8_t packed = slot[3];
+    if (captive_combat_component_roll(target.bp, target.cx, target.dx, next, &damage)) {
+        uint16_t remaining = cached > damage ? (uint16_t)(cached - damage) : 0u;
+        unsigned index = kind <= 10u ? kind - 1u : slot[2] & 15u;
+        unsigned variant = index ? slot[2] >> 5u : 0u;
+        uint8_t scale = (uint8_t)(scales[index * 4u + 2u] + variant * 2u);
+        packed = (uint8_t)(scale ? remaining / scale : remaining);
+        if (target.slot == 1u && !packed) return false;
+    }
+    if (*xp < 0xf8ffffffu) *xp += (strength >> 5u) | 1u;
+    slot[3] = packed;
+    *random = next;
+    for (unsigned i = 0u; i < 16u; ++i) scratch[i] = staged[i];
+    return true;
+}
+
 /* CAPPO 93F4/93FC multiplies the two encoded bytes and shifts the
  * resulting word three times. The sign is checked before each shift.
  * The final shift can therefore return a word with its sign bit set. */

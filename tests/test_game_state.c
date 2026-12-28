@@ -2390,6 +2390,24 @@ static void test_native_component_damage(void) {
     }
     assert(combat_captive_damage_component(&gs.droids[0], 0u, 10u));
     assert(gs.droids[0].captive_components[0][3] == 245u);
+    {
+        Droid droid = gs.droids[0];
+        strcpy(droid.name, "ABC");
+        droid.energy = 100;
+        droid.xp = 0u;
+        droid.character_values[1] = 4u;
+        uint16_t random = 123u;
+        const uint8_t scratch[16] = {0};
+        assert(combat_captive_apply_component_hit(&droid, 32u, &random, scratch));
+        assert(droid.xp == 1u && random != 123u);
+        Droid previous = droid;
+        uint16_t previous_random = random;
+        droid.name[2] = 'n';
+        assert(!combat_captive_apply_component_hit(&droid, 32u, &random, scratch));
+        assert(random == previous_random &&
+               !memcmp(droid.captive_components, previous.captive_components,
+                       sizeof(droid.captive_components)) && droid.xp == previous.xp);
+    }
     gs.levels[0].cells[10][10].type = CELL_FLOOR;
     gs.levels[0].cells[10][11].type = CELL_FLOOR;
     actors.num_creatures = 1;

@@ -650,6 +650,8 @@ static bool captive_bridge_step_special(GameState *gs, CaptiveDungeonBridge *bri
     p.special_selector_mode = &staged.special_selector_mode;
     uint8_t original_map[MAP_WIDTH * MAP_HEIGHT];
     memcpy(original_map, bridge->map, sizeof(original_map));
+    Droid staged_droids[4];
+    memcpy(staged_droids, gs->droids, sizeof(staged_droids));
     int result;
     if (position == (uint16_t)((gs->party_y << 8) | gs->party_x)) {
         CaptivePlacementParty party = {.position = position,
@@ -657,12 +659,27 @@ static bool captive_bridge_step_special(GameState *gs, CaptiveDungeonBridge *bri
         memcpy(party.order, gs->captive_party_order, sizeof(party.order));
         for (unsigned i = 0u; i < 4u; ++i)
             if (rewards.party[i].inactive == 2u) party.inactive_mask |= (uint8_t)(1u << i);
-        if (!captive_cappo_special_party_unmatched(module, size, &party, position))
+        uint8_t order[4], matches;
+        size_t selector_at = 0x0e3fu * 16u + 0x9c5fu;
+        size_t scratch_at = 0x0e3fu * 16u + 0xa4c5u;
+        if (!module || size < scratch_at + 16u ||
+            !captive_cappo_party_selection(module, size, party.facing, party.order,
+                module[selector_at] & 15u, party.inactive_mask, order, &matches))
             return false;
-        /* 8933 sets its position before returning FFFF on an unmatched
-         * party. The group chain is not consulted on this branch. */
+        unsigned count = 0u;
+        for (unsigned i = 0u; i < 4u; ++i) if (matches & (1u << i)) ++count;
+        if (count) {
+            uint16_t strength = (uint16_t)(captive_combat_scaled_damage(0x1019u) / count) | 1u;
+            for (unsigned i = 0u; i < 4u; ++i) {
+                if (!(matches & (1u << i))) continue;
+                if (!combat_captive_apply_component_hit(&staged_droids[i], strength,
+                        &staged.combat_random, module + scratch_at)) return false;
+                rewards.party[i].xp = staged_droids[i].xp;
+            }
+        }
+        /* 8933 returns zero after processing matches and FFFF otherwise. */
         staged.special_selector_mode = true;
-        result = 0;
+        result = count ? 1 : 0;
     } else result = captive_cappo_special_group(module, size, &p, position);
     if (result < 0 || (actors && !combat_rebind_captive_actors(
             &staged_actors, &gs->captive_runtime.schedule, &staged.schedule))) {
@@ -689,7 +706,10 @@ static bool captive_bridge_step_special(GameState *gs, CaptiveDungeonBridge *bri
     }
     captive_bridge_commit_map(gs, bridge);
     if (actors) *actors = staged_actors;
-    for (unsigned i = 0u; i < 4u; ++i) gs->droids[i].xp = rewards.party[i].xp;
+    for (unsigned i = 0u; i < 4u; ++i) {
+        gs->droids[i] = staged_droids[i];
+        gs->droids[i].xp = rewards.party[i].xp;
+    }
     return true;
 }
 

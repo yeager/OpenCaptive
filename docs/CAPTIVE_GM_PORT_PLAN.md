@@ -4174,3 +4174,11 @@ and random state. It covers named droids with a nonzero third name byte.
 The helper stages its random and scratch inputs on unresolved selections.
 Experience updates, component mutation and disabled-droid effects remain
 separate from this preparation.
+
+The 5277/5354 marked-cell branch now applies supported non-energy
+component hits to matching party members, staging their inventory, XP and
+random state with the step result. The component verifier also compares
+complete supported hits against CAPPO through return. The integration
+defers energy-record hits, short names, special name branches and transitions
+that require disabling a droid. CAPPO's per-droid damage display feedback
+is still unmodeled on this path. Nested passage redraws remain open.

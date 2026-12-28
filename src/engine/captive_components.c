@@ -74,6 +74,25 @@ bool combat_captive_damage_component(Droid *droid, unsigned start, uint16_t dama
     return true;
 }
 
+bool combat_captive_apply_component_hit(Droid *droid, uint16_t strength,
+    uint16_t *random, const uint8_t scratch[16]) {
+    if (!captive_components_configured || !droid || !random || !scratch ||
+        !droid->captive_components_valid || !droid->chip_installed ||
+        droid->captive_disabled || droid->energy < 0 ||
+        (!droid->energy && !droid->captive_energy_fraction) ||
+        !droid->name[0] || !droid->name[1] || !droid->name[2] ||
+        droid->name[2] == 'h' || droid->name[2] == 'n') return false;
+    uint16_t cached;
+    uint8_t current;
+    if (!captive_combat_slot_cache(droid->captive_components[1], captive_component_scales,
+                                   &cached, &current) || !current) return false;
+    uint8_t staged_scratch[16];
+    memcpy(staged_scratch, scratch, sizeof(staged_scratch));
+    return captive_combat_component_apply(droid->captive_components, captive_component_scales,
+        captive_component_steps, sizeof(captive_component_steps), (uint8_t)droid->name[0],
+        droid->character_values[1], strength, random, staged_scratch, &droid->xp);
+}
+
 void combat_captive_sync_energy(Droid *droid) {
     if (!captive_components_configured || !droid || !droid->captive_components_valid ||
         droid->captive_disabled ||
