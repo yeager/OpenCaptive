@@ -2494,6 +2494,13 @@ static void test_native_component_damage(void) {
     Droid drained = gs.droids[0];
     drained.captive_disabled = false;
     drained.captive_components[1][3] = 255u;
+    drained.energy = 0;
+    drained.captive_energy_fraction = 0;
+    drained.captive_components[9][1] = 11u;
+    combat_captive_store_energy(&drained);
+    assert(!drained.captive_disabled);
+    assert((((unsigned)drained.captive_components[9][2] << 8u |
+             drained.captive_components[9][3]) & 0x1fc0u) == 0u);
     combat_captive_sync_energy(&drained);
     assert(drained.captive_disabled);
     gs.levels[0].cells[10][10].type = CELL_FLOOR;

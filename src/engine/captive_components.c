@@ -122,10 +122,10 @@ bool combat_captive_apply_component_hit_pending(Droid *droid, uint16_t strength,
     return applied;
 }
 
-void combat_captive_sync_energy(Droid *droid) {
+static bool captive_store_energy(Droid *droid) {
     if (!captive_components_configured || !droid || !droid->captive_components_valid ||
         droid->captive_disabled ||
-        droid->energy < 0) return;
+        droid->energy < 0 || droid->energy > UINT16_MAX) return false;
     uint32_t energy = ((uint32_t)(uint16_t)droid->energy << 8u) |
                       droid->captive_energy_fraction;
     /* 5D46 visits slots in order. The last energy record owns the
@@ -135,9 +135,17 @@ void combat_captive_sync_energy(Droid *droid) {
         if (raw[1] < 11u || raw[1] > 20u) continue;
         uint8_t scale = captive_combat_energy_scale(raw, captive_component_scales);
         captive_combat_encode_energy(raw, scale, energy);
-        captive_check_disabled(droid);
-        return;
+        return true;
     }
+    return false;
+}
+
+void combat_captive_store_energy(Droid *droid) {
+    (void)captive_store_energy(droid);
+}
+
+void combat_captive_sync_energy(Droid *droid) {
+    if (captive_store_energy(droid)) captive_check_disabled(droid);
 }
 
 bool combat_captive_apply_component_energy(Droid *droid, const uint8_t raw[4]) {

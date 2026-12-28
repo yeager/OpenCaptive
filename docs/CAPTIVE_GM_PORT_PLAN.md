@@ -4217,3 +4217,10 @@ The component verifier exercises both names and carries the flag between
 calls. The drop
 resolver uses the existing native inventory representation and its
 full 835A equivalence remains to be verified.
+
+Native movement now updates the last energy component's packed value after
+spending energy. The store operation leaves the 8D69 disable check to damage
+and other callers that explicitly request it. Movement still uses the native
+movement cost model. Exact CAPPO movement energy consumption remains to be
+verified. The flow check restores both scalar energy and component records
+after its last-unit diagnostic.

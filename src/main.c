@@ -18860,7 +18860,11 @@ static void game_handle_input(GameState *gs, const SDL_Event *event, Automap *au
                     Droid *dd = &gs->droids[di];
                     if (gs->game_type == GAME_CAPTIVE
                             ? !game_state_captive_droid_active(dd) : dd->hp <= 0) continue;
-                    if (dd->energy > 0) dd->energy--;
+                    if (dd->energy > 0) {
+                        dd->energy--;
+                        if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active)
+                            combat_captive_store_energy(dd);
+                    }
                     for (int si = 0; si < 10; si++)
                         if (dd->items[si] != 0) total_weight += 2;
                     for (int w = 0; w < 2; w++)
@@ -20017,6 +20021,7 @@ int main(int argc, char *argv[]) {
     int captive_flow_power_x = -1, captive_flow_power_y = -1;
     int32_t captive_flow_saved_energy[4] = {0};
     int32_t captive_flow_saved_energy_max[4] = {0};
+    uint8_t captive_flow_saved_components[4][sizeof(((Droid *)0)->captive_components)];
     uint32_t captive_flow_check_orbit_x = 0u;
     uint32_t captive_flow_check_orbit_y = 0u;
     uint64_t captive_flow_disk_open_ms = 0u;
@@ -22764,6 +22769,8 @@ int main(int argc, char *argv[]) {
                     for (int i = 0; i < 4; ++i) {
                         captive_flow_saved_energy[i] = gs.droids[i].energy;
                         captive_flow_saved_energy_max[i] = gs.droids[i].energy_max;
+                        memcpy(captive_flow_saved_components[i], gs.droids[i].captive_components,
+                               sizeof(captive_flow_saved_components[i]));
                         if (game_state_captive_droid_active(&gs.droids[i])) {
                             gs.droids[i].energy = 1;
                             gs.droids[i].energy_max = 1;
@@ -22815,6 +22822,8 @@ int main(int argc, char *argv[]) {
                 for (int i = 0; i < 4; ++i) {
                     gs.droids[i].energy = captive_flow_saved_energy[i];
                     gs.droids[i].energy_max = captive_flow_saved_energy_max[i];
+                    memcpy(gs.droids[i].captive_components, captive_flow_saved_components[i],
+                           sizeof(captive_flow_saved_components[i]));
                 }
                 if (getenv("OPEN_CAPTIVE_ISOLATED_FLOW_CHECK")) {
                     char path[SAVE_DIRECTORY_MAX + 64];
