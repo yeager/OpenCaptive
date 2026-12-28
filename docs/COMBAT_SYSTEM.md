@@ -38,6 +38,12 @@ signed result. The overflow path returns FFFDh. Run
 Unicorn to compare all 65,536 encoded words. This verifies the arithmetic
 routine alone. Target selection and enemy attack behavior remain separate.
 
+Native dungeon combat now owns its random stream. It is retained across
+level handoffs and saved in CDRB, so reloading resumes the same sequence of
+compatibility combat rolls. Older saves initialize this stream from the
+saved dungeon clock. Enemy attack selection and damage still use the
+approximation described above.
+
 Defense scales with category and level: `category * 2 + level`.
 Range: categories 0-3 are melee (1-2), categories 4-7 are ranged (4-7).
 The spawn API uses the zero-based dungeon level as its difficulty input, so

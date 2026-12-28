@@ -3382,6 +3382,7 @@ static void test_dungeon_runtime_round_trip(void) {
     saved.captive_runtime.party_marker_underlay = true;
     saved.captive_runtime.placement_gate = true;
     saved.captive_runtime.selected_panel = 9u;
+    saved.captive_runtime.combat_random = 0x7261u;
     saved.captive_runtime.return_clock = (CaptiveNavigationReturnClock){2u, 9u};
     saved.captive_runtime.return_position = 0x0a0bu;
     /* A live CAPPO selector can change while the imported actor retains
@@ -3411,9 +3412,19 @@ static void test_dungeon_runtime_round_trip(void) {
     size_t marker_bytes = MAP_WIDTH * MAP_HEIGHT / 8u;
     size_t magic = (size_t)length - binding_bytes - marker_bytes -
                    CAPTIVE_DUNGEON_RUNTIME_MAX_BYTES - 6u;
-    assert(memcmp(bytes + magic, "CDRA", 4u) == 0);
+    assert(memcmp(bytes + magic, "CDRB", 4u) == 0);
     assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
     assert(loaded.captive_runtime.selected_panel == 9u);
+    assert(loaded.captive_runtime.combat_random == 0x7261u);
+    /* Remove the combat stream to construct a CDRA fixture. */
+    memmove(bytes + magic + 6u + 522u, bytes + magic + 6u + 524u,
+            (size_t)length - (magic + 6u + 524u));
+    length -= 2;
+    bytes[magic + 3u] = 'A';
+    bytes[magic + 6u] = 14u;
+    size_t combat_size = (bytes[magic + 4u] | ((size_t)bytes[magic + 5u] << 8u)) - 2u;
+    bytes[magic + 4u] = (unsigned char)combat_size;
+    bytes[magic + 5u] = (unsigned char)(combat_size >> 8u);
     /* Convert the passage table extension to the preceding CDR9 format. */
     memmove(bytes + magic + 6u + 502u, bytes + magic + 6u + 522u,
             (size_t)length - (magic + 6u + 522u));

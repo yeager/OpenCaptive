@@ -542,9 +542,11 @@ static void test_level_initialization(void) {
     runtime.landing_record_used = 3u;
     runtime.selected_panel = 9u;
     runtime.passages[2] = (CaptivePassageRecord){0x1234u, 2u, 7u, 1u};
+    runtime.combat_random = 0x7261u;
     size_t snapshot_size = captive_dungeon_runtime_encode(&runtime, snapshot, sizeof(snapshot));
     CaptiveDungeonRuntime restored;
     assert(snapshot_size && captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
+    assert(restored.combat_random == 0x7261u);
     assert(restored.party_marker_underlay && restored.slots.cursor == 24u);
     assert(!memcmp(restored.links, runtime.links, sizeof(runtime.links)));
     assert(restored.return_clock.phase == 2u && restored.return_clock.countdown == 9u &&
@@ -573,6 +575,11 @@ static void test_level_initialization(void) {
     assert(!captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
     snapshot[265] = 4u;
     snapshot[266] = 0u;
+    memmove(snapshot + 522u, snapshot + 524u, snapshot_size - 524u);
+    snapshot_size -= 2u;
+    snapshot[0] = 14u;
+    assert(captive_dungeon_runtime_decode(&restored, snapshot, snapshot_size, work));
+    assert(restored.combat_random == restored.schedule.clock.random_word);
     memmove(snapshot + 502u, snapshot + 522u, snapshot_size - 522u);
     snapshot_size -= 20u;
     memmove(snapshot + 501u, snapshot + 502u, snapshot_size - 502u);
@@ -633,9 +640,11 @@ static void test_level_initialization(void) {
     runtime.placement_gate = true;
     runtime.return_clock = (CaptiveNavigationReturnClock){2u, 9u};
     uint16_t random_word = runtime.schedule.clock.random_word;
+    runtime.combat_random = 0x7261u;
     captive_gm_generate(work, 2u, 0u, 2u, 0u);
     assert(captive_dungeon_runtime_enter_level(&runtime, work));
     assert(runtime.schedule.clock.random_word == random_word &&
+           runtime.combat_random == 0x7261u &&
            runtime.selector_random == 17u && runtime.slots.cursor == 40u &&
            runtime.return_position == 0x0a0bu &&
            runtime.return_clock.phase == 0u && runtime.return_clock.countdown == 0u &&

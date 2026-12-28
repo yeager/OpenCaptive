@@ -2125,6 +2125,34 @@ static void test_captive_combat_scaled_damage(void) {
     assert(captive_combat_scaled_damage(0xffffu) == 0xfffdu);
 }
 
+static void test_captive_combat_random_is_dungeon_owned(void) {
+    GameState *first = calloc(1u, sizeof(*first));
+    GameState *second = calloc(1u, sizeof(*second));
+    assert(first && second);
+    test_game_state_init_with_droids(first, GAME_CAPTIVE, 1);
+    assert(game_state_new_mission(first, 1));
+    first->captive_runtime_active = 1u;
+    first->captive_runtime.combat_random = 0x7261u;
+    first->party_x = first->party_y = 10;
+    first->current_level = 0;
+    first->levels[0].cells[10][10].type = CELL_FLOOR;
+    first->levels[0].cells[10][11].type = CELL_FLOOR;
+    *second = *first;
+    CreatureList a = {0};
+    a.num_creatures = 1;
+    a.creatures[0] = (Creature){.type = CREATURE_ALIEN1, .hp = 10, .hp_max = 10,
+        .damage_min = 4, .damage_max = 12, .range = 2, .speed = 2,
+        .x = 11, .y = 10, .active = true};
+    CreatureList b = a;
+    combat_tick(&a, first);
+    combat_tick(&b, second);
+    assert(first->captive_runtime.combat_random != 0x7261u);
+    assert(first->captive_runtime.combat_random == second->captive_runtime.combat_random);
+    assert(!memcmp(first->droids, second->droids, sizeof(first->droids)));
+    free(first);
+    free(second);
+}
+
 static void test_combat_saturated_weapon_damage_stays_positive(void) {
     GameState gs;
     CreatureList creatures = {0};
@@ -4085,6 +4113,7 @@ static void test_captive_map_route(void) {
 
 int main(void) {
     test_captive_combat_scaled_damage();
+    test_captive_combat_random_is_dungeon_owned();
     test_captive_map_route();
     test_map_route_link_landing();
     test_captive_known_leg_damage();

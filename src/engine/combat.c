@@ -21,6 +21,18 @@ static uint32_t combat_rand(void) {
     return captive_combat_prng(&combat_seed);
 }
 
+/* Native combat must resume from the saved dungeon's random stream.
+ * The legacy procedural spawner retains its separate compatibility stream. */
+static uint32_t combat_game_rand(GameState *gs) {
+    if (gs && gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active) {
+        uint32_t state = gs->captive_runtime.combat_random;
+        uint32_t value = captive_combat_prng(&state);
+        gs->captive_runtime.combat_random = (uint16_t)state;
+        return value;
+    }
+    return combat_rand();
+}
+
 static bool combat_all_droids_dead(const GameState *gs) {
     if (!gs) return false;
     for (int i = 0; i < 4; ++i)
@@ -551,8 +563,8 @@ void combat_register_kill(GameState *gs, CreatureList *cl,
                 drop_cell->item_id = clipboard ? ITEM_ID_PROBE_CLIPBOARD_1 : ITEM_ID_PROBE_CLIPBOARD_0;
             }
         }
-        else if (drop_cell->item_id == 0 && (combat_rand() % 3) == 0)
-            drop_cell->item_id = (uint8_t)(1 + combat_rand() % 20);
+        else if (drop_cell->item_id == 0 && (combat_game_rand(gs) % 3) == 0)
+            drop_cell->item_id = (uint8_t)(1 + combat_game_rand(gs) % 20);
     }
 
     combat_award_kill_xp(gs, cl, target);
@@ -757,7 +769,7 @@ void combat_tick(CreatureList *cl, GameState *gs) {
             for (int di = 0; di < 4; di++)
                 if (gs->droids[di].hp > 0) living++;
             if (living == 0) continue;
-            int target_pick = combat_rand() % living;
+            int target_pick = combat_game_rand(gs) % living;
             int target = 0;
             for (int di = 0; di < 4; di++) {
                 if (gs->droids[di].hp <= 0) continue;
@@ -774,7 +786,7 @@ void combat_tick(CreatureList *cl, GameState *gs) {
                 continue;
             uint32_t damage_range = damage_range64 > UINT32_MAX
                 ? UINT32_MAX : (uint32_t)damage_range64;
-            int damage = damage_min + (int)(combat_rand() % damage_range);
+            int damage = damage_min + (int)(combat_game_rand(gs) % damage_range);
             if (damage < 1) damage = 1;
             if (gs->difficulty == 0) damage = damage * 2 / 3;
             else if (gs->difficulty == 2) damage = damage * 3 / 2;
@@ -792,7 +804,7 @@ void combat_tick(CreatureList *cl, GameState *gs) {
                 }
             }
             if (damage > 0) {
-                int part = combat_rand() % 6;
+                int part = combat_game_rand(gs) % 6;
                 if (d->body_parts[part] != 0 && d->body_part_hp[part] > 0) {
                     int armor_reduce = d->body_part_hp[part] / 32;
                     if (armor_reduce > 0) damage -= armor_reduce;
