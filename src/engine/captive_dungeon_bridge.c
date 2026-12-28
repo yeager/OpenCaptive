@@ -338,6 +338,17 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
                 return CAPTIVE_BRIDGE_INVALID;
             }
         }
+        /* A stationary group can also become relevant after the initial
+         * import. Reconcile only after CAPPO accepted a placement-ring
+         * write, so rejected and special-only placements do not create
+         * actors merely because their records were scanned. */
+        if (actors && next == CAPTIVE_RUNTIME_GROUP &&
+            step->dispatch.boundary == CAPTIVE_SPAWN_PLACE && step->writes.written &&
+            !combat_materialize_captive_group(&staged, &gs->captive_runtime.schedule,
+                                               step->group.record_offset)) {
+            gs->captive_runtime = original;
+            return CAPTIVE_BRIDGE_INVALID;
+        }
         if (next == CAPTIVE_RUNTIME_DONE) { result = CAPTIVE_BRIDGE_DONE; break; }
         if (next == CAPTIVE_RUNTIME_EVENT) {
             /* CAPPO 9853 changes a 0x22/0x23 passage cell to 0x20/0x21
