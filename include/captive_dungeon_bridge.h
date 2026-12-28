@@ -15,6 +15,9 @@ bool game_state_captive_return_view_open(GameState *gs, uint16_t target, bool *o
 /* Apply the 985C passage effect, including its placement-ring write. */
 bool game_state_captive_return_view_open_with_placement(GameState *gs, uint16_t target,
     const uint8_t *module, size_t module_size, bool *opened);
+/* Apply 71A1's redraw at the party position after a landing interaction. */
+bool game_state_captive_redraw_party_cell(GameState *gs, const uint8_t *module,
+    size_t module_size);
 CaptiveNavigationReturnStep game_state_captive_return_map_step(GameState *gs,
     const uint8_t aux_tail[32], const uint16_t directions[12],
     const uint8_t quadrant[16], const uint16_t special[8], uint16_t *position);

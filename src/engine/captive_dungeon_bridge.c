@@ -70,13 +70,13 @@ bool game_state_captive_return_view_open(GameState *gs, uint16_t target, bool *o
 /* 985C calls 9881/6EFF after opening a passage. Keep the same writer for
  * both the camera and the group scan so the next placement pass sees it. */
 static bool queue_passage_placement(GameState *gs, uint16_t position,
-    const uint8_t *module, size_t size) {
+    const uint8_t *module, size_t size, uint8_t gate) {
     const size_t data = 0x0e3fu * 16u;
     if (!gs || !module || size <= data + 0x9c72u) return false;
     CaptiveCappoSpawnPlacement placement = {
         .source = module[data + 0x9c71u],
         .ordinal = captive_landing_passage_ordinal(gs->captive_gm_ax,
-            (uint8_t)(gs->captive_runtime.schedule.clock.random_word >> 8u), 0u),
+            (uint8_t)(gs->captive_runtime.schedule.clock.random_word >> 8u), gate),
         .packed_placement = 4u,
         .value = 0x1401u
     };
@@ -92,7 +92,26 @@ bool game_state_captive_return_view_open_with_placement(GameState *gs, uint16_t 
     if (!module || size <= data + 0x9c72u || !opened || !return_map_available(gs) ||
         (target & 255u) >= MAP_WIDTH || (target >> 8u) >= MAP_HEIGHT) return false;
     if (!game_state_captive_return_view_open(gs, target, opened)) return false;
-    return !*opened || queue_passage_placement(gs, target, module, size);
+    return !*opened || queue_passage_placement(gs, target, module, size, 0u);
+}
+
+bool game_state_captive_redraw_party_cell(GameState *gs, const uint8_t *module, size_t size) {
+    if (!return_map_available(gs) || gs->party_x < 0 || gs->party_x >= MAP_WIDTH ||
+        gs->party_y < 0 || gs->party_y >= MAP_HEIGHT) return false;
+    MapCell *cell = &gs->levels[0].cells[gs->party_y][gs->party_x];
+    if ((cell->captive_code & 0x7eu) == 0x22u) {
+        /* 71B1 enters 98E8 for a passage. At the party position 98E8
+         * has no adjacent-party branch and calls 985C with 929B set. */
+        if (!module || size <= 0x0e3fu * 16u + 0x9c72u) return false;
+        uint16_t position = (uint16_t)((gs->party_y << 8u) | gs->party_x);
+        bool opened;
+        return game_state_captive_return_view_open(gs, position, &opened) && opened &&
+            queue_passage_placement(gs, position, module, size, 0xffu);
+    }
+    uint8_t before = cell->captive_code;
+    cell->captive_code = captive_landing_redraw_cell(before);
+    if (cell->captive_code != before) gs->captive_runtime.map_carved = true;
+    return true;
 }
 
 CaptiveNavigationReturnStep game_state_captive_return_map_step(GameState *gs,
@@ -309,7 +328,7 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
                     gs->captive_runtime = original;
                     return CAPTIVE_BRIDGE_INVALID;
                 }
-                if (!queue_passage_placement(gs, step->special.position, module, module_size)) {
+                if (!queue_passage_placement(gs, step->special.position, module, module_size, 0u)) {
                     gs->captive_runtime = original;
                     return CAPTIVE_BRIDGE_INVALID;
                 }

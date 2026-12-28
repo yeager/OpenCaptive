@@ -4610,15 +4610,10 @@ static void captive_finish_landing_password(GameState *gs) {
         bool discovered = captive_landing_discover(&gs->captive_discovery_mask, true);
         if (captive_holamap.seed == gs->mission_seed)
             holamap_set_discovery_mask(&captive_holamap, gs->captive_discovery_mask);
-        /* The native renderer redraws every frame. Apply the completed
-         * ordinary-cell redraw at the party position before the next tick. */
-        if (gs->party_x >= 0 && gs->party_x < MAP_WIDTH &&
-            gs->party_y >= 0 && gs->party_y < MAP_HEIGHT && gs->current_level == 0) {
-            MapCell *cell = &gs->levels[0].cells[gs->party_y][gs->party_x];
-            uint8_t before = cell->captive_code;
-            cell->captive_code = captive_landing_redraw_cell(before);
-            if (cell->captive_code != before) gs->captive_runtime.map_carved = true;
-        }
+        /* 7831 jumps to 71A1 at the party position. Complete its
+         * map effects before the next native simulation tick. */
+        (void)game_state_captive_redraw_party_cell(gs, captive_runtime_module,
+                                                   captive_runtime_module_size);
         captive_show_notice(discovered ? _("A base has been discovered.") : _("No new base found."),
                             0xFFFFFF44);
     }

@@ -741,6 +741,19 @@ static void test_return_map_bridge(void) {
     assert(game_state_captive_return_view_open_with_placement(gs, 0x0a0au,
         module, 0x19000u, &opened) && !opened);
     assert(!memcmp(&before, &gs->captive_runtime.slots, sizeof(before)));
+    /* A 71A1 redraw at the party invokes 98E8 for a passage, which sets
+     * 929B and therefore saturates the placement ordinal. */
+    gs->party_x = gs->party_y = 10;
+    cell->captive_code = 0xa2u;
+    cell->type = CELL_WALL;
+    assert(!game_state_captive_redraw_party_cell(gs, module, 1u));
+    assert(cell->captive_code == 0xa2u);
+    assert(game_state_captive_redraw_party_cell(gs, module, 0x19000u));
+    slot = gs->captive_runtime.slots.slots + gs->captive_runtime.slots.cursor;
+    assert(cell->captive_code == 0xa0u && cell->type == CELL_FLOOR && slot[4] == 255u);
+    cell->captive_code = 0x1fu;
+    assert(game_state_captive_redraw_party_cell(gs, module, 0x19000u));
+    assert(cell->captive_code == 0x1eu);
     free(module);
     gs->captive_runtime_active = 0u;
     assert(!game_state_captive_return_entry_map(gs, 0x0a0au));

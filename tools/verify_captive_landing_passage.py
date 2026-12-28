@@ -72,7 +72,31 @@ def main():
         record = bytes(cpu.mem_read(0x35efd, 8))
         if record != bytes((20, 12, 0x71, 0x18, actual, 4, 0x14, 1)):
             raise ValueError("Placement ring record mismatch")
-    print(f"Passage placement ordinals compared={len(cases)}, differences=0")
+    # 71B1's 98E8 redraw at the party position skips the adjacent-party
+    # 8933 call and enters 985C with the passage gate set.
+    from unicorn.x86_const import UC_X86_REG_SI
+    redraw = []
+
+    def observe_redraw(machine, address, size, _):
+        if address == 0x18933:
+            raise AssertionError("Unexpected adjacent-party effect")
+        if address == 0x19962:
+            redraw.append((int.from_bytes(machine.mem_read(0x35e95, 2), "little"),
+                           machine.mem_read(0x3929b, 1)[0],
+                           machine.reg_read(UC_X86_REG_SI)))
+            machine.emu_stop()
+
+    cpu.hook_add(UC_HOOK_CODE, observe_redraw)
+    for i in range(128):
+        position = ((i % 32) << 8) | (i % 64)
+        word(0x5e80, position & 255)
+        word(0x5e82, position >> 8)
+        word(0x5e95, position)
+        redraw.clear()
+        call(0x98e8)
+        if redraw != [(position, 255, 0x5e95)]:
+            raise AssertionError("Unexpected party redraw boundary")
+    print(f"Passage placement ordinals compared={len(cases)}, party redraws=128, differences=0")
 
 
 if __name__ == "__main__":

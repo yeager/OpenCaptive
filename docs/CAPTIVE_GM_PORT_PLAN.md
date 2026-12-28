@@ -3801,3 +3801,9 @@ Re-landing while retaining an orbit now carries the existing CAPPO spawn
 clock, selector and ring cursor into the new level. The level handoff clears
 the placement entries. The chained landing check distinguishes the retained
 clock from the cold-start values before exercising LAND.
+
+Password acceptance also handles a passage under the party during the
+71A1 redraw. At that position 98E8 skips its adjacent-party effect and
+sets the passage gate before 985C queues the placement. The local passage
+oracle checks this boundary at 128 positions. Other 98E8 paths and the
+6EA3 record continuation still require implementation.
