@@ -195,12 +195,17 @@ bool captive_dungeon_sync_group_motion(CreatureList *actors, const CaptiveDungeo
         actors->num_creatures < 0 || actors->num_creatures > MAX_CREATURES ||
         (from & 255u) >= MAP_WIDTH || (from >> 8u) >= MAP_HEIGHT ||
         (to & 255u) >= MAP_WIDTH || (to >> 8u) >= MAP_HEIGHT) return false;
+    uint8_t retired[511u];
+    if (!captive_dungeon_schedule_retired_instances(schedule, offset, retired, sizeof(retired)))
+        return false;
     for (int i = 0; i < actors->num_creatures; ++i) {
         const Creature *actor = &actors->creatures[i];
         if (!actor->active || actor->level != 0) continue;
         if (actor->captive_group_offset == offset) {
             uint8_t species;
-            if (actor->x != (from & 255u) || actor->y != (from >> 8u) ||
+            if (actor->captive_group_instance >= group.instance_count ||
+                retired[actor->captive_group_instance] ||
+                actor->x != (from & 255u) || actor->y != (from >> 8u) ||
                 !captive_dungeon_schedule_instance_species(schedule, offset,
                     actor->captive_group_instance, &species) || species != (unsigned)actor->type)
                 return false;

@@ -154,6 +154,17 @@ static void test_group_motion_sync(void) {
         assert(captive_dungeon_sync_group_motion(&actors, &schedule, 0x0304u, 0x0404u, offset));
         assert(actors.creatures[0].y == 4 && actors.creatures[1].y == 4);
         assert(actors.creatures[2].y == 3);
+        CaptiveDungeonSchedule retired = schedule;
+        assert(captive_dungeon_schedule_retire_instance(&retired, offset, 0u,
+                                                        groups[g].packed_position));
+        actors.creatures[0].y = actors.creatures[1].y = 3;
+        assert(!captive_dungeon_sync_group_motion(&actors, &retired,
+                                                 0x0304u, 0x0404u, offset));
+        assert(actors.creatures[0].y == 3 && actors.creatures[1].y == 3);
+        actors.creatures[0].active = false;
+        assert(captive_dungeon_sync_group_motion(&actors, &retired,
+                                                0x0304u, 0x0404u, offset));
+        assert(actors.creatures[0].y == 3 && actors.creatures[1].y == 4);
         tested = true;
     }
     assert(tested);
