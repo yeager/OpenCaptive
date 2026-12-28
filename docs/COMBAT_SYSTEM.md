@@ -44,6 +44,11 @@ compatibility combat rolls. Older saves initialize this stream from the
 saved dungeon clock. Enemy attack selection and damage still use the
 approximation described above.
 
+When the native schedule moves a group, the actor list reconciles missing
+instances from the group's recorded species and HP. Existing actors retain
+their damage and retired instances are not recreated. Groups that have never
+moved can still be absent from the initial bounded import.
+
 Defense scales with category and level: `category * 2 + level`.
 Range: categories 0-3 are melee (1-2), categories 4-7 are ranged (4-7).
 The spawn API uses the zero-based dungeon level as its difficulty input, so

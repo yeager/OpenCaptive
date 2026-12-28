@@ -331,7 +331,9 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
         if (actors && next != CAPTIVE_RUNTIME_DONE && step->has_motion &&
             step->motion.action == CAPTIVE_SPAWN_MOVED) {
             if (!captive_dungeon_sync_group_motion(&staged, &gs->captive_runtime.schedule, step->previous_position,
-                    step->group.packed_position, step->group.record_offset)) {
+                    step->group.packed_position, step->group.record_offset) ||
+                !combat_materialize_captive_group(&staged, &gs->captive_runtime.schedule,
+                                                   step->group.record_offset)) {
                 gs->captive_runtime = original;
                 return CAPTIVE_BRIDGE_INVALID;
             }

@@ -1,0 +1,62 @@
+#include "captive_actor.h"
+#include <limits.h>
+
+bool combat_materialize_captive_group(CreatureList *cl,
+    const CaptiveDungeonSchedule *schedule, uint16_t offset) {
+    CaptiveGmSpawnGroup group;
+    uint8_t first;
+    if (!cl || cl->num_creatures < 0 || cl->num_creatures > MAX_CREATURES ||
+        !captive_dungeon_schedule_group_at(schedule, offset, &group, &first)) return false;
+    int x = group.packed_position & 255u, y = group.packed_position >> 8u;
+    if (x >= MAP_WIDTH || y >= MAP_HEIGHT) return false;
+    bool present[511u] = {false};
+    if (group.instance_count > sizeof(present) / sizeof(present[0])) return false;
+    for (int i = 0; i < cl->num_creatures; ++i) {
+        const Creature *actor = &cl->creatures[i];
+        if (actor->captive_group_offset != offset) continue;
+        uint16_t instance = actor->captive_group_instance, hp;
+        uint8_t species;
+        if (instance >= group.instance_count || present[instance] ||
+            !captive_dungeon_schedule_instance_stats(schedule, offset, instance, &species, &hp) ||
+            species != (unsigned)actor->type ||
+            (actor->active && (actor->level != 0 || actor->x != x || actor->y != y))) return false;
+        present[instance] = true;
+    }
+    /* Preflight capacity and all records before modifying the list. */
+    size_t needed = 0u;
+    for (uint16_t i = 0u; i < group.instance_count; ++i) {
+        uint8_t species;
+        uint16_t hp;
+        if (!captive_dungeon_schedule_instance_stats(schedule, offset, i, &species, &hp))
+            return false;
+        if (!present[i] && species >= 1u && species <= CREATURE_TYPE_COUNT &&
+            hp > 0u && hp <= INT16_MAX) ++needed;
+    }
+    if (needed > (size_t)(MAX_CREATURES - cl->num_creatures)) return false;
+    if (needed) {
+        for (int i = 0; i < cl->num_creatures; ++i) {
+            const Creature *actor = &cl->creatures[i];
+            if (!actor->active || actor->level != 0 || actor->x != x || actor->y != y ||
+                actor->captive_group_offset == offset) continue;
+            CaptiveGmSpawnGroup other;
+            uint8_t species;
+            if (!actor->captive_group_offset ||
+                !captive_dungeon_schedule_group_at(schedule, actor->captive_group_offset,
+                    &other, &species) || other.packed_position != group.packed_position ||
+                !captive_dungeon_schedule_instance_species(schedule, actor->captive_group_offset,
+                    actor->captive_group_instance, &species) || species != (unsigned)actor->type)
+                return false;
+        }
+    }
+    for (uint16_t i = 0u; i < group.instance_count; ++i) {
+        uint8_t species;
+        uint16_t hp;
+        if (!captive_dungeon_schedule_instance_stats(schedule, offset, i, &species, &hp))
+            return false;
+        if (present[i] || species < 1u || species > CREATURE_TYPE_COUNT ||
+            hp == 0u || hp > INT16_MAX) continue;
+        init_captive_actor(&cl->creatures[cl->num_creatures++], species, hp,
+                           x, y, 0, offset, i);
+    }
+    return true;
+}

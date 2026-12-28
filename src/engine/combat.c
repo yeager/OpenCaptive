@@ -1,5 +1,6 @@
 #include "captive_direction.h"
 #include "combat.h"
+#include "captive_actor.h"
 #include "captive_combat_math.h"
 #include "game_state.h"
 #include "captive_data.h"
@@ -180,29 +181,8 @@ static CaptiveImportResult import_captive_groups(GameState *gs, CreatureList *cl
             }
             int actor_index = imported.num_creatures++;
             Creature *creature = &imported.creatures[actor_index];
-            memset(creature, 0, sizeof(*creature));
-            creature->captive_group_offset = group->record_offset;
-            creature->captive_group_instance = instance;
-            creature->type = (CreatureType)entity.species_code;
-            creature->hp = (int16_t)entity.hit_points;
-            creature->hp_max = (int16_t)entity.hit_points;
-            creature->speed = creature_types[entity.species_code - 1u].speed;
-            creature->x = x;
-            creature->y = y;
-            creature->level = gs->current_level;
-            creature->active = true;
-
-            /* Enemy attack details remain the existing documented approximation;
-             * GM's raw HP and type are imported without recomputation. */
-            int category = creature_types[entity.species_code - 1u].category;
-            int base = 2 + category + gs->current_level;
-            if (base > 20) base = 20;
-            int low = (base >> 1) | 1;
-            creature->damage_min = (int16_t)(low * base);
-            creature->damage_max = (int16_t)(low * base + base);
-            creature->defense = (int16_t)(category * 2 + gs->current_level);
-            creature->range = (uint8_t)((category >= 4) ? 4 + category - 4
-                                                          : 1 + category / 3);
+            init_captive_actor(creature, entity.species_code, entity.hit_points,
+                x, y, gs->current_level, group->record_offset, instance);
             open_x[actor_index] = wall_spawn ? -1 : x;
             open_y[actor_index] = y;
         }

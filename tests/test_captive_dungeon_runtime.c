@@ -118,6 +118,52 @@ static void test_actor_motion_sync(void) {
     assert(!captive_dungeon_sync_actor_motion(&actors, from, to, 100u, CREATURE_ALIEN1));
 }
 
+static void test_materialize_missing_group(void) {
+    CaptiveGmWork *work = malloc(sizeof(*work));
+    assert(work);
+    captive_gm_generate(work, 1u, 0u, 0u, 0u);
+    CaptiveDungeonSchedule schedule;
+    assert(captive_dungeon_schedule_init(&schedule, work, (CaptiveSpawnClock){0}));
+    CaptiveGmSpawnGroup groups[256];
+    size_t count = 0u;
+    assert(captive_gm_spawn_groups_decode(work, groups, 256u, &count));
+    bool tested = false;
+    for (size_t g = 0u; g < count && !tested; ++g) {
+        uint8_t species;
+        uint16_t hp;
+        uint16_t offset = groups[g].record_offset;
+        if (groups[g].instance_count != 1u ||
+            !captive_dungeon_schedule_instance_stats(&schedule, offset, 0u, &species, &hp) ||
+            !hp || hp > INT16_MAX || species < 1u || species >= CREATURE_COUNT) continue;
+        CreatureList actors = {0};
+        actors.num_creatures = MAX_CREATURES;
+        assert(!combat_materialize_captive_group(&actors, &schedule, offset));
+        assert(actors.num_creatures == MAX_CREATURES);
+        actors.num_creatures = 0;
+        actors.num_creatures = 1;
+        actors.creatures[0] = (Creature){ .active = true,
+            .x = groups[g].packed_position & 255u, .y = groups[g].packed_position >> 8u };
+        assert(!combat_materialize_captive_group(&actors, &schedule, offset));
+        assert(actors.num_creatures == 1);
+        actors = (CreatureList){0};
+        assert(combat_materialize_captive_group(&actors, &schedule, offset));
+        assert(actors.num_creatures == 1 && actors.creatures[0].hp == hp);
+        actors.creatures[0].hp = 1;
+        assert(combat_materialize_captive_group(&actors, &schedule, offset));
+        assert(actors.num_creatures == 1 && actors.creatures[0].hp == 1);
+        assert(captive_dungeon_schedule_retire_instance(&schedule, offset, 0u,
+                                                        groups[g].packed_position));
+        actors.num_creatures = 0;
+        assert(combat_materialize_captive_group(&actors, &schedule, offset));
+        assert(actors.num_creatures == 0);
+        assert(!combat_materialize_captive_group(&actors, &schedule, (uint16_t)(offset + 1u)));
+        assert(actors.num_creatures == 0);
+        tested = true;
+    }
+    assert(tested);
+    free(work);
+}
+
 static void test_group_motion_sync(void) {
     CaptiveGmWork *work = malloc(sizeof(*work));
     assert(work);
@@ -827,6 +873,7 @@ int main(void) {
     test_party_selection();
     test_return_map_bridge();
     test_actor_motion_sync();
+    test_materialize_missing_group();
     test_group_motion_sync();
     test_game_state_bridge();
     test_placement_map_mark_commit();

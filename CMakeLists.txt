@@ -84,6 +84,7 @@ set(OPENCAPTIVE_SOURCES
     src/platform/captive_keyboard.c
     src/engine/engine.c
     src/engine/captive_dungeon_bridge.c
+    src/engine/captive_actor.c
     src/engine/map_gen.c
     src/engine/captive_view_window.c
     src/engine/captive_navigation.c
@@ -568,7 +569,7 @@ add_executable(test_ctv_decoder tests/test_ctv_decoder.c src/data/ctv_decoder.c)
 target_include_directories(test_ctv_decoder PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME ctv_decoder COMMAND test_ctv_decoder)
 
-add_executable(test_save_load tests/test_save_load.c src/engine/captive_dungeon_bridge.c src/data/captive_dungeon_runtime.c src/data/captive_dungeon_schedule.c src/data/captive_spawn_dispatch.c src/data/captive_cappo_spawn_data.c src/data/captive_gm_spawn_placement.c
+add_executable(test_save_load tests/test_save_load.c src/engine/captive_actor.c src/engine/captive_dungeon_bridge.c src/data/captive_dungeon_runtime.c src/data/captive_dungeon_schedule.c src/data/captive_spawn_dispatch.c src/data/captive_cappo_spawn_data.c src/data/captive_gm_spawn_placement.c
     src/engine/save_load.c src/engine/save_thumbnail.c src/engine/engine.c src/engine/captive_landing_event.c src/engine/captive_navigation.c src/engine/captive_navigation_points.c src/engine/captive_iris.c src/engine/map_gen.c
     src/engine/combat.c src/engine/puzzle.c src/engine/captive_data.c
     src/engine/droid_damage.c src/engine/xp_level.c src/engine/inventory.c
@@ -1076,6 +1077,7 @@ target_include_directories(captive_runtime_handoff_fingerprint PRIVATE ${CMAKE_S
 target_link_libraries(captive_runtime_handoff_fingerprint PRIVATE ${MATH_LIBRARY})
 
 add_executable(test_captive_dungeon_runtime tests/test_captive_dungeon_runtime.c
+    src/engine/captive_actor.c src/engine/creature_stats.c
     src/engine/captive_dungeon_bridge.c
     src/engine/captive_landing_event.c
     src/engine/captive_iris.c

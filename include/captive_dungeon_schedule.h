@@ -27,6 +27,9 @@ bool captive_dungeon_schedule_group_at(const CaptiveDungeonSchedule *schedule,
     uint16_t offset, CaptiveGmSpawnGroup *group, uint8_t *species);
 bool captive_dungeon_schedule_instance_species(const CaptiveDungeonSchedule *schedule,
     uint16_t offset, uint16_t instance, uint8_t *species);
+/* Decode the current HP and original species of a bound instance. */
+bool captive_dungeon_schedule_instance_stats(const CaptiveDungeonSchedule *schedule,
+    uint16_t offset, uint16_t instance, uint8_t *species, uint16_t *hp);
 /* Zero HP on an initially live instance records its defeat in the snapshot. */
 bool captive_dungeon_schedule_retire_instance(CaptiveDungeonSchedule *schedule,
     uint16_t offset, uint16_t instance, uint16_t position);

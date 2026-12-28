@@ -85,6 +85,10 @@ void combat_init(CreatureList *cl);
 /* Import GM.EXE's verified entity groups for the current byte-exact native
  * Captive level. Unknown/multi-instance records fail without partial changes. */
 bool combat_import_captive_gm_entities(GameState *gs, CreatureList *cl);
+/* Reconcile a moved native group with the actor list, including instances
+ * omitted by the initial bounded import. Retired instances stay retired. */
+bool combat_materialize_captive_group(CreatureList *cl,
+    const CaptiveDungeonSchedule *schedule, uint16_t offset);
 typedef enum {
     CAPTIVE_IMPORT_OK,
     CAPTIVE_IMPORT_INVALID_STATE,
