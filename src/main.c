@@ -2638,6 +2638,16 @@ static bool captive_carving_command_ahead(const GameState *gs) {
     return (gs->levels[0].cells[position >> 8u][position & 255u].captive_code & 0x7eu) == 0x28u;
 }
 
+/* A raw 28h cell can have a cyclic or out-of-bounds carving path. Only
+ * advertise a direction that passes the same check as the input handler. */
+static int captive_carving_hint_direction(GameState *gs, const CreatureList *actors) {
+    int direction = captive_adjacent_carving_direction(gs);
+    if (direction < 0 || !gs) return -1;
+    if (direction == (int)gs->party_dir ||
+        (actors && !captive_native_landing_has_exit(gs, actors))) return direction;
+    return -1;
+}
+
 static const char *captive_passage_hint_impl(GameState *gs, const CreatureList *actors,
                                                bool cache_component) {
     if (!gs || gs->mode != STATE_GAME || gs->paused) return NULL;
@@ -2649,8 +2659,15 @@ static const char *captive_passage_hint_impl(GameState *gs, const CreatureList *
         !captive_native_landing_has_exit(gs, actors) &&
         captive_pause_can_leave_dungeon(gs))
         return captive_blocked_passage_notice(gs);
-    /* A blocked movement cell can still accept the passage command. */
-    if (captive_carving_command_ahead(gs)) return _("Enter: try opening return passage.");
+    /* A blocked movement cell can still accept a validated passage command. */
+    int passage_direction = captive_carving_hint_direction(gs, actors);
+    if (passage_direction == (int)gs->party_dir)
+        return _("Enter to open return passage.");
+    if (passage_direction >= 0) {
+        static const char *faces[] = {"Face north. Enter to start.", "Face east. Enter to start.",
+                                     "Face south. Enter to start.", "Face west. Enter to start."};
+        return _(faces[passage_direction]);
+    }
     /* At the return coordinate the dispatcher also requires a north-facing
      * party. Keep the interaction discoverable on touch devices. */
     if (gs->game_type == GAME_CAPTIVE && gs->captive_runtime_active &&
@@ -2659,12 +2676,6 @@ static const char *captive_passage_hint_impl(GameState *gs, const CreatureList *
         !gs->captive_runtime.special_counter && gs->captive_runtime.return_clock.phase >= 2u &&
         gs->captive_runtime.return_clock.phase <= 4u)
         return _("Tap to face north and return.");
-    int passage_direction = captive_adjacent_carving_direction(gs);
-    if (passage_direction >= 0 && actors && !captive_native_landing_has_exit(gs, actors)) {
-        static const char *faces[] = {"Face north. Enter to start.", "Face east. Enter to start.",
-                                     "Face south. Enter to start.", "Face west. Enter to start."};
-        return _(faces[passage_direction]);
-    }
     const char *edge_hint = captive_sealed_return_hint(gs, actors);
     if (edge_hint) return edge_hint;
     /* An idle return edge cannot dispatch a reentry even when a nearby cell
@@ -8194,10 +8205,14 @@ static bool captive_check_boundary_recovery(const GameState *gs) {
             uint64_t notice_until = captive_save_notice_until;
             captive_save_notice_until = 0u;
             const char *hint = captive_passage_hint(sealed, actors);
-            sealed_hint_ok = sealed_hint_ok && hint &&
-                strcmp(hint, _("Enter: try opening return passage.")) == 0 &&
-                captive_carving_hint_at(sealed, actors, 80, 188) &&
-                !captive_passage_pause_at(sealed, actors, 80, 188);
+            static CaptiveDungeonBridge hint_bridge;
+            uint16_t position = (uint16_t)(((sealed->party_y + 1) << 8u) | sealed->party_x);
+            bool valid = captive_prepare_carving_bridge(sealed, &hint_bridge) &&
+                captive_native_carving_position_valid(sealed, &hint_bridge, position);
+            bool advertised = hint && strcmp(hint, _("Enter to open return passage.")) == 0;
+            sealed_hint_ok = sealed_hint_ok && advertised == valid &&
+                captive_carving_hint_at(sealed, actors, 80, 188) == valid &&
+                (!valid || !captive_passage_pause_at(sealed, actors, 80, 188));
             captive_save_notice_until = notice_until;
             sealed->party_dir = saved_direction; *south = saved_cell;
         } else sealed_hint_ok = false;
@@ -11379,6 +11394,24 @@ static bool captive_check_native_carving(const GameState *gs,
                     captive_native_carving_position_valid(probe, &adjacent_bridge, adjacent_position);
                 probe->party_dir = original_facing;
                 if (!adjacent_ok) continue;
+                /* An adjacent raw passage may have an invalid path. It must
+                 * not be offered as the current interaction. */
+                for (unsigned other = 0u; other < 4u; ++other) {
+                    int ox = px + dx[other], oy = py + dy[other];
+                    if (other == d || ox < 0 || ox >= MAP_WIDTH || oy < 0 || oy >= MAP_HEIGHT)
+                        continue;
+                    MapCell *cell = &probe->levels[0].cells[oy][ox];
+                    uint8_t saved_code = cell->captive_code;
+                    cell->captive_code = 0x28u;
+                    uint16_t pos = (uint16_t)((oy << 8u) | ox);
+                    if (!captive_native_carving_position_valid(probe, &adjacent_bridge, pos)) {
+                        probe->party_dir = (Direction)other;
+                        bool hidden = captive_carving_hint_direction(probe, NULL) < 0;
+                        probe->party_dir = original_facing;
+                        cell->captive_code = saved_code;
+                        if (!hidden) { free(probe); return false; }
+                    } else cell->captive_code = saved_code;
+                }
                 CaptiveNavigationReturnClock guide_clock = probe->captive_runtime.return_clock;
                 probe->captive_runtime.return_clock = (CaptiveNavigationReturnClock){0u, 0u};
                 bool guide_ok = captive_check_return_guide_at_passage(probe, (int)d);
@@ -15525,9 +15558,7 @@ static bool captive_carving_hint_at(GameState *gs, const CreatureList *actors,
     return x >= 32.0f && x < 176.0f && y >= 180.0f && y < 198.0f &&
         SDL_GetTicks() >= captive_save_notice_until && !captive_movement_hint(gs) &&
         !captive_can_recover_landing(gs) &&
-        (captive_carving_command_ahead(gs) ||
-         (actors && captive_adjacent_carving_direction(gs) >= 0 &&
-          !captive_native_landing_has_exit(gs, actors)));
+        captive_carving_hint_direction(gs, actors) >= 0;
 }
 
 /* A ready, north-facing return uses the same input as Enter. */
@@ -25811,9 +25842,8 @@ int main(int argc, char *argv[]) {
                             SDL_Event control = {0};
                             control.type = SDL_EVENT_KEY_DOWN;
                             int target_direction = -1;
-                            if (!captive_return_hint_at(&gs, &creatures, canvas_x, canvas_y) &&
-                                !captive_carving_command_ahead(&gs))
-                                target_direction = captive_adjacent_carving_direction(&gs);
+                            if (!captive_return_hint_at(&gs, &creatures, canvas_x, canvas_y))
+                                target_direction = captive_carving_hint_direction(&gs, &creatures);
                             if (target_direction >= 0) {
                                 control.key.key = SDLK_D;
                                 for (unsigned turns = 0u; gs.party_dir != (Direction)target_direction && turns < 4u; ++turns) {

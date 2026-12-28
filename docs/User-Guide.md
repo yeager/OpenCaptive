@@ -571,7 +571,9 @@ F5 saves the underlying dungeon while the computer is open. F6 changes the
 quicksave slot. F9 loads the selected save and restores its game view.
 
 When facing a return passage with an idle clock or camera preview, press
-Enter to try opening it. The on-screen hint can also be tapped. Holding Enter
+Enter to try opening it. The on-screen hint appears for a validated passage
+and can also be tapped. If the hint points to another facing, tapping turns
+the party toward that passage before activating it. Holding Enter
 does not restart the passage countdown. An unavailable path leaves the dungeon
 unchanged.
 
