@@ -4160,3 +4160,9 @@ The component damage roll and starting-slot scratch table have separate
 8D10 and 8C85 comparisons in `verify_captive_component_roll.py`.
 The 20,000 cases verify the arithmetic and table mutation. Applying damage
 to matching party members still requires the complete 8C3D continuation.
+
+The 8CD3 register preparation is now also implemented and compared with
+10,000 local CAPPO executions by the component-roll verifier. It supplies
+the BP, CX and DX inputs to 8D10, including the alternate strength branch.
+The live matching-party continuation still needs its register inputs,
+experience effects and scratch-table state connected before it can commit.

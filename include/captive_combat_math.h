@@ -220,6 +220,30 @@ static inline uint8_t captive_combat_damage_slot(uint8_t packed,
     return (uint8_t)remaining;
 }
 
+/* CAPPO 8CD3..8D0F prepares the registers consumed by 8D10.
+ * The slot offsets are 2Bh, 52h and 53h in the selected droid record.
+ * AX and DX are the live registers after 7FDC. */
+static inline void captive_combat_component_prepare(uint16_t ax, uint16_t strength,
+    uint16_t dx, uint8_t slot_condition, uint8_t droid_condition,
+    uint8_t slot_factor, uint8_t slot_protection, uint8_t droid_factor,
+    uint16_t *bp_out, uint16_t *cx_out, uint16_t *dx_out) {
+    uint8_t al = slot_condition;
+    uint8_t dh = 0u, bl = 0u;
+    if (slot_condition <= droid_condition) {
+        dh = slot_protection;
+        bl = slot_factor;
+        al = droid_factor;
+    } else {
+        al = 2u;
+        if (strength <= 0x7ff8u) strength = (uint16_t)(strength << 1u);
+    }
+    uint16_t denominator = (uint16_t)(((unsigned)al + bl) >> 1u);
+    uint16_t bp = denominator ? (uint16_t)(strength / denominator) : strength;
+    *bp_out = bp;
+    *cx_out = (uint8_t)(ax >> 8u);
+    *dx_out = (uint16_t)(((unsigned)dh << 8u) | (uint8_t)dx);
+}
+
 /* 8D10 computes the component damage passed to 8B3B. The caller supplies
  * the live BP, CX and DX words from 8CF3. An out-of-range slot returns
  * before using the next 92F8 value. 8D4B does not store that value. */

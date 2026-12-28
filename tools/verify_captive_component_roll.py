@@ -10,7 +10,7 @@ import tempfile
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_CODE
 from unicorn.x86_const import (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_BP,
     UC_X86_REG_CX, UC_X86_REG_DX, UC_X86_REG_IP, UC_X86_REG_AX,
-    UC_X86_REG_BX, UC_X86_REG_DI, UC_X86_REG_SS, UC_X86_REG_SP)
+    UC_X86_REG_BX, UC_X86_REG_DI, UC_X86_REG_SI, UC_X86_REG_SS, UC_X86_REG_SP)
 from verify_captive_gm_map import read_dos_executable, unpack_lzexe
 
 
@@ -25,13 +25,19 @@ def main():
         source.write_text('#include "captive_combat_math.h"\n'
             'int roll(uint16_t b,uint16_t c,uint16_t d,uint16_t r,uint16_t*v)'
             '{return captive_combat_component_roll(b,c,d,r,v);}'
-            'int start(uint16_t*r,uint8_t*s){return captive_combat_component_start(r,s);}')
+            'int start(uint16_t*r,uint8_t*s){return captive_combat_component_start(r,s);}'
+            'void prep(uint16_t a,uint16_t c,uint16_t d,uint8_t s,uint8_t t,'
+            'uint8_t f,uint8_t p,uint8_t g,uint16_t*b,uint16_t*x,uint16_t*y)'
+            '{captive_combat_component_prepare(a,c,d,s,t,f,p,g,b,x,y);}')
         subprocess.run(["cc", "-shared", "-fPIC", "-I", str(root / "include"),
                         str(source), "-o", str(library)], check=True)
         native = ctypes.CDLL(str(library)).roll
         native.argtypes = [ctypes.c_uint16] * 4 + [ctypes.POINTER(ctypes.c_uint16)]
         start = ctypes.CDLL(str(library)).start
         start.argtypes = [ctypes.POINTER(ctypes.c_uint16), ctypes.POINTER(ctypes.c_uint8)]
+        prep = ctypes.CDLL(str(library)).prep
+        prep.argtypes = [ctypes.c_uint16] * 3 + [ctypes.c_uint8] * 5 + [
+            ctypes.POINTER(ctypes.c_uint16)] * 3
         cpu = Uc(UC_ARCH_X86, UC_MODE_16)
         cpu.mem_map(0, 0x100000)
         cpu.mem_write(0x10000, image)
@@ -62,6 +68,32 @@ def main():
             assert bool(accepted) == (stops[0] == 0x18d5c), (bp, cx, dx)
             assert seed == actual_seed and (not accepted or damage.value == actual), (
                 bp, cx, dx, seed, damage.value, actual)
+        # 8CD3 prepares BP, CX and DX after the experience update.
+        cpu = Uc(UC_ARCH_X86, UC_MODE_16)
+        cpu.mem_map(0, 0x100000)
+        cpu.mem_write(0, image)
+        base = 0xe3f0
+        cpu.reg_write(UC_X86_REG_DS, 0xe3f)
+        cpu.hook_add(UC_HOOK_CODE, lambda uc, *_: uc.emu_stop(), begin=0x8d10, end=0x8d10)
+        for _ in range(10000):
+            ax, strength, dx = (rng.randrange(65536) for _ in range(3))
+            slot, condition, factor, protection, droid_factor = (rng.randrange(256) for _ in range(5))
+            cpu.mem_write(base + 0xb02b, bytes([slot]))
+            cpu.mem_write(base + 0xb052, bytes([factor, protection]))
+            cpu.mem_write(base + 0xc000, bytes([condition]))
+            cpu.mem_write(base + 0xc00a, bytes([droid_factor]))
+            for reg, value in ((UC_X86_REG_AX, ax), (UC_X86_REG_CX, strength),
+                               (UC_X86_REG_DX, dx), (UC_X86_REG_SI, 0xb000),
+                               (UC_X86_REG_DI, 0xc000)):
+                cpu.reg_write(reg, value)
+            cpu.emu_start(0x8cd3, 0x8d10, count=100)
+            bp, cx, out_dx = (ctypes.c_uint16() for _ in range(3))
+            prep(ax, strength, dx, slot, condition, factor, protection, droid_factor,
+                 ctypes.byref(bp), ctypes.byref(cx), ctypes.byref(out_dx))
+            actual = tuple(cpu.reg_read(reg) for reg in
+                           (UC_X86_REG_BP, UC_X86_REG_CX, UC_X86_REG_DX))
+            assert (bp.value, cx.value, out_dx.value) == actual, (
+                ax, strength, dx, slot, condition, actual, bp.value, cx.value, out_dx.value)
         # 8C3D calls 8678 before constructing the mutable A4C5 table.
         cpu = Uc(UC_ARCH_X86, UC_MODE_16)
         cpu.mem_map(0, 0x100000)

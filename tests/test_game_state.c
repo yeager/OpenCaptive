@@ -2124,6 +2124,16 @@ static void test_combat_gold_reward_saturates(void) {
 }
 
 static void test_captive_combat_scaled_damage(void) {
+    uint16_t bp, cx, dx;
+    captive_combat_component_prepare(0x1234u, 100u, 0x9934u,
+        4u, 5u, 6u, 8u, 4u, &bp, &cx, &dx);
+    assert(bp == 20u && cx == 0x12u && dx == 0x0834u);
+    captive_combat_component_prepare(0x1234u, 100u, 0x9934u,
+        6u, 5u, 6u, 8u, 4u, &bp, &cx, &dx);
+    assert(bp == 200u && cx == 0x12u && dx == 0x0034u);
+    captive_combat_component_prepare(0u, 100u, 0u,
+        0u, 0u, 0u, 0u, 0u, &bp, &cx, &dx);
+    assert(bp == 100u);
     assert(captive_combat_scaled_damage(0u) == 0u);
     assert(captive_combat_scaled_damage(0x2104u) == 1056u);
     /* The last shift may set the sign bit without taking the overflow path. */
