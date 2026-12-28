@@ -4175,10 +4175,17 @@ The helper stages its random and scratch inputs on unresolved selections.
 Experience updates, component mutation and disabled-droid effects remain
 separate from this preparation.
 
-The 5277/5354 marked-cell branch now applies supported non-energy
+The 5277/5354 marked-cell branch now applies supported
 component hits to matching party members, staging their inventory, XP and
 random state with the step result. The component verifier also compares
 complete supported hits against CAPPO through return. The integration
-defers energy-record hits, short names, special name branches and transitions
-that require disabling a droid. CAPPO's per-droid damage display feedback
+handles energy-record repacking and sends newly disabled droids through
+the existing inventory-drop resolver. Disabled droids are excluded from
+subsequent party selection. The verifier compares energy records and
+the state at entry to 835A. CAPPO's per-droid damage display feedback
 is still unmodeled on this path. Nested passage redraws remain open.
+
+Short names, special name branches and energy records whose cached
+condition has only its low two bits remaining still defer. The drop
+resolver uses the existing native inventory representation and its
+full 835A equivalence remains to be verified.

@@ -2407,6 +2407,20 @@ static void test_native_component_damage(void) {
         assert(random == previous_random &&
                !memcmp(droid.captive_components, previous.captive_components,
                        sizeof(droid.captive_components)) && droid.xp == previous.xp);
+        bool disabled = false;
+        const uint8_t disable_scratch[16] = {0u, 0u, 0u, 0u, 1u, 1u, 1u, 1u,
+                                              1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u};
+        previous.captive_components[1][3] = 1u;
+        for (unsigned seed = 0u; seed < 1000u && !disabled; ++seed) {
+            droid = previous;
+            random = (uint16_t)seed;
+            if (combat_captive_apply_component_hit(&droid, 3201u, &random, disable_scratch) &&
+                droid.captive_disabled) {
+                assert(droid.energy == 0 && droid.captive_disable_energy == (100u << 8u));
+                disabled = true;
+            }
+        }
+        assert(disabled);
     }
     gs.levels[0].cells[10][10].type = CELL_FLOOR;
     gs.levels[0].cells[10][11].type = CELL_FLOOR;

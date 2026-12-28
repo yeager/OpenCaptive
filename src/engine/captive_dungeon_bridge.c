@@ -450,7 +450,7 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
                                    .return_result = gs->captive_runtime.return_result};
     for (unsigned i = 0u; i < 4u; ++i) {
         const Droid *d = &gs->droids[i];
-        bool active = d->hp_max > 0 ? d->hp > 0 : d->chip_installed;
+        bool active = !d->captive_disabled && (d->hp_max > 0 ? d->hp > 0 : d->chip_installed);
         rewards.party[i] = (CaptiveDeathPartySlot){d->xp, active ? 0u : 2u,
                                                    d->character_values[2]};
     }
@@ -465,7 +465,8 @@ static CaptiveDungeonBridgeResult scan_with_actors(GameState *gs,
         memcpy(party.order, gs->captive_party_order, sizeof(party.order));
         for (unsigned i = 0u; i < 4u; ++i) {
             const Droid *droid = &gs->droids[i];
-            bool active = droid->hp_max > 0 ? droid->hp > 0 : droid->chip_installed;
+            bool active = !droid->captive_disabled &&
+                (droid->hp_max > 0 ? droid->hp > 0 : droid->chip_installed);
             if (!active)
                 party.inactive_mask |= (uint8_t)(1u << i);
         }
@@ -635,7 +636,7 @@ static bool captive_bridge_step_special(GameState *gs, CaptiveDungeonBridge *bri
                                    .return_result = staged.return_result};
     for (unsigned i = 0u; i < 4u; ++i) {
         const Droid *d = &gs->droids[i];
-        bool active = d->hp_max > 0 ? d->hp > 0 : d->chip_installed;
+        bool active = !d->captive_disabled && (d->hp_max > 0 ? d->hp > 0 : d->chip_installed);
         rewards.party[i] = (CaptiveDeathPartySlot){d->xp, active ? 0u : 2u,
                                                    d->character_values[2]};
     }
@@ -706,10 +707,13 @@ static bool captive_bridge_step_special(GameState *gs, CaptiveDungeonBridge *bri
     }
     captive_bridge_commit_map(gs, bridge);
     if (actors) *actors = staged_actors;
+    bool newly_disabled = false;
     for (unsigned i = 0u; i < 4u; ++i) {
+        newly_disabled |= !gs->droids[i].captive_disabled && staged_droids[i].captive_disabled;
         gs->droids[i] = staged_droids[i];
         gs->droids[i].xp = rewards.party[i].xp;
     }
+    if (newly_disabled) combat_captive_resolve_disabled(gs);
     return true;
 }
 
