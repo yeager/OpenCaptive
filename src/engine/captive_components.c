@@ -130,7 +130,11 @@ void combat_captive_resolve_disabled(GameState *gs) {
                 memset(raw, 0, 4u);
                 continue;
             }
-            if (captive_combat_drop_tile((uint8_t)code) != CAPTIVE_DROP_ALLOWED ||
+            /* The two phase-3 GM handoffs share CAPPO's drop restriction. */
+            unsigned phase = (gs->captive_gm_cx == 0u || gs->captive_gm_cx == 1u) ? 3u : 0u;
+            uint16_t position = (uint16_t)((gs->party_y << 8) | gs->party_x);
+            if (captive_combat_drop_tile_at((uint8_t)code, phase, position,
+                    &gs->captive_step_records) != CAPTIVE_DROP_ALLOWED ||
                 gs->captive_floor_component_count >= CAPTIVE_FLOOR_COMPONENT_CAPACITY)
                 break;
             CaptiveFloorComponent *drop =

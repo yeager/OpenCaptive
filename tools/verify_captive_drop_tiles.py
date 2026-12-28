@@ -23,6 +23,10 @@ def main():
         source, library = Path(directory) / "drop.c", Path(directory) / "drop.so"
         source.write_text('#include "captive_combat_math.h"\n'
                           'int tile(uint8_t c){return captive_combat_drop_tile(c);}\n'
+                          'int phase_tile(uint8_t c,uint16_t p){return captive_combat_drop_tile_in_phase(c,p);}\n'
+                          'int record_tile(uint16_t p,int slot){CaptiveStepRecords r;'
+                          'captive_step_records_init(&r);if(slot>=0)r.code_1b[slot].position=p;'
+                          'return captive_combat_drop_tile_at(0x1b,3,p,&r);}\n'
                           'int mark(uint8_t c){return captive_combat_drop_marks_tile(c);}\n')
         subprocess.run(["cc", "-shared", "-fPIC", "-I", str(root / "include"),
                         str(source), "-o", str(library)], check=True)
@@ -40,6 +44,7 @@ def main():
         cpu.hook_add(UC_HOOK_CODE, watch_mark, begin=0x172c0, end=0x172c0)
 
         def call(address, code):
+            cpu.reg_write(UC_X86_REG_DS, 0x3000)
             cpu.mem_write(0x38000, bytes([code]))
             cpu.mem_write(0x8ff00, b"\x00\x01")
             cpu.reg_write(UC_X86_REG_SP, 0xff00)
@@ -48,6 +53,23 @@ def main():
             return cpu.mem_read(0x38000, 1)[0]
 
         dynamic = {0x1b, 0x22, 0x23, 0x2c, 0x2e, 0x30, 0x31, 0x32}
+        native.phase_tile.argtypes = [ctypes.c_uint8, ctypes.c_uint16]
+        for code in (0x2c, 0x2e, 0xac, 0xae):
+            for phase in (0, 1, 2, 3, 4, 65535):
+                cpu.mem_write(0x38cfd, phase.to_bytes(2, "little"))
+                call(0x71b1, code)
+                allowed = (cpu.reg_read(UC_X86_REG_CX) & 0xff) == 0
+                assert native.phase_tile(code, phase) == int(allowed), (code, phase)
+        native.record_tile.argtypes = [ctypes.c_uint16, ctypes.c_int]
+        for position in (0x0000, 0x0a0a, 0x1f3f):
+            for slot in range(-1, 4):
+                cpu.mem_write(0xe3f0 + 0x5e95, position.to_bytes(2, "little"))
+                for i in range(4):
+                    value = position if i == slot else 0xffff
+                    cpu.mem_write(0xe3f0 + 0x5ea3 - 4 * i, value.to_bytes(2, "little"))
+                call(0x71b1, 0x1b)
+                allowed = (cpu.reg_read(UC_X86_REG_CX) & 0xff) == 0
+                assert native.record_tile(position, slot) == int(allowed), (position, slot)
         for code in range(256):
             if code & 0x7f in dynamic:
                 assert native.tile(code) == 2, code

@@ -549,6 +549,10 @@ rules are checked with
 Dropping onto a passage invokes CAPPO's passage redraw and consumes the
 first record. Subsequent records use the resulting tile. Other dynamic tile
 classes retain the equipment until their placement rules are implemented.
+The 2C and 2E cells follow CAPPO's phase-dependent rule and reject drops
+during phase 3. Their acceptance outside phase 3 is checked by the same oracle.
+The 1B cell accepts a drop when its position matches a live 1B record.
+The local oracle also checks all four record slots and the missing-record case.
 Installed equipment outside the ten
 represented records and exact pickup slot selection remain incomplete.
 Firing, energy drain, battery use and power-socket recharge encode the

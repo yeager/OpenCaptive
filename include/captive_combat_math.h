@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include "captive_step_records.h"
 
 #define CAPTIVE_COMBAT_SLOT_COUNT 10u
 
@@ -22,6 +23,25 @@ static inline CaptiveDropTile captive_combat_drop_tile(uint8_t raw) {
         code == 0x2cu || code == 0x2eu || (code >= 0x30u && code <= 0x32u))
         return CAPTIVE_DROP_DYNAMIC;
     return CAPTIVE_DROP_ALLOWED;
+}
+
+/* CAPPO 71EF rejects these two cells in navigation phase 3. */
+static inline CaptiveDropTile captive_combat_drop_tile_in_phase(uint8_t raw, uint16_t phase) {
+    unsigned code = raw & 0x7fu;
+    if (code == 0x2cu || code == 0x2eu)
+        return phase != 3u ? CAPTIVE_DROP_ALLOWED : CAPTIVE_DROP_BLOCKED;
+    return captive_combat_drop_tile(raw);
+}
+
+/* CAPPO 2331 searches all four 1B records. Any matching position
+ * permits insertion, regardless of the record's animation state. */
+static inline CaptiveDropTile captive_combat_drop_tile_at(uint8_t raw, uint16_t phase,
+    uint16_t position, const CaptiveStepRecords *records) {
+    if ((raw & 0x7fu) != 0x1bu) return captive_combat_drop_tile_in_phase(raw, phase);
+    if (!records || !records->valid) return CAPTIVE_DROP_DYNAMIC;
+    for (unsigned i = 0u; i < 4u; ++i)
+        if (records->code_1b[i].position == position) return CAPTIVE_DROP_ALLOWED;
+    return CAPTIVE_DROP_BLOCKED;
 }
 
 /* 7237 marks the map cell after a successful insertion for these codes. */

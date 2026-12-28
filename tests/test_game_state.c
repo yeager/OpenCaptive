@@ -2231,6 +2231,14 @@ static void test_native_component_floor_transfer(void) {
     cell->captive_code = 0x1bu;
     combat_captive_resolve_disabled(&gs);
     assert(disabled->captive_components[9][1] == 4u && !gs.captive_floor_component_count);
+    gs.captive_step_records.valid = 1u;
+    gs.captive_step_records.code_1b[2] = (CaptiveStepRecord){0x0a0au, 7u, 0u};
+    disabled->captive_drop_resolved = false;
+    combat_captive_resolve_disabled(&gs);
+    assert(!disabled->captive_components[9][1] && gs.captive_floor_component_count == 1u);
+    assert(cell->captive_code == 0x1bu);
+    assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
+    disabled->captive_components[9][1] = 4u;
     cell->captive_code = 0x20u;
     combat_captive_resolve_disabled(&gs);
     assert(disabled->captive_components[9][1] == 4u && !gs.captive_floor_component_count);
@@ -2240,6 +2248,20 @@ static void test_native_component_floor_transfer(void) {
     assert(gs.captive_floor_component_count == 1u && cell->captive_code == 0x14u);
     assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
     assert(cell->captive_code == 0x14u);
+    for (unsigned code = 0x2cu; code <= 0x2eu; code += 2u) {
+        disabled->captive_drop_resolved = false;
+        disabled->captive_components[9][1] = 4u;
+        cell->captive_code = (uint8_t)(code | 0x80u);
+        gs.captive_gm_cx = 0u;
+        combat_captive_resolve_disabled(&gs);
+        assert(disabled->captive_components[9][1] == 4u && !gs.captive_floor_component_count);
+        disabled->captive_drop_resolved = false;
+        gs.captive_gm_cx = 2u;
+        combat_captive_resolve_disabled(&gs);
+        assert(!disabled->captive_components[9][1] && gs.captive_floor_component_count == 1u);
+        assert(cell->captive_code == (code | 0x80u));
+        assert(game_state_captive_collect_floor_item(&gs) == CAPTIVE_PICKUP_COLLECTED);
+    }
     disabled->captive_drop_resolved = false;
     disabled->captive_components[9][1] = 5u;
     cell->captive_code = 0x1eu;
