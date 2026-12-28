@@ -14,6 +14,8 @@ typedef struct {
     /* Initial selector and bit 7 for positive initial HP, indexed by
      * instance offset / 8. Rebuilt from GM on load. */
     uint8_t initial_selectors[(CAPTIVE_DUNGEON_RECORD_CAPACITY + 7u) / 8u];
+    /* Rebuilt from the generated level on load, like initial_selectors. */
+    uint16_t initial_health[(CAPTIVE_DUNGEON_RECORD_CAPACITY + 7u) / 8u];
     size_t size, cursor;
     CaptiveSpawnClock clock;
     bool valid, scanning;
@@ -30,9 +32,14 @@ bool captive_dungeon_schedule_instance_species(const CaptiveDungeonSchedule *sch
 /* Decode the current HP and original species of a bound instance. */
 bool captive_dungeon_schedule_instance_stats(const CaptiveDungeonSchedule *schedule,
     uint16_t offset, uint16_t instance, uint8_t *species, uint16_t *hp);
+bool captive_dungeon_schedule_initial_health(const CaptiveDungeonSchedule *schedule,
+    uint16_t offset, uint16_t instance, uint16_t *health);
 /* Zero HP on an initially live instance records its defeat in the snapshot. */
 bool captive_dungeon_schedule_retire_instance(CaptiveDungeonSchedule *schedule,
     uint16_t offset, uint16_t instance, uint16_t position);
+/* Record a live instance's reduced health without changing its binding. */
+bool captive_dungeon_schedule_update_health(CaptiveDungeonSchedule *schedule,
+    uint16_t offset, uint16_t instance, uint16_t position, uint16_t health);
 bool captive_dungeon_schedule_retired_instances(const CaptiveDungeonSchedule *schedule,
     uint16_t offset, uint8_t *retired, size_t capacity);
 bool captive_dungeon_schedule_position_occupied(const CaptiveDungeonSchedule *schedule,

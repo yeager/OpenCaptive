@@ -489,6 +489,22 @@ static void combat_award_kill_xp(GameState *gs, CreatureList *cl,
     }
 }
 
+/* Keep the mutable GM instance alive at its current health when its actor
+ * leaves the materialized set. Death follows the separate retirement path. */
+static void combat_captive_record_health(GameState *gs, const Creature *actor) {
+    if (!gs || !actor || gs->game_type != GAME_CAPTIVE || !gs->captive_runtime_active ||
+        !actor->captive_group_offset || actor->level != 0 || actor->hp <= 0 ||
+        actor->x < 0 || actor->x >= MAP_WIDTH || actor->y < 0 || actor->y >= MAP_HEIGHT)
+        return;
+    uint8_t species;
+    if (captive_dungeon_schedule_instance_species(&gs->captive_runtime.schedule,
+            actor->captive_group_offset, actor->captive_group_instance, &species) &&
+        species == (unsigned)actor->type)
+        (void)captive_dungeon_schedule_update_health(&gs->captive_runtime.schedule,
+            actor->captive_group_offset, actor->captive_group_instance,
+            (uint16_t)((actor->y << 8) | actor->x), (uint16_t)actor->hp);
+}
+
 void combat_register_kill(GameState *gs, CreatureList *cl,
                           Creature *target) {
     if (!gs || !cl || !target || !target->active || target->hp > 0) return;
@@ -629,6 +645,7 @@ bool combat_throw_grenade(GameState *gs, CreatureList *cl,
             combat_register_kill(gs, cl, target);
         } else {
             target->hp = (int16_t)(target->hp - effective);
+            combat_captive_record_health(gs, target);
         }
     }
     return true;
@@ -1067,7 +1084,7 @@ bool combat_droid_attack_with_items(GameState *gs, CreatureList *cl,
         target->hp = (int16_t)(target->hp - damage);
     if (target->hp <= 0) {
         combat_register_kill(gs, cl, target);
-    }
+    } else combat_captive_record_health(gs, target);
 
     bool is_spray = db ? selected_weapon.spray : false;
     if (!db) {
@@ -1090,6 +1107,7 @@ bool combat_droid_attack_with_items(GameState *gs, CreatureList *cl,
                 combat_register_kill(gs, cl, c);
             } else {
                 c->hp = (int16_t)(c->hp - splash);
+                combat_captive_record_health(gs, c);
             }
         }
     }

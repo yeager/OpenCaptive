@@ -50,6 +50,7 @@ bool captive_dungeon_schedule_init(CaptiveDungeonSchedule *s,
             size_t instance = at + 8u + j * 8u;
             s->initial_selectors[at / 8u + j] = (s->records[instance + 1u] & 0x1Fu) |
                 (word_at(s->records + instance + 2u) ? 0x80u : 0u);
+            s->initial_health[at / 8u + j] = (uint16_t)word_at(s->records + instance + 2u);
         }
     }
     s->clock = clock;
@@ -77,6 +78,16 @@ bool captive_dungeon_schedule_instance_stats(const CaptiveDungeonSchedule *s,
     size_t at = (size_t)offset - RECORD_START;
     *species = s->initial_selectors[at / 8u + instance] & 0x1fu;
     *hp = (uint16_t)word_at(s->records + at + 10u + (size_t)instance * 8u);
+    return true;
+}
+
+bool captive_dungeon_schedule_initial_health(const CaptiveDungeonSchedule *s,
+    uint16_t offset, uint16_t instance, uint16_t *health) {
+    CaptiveGmSpawnGroup group;
+    uint8_t species;
+    if (!health || !captive_dungeon_schedule_group_at(s, offset, &group, &species) ||
+        instance >= group.instance_count) return false;
+    *health = s->initial_health[((size_t)offset - RECORD_START) / 8u + instance];
     return true;
 }
 
@@ -138,6 +149,21 @@ bool captive_dungeon_schedule_retire_instance(CaptiveDungeonSchedule *s,
     if (!(s->initial_selectors[at / 8u + instance] & 0x80u) ||
         !word_at(s->records + hp)) return false;
     s->records[hp] = s->records[hp + 1u] = 0u;
+    return true;
+}
+
+bool captive_dungeon_schedule_update_health(CaptiveDungeonSchedule *s,
+    uint16_t offset, uint16_t instance, uint16_t position, uint16_t health) {
+    CaptiveGmSpawnGroup group;
+    uint8_t species;
+    if (!health || !captive_dungeon_schedule_group_at(s, offset, &group, &species) ||
+        instance >= group.instance_count || group.packed_position != position) return false;
+    size_t at = (size_t)offset - RECORD_START;
+    size_t hp = at + 10u + (size_t)instance * 8u;
+    if (!(s->initial_selectors[at / 8u + instance] & 0x80u) ||
+        health > word_at(s->records + hp)) return false;
+    s->records[hp] = (uint8_t)health;
+    s->records[hp + 1u] = (uint8_t)(health >> 8u);
     return true;
 }
 

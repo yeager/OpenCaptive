@@ -26,8 +26,9 @@ bool combat_materialize_captive_group(CreatureList *cl,
     size_t needed = 0u;
     for (uint16_t i = 0u; i < group.instance_count; ++i) {
         uint8_t species;
-        uint16_t hp;
-        if (!captive_dungeon_schedule_instance_stats(schedule, offset, i, &species, &hp))
+        uint16_t hp, initial_hp;
+        if (!captive_dungeon_schedule_instance_stats(schedule, offset, i, &species, &hp) ||
+            !captive_dungeon_schedule_initial_health(schedule, offset, i, &initial_hp))
             return false;
         if (!present[i] && species >= 1u && species <= CREATURE_TYPE_COUNT &&
             hp > 0u && hp <= INT16_MAX) ++needed;
@@ -50,13 +51,16 @@ bool combat_materialize_captive_group(CreatureList *cl,
     }
     for (uint16_t i = 0u; i < group.instance_count; ++i) {
         uint8_t species;
-        uint16_t hp;
-        if (!captive_dungeon_schedule_instance_stats(schedule, offset, i, &species, &hp))
+        uint16_t hp, initial_hp;
+        if (!captive_dungeon_schedule_instance_stats(schedule, offset, i, &species, &hp) ||
+            !captive_dungeon_schedule_initial_health(schedule, offset, i, &initial_hp))
             return false;
         if (present[i] || species < 1u || species > CREATURE_TYPE_COUNT ||
             hp == 0u || hp > INT16_MAX) continue;
-        init_captive_actor(&cl->creatures[cl->num_creatures++], species, hp,
-                           x, y, 0, offset, i);
+        Creature *actor = &cl->creatures[cl->num_creatures++];
+        init_captive_actor(actor, species, hp, x, y, 0, offset, i);
+        if (initial_hp >= hp && initial_hp <= INT16_MAX)
+            actor->hp_max = (int16_t)initial_hp;
     }
     return true;
 }

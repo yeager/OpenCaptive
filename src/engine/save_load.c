@@ -831,6 +831,25 @@ static bool runtime_actor_bindings_valid(const CaptiveDungeonSchedule *schedule,
     return true;
 }
 
+/* Older saves can contain a damaged actor beside its original GM health.
+ * Preserve that damage in the mutable schedule when restoring the actor. */
+static void runtime_reconcile_actor_health(CaptiveDungeonSchedule *schedule,
+                                            const CreatureList *actors) {
+    if (!schedule || !actors) return;
+    for (int i = 0; i < actors->num_creatures && i < MAX_CREATURES; ++i) {
+        const Creature *actor = &actors->creatures[i];
+        if (!actor->active || actor->hp <= 0 || !actor->captive_group_offset ||
+            actor->level != 0 || actor->x < 0 || actor->x >= MAP_WIDTH ||
+            actor->y < 0 || actor->y >= MAP_HEIGHT) continue;
+        uint8_t species;
+        if (captive_dungeon_schedule_instance_species(schedule, actor->captive_group_offset,
+                actor->captive_group_instance, &species) && species == (unsigned)actor->type)
+            (void)captive_dungeon_schedule_update_health(schedule, actor->captive_group_offset,
+                actor->captive_group_instance, (uint16_t)((actor->y << 8) | actor->x),
+                (uint16_t)actor->hp);
+    }
+}
+
 /* CDR4 stores the group's first instance token plus eight bytes per instance.
  * The token must resolve inside a record, never into its header or terminator. */
 static bool runtime_decode_instance_token(const CaptiveDungeonSchedule *schedule,
@@ -2428,6 +2447,8 @@ bool load_game(GameState *gs, CreatureList *creatures, PuzzleList *puzzles,
                 runtime_markers ? SAVE_RUNTIME_MARKERS_BLOCK_SIZE : SAVE_RUNTIME_BLOCK_SIZE)) LOAD_FAIL();
     }
     if (extra_actor_size && !read_extra_actors(f, restored, &restored_creatures)) LOAD_FAIL();
+    if (has_runtime)
+        runtime_reconcile_actor_health(&restored->captive_runtime.schedule, &restored_creatures);
     for (int level = 0; level < restored->num_levels; ++level)
         for (int y = 0; y < MAP_HEIGHT; ++y)
             for (int x = 0; x < MAP_WIDTH; ++x)

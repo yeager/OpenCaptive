@@ -134,7 +134,7 @@ static void test_materialize_missing_group(void) {
         uint16_t offset = groups[g].record_offset;
         if (groups[g].instance_count != 1u ||
             !captive_dungeon_schedule_instance_stats(&schedule, offset, 0u, &species, &hp) ||
-            !hp || hp > INT16_MAX || species < 1u || species >= CREATURE_COUNT) continue;
+            hp < 2u || hp > INT16_MAX || species < 1u || species >= CREATURE_COUNT) continue;
         CreatureList actors = {0};
         actors.num_creatures = MAX_CREATURES;
         assert(!combat_materialize_captive_group(&actors, &schedule, offset));
@@ -151,6 +151,18 @@ static void test_materialize_missing_group(void) {
         actors.creatures[0].hp = 1;
         assert(combat_materialize_captive_group(&actors, &schedule, offset));
         assert(actors.num_creatures == 1 && actors.creatures[0].hp == 1);
+        assert(!captive_dungeon_schedule_update_health(&schedule, offset, 0u,
+            groups[g].packed_position ^ 1u, 1u));
+        assert(!captive_dungeon_schedule_update_health(&schedule, offset, 0u,
+            groups[g].packed_position, 0u));
+        assert(captive_dungeon_schedule_update_health(&schedule, offset, 0u,
+            groups[g].packed_position, 1u));
+        assert(!captive_dungeon_schedule_update_health(&schedule, offset, 0u,
+            groups[g].packed_position, 2u));
+        actors.num_creatures = 0;
+        assert(combat_materialize_captive_group(&actors, &schedule, offset));
+        assert(actors.num_creatures == 1 && actors.creatures[0].hp == 1 &&
+               actors.creatures[0].hp_max == hp);
         assert(captive_dungeon_schedule_retire_instance(&schedule, offset, 0u,
                                                         groups[g].packed_position));
         actors.num_creatures = 0;

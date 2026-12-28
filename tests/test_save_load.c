@@ -3139,6 +3139,53 @@ static void test_dungeon_runtime_round_trip(void) {
     assert(captive_dungeon_runtime_init(&saved.captive_runtime, work, clock,
                                         &slots, 17u, 1u));
     saved.captive_runtime_active = 1u;
+    /* A nonlethal hit must survive both saving and rematerialization. */
+    {
+        static GameState probe;
+        static CreatureList actors;
+        probe = saved;
+        actors = creatures;
+        int index = -1;
+        for (int i = 0; i < actors.num_creatures; ++i) {
+            Creature *c = &actors.creatures[i];
+            if (c->active && c->captive_group_offset && c->hp > 1 && c->x > 0) {
+                index = i;
+                break;
+            }
+        }
+        assert(index >= 0);
+        Creature *target = &actors.creatures[index];
+        for (int i = 0; i < actors.num_creatures; ++i)
+            if (i != index) actors.creatures[i].active = false;
+        probe.current_level = 0;
+        probe.party_x = target->x - 1;
+        probe.party_y = target->y;
+        probe.party_dir = DIR_EAST;
+        probe.levels[0].cells[probe.party_y][probe.party_x].type = CELL_FLOOR;
+        probe.levels[0].cells[target->y][target->x].type = CELL_FLOOR;
+        memset(&probe.droids[0], 0, sizeof(probe.droids[0]));
+        probe.droids[0].chip_installed = true;
+        probe.droids[0].energy = 100;
+        probe.droids[0].weapons[0] = 13u;
+        int before = target->hp;
+        assert(combat_droid_attack(&probe, &actors, 0));
+        assert(target->hp > 0 && target->hp < before);
+        uint8_t species;
+        uint16_t hp;
+        assert(captive_dungeon_schedule_instance_stats(&probe.captive_runtime.schedule,
+            target->captive_group_offset, target->captive_group_instance, &species, &hp));
+        assert(hp == target->hp);
+        /* Simulate an older save with a damaged actor and unchanged schedule. */
+        probe = saved;
+        actors = creatures;
+        actors.creatures[index].hp = (int16_t)(before - 1);
+        assert(save_game(&probe, &actors, &puzzles, save_path));
+        assert(load_game(&loaded, &loaded_creatures, &loaded_puzzles, save_path));
+        assert(captive_dungeon_schedule_instance_stats(&loaded.captive_runtime.schedule,
+            actors.creatures[index].captive_group_offset,
+            actors.creatures[index].captive_group_instance, &species, &hp));
+        assert(hp == before - 1);
+    }
     saved.captive_waypoint_valid = 1u;
     saved.captive_waypoint_x = 23u;
     saved.captive_waypoint_y = 18u;

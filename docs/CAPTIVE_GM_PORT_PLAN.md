@@ -4011,3 +4011,12 @@ The local expiration verifier now compares both pending and expiring
 cases, including ring contents, cursor, map and passage records.
 Neighbour effects with a live group or matching party selector remain
 deferred.
+
+### Persistent damage to materialized groups
+
+Nonlethal native combat damage now updates the bound GM instance's mutable
+health. Rematerialization uses that health and the original generated maximum.
+Loading an older save also reconciles a damaged actor with its unchanged
+schedule. Death continues through the separate retirement path. Tests cover
+damage, invalid bindings, rematerialization and save/load reconciliation.
+This does not yet implement the remaining CAPPO hit feedback and death effects.
