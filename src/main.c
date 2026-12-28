@@ -7629,9 +7629,9 @@ static bool captive_native_land(GameState *gs, Automap *automap_state,
     }
     if (!prepared && failure) *failure = "GM map or landing marker rejected";
     if (prepared) {
-        /* Setup groups have variable instance counts. Retain the complete
-         * generated schedule and run it in the corresponding CAPPO mode. */
-        prepared = captive_native_prepare_dungeon_runtime(candidate, NULL);
+        /* A retained orbit still owns the CAPPO clocks. A new level clears
+         * the placement ring while retaining those clocks through 4B83. */
+        prepared = captive_native_prepare_dungeon_runtime(candidate, gs);
         if (!prepared && failure) *failure = "native dungeon runtime initialization failed";
         /* Import individually representable groups even on mixed levels.
          * The runtime retains the complete schedule for the remaining groups. */
@@ -14587,6 +14587,12 @@ static bool captive_native_additional_route_check(
             /* A retained dungeon can be left immediately after a step. */
             abandoned->move_cooldown = 3u;
             abandoned->captive_move_fraction = 940u;
+            /* Distinguish the retained clock from the cold-start image. */
+            abandoned->captive_runtime.schedule.clock.random_word ^= 0x1234u;
+            abandoned->captive_runtime.selector_random ^= 0x4321u;
+            uint16_t retained_random = abandoned->captive_runtime.schedule.clock.random_word;
+            uint16_t retained_selector = abandoned->captive_runtime.selector_random;
+            uint16_t retained_cursor = abandoned->captive_runtime.slots.cursor;
             ok = ok && captive_native_request_land(abandoned, &relanded_map,
                     &relanded_actors, &relanded_puzzles) &&
                 abandoned->mode == STATE_GAME &&
@@ -14595,6 +14601,9 @@ static bool captive_native_additional_route_check(
                 abandoned->party_x == gs->party_x && abandoned->party_y == gs->party_y &&
                 abandoned->captive_gm_cx == gs->captive_gm_cx &&
                 abandoned->captive_runtime_active &&
+                abandoned->captive_runtime.schedule.clock.random_word == retained_random &&
+                abandoned->captive_runtime.selector_random == retained_selector &&
+                abandoned->captive_runtime.slots.cursor == retained_cursor &&
                 relanded_actors.num_creatures == creatures->num_creatures;
             /* Travel to a different landing from the actual previous ship
              * position. This exercises the chained orbit and LAND path. */

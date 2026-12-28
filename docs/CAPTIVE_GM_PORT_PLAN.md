@@ -3796,3 +3796,8 @@ through the shared live writer. Repeated camera frames leave an already
 opened passage and its ring unchanged. The runtime regression checks the
 record and rejection of an unavailable module before map mutation. The
 6EA3 record continuation and nested 98E8 generation remain outstanding.
+
+Re-landing while retaining an orbit now carries the existing CAPPO spawn
+clock, selector and ring cursor into the new level. The level handoff clears
+the placement entries. The chained landing check distinguishes the retained
+clock from the cold-start values before exercising LAND.
