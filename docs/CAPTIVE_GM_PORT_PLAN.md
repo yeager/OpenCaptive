@@ -3966,4 +3966,8 @@ insufficient funds and occupied slots. Sell uses the decoded inventory record
 and CAPPO's condition-dependent offer. `tools/verify_captive_shop_sell.py`
 compares 54,720 offers against the original. The native Sell view selects a
 slot and commits removal and payment together. The original held-item
-interaction and Fix transactions remain open.
+interaction remains open. Fix inventory uses the CAPPO condition-dependent
+quote and record update. The native view charges the quoted amount and
+updates the selected record together. Run `tools/verify_captive_shop_sell.py`
+with `--repair` to compare 54,720 quotes and condition updates against CAPPO.
+The separate Fix Player flow remains to be integrated.

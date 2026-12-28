@@ -24,6 +24,21 @@ int main(void) {
     assert(raw[0] == 0 && raw[1] == 13 && raw[2] == 0 && raw[3] == 255);
     assert(captive_shop_component(module, size, 8, 0, 1, raw));
     assert(raw[1] == 27 && raw[2] == 0 && raw[3] == 0);
+    /* Synthetic catalogue entries exercise condition handling without game data. */
+    size_t catalogue = 0x0e3fu * 16u + 0x9e60u;
+    module[catalogue + 2u] = 100u;
+    module[catalogue + 6u] = 0x14u;
+    module[catalogue + 8u + 2u] = 100u;
+    module[catalogue + 8u + 6u] = 0x14u;
+    uint8_t first[4] = {0u, 1u, 0u, 0u};
+    uint8_t second[4] = {0u, 12u, 0u, 0x80u};
+    assert(captive_shop_repair_quote(module, size, first, 1u, 1u) > 0u);
+    assert(captive_shop_repair(module, size, first) && first[3] == 0xffu);
+    assert(!captive_shop_repair_quote(module, size, first, 1u, 1u));
+    assert(captive_shop_repair_quote(module, size, second, 1u, 1u) > 0u);
+    assert(captive_shop_repair(module, size, second) && second[3] == 0xbfu);
+    assert(!captive_shop_repair_quote(module, size, second, 1u, 1u));
+    assert(!captive_shop_repair_quote(NULL, 0u, first, 1u, 1u));
     free(module);
     return 0;
 }

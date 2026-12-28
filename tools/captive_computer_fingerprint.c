@@ -5,7 +5,8 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
-    if (argc == 2 && strcmp(argv[1], "--sell") == 0) {
+    if (argc == 2 && (strcmp(argv[1], "--sell") == 0 || strcmp(argv[1], "--repair") == 0)) {
+        bool repair = strcmp(argv[1], "--repair") == 0;
         size_t capacity = 2u * 1024u * 1024u;
         uint8_t *module = malloc(capacity);
         if (!module) return 1;
@@ -26,8 +27,17 @@ int main(int argc, char **argv) {
                                     free(module); return 1;
                                 }
                                 raw[3] = conditions[c];
-                                printf("%02x%02x%02x%02x %u\n", raw[0], raw[1], raw[2], raw[3],
-                                    (unsigned)captive_shop_sell_quote(module, size, raw, missions[m], shops[h]));
+                                unsigned quote = repair
+                                    ? captive_shop_repair_quote(module, size, raw, missions[m], shops[h])
+                                    : captive_shop_sell_quote(module, size, raw, missions[m], shops[h]);
+                                printf("%02x%02x%02x%02x %u", raw[0], raw[1], raw[2], raw[3], quote);
+                                if (repair) {
+                                    uint8_t restored[4];
+                                    memcpy(restored, raw, 4u);
+                                    (void)captive_shop_repair(module, size, restored);
+                                    printf(" %02x%02x%02x%02x", restored[0], restored[1], restored[2], restored[3]);
+                                }
+                                putchar('\n');
                             }
         free(module);
         return 0;

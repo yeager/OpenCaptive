@@ -608,6 +608,9 @@ Starting droids have full inventories. Free a slot in the droid panel first.
 The Sell tab lets you choose a droid and inventory slot to see the shop's
 offer. Press Enter to sell the selected item. A zero offer means the shop
 cannot buy that slot. Escape cancels the selection.
+The Fix tab lets you select a droid and inventory slot to see the repair
+cost. Press Enter to pay and restore the selected item's condition. A zero
+cost means no repair is offered. Escape cancels the selection.
 When no passage or exploration frontier is known, the guide shows the
 available pause recovery destination. Pause and select the return option
 to leave the dungeon.

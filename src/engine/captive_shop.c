@@ -106,8 +106,8 @@ uint8_t captive_shop_variant_mask(const uint8_t *module, size_t size,
     return result;
 }
 
-uint16_t captive_shop_sell_quote(const uint8_t *module, size_t size, const uint8_t raw[4],
-                                 uint16_t mission, unsigned shop) {
+static uint16_t shop_condition_quote(const uint8_t *module, size_t size, const uint8_t raw[4],
+                                      uint16_t mission, unsigned shop, bool repair) {
     const size_t table = 0x0e3fu * 16u + 0x144eu;
     unsigned index;
     uint16_t selection, variant;
@@ -132,6 +132,14 @@ uint16_t captive_shop_sell_quote(const uint8_t *module, size_t size, const uint8
         condition = raw[3];
         if (index == 1u) condition = (uint8_t)((condition & 0x3fu) << 2u);
     }
+    if (repair) {
+        /* B270 charges for the missing condition. AE4B rejects a full record. */
+        if (condition > 0xfbu) return 0u;
+        uint16_t scaled = (uint16_t)(((uint32_t)160u * price) >> 8u);
+        price = (uint16_t)((((uint32_t)(255u - condition) * scaled) >> 8u) + 1u);
+        if (!(module[table + 7u - variant] & (uint8_t)pattern)) price = (uint16_t)(price << 1u);
+        return price;
+    }
     if (!(condition & 0x80u)) {
         uint16_t scaled = (uint16_t)(((uint32_t)210u * price) >> 8u);
         uint16_t remainder = (uint16_t)(price - scaled);
@@ -140,6 +148,27 @@ uint16_t captive_shop_sell_quote(const uint8_t *module, size_t size, const uint8
     if (!(module[table + 7u - variant] & (uint8_t)pattern) && (r.flags & 1u))
         price = (uint16_t)((price >> 1u) + 1u);
     return price;
+}
+
+uint16_t captive_shop_sell_quote(const uint8_t *module, size_t size, const uint8_t raw[4],
+                                 uint16_t mission, unsigned shop) {
+    return shop_condition_quote(module, size, raw, mission, shop, false);
+}
+
+uint16_t captive_shop_repair_quote(const uint8_t *module, size_t size, const uint8_t raw[4],
+                                   uint16_t mission, unsigned shop) {
+    return shop_condition_quote(module, size, raw, mission, shop, true);
+}
+
+bool captive_shop_repair(const uint8_t *module, size_t size, uint8_t raw[4]) {
+    unsigned index;
+    uint16_t selection, variant;
+    CaptiveShopRecord r;
+    if (!captive_shop_decode(raw, &index, &selection, &variant) ||
+        !captive_shop_record(module, size, index, &r) || !(r.flags & 4u)) return false;
+    /* ACDE preserves the upper two bits for the second catalogue entry. */
+    raw[3] = index == 1u ? (uint8_t)(raw[3] | 0x3fu) : 0xffu;
+    return true;
 }
 
 bool captive_shop_label(const uint8_t *module, size_t size, unsigned index,

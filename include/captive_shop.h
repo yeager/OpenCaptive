@@ -32,5 +32,9 @@ bool captive_shop_decode(const uint8_t raw[4], unsigned *index,
 /* CAPPO's condition-dependent offer for an inventory record. */
 uint16_t captive_shop_sell_quote(const uint8_t *module, size_t size, const uint8_t raw[4],
                                  uint16_t mission, unsigned shop);
+/* CAPPO's condition-dependent repair cost. Zero means no repair is offered. */
+uint16_t captive_shop_repair_quote(const uint8_t *module, size_t size, const uint8_t raw[4],
+                                   uint16_t mission, unsigned shop);
+bool captive_shop_repair(const uint8_t *module, size_t size, uint8_t raw[4]);
 
 #endif
